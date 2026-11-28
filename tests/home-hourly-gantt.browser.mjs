@@ -20,6 +20,8 @@ try {
     const ai = await addTask('整理客户案例'), allDay = await addTask('验收演示文稿');
     const overnight = await addTask('导出昨日指标');
     await api.setTaskOwner(ai,'agent');
+    const reminder=await addTask('核对开发输出');
+    await api.setTaskOwner(reminder,'agent');
     await api.addPlan({taskId:ai,title:'整理客户案例',date:'2026-11-27',start:'13:30',minutes:90,kind:'fixed'},projectId);
     await api.addPlan({taskId:overnight,title:'导出昨日指标',date:'2026-11-26',start:'23:00',minutes:120,kind:'fixed'},projectId);
     await api.updateProjectPlanning(projectId,{kind:'task',taskId:allDay,expectedRevision:0,fields:{start:'2026-11-27',end:'2026-11-27'}});
@@ -32,6 +34,7 @@ try {
       todo('done','收到黄映乾的材料','2026-11-26T09:00:00+08:00','2026-11-27T09:20:00+08:00'),
       todo('early','提前交付邀请函','2026-11-29T12:00:00+08:00','2026-11-27T08:20:00+08:00'),
       todo('late','确认案例引用许可','2026-11-25T16:00:00+08:00'),
+      todo('night','周五晚上十二点归还钥匙','2026-11-28T00:00:00+08:00'),
       todo('future','寄出纸质材料','2026-11-28T11:30:00+08:00'),
     ]};
     note.todos.forEach((todo, index) => {todo.lineIndex = index;});
@@ -44,6 +47,14 @@ try {
   await board.getByRole('button',{name:'甘特图',exact:true}).click();
   const chart=board.getByRole('region',{name:'任务时间轴'});
   const row=title=>chart.locator('.qhg-task').filter({hasText:title});
+  const closing = row('周五晚上十二点归还钥匙').getByRole('button',{name:'打开日程 周五晚上十二点归还钥匙 24:00'});
+  await closing.click();
+  const midnightRow=schedule.locator('[data-agenda-key="note:review:night"][data-located]');
+  await midnightRow.getByText('24:00',{exact:true}).waitFor();
+  assert.equal(await midnightRow.locator('time').first().getAttribute('datetime'),'2026-11-27T16:00:00.000Z');
+  await row('周五晚上十二点归还钥匙').getByText(/11-27 24:00/).waitFor();
+  console.log('PASS: explicit end-of-day note appears at 24:00 on its named date in the agenda and daily Gantt and both point to the original midnight instant.');
+  await row('核对开发输出').getByRole('button',{name:'打开日程 核对开发输出 18:45'}).waitFor();
   await row('整理客户案例').waitFor();
   async function checkStack() {
     const a=await schedule.boundingBox(), b=await board.boundingBox();

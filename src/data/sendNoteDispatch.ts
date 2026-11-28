@@ -1,3 +1,4 @@
+import {instant} from './timeline';
 import type { WorkdeckDataSource, NoteTaskOrigin } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
 import type { NoteDispatchSettings } from './noteDispatchLogic';
@@ -30,6 +31,10 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
     if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在帮你管核对。'};
     const prior = latestExecution(snapshot, taskId);
+    const plan = snapshot.plans.find(row => row.id === snapshot.tasks[taskId].schedulePlanId && row.taskId===taskId);
+    if (!prior && plan?.cancelled) return {...claimed,ok:false,message:'任务安排已取消，请在原任务重新安排。'};
+    if (!prior && plan && !plan.cancelled && Date.parse(instant(plan.start,plan.date ?? snapshot.date,snapshot.project.timeZone)) > Date.now())
+      return {...claimed,deferred:true,message:'已排期，到点后派发。'};
     const mayRetry = async () => {
       const latest = (await api.listProjects()).find(project => project.project.id === projectId);
       if (!latest?.tasks[taskId]) return false;

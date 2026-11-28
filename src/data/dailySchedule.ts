@@ -1,5 +1,5 @@
 import type { Snapshot } from './types';
-import { dayBounds, instant, intervalRange, planFinished, plannedRange, planRanges, planIncludesInterval, rangeMinutes, timeInZone, unionRanges, visibleIntervals } from './timeline';
+import { dayBounds, instant, intervalRange, planFinished, plannedRange, planStartTime, planRanges, planIncludesInterval, rangeMinutes, timeInZone, unionRanges, visibleIntervals } from './timeline';
 
 /** Unscheduled tasks are derived from the same project library, not copied into plans.
  * A task stays here until explicitly scheduled, completed or removed from the task list.
@@ -16,8 +16,8 @@ export function pendingScheduleTasks(projects: Snapshot[], date: string) {
       if (!task || task.completion) return [];
       const upcoming = snap.plans.filter(plan => {
         if (plan.taskId !== task.id || plan.cancelled || planFinished(plan, snap)) return false;
-        const starts = Date.parse(instant(plan.start, plan.date ?? snap.date, snap.project.timeZone));
-        return starts + plan.minutes * 60000 > dayStart;
+        const starts = planStartTime(plan,snap);
+        return plan.minutes ? starts + plan.minutes * 60000 > dayStart : starts >= dayStart;
       });
       if (upcoming.some(plan => !plan.workItemId)) return [];
       let created = Date.parse(task.createdAt);
@@ -87,7 +87,7 @@ export function scheduleCapacity(projects:Snapshot[],date:string,window:Schedule
   const start=Date.parse(instant(window.start,date,zone)),end=Date.parse(instant(window.end,date,zone));
   if(end<=start)throw new Error('结束时间需要晚于开始时间');
   const now=window.now??Date.now(),from=Math.min(end,Math.max(start,Math.ceil(now/60000)*60000));
-  const rows=day.rows.filter(row=>row.planned&&!row.plan.cancelled&&!row.finished);
+  const rows=day.rows.filter(row=>row.planned&&row.plan.minutes>0&&!row.plan.cancelled&&!row.finished);
   const locked=rows.filter(row=>row.plan.kind==='fixed'||row.actual.length>0||!!row.plan.manualStartedAt||(row.plan.date??row.snap.date)!==date);
   const flexible=rows.filter(row=>!locked.includes(row));
   const clip=(range:[number,number]):[number,number]=>[Math.max(from,range[0]),Math.min(end,range[1])];

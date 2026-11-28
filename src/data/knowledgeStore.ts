@@ -3,7 +3,7 @@ import { outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraf
 import type { OutputAttachment } from './types';
 import { validateTaskAttachments } from './taskAttachments';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds, checkExistingFollowup, checkFollowupTarget, checkFollowupRequest, type FollowupRequest } from './scheduleProgress';
-import { resolveNoteTodoDue } from './noteTodoDue';
+import { matchesDayEnd, resolveNoteTodoDue } from './noteTodoDue';
 import { outcomeUrl, todoLineText, type NoteTodo } from './noteTodos';
 import { desktopHost } from '../integration/desktop';
 import { eraseKnowledgeNote, unreferencedNoteFiles, outcomeFileIds } from './deleteKnowledgeNote';
@@ -128,7 +128,8 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
   if (!Number.isSafeInteger(lineIndex) || !text) throw new Error('请先在这行写下待办内容');
   const now = new Date();
   const dueAt = await desktopHost()?.resolveNoteTodoDue?.(text) ?? resolveNoteTodoDue(text, now);
-  const candidate: NoteTodo = { id: crypto.randomUUID(), text, lineIndex, dueAt, createdAt: now.toISOString() };
+  const createdAt = now.toISOString();
+  const candidate: NoteTodo = { id: crypto.randomUUID(), text, lineIndex, dueAt, createdAt, ...(matchesDayEnd(text,createdAt,dueAt) && {dayEnd:true}) };
   const library = await mutateKnowledge(library => {
     const note = library.notes.find(item => item.id === noteId);
     if (!note || note.body !== expectedBody) throw new Error('笔记刚有改动，请在最新的一行添加待办');
@@ -152,6 +153,7 @@ export async function addNoteTodoProgress(noteId: string, todoId: string, id: st
       if (move.fromSaved && target.progress?.at(-1)?.id !== id) throw Error('已有更新的进展，请核对后改期');
       checkProgressMove(move, Date.parse(target.dueAt));
       target.dueAt = record.scheduledFor = move.dueAt;
+      target.dayEnd = matchesDayEnd(record.text,record.at,move.dueAt);
       if (move.correctsProgressId) record.correctsProgressId = move.correctsProgressId;
     } else if (!move && !previous) record.keptTime = true;
   },noteId);
@@ -173,11 +175,13 @@ export async function followNoteProgress(noteId: string, todoId: string, request
       if (!existing) throw Error('这条跟进已移除');
       checkExistingFollowup(request, existing.id, Date.parse(existing.dueAt), !!existing.completedAt);
       existing.dueAt = request.dueAt;
+      existing.dayEnd = matchesDayEnd(request.text,createdAt,request.dueAt);
     } else {
       const follows = {parentId: todoId, progressId: request.id, ...(legacy && {legacy: true as const})};
-      todos.push({id: childId, lineIndex: todo.lineIndex, text: request.title, dueAt: request.dueAt, createdAt, follows});
+      todos.push({id: childId, lineIndex: todo.lineIndex, text: request.title, dueAt: request.dueAt, createdAt, follows, dayEnd:matchesDayEnd(request.text,createdAt,request.dueAt)});
     }
     target.dueAt = new Date(Date.parse(request.dueAt) + 3600000).toISOString();
+    target.dayEnd = false;
   },noteId);
   const child = library.notes.find(n => n.id === noteId)!.todos!.find(t =>
     t.follows?.parentId === todoId && t.follows.progressId === request.id && !!t.follows.legacy === legacy)!;

@@ -36,6 +36,19 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getIte
   await source.addPlan({taskId,title:'新任务',date:'2026-11-17',start:'10:00',minutes:30,kind:'flexible'},a);
   assert.equal((await source.listProjects()).find(s=>s.project.id===a)!.plans.length,2,'same task supports multiple days');
   await assert.rejects(source.addPlan({taskId,title:'invalid',date:'2026-02-30',start:'10:00',minutes:30,kind:'fixed'},a));
+  {
+    const original=(await source.listProjects()).find(project=>project.project.id===a)!;
+    source.mutateRuntimeProject(a,draft=>{draft.project.timeZone='America/Los_Angeles';});
+    const slot={taskId,title:'跳时日',date:'2027-03-14',start:'02:30',minutes:30,kind:'fixed' as const};
+    await assert.rejects(source.addPlan(slot,a),/该本地时间不存在/);
+    const current=(await source.listProjects()).find(project=>project.project.id===a)!;
+    assert.deepEqual(current.plans,original.plans,'a nonexistent local time cannot change existing bookings');
+    const legacy={...current,plans:[{...slot,id:'old-gap',actual:[]}, {...slot,id:'valid',start:'03:30',actual:[]}]};
+    assert.deepEqual(dailySchedule([legacy],slot.date).rows.map(row=>row.plan.id),['valid']);
+    assert.equal(pendingScheduleTasks([legacy],slot.date).some(row=>row.task.id===taskId),false);
+    source.mutateRuntimeProject(a,draft=>{draft.project.timeZone=original.project.timeZone;});
+  }
+
   await source.addPlanProgress(plan.id,'p1','草稿已确认',a);
   await source.addPlanProgress(plan.id,'p1','草稿已确认',a);
   await source.addPlanProgress(plan.id,'p2','等待终稿',a);
@@ -222,3 +235,18 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getIte
   assert.equal(dailySchedule([linked],'2026-11-16').unplanned.length,1,'tomorrow’s plan cannot hide yesterday’s unplanned execution');
   console.log('daily schedule: immediate pending queue, explicit arrangement/cancellation, cross-project newest-first, partial children, completion/deletion/reload, date edits, timer persistence and interval union passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// A root project's schedule reconstructs its progress from the task's own receipts on reload.
+import { agentScheduleProgress, mergeScheduleProgress } from '../src/data/agentScheduleProgress';
+import type { CollaborationState } from '../src/data/collaboration';
+const receipts = agentScheduleProgress({
+  checkpoints:[{key:'root',id:'step',at:'2026-05-20T09:15Z',completed:['核对清单'],note:'核对清单'},
+    {key:'other',id:'other',at:'2026-05-20T09:16Z',completed:[],note:'只有另一个任务能看到'}],
+  artifacts:[{key:'root',id:'doc',title:'核对清单'}],
+  submissions:[{key:'root',id:'submitted',at:'2026-05-20T09:20Z',artifactId:'doc'}],
+  reviews:[{key:'root',id:'review',submissionId:'submitted',at:'2026-05-20T09:25Z',verdict:'needs_changes',note:'补上最后一项'}],
+} as unknown as CollaborationState);
+const manual = [{id:'mine',at:'2026-05-20T09:17Z',text:'我已联系负责人'}];
+const log = mergeScheduleProgress(manual,receipts.get('root'))!;
+assert.deepEqual(log.map(row=>row.text), ['核对清单','我已联系负责人','已提交《核对清单》','退回修改 · 补上最后一项']);
+assert.equal(manual.length,1,'projection must never copy AI events back into the user log');

@@ -118,6 +118,9 @@ export interface Session {
 }
 
 export interface Task {
+  schedulePlanId?: string;
+  firstExecutionAt?: string;
+  scheduleDispatch?: {agentId:string; sourceDirectory?:string};
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   noteWork?: import("./noteWorkSharing").NoteWork;
   /** User-authored context, delivered with the next dispatch and retained in task history. */
@@ -146,6 +149,9 @@ export type JournalBlock =
   | { id: string; kind: "session"; sessionId: string };
 
 export interface PlanItem {
+  /** Immediate work records a start, without reserving time or implying a deadline. */
+  timing?: 'immediate' | 'scheduled';
+  reminder?: import('./agentScheduleTime').AgentReminder;
   outcomeText?: string;
   follows?: import('./scheduleProgress').FollowupSource;
   completedAt?: string;

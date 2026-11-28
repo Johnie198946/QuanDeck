@@ -37,5 +37,6 @@ test('notification labels reflect actual remaining minutes and group simultaneou
   assert.match(reminderMessage([warning],20*60000).title,/40 分钟/);
   assert.match(reminderMessage([{entry,phase:'due'}],entry.at).title,/到时间/);
   assert.match(reminderMessage([{entry,phase:'overdue'}],entry.at).title,/未完成/);
+  assert.match(reminderMessage([{...warning,due:entry.at + 30*60000}],entry.at).title,/30 分钟/);
   assert.match(reminderMessage([warning,warning],0).title,/2 项/);
 });

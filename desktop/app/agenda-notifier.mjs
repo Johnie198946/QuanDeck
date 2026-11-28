@@ -33,8 +33,8 @@ export function reminderMessage(alerts, time) {
     const names = alerts.slice(0, 3).map(({ entry }) => entry.title);
     return { title: alerts.length + ' 项日程提醒', body: names.join('、').slice(0, 160) + (alerts.length > 3 ? ' 等' : '') + '。点击查看日程。' };
   }
-  const { phase, entry } = alerts[0];
-  const minutes = Math.max(1, Math.ceil((entry.at - time) / 60000));
+  const { phase, entry, due = entry.at } = alerts[0];
+  const minutes = Math.max(1, Math.ceil((due - time) / 60000));
   const title = phase === 'warning' ? '日程还有 ' + minutes + ' 分钟' : phase === 'due' ? '日程已到时间' : '这项日程还未完成';
   return { title, body: (entry.title + ' · ' + entry.source).slice(0, 180) };
 }

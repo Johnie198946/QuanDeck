@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { AgendaEntry } from '../../data/agendaSchedule';
 import { dateDay, dayText, ganttColumns, planningTask, type PlannedTask } from '../../data/projectPlanning';
 import { DayAxisHeader, DayTrack, GanttBand, ganttDayAxis } from './HomeGanttDay';
-import { scheduleOccurrence } from '../../data/scheduleOccurrence';
+import { scheduleDate, scheduleOccurrence, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
 import { dateInZone, dayBounds, timeInZone } from '../../data/timeline';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -27,15 +27,17 @@ type Row = {
 function chartSlot(entry: AgendaEntry, today: string, zone: string, occurrence?: Row['occurrence']) {
   const [startOfToday] = dayBounds(today,zone);
   const completed = Date.parse(entry.completedAt ?? '');
+  const occurrenceDate = occurrence?.dayEnd ? scheduleDate(entry,zone) : occurrence && dateInZone(occurrence.at,zone);
   const showCompletion = entry.done && Number.isFinite(completed) &&
     (!entry.end || occurrence && dateInZone(entry.at,zone) !== dateInZone(completed,zone)) &&
-    (!occurrence || dateInZone(occurrence.at,zone) === dateInZone(completed,zone));
-  if (showCompletion) return {at:completed, until:undefined, closed:true};
-  if (occurrence) return {at:occurrence.at, until:occurrence.until, closed:false};
+    (!occurrence || occurrenceDate === dateInZone(completed,zone));
+  if (showCompletion) return {at:completed, until:undefined, closed:true,dayEnd:false};
+  if (occurrence) return {at:occurrence.at, until:occurrence.until, closed:false,dayEnd:!!occurrence.dayEnd};
   // The original overnight booking is still in progress on its second date.
   const at = entry.at < startOfToday && entry.end !== undefined && entry.end > startOfToday
     ? entry.at : agendaDisplayAt(entry,today,zone);
-  return {at, until:entry.end !== undefined ? at + entry.end - entry.at : undefined, closed:false};
+  return {at, until:entry.end !== undefined ? at + entry.end - entry.at : undefined, closed:false,
+    dayEnd:showsOriginalDayEnd(entry,at,today,zone)};
 }
 
 function chartRows(cards: BoardCard[], project: Snapshot | undefined) {
@@ -183,9 +185,11 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     const a = slotStart !== undefined ? instantColumn(slotStart) : undefined;
     const b = slotEnd !== undefined ? instantColumn(slotEnd) : undefined;
     const slotVisible = a !== undefined && b !== undefined && a < last && (b>first || a===b && b===first);
-    const stamp = (t: number) => dateInZone(t,zone).slice(5).replace('-','/')+' '+timeInZone(t,zone);
+    const time = (t:number) => slot?.dayEnd && t===at ? '24:00' : timeInZone(t,zone);
+    const stamp = (t: number) => dateInZone(slot?.dayEnd && t===at ? t-1 : t,zone).slice(5).replace('-','/')+' '+time(t);
+    const pointLabel=appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':'截止';
     const slotLabel = at === undefined ? '' : hasSpan
-      ? timeInZone(at,zone)+' – '+timeInZone(slotEnd!,zone) : (slot?.closed ? '完成 ' : '截止 ')+timeInZone(at,zone);
+      ? timeInZone(at,zone)+' – '+timeInZone(slotEnd!,zone) : (slot?.closed ? '完成 ' : pointLabel+' ')+time(at);
     return <span className="qhg-track qgt-period" data-stack={planVisible && slotVisible || undefined}>
       {todayLine()}
       {planVisible && <span className="qgt-lane"><GanttBand type={planType==='计划'?'planned':'calendar'}
@@ -193,9 +197,9 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
         description={planType+' '+label+'（按日期排定）'} onOpen={onOpen}/></span>}
       {slotVisible && at !== undefined && appointment && <span className="qgt-lane"><GanttBand
         type={hasSpan?'planned':hasWindow?'window':'deadline'} left={position(a)} right={position(b)} state={state} text={slotLabel}
-        action={'打开日程 '+appointment.title+' '+timeInZone(at,zone)}
-        description={appointment.title+' · '+(hasSpan?'已排时段':hasWindow?'可办窗口':'仅截止')+' · '+stamp(slotStart!)+(slotStart!==slotEnd?' – '+stamp(slotEnd!):'')}
-        onOpen={()=>onOpenSchedule?.(appointment.key,at)}/></span>}
+        action={'打开日程 '+appointment.title+' '+time(at)}
+        description={appointment.title+' · '+(hasSpan?'已排时段':hasWindow?'可办窗口':pointLabel)+' · '+stamp(slotStart!)+(slotStart!==slotEnd?' – '+stamp(slotEnd!):'')}
+        onOpen={()=>onOpenSchedule?.(appointment.key,slot?.dayEnd ? at-1 : at)}/></span>}
       {!planVisible && !slotVisible && (hasPlan || appointment || fallback.trim()) && <small>{hasPlan || appointment ? '本期外 · '+(label || stamp(at!)) : fallback}</small>}
     </span>;
   }
@@ -229,11 +233,11 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
               const {card,appointment} = row;
               const slot=appointment && chartSlot(appointment,date,zone,row.occurrence);
               const at=slot?.at;
-              const stamp=at!==undefined ? dateInZone(at,zone).slice(5)+' '+timeInZone(at,zone) : '';
+              const stamp=at!==undefined ? dateInZone(slot?.dayEnd ? at-1 : at,zone).slice(5)+' '+(slot?.dayEnd ? '24:00' : timeInZone(at,zone)) : '';
               const source=cardSource(card);
               const result = !row.nested && card.results[0];
               function openRow() {
-                if (appointment && at!==undefined) onOpenSchedule?.(appointment.key,at);
+                if (appointment && at!==undefined) onOpenSchedule?.(appointment.key,slot?.dayEnd ? at-1 : at);
                 else if (project && card.taskId) onOpenBoardTask(project.id,card.taskId,row.itemId);
                 else if (card.noteId) onOpenNote(card.noteId,card.todoId);
                 else if (project) onOpenProject(project.id);
@@ -245,7 +249,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                     <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && ' · '+stamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
-                </div>{daily ? <DayTrack axis={dayAxis} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
+                </div>{daily ? <DayTrack axis={dayAxis} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
                   availableAt={appointment && availableSince.get(appointment.key)}
                   dateOnly={!appointment ? (row.planned.milestone ? '里程碑' : row.planned.first === undefined ? '截止日' : row.planned.last === undefined ? '开始日' : '日期计划')+' · 未定时' : undefined}
                   originalAt={appointment && at !== appointment.at && appointment.at < dayAxis.start && !appointment.end ? appointment.at : undefined}

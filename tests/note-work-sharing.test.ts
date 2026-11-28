@@ -1,3 +1,6 @@
+import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
+import { scheduleEntries } from '../src/data/agendaSchedule';
+import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import assert from "node:assert/strict";
 import { LocalWorkdeckDataSource } from "../src/data/repository";
 import {
@@ -50,6 +53,41 @@ function act(
   );
 }
 async function main() {
+  {
+    const local = new LocalWorkdeckDataSource();
+    const wizard = await local.createProject({name:'方案入口',description:'测试',setup:{requestId:crypto.randomUUID(),tasks:[{key:'root',title:'整理清单',expected:'清单',owner:'agent',deps:[],lineIds:[],phase:'执行',include:true}]}});
+    assert.ok(wizard.ok,wizard.message);
+    const initial = await local.load();
+    const root = Object.values(initial.tasks).find(task=>task.title==='整理清单')!;
+    assert.ok(root.schedulePlanId);
+    const projectId = (await local.createProject({name:'普通入口'})).projectId!;
+    const created = (await local.createTaskWithAttachments('核对项目',[],projectId)).taskId!;
+    const human = (await local.createTaskWithAttachments('人工任务',[],projectId)).taskId!;
+    await local.setTaskOwner(created,'agent');
+    await local.addBlock('task','日志任务');
+    const journal = Object.values((await local.load()).tasks).find(task=>task.title==='日志任务')!.id;
+    await local.setTaskOwner(journal,'agent');
+    const key='quandeck.projects.v1', db=JSON.parse(memory.get(key)!);
+    const active=db.projects[projectId], inactive=db.projects[wizard.projectId!];
+    for(const id of [created,journal]) {assert.ok(active.tasks[id].schedulePlanId);delete active.tasks[id].schedulePlanId;delete active.tasks[id].scheduleDispatch;}
+    const retained=active.plans.find((p:any)=>p.taskId===journal); retained.start='10:45';
+    active.plans=active.plans.filter((p:any)=>p.taskId!==created);
+    inactive.plans=[];delete inactive.tasks[root.id].schedulePlanId;
+    memory.set(key,JSON.stringify(db));
+    for(let boot=0;boot<2;boot++) {
+      await new LocalWorkdeckDataSource().load();
+      const persisted=JSON.parse(memory.get(key)!);
+      for(const [project,id] of [[projectId,created],[projectId,journal],[wizard.projectId!,root.id]]) {
+        const snapshot=persisted.projects[project],task=snapshot.tasks[id];
+        assert.equal(snapshot.plans.filter((p:any)=>p.taskId===id).length,1);
+        assert.ok(task.schedulePlanId); assert.equal(task.scheduleDispatch,undefined); assert.deepEqual(task.sessionIds,[]);
+      }
+      assert.equal(persisted.projects[projectId].tasks[journal].schedulePlanId,retained.id);
+      assert.equal(persisted.projects[projectId].plans.find((p:any)=>p.id===retained.id).start,'10:45');
+      assert.equal(persisted.projects[projectId].tasks[human].schedulePlanId,undefined);
+    }
+    memory.clear();
+  }
   const api = new LocalWorkdeckDataSource();
   const projectId = (await api.createProject({ name: "京都" })).projectId!;
   const settings = (note: string, text: string, logic: NoteLogicStep[] = []) => ({
@@ -71,6 +109,80 @@ async function main() {
   assert.deepEqual(noteRequirement("需求：导出清单\n背景：月底核对库存\n验收标准：\n- 列名保留\n- 共有四列\n交付物：库存表.xlsx"), {
     title:"导出清单",goal:"导出清单",information:"月底核对库存",criteria:["列名保留","共有四列"],deliverable:"库存表.xlsx"
   });
+  {
+  const projectId = (await api.createProject({ name: '排期回归' })).projectId!;
+  const requirement = '修复甘特图显示';
+  const { dispatch: _agent, ...origin } = settings('schedule-test', requirement);
+  const saved = await api.createTaskWithAttachments(requirement, [], projectId, origin);
+  const taskIdForPlan = saved.taskId!;
+  assert.ok(saved.ok && taskIdForPlan);
+  const restarted = new LocalWorkdeckDataSource();
+  const replay = await restarted.createTaskWithAttachments(requirement, [], projectId, origin);
+  assert.equal(replay.taskId,taskIdForPlan);
+  const readProject = async () => (await restarted.listProjects()).find(project=>project.project.id===projectId)!;
+  const current = await readProject();
+  const plans = current.plans.filter(plan=>plan.taskId===taskIdForPlan);
+  assert.equal(plans.length,1);
+  const [plan] = plans;
+  assert.equal(plan.id,current.tasks[taskIdForPlan].schedulePlanId);
+  assert.equal(current.tasks[taskIdForPlan].sessionIds.length,0);
+  assert.equal(plan.timing,'immediate');
+  assert.equal(plan.minutes,0);
+  assert.equal(plan.reminder?.source,'default');
+  assert.equal(Date.parse(plan.reminder!.at),Date.parse(current.tasks[taskIdForPlan].createdAt)+8*3600000);
+  const entry=scheduleEntries([],[current]).find(row=>'planId' in row && row.planId===plan.id)!;
+  assert.equal(entry.at,Date.parse(plan.reminder!.at));assert.equal(entry.end,undefined);assert.equal(entry.remindAt,entry.at);
+  assert.equal(entry.taskUpdate,undefined,'saving the note to myself does not assign the task to an Agent');
+  await restarted.completePlanFollowup(plan.id,true,projectId,'人工核对完成');
+  assert.equal(scheduleEntries([],[await readProject()]).find(row=>'planId' in row && row.planId===plan.id)?.done,true);
+  await restarted.completePlanFollowup(plan.id,false,projectId);
+  const due=new Date(Date.now()+3*86400000).toISOString();
+  await restarted.addPlanProgress(plan.id,'user-move','改为新的跟进时间',projectId,{dueAt:due,expectedAt:entry.at});
+  const moved=(await readProject()).plans.find(row=>row.id===plan.id)!;
+  assert.equal(moved.start,plan.start); assert.equal(moved.reminder?.source,'manual');assert.equal(moved.reminder.at,due);
+
+  const followAt=new Date(Date.now()+4*86400000).toISOString();
+  const followId=await restarted.followPlanProgress(plan.id,{id:'follow-move',text:'等补充资料',title:'核对资料',dueAt:followAt,expectedAt:Date.parse(due)},projectId);
+  assert.ok(followId);
+  const followed=(await readProject()).plans.find(row=>row.id===plan.id)!;
+  assert.equal(followed.start,plan.start);assert.equal(Date.parse(followed.reminder!.at),Date.parse(followAt)+3600000);
+  await assert.rejects(restarted.addPlanProgress(plan.id,'stale','改期',projectId,{dueAt:followAt,expectedAt:entry.at}));
+  await restarted.addPlan({...plan,date:'2030-01-02',start:'10:15',minutes:45},projectId);
+  assert.deepEqual((await readProject()).plans.filter(row=>row.taskId===taskIdForPlan).map(row=>[row.id,row.date,row.start,row.minutes]),[[plan.id,'2030-01-02','10:15',45]]);
+  let launches=0;
+  const runtime = createRuntimeDataSource(restarted,{subscribe:()=>()=>{},scan:async()=>[],control:async()=>({}),run:async input=>({connectionId:input.connectionId,runId:'scheduled-'+ ++launches,sessionId:'source-'+launches,acceptedAt:new Date().toISOString()})});
+  try {
+    const agentId='dsh';
+    await runtime.registerAgent({id:agentId,name:'Test',short:'T',color:'#526dc5'});
+    assert((await runtime.bindRuntimeConnection(agentId,{connectionId:'test-only',tool:'dsh',projectPath:'/fixture',capabilities:{observe:true,dispatch:true,resume:true,usage:true,subAgents:true,sourceOpen:true,permissions:true}})).ok);
+    const savedText='核对事先保存的待办';
+    const source=settings('promote',savedText);
+    const noteSource={...source.noteSource,todoId:'old-todo'};
+    const savedDue='2035-01-02T07:30:00.000Z';
+    const firstSave=await restarted.createTaskWithAttachments(savedText,[],projectId,{...source,noteSource,dispatch:undefined,sourceDueAt:savedDue});
+    let savedPlan=(await readProject()).plans.find(row=>row.taskId===firstSave.taskId)!;
+    assert.equal(savedPlan.reminder?.at,savedDue);assert.equal(savedPlan.reminder.source,'note');
+    const promoted=await sendNoteDispatch(runtime,{projectId,text:savedText,origin:{...source,noteSource,dispatch:{agentId,logic:[]},schedule:{date:'2099-01-03',start:'08:00'}}});
+    assert.ok(promoted.deferred); assert.equal(promoted.taskId,firstSave.taskId);
+    const promotedPlan=(await readProject()).plans.find(row=>row.taskId===firstSave.taskId)!;
+    assert.equal(promotedPlan.id,savedPlan.id);assert.equal(promotedPlan.timing,'scheduled');assert.equal(promotedPlan.minutes,0);assert.equal(promotedPlan.reminder,undefined);
+    assert.equal((await readProject()).tasks[firstSave.taskId!].scheduleDispatch?.agentId,agentId);
+    const text='核对测试报表';
+    const receipt=await sendNoteDispatch(runtime,{projectId,text,origin:{...settings('due-test',text),dispatch:{agentId,logic:[]},schedule:{date:'2099-01-02',start:'09:00',minutes:30}}});
+    assert(receipt.ok,receipt.message);await runtime.syncRuntime();assert.equal(launches,0);
+    const due=(await readProject()).plans.find(row=>row.taskId===receipt.taskId)!;
+    await restarted.addPlan({...due,date:'2020-01-02'},projectId);
+    await Promise.all([runtime.syncRuntime(),runtime.syncRuntime()]);assert.equal(launches,1);
+    await runtime.syncRuntime();assert.equal(launches,1);
+    assert.equal((await readProject()).tasks[taskIdForPlan].sessionIds.length,0);
+  } finally { runtime.dispose(); }
+  await restarted.setTaskOwner(taskIdForPlan,'agent');
+  await assert.rejects(restarted.completePlanFollowup(plan.id,true,projectId,'旧页面上的人工操作'),/成果验收/);
+  assert.equal((await readProject()).tasks[taskIdForPlan].schedulePlanId,plan.id);
+  const transitioned=scheduleEntries([],[await readProject()]).find(row=>'planId' in row && row.planId===plan.id);
+  assert.ok(transitioned?.taskUpdate);
+  }
+  await api.switchProject(projectId);
   const [first, second] = await Promise.all([
     send("a", "核对京都班次"),
     send("b", "请核实一下京都班次"),

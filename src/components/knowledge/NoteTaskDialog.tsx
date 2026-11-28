@@ -28,6 +28,7 @@ import '../work/task-handoff.css';
 import './note-send.css';
 
 export interface NoteTaskSource extends NoteSourceRef {
+  sourceDueAt?:string;
   noteTitle: string;
   text: string;
   selected?: boolean;
@@ -99,6 +100,11 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const target = projects.find(row => row.project.id === projectId);
+  const [scheduleLater,setScheduleLater]=useState(false);
+  const [scheduleDate,setScheduleDate]=useState('');
+  const [scheduleTime,setScheduleTime]=useState('');
+  const [duration,setDuration]=useState('');
+  const chosenDate=scheduleDate || target?.date || snap.date || new Date().toLocaleDateString('en-CA');
   const continuation = useNoteContinuation(target,source.continueFrom ? '' : source.text,source.continueFrom?.artifactId);
   const continuing = !!projectId && continuation.enabled;
   const materialContext = creating ? [goal,background].filter(Boolean).join('\n') : target && projectMaterialContext(target);
@@ -243,6 +249,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         throw Error('每次可发送最多 4 张图片，合计 8 MB。请调整所选图片。');
       if (folderContext.blocked) throw Error('请先核对本次要修改的源码目录');
       if (agentId && !available.has(agentId)) throw Error('Agent 连接已变化，请重新选择');
+      if (scheduleLater && (!chosenDate || !scheduleTime || duration && (!Number.isInteger(Number(duration)) || Number(duration)<1 || Number(duration)>1440))) throw Error('请选择开始时间，预计分钟可留空。');
       const { noteId, lineIndex, todoId, selection } = source;
       if (source.localDraft) {
         const latest = await readKnowledge();
@@ -271,6 +278,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       }
       const attachments = [...new Map([...savedPictures.current.files,...(fixed?.files ?? [])].map(file=>[file.id,file])).values()];
       const origin = {key,title:source.noteTitle,noteSource,logic,customTags:instructions,
+        ...(source.todoId && source.sourceDueAt && {sourceDueAt:source.sourceDueAt}),
+        ...(scheduleLater && {schedule:{date:chosenDate,start:scheduleTime,...(duration && {minutes:Number(duration)})}}),
         ...(fixed && {continuation:fixed.origin,noteImageIds:savedPictures.current.files.map(file=>file.id)})};
       const result = agentId ? await sendNoteDispatch(runtime,{projectId:id,text:source.text,retry,attachments,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
         await api.createTaskWithAttachments(source.text,attachments,id,origin);
@@ -284,7 +293,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       const message = result.message || '请打开任务查看当前进展。';
       if (result.ok && result.dispatchMode !== 'conflict') {
         let acknowledgement = agentId ? agentLabel + ' 已受理，结果会回到这条笔记。' : '仅保存任务，尚未派发。';
-        if (agentId && (result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
+        if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
         if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement});
         else { toast(acknowledgement); onClose(); }
       } else {
@@ -363,6 +372,13 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         {missingAgent && <p className="qd-method-hint">当前没有可执行任务的 Agent。可在「设置 → Agent 管理」连接。</p>}
         <details className="qd-note-send-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
           <summary>思路与设置{selected.length+customTags.length>0 && <small>{selected.length+customTags.length} 个思路</small>}</summary>
+          <label className="qd-handoff-field">执行时间<select value={scheduleLater?'scheduled':'now'} disabled={busy}
+            onChange={event=>setScheduleLater(event.target.value==='scheduled')}><option value="now">立即执行</option><option value="scheduled">指定开始时间</option></select></label>
+          {scheduleLater && <div className="qd-note-schedule-fields">
+            <label className="qd-handoff-field">开始日期<input type="date" value={chosenDate} disabled={busy} required onChange={event=>setScheduleDate(event.target.value)}/></label>
+            <label className="qd-handoff-field">开始时间<input type="time" value={scheduleTime} disabled={busy} required onChange={event=>setScheduleTime(event.target.value)}/></label>
+            <label className="qd-handoff-field">预计分钟（可选）<input type="number" min={1} max={1440} value={duration} disabled={busy} onChange={event=>setDuration(event.target.value)}/></label>
+          </div>}
           <div className="qd-handoff-field" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setEditingTags(false);}}>
             <label htmlFor="qd-method-search">执行思路</label>
             {(selected.length>0 || customTags.length>0) && <div className="qd-method-tags">

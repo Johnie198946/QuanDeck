@@ -1,7 +1,7 @@
 // Resolve calendar days in the device's local timezone. Only durations are elapsed milliseconds.
 const HOUR = 3_600_000;
 const RANGE_UNIT = /^\s*(?:分钟|小时|公斤|[个家件份本位人名次天周年月秒种条项张组套桶箱台层页册行款段笔场支只枝斤米克字点时折倍元块成篇章批辆户轮%]|kg\b|km\b)/i;
-const DAYS: Record<string, number> = { 前天: -2, 昨天: -1, 昨日: -1, 今天: 0, 今日: 0, 明天: 1, 明日: 1, 后天: 2, 大后天: 3 };
+const DAYS: Record<string, number> = { 前天: -2, 昨天: -1, 昨日: -1, 今天: 0, 今日: 0, 明天: 1, 明日: 1, 次日: 1, 翌日: 1, 后天: 2, 大后天: 3 };
 
 function chineseNumber(text: string) {
   const digit = (char: string) => '〇一二三四五六七八九'.indexOf(char.replace('零', '〇').replace('两', '二'));
@@ -53,7 +53,7 @@ function calendarDay(text: string, now: Date) {
   }
   const monthEnd = /(下个?月|本月|这个月|月)(?:底|末)/.exec(text);
   if (monthEnd) return { date: new Date(now.getFullYear(), now.getMonth() + (monthEnd[1].startsWith('下') ? 2 : 1), 0), cue: monthEnd[0] };
-  const relative = /大后天|后天|明[天日]|今[天日]|昨[天日]|前天|[今明昨][早晚]/.exec(text);
+  const relative = /大后天|后天|[次翌]日|明[天日]|今[天日]|昨[天日]|前天|[今明昨][早晚]/.exec(text);
   if (relative) {
     const cue = relative[0];
     const offset = DAYS[cue] ?? ({ 今: 0, 明: 1, 昨: -1 }[cue[0]] ?? 0);
@@ -134,6 +134,8 @@ interface NoteTodoTime {
   dueAt: string;
   cue: string;
   dateOnly?: boolean;
+  /** The phrase denotes the end of the named day (24:00). */
+  dayEnd?: true;
   clockOnly?: true;
   alternativeDueAt?: string;
   invalid?: true;
@@ -172,9 +174,18 @@ export function noteTodoTime(input: string, now: Date): NoteTodoTime {
     if (!day && other < now) other.setDate(other.getDate()+1);
     alternativeDueAt = other.toISOString();
   }
-  return { dueAt: result.toISOString(), dateOnly: !!day && !clock, ...(!day && clock && {clockOnly:true as const}), alternativeDueAt, cue: [day?.cue, clock?.cue].filter(Boolean).join('|') };
+  return { dueAt: result.toISOString(), ...(clock?.hour === 24 && clock.minute === 0 && {dayEnd:true as const}), dateOnly: !!day && !clock, ...(!day && clock && {clockOnly:true as const}), alternativeDueAt, cue: [day?.cue, clock?.cue].filter(Boolean).join('|') };
 }
 
 export function resolveNoteTodoDue(text: string, now = new Date()): string {
   return noteTodoTime(text, now).dueAt;
+}
+
+/** A manual choice or a corrected due date takes precedence over the words in the note. */
+export function matchesDayEnd(text: string, writtenAt: string, dueAt: string) {
+  if (!writtenAt || !/[0０〇零十]|12|24|１２|２４/u.test(text)) return false;
+  const origin = new Date(writtenAt);
+  if (!Number.isFinite(origin.getTime())) return false;
+  const parsed = noteTodoTime(text,origin);
+  return parsed.dayEnd === true && Date.parse(parsed.dueAt) === Date.parse(dueAt);
 }

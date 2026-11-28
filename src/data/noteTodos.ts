@@ -1,6 +1,7 @@
 import type { OutputAttachment } from './types';
 import { validMaterialTarget, type MaterialTarget } from './materialUse';
-import { noteTodoTime } from './noteTodoDue';
+import { dateInZone, timeInZone } from './timeline';
+import { matchesDayEnd, noteTodoTime } from './noteTodoDue';
 
 import { isScheduleProgress, type ScheduleProgress } from './scheduleProgress';
 
@@ -15,6 +16,7 @@ export interface TodoOutcome {
 }
 
 export interface TodoFollowup {
+  dayEnd?: boolean;
   progress?: ScheduleProgress[];
   dueAt: string;
   note?: string;
@@ -22,6 +24,7 @@ export interface TodoFollowup {
 }
 
 export interface NoteTodo {
+  dayEnd?: boolean;
   follows?: import('./scheduleProgress').FollowupSource;
   outcome?: TodoOutcome;
   followup?: TodoFollowup;
@@ -32,6 +35,24 @@ export interface NoteTodo {
   dueAt: string;
   createdAt: string;
   completedAt?: string;
+}
+
+/** Legacy notes have no date-display flag. Recover it only from words that resolve to
+ * the stored instant. A later manual date selection takes precedence over the title. */
+export function noteDueEndsDay(todo: NoteTodo, noteUpdatedAt?: string) {
+  if (todo.dayEnd !== undefined) return todo.dayEnd;
+  const moved = todo.progress?.filter(row=>row.scheduledFor).at(-1);
+  if (moved?.scheduledFor && Date.parse(moved.scheduledFor) === Date.parse(todo.dueAt))
+    return matchesDayEnd(moved.text,moved.at,todo.dueAt);
+  return matchesDayEnd(todo.text,todo.createdAt,todo.dueAt) ||
+    (!!noteUpdatedAt && noteUpdatedAt !== todo.createdAt && matchesDayEnd(todo.text,noteUpdatedAt,todo.dueAt));
+}
+
+export function noteDueLabel(todo: NoteTodo, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const at = Date.parse(todo.dueAt);
+  const date = dateInZone(at,zone);
+  const named = noteDueEndsDay(todo) ? dateInZone(at-1,zone) : date;
+  return {date:named, time:named !== date ? '24:00' : timeInZone(at,zone)};
 }
 
 type NoteLines = { body: string; todos?: NoteTodo[] };
@@ -58,6 +79,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
   return value.every(item => {
     if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || (!item.follows && rows.has(item.lineIndex)) ||
       !Number.isSafeInteger(item.lineIndex) || item.lineIndex < 0 || item.lineIndex >= lines.length ||
+      (item.dayEnd !== undefined && typeof item.dayEnd !== 'boolean') ||
       typeof item.text !== 'string' || !item.text.trim() || !validTime(item.dueAt) || !validTime(item.createdAt) ||
       (item.progress !== undefined && (!Array.isArray(item.progress) || !item.progress.every(isScheduleProgress))) ||
       (item.completedAt !== undefined && !validTime(item.completedAt))) return false;
@@ -72,6 +94,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
         (outcome.purpose !== undefined && (typeof outcome.purpose !== 'string' || outcome.purpose.length > 240)) ||
         (outcome.url !== undefined && (typeof outcome.url !== 'string' || !outcomeUrl(outcome.url))))) return false;
     if (followup !== undefined && (!followup || !validTime(followup.dueAt) ||
+        (followup.dayEnd !== undefined && typeof followup.dayEnd !== 'boolean') ||
         (followup.receivedAt !== undefined && !validTime(followup.receivedAt)) ||
         (followup.note !== undefined && typeof followup.note !== 'string'))) return false;
     if (item.follows && (typeof item.follows.parentId !== 'string' || !item.follows.parentId ||
@@ -177,6 +200,8 @@ export function noteTodosForBody(note: NoteLines, body: string, now = new Date()
     if (!text) return [];
     if (text === todo.text) return [lineIndex === todo.lineIndex ? todo : { ...todo, lineIndex }];
     const old = noteTodoTime(todo.text, now), next = noteTodoTime(text, now);
-    return [{ ...todo, lineIndex, text, dueAt: old.cue === next.cue ? todo.dueAt : next.dueAt }];
+    if (old.cue === next.cue) return [{ ...todo, lineIndex, text }];
+    const updateDayEnd = next.dayEnd || todo.dayEnd !== undefined || todo.progress?.some(row=>row.scheduledFor);
+    return [{ ...todo, lineIndex, text, dueAt: next.dueAt, ...(updateDayEnd && {dayEnd:!!next.dayEnd}) }];
   });
 }

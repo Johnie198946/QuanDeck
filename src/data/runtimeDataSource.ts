@@ -32,7 +32,7 @@ import { LocalWorkdeckDataSource, type WorkdeckDataSource } from './repository';
 import { recordExecutionProvenance } from './executionProvenance';
 import type { Agent, CommandResult, Session, Snapshot, Orchestration, Attempt, SessionStatus } from './types';
 import type { DirectionMessage, RuntimeDriver, RuntimeCommands, RuntimeConnectionBinding, RuntimeEvent, RuntimeRunInput, RuntimeReceipt, RuntimeAction, ObservedRuntimeSession } from './runtimeContracts';
-import { ensureTimeline, reduceExecutionEvent, dateInZone, refreshTimelineStats, executionMinutesByAgent, nextDate, dayBounds, type ExecutionState } from './timeline';
+import { ensureTimeline, reduceExecutionEvent, dateInZone, refreshTimelineStats, executionMinutesByAgent, nextDate, dayBounds, instant as scheduleInstant, type ExecutionState } from './timeline';
 import { refreshBlocked, generateDraftsIn, addDraftsIn } from './ideaEngine';
 import { continuationPins, runContinuationReferences, dispatchProjectMemory, buildContextPackage, applyCollaboration, ensureCollaboration, observeRuntimeWork, taskKey, estimateTokens, hashText, taskDependencyReady, activeExecutionAncestor, type CollaborationRunStatus, type CollaborationResult, type CollaborationContext } from './collaboration';
 import { readRuntimeSubmission, runtimeBlockerReason, RUNTIME_SUBMISSION_VERSION, sameSubmissionBinding, submissionInstructions, type RuntimeSubmissionBinding, type RuntimeSubmissionEnvelope } from './runtimeSubmission';
@@ -253,8 +253,8 @@ class RuntimeSource {
     });
   }
   private lastEventError: unknown;
-  async stopGoalAutomation(){this.goalDisposed=true;this.stopGoalListening();await this.goalQueue;}
-  dispose() { this.goalDisposed=true;this.stopGoalListening();this.stopListening(); this.intelligence.dispose(); this.integrationReview.stop(); }
+  async stopGoalAutomation(){this.goalDisposed=true;clearTimeout(this.scheduleTimer);this.stopGoalListening();await this.goalQueue;}
+  dispose() { this.goalDisposed=true;clearTimeout(this.scheduleTimer);this.stopGoalListening();this.stopListening(); this.intelligence.dispose(); this.integrationReview.stop(); }
   reviewIntegration(draftId:string,projectId?:string) {return this.integrationReview.request(draftId,projectId);}
   summarizeTaskTitle(taskId: string, projectId?: string) { return this.intelligence.summarizeTaskTitle(taskId, projectId); }
   submitIntake(text: string, projectId?: string) { return this.intelligence.submitIntake(text, projectId); }
@@ -535,7 +535,38 @@ class RuntimeSource {
     this.handoffTransfers.set(key, transfer);
     try { return await transfer; } finally { this.handoffTransfers.delete(key); }
   }
-  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}) {
+  private scheduleTimer?: ReturnType<typeof setTimeout>;
+  private armScheduleTimer() {
+    if (this.scheduleTimer || this.goalDisposed) return;
+    this.scheduleTimer = setTimeout(async () => {
+      try { await this.launchDueSchedules(); }
+      catch (error) { this.lastEventError=error; }
+      finally { this.scheduleTimer = undefined; this.armScheduleTimer(); }
+    }, 15000);
+    (this.scheduleTimer as unknown as {unref?:()=>void}).unref?.();
+  }
+  private async launchDueSchedules(projects?: Snapshot[]) {
+    for (const project of projects ?? this.base.readScheduledProjects()) {
+      if (project.project.deletedAt) continue;
+      for (const task of Object.values(project.tasks)) {
+        const intent = task.scheduleDispatch;
+        if (!intent || this.goalDisposed || this.removingProjects.has(project.project.id)) continue;
+        const record = project.collaboration?.tasks[task.id];
+        if (task.completion || record && !['ready','draft'].includes(record.status) || task.noteWork?.waitsFor.length) continue;
+        if (task.sessionIds.some(id=>project.sessions[id]?.runtime?.purpose === 'execution')) continue;
+        const plan = project.plans.find(row=>row.id===task.schedulePlanId && row.taskId===task.id && !row.cancelled);
+        if (!plan) continue;
+        try {
+          if (Date.parse(scheduleInstant(plan.start,plan.date ?? project.date,project.project.timeZone)) > Date.now()) continue;
+        } catch { continue; } // Ignore one unreadable old time without starving later tasks.
+        if (intent.sourceDirectory && task.sourceDirectory?.path !== intent.sourceDirectory) {
+          if (task.sourceDirectory || !(await this.setTaskSourceDirectory(project.project.id,task.id,intent.agentId,intent.sourceDirectory)).ok) continue;
+        }
+        await this.dispatchInternal(task.id,intent.agentId,undefined,undefined,undefined,undefined,project.project.id,undefined,true);
+      }
+    }
+  }
+  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false) {
     let snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     if(!discussion&&!reviewSubmissionId&&prepareAssemblyForDispatch(structuredClone(snapshot),taskKey(taskId,itemId))){
@@ -544,7 +575,7 @@ class RuntimeSource {
     }
     const key = `${snapshot.project.id}:${taskId}:${itemId ?? ''}:${agentId}:${discussion?.planId ?? reviewSubmissionId ?? 'execute'}:${discussion?.scope ?? ''}`;
     if (this.pending.has(key)) return this.pending.get(key)!;
-    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic);
+    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic,undefined,scheduled);
     this.pending.set(key, work);
     try { return await work; } finally { this.pending.delete(key); }
   }
@@ -556,7 +587,7 @@ class RuntimeSource {
     const work=this.submitWork(...args);pending.add(work);
     try{return await work;}finally{pending.delete(work);if(!pending.size)this.preparingSubmissions.delete(id);}
   }
-  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; freshContext?: string; blockedInput?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision): Promise<CommandResult & {sessionId?: string}> {
+  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; freshContext?: string; blockedInput?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false): Promise<CommandResult & {sessionId?: string}> {
     if(this.removingProjects.has(snapshot.project.id))return {ok:false,message:"项目正在删除，未启动执行"};
     const selected = taskSourceDirectory(snapshot,taskId,itemId);
     const resolved = selected
@@ -661,6 +692,12 @@ class RuntimeSource {
     let binding!: RuntimeSubmissionBinding, prompt = '', noteSourceTask = false;
     const attemptId = itemId && !discussion ? uuid('attempt') : undefined;
     try { this.base.mutateRuntimeProject(snapshot.project.id, d => {
+      if (scheduled) {
+        const task=d.tasks[taskId], plan=d.plans.find(row=>row.id===task?.schedulePlanId && row.taskId===taskId && !row.cancelled);
+        const record=d.collaboration?.tasks[taskId];
+        if (this.goalDisposed || !plan || !task?.scheduleDispatch || task.scheduleDispatch.agentId!==agentId || record?.archived || (record && !['ready','draft'].includes(record.status)) || task.noteWork?.waitsFor.length || task.completion || task.sessionIds.some(id=>d.sessions[id]?.runtime?.purpose==='execution') || Date.parse(scheduleInstant(plan.start,plan.date??d.date,d.project.timeZone))>Date.now()) throw Error('排期已变化或任务已有执行记录。');
+      }
+      if (purpose==='execution' && !itemId && d.tasks[taskId]) delete d.tasks[taskId].scheduleDispatch;
       if (purpose === 'execution' && !revision && this.pending.has(resultReplyKey(d.project.id,taskId,itemId)))
         throw Error('用户正在回复原成果，请等待本轮修改派发');
       if (purpose==='execution' && JSON.stringify(projectReceiptFiles(d,taskId,itemId))!==JSON.stringify(receiptFiles))
@@ -978,6 +1015,7 @@ class RuntimeSource {
       rt.disconnected = false;
       s.lastActivity = event.at;
       if (event.status) { s.status = sessionState(event.status); delete rt.controlPending; }
+      if (event.status === 'running' && rt.purpose==='execution' && s.taskId && d.tasks[s.taskId]) d.tasks[s.taskId].firstExecutionAt ??= event.at;
       if (event.status === 'running') { s.startedAt ??= event.at; delete s.endedAt; s.failure = undefined; }
       if (event.status && terminal.has(s.status)) s.endedAt = event.at;
       if (event.status === 'failed') s.failure = event.reason ?? event.error ?? 'Agent 执行失败';
@@ -1639,7 +1677,7 @@ class RuntimeSource {
   async syncRuntime(): Promise<CommandResult> {
     if (this.recovering) return this.recovering;
     this.recovering = this.recover();
-    try { return await this.recovering; } finally { this.recovering = null; }
+    try { const result=await this.recovering; if (result.ok) this.armScheduleTimer(); return result; } finally { this.recovering = null; }
   }
   private async recover(): Promise<CommandResult> {
     const runs = await this.driver.listRuns?.() ?? [], known = new Set(runs.map(run => run.runId));
@@ -1691,6 +1729,7 @@ class RuntimeSource {
       try { await this.driver.recover?.({ dispatchId: rt.dispatchId, projectId: snapshot.project.id, taskId: rt.taskId, workItemId: rt.workItemId, agentId: session.agentId, connectionId: rt.connection.connectionId, prompt: rt.context.prompt, purpose: rt.purpose, collaboration: rt.collaboration, runId: rt.runId, protocol: rt.protocol, taskWorkspace: rt.taskWorkspace, sessionId: session.source.sessionId, sourceSessionId: session.source.sessionId, sequence: rt.sequence, status: sourceState(session.status), acceptedAt: rt.acceptedAt, stoppedConfirmed: rt.stoppedConfirmed === true, tokens: session.tokens }); }
       catch (error) { this.base.mutateRuntimeProject(snapshot.project.id, d => { d.sessions[session.id].failure = `恢复会话失败：${message(error)}`; }); }
     }
+    await this.launchDueSchedules();
     return { ok: true, message: '已恢复本地记录；中断执行未重放，请按源端能力继续或新建执行' };
   }
   async syncTrackedSources() {

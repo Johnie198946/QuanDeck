@@ -16,13 +16,14 @@ export function TaskScheduleButton({ taskId, itemId, compact = false, projectId,
   const { snap, projectSnapshots } = useWorkdeck();
   const [open, setOpen] = useState(false);
   const source = !projectId || projectId === snap.project.id ? snap : projectSnapshots.find(s => s.project.id === projectId) ?? snap;
-  const linked = taskId && source.plans.find(p => !p.cancelled && p.taskId === taskId && p.workItemId === itemId && (p.date ?? source.date) === (date ?? snap.date));
+  const bound = taskId && !itemId && source.plans.find(plan=>plan.id===source.tasks[taskId]?.schedulePlanId && plan.taskId===taskId && !plan.cancelled);
+  const linked = (!date && bound) || taskId && source.plans.find(p => !p.cancelled && p.taskId === taskId && p.workItemId === itemId && (p.date ?? source.date) === (date ?? snap.date));
   const title = itemId && taskId ? source.orchestrations?.[taskId]?.items[itemId]?.title : taskId ? source.tasks[taskId]?.title : '已有任务';
   return <>
     <button type="button" className={compact ? 'qd-icon-btn qd-schedule-trigger' : 'qd-text-btn qd-schedule-trigger'}
-      aria-label={`${linked ? '调整日程' : '安排日程'}：${title}`} title={linked ? `${linked.start} · ${linked.minutes} 分钟，点击调整` : '安排到日程'}
+      aria-label={`${linked ? '调整日程' : '安排日程'}：${title}`} title={linked ? (linked.timing==='immediate' ? '调整任务日程' : `${linked.start}${linked.minutes?' · '+linked.minutes+' 分钟':''}，点击调整`) : '安排到日程'}
       onClick={e => { e.stopPropagation(); setOpen(true); }}><Icon name="calendar" size={15}/>{!compact && <span>{linked ? linked.start : '安排任务'}</span>}</button>
-    {open && createPortal(<TaskScheduleDialog initialTaskId={taskId} initialItemId={itemId} initialProjectId={projectId ?? snap.project.id} initialDate={date ?? snap.date} onClose={() => setOpen(false)}/>,document.body)}
+    {open && createPortal(<TaskScheduleDialog initialTaskId={taskId} initialItemId={itemId} initialProjectId={projectId ?? snap.project.id} initialDate={date ?? (bound ? bound.date : undefined) ?? source.date} onClose={() => setOpen(false)}/>,document.body)}
   </>;
 }
 
@@ -37,9 +38,10 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
   const [taskId,setTaskId] = useState(initialTaskId ?? businessTasks(source)[0]?.id ?? '');
   const [itemId,setItemId] = useState(initialItemId ?? '');
   const [date,setDate] = useState(initialDate);
-  const existing = source.plans.find(p => !p.cancelled && p.taskId === taskId && (p.workItemId ?? '') === itemId && (p.date ?? source.date) === date);
+  const bound = !itemId && source.plans.find(plan=>!plan.cancelled && plan.taskId===taskId && plan.id===source.tasks[taskId]?.schedulePlanId);
+  const existing = bound || source.plans.find(p => !p.cancelled && p.taskId === taskId && (p.workItemId ?? '') === itemId && (p.date ?? source.date) === date);
   const [start,setStart] = useState(existing?.start ?? snap.now);
-  const [minutes,setMinutes] = useState(existing?.minutes ?? source.tasks[taskId]?.estimate ?? 30);
+  const [minutes,setMinutes] = useState(existing?.minutes || source.tasks[taskId]?.estimate || 30);
   const [kind,setKind] = useState<PlanItem['kind']>(existing?.kind ?? 'flexible');
   const [busy,setBusy] = useState(false); const [error,setError] = useState('');
   const task = source.tasks[taskId]; const orchestration = source.orchestrations?.[taskId];
@@ -47,9 +49,10 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
   useEffect(() => { const trigger=document.activeElement as HTMLElement|null; const node=dialog.current; node?.showModal(); return () => {node?.close();trigger?.focus();}; },[]);
   const changeScope = (nextProject: string,nextTask: string,nextItem: string,nextDate=date) => {
     setProjectId(nextProject);setTaskId(nextTask);setItemId(nextItem);setDate(nextDate);setError('');
+    if (bound && nextProject===projectId && nextTask===taskId && nextItem===itemId) return;
     const next=projects.find(s=>s.project.id===nextProject) ?? snap;
     const plan=next.plans.find(p=>!p.cancelled && p.taskId===nextTask && (p.workItemId??'')===nextItem && (p.date??next.date)===nextDate);
-    setStart(plan?.start??snap.now);setMinutes(plan?.minutes??next.tasks[nextTask]?.estimate??30);setKind(plan?.kind??'flexible');
+    setStart(plan?.start??snap.now);setMinutes(plan?.minutes || next.tasks[nextTask]?.estimate || 30);setKind(plan?.kind??'flexible');
   };
   const submit = async(event:FormEvent) => {
     event.preventDefault();if(!task||busy)return;
@@ -72,7 +75,7 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
       <div className="qd-schedule-field"><span>日期</span><ScheduleDateField label="日程日期" value={date} today={snap.date} disabled={busy} onChange={value=>changeScope(projectId,taskId,itemId,value)}/></div>
       <div className="qd-schedule-fields"><div className="qd-schedule-field"><span>开始时间</span><ScheduleTimeField label="开始时间" value={start} onChange={setStart} disabled={busy}/></div><label>预计分钟<input aria-label="预计分钟" type="number" min={1} max={1440} required value={minutes} onChange={e=>setMinutes(Number(e.target.value))} disabled={busy}/></label><label>安排方式<select aria-label="安排方式" value={kind} onChange={e=>setKind(e.target.value as PlanItem['kind'])} disabled={busy}><option value="flexible">弹性 · 可调整</option><option value="fixed">固定 · 不移动</option></select></label></div>
       <p className="qd-schedule-explanation qd-schedule-kind-help">{kind === 'flexible' ? '弹性安排可在“每日日程”中预览重排，确认后移到当天空档；不会自动改时间或执行任务。' : '固定安排保留你选择的时间。整理其他弹性安排时，会避开这个时段。'}</p>
-      {existing && <p className="qd-schedule-explanation">保存会调整这一天的安排；切换日期可为同一任务另加一天。</p>}
+      {existing && <p className="qd-schedule-explanation">{task?.schedulePlanId===existing.id?'保存后会更新这项任务的原日程。':'保存会调整这一天的安排；切换日期可为同一任务另加一天。'}</p>}
       {error&&<p className="qd-dialog-error" role="alert">{error}</p>}{!task&&<p role="status">先在此项目添加任务，再安排时间。</p>}
       <footer>{existing&&<button type="button" className="qd-text-btn qd-schedule-cancel" disabled={busy} onClick={()=>void cancelPlan()}>取消此安排</button>}<button type="button" className="qd-btn ghost" disabled={busy} onClick={onClose}>返回</button><button type="submit" className="qd-btn primary" disabled={busy||!task}>{busy?'保存中…':'保存安排'}</button></footer>
     </form>

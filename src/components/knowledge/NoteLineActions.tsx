@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import type { NoteTodo } from '../../data/noteTodos';
+import { noteDueLabel, type NoteTodo } from '../../data/noteTodos';
 import { Icon } from '../ui/Icon';
 import './note-row-actions.css';
 import { writerLines, type WriterLine } from './noteEditorLines';
@@ -56,7 +56,6 @@ function indentLines(editor: HTMLElement, lines: WriterLine[], todos: Map<number
 
 // Long enough to distinguish a pause from moving across the page or between keystrokes.
 const ACTION_DELAY_MS = 800;
-const two = (value: number) => String(value).padStart(2, '0');
 
 type Options = NoteLineActionProps & {
   content: RefObject<HTMLElement | null>; seed: RefObject<HTMLElement | null>;
@@ -284,9 +283,8 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
 
   return <div ref={overlay} className="qd-note-line-layer" aria-label="笔记行操作">
     {positions.map(({ index, text, raw, x, y, space, fontSize, fontFamily, startX, startY, active, todo }) => {
-      const date = todo && new Date(todo.dueAt);
-      const dateText = date && two(date.getMonth() + 1) + '-' + two(date.getDate());
-      const timeText = date && two(date.getHours()) + ':' + two(date.getMinutes());
+      const due = todo && noteDueLabel(todo);
+      const dateText = due?.date.slice(5), timeText = due?.time;
       const menuId = menuPrefix + '-' + index;
       const anchor = '--qd-todo-' + CSS.escape(menuId);
       const sendButton = <button type="button" disabled={disabled} aria-label="发送此行到帮你管" title="发送到帮你管"
@@ -306,7 +304,7 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
         </button>}
         <div className="qd-note-line-tools" style={{ left: `calc(${x}px + 2ic)`, top: y, maxWidth: `calc(${space}px - 2ic)`, fontSize, fontFamily }}>
           {todo && <button type="button" className="qd-note-time" style={{ anchorName: anchor }} popoverTarget={menuId} data-completed={!!todo.completedAt} disabled={disabled}
-            aria-label={'截止 ' + dateText + ' ' + timeText + '，查看待办操作'} title="查看待办操作">
+            aria-label={'截止 ' + dateText + ' ' + timeText + '，查看待办操作'} title={'截止 ' + due?.date + ' ' + timeText + '，查看待办操作'}>
             <span className="qd-note-time-date" aria-hidden="true"><span>{dateText}</span></span><time dateTime={todo.dueAt}>{timeText}</time>
           </button>}
           {todo && <div popover="auto" style={{ positionAnchor: anchor }} className="qd-todo-options" id={menuId} role="group" aria-label="待办操作">

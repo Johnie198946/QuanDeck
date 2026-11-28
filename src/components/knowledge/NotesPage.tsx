@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { NoteActionReview } from './NoteActionReview';
 import { addNoteTodo, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
-import { noteTodosForBody } from '../../data/noteTodos';
+import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
 import { noteDispatchPictureChoices } from '../../data/noteDispatchPictures';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
@@ -109,6 +109,12 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
     ? [...(storedAnswers ?? []), pendingAnswer] : storedAnswers ?? [], [storedAnswers, pendingAnswer]);
   const [passage, setPassage] = useState<SelectedPassage>();
   const [followUpTarget,followUp]=useState<NoteExpansion>();
+  const [agendaReceipt,setAgendaReceipt] = useState<{text:string}>();
+  useEffect(()=>{
+    if (!agendaReceipt) return;
+    const timer = window.setTimeout(()=>setAgendaReceipt(undefined),6500);
+    return ()=>window.clearTimeout(timer);
+  },[agendaReceipt]);
   const [taskSource, setTaskSource] = useState<NoteTaskSource>();
   const [dispatchReceipt,setDispatchReceipt] = useState<NoteSendReceipt>();
   useEffect(() => {
@@ -119,7 +125,9 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
   const todos = useMemo(() => noteTodosForBody(isSaved ? note : saved ?? note, view.body), [isSaved, note, saved, view.body]);
   const projectMarks = useMemo(()=>projectProgressMarks(note.id,projects),[note.id,projects]);
   const progressRows = useMemo(()=>noteProgressRows(todos,view.body,projectMarks),[todos,view.body,projectMarks]);
-  const inlineTodos = useMemo(() => todos.filter(todo => !todo.follows), [todos]);
+  const noteUpdatedAt = (isSaved ? note : saved ?? note).updatedAt;
+  const inlineTodos = useMemo(() => todos.filter(todo => !todo.follows).map(todo=>
+    todo.dayEnd === undefined && noteDueEndsDay(todo,noteUpdatedAt) ? {...todo,dayEnd:true} : todo), [todos,noteUpdatedAt]);
   const childTarget = targetTodo && todos.find(todo => todo.id === targetTodo && todo.follows);
   const inlineTarget = childTarget ? inlineTodos.find(todo => todo.lineIndex === childTarget.lineIndex)?.id : targetTodo;
   const [busy, setBusy] = useState(false);
@@ -221,7 +229,11 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
   }
   const addTodo = (index: number) => void action(async () => {
     const latest = await savedLine(index);
-    await addNoteTodo(latest.id, index, latest.body);
+    const todo = await addNoteTodo(latest.id, index, latest.body);
+    const {date,time} = noteDueLabel(todo);
+    const [year,month,day] = date.split('-').map(Number);
+    const prefix = year === new Date().getFullYear() ? '' : year+'年';
+    setAgendaReceipt({text:'已加入日程 · '+prefix+month+'月'+day+'日 '+time});
   });
   async function prepareDispatch(selection: NoteSelection, capturedBody: string, visibleLine?: string) {
     let stored: KnowledgeNote | undefined;
@@ -264,7 +276,7 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
       const url = session.previews.get(file.id);
       return url ? [[file.id,url] as const] : [];
     })), noteId: stored.id, noteTitle: localDraft ? noteDisplayTitle(session.view.title,body) : stored.title,
-      text: visibleLine ?? quote, lineIndex, selection: anchor, selected: visibleLine === undefined, localDraft, todoId });
+      text: visibleLine ?? quote, lineIndex, selection: anchor, selected: visibleLine === undefined, localDraft, todoId, sourceDueAt:todoId ? stored.todos?.find(todo=>todo.id===todoId)?.dueAt : undefined });
     dismissPassage();
   }
 
@@ -350,7 +362,7 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
           <input aria-label="笔记标题" className="qd-note-title" value={view.title === '未命名' ? '' : view.title}
             maxLength={100} placeholder="笔记标题" onChange={event => editDraft(session, { title: event.target.value })} />
           <small className="qd-note-save-state" role="status">
-            {issue || (view.saving ? '正在保存…' : view.dirty ? '正在编辑，停顿 30 秒后保存' : saved ? '已保存 · ' + editedAt(saved.updatedAt) : '新笔记')}
+            {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? '正在编辑，停顿 30 秒后保存' : saved ? '已保存 · ' + editedAt(saved.updatedAt) : '新笔记')}
           </small>
           {view.conflict && <details className="qn-save-conflict"><summary>核对保存冲突</summary>
             <p>已保存的版本 · {editedAt(view.conflict.updatedAt)}</p><strong>{view.conflict.title}</strong><pre>{view.conflict.body}</pre>

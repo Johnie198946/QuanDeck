@@ -2,6 +2,10 @@ import { followupRequest, progressReschedule } from '../src/data/scheduleProgres
 import { createMaterialRecall } from '../src/data/materialRecall';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
+import { scheduleEntries } from '../src/data/agendaSchedule';
+import { scheduleDate, scheduleOccurrence } from '../src/data/scheduleOccurrence';
+import { agendaReminders } from '../src/data/agendaReminders';
+import { dayBounds } from '../src/data/timeline';
 import { noteTodoTime, resolveNoteTodoDue } from '../src/data/noteTodoDue';
 import { addNoteTodo, addNoteTodoProgress, assignTodoMaterial, saveNoteTodoOutcome, removeNoteTodo, setNoteTodoCompleted } from '../src/data/knowledgeStore';
 import { emptyKnowledge, parseKnowledge, updateNote, type KnowledgeNote } from '../src/data/knowledgeNotes';
@@ -111,6 +115,47 @@ const body = ['先写笔记','', '三点前交稿','背景','三点前交稿','�
 const todo: NoteTodo = { id:'todo', lineIndex:4, text:'三点前交稿', dueAt:resolveNoteTodoDue('三点前交稿',now), createdAt:time, completedAt:time };
 const note: KnowledgeNote = { id:'note', title:'计划', body, revision:1, createdAt:time, updatedAt:time,
   history:[], expansions:[], attachments:[], todos:[todo] };
+// A calendar-day label changes where the point is drawn, never the stored alarm instant.
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const evening = local(2026,11,28,23,40), midnight = local(2026,11,29,0,0);
+const day = '2026-11-28', tomorrow = '2026-11-29';
+const booked = (text:string,dueAt=midnight,more:Partial<NoteTodo>={}) => scheduleEntries([{...note,updatedAt:evening,
+  todos:[{id:'night',lineIndex:0,text,createdAt:evening,dueAt,...more}]}],[])[0];
+for (const text of ['今晚十二点关灯','周六晚上12点取样','11月28日24:00关门','二十四点归还钥匙']) {
+  const entry = booked(text);
+  assert.equal(entry.dayEnd,true,text);
+  assert.equal(scheduleDate(entry,zone),day);
+  const final = scheduleOccurrence(entry,day,day,zone);
+  assert.equal(final?.at,Date.parse(midnight));
+  assert.equal(final?.dayEnd,true);
+  assert.equal(scheduleOccurrence(entry,tomorrow,day,zone),undefined,'no second booking on tomorrow');
+  const overdue = scheduleOccurrence(entry,tomorrow,tomorrow,zone);
+  assert.equal(overdue?.at,Date.parse(midnight));
+  assert.ok(!overdue?.dayEnd,'unfinished at midnight carries into today at 00:00');
+  const warned = agendaReminders([entry],{},Date.parse(midnight)-1,zone);
+  assert.deepEqual(warned.alerts.map(a=>a.phase),['warning']);
+  const dueAlert = agendaReminders([entry],warned.ledger,Date.parse(midnight),zone);
+  assert.deepEqual(dueAlert.alerts.map(a=>a.phase),['due']);
+  assert.equal(agendaReminders([entry],dueAlert.ledger,Date.parse(midnight),zone).alerts.length,0);
+}
+for (const text of ['明天零点关灯','次日00:00归还钥匙','明天12 AM取样']) {
+  assert.equal(noteTodoTime(text,new Date(evening)).dueAt,midnight,text);
+  const entry=booked(text);
+  assert.equal(scheduleOccurrence(entry,day,day,zone),undefined);
+  assert.equal(scheduleOccurrence(entry,tomorrow,day,zone)?.at,Date.parse(midnight));
+}
+const legacyMove = (text:string,scheduledFor:string) => [{id:'move',at:evening,text,scheduledFor}];
+const moved=booked('今晚十二点关灯',midnight,{progress:legacyMove('手动选择下个日期的起点',midnight)});
+assert.equal(moved.dayEnd,undefined,'manual picker takes precedence over the old title even when the timestamp is unchanged');
+const rewritten=booked('整理器材',midnight,{progress:legacyMove('改到今晚十二点',midnight)});
+assert.equal(rewritten.dayEnd,true,'the last explicitly applied night phrase also works on old records');
+const closed=booked('晚上12点签收',midnight,{completedAt:local(2026,11,29,0,12)});
+assert.equal(scheduleOccurrence(closed,day,tomorrow,zone)?.dayEnd,true);
+assert.equal(scheduleOccurrence(closed,tomorrow,tomorrow,zone)?.at,Date.parse(closed.completedAt!));
+const springDayEnd=dayBounds('2026-03-08','America/New_York')[1];
+const dstRow={...rewritten,at:springDayEnd};
+assert.equal(scheduleOccurrence(dstRow,'2026-03-08','2026-03-08','America/New_York')?.dayEnd,true);
+assert.equal(scheduleOccurrence(dstRow,'2026-03-08','2026-03-08','Europe/London'),undefined,'travel to another time zone does not invent a local midnight');
 const edit = new Date(2026,10,27,10).toISOString();
 function edited(body: string) {return updateNote(note, { title:note.title, body }, edit);}
 const inserted = edited('新的一行\n' + body);

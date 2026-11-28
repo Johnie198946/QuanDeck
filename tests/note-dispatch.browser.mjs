@@ -536,7 +536,49 @@ async function checkResultContinuation({single = false} = {}) {
   } finally { await tab.close(); }
 }
 
+async function checkExplicitTaskTime() {
+  const tab=await browser.newPage();
+  try {
+    const select=await openNote(tab);
+    await select();
+    await tab.getByRole('button',{name:'发送选段到帮你管'}).click();
+    const dialog=tab.getByRole('dialog',{name:'发送到帮你管'});
+    await openOptions(dialog);
+    assert.equal(await dialog.getByLabel('执行时间').inputValue(),'now');
+    await dialog.getByLabel('执行时间').selectOption('scheduled');
+    await dialog.getByLabel('开始日期').fill('2099-07-12');
+    await dialog.getByLabel('开始时间',{exact:true}).fill('13:45');
+    await dialog.getByLabel('预计分钟（可选）').fill('35');
+    await dialog.getByRole('button',{name:'发给 Codex'}).click();
+    await receipt(tab).filter({hasText:'已排期，到点后派发'}).waitFor();
+    const state=await tab.evaluate(async()=>{
+      const snap=await window.noteDispatchStore.load();
+      const task=Object.values(snap.tasks).find(task=>task.inputs?.some(input=>input.noteSource));
+      return {plan:snap.plans.find(plan=>plan.id===task.schedulePlanId),calls:window.noteDispatchCalls.length,sessions:task.sessionIds.length};
+    });
+    assert.deepEqual([state.plan.date,state.plan.start,state.plan.minutes,state.plan.kind],['2099-07-12','13:45',35,'fixed']);
+    assert.equal(state.calls,0);assert.equal(state.sessions,0);
+    await tab.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-journal')));
+    const taskRow=tab.locator('[data-task]').filter({has:tab.locator('button[aria-label^="调整日程："]')}).first();
+    await taskRow.locator('summary').filter({hasText:/任务详情/}).click();
+    await taskRow.getByRole('button',{name:/调整日程：/}).click();
+    const editor=tab.getByRole('dialog',{name:'调整日程'});
+    assert.equal(await editor.getByLabel('开始时间',{exact:true}).inputValue(),'13:45');
+    await editor.getByLabel('预计分钟',{exact:true}).fill('40');
+    await editor.getByLabel('日程日期',{exact:true}).fill('2099-07-13');
+    assert.equal(await editor.getByLabel('开始时间',{exact:true}).inputValue(),'13:45');
+    assert.equal(await editor.getByLabel('预计分钟',{exact:true}).inputValue(),'40');
+    assert.equal(await editor.getByLabel('安排方式',{exact:true}).inputValue(),'fixed');
+    await editor.getByRole('button',{name:'保存安排'}).click();
+    await editor.waitFor({state:'detached'});
+    const revised=await tab.evaluate(async id=>(await window.noteDispatchStore.load()).plans.filter(plan=>plan.id===id || plan.date==='2099-07-13'),state.plan.id);
+    assert.deepEqual(revised.map(plan=>[plan.id,plan.date,plan.start,plan.minutes,plan.kind]),[[state.plan.id,'2099-07-13','13:45',40,'fixed']]);
+    console.log('PASS future paper-plane dispatch and moving its existing booking without losing the time, duration or kind.');
+  } finally { await tab.close(); }
+}
+
 try {
+  await checkExplicitTaskTime();
   await checkResultContinuation({single:true});
   await checkResultContinuation();
   await checkIntakeAndRecall();

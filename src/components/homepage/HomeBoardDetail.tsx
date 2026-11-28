@@ -13,6 +13,7 @@ import { MaterialFiles } from './MaterialActions';
 import { ScheduleOutcomeDialog } from './ScheduleOutcomeDialog';
 import { TaskBrief } from './TaskBrief';
 import { RelatedMaterials } from './RelatedMaterials';
+import { scheduleDate, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
 import { dateInZone } from '../../data/timeline';
 import { agendaDisplayAt, boardStates, type BoardCard } from './homeBoardData';
 
@@ -87,8 +88,9 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
         <ul className="qht-appointments">{card.schedule.map(entry=>{
           const at=agendaDisplayAt(entry,today,zone);
           const iso=new Date(at).toISOString();
-          return <li key={entry.key} className={focusKey===entry.key ? 'is-target' : undefined}><button type="button" onClick={()=>{onClose();onOpenSchedule(entry.key,at);}}>
-            <time dateTime={iso}>{stamp(iso)}</time><span>{entry.title}</span><Icon name="arrow-right" size={14}/>
+          const dayEnd=showsOriginalDayEnd(entry,at,today,zone);
+          return <li key={entry.key} className={focusKey===entry.key ? 'is-target' : undefined}><button type="button" onClick={()=>{onClose();onOpenSchedule(entry.key,dayEnd ? at-1 : at);}}>
+            <time dateTime={iso}>{dayEnd ? scheduleDate(entry,zone).slice(5)+' 24:00' : stamp(iso)}</time><span>{entry.title}</span><Icon name="arrow-right" size={14}/>
           </button></li>;
         })}</ul>
       </section>}

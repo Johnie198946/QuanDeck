@@ -252,11 +252,18 @@ export function planIncludesInterval(plan: PlanItem, interval: Pick<ExecutionInt
   }
   return false;
 }
+// A legacy booking can contain a wall time skipped by daylight saving. Keep other bookings visible.
+export function planStartTime(plan: PlanItem, snapshot: Snapshot) {
+  try { return Date.parse(instant(plan.start, plan.date ?? snapshot.date, snapshot.project.timeZone)); }
+  catch { return NaN; }
+}
 export function plannedRange(plan: PlanItem, s: Snapshot): [number, number] | null {
   if (plan.cancelled) return null;
   const zone = s.project.timeZone ?? 'Asia/Shanghai';
   const [dayStart, dayEnd] = dayBounds(s.date, zone);
-  const start = Date.parse(instant(plan.start, plan.date ?? s.date, zone));
+  const start = planStartTime(plan,s);
+  if (!Number.isFinite(start)) return null;
+  if (!plan.minutes) return start>=dayStart && start<dayEnd ? [start,start] : null;
   const end = start + plan.minutes * 60000;
   return end > dayStart && start < dayEnd ? [Math.max(start, dayStart), Math.min(end, dayEnd)] : null;
 }

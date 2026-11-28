@@ -3,6 +3,8 @@ import { agendaReminders, type ReminderLedger } from '../src/data/agendaReminder
 import { carriedScheduleAt, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../src/data/agendaSchedule';
 
 import type { Snapshot } from '../src/data/types';
+import type { KnowledgeNote } from '../src/data/knowledgeNotes';
+import { scheduleOccurrence } from '../src/data/scheduleOccurrence';
 
 const brokenTime = {
   project:{id:'sample',name:'安排', timeZone:'America/New_York'}, date:'2026-03-08',tasks:{},
@@ -70,3 +72,55 @@ assert.equal(followup?.key,'followup:wait:t');
 assert.deepEqual(agendaReminders(recorded,{},at('2026-11-27T09:00'),zone).alerts.map(row=>row.entry.key),['followup:wait:t']);
 waitingNote.todos![0].followup!.receivedAt='2026-11-27T09:20:00+08:00';
 assert.equal(scheduleEntries([waitingNote],[]).length,1,'receiving the material cancels the follow-up reminder');
+
+const automatic: AgendaEntry = {
+  key:'plan:p:task', projectId:'p', planId:'task', title:'整理资料', source:'资料',
+  at:due - 8 * 3600000, remindAt:due, timing:'immediate', done:false,
+  taskUpdate:{status:'进行中',text:''},
+};
+const soon = agendaReminders([automatic],{},due - 3600000,zone);
+assert.deepEqual(soon.alerts.map(({phase,due:instant})=>[phase,instant]), [['warning',due]]);
+const reached = agendaReminders([automatic],soon.ledger,due,zone);
+assert.deepEqual(reached.alerts.map(row=>row.phase), ['due']);
+assert.equal(agendaReminders([automatic],reached.ledger,due + 1,zone).alerts.length,0);
+assert.equal(agendaReminders([{...automatic,done:true}],reached.ledger,due,zone).alerts.length,0);
+
+const linked = {...automatic,reminderSourceKey:entry.key};
+const shared = agendaReminders([linked,entry],{},due,zone);
+assert.deepEqual(shared.alerts.map(row=>row.entry.key),[entry.key], 'linked task shares the original notification');
+assert.equal(agendaReminders([linked,{...entry,done:true}],shared.ledger,due,zone).alerts.length,0);
+assert.equal(agendaReminders([linked],shared.ledger,due,zone).alerts.length,0,'removing the note must not replay a notification already sent');
+assert.deepEqual(agendaReminders([{...linked,remindAt:due+7200000},entry],shared.ledger,due+7200000,zone).alerts.filter(row=>row.entry.key===linked.key).map(row=>row.phase),['due']);
+
+
+// The notebook and its Agent share a point in time. “今晚24:00” also states which calendar day owns it.
+{
+  const dueAt = '2026-11-27T16:00:00.000Z', key = 'note:notebook:night';
+  const todo = {id:'night',lineIndex:0,text:'今晚24:00归还钥匙',dueAt,dayEnd:true,createdAt:'2026-11-27T02:00:00Z'};
+  const note = {id:'notebook',title:'借用清单',body:todo.text,todos:[todo]} as KnowledgeNote;
+  const task = {id:'agent',title:'准备交接',schedulePlanId:'p',owner:'agent',sessionIds:[]};
+  const plan = {id:'p',taskId:task.id,title:task.title,timing:'immediate',date:'2026-11-27',start:'10:00',minutes:0,
+    reminder:{source:'note',at:dueAt,sourceKey:key}};
+  const project = {project:{id:'sample',name:'交接',timeZone:zone},date:'2026-11-27',tasks:{agent:task},plans:[plan]} as unknown as Snapshot;
+  const ai = () => scheduleEntries([note],[project]).find(row=>'planId' in row)!;
+  const midnight = Date.parse(dueAt), shared = ai();
+  assert.ok(shared.taskUpdate);
+  assert.equal(scheduleOccurrence(shared,'2026-11-27','2026-11-27',zone)?.dayEnd,true);
+  assert.equal(scheduleOccurrence(shared,'2026-11-28','2026-11-27',zone),undefined);
+  // Electron caches the two projections separately and combines them before notifying.
+  const notifications = [...scheduleEntries([note],[]),...scheduleEntries([],[project])];
+  const first = agendaReminders(notifications,{},midnight,zone);
+  assert.deepEqual(first.alerts.map(alert=>[alert.entry.key,alert.due]),[[key,midnight]]);
+  assert.equal(agendaReminders(notifications,first.ledger,midnight,zone).alerts.length,0);
+  plan.reminder.at = '2026-11-28T16:00:00.000Z';
+  assert.equal(ai().dayEnd,undefined,'a changed due time no longer inherits the original day');
+  plan.reminder.at = dueAt;
+  plan.reminder.source = 'manual';
+  assert.equal(ai().dayEnd,undefined,'a manual midnight remains midnight even if an old source key is present');
+  plan.reminder.source = 'note';
+  plan.reminder.sourceKey = 'note:another:night';
+  assert.equal(ai().dayEnd,undefined,'another note at the same instant cannot donate its day-end meaning');
+  plan.reminder.sourceKey = key;
+  todo.dayEnd = false;
+  assert.equal(ai().dayEnd,undefined,'a true 00:00 due remains on the new day');
+}

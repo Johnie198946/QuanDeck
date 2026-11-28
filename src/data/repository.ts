@@ -1,3 +1,4 @@
+import { historicalNoteReminders, isAgentTaskPlan, noteReminder, taskReminder, taskScheduleAt, setTaskScheduleAt, type AgentReminder } from './agentScheduleTime';
 import { normalizeResultContinuation } from './resultContinuation';
 import { sourceOwner, taskSourceDirectory } from './taskSourceDirectory';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds, checkExistingFollowup, checkFollowupTarget, checkFollowupRequest, type FollowupRequest } from './scheduleProgress';
@@ -94,7 +95,7 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
   return left.length === right.length && left.every(file=>right.some(other=>file.id===other.id));
 }
 
-export interface NoteTaskOrigin { noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export interface NoteTaskOrigin { sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -597,6 +598,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if(this.mode === "local") ensureCollaboration(draft);
     mutator(draft);
     if(this.mode === "local") reconcileCollaborationEdits(previous,draft,fromRuntime);
+    if (this.mode === "local") SampleWorkdeckDataSource.fillAgentSchedules(draft,previous);
     for (const p of draft.plans) if (p.manualStartedAt && p.taskId && (draft.tasks[p.taskId]?.completion || p.workItemId && draft.orchestrations?.[p.taskId]?.items[p.workItemId]?.status === "done")) {
       (p.manualActual ??= []).push([p.manualStartedAt, new Date().toISOString()]); delete p.manualStartedAt;
     }
@@ -852,10 +854,92 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     Object.assign(spec, {goal:brief.goal, criteria:brief.criteria, reason:'note-requirement'});
   }
 
+  private registerTaskSchedule(draft: Snapshot, task: Task, origin:NoteTaskOrigin) {
+    const created = Date.parse(this.mode === 'local' ? task.createdAt : this.eventTime());
+    const from=origin.noteSource;
+    const source=from?.todoId && origin.sourceDueAt ? noteReminder(from.noteId,from.todoId,origin.sourceDueAt) : undefined;
+    SampleWorkdeckDataSource.makeTaskSchedule(draft, task, created, origin.schedule,source);
+  }
+
+  static fillAgentSchedules(draft: Snapshot, previous?: Snapshot, historic?:()=>Map<string,AgentReminder>) {
+    let changed = false;
+    const zone = draft.project.timeZone ?? 'Asia/Shanghai';
+    const roots=new Map<string,PlanItem[]>();
+    for (const plan of draft.plans) if (plan.taskId && !plan.workItemId && !plan.follows) {
+      const list=roots.get(plan.taskId);
+      if (list) list.push(plan); else roots.set(plan.taskId,[plan]);
+    }
+    for (const task of Object.values(draft.tasks)) {
+      const record = draft.collaboration?.tasks[task.id];
+      const plans = roots.get(task.id) ?? [];
+      let bound = plans.find(plan=>plan.id===task.schedulePlanId);
+      if (!bound && (task.schedulePlanId || task.owner==='agent' || record?.owner==='agent' || task.inputs?.some(input=>input.noteSource))) {
+        bound=plans.find(plan=>!plan.cancelled) ?? plans[0];
+        if (bound) {task.schedulePlanId=bound.id;changed=true;}
+      }
+      if (bound) {
+        if (bound.cancelled) continue;
+        const oldTitle = previous?.tasks[task.id]?.title;
+        if (oldTitle && oldTitle!==task.title && bound.title===oldTitle) { bound.title=task.title; changed=true; }
+        // The old automatic booking had a distinctive shape: creation minute through midnight.
+        const created=Date.parse(task.createdAt);
+        if (!bound.timing && bound.kind==='flexible' && !bound.progress?.length && !bound.completedAt &&
+            Number.isFinite(created) && (bound.date ?? draft.date)===dateInZone(created,zone) &&
+            bound.start===timeInZone(created,zone) && bound.minutes===1440-toMinutes(bound.start)) {
+          bound.timing='immediate';bound.minutes=0;changed=true;
+        }
+        if (bound.timing==='immediate') {
+          const source=task.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
+          const old=!bound.reminder && source?.todoId && historic ? historic().get('note:'+source.noteId+':'+source.todoId) : undefined;
+          const next=taskReminder(draft,task,bound,old);
+          if (bound.reminder?.at!==next.at || bound.reminder.source!==next.source || bound.reminder.sourceKey!==next.sourceKey) {
+            bound.reminder=next;changed=true;
+          }
+        }
+        continue;
+      }
+      if (task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
+      if (task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
+          !task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution' && !draft.sessions[id]?.linkedAsHistory)) continue;
+      const prior=plans.find(plan=>!plan.cancelled) ?? plans.find(plan=>plan.cancelled);
+      if (prior) task.schedulePlanId=prior.id;
+      else {
+        let created=Date.parse(task.createdAt);
+        if (!Number.isFinite(created)) {
+          try { created=Date.parse(instant(task.createdAt,previous?.date ?? draft.date,zone)); }
+          catch { continue; }
+        }
+        const ref=task.inputs?.find(input=>input.noteSource?.todoId)?.noteSource;
+        const source=ref?.todoId && historic ? historic().get('note:'+ref.noteId+':'+ref.todoId) : undefined;
+        SampleWorkdeckDataSource.makeTaskSchedule(draft,task,created,undefined,source);
+      }
+      changed=true;
+    }
+    return changed;
+  }
+
+  private static makeTaskSchedule(draft: Snapshot, task: Task, created: number, slot?:NoteTaskOrigin['schedule'],source?:AgentReminder) {
+    const zone = draft.project.timeZone ?? 'Asia/Shanghai';
+    const date = slot?.date ?? dateInZone(created, zone), start = slot?.start ?? timeInZone(created, zone);
+    const plan = this.storePlan(draft, {taskId:task.id, title:noteRequirement(task.title).title.split('\n')[0].trim().slice(0,48), date, start,
+      minutes:slot?.minutes ?? 0, kind:slot?'fixed':'flexible', timing:slot?'scheduled':'immediate'});
+    if (!slot) plan.reminder=taskReminder(draft,task,plan,source);
+    task.schedulePlanId = plan.id;
+  }
+
   async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin): Promise<NoteDispatchRegistration> {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     if (fromNote) {
+      if (fromNote.sourceDueAt!==undefined && (!fromNote.noteSource?.todoId || !noteReminder(fromNote.noteSource.noteId,fromNote.noteSource.todoId,fromNote.sourceDueAt)))
+        return {ok:false,message:'来源待办时间无效，请重新打开笔记。'};
+      if (fromNote.schedule) {
+        const {date,start,minutes}=fromNote.schedule;
+        try {
+          if (!/^\d{4}-\d\d-\d\d$/.test(date) || new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start) || (minutes !== undefined && (!Number.isInteger(minutes) || minutes<1 || minutes>1440))) throw Error();
+          instant(start,date,this.state.project.timeZone);
+        } catch {return {ok:false,message:'排期无效，请核对开始时间和时长。'};}
+      }
       if (!/^note-[a-f0-9]{64}$/.test(fromNote.key) || typeof fromNote.title !== 'string') return { ok: false, message: '笔记来源无效' };
       if (fromNote.sourceDirectory !== undefined && (typeof fromNote.sourceDirectory !== "string" || !fromNote.sourceDirectory.trim() || fromNote.sourceDirectory.length > 4096 || fromNote.sourceDirectory.includes("\0"))) return {ok:false,message:"源码目录无效，请重新选择。"};
       const source = fromNote.noteSource;
@@ -890,6 +974,13 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           if (result.taskId === taskId) {
             const task = d.tasks[taskId];
             this.registerNoteRequirement(d, task, task.noteWork!.units.join('\n'));
+            this.registerTaskSchedule(d,task,origin);
+          }
+          if (result.taskId && (result.dispatchMode==='start' || result.dispatchMode==='split')) {
+            const bound=d.tasks[result.taskId];
+            const plan=d.plans.find(row=>row.id===bound.schedulePlanId && row.taskId===bound.id && !row.cancelled);
+            if (result.taskId!==taskId && origin.schedule && plan?.timing==='immediate') this.registerTaskSchedule(d,bound,origin);
+            bound.scheduleDispatch={agentId:origin.dispatch.agentId,sourceDirectory:origin.sourceDirectory};
           }
         });
         return result;
@@ -914,7 +1005,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       task.attachments = validated;
       if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation,noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
       d.tasks[taskId] = task;
-      if (fromNote?.noteSource) this.registerNoteRequirement(d, task, request);
+      if (fromNote?.noteSource) {this.registerNoteRequirement(d, task, request);this.registerTaskSchedule(d,task,fromNote);}
       d.journal.blocks.unshift({ id: uid('block'), kind: 'task', taskId });
     });
     return { ok: true, taskId };
@@ -964,7 +1055,13 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
 
   async setTaskOwner(taskId: string, owner: "me" | "agent") {
     if (!this.state.tasks[taskId]) throw new Error("任务不存在");
-    this.update(d => { d.tasks[taskId].owner = owner; });
+    this.update(d => {
+      const task = d.tasks[taskId];
+      const managed = Object.values(d.collaboration?.goalPlans ?? {}).some(versions=>versions.at(-1)?.tasks.some(row=>row.taskId===taskId));
+      if (this.mode === 'local' && owner === 'agent' && task.owner !== owner && !task.completion && !task.sessionIds.length && d.defaultAgent && !task.scheduleDispatch && !managed) task.scheduleDispatch = {agentId:d.defaultAgent};
+      if (owner === 'me') delete task.scheduleDispatch;
+      task.owner = owner;
+    });
   }
 
   async addManualSubtask(taskId: string, parentId: string, title: string): Promise<CommandResult & { itemId?: string }> {
@@ -1442,25 +1539,30 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) !== date) throw new Error("请选择有效的日期");
     if (this.mode === "local" && !plan.taskId) throw new Error("请先选择任务");
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(plan.start)) throw new Error("请选择有效的开始时间");
+    instant(plan.start,date,this.state.project.timeZone);
     if (!Number.isInteger(plan.minutes) || plan.minutes < 1 || plan.minutes > 1440)
       throw new Error("预计时长应为 1 至 1440 分钟");
     if (plan.kind !== "fixed" && plan.kind !== "flexible") throw new Error("请选择日程类型");
     if (plan.taskId && !this.state.tasks[plan.taskId]) throw new Error("关联的任务不存在");
     if (plan.workItemId && (!plan.taskId || !this.state.orchestrations?.[plan.taskId]?.items[plan.workItemId]))
       throw new Error("关联的子任务不存在");
-    this.update((d) => {
-      // Scheduling an existing task never creates another task. A repeated save
-      // edits that task/scope's plan while retaining its identity and actuals.
-      const existing = plan.taskId && d.plans.find(p => p.taskId === plan.taskId && p.workItemId === plan.workItemId && (p.date ?? d.date) === date);
-      const input = { title: plan.title.trim(), taskId: plan.taskId, workItemId: plan.workItemId, start: plan.start, minutes: plan.minutes, kind: plan.kind, date, cancelled: false };
-      if (existing) Object.assign(existing, input);
-      else d.plans.push({ ...input, id: uid("p"), actual: [] });
+    this.update(draft => { SampleWorkdeckDataSource.storePlan(draft, {...plan,date,timing:"scheduled"}); });
+  }
+
+  private static storePlan(d: Snapshot, plan: Omit<PlanItem,'id'|'actual'> & {date:string}): PlanItem {
+      const date = plan.date;
+      const boundId = plan.taskId && !plan.workItemId && d.tasks[plan.taskId]?.schedulePlanId;
+      const existing = (boundId && d.plans.find(row => row.id === boundId && row.taskId === plan.taskId)) || (plan.taskId && d.plans.find(p => !p.cancelled && !p.follows && p.taskId === plan.taskId && p.workItemId === plan.workItemId && (p.date ?? d.date) === date));
+      const input = { title: plan.title.trim(), taskId: plan.taskId, workItemId: plan.workItemId, start: plan.start, minutes: plan.minutes, kind: plan.kind, timing:plan.timing, date, cancelled: false };
+      const saved = existing ? Object.assign(existing, input) : {...input,id:uid('p'),actual:[]};
+      if (saved.timing==='scheduled') delete saved.reminder;
+      if (!existing) d.plans.push(saved);
       d.plans.sort((a, b) => (a.date ?? d.date).localeCompare(b.date ?? d.date) || toMinutes(a.start) - toMinutes(b.start));
-    });
+      return saved;
   }
 
   async applyPlanMoves(moves: PlanMove[]) {
-    this.update(d=>{const targets=moves.map(move=>[validatePlanMove(d,move),move] as const);for(const [plan,move] of targets)plan.start=move.to;});
+    this.update(d=>{const targets=moves.map(move=>[validatePlanMove(d,move),move] as const);for(const [plan,move] of targets){plan.start=move.to;plan.timing='scheduled';}});
   }
 
   async followPlanProgress(planId: string, request: FollowupRequest) {
@@ -1473,7 +1575,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const existing = d.plans.find(plan => plan.follows?.parentId === planId && plan.follows.progressId === request.id);
       if (existing && !request.existing) { childId = existing.id; return; }
       const due = Date.parse(request.dueAt), zone = d.project.timeZone ?? 'Asia/Shanghai';
-      checkFollowupTarget(request, Date.parse(instant(parent.start, parent.date ?? d.date, zone)), planFinished(parent, d));
+      checkFollowupTarget(request, taskScheduleAt(d,parent), planFinished(parent, d));
       const next = due + 3600000;
       if (request.existing) {
         if (!existing || existing.cancelled) throw Error('这条跟进已移除');
@@ -1486,8 +1588,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         d.plans.push({id: childId, title: request.title, follows:{parentId: planId, progressId: request.id},
           start: timeInZone(due, zone), date: dateInZone(due, zone), minutes: 15, kind: 'flexible', actual: []});
       }
-      parent.date = dateInZone(next, zone);
-      parent.start = timeInZone(next, zone);
+      setTaskScheduleAt(d,parent,next);
     });
     return childId;
   }
@@ -1496,6 +1597,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     this.update(d => {
       const plan = d.plans.find(plan => plan.id === planId && !plan.cancelled);
       if (!plan) throw Error('日程不存在');
+      if (isAgentTaskPlan(d,plan)) throw Error('AI 任务请在成果验收中确认完成。');
       if (completed && (result !== undefined || !plan.follows)) {
         if (typeof result !== 'string' || !result.trim() || result.trim().length > 2000) throw Error('请写一句结果');
         if (plan.completedAt && plan.outcomeText && plan.outcomeText !== result.trim())
@@ -1512,8 +1614,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     this.update(d => {
       const plan = d.plans.find(item => item.id === planId);
       if (!plan || plan.cancelled) throw new Error('日程不存在或已取消');
-      const zone = d.project.timeZone ?? 'Asia/Shanghai';
-      const start = move ? Date.parse(instant(plan.start, plan.date ?? d.date, zone)) : 0;
+      const start = move ? taskScheduleAt(d,plan) : 0;
       const duration = plan.follows ? 0 : plan.minutes * 60_000;
       if (move?.correctsProgressId !== undefined) checkProgressCorrection(plan.progress, move, start + duration, id);
       const previous = plan.progress?.find(p => p.id === id);
@@ -1523,8 +1624,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         if (move.fromSaved && plan.progress?.at(-1)?.id !== id) throw Error('已有更新的进展，请核对后改期');
         checkProgressMove(move, start);
         const at = Date.parse(move.dueAt) - duration;
-        plan.start = timeInZone(at, zone);
-        plan.date = dateInZone(at, zone);
+        setTaskScheduleAt(d,plan,at);
         record.scheduledFor = move.dueAt;
         if (move.correctsProgressId) record.correctsProgressId = move.correctsProgressId;
       } else if (!move && !previous) record.keptTime = true;
@@ -2740,6 +2840,7 @@ export class LocalWorkdeckDataSource {
     try {
       this.library = readProjectLibrary();
       let migrated = false;
+      let oldReminders:Map<string,AgentReminder>|undefined;
       for (const project of Object.values(this.library.projects)) {
         if (project.project.deletedAt) continue;
         migrated = normalizeTaskIdentities(project) || migrated;
@@ -2747,6 +2848,7 @@ export class LocalWorkdeckDataSource {
         if(recoverInitialSpecAssemblyBaselines(project))migrated=true;
         if(!project.intelligence){ensureIntelligence(project);migrated=true;}
         if(recoverIntegrationReviews(project))migrated=true;
+        if(SampleWorkdeckDataSource.fillAgentSchedules(project,undefined,()=>oldReminders ??= historicalNoteReminders())){project.version++; migrated=true;}
         if(Object.values(project.intelligence!.jobs).some(job=>job.status==='queued'||job.status==='running')){recoverIntelligenceJobs(project);migrated=true;}
       }
       if (migrated) persistProjectLibrary(this.library);
@@ -2836,6 +2938,12 @@ export class LocalWorkdeckDataSource {
     if(changed){
       this.commit(next);this.emit();
     }
+  }
+  readScheduledProjects(): Snapshot[] {
+    if (this.readError) throw this.readError;
+    return Object.values(this.library.projects)
+      .filter(project => !project.project.deletedAt && Object.values(project.tasks).some(task => task.scheduleDispatch))
+      .map(project => this.engine(project.project.id).peek());
   }
   private engine(id = this.library.activeProjectId ?? '') {
     if (id && (!this.library.projects[id] || this.library.projects[id].project.deletedAt)) throw new Error('项目已删除、归档或不存在');
@@ -3123,6 +3231,7 @@ export class LocalWorkdeckDataSource {
       plan.drafts = tasks ?? [];
       approveDirection(snapshot, plan);
       materializeGoalPlan(snapshot, plan, {implicitSlots:false});
+      SampleWorkdeckDataSource.fillAgentSchedules(snapshot);
     }
     const savedFiles: OutputAttachment[] = [];
     try {

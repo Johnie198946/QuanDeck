@@ -3,7 +3,7 @@ import { noteTaskLabel } from './noteTaskLabel';
 import { scheduleOutcomeGroups } from './scheduleOutcomeGroups';
 import { outcomeShelf } from '../components/homepage/outcomeShelf';
 import { scheduleEntries } from './agendaSchedule';
-import { occurrences } from './scheduleOccurrence';
+import { occurrences, scheduleDate } from './scheduleOccurrence';
 import { buildKnowledgeIndex, buildNoteGraph, searchKnowledge } from './knowledgeIndex';
 import { makeSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { noteListItems, type NoteList, type NoteListImage } from './noteListItems';
@@ -180,11 +180,11 @@ export function queryWorkspace(source:WorkspaceSource,question:string,quote:stri
     const offset=/明天|明日/u.test(text)?1:/昨天|昨日/u.test(text)?-1:0;
     const day=new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
     const all=/所有|全部|成果库/u.test(text);
-    const agenda=all ? entries.map(entry=>({entry,at:entry.at})) : occurrences(entries,day,today,zone);
-    for(const {entry,at} of agenda){
+    const agenda=all ? entries.map(entry=>({entry,at:entry.at,dayEnd:entry.dayEnd && scheduleDate(entry,zone)!==dateInZone(entry.at,zone)})) : occurrences(entries,day,today,zone);
+    for(const {entry,at,dayEnd} of agenda){
       if(/未完成|没完成|还要做|今天要做/u.test(text)&&entry.done || /已完成|成果库/u.test(text)&&!entry.done) continue;
       const todo='noteId' in entry ? notes.find(n=>n.id===entry.noteId)?.todos?.find(t=>t.id===entry.todoId) : undefined;
-      rows.push({sourceNoteIds:'noteId' in entry?[entry.noteId]:undefined,group:entry.source,label:entry.title,detail:[dateInZone(at,zone)+' '+timeInZone(at,zone),entry.done?'已完成':'待办',todo?.outcome?.text||entry.progress?.at(-1)?.text].filter(Boolean).join(' · '),
+      rows.push({sourceNoteIds:'noteId' in entry?[entry.noteId]:undefined,group:entry.source,label:entry.title,detail:[dayEnd ? scheduleDate(entry,zone)+' 24:00' : dateInZone(at,zone)+' '+timeInZone(at,zone),entry.done?'已完成':'待办',todo?.outcome?.text||entry.progress?.at(-1)?.text].filter(Boolean).join(' · '),
         target:{page:'home',key:entry.key,at}});
     }
     noun='条日程';

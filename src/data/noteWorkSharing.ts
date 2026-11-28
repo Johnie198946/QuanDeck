@@ -30,6 +30,7 @@ export interface NoteDispatchRegistration {
   message?: string;
   taskId?: string;
   dispatchMode?: NoteDispatchMode;
+  deferred?: boolean;
 }
 type LinkedOrigin = NoteTaskOrigin & { dispatch: NoteDispatchSettings };
 

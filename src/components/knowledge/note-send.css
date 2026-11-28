@@ -65,3 +65,5 @@
 .qd-note-recipient > span { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; }
 .qd-note-recipient select { width:100%; }
 .qd-note-recipient > span + select { padding-inline-start:40px; }
+
+.qd-note-schedule-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }

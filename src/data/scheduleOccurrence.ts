@@ -1,17 +1,31 @@
 import { carriedScheduleAt, type AgendaEntry } from './agendaSchedule';
-import { dayBounds } from './timeline';
+import { dateInZone, dayBounds } from './timeline';
+
+/** The millisecond before local midnight belongs to the calendar day the author named. */
+export function scheduleDate(entry: AgendaEntry, zone: string) {
+  return dateInZone(entry.dayEnd ? entry.at - 1 : entry.at,zone);
+}
+
+/** Default navigation shows a pending past deadline on today; historical labels retain its day. */
+export function showsOriginalDayEnd(entry: AgendaEntry, at: number, today: string, zone: string) {
+  if (!entry.dayEnd || at !== entry.at) return false;
+  const named = scheduleDate(entry,zone);
+  return named !== dateInZone(at,zone) && (entry.done || named >= today);
+}
 
 /** Keep the original due date visible in history. Overdue entries also appear on today or the day of completion. */
 export function scheduleOccurrence(entry: AgendaEntry, date: string, today: string, zone: string) {
   const [start, end] = dayBounds(date, zone);
+  if (entry.dayEnd && entry.at === end) return {entry, at:end, until:undefined, dayEnd:true as const};
+  const fromPreviousDay = entry.dayEnd && entry.at === start;
   const hasDuration = entry.end !== undefined && entry.end > entry.at;
-  const overlaps = entry.at < end && (hasDuration ? entry.end! > start : entry.at >= start);
+  const overlaps = !fromPreviousDay && entry.at < end && (hasDuration ? entry.end! > start : entry.at >= start);
   // Keep the original booking in history. On a different completion day show the real
   // instant it was closed, whether it was completed early or late.
   const finished = Date.parse(entry.completedAt ?? '');
   if (!overlaps && entry.done && finished >= start && finished < end)
     return {entry, at:finished, until:undefined};
-  const carry = !overlaps && entry.at < start && !entry.done && date === today;
+  const carry = !overlaps && (entry.at < start || fromPreviousDay) && !entry.done && !entry.cancelled && date === today;
   if (!overlaps && !carry) return;
   const at = carry ? carriedScheduleAt(entry.at, date, zone) : Math.max(start, entry.at);
   const until = hasDuration && carry ? at + entry.end! - entry.at : entry.end;
