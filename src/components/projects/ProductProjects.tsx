@@ -17,7 +17,7 @@ import { startProductTaskDrag } from '../deck/ProductExecution';
 import type { Snapshot } from '../../data/types';
 import { ProjectMemory } from './ProjectMemory';
 import { ProjectSubmit } from './projectResultCards';
-import { ProjectCover, ProjectRail, ProjectOverview } from './ProjectOverview';
+import { ProjectCover, ProjectOverview } from './ProjectOverview';
 import './product-projects.css';
 import './manage-overview.css';
 import './manage-records.css';
@@ -72,7 +72,7 @@ export function ProjectHub(props: ProjectHubProps) {
   const toolEntry=entry?.inbox ? undefined : entry;
   return <>
     <Activity mode={toolsOpen ? 'hidden' : 'visible'}>
-      <AgentInbox initial={entry?.inbox ? entry : undefined} onWriteNote={props.onWriteNote} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={id=>props.onShowTools(true,id)}/>
+      <AgentInbox initial={entry?.inbox ? entry : undefined} onCreateProject={props.onCreateProject} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={id=>props.onShowTools(true,id)}/>
     </Activity>
     {toolsOpen && <><div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={()=>props.onShowTools(false)}><Icon name="chevron-left" size={14}/>返回收件箱</button></div>
       <ProjectTools key={JSON.stringify(toolEntry)} {...props} boardEntry={toolEntry}/></>}
@@ -195,7 +195,7 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
         if(folded.has(current.node.key))fold(current.node.key);
         openTask(id,result.itemId);
       } else {
-        const result=await api.createTaskWithAttachments(title,[],snap.project.id);
+        const result=await api.createTaskWithAttachments(title,[],snap.project.id,undefined,'manual');
         if(!result.ok||!result.taskId) throw Error(result.message||'任务未创建');
         openTask(result.taskId);
       }
@@ -213,7 +213,7 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
   const detailsKey = current?.node.key + ':' + editingDates;
   const projectHeader = <header className="qp-head qp-project-head qm-project-header"><div className="qm-project-identity"><ProjectCover project={snap.project}/><div><div className="qp-project-title">
         <h2>{snap.project.name}</h2>
-        {activeView !== 'summary' && projectSnapshots.length > 1 && <label className="qp-project-switch">
+        {projectSnapshots.length > 1 && <label className="qp-project-switch">
           <Icon name="chevron-down" size={17}/>
           <select aria-label="切换项目" value={snap.project.id} onChange={event => {
             selectProject(event.target.value);
@@ -226,7 +226,6 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
       </header>;
   const projectTabs = <nav className="qp-tabs" aria-label="项目页签">{views.map(([key,label])=><button type="button" key={key} aria-current={activeView===key?'page':undefined} onClick={()=>{setActiveView(key);setEditingDates(false);}}>{label}</button>)}</nav>;
   return <main className="qp-hub" data-project-view={activeView} data-has-project={Boolean(snap.project.id)}>
-    {(!snap.project.id || activeView === 'summary') && <ProjectRail snapshots={projectSnapshots} registers={registers} activeId={snap.project.id} select={selectProject} create={onCreateProject}/>}
     {!snap.project.id?<section className="qp-stage qp-empty"><Icon name="folder" size={44}/><h2>开始一个项目</h2><p>把目标拆成任务，在这里跟进交付。</p><button type="button" className="qp-btn primary" onClick={onCreateProject}>新建项目</button></section>:<section className="qp-stage">
       {activeView==='timeline'?<div className="qp-calendar-project">{projectHeader}{projectTabs}</div>:<>{activeView!=='tasks'&&projectHeader}{projectTabs}</>}
       {newTask&&(activeView==='tasks'||activeView==='summary')&&<form className="qp-new-task qp-actions" onSubmit={event=>{event.preventDefault();void addTask();}}>

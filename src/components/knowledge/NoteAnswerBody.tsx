@@ -16,7 +16,7 @@ type AnswerNode = {
 
 // Some agents leave a space just before the closing bold marker. GFM emits this
 // as literal text. Repair only that case in prose, preserving code and escaped examples.
-function answerEmphasis() {
+export function answerEmphasis() {
   return (root: AnswerNode, file: { toString(): string }) => {
     const original = file.toString();
     function visit(node: AnswerNode) {

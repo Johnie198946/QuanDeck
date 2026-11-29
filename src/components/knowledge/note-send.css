@@ -25,9 +25,12 @@
 .qd-send-pictures { margin:16px 0 0; padding:0; border:0; min-width:0; font-size:12px; }
 .qd-send-pictures legend { margin-bottom:6px; color:var(--qd-body); }
 .qd-send-pictures small { color:var(--qd-muted); }
-.qd-send-pictures > div { display:flex; flex-wrap:wrap; gap:6px; max-height:150px; overflow:auto; }
+.qd-send-file-options { display:flex; flex-wrap:wrap; gap:6px; max-height:150px; overflow:auto; }
 .qd-send-pictures label { display:inline-flex; align-items:center; gap:6px; padding:4px 7px; min-width:0; cursor:pointer; }
-.qd-send-pictures > div label { max-width:100%; border:1px solid var(--qd-line); border-radius:var(--qd-r); }
+.qd-send-file-options label { max-width:100%; border:1px solid var(--qd-line); border-radius:var(--qd-r); }
+.qd-send-other-files { margin-top:6px; }
+.qd-send-other-files summary { cursor:pointer; color:var(--qd-muted); }
+.qd-send-other-files[open] summary { margin-bottom:6px; }
 .qd-send-pictures label:has(:checked) { background:var(--qd-inset); }
 .qd-send-pictures input { accent-color:var(--qd-brand); }
 .qd-send-pictures img { width:34px; height:26px; display:block; object-fit:contain; }

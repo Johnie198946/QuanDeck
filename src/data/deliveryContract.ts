@@ -34,6 +34,8 @@ export interface VerifiedDeliveryFile {
   verifiedAt: string;
   path?: string;
   storagePath?: string;
+  /** Dimensions returned after the native image decoder read the stored bytes. */
+  imageSize?: {width: number; height: number};
   textBody?: string;
 }
 export interface DeliveryReceipt extends DeliveryItemInput {

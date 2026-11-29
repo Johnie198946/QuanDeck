@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { prepareTaskWorktree } from "./runtime/task-worktree.mjs";
-import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, realpath, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,21 @@ import { createBridgeService, createBridgeServer, resumeCommand, validDirectory,
 
 const MAIN = "019a7d11-6213-7110-9279-000000000001";
 const CHILD = "019a7d11-6213-7110-9279-000000000002";
+test('macOS opens a symlinked npm Agent using the selected Node even with a minimal desktop PATH', async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'qd-launcher-'));
+  try {
+    const cli = path.join(folder, 'cli.js'), launcher = path.join(folder, 'codex');
+    await writeFile(cli, '#!/usr/bin/env node\nconsole.log(process.argv[2]);', { mode: 0o755 });
+    await symlink(cli, launcher);
+    const invocation = await commandInvocation(launcher, ['hello world'], 'darwin', {
+      env: { PATH: '/usr/bin:/bin' }, nodePath: process.execPath,
+    });
+    assert.equal(invocation.binary, process.execPath);
+    assert.deepEqual(invocation.args, [await realpath(cli), 'hello world']);
+    assert.equal(execFileSync(invocation.binary, invocation.args, {env:invocation.env,encoding:'utf8'}).trim(), 'hello world');
+    await assert.rejects(commandInvocation(launcher, [], 'darwin', {nodePath:path.join(folder,'missing')}), {code:'NODE_REQUIRED'});
+  } finally { await rm(folder, {recursive:true,force:true}); }
+});
 function fixture(overrides = {}) {
   const opened = []; const calls = [];
   const service = createBridgeService({

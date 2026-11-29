@@ -31,7 +31,6 @@ type WriterOptions = NoteLineActionProps & {
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
 };
 export interface WriterHandle {
-  focusQuote: (selection: NoteSelection) => void;
   insertFile: (file: File, url: string, id: string, range?: Range) => Range | undefined;
   replaceFile: (from: string, to: string) => boolean;
   insertText: (text: string) => void;
@@ -257,18 +256,8 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
     selection.addRange(range);
   }
 
-  function focusQuote(selection: NoteSelection) {
-    if (!content.current || !seed.current) return;
-    refreshIndex();
-    const range = resolveNoteRange(content.current, seed.current, text, selection);
-    if (!range) return;
-    setRange(range);
-    range.startContainer.parentElement?.scrollIntoView({block:'nearest'});
-  }
-
   useLayoutEffect(() => {
     editor({
-      focusQuote,
       insertFile(file, url, id, range) {
         setRange(range ?? lastRange.current);
         let element: HTMLElement;

@@ -44,9 +44,11 @@ export function taskExecutionPresentation(snapshot: Snapshot, taskId: string) {
   const primaryTitle = selected?.row.title ?? primarySession?.title;
   const attentionStates = ['waiting_permission', 'waiting_reply', 'failed'] as const;
   const attention = attentionStates.flatMap(state => {
-    const count = rows.filter(row => (row.entry?.state ?? (row.sessionId ? snapshot.sessions[row.sessionId]?.status : undefined)) === state).length;
+    const count = activity.filter(entry => entry.state === state && !entry.decisionPlanId).length;
     return count ? [{ state, count, label: `${count} 项${state === 'waiting_permission' ? '待授权' : state === 'waiting_reply' ? '待回复' : '执行异常'}` }] : [];
   });
+  const decisions = activity.filter(entry => entry.decisionPlanId).length;
+  if (decisions) attention.push({state:'waiting_reply',count:decisions,label:`${decisions} 项待确认`});
   const deliveries = [...deliveredChildren, ...roots.flatMap(session => idleSessionDelivery(snapshot, session) ?? [])];
   return { hasChildActivity, rows, primarySession, primaryTitle, attention, deliveries };
 

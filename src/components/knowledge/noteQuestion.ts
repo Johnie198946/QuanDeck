@@ -36,8 +36,12 @@ function publish(session: DraftSession, state: QuestionState) {
 export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, publicLinks?: string[], materials:QuestionMaterials = {}, parentAnswerId?:string, source?:WorkspaceSource) {
   if (session.discarded || noteQuestionBusy(session)) return;
   const { body, saved } = session.view;
+  const parent = parentAnswerId ? saved?.expansions.find(answer => answer.id === parentAnswerId) : undefined;
+  const discussionProjectId = parent?.discussionProjectId ?? materials.discussionProjectId;
+  // Project discussions use the native project snapshot. Global lookup and note-edit actions belong to ordinary questions.
+  const workspaceSource = discussionProjectId ? undefined : source;
   const input = {
-    noteId: session.noteId, question, ...materials, ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
+    noteId: session.noteId, question, ...materials, ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
     ...(publicLinks?.length && { usePublicSources: true, publicLinks }),
   };
@@ -73,13 +77,12 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
     let unsubscribe: (() => void) | undefined;
     session.onDiscard=()=>{active.delete(session);questions.delete(session);unsubscribe?.();unsubscribe=undefined;};
     try {
-      const last=parentAnswerId && saved?.expansions.find(e=>e.id===parentAnswerId);
-      let workspace=source && queryWorkspace(source,question,quote);
-      if(!workspace && last && last.workspace && source && /其中|这几|它们|刚才|上面|这些/.test(question))
-        workspace=queryWorkspace(source,last.question,last.selection.quote);
-      const canLookup=!!source && allowWorkspaceLookup(question,quote,!!(materials.background || materials.memoryRefs?.length || publicLinks?.length));
+      let workspace=workspaceSource && queryWorkspace(workspaceSource,question,quote);
+      if(!workspace && parent?.workspace && workspaceSource && /其中|这几|它们|刚才|上面|这些/.test(question))
+        workspace=queryWorkspace(workspaceSource,parent.question,parent.selection.quote);
+      const canLookup=!!workspaceSource && allowWorkspaceLookup(question,quote,!!(materials.background || materials.memoryRefs?.length || materials.attachmentRefs?.length || publicLinks?.length));
       const reads=workspace?[workspace]:[];
-      const operations=source && noteActionRequest(source.library,session.noteId,selection,question);
+      const operations=workspaceSource && noteActionRequest(workspaceSource.library,session.noteId,selection,question);
       const targets=operations && actionEvidence(operations);
       const host = desktopHost();
       if (!host?.expandKnowledge) throw new Error('请在桌面版连接 Agent 后提问');
@@ -97,9 +100,9 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
       let result=await request(canLookup);
       if(session.discarded) return;
       const lookup=!operations && canLookup && readWorkspaceLookup(result.answer);
-      if(lookup && source){
+      if(lookup && workspaceSource){
         for(const spec of lookup){
-          const pass=queryWorkspace(source,question,quote,Date.now(),spec);
+          const pass=queryWorkspace(workspaceSource,question,quote,Date.now(),spec);
           if(pass) reads.push(pass);
         }
         requestId=crypto.randomUUID();
@@ -107,6 +110,9 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
         if(readWorkspaceLookup(result.answer)) throw Error('Agent 尚未给出查询结论，请重新提问');
       }
       if(session.discarded) return;
+      if (discussionProjectId && (result.discussionProjectId !== discussionProjectId || !result.discussionProjectName)) {
+        throw new Error('未收到所选项目的背景，请重试提问');
+      }
       let answerText=result.answer;
       const actionPlan=readNoteAction(answerText,operations);
       if(actionPlan)answerText='已拟好 '+actionPlan.changes.length+' 项修改，请核对对象与内容后应用。';
@@ -122,7 +128,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
           }
         } else if (/^\s*(?:`{3}(?:json)?\s*)?\{/u.test(answerText)) answerText=reads[0].summary+'。';
       }
-      void save({ id: crypto.randomUUID(), ...materials, ...(actionPlan && {actionPlan}), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, conversationMode:result.conversationMode, at: new Date().toISOString(), selection, question,
+      void save({ id: crypto.randomUUID(), ...materials, ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(actionPlan && {actionPlan}), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, conversationMode:result.conversationMode, at: new Date().toISOString(), selection, question,
         ...(reads[0] && {workspace:reads[0]}), ...(reads.length>1 && { additionalReads:reads.slice(1) }), answer: answerText, sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
     } catch (error) {
       publish(session, { status: 'failed', message: error instanceof Error ? error.message : '提问未完成', retry: () => void send() });

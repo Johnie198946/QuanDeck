@@ -14,6 +14,8 @@ export interface RuntimeRunInput {
   dispatchId: string; projectId: string; taskId: string; workItemId?: string;
   agentId: string; connectionId: string; prompt: string; title?: string;
   purpose: 'execution' | 'discussion' | 'review'; sourceSessionId?: string;
+  /** Resume only this acknowledged predecessor in the named provider session. */
+  resumeFromRunId?: string;
   /** Transport hint for note-origin work; execution permissions and delivery use the project contract. */
   noteSourceTask?: boolean;
   /** IDs only. Image bytes are transient and never recorded in run snapshots. */
@@ -45,6 +47,8 @@ export interface RuntimeEvent {
   submission?: unknown;
   /** Source protocol confirmed a successful model turn; waiting_reply alone is not completion. */
   turnCompleted?: boolean;
+  referenceCorrectionAck?:string;
+  reviewWaitInterrupted?:boolean;
   /** Driver acknowledgement only; terminal display status is not stop evidence. */
   stoppedConfirmed?: boolean;
   reason?: string; error?: string; requestResolved?: string;
@@ -69,11 +73,17 @@ export interface RuntimeAssistReceipt {
   contextPolicy: 'new-isolated-session'; toolPolicy: 'sdk-tools-disabled'|'read-only-isolated'|'isolated-no-tool-plugins';
 }
 export interface RuntimeDriver {
+  onReviewError?(message:string):void;
   verifyTaskWorkspace?(runId:string):Promise<void>;
+  captureClientBaseline?(projectId:string,taskKey:string):Promise<unknown>;
+  verifyClientInstall?(input:{runId:string;projectId:string;taskId:string;workItemId?:string}):Promise<import('./clientInstallEvidence').ClientInstallReceipt>;
   /** Native adapter reads and freezes actual file bytes. Never exposed as a renderer command. */
-  verifyDeliveryFiles?(input: { runId: string; projectId: string; taskId: string; workItemId?: string; items: unknown[] }): Promise<import('./collaboration').VerifiedDeliveryFile[]>;
+  verifyDeliveryFiles?(input: { runId: string; projectId: string; taskId: string; workItemId?: string; items: unknown[]; evidencePaths?: string[] }): Promise<import('./collaboration').VerifiedDeliveryFile[]>;
+  reviewCriterionEvidence?(input: {runId:string; projectId:string; taskId:string; workItemId?:string; criteria:string[];
+    evidence:import('./evidencePreflight').CriterionEvidenceReceipt[]; files:import('./collaboration').VerifiedDeliveryFile[]}):
+    Promise<import('./evidencePreflight').CriterionVisualReview|void>;
   contextAccess?(binding: RuntimeSubmissionBinding, grants?: {sourceProjectId:string;token:string;artifactIds:string[]}[]): string;
-  prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
+  prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[]; reviewInput?:import('./blockedTask').ReviewAttachmentScope }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
   prepareReceiptFiles?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string }[]>;
   prepareSourceAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; reviewSubmissionId?: string; reworkReviewId?: string; sources: {id:string;hash:string}[] }): Promise<{ id: string; name: string; path: string; sha256: string }[]>;
   assist?(input: RuntimeAssistInput): Promise<RuntimeAssistReceipt>;
@@ -92,6 +102,11 @@ export interface DirectionMessage {
   draftVersion: number; conclusionId?: string; messageId: string; text: string;
 }
 export interface RuntimeExecutionMeta {
+  timelineSequenceBase?: number;
+  resumeFromRunId?: string;
+  blockedInputId?: string;
+  reviewWaitInterrupted?:boolean;
+  reviewDispatch?: { inputId:string; state:"pending"|"sent"|"failed"; message?:string };
   resultRevision?: import('./resultReply').ResultRevision;
   taskWorkspace?:TaskWorkspaceReceipt;
   preparedInputs?:{id:string;path:string;sha256:string}[];
@@ -108,6 +123,10 @@ export interface RuntimeExecutionMeta {
   /** One durable formatting repair per owned run; an unknown send is never replayed. */
   /** One durable stop reservation after an authorized assembly candidate, never a business acceptance. */
   completionStop?: {state:'reserved'|'unknown'|'stopped';at:string;error?:string};
+  /** An evidence correction is sent to the task's own source session, at most once for this run. */
+  partialContinuation?: { messageId:string; at:string; state:'reserved'|'sent'|'unknown'|'failed'; error?:string };
+  referenceRepair?: {messageId:string;at:string;state:'sending'|'sent'|'unknown'|'failed';error?:string};
+  evidenceRepair?: { messageId:string; at:string; state:'reserved'|'sent'|'failed'|'unknown'|'exhausted'; error?:string };
   submissionRepair?: { messageId: string; at: string; state: 'reserved' | 'sent' | 'failed' | 'unknown'; planId: string; authorizationVersion: number; planVersion: number; draftVersion: number; error?: string };
   context: { taskTitle: string; prompt: string; planVersion?: number; capturedAt: string };
   finalReplyId?: string | null;
@@ -134,6 +153,7 @@ export interface RuntimeCommands {
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   startReview(submissionId: string, agentId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   controlSession(sessionId: string, action: RuntimeAction, payload?: Record<string, unknown>): Promise<{ ok: boolean; message?: string }>;
+  correctResultReferences(sessionId:string):Promise<{ok:boolean;message?:string}>;
   inspectContextRestart(sessionId: string): Promise<import('./runtimeContextRestart').ContextRestart | undefined>;
   restartFreshContext(sessionId: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   handoffSession(sessionId: string, targetAgentId: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;

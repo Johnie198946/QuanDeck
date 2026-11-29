@@ -1,3 +1,4 @@
+import { TASK_TITLE_LIMIT } from '../../data/taskTitlePolicy';
 import type { TaskCloseout } from '../../data/taskCloseout';
 import { AnnotationHistory } from './AnnotationHistory';
 import { ActivityReply } from '../deck/ActivityReply';
@@ -312,7 +313,7 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
             <DeleteWorkButton projectId={snap.project.id} taskId={taskId} title={task.title} />
           </div>
 
-      {(task.originalTitle || Array.from(task.title).length > 40) && <details className="qd-task-original"><summary>查看完整任务内容</summary><p>{task.originalTitle ?? task.title}</p></details>}
+      {(task.originalTitle || Array.from(task.title).length > TASK_TITLE_LIMIT) && <details className="qd-task-original"><summary>查看完整任务内容</summary><p>{task.originalTitle ?? task.title}</p></details>}
       <div className="qd-manual-tools"><TaskAttachmentsButton taskId={taskId}/><label>完成方式 <select aria-label={`完成方式：${task.title}`} value={task.owner ?? "me"} onChange={event => void api.setTaskOwner(taskId, event.target.value as "me" | "agent").catch(error => toast(error.message, "error"))}><option value="me">我来完成</option><option value="agent">交给 Agent</option></select></label><AddSubtask taskId={taskId} /><SessionLinkMenu taskId={taskId} /></div>
       {!!task.sessionHistory?.length && <details className="qd-meta-soft"><summary>已改绑会话 · {task.sessionHistory.length}</summary>{task.sessionHistory.map(history => <div key={`${history.sessionId}:${history.at}`}><strong>{history.title}</strong><p>{history.rounds.at(-1)?.reply ?? '当时尚无最终回复'}</p><small>已移到 {snap.tasks[history.transferredToTaskId]?.title ?? '其他任务'}</small></div>)}</details>}
 

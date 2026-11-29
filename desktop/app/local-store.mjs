@@ -19,20 +19,45 @@ function legacyData(file) {
     return value;
   } catch { throw new Error(`本地数据无法读取，原文件已保留：${file}`); }
 }
+// Read both new and legacy receipts. A source belongs to one project/task/session and
+// only a verified continuation may append a second run to its immutable chain.
+function validateSourceBindings(entries) {
+  const groups = new Map();
+  for (const [project, link] of entries) {
+    if (link.projectId !== project || !link.tool || !link.connectionId || !link.sourceSessionId || !link.runId)
+      throw new Error('执行来源绑定不完整');
+    const key = JSON.stringify([link.tool,link.connectionId,link.sourceSessionId]);
+    if (!groups.has(key)) groups.set(key,new Map());
+    groups.get(key).set(JSON.stringify([project,link.id]),link);
+  }
+  for (const group of groups.values()) {
+    const links = [...group.values()];
+    if (links.length === 1 && !links[0].resumeFromRunId) continue;
+    const invalid = () => { throw new Error('同一源会话不能绑定多个项目或其他任务，续办须引用原会话的上一轮执行'); };
+    const roots = links.filter(link => !link.resumeFromRunId);
+    if (roots.length !== 1) invalid();
+    const root = roots[0], next = new Map(), ids = new Set();
+    for (const link of links) {
+      if (['projectId','taskId','taskKey','sessionId','agentId'].some(key => !root[key] || link[key] !== root[key]) ||
+          link.workItemId !== root.workItemId || !link.runtimeRunId || ids.has(link.runtimeRunId)) invalid();
+      ids.add(link.runtimeRunId);
+      if (!link.resumeFromRunId) continue;
+      if (next.has(link.resumeFromRunId)) invalid();
+      next.set(link.resumeFromRunId,link);
+    }
+    let current = root, count = 0;
+    while (current && count <= links.length) { count++; current = next.get(current.runtimeRunId); }
+    if (count !== links.length) invalid();
+  }
+}
 function factsOf(value, { projects, memo } = {}) {
   const library = typeof value === 'string' ? JSON.parse(value) : value;
   if (library.schema !== 1 || !library.projects || Array.isArray(library.projects) || !Array.isArray(library.agents)) throw new Error('项目数据格式无效');
   const facts = new Map();
-  const sourceBindings = new Map();
+  const sourceBindings = [];
   for (const [project, snapshot] of Object.entries(library.projects)) {
     // Source ownership is global even when only one project needs re-indexing.
-    for (const link of snapshot.collaboration?.executionLinks ?? []) {
-      if (link.projectId !== project || !link.tool || !link.connectionId || !link.sourceSessionId || !link.runId) throw new Error('执行来源绑定不完整');
-      const sourceKey = JSON.stringify([link.tool,link.connectionId,link.sourceSessionId]);
-      const owner = JSON.stringify([project,link.runId]);
-      if (sourceBindings.has(sourceKey) && sourceBindings.get(sourceKey) !== owner) throw new Error('同一源会话不能绑定多个项目运行');
-      sourceBindings.set(sourceKey, owner);
-    }
+    for (const link of snapshot.collaboration?.executionLinks ?? []) sourceBindings.push([project,link]);
     if (projects && !projects.has(project)) continue;
     const add = (collection, id, record) => {
       const key = JSON.stringify([project, collection, id]);
@@ -105,6 +130,7 @@ function factsOf(value, { projects, memo } = {}) {
     }
     for (const [id, record] of Object.entries(c.receipts ?? {})) add('receipts',id,record);
   }
+  validateSourceBindings(sourceBindings);
   return facts;
 }
 
@@ -149,7 +175,11 @@ export function createLocalStore(directory) {
       CREATE INDEX IF NOT EXISTS immutable_facts_by_collection ON immutable_facts(collection,project);
       CREATE TRIGGER IF NOT EXISTS immutable_facts_update BEFORE UPDATE ON immutable_facts BEGIN SELECT RAISE(ABORT, 'immutable fact'); END;
       CREATE TRIGGER IF NOT EXISTS immutable_facts_delete BEFORE DELETE ON immutable_facts BEGIN SELECT RAISE(ABORT, 'immutable fact'); END;
-      CREATE TABLE IF NOT EXISTS project_documents (project TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1);`);
+      CREATE TABLE IF NOT EXISTS project_documents (project TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1);
+      CREATE TABLE IF NOT EXISTS discussion_source_directories (
+        project TEXT PRIMARY KEY REFERENCES project_documents(project) ON DELETE CASCADE,
+        directory TEXT NOT NULL
+      );`);
     if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('SQLite integrity check failed');
   } catch (error) { db?.close(); throw new Error(`本地数据库无法读取，原文件已保留：${file}`, { cause: error }); }
   let get = db.prepare('SELECT value FROM documents WHERE key=?');
@@ -167,14 +197,11 @@ export function createLocalStore(directory) {
       const key = JSON.stringify([row.project, row.collection, row.id]); existing.add(key);
       if (next.get(key)?.payload !== row.payload) throw new Error(`历史协作记录不可修改或移除：${row.collection}/${row.id}。请追加新版本。`);
     }
-    const bindings = new Map();
-    for (const row of db.prepare("SELECT project,payload FROM immutable_facts WHERE collection='executionLinks'").all()) {
-      const link=JSON.parse(row.payload); bindings.set(JSON.stringify([link.tool,link.connectionId,link.sourceSessionId]),JSON.stringify([row.project,link.runId]));
-    }
-    for (const row of next.values()) if(row.collection==='executionLinks') {
-      const link=JSON.parse(row.payload),key=JSON.stringify([link.tool,link.connectionId,link.sourceSessionId]),owner=JSON.stringify([row.project,link.runId]);
-      if(bindings.has(key)&&bindings.get(key)!==owner)throw Error('同一源会话不能绑定多个项目运行');bindings.set(key,owner);
-    }
+    const bindings = db.prepare("SELECT project,payload FROM immutable_facts WHERE collection='executionLinks'").all()
+      .map(row => [row.project, JSON.parse(row.payload)]);
+    for (const row of next.values()) if (row.collection === 'executionLinks')
+      bindings.push([row.project,JSON.parse(row.payload)]);
+    validateSourceBindings(bindings);
     const insert = db.prepare('INSERT INTO immutable_facts(project,collection,id,payload,sha256) VALUES(?,?,?,?,?)');
     for (const [key,row] of next) if (!existing.has(key)) insert.run(row.project,row.collection,row.id,row.payload,digest(row.payload));
     return next;
@@ -282,6 +309,11 @@ export function createLocalStore(directory) {
     isProjectErased: id => maintenance.erasedIds().has(id),
     validateEraseProject: request => maintenance.validateErase(request),
     eraseProject: request => { indexedProjects.clear(); return maintenance.erase(request); },
+    discussionSourceDirectory: projectId => db.prepare('SELECT directory FROM discussion_source_directories WHERE project=?').get(projectId)?.directory,
+    setDiscussionSourceDirectory(projectId, directory) {
+      if (!directory) db.prepare('DELETE FROM discussion_source_directories WHERE project=?').run(projectId);
+      else db.prepare('INSERT INTO discussion_source_directories(project,directory) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET directory=excluded.directory').run(projectId,directory);
+    },
     readProject: projectId => readStoredProject(db,projectId),
     prepareRestore: source => maintenance.prepareRestore(source),
     close() { db.close(); },

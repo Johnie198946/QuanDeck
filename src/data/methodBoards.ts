@@ -83,6 +83,7 @@ export function methodFileIds(library: KnowledgeLibrary) {
   for (const {board} of [...methodBoards(library), ...(library.methodTemplates ?? [])]) for (const node of board.nodes) {
     const source = node.idea?.reference;
     if (source && 'file' in source) files.add(source.file.id);
+    for (const entry of node.dataset?.sources ?? []) if (entry.kind === 'file') files.add(entry.file.id);
   }
   return files;
 }

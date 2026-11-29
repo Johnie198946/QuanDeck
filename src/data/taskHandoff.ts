@@ -1,3 +1,4 @@
+import { markdownFileReferences } from './projectFilePath';
 import type { Snapshot } from "./types";
 import type { CollaborationSubmission, CollaborationTask } from "./collaboration";
 import { currentChangeRequestFor } from "./deliveryReview";
@@ -25,6 +26,7 @@ export interface HandoffContent {
   decisions: string[];
   remaining: string[];
   nextSteps: string[];
+  files?: {reference: string; category: string; purpose: string; description: string; handoff: string}[];
 }
 /** An immutable receipt produced by the same transaction that registers a submission. */
 export interface TaskHandoff {
@@ -106,8 +108,8 @@ export function parseHandoffContent(value: unknown): HandoffContent {
   if (!value || typeof value !== "object" || Array.isArray(value))
     invalid("交接内容必须使用固定结构");
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some((key) => !fields.includes(key as (typeof fields)[number])))
-    invalid("交接只允许总结、完成内容、决定、剩余事项与下一步；身份和验收状态由系统记录");
+  if (Object.keys(input).some((key) => key !== "files" && !fields.includes(key as (typeof fields)[number])))
+    invalid("交接只允许总结、完成内容、决定、剩余事项、下一步和输出物说明。");
   if (typeof input.summary !== "string" || !input.summary.trim() || input.summary.length > 2000)
     invalid("交接总结需要 1–2000 字");
   const list = (key: (typeof fields)[number]): string[] => {
@@ -120,7 +122,22 @@ export function parseHandoffContent(value: unknown): HandoffContent {
       invalid("交接条目必须为至多 30 条、每条至多 1500 字的文字");
     return (values as string[]).map((item) => item.trim());
   };
+  let files: HandoffContent["files"];
+  if (input.files !== undefined) {
+    if (!Array.isArray(input.files) || input.files.length > 100) invalid("交接输出物格式无效");
+    const keys = ["reference","category","purpose","description","handoff"] as const;
+    files = input.files.map((entry: unknown) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) invalid("交接输出物需要分类、用途、说明和交接情况");
+      const row = entry as Record<string, unknown>;
+      if (Object.keys(row).length !== keys.length || !keys.every(key =>
+        typeof row[key] === "string" && row[key].trim() && row[key].length <= (key === "reference" ? 4000 : 1500))) invalid("交接输出物字段无效");
+      return {reference:(row.reference as string).trim(),category:(row.category as string).trim(),
+        purpose:(row.purpose as string).trim(),description:(row.description as string).trim(),handoff:(row.handoff as string).trim()};
+    });
+    if (new Set(files.map(file => file.reference)).size !== files.length) invalid("同一输出物只能登记一次交接说明");
+  }
   return {
+    ...(files?.length && {files}),
     summary: (input.summary as string).trim(),
     completed: list("completed"),
     decisions: list("decisions"),
@@ -168,7 +185,7 @@ export function createTaskHandoff(
         .reverse()
         .find((item) => item.runId === run.id && item.key === task.key && item.at <= submission.at)
     : undefined;
-  const content =
+  const content: HandoffContent =
     proposedContent === undefined
       ? {
           summary: cleanExcerpt(artifact.body, 2000) || artifact.title,
@@ -178,6 +195,15 @@ export function createTaskHandoff(
           nextSteps: [...submission.nextSteps],
         }
       : parseHandoffContent(proposedContent);
+  if (content.files?.length) {
+    const references = new Set([
+      ...(artifact.attachments ?? []).flatMap(file => [file.id, file.projectRelativePath]),
+      ...(artifact.deliveryReceipts ?? []).flatMap(item => [item.attachmentId, item.path]),
+      ...(artifact.links ?? []).map(link => link.url),
+      ...markdownFileReferences(artifact.body).map(link => link.address),
+    ]);
+    if (content.files.some(file => !references.has(file.reference))) invalid("交接输出物必须引用本次成果的附件或链接");
+  }
   // A supplied narrative cannot suppress blockers/next steps registered by the submission.
   for (const item of submission.unresolved)
     if (!content.remaining.includes(item)) content.remaining.push(item);
@@ -357,6 +383,8 @@ export function renderTaskHandoff(view: TaskHandoffView): string {
     `#### 总结\n${content.summary}`,
     `#### 已做内容（交付者记录，验收状态见上）\n${list(content.completed)}`,
     `#### 工作决定（不替代已确认的项目约束）\n${list(content.decisions)}`,
+    ...(content.files?.length ? ["#### 输出物交接\n" + content.files.map(file =>
+      `- ${file.reference}（${file.category}）：${file.purpose}。 ${file.description}。 ${file.handoff}`).join("\n")] : []),
     `#### 剩余事项\n${list(content.remaining)}`,
     `#### 下一步\n${list(content.nextSteps)}`,
     `#### 来源与版本\n提交：${r.submissionId}\n成果：${r.artifactId} · SHA-256 ${r.artifactHash}\n任务要求：${r.taskSpecId} · v${r.specRevision}\n项目规范：${r.projectSpec ? r.projectSpec.versionId + " · " + r.projectSpec.hash : "未固定已发布规范"}\n依赖来源：${r.sourcePins.map((item) => item.artifactId + " · " + item.hash).join("；") || "无"}\n交接内容 SHA-256：${r.contentHash}`,

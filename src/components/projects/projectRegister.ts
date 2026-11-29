@@ -1,11 +1,13 @@
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../../data/overviewTree';
 import { selectProductAttention, type ProductAttention } from '../../data/productAttention';
+import { currentReceiptRepair } from '../../data/automaticReceiptRepair';
 import { noteWorkGuard } from '../../data/noteWorkSharing';
 import type { Snapshot } from '../../data/types';
 
 export interface ProjectRegisterNode extends OverviewNode {
   workBucket: OverviewNode['bucket'];
   waitingForPeer?: boolean;
+  receiptRepair?: ReturnType<typeof currentReceiptRepair>;
   attention?: ProductAttention;
   children: ProjectRegisterNode[];
 }
@@ -25,11 +27,19 @@ export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRe
       const executor = snapshot.agents.find(agent=>agent.id===task.noteWork!.agentId)?.name || task.noteWork.agentId;
       // A requested assignee is known even before the external agent acknowledges the job.
       if (!source.agentId) node = {...node,owner:executor};
-      if (source.bucket==='pending' && noteWorkGuard(snapshot,task.id)) node={...node,waitingForPeer:true,state:task.noteWork.units.length?'等待分工':'由原任务承接'};
+      if (!source.automaticReview && source.bucket==='pending' && noteWorkGuard(snapshot,task.id)) node={...node,waitingForPeer:true,state:task.noteWork.units.length?'等待分工':'由原任务承接'};
     }
     const children = node.children.map(projectNode);
+    if (node.taskId && snapshot.tasks[node.taskId]?.manualClosure && !node.itemId) {
+      return {...node, workBucket:'done',bucket:'done',state:'已结束',awaitingReview:false,children};
+    }
     const attention = byKey.get(node.key);
     if (attention) return { ...node, workBucket:source.bucket, bucket:'attention', state:attention.label, attention, children };
+    const repair = node.taskId && currentReceiptRepair(snapshot, node.taskId, node.itemId);
+    if (repair && repair.state !== 'needs_help' && !children.some(child => child.bucket === 'attention')) {
+      const bucket = source.bucket === 'running' ? 'running' : 'pending';
+      return {...node, receiptRepair:repair, state: repair.state === 'pending' ? '待补齐' : '补齐中', workBucket:bucket, bucket, awaitingReview:false, children};
+    }
     if (children.some(child => child.bucket === 'attention') && node.bucket !== 'attention') {
       return { ...node, workBucket:source.bucket, bucket:'attention', state:node.kind === 'project' ? '待处理' : '子任务待处理', children };
     }

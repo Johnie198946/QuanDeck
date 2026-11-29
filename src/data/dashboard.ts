@@ -11,7 +11,7 @@ export const OVERVIEW_LABELS: Record<OverviewBucket, string> = {
 /** A main task occupies one segment; waiting branches take priority over running ones. */
 export function dashboardOverview(snap: Snapshot) {
   const rows = taskOverviewRows(snap).map(row => {
-    const bucket: OverviewBucket = row.status === 'done' ? 'done'
+    const bucket: OverviewBucket = row.task.manualClosure || row.status === 'done' ? 'done'
       : row.status === 'cancelled' ? 'cancelled'
       : row.waiting || ['failed', 'rejected', 'unknown'].includes(row.status) ? 'attention'
       : row.running ? 'running' : 'pending';

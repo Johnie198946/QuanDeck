@@ -56,10 +56,133 @@ function documentPreview(entries) {
   }
   return { kind: 'document', blocks, truncated, note: '显示正文、标题与表格；复杂排版、图片和批注请在 Word 中查看。' };
 }
+export function readRecognitionDocument(bytes) {
+  let parts=0,size=0,media=0;
+  const entries=unzipSync(bytes,{filter(entry){
+    if(++parts>25000)throw Error('Word 文档部件过多。');
+    if(entry.name.startsWith('word/media/'))media++;
+    if(!/^word\/(?:document\.xml|_rels\/document\.xml\.rels)$/.test(entry.name))return false;
+    size+=entry.originalSize;
+    if(size>16*1024*1024)throw Error('Word 正文过大。');
+    return true;
+  }});
+  const body=one(one(parseXml(entries['word/document.xml']),'document'),'body');
+  if(!body.length)throw Error('Word 文档没有可读取的正文。');
+  const rels=new Map(children(one(parseXml(entries['word/_rels/document.xml.rels']),'Relationships'),'Relationship')
+    .map(r=>[attr(r,'Id'),attr(r,'Target')]));
+  // Keep paragraph/table order and explicit hyperlink targets, omit formatting and field instructions.
+  function words(nodes) {
+    let text='';
+    for(const node of nodes??[]) {
+      for(const [key,child] of Object.entries(node)) {
+        if(key==='t')text+=textOf(child);
+        else if(key==='tab'||key==='tc')text+=(key==='tc'?words(child):'')+'\t';
+        else if(key==='br'||key==='p'||key==='tr')text+=(key==='br'?'':words(child))+'\n';
+        else if(key==='hyperlink'){
+          const target=rels.get(attr(node,'id'));
+          text+=words(child)+(typeof target==='string'&&/^https?:\/\//i.test(target)?' ('+target+')':'');
+        } else if(Array.isArray(child)&&!key.endsWith('Pr')&&key!=='del'&&key!=='instrText')text+=words(child);
+      }
+    }
+    return text;
+  }
+  return {text:words(body).trim(),coverage:'Word 正文、表格和超链接'+(media?' · '+media+' 个嵌入媒体未做图像识别':'')};
+}
+function cellValue(cell, strings) {
+  const type = attr(cell, 't');
+  const cached = textOf(one(cell.c, 'v'));
+  if (type === 's') {
+    if (!/^\d+$/.test(cached) || !Object.hasOwn(strings, Number(cached))) throw Error('Excel 文本索引无效');
+    return strings[Number(cached)];
+  }
+  if (type === 'inlineStr') return richString(one(cell.c, 'is'));
+  if (type === 'b') return cached === '1' ? 'TRUE' : 'FALSE';
+  return cached;
+}
+function richString(nodes) {
+  return (nodes ?? []).map(node => node.t ? textOf(node.t) : node.r ? textOf(one(node.r,'t')) : '').join('');
+}
+function sheetColumn(index) {
+  let name = '';
+  for (let n = index + 1; n; n = Math.floor((n-1)/26)) name = String.fromCharCode(65+(n-1)%26) + name;
+  return name;
+}
+
+/** Import every worksheet's stored cells. Sparse coordinates preserve the original layout. */
+export function readDatasetWorkbook(bytes) {
+  if (bytes.length > 20 * 1024 * 1024) throw Error('Excel 文件超过 20 MB，请拆分工作簿后导入。');
+  const entries = officeEntries(bytes);
+  return datasetSheets(entries);
+}
+
+function datasetSheets(entries, includeLinks = false) {
+  const workbook = one(parseXml(entries['xl/workbook.xml']), 'workbook');
+  const definitions = children(one(workbook, 'sheets'), 'sheet');
+  if (!definitions.length) throw Error('Excel 中没有可导入的工作表。');
+  const strings = children(one(parseXml(entries['xl/sharedStrings.xml']), 'sst'), 'si').map(node => richString(node.si));
+  const relationships = children(one(parseXml(entries['xl/_rels/workbook.xml.rels']), 'Relationships'), 'Relationship');
+  let count = 0;
+  const sheets = definitions.map(definition => {
+    const name = attr(definition, 'name');
+    const relation = relationships.find(rel => attr(rel,'Id') === attr(definition,'id'));
+    const path = relation && packagePath('xl', attr(relation,'Target') || '');
+    if (!name || !path || attr(relation,'TargetMode') === 'External' || !entries[path])
+      throw Error('无法读取工作表「'+(name || '?')+'」，请确认工作簿包含完整的单元格数据。');
+    const worksheet = one(parseXml(entries[path]), 'worksheet');
+    if (!worksheet.length) throw Error('工作表「'+name+'」格式无效。');
+    let lastRow = 0;
+    const rows = children(one(worksheet, 'sheetData'), 'row').map(row => {
+      const number = Number(attr(row,'r')) || lastRow + 1;
+      lastRow = number;
+      let nextColumn = 0;
+      const cells = children(row.row,'c').map(cell => {
+        if (++count > 100000) throw Error('Excel 超过 10 万个单元格，请拆分工作簿后导入。');
+        const ref = attr(cell,'r') || sheetColumn(nextColumn) + number;
+        const column = /^([A-Z]+)\d+$/i.exec(ref)?.[1];
+        if (!column) throw Error('工作表「'+name+'」含有无效单元格地址。');
+        nextColumn = [...column.toUpperCase()].reduce((n,c) => n*26+c.charCodeAt(0)-64,0);
+        const formula = textOf(one(cell.c,'f'));
+        return {ref, text:cellValue(cell, strings), ...(formula && {formula})};
+      });
+      return {number, cells};
+    });
+    if (!includeLinks) return {name,rows};
+    const relName = path.replace(/([^/]+)$/, '_rels/$1.rels');
+    const targets = new Map(children(one(parseXml(entries[relName]), 'Relationships'), 'Relationship').map(r => [attr(r,'Id'),attr(r,'Target')]));
+    const links = children(one(worksheet,'hyperlinks'),'hyperlink').map(h => [attr(h,'ref'),targets.get(attr(h,'id')) || attr(h,'location')]).filter(pair=>pair.every(Boolean));
+    return {name,rows,links};
+  });
+  if (JSON.stringify(sheets).length > 5_000_000) throw Error('Excel 数据超过可保存的大小，请拆分工作簿后导入。');
+  return sheets;
+}
+/** Recognition unpacks only small text parts; embedded media never enters the Agent prompt. */
+export function readRecognitionWorkbook(bytes, omittedMedia = 0) {
+  let count=0, expanded=0, media=omittedMedia;
+  const entries=unzipSync(bytes,{filter(entry){
+    if(++count>25000)throw Error('工作簿包含过多部件。');
+    if(entry.name.startsWith('xl/media/'))media++;
+    if(!/^xl\/(?:workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml|worksheets\/_rels\/[^/]+\.rels)$/.test(entry.name))return false;
+    expanded+=entry.originalSize;
+    if(entry.originalSize>16*1024*1024||expanded>60*1024*1024)throw Error('工作表文字部件过大。');
+    return true;
+  }});
+  const sheets=datasetSheets(entries,true);
+  let cells=0;
+  const sections=sheets.map((sheet,i)=>{
+    const lines=[sheet.name];
+    for(const row of sheet.rows){
+      const values=row.cells.filter(cell=>cell.text||cell.formula);
+      if(values.length){cells+=values.length;lines.push(values.map(cell=>cell.ref+' '+cell.text+(cell.formula?' [='+cell.formula+']':'')).join(' | '));}
+    }
+    for(const [ref,url] of sheet.links)lines.push(ref+' 链接 '+url);
+    return {id:'s'+(i+1),name:sheet.name,text:lines.join('\n')};
+  });
+  return {sections,text:sections.map(s=>s.text).join('\n'),coverage:sheets.length+' 张工作表 · '+cells+' 个有内容的单元格'+(media?' · '+media+' 个嵌入媒体未做图像识别':'')};
+}
 function spreadsheetPreview(entries) {
   if (!entries['xl/workbook.xml']) throw new Error('Excel 工作簿内容无效');
   const workbook = one(parseXml(entries['xl/workbook.xml']), 'workbook');
-  const strings = children(one(parseXml(entries['xl/sharedStrings.xml']), 'sst'), 'si').map(node => textOf(node.si));
+  const strings = children(one(parseXml(entries['xl/sharedStrings.xml']), 'sst'), 'si').map(node => richString(node.si));
   const relationships = children(one(parseXml(entries['xl/_rels/workbook.xml.rels']), 'Relationships'), 'Relationship');
   const definitions = children(one(workbook, 'sheets'), 'sheet');
   const sheets = []; let truncated = definitions.length > 30;
@@ -77,10 +200,7 @@ function spreadsheetPreview(entries) {
         const column = /^([A-Z]+)/i.exec(attr(cell, 'r') ?? '')?.[1];
         const index = column ? [...column.toUpperCase()].reduce((n, char) => n * 26 + char.charCodeAt(0) - 64, 0) - 1 : cells.length;
         if (index > 49) { truncated = true; continue; }
-        let value = textOf(one(cell.c, 'v'));
-        if (attr(cell, 't') === 's') value = strings[Number(value)] ?? '';
-        else if (attr(cell, 't') === 'inlineStr') value = textOf(one(cell.c, 'is'));
-        else if (attr(cell, 't') === 'b') value = value === '1' ? 'TRUE' : 'FALSE';
+        const value = cellValue(cell, strings);
         const formula = textOf(one(cell.c, 'f'));
         cells[index] = { text: String(value).slice(0, 4000), ...(formula ? { formula: formula.slice(0, 1000) } : {}) };
       }

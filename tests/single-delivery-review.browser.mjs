@@ -11,22 +11,25 @@ try {
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
     await page.goto(url);
-    await page.evaluate(async ({mode,count})=>{const {mountSingleDeliveryReviewFixture}=await import('/tests/single-delivery-review.fixture.tsx'); await mountSingleDeliveryReviewFixture(mode,count);},{mode,count});
+    await page.evaluate(async ({mode,count})=>{
+      // The fixture owns its own React root. Keep the product sidebar outside its focus and pointer targets.
+      document.getElementById('root').hidden=true;
+      const {mountSingleDeliveryReviewFixture}=await import('/tests/single-delivery-review.fixture.tsx');
+      await mountSingleDeliveryReviewFixture(mode,count);
+    },{mode,count});
     const form=mode==='review'?page.locator('.qd-delivery-review'):page.getByRole('dialog');
-    await form.waitFor();if(mode==='review')await form.locator('summary').click();
+    await form.waitFor();
     const boxes=form.getByRole('checkbox');
-    const complete=form.getByRole('button',{name:mode==='review'?'确认认可':'提交待验收',exact:true});
+    const complete=form.getByRole('button',{name:mode==='review'?'验收通过':'提交待验收',exact:true});
     if(mode==='review') {
-      assert.equal(await boxes.count(),count===1?5:13);
-      assert.equal(await form.getByRole('checkbox',{checked:true}).count(),0);
-      if(count===1)await form.getByText(/当前唯一交付件：guide-1.html/).waitFor();
-      await form.getByRole('textbox',{name:'验收说明'}).fill('已核对当前文件与任务范围');
-      assert(await complete.isDisabled());
-      await boxes.first().focus();await page.keyboard.press('Space');assert(await boxes.first().isChecked());
-      assert(await complete.isDisabled(),'one checkbox never accepts the remaining conditions');
-      for(const box of await boxes.all())await box.check();assert(await complete.isEnabled());
-      await form.getByRole('checkbox',{name:'来源完整',exact:true}).first().uncheck();assert(await complete.isDisabled());
-      await form.getByRole('checkbox',{name:'来源完整',exact:true}).first().check();
+      assert.equal(await boxes.count(),0, 'review covers this submission in one action');
+      assert(await complete.isEnabled());
+      assert.equal(await form.getByRole('textbox').count(),0, 'optional details start closed');
+      if(count===2) {
+        await form.getByText('验收详情',{exact:true}).click();
+        for (const file of ['guide-1.html','guide-2.html']) await form.getByText(file,{exact:true}).waitFor();
+        assert.equal(await boxes.count(),0);
+      }
     } else {
       assert.equal(await boxes.count(),0,'manual submissions have no acceptance controls');
       assert.equal(await form.getByRole('button',{name:'提交并完成任务',exact:true}).count(),0);
@@ -40,11 +43,13 @@ try {
     }
     const storeSeparateDraft = mode === 'manual' && count === 2;
     if (storeSeparateDraft) await form.getByRole('button',{name:'存草稿',exact:true}).click();
+    else if (mode==='review' && count===1) { await complete.focus(); await page.keyboard.press('Space'); }
     else await complete.click();
     await page.waitForFunction(()=>window.singleDeliveryReviewFixture.captured.length===1);
     const state=await page.evaluate(()=>window.singleDeliveryReviewFixture), saved=state.captured[0];
     const payload=mode==='review'?saved.payload:saved;
     if(mode==='review') {
+      assert.equal(payload.approvalScope,'submission');assert.equal(payload.note,'');
       assert.deepEqual(payload.checks,[true,true,true,true,true]);
       for(const slot of state.slots)assert.deepEqual(payload.deliveryChecks[slot.id],[true,true,true,true]);
     } else {
@@ -54,6 +59,6 @@ try {
     await context.close();
   }
   assert.deepEqual(errors,[]);
-  await writeFile(path.join(output,'checks.json'),JSON.stringify({singleFileFiveInsteadOfNine:true,multipleFilesIndependent:true,taskAndItemPayloads:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));
-  console.log('Single delivery review UI: result/manual forms, five instead of nine, multi-file isolation, explicit checks, original payload arrays, keyboard and four widths passed');
+  await writeFile(path.join(output,'checks.json'),JSON.stringify({singleClickPerSubmission:true,multipleFilesIndependent:true,taskAndItemPayloads:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));
+  console.log('Single delivery review UI: single-click review and manual output, multi-file isolation, scoped checks, original payload arrays, keyboard and four widths passed');
 } finally {await browser.close();}

@@ -14,6 +14,7 @@ import type { ProjectMemory } from "./projectMemory";
 import { projectSpecPin, type ProjectSpecPin } from "./specLineage";
 import { isGeneratedDiscussionSummaryDecision } from "./discussionAuthority";
 import { dateInZone } from "./timeline";
+import { TASK_TITLE_LIMIT } from "./taskTitlePolicy";
 
 export interface TaskDue {
   precision: "date" | "time" | "period";
@@ -167,11 +168,15 @@ export function summaryReferenceScope(input: SummaryInput) {
 }
 export interface TaskTitleInput {
   projectId: string; taskId: string; title: string; titleRevision: number; taskVersion: number; goal: string;
+  originalTitle?: string;
+  criteria?: string[];
 }
-export const TASK_TITLE_LIMIT = 40;
+export { TASK_TITLE_LIMIT } from "./taskTitlePolicy";
 export function conciseTaskTitle(value: unknown): string {
-  const title = text(value, "任务标题", TASK_TITLE_LIMIT * 2);
-  if (Array.from(title).length > TASK_TITLE_LIMIT || /[\r\n]/.test(title)) fail("TITLE_TOO_LONG", "请将标题归纳为不超过 40 字的一句话，原始内容已保留");
+  const title = text(value, "任务标题");
+  if (Array.from(title).length > TASK_TITLE_LIMIT || /[\r\n\u2028\u2029]/u.test(title)) {
+    fail("TITLE_TOO_LONG", `任务标题须为一行，最多 ${TASK_TITLE_LIMIT} 个字符`);
+  }
   return title;
 }
 export interface IntelligenceJob {
@@ -719,7 +724,14 @@ export function requestTaskTitleIn(s: Snapshot, taskId: string): IntelligenceRes
     const task = d.tasks[taskId];
     if (!task) fail("NOT_FOUND", "任务不存在");
     const i = ensureIntelligence(d), c = ensureCollaboration(d), current = c.tasks[taskId];
-    const input: TaskTitleInput = { projectId: d.project.id, taskId, title: task.title, titleRevision: task.titleRevision ?? 0, taskVersion: current.version, goal: c.specs.filter(spec => spec.key === taskId).at(-1)?.goal ?? task.originalTitle ?? task.title };
+    const spec = c.specs.find(spec => spec.key === taskId && spec.revision === current.specRevision);
+    const input: TaskTitleInput = {
+      projectId: d.project.id, taskId, title: task.title,
+      titleRevision: task.titleRevision ?? 0, taskVersion: current.version,
+      goal: spec?.goal ?? task.originalTitle ?? task.title,
+      ...(spec && { criteria: [...spec.criteria] }),
+      ...(task.originalTitle && task.originalTitle !== spec?.goal && { originalTitle: task.originalTitle }),
+    };
     const existing = Object.values(i.jobs).find(job => job.kind === "title" && ["queued", "running"].includes(job.status) && (job.input as TaskTitleInput).taskId === taskId);
     if (existing) return { ok: true, taskId, jobId: existing.id, replayed: true };
     const job: IntelligenceJob = { id: id("title-job"), kind: "title", status: "queued", input, createdAt: now() };
@@ -1333,7 +1345,7 @@ function settleJobUsage(s: Snapshot, job: IntelligenceJob, meta?: Record<string,
 export function recoverIntelligenceJobs(s: Snapshot): void {
   const i = ensureIntelligence(s);
   for (const job of Object.values(i.jobs))
-    if (job.status === "queued" || job.status === "running") {
+    if (job.status === "running" || (job.status === "queued" && job.kind !== "title")) {
       job.status = "failed";
       job.finishedAt = now();
       job.error = "应用重启中断；保留原文，请手动重试";

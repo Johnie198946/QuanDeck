@@ -25,13 +25,15 @@ function Evidence({ entry, taskId }: { entry: CloseoutEntry; taskId: string }) {
 
 function ChildCard({ taskId, child }: { taskId: string; child: CloseoutEntry }) {
   const { snap } = useWorkdeck();
-  const returned = child.returned ? snap.collaboration?.artifacts.find(a => a.id === child.artifactId) : undefined;
+  const closed = !!snap.tasks[taskId]?.manualClosure;
+  const returned = !closed && child.returned ? snap.collaboration?.artifacts.find(a => a.id === child.artifactId) : undefined;
+  const label = closed && child.returned ? "已退回" : closed && child.pending ? "未验收" : child.label;
   return <section className="qd-closeout-child">
-    <div className="qd-closeout-subheading"><strong>{child.title}</strong><small>{child.label}</small></div>
+    <div className="qd-closeout-subheading"><strong>{child.title}</strong><small>{label}</small></div>
     <p>{child.returned ? child.reviewNote : child.summary}</p>
     <AnnotationHistory taskId={taskId} itemId={child.itemId}/>
     {returned && <TaskOutputButton taskId={taskId} itemId={child.itemId} revision={returned} />}
-    {child.pending && child.artifactId && <DeliveryReview artifactId={child.artifactId} actionLabel="验收子任务成果"/>}
+    {!closed && child.pending && child.artifactId && <DeliveryReview artifactId={child.artifactId}/>}
     {child.accepted && child.artifactId && <AppliedLessons key={child.artifactId} artifactId={child.artifactId} pendingOnly/>}
     <details><summary>子任务详情</summary><Evidence entry={child} taskId={taskId}/>
       {child.accepted&&<DeliveryReview artifactId={child.artifactId} newLessonOnly/>}</details>
@@ -46,9 +48,10 @@ export function TaskCloseoutRow({taskId, model}:{taskId:string;model:TaskCloseou
   const artifact = snap.collaboration?.artifacts.find(value => value.id === root.artifactId);
   const withImage = !!artifact?.outputId && !!artifactCover(artifact);
   const displayTitle = root.artifactTitle?.replace(/^QuanDeck\s+v?\d+(?:\.\d+)+\s*[·|–—-]\s*/i,'').trim() || snap.tasks[taskId].title;
-  const pendingChildren=children.filter(c=>c.pending || c.returned);
+  const closure=snap.tasks[taskId].manualClosure;
+  const pendingChildren=closure ? [] : children.filter(c=>c.pending || c.returned);
   const firstChild=children.find(c=>c.artifactTitle);
-  const summary=root.artifactTitle?root.summary:firstChild?firstChild.title+'：'+firstChild.summary:root.settled?'已记录完成，尚无交付正文。':root.summary;
+  const summary=closure ? closure.note || '' : root.artifactTitle?root.summary:firstChild?firstChild.title+'：'+firstChild.summary:root.settled?'已记录完成，尚无交付正文。':root.summary;
   const excerpt = summary?.split(/[；;]/u,1)[0].match(/^[^。！？\n]+[。！？]?/u)?.[0].trim() || summary;
   const mark = root.accepted ? 'check-circle' : root.pending ? 'check-square' : root.needsUpdate ? 'alert' : 'check';
   return <article ref={node} tabIndex={-1} data-task={taskId} className={'qd-closeout-row qd-result-card'+(withImage?' has-cover':'')+(locatedTask===taskId?' is-located':'')}>
@@ -64,7 +67,7 @@ export function TaskCloseoutRow({taskId, model}:{taskId:string;model:TaskCloseou
       {artifact && withImage && <ArtifactThumbnail artifact={artifact} projectId={snap.project.id}/>}
     </div>
     {pendingChildren.map(c=><ChildCard key={c.key} child={c} taskId={taskId}/>)}
-    {root.pending&&root.artifactId&&<DeliveryReview artifactId={root.artifactId} actionLabel="验收成果"/>}
+    {root.pending&&root.artifactId&&<DeliveryReview artifactId={root.artifactId}/>}
     {root.accepted && root.artifactId && <AppliedLessons key={root.artifactId} artifactId={root.artifactId} pendingOnly/>}
     <div className="qd-card-foot">
       <AnnotationHistory taskId={taskId}/>
@@ -73,11 +76,12 @@ export function TaskCloseoutRow({taskId, model}:{taskId:string;model:TaskCloseou
     <details className="qd-closeout-details" open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
       <summary>任务详情{children.length>0?' · '+children.length+' 项子任务':''}</summary>
       <Evidence entry={root} taskId={taskId}/>
+      {closure?.note && <p className="qd-closeout-summary">结束说明 · {closure.note}</p>}
       {root.accepted&&<DeliveryReview artifactId={root.artifactId} newLessonOnly/>}
-      {children.filter(c=>!c.pending && !c.returned).map(c=><ChildCard key={c.key} child={c} taskId={taskId}/>)}
+      {children.filter(c=>closure || !c.pending && !c.returned).map(c=><ChildCard key={c.key} child={c} taskId={taskId}/>)}
       <div className="qd-closeout-utilities">
         <button type="button" className="qd-link" onClick={()=>void openTaskDirection(taskId)}>查看方向方案</button>
-        {!root.artifactId&&<TaskOutputButton taskId={taskId} compact/>}
+        {!closure&&!root.artifactId&&<TaskOutputButton taskId={taskId} compact/>}
         {(root.settled||root.needsUpdate)&&<button type="button" className="qd-link" onClick={async()=>{try{await api.reopenTask(taskId); toast('任务已重新打开');}catch(e){toast(e instanceof Error?e.message:'重新打开失败','error')}}}>重新打开任务</button>}
       </div>
     </details>

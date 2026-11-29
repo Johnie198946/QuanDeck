@@ -5,6 +5,7 @@ import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } fro
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
 import type { PlanItem, Snapshot } from './types';
 import { taskCloseouts } from './taskCloseout';
+import { currentReceiptRepair } from './automaticReceiptRepair';
 
 export type AgendaEntry = {
   key: string;
@@ -18,6 +19,7 @@ export type AgendaEntry = {
   timeSource?: AgentReminder['source'];
   remindAt?: number;
   reminderSourceKey?: string;
+  startedAt?: number;
   done: boolean;
   cancelled?: true;
   followup?: true;
@@ -64,13 +66,15 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       const task = plan.taskId ? project.tasks[plan.taskId] : undefined;
       const current = task && closeouts && isAgentTaskPlan(project,plan) ? closeouts.get(task.id)?.root : undefined;
       const record = task && project.collaboration?.tasks[task.id];
-      const cancelled = task?.schedulePlanId===plan.id && !current?.accepted && (record?.archived || record?.status === 'cancelled');
+      const cancelled = task?.schedulePlanId===plan.id && !current?.accepted && (!!task?.manualClosure || record?.archived || record?.status === 'cancelled');
+      const repair = current?.artifactId && !current.accepted && !cancelled ? currentReceiptRepair(project, task!.id) : undefined;
       const legacyDone=!!current && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
       const status = current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
-        : record?.status === 'blocked' ? '受阻'
+        : repair?.state === 'needs_help' || record?.status === 'blocked' ? '受阻'
+        : repair?.state === 'pending' || repair?.state === 'sent' ? '补齐中'
         : record?.status === 'running' ? '进行中' : current?.returned ? '待返工' : current?.label;
-      const fact = record?.blockReason || '';
+      const fact = cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';
       const item = plan.taskId && plan.workItemId ? project.orchestrations?.[plan.taskId]?.items[plan.workItemId] : undefined;
       if (plan.taskId && !task || plan.workItemId && !item || item?.status === 'cancelled') continue;
       const completion = legacyDone ? task?.completion?.at : current ? current.accepted && project.collaboration?.reviews.find(review=>review.submissionId===record?.latestSubmissionId && review.verdict==='accepted')?.at || undefined : plan.completedAt ?? (item ? item.completedAt : task?.completion?.at);
@@ -81,8 +85,9 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       entries.push({ ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
         title: current ? plan.title : item?.title ?? task?.title ?? plan.title, source: project.project.name, at, ...(plan.timing && {timing:plan.timing}),
-        ...(plan.timing==='immediate' && plan.reminder && {remindAt:at,timeSource:plan.reminder.source,reminderSourceKey:plan.reminder.sourceKey}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
-        ...(current && status && {taskUpdate:{status,text:fact.split(/[。！？\n]/u)[0].slice(0,80),artifactId:(current.pending || current.accepted) ? current.artifactId : undefined}}),
+        ...(plan.timing==='immediate' && plan.reminder && {remindAt:at,timeSource:plan.reminder.source,reminderSourceKey:plan.reminder.sourceKey,
+          ...(task?.firstExecutionAt && {startedAt:Date.parse(task.firstExecutionAt)})}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
+        ...(current && status && {taskUpdate:{status,text:fact.split(/[。！？\n]/u)[0].slice(0,80),artifactId:!repair && (current.pending || current.accepted) ? current.artifactId : undefined}}),
         ...(cancelled && {cancelled: true as const}), done: current ? (current.accepted || legacyDone) : planFinished(plan, project), completedAt, progress: mergeScheduleProgress(plan.progress, current && task ? agentProgress?.get(task.id) : undefined) });
     }
   }

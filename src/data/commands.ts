@@ -6,10 +6,10 @@ export const BUSINESS_COMMANDS = [
   'integrate', 'reviewIntegration', 'queryTaskMemory', 'readTaskEvidence', 'createTaskFromHandoff',
   'summarizeTaskTitle', 'submitIntake', 'retryIntake', 'resolveSuggestion', 'refreshProjectSummary', 'collaborate', 'startReview', 'load', 'listProjects', 'createProject', 'switchProject', 'updateProject', 'updateProjectPlanning', 'deleteProject', 'archiveProject', 'restoreProject', 'listArchivedProjects', 'deleteTask', 'createTaskWithAttachments', 'setTaskAttachments', 'saveTaskOutput', 'deleteTaskOutput',
   'addManualSubtask', 'setTaskOwner', 'updateJournal', 'addBlock', 'updateText', 'deleteBlock', 'updateTaskTitle', 'addTaskInput', 'convertTextToTask',
-  'dispatch', 'cancelDispatch', 'reconcile', 'retryDispatch', 'completeTask', 'reopenTask', 'resumeAutoFollow', 'linkSession', 'createTaskFromSession',
+  'dispatch', 'cancelDispatch', 'reconcile', 'retryDispatch', 'endTask', 'completeTask', 'reopenTask', 'resumeAutoFollow', 'linkSession', 'createTaskFromSession',
   'setTracked', 'toggleStar', 'togglePin', 'setDefaultAgent', 'registerAgent', 'scanAgent', 'createIdea', 'ensureTaskPlan', 'ensureProjectPlan', 'savePlanOutline', 'configureGoalAutomation', 'setDiscussionAgent',
   'recordDiscussionConclusion', 'adoptDiscussionConclusion', 'approvePlan', 'recordPlanConfirmation', 'recordDiscussionFeedback', 'editPlanLine', 'generateDrafts', 'updateDraft', 'removeDraft', 'mergeDraftUp',
   'indentDraft', 'addDraftsToTasks', 'openLocalPlan', 'resolveConflict', 'setWorkOwner', 'setWorkStatus', 'dispatchWork', 'applyRevision',
   'addCustomAgent', 'updateCustomAgent', 'removeCustomAgent', 'addPlan', 'addPlanProgress', 'followPlanProgress', 'completePlanFollowup', 'removePlan', 'setPlanTimer', 'applyPlanMoves', 'manageNow',
-  'restartBlockedTask', 'setTaskSourceDirectory', 'dispatchProjectTask', 'resolveProjectAgentConnection', 'bindRuntimeConnection', 'startDiscussion', 'sendDirectionMessage', 'replyToResult', 'controlSession', 'handoffSession', 'syncRuntime', 'prepareSourceSession',
+  'restartBlockedTask', 'setTaskSourceDirectory', 'dispatchProjectTask', 'resolveProjectAgentConnection', 'bindRuntimeConnection', 'startDiscussion', 'sendDirectionMessage', 'replyToResult', 'correctResultReferences', 'controlSession', 'handoffSession', 'syncRuntime', 'prepareSourceSession',
 ] as const;

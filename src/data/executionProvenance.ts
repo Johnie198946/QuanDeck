@@ -1,4 +1,4 @@
-import type { Snapshot } from "./types";
+import type { Session, Snapshot } from "./types";
 import type { SourceReference } from "../integration/contracts";
 import type { RuntimeReceipt } from "./runtimeContracts";
 
@@ -17,6 +17,7 @@ export interface ExecutionReference {
   parentSourceSessionId?: string;
   runId?: string;
   runtimeRunId?: string;
+  resumeFromRunId?: string;
   contextPackageId?: string;
   at: string;
   provenance: "receipt" | "existing-record";
@@ -70,6 +71,12 @@ export function recordExecutionProvenance(
     provenance: "receipt",
   };
   const records = (snapshot.collaboration.executionLinks ??= []);
+  const owners = records.filter(item => sameSource(item, reference) && item.id !== reference.id);
+  if (runtime.resumeFromRunId && owners.some(item => item.runtimeRunId === runtime.resumeFromRunId)) {
+    reference.resumeFromRunId = runtime.resumeFromRunId;
+  }
+  // An old installation may have a native receipt but no immutable index for its
+  // first turn. Start the index at the first actual receipt observed by this version.
   const previous = records.find((item) => item.id === reference.id);
   if (previous) {
     if (
@@ -82,15 +89,18 @@ export function recordExecutionProvenance(
       throw new Error("执行来源已固定，不能重绑会话");
     return;
   }
-  if (records.some((item) => sameSource(item, reference) && item.runId !== reference.runId))
-    throw new Error("源会话已用于另一运行；新运行必须新建会话");
+  if (owners.length && (!reference.resumeFromRunId || owners.some(item =>
+    item.resumeFromRunId === reference.resumeFromRunId || item.sessionId !== sessionId ||
+    item.taskKey !== run.key || item.agentId !== session.agentId)))
+    throw new Error("源会话已用于另一运行，无法在此任务续办");
   records.push(reference);
 }
 
 /** One project pass, reused by ledger/index callers instead of rescanning every session per task. */
 export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionReference[]> {
   const output = new Map<string, ExecutionReference[]>(),
-    seen = new Set<string>();
+    seenRuns = new Set<string>(),
+    seenConversations = new Set<string>();
   const add = (item: ExecutionReference) => {
     if (item.projectId !== snapshot.project.id) return;
     const identity = JSON.stringify([
@@ -100,25 +110,28 @@ export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionRe
       item.connectionId,
       item.sourceSessionId,
     ]);
-    if (seen.has(identity)) return;
-    seen.add(identity);
+    const runKey = JSON.stringify([identity, item.runId]);
+    // A conversation can produce several versions. Preserve every verified run while
+    // suppressing less-specific orchestration records for the same conversation.
+    if (seenRuns.has(runKey) || (!item.runId && seenConversations.has(identity))) return;
+    seenRuns.add(runKey);
+    seenConversations.add(identity);
     const bucket = output.get(item.taskKey) ?? [];
     bucket.push({ ...item });
     output.set(item.taskKey, bucket);
   };
   for (const item of snapshot.collaboration?.executionLinks ?? []) add(item);
-  for (const session of Object.values(snapshot.sessions)) {
-    const runtime = session.runtime,
-      binding = runtime?.collaboration;
+  const addSessionRecord = (session: Session, runtime: Session["runtime"]) => {
+    const binding = runtime?.collaboration;
     if (
       (binding && binding.projectId !== snapshot.project.id) ||
       (runtime && runtime.projectId !== snapshot.project.id)
     )
-      continue;
+      return;
     const taskId = binding?.taskId ?? runtime?.taskId ?? session.taskId;
     const workItemId = binding?.workItemId ?? runtime?.workItemId;
     const source = session.source;
-    if (!taskId || !source?.sessionId) continue;
+    if (!taskId || !source?.sessionId) return;
     const taskKey = keyOf(taskId, workItemId);
     if (
       runtime &&
@@ -126,7 +139,7 @@ export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionRe
         source.tool !== runtime.connection.tool ||
         source.connectionId !== runtime.connection.connectionId)
     )
-      continue;
+      return;
     if (binding) {
       // Legacy managed records are evidence only when they still match the original
       // admitted run. Do not compare with today's task spec: late receipts remain valid.
@@ -142,10 +155,10 @@ export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionRe
         !runtime!.runId?.trim() ||
         (run.sessionId && run.sessionId !== session.id)
       )
-        continue;
+        return;
     }
     add({
-      id: `record:${session.id}`,
+      id: binding ? `record:${session.id}:${binding.runId}` : `record:${session.id}`,
       projectId: snapshot.project.id,
       taskKey,
       taskId,
@@ -162,6 +175,13 @@ export function buildExecutionIndex(snapshot: Snapshot): Map<string, ExecutionRe
       at: runtime?.acceptedAt ?? session.startedAt ?? session.lastActivity,
       provenance: "existing-record",
     });
+  };
+  for (const session of Object.values(snapshot.sessions)) {
+    if (!session.dispatchPhase || session.dispatchPhase === "acknowledged")
+      addSessionRecord(session, session.runtime);
+    for (const turn of session.previousTurns ?? []) {
+      if (turn.dispatchPhase === "acknowledged") addSessionRecord(session, turn.runtime);
+    }
   }
   for (const orchestration of Object.values(snapshot.orchestrations ?? {}))
     for (const attempt of Object.values(orchestration.attempts)) {

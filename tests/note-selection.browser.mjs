@@ -82,9 +82,9 @@ try {
   const anchor=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions[0].selection);
   assert.equal(note.slice(anchor.offset,anchor.offset+anchor.quote.length),anchor.quote);
   assert.equal(anchor.quote,'清晨列车__，再走 *雪景小路','retains the exact Markdown source locally');
-  await page.getByRole('button',{name:'查看所选原文'}).last().click();
-  assert.equal(await page.evaluate(()=>getSelection().toString()),'清晨列车，再走 雪景小路');
-  await page.keyboard.press('Escape');
+  const firstCard = page.locator('[data-answer-id]').first();
+  await firstCard.getByRole('button',{name:'追问'}).waitFor();
+  assert.equal(await firstCard.getByRole('button',{name:'查看所选原文'}).count(),0);
   await select('重复词','重复词',true);
   await trigger.focus(); await trigger.press('Enter');
   await input.fill('为什么？'); await input.press('Enter');
@@ -97,7 +97,7 @@ try {
   await trigger.click(); await input.fill('翻译这两段'); await input.press('Enter');
   await page.waitForFunction(()=>window.lastPassage?.question==='翻译这两段');
   assert.equal(await page.evaluate(()=>window.lastPassage.selection.quote),visibleLines,'sends real paragraph breaks');
-  await page.getByRole('button',{name:'查看所选原文'}).nth(2).waitFor();
+  await page.locator('[data-answer-id]').nth(2).getByRole('button',{name:'追问'}).waitFor();
   await page.setViewportSize({width:390,height:800});
   await select('清晨列车','第二天去阿仁');
   await trigger.click(); await input.waitFor();

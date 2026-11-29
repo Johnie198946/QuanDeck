@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readContextEvidence } from '../src/data/contextEvidence';
 import { findResultContinuation, listResultContinuations, continuationPrompt } from '../src/data/resultContinuation';
-import { noteTaskKey } from '../src/data/noteTaskSource';
+import { matchesNoteTaskSource, noteAnswerTaskSource, noteSelectionTaskKey, noteTaskKey } from '../src/data/noteTaskSource';
+import type { KnowledgeNote, NoteExpansion } from '../src/data/knowledgeNotes';
+import { partialDeliveryRound, partialContinuationPrompt } from '../src/data/partialDelivery';
+import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import { executionDrafts } from '../src/data/results';
@@ -14,6 +17,9 @@ const memory = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => memory.set(key, value), removeItem: (key: string) => memory.delete(key) } });
 class Transport implements RuntimeDriver {
   verifyDeliveryFiles?:RuntimeDriver['verifyDeliveryFiles'];
+  reviewCriterionEvidence?:RuntimeDriver['reviewCriterionEvidence'];
+  captureClientBaseline?:RuntimeDriver['captureClientBaseline'];
+  verifyClientInstall?:RuntimeDriver['verifyClientInstall'];
   verifyTaskWorkspace?: RuntimeDriver['verifyTaskWorkspace'];
   prepareAttachments?: RuntimeDriver['prepareAttachments'];
   workspace?: RuntimeRunRecord['taskWorkspace'];
@@ -198,6 +204,69 @@ async function main() {
   assert.match(continuationPrompt, /上轮 Agent 回报的阻塞：需要包含源码的项目文件夹/);
   assert.doesNotMatch(continuationPrompt, /上次交付未入库/);
 
+  const partialTask=(await create('Continue the same unfinished work')).taskId;
+  assert((await source.dispatch(partialTask,'codex')).ok);
+  const partialRun=transport.records.at(-1)!;
+  const partialSessionId=(await source.load()).tasks[partialTask].sessionIds[0];
+  const progress='部分交付：已实现目录筛选，剩余工作：补齐重启恢复。';
+  let continuations=0;
+  const normalControl=transport.control.bind(transport);
+  transport.control=async (runId,action,payload) => {
+    if(runId===partialRun.runId && ['reply','resume'].includes(action)) {
+      continuations++;
+      assert.equal(payload?.sourceSessionId,partialRun.sessionId);
+      assert.match(String(payload?.prompt),/项目台账[\s\S]+协作黑板/);
+      assert.match(String(payload?.prompt),/部分交付/);
+      assert.equal(payload?.requestId,undefined);
+    }
+    return normalControl(runId,action,payload);
+  };
+  const progressEvent=(id:string,reply:string) => transport.emit(partialRun,{reply:{id,text:reply},turnCompleted:true,status:'waiting_reply'});
+  progressEvent('partial-first',progress); await source.flushRuntime();
+  snapshot=await source.load();
+  assert.equal(transport.controlPayload?.origin,'partial-continuation');
+  assert.equal(continuations,1,'a partial reply without a blocker continues in the same conversation');
+  assert.equal(snapshot.sessions[partialSessionId].runtime!.partialContinuation?.state,'sent');
+  assert.equal(snapshot.collaboration!.tasks[partialTask].latestSubmissionId,undefined);
+  assert.equal(snapshot.sessions[partialSessionId].runtime!.controlDeliveries?.['continue-partial:partial-first']?.status,'sent');
+  progressEvent('partial-again',progress); await source.flushRuntime();
+  snapshot=await source.load();
+  assert.equal(continuations,1,'no automatic loop on a new partial reply');
+  assert.equal(partialDeliveryRound(snapshot.sessions[partialSessionId])?.id,'partial-again');
+  // A 0.34.20 saved issue can be continued explicitly without dispatching a second task.
+  base.mutateRuntimeProject(projectId,d=>{d.sessions[partialSessionId].runtime!.submissionIssue!.code='RESULT_REQUIRED';});
+  transport.emit(partialRun,{status:'paused',stoppedConfirmed:true,reviewWaitInterrupted:true}); await source.flushRuntime();
+  assert.equal(partialDeliveryRound((await source.load()).sessions[partialSessionId])?.id,'partial-again');
+  assert((await source.controlSession(partialSessionId,'resume',{partialDeliveryId:'partial-again',prompt:partialContinuationPrompt})).ok);
+  assert.equal(continuations,2);
+  assert.equal((await source.controlSession(partialSessionId,'reply',{partialDeliveryId:'partial-again',prompt:partialContinuationPrompt})).ok,false);
+  assert.equal(continuations,2);
+  progressEvent('partial-question','已实现目录筛选，尚未完成恢复。请确认是否批准获取另一个项目？');
+  await source.flushRuntime();
+  assert.equal((await source.load()).sessions[partialSessionId].runtime!.submissionIssue?.code,'RESULT_REQUIRED');
+  assert.equal(continuations,2);
+  progressEvent('complete','已完成目录筛选和重启恢复，功能测试通过。'); await source.flushRuntime();
+  assert((await source.load()).collaboration!.tasks[partialTask].latestSubmissionId);
+  transport.control=normalControl;
+
+  const lostTask=(await create('Partial continuation with missing acknowledgement')).taskId;
+  assert((await source.dispatch(lostTask,'codex')).ok);
+  const lostRun=transport.records.at(-1)!;
+  const lostSessionId=(await source.load()).tasks[lostTask].sessionIds[0];
+  let callsWithoutAck=0;
+  transport.control=async () => { callsWithoutAck++; throw Error('source acknowledgement missing'); };
+  transport.emit(lostRun,{reply:{id:'blocked-partial',text:progress+'权限不足，无法继续。'},status:'waiting_reply',turnCompleted:true});
+  await source.flushRuntime(); assert.equal(callsWithoutAck,0);
+  transport.emit(lostRun,{reply:{id:'safe-partial',text:progress},status:'waiting_reply',turnCompleted:true});
+  await source.flushRuntime(); assert.equal(callsWithoutAck,1);
+  assert.equal((await source.load()).sessions[lostSessionId].runtime!.partialContinuation?.state,'unknown');
+  // Even a replayed completion event or a manual click cannot resend after a lost acknowledgement.
+  transport.emit(lostRun,{status:'waiting_reply',turnCompleted:true});
+  await source.flushRuntime();
+  assert.equal((await source.controlSession(lostSessionId,'reply',{partialDeliveryId:'safe-partial',prompt:partialContinuationPrompt})).ok,false);
+  assert.equal(callsWithoutAck,1);
+  transport.control=normalControl;
+
   const questionTask=(await create('Do not collect a follow-up question')).taskId;
   assert((await source.dispatch(questionTask,'codex')).ok);const questionRun=transport.records.at(-1)!;
   transport.emit(questionRun,{reply:{id:'needs-input',text:'请提供酒店名称，是否可以继续？'},status:'waiting_reply',turnCompleted:true});await source.flushRuntime();
@@ -264,14 +333,110 @@ async function main() {
   assert.equal(emptyTransport.calls.length, 0, 'restart never replays a closed rc2 source');
   assert.equal(emptyTransport.recovered.find(record => record.runId === rc2Record.runId)?.protocol, 'legacy-rc2', 'runtime recovery retains protocol restrictions');
   recoveredSource.dispose();
+  await criterionPreflightRuntime();
+  await clientInstallPreflightRuntime();
   await durableSubmissionReplay();
   await concurrentFileEventFence();
   await boundedContextDispatch();
   await reworkAttachmentDispatch();
   await selectedResultDispatch();
+  await selectedAnswerDispatch();
   await projectDispatchIndex();
   console.log('runtime collaboration contract passed');
 }
+async function criterionPreflightRuntime() {
+  memory.clear();
+  const base = new LocalWorkdeckDataSource(), transport = new Transport(), runtime = createRuntimeDataSource(base, transport);
+  const projectId = (await runtime.createProject({name:'独立预验收'})).projectId!;
+  await runtime.registerAgent({id:'codex',name:'Codex',short:'C',color:'#111111'});
+  await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'image-test',projectPath:'/image-test'});
+  const taskId = (await runtime.collaborate({projectId,type:'create_task',idempotencyKey:'ui-task',
+    payload:{title:'调整页面',goal:'调整页面按钮',criteria:['调整按钮样式，提供实际运行截图'],owner:'agent'}})).resourceId!;
+  const start = await runtime.dispatch(taskId,'codex');
+  assert(start.ok,start.message);
+  assert.match(transport.calls[0].prompt,/criterionEvidence/);
+  const sessionId = (await runtime.load()).tasks[taskId].sessionIds[0], run = transport.records[0];
+  const binding = (await runtime.load()).sessions[sessionId].runtime!.collaboration!;
+  const submit = async (id:string,payload:Record<string,unknown>) => {
+    const result = {schemaVersion:RUNTIME_SUBMISSION_VERSION,idempotencyKey:id,binding,kind:'result',payload:{title:'交付',body:'修改完成',...payload}};
+    transport.emit(run,{reply:{id,text:'<quandeck-submission>'+JSON.stringify(result)+'</quandeck-submission>'}});
+    transport.emit(run,{status:'waiting_reply',turnCompleted:true});
+    await runtime.flushRuntime();
+  };
+  let controls=0, reviews=0, reads=0;
+  const control=transport.control.bind(transport);
+  transport.control=async (runId,action,payload) => { controls++; assert.equal(runId,run.runId); assert.equal(payload?.sourceSessionId,run.sessionId); return control(runId,action,payload); };
+  await submit('missing',{});
+  let state = await runtime.load();
+  assert.equal(controls,1); assert.equal(transport.calls.length,1); assert.equal(state.collaboration!.submissions.length,0);
+  assert.match(String(transport.controlPayload?.prompt),/第 1 项缺少实际运行截图/);
+  assert.equal(transport.controlPayload?.origin,'evidence-preflight');
+  assert.match(String(transport.controlPayload?.prompt),/项目台账[\s\S]+协作黑板/);
+  await submit('missing-again',{});
+  state = await runtime.load();
+  assert.equal(controls,1); assert.equal(state.sessions[sessionId].runtime!.evidenceRepair?.state,'exhausted');
+  const evidence = [{criterionIndex:0,role:'result',observation:'按钮在实际界面中清晰可见',path:'screen.png'}];
+  transport.verifyDeliveryFiles = async input => {
+    reads++; assert.deepEqual(input.evidencePaths,['screen.png']);
+    return [{attachmentId:'frozen-pixels',name:'screen.png',path:'screen.png',bytes:130,mimeType:'image/png',imageSize:{width:300,height:140},verifiedAt:new Date().toISOString(),sha256:'a'.repeat(64)}];
+  };
+  transport.reviewCriterionEvidence = async input => { reviews++; assert.equal(input.evidence[0].attachmentId,'frozen-pixels'); throw Error('连接断开'); };
+  await submit('unavailable',{criterionEvidence:evidence});
+  assert.equal((await runtime.load()).sessions[sessionId].runtime!.submissionIssue?.code,'DELIVERY_REVIEW_UNAVAILABLE');
+  assert.equal(controls,1,'a missing independent service cannot be repaired by asking the producing agent');
+  let releaseReview!:()=>void, enteredReview!:()=>void;
+  const entered=new Promise<void>(resolve=>enteredReview=resolve), gate=new Promise<void>(resolve=>releaseReview=resolve);
+  transport.reviewCriterionEvidence = async () => { reviews++; enteredReview(); await gate; return {sourceSessionId:'read-only-review',checkedAt:new Date().toISOString(),criterionIndexes:[0]}; };
+  const review = submit('valid',{criterionEvidence:evidence}); await entered;
+  const poll = runtime.syncRuntime();
+  // A concurrent poll independently rereads bytes but shares the check on this exact frozen candidate.
+  for (let i=0; i<100 && reads<3; i++) await new Promise(resolve=>setTimeout(resolve,5));
+  const peer = (await runtime.collaborate({projectId,type:'create_task',idempotencyKey:'peer',payload:{title:'整理笔记',goal:'整理笔记',criteria:['规范排版'],owner:'agent'}})).resourceId!;
+  assert((await runtime.dispatch(peer,'codex')).ok,'another task dispatches while the first review is pending');
+  transport.emit(transport.records[1],{status:'waiting_reply',turnCompleted:true,reply:{id:'peer-done',text:'已整理好了六篇笔记。'}});
+  for (let i=0; i<100; i++) {
+    if ((await runtime.load()).collaboration!.artifacts.some(artifact=>artifact.key===peer)) break;
+    await new Promise(resolve=>setTimeout(resolve,5));
+  }
+  assert((await runtime.load()).collaboration!.artifacts.some(artifact=>artifact.key===peer),'one slow review cannot block another task’s source events');
+  releaseReview(); await Promise.all([poll,review]);
+  state = await runtime.load();
+  assert.equal(state.sessions[sessionId].runtime!.submissionIssue,undefined);
+  assert.equal(state.collaboration!.artifacts.at(-1)?.criterionVisualReview?.sourceSessionId,'read-only-review');
+  await submit('valid',{criterionEvidence:evidence});
+  assert.equal(reads,3); assert.equal(reviews,2); assert.equal(transport.calls.length,2);
+  runtime.dispose();
+}
+
+async function clientInstallPreflightRuntime() {
+  memory.clear();
+  const transport = new Transport(), runtime = createRuntimeDataSource(new LocalWorkdeckDataSource(),transport);
+  const projectId = (await runtime.createProject({name:'本机安装验证'})).projectId!;
+  await runtime.registerAgent({id:'codex',name:'Codex',short:'C',color:'#111111'});
+  await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'client-test',projectPath:'/client-test'});
+  const taskId = (await runtime.collaborate({projectId,type:'create_task',idempotencyKey:'install-task',
+    payload:{title:'更新本机客户端',goal:'把本机 QuanDeck 升级到指定版本',criteria:['版本已安装'],owner:'agent'}})).resourceId!;
+  let baseline = 0;
+  transport.captureClientBaseline = async (project,key) => { assert.equal(project,projectId); assert.equal(key,taskId); baseline++; };
+  const started = await runtime.dispatch(taskId,'codex');
+  assert(started.ok,started.message); assert.equal(baseline,1); assert.match(transport.calls[0].prompt,/\.quandeck\/client-build/);
+  const run=transport.records[0], sessionId=(await runtime.load()).tasks[taskId].sessionIds[0], binding=run.collaboration!;
+  const report=async (key:string) => {
+    transport.emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:key,text:'<quandeck-submission>'+JSON.stringify({
+      schemaVersion:RUNTIME_SUBMISSION_VERSION,idempotencyKey:key,binding,kind:'result',payload:{title:'升级',body:'已安装'}})+'</quandeck-submission>'}});
+    await runtime.flushRuntime();
+  };
+  transport.verifyClientInstall = async () => { throw Object.assign(Error('安装目录和构建目录不一致'),{code:'CLIENT_INSTALL_REQUIRED'}); };
+  await report('mismatch');
+  let state=await runtime.load();
+  assert.equal(state.collaboration!.submissions.length,0); assert.equal(state.sessions[sessionId].runtime!.evidenceRepair?.state,'sent');
+  assert.equal(transport.controlPayload?.sourceSessionId,run.sessionId); assert.equal(transport.calls.length,1);
+  transport.verifyClientInstall = async () => ({target:'QuanDeck',installedVersion:'1.2',installedHash:'b'.repeat(64),buildHash:'b'.repeat(64),beforeHash:'a'.repeat(64),checkedAt:new Date().toISOString()});
+  await report('install-confirmed');
+  state=await runtime.load(); assert.equal(state.collaboration!.artifacts.at(-1)?.clientInstallReceipt?.installedVersion,'1.2');
+  runtime.dispose();
+}
+
 async function durableSubmissionReplay(){
   memory.clear();
   const base=new LocalWorkdeckDataSource(),transport=new Transport(),runtime=createRuntimeDataSource(base,transport);
@@ -343,7 +508,8 @@ async function reworkAttachmentDispatch() {
   const prompt = driver.calls.at(-1)!.prompt;
   for (const expected of ['请把按钮移到回复旁边','原稿中的按钮放在右上角','/fixture/checked/screen.png']) assert(prompt.includes(expected));
   assert((await runtime.dispatch(other,'codex')).ok);
-  assert.doesNotMatch(driver.calls.at(-1)!.prompt,/fixture-screenshot|原稿中的按钮放在右上角|把按钮移到回复旁边/);
+  assert.doesNotMatch(driver.calls.at(-1)!.prompt.split('\n\n项目记忆（供参考，')[0],/fixture-screenshot|原稿中的按钮放在右上角|把按钮移到回复旁边/);
+  assert(driver.calls.at(-1)!.prompt.includes('fixture-screenshot'),'linked project ledger includes peer attachment metadata');
   runtime.dispose();
 }
 
@@ -389,7 +555,7 @@ async function boundedContextDispatch() {
   assert.equal(context.budgetExpansion?.reason, 'complete-required-input');
   assert.equal(context.budgetExpansion?.requiredTokens, context.tokenBudget);
   assert.equal(context.memoryEstimatedTokens, context.tokenBudget);
-  assert.equal(context.transportTokenBudget, context.tokenBudget! + 10000);
+  assert(context.projectMemorySpan && context.transportTokenBudget! >= context.tokenBudget! + 10000 + estimateTokens(context.prompt.slice(context.projectMemorySpan.start)));
   assert(context.estimatedTokens <= context.transportTokenBudget!);
 
   // A default expansion has a hard application bound. No provider call or claim is committed beyond it.
@@ -421,6 +587,71 @@ async function boundedContextDispatch() {
   assert.equal(snapshot.collaboration!.contextPackages.length, beforeFinal.collaboration!.contextPackages.length);
   assert.equal(snapshot.collaboration!.tasks[finalTask].claimEpoch, beforeFinal.collaboration!.tasks[finalTask].claimEpoch);
   source.dispose();
+}
+
+
+async function selectedAnswerDispatch() {
+  const at = '2026-11-28T00:00:00.000Z';
+  const quote = '请帮我设计好方案。';
+  const original = '上次研讨\n' + quote;
+  const excerpt = '选中的方案应保留这一句。';
+  const other = '这句话在所选回答之外。';
+  const longAnswer = other + '\n\n' + '方案步骤。'.repeat(4300) + '\n\n' + excerpt + '\n末尾验收标记。';
+  const selection = {quote,before:'上次研讨\n',after:'',offset:original.indexOf(quote)};
+  const note: KnowledgeNote = {
+    id:'answer-note', title:'历史笔记', body:'用户已经改写了正文。', revision:2,
+    createdAt:at, updatedAt:at, history:[{body:original,revision:1,title:'历史笔记',at}],
+    attachments:[], expansions:[],
+  };
+  for (const scope of ['excerpt','full','oversize'] as const) {
+    memory.clear();
+    const transport = new Transport();
+    const runtime = createRuntimeDataSource(new LocalWorkdeckDataSource(), transport);
+    const projectId = (await runtime.createProject({name:'选用研讨方案'})).projectId!;
+    await runtime.registerAgent({id:'codex',name:'Codex',short:'C',color:'#123456'});
+    await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'answer-contract',projectPath:'/fixture'});
+    const answer: NoteExpansion = {
+      id:'discussion-answer',at,question:'建议怎样处理？请先回答。',selection,sourceIds:[],
+      answer:scope === 'oversize' ? '不可省略。'.repeat(9000) : longAnswer,
+      discussionProjectId:projectId,
+    };
+    const source = noteAnswerTaskSource(note,answer,scope === 'excerpt' ? excerpt : undefined);
+    assert.equal(source.lineIndex,1,'an edited note keeps the historical source line');
+    const {text,noteTitle,noteId,lineIndex,answerRef} = source;
+    const noteSource = {noteId,lineIndex,selection,answerRef};
+    const key = noteSelectionTaskKey(source,text);
+    assert(matchesNoteTaskSource(source,text,key));
+    assert(!matchesNoteTaskSource(source,text,noteTaskKey(noteId,lineIndex,text)));
+    assert.notEqual(key,noteSelectionTaskKey({...source,answerRef:{...answerRef,id:'other-answer'}},text));
+    assert.equal(key,noteSelectionTaskKey({...source,lineIndex:99},text),'moving the quoted line does not clone a task');
+    const input = {projectId,text,origin:{noteSource,key,title:noteTitle,dispatch:{agentId:'codex',logic:[]}}};
+    const received = await sendNoteDispatch(runtime,input);
+    if (scope === 'oversize') {
+      assert.equal(received.ok,false);
+      assert.match(received.message!,/资料容量|48000/);
+      assert.equal(transport.calls.length,0);
+    } else {
+      assert(received.ok && received.taskId,received.message);
+      const snapshot = await runtime.load();
+      const savedTask = snapshot.tasks[received.taskId];
+      assert.deepEqual(savedTask.inputs?.[0]?.noteSource,noteSource);
+      const spec = snapshot.collaboration!.specs.find(row => row.key === received.taskId)!;
+      assert.equal(spec.criteria.length,1,'quote, question, and answer headings are not acceptance criteria');
+      const context = snapshot.collaboration!.contextPackages.at(-1)!;
+      const run = transport.calls[0];
+      assert.equal(run.projectId,projectId);
+      assert.equal(run.prompt,context.prompt);
+      const taskPrompt = run.prompt.slice(0,context.projectMemorySpan!.start);
+      assert(taskPrompt.includes(source.text),'the first Agent turn contains the entire combined selection');
+      assert(taskPrompt.includes(quote) && taskPrompt.includes(answer.question));
+      assert(!taskPrompt.includes('直接在最终回复给出结果'),'asking for advice in quoted text cannot change execution into an answer');
+      if (scope === 'excerpt') assert(!taskPrompt.includes(other));
+      else assert(taskPrompt.includes(longAnswer) && taskPrompt.includes('末尾验收标记。'));
+      assert.equal((await sendNoteDispatch(runtime,input)).taskId,received.taskId);
+      assert.equal(transport.calls.length,1,'resending the same answer keeps a single execution');
+    }
+    runtime.dispose();
+  }
 }
 
 async function selectedResultDispatch() {
@@ -633,15 +864,15 @@ async function projectDispatchIndex() {
   const foreign = await add(b,'船坞私有事项');
   const revision = (await api.listProjects()).find(project => project.project.id === a)!.collaboration!.tasks[peer].version;
   const receipt = await api.collaborate({projectId:a,taskId:peer,expectedVersion:revision,type:'submit',
-    idempotencyKey:'fixture-index-submit',payload:{title:'清单',body:'未经选择的材料正文'}});
+    idempotencyKey:'fixture-index-submit',payload:{title:'清单',body:'未经选择的材料正文',handoff:{summary:'三份资料已移交',completed:[],decisions:[],remaining:[],nextSteps:[]}}});
   assert(receipt.ok,receipt.message);
   const first = await api.dispatchProjectTask(a,target,'codex');
   assert(first.ok,first.message);
   const prompt = driver.calls[0].prompt;
-  for (const value of [peer,'待验收','梨园苗木','v1 清单 [未验收]']) assert(prompt.includes(value),value);
+  for (const value of [peer,'in_review','梨园苗木','三份资料已移交','unreviewed','协作黑板']) assert(prompt.includes(value),value);
   for (const value of [foreign,'船坞私有事项','未经选择的材料正文']) assert(!prompt.includes(value),value);
 
-  // One long task title forces a paged index. No derived table needs an asynchronous export.
+  // A long project must arrive in full even when the driver also supports paging.
   await add(a,'归档前的索引资料'.repeat(75));
   for (let i=0; i<12; i++) await add(a, '运输记录 ' + i + '，' + '路段摘要'.repeat(40));
   const another = await add(a,'校对目录');
@@ -649,7 +880,7 @@ async function projectDispatchIndex() {
   const snap = (await api.listProjects()).find(project => project.project.id === a)!;
   const call = driver.calls[1], bound = call.collaboration!;
   const pack = snap.collaboration!.contextPackages.find(row => row.id === bound.contextPackageId)!;
-  assert(pack.projectIndexHash && call.prompt.includes('artifactId=project-index'));
+  assert(pack.projectIndexHash && pack.projectMemorySpan && call.prompt.includes('运输记录 11'));
   assert(call.prompt.includes('fixture index reader'));
   assert(!call.prompt.includes(foreign));
   const request = {projectId:a, contextPackageId:pack.id, artifactId:'project-index', hash:pack.projectIndexHash, limit:100};
@@ -660,7 +891,8 @@ async function projectDispatchIndex() {
     reconstructed+=page.text;
   }
   assert(reconstructed.includes('运输记录 11'));
-  assert(reconstructed.includes(target) && reconstructed.includes('执行中'));
+  assert(reconstructed.includes(target) && reconstructed.includes('queued'));
+  assert.equal(call.prompt.slice(pack.projectMemorySpan.start), reconstructed);
   assert(!reconstructed.includes(foreign) && !reconstructed.includes('未经选择的材料正文'));
   assert.equal(hashText(reconstructed),pack.projectIndexHash);
   assert(readContextEvidence(snap,{...request,query:'运输记录 11',limit:4000},bound).text.includes('运输记录 11'));

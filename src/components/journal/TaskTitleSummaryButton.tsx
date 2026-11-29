@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Snapshot } from '../../data/types';
-import type { TaskTitleInput } from '../../data/intelligence';
+import { TASK_TITLE_LIMIT, type TaskTitleInput } from '../../data/intelligence';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import './title-summary.css';
 
@@ -11,7 +11,7 @@ export function TaskTitleSummaryButton({ snapshot, taskId }: { snapshot: Snapsho
   const task = snapshot.tasks[taskId];
   const job = Object.values(snapshot.intelligence?.jobs ?? {}).filter(job => job.kind === 'title' && (job.input as TaskTitleInput).taskId === taskId).at(-1);
   const busy = submitting || job?.status === 'queued' || job?.status === 'running';
-  if (!task || Array.from(task.title).length <= 40 && !job) return null;
+  if (!task || Array.from(task.title).length <= TASK_TITLE_LIMIT && !job) return null;
   const summarize = async () => {
     setSubmitting(true);
     try {

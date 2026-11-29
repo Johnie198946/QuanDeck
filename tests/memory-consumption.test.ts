@@ -9,6 +9,8 @@ import { readContextEvidence } from '../src/data/contextEvidence';
 import { RUNTIME_SUBMISSION_VERSION } from '../src/data/runtimeSubmission';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
 
+function taskGuidance(prompt: unknown) { return String(prompt).split('\n\n项目台账（')[0].split('\n\n项目记忆（供参考，')[0]; }
+
 async function verifyMemoryConsumption() {
   const values = new Map<string, string>();
   Object.defineProperty(globalThis, 'localStorage', { value: {
@@ -81,7 +83,7 @@ async function verifyMemoryConsumption() {
   assert.equal(replies.length, 1);
   assert.equal(replies[0].displayPrompt, secondQuestion.text);
   assert.match(String(replies[0].prompt), /值班人登记纸质票册/);
-  assert(!String(replies[0].prompt).includes('蓝色箱配电池'), 'different topic does not resend the old lesson');
+  assert(!taskGuidance(String(replies[0].prompt)).includes('蓝色箱配电池'), 'different topic does not resend the old lesson');
   assert((await runtime.sendDirectionMessage(secondQuestion)).ok);
   assert.equal(replies.length, 1, 'an acknowledged followup is not sent again');
   snap = await base.load();
@@ -113,7 +115,7 @@ async function verifyMemoryConsumption() {
   await runtime.flushRuntime();
   assert((await runtime.sendDirectionMessage({...generic,text:'再核对一下布局',messageId:'revise-layout'})).ok);
   assert.match(String(replies.at(-1)!.prompt), /路线图放在右栏/);
-  assert(!String(replies.at(-1)!.prompt).includes('路线图放在左栏'));
+  assert(!taskGuidance(String(replies.at(-1)!.prompt)).includes('路线图放在左栏'));
   assert.equal((await base.load()).sessions[planningSession.id].runtime!.controlDeliveries!['direction:revise-layout'].taskAnnotationPins?.[0].id,replacement);
   assert.deepEqual(sectionPackage.memoryLessons?.map(p => p.id), [supply], 'broad questions follow the current section goal');
   assert.deepEqual(buildContextPackage(scoped, sectionPackage.key, {discussionTopic:'请说明周围湖泊水质'}).memoryLessons, [], 'an explicit topic change may yield zero matches');
@@ -130,8 +132,8 @@ async function verifyMemoryConsumption() {
   assert.equal(fixed.taskAnnotationPins?.[0].id, readerNote);
   assert(fixed.taskAnnotationPins?.[0].author);
   assert.match(received.prompt, /检票标记用墨蓝/);
-  assert(!received.prompt.includes('路线图放在右栏'), 'unrelated task notes stay out of the prompt');
-  assert(!received.prompt.includes(marker), 'evidence body is fetched on demand');
+  assert(!taskGuidance(received.prompt).includes('路线图放在右栏'), 'unrelated task notes stay out of the prompt');
+  assert(!taskGuidance(received.prompt).includes(marker), 'evidence body is fetched on demand');
   assert(!fixed.sources.some(s => s.id === a.id), 'lesson matched without incidental raw-source retrieval');
   assert.deepEqual(fixed.memoryLessons?.map(pin => pin.id), [noteId]);
   assert.equal(snap.collaboration!.memoryFeedback?.length ?? 0, 0, 'delivery does not imply adoption');
@@ -155,10 +157,10 @@ async function verifyMemoryConsumption() {
   assert((await runtime.controlSession(session.id, 'reply', {prompt:extra})).ok);
   assert.equal(replies.at(-1)!.displayPrompt,extra);
   assert.match(String(replies.at(-1)!.prompt), /蓝色箱配电池/);
-  assert(!String(replies.at(-1)!.prompt).includes('值班人登记纸质票册'));
+  assert(!taskGuidance(String(replies.at(-1)!.prompt)).includes('值班人登记纸质票册'));
   const withSupplement = await base.load();
   assert.match(String(replies.at(-1)!.prompt), /检票标记用松绿/);
-  assert(!String(replies.at(-1)!.prompt).includes('检票标记用墨蓝'));
+  assert(!taskGuidance(String(replies.at(-1)!.prompt)).includes('检票标记用墨蓝'));
   assert(Object.values(withSupplement.sessions[session.id].runtime!.controlDeliveries!).some(d =>
     d.status === 'sent' && d.taskAnnotationPins?.some(pin => pin.id === readerRevision && pin.key === reader && pin.revision === 2)));
   assert.equal(fixed.taskAnnotationPins?.[0].id, readerNote);
@@ -215,7 +217,7 @@ async function verifyMemoryConsumption() {
   const reviewCall = calls.at(-1)!;
   assert.equal(reviewCall.purpose,'review');
   assert.match(reviewCall.prompt, /检票示例要写现场时间/);
-  assert(!reviewCall.prompt.includes('检票标记用松绿'));
+  assert(!taskGuidance(reviewCall.prompt).includes('检票标记用松绿'));
   assert.equal((await base.load()).collaboration!.contextPackages.at(-1)?.taskAnnotationPins?.[0].id,reviewNote);
   assert.match(reviewCall.prompt, /值班人登记纸质票册/, 'independent review selects lessons for the candidate’s business goal');
   assert.equal((await base.load()).collaboration!.tasks[reviewKey].status,'in_review');
@@ -234,7 +236,7 @@ async function verifyMemoryConsumption() {
     at:new Date().toISOString(),status:'waiting_reply'});
   await runtime.flushRuntime();
   assert((await runtime.controlSession(legacyRun.id,'reply',{prompt:extra})).ok);
-  assert.equal(replies.at(-1)!.prompt,extra);
+  assert.equal(taskGuidance(replies.at(-1)!.prompt),extra);
   const resumedPin = await annotate(limited, '下次展示先放海报样图', 0);
   emit({id:'legacy-pause',sequence:2,runId:legacyRun.runtime!.runId!,sessionId:legacyRun.source!.sessionId!,
     at:new Date().toISOString(),status:'paused'});
@@ -301,7 +303,7 @@ async function verifyMemoryConsumption() {
   assert.equal(replies.at(-1)!.displayPrompt, continuationText);
   assert(String(replies.at(-1)!.prompt).includes(supply), 'the open execution receives the obsolete version ID');
   assert.match(String(replies.at(-1)!.prompt), /已失效/);
-  assert(!String(replies.at(-1)!.prompt).includes('蓝色箱配电池'));
+  assert(!taskGuidance(String(replies.at(-1)!.prompt)).includes('蓝色箱配电池'));
   const sentBeforeDeletedDiscussion = replies.length;
   const closed = await runtime.sendDirectionMessage({ ...generic, messageId: 'deleted-source-followup' });
   assert.equal(closed.ok, false);
@@ -309,12 +311,12 @@ async function verifyMemoryConsumption() {
   assert.equal(replies.length, sentBeforeDeletedDiscussion);
   const newTask = await task('更换电池');
   assert((await runtime.dispatch(newTask, 'codex')).ok);
-  assert(!calls.at(-1)!.prompt.includes(supply));
+  assert(!taskGuidance(calls.at(-1)!.prompt).includes(supply));
   const newPlan = await base.ensureTaskPlan(newTask);
   const newVersion = (await base.load()).ideaPlans![newPlan].draftVersion;
   assert((await runtime.sendDirectionMessage({ ...generic, planId: newPlan, draftVersion: newVersion,
     text: '如何更换电池？', messageId: 'fresh-after-deletion' })).ok);
-  assert(!calls.at(-1)!.prompt.includes(supply));
+  assert(!taskGuidance(calls.at(-1)!.prompt).includes(supply));
   runtime.dispose();
   console.log('memory consumption: scoped discussion, dispatch, on-demand source, cited candidate, acceptance, measured feedback, withdrawal and source deletion across open and fresh sessions passed');
 }

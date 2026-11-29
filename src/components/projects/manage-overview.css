@@ -1,6 +1,6 @@
 /* The project navigator, project sheet and selected task follow the same reading order as the desktop prototype. */
 .qp-hub { --qm-line: var(--qd-line-soft,#e0e6ef); --qm-blue: var(--qp-blue,#145ae5); }
-.qp-hub[data-project-view="summary"] { align-content:start; grid-template-columns:clamp(225px,19vw,310px) minmax(0,1fr); background:var(--qd-inset); padding:12px; gap:12px; }
+.qp-hub[data-project-view="summary"] { align-content:start; grid-template-columns:minmax(0,1fr); background:var(--qd-inset); padding:12px; gap:12px; }
 .qp-hub .qp-stage { min-width:0; }
 .qp-hub[data-project-view="summary"] .qp-stage { max-width:none; margin:0; padding:0; }
 .qm-project-rail { align-self:stretch; min-height:calc(100dvh - var(--qd-header-height,64px) - 24px); }
@@ -104,7 +104,6 @@
 .qm-task-inspector dd .qm-meter { min-width:65px; }
 .qm-task-inspector > .qp-btn { margin-top:22px; }
 @media (max-width:1250px) {
-  .qp-hub[data-project-view="summary"] { grid-template-columns:210px minmax(0,1fr); }
   .qm-overview-layout.has-inspector { grid-template-columns:minmax(0,1fr) 215px; }
   .has-inspector .qm-facts { grid-template-columns:1.4fr 1fr; gap:10px; }
   .has-inspector .qm-facts > div:nth-child(3) { border-left:0; padding-left:0; }

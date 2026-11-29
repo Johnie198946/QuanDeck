@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkChineseLabels } from '../runtime/remarkChineseLabels';
 import { resultTime, reportMarkdown } from '../../data/results';
 import { type PresentedResult } from '../../data/resultPresentation';
 import { parseDiscussionResponse } from '../../data/discussionPresentation';
@@ -45,7 +46,7 @@ const resultComponents: Components = {
 export function ResultMarkdown({ text, runId }: { text: string; runId?: string }) {
   const scope = useContext(OutputPictures);
   if (runId) return <div className="qd-result-prose"><MarkdownMessage text={text} runId={runId} /></div>;
-  return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml
+  return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} skipHtml
     urlTransform={(value, key) => safeExternal(value) || (key === 'src' && outputPicture(scope, value) ? value : '')}
     components={resultComponents}>{text}</ReactMarkdown></div>;
 }
@@ -75,7 +76,7 @@ export function ResultContent({ text, runId }: { text: string; runId?: string })
   </>;
 }
 
-export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment }: { entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview }) {
+export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry }: { entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; reviewEntry?: React.ReactNode }) {
   const resizeRef = useResultResize();
   const { snap, openSourceSession, openAttemptSource } = useWorkdeck();
   const { record, status, sessionId, runId } = entry;
@@ -94,13 +95,14 @@ export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit =
     <header className="qd-delivery-head">
       <div className="qd-delivery-meta"><span className={`qd-delivery-status ${(statusLabel === '已认可' || statusLabel === '已验收') || !statusLabel && status === '已确认' ? 'is-confirmed' : status.includes('核对') ? 'is-pending' : ''}`}>{statusLabel ?? status}</span><time>{resultTime(record.at)}</time></div>
       <h2>{record.title}</h2>
+      {reviewEntry}
       <div className="qd-delivery-actions">
         <button type="button" className="qd-link" onClick={download}><Icon name="external" size={14} />导出全文</button>
         {(sessionId || record.attemptId) && <button type="button" className="qd-link" onClick={source}>来源会话<Icon name="external" size={14} /></button>}
         {record.outputId && allowEdit && <EditOutputButton outputId={record.outputId} />}
         {onTask && <button type="button" className="qd-link" onClick={onTask}>展开阅读<Icon name="arrow-right" size={14} /></button>}
       </div>
-      {!statusLabel && status.includes('核对') && <p className="qd-delivery-notice">{status === '需重新核对' ? '任务要求或来源已变化，请重新核对这份成果。' : '这是候选交付，核对内容后再确认完成。'}</p>}
+      {!reviewEntry && !statusLabel && status.includes('核对') && <p className="qd-delivery-notice">{status === '需重新核对' ? '任务要求或来源已变化，请重新核对这份成果。' : '这是候选交付，核对内容后再确认完成。'}</p>}
     </header>
     {previews.length > 0 && <div className="qd-delivery-previews">{previews.map((file) => <OutputPreview key={file.id} projectId={snap.project.id} outputId={record.outputId!} file={file} initialOpen={file.id === preferred?.id} publishedAttachment={publishedAttachment} />)}</div>}
     <OutputPictures.Provider value={record.outputId ? { projectId: snap.project.id, outputId: record.outputId, files: entry.inlineAttachments ?? record.attachments ?? [], publishedAttachment } : undefined}>

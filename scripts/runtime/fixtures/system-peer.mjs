@@ -14,7 +14,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     unsafe=p.model==='unsafe';
     noteRoute=p.modelProvider && p.config?.['model_providers.' + p.modelProvider];
     noteSystemPrompt=p.baseInstructions;
-    const valid=(p.ephemeral===true || (noteSystemPrompt.includes('所选文字') && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search==='disabled'&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
+    const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search==='disabled'&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
     if(!valid){send({id:m.id,error:{code:-32602,message:'isolation options missing'}});return;}
     session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});
   }else if(m.method==='mcpServerStatus/list')send({id:m.id,result:{data:[],nextCursor:null}});
@@ -37,6 +37,13 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'item/agentMessage/delta',params:{threadId:session,itemId:'a',delta:suffix}});
       send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'a',text:delta+suffix}}});
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+    }
+    if (prompt === 'CHECK_CODE_RESEARCH') {
+      const ok = ['简短','自行查阅','台账','黑板'].every(word => noteSystemPrompt.includes(word)) &&
+        p.effort === 'medium' && p.sandboxPolicy.type === 'readOnly' && !p.sandboxPolicy.networkAccess && !p.outputSchema;
+      if (ok) send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:'checked'}}});
+      send({method:'turn/completed',params:{threadId:session,turn:{status:ok?'completed':'failed'}}});
+      return;
     }
     if (prompt === 'CHECK_QUICK_STRUCTURED_STREAM') {
       if (noteRoute?.supports_websockets !== false || !noteRoute.requires_openai_auth || sessionModel !== 'configured-model' ||

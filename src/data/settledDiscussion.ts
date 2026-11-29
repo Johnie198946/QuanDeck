@@ -39,3 +39,21 @@ export function settledDiscussion(snapshot: Snapshot, session?: Session): boolea
   if (conclusion.adopted) return approved && !!plan.adopted?.conclusionIds?.includes(conclusion.id);
   return !conclusion.open.length && !conclusion.proposed?.length;
 }
+
+/** A plan can have a real outstanding decision even when the last source message contains no question. */
+export function pendingDirectionAction(snapshot: Snapshot, session?: Session) {
+  const runtime = session?.runtime;
+  if (!session || runtime?.purpose !== 'discussion' || !runtime.planId || runtime.projectId !== snapshot.project.id ||
+      session.status !== 'waiting_reply' || pendingSessionStatus(session) || settledDiscussion(snapshot,session)) return;
+  const plan = snapshot.ideaPlans?.[runtime.planId];
+  const conclusion = plan && latestConclusion(plan,runtime.scope ?? 'root');
+  if (!plan || !conclusion || !runtime.finalReplyId || conclusion.sourceMessageId !== runtime.finalReplyId) return;
+  const current = session.source, source = conclusion.sourceRef;
+  if (source && current && source.connectionId === current.connectionId && source.sessionId === current.sessionId &&
+      source.tool === current.tool && source.childSessionId === current.childSessionId && source.childCallId === current.childCallId) {
+    const question = conclusion.open.filter(text => text.trim()).join('\n');
+    if (question && !conclusion.adopted) return {question};
+    if (!conclusion.adopted && !conclusion.proposed?.length) return;
+  }
+  return {planId:plan.id, detail:'请核对当前方案与已采纳记录。'};
+}

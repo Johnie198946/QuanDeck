@@ -48,6 +48,7 @@ async function run() {
   ] as const) {
     const alert = structuredClone(snap);
     alert.sessions.signal = {id:'signal',taskId,agentId:'codex',title:'源会话',origin:'observed',status,startedAt:null,lastActivity:alert.now,step:null,tokens:null,rounds:[],subAgents:[]};
+    if (status === 'waiting_reply') alert.sessions.signal.waitingQuestion = '采用哪一个方案？';
     alert.tasks[taskId].sessionIds.push('signal');
     if(status==='failed') alert.collaboration!.tasks[taskId].status='ready';
     const node = taskNode(alert,taskId);

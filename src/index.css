@@ -23,12 +23,14 @@
   --qd-brand-soft: #eaf0ff;
   --qd-ink: #192738;
   --qd-rail-text: #d2dbe8;
-  --qd-type-display: 34px;
-  --qd-type-section: 20px;
-  --qd-type-body: 15px;
-  --qd-type-label: 14px;
-  --qd-type-meta: 13px;
-  --qd-type-caption: 12px;
+  --qd-type-display: 1.875rem;
+  --qd-type-section: 1.25rem;
+  --qd-type-body: .9375rem;
+  --qd-type-label: .875rem;
+  --qd-type-meta: .8125rem;
+  --qd-type-caption: .75rem;
+  --qd-reading-width: 700px;
+  --qd-reading-leading: 1.65;
   --qd-run: #276447;
   --qd-run-bg: #eaf3ed;
   --qd-wait: #785500;
@@ -54,10 +56,10 @@
   --qd-fs-title: 24px;
   --qd-fs-section: 15px;
   --qd-fs-task: 16px;
-  --qd-fs-body: 16px;
-  --qd-fs-control: 14px;
-  --qd-fs-aux: 13px;
-  --qd-fs-min: 12px;
+  --qd-fs-body: var(--qd-type-body);
+  --qd-fs-control: var(--qd-type-label);
+  --qd-fs-aux: var(--qd-type-meta);
+  --qd-fs-min: var(--qd-type-caption);
 
   --qd-ease: cubic-bezier(0.45, 0, 0.55, 1);
   --qd-t-press: 120ms;

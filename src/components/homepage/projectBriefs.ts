@@ -54,6 +54,7 @@ export function briefHandoff(card: BoardCard): BriefHandoff {
   const assignedAI = card.owners.includes('agent'), mine = card.owners.includes('me');
   if (attention) {
     const requests = { permission: '等我授权', question: '等我回复', review: '等我验收', decision: '等我确认' };
+    if (attention.kind === 'partial') return {kind:'agent', label:attention.label, needsMe:false};
     if (attention.kind in requests) return { kind: 'me', label: requests[attention.kind as keyof typeof requests], needsMe: true };
     if (card.attentionOwner === 'agent' || !card.attentionOwner && assignedAI && !mine) {
       const label = attention.kind === 'stalled' ? 'AI 进展待核对' : attention.kind === 'overdue' ? 'AI 任务已逾期'
@@ -211,7 +212,7 @@ function nextMove(focus: BoardCard | undefined, now: number, zone: string) {
     return { nextAction: handoff.label + ' · ' + (attention.title || title), why: attention.detail, actionLabel: '看进展' };
   }
   if (attention) {
-    const names = { permission: '处理授权', question: '回复', review: '核对成果', decision: '确认方案', blocked: '查看卡点', overdue: '跟进逾期任务', stalled: '核对进度' };
+    const names = { partial:'查看续做进展', permission: '处理授权', question: '回复', review: '核对成果', decision: '确认方案', blocked: '查看卡点', overdue: '跟进逾期任务', stalled: '核对进度' };
     return { nextAction: names[attention.kind] + ' · ' + attention.title, why: attention.detail, actionLabel: attention.action };
   }
   if (focus.state === 'done') return { nextAction: '已完成「' + title + '」', why: '目前没有待推进的任务。', actionLabel: '回看任务' };

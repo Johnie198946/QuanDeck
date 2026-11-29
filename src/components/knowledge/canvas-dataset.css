@@ -1,0 +1,31 @@
+.qd-dataset-editor { display:grid; gap:8px; min-width:0; font-size:13px; }
+.qd-dataset-heading,.qd-dataset-source > summary,.qd-dataset-row-actions,.qd-dataset-type,.qd-dataset-form > label,.qd-dataset-file { display:flex; align-items:center; gap:8px; }
+.qd-dataset-heading > span,.qd-dataset-editor small { color:#526577; font-size:12px; }
+.qd-dataset-source { min-width:0; border:1px solid #d5dfea; border-radius:6px; padding:7px; background:#fff; }
+.qd-dataset-source > summary { cursor:pointer; list-style:none; line-height:1.5; }
+.qd-dataset-source > summary > span { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.qd-dataset-source > summary > svg { flex:none; color:#48697d; }
+.qd-dataset-source[open] > summary { margin-bottom:6px; }
+.qd-dataset-excerpt,.qd-dataset-table { overflow:auto; max-height:160px; }
+.qd-dataset-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; }
+.qd-dataset-table table { border-collapse:collapse; font-size:12px; }
+.qd-dataset-table td { border:1px solid #d5dfea; padding:3px 6px; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qd-dataset-table tr:first-child { background:#eef1f5; }
+.qd-dataset-form { min-width:0; display:grid; gap:7px; }
+.qd-dataset-form textarea,.qd-dataset-form input:not([type=file]),.qd-dataset-editor select { min-width:0; width:100%; border:1px solid #c5d0dd; border-radius:5px; padding:6px; color:inherit; background:#fff; font:inherit; }
+.qd-dataset-type,.qd-dataset-form > label { white-space:nowrap; }
+.qd-dataset-form textarea { resize:vertical; }
+.qd-dataset-row-actions button,.qd-dataset-file,.qd-dataset-editor a { cursor:pointer; color:#2959a2; }
+.qd-dataset-row-actions button { display:inline-flex; align-items:center; gap:3px; padding:3px 5px; }
+.qd-dataset-row-actions { margin-top:4px; flex-wrap:wrap; }
+.qd-dataset-row-actions .qd-source-apply { border-radius:4px; background:#e9f1fc; }
+.qd-import-table input { min-width:0; max-width:100%; font-size:12px; }
+.qd-dataset-editor [role=alert] { color:#99401f; margin:0; }
+.qd-dataset-editor :focus-visible { outline:2px solid #2963bc; outline-offset:2px; }
+
+.qd-dataset-import { position:relative; margin-left:auto; padding:4px 8px; border:1px solid #bacbda; border-radius:5px; color:#2959a2; cursor:pointer; }
+.qd-dataset-import input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
+.qd-dataset-import:focus-within { outline:2px solid #2963bc; outline-offset:2px; }
+.qd-dataset-source > a { display:block; overflow-wrap:anywhere; }
+.qd-dataset-table label { display:flex; align-items:center; gap:5px; white-space:nowrap; margin:3px 0; }
+.qd-dataset-table th { font-weight:500; text-align:left; padding:3px 6px; }

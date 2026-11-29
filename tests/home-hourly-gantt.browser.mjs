@@ -20,8 +20,10 @@ try {
     const ai = await addTask('整理客户案例'), allDay = await addTask('验收演示文稿');
     const overnight = await addTask('导出昨日指标');
     await api.setTaskOwner(ai,'agent');
-    const reminder=await addTask('核对开发输出');
-    await api.setTaskOwner(reminder,'agent');
+    const unscheduled = await addTask('检查开发任务输出');
+    await api.setTaskOwner(unscheduled,'agent');
+    const running = await addTask('校对发布清单');
+    await api.setTaskOwner(running,'agent');
     await api.addPlan({taskId:ai,title:'整理客户案例',date:'2026-11-27',start:'13:30',minutes:90,kind:'fixed'},projectId);
     await api.addPlan({taskId:overnight,title:'导出昨日指标',date:'2026-11-26',start:'23:00',minutes:120,kind:'fixed'},projectId);
     await api.updateProjectPlanning(projectId,{kind:'task',taskId:allDay,expectedRevision:0,fields:{start:'2026-11-27',end:'2026-11-27'}});
@@ -40,6 +42,20 @@ try {
     note.todos.forEach((todo, index) => {todo.lineIndex = index;});
     note.body = note.todos.map(t => t.text).join('\n');
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,notes:[note],decisions:[]}));
+    const {readProjectLibrary,persistProjectLibrary} = await import('/src/data/projectStorage.ts');
+    const library = readProjectLibrary(), project = library.projects[projectId];
+    project.tasks[ai].createdAt = '2026-11-27T08:30:00+08:00';
+    project.tasks[ai].firstExecutionAt = '2026-11-27T09:11:00+08:00';
+    for (const id of [ai,running]) project.collaboration.tasks[id].status = 'running';
+    project.tasks[running].createdAt = '2026-11-27T08:40:00+08:00';
+    const runningPlan = project.plans.find(plan => plan.id === project.tasks[running].schedulePlanId);
+    Object.assign(runningPlan, {date:'2026-11-27',start:'08:40',minutes:920});delete runningPlan.timing;delete runningPlan.reminder;
+    for (const [id,purpose,start] of [['discussion','discussion','08:45'],['retry','execution','10:20'],['first','execution','09:05']]) {
+      const at = '2026-11-27T'+start+':00+08:00';
+      project.sessions[id] = {id,taskId:running,title:'校对发布清单',origin:'dispatch',agentId:'codex',status:'archived',startedAt:at,endedAt:at,lastActivity:at,step:null,tokens:null,rounds:[],subAgents:[],runtime:{purpose,taskId:running,dispatchId:id,runId:id,context:{taskTitle:'校对发布清单',prompt:'',capturedAt:at},connection:{agentId:'codex',connectionId:'fixture'},sequence:0,eventIds:[]}};
+      project.tasks[running].sessionIds.push(id);
+    }
+    persistProjectLibrary(library);
   });
   await page.reload();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
@@ -54,8 +70,13 @@ try {
   assert.equal(await midnightRow.locator('time').first().getAttribute('datetime'),'2026-11-27T16:00:00.000Z');
   await row('周五晚上十二点归还钥匙').getByText(/11-27 24:00/).waitFor();
   console.log('PASS: explicit end-of-day note appears at 24:00 on its named date in the agenda and daily Gantt and both point to the original midnight instant.');
-  await row('核对开发输出').getByRole('button',{name:'打开日程 核对开发输出 18:45'}).waitFor();
-  await row('整理客户案例').waitFor();
+  await row('整理客户案例').getByText(/开始执行 11-27 09:11/).waitFor();
+  const autoPlan = row('检查开发任务输出').getByRole('button',{name:'打开日程 检查开发任务输出 18:45'});
+  await autoPlan.waitFor();
+  assert(Math.abs(await autoPlan.evaluate(el=>parseFloat(el.style.left))-18.75/24*100)<0.001);
+  await row('检查开发任务输出').getByText(/暂无执行开始记录/).waitFor();
+  await row('校对发布清单').getByText(/开始执行 11-27 09:05/).waitFor();
+  await row('校对发布清单').getByRole('button',{name:'打开日程 校对发布清单 16:40'}).waitFor();
   async function checkStack() {
     const a=await schedule.boundingBox(), b=await board.boundingBox();
     assert(a.y+a.height <= b.y+1 && Math.abs(a.x-b.x)<2 && Math.abs(a.width-b.width)<2);
@@ -97,11 +118,13 @@ try {
   await row('整理客户案例').waitFor();
   await board.getByRole('button',{name:'下一时段'}).click();
   await row('寄出纸质材料').waitFor();
+  await row('检查开发任务输出').waitFor({state:'hidden'});
   await row('整理客户案例').waitFor({state:'hidden'});
   await board.getByRole('button',{name:'回到今天'}).click();
   await board.getByRole('button',{name:'一周',exact:true}).click();
   assert.equal(await chart.locator('.qhg-head time').count(),7);
   const weekBar = row('安排次周行程').locator('.qgt-band');
+  await row('检查开发任务输出').getByRole('button',{name:'打开日程 检查开发任务输出 18:45'}).waitFor();
   assert.equal(await weekBar.getAttribute('data-type'),'planned');
   assert.equal(await weekBar.getAttribute('data-cut-right'),'true');
   const weekBounds = await weekBar.evaluate(el=>[+parseFloat(el.style.left).toFixed(2),+parseFloat(el.style.width).toFixed(2)]);
@@ -124,6 +147,7 @@ try {
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await board.screenshot({path:path.join(output,'hourly-gantt-mobile.png')});
   assert.deepEqual(errors,[]);
+  console.log('PASS first actual start survives reload (09:11 versus a 13:30 plan), prior discussion and retries (09:05), and unsent tasks have no execution timestamp.');
   console.log('PASS desktop/mobile stack; both completion states; daily 24-hour placement, half-hour starts, durations, midnight clipping, date-only work, AI and carried notes; completed on a later day; completion filters, anchor navigation, day/week/six-week bar length, source colors, availability windows, calendar deadlines and cross-period clipping.');
 } finally {
   await browser.close();

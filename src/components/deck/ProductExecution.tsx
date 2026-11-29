@@ -48,7 +48,7 @@ export function useProductAttention(projects: Parameters<typeof selectProductAtt
   }, []);
   return useMemo(() => {
     const all = selectProductAttention(projects, now);
-    return { visible: all.filter(row => !productReminderHidden(row, state, now)), hidden: all.filter(row => productReminderHidden(row, state, now)), state };
+    return { visible: all.filter(row => !productReminderHidden(row, state, now)), hidden: all.filter(row => productReminderHidden(row, state, now)), state, now };
   },[projects, now, state]);
 }
 
@@ -178,7 +178,7 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
   </>;
 }
 
-const attentionIcons: Record<string,IconName> = {permission:'lock',question:'message',review:'check-circle',decision:'bulb',blocked:'alert',overdue:'calendar',stalled:'clock'};
+const attentionIcons: Record<string,IconName> = {partial:'play',permission:'lock',question:'message',review:'check-circle',decision:'bulb',blocked:'alert',overdue:'calendar',stalled:'clock'};
 
 export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAttentionId?: string; onOpenTask?:(projectId:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void } = {}) {
   const { snap, projectSnapshots, switchProject, agentOf, openWorkspace, openSourceSession, api, toast } = useWorkdeck();
@@ -217,19 +217,19 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAt
       <h2 id="qd-attention-heading"><Icon name={visible.length ? "inbox" : "check-circle"} size={21}/>需要你处理 <small>{visible.length}</small></h2>
       {visible.length ? <div className="qd-product-monitor-cards">{visible.map((row, index) => {
         const project = projects.find(candidate => candidate.project.id === row.projectId)!;
-        const sessionId = row.blockedSessionId ?? row.entry?.sessionId;
+        const sessionId = row.partialSessionId ?? row.blockedSessionId ?? row.entry?.sessionId;
         const session = sessionId ? project.sessions[sessionId] : undefined;
         const requiresResponse = row.kind === 'question' || row.kind === 'permission';
         const handleHere = row.id === selectedAttentionId || row.kind === 'permission' || row.kind === 'decision' || row.kind === 'review' || !!row.planId;
         const inline = Boolean((handleHere || !onOpenTask) && session?.runtime?.runId && (requiresResponse || row.blockedSessionId));
         const open = () => {
-          if (!handleHere && row.taskId && onOpenTask) {
+          if ((!handleHere || row.kind === 'partial') && row.taskId && onOpenTask) {
             onOpenTask(row.projectId,row.taskId,row.itemId,undefined,row.id);
             return;
           }
           void inProject(row.projectId, () => {
             if (row.planId) openWorkspace(row.taskId || '', {view:'plan',planId:row.planId,projectId:row.projectId,itemId:row.itemId ?? null});
-            else if ((requiresResponse || row.kind === 'stalled' || row.kind === 'blocked') && session) openSourceSession(session.id);
+            else if ((requiresResponse || row.kind === 'stalled' || row.kind === 'blocked' || row.kind === 'partial') && session) openSourceSession(session.id);
             else if (row.taskId) openWorkspace(row.taskId,{projectId:row.projectId,view:row.kind === 'review' ? 'results' : 'tasks',selected:row.itemId ?? null,itemId:row.itemId ?? null});
             else if (session) openSourceSession(session.id);
           });

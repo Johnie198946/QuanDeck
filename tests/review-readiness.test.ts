@@ -64,5 +64,5 @@ snapshot.collaboration!.tasks[`${root}::sibling`].archived = true;
 assert(deliveryReview(snapshot, artifactId)!.canAccept, 'cancelled and archived children do not block acceptance');
 snapshot.collaboration!.submissions.find(s => s.id === view.submission!.id)!.unresolved = ['缺少验证记录'];
 assert(!deliveryReview(snapshot, artifactId)!.canAccept, 'unslotted unresolved work also blocks acceptance');
-assert.match(deliveryReview(snapshot, artifactId)!.reason, /未解决事项/);
+assert.equal(deliveryReview(snapshot, artifactId)!.reason, '缺少验证记录');
 console.log('Review readiness: unfinished descendants, sibling isolation, partial delivery, refresh and backend rejection passed');

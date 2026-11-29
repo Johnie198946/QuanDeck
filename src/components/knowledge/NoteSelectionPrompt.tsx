@@ -5,12 +5,15 @@ import { NoteQuestionMaterials } from './NoteQuestionMaterials';
 import type { NoteExpansion, NoteQuestionContext, QuestionMaterials } from '../../data/knowledgeNotes';
 import './note-selection.css';
 
+type DiscussionProject = { id: string; name: string };
+
 type Props = {
+  projects: DiscussionProject[]; defaultProjectId?: string;
   passage: SelectedPassage; surrounding: NoteQuestionContext; busy: boolean; error: string; hasPublicLinks: boolean;
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, readPublic: boolean, materials:QuestionMaterials) => void;
 };
 
-export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPublicLinks, onDismiss, onAsk, onSend}: Props) {
+export function NoteSelectionPrompt({passage, surrounding, projects, defaultProjectId, busy, error, hasPublicLinks, onDismiss, onAsk, onSend}: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -18,10 +21,15 @@ export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPubli
   const [sendFailure, setSendFailure] = useState<{passage: SelectedPassage; reason: string}>();
   const [readPublic, setReadPublic] = useState(false);
   const [materials,setMaterials]=useState<QuestionMaterials>({});
+  const [projectChoice, setProjectChoice] = useState<string>();
+  const projectId = projectChoice ?? defaultProjectId ?? '';
+  const unavailableProject = !!projectId && !projects.some(project => project.id === projectId);
+  const [contextChoice, setContextChoice] = useState<boolean>();
+  const withContext = contextChoice ?? !!projectId;
   const tooLong = passage.label.length > 6000;
   const selectedQuestion = /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(passage.label.trim()) && passage.label.trim().length <= 1200
     ? passage.label.trim() : '';
-  const prompt = question.trim() || selectedQuestion;
+  const prompt = question.trim() || selectedQuestion || (projectId ? '结合项目现状，和我讨论这段话的可行方案。' : '');
 
   useLayoutEffect(() => {
     if (!open || typeof Highlight !== 'function') return;
@@ -31,9 +39,10 @@ export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPubli
 
   useLayoutEffect(() => {
     const element = panel.current;
-    const parent = passage.range.commonAncestorContainer.parentElement;
+    const ancestor = passage.range.commonAncestorContainer;
+    const parent = ancestor instanceof HTMLElement ? ancestor : ancestor.parentElement;
     if (!element || !parent) return;
-    const editor = parent.closest<HTMLElement>('[contenteditable]');
+    const editor = parent.closest<HTMLElement>('.qd-writer-content');
     const header = editor?.closest('.qd-note-edit')?.querySelector('.qd-note-sticky-header');
     const viewport = window.visualViewport;
     function position() {
@@ -100,7 +109,12 @@ export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPubli
   }, [busy,onDismiss,cancel,open]);
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (prompt && !tooLong && !busy) onAsk(prompt,readPublic,materials);
+    if (!prompt || tooLong || busy || unavailableProject) return;
+    onAsk(prompt, readPublic, {
+      ...materials,
+      ...(withContext && { surrounding }),
+      ...(projectId && { discussionProjectId: projectId }),
+    });
   }
   return <div className={'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt>
     {!open ? <div className="qd-passage-actions" role="group" aria-label="选段操作"><button type="button" className="qd-passage-trigger" aria-label="就这段提问" title="就这段提问" aria-haspopup="dialog"
@@ -115,10 +129,20 @@ export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPubli
     : <form role="dialog" aria-label="就这段提问" className="qd-passage-form" onSubmit={submit}>
       <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
         <button type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>
-      <div className="qd-passage-question"><input ref={input} aria-label="补充问题" maxLength={1200} value={question} placeholder={selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
+      <div className="qd-passage-question"><input ref={input} aria-label="补充问题" maxLength={1200} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
         disabled={busy} onChange={event=>setQuestion(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter' && event.nativeEvent.isComposing) event.preventDefault(); }}/>
-        <button type="submit" aria-label="问 AI 并追加" title="问 AI 并追加" disabled={!prompt || busy || tooLong}><Icon name="send" size={15}/></button></div>
-      <NoteQuestionMaterials surrounding={surrounding} quote={passage.label} newQuestion onChange={setMaterials}/>
+        <button type="submit" aria-label="问 AI 并追加" title="问 AI 并追加" disabled={!prompt || busy || tooLong || unavailableProject}><Icon name="send" size={15}/></button></div>
+      {(projects.length > 0 || unavailableProject) && <label className="qd-discussion-project">
+        <Icon name="folder" size={14}/><span>项目背景</span>
+        <select aria-label="项目背景" value={projectId} disabled={busy} onChange={event => setProjectChoice(event.target.value)}>
+          <option value="">不附带项目</option>
+          {unavailableProject && <option value={projectId} disabled>项目已不可用</option>}
+          {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+      </label>}
+      {unavailableProject && <small role="alert">请重新选择项目背景。</small>}
+      <NoteQuestionMaterials surrounding={surrounding} quote={passage.label} newQuestion onChange={setMaterials}
+        withContext={withContext} onContextChange={setContextChoice}/>
       {hasPublicLinks && <label className="qd-passage-sources"><input type="checkbox" checked={readPublic} disabled={busy} onChange={event=>setReadPublic(event.target.checked)}/>读取笔记里的公开网页并交给 AI 分析</label>}
       {(busy || tooLong || error) && <small role="status">{busy?'正在回答…':tooLong?'请将选段缩短到 6000 字以内。':error}</small>}
     </form>}
@@ -126,14 +150,19 @@ export function NoteSelectionPrompt({passage, surrounding, busy, error, hasPubli
 }
 
 
-export function NoteFollowUp({answer,onDismiss,onAsk}:{answer:NoteExpansion;onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials)=>void}){
+export function NoteFollowUp({answer,projects,onDismiss,onAsk}:{answer:NoteExpansion;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials)=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [question,setQuestion]=useState('');
   const [materials,setMaterials]=useState<QuestionMaterials>({});
   useEffect(()=>{const dialog=ref.current; dialog?.showModal();return ()=>dialog?.close()},[]);
+  const projectId = answer.discussionProjectId;
+  const projectName = projects.find(project => project.id === projectId)?.name ?? answer.discussionProjectName;
   return <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>
-    <form onSubmit={e=>{e.preventDefault();if(question.trim())onAsk(question.trim(),materials)}}>
+    <form onSubmit={e=>{e.preventDefault();if(question.trim())onAsk(question.trim(),{...materials,...(projectId && {discussionProjectId:projectId})})}}>
       <strong>追问这个回答</strong><small>{answer.question}</small>
+      {projectId && <p className="qd-discussion-project">
+        <Icon name="folder" size={14}/><span>项目背景</span><strong>{projectName || '原项目'}</strong>
+      </p>}
       <textarea autoFocus rows={2} aria-label="追问" placeholder="还想问什么？" value={question} maxLength={1200} onChange={e=>setQuestion(e.target.value)}/>
       <NoteQuestionMaterials onChange={setMaterials}/>
       <footer><button type="button" onClick={onDismiss}>取消</button><button disabled={!question.trim()}>发送追问</button></footer>

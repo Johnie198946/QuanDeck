@@ -8,7 +8,6 @@ import { checkPendingFiles } from '../workspace/TaskAttachments';
 import { saveOutputFile, removeOutputFile, fileSize } from '../../data/outputFiles';
 import { taskInputClipboardFiles, hasTaskInputFileTransfer } from '../../data/taskInput';
 import './composer-input.css';
-import { TASK_TITLE_LIMIT } from '../../data/intelligence';
 import type { OutputAttachment } from '../../data/types';
 
 type InputMode = 'intelligent' | 'manual' | 'text';
@@ -36,11 +35,6 @@ export function Composer({ onTaskCreated }: { onTaskCreated: (taskId: string) =>
     if (busy || !selected.length) return;
     try { checkPendingFiles([...files, ...selected]); setFiles(current => [...current, ...selected]); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : '文件无法添加'); return; }
   };
-  const summarize = (taskId: string, projectId: string, title: string) => {
-    if (Array.from(title).length <= TASK_TITLE_LIMIT && !/[\r\n]/.test(title)) return;
-    void api.summarizeTaskTitle(taskId, projectId).then(result => { if (!result.ok) toast(result.message || '标题暂未精简，任务原文已保存', 'info'); }).catch(() => toast('标题暂未精简，任务原文已保存', 'info'));
-  };
-
   // 演示菜单可预填一句想法
   useEffect(() => {
     const fill = (e: Event) => {
@@ -59,7 +53,7 @@ export function Composer({ onTaskCreated }: { onTaskCreated: (taskId: string) =>
     try {
       checkPendingFiles(files);
       for (const file of files) created.push(await saveOutputFile(projectId, file));
-      const result = await api.createTaskWithAttachments(text, created, projectId);
+      const result = await api.createTaskWithAttachments(text, created, projectId, undefined, 'requirement');
       if (!result.ok || !result.taskId) throw new Error(result.message ?? '任务附件未能保存');
       setFiles([]); setValue('');
       return result.taskId;
@@ -83,10 +77,8 @@ export function Composer({ onTaskCreated }: { onTaskCreated: (taskId: string) =>
     setBusy(true); setError('');
     try {
       if (mode === 'manual' || explicitTask) {
-        const projectId = snap.project.id;
         const taskId = await createWithFiles(text);
         onTaskCreated(taskId);
-        summarize(taskId, projectId, text);
         toast('任务已创建');
       } else if (mode === 'intelligent' && !explicitTask) {
         const result = await api.submitIntake(value, snap.project.id);

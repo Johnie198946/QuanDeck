@@ -76,6 +76,8 @@ export interface SubAgentRecord {
 }
 
 export interface Session {
+  /** Prior execution attempts of the same provider conversation, in chronological order. */
+  previousTurns?: {runtime: import('./runtimeContracts').RuntimeExecutionMeta; dispatchPhase?: DispatchPhase}[];
   bindingHistory?: { fromTaskId: string | null; toTaskId: string; at: string }[];
   runtime?: import('./runtimeContracts').RuntimeExecutionMeta;
   /** Exact source receipt. A demo/business session id is not a tool session id. */
@@ -121,10 +123,11 @@ export interface Task {
   schedulePlanId?: string;
   firstExecutionAt?: string;
   scheduleDispatch?: {agentId:string; sourceDirectory?:string};
+  manualClosure?: {at: string; note?: string};
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   noteWork?: import("./noteWorkSharing").NoteWork;
   /** User-authored context, delivered with the next dispatch and retained in task history. */
-  inputs?: { id: string; blockedSessionId?: string; resultReference?: string; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; sourceDirectory?: string; text: string; at: string; attachments?: OutputAttachment[]; noteSource?: import('./noteTaskSource').NoteSourceRef; noteLogic?: import('./noteDispatchLogic').NoteLogicStep[]; noteCustomTags?: string[] }[];
+  inputs?: { id: string; blockedSessionId?: string; resultReference?: string; autoReviewCheckpointId?: string; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; sourceDirectory?: string; referenceDirectory?: string; text: string; at: string; attachments?: OutputAttachment[]; noteSource?: import('./noteTaskSource').NoteSourceRef; noteLogic?: import('./noteDispatchLogic').NoteLogicStep[]; noteCustomTags?: string[] }[];
   /** Full original wording retained when AI condenses the title. */
   originalTitle?: string;
   titleRevision?: number;
@@ -485,7 +488,7 @@ export interface Snapshot {
   date: string;
   dateLabel: string;
   now: string;
-  project: { id: string; name: string; creationFingerprint?: string; understanding?: import('./projectUnderstanding').ProjectUnderstanding; workspacePath?: string; workspaceIssues?: string[]; deletedAt?: string; timeZone?: string; description?: string; color?: string; createdAt?: string; deadline?: string; ownerName?: string; attachments?: OutputAttachment[] };
+  project: { id: string; name: string; memoryLocations?: { sourceDirectory?: string; repositoryUrl?: string; repositorySource?: { kind: 'human-review'|'task-input'|'task'|'project-description'|'git-origin'; recordId: string } }; notebookMemory?: import('./projectRelayMemory').ProjectNotebookMemory; creationFingerprint?: string; understanding?: import('./projectUnderstanding').ProjectUnderstanding; workspacePath?: string; workspaceIssues?: string[]; deletedAt?: string; timeZone?: string; description?: string; color?: string; createdAt?: string; deadline?: string; ownerName?: string; attachments?: OutputAttachment[] };
   outputs?: Record<string, TaskOutput>;
   /** ISO execution segments and adapter event cursors; absent in older persisted snapshots. */
   timeline?: import("./timeline").TimelineState;

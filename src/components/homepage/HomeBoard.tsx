@@ -100,7 +100,7 @@ export function HomeBoard({projects,notes,cards,mode,expanded,onCreateProject,on
       </section>;
     })}</div>}
     {taskFocus && !cards.some(card=>card.projectId===taskFocus.projectId && card.taskId===taskFocus.taskId) && <p role="status">这项任务已移出首页任务管理。</p>}
-    {selected && <HomeBoardDetail focusScope={focusedScope?.taskId===selected.taskId && focusedScope?.projectId===selected.projectId ? focusedScope : undefined} key={selected.key} focusKey={focusKey} card={selected} notes={notes} projects={projects} {...actions} onClose={()=>setSelection('')} onSend={s=>{setSelection('');setSend(s);}}/>}
+    {selected && <HomeBoardDetail focusScope={focusedScope?.taskId===selected.taskId && focusedScope?.projectId===selected.projectId ? focusedScope : undefined} key={JSON.stringify([selected.key,focusedScope?.nonce])} focusKey={focusKey} card={selected} notes={notes} projects={projects} {...actions} onClose={()=>setSelection('')} onSend={s=>{setSelection('');setSend(s);}}/>}
     {send && <NoteTaskDialog source={send} onOpenTask={({projectId,taskId})=>actions.onOpenBoardTask(projectId,taskId)} onClose={()=>setSend(undefined)}/>}
   </div>;
 }

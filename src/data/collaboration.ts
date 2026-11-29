@@ -1,7 +1,15 @@
+import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
+import { projectRelayDocuments } from './projectRelayDocuments';
+import { buildProjectRelayMemory, renderProjectRelayMemory } from './projectRelayMemory';
+import { taskEndIssue } from './taskClosure';
+import { boundClientInstallRequired, validClientInstallReceipt, type ClientInstallReceipt } from './clientInstallEvidence';
+import { assertCriterionEvidenceReady, criterionEvidenceRequirements, criterionReviewHash, verifyCriterionEvidence,
+  type CriterionEvidenceReceipt, type CriterionVisualReview, type ReadableEvidence } from './evidencePreflight';
+import { reviewEvidenceArtifact, type ReviewEvidencePin } from './reviewEvidence';
 import type { ResultContinuationInput, ResultContinuationPin } from './resultContinuation';
 import { updateSharedDecision, applicableSharedDecisions, sharedDecisionConsumers, sharedDecisionPins, sharedDecisionPinsCurrent, sharedDecisionPrompt, collectSharedDecisionOptions, type SharedDecisionState, type SharedDecisionPin } from './sharedDecisions';
 import { projectUnderstandingPrompt } from './projectUnderstanding';
-import { renderNoteWorkBoundary, noteWorkBoard, noteWorkGuard, checkpointOverlap, reconcileNoteCheckpoint } from './noteWorkSharing';
+import { renderNoteWorkBoundary, noteWorkGuard, checkpointOverlap, reconcileNoteCheckpoint } from './noteWorkSharing';
 import { projectFilePath } from './projectFilePath';
 import { recordAnnotationJudgment, type AnnotationJudgment } from './annotationEvolution';
 import { currentChangeRequest } from './deliveryReview';
@@ -86,11 +94,17 @@ export interface CollaborationDecision {
   source: "human";
 }
 export interface CollaborationArtifact {
+  /** Exact peer version reviewed. Repairs link the original source reply and checkpoint here. */
+  reviewEvidence?: ReviewEvidencePin;
   /** An explicitly selected design reference can be a returned candidate. */
   continuationReference?: ResultContinuationPin;
   continuationReferences?: ResultContinuationPin[];
   sharedDecisionPins?: SharedDecisionPin[];
   deliveryReceipts?: DeliveryReceipt[];
+  criterionEvidence?: CriterionEvidenceReceipt[];
+  criterionVisualReview?: CriterionVisualReview;
+  clientInstallReceipt?: ClientInstallReceipt;
+  criterionReviewHash?: string;
   deliverySlotIds?: string[];
   id: string;
   artifactId: string;
@@ -111,6 +125,8 @@ export interface CollaborationArtifact {
   legacy?: boolean;
 }
 export interface CollaborationSubmission {
+  automaticRepair?: import('./automaticReceiptRepair').ReceiptRepair;
+  acceptanceEvidenceError?: string;
   reflectionContextId?: string;
   id: string;
   key: string;
@@ -123,6 +139,7 @@ export interface CollaborationSubmission {
   nextSteps: string[];
 }
 export interface CollaborationReview {
+  approvalScope?: 'submission';
   attachments?: TaskOutput["attachments"];
   deliveryChecks?: {slotId:string;contractRevision:number;criteria:{text:string;passed:boolean}[]}[];
   id: string;
@@ -154,6 +171,8 @@ export interface CollaborationRun {
   error?: string;
 }
 export interface CollaborationCheckpoint {
+  reviewPeerTaskId?: string;
+  reviewPeerSpecRevision?: number;
   id: string;
   runId: string;
   key: string;
@@ -181,6 +200,7 @@ export interface CollaborationPolicy {
   autoAdopt: boolean;
 }
 export interface CollaborationContext {
+  reviewEvidence?: ReviewEvidencePin;
   /** An explicitly selected design reference can be a returned candidate. */
   continuationReference?: ResultContinuationPin;
   continuationReferences?: ResultContinuationPin[];
@@ -195,6 +215,9 @@ export interface CollaborationContext {
   projectMemory?: ProjectMemory;
   /** Project-local immutable index for paging a large dispatch snapshot. */
   projectIndexHash?: string;
+  /** Location of the fully transmitted project memory inside the immutable dispatch prompt. */
+  projectMemorySpan?: { start: number; length: number };
+  projectArtifactPins?: { id: string; key: string; hash: string }[];
   reworkReview?: NonNullable<ReturnType<typeof currentTaskRework>>;
   reworkEvidence?: { excerptEnd: number; totalChars: number; attachments: NonNullable<TaskOutput["attachments"]> };
   /** Optional source selection fixed before dispatch, including for later turns. */
@@ -305,6 +328,7 @@ export type CollaborationCommandType =
   | "create_task"
   | "set_task_state"
   | "archive_task"
+  | "end_task"
   | "revise_task"
   | "shared_decision"
   | "record_decision"
@@ -353,6 +377,10 @@ export interface CollaborationResult extends CommandResult {
   createdTaskIds?: string[];
 }
 export interface CollaborationActor {
+  readableEvidence?: ReadableEvidence;
+  /** Independent, read-only visual inspection returned by the trusted dispatcher. */
+  criterionVisualReview?: CriterionVisualReview;
+  clientInstallReceipt?: ClientInstallReceipt;
   verifiedDeliveryFiles?: VerifiedDeliveryFile[];
   /** Trusted transport identity, never populated from an Agent payload. */
   principalId?: string;
@@ -424,7 +452,9 @@ export function runContinuationReferences(s: Snapshot, context: CollaborationCon
   // 0.33.3 stored its single confirmed input and two copies of the exact dispatched prompt.
   const {projectId, artifactId, hash} = pins[0];
   const artifact = artifacts.get(artifactId)!;
-  const rt = run.sessionId && s.sessions[run.sessionId]?.runtime;
+  const owner = run.sessionId ? s.sessions[run.sessionId] : undefined;
+  const rt = owner?.runtime?.collaboration?.runId === run.id ? owner.runtime :
+    owner?.previousTurns?.find(turn=>turn.dispatchPhase === 'acknowledged' && turn.runtime.collaboration?.runId === run.id)?.runtime;
   if (!rt || rt.collaboration?.runId !== run.id || rt.collaboration.contextPackageId !== context.id ||
       rt.taskId !== task.taskId || rt.workItemId !== task.workItemId || rt.projectId !== projectId ||
       !rt.context?.prompt || rt.context.prompt !== context.prompt || hashText(context.prompt) !== context.hash ||
@@ -759,6 +789,7 @@ export function deriveLedger(snapshot: Snapshot, taskKeys?: readonly string[]): 
           c.artifacts.find((a) => a.id === t.acceptedArtifactId),
         )),
     status:
+      (s.tasks[t.taskId]?.manualClosure && t.status !== "done") ? "cancelled" :
       ["ready", "blocked"].includes(t.status) && !t.blockReason
         ? t.dependencies.every((dep) => taskDependencyReady(snapshot, t.key, dep))
           ? "ready"
@@ -777,16 +808,15 @@ export function deriveLedger(snapshot: Snapshot, taskKeys?: readonly string[]): 
   };
   });
 }
-export function deriveBlackboard(snapshot: Snapshot): Blackboard {
+export function deriveBlackboard(snapshot: Snapshot, rows = deriveLedger(snapshot)): Blackboard {
   const c = ensureCollaboration(structuredClone(snapshot)),
-    rows = deriveLedger(snapshot),
     runs = Object.values(c.runs);
   return {
     projectSpec: projectSpecPin(snapshot),
     handoffs: rows.flatMap(row => row.handoff ? [row.handoff] : []),
     running: rows.filter((t) => t.status === "running"),
     review: rows.filter((t) => t.status === "in_review"),
-    blocked: rows.filter((t) => t.status === "blocked" || t.requiresRevalidation),
+    blocked: rows.filter((t) => t.status !== "cancelled" && (t.status === "blocked" || t.requiresRevalidation)),
     ready: rows.filter((t) => t.status === "ready"),
     completed: rows.filter((t) => t.status === "done"),
     policy: c.policy,
@@ -863,6 +893,15 @@ function fixedHandoffTransfers(
       fail('HANDOFF_SOURCE_CHANGED', '创建此任务时固定的交接来源已变化，请重新选择当前已验收交接，不能悄悄替换为新版本');
   }
   return transfers;
+}
+export function assertReviewSourcesCurrent(snapshot: Snapshot, task: CollaborationTask, artifact: CollaborationArtifact) {
+  const pending = applicableSharedDecisions(snapshot, task.key).find(decision => !decision.selectedOptionId);
+  if (pending) fail('SHARED_DECISION_PENDING', '请先确认共同决定「' + pending.title + '」（' + pending.scope + '）');
+  if (!sharedDecisionPinsCurrent(snapshot, task.key, artifact.sharedDecisionPins))
+    fail('SHARED_DECISION_CHANGED', '共同决定已更新，请核对并重新提交候选成果');
+  const transfers = fixedHandoffTransfers(snapshot, task);
+  if (transfers.some(transfer => !artifact.sourceIds.includes(transfer.sourceArtifactId)))
+    fail('REQUIRED_SOURCE_MISSING', '候选成果未记录固定交接来源，请重新登记成果后验收');
 }
 /** Application input bound, not a statement of an external model's context capacity. */
 export const DEFAULT_CONTEXT_TOKENS = 6000;
@@ -949,7 +988,7 @@ export function buildContextPackage(
     noteWork ? renderNoteWorkBoundary(snapshot,t.taskId) : "",
     showGoal ? "目标：" + spec.goal : "",
     !criteriaToShow.length || (noteWork && criteriaToShow.length === 1 && criteriaToShow[0] === "交付内容满足任务目标，并由负责人核对。") ? "" : "验收：" + criteriaToShow.join("\n"),
-    reworkReview ? '本任务待修改。按以下负责人退回意见修订该版本候选，再次提交验收：\n' + JSON.stringify(reworkReview) : '',
+    reworkReview ? '请按本版记录的修改要求补齐交付，再次提交验收。\n' + JSON.stringify(reworkReview) : '',
     returned && reworkEvidence ? [
       '上次提交的原稿（已退回，仅供本任务修改） ' + returned.title,
       returned.body.slice(0, reworkEvidence.excerptEnd),
@@ -1177,6 +1216,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   revise_task: ["goal", "criteria", "reason", "owner"],
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
+  end_task: ["note"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn"],
   write_task_annotation: ["text", "expectedRevision"],
@@ -1185,6 +1225,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   record_memory_feedback: ['artifactId','artifactHash','lessonId','effect','reason'],
   record_memory_note: ['observationId', 'noteId', 'expectedRevision', 'status', 'situation', 'action', 'outcome', 'limitation', 'artifactId', 'artifactHash'],
   submit: [
+    "criterionEvidence",
     "decisionOptions",
     "deliverySlotIds",
     "deliveryItems",
@@ -1198,7 +1239,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
     "expiresAt",
     "handoff",
   ],
-  review: ["resultReply","deliveryChecks","submissionId", "verdict", "note", "checks", "attachments"],
+  review: ["resultReply","deliveryChecks","submissionId", "verdict", "note", "checks", "attachments", "approvalScope"],
   continue_partial: ["submissionId", "runId", "requestId"],
   claim: [
     "runId",
@@ -1238,7 +1279,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   advance_automation: [],
 };
 const humanOnly = new Set<CollaborationCommandType>([
-  "set_member", "grant_artifacts", "revoke_grant", "configure_automation",
+  "end_task", "set_member", "grant_artifacts", "revoke_grant", "configure_automation",
   "create_task",
   "revise_task",
   "set_task_state",
@@ -1256,6 +1297,7 @@ const humanOnly = new Set<CollaborationCommandType>([
   "resolve_external_action",
 ]);
 const taskCommands = new Set<CollaborationCommandType>([
+  "end_task",
   "write_task_annotation",
   "revise_task",
   "set_task_state",
@@ -1391,6 +1433,21 @@ function fenceRun(c: CollaborationState, t: CollaborationTask, reason: string) {
   delete t.activeRunId;
   t.claimEpoch++;
 }
+/** Release only the stopped reviewer's old claim during an atomic, same-session continuation. */
+export function releaseReviewClaim(s:Snapshot, sessionId:string, reference:string) {
+  const session = s.sessions[sessionId], rt = session?.runtime, binding = rt?.collaboration;
+  const c = s.collaboration, task = binding && c?.tasks[taskKey(binding.taskId,binding.workItemId)];
+  if (!c || !binding || !task || !rt?.stoppedConfirmed || task.activeRunId && task.activeRunId !== binding.runId ||
+      task.specRevision !== binding.specRevision || task.archived || s.tasks[task.taskId]?.manualClosure ||
+      ['in_review','done','cancelled'].includes(task.status))
+    throw Error('复核任务已变化，请重新核对');
+  fenceRun(c,task,'上游成果已就绪，继续原会话复核');
+  task.status = 'ready';
+  task.version++;
+  delete task.blockReason;
+  event(c,'review_dependency_ready',task.key,'service',reference);
+}
+
 function createTask(s: Snapshot, c: CollaborationState, p: Record<string, unknown>, actor = "human") {
   const title = text(p.title, "任务标题", 200),
     goal = text(p.goal ?? title, "任务目标");
@@ -1444,9 +1501,17 @@ function execute(
   text(command.idempotencyKey, "幂等键", 200);
   if (!Object.prototype.hasOwnProperty.call(payloadFields, command.type))
     fail("UNKNOWN_COMMAND", "未知协作命令");
+  const {readableEvidence: _transient, ...identity} = actor;
   const c = ensureCollaboration(s),
     p = command.payload ?? {},
-    fingerprint = hashText(stable({ command, actor:actor.verifiedDeliveryFiles?{...actor,verifiedDeliveryFiles:actor.verifiedDeliveryFiles.map(({verifiedAt: _verifiedAt,storagePath: _storagePath,...file})=>file)}:actor }));
+    fingerprint = hashText(stable({ command, actor: {
+      ...identity,
+      ...(actor.verifiedDeliveryFiles && {verifiedDeliveryFiles:actor.verifiedDeliveryFiles.map(({verifiedAt: _verifiedAt, storagePath: _storagePath, ...file}) => file)}),
+      // A retried native observation may have a newer clock or a new read-only review session.
+      ...(actor.criterionVisualReview && {criterionVisualReview:{criterionIndexes:actor.criterionVisualReview.criterionIndexes}}),
+      ...(actor.clientInstallReceipt && {clientInstallReceipt:{target:actor.clientInstallReceipt.target, installedVersion:actor.clientInstallReceipt.installedVersion,
+        installedHash:actor.clientInstallReceipt.installedHash, buildHash:actor.clientInstallReceipt.buildHash}}),
+    } }));
   if (typeof p !== "object" || Array.isArray(p)) fail("SCHEMA_INVALID", "命令参数无效");
   for (const field of Object.keys(p))
     if (!payloadFields[command.type].includes(field))
@@ -1459,8 +1524,16 @@ function execute(
       fail("IDEMPOTENCY_CONFLICT", "同一个幂等键不能用于不同命令");
     return { ...structuredClone(receipt.result), replayed: true };
   }
-  if (humanOnly.has(command.type) && actor.kind !== "human")
-    fail("FORBIDDEN", "该动作需要用户明确操作");
+  if (humanOnly.has(command.type) && actor.kind !== "human") {
+    // A system repair can return only the exact candidate already reserved by the local scheduler.
+    const sub = command.type === 'review' && c.submissions.find(row => row.id === command.payload?.submissionId);
+    if (actor.kind !== 'service' || actor.name !== automaticRepairActor || !sub || sub.automaticRepair?.state !== 'pending' ||
+        command.idempotencyKey !== 'result-reply:repair-' + sub.id || command.expectedVersion === undefined ||
+        command.payload?.resultReply !== true || command.payload.verdict !== 'needs_changes' ||
+        command.payload.note !== repairInstruction(sub.automaticRepair.reason))
+      fail("FORBIDDEN", "该动作需要用户明确操作");
+    assertProjectRole(c, LOCAL_PRINCIPAL, ["owner", "editor"]);
+  }
   if (["claim", "run_status", "checkpoint"].includes(command.type) && actor.kind === "human")
     fail("FORBIDDEN", "运行状态只能来自绑定的执行通道");
   const key = command.taskId ? taskKey(command.taskId, command.workItemId) : undefined,
@@ -1468,6 +1541,10 @@ function execute(
   if ((taskCommands.has(command.type) || key) && !t) fail("NOT_FOUND", "任务不存在");
   if (t?.archived && !["build_context", "run_status"].includes(command.type))
     fail("TASK_ARCHIVED", "任务已归档");
+  if (t && s.tasks[t.taskId]?.manualClosure &&
+      !(command.type === 'reopen' && !t.workItemId) &&
+      !['archive_task','build_context','run_status','write_task_annotation'].includes(command.type))
+    fail('TASK_ENDED', '这项任务已由用户结束。');
   const needsCas =
     t &&
     !["build_context", "checkpoint", "run_status", "propose_plan", "record_decision"].includes(
@@ -1706,6 +1783,9 @@ function execute(
         ? c.contextPackages.find((pack) => pack.id === run!.contextPackageId)
         : undefined;
       const continuations = context ? runContinuationReferences(s, context) : [];
+      const reviewEvidence = context && reviewEvidenceArtifact(s, context);
+      if (context?.reviewEvidence && !reviewEvidence)
+        fail("SOURCE_STALE", "固定的复核成果已更新或退回，请在原会话使用当前版本核对。");
       if ((context?.continuationReferences || context?.continuationReference) && !continuations.length)
         fail("REFERENCE_INVALID", "本次执行的原成果引用无法核实，请核对来源。");
       const continuationIds = new Set(continuations.map(pin => pin.artifactId));
@@ -1718,13 +1798,14 @@ function execute(
       // All delivered input versions remain provenance even when the model omits a citation.
       for (const source of context?.sources ?? [])
         if (!sourceIds.includes(source.id)) sourceIds.push(source.id);
+      if (reviewEvidence && !sourceIds.includes(reviewEvidence.id)) sourceIds.push(reviewEvidence.id);
       // Manual registration has no run context; it still inherits every fixed transfer,
       // including a root task's transfer when a child supplies the actual deliverable.
       for (const transfer of transfers)
         if (!sourceIds.includes(transfer.sourceArtifactId)) sourceIds.push(transfer.sourceArtifactId);
       for (const source of sourceIds) {
         const a = c.artifacts.find((a) => a.id === source);
-        const reviewCandidate =
+        const reviewCandidate = reviewEvidence?.id === source ||
           !!run && context?.sources.some((item) => item.id === source && item.freshness === "candidate") && (run.purpose === "review" || goalDependencySource(s,t!.key,a?.key??'',false)?.id===a?.id);
         if (
           !a ||
@@ -1733,7 +1814,7 @@ function execute(
             (c.tasks[a.key]?.acceptedArtifactId !== a.id || c.tasks[a.key]?.requiresRevalidation))
         )
           fail("SOURCE_STALE", "引用版本不存在、未验收或已失效");
-        if (run && !context?.sources.some((item) => item.id === source) && !(context && pinnedLessonSource(s, runLessonPins(s, context), source)))
+        if (run && source !== reviewEvidence?.id && !context?.sources.some((item) => item.id === source) && !(context && pinnedLessonSource(s, runLessonPins(s, context), source)))
           fail("SOURCE_NOT_IN_CONTEXT", "引用不属于本次固定上下文");
       }
       if (
@@ -1744,6 +1825,12 @@ function execute(
       const deliverySlotIds=p.deliverySlotIds===undefined?undefined:list(p.deliverySlotIds,"交付槽");
       if(deliverySlotIds?.some(slot=>!Object.values(c.goalPlans??{}).some(v=>v.at(-1)?.slots.some(s=>!s.retired&&s.id===slot&&s.taskKey===t!.key))))fail("SCOPE_MISMATCH","交付槽不属于当前任务");
       const deliveryReceipts=validateDeliveryItems(s,t!.key,p.deliveryItems,actor.verifiedDeliveryFiles);
+      const spec = latestSpec(c, t!);
+      const installRequired = t!.owner === 'agent' && boundClientInstallRequired(s, context || spec);
+      if (installRequired && (actor.kind !== 'runtime' || !validClientInstallReceipt(actor.clientInstallReceipt)))
+        fail('CLIENT_INSTALL_REQUIRED', '本轮要求更新本机客户端，尚未核实安装内容与本次构建一致。');
+      const evidence = t!.owner === 'agent' ? verifyCriterionEvidence(spec, p.criterionEvidence, actor.verifiedDeliveryFiles) : [];
+      const attachedIds = new Set([...deliveryReceipts, ...evidence].map(receipt => receipt.attachmentId));
       const previous = [...c.artifacts].reverse().find((a) => a.key === t!.key),
         outputId = typeof p.outputId === "string" ? p.outputId : id("output");
       const existing = s.outputs?.[outputId];
@@ -1754,6 +1841,7 @@ function execute(
         fail("SCOPE_MISMATCH", "成果不属于本任务");
       const decisionPins=sharedDecisionPins(s,t!.key);
       const artifact: CollaborationArtifact = {
+        ...(reviewEvidence && context?.reviewEvidence && { reviewEvidence: structuredClone(context.reviewEvidence) }),
         ...(continuations.length > 0 && (context?.continuationReferences
           ? { continuationReferences: continuations } : { continuationReference: continuations[0] })),
         ...(decisionPins.length ? {sharedDecisionPins:decisionPins} : {}),
@@ -1766,10 +1854,14 @@ function execute(
         sourceIds,
         deliverySlotIds: deliveryReceipts.length ? [...new Set([...(deliverySlotIds??[]),...deliveryReceipts.map(r=>r.slotId)])] : deliverySlotIds,
         ...(deliveryReceipts.length ? {deliveryReceipts} : {}),
+        ...(evidence.length ? {criterionEvidence: evidence} : {}),
+        ...(installRequired ? {clientInstallReceipt: structuredClone(actor.clientInstallReceipt!)} : {}),
+        ...(evidence.length && actor.kind === 'runtime' && actor.criterionVisualReview ?
+          {criterionVisualReview: structuredClone(actor.criterionVisualReview)} : {}),
         links: structuredClone(existing?.links ?? []),
-        attachments: [...structuredClone(existing?.attachments ?? []),...(actor.verifiedDeliveryFiles??[]).filter(f=>deliveryReceipts.some(r=>r.attachmentId===f.attachmentId)&&!(existing?.attachments??[]).some(a=>a.id===f.attachmentId)).map(f => {
+        attachments: [...structuredClone(existing?.attachments ?? []),...(actor.verifiedDeliveryFiles??[]).filter((f,i,all)=>attachedIds.has(f.attachmentId)&&all.findIndex(file=>file.attachmentId===f.attachmentId)===i&&!(existing?.attachments??[]).some(a=>a.id===f.attachmentId)).map(f => {
           const sourcePath = projectFilePath(f.storagePath);
-          return {id:f.attachmentId, name:f.name, type:f.mimeType ?? 'application/octet-stream', size:f.bytes, ...(sourcePath ? {projectRelativePath:sourcePath} : {})};
+          return {id:f.attachmentId, name:f.name, sha256:f.sha256.toLowerCase(), type:f.mimeType ?? 'application/octet-stream', size:f.bytes, ...(sourcePath ? {projectRelativePath:sourcePath} : {})};
         })],
         outputId,
         runId: run?.id,
@@ -1778,6 +1870,12 @@ function execute(
         expiresAt: p.expiresAt as string | undefined,
         hash: hashText(body),
       };
+      if (artifact.criterionVisualReview || artifact.clientInstallReceipt) artifact.criterionReviewHash = criterionReviewHash(s.project.id, artifact, spec);
+      if (t!.owner === 'agent' && criterionEvidenceRequirements(spec).some(row => row.roles.length)) {
+        if (!artifact.criterionVisualReview)
+          fail('DELIVERY_REVIEW_UNAVAILABLE', '图片已读取，独立预验收尚未返回结论。');
+        assertCriterionEvidenceReady(s, artifact);
+      }
       if (p.sourceRefs !== undefined) {
         if (!Array.isArray(p.sourceRefs) || p.sourceRefs.length > 100)
           fail("SCHEMA_INVALID", "来源链接格式无效");
@@ -1879,6 +1977,8 @@ function execute(
         fail("STALE_SPEC", "候选成果与当前要求不匹配");
       if (!["accepted", "needs_changes"].includes(String(p.verdict)))
         fail("SCHEMA_INVALID", "验收结论无效");
+      if (p.approvalScope !== undefined && (p.approvalScope !== 'submission' || p.verdict !== 'accepted'))
+        fail("SCHEMA_INVALID", "整份验收仅适用于通过当前交付");
       const spec = latestSpec(c, t!),
         checks = p.checks;
       if (
@@ -1889,13 +1989,11 @@ function execute(
         fail("SCHEMA_INVALID", "请逐条核对验收条件");
       const artifact = c.artifacts.find((a) => a.id === submission.artifactId)!;
       if (p.verdict === "accepted") {
-        const pending=applicableSharedDecisions(s,t!.key).find(d=>!d.selectedOptionId);
-        if(pending)fail('SHARED_DECISION_PENDING','请先确认共同决定「'+pending.title+'」（'+pending.scope+'）');
-        if(!sharedDecisionPinsCurrent(s,t!.key,artifact.sharedDecisionPins))fail('SHARED_DECISION_CHANGED','共同决定已更新，请核对并重新提交候选成果');
+        assertReviewSourcesCurrent(s,t!,artifact);
+        const evidence = assertCriterionEvidenceReady(s, artifact).filter(row => row.requiresImage).flatMap(row => row.evidence);
+        if (evidence.some(file => !actor.readableEvidence?.some(read => read.attachmentId === file.attachmentId && read.sha256 === file.sha256)))
+          fail('EVIDENCE_REQUIRED','验收前需要回读本版截图并核对图片内容。');
         validateDeliveryAcceptance(s,t!.key,artifact,p.deliveryChecks);
-        const transfers = fixedHandoffTransfers(s, t!);
-        if (transfers.some(transfer => !artifact.sourceIds.includes(transfer.sourceArtifactId)))
-          fail('REQUIRED_SOURCE_MISSING', '候选成果未记录固定交接来源，请重新登记成果后验收');
         if(submission.unresolved.length || goalDeliveryReadiness(s,t!.key).partial)fail("INCOMPLETE_DELIVERY","交付槽或未解决事项尚未补齐，不能验收完成");
         if (checks.some((x) => !x)) fail("CRITERIA_NOT_MET", "所有验收条件通过后才能完成");
         if (
@@ -1924,6 +2022,7 @@ function execute(
         verdict: p.verdict as CollaborationReview["verdict"],
         at: time(),
         reviewer: label,
+        ...(p.approvalScope === 'submission' ? { approvalScope: 'submission' as const } : {}),
         note: reviewNote,
         ...(reviewFiles.length ? { attachments: reviewFiles } : {}),
         criteria: resultReply ? [] : spec.criteria.map((criteria, i) => ({ text: criteria, passed: checks[i] })),
@@ -2036,7 +2135,11 @@ function execute(
       if (p.overlap !== undefined) {
         if (actor.kind !== 'runtime' || run.purpose !== 'execution' || t!.workItemId)
           fail('FORBIDDEN','只允许已绑定的任务执行者回报本任务的分工');
-        checkpointOverlap(s,t!.taskId,p.overlap);
+        const reviewPeer = checkpointOverlap(s,t!.taskId,p.overlap);
+        if (reviewPeer) {
+          checkpoint.reviewPeerTaskId = reviewPeer;
+          checkpoint.reviewPeerSpecRevision = c.tasks[reviewPeer]?.specRevision;
+        }
       }
       if (actor.kind === 'runtime' && run.purpose === 'execution' && !t!.workItemId)
         checkpoint.remaining = reconcileNoteCheckpoint(s,t!.taskId,checkpoint.remaining);
@@ -2263,7 +2366,23 @@ function execute(
       invalidate(c, [artifact.id], text(p.reason, "失效原因", 2000));
       break;
     }
+    case "end_task": {
+      if (t!.workItemId) fail('INVALID_SCOPE', '请选择整个任务。');
+      const issue = taskEndIssue(s, t!.taskId);
+      if (issue) fail('INVALID_STATE', issue);
+      const note = p.note === undefined ? '' : text(p.note, '结束说明', 10000);
+      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note})};
+      // Fence stopped claims but leave candidate submissions, reviews and accepted child results intact.
+      for (const scope of Object.values(c.tasks).filter(scope => scope.taskId === t!.taskId && scope.activeRunId)) {
+        fenceRun(c, scope, '用户结束任务');
+      }
+      t!.status = 'cancelled';
+      t!.version++;
+      event(c, 'task_ended', t!.key, label, note || '用户结束任务');
+      break;
+    }
     case "reopen": {
+      if (!t!.workItemId) delete s.tasks[t!.taskId].manualClosure;
       fenceRun(c, t!, "重新打开");
       t!.status = "ready";
       t!.legacyCompletion = false;
@@ -2389,80 +2508,17 @@ export function advanceAuthorizedPlans(snapshot: Snapshot): CollaborationResult 
   if (result.ok && result.createdTaskIds?.length) Object.assign(snapshot, draft);
   return result;
 }
-function projectBoardGroups(snapshot: Snapshot, rows: (CollaborationTask & Pick<LedgerRow, 'handoff'>)[], includeTaskDetails = true) {
-  const boardRows = rows.filter(row => !row.archived && row.status !== 'cancelled');
-  const submissions = new Map(snapshot.collaboration?.submissions.map(item => [item.id, item]));
-  const reviews = new Map(snapshot.collaboration?.reviews.map(item => [item.submissionId, item]));
-  const groups: [string, string[]][] = [['待复核与阻塞', []], ['待验收', []], ['可接手', []], ['待修改', []]];
-  for (const row of boardRows) {
-    const line = row.title + ' · ' + row.key;
-    const submitted = row.latestSubmissionId && submissions.get(row.latestSubmissionId);
-    const change = submitted ? currentChangeRequest(row, submitted, reviews.get(submitted.id)) : undefined;
-    if (change) {
-      const note = change.note?.trim().replace(/\s+/g, ' ') || change.criteria.filter(item => !item.passed).map(item => item.text).join('、') || '按验收意见修改交付';
-      groups[3][1].push(includeTaskDetails ? line + ' · ' + (note.length > 180 ? note.slice(0, 180) + '…' : note) : line);
-      if (row.status !== 'blocked' && row.status !== 'failed') continue;
-    }
-    if (row.status === 'blocked' || row.status === 'failed') {
-      const waiting = row.dependencies.filter(key => !taskDependencyReady(snapshot, row.key, key));
-      const reason = row.blockReason || waiting.map(key => snapshot.collaboration?.tasks[key]?.title ?? key).join('、');
-      groups[0][1].push(line + (includeTaskDetails && reason ? ' · ' + reason : ' · 需处理'));
-    } else if (row.requiresRevalidation || row.handoff?.stale || row.legacyCompletion) {
-      groups[0][1].push(line + ' · 需核对原要求与交付');
-    } else if (row.status === 'in_review') groups[1][1].push(line + ' · 等负责人核对候选交付');
-    else if (row.status === 'ready' && row.dependencies.length && row.dependencies.every(key => taskDependencyReady(snapshot, row.key, key))) {
-      groups[2][1].push(line + ' · 交由 ' + (row.owner === 'me' ? '我' : row.owner) + ' 接手 · 来自 ' + row.dependencies.map(key => snapshot.collaboration?.tasks[key]?.title ?? key).join('、'));
-    }
-  }
-  return groups;
-}
 
-/** Read the project state inside the claim transaction. The task's own full scope is already in
- * its context. The peer index carries identities and statuses, never grants to artifact bodies. */
-export function dispatchProjectMemory(snapshot: Snapshot, context: CollaborationContext, canPage: boolean): string {
-  const c = snapshot.collaboration!;
-  const peers = Object.values(c.tasks).filter(row => row.key !== context.key && !row.key.startsWith('planning:'));
-  if (!peers.length) return '项目黑板与台账：暂无其他任务。';
-  const groups = projectBoardGroups(snapshot, peers, false);
-  const owners = (row: CollaborationTask) => (row.activeRunId && c.runs[row.activeRunId]?.executor)
-    || snapshot.tasks[row.taskId]?.noteWork?.agentId || row.owner;
-  const running = peers.filter(row => !row.archived && row.status === 'running');
-  groups.unshift(['执行中', running.map(row => row.title + ' · ' + row.key + ' · ' + owners(row))]);
-  const board = groups.filter(([,lines]) => lines.length).map(([label,lines]) => label + '：\n' + lines.join('\n')).join('\n')
-    || '暂无待协调事项。';
-  const versions = new Map<string, string[]>();
-  const reviews = new Map(c.reviews.map(review => [review.submissionId, review.verdict]));
-  const verdicts = new Map(c.submissions.map(sub => [sub.artifactId, reviews.get(sub.id)]));
-  for (const a of c.artifacts) {
-    const verdict = verdicts.get(a.id);
-    let state = verdict === 'needs_changes' ? '已退回' : '未验收';
-    if (verdict === 'accepted') {
-      const owner = c.tasks[a.key];
-      if (owner?.acceptedArtifactId !== a.id || owner.archived) state = '已验收·历史';
-      else state = owner.requiresRevalidation || !isFresh(snapshot, a) ? '已验收·需复核' : '已验收';
-    }
-    const label = 'v' + a.version + ' ' + a.title + ' [' + state + '] ' + a.id;
-    const previous = versions.get(a.key);
-    if (previous) previous.push(label);
-    else versions.set(a.key, [label]);
+
+/** The complete same-project ledger and current board ride on every managed business turn. */
+export function dispatchProjectMemory(snapshot: Snapshot, context?: CollaborationContext) {
+  const memory = buildProjectRelayMemory(snapshot, snapshot.project.id);
+  const document = renderProjectRelayMemory(memory);
+  if (context) {
+    context.projectIndexHash = hashText(document);
+    context.projectArtifactPins = memory.ledger.artifacts.map(({id, key, hash}) => ({id, key, hash}));
   }
-  const ledger = peers.map(row => {
-    const history = versions.get(row.key);
-    const state = [row.status, owners(row), '要求 v' + row.specRevision,
-      row.archived && '已归档', row.requiresRevalidation && '需复核'].filter(Boolean).join(' · ');
-    return row.key + ' ' + row.title + ' · ' + state + (history ? ' · 成果 ' + history.join('，') : '');
-  });
-  const intro = '同项目记忆（仅作协调线索，按本次固定来源使用成果）。';
-  const full = '黑板\n' + board + '\n台账（其他任务 ' + peers.length + ' 项，含历史版本）\n' + ledger.join('\n');
-  if (full.length <= 2400 || !canPage) return intro + '\n' + full;
-  const digest = hashText(full);
-  (c.projectIndexes ??= {})[digest] = full;
-  context.projectIndexHash = digest;
-  const preview = groups.filter(([, lines]) => lines.length).map(([label, lines]) =>
-    label + ' ' + lines.length + '：' + lines[0].slice(0, 120)).join('\n');
-  return [intro, '项目黑板：' + (preview || '暂无待协调事项。'), '台账共 ' + peers.length + ' 个其他任务，节选：',
-    ...ledger.slice(0, 4).map(line => line.slice(0, 180)),
-    '完整黑板和台账可按页查阅，artifactId=project-index，hash=' + digest + '，offset=0。可附 query 按标题或编号检索。'].join('\n');
+  return document;
 }
 
 /** Export is a derived view plus its immutable audit facts; external source data is never deleted. */
@@ -2485,17 +2541,7 @@ export function exportCollaboration(snapshot: Snapshot, options: { includeAudit?
     integration_seq: snapshot.integration?.sequence ?? 0,
     hash: hashText(stable({ collaboration: snapshot.collaboration, integration: snapshot.integration })),
   }, null, 2) : JSON.stringify({ generated: true, ...businessMemory, lessons: lessons.slice(0, 20), lessonCoverage: { included: Math.min(20, lessons.length), total: lessons.length } }, null, 2);
-  const specFiles = currentProjectSpec(snapshot)?.sections.flatMap(section => section.attachmentSources ?? []) ?? [];
-  const specIndex = memory.projectSpec ? `## 来源与版本\n正式规范 v${memory.projectSpec.version} · ${memory.projectSpec.versionId} · ${memory.projectSpec.hash}\n${specFiles.slice(0, 8).map(file => `- ${file.name} · ${file.fileHash}`).join('\n')}${specFiles.length > 8 ? '\n其余规范文件请在方向与规范中查看。' : ''}` : '## 来源与版本\n尚未发布正式规范。';
-  const ledger = ['# ' + memory.project.name + ' · 台帐索引', `全部任务 ${rows.length} 项（含归档）。按任务编号查阅要求、交接和验收。`, specIndex, ...rows.sort((a,b) => a.key.localeCompare(b.key)).map(row => `- ${row.title} · ${row.key} · ${row.status}${row.archived ? ' · 已归档' : ''}${row.requiresRevalidation || row.handoff?.stale ? ' · 需复核' : ''} · 要求 v${row.specRevision}${row.handoff ? ' · 交接 ' + row.handoff.record.id : ''}`)].join('\n\n');
-  const groups = projectBoardGroups(snapshot, rows);
-  const sections = groups.filter(([, lines]) => lines.length).map(([title, lines]) =>
-    '## ' + title + '\n' + lines.slice(0, 8).map(line => '- ' + line).join('\n') + (lines.length > 8 ? '\n另有 ' + (lines.length - 8) + ' 项，见台帐。' : ''));
-  const blackboard = ['# ' + memory.project.name + ' · 黑板', ...(memory.projectSpec ? ['正式规范 v' + memory.projectSpec.version + ' · ' + memory.projectSpec.versionId] : []),
-    groups.filter(([, lines]) => lines.length).map(([title, lines]) => title + ' ' + lines.length).join(' · '),
-    ...(sections.length ? sections : ['目前没有待协调的交接、验收或阻塞。'])].filter(Boolean).join('\n\n');
-  const division=noteWorkBoard(snapshot);
-  return { json, memory: document, ledger: division ? ledger+'\n\n'+division : ledger, blackboard: division ? blackboard+'\n\n'+division : blackboard };
+  return { json, memory: document, ...projectRelayDocuments(buildProjectRelayMemory(snapshot, snapshot.project.id)) };
 }
 
 /** Source lifecycle observation for a discovered child, without fabricating a dispatch or context. */
@@ -2510,6 +2556,7 @@ export function observeRuntimeWork(
   if (
     !task ||
     task.activeRunId ||
+    snapshot.tasks[task.taskId]?.manualClosure ||
     task.archived ||
     ["done", "cancelled", "in_review"].includes(task.status)
   )

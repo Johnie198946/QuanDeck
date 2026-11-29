@@ -71,7 +71,7 @@ function Workbench() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [runtimeOffline, setRuntimeOffline] = useState(false);
   const [selectedNote, setSelectedNote] = useState<{ id: string; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection }>();
-  const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; personalNote?: boolean; evidenceKey?: string; canvas?:"note"|"link"; templateId?: string }>();
+  const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; canvas?:"note"|"link"; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
   const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number}>();
   const [noteDraft, setNoteDraft] = useState<{text:string;files:File[]}>();
@@ -131,14 +131,6 @@ function Workbench() {
     navigate('notes');
   };
 
-  const openIdea = (noteId: string, evidenceKey?: string) => {
-    setSelectedIdea({ noteId, evidenceKey });
-    navigate('ideas');
-  };
-  const openNoteGraph = (noteId: string) => {
-    setSelectedIdea({ noteId, personalNote: true });
-    navigate('ideas');
-  };
   const openMonitor = (id?: string) => {
     setSelectedAttention(id);
     navigate('monitor');
@@ -310,7 +302,8 @@ function Workbench() {
       case 'search': return openSearch(target.query);
       case 'monitor': return openMonitor(target.id);
       case 'ideas': {
-        const open = () => { setSelectedIdea({noteId:target.id,evidenceKey:target.evidenceKey,canvas:target.canvas,templateId:target.templateId}); navigate('ideas'); };
+        if (!target.canvas && !target.templateId) return openNote(target.id);
+        const open = () => { setSelectedIdea({noteId:target.id,canvas:target.canvas,templateId:target.templateId}); navigate('ideas'); };
         if (target.boardId) {
           void mutateKnowledge(lib=>switchMethodBoard(lib,target.boardId!)).then(open).catch(error=>toast(error instanceof Error?error.message:'无法打开画布','error'));
         } else open();
@@ -341,9 +334,9 @@ function Workbench() {
         {runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
         {workspace ? <Workspace /> : <>
-          {keep('home') && <Activity mode={mode('home')}><ProductHome taskFocus={homeTask} initialSchedule={sourceSchedule} key={homeRevision} onOpenBoardTask={openBoard} onCreateTask={id => void openBoard(id)} projects={projects} onOpenNoteTodo={openNote} onOpenProject={id => void openProject(id)} onOpenIdea={openIdea} onOpenMonitor={openMonitor} onCreateProject={createProject} onWriteNote={writeNote} /></Activity>}
-          {keep('notes') && <Activity mode={mode('notes')}><NotesPage onOpenNoteGraph={openNoteGraph} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></Activity>}
-          {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage personalNote={!!selectedIdea?.personalNote} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} evidenceKey={selectedIdea?.evidenceKey} onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
+          {keep('home') && <Activity mode={mode('home')}><ProductHome taskFocus={homeTask} initialSchedule={sourceSchedule} key={homeRevision} onOpenBoardTask={openBoard} onCreateTask={id => void openBoard(id)} projects={projects} onOpenNoteTodo={openNote} onOpenProject={id => void openProject(id)} onOpenIdea={id => openNote(id)} onOpenMonitor={openMonitor} onCreateProject={createProject} onWriteNote={writeNote} /></Activity>}
+          {keep('notes') && <Activity mode={mode('notes')}><NotesPage onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></Activity>}
+          {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
           {keep('search') && <Activity mode={mode('search')}><SearchPage key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'

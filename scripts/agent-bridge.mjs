@@ -3,7 +3,7 @@
 import http from "node:http";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { access, realpath, stat, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { access, open, realpath, stat, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
@@ -120,6 +120,31 @@ export async function commandInvocation(binary, args, platform = process.platfor
     if (/[\0\r\n%!]/.test(binary)) throw new Error('命令行包装器路径含不支持的字符，请使用原生可执行文件');
     const script = '& ' + [binary, ...args].map(powershellQuote).join(' ');
     return { binary: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] };
+  }
+  if (platform === 'darwin') {
+    const resolved = await (options.realpath || realpath)(binary).catch(() => null);
+    if (resolved && /\.[cm]?js$/i.test(resolved)) {
+      const file = await open(resolved, 'r');
+      let shebang;
+      try {
+        const prefix = Buffer.alloc(128);
+        const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
+        shebang = prefix.toString('utf8', 0, bytesRead).split('\n', 1)[0].trimEnd();
+      } finally { await file.close(); }
+      if (shebang === '#!/usr/bin/env node') {
+        const env = options.env || process.env;
+        const listed = environmentPaths(env, platform);
+        const nodeDirs = [...new Set([...listed.filter(dir => path.isAbsolute(dir)), '/opt/homebrew/bin', '/usr/local/bin'])];
+        const nodes = options.nodePath ? [options.nodePath] : nodeDirs.map(dir => path.join(dir, 'node'));
+        for (const node of nodes) {
+          try { await access(node, 1); } catch { continue; }
+          if (!path.isAbsolute(node) || !await isFile(node)) continue;
+          return { binary: node, args: [resolved, ...args],
+            env: { PATH: [...new Set([path.dirname(node), ...listed])].join(path.delimiter) } };
+        }
+        throw Object.assign(new Error('Codex 启动脚本需要 Node.js。请安装 Node.js，或在 Agent 设置中选择原生 Codex 可执行文件。'), { code: 'NODE_REQUIRED' });
+      }
+    }
   }
   return { binary, args };
 }
@@ -403,7 +428,9 @@ export function createBridgeService(deps = {}) {
           }
         } else check('login', 'unknown', '该工具未提供单独的登录检查');
       } catch (error) {
-        issue = classifyIncident(error);
+        issue = error?.code === 'NODE_REQUIRED'
+          ? { ...classifyIncident(error, 'installation'), title: '找不到 Node.js', message: error.message }
+          : classifyIncident(error);
         if (!checks.some(c => c.status === 'failed')) check(phase, 'failed', issue.message);
       } finally {
         if (client) { try { await client.close(connection.tool === 'dsh' ? 'shutdown' : undefined); } catch (error) { issue = classifyIncident(error, 'process'); check('protocol', 'failed', '检查用的 Agent 进程未能正常退出'); } }
@@ -570,18 +597,22 @@ export function createBridgeService(deps = {}) {
       const current=activeProbes.get(input.connectionId);
       if(current) { probes.set(input.requestId,{connectionId:input.connectionId,promise:current}); return current; }
       const promise=(async()=>{
+        const started = Date.now();
+        const finish = (message, status = 'failed') => ({
+          status, checkedAt: new Date().toISOString(), message: `${message}（${((Date.now() - started) / 1000).toFixed(1)} 秒）`,
+        });
         try {
-          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:connection.tool === "codex" ? 120000 : 60000});
-          if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return {status:'failed',checkedAt:new Date().toISOString(),message:'未连通，请确认 Agent 能正常回复后重试'};
-          return {status:'connected',checkedAt:new Date().toISOString(),message:'已连通'};
+          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:connection.tool === "codex" ? 25000 : 60000});
+          if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return finish('模型已回复，但内容未通过校验');
+          return finish('模型已回复测试消息', 'connected');
         } catch(error) {
-          if (connection.tool === 'codex' && error?.code === 'SYSTEM_TIMEOUT') {
-            const message = error.modelAcknowledged
-              ? error.modelRetried
-                ? 'Codex 已受理试发，源端重试后仍未在 120 秒内返回完整模型回复。'
-                : 'Codex 已受理试发，120 秒内未返回完整模型回复。'
-              : '本机 Codex 已握手，但 120 秒内未确认受理试发请求。';
-            return { status: 'failed', checkedAt: new Date().toISOString(), message };
+          if (connection.tool === 'codex') {
+            if (error?.code === 'SYSTEM_TIMEOUT') return finish(error.modelAcknowledged ? 'Codex 已受理，等待模型回复超时' : '等待 Codex 受理试发超时');
+            if (['SYSTEM_OUTPUT_SCHEMA_REJECTED', 'INVALID_AI_RESPONSE'].includes(error?.code)) return finish('试发消息的回复格式未通过校验');
+            if (error?.code === 'SYSTEM_ADAPTER_UNSUPPORTED') return finish('Codex 未通过试发所需的隔离检查，请检查 CLI 版本与配置');
+            const issue = classifyIncident(error, error?.incident === 'unknown' ? undefined : error?.incident);
+            if (['login','quota','rate_limit','model','network'].includes(issue.code)) return finish(issue.title + '。' + issue.action);
+            return finish(error?.modelAcknowledged ? 'Codex 已受理，但模型请求失败' : 'Codex 未能受理试发请求');
           }
           return {status:'failed',checkedAt:new Date().toISOString(),message:error?.code==='SYSTEM_TIMEOUT' ? '未连通，回复超时，请稍后重试' : error?.code==='SYSTEM_ADAPTER_UNSUPPORTED' ? '未连通，请检查 Agent 的 SDK 配置与版本' : connection.tool === 'dsh' ? '未连通，请检查此连接使用的模型路由、凭据和网络后重试' : '未连通，请确认 Agent 的登录和模型配置后重试'};
         } finally {activeProbes.delete(input.connectionId);}
@@ -609,7 +640,7 @@ export function createBridgeService(deps = {}) {
       const connection = connections.get(input.connectionId);
       if (!connection || connection.tool !== input.tool) throw new Error("连接已失效，请重新测试 Agent 连接");
       const requestedId = input.childSessionId || input.sessionId;
-      const owned = runtime.listRuns().find(run => run.connectionId === input.connectionId && (run.sessionId === requestedId || run.events?.some(event => event.child?.sessionId === requestedId || event.targetSessionId === requestedId)));
+      const owned = runtime.listRuns().reverse().find(run => run.acceptance !== 'rejected' && run.connectionId === input.connectionId && (run.sessionId === requestedId || run.events?.some(event => event.child?.sessionId === requestedId || event.targetSessionId === requestedId)));
       if (owned && input.destination !== 'native' && deps.openManagedRun) {
         const childId = requestedId === owned.sessionId ? undefined : requestedId;
         await deps.openManagedRun(owned.runId, childId);

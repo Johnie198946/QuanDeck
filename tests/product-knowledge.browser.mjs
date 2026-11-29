@@ -45,13 +45,13 @@ try {
   });
   assert.deepEqual(stats, { projects: 0, tasks: 0 });
   await nav('帮你想').click();
-  await page.getByRole('heading', { name: '知识图谱' }).waitFor();
-  await page.getByRole('region', { name: '图谱笔记' }).locator('.qd-library-node').filter({ hasText: /京都.*备选/ }).click();
-  await page.getByRole('complementary',{name:'笔记与连线详情'}).getByRole('button',{name:/可能冲突/}).click();
-  await page.getByRole('heading', { name: '两处「预算」数值不同' }).waitFor();
-  await page.screenshot({ path: path.join(output, 'knowledge-graph.png'), animations: 'disabled' });
-  await page.getByRole('button', { name: '忽略', exact: true }).click();
-  await page.getByText('已忽略这条发现。').waitFor();
+  await page.getByRole('heading', { name: '帮你想 · 灵感逻辑' }).waitFor();
+  await page.getByRole('region', { name: '灵感逻辑', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '知识图谱', exact: true }).count(), 0);
+  await page.screenshot({ path: path.join(output, 'ideas-canvas.png'), animations: 'disabled' });
+  await nav('帮你记').click();
+  await page.getByRole('textbox', { name: '笔记标题' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '打开本篇图谱', exact: true }).count(), 0);
   const fixture = await page.evaluate(async () => {
     const {localDataSource: api} = await import('/src/data/repository.ts');
     const first = await api.createProject({ name: '地下水治理方案', description: '水文地质资料' });
@@ -109,11 +109,11 @@ try {
     await page.getByRole('textbox', { name: '补充问题' }).fill('具体了解这段');
     if (readSources) await page.getByRole('checkbox', { name: /公开网页/ }).check();
     await page.getByRole('button', { name: '问 AI 并追加' }).click();
-    await page.getByRole('button', { name: '查看所选原文' }).last().waitFor();
+    await page.locator('[data-answer-id]').last().getByRole('button', { name: '追问' }).waitFor();
   }
   await ask(false);
   await page.getByText('京都红叶路线 · 测试返回', { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => Object.keys(window.testReadOnlyNoteInputs[0]).sort()), ['noteId', 'question', 'requestId', 'revision', 'selection']);
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.testReadOnlyNoteInputs[0]).sort()), ['noteId', 'question', 'requestId', 'revision', 'selection', 'workspaceEvidence']);
   await ask(true);
   await page.getByText('查阅来源 · 1 条', { exact: true }).click();
   await page.getByRole('link', { name: '京都模拟资料', exact: true }).waitFor();
@@ -123,5 +123,5 @@ try {
   await page.setViewportSize({ width: 360, height: 820 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
-  console.log('Browser knowledge: automatic draft save, attachment, no tasks, graph evidence/dismissal, dual-scope search, anchored assistant and optional citation mock and 360 px passed');
+  console.log('Browser knowledge: automatic draft save, attachment, no tasks, direct canvas and removed graph controls, dual-scope search, anchored assistant and optional citation mock and 360 px passed');
 } catch (error) { await page.screenshot({ path: path.join(output, 'knowledge-failed.png') }).catch(() => {}); throw error; } finally { await browser.close(); }

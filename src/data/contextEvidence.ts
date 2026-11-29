@@ -47,11 +47,19 @@ export function readContextEvidence(snapshot: Snapshot, request: ContextEvidence
       context.claimEpoch !== run.claimEpoch || context.specRevision !== run.specRevision)
     fail("CONTEXT_MISMATCH", "只能读取本次执行固定的上下文");
   if (request.artifactId === 'project-index' && context.projectIndexHash === request.hash) {
-    const index = c!.projectIndexes?.[request.hash];
+    const span = context.projectMemorySpan;
+    const index = span ? context.prompt.slice(span.start, span.start + span.length) : c!.projectIndexes?.[request.hash];
     if (!index || hashText(index) !== request.hash) fail("SOURCE_NOT_IN_CONTEXT", "本次任务的项目索引无效");
     const query = request.query?.trim().normalize('NFKC').toLocaleLowerCase() ?? '';
     if (query.length > 128) fail('SCHEMA_INVALID', '项目索引关键词过长');
-    const document = query ? index.split('\n').filter(line =>
+    // New claims send the complete structured ledger. Search its records, so a
+    // match late in a large table has its own readable page.
+    const lines = query && span ? index.split('\n').flatMap(line => {
+      if (!line.startsWith('{')) return [line];
+      return Object.entries(JSON.parse(line) as Record<string,unknown>).flatMap(([section, records]) =>
+        (Array.isArray(records) ? records : [records]).map(row => section + ' ' + JSON.stringify(row)));
+    }) : index.split('\n');
+    const document = query ? lines.filter(line =>
       line.normalize('NFKC').toLocaleLowerCase().includes(query)).join('\n') : index;
     const {offset, endOffset} = evidencePage(document, request);
     return {projectId:snapshot.project.id, contextPackageId:context.id, artifactId:request.artifactId,

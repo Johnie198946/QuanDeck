@@ -1,0 +1,113 @@
+import { execFile } from 'node:child_process';
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const execute = promisify(execFile);
+
+// Read repository metadata only. Never forward authentication, query parameters or local remotes.
+export function githubRepository(value) {
+  if (typeof value !== 'string') return;
+  const address = value.trim().replace(/^git@github\.com:/i, 'https://github.com/');
+  let url;
+  try { url = new URL(address); } catch { return; }
+  if (!['https:', 'ssh:', 'git:'].includes(url.protocol) || url.hostname.toLowerCase() !== 'github.com') return;
+  const match = /^\/([\w.-]+)\/([\w.-]+)\/?$/.exec(url.pathname);
+  if (!match) return;
+  const name = match[2].replace(/\.git$/i, '');
+  if (name && name !== '.' && name !== '..') return 'https://github.com/' + match[1] + '/' + name;
+}
+
+export async function readSelectedGitOrigin(sourceDirectory) {
+  if (!sourceDirectory) return;
+  let repositoryUrl;
+  try {
+    const marker = await lstat(join(sourceDirectory, '.git'));
+    if (marker.isDirectory() || marker.isFile()) {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+      const {stdout} = await execute('git', ['-C', sourceDirectory, 'config', '--local', '--no-includes', '--get', 'remote.origin.url'],
+        {env, timeout: 2000, maxBuffer: 8192, windowsHide: true});
+      repositoryUrl = githubRepository(stdout);
+    }
+  } catch { /* A plain directory or a repository with no origin still has a useful local address. */ }
+  return repositoryUrl;
+}
+
+// Only explicit statements about the project repository or a push destination
+// can establish this field. A link in a reference, artifact or Agent reply cannot.
+const repoDeclaration = /(?:(?:本项目|当前项目|这个项目|本仓库|项目|代码|源码)(?:的)?\s*(?:git(?:hub)?\s*)?(?:仓库|项目|代码库|代码|源码)?(?:的)?\s*(?:地址|网址|URL)|(?:本项目|当前项目|项目|本仓库)(?:的)?\s*(?:github|仓库)|(?:github|代码)\s*仓库(?:地址)?|(?:推送|推到|上传|同步|push(?:\s+(?:this|the)\s+(?:project|code))?)(?:本项目|源码|代码|改动|本次修改)?\s*(?:到|至|上|to)?\s*(?:github|远端仓库|远程仓库|仓库)?|(?:this\s+)?project\s+repository(?:\s+url)?)\s*(?:为|是|在|is)?\s*[:：=]?\s*$/iu;
+const foreignContext = /(?:参考|示例|举例|例如|比如|样例|镜像|教程|假设|第三方|不要|不应|禁止|切勿|不许|勿|不能|并非|不是|不要用|是否|如果|假如|可以考虑|example|reference|mirror|do not|don't|never|should we|if\s)/iu;
+const addressPattern=/(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)[\w.\-~/%#?&=+:@]+/giu;
+function declaredAddresses(text) {
+  if (typeof text!=='string') return [];
+  const found=[];
+  for (const match of text.matchAll(addressPattern)) {
+    const before=text.slice(0,match.index).trimEnd().split(/[。，,！？!?；;\n]/u).at(-1) ?? '';
+    const after=text.slice(match.index+match[0].length).split(/[。\n；;]/u)[0];
+    if (!repoDeclaration.test(before) || foreignContext.test(before) || /^\s*(?:吗|么|[？?])/.test(after)) continue;
+    const url=githubRepository(match[0].replace(/[.]+$/u,''));
+    if (!url) continue;
+    found.push(url);
+    // A single instruction listing several repository targets is ambiguous.
+    const rest=after.match(/^\s*(?:或(?:者)?|和|以及|、|or\b|and\b)\s*(\S+)/iu);
+    if (rest) {
+      const second=rest[1].match(addressPattern)?.[0];
+      const other=second && githubRepository(second);
+      if (other) found.push(other);
+    }
+  }
+  return found;
+}
+
+function userRepositoryDeclarations(snapshot) {
+  const byUrl=new Map();
+  const collect=(text,kind,recordId)=>{
+    if (!recordId) return;
+    for (const url of declaredAddresses(text)) if (!byUrl.has(url)) byUrl.set(url,{kind,recordId});
+  };
+  for (const review of snapshot.collaboration?.reviews??[]) {
+    if (['human','用户回复成果'].includes(review.reviewer)) collect(review.note,'human-review',review.id);
+  }
+  for (const task of Object.values(snapshot.tasks??{})) {
+    for (const input of task.inputs??[]) {
+      if (!input.autoReviewCheckpointId) collect(input.text,'task-input',input.id);
+    }
+    if (task.createdFrom?.type!=='suggestion') collect(task.originalTitle??task.title,'task',task.id);
+  }
+  collect(snapshot.project.description,'project-description',snapshot.project.id);
+  return byUrl;
+}
+
+export function projectMemoryLocations(snapshot,sourceDirectory,gitOrigin) {
+  const previous=snapshot.project.memoryLocations;
+  const declarations=userRepositoryDeclarations(snapshot);
+  let repositoryUrl,repositorySource;
+  if (declarations.size===1) {
+    [[repositoryUrl,repositorySource]]=declarations;
+  } else if (!declarations.size) {
+    const current=githubRepository(gitOrigin);
+    if (sourceDirectory && current) {
+      repositoryUrl=current;
+      repositorySource={kind:'git-origin',recordId:snapshot.project.id};
+    } else if (sourceDirectory && previous?.sourceDirectory===sourceDirectory &&
+        (!previous.repositorySource || previous.repositorySource.kind==='git-origin')) {
+      repositoryUrl=githubRepository(previous.repositoryUrl);
+      if (repositoryUrl) repositorySource={kind:'git-origin',recordId:snapshot.project.id};
+    }
+  }
+  return sourceDirectory || repositoryUrl
+    ? {...(sourceDirectory&&{sourceDirectory}), ...(repositoryUrl&&{repositoryUrl,repositorySource})}
+    : undefined;
+}
+
+// The note library owns the source records. Replacing the scoped projection also propagates deletions.
+export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
+  const {id, notebookMemory} = snapshot.project;
+  const records = projectDiscussionRecords(id, notes);
+  const next = records.quotes.length || records.discussions.length ? records : undefined;
+  if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
+  mutate(id, draft => {
+    if (next) draft.project.notebookMemory = next;
+    else delete draft.project.notebookMemory;
+  });
+}

@@ -1,7 +1,8 @@
-import { discussionSummary, discussionQuestion } from './discussionSnippets';
+import { discussionSummary } from './discussionSnippets';
+import { parseDiscussionResponse } from './discussionPresentation';
 import type { Session, Snapshot, Task } from "./types";
 import { supersededStoppedSession } from "./sessionHistory";
-import { settledDiscussion } from './settledDiscussion';
+import { settledDiscussion, pendingDirectionAction } from './settledDiscussion';
 import { idleSessionDelivery } from "./sessionDelivery";
 
 // 任务与会话的展示状态推导（PRD V0.5 §5）。
@@ -13,6 +14,7 @@ export type SessionView =
   | "unknown"
   | "rejected"
   | "running"
+  | "turn_ended"
   | "waiting_reply"
   | "waiting_permission"
   | "failed"
@@ -35,6 +37,7 @@ export function sessionView(s: Session): SessionView {
   if (s.dispatchPhase === "unknown") return "unknown";
   const pending = pendingSessionStatus(s);
   if (pending && !['archived', 'failed'].includes(s.status)) return pending;
+  if (s.status === "waiting_reply" && !waitingQuestion(s)) return "turn_ended";
   if (s.status === "queued" || s.status === "pending") return "acknowledged";
   return s.status as SessionView;
 }
@@ -50,6 +53,7 @@ const PRIORITY: SessionView[] = [
   "submitting",
   "paused",
   "cancelled",
+  "turn_ended",
 ];
 
 export function taskSessions(snap: Snapshot, task: Task) {
@@ -57,7 +61,7 @@ export function taskSessions(snap: Snapshot, task: Task) {
 }
 
 export function taskView(snap: Snapshot, task: Task): TaskView {
-  if (task.completion) return "done";
+  if (task.manualClosure || task.completion) return "done";
   const sessions = taskSessions(snap, task)
     .filter(session => !session.linkedAsHistory && !supersededStoppedSession(snap, session) && !settledDiscussion(snap, session));
   const deliveries = sessions.map(session => idleSessionDelivery(snap, session));
@@ -82,6 +86,7 @@ export function taskCounts(snap: Snapshot, task: Task) {
 }
 
 export const VIEW_LABEL: Record<TaskView, string> = {
+  turn_ended: "本轮已结束",
   todo: "待办",
   review: "待验收",
   submitting: "已委派 · 提交中",
@@ -101,6 +106,7 @@ export const VIEW_LABEL: Record<TaskView, string> = {
 export type Tone = "neutral" | "pending" | "running" | "waiting" | "error" | "done";
 
 export const VIEW_TONE: Record<TaskView, Tone> = {
+  turn_ended: "neutral",
   todo: "neutral",
   review: "waiting",
   submitting: "pending",
@@ -118,7 +124,7 @@ export const VIEW_TONE: Record<TaskView, Tone> = {
 };
 
 export function isActive(v: SessionView) {
-  return v !== "archived" && v !== "cancelled";
+  return v !== "archived" && v !== "cancelled" && v !== "turn_ended";
 }
 
 export function isWaiting(v: TaskView) {
@@ -143,12 +149,31 @@ export function subAgentTree<T extends { id: string; parentId?: string }>(list: 
 
 /** 等待卡第一行：类型 · 摘要 */
 export function waitingHeadline(s: Session) {
-  const kind = s.status === "waiting_permission" ? "待权限" : "待回复";
+  const kind = sessionView(s) === "waiting_permission" ? "待权限" : "待回复";
   return s.waitingReason ? `${kind} · ${discussionSummary(s.waitingReason)}` : kind;
 }
 
-/** 优先源端问题；讨论协议只展示待补充问题，原始回复留在源会话。 */
-export function waitingQuestion(s: Session) {
-  const text = s.waitingQuestion ?? s.rounds[s.rounds.length - 1]?.reply;
-  return text == null ? null : discussionQuestion(text);
+/** Only surface a question the source actually supplied for the current turn. */
+export function waitingQuestion(session: Session, snapshot?: Snapshot): string | null {
+  const pending = Object.values(session.runtime?.requests ?? (session.runtime?.request ? { [session.runtime.request.id]: session.runtime.request } : {}));
+  const request = pending.find(value => value.kind === 'permission') ?? pending.at(-1);
+  if (request) return request.questions?.map(q => q.question || q.title || q.header).filter(Boolean).join('\n') || request.prompt;
+  if (session.status !== 'waiting_reply' && session.status !== 'waiting_permission') return null;
+  const planned = snapshot && pendingDirectionAction(snapshot,session);
+  if (planned?.question) return planned.question;
+  const explicit = session.waitingQuestion?.trim();
+  const round = session.rounds.at(-1);
+  const final = session.runtime?.finalReplyId;
+  const currentReply = round && (final === undefined || final === round.id) ? round : undefined;
+  const text = explicit || currentReply?.reply?.trim() || session.waitingReason?.trim();
+  if (!text) return null;
+  const parsed = parseDiscussionResponse(text);
+  if (parsed.submission || parsed.malformed) return null;
+  if (parsed.conclusion) return [...parsed.conclusion.questions, ...parsed.conclusion.proposals].join('\n') || null;
+  if (explicit || session.status === 'waiting_permission') return text;
+  if (currentReply && session.runtime?.submissionReceipts?.some(receipt => receipt.messageId === currentReply.id)) return null;
+  // Older agents sometimes ask in plain text instead of issuing a structured request.
+  // Use the final question, never a question quoted earlier inside a progress report.
+  const lastParagraph = text.split(/\n\s*\n/).at(-1)?.trim();
+  return lastParagraph && /[?？]$/u.test(lastParagraph) ? lastParagraph : null;
 }

@@ -30,7 +30,7 @@ async function main(){
     run:async (input,images)=>{
       calls.push(input);deliveredImages.push(images);
       const record:RuntimeRunRecord = {...input,acceptedAt:new Date().toISOString(),acceptance:'acknowledged',
-        runId:'run-'+calls.length,sessionId:'source-'+calls.length,stoppedConfirmed:false,events:[]};
+        runId:'run-'+calls.length,sessionId:input.sourceSessionId ?? 'source-'+calls.length,stoppedConfirmed:false,events:[]};
       records.push(record);
       return record;
     },
@@ -78,11 +78,17 @@ async function main(){
     assert.equal((await base.load()).tasks[taskId].attachments?.length,0);
     const originalContext=before.collaboration!.contextPackages.find(context=>context.id===binding.contextPackageId);
     const file={id:'picture',name:'row.png',type:'image/png',size:27};
-    const input={inputId:'same-input',text:'只改截图中的回执',sourceDirectory:'/fixture/source',attachments:[file],resultReference};
+    const input={inputId:'same-input',text:'只改截图中的回执',referenceDirectory:'/fixture/客户资料/第一期',attachments:[file],resultReference};
+    const moved = await runtime.restartBlockedTask(sessionId,{...input,sourceDirectory:'/fixture/source'});
+    assert.equal(moved.ok,false);assert.equal(moved.materialsSaved,false);
+    assert.equal((await base.load()).tasks[taskId].sourceDirectory,undefined);
+    const malformed = await runtime.restartBlockedTask(sessionId,{...input,referenceDirectory:'/fixture/invalid\nfolder'});
+    assert.equal(malformed.ok,false);assert.equal(malformed.materialsSaved,false);
     const uncertain=await runtime.restartBlockedTask(sessionId,input);
     assert.equal(uncertain.ok,false);assert.equal(uncertain.materialsSaved,true);
     assert.equal((await base.load()).tasks[taskId].sourceDirectory,undefined);
     assert.equal(calls.length,1);
+    assert.equal((await runtime.restartBlockedTask(sessionId,{...input,referenceDirectory:'/fixture/另一份资料'})).ok,false);
     assert.equal((await runtime.restartBlockedTask(sessionId,{...input,text:'同一键的其他材料'})).ok,false);
     // Once the user has explicitly pinned a version, archiving its source task must not break retries.
     base.mutateRuntimeProject(projectId,draft=>{draft.collaboration!.tasks[referenceTask].archived=true;});
@@ -93,18 +99,21 @@ async function main(){
     const after=await base.load(), successor=after.sessions[sent.sessionId!];
     assert.equal(calls.length,2);assert.equal(controls,2);
     assert.equal(after.tasks[taskId].inputs?.filter(row=>row.id===input.inputId).length,1);
-    assert.equal(calls[1].connectionId,'/fixture/source-conn');assert.match(calls[1].prompt,/只改截图中的回执/);
-    assert.match(calls[1].prompt,/\/fixture\/source-conn\/picture/);
+    assert.equal(calls[1].connectionId,calls[0].connectionId);assert.match(calls[1].prompt,/只改截图中的回执/);
+    assert.match(calls[1].prompt,/\/fixture\/managed-conn\/picture/);
+    assert.ok(calls[1].prompt.includes('用户提供的资料文件夹：'+input.referenceDirectory));
+    assert.equal(after.tasks[taskId].inputs?.find(row=>row.id===input.inputId)?.referenceDirectory,input.referenceDirectory);
     assert.match(calls[1].prompt,/用户指定据此继续的项目成果/);
     assert.match(calls[1].prompt,/界面文字按行左对齐/);
     assert.ok(calls[1].prompt.includes(resultReference));
-    assert.match(calls[1].prompt,/source-conn\/spec-file/);
+    assert.match(calls[1].prompt,/managed-conn\/spec-file/);
     assert.deepEqual(deliveredImages[1],[{id:'picture',url:'data:image/png;base64,dGVzdA=='}]);
     assert.equal(after.tasks[taskId].inputs?.find(row=>row.id===input.inputId)?.resultReference,resultReference);
     assert.equal(projectNoteReceipts([after],[note]).get(note.id)?.flatMap(anchor=>anchor.receipts).some(row=>row.blockedSessionId===sessionId) ?? false,false);
-    assert.equal(successor.runtime?.predecessorSessionId,sessionId);
+    assert.equal(successor.id,sessionId);assert.equal(successor.source?.sessionId,original.source?.sessionId);
+    assert.equal(calls[1].resumeFromRunId,original.runtime?.runId);
     assert.equal(after.sessions[sessionId].runtime?.connection.projectPath,'/fixture/managed');
-    assert.equal(after.sessions[sessionId].runtime?.handedOffTo,successor.id);
+    assert.equal(after.sessions[sessionId].runtime?.handedOffTo,undefined);
     assert.deepEqual(after.collaboration!.contextPackages.find(context=>context.id===binding.contextPackageId),originalContext);
     assert.deepEqual(after.collaboration!.artifacts,before.collaboration!.artifacts);
     assert.equal(after.project.workspacePath,'/fixture/managed');
@@ -113,7 +122,7 @@ async function main(){
     assert.equal((await runtime.restartBlockedTask(sessionId,{...input,inputId:'new-input'})).ok,false);
     assert.ok((await runtime.dispatchProjectTask(projectId,otherId,'codex')).ok);
     assert.equal(calls[2].connectionId,calls[0].connectionId);
-    console.log('Blocked task: explicit task source, retained materials, stopped receipt, same-task history, concurrency and project isolation passed.');
+    console.log('Blocked task: reference folder relayed in the original session, retained attachments, stopped receipt, retries and project isolation passed.');
   } finally {runtime.dispose();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

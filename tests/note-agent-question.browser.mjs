@@ -26,7 +26,7 @@ async function ask(quote, question, readPublic=false) {
   await page.getByRole('textbox',{name:'补充问题'}).fill(question);
   if (readPublic) await page.getByRole('checkbox',{name:/公开网页/}).check();
   await page.getByRole('button',{name:'问 AI 并追加'}).click();
-  await page.getByText('等待 Agent 回复，可继续写',{exact:true}).waitFor();
+  await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
 }
 try {
   await page.goto(url); await notes.waitFor();
@@ -59,8 +59,8 @@ try {
   await notes.click(); await editor.getByText('开场前核对灯光。').waitFor();
   await ask('核对灯光','  灯光什么时候检查？  ');
   const firstInput=await page.evaluate(()=>window.inputs[0]);
-  assert.deepEqual(Object.keys(firstInput).sort(),['noteId','question','requestId','revision','selection']);
-  assert.equal(firstInput.question,'  灯光什么时候检查？  ');
+  assert.deepEqual(Object.keys(firstInput).sort(),['noteId','question','requestId','revision','selection','workspaceEvidence']);
+  assert.equal(firstInput.question,'灯光什么时候检查？');
   assert.deepEqual(firstInput.selection,{quote:'核对灯光',offset:3});
   assert.match(firstInput.requestId,/^[0-9a-f-]{36}$/);
   await page.evaluate(()=>window.emitAnswerProgress({requestId:'other-request',noteId:'agent-test',stage:'responding',text:'上一轮回复'}));
@@ -68,12 +68,13 @@ try {
   await page.evaluate(()=>window.emitAnswerProgress({noteId:'another-note',stage:'responding',text:'另一篇笔记的回复'}));
   assert.equal(await page.getByText('另一篇笔记的回复',{exact:true}).count(),0);
   await page.evaluate(()=>window.emitAnswerProgress({noteId:'agent-test',stage:'accepted'}));
-  await page.getByText('Agent 已接收，可继续写',{exact:true}).waitFor();
+  await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
   await page.evaluate(()=>window.emitAnswerProgress({noteId:'agent-test',stage:'reconnecting'}));
-  await page.getByText('Agent 正在重新连接',{exact:true}).waitFor();
+  await page.locator('.qd-note-question-status').filter({hasText:'正在重新连接'}).waitFor();
   await page.evaluate(()=>window.emitAnswerProgress({noteId:'agent-test',stage:'responding',text:'已收到开头…'}));
   await page.getByText('已收到开头…',{exact:true}).waitFor();
-  assert.equal(await page.locator('[data-answer-id]').count(),0);
+  assert.equal(await page.getByRole('button',{name:'复制回答',exact:true}).count(),0,'only a saved answer offers full-answer copy');
+  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions.length,key),0);
   const dispatchMs=await page.evaluate(()=>window.measurements.dispatch-window.measurements.click);
   assert(await editor.isEditable());
   await editor.fill('已把灯光检查改为提前一天。');
@@ -92,13 +93,13 @@ try {
   });
   await page.getByText('彩排前完成',{exact:true}).waitFor();
   const renderMs=await page.evaluate(()=>window.measurements.visible-window.measurements.delivered);
-  await page.getByText('原文位置已变化',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'查看回答'}).click();
+  assert.equal(await page.getByText('原文位置已变化',{exact:true}).count(),0);
+  await page.locator('[data-answer-id]').getByRole('button',{name:'追问'}).waitFor();
   assert.equal(await page.evaluate(()=>window.calls),1);
   await ask('提前一天','这是什么意思？');
   await page.evaluate(()=>window.failQuestion());
   await page.getByRole('button',{name:'重试提问'}).click();
-  await page.getByText('等待 Agent 回复，可继续写',{exact:true}).waitFor();
+  await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
   await home.click();
   await page.evaluate(()=>window.answer('提前到前一个工作日'));
   await notes.click();
@@ -120,7 +121,7 @@ try {
   await page.evaluate(text=>window.answer(text),translation);
   await page.getByText('{"answer":"保留这个字段"}',{exact:false}).first().waitFor();
   await page.waitForFunction(()=>!!window.resumeWrite);
-  assert.equal(await page.getByRole('button',{name:'查看回答'}).count(),1,'reply is available while storage is stalled');
+  assert.ok(await page.locator('.qd-answer-content').filter({hasText:'保留这个字段'}).isVisible(),'reply is available while storage is stalled');
   await page.evaluate(()=>{window.pauseWrites=false;window.resumeWrite();});
   await page.waitForFunction(({key,id,text})=>JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id===id)?.expansions[0]?.answer===text,{key,id:draftRequest.noteId,text:translation});
   await ask('Winter market','再翻译一遍',true);

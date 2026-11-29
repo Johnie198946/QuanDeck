@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync, strToU8 } from "./app/node_modules/fflate/esm/index.mjs";
+import { readNoteQuestionAttachments } from "./app/note-question-images.mjs";
 import { createKnowledgeFileReader } from "./app/knowledge-attachment-text.mjs";
 import { createKnowledgeGraphGenerator } from "./app/knowledge-graph-agent.mjs";
 
@@ -221,4 +222,42 @@ test("deleted files evict cached quotes and late reads cannot repopulate them", 
   // No stale cached values, even from the cancelled pending read.
   await batch([file, cached]);
   assert.deepEqual(calls, [cached.id, file.id, file.id, cached.id]);
+});
+
+test("selected attachments bind image bytes and extracted text to an active note revision without relying on question wording", async () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOVz+xkAAAAASUVORK5CYII=", "base64");
+  const long = "排期".repeat(4500);
+  const data = new Map([["brief.txt", long], ["outline.docx", word], ["diagram.png", png], ["private.txt", "未选择的资料"]]);
+  const note = { id:"notes", title:"日程设计", revision:2, body:"设计方案", attachments:
+    [...data].map(([id, bytes]) => ({ ...meta(id,bytes), type:id.endsWith(".png") ? "image/png" : "" })) };
+  const ref = id => ({ noteId:note.id, revision:2, fileId:id });
+  const input = { noteId:"elsewhere", question:"这些约束怎样满足？", attachmentRefs:[ref("brief.txt"),ref("diagram.png"),ref("outline.docx")] };
+  const seen = [];
+  const read = id => { seen.push(id); return buffer(data.get(id)); };
+  const result = await readNoteQuestionAttachments(input,{notes:[note]},read,"codex");
+  assert.deepEqual(seen, ["brief.txt","diagram.png","outline.docx"]);
+  assert.equal(result.images[0].url, "data:image/png;base64," + png.toString("base64"));
+  assert.equal(result.texts[0].text, long);
+  assert.equal(result.texts[1].text,"备用站点可减少排队");
+  assert.deepEqual(result.attachments, [
+    { kind:"text", name:"brief.txt", bytes:Buffer.byteLength(long), partial:false },
+    { kind:"image", name:"diagram.png", bytes:png.length },
+    { kind:"text", name:"outline.docx", bytes:Buffer.byteLength("备用站点可减少排队"), partial:true },
+  ]);
+  assert.deepEqual(await readNoteQuestionAttachments({...input,attachmentRefs:[]},{notes:[note]},read,"codex"),{images:[],texts:[],attachments:[]});
+  assert.deepEqual(seen, ["brief.txt","diagram.png","outline.docx"]);
+});
+
+test("a deleted or changed note, wrong file owner, unreadable document or unsupported type cannot produce a delivery receipt", async () => {
+  const file = meta("spec.txt", "草稿");
+  const note = {id:"note-a",revision:1,attachments:[file,meta("其他.bin","data")]};
+  const other = {id:"other",revision:2,attachments:[]};
+  const run = (ref, library={notes:[note,other]}, read=()=>assert.fail("Mismatched reference read a file")) =>
+    readNoteQuestionAttachments({question:"研讨方案",attachmentRefs:[ref]},library,read,"codex");
+  const ref = {noteId:"note-a",revision:1,fileId:file.id};
+  await assert.rejects(run({...ref,revision:2}),/重新选择/);
+  await assert.rejects(run({...ref,noteId:other.id,revision:2}),/重新选择/);
+  await assert.rejects(run(ref,{notes:[note],deletedNoteIds:["note-a"]}),/重新选择/);
+  await assert.rejects(run(ref,undefined,()=>Buffer.from("改稿")),/spec.txt.*不一致/);
+  await assert.rejects(run({...ref,fileId:"其他.bin"}),/其他.bin.*无法读取/);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { noteDispatchPictureChoices } from '../src/data/noteDispatchPictures';
+import { noteDispatchPictureChoices, noteDispatchFileChoices } from '../src/data/noteDispatchPictures';
 import { projectKnowledgeCandidates } from '../src/data/projectKnowledgeCandidates';
 import { buildKnowledgeIndex, buildNoteGraph, buildPersonalNoteGraph, knowledgeRelations, recommendKnowledge, searchKnowledge } from '../src/data/knowledgeIndex';
 import { makeSelection, locateSelection, noteLinks, emptyKnowledge, parseKnowledge, updateNote, type KnowledgeNote } from '../src/data/knowledgeNotes';
@@ -169,6 +169,20 @@ assert.ok(festivalPool.length<=18);
   assert.deepEqual(selected([top,'帮你记需要支持原图复制'].join('\n'),'帮你记需要支持原图复制'),[]);
   assert.deepEqual(selected([top,'继续做'+bottom].join('\n'),bottom),['screen-b']);
   assert.ok(choices(caption,caption).needsChoice);
+}
+
+{
+  const body='整理价格 [预算](attachment:cost)\n供应商 [合同](attachment:contract)';
+  const docs=note('file-selection','文件选择',body);
+  docs.attachments=[{id:'cost',name:'成本.xlsx',type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',size:12},
+    {id:'contract',name:'合同.pdf',type:'application/pdf',size:14}];
+  for(const end of [4,body.indexOf('\n')+1]) {
+    const choices=noteDispatchFileChoices(docs,makeSelection(body,0,end));
+    assert.deepEqual(choices.suggested.map(item=>item.id),['cost']);
+    assert.deepEqual(choices.options.map(item=>item.id),['cost','contract']);
+    assert.equal(choices.needsChoice,false);
+  }
+  assert.deepEqual(noteDispatchPictureChoices(docs,makeSelection(body,0,4)).options,[]);
 }
 
 async function personalGraphs() {

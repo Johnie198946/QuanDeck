@@ -5,11 +5,15 @@ import { readOutputBlob, saveOutputFile } from './outputFiles';
 import type { OutputAttachment } from './types';
 
 const inlineImage = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
-const isImage = (file:OutputAttachment) => /^image\/(png|jpeg|gif|webp)$/i.test(file.type);
+export const isNoteImage = (file:Pick<OutputAttachment,"type">) => /^image\/(png|jpeg|gif|webp)$/i.test(file.type);
 
 const above = /上(?:面|方|一张)?的?(?:截图|图片|图)|(?:image|screenshot|figure) above/iu;
 const below = /下(?:面|方|一张)?的?(?:截图|图片|图)|(?:image|screenshot|figure) below/iu;
 const pointsToImage = /如图|见图|看图|图中|图里|这张图|(?:参照|参考|根据|按照|见|看|如|这张|所附)(?:这张)?截图|截图[中里]|\b(?:this|the attached) (?:image|screenshot|figure)\b/iu;
+
+export function refersToPicture(text:string) {
+  return above.test(text) || below.test(text) || pointsToImage.test(text);
+}
 
 export interface DispatchPictureChoices {
   options: OutputAttachment[];
@@ -21,7 +25,7 @@ export function noteDispatchPictureChoices(note: KnowledgeNote, selection: NoteS
   const start = selection.offset, end = start + selection.quote.length;
   const empty = {options: [], suggested: [], needsChoice:false};
   if (!selection.quote || start < 0 || note.body.slice(start,end) !== selection.quote) return empty;
-  const files = new Map(note.attachments.filter(isImage).map(file => [file.id, file]));
+  const files = new Map(note.attachments.filter(isNoteImage).map(file => [file.id, file]));
   const idsIn = (text:string) => Array.from(text.matchAll(inlineImage), match => match[1]);
   const resolve = (ids:Iterable<string>) => Array.from(new Set(ids)).flatMap(id => files.get(id) ?? []);
   const accepted = (ids:Iterable<string>) => {
@@ -44,7 +48,7 @@ export function noteDispatchPictureChoices(note: KnowledgeNote, selection: NoteS
   // A user may select only “继续开发” within a paragraph that starts with “如图”.
   const description = selection.quote.includes('\n') ? selection.quote : caption;
   const wantsAbove = above.test(description), wantsBelow = below.test(description);
-  if (!wantsAbove && !wantsBelow && !pointsToImage.test(description)) return empty;
+  if (!refersToPicture(description)) return empty;
   let offset = 0;
   const lines = body.split('\n').map(text => {
     const row = {text,start:offset,end:offset + text.length};
@@ -85,35 +89,62 @@ export function noteDispatchPictureChoices(note: KnowledgeNote, selection: NoteS
   return {options:resolve(candidates),suggested:[],needsChoice:true};
 }
 
+/** Include files in the selected paragraph or list item. Other files stay available for explicit selection. */
+export function noteDispatchFileChoices(note: KnowledgeNote, selection: NoteSelection): DispatchPictureChoices {
+  const end = selection.offset + selection.quote.length;
+  const photos = noteDispatchPictureChoices(note, selection);
+  if (!selection.quote || selection.offset < 0 || note.body.slice(selection.offset, end) !== selection.quote) return photos;
+  const documents = note.attachments.filter(file => !isNoteImage(file));
+  if (!documents.length) return photos;
+  const lineStart = note.body.lastIndexOf('\n', selection.offset - 1) + 1;
+  const lineEnd = note.body.indexOf('\n', end - 1);
+  const blocks = [note.body.slice(lineStart, lineEnd < 0 ? note.body.length : lineEnd)];
+  for (const item of noteListItems(note)) {
+    if (item.start < end && item.blockEnd > selection.offset) blocks.push(note.body.slice(item.start, item.blockEnd));
+  }
+  const linked = new Set(blocks.flatMap(block => [...block.matchAll(/!?\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu)].map(match => match[1])));
+  return { ...photos, options: [...photos.options, ...documents], suggested: [...photos.suggested, ...documents.filter(file => linked.has(file.id))] };
+}
+
 export function noteDispatchPictures(note: KnowledgeNote, selection: NoteSelection): OutputAttachment[] {
   return noteDispatchPictureChoices(note,selection).suggested;
 }
 
 /** Freeze the user's selections into this project's attachment storage before registering a task. */
-export async function copyNoteDispatchPictures(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>): Promise<OutputAttachment[]> {
+export async function copyNoteDispatchFiles(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>): Promise<OutputAttachment[]> {
   const copied = new Map<string,OutputAttachment>();
   for (const file of files) {
-    if (!isImage(file)) throw Error('所选附件不是支持的图片：'+file.name);
-    const readImage = desktopHost()?.readKnowledgeImage;
+    const host = desktopHost();
     const draftUrl = draftUrls?.get(file.id);
+    if (!draftUrl?.startsWith('blob:') && host && !isNoteImage(file)) {
+      if (!host.copyCanvasFile) throw Error('请更新桌面版以发送笔记文件');
+      const saved = await host.copyCanvasFile(noteId,file.id,projectId);
+      copied.set(saved.id,saved);
+      continue;
+    }
     let blob: Blob;
     if (draftUrl?.startsWith('blob:')) {
       const response = await fetch(draftUrl);
-      if (!response.ok) throw Error('草稿图片已变化，请重新选择：'+file.name);
+      if (!response.ok) throw Error('草稿附件已变化，请重新选择：'+file.name);
       blob = await response.blob();
-    } else if (readImage) {
-      blob = new Blob([Uint8Array.from(await readImage(noteId,file.id))],{type:file.type});
+    } else if (host?.readKnowledgeImage) {
+      blob = new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,file.id))],{type:file.type});
     } else {
       blob = await readOutputBlob(KNOWLEDGE_FILES,file.id);
     }
-    if (blob.size !== file.size) throw Error('图片大小与笔记记录不一致：'+file.name);
+    if (blob.size !== file.size) throw Error('附件大小与笔记记录不一致：'+file.name);
     if (file.sha256) {
       const digest = await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
       const hash = Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
-      if (hash !== file.sha256) throw Error('图片内容与笔记记录不一致：'+file.name);
+      if (hash !== file.sha256) throw Error('附件内容与笔记记录不一致：'+file.name);
     }
     const saved = await saveOutputFile(projectId,new File([blob],file.name,{type:file.type}),true);
     copied.set(saved.id,saved);
   }
   return [...copied.values()];
+}
+
+export async function copyNoteDispatchPictures(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>) {
+  if (files.some(file=>!isNoteImage(file))) throw Error('所选附件不是支持的图片');
+  return copyNoteDispatchFiles(projectId,noteId,files,draftUrls);
 }

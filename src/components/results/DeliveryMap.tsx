@@ -2,6 +2,7 @@ import { DeliveryChangeDialog } from "./DeliveryChangeDialog";
 import { DeliveryPublication } from "./DeliveryPublication";
 import { receiptForSlot } from "../../data/deliveryContract";
 import { DeliveryReview } from "./DeliveryReview";
+import { deliveryReview } from "../../data/deliveryReview";
 import { DeliveryVersionCompare } from "./DeliveryVersionCompare";
 import { SpecLineagePanel } from "./SpecLineagePanel";
 import { deliveryFocusEvent, requestDeliveryFocus, takeDeliveryFocus } from "./deliveryNavigation";
@@ -116,8 +117,30 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
       itemId: itemId ?? null,
       focus: true,
     });
+  const atTitle = !!scope.taskId && !projectBrowser && deliveryReview(snap, report?.artifactId)?.reviewable;
+  const definitionTools = <div className="qd-map-toolbar">
+        <div className="qd-map-definition-actions">
+          {(view.plans.length > 0 || scope.taskId) && (
+            <button type="button" className="qd-link" onClick={() => setEditing(true)}>
+              <Icon name={view.slots.length ? "sliders" : "plus"} size={14} />
+              {view.slots.length ? "调整交付清单" : "定义交付件"}
+            </button>
+          )}
+          {!view.total && !scope.taskId && (
+            <button
+              type="button"
+              className="qd-link"
+              onClick={() => openProjectDirection(snap.project.id)}
+            >
+              确定项目方向
+              <Icon name="arrow-right" size={14} />
+            </button>
+          )}
+        </div>
+        <DeliveryPublication scope={scope} />
+      </div>;
   const reviewTools = <>
-    {report && <DeliveryReview artifactId={report.artifactId}/>}
+    {report && !atTitle && <DeliveryReview artifactId={report.artifactId}/>}
     <DeliveryVersionCompare snapshot={snap} taskId={taskId ?? scopeTask} itemId={itemId ?? scopeItem}
       openSource={openSourceSession} tabular={projectBrowser}/>
   </>;
@@ -143,7 +166,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
               ? `${view.accepted} / ${view.total} 件必需成果已验收`
               : view.slots.length
                 ? `${view.slots.length} 件可选成果`
-                : "先确定要交付什么"}
+                : view.history.length ? "任务成果" : "先确定要交付什么"}
           </h2>
           {!!view.total && view.optional > 0 && <p>另有 {view.optional} 件可选成果</p>}
         </div>
@@ -164,27 +187,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
           </dl>
         )}
       </header>}
-      {!projectBrowser&&<div className="qd-map-toolbar">
-        <div className="qd-map-definition-actions">
-          {(view.plans.length > 0 || scope.taskId) && (
-            <button type="button" className="qd-link" onClick={() => setEditing(true)}>
-              <Icon name={view.slots.length ? "sliders" : "plus"} size={14} />
-              {view.slots.length ? "调整交付清单" : "定义交付件"}
-            </button>
-          )}
-          {!view.total && !scope.taskId && (
-            <button
-              type="button"
-              className="qd-link"
-              onClick={() => openProjectDirection(snap.project.id)}
-            >
-              确定项目方向
-              <Icon name="arrow-right" size={14} />
-            </button>
-          )}
-        </div>
-        <DeliveryPublication scope={scope} />
-      </div>}
+      {!projectBrowser && !atTitle && definitionTools}
       {editing && (
         <DeliveryChangeDialog
           scope={scope}
@@ -270,7 +273,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
                         <span>
                           <strong>{item.entry.record.title}</strong>
                           <small>
-                            {item.taskTitle} · {item.entry.status}
+                            {scope.taskId ? resultTime(item.entry.record.at) : item.taskTitle} · {item.entry.status}
                           </small>
                         </span>
                       </button>
@@ -293,6 +296,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
               <ResultDocument
                 key={`${slot ? deliverySlotKey(slot) : "history"}:${report.record.id}`}
                 entry={report}
+                reviewEntry={atTitle ? <div className="qd-title-review"><DeliveryReview artifactId={report.artifactId} /></div> : undefined}
                 taskId={taskId}
                 statusLabel={slot ? DELIVERY_STATE[slot.state] : undefined}
                 allowEdit={!slot?.contract}
@@ -486,6 +490,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
           </div>
         </div>
       )}
+      {atTitle && <details className="qm-result-settings"><summary>交付清单与发布</summary>{definitionTools}</details>}
       {projectBrowser ? <details className="qm-result-settings"><summary>交付清单与项目规范</summary>
         <div className="qd-map-toolbar"><button className="qd-link" type="button" onClick={()=>view.plans.length || scopeTask ? setEditing(true) : openProjectDirection(snap.project.id)}>
           {view.plans.length ? '调整交付清单' : scopeTask ? '定义交付件' : '确定项目方向'}</button><DeliveryPublication scope={scope}/></div>

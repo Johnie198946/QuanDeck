@@ -94,11 +94,12 @@ try {
   await badge.waitFor();assert.equal(await badge.innerText(),'1');
   await modal.getByText('车票汇总',{exact:true}).waitFor();
   assert.equal(await earlier.locator('.qnr-record-head').getAttribute('aria-expanded'),'true');
-  await modal.locator('li').filter({hasText:'方案 A · 京都经大阪'}).getByRole('button',{name:/打开这版成果/}).click();
-  await page.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).filter({visible:true}).first().waitFor();
+  assert.equal(await earlier.getByRole('button',{name:/打开这版成果|引用这版发新任务/}).count(),0);
+  await earlier.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).waitFor();
   await page.reload();await notes();await trip.click();
   assert.equal(await badge.innerText(),'1');
   await capsule.click();await modal.getByText('车票汇总',{exact:true}).waitFor();
+  assert.equal(await modal.getByText('查看完整成果',{exact:true}).count(),0);
   await modal.getByRole('heading',{name:'换乘时刻'}).waitFor();
   await modal.getByRole('cell',{name:'京都'}).waitFor();
   assert.equal(await modal.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
@@ -109,8 +110,12 @@ try {
   await capsule.click();
   await modal.getByText(/截止日期 2020-01-01/).waitFor();
   await modal.getByRole('button',{name:/处理提醒/}).click();
-  await page.getByRole('heading',{name:'帮你盯',exact:true}).waitFor();
-  await notes();await trip.click();
+  const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
+  await inbox.getByText(/截止日期 2020-01-01/).waitFor();
+  assert.equal(await inbox.getByRole('button',{name:/确认到达当天的天气/}).getAttribute('aria-expanded'),'true');
+  await page.getByRole('button',{name:'返回笔记',exact:true}).click();
+  await modal.getByRole('button',{name:'关闭回执'}).click();
+  await trip.click();
   await page.evaluate(async({p,text})=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -153,7 +158,8 @@ try {
   await list.getByRole('button',{name:/路线图/}).locator('.qnr-badge').waitFor();
   await capsule.click();await modal.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
   await modal.getByRole('button',{name:/处理提醒/}).click();
-  await page.getByRole('heading',{name:'帮你盯',exact:true}).waitFor();
+  await inbox.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
+  assert.equal(await inbox.getByRole('button',{name:/请绘制换乘地图/}).getAttribute('aria-expanded'),'true');
   assert.deepEqual(errors,[]);
   console.log('OK: multi-paragraph original, exact older result, source note badges, live arrival, persistent read, overdue alert, shared-task notice on both notes, replaced source fallback, inactive project receives source failure without a plan.');
 } finally {await browser.close();}

@@ -69,6 +69,7 @@ export function pruneMethodLinks(library:KnowledgeLibrary) {
 // Keep authored answers intact while retiring links and stored idea snapshots for removed sources.
 export function removeDeletedReferences(answer:NoteExpansion, notes:Set<string>, cards:Set<string>, files?:Set<string>) {
   if(answer.actionPlan?.changes.some(c=>notes.has(c.noteId)))delete answer.actionPlan;
+  if (answer.attachmentRefs) answer.attachmentRefs=answer.attachmentRefs.filter(ref=>!notes.has(ref.noteId) && !files?.has(ref.fileId));
   for(const read of [...(answer.workspace?[answer.workspace]:[]),...(answer.additionalReads??[])]) {
     if(read.noteList && read.noteList.items.some(item=>notes.has(item.noteId))){
       const items=read.noteList.items.filter(item=>!notes.has(item.noteId));
@@ -107,7 +108,11 @@ export function eraseKnowledgeNote(library:KnowledgeLibrary,id:string,draftFiles
     const removedHere=new Set(board.nodes.filter(n=>n.noteId===id || n.idea?.source?.noteId===id || n.idea?.method?.sourceNote?.id===id).map(n=>n.noteId));
     removedHere.forEach(key=>cards.add(key));
     board.nodes=board.nodes.filter(n=>{
-      if(!removedHere.has(n.noteId)) return true;
+      if(!removedHere.has(n.noteId)) {
+        if (n.dataset) n.dataset.sources = n.dataset.sources.filter(source => source.kind !== 'note' || source.noteId !== id);
+        return true;
+      }
+      for (const entry of n.dataset?.sources ?? []) if (entry.kind === 'file') orphanedCandidates.add(entry.file.id);
       const ref=n.idea?.reference;
       if(ref && 'file' in ref) orphanedCandidates.add(ref.file.id);
       return false;

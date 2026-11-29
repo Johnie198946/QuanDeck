@@ -5,3 +5,11 @@ export function projectFilePath(value?: string) {
   if (parts[0] === '.') parts.shift();
   return parts.every(part => part && part !== '.' && part !== '..') ? parts.join('/') : undefined;
 }
+
+/** A submitted document can describe a file even when there is no stored attachment. Do not treat sample code as a file declaration. */
+export function markdownFileReferences(markdown: string) {
+  const prose = markdown.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm, '').replace(/(`+)[^\n]*?\1/g, '');
+  return [...prose.matchAll(/(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^\n]*?["'])?\s*\)/g)].map(match => ({
+    label: match[2], address: match[3] ?? match[4], image: match[1] === '!',
+  }));
+}

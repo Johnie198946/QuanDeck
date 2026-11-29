@@ -11,10 +11,11 @@ const nextSteps: Record<ProductAttention['kind'], string> = {
   question: '打开对话，回答执行者的问题。', permission: '查看操作范围，决定是否允许。',
   decision: '查看方案，再确认采用哪种做法。', review: '打开交付物，对照要求验收。',
   blocked: '查看阻塞原因，补齐缺少的条件。', overdue: '查看未完成事项，调整交付安排。',
+  partial: '查看已有进展，在原会话继续。',
   stalled: '查看最近一步，确认是否需要介入。',
 };
 const symbols: Record<ProductAttention['kind'], IconName> = {
-  question:'message', permission:'lock', decision:'bulb', review:'check-square', blocked:'alert', overdue:'clock', stalled:'clock',
+  partial:'play', question:'message', permission:'lock', decision:'bulb', review:'check-square', blocked:'alert', overdue:'clock', stalled:'clock',
 };
 
 function findScope(nodes: OverviewNode[], row: ProductAttention): OverviewNode | undefined {

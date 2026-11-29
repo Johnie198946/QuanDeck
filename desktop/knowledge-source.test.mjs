@@ -265,3 +265,53 @@ test('note list evidence labels the full population and the partially-or-fully-o
   assert.doesNotMatch(evidence,/3 条任务还没画删除线/u);
   assert.match(evidence,/客户端会按这三类的实际条数当场生成分类图/u);
 });
+
+test('a selected project supplies native records and keeps the discussion in that project’s read-only note thread', async () => {
+  const discussion = { id:'project-a', name:'排期改进', ledger:{project:{name:'排期改进',goal:'缩短排期等待'}, tasks:[{ id:'d0', kind:'decision', at:'2026-01-20', title:'排期原则', text:'首轮使用日程草案' }]}, blackboard:{tasks:[]},
+    sourceNoteIds:['filed-note'] };
+  const initial = { ...request, question:'应该如何处理？', selection:{ offset:8, quote:'先讨论方案' },
+    discussionProjectId:discussion.id, surrounding:{ title:'日程问题', before:'要记录审核与验收的进展。', after:'保留创建时间。' },
+    workspaceEvidence:{ reads:[{ total:'invalid from another project' }], noteIds:['do-not-send'] } };
+  const parent = {id:'a1',questionRequestId:'previous',question:initial.question,answer:'先设计草案',
+    selection:initial.selection,surrounding:initial.surrounding,discussionProjectId:discussion.id,agentConnectionId:connection.connectionId};
+  const sources = [], calls = [];
+  const deps = {
+    projectId, connection, priorBinding:() => ({ projectId:discussion.id,connectionId:connection.connectionId }),
+    readLibrary:()=>({notes:[{id:request.noteId,expansions:[parent]}]}),
+    readDiscussionProject:(id, query) => { assert.equal(id,discussion.id); sources.push(id); return discussion; },
+    assist:input => {
+      calls.push(input); assert.equal(input.kind,'note-question');
+      assert.equal(input.projectId,discussion.id); assert.equal(input.noteThread.noteId,request.noteId);
+      assert.match(input.prompt,/排期改进/); assert.match(input.prompt,/首轮使用日程草案/);
+      assert.doesNotMatch(input.prompt,/do-not-send|another project/);
+      return {...receipt,projectId:discussion.id,...(input.noteThread.parentRequestId && {noteConversation:'replayed'})};
+    },
+  };
+  const first = await relayNoteQuestion(initial,deps);
+  assert.deepEqual(calls[0].noteThread.sourceNoteIds,['filed-note']);
+  assert.equal(sources[0], discussion.id); assert.match(calls[0].prompt,/保留创建时间/);
+  assert.equal(first.discussionProjectId,discussion.id); assert.equal(first.discussionProjectName,discussion.name);
+  assert.deepEqual(first.sourceIds,[request.noteId,'project:'+discussion.id]);
+  discussion.ledger.tasks[0].text='新增日程回执，保留首轮使用日程草案';
+  const next = await relayNoteQuestion({...request,parentAnswerId:parent.id},deps);
+  assert.match(calls[1].noteThread.history,/先设计草案/); assert.match(calls[1].prompt,/新增日程回执/);
+  assert.equal(next.discussionProjectId,discussion.id); assert.equal(sources[1], discussion.id);
+  await assert.rejects(relayNoteQuestion({...request,parentAnswerId:parent.id,discussionProjectId:'project-b'},deps),/项目已变化/);
+  await assert.rejects(relayNoteQuestion({...request,parentAnswerId:parent.id},{...deps,
+    priorBinding:()=>({projectId:'project-b',connectionId:connection.connectionId})}),/项目已变化/);
+  delete parent.discussionProjectId;
+  await assert.rejects(relayNoteQuestion({...initial,parentAnswerId:parent.id},{...deps,priorBinding:()=>undefined}),/项目已变化/);
+  for (const unavailable of [undefined,{...discussion,id:'project-b'}]) {
+    await assert.rejects(relayNoteQuestion(initial,{...deps,readDiscussionProject:()=>unavailable}),/所选项目已删除或暂时不可读取/);
+  }
+  assert.equal(calls.length,2);
+});
+
+test('a project discussion does not resolve a named image from an unrelated notebook', async () => {
+  const initial = {...request,discussionProjectId:'p',question:'看看《私人记录》第1条截图的内容'};
+  const readLibrary = () => ({notes:[{id:request.noteId, title:'活动',body:'1. 规划',revision:1},
+    { id:'private', title:'私人记录',body:'1. 私人照片\n![资料](attachment:private)', attachments:[{id:'private'}],revision:1 }]});
+  await assert.rejects(relayNoteQuestion(initial,{projectId,connection,readLibrary,
+    readDiscussionProject:()=>({id:'p',name:'项目甲',rows:[]}),
+    readAttachment:()=>assert.fail('unrelated attachment must not be opened'),assist:()=>assert.fail()}),/读图笔记/);
+});

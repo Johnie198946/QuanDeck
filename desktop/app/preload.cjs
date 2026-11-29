@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const on = (name, callback) => { const listener = (_event, value) => callback(value); ipcRenderer.on(name, listener); return () => ipcRenderer.removeListener(name, listener); };
 // A notification can reopen a closed window before React has mounted its navigation handlers.
 function bufferedChannel(name) {
@@ -26,13 +26,18 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onAgendaReminderClick,
   onKnowledgeChange: callback => on('knowledge-changed', callback),
   previewKnowledgeAttachment: (noteId, fileId) => ipcRenderer.invoke('knowledge-attachment-preview', noteId, fileId),
+  copyCanvasFile: (ownerId, fileId, project) => ipcRenderer.invoke('knowledge-copy-canvas-file', ownerId, fileId, project),
   readKnowledgeImage: (noteId, fileId) => ipcRenderer.invoke('knowledge-image', noteId, fileId),
   shareKnowledgeNote: input => ipcRenderer.invoke('knowledge-share', input),
   getKnowledgeGraphProgress: () => ipcRenderer.invoke('knowledge-graph-progress'),
   onKnowledgeGraphProgress: callback => on('knowledge-graph-progress-changed', callback),
   copyKnowledgeImage: png => ipcRenderer.invoke('knowledge-image-copy', png),
   readKnowledgeFileQuote: anchor => ipcRenderer.invoke('knowledge-attachment-quote', anchor),
+  registerRecognitionFile: file => ipcRenderer.invoke('method-original-register', webUtils.getPathForFile(file), file.size),
+  revealRecognitionFile: id => ipcRenderer.invoke('method-original-reveal', id),
   analyzeMethod: input => ipcRenderer.invoke('method-analyze', input),
+  runCanvasWorkflow: request => ipcRenderer.invoke('canvas-workflow-run', request),
+  runCanvasMethod: request => ipcRenderer.invoke('canvas-method-run', request),
   summarizeMethod: input => ipcRenderer.invoke('method-summarize', input),
   extractInspirations: noteIds => ipcRenderer.invoke('knowledge-extract-inspirations', noteIds),
   generateKnowledgeGraph: () => ipcRenderer.invoke('knowledge-generate-graph'),
@@ -55,7 +60,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onProjectChanges: callback => on('snapshot-invalidated', callback),
   onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate,
   agentSetupDirectory: () => ipcRenderer.invoke('agent-setup-directory'),
-  inspectTaskDirectory: (folder, projectId, agentId) => ipcRenderer.invoke('inspect-task-directory', folder, projectId, agentId),
+  discussionDirectory: (projectId, action) => ipcRenderer.invoke('discussion-source-directory', projectId, action),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),
   savePreference: (key, value) => ipcRenderer.invoke('preference', key, value),
   chooseRunAttachments: id => ipcRenderer.invoke('run-attachment-choose', id),
@@ -64,6 +69,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   freezeResultFiles: (project, artifact, hash, fingerprint) => ipcRenderer.invoke('result-files-freeze', project, artifact, hash, fingerprint),
   importSpecAttachment: (project, artifact, candidate) => ipcRenderer.invoke('spec-attachment-import', project, artifact, candidate),
   previewOutputAttachment: (projectId, outputId, attachmentId, reference) => ipcRenderer.invoke('output-attachment-preview', projectId, outputId, attachmentId, reference),
+  previewTaskAttachment: (project, task, file, item) => ipcRenderer.invoke('task-attachment-preview', project, task, file, item),
   previewRunAttachment: (id, path) => ipcRenderer.invoke('run-attachment-preview', id, path),
   revealRunAttachment: (id, path) => ipcRenderer.invoke('run-attachment-reveal', id, path),
   saveAttachment: (project, input) => ipcRenderer.invoke('attachment-save', project, input),

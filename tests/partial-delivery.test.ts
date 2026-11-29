@@ -46,7 +46,8 @@ async function main(){
   assert.equal(snapshot.collaboration!.submissions.length,1,'partial progress is retained as a real immutable submission');
   assert.equal(snapshot.collaboration!.tasks[audit.key].status,'paused');
   assert.equal(completedSessionDelivery(snapshot,snapshot.sessions[session.id]),undefined);
-  assert(deriveProjectActivity(snapshot).entries.some(e=>e.sessionId===session.id&&e.state==='waiting_reply'),'partial work still needs the user');
+  assert(!deriveProjectActivity(snapshot).entries.some(e=>e.sessionId===session.id&&e.state==='waiting_reply'),'an incomplete delivery without a question never asks for an empty reply');
+  assert.equal(workItemPresentation(snapshot,snapshot.orchestrations![taskId],snapshot.orchestrations![taskId].items[audit.workItemId!]).label,'待补齐');
   assert.equal(deriveDeliveryMap(snapshot).filled,0,'explicit [] keeps a single-slot map empty');
   assert.equal(deriveDeliveryMap(snapshot).slots[0].sourceSessionId,session.id,'the empty slot still links to the progress source');
   assert.match(deriveDeliveryMap(snapshot).slots[0].missingReason!,/部分进展已保存/);
@@ -160,6 +161,7 @@ async function main(){
   const accepted=structuredClone(snapshot);accepted.collaboration!.tasks[audit.key].status='done';accepted.collaboration!.tasks[audit.key].acceptedArtifactId=goalDeliveryReadiness(snapshot,audit.key).artifact!.id;
   assert.equal(completedSessionDelivery(accepted,accepted.sessions[session.id])?.accepted,true);
   const otherRun=structuredClone(snapshot);otherRun.sessions[session.id].runtime!.collaboration!.runId='older-run';
+  otherRun.sessions[session.id].waitingQuestion='原执行需要哪一份源文件？';
   assert.equal(completedSessionDelivery(otherRun,otherRun.sessions[session.id]),undefined,'another run cannot inherit a completed candidate');
   assert(deriveProjectActivity(otherRun).entries.some(e=>e.sessionId===session.id),'only the exact submitting source is quiet');
   assert.equal(canReplyToTask(snapshot,snapshot.sessions[session.id]),false,'complete candidate is not a task reply target');

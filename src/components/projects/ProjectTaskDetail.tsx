@@ -32,8 +32,8 @@ export function ProjectTaskDetail({row,datesOnly=false,close,showResults,onOpenN
       openWorkspace(taskId,{view:'plan',planId:attention.planId,projectId:node.projectId,itemId:node.itemId ?? null});
     } else if (attention.kind === 'review') {
       showResults(results.find(result=>result.currentSubmission)?.id ?? results[0]?.id);
-    } else if (attention.entry?.sessionId) {
-      openSourceSession(attention.entry.sessionId);
+    } else if (attention.partialSessionId || attention.entry?.sessionId) {
+      openSourceSession((attention.partialSessionId || attention.entry?.sessionId)!);
     } else {
       openWorkspace(taskId,{view:'tasks',selected:node.itemId ?? null,itemId:node.itemId ?? null,projectId:node.projectId});
     }

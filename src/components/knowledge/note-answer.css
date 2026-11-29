@@ -22,14 +22,6 @@
   overflow-wrap: anywhere;
   font-size: 15px;
 }
-.qd-notes-shell .qd-note-expansion .qd-expansion-anchor {
-  min-width: 0;
-}
-.qd-expansion-anchor blockquote {
-  min-width: 0;
-  max-width: 38ch;
-  flex: 1;
-}
 .qd-notes-shell .qd-note-expansion > .qd-answer-reading {
   display: block;
   min-width: 0;
@@ -129,3 +121,14 @@
 .qd-note-expansion .qd-web-evidence p { margin: .2em 0; white-space: pre-line; }
 
 .qd-note-answer-gap { display:block; height:0; pointer-events:none; user-select:none; }
+
+.qd-answer-content { user-select: text; }
+.qd-note-expansion .qd-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.qn-reader-answer .qd-answer-copy { margin-top: 8px; }
+
+.qd-answer-clipboard { position: fixed; left: -100000px; width: 70ch; pointer-events: none; }

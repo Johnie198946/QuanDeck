@@ -28,7 +28,6 @@ export function useNoteAnnotations(shell: RefObject<HTMLElement | null>, body: s
     const source = sheet?.querySelector<HTMLElement>('[data-note-source]');
     const cards = Array.from(sheet?.querySelectorAll<HTMLElement>('[data-answer-id]') ?? []);
     if (!sheet || !editor || !source || !items?.length || !cards.length) return;
-    const originalLabels = new Map<HTMLElement, string>();
     const byId = new Map(cards.map(card => [card.dataset.answerId, card]));
     const blocks = new Map<HTMLElement, HTMLElement[]>();
     const colors: Range[][] = [[], []];
@@ -37,8 +36,6 @@ export function useNoteAnnotations(shell: RefObject<HTMLElement | null>, body: s
       const card = byId.get(item.id);
       const range = resolveNoteRange(editor, source, body, item.selection);
       if (!card || !range) continue;
-      const label = card.querySelector<HTMLElement>('[data-answer-quote]');
-      if (label) { originalLabels.set(label, label.textContent ?? ''); label.textContent = range.toString(); }
       colors[index % colors.length].push(range);
       const end = range.endContainer instanceof HTMLElement ? range.endContainer : range.endContainer.parentElement;
       // A note can be one long numbered list. Attach to the selected item inside it.
@@ -95,7 +92,6 @@ export function useNoteAnnotations(shell: RefObject<HTMLElement | null>, body: s
       cancelAnimationFrame(frame);
       observer.disconnect();
       sheet.removeEventListener('load', schedule, true);
-      for (const [label, original] of originalLabels) label.textContent = original;
       for (const [block] of blocks) {
         delete block.dataset.hasAnswer;
         block.style.removeProperty('--qd-answer-space');

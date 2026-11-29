@@ -1,7 +1,10 @@
-import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
-import { scheduleEntries } from '../src/data/agendaSchedule';
-import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import assert from "node:assert/strict";
+import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
+import { scheduleEntries } from '../src/data/agendaSchedule';
+import { homeBoardCards } from '../src/components/homepage/homeBoardData';
+import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
+import { deliveryReview, deliveryReviewCommand } from '../src/data/deliveryReview';
+import { selectProductAttention } from '../src/data/productAttention';
 import { LocalWorkdeckDataSource } from "../src/data/repository";
 import {
   type CollaborationActor,
@@ -98,17 +101,6 @@ async function main() {
   });
   const send = (note: string, text: string, logic: NoteLogicStep[] = []) =>
     api.createTaskWithAttachments(text, [], projectId, settings(note, text, logic));
-  for (const text of ["增加导出按钮","让列表支持拖拽排序","选中原图后可以复制到微信","添加夜间模式","打包页面资源"]) {
-    const spec = noteRequirement(text);
-    assert.notEqual(spec.deliverable,noteReplyDelivery,text);
-    assert.ok(spec.criteria.includes(text));
-  }
-  for (const text of ["把「添加夜间模式」翻译成英文","比较京都和大阪两条路线","只解释如何修改代码"]) {
-    assert.equal(noteRequirement(text).deliverable,noteReplyDelivery,text);
-  }
-  assert.deepEqual(noteRequirement("需求：导出清单\n背景：月底核对库存\n验收标准：\n- 列名保留\n- 共有四列\n交付物：库存表.xlsx"), {
-    title:"导出清单",goal:"导出清单",information:"月底核对库存",criteria:["列名保留","共有四列"],deliverable:"库存表.xlsx"
-  });
   {
   const projectId = (await api.createProject({ name: '排期回归' })).projectId!;
   const requirement = '修复甘特图显示';
@@ -179,10 +171,42 @@ async function main() {
   await restarted.setTaskOwner(taskIdForPlan,'agent');
   await assert.rejects(restarted.completePlanFollowup(plan.id,true,projectId,'旧页面上的人工操作'),/成果验收/);
   assert.equal((await readProject()).tasks[taskIdForPlan].schedulePlanId,plan.id);
-  const transitioned=scheduleEntries([],[await readProject()]).find(row=>'planId' in row && row.planId===plan.id);
-  assert.ok(transitioned?.taskUpdate);
+  const readStage=async()=>{
+    const snapshot=await readProject(), entries=scheduleEntries([],[snapshot]).filter(row=>'planId' in row && row.planId===plan.id);
+    assert.equal(entries.length,1);
+    const cards=homeBoardCards([snapshot],[],new Map(),Date.now()).filter(card=>card.taskId===taskIdForPlan);
+    assert.equal(cards.length,1);assert.deepEqual(cards[0].schedule,entries);
+    return {snapshot,entry:entries[0],alerts:selectProductAttention([snapshot]).filter(row=>row.taskId===taskIdForPlan && row.kind==='review')};
+  };
+  for (const [title,verdict] of [['第一版','needs_changes'],['第二版','accepted']] as const) {
+    assert((await restarted.saveTaskOutput({taskId:taskIdForPlan,title,body:title+'核验正文',status:'published'})).ok);
+    const {snapshot,entry,alerts}=await readStage();
+    assert.equal(entry.taskUpdate?.status,'待验收');assert.equal(alerts.length,1);
+    const artifact=entry.taskUpdate!.artifactId!, view=deliveryReview(snapshot,artifact)!;
+    assert.equal(view.artifact.title,title);assert(view.reviewable);
+    const review=await restarted.collaborate(deliveryReviewCommand(snapshot,artifact,verdict,view.spec!.criteria.map(()=>verdict==='accepted'),'核对本版'));
+    assert(review.ok,review.message);
+    const next=await readStage();assert.equal(next.entry.taskUpdate?.status,verdict==='accepted'?'已完成':'待返工');assert.equal(next.alerts.length,0);
+    assert.equal(next.entry.taskUpdate?.artifactId,verdict==='accepted'?artifact:undefined);
+    if(verdict==='needs_changes') {
+      await restarted.setTaskOwner(taskIdForPlan,'agent');
+      restarted.mutateRuntimeProject(projectId,draft=>{const claim=act(draft,taskIdForPlan,'claim',{executor:'codex',runId:'schedule-test-rework'});assert(claim.ok,claim.message);});
+      const resumed=await readStage();assert.equal(resumed.entry.taskUpdate?.status,'进行中');assert.equal(resumed.alerts.length,0);
+    } else assert(next.entry.completedAt);
+  }
   }
   await api.switchProject(projectId);
+  for (const text of ["增加导出按钮","让列表支持拖拽排序","选中原图后可以复制到微信","添加夜间模式","打包页面资源"]) {
+    const spec = noteRequirement(text);
+    assert.notEqual(spec.deliverable,noteReplyDelivery,text);
+    assert.ok(spec.criteria.includes(text));
+  }
+  for (const text of ["把「添加夜间模式」翻译成英文","比较京都和大阪两条路线","只解释如何修改代码"]) {
+    assert.equal(noteRequirement(text).deliverable,noteReplyDelivery,text);
+  }
+  assert.deepEqual(noteRequirement("需求：导出清单\n背景：月底核对库存\n验收标准：\n- 列名保留\n- 共有四列\n交付物：库存表.xlsx"), {
+    title:"导出清单",goal:"导出清单",information:"月底核对库存",criteria:["列名保留","共有四列"],deliverable:"库存表.xlsx"
+  });
   const [first, second] = await Promise.all([
     send("a", "核对京都班次"),
     send("b", "请核实一下京都班次"),
@@ -197,6 +221,12 @@ async function main() {
   assert.equal(split.dispatchMode, "split");
   snapshot = await api.load();
   assert.deepEqual(snapshot.tasks[split.taskId!].noteWork?.units, ["比较酒店价格"]);
+  assert.equal(snapshot.tasks[split.taskId!].originalTitle, "比较酒店价格");
+  const titleJobs = Object.values(snapshot.intelligence!.jobs).filter(job => job.kind === "title");
+  assert.equal(titleJobs.length, 2, "a joined source must reuse the original naming request");
+  const splitTitleJob = titleJobs.find(job => "taskId" in job.input && job.input.taskId === split.taskId);
+  assert(splitTitleJob && "goal" in splitTitleJob.input);
+  assert.equal(splitTitleJob.input.goal, "比较酒店价格", "the model names only the task's assigned portion");
   assert.deepEqual(
     snapshot.tasks[firstId].inputs?.map((i) => i.noteSource?.noteId),
     ["a", "b", "c"],
@@ -220,7 +250,8 @@ async function main() {
   assert.equal((await restored.load()).tasks[firstId].inputs?.length, 3);
   const exported = exportCollaboration(restoredSnapshot);
   assert.match(exported.ledger, /比较酒店价格/);
-  assert.match(exported.blackboard, /重复部分已让给原任务/);
+  assert.match(exported.ledger, /重复部分已让给原任务/);
+  assert.doesNotMatch(exported.blackboard, /重复部分已让给原任务/);
   const alternative: NoteLogicStep[] = [
     {
       id: "edge",

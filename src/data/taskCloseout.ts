@@ -37,10 +37,10 @@ export function taskCloseouts(s: Snapshot) {
     const sub=row?.latestSubmissionId ? subs.get(row.latestSubmissionId) : undefined;
     const artifact=sub?.key===key ? artifacts.get(sub.artifactId) : undefined;
     const review=sub&&reviews.get(sub.id);
-    const returned=!!currentChangeRequest(row,sub,review);
+    const returned=row?.status!=='running' && !!currentChangeRequest(row,sub,review);
     const handoff=sub&&handoffs.get(sub.id);
-    const needsUpdate=!!row?.requiresRevalidation||!!artifact&&(sub?.specRevision!==row?.specRevision||!isCollaborationArtifactFresh(s,artifact.id));
     const pending=row?.status==='in_review';
+    const needsUpdate=(pending || row?.status==='done') && (!!row?.requiresRevalidation || !!artifact && (sub?.specRevision!==row?.specRevision || !isCollaborationArtifactFresh(s,artifact.id)));
     const accepted=!!artifact && row?.status==='done' && !needsUpdate && !row.legacyCompletion &&
       row.acceptedArtifactId===artifact.id && review?.verdict==='accepted';
     const goal=spec?.goal || task.originalTitle || task.title;
@@ -56,6 +56,14 @@ export function taskCloseouts(s: Snapshot) {
   for (const task of Object.values(s.tasks)) {
     const row=c?.tasks[task.id], root=entry(task.id,row);
     const children=(groups.get(task.id)??[]).map(child=>entry(task.id,child));
+    if (task.manualClosure) {
+      result.set(task.id, {
+        root: {...root, label:'已结束', summary:task.manualClosure.note || root.summary,
+          pending:false, returned:false, needsUpdate:false, settled:true},
+        children, done:true, quiet:true,
+      });
+      continue;
+    }
     const activeChildren=children.filter(x=>c?.tasks[x.key]?.status!=='cancelled');
     const done=root.settled&&activeChildren.every(x=>x.settled);
     result.set(task.id,{root,children,done,quiet:root.pending||row?.status==='done'||root.settled});

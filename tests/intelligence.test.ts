@@ -27,6 +27,7 @@ import {
   validateTaskDue,
   type ProjectSummaryResult,
   type SummaryInput,
+  type TaskTitleInput,
   SUMMARY_INPUT_TOKEN_BUDGET,
   SUMMARY_TASK_PAGE_SIZE,
 } from "../src/data/intelligence";
@@ -580,6 +581,9 @@ assert.equal(
   const s = fresh(), original = '准备一份包含用户访谈、竞品功能、价格对比、上线计划以及后续跟进安排的详细项目调研报告，并在会前核对全部信息';
   const taskId = add(s, original), goal = s.collaboration!.specs.at(-1)!.goal;
   const job = requestTaskTitleIn(s, taskId); assert(job.ok && job.jobId);
+  const namingInput = s.intelligence!.jobs[job.jobId!].input as TaskTitleInput;
+  assert.equal(namingInput.goal, original);
+  assert.deepEqual(namingInput.criteria, ['用户核对证据']);
   assert.equal(requestTaskTitleIn(s, taskId).jobId, job.jobId, 'repeat click reuses pending title request');
   start(s, job.jobId!);
   s.collaboration!.tasks[taskId].version++; // Execution progressed while title generation was pending.
@@ -595,15 +599,21 @@ assert.equal(
   assert(finishTaskTitleJob(s, stale.jobId!, {title:'旧的模型结果'}, {actualTokens:20}).stale);
   assert.equal(s.tasks[taskId].title, '用户自己命名');
   const invalid = requestTaskTitleIn(s, taskId); start(s, invalid.jobId!);
-  assert(!finishTaskTitleJob(s, invalid.jobId!, {title:'长'.repeat(41)}, {actualTokens:10}).ok);
+  assert(!finishTaskTitleJob(s, invalid.jobId!, {title:'长'.repeat(21)}, {actualTokens:10}).ok);
   assert.equal(s.tasks[taskId].title, '用户自己命名');
   failIntelligenceJob(s, invalid.jobId!, 'provider error', {actualTokens:10});
   assert.equal(s.intelligence!.summaryState.status, 'idle');
-  const interrupted = requestTaskTitleIn(s, taskId); recoverIntelligenceJobs(s);
-  assert.equal(s.intelligence!.jobs[interrupted.jobId!].status, 'failed');
+  const waiting = requestTaskTitleIn(s, taskId); recoverIntelligenceJobs(s);
+  assert.equal(s.intelligence!.jobs[waiting.jobId!].status, 'queued', 'never-started title requests can resume after restart');
+  start(s, waiting.jobId!); recoverIntelligenceJobs(s);
+  assert.equal(s.intelligence!.jobs[waiting.jobId!].status, 'failed', 'an interrupted provider call is not replayed');
   assert.equal(s.intelligence!.summaryState.status, 'idle');
   assert.throws(() => conciseTaskTitle('  '));
   assert.throws(() => conciseTaskTitle('first\nsecond'));
-  assert.equal(Array.from(conciseTaskTitle('😀'.repeat(40))).length, 40);
-  assert.throws(() => conciseTaskTitle('😀'.repeat(41)));
+  assert.throws(() => conciseTaskTitle('修复\u2028日程'));
+  const mixed = 'A1! ' + '𠮷'.repeat(16);
+  assert.equal(conciseTaskTitle(mixed), mixed);
+  assert.throws(() => conciseTaskTitle(mixed + '表'));
+  assert.equal(conciseTaskTitle('字'.repeat(20)), '字'.repeat(20));
+  assert.throws(() => conciseTaskTitle('字'.repeat(21)));
 }

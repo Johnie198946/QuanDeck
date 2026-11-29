@@ -1,4 +1,5 @@
-import { readNoteQuestionImages, requestsNoteImages } from './note-question-images.mjs';
+import { projectResearchPrompt, projectEvidenceReceipt } from './note-project-research.mjs';
+import { readNoteQuestionAttachments, requestsNoteImages } from './note-question-images.mjs';
 import { lookup as resolveDns } from 'node:dns/promises';
 import { request } from 'node:https';
 import { BlockList, isIP } from 'node:net';
@@ -101,8 +102,8 @@ function decodeText(text) {
 function compact(text) { return decodeText(text).replace(/[\u0000-\u0020]+/gu, ' ').trim(); }
 const excluded = new Set(['script','style','svg','noscript','template','iframe','nav','footer','aside']);
 const lineBreaks = new Set(['p','h1','h2','h3','h4','li','section','div','br','tr']);
-export function readableKnowledgeText(type, payload, linkBase) {
-  if (!type.startsWith('text/html')) return { title: '', text: compact(payload).slice(0, 7000) };
+export function readableKnowledgeText(type, payload, linkBase, textLimit = 7000) {
+  if (!type.startsWith('text/html')) return { title: '', text: compact(payload).slice(0, textLimit) };
   let ignored, section, insideTitle = false, insideHead = false;
   let title = '', main = '', body = '', inCell = false, destination;
   for (const [token] of payload.matchAll(/<!--[\s\S]*?(?:-->|$)|<[^>]{0,4096}>|[^<]{1,4096}|</g)) {
@@ -127,8 +128,8 @@ export function readableKnowledgeText(type, payload, linkBase) {
             catch { /* External actions only use supported public article destinations. */ }
           }
         } else if (destination) {
-          if (body.length < 8000) body += ' (' + destination + ') ';
-          if (section && main.length < 8000) main += ' (' + destination + ') ';
+          if (body.length < textLimit + 1000) body += ' (' + destination + ') ';
+          if (section && main.length < textLimit + 1000) main += ' (' + destination + ') ';
           destination = undefined;
         }
       }
@@ -137,23 +138,23 @@ export function readableKnowledgeText(type, payload, linkBase) {
       if (name === 'main' || name === 'article') section = closing ? undefined : name;
       if (name === 'th' || name === 'td') {
         inCell = !closing;
-        if (closing) { if (body.length < 8000) body += ' | '; if (section && main.length < 8000) main += ' | '; }
+        if (closing) { if (body.length < textLimit + 1000) body += ' | '; if (section && main.length < textLimit + 1000) main += ' | '; }
       }
       if (!insideHead && lineBreaks.has(name) && !inCell) {
-        if (body.length < 8000) body += '\n';
-        if (section && main.length < 8000) main += '\n';
+        if (body.length < textLimit + 1000) body += '\n';
+        if (section && main.length < textLimit + 1000) main += '\n';
       }
       continue;
     }
     if (ignored) continue;
     if (insideTitle && title.length < 200) title += token;
     if (!insideHead && !insideTitle) {
-      if (body.length < 8000) body += token;
-      if (section && main.length < 8000) main += token;
+      if (body.length < textLimit + 1000) body += token;
+      if (section && main.length < textLimit + 1000) main += token;
     }
   }
   const naturalText = (main.trim() || body).split('\n').map(compact).filter(Boolean).join('\n');
-  return { title: compact(title).slice(0, 160), text: naturalText.slice(0, 7000) };
+  return { title: compact(title).slice(0, 160), text: naturalText.slice(0, textLimit) };
 }
 
 // Some public maps publish places in schema.org data. Ignore navigation, ads and application scripts.
@@ -176,7 +177,7 @@ function mapPlaces(html) {
   return [...places].join('\n');
 }
 
-export async function readPublicKnowledgeSource(value, { addressesFor = waitForAddress, readPage = getTextPage, includeLinks = false } = {}) {
+export async function readPublicKnowledgeSource(value, { addressesFor = waitForAddress, readPage = getTextPage, includeLinks = false, fullArticle = false } = {}) {
   const signal = AbortSignal.timeout(9000);
   let url = publicKnowledgeUrl(value);
   for (let hops = 0; hops <= 3; hops++) {
@@ -188,13 +189,13 @@ export async function readPublicKnowledgeSource(value, { addressesFor = waitForA
       url = publicKnowledgeUrl(new URL(response.redirect, url).href);
       continue;
     }
-    const content = readableKnowledgeText(response.type, response.text, includeLinks ? url.href : undefined);
+    const content = readableKnowledgeText(response.type, response.text, includeLinks ? url.href : undefined, fullArticle ? maximum : 7000);
     const domain = url.hostname.toLowerCase();
     const isMap = /^(?:maps\.)?google\.[a-z.]+$|^www\.google\.[a-z.]+$/.test(domain) &&
       (domain.startsWith('maps.') || url.pathname.startsWith('/maps'));
     if (isMap || domain === 'maps.app.goo.gl') {
       const places=mapPlaces(response.text);
-      if (!places) throw new Error('互动地图需要打开查看，酒店分布、房价与空房尚未核实');
+      if (!places) throw Object.assign(new Error('互动地图需要打开查看，酒店分布、房价与空房尚未核实'), { mapUrl:url.href });
       content.text='此地图列出的住宿名称及地址：\n'+places+'\n地图中未核实价格与空房。';
     } else if (content.text.length < 60 || content.text.includes('\ufffd') ||
         /^(?:just a moment|before you continue|sign in|access denied|request blocked|verify you are human)(?:\b|…)/i.test(content.title)) {
@@ -312,7 +313,7 @@ function parentChain(parentId, note) {
   return chain;
 }
 
-export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorConnectionId, assist, readLibrary, readAttachment, readSource = readPublicKnowledgeSource }) {
+export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorBinding, assist, readLibrary, readAttachment, readDiscussionProject, readSource = readPublicKnowledgeSource }) {
   const { requestId, noteId, revision, question, selection } = input ?? {};
   if (typeof requestId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId) ||
       typeof noteId !== 'string' || !noteId || noteId.length > 256 ||
@@ -320,10 +321,19 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
       typeof question !== 'string' || !question.trim() || question.length > 1200) {
     throw new Error('请选中文字并输入问题');
   }
-  const library = (input.memoryRefs?.length || input.parentAnswerId || requestsNoteImages(question)) ? readLibrary?.() : undefined;
+  const library = (input.attachmentRefs !== undefined || input.memoryRefs?.length || input.parentAnswerId || requestsNoteImages(question)) ? readLibrary?.() : undefined;
   const chain = parentChain(input.parentAnswerId, library?.notes.find(note => note.id === noteId));
   const last = chain.at(-1);
-  const authorId = last?.agentConnectionId || (last?.questionRequestId && priorConnectionId?.(last.questionRequestId,noteId));
+  const binding = last?.questionRequestId && priorBinding?.(last.questionRequestId, noteId);
+  const scope = last ? last.discussionProjectId : input.discussionProjectId;
+  if (scope !== undefined && (typeof scope !== 'string' || !scope.trim() || scope.length > 200 || scope === projectId || Object.hasOwn(Object.prototype, scope)))
+    throw Error('所选项目无效，请重新选择。');
+  if (chain.some(item => item.discussionProjectId !== scope) ||
+      (last && input.discussionProjectId !== undefined && input.discussionProjectId !== scope) ||
+      (binding && binding.projectId !== (scope ?? projectId))) {
+    throw Error('这段讨论的项目已变化，请从原文发起新的讨论。');
+  }
+  const authorId = last?.agentConnectionId || binding?.connectionId;
   const requested = authorId || input.agentConnectionId;
   if (requested && connection?.connectionId !== requested) connection = findConnection?.(requested);
   if (!connection || !['codex', 'claude', 'dsh'].includes(connection.tool)) {
@@ -334,15 +344,27 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     throw Error('所选上下文无效，请重新选择原文');
   }
 
-  const images=await readNoteQuestionImages(input,library,readAttachment,connection.tool);
-  const sourceNoteIds = new Set(images.map(image=>image.noteId));
-  const workspaceText = formatWorkspaceEvidence(input.workspaceEvidence);
+  if (input.background !== undefined && typeof input.background !== 'string') throw Error('补充背景格式无效');
+  let discussion;
+  let imageLibrary = library;
+  if (scope) {
+    discussion = await readDiscussionProject?.(scope);
+    if (!discussion || discussion.id !== scope || !discussion.name?.trim())
+      throw Error('所选项目已删除或暂时不可读取，请重新选择项目。');
+    // An image question may name another notebook. Read only this note or a reference the user attached.
+    const permittedNotes = new Set([noteId, ...(input.memoryRefs ?? []).filter(ref => ref.kind === 'passage').map(ref => ref.noteId), ...(Array.isArray(input.attachmentRefs) ? input.attachmentRefs.map(ref => ref?.noteId) : [])]);
+    if (library) imageLibrary = { ...library, notes: library.notes.filter(note => permittedNotes.has(note.id)) };
+  }
+  const {images, texts, attachments}=await readNoteQuestionAttachments(input,imageLibrary,readAttachment,connection.tool);
+  const sourceNoteIds = new Set([...images, ...texts].map(file=>file.noteId));
+  for (const id of discussion?.sourceNoteIds ?? []) sourceNoteIds.add(id);
+  const workspaceText = discussion ? undefined : formatWorkspaceEvidence(input.workspaceEvidence);
   if (workspaceText && Array.isArray(input.workspaceEvidence?.noteIds)) {
     for (const id of input.workspaceEvidence.noteIds) if (typeof id === 'string') sourceNoteIds.add(id);
   }
   const memories=selectedMemories(input.memoryRefs,library,sourceNoteIds);
-  if (input.background !== undefined && typeof input.background !== 'string') throw Error('补充背景格式无效');
-  const {readings, failures} = await checkQuestionLinks(input, memories, readSource);
+  const {readings, failures} = discussion && !input.usePublicSources
+    ? {readings: [], failures: []} : await checkQuestionLinks(input, memories, readSource);
   const history=chain.map(item=>({question:item.question, answer:item.answer, quote:item.selection.quote,
     ...(item.surrounding && {surrounding:item.surrounding}), ...(item.background && { background:item.background }), ...(item.sources?.length && { sources:item.sources }), ...(item.unreadSources?.length && {unreadSources:item.unreadSources}),
     ...(item.memoryRefs?.length && {references:item.memoryRefs.flatMap(ref=>{
@@ -350,14 +372,16 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     })})}));
   const wantsFigure = /图表|示意图|配图|图片|柱状|折线|饼图|环形图|面积图|散点图|画.{0,5}图|chart|diagram|graph/i.test(question + '\n' + selection.quote);
   const visualFormat = "需要图表时使用 quandeck-chart 标记的 Markdown 代码块，其 JSON 结构为 {\"type\":\"bar\",\"title\":\"标题\",\"labels\":[\"类别\"],\"series\":[{\"label\":\"系列\",\"values\":[1]}]}。类型支持 bar、line、area、donut、dot。仅使用本次资料里的真实类别与数字；本机已提供清单统计图时直接解读，避免重复作图。展示图片用 Markdown 图片语法，可引用当前笔记资料中明确的 attachment:ID 或已提供的 HTTPS 图片地址，不编造路径。";
-  const prompt=[noteQuestionPrompt(question, selection.quote, readings, failures), workspaceText,
+  const discussionPrompt = discussion && projectResearchPrompt(discussion);
+  const prompt=[noteQuestionPrompt(question, selection.quote, readings, failures), discussionPrompt, workspaceText,
     wantsFigure && visualFormat,
+    texts.length && '用户附带的文档正文（原文引用；partial 为 true 表示节选）：\n'+JSON.stringify(texts),
     images.length && '本轮附有原始图片，其输入顺序及归属为：\n'+JSON.stringify(images.map(({id,name,title},index)=>({index:index+1,note:title,file:name,ref:'attachment:'+id}))),
     input.surrounding && '用户选中的原文上下文：\n'+JSON.stringify(input.surrounding),
     input.background?.trim() && '用户补充的背景：\n'+input.background.trim(),
     memories.length && '用户选中的参考资料：\n'+JSON.stringify(memories)].filter(Boolean).join('\n\n');
-  const request = { requestId, projectId, connectionId: connection.connectionId, tool: connection.tool,
-    kind:'note-question', prompt, ...(images.length && {noteImages:images.map(image=>image.url)}), noteThread:{noteId, ...(sourceNoteIds.size && {sourceNoteIds:[...sourceNoteIds]}), ...(last && {parentRequestId:last.questionRequestId, history:JSON.stringify(history)})}, timeoutMs:120000 };
+  const request = { requestId, projectId: scope ?? projectId, connectionId: connection.connectionId, tool: connection.tool,
+    kind:'note-question', ...(discussion && {projectResearch:true}), prompt, ...(images.length && {noteImages:images.map(image=>image.url)}), noteThread:{noteId, ...(sourceNoteIds.size && {sourceNoteIds:[...sourceNoteIds]}), ...(last && {parentRequestId:last.questionRequestId, history:JSON.stringify(history)})}, timeoutMs:120000 };
   const result = await assist(request);
   const mode = result?.noteConversation ?? 'new';
   const validMode = last ? ['resumed','replayed'].includes(mode) : mode === 'new';
@@ -367,7 +391,9 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   return {
     answer: result.output.answer, agentConnectionId:connection.connectionId,
     ...(result.noteConversation && {conversationMode:result.noteConversation}),
-    sourceIds: [Number.isSafeInteger(revision) ? noteId + '@' + revision : noteId, ...sources.map(source => source.url), ...memories.map(ref=>ref.source),...images.map(image=>'attachment:'+image.id)],
+    ...((discussion || attachments.length || result.sentPromptSha256) && {evidenceReceipt:projectEvidenceReceipt({input,request,result,discussion,memories,attachments})}),
+    ...(discussion && {discussionProjectId:discussion.id, discussionProjectName:discussion.name}),
+    sourceIds: [Number.isSafeInteger(revision) ? noteId + '@' + revision : noteId, ...(discussion ? ['project:'+discussion.id] : []), ...sources.map(source => source.url), ...memories.map(ref=>ref.source),...[...images,...texts].map(file=>'attachment:'+file.id)],
     ...(sources.length > 0 && { sources }),
     ...(failures.length && { unreadSources: failures }),
   };

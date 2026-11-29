@@ -19,7 +19,7 @@ const pendingRequestStatus = run => [...run.requests.values()].some(permissionRe
 const canResolveRequest = run => !run.stopping && run.rpc && !run.rpc.closed && !run.turnEnded && ['running', 'waiting_permission', 'waiting_reply'].includes(run.status);
 const textBlocks = blocks => Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text || '').join('') : '';
 const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' : value && typeof value === 'object' ? '{' + Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const dispatchIdentity = input => canonical(Object.fromEntries(['dispatchId','connectionId','projectId','taskId','workItemId','agentId','prompt','title','purpose','sourceSessionId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
+const dispatchIdentity = input => canonical(Object.fromEntries(['dispatchId','connectionId','projectId','taskId','workItemId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
 const taskIdentity = input => canonical([input.projectId ?? '', input.taskId ?? '', input.workItemId ?? '']);
 const ownershipError = message => Object.assign(new Error(message), { rejected: true });
 const RC2_RESTART_REASON = '此 DSH 版本不能恢复已关闭的会话。记录已保留，请新建执行或在 DSH 原界面继续。';
@@ -32,12 +32,22 @@ const reportedTokens = usage => {
   const cacheRead = usage.cacheReadTokens ?? 0, cacheWrite = usage.cacheWriteTokens ?? 0;
   return valid(cacheRead) && valid(cacheWrite) ? input + output + cacheRead + cacheWrite : null;
 };
+const unknownResume = '上次继续执行尚未收到源端回执，请打开原会话核对进度。';
+function resumeIssue(run) {
+  if ((run.protocol ?? run.connection.protocol) === 'legacy-rc2') return RC2_RESTART_REASON;
+  if (run.requests.size || run.status === 'waiting_permission') return '请先处理当前授权或问题，再继续执行。';
+  if (run.acceptance !== 'acknowledged') return '原任务尚无受理回执，请打开原会话核对。';
+  if (run.resumePending) return unknownResume;
+  if (['done', 'cancelled'].includes(run.status)) return '这项执行已结束。';
+  if (!['paused', 'failed'].includes(run.status)) return '任务当前没有暂停，不能重复恢复。';
+}
 const runtimeControls = run => {
   const terminal = ['done', 'cancelled'].includes(run.status);
   const live = run.rpc && !run.rpc.closed && !run.stopping;
   const legacy = (run.protocol ?? run.connection.protocol) === 'legacy-rc2';
   if (legacy) return { canResume: false, canReply: !!live && !terminal && !['running', 'queued'].includes(run.status), ...(!live && !terminal ? { reason: RC2_RESTART_REASON } : {}) };
-  return { canResume: !terminal && !['running', 'queued'].includes(run.status), canReply: !terminal };
+  const reason = resumeIssue(run);
+  return { canResume: !reason, canReply: !terminal, ...(reason && ['paused', 'failed'].includes(run.status) ? {reason} : {}) };
 };
 const operationDetails = (value, cwd) => {
   const source = value && typeof value === 'object' ? value : {};
@@ -67,7 +77,7 @@ export function createRpcProcess(invocation, { cwd, spawnProcess = spawn, onNoti
       } else {
         const waiter = pending.get(message.id); if (!waiter) continue;
         pending.delete(message.id); clearTimeout(waiter.timer);
-        if (message.error) waiter.reject(Object.assign(new Error(safeError(message.error)), incidentMetadata(message.error))); else waiter.resolve(message.result);
+        if (message.error) waiter.reject(Object.assign(new Error(safeError(message.error)), {sourceRejected: true}, incidentMetadata(message.error))); else waiter.resolve(message.result);
       }
     }
   });
@@ -163,15 +173,17 @@ export async function initializeRuntime(connection, options = {}) {
 export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () => 'manual', commandInvocation, spawnProcess, onEvent, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
   const assertProjectOpen = projectId => { if (blockedProjects.has(projectId)) throw Object.assign(new Error("项目正在删除，未启动新的执行"), {rejected:true}); };
-  // A source conversation belongs to exactly one managed run. Handoffs carry
-  // frozen public records into a new source; they never transfer source ownership.
-  const sourceOwner = (connection, sessionId, exceptRunId) => [...runs.values()].find(run => run.runId !== exceptRunId && run.connection.tool === connection.tool && run.connection.connectionId === connection.connectionId && run.sessionId === sessionId);
+  // A task can have several execution receipts. Only its latest admitted attempt may operate the source thread.
+  const sourceOwner = (connection, sessionId) => [...runs.values()].reverse().find(run =>
+    run.connection.tool === connection.tool && run.connection.connectionId === connection.connectionId &&
+    run.sessionId === sessionId && (run.acceptance !== 'rejected' || admissions.has(run.input.dispatchId)));
   const assertSourceOwner = (run, sessionId = run.sessionId) => {
-    if (sourceOwner(run.connection, sessionId, run.runId)) throw ownershipError('SOURCE_SESSION_OWNED：源会话已属于另一条执行记录；新执行必须新建对话');
+    const owner = sourceOwner(run.connection, sessionId);
+    if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
   const system = createSystemAssistant({ getConnection, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads });
   for(const id of blockedProjects)system.blockProject(id);
-  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.connection.provider, model: run.connection.model, sequence: run.sequence, events: run.events, tokens: run.tokens, lastReply: run.lastReply, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
+  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.connection.provider, model: run.connection.model, sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
   const failedPersistence = error => {
     if (persistenceError) return;
@@ -226,7 +238,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     emit(run, { requestResolved: id, ...(canResolveRequest(run) ? { status: pendingRequestStatus(run) || 'running' } : {}) });
   };
   const stopProcess = async run => { const hadLiveProcess = !!run.rpc; run.stopping = true; for (const [id, request] of run.requests) { try { run.rpc?.reject(request.wireId, '用户停止了执行'); } catch {} run.requests.delete(id); emit(run, { requestResolved: id }); } await run.rpc?.close(run.connection.tool === 'dsh' ? 'shutdown' : undefined); run.rpc = null;
-    if (run.noteStreamActive && run.sessionId) {
+    if (run.noteStreamActive && run.sessionId && sourceOwner(run.connection,run.sessionId) === run) {
       // A scoped provider alias is unknown to the standalone Codex client.
       // Switch the saved thread back after closing its live stream; never send a turn.
       let native;
@@ -323,7 +335,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       const label = {approved:'AI 已允许本次操作',denied:'AI 已拒绝本次操作',timedOut:'AI 审批超时',aborted:'本次审批已停止'}[params.review?.status];
       if (label) emit(run, {log:{kind:'tool',label,detail:safeError(params.review?.rationale || label)}});
     }
-    if (method === 'turn/started') { run.turnEnded = false; run.turnId = params.turn?.id; emit(run, { status: 'running' }); }
+    if (method === 'turn/started') { run.resumePending = false; run.turnEnded = false; run.turnId = params.turn?.id; emit(run, { status: 'running' }); }
     if (method === 'turn/completed') {
       if (params.turn?.id && run.turnId && params.turn.id !== run.turnId) return;
       run.turnEnded = true;
@@ -343,7 +355,17 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     if (method === 'item/completed' && params.item?.type === 'fileChange') emit(run, { log: { kind: 'file', label: '文件变更', detail: (params.item.changes || []).map(change => change.path).filter(Boolean).join('\n').slice(0, 8000) } });
     if (method === 'item/completed' && ['mcpToolCall', 'dynamicToolCall'].includes(params.item?.type)) emit(run, { log: { kind: 'tool', label: params.item.tool || '工具调用', detail: params.item.status || (params.item.success === false ? '失败' : '已返回') } });
     if (method === 'turn/plan/updated' && Array.isArray(params.plan)) emit(run, { step: { total: params.plan.length, completed: params.plan.filter(s => s.status === 'completed').length, label: params.plan.find(s => s.status === 'inProgress')?.step || params.explanation || '执行计划' } });
-    if (method === 'thread/tokenUsage/updated' && typeof params.tokenUsage?.total?.totalTokens === 'number') emit(run, { tokens: params.tokenUsage.total.totalTokens });
+    if (method === 'thread/tokenUsage/updated' && typeof params.tokenUsage?.total?.totalTokens === 'number') {
+      const total = params.tokenUsage.total.totalTokens;
+      if (run.connection.tool === 'codex') {
+        run.threadTokenTotal = total;
+        // Codex reports the entire thread; each managed run accounts for its own increment.
+        // If the previous observation is missing or the source counter reset, keep usage unknown.
+        const base = run.input.resumeFromRunId ? run.threadTokenBase : 0;
+        if (Number.isFinite(base) && total >= base) emit(run, {tokens:total-base});
+        else persist();
+      } else emit(run, {tokens:total});
+    }
     // The CLI labels the HTTPS switch as a warning even when the turn subsequently succeeds.
     if (method === 'warning' && target === run.sessionId && /^Falling back from WebSockets to HTTPS transport\b/i.test(params.message ?? '')) {
       emit(run, { notice: 'Codex 已切换为 HTTPS，正在等待模型回复。' }, false);
@@ -402,7 +424,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       await prepareTaskWorktree(origin.projectPath, run.input, run.taskWorkspace);
       run.connection = {...origin, projectPath:run.taskWorkspace.directory};
     }
-    if (resume && beforeStart) { const report = await beforeStart(run.connection.connectionId); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
+    if (resume && !admissions.has(run.input.dispatchId) && beforeStart) { const report = await beforeStart(run.connection.connectionId); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
     try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
@@ -443,6 +465,10 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
           ...(isCodex ? codexApprovalPolicy(mode) : {}),
           ...(run.connection.model ? { model: run.connection.model } : {}),
         });
+        if (!response?.thread?.id) throw Error('Agent 未返回真实会话标识');
+        if (resume && response.thread.id !== run.sessionId)
+          throw ownershipError('SOURCE_SESSION_MISMATCH：恢复回执不是原执行的源会话');
+        assertSourceOwner(run, response.thread.id);
         if (isCodex) {
           checkCodexApprovalReceipt(mode, response);
           run.noteStreamActive = !!route.modelProvider;
@@ -453,26 +479,30 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       } catch (error) {
         // A failed resume must not leave a live, unverified RPC usable on retry.
         await stopProcess(run);
+        if (resume && /(?:thread|session|rollout).*not found|no rollout found|unknown (?:thread|session)|找不到.*会话/i.test(error.message))
+          throw new Error('原 Agent 会话已找不到，请在原工具中核对会话记录。');
         if (isCodex && /unknown (field|variant)|unsupported.*reviewer/i.test(error.message))
           throw new Error('本机 Codex 未支持所选工具授权方式。请更新 Codex，或在「设置 → 本地 Agent」选择人工审批。');
         throw error;
       }
-      if (!response.thread?.id) throw new Error('Codex 未返回真实会话 ID');
-      if (resume && response.thread.id !== run.sessionId) throw ownershipError('SOURCE_SESSION_MISMATCH：恢复回执不是原执行的源会话');
-      assertSourceOwner(run, response.thread.id);
       run.sessionId = response.thread.id;
       run.knownSessions.add(response.thread.id);
     }
     return rpc;
   };
-  const prompt = async (run, message, userText, images = []) => {
-    if (typeof message !== 'string' || !message.trim() || message.length > 100000) throw new Error('任务内容需要 1–100000 个字符');
+  const prompt = async (run, message, userText, images = [], beforeSend, role = 'user') => {
+    if (typeof message !== 'string' || !message.trim()) throw new Error('任务内容不能为空');
+    // Managed project turns include the complete ledger and board. Preserve the
+    // ordinary direct-message limit and reject oversized packets without truncating.
+    const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
+    if (message.length > maxChars) throw new Error('任务及完整项目记忆超过本次传输容量，未发送');
     if (run.connection.tool === 'codex' && run.codexApprovalMode !== getCodexApprovalMode()) {
       if (!run.turnEnded || run.requests.size) throw new Error('工具授权设置已更新，本轮结束后继续即可使用新设置。');
       await stopProcess(run);
       await attach(run, true);
     }
-    emit(run, { message: { id: randomUUID(), role: 'user', text: typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message } });
+    if (beforeSend) await beforeSend();
+    emit(run, { message: { id: randomUUID(), role, text: typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message } });
     message = discussionTurnMessage(run.input, message);
     run.turnEnded = false;
     if (run.connection.tool === 'dsh') {
@@ -495,6 +525,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
           const total = result.usage?.totalTokens;
           if (Number.isFinite(total) && total >= 0) emit(run, { tokens: (run.tokens ?? 0) + total });
           const reply = { id: randomUUID(), text: turn.text };
+          run.turnEnded = true;
           emit(run, { message: reply, reply, status: 'waiting_reply', turnCompleted: true });
         }).catch(error => {
           if (!turn.acknowledged) reject(error);
@@ -503,7 +534,8 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       });
     }
     const result = await run.rpc.call('turn/start', { threadId: run.sessionId, input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
-    run.turnId = result.turn?.id; return result;
+    if (!result?.turn?.id) throw new Error('源端没有返回本轮执行标识，受理结果未知。');
+    run.turnId = result.turn.id; return result;
   };
   // The native reviewer is fixed during a turn. Stop the pending operation without
   // granting it, wait for the source, then resume the same thread with its reviewer.
@@ -541,6 +573,23 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     await prompt(run, '请在原任务范围内继续。先核对已完成的工作，避免重复操作；需要工具权限时交给 Codex 审批。');
     return snapshot(run);
   };
+  // This read-only process can check the durable thread without claiming that it stopped.
+  const verifyInterruptedCodex = async run => {
+    const probe = await initializeRuntime(run.connection, {commandInvocation, spawnProcess, modelConfigDirectory});
+    let thread;
+    try {
+      const result = await probe.call('thread/read', {threadId:run.sessionId, includeTurns:true});
+      thread = result?.thread;
+    } catch (error) {
+      throw Error('暂时无法读取原 Codex 会话，请检查原会话后重试。' + safeError(error));
+    } finally { await probe.close(); }
+    if (thread?.id !== run.sessionId) throw Error('无法核实原 Codex 会话，请打开原会话查看进度。');
+    const last = thread.turns?.at(-1)?.status;
+    if (thread.status?.type === 'active' || last === 'inProgress')
+      throw Error('原 Codex 会话仍在执行，请打开原会话查看进度。');
+    if (!['interrupted', 'failed', 'completed'].includes(last) && thread.status?.type !== 'idle')
+      throw Error('暂时无法核实原会话是否已暂停，请查看原会话后重试。');
+  };
   const scan = async connectionId => {
     const connection = getConnection(connectionId); if (!connection) throw new Error('连接不存在');
     if (connection.tool === 'dsh') return scanDshSessions(connection);
@@ -556,7 +605,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
   const recover = record => {
     const connection = getConnection(record.connectionId); if (!connection) return null;
     const originalInput = { ...record, connectionId: record.originalConnectionId || record.fallback?.fromConnectionId || record.connectionId };
-    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
+    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
     if (record.taskWorkspace) {
       run.taskWorkspace = structuredClone(record.taskWorkspace);
       // Commands validate this durable binding before starting a source process.
@@ -647,16 +696,32 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         const error = new Error(existing.acceptance === 'rejected' ? '源端未受理此派发，请重新提交' : '上次派发受理结果未知，请核对源会话后重试');
         error.rejected = existing.acceptance === 'rejected'; throw error;
       }
-      if (input.sourceSessionId) throw ownershipError('NEW_SOURCE_SESSION_REQUIRED：新派发不能复用源会话；继续原任务请使用原执行记录');
+      const previous = runs.get(input.resumeFromRunId);
+      if (input.resumeFromRunId) {
+        if (!previous || !input.sourceSessionId || !input.projectId || !input.taskId ||
+            previous.sessionId !== input.sourceSessionId || taskIdentity(previous.input) !== taskIdentity(input) ||
+            previous.connection.connectionId !== input.connectionId ||
+            (previous.input.agentId !== input.agentId && previous.fallback?.toConnectionId !== input.connectionId) ||
+            (previous.input.purpose ?? 'execution') !== (input.purpose ?? 'execution') ||
+            previous.acceptance !== 'acknowledged' || previous.stoppedConfirmed !== true ||
+            transitions.has(previous.runId) || sourceOwner(previous.connection,input.sourceSessionId) !== previous)
+          throw ownershipError('SOURCE_SESSION_MISMATCH：无法核对原任务的会话与停止回执。请在原会话中核对后重试。');
+      } else if (input.sourceSessionId) throw ownershipError('NEW_SOURCE_SESSION_REQUIRED：新派发不能复用源会话；继续原任务请使用原执行记录');
       const unsettled = [...runs.values()].find(run => input.taskId && taskIdentity(run.input) === taskIdentity(input) && (admissions.has(run.input.dispatchId) || run.acceptance === 'unknown' || run.acceptance === 'acknowledged' && !run.stoppedConfirmed));
       if (unsettled) throw ownershipError('TASK_EXECUTION_UNSETTLED：原执行尚未确认停止或受理结果未知，请核对原执行，未重复派发');
       const connection = getConnection(input.connectionId); if (!connection) throw Object.assign(new Error('Agent 连接已失效，请重新配置'), { rejected: true });
       if (Object.hasOwn(input,'taskWorkspace')) throw ownershipError('工作目录由本机运行服务绑定');
-      const run = { input: { ...input }, runId: randomUUID(), sessionId: randomUUID(), connection, acceptedAt: null, acceptance: 'rejected', sequence: 0, events: [], status: 'queued', tokens: null, usage: 0, requests: new Map(), rpc: null, stopping: false };
+      if (previous && (previous.connection.tool !== connection.tool ||
+          !sameGitPath(previous.taskWorkspace?.source ?? previous.input.projectPath ?? previous.connection.projectPath,connection.projectPath)))
+        throw ownershipError('原会话的 Agent 或任务目录已变化，请恢复原连接后继续。');
+      const run = { input: { ...input }, runId: randomUUID(), sessionId: previous?.sessionId ?? randomUUID(), connection, acceptedAt: null, acceptance: 'rejected', sequence: 0, events: [], status: 'queued', tokens: null, usage: 0, requests: new Map(), rpc: null, stopping: false };
+      if (previous && connection.tool === 'codex')
+        run.threadTokenBase = previous.threadTokenTotal ?? (previous.input.resumeFromRunId ? null : previous.tokens);
       run.knownSessions = new Set([run.sessionId]);
       run.childUsage = new Map();
       runs.set(run.runId, run); dispatches.set(input.dispatchId, run.runId);
-      const admission = (async () => {
+      // Register this admission before its first ownership check, even when no worktree is needed.
+      const admission = Promise.resolve().then(async () => {
         try {
           if (beforeStart) {
             const report = await beforeStart(run.connection.connectionId);
@@ -677,10 +742,12 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
               emit(run, { fallback: run.fallback });
             }
           }
-          const predecessor = input.purpose === 'execution' && [...runs.values()].find(prior => prior !== run && prior.taskWorkspace && sameGitPath(prior.taskWorkspace.source,run.connection.projectPath) && taskIdentity(prior.input) === taskIdentity(input));
-          run.taskWorkspace = await prepareTaskWorktree(run.connection.projectPath,input,predecessor?.taskWorkspace);
+          const predecessor = previous ?? (input.purpose === 'execution' && [...runs.values()].find(prior => prior !== run && prior.taskWorkspace && sameGitPath(prior.taskWorkspace.source,run.connection.projectPath) && taskIdentity(prior.input) === taskIdentity(input)));
+          // Resuming a task originally started without a managed worktree must keep that same cwd.
+          if (!previous || previous.taskWorkspace)
+            run.taskWorkspace = await prepareTaskWorktree(run.connection.projectPath,input,predecessor?.taskWorkspace);
           if (run.taskWorkspace) persist();
-          await attach(run, false);
+          await attach(run, !!previous);
           assertProjectOpen(input.projectId);
           run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace)+'\n\n'+input.prompt : input.prompt, undefined, run.connection.tool === 'codex' ? images : []);
           run.acceptance = 'acknowledged'; run.acceptedAt = new Date().toISOString();
@@ -692,7 +759,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         }
         // Receipt follows source enqueue acknowledgement, never process spawn alone.
         persist(); return snapshot(run);
-      })();
+      });
       admissions.set(input.dispatchId, admission);
       try { return await admission; } finally { admissions.delete(input.dispatchId); }
     },
@@ -744,7 +811,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     async control(runId, action, payload = {}) {
       const run = runs.get(runId); if (!run) throw new Error('执行不存在');
       const starting=!['stop','cancel','archive'].includes(action);
-      if(starting){assertProjectOpen(run.input.projectId);if(transitions.has(runId))throw Error('该执行仍在处理上一个操作');transitions.add(runId);}
+      if(starting){assertProjectOpen(run.input.projectId);assertSourceOwner(run);if(transitions.has(runId))throw Error('该执行仍在处理上一个操作');transitions.add(runId);}
       try {
       if (action === 'stop' || action === 'cancel' || action === 'archive') {
         run.userStopVersion = (run.userStopVersion || 0) + 1;
@@ -761,9 +828,42 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         emit(run, { status: action === 'archive' ? 'done' : action === 'cancel' ? 'cancelled' : 'paused' }); return snapshot(run);
       }
       if (action === 'resume') {
-        if (['running', 'queued'].includes(run.status) && run.rpc && !run.rpc.closed) throw new Error('任务正在执行，不能重复恢复');
-        if (!run.rpc || run.rpc.closed) await attach(run, true);
-        await prompt(run, payload.prompt || '请继续尚未完成的任务。'); return snapshot(run);
+        const referenceCorrection = payload.origin === 'reference-correction';
+        if (referenceCorrection && (payload.sourceSessionId !== run.sessionId || run.requests.size)) throw Object.assign(Error('原会话或授权已变化'),{notSent:true});
+        const issue = resumeIssue(run);
+        if (issue) throw Object.assign(Error(issue),{notSent:true});
+        const stopVersion = run.userStopVersion;
+        if (!run.rpc || run.rpc.closed) {
+          if (!run.stoppedConfirmed && run.connection.tool === 'codex') await verifyInterruptedCodex(run);
+          if (run.userStopVersion !== stopVersion) throw Error('已停止恢复操作。');
+          await attach(run, true);
+        }
+        const checkResume = () => {
+          if (run.userStopVersion !== stopVersion || run.stopping) throw Error('已停止恢复操作。');
+          const issue = resumeIssue(run);
+          if (issue) throw Error(issue);
+        };
+        checkResume();
+        try {
+          await prompt(run, payload.prompt || '请继续尚未完成的任务。', payload.displayPrompt, [], async () => {
+            checkResume();
+            run.resumePending = true;
+            persist();
+            await persistenceWrite;
+            if (persistenceError) throw Error('本地记录保存失败，请恢复保存后重试。');
+            if (run.userStopVersion !== stopVersion || run.stopping) { run.resumePending = false; throw Error('已停止恢复操作。'); }
+          }, referenceCorrection ? 'system' : 'user');
+          if (referenceCorrection && typeof payload.referenceIssueId === 'string') emit(run,{referenceCorrectionAck:payload.referenceIssueId});
+        } catch (error) {
+          if (error.sourceRejected || persistenceError) run.resumePending = false;
+          persist();
+          if (run.resumePending) throw Error(unknownResume);
+          throw error;
+        }
+        run.resumePending = false;
+        if (['paused', 'failed'].includes(run.status) && !run.turnEnded) emit(run, {status:'running'});
+        else persist();
+        return snapshot(run);
       }
       if (action !== 'reply') throw new Error('不支持的执行操作');
       const request = run.requests.get(String(payload.requestId));
@@ -782,12 +882,34 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         emit(run, { message: { id: randomUUID(), role: 'user', text: approval ? `${approval.label}${approval.rule ? `：${safeError(approval.rule)}` : ''}` : JSON.stringify(answer) } }); resolveRequest(run, String(payload.requestId)); return snapshot(run);
       }
       if (payload.requestId) throw new Error('该请求已过期，未发送回答');
-      if (run.requests.size) throw new Error('请先处理当前授权或问题，不能用普通消息跳过源端请求');
+      if (run.resumePending) throw Error(unknownResume);
+      if (run.requests.size) throw Object.assign(Error('请先处理当前授权或问题，不能用普通消息跳过源端请求'),{notSent:true});
+      const automaticRepair = ['evidence-preflight','partial-continuation','reference-correction'].includes(payload.origin), stopVersion = run.userStopVersion;
+      const checkRepair = () => {
+        if (payload.sourceSessionId !== run.sessionId || run.status !== 'waiting_reply' || !run.turnEnded ||
+            run.userStopVersion !== stopVersion || run.stopping || run.requests.size)
+          throw Object.assign(Error('原会话已停止或有新的待处理请求，自动返工未发送'),{notSent:true});
+      };
+      if (automaticRepair) checkRepair();
       if (!run.rpc || run.rpc.closed) await attach(run, true);
-      if (run.requests.size) throw new Error('源端出现新的授权或问题，请先处理当前请求');
-      await prompt(run, payload.prompt, payload.displayPrompt); return snapshot(run);
+      if (run.requests.size) throw Object.assign(Error('源端出现新的授权或问题，请先处理当前请求'),{notSent:true});
+      if (automaticRepair) await prompt(run, payload.prompt, payload.displayPrompt, [], checkRepair, 'system');
+      else await prompt(run, payload.prompt, payload.displayPrompt);
+      if (payload.origin === 'reference-correction' && typeof payload.referenceIssueId === 'string') emit(run,{referenceCorrectionAck:payload.referenceIssueId});
+      return snapshot(run);
       } finally {if(starting)transitions.delete(runId);}
     },
-    async close() { clearInterval(healthTimer); await system.close(); await Promise.all([...runs.values()].map(async run => { await stopProcess(run); if (!['done', 'cancelled', 'failed'].includes(run.status)) emit(run, { status: 'paused' }); })); },
+    async close() {
+      clearInterval(healthTimer);
+      await system.close();
+      await Promise.all([...runs.values()].map(async run => {
+        const lastStatus = run.events.findLast(event => event.status);
+        const suspendedWait = run.status === 'waiting_reply' && !run.requests.size ||
+          run.status === 'paused' && lastStatus?.reviewWaitInterrupted === true;
+        await stopProcess(run);
+        if (!['done','cancelled','failed'].includes(run.status))
+          emit(run,{status:'paused',...(suspendedWait && run.stoppedConfirmed && {reviewWaitInterrupted:true})});
+      }));
+    },
   };
 }

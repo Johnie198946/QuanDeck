@@ -12,15 +12,19 @@ page.setDefaultTimeout(10000);
 const feedback = '请补充京都站的出发时间。';
 
 try {
-  await seedNoteAgentSession(page, { received: true });
+  await seedNoteAgentSession(page, {received:true, taskTitle:'源代码：/local/travel/worktrees/' + 'route-planning-'.repeat(8)});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
   await page.getByRole('complementary', { name: '笔记列表' }).getByRole('button', { name: /旅行准备/ }).waitFor();
+  const directory = '/fixture/旅行文档/换乘资料';
+  await page.evaluate(path => { window.quandeckDesktop.chooseDirectory = async () => path; }, directory);
   const capsule = page.locator('.qnr-layer .qnr-pill');
   await capsule.click();
   const reader = page.getByRole('dialog', { name: '笔记任务回执' });
   await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
   const form = reader.getByRole('form', { name: '回复成果' });
+  assert(await form.isHidden());
+  await reader.getByText('提修改意见', { exact: true }).click();
   await form.getByRole('textbox').fill(feedback);
   await form.getByRole('button', { name: '继续修改' }).click();
   await page.waitForFunction(() => window.inboxTest.runs.length === 2);
@@ -56,6 +60,7 @@ try {
   assert.equal(evidence.note, '旅行准备：比较京都到和歌山的路线。');
   // A real blocker is a request for input even when an older result exists.
   await capsule.click();
+  await reader.getByText('提修改意见', { exact: true }).click();
   await form.getByRole('textbox').fill('请结合这张路线图继续修改。');
   await form.getByRole('button', {name:'继续修改'}).click();
   await page.waitForFunction(() => window.inboxTest.runs.length === 3);
@@ -109,7 +114,14 @@ try {
     const {blockedTaskSession} = await import('/src/data/blockedTask.ts');
     const {selectProductAttention} = await import('/src/data/productAttention.ts');
     const open = selectProductAttention([updated]);
-    if (!open.some(alert=>alert.blockedSessionId === sender.id)) throw Error('Structured blocker hidden by '+JSON.stringify(open.map(row=>[row.kind,row.label,row.title])));
+    const blocker = open.find(alert=>alert.blockedSessionId === sender.id);
+    if (!blocker) throw Error('Structured blocker hidden by '+JSON.stringify(open.map(row=>[row.kind,row.label,row.title])));
+    const {inboxRows} = await import('/src/components/projects/agentInboxData.ts');
+    const visible = inboxRows([updated]).find(row=>row.task.id===taskId);
+    const handled = inboxRows([updated],undefined,{[blocker.id]:{action:'handled',at:Date.now()}}).find(row=>row.task.id===taskId);
+    if (visible?.group !== 'attention' || handled?.group !== 'returned' || handled.problem ||
+        handled.handledBlocker?.id !== blocker.id || handled.results.length !== visible.results.length)
+      throw Error('处理提醒后，帮你管仍显示阻塞或丢失了成果。');
     if (!blockedTaskSession(updated,item)) throw Error('Not a resumable blocker: '+JSON.stringify({
       issue:item.runtime.submissionIssue, purpose:item.runtime.purpose, source:item.source,
       origin:item.origin, phase:item.dispatchPhase, task:updated.collaboration.tasks[taskId]?.status,
@@ -118,10 +130,45 @@ try {
   const alert = reader.locator('.qnr-record').filter({ has: page.getByText('等待补充',{exact:true}) });
   await alert.locator('.qnr-record-head').click();
   await alert.getByText(reason, {exact:true}).waitFor();
+  await alert.getByRole('button',{name:'在帮你管中查看任务'}).click();
+  const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
+  const detail=inbox.getByRole('region',{name:'任务详情'});
+  const row=inbox.getByRole('button',{expanded:true}).first();
+  const filesForm=detail.getByRole('form',{name:'补充任务材料'});
+  await detail.waitFor();
+  assert.doesNotMatch(await row.innerText(), /源代码|worktrees/);
+  assert.match(await row.innerText(), /京都|路线/);
+  assert.equal(await filesForm.isVisible(),true);
+  assert.match(await detail.locator('.qi-problem').innerText(), /已经核对了前两版路线/);
+  assert.doesNotMatch(await detail.locator('.qi-problem').innerText(), /health_check/);
+  await detail.getByRole('button',{name:'标记提醒已处理'}).click();
+  await row.getByText('已退回',{exact:true}).waitFor();
+  await inbox.getByRole('button',{name:/需处理\s*0/}).waitFor();
+  assert.equal(await detail.getByText(reason,{exact:true}).isVisible(),false);
+  const history=detail.locator('summary').filter({hasText:'查看已处理的提醒'});
+  const restore=detail.getByRole('button',{name:'恢复提醒'});
+  await history.waitFor();
+  assert.equal(await restore.isVisible(),false);
+  assert.doesNotMatch(await detail.innerText(), /worktrees\//, 'Expanded result still promotes its source path');
+  const versions=detail.getByRole('combobox',{name:'选择成果记录'});
+  assert.doesNotMatch(await versions.locator('option:checked').textContent(), /worktrees\//);
+  const output=process.env.QUANDECK_UI_OUTPUT || 'output/receipt';
+  await mkdir(output, {recursive:true});
+  await page.screenshot({path:path.join(output,'handled-returned.png')});
+  const resume=detail.locator('summary').filter({hasText:'继续原任务'});
+  await resume.focus();
+  await page.keyboard.press('Enter');
+  await filesForm.getByRole('textbox').waitFor();
+  assert.equal(await page.evaluate(() => window.inboxTest.runs.length),3);
+  await resume.press('Enter');
+  await history.focus();
+  await page.keyboard.press('Enter');
+  await restore.click();
+  await inbox.getByRole('button',{name:/需处理\s*1/}).waitFor();
+  await page.getByRole('button',{name:/返回.*笔记|返回.*帮你记/}).click();
+  await alert.getByText(reason,{exact:true}).waitFor();
   const technical = alert.getByLabel('执行记录原文');
   assert.equal(await technical.isVisible(), false);
-  const output = process.env.QUANDECK_UI_OUTPUT || 'output/receipt';
-  await mkdir(output, {recursive:true});
   await page.setViewportSize({width:1440,height:900});
   await reader.getByText('成果 · v1', {exact:true}).waitFor();
   await reader.getByText('成果 · v2', {exact:true}).waitFor();
@@ -131,6 +178,8 @@ try {
   await repair.focus();
   await page.keyboard.press('Enter');
   await alert.getByRole('form',{name:'补充任务材料'}).waitFor();
+  const moreMaterials = alert.locator('summary').filter({hasText:'附加材料'});
+  await moreMaterials.click();
   await alert.getByLabel('换乘路线.png').waitFor();
   await alert.getByLabel('换乘路线.png').check();
   await page.screenshot({path:path.join(output,'blocked-mobile.png')});
@@ -146,7 +195,13 @@ try {
   await repair.press('Enter');
   const supplement = '请基于第二版和附图补充换乘步行时间。';
   await alert.getByRole('textbox').fill(supplement);
+  if (!await alert.getByRole('combobox').isVisible()) await moreMaterials.click();
   await alert.getByRole('combobox').selectOption({index:1});
+  const pickDirectory = alert.getByRole('button',{name:'引用资料文件夹'});
+  await pickDirectory.click();
+  await alert.getByText(directory,{exact:true}).waitFor();
+  await alert.getByRole('button',{name:'移除文件夹'}).click();
+  await pickDirectory.click();
   await alert.getByRole('button',{name:'发送并继续原任务'}).click();
   await page.waitForFunction(()=>window.inboxTest.runs.length===4 || !!document.querySelector('.qnr-recover [role=alert]'));
   if (await alert.getByRole('alert').isVisible()) throw Error(await alert.getByRole('alert').innerText());
@@ -154,10 +209,12 @@ try {
     const {base,runs,taskId,projectId} = window.inboxTest;
     const snapshot=await base.getProjectSnapshot(projectId);
     const input=snapshot.tasks[taskId].inputs.find(item=>item.blockedSessionId);
-    return {original:runs[3].projectId===projectId && runs[3].taskId===taskId, input, prompt:runs[3].prompt};
+    return {original:runs[3].projectId===projectId && runs[3].taskId===taskId && runs[3].sessionId === runs[2].sessionId && runs[3].connectionId === runs[2].connectionId, input, prompt:runs[3].prompt};
   });
   assert(sent.original);
   assert.equal(sent.input.text,supplement);
+  assert.equal(sent.input.referenceDirectory,directory);
+  assert.ok(sent.prompt.includes(directory));
   assert.deepEqual(sent.input.attachments.map(file=>file.id),['project-route-sketch']);
   assert(sent.input.resultReference && sent.prompt.includes(sent.input.resultReference));
   await page.keyboard.press('Escape');
@@ -177,7 +234,7 @@ try {
   await page.getByRole('button',{name:'返回笔记',exact:true}).click();
   await permission.waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS: inline revision, prior versions, live blocker, keyboard disclosures, mobile layout, original screenshot and chosen result returned to the same task.');
+  console.log('PASS: inline revision, prior versions, live blocker, keyboard disclosures, mobile layout, original screenshot, chosen result and document folder returned to the original session.');
 } finally {
   await browser.close();
 }

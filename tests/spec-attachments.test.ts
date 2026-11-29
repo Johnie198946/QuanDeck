@@ -74,7 +74,8 @@ async function main() {
     assert.equal(json.integration.versions[0].sections[0].attachmentSources[0].fileHash, imported.fileHash);
     assert(exported.ledger.includes(imported.fileHash), 'default ledger retains source identity');
     assert(exported.json.includes(JSON.stringify(content.trim()).slice(1, -1)), 'explicit recovery export retains full normative source');
-    assert(exported.blackboard.includes(fixed.id));
+    assert(exported.ledger.includes(fixed.id));
+    assert(!exported.blackboard.includes(imported.fileHash));
     assert.equal(fixed.sections[0].attachmentSources![0].fileHash, imported.fileHash);
     assert.equal(fixed.sections[0].body, content.trim());
     const next = create('依据完整文件规范执行'), context = buildContextPackage(s, next);

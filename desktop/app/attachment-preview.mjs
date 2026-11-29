@@ -224,5 +224,22 @@ export function knowledgeAttachment(library, ownerId, fileId) {
     if (ownerId && node.noteId !== ownerId) continue;
     const file = node.idea?.reference?.file;
     if (file && file.id === fileId) return file;
+    const entry = node.dataset?.sources?.find(source => source.kind === 'file' && source.file?.id === fileId);
+    if (entry) return entry.file;
   }
+}
+
+/** Resolve the original attachment from the owning task. An attachment ID from another task is insufficient. */
+export async function previewTaskAttachment({ snapshot, attachment }, projectId, taskId, attachmentId, workItemId) {
+  const project = await snapshot(projectId);
+  const task = project?.tasks?.[taskId];
+  const item = workItemId && project?.orchestrations?.[taskId]?.items?.[workItemId];
+  if (project?.project?.id !== projectId || project.project.deletedAt || !task || (workItemId && !item))
+    throw Error('找不到原要求所属的任务');
+  const file = [...(task.attachments ?? []), ...(item?.attachments ?? [])].find(file => file.id === attachmentId);
+  if (!file) throw Error('原图未登记在这项任务中');
+  const bytes = Buffer.from(await attachment(projectId, file.id));
+  if (bytes.length !== file.size || (file.sha256 && file.sha256 !== createHash('sha256').update(bytes).digest('hex')))
+    throw Error('原图内容与任务记录不一致');
+  return { name: file.name, path: '', size: bytes.length, ...parseAttachment(bytes, file.name) };
 }

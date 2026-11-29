@@ -10,34 +10,43 @@ try {
   const page=await browser.newPage({viewport:{width:1440,height:960}});
   const errors=[];page.on('pageerror',err=>errors.push(err.message));page.setDefaultTimeout(10000);
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-  await page.goto(origin);await page.getByRole('button',{name:'新建项目',exact:true}).first().click();
-  await page.getByLabel('项目名称',{exact:true}).fill('交付检查');
-  await page.getByRole('button',{name:'创建项目',exact:true}).click();
-  await page.getByRole('button',{name:'切换项目：交付检查',exact:true}).first().waitFor();
-  const ids=await page.evaluate(async()=>{
-    const {applyCollaboration}=await import('/src/data/collaboration.ts');
-    const library=JSON.parse(localStorage.getItem('quandeck.projects.v1')),s=library.projects[library.activeProjectId];
-    function cmd(type,payload,taskId) {
-      const r=applyCollaboration(s,{projectId:s.project.id,type,idempotencyKey:crypto.randomUUID(),taskId,expectedVersion:taskId?s.collaboration.tasks[taskId].version:undefined,payload},{kind:'human'});
-      if(!r.ok)throw Error(r.message);return r.resourceId;
+  await page.goto(origin);
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  const openTasks = async () => {
+    const tabs=page.getByRole('navigation',{name:'项目页签'});
+    if (!await tabs.isVisible()) {
+      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+      await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:'交付检查',exact:true}).click();
     }
-    const a=cmd('create_task',{title:'校对入口',goal:'检查入口能否使用',criteria:['入口有效'],owner:'me'});
-    const b=cmd('create_task',{title:'复核说明',goal:'说明读者如何从入口找到文件',criteria:['路径正确'],owner:'me'});
-    const as=cmd('submit',{title:'入口清单',body:'三个入口都能指向目标文件。'},a);
-    cmd('review',{submissionId:as,verdict:'accepted',checks:[true],note:'已逐一打开入口。'},a);
-    cmd('submit',{title:'阅读说明',body:'从首页进入后选择最新的文件。'},b);
-    localStorage.setItem('quandeck.projects.v1',JSON.stringify(library));return {a,b};
+    await page.getByRole('button',{name:'更多项目操作'}).click();
+    await page.getByRole('button',{name:'完整任务记录',exact:true}).click();
+  };
+  const ids=await page.evaluate(async()=>{
+    const {localDataSource}=await import('/src/data/repository.ts');
+    const { projectId } = await localDataSource.createProject({name:'交付检查'});
+    async function cmd(type,payload,taskId) {
+      const snapshot=await localDataSource.load();
+      const result=await localDataSource.collaborate({projectId,type,payload,taskId,idempotencyKey:crypto.randomUUID(),expectedVersion:taskId?snapshot.collaboration.tasks[taskId].version:undefined});
+      if(!result.ok)throw Error(result.message);
+      return result.resourceId;
+    }
+    const a=await cmd('create_task',{title:'校对入口',goal:'检查入口能否使用',criteria:['入口有效'],owner:'me'});
+    const b=await cmd('create_task',{title:'复核说明',goal:'说明读者如何从入口找到文件',criteria:['路径正确'],owner:'me'});
+    const submission=await cmd('submit',{title:'入口清单',body:'三个入口都能指向目标文件。'},a);
+    await cmd('review',{submissionId:submission,verdict:'accepted',checks:[true],note:'已逐一打开入口。'},a);
+    await cmd('submit',{title:'阅读说明',body:'从首页进入后选择最新的文件。'},b);
+    return {a,b};
   });
-  await page.reload();await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'任务',exact:true}).click();
+  await page.reload();await openTasks();
   const journal=page.getByRole('region',{name:'项目任务'});
   const candidate=journal.locator('[data-task="'+ids.b+'"]');
   await candidate.getByText('从首页进入后选择最新的文件。',{exact:true}).waitFor();
   assert(!await candidate.getByText('已验收',{exact:true}).count());
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
-  assert(await page.getByRole('complementary',{name:'Agent 与执行'}).isVisible());
+  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).isVisible());
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
-  await candidate.getByText('验收成果',{exact:true}).click();
-  await candidate.getByRole('textbox',{name:'验收说明'}).fill('没看懂。你讲简单点');
+  await candidate.getByText('验收详情',{exact:true}).click();
+  await candidate.getByRole('textbox',{name:'验收说明（选填）'}).fill('没看懂。你讲简单点');
   await candidate.getByRole('button',{name:'要求修改',exact:true}).click();
   await candidate.getByText('待修改',{exact:true}).waitFor();
   await candidate.getByText('没看懂。你讲简单点',{exact:true}).first().waitFor();
@@ -84,15 +93,14 @@ try {
   await candidate.getByText('待验收',{exact:true}).waitFor();
   assert.equal(await candidate.getByRole('button',{name:'修改交付',exact:true}).count(),0);
   assert(!await candidate.getByText('没看懂。你讲简单点',{exact:true}).count());
-  await candidate.getByText('验收成果',{exact:true}).click();
-  const accept=candidate.getByRole('button',{name:'确认认可',exact:true});assert(await accept.isDisabled());
-  await candidate.getByRole('checkbox',{name:'路径正确',exact:true}).check();
-  await candidate.getByRole('textbox',{name:'验收说明'}).fill('按路径找到了交付文件。');
-  await accept.click();
+  await candidate.getByText('验收详情',{exact:true}).click();
+  assert.equal(await candidate.getByRole('checkbox').count(),0);
+  await candidate.getByRole('textbox',{name:'验收说明（选填）'}).fill('按路径找到了交付文件。');
+  await candidate.getByRole('button',{name:'验收通过',exact:true}).click();
   await journal.getByText('2 项主任务已完成',{exact:true}).waitFor();
   await candidate.getByText('已验收',{exact:true}).waitFor();
   assert(!await journal.getByRole('button',{name:'项目方向',exact:true}).isVisible());
-  assert(await page.getByRole('complementary',{name:'Agent 与执行'}).isVisible());
+  assert(await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).isVisible());
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
   assert(!await journal.getByText('补充要求、进展或资料…').count());
   await candidate.getByRole('button',{name:'阅读说明',exact:true}).click();
@@ -112,7 +120,7 @@ try {
   await newRow.getByRole('button',{name:'讨论方案',exact:true}).waitFor();
   assert(!await journal.locator('.qd-composer-wrap').isVisible());
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'任务',exact:true}).click();
+  await openTasks();
   await newRow.getByRole('button',{name:'讨论方案',exact:true}).waitFor();
   // Adding a child to an already finished parent must reopen work; the child may
   // be reviewed without approving its parent, even with history on the parent.
@@ -127,11 +135,11 @@ try {
     if(!r.ok)throw Error(r.message);return workItemId;
   },parent);
   await page.reload();
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'任务',exact:true}).click();
+  await openTasks();
   const mixed=journal.locator('[data-task="'+parent+'"]');
-  await mixed.getByText('验收子任务成果',{exact:true}).click();
   const form=mixed.locator('.qd-closeout-child .qd-delivery-review');
-  await form.getByRole('textbox',{name:'验收说明'}).fill('补充键盘操作步骤');
+  await form.getByText('验收详情',{exact:true}).click();
+  await form.getByRole('textbox',{name:'验收说明（选填）'}).fill('补充键盘操作步骤');
   await form.getByRole('button',{name:'要求修改',exact:true}).click();
   const childCard=mixed.locator('.qd-closeout-child').filter({hasText:'检查无障碍阅读'});
   await childCard.getByText('补充键盘操作步骤',{exact:true}).first().waitFor();
@@ -139,10 +147,7 @@ try {
   await editor.getByRole('textbox',{name:'结果内容'}).fill('Tab 定位链接，按回车打开。');
   await editor.getByRole('button',{name:'提交待验收',exact:true}).click();
   assert.equal(await childCard.getByRole('button',{name:'修改交付',exact:true}).count(),0);
-  await childCard.getByText('验收子任务成果',{exact:true}).click();
-  for(const box of await form.getByRole('checkbox').all())await box.check();
-  await form.getByRole('textbox',{name:'验收说明'}).fill('已用键盘打开。');
-  await form.getByRole('button',{name:'确认认可',exact:true}).click();
+  await childCard.getByRole('button',{name:'验收通过',exact:true}).click();
   await page.waitForFunction(({parent,child})=>{const l=JSON.parse(localStorage.getItem('quandeck.projects.v1'));
     const tasks=l.projects[l.activeProjectId].collaboration.tasks;
     return tasks[parent+'::'+child].status==='done'&&tasks[parent].status!=='done';},{parent,child});

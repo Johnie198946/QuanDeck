@@ -2,6 +2,7 @@ import { redactRuntimeText } from '../../data/runtimePresentation';
 import { Children, isValidElement, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkChineseLabels } from './remarkChineseLabels';
 import { parseDiscussionResponse, type DiscussionAttachment } from '../../data/discussionPresentation';
 import { OutputPictures, outputPicture, StoredPicture } from '../outputs/ArtifactThumbnail';
 import { FigureCode } from './FigureCode';
@@ -45,7 +46,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({ text, runId }: { 
     p: ({ children }) => <div className="qd-markdown-paragraph">{children}</div>,
     table: ({ children }) => <div className="qd-table-scroll"><table>{children}</table></div>,
   }), [runId]);
-  return <div className="qd-message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml urlTransform={(value, key) => external(value) || (localFile(value) || key === 'src' && outputPicture(scope, value) ? value : '')} components={components}>{redactRuntimeText(text)}</ReactMarkdown></div>;
+  return <div className="qd-message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} skipHtml urlTransform={(value, key) => external(value) || (localFile(value) || key === 'src' && outputPicture(scope, value) ? value : '')} components={components}>{redactRuntimeText(text)}</ReactMarkdown></div>;
 });
 export function RichMessage({ text, runId, compactDecisions = false, visualBlocks, visualFeedback }: { text: string; runId: string; compactDecisions?: boolean; visualBlocks?: DiscussionVisualBlock[]; visualFeedback?: CanvasFeedback }) {
   const reply = parseDiscussionResponse(redactRuntimeText(text)), value = reply.conclusion;

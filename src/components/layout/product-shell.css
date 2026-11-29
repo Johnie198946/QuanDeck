@@ -169,7 +169,7 @@
 .qd-product-shell :is(.qd-home-progress, .qp-summary) progress::-moz-progress-bar { background: var(--qd-brand); border-radius: 99px; }
 
 @media (min-width: 781px) and (max-width: 1100px) {
-  .qd-product-shell { grid-template-columns: 78px minmax(0, 1fr); --qd-page-gutter: 24px; --qd-type-display: 30px; }
+  .qd-product-shell { grid-template-columns: 78px minmax(0, 1fr); --qd-page-gutter: 24px; --qd-type-display: 1.75rem; }
   .qd-product-navigation { padding-inline: 8px; }
   .qd-product-brand { padding: 0; align-self: center; }
   .qd-product-brand .qd-wordmark { display: none; }
@@ -180,7 +180,7 @@
 @media (max-width: 780px) {
   .qd-product-shell {
     --qd-page-gutter: 16px;
-    --qd-type-display: 26px;
+    --qd-type-display: 1.625rem;
     --qd-header-height: 48px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

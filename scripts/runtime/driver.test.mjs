@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
 import os from 'node:os';
 import { mkdtemp, rm, writeFile, access, readFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,15 +12,45 @@ const connection={connectionId:'test',tool:'dsh',binary,nodePath:process.execPat
 const wait=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}assert.fail('event not received');};
 const make=(options={})=>createRuntimeDriver({getConnection:()=>({...connection,...options.connection}),commandInvocation,...options});
 const input={dispatchId:'dispatch1',connectionId:'test',projectId:'p1',taskId:'t1',agentId:'dsh',prompt:'hello'};
+test('closing the application preserves an idle review wait without turning an explicit stop into one',async()=>{
+  for (const manualStop of [false,true]) {
+    const driver = make();
+    try {
+      const run = await driver.run(input);
+      await wait(()=>driver.read(run.runId).events.some(event=>event.turnCompleted));
+      if (manualStop) await driver.control(run.runId,'stop');
+      await driver.close();
+      const last = driver.read(run.runId).events.at(-1);
+      assert.equal(last.status,'paused');
+      assert.equal(last.reviewWaitInterrupted === true,!manualStop);
+    } finally { await driver.close(); }
+  }
+});
+for (const origin of ['evidence-preflight','partial-continuation','reference-correction']) test(origin + ' follow-up belongs to the system, preserves source identity and cannot revive a stopped task', async () => {
+  const driver = make();
+  try {
+    const run = await driver.run(input);
+    await wait(()=>driver.read(run.runId).events.some(event=>event.turnCompleted));
+    const message = {origin,prompt:'请继续原任务的剩余工作',sourceSessionId:run.sessionId,...(origin==='reference-correction'&&{referenceIssueId:'invalid-round'})};
+    await assert.rejects(driver.control(run.runId,'reply',{...message,sourceSessionId:'other'}),/原会话/);
+    await driver.control(run.runId,'reply',message);
+    await wait(()=>driver.read(run.runId).events.filter(event=>event.turnCompleted).length===2);
+    assert.equal(driver.listRuns().length,1); assert.equal(driver.read(run.runId).sessionId,run.sessionId);
+    if (origin==='reference-correction') assert.ok(driver.read(run.runId).events.some(event=>event.referenceCorrectionAck==='invalid-round'));
+    assert.equal(driver.read(run.runId).events.find(event=>event.message?.text===message.prompt).message.role,'system');
+    await driver.control(run.runId,'stop');
+    await assert.rejects(driver.control(run.runId,'reply',message),/原会话/);
+  } finally { await driver.close(); }
+});
 test('SDK handshake rejects invalid model and does not claim readiness',async()=>{await assert.rejects(initializeRuntime({...connection,model:'invalid'}),/Unknown model/);});
 test('SDK receipt, actual reply and usage; a finished turn waits for user, never completes task',async()=>{
  const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run(input);await wait(()=>events.some(e=>e.status==='waiting_reply'));assert.ok(r.sessionId);assert.equal(events.find(e=>e.reply).reply.text,'已完成本轮真实协议测试');assert.equal(events.find(e=>e.tokens).tokens,15);assert.equal(events.some(e=>e.status==='done'),false);assert.equal(events.some(e=>e.turnCompleted===true&&e.status==='waiting_reply'),true);assert.equal((await d.run(input)).runId,r.runId);assert.equal(d.listRuns().length,1);}finally{await d.close();}
 });
 test('permissions wait for exact explicit user decision; stale answers cannot approve',async()=>{
- const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run({...input,prompt:'permission'});await wait(()=>events.some(e=>e.request));assert.equal(events.at(-1).status,'waiting_permission');await assert.rejects(d.control(r.runId,'reply',{prompt:'please finish the result'}),/先处理当前授权或问题/);await assert.rejects(d.control(r.runId,'reply',{requestId:'88'}),/明确/);await d.control(r.runId,'reply',{requestId:'88',decision:'rejected'});await wait(()=>events.some(e=>e.reply));await assert.rejects(d.control(r.runId,'reply',{requestId:'88',decision:'allowed-once'}),/过期/);}finally{await d.close();}
+ const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run({...input,prompt:'permission'});await wait(()=>events.some(e=>e.request));assert.equal(events.at(-1).status,'waiting_permission');await assert.rejects(d.control(r.runId,'resume'),/请先处理当前授权或问题/);await assert.rejects(d.control(r.runId,'reply',{prompt:'please finish the result'}),/先处理当前授权或问题/);await assert.rejects(d.control(r.runId,'reply',{requestId:'88'}),/明确/);await d.control(r.runId,'reply',{requestId:'88',decision:'rejected'});await wait(()=>events.some(e=>e.reply));await assert.rejects(d.control(r.runId,'reply',{requestId:'88',decision:'allowed-once'}),/过期/);}finally{await d.close();}
 });
 test('native user questions retain IDs and answer object; never auto answer',async()=>{
- const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run({...input,prompt:'question'});await wait(()=>events.some(e=>e.request));assert.equal(events.at(-1).request.id,'question1');assert.equal(events.at(-1).request.questions[0].id,'days');const requestToken=events.at(-1).request.token;assert.ok(requestToken);await assert.rejects(d.control(r.runId,'reply',{requestId:'question1',requestToken:'earlier-request',answer:{cancelled:true}}),/请求已更新/);await d.control(r.runId,'reply',{requestId:'question1',requestToken,answer:{cancelled:true}});await wait(()=>events.some(e=>e.reply));}finally{await d.close();}
+ const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run({...input,prompt:'question'});await wait(()=>events.some(e=>e.request));assert.equal(events.at(-1).request.id,'question1');assert.equal(events.at(-1).request.questions[0].id,'days');await assert.rejects(d.control(r.runId,'resume'),/请先处理当前授权或问题/);const requestToken=events.at(-1).request.token;assert.ok(requestToken);await assert.rejects(d.control(r.runId,'reply',{requestId:'question1',requestToken:'earlier-request',answer:{cancelled:true}}),/请求已更新/);await d.control(r.runId,'reply',{requestId:'question1',requestToken,answer:{cancelled:true}});await wait(()=>events.some(e=>e.reply));}finally{await d.close();}
 });
 test('subagent source identity and result are preserved',async()=>{const d=make(),e=[];d.subscribe(x=>e.push(x));try{await d.run({...input,prompt:'children'});await wait(()=>e.filter(x=>x.child).length===2);assert.equal(e.find(x=>x.child).child.sessionId,'child-1');assert.equal(e.filter(x=>x.child)[1].child.status,'done');}finally{await d.close();}});
 test('pause kills only run process and resume reuses persisted source session',async()=>{const d=make();try{const r=await d.run(input);await d.control(r.runId,'stop');assert.equal(d.read(r.runId).status,'paused');const before=d.read(r.runId).sequence;await d.control(r.runId,'resume',{prompt:'hello again'});await wait(()=>d.read(r.runId).sequence>before+1);assert.equal(d.read(r.runId).sessionId,r.sessionId);await d.control(r.runId,'archive');assert.equal(d.read(r.runId).status,'done');}finally{await d.close();}});
@@ -51,12 +82,52 @@ test('fresh stop proof survives recovery, while resuming clears it before new wo
  const recovered = make({ initialRuns: [stored] });
  try {
   assert.equal(recovered.read(stored.runId).stoppedConfirmed, true);
-  await recovered.control(stored.runId, 'archive');
-  assert.equal(recovered.read(stored.runId).status, 'done');
   await recovered.control(stored.runId, 'resume', { prompt: 'continue' });
   assert.equal(recovered.read(stored.runId).stoppedConfirmed, false);
   assert.equal(recovered.read(stored.runId).events.at(-1).stoppedConfirmed, false);
+  await recovered.control(stored.runId, 'archive');
+  await assert.rejects(recovered.control(stored.runId, 'resume'), /已结束/);
  } finally { await recovered.close(); }
+});
+test('crash recovery checks original Codex thread and sends one continuation on its original run', async () => {
+ const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-resume-')), trace=path.join(dir,'frames');
+ const options={connection:{tool:'codex'},spawnProcess:(binary,args,options)=>spawn(binary,args,{...options,env:{...options.env,QUANDECK_TEST_RPC_TRACE:trace}})};
+ const saved={...input,runId:'original-run',sessionId:'original-thread',acceptance:'acknowledged',status:'running',events:[]};
+ let driver=make({...options,initialRuns:[saved]});
+ const frames=async()=> (await readFile(trace,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+ try {
+  assert.equal(driver.read(saved.runId).controls.canResume,true);
+  await assert.rejects(access(trace));
+  const continuation=driver.control(saved.runId,'resume',{prompt:'silent'});
+  await assert.rejects(driver.control(saved.runId,'resume'),/上一个操作/);
+  const result=await continuation;
+  assert.equal(result.runId,saved.runId);
+  assert.equal(result.sessionId,saved.sessionId);
+  await assert.rejects(driver.control(saved.runId,'resume'),/没有暂停/);
+  const calls=await frames();
+  assert.deepEqual(calls.filter(c=>['thread/read','thread/resume','thread/start','turn/start'].includes(c.method)).map(c=>[c.method,c.params.threadId]),[['thread/read',saved.sessionId],['thread/resume',saved.sessionId],['turn/start',saved.sessionId]]);
+  await driver.close();
+  for (const record of [{...saved,sessionId:'busy-thread'},{...saved,acceptance:'unknown'}]) {
+   driver=make({...options,initialRuns:[record]});
+   await assert.rejects(driver.control(saved.runId,'resume'),/仍在执行|尚无受理回执/);
+   assert.equal(driver.read(saved.runId).stoppedConfirmed,false);
+   await driver.close();
+  }
+  assert.equal((await frames()).filter(c=>c.method==='turn/start').length,1);
+ } finally {await driver.close();await rm(dir,{recursive:true,force:true});}
+});
+test('resume with a lost acknowledgement is not repeated after restart',async()=>{
+ const options={connection:{tool:'codex'}};
+ const record={...input,runId:'original',sessionId:'thread',acceptance:'acknowledged',status:'paused',stoppedConfirmed:true,events:[]};
+ let driver=make({...options,initialRuns:[record]});
+ try {
+  await assert.rejects(driver.control(record.runId,'resume',{prompt:'drop-resume-receipt'}),/尚未收到源端回执/);
+  const saved=structuredClone(driver.read(record.runId));
+  await driver.close();driver=make({...options,initialRuns:[saved]});
+  assert.equal(driver.read(record.runId).controls.canResume,false);
+  await assert.rejects(driver.control(record.runId,'resume'),/尚未收到源端回执/);
+  assert.equal(driver.read(record.runId).events.filter(e=>e.message?.role==='user').length,1);
+ } finally {await driver.close();}
 });
 test('process crash becomes failure instead of success',async()=>{const d=make();try{const r=await d.run({...input,prompt:'crash'});await wait(()=>d.read(r.runId).status==='failed');}finally{await d.close();}});
 test('Codex uses actual App Server thread, plan and cumulative token notifications',async()=>{const d=make({connection:{tool:'codex'}}),e=[];d.subscribe(x=>e.push(x));try{const r=await d.run(input);await wait(()=>e.some(x=>x.turnCompleted===true));assert.equal(e.find(x=>x.turnCompleted).status,'waiting_reply');assert.match(r.sessionId,/^[a-f0-9-]{36}$/);assert.equal(e.find(x=>x.tokens).tokens,25);assert.equal(e.find(x=>x.step?.total).step.completed,1);}finally{await d.close();}});
@@ -88,6 +159,54 @@ test('new dispatch cannot resume an arbitrary source; existing task resumes only
   await d.control(first.runId,'resume',{prompt:'Continue the same task'});
   assert.equal(d.read(first.runId).sessionId,first.sessionId);
  } finally { await d.close(); }
+});
+test('successive revisions resume the original Codex thread across restart, and stale receipts cannot take it back',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-revision-')), trace=path.join(dir,'frames');
+ const options={connection:{tool:'codex',model:'revision-usage'},spawnProcess:(binary,args,options)=>spawn(binary,args,{...options,env:{...options.env,QUANDECK_TEST_RPC_TRACE:trace}})};
+ const original={...input,agentId:'codex',purpose:'execution',prompt:'original usage=25'};
+ let d=make(options);
+ try {
+  const first=await d.run(original);
+  await wait(()=>d.read(first.runId).events.some(e=>e.turnCompleted));
+  await d.control(first.runId,'stop');
+  const stored=structuredClone(d.listRuns());
+  await d.close();d=make({...options,initialRuns:stored});
+  const revision={...original,dispatchId:'revision-1',prompt:'first revision usage=41',sourceSessionId:first.sessionId,resumeFromRunId:first.runId};
+  for(const change of [{sourceSessionId:'other'},{resumeFromRunId:'missing'},{taskId:'other'},{projectId:'other'},{workItemId:'other'},{agentId:'other'},{connectionId:'other'},{purpose:'review'}])
+   await assert.rejects(d.run({...revision,...change}),/SOURCE_SESSION_MISMATCH/);
+  const [second,duplicate]=await Promise.all([d.run(revision),d.run(revision)]);
+  assert.equal(duplicate.runId,second.runId);
+  assert.equal(second.sessionId,first.sessionId);
+  await wait(()=>d.read(second.runId).events.some(e=>e.turnCompleted));
+  assert.equal(d.read(second.runId).tokens,16);
+  await d.control(second.runId,'stop');
+  const secondSnapshot=structuredClone(d.listRuns());
+  await d.close();d=make({...options,initialRuns:secondSnapshot});
+  await assert.rejects(d.control(first.runId,'resume',{prompt:'stale'}),/SOURCE_SESSION_OWNED/);
+  await assert.rejects(d.run({...revision,dispatchId:'stale'}),/SOURCE_SESSION_MISMATCH/);
+  const third=await d.run({...revision,dispatchId:'revision-2',prompt:'second revision usage=48',resumeFromRunId:second.runId});
+  assert.equal(third.sessionId,first.sessionId);
+  await wait(()=>d.read(third.runId).events.some(e=>e.turnCompleted));
+  assert.equal(d.read(third.runId).tokens,7);
+  const frames=(await readFile(trace,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(frames.filter(f=>f.method==='thread/start').length,1);
+  assert.deepEqual(frames.filter(f=>f.method==='thread/resume').map(f=>f.params.threadId),[first.sessionId,first.sessionId]);
+  assert.deepEqual(frames.filter(f=>f.method==='turn/start').map(f=>[f.params.threadId,f.params.input[0].text]),[original,revision,{prompt:'second revision usage=48'}].map(x=>[first.sessionId,x.prompt]));
+ } finally {await d.close();await rm(dir,{recursive:true,force:true});}
+});
+test('missing or mismatched Codex thread rejects revisions before any prompt or replacement thread',async()=>{
+ for(const model of ['missing-on-resume','wrong-on-resume']){
+  const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-missing-source-')),trace=path.join(dir,'frames');
+  const d=make({connection:{tool:'codex',model},spawnProcess:(binary,args,options)=>spawn(binary,args,{...options,env:{...options.env,QUANDECK_TEST_RPC_TRACE:trace}})});
+  try{
+   const first=await d.run(input);await d.control(first.runId,'stop');
+   for(const dispatchId of ['again','retry'])await assert.rejects(d.run({...input,dispatchId,sourceSessionId:first.sessionId,resumeFromRunId:first.runId}),error=>error.rejected && /原 Agent 会话已找不到|SOURCE_SESSION_MISMATCH/.test(error.message));
+   const frames=(await readFile(trace,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+   assert.equal(frames.filter(f=>f.method==='thread/start').length,1);
+   assert.equal(frames.filter(f=>f.method==='turn/start').length,1);
+   assert.deepEqual(frames.filter(f=>f.method==='thread/resume').map(f=>f.params.threadId),[first.sessionId,first.sessionId]);
+  }finally{await d.close();await rm(dir,{recursive:true,force:true});}
+ }
 });
 test('parallel different dispatch IDs cannot start the same task twice', async () => {
  const d=make();

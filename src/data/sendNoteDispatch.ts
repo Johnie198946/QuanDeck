@@ -1,9 +1,9 @@
-import {instant} from './timeline';
 import type { WorkdeckDataSource, NoteTaskOrigin } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
 import type { NoteDispatchSettings } from './noteDispatchLogic';
 import type { OutputAttachment, Snapshot } from './types';
 import { canRetryDispatch } from './dispatchRecovery';
+import { instant } from './timeline';
 
 type Source = Pick<WorkdeckDataSource, 'createTaskWithAttachments' | 'listProjects'> & Partial<Pick<RuntimeCommands, 'dispatchProjectTask' | 'setTaskSourceDirectory'> & Pick<WorkdeckDataSource,'retryDispatch'>>;
 interface Input {
@@ -30,6 +30,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
   try {
     const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
     if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在帮你管核对。'};
+    if (snapshot.tasks[taskId].manualClosure) return {...claimed, ok:false, message:'这项任务已结束。'};
     const prior = latestExecution(snapshot, taskId);
     const plan = snapshot.plans.find(row => row.id === snapshot.tasks[taskId].schedulePlanId && row.taskId===taskId);
     if (!prior && plan?.cancelled) return {...claimed,ok:false,message:'任务安排已取消，请在原任务重新安排。'};
@@ -37,7 +38,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       return {...claimed,deferred:true,message:'已排期，到点后派发。'};
     const mayRetry = async () => {
       const latest = (await api.listProjects()).find(project => project.project.id === projectId);
-      if (!latest?.tasks[taskId]) return false;
+      if (!latest?.tasks[taskId] || latest.tasks[taskId].manualClosure) return false;
       const session = latestExecution(latest, taskId);
       return !session || canRetryDispatch(session);
     };
@@ -64,9 +65,9 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       try {
         binding = await api.setTaskSourceDirectory?.(projectId,taskId,agentId,sourceDirectory);
       } catch (error) {
-        return {...claimed,ok:false,retryable:true,message:'任务已保存，源码文件夹绑定失败。' + (error instanceof Error ? error.message : '请重试。')};
+        return {...claimed,ok:false,retryable:true,message:'任务已保存，工作文件夹绑定失败。' + (error instanceof Error ? error.message : '请重试。')};
       }
-      if (!binding?.ok) return {...claimed,ok:false,retryable:true,message:binding?.message || '任务已保存，源码文件夹尚未绑定，请重试。'};
+      if (!binding?.ok) return {...claimed,ok:false,retryable:true,message:binding?.message || '任务已保存，工作文件夹尚未绑定，请重试。'};
     }
     const sent = await api.dispatchProjectTask(projectId, taskId, agentId);
     const message = [claimed.dispatchMode === 'split' ? claimed.message : '', sent.ok ? (sent.message || '已派发给 Agent。') : '任务已保存。' + (sent.message || '连接失败，可在任务中重试。')].filter(Boolean).join(' ');

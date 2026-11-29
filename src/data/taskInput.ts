@@ -2,6 +2,9 @@ import type { OutputAttachment, Session, Snapshot } from './types';
 import { validateTaskAttachments } from './taskAttachments';
 import { taskKey, taskDependencyReady } from './collaboration';
 import { goalDeliveryReadiness } from './goalDelivery';
+import { latestAttempt } from './orchestration';
+import { sessionView } from './derive';
+import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { taskExecutionPresentation } from './taskExecutionPresentation';
 
 export interface TaskInputDraft { schema: 'quandeck.task-input.v1'; id: string; text: string; attachments?: OutputAttachment[] }
@@ -63,7 +66,18 @@ export function canReplyToTask(snapshot: Snapshot, session: Session): boolean {
 /** Do not redirect a blocked child conversation into an older paused parent run. */
 export function taskReplyTargets(snapshot: Snapshot, taskId: string): Session[] {
   const scope = taskExecutionPresentation(snapshot, taskId);
-  const ids = scope.hasChildActivity ? scope.rows.flatMap(row => row.sessionId ? [row.sessionId] : []) : snapshot.tasks[taskId]?.sessionIds ?? [];
+  // A finished child turn may accept voluntary feedback without generating a user reminder.
+  const tree = snapshot.orchestrations?.[taskId];
+  const idleChildren = tree ? Object.values(tree.items).flatMap(item => {
+    if (item.owner === 'me' || item.status === 'done' || item.status === 'cancelled') return [];
+    const id = latestAttempt(tree,item)?.sessionId;
+    const session = id && snapshot.sessions[id];
+    return session && !session.linkedAsHistory && sessionView(session) === 'turn_ended' &&
+      !reviewWaitPresentation(snapshot,session) ? [session.id] : [];
+  }) : [];
+  const ids = scope.hasChildActivity || idleChildren.length
+    ? [...scope.rows.flatMap(row => row.entry?.sessionId ? [row.entry.sessionId] : []), ...idleChildren]
+    : snapshot.tasks[taskId]?.sessionIds ?? [];
   return [...new Set(ids)].flatMap(id => snapshot.sessions[id] && canReplyToTask(snapshot, snapshot.sessions[id]) ? [snapshot.sessions[id]] : []);
 }
 /** Native files only; internal task/session drags must retain their original behavior. */

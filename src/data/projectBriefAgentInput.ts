@@ -1,12 +1,13 @@
 import { homeBoardCards } from '../components/homepage/homeBoardData';
 import { buildProjectBriefs } from '../components/homepage/projectBriefs';
 import type { KnowledgeNote } from './knowledgeNotes';
+import { buildProjectRelayMemory, projectDiscussionRecords } from './projectRelayMemory';
 import { legacyNoteSources } from './noteTaskSource';
 import { briefInsightInput } from './projectBriefInsight';
 import type { Snapshot } from './types';
 
 /** Rebuild the visible project from saved records. The renderer only sends its project and revision. */
-export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[]) {
+function savedBrief(snapshot: Snapshot, notes: KnowledgeNote[]) {
   const now = Date.now();
   const projectId = snapshot.project.id;
   const legacy = legacyNoteSources([snapshot], notes);
@@ -16,6 +17,23 @@ export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[
   }
   const linked = notes.filter(note => referenced.has(note.id) || note.projectQuotes?.some(quote => quote.projectId === projectId));
   const cards = homeBoardCards([snapshot], linked, legacy, now);
-  const brief = buildProjectBriefs([snapshot], cards, linked, now).briefs.find(row => row.id === projectId);
-  return briefInsightInput(projectId, brief?.evidence ?? []);
+  return buildProjectBriefs([snapshot], cards, linked, now).briefs.find(row => row.id === projectId);
+}
+
+export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[]) {
+  return briefInsightInput(snapshot.project.id, savedBrief(snapshot, notes)?.evidence ?? []);
+}
+
+/** Match the ordinary task relay. The current question does not choose which project memories survive. */
+export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[], _query?: string) {
+  const {id,name} = snapshot.project;
+  const notebook = projectDiscussionRecords(id, notes);
+  const memory = buildProjectRelayMemory(snapshot,id,notebook);
+  const liveNoteIds = new Set(notes.filter(note => !note.archivedAt).map(note => note.id));
+  const sourceNoteIds = [...new Set([
+    ...notebook.quotes.map(row => row.noteId),
+    ...notebook.discussions.flatMap(row => [row.noteId, ...(row.attachmentRefs ?? []).map(ref => ref.noteId),
+      ...(row.references ?? []).flatMap(ref => ref.kind === 'passage' ? [ref.noteId] : [])]),
+  ])].filter(id => liveNoteIds.has(id));
+  return { id,name,...memory,sourceNoteIds };
 }

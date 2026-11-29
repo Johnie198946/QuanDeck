@@ -102,7 +102,7 @@ export function Journal({projection, railControl, attention, running}:{attention
   const [addOpen,setAddOpen]=useState(false);
   useEffect(()=>{const open=()=>setAddOpen(true);window.addEventListener('quandeck:new-task',open);window.addEventListener('quandeck:prefill',open);return()=>{window.removeEventListener('quandeck:new-task',open);window.removeEventListener('quandeck:prefill',open)}},[]);
   const {total,completed:completeCount}=journal;
-  const pendingEntries = (m?: TaskCloseout) => m ? [m.root,...m.children].filter(entry=>entry.pending).length : 0;
+  const pendingEntries = (m?: TaskCloseout) => m && !m.done ? [m.root,...m.children].filter(entry=>entry.pending).length : 0;
   const pendingCount=journal.blocks.reduce((count,b)=>count+(b.kind==='task' ? pendingEntries(closeouts.get(b.taskId)) : 0),0);
   const unfinished = useMemo(() => pendingCount > 0 ? taskProgressTrail(snap).unfinished : 0,[pendingCount,snap]);
   const [doneOpen,setDoneOpen] = useState(false);

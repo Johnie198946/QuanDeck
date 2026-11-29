@@ -4,7 +4,7 @@ import { scheduleOutcomeGroups } from './scheduleOutcomeGroups';
 import { outcomeShelf } from '../components/homepage/outcomeShelf';
 import { scheduleEntries } from './agendaSchedule';
 import { occurrences, scheduleDate } from './scheduleOccurrence';
-import { buildKnowledgeIndex, buildNoteGraph, searchKnowledge } from './knowledgeIndex';
+import { buildKnowledgeIndex, searchKnowledge } from './knowledgeIndex';
 import { makeSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { noteListItems, type NoteList, type NoteListImage } from './noteListItems';
 import { selectProductAttention, productReminderHidden, readProductReminderActions } from './productAttention';
@@ -51,7 +51,7 @@ function requestedArea(question:string):WorkspaceArea|undefined {
   if (/帮你找|帮我找(?:一下)?(?:我|之前|以前)|全局搜索|(?:工作台|工作区).*(?:找|搜索)|我(?:之前|以前)(?:记|写|保存|收集)过/u.test(question)) return 'search';
   if (/帮你盯|(?:项目|工作台|当前|我的|哪些).{0,8}风险|告警|谁在执行|[Aa]gent.*在(?:忙|做)|等我(?:确认|处理|回复)|需要我处理/u.test(question)) return 'monitor';
   if (/首页|日程|甘特图|待办|今天.{0,9}(?:安排|要做|要忙|做什么)|成果库/u.test(question)) return 'home';
-  if (/帮你想|画布|方法模[板版]|工作流模[板版]|灵感逻辑|知识图谱|我的灵感/u.test(question)) return 'ideas';
+  if (/帮你想|画布|方法模[板版]|工作流模[板版]|灵感逻辑|我的灵感/u.test(question)) return 'ideas';
   if (/帮你记|我的笔记|我.{0,3}(?:写了|记了)几|笔记[里中]|多少(?:篇|条)笔记/u.test(question)) return 'notes';
   if (/帮你管|我的项目|项目进展|项目.*(?:任务|进行|进度)|任务.*(?:进度|状态)|(?:我|有|查|哪些|多少).{0,7}(?:项目|任务)/u.test(question)) return 'projects';
   if (/工作台|QuanDeck.*(?:查|记录)/iu.test(question)) return 'search';
@@ -121,16 +121,13 @@ export function queryWorkspace(source:WorkspaceSource,question:string,quote:stri
     }
     if (!templatesOnly) for(const {id:boardId,title,board} of methodBoards(library)) {
       const cards=new Map(board.nodes.map(n=>[n.noteId,n.idea?.title || notes.find(note=>note.id===n.noteId)?.title || '灵感']));
-      if(!/知识图谱|知识关联|连线/u.test(text)) for(const node of board.nodes) {
+      if(!/连线/u.test(text)) for(const node of board.nodes) {
         const sourceNoteId=node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? (!node.idea?node.noteId:undefined);
         rows.push({sourceNoteIds:sourceNoteId?[sourceNoteId]:undefined,group:title,label:cards.get(node.noteId)!,detail:node.idea?.detail,target:{page:'ideas',id:node.noteId,canvas:'note',boardId}});
       }
-      if(/连线|逻辑|关系|关联/u.test(text) && !/知识图谱/u.test(text)) for(const edge of board.links) {
+      if(/连线|逻辑|关系|关联/u.test(text)) for(const edge of board.links) {
         rows.push({group:title+' · 连线',label:cards.get(edge.from)+' → '+cards.get(edge.to),detail:[edge.label,edge.detail].filter(Boolean).join(' · '),target:{page:'ideas',id:edge.id,canvas:'link',boardId}});
       }
-    }
-    if(/图谱|知识关联|冲突|发现/u.test(text)) for(const edge of buildNoteGraph(library).edges){
-      rows.push({sourceNoteIds:edge.members,group:'知识图谱',label:edge.relation.title,detail:edge.relation.agent?.explanation||edge.relation.evidence.join(' · '),target:{page:'ideas',id:edge.from,evidenceKey:edge.relation.evidenceKey}});
     }
     noun=templatesOnly?'个方法模板':'条灵感记录';
   }else if(area==='projects'){

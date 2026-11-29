@@ -48,7 +48,7 @@ function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClos
   };
   return createPortal(<dialog ref={ref} className="qd-discussion-dialog qd-project-memory" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
     <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><button type="button" className="qd-icon-btn" aria-label="关闭项目记忆" onClick={onClose}><Icon name="close" size={18} /></button></header>
-    <p className="qd-dialog-description">先了解来由和下一步，再按需查阅交接与规范。任务只携带相关依据。</p>
+    <p className="qd-dialog-description">台账保存项目资料和交付记录，黑板显示当前分工和下一步。</p>
     <div className="qd-memory-views" role="group" aria-label="记忆内容">{([['brief', '项目简报'], ['tasks', '任务交接'], ['sources', '方向与规范'], ['reflection', '复盘经验']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>
     {view === 'reflection' && <ProjectReflection snapshot={snapshot} />}
     {view === 'tasks' && <section className="qd-memory-search" aria-label="本项目任务交接">

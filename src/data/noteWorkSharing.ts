@@ -144,8 +144,11 @@ function active(snapshot: Snapshot, task: Task) {
     row?.status !== "failed"
   );
 }
-function peerUnits(task: Task) {
-  return task.noteWork?.units ?? workUnits(task.title);
+function peerUnits(s: Snapshot, task: Task) {
+  if (task.noteWork) return task.noteWork.units;
+  if (task.originalTitle === undefined) return workUnits(task.title);
+  const spec = s.collaboration?.specs.find(row => row.key === task.id && row.revision === s.collaboration?.tasks[task.id]?.specRevision);
+  return workUnits(spec?.goal ?? task.originalTitle);
 }
 function taskMethods(task: Task) {
   return (task.inputs ?? []).filter(input => input.noteSource).map(input => noteMethodMaterials(input.noteLogic, input.noteCustomTags)).join("\n");
@@ -199,7 +202,7 @@ function record(
     });
 }
 function scopeSignature(logic: NoteDispatchSettings["logic"], files: OutputAttachment[], customTags: string[] = [], continuation?: NoteTaskOrigin['continuation'],noteImageIds?:string[]) {
-  const selection = continuation ? {logic,customTags,continuation,noteImageIds:noteImageIds ?? []} : customTags.length ? {logic, customTags} : logic;
+  const selection = continuation ? {logic,customTags,continuation,noteImageIds:noteImageIds ?? []} : noteImageIds ? {logic,customTags,noteImageIds:[...noteImageIds].sort()} : customTags.length ? {logic, customTags} : logic;
   return hashText(
     JSON.stringify(
       files.length ? [selection, [...files].sort((a, b) => a.id.localeCompare(b.id))] : selection,
@@ -239,7 +242,7 @@ function methodMatches(s: Snapshot, task: Task, key: string) {
   return (
     key === defaultScope &&
     (!spec ||
-      (spec.goal === task.title && ["existing-task-import", "task-created"].includes(spec.reason)))
+      ((spec.goal === task.title || spec.goal === task.originalTitle) && ["existing-task-import", "task-created"].includes(spec.reason)))
   );
 }
 function link(
@@ -266,7 +269,8 @@ function link(
   }
   inputs.push({
     id: request,
-    ...(origin.continuation && {continuation:structuredClone(origin.continuation),noteImageIds:origin.noteImageIds}),
+    ...(origin.continuation && {continuation:structuredClone(origin.continuation)}),
+    ...(origin.noteImageIds && {noteImageIds:origin.noteImageIds}),
     ...(files.length && { attachments: structuredClone(files) }),
     text: "来自笔记《" + (origin.title || "未命名") + "》\n" + text,
     at: new Date().toISOString(),
@@ -324,7 +328,7 @@ export function registerNoteWork(
     let matched: Task | undefined;
     const conflicts = new Map<string, string>();
     for (const peer of peers)
-      for (const theirs of peerUnits(peer)) {
+      for (const theirs of peerUnits(s, peer)) {
         const exact = unitKey(theirs) === unitKey(unit);
         if (exact && methodMatches(s, peer, logicKey)) matched ??= peer;
         else {
@@ -374,7 +378,7 @@ export function registerNoteWork(
   }
   const title = mine.length > 1 ? mine.map((x) => "- " + x).join("\n") : mine[0] || text;
   const task = saved ?? create(title);
-  if (saved && shared.length) task.title = title;
+  if (saved && shared.length && saved.originalTitle === undefined && !saved.titleRevision) task.title = title;
   task.owner = "agent";
   task.noteWork = {
     request,
@@ -447,9 +451,9 @@ export function noteWorkGuard(s: Snapshot, taskId: string): string | undefined {
   });
   const methodText = taskMethods(task);
   const writerMethods = new Map(writers.map(peer=>[peer.id,taskMethods(peer)]));
-  for (const unit of peerUnits(task))
+  for (const unit of peerUnits(s, task))
     for (const peer of writers)
-      for (const theirs of peerUnits(peer)) {
+      for (const theirs of peerUnits(s, peer)) {
         if (unitKey(unit) === unitKey(theirs))
           return "「" + unit + "」已经有人在做，请查看原任务。";
         const reason = writeConflict(unit+"\n"+methodText, theirs+"\n"+writerMethods.get(peer.id), !!work && !!peer.noteWork);
@@ -477,8 +481,8 @@ export function renderNoteWorkBoundary(s: Snapshot, taskId: string) {
     ...work.shared.map((row) => "已由 " + row.taskId + " 负责，不要重复：" + row.unit),
     ...peers
       .slice(0, 16)
-      .map((peer) => "同项目任务 " + peer.id + "：" + peerUnits(peer).join("；").slice(0, 240)),
-    '发现重复时，先停做争议部分。用 checkpoint 的 overlap 字段报告 {"taskId":"对方任务编号","mine":"本次完整条目","theirs":"对方完整条目","reason":"为何重叠"}，只继续无争议事项。不要更改别人的文件。',
+      .map((peer) => "同项目任务 " + peer.id + "：" + peerUnits(s, peer).join("；").slice(0, 240)),
+    '发现重复时，先停做争议部分。用 checkpoint 的 overlap 字段报告 {"taskId":"对方任务编号","mine":"本次完整条目","theirs":"对方完整条目","reason":"为何重叠"}，只继续无争议事项。若剩下的工作只能等对方成果到齐后复核，在 overlap 中加 waitForResult:true。系统会把成果送回本会话。不要更改别人的文件。',
   ].join("\n");
 }
 
@@ -526,7 +530,7 @@ export function reconcileNoteCheckpoint(s: Snapshot, taskId: string, remaining: 
   for (const unit of remaining) {
     if (work.shared.some((entry) => unitKey(entry.unit) === unitKey(unit))) continue;
     const matches = peers.filter((peer) =>
-      peerUnits(peer).some((theirs) => unitKey(theirs) === unitKey(unit)),
+      peerUnits(s, peer).some((theirs) => unitKey(theirs) === unitKey(unit)),
     );
     const owner = matches.find((peer) => methodMatches(s, peer, work.logicKey));
     if (!owner) {
@@ -575,7 +579,8 @@ export function checkpointOverlap(s: Snapshot, id: string, value: unknown) {
         (row[key] as string).trim() &&
         (row[key] as string).length <= 2000,
     ) ||
-    Object.keys(row).some((key) => !["taskId", "mine", "theirs", "reason"].includes(key))
+    (row.waitForResult !== undefined && typeof row.waitForResult !== "boolean") ||
+    Object.keys(row).some((key) => !["taskId", "mine", "theirs", "reason", "waitForResult"].includes(key))
   )
     throw Error("分工回报缺少任务编号、双方条目或原因");
   const task = s.tasks[id],
@@ -588,7 +593,7 @@ export function checkpointOverlap(s: Snapshot, id: string, value: unknown) {
     !active(s, task) ||
     !active(s, peer) ||
     !assigned(s, peer) ||
-    !peerUnits(peer).includes(row.theirs as string) ||
+    !peerUnits(s, peer).includes(row.theirs as string) ||
     !task.noteWork.units.includes(row.mine as string)
   )
     throw Error("项目中没有这两个仍有效的认领条目");
@@ -621,4 +626,5 @@ export function checkpointOverlap(s: Snapshot, id: string, value: unknown) {
     },
     [task, peer],
   );
+  return row.waitForResult === true ? peer.id : undefined;
 }

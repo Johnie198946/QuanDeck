@@ -86,3 +86,17 @@
 .qd-card-form textarea{resize:vertical}
 .qd-card-form>div{display:flex;gap:10px;justify-content:flex-end}
 .qd-card-form button{padding:3px 8px;color:#2d5eb7}
+
+.qd-workflow-summary { margin-inline: 6px; font-size: 12px; color: #52677d; }
+.qd-method-head .qd-workflow-run { background: #2459bc; color: white; padding-inline: 14px; }
+.qd-method-head .qd-workflow-run:disabled { background: #edf1f6; color: #687789; cursor: default; }
+.qd-method-head .qd-method-save { background: white; color: #38567c; }
+@media(max-width:900px) {
+  .qd-method-head-end { flex-wrap: wrap; justify-content: flex-end; }
+  .qd-workflow-summary { font-size: 11px; }
+}
+@media(max-width:670px) {
+  .qd-method-head-end { width: 100%; }
+  .qd-workflow-summary { flex: 1; }
+  .qd-method-rail { top: 102px; max-height: calc(100% - 150px); overflow-y: auto; }
+}

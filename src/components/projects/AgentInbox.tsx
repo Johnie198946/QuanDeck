@@ -1,11 +1,15 @@
+import type { RuntimeCommands } from '../../data/runtimeContracts';
+import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { canRetryDispatch } from '../../data/dispatchRecovery';
 import { resultExcerpt } from '../../data/resultExcerpt';
+import { deliveryReview } from '../../data/deliveryReview';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
 import type { OpenNoteSource } from './NoteDispatchTrail';
-import { formatInboxTime, inboxRows, type InboxFilter, type InboxRow } from './agentInboxData';
+import { formatInboxTime, inboxPausedExecution, inboxRows, inboxRowStatus, inboxTaskTitle, type InboxFilter, type InboxRow } from './agentInboxData';
 import { InboxTaskDetail } from './InboxTaskDetail';
+import { useProductAttention } from '../deck/ProductExecution';
 import type { ProjectBoardEntry } from './ProductProjects';
 import './agent-inbox.css';
 
@@ -15,19 +19,29 @@ function matches(row: InboxRow, filter: InboxFilter) {
   return filter === 'all' || (filter === 'returned' ? row.results.length>0 : row.group === filter);
 }
 
-function preview(row: InboxRow) {
+function preview(row: InboxRow, status: string) {
+  if (row.task.manualClosure?.note) return row.task.manualClosure.note;
+  if (row.handledBlocker && status === '已退回') return '尚未收到新版成果。';
+  if (row.partial) return row.partial.detail;
   if (row.problem) return resultExcerpt(row.problem,85);
   if (row.group === 'running') return row.session?.step?.label;
   return row.results.length ? resultExcerpt(row.results[0].record.text,85) : undefined;
 }
 
-function nextAction(row: InboxRow) {
+function nextAction(row: InboxRow, canCorrectReferences:boolean) {
+  if (row.task.manualClosure) return row.results.length ? '看成果' : '查看';
+  if (row.partial || row.automaticReview && !row.automaticReview.needsHelp) return '看进展';
   if (row.attention?.blockedSessionId) return '补材料';
   if (row.attention?.kind === 'question') return '回复';
   if (row.attention?.kind === 'permission') return '查看授权';
   if (row.attention?.kind === 'decision') return '确认方案';
+  if (row.receiptRepair && !row.attention) return row.receiptRepair.state === 'needs_help' ? '查看原因' : '看进展';
+  if (referenceCorrectionRunning(row.session)) return '看进展';
+  if (canCorrectReferences && currentReferenceFailure(row.snapshot,row.session)) return '处理成果引用';
+  if (inboxPausedExecution(row)?.available) return '恢复任务';
   if (canRetryDispatch(row.session)) return '重试发送';
   if (row.canDispatch) return '发任务';
+  if (row.results.some(result => result.artifactId && deliveryReview(row.snapshot, result.artifactId)?.canAccept)) return '去验收';
   if (row.group === 'attention') return '查看原因';
   if (row.group === 'running') return '看进展';
   return row.results.length ? '看成果' : '查看';
@@ -35,7 +49,7 @@ function nextAction(row: InboxRow) {
 
 interface Props {
   initial?: ProjectBoardEntry;
-  onWriteNote:()=>void;
+  onCreateProject:()=>void;
   onOpenNote:OpenNoteSource;
   onAttention:(id:string)=>void;
   onTools:(projectId?:string)=>void;
@@ -48,8 +62,9 @@ export function AgentInbox(props:Props) {
   return <InboxView key={JSON.stringify([initial?.projectId,initial?.taskId,initial?.itemId,initial?.resultId,initial?.attentionId])} {...props}/>;
 }
 
-function InboxView({initial,onWriteNote,onOpenNote,onAttention,onTools,onEditProject}:Props) {
-  const {snap,projectSnapshots} = useWorkdeck();
+function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEditProject}:Props) {
+  const {api,snap,projectSnapshots} = useWorkdeck();
+  const canCorrectReferences = api.mode === 'live' && typeof (api as Partial<RuntimeCommands>).correctResultReferences === 'function';
   const projects = useMemo(()=>{
     const byId=new Map(projectSnapshots.map(project=>[project.project.id,project]));
     if (snap.project.id) byId.set(snap.project.id,snap);
@@ -57,7 +72,8 @@ function InboxView({initial,onWriteNote,onOpenNote,onAttention,onTools,onEditPro
   },[snap,projectSnapshots]);
   const [projectId,setProjectId]=useState(initial?.projectId ?? '');
   const [target,setTarget]=useState(initial);
-  const rows=useMemo(()=>inboxRows(projects.filter(project=>!projectId || project.project.id===projectId),target),[projects,projectId,target]);
+  const { state:reminders, now } = useProductAttention(projects);
+  const rows=useMemo(()=>inboxRows(projects.filter(project=>!projectId || project.project.id===projectId),target,reminders,now),[projects,projectId,target,reminders,now]);
   const [filter,setFilter]=useState<InboxFilter>('all');
   const [opened,setOpened]=useState(initial?.taskId ? JSON.stringify([initial.projectId,initial.taskId]) : undefined);
   const rowRef=useRef<HTMLLIElement>(null);
@@ -109,9 +125,10 @@ function InboxView({initial,onWriteNote,onOpenNote,onAttention,onTools,onEditPro
             {!menuProject.id && <button type="button" onClick={()=>{closeMenu(true);onTools();}}>项目工具</button>}
           </div>
         </details>
-        <button type="button" className="qp-btn primary" onClick={onWriteNote}><Icon name="pencil" size={15}/>写需求</button>
+        <button type="button" className="qi-create-project" title="创建项目" aria-label="创建项目" onClick={onCreateProject}><Icon name="plus" size={20}/></button>
       </div>
     </header>
+    {projects.length>0 && <nav className="qi-shortcuts" aria-label="快速进入项目">{projects.map(({project})=><button key={project.id} type="button" title={`打开项目：${project.name}`} onClick={()=>onTools(project.id)}><Icon name="folder" size={15}/><span>{project.name}</span><Icon name="chevron-right" size={13}/></button>)}</nav>}
     <section className="qi-stream" aria-label="收到的任务">
       <nav className="qi-filters" aria-label="任务筛选">{filters.map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}<span>{rows.filter(row=>matches(row,key)).length}</span></button>)}</nav>
       {initial?.taskId && target && !rows.some(row=>row.task.id===initial.taskId) && <p role="status" className="qi-missing">原任务已不可用。</p>}
@@ -119,17 +136,17 @@ function InboxView({initial,onWriteNote,onOpenNote,onAttention,onTools,onEditPro
         {!rows.length && <p>在「帮你记」选中需求，点纸飞机发送。</p>}</div>}
       <ul className="qi-list">{visible.map(row=>{
         const expanded=opened===row.key;
-        const excerpt=expanded ? undefined : preview(row);
+        const status=inboxRowStatus(row);
+        const excerpt=expanded ? undefined : preview(row,status);
         const scope=target?.taskId===row.task.id && target?.projectId===row.snapshot.project.id ? target : undefined;
         return <li key={row.key} data-open={expanded} ref={expanded ? rowRef : undefined}>
           <button type="button" className="qi-row" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined}
             onClick={()=>{setOpened(expanded?undefined:row.key);setTarget(undefined);}}>
-            <span className={'qi-status is-'+row.group}><i/>{row.status}</span>
-            <span className="qi-row-body"><strong>{row.task.title}</strong>
-              <span className="qi-meta">{row.snapshot.project.name}<i/>{row.agent}</span>
-              {excerpt && <span className="qi-excerpt">{excerpt}</span>}</span>
-            <span className="qi-row-end"><time dateTime={row.at}>{formatInboxTime(row.at)}</time>{!expanded && row.results.length>0 && <small>{row.results.length} 项成果</small>}</span>
-            <span className="qi-action">{expanded ? '收起' : nextAction(row)}<Icon name={expanded?'chevron-down':'chevron-right'} size={15}/></span>
+            <span className="qi-row-lead"><strong className="qi-row-title">{inboxTaskTitle(row)}</strong>
+            <span className={'qi-status is-'+(status==='已退回'?'revision':status==='待验收'?'review':row.group)}><i/>{status}</span></span>
+            <span className="qi-meta">{row.snapshot.project.name}<i/>{row.agent}<i/><time dateTime={row.at}>{formatInboxTime(row.at)}</time>{!expanded && row.results.length > 1 && <><i/>{row.results.length} 项成果</>}</span>
+            {excerpt && <span className="qi-excerpt">{excerpt}</span>}
+            <span className="qi-action">{expanded ? '收起' : nextAction(row,canCorrectReferences)}<Icon name={expanded?'chevron-down':'chevron-right'} size={15}/></span>
           </button>
           {expanded && <div id={detailId}><InboxTaskDetail key={JSON.stringify([row.key,scope?.itemId,scope?.resultId])} row={row}
             itemId={scope?.itemId} resultId={scope?.resultId} onShowTask={()=>setTarget(undefined)}

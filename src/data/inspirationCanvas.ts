@@ -1,3 +1,6 @@
+import { isCanvasLinkCondition, type CanvasLinkCondition } from "./canvasLinkConditions";
+import { isCanvasDataset, type CanvasDataset } from "./canvasDataset";
+import { isCanvasMethod, isCanvasMethodResult, type CanvasMethod, type CanvasMethodResult } from "./canvasMethod";
 import type { OutputAttachment } from "./types";
 
 export interface IdeaSource {
@@ -29,10 +32,76 @@ export interface CanvasPoint {
   x: number;
   y: number;
 }
+
+export const NODE_CAPABILITIES = ["research", "plan", "filter", "book", "check", "hotel", "custom"] as const;
+export type NodeCapability = typeof NODE_CAPABILITIES[number];
+export const NODE_CAPABILITY_LABELS: Record<NodeCapability, string> = {
+  research: "搜索资料",
+  plan: "制定计划",
+  filter: "筛选比较",
+  book: "预订准备",
+  check: "核对检查",
+  hotel: "酒店筛选",
+  custom: "自定义能力",
+};
+export const NODE_CONFIGURATION_LIMITS = { location: 500, requirements: 1800, output: 1000 } as const;
+export const ONSEN_LABELS = { none: "不限温泉", prefer: "优先有温泉", required: "必须有温泉" } as const;
+export interface NodeConfiguration {
+  onsen?: keyof typeof ONSEN_LABELS;
+  capability: NodeCapability;
+  budget?: {
+    amount: number;
+    currency: "CNY" | "JPY" | "USD";
+    unit: "total" | "night" | "person";
+  };
+  location?: string;
+  requirements?: string;
+  output?: string;
+}
+
+export function createNodeConfiguration(capability: NodeCapability = "custom"): NodeConfiguration {
+  return { capability };
+}
+
+/** The query is data, never a URL supplied by the node. */
+export function googleMapsSearchUrl(query: string): string | undefined {
+  const location = query.trim();
+  if (!location) return undefined;
+  const url = new URL("https://www.google.com/maps/search/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("query", location);
+  return url.toString();
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+export function isNodeConfiguration(value: unknown): value is NodeConfiguration {
+  if (!isObject(value) || !NODE_CAPABILITIES.includes(value.capability as NodeCapability) ||
+      Object.keys(value).some(key => !["capability", "budget", "location", "requirements", "output", "onsen"].includes(key))) return false;
+  for (const field of ["location", "requirements", "output"] as const) {
+    const text = value[field];
+    if (text !== undefined && (typeof text !== "string" || text.length > NODE_CONFIGURATION_LIMITS[field])) return false;
+  }
+  if (value.onsen !== undefined && (typeof value.onsen !== "string" || !Object.prototype.hasOwnProperty.call(ONSEN_LABELS, value.onsen))) return false;
+  const budget = value.budget;
+  return budget === undefined || (isObject(budget) &&
+    Object.keys(budget).every(key => ["amount", "currency", "unit"].includes(key)) &&
+    typeof budget.amount === "number" && Number.isFinite(budget.amount) && budget.amount >= 0 &&
+    ["CNY", "JPY", "USD"].includes(budget.currency as string) &&
+    ["total", "night", "person"].includes(budget.unit as string));
+}
+
 export interface InspirationNode extends CanvasPoint {
   // Existing files use noteId as their stable node and connection key.
   noteId: string;
   idea?: CanvasIdea;
+  displayTitle?: string;
+  resultCard?: { expectation: string; result?: CanvasMethodResult; failure?: {message:string; at:string} };
+  configuration?: NodeConfiguration;
+  dataset?: CanvasDataset;
+  methodCall?: CanvasMethod;
 }
 export interface InspirationLink {
   id: string;
@@ -41,6 +110,7 @@ export interface InspirationLink {
   label: string;
   detail: string;
   reverseDetail: string;
+  conditions?: CanvasLinkCondition[];
 }
 export interface InspirationBoard {
   nodes: InspirationNode[];
@@ -85,6 +155,13 @@ export function isInspirationBoard(value: unknown): value is InspirationBoard {
       typeof node?.noteId !== "string" ||
       nodeIds.has(node.noteId) ||
       (node.idea !== undefined && !isCanvasIdea(node.idea)) ||
+      (node.displayTitle !== undefined && (typeof node.displayTitle !== "string" || !node.displayTitle.trim() || node.displayTitle.length > 240)) ||
+      (node.resultCard !== undefined && (!node.resultCard || typeof node.resultCard.expectation !== "string" ||
+        node.resultCard.expectation.length > 2000 || (node.resultCard.failure !== undefined && (!node.resultCard.failure ||
+          typeof node.resultCard.failure.message !== "string" || !Number.isFinite(Date.parse(node.resultCard.failure.at)))) || (node.resultCard.result !== undefined && !isCanvasMethodResult(node.resultCard.result)))) ||
+      (node.dataset !== undefined && !isCanvasDataset(node.dataset)) ||
+      (node.methodCall !== undefined && !isCanvasMethod(node.methodCall)) ||
+      (node.configuration !== undefined && !isNodeConfiguration(node.configuration)) ||
       !Number.isFinite(node.x) ||
       !Number.isFinite(node.y) ||
       node.x < 0 ||
@@ -105,6 +182,7 @@ export function isInspirationBoard(value: unknown): value is InspirationBoard {
       !nodeIds.has(edge.to) ||
       typeof edge.label !== "string" ||
       typeof edge.detail !== "string" ||
+      (edge.conditions !== undefined && (!Array.isArray(edge.conditions) || !edge.conditions.every(isCanvasLinkCondition))) ||
       typeof edge.reverseDetail !== "string"
     )
       return false;
@@ -116,8 +194,8 @@ export function isInspirationBoard(value: unknown): value is InspirationBoard {
   return true;
 }
 
-export const NODE_WIDTH = 184;
-export const NODE_HEIGHT = 80;
+export const NODE_WIDTH = 248;
+export const NODE_HEIGHT = 216;
 
 export function insertInspiration(board: InspirationBoard, noteId: string, idea?: CanvasIdea) {
   if (idea && !isCanvasIdea(idea)) throw new Error("灵感缺少内容或来源");
@@ -126,7 +204,7 @@ export function insertInspiration(board: InspirationBoard, noteId: string, idea?
   for (let index = 0; ; index++) {
     const col = index % 3;
     const x = 36 + col * (NODE_WIDTH + 96);
-    const y = 112 + Math.floor(index / 3) * 170 + (col % 2) * 96;
+    const y = 112 + Math.floor(index / 3) * (NODE_HEIGHT + 90) + (col % 2) * 40;
     if (
       board.nodes.every(
         (node) =>
@@ -146,7 +224,9 @@ export function removeInspiration(board: InspirationBoard, noteId: string) {
 
 export function connectInspirations(board: InspirationBoard, from: string, to: string) {
   if (from === to) throw new Error("请选择另一张卡片。");
-  if (![from, to].every((id) => board.nodes.some((node) => node.noteId === id)))
+  const source = board.nodes.find(node => node.noteId === from);
+  const target = board.nodes.find(node => node.noteId === to);
+  if (!source || !target)
     throw new Error("这张卡片已从画布移除。");
   const existing = board.links.find((link) => link.from === from && link.to === to);
   if (existing) return existing;
@@ -154,7 +234,7 @@ export function connectInspirations(board: InspirationBoard, from: string, to: s
     id: crypto.randomUUID(),
     from,
     to,
-    label: "接着",
+    label: source.methodCall ? "传递结果" : source.dataset ? "读取资料" : "接着",
     detail: "",
     reverseDetail: "",
   };
@@ -173,6 +253,10 @@ export function reverseInspiration(board: InspirationBoard, id: string) {
 
 export function describeInspiration(from: string, to: string, label: string) {
   switch (label.trim()) {
+    case "读取资料":
+      return "「" + to + "」读取「" + from + "」提供的资料。";
+    case "传递结果":
+      return "「" + from + "」取得的结果作为「" + to + "」的输入。";
     case "前往":
       return "先按「" + from + "」游玩，再前往「" + to + "」继续行程。";
     case "参考":

@@ -228,7 +228,7 @@ export function WorkDetail({
               开始
             </button>
           )}
-          {candidate && <DeliveryReview artifactId={candidate} actionLabel="验收子任务成果" />}
+          {candidate && <DeliveryReview artifactId={candidate} />}
           {item.status === "done" && (
             <button type="button" className="qd-btn ghost small" onClick={() => api.setWorkStatus(o.taskId, item.id, "not_started")}>
               重新打开
@@ -291,7 +291,7 @@ export function WorkDetail({
       <TaskProgressTrail snapshot={snap} scope={{ taskId: o.taskId, workItemId: item.id }} />
       <TaskHandoffPanel taskId={o.taskId} workItemId={item.id} />
       {notes}
-      <div className="qd-detail-actions">{candidate && <DeliveryReview artifactId={candidate} actionLabel="验收子任务成果" />}{resultEntry}<AnnotationHistory key={item.id} taskId={o.taskId} itemId={item.id}/></div>
+      <div className="qd-detail-actions">{candidate && <DeliveryReview artifactId={candidate} />}{resultEntry}<AnnotationHistory key={item.id} taskId={o.taskId} itemId={item.id}/></div>
       <details className="qd-work-disclosure">
         <summary>执行记录与用量</summary>
         <dl className="qd-detail-dl">

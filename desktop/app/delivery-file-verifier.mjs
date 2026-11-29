@@ -6,7 +6,7 @@ import { unzipSync } from 'fflate';
 
 const maximum = 25 * 1024 * 1024;
 const inside = (root, target) => target !== root && target.startsWith(root + path.sep);
-const textFormats = ['md','markdown','txt','html','csv','json','svg','js','mjs','cjs','jsx','ts','tsx','css','scss','py','rs','go','java','c','cpp','h','swift','kt','sql','sh','yml','yaml','toml','xml'];
+const textFormats = ['md','markdown','txt','patch','diff','html','csv','json','svg','js','mjs','cjs','jsx','ts','tsx','css','scss','py','rs','go','java','c','cpp','h','swift','kt','sql','sh','yml','yaml','toml','xml'];
 const formats = {
   ...Object.fromEntries(textFormats.map(ext=>[ext,'text/plain'])), mp4:'video/mp4', webm:'video/webm', mp3:'audio/mpeg', wav:'audio/wav', gif:'image/gif',
   md: 'text/markdown', txt: 'text/plain', html: 'text/html', csv: 'text/csv', json: 'application/json',
@@ -67,8 +67,62 @@ export async function readDeliveryFile(root, value) {
   } finally { await handle.close(); }
 }
 
+// Bound decoded memory before asking the native image codec to allocate a bitmap.
+function declaredImageSize(bytes, extension) {
+  if (extension === 'png' && bytes.length >= 24 && bytes.toString('ascii', 12, 16) === 'IHDR')
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  if (extension === 'webp' && bytes.length >= 30) {
+    const chunk = bytes.toString('ascii', 12, 16);
+    if (chunk === 'VP8X') return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
+    if (chunk === 'VP8 ') return { width: bytes.readUInt16LE(26) & 16383, height: bytes.readUInt16LE(28) & 16383 };
+    if (chunk === 'VP8L') {
+      const size = bytes.readUInt32LE(21);
+      return { width: 1 + (size & 16383), height: 1 + ((size >>> 14) & 16383) };
+    }
+  }
+  if (extension === 'jpg' || extension === 'jpeg') {
+    let pos = 2;
+    while (pos + 9 <= bytes.length && bytes[pos] === 255) {
+      while (bytes[pos] === 255) pos++;
+      const marker = bytes[pos++];
+      if (marker === 0xda || marker === 0xd9 || pos + 7 > bytes.length) break;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+        return { width: bytes.readUInt16BE(pos + 5), height: bytes.readUInt16BE(pos + 3) };
+      const length = bytes.readUInt16BE(pos);
+      if (length < 2) break;
+      pos += length;
+    }
+  }
+}
+
+async function freezeCriterionImages(root, paths, projectId, store, decodeImageSize) {
+  if (!Array.isArray(paths) || paths.length > 64) throw Error('本次提交的验收配图数量无效');
+  const files = [];
+  let total = 0;
+  for (const value of new Set(paths)) {
+    if (typeof value !== 'string' || !value.trim() || /[\x00-\x1f]/.test(value) || path.isAbsolute(value) || value.split(/[\\/]/).includes('..'))
+      throw Error('验收配图须使用任务目录内的相对路径');
+    const { bytes, name, relative } = await readDeliveryFile(root, value);
+    total += bytes.length;
+    if (total > 64 * 1024 * 1024) throw Error('一次提交的验收配图总量超过 64 MB');
+    const ext = path.extname(name).slice(1).toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'webp'].includes(ext)) throw Error('验收配图须为 PNG、JPEG 或 WebP 图片');
+    const mimeType = validateDeliveryBytes(bytes, ext);
+    const declared = declaredImageSize(bytes, ext);
+    if (!declared?.width || !declared.height || declared.width * declared.height > 24_000_000) throw Error('验收配图尺寸无效或超过 2400 万像素');
+    const imageSize = decodeImageSize?.(bytes);
+    if (!Number.isSafeInteger(imageSize?.width) || !Number.isSafeInteger(imageSize?.height) ||
+        imageSize.width < 1 || imageSize.height < 1 || imageSize.width * imageSize.height !== declared.width * declared.height)
+      throw Error('无法解码验收配图，请重新截取并保存为 PNG');
+    const saved = await store.saveAttachment(projectId, { name, type: mimeType, bytes, contentAddressed: true });
+    files.push({ attachmentId: saved.id, name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+      mimeType, imageSize, verifiedAt: new Date().toISOString(), path: value, storagePath: relative });
+  }
+  return files;
+}
+
 /** Trusted adapter only. Model paths are resolved against the owned run, never a renderer root. */
-export function createDeliveryFileVerifier({ snapshot, readRun, store }) {
+export function createDeliveryFileVerifier({ snapshot, readRun, store, decodeImageSize }) {
   return async input => {
     if (!Array.isArray(input.items) || input.items.length > 64) throw Error('交付件数量无效');
     const project = await snapshot(input.projectId), run = await readRun(input.runId);
@@ -100,6 +154,7 @@ export function createDeliveryFileVerifier({ snapshot, readRun, store }) {
       if (!saved) saved = await store.saveAttachment(input.projectId, { name, type: mimeType, bytes, contentAddressed:true });
       result.push({ attachmentId: saved.id, name, bytes: bytes.length, sha256, mimeType, verifiedAt: new Date().toISOString(), ...(["md", "txt", "json"].includes(extension) && bytes.length <= 300000 && bytes.toString("utf8").length <= 100000 ? { textBody: bytes.toString("utf8") } : {}), ...(relative ? { path: item.path, storagePath: relative } : {}) });
     }
+    if (input.evidencePaths !== undefined) result.push(...await freezeCriterionImages(root, input.evidencePaths, input.projectId, store, decodeImageSize));
     return result;
   };
 }

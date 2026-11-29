@@ -24,7 +24,7 @@ export function executionProgress(view: SessionView | 'queued', step?: Step | nu
   if (view === 'archived' || view === 'cancelled') return null;
   const labels: Record<Exclude<SessionView, 'archived' | 'cancelled'> | 'queued', string> = {
     submitting: '正在发送任务', acknowledged: '已接收 · 等待执行', queued: '排队等待执行',
-    running: '正在执行', waiting_reply: '等待你的回复', waiting_permission: '等待你的授权',
+    turn_ended: '本轮已结束', running: '正在执行', waiting_reply: '等待你的回复', waiting_permission: '等待你的授权',
     paused: '已暂停', failed: '执行遇到问题', rejected: '任务未发送成功', unknown: '正在核对发送结果',
   };
   const state = view === 'running' || view === 'submitting' ? 'flowing'

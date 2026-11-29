@@ -67,9 +67,13 @@ const content: HandoffContent = {
   remaining: [],
   nextSteps: ["将规范和边界交给开发任务"],
 };
+const fileNotes = [{ reference:"specs/交互规范.md", category:"设计", purpose:"联调", description:"交互与验收依据", handoff:"交给开发任务" }];
+const deliveredContent = {...content,files:fileNotes};
+const badFile = command("submit", { title: "未登记的文件", body: "没有附件", handoff: deliveredContent }, source);
+assert.equal(badFile.code, "HANDOFF_INVALID");
 const submitted = command(
   "submit",
-  { title: "规范查阅结果", body: "完整事实正文，不以开头作为人工提供的总结。", handoff: content },
+  { title: "规范查阅结果", body: "完整事实正文，不以开头作为人工提供的总结。[交互规范](specs/交互规范.md)", handoff: deliveredContent },
   source,
 );
 assert(submitted.ok, submitted.message);
@@ -84,7 +88,8 @@ assert.equal(first.origin, "recorded");
 assert.equal(first.record.contentOrigin, "provided");
 assert.equal(first.record.submissionId, submitted.resourceId);
 assert.equal(first.record.content.summary, content.summary);
-assert.equal(first.record.contentHash, hashText(stableContent(content)));
+assert.deepEqual(first.record.content.files, fileNotes);
+assert.equal(first.record.contentHash, hashText(stableContent(deliveredContent)));
 assert.equal(first.reviewStatus, "unreviewed");
 assert.equal(
   first.record.sequence,
@@ -296,11 +301,9 @@ assert(
 assert(getTaskHandoff(snapshot, source)!.stale);
 assert.equal(JSON.stringify(getTaskHandoff(snapshot, source)!.record), original);
 const documents = exportCollaboration(snapshot);
-// Compact default projections point to source records; full business history remains explicit.
-for (const document of [documents.ledger, documents.blackboard]) {
-  assert(!document.includes(content.summary), 'default projection does not repeat full handoffs');
-  assert(document.includes('来源') || document.includes('交接'));
-}
+// Full business handoffs belong in the ledger. The board links to them.
+assert(documents.ledger.includes(content.summary));
+assert(!documents.blackboard.includes(content.summary));
 const recovery = exportCollaboration(snapshot, { includeAudit: true });
 for (const text of [first.record.id, first.record.artifactId, target]) assert(recovery.json.includes(text), text);
 assert.equal(getTaskHandoff(snapshot, source)!.record.content.summary, content.summary);

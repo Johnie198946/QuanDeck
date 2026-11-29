@@ -14,6 +14,7 @@ const list = (items: string[]) => items.length ? items.map(item => '- ' + item).
 
 /** Workflow guidance is derived from current facts, never recorded as an Agent's handoff. */
 function stateNextSteps(snapshot: Snapshot, row: LedgerRow, stale: boolean, reviewNote?: string): string[] {
+  if (snapshot.tasks[row.taskId]?.manualClosure) return [];
   if (row.status === 'cancelled') return ['本任务已取消，不安排继续执行。'];
   if (reviewNote) return ['按验收意见修改并重新提交：' + reviewNote];
   if (stale) return ['先核对已变化的要求或前置成果，更新交付后重新验收。'];
@@ -72,6 +73,7 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
   const leaves = new Set(leafTaskRows(snapshot, liveRows).map(row => row.key));
   const entries = liveRows.sort((a,b) => a.key.localeCompare(b.key)).map(row => {
     const memory = row.handoff;
+    const closure = snapshot.tasks[row.taskId]?.manualClosure;
     const review = row.latestSubmissionId ? currentChangeRequest(row, submissions.get(row.latestSubmissionId), reviews.get(row.latestSubmissionId)) : undefined;
     const valid = memory && !memory.stale && !row.requiresRevalidation && memory.current;
     const summary = memory?.record.content.summary ?? '尚未提交任务总结与交接';
@@ -87,6 +89,7 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
       key: row.key, title: row.title, owner: row.owner, status: row.status,
       goal: row.spec.goal, criteria: [...row.spec.criteria], specId: row.spec.id, specRevision: row.specRevision,
       dependencies: [...row.dependencies],
+      ...(closure ? {manualClosure: closure} : {}),
       summary: valid ? summary.slice(0, 500) : memory ? '已有交接来源失效，需重新核对；不能作为当前结论' : summary,
       summaryTruncated: !!valid && summary.length > 500, summaryTotalChars: summary.length,
       contentOrigin: memory?.record.contentOrigin,
@@ -94,7 +97,7 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
       ...(handoff ? { content: handoff } : {}), stale,
       nextSteps: recordedNextSteps.length ? recordedNextSteps : stateNextSteps(snapshot, row, stale, review?.note),
       nextStepsSource: recordedNextSteps.length ? 'handoff' as const : 'current-state' as const,
-      ...(row.blockReason ? { blocker: row.blockReason } : {}),
+      ...(!closure && row.blockReason ? { blocker: row.blockReason } : {}),
       successors: (memory?.successors ?? []).map(item => ({ key: item.key, title: item.title, status: item.status })),
       legacyCompletion: !!row.legacyCompletion,
     };
@@ -125,13 +128,14 @@ export function renderTaskMemoryDetail(snapshot: Snapshot, key: string): string 
   const stale = !!row.requiresRevalidation || !!row.handoff?.stale;
   return [
     '## ' + row.title,
-    [statusLabels[row.status] ?? row.status, row.archived && '已归档', stale && '需复核', row.legacyCompletion && '历史导入，未重新验收'].filter(Boolean).join(' · '),
+    [snapshot.tasks[row.taskId]?.manualClosure ? '已结束' : statusLabels[row.status] ?? row.status, row.archived && '已归档', stale && '需复核', row.legacyCompletion && '历史导入，未重新验收'].filter(Boolean).join(' · '),
+    ...(snapshot.tasks[row.taskId]?.manualClosure?.note ? ['结束说明：' + snapshot.tasks[row.taskId].manualClosure!.note] : []),
     '职责：' + row.spec.goal,
     ...(row.spec.criteria.length ? ['验收标准：\n' + list(row.spec.criteria)] : []),
     ...(row.dependencies.length ? ['前置任务：' + row.dependencies.map(id => snapshot.collaboration?.tasks[id]?.title ?? id).join('、')] : []),
     '要求来源：' + row.spec.id + ' · v' + row.specRevision,
     row.handoff ? (row.archived || stale || row.status === 'done' ? '提交时的交接记录：\n\n' : '') + renderTaskHandoff(row.handoff) : '尚未提交总结与交接。',
-    ...(!row.archived && (!row.handoff || stale || row.status === 'in_review') ? ['当前下一步：' + stateNextSteps(snapshot, row, stale, currentChangeRequestFor(snapshot, row.key)?.note).join('；')] : []),
+    ...(!snapshot.tasks[row.taskId]?.manualClosure && !row.archived && (!row.handoff || stale || row.status === 'in_review') ? ['当前下一步：' + stateNextSteps(snapshot, row, stale, currentChangeRequestFor(snapshot, row.key)?.note).join('；')] : []),
   ].join('\n\n');
 }
 

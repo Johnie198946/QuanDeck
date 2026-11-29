@@ -17,7 +17,53 @@ export interface PublicKnowledgeSource {
 }
 export type NoteMemoryRef = { kind:'passage'; noteId:string; revision:number; start:number; end:number } | {kind:'idea'; nodeId:string; boardId?:string; title:string; detail:string};
 export interface NoteQuestionContext { title: string; before: string; after: string }
+export interface NoteAttachmentRef { noteId: string; revision: number; fileId: string }
+interface NoteReceiptBase {
+  promptVersion: string;
+  promptSha256: string;
+  instructionSha256?: string;
+  sourceSessionId?: string;
+  quoteChars: number;
+  beforeChars: number;
+  afterChars: number;
+  backgroundChars: number;
+  referenceCount: number;
+  attachments: { name: string; kind: 'image' | 'text'; bytes: number; partial?: boolean }[];
+}
+interface LegacyNoteReceipt extends NoteReceiptBase {
+  version: 1;
+  project?: {
+    name: string;
+    records: { kind: string; title: string }[];
+    availableRecords: number;
+    ledgerCount: number;
+    blackboardCount: number;
+  };
+  code?: {
+    clientVersion?: string;
+    status: string;
+    reason?: string;
+    directory?: string;
+    version?: string;
+    citedFiles?: number;
+    limited?: boolean;
+    revision?: string;
+    files: { path: string; startLine: number; endLine: number; sha256: string }[];
+  };
+}
+interface RelayNoteReceipt extends NoteReceiptBase {
+  version: 2;
+  project?: { name: string; ledgerCount: number; blackboardCount: number; memorySha256: string };
+  projectFileAccess?: {
+    available: boolean;
+    listCalls: number;
+    files: { path: string; startLine: number; endLine: number; sha256: string }[];
+  };
+}
+export type NoteEvidenceReceipt = LegacyNoteReceipt | RelayNoteReceipt;
 export interface QuestionMaterials {
+  attachmentRefs?: NoteAttachmentRef[];
+  discussionProjectId?: string;
   background?: string;
   memoryRefs?: NoteMemoryRef[];
   surrounding?: NoteQuestionContext;
@@ -28,12 +74,14 @@ export interface QuestionMaterials {
 export function questionContext(title: string, body: string, selection: NoteSelection): NoteQuestionContext {
   const end = selection.offset + selection.quote.length;
   return {
-    title,
-    before: body.slice(Math.max(0, selection.offset - 360), selection.offset).split('\n').slice(-2).join('\n'),
-    after: body.slice(end, end + 360).split('\n').slice(0, 2).join('\n'),
+    title: title.slice(0, 360),
+    before: body.slice(Math.max(0, selection.offset - 360), selection.offset),
+    after: body.slice(end, end + 360),
   };
 }
 export interface NoteExpansion extends QuestionMaterials {
+  evidenceReceipt?: NoteEvidenceReceipt;
+  discussionProjectName?: string;
   actionPlan?: import("./noteActions").NoteActionPlan;
   workspace?: import('./workspaceQuestion').WorkspaceAnswer;
   additionalReads?: import('./workspaceQuestion').WorkspaceAnswer[];

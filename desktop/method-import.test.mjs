@@ -77,3 +77,57 @@ test('method page keeps its visible booking tool URL and ignores menu links',asy
   assert.match(page.text,/预订车票 \(https:\/\/example.org\/tickets\)/);
   assert.doesNotMatch(page.text,/not-a-step/);
 });
+
+function recognitionPlan(){
+  const base={quote:'预算',detail:'按照资料的预算筛选车票',tool:'custom',origin:'',destination:'',query:'',output:'',standard:'',sectionIds:[]};
+  const create=(id,kind,extra)=>({...base,id,kind,title:id,...extra});
+  return {need:'按照预算核实车票',nodes:[
+    create('资料','dataset',{sectionIds:['s1']}),
+    create('检查','method',{query:'读取车次与票价',output:'候选车票'}),
+    create('候选','result',{output:'候选清单',standard:'含有票价'}),
+    create('核实','method',{query:'比较候选清单与预算',output:'行程表'}),
+    create('最终','result',{output:'行程表',standard:'逐项核实票价'})],
+    links:[['资料','检查'],['检查','候选'],['候选','核实'],['核实','最终']].map(([from,to])=>({from,to,label:'传递车票',conditions:[]}))};
+}
+test('recognition relays the source and actual canvas interface, accepts a result-to-method path and material-backed typed filters',async()=>{
+  const table='预算：只保留票价不超过 2000 元的车次。';
+  const plan=recognitionPlan();
+  plan.links[2].conditions=[{field:'票价',operator:'lte',value:'2000',quote:'票价不超过 2000 元'}];
+  const {service,calls}=fixture({adjust:r=>({...r,output:plan})});
+  const preview=await service.analyze({kind:'file',name:'方法.txt',bytes:new TextEncoder().encode(table).buffer,intent:'canvas'});
+  assert.match(calls[0].prompt,/结果卡由方法产出，可继续连下一方法/);
+  assert.ok(calls[0].prompt.includes(table));
+  assert.ok(calls[0].outputSchema.properties.links.items.properties.conditions);
+  assert.deepEqual(preview.links[2].conditions,[{field:'票价',operator:'lte',value:2000}]);
+  assert.equal(preview.steps[3].query,'比较候选清单与预算');
+  assert.equal(preview.sections[0].text,table);
+});
+test('invalid edges, cycles, missing material and unsupported filter evidence are rejected before import',async()=>{
+  const {validateRecognition}=await import('./app/canvas-recognition.mjs');
+  const sections=[{id:'s1',text:'预算'}];
+  for(const edit of [
+    o=>o.nodes[0].sectionIds=[],o=>o.nodes[1].quote='无据',
+    o=>o.links[0].to='缺失',o=>o.links.push({from:'最终',to:'核实',label:'循环'}),
+    o=>o.links[1].conditions=[{field:'温泉',operator:'isTrue',value:'',quote:'编造'}]
+  ]){
+    const plan=recognitionPlan();edit(plan);
+    assert.throws(()=>validateRecognition(plan,sections));
+  }
+});
+test('Word recognition includes all paragraphs, table values and hyperlinks, and reports omitted media',async()=>{
+  const {zipSync,strToU8}=await import('./app/node_modules/fflate/esm/index.mjs');
+  const {readRecognitionDocument}=await import('./app/office-preview.mjs');
+  const paragraphs=Array.from({length:550},(_,i)=>'<w:p><w:r><w:t>段落'+i+'</w:t></w:r></w:p>').join('');
+  const bytes=zipSync({'word/document.xml':strToU8('<w:document><w:body>'+paragraphs+'<w:tbl><w:tr><w:tc><w:p><w:hyperlink r:id="h"><w:r><w:t>查票</w:t></w:r></w:hyperlink></w:p></w:tc></w:tr></w:tbl></w:body></w:document>'),
+    'word/_rels/document.xml.rels':strToU8('<Relationships><Relationship Id="h" Target="https://example.com/rail"/></Relationships>'),'word/media/image1.png':new Uint8Array(4)});
+  const result=readRecognitionDocument(bytes);
+  assert.match(result.text,/段落549/);
+  assert.match(result.text,/查票 \(https:\/\/example.com\/rail\)/);
+  assert.match(result.coverage,/1 个嵌入媒体/);
+});
+test('PDF recognition preserves pages and reports missing text pages',async()=>{
+ const plan=recognitionPlan();plan.nodes[0].sectionIds=['s1','s3'];
+ const {service}=fixture({adjust:r=>({...r,output:plan})});
+ const result=await service.analyze({kind:'pdf-text',intent:'canvas',name:'rail.pdf',pages:['预算','','行程']});
+ assert.equal(result.sections[1].name,'第 3 页');assert.match(result.source.coverage,/2\/3/);
+});

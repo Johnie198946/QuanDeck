@@ -13,7 +13,7 @@ export function ProjectActivityRow({ entry, compact = false }: { entry: ProjectA
   const { snap, agentOf, selectWork, openWorkspace, openAttemptSource, openSourceSession } = useWorkdeck();
   const [expanded, setExpanded] = useState(false);
   const session = entry.sessionId ? snap.sessions[entry.sessionId] : undefined;
-  const changedPlan = entry.state === 'failed' && session && session.runtime?.submissionIssue?.code === 'DISCUSSION_CONTEXT_STALE'
+  const changedPlan = entry.decisionPlanId ? snap.ideaPlans?.[entry.decisionPlanId] : entry.state === 'failed' && session && session.runtime?.submissionIssue?.code === 'DISCUSSION_CONTEXT_STALE'
     ? discussionPlan(snap,session) : undefined;
   const open = () => {
     if (changedPlan) {
@@ -31,7 +31,7 @@ export function ProjectActivityRow({ entry, compact = false }: { entry: ProjectA
   const parentTitle = entry.itemId && entry.taskId ? snap.tasks[entry.taskId]?.title : undefined;
   const actionLabel = changedPlan ? '查看最新方案' : entry.state === 'waiting_reply' ? '回复' : entry.state === 'waiting_permission' ? '查看授权' : entry.state === 'failed' ? '处理问题' : '查看会话';
   const waiting = entry.state === 'waiting_reply' || entry.state === 'waiting_permission';
-  const inline = waiting && session?.runtime?.runId ? <ActivityReply key={[
+  const inline = !changedPlan && waiting && session?.runtime?.runId ? <ActivityReply key={[
     session.runtime.runId, session.runtime.finalReplyId,
     session.runtime.request || Object.keys(session.runtime.requests ?? {}).length ? 'requests' : 'turn'
   ].join('|')} session={session} onOpen={open} /> : undefined;
@@ -44,7 +44,7 @@ export function ProjectActivityRow({ entry, compact = false }: { entry: ProjectA
     {parentTitle && <p className="qd-activity-parent" title={parentTitle}>所属任务 · {parentTitle}</p>}
     <header><button type="button" className="qd-activity-title" onClick={() => !changedPlan && entry.taskId ? selectWork(entry.taskId, entry.itemId || null) : open()}><TaskIcon snapshot={snap} taskId={entry.taskId} workItemId={entry.itemId} sessionId={entry.parentSessionId || entry.sessionId} subAgentId={entry.subAgentId} size={16}/><span>{changedPlan?.title || entry.title}</span></button></header>
     <div className="qd-activity-status"><small>{agent.name}</small></div>
-    {changedPlan ? <p>上次意见未写入当前草稿，请核对最新方案。</p> : !inline && <ProgressIndicator progress={executionProgress(entry.state, entry.step, entry.percent)} agentName={agent.name} color={agent.color} compact/>}
+    {changedPlan ? <p>{entry.decisionPlanId ? entry.detail : '上次意见未写入当前草稿，请核对最新方案。'}</p> : !inline && <ProgressIndicator progress={executionProgress(entry.state, entry.step, entry.percent)} agentName={agent.name} color={agent.color} compact/>}
     {!inline && !changedPlan && preview && !toolDetail && preview !== entry.step?.label && <p>{preview}</p>}
     {toolDetail && <details className="qd-activity-detail"><summary>查看执行细节</summary><p>{entry.detail}</p></details>}
     {inline}

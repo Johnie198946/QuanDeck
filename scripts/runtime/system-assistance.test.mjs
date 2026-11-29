@@ -295,7 +295,7 @@ test('knowledge analysis keeps the structured contract on HTTPS and other projec
   } finally { await driver.close(); }
 });
 
-for (const kind of ['project-understanding','inspiration-extraction']) {
+for (const kind of ['project-understanding','inspiration-extraction','canvas-workflow','connectivity','title']) {
   test(kind + ' keeps the configured Codex model and a read-only structured answer on low-effort HTTPS', async () => {
     const driver = createRuntimeDriver({getConnection: () => ({...connection, model:'configured-model'})});
     try {
@@ -306,6 +306,13 @@ for (const kind of ['project-understanding','inspiration-extraction']) {
     } finally { await driver.close(); }
   });
 }
+test('connectivity timeouts do not extend the deadline after Codex retries', async () => {
+  const driver = createRuntimeDriver({ getConnection: () => connection });
+  try {
+    await assert.rejects(driver.assist({...input, kind:'connectivity', prompt:'RETRY_TIMEOUT', timeoutMs:1000}),
+      failure => failure.code === 'SYSTEM_TIMEOUT' && failure.modelAcknowledged && failure.modelRetried && !failure.retryGraceUsed);
+  } finally { await driver.close(); }
+});
 
 test('stock HTTPS stream respects custom providers, profiles and managed local provider requirements',async()=>{
   const rpc = {call: async()=>({requirements:null})};
@@ -372,4 +379,68 @@ test('deleting a source invalidates all downstream native chats while the referr
     assert.equal((await ask('new-in-B')).noteConversation,'new');
     await assert.rejects(ask('stale-material',['A']), {code:'NOTE_REMOVED'});
   } finally {await d.close();}
+});
+
+test('project research uses the evidence instructions and returns the digest of the actual model input', async () => {
+  const driver = createRuntimeDriver({ getConnection: () => connection });
+  try {
+    const prompt = 'CHECK_CODE_RESEARCH';
+    const response = await driver.assist({...note, prompt, projectResearch:true,
+      noteThread:{noteId:'example'}, projectId:'example-project'});
+    const {createHash} = await import('node:crypto');
+    assert.equal(response.output.answer, 'checked');
+    assert.equal(response.sentPromptSha256, createHash('sha256').update(prompt).digest('hex'));
+    assert.match(response.instructionSha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(driver.listRuns(), []);
+  } finally { await driver.close(); }
+});
+
+test('only native project bindings admit Agent-initiated reads for the correct project and thread',async () => {
+  const reads=[];
+  const projectFiles={projectId:'project1',directory:'/synthetic',tools:[{name:'read_project_file'}],
+    async call(name,args) {
+      reads.push([name,args]);
+      return {content:{text:'chosen on demand'},file:{path:args.path,startLine:1,endLine:1,sha256:'synthetic'}};
+    }};
+  async function run(scope,thread,tool,kind='note-question',projectResearch=true) {
+    const assistant=createSystemAssistant({getConnection:()=>connection,initializeRuntime:async (_, {onRequest,onNotification})=>({
+      async call(method,params) {
+        if (method==='config/read') return {config:{}};
+        if (method==='configRequirements/read') return {requirements:null};
+        if (method==='mcpServerStatus/list') return {data:[]};
+        if (method==='thread/start') {
+          assert.equal(params.dynamicTools.length,scope?.projectId==='project1' && projectResearch?1:0);
+          return {thread:{id:'session'},sandbox:{type:'readOnly'},approvalPolicy:'never',instructionSources:[]};
+        }
+        if (method==='turn/start') {
+          if (kind==='integration') assert.deepEqual(params.outputSchema,schema);
+          onRequest({id:'one',method:'item/tool/call',params:{threadId:thread,tool,arguments:{path:'design.md'}}});
+          return {};
+        }
+        throw new Error(method);
+      },
+      reject(){}, async close(){},
+      reply(_,response) {
+        assert.equal(response.success,true);
+        const read=JSON.parse(response.contentItems[0].text).text;
+        const text=kind==='integration'?JSON.stringify({answer:read}):read;
+        onNotification('item/completed',{threadId:'session',item:{type:'agentMessage',text}});
+        onNotification('turn/completed',{threadId:'session',turn:{status:'completed'}});
+      },
+    })});
+    try {
+      return await assistant.assist({...note,kind,projectId:'project1',projectResearch,projectFiles,...(kind==='integration' && {outputSchema:schema})},undefined,{projectFiles:scope});
+    } finally { await assistant.close(); }
+  }
+  assert.equal((await run(projectFiles,'session','read_project_file')).projectFileAccess.files[0].path,'design.md');
+  await assert.rejects(run(undefined,'session','read_project_file'),{code:'SYSTEM_TOOL_POLICY'});
+  await assert.rejects(run({...projectFiles,projectId:'other'},'session','read_project_file'),{code:'SYSTEM_TOOL_POLICY'});
+  await assert.rejects(run(projectFiles,'wrong-session','read_project_file'),{code:'SYSTEM_TOOL_POLICY'});
+  await assert.rejects(run(projectFiles,'session','shell'),{code:'SYSTEM_TOOL_POLICY'});
+  const structured=await run(projectFiles,'session','read_project_file','integration');
+  assert.deepEqual(structured.output,{answer:'chosen on demand'});
+  assert.deepEqual(structured.projectFileAccess.files.map(f=>f.path),['design.md']);
+  assert.ok(structured.sentPromptSha256);
+  await assert.rejects(run(projectFiles,'session','read_project_file','integration',false),{code:'SYSTEM_TOOL_POLICY'});
+  assert.equal(reads.length,2);
 });

@@ -3,13 +3,16 @@ import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { IntelligenceRuntime, systemConnection } from '../src/data/intelligenceRuntime';
 import { intelligenceSourceSeq, type IntelligenceJob, type SummaryInput } from '../src/data/intelligence';
 import { createAIProvider, summaryOutputSchema } from '../src/data/aiProvider';
+import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
+import { noteTaskKey } from '../src/data/noteTaskSource';
+import { taskTitleRules } from '../src/data/taskTitlePolicy';
 import { applyCollaboration } from '../src/data/collaboration';
 import type { RuntimeDriver, RuntimeAssistInput, RuntimeAssistReceipt } from '../src/data/runtimeContracts';
 const memory=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>memory.get(key)??null,setItem:(key:string,value:string)=>memory.set(key,value),removeItem:(key:string)=>memory.delete(key)}});
 const until=async(check:()=>boolean|Promise<boolean>)=>{for(let i=0;i<300;i++){if(await check())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('timed out');};
 class Provider implements RuntimeDriver {
-  calls:RuntimeAssistInput[]=[];businessCalls=0;holdClassify=false;holdSummary=false;holdTitle=false;invalidSummaryLink=false;releases:(()=>void)[]=[];
+  calls:RuntimeAssistInput[]=[];businessCalls=0;holdClassify=false;holdSummary=false;holdTitle=false;invalidTitle=false;invalidSummaryLink=false;releases:(()=>void)[]=[];
   subscribe=()=>()=>{};scan=async()=>[];control=async()=>{};
   async run():Promise<never>{this.businessCalls++;throw Error('system AI must not dispatch business work');}
   async assist(input:RuntimeAssistInput):Promise<RuntimeAssistReceipt>{
@@ -18,6 +21,7 @@ class Provider implements RuntimeDriver {
     const data=JSON.parse(input.prompt.slice(input.prompt.lastIndexOf('\n')+1));
     if(input.kind==='classify'&&data.intake.text==='ERROR')throw Object.assign(Error('provider unavailable'),{actualTokens:17,sourceSessionId:'failed-source',requestId:input.requestId,acceptance:'acknowledged',modelProgressed:true,lastModelProgressAt:'2026-11-17T00:00:00.000Z',privateDiagnostic:'never-persist-source-content'});
     const result=input.kind==='title'?{title:'精简后的调研任务'}:input.kind==='classify'?(data.intake.text.startsWith('todo:')?{source:'user_input',intent:'task',decision:'auto_create',reason:'Explicit request',task:{title:data.intake.text.slice(5)}}:{source:'user_input',intent:'note',decision:'keep_note',reason:'A plain note'}):{overview:'Only supplied project facts',completed:[],current:data.ledger.slice(0,1).map((item:any)=>({text:item.title,taskKey:item.key,factRefs:[item.key]})),issues:[],nextActions:data.ledger.length?[{actionId:'verify-evidence',title:'Verify pending evidence',goal:'Check candidate evidence',criteria:['User can inspect the evidence'],reason:'Explicit next step proposal',factRefs:[data.ledger[0].key]}]:[]};
+    if(input.kind==='title'&&this.invalidTitle)(result as {title:string}).title='超'.repeat(21);
     if(input.kind==='summary'&&this.invalidSummaryLink)(result as any).nextActions[0].existingTaskId='foreign-task::forged-child';
     if (input.tool === 'codex') {
       const checkSchema = (shape: any) => {
@@ -43,6 +47,65 @@ class Provider implements RuntimeDriver {
     return receipt;
   }
 }
+async function verifyCreationTitles() {
+  memory.clear();
+  const base = new LocalWorkdeckDataSource();
+  const projectId = (await base.createProject({name:'标题验收'})).projectId!;
+  await base.registerAgent({id:'codex',name:'Codex',short:'CX',color:'#102030'});
+  const connect = () => memory.set('quandeck.configured-agents.v1', JSON.stringify([{tool:'codex',connectionId:'title-agent'}]));
+  connect();
+  const driver = new Provider(), runtime = createRuntimeDataSource(base, driver);
+  const requirement = '需求：自动同步日程\n背景：长段落保留在原文中供执行时查阅\n验收：每项任务仅有一条日程';
+  const origin = {key:noteTaskKey('标题测试',0,requirement),title:'日程问题',noteSource:{noteId:'标题测试',lineIndex:0}};
+  driver.holdTitle = true;
+  let returned = false;
+  const create = () => runtime.createTaskWithAttachments(requirement, [], projectId, origin);
+  const first = create().then(result => { returned = true; return result; });
+  await until(() => driver.releases.length === 1);
+  const duplicate = create();
+  assert.equal(returned, false, 'desktop creation waits for the original naming request');
+  assert.equal(driver.calls.filter(call => call.kind === 'title').length, 1);
+  const call = driver.calls.find(call => call.kind === 'title')!;
+  const input = JSON.parse(call.prompt.slice(call.prompt.lastIndexOf('\n') + 1));
+  assert.equal(input.originalTitle, requirement);
+  assert.equal(input.goal, '自动同步日程');
+  assert.deepEqual(input.criteria, ['每项任务仅有一条日程']);
+  driver.releases.shift()!();
+  const [created, reused] = await Promise.all([first, duplicate]);
+  assert.equal(reused.taskId, created.taskId);
+  const persisted = (await base.load()).tasks[created.taskId!];
+  assert.equal(persisted.title, '精简后的调研任务');
+  assert.equal(persisted.originalTitle, requirement);
+  assert.equal((await create()).taskId, created.taskId);
+  assert.equal(driver.calls.filter(call => call.kind === 'title').length, 1);
+  const manualTitle = '用户亲自指定的任务名称应当原样保留即使超出自动标题字符限制';
+  const manual = await runtime.createTaskWithAttachments(manualTitle, [], projectId, undefined, 'manual');
+  await runtime.flushIntelligence();
+  assert.equal((await base.load()).tasks[manual.taskId!].title, manualTitle);
+  driver.invalidTitle = true;
+  const bad = await runtime.createTaskWithAttachments(requirement + '（超长模型答复）', [], projectId, undefined, 'requirement');
+  const afterBad = await base.load();
+  assert(bad.ok && bad.taskId);
+  assert(Array.from(afterBad.tasks[bad.taskId].title).length <= 20);
+  assert.equal(afterBad.tasks[bad.taskId].originalTitle, requirement + '（超长模型答复）');
+  assert(Object.values(afterBad.intelligence!.jobs).some(job => job.kind === 'title' &&
+    'taskId' in job.input && job.input.taskId === bad.taskId && job.status === 'failed'));
+  memory.delete('quandeck.configured-agents.v1');
+  const offline = await runtime.createTaskWithAttachments(requirement + '（离线）', [], projectId, undefined, 'requirement');
+  const pending = (await base.load()).tasks[offline.taskId!];
+  assert(Array.from(pending.title).length <= 20);
+  assert.equal(pending.originalTitle, requirement + '（离线）');
+  runtime.dispose();
+  connect();
+  const reloaded = new LocalWorkdeckDataSource(), resumedDriver = new Provider();
+  const resumed = createRuntimeDataSource(reloaded, resumedDriver);
+  await resumed.flushIntelligence();
+  assert.equal((await reloaded.load()).tasks[offline.taskId!].title,'精简后的调研任务');
+  assert.equal(resumedDriver.calls.filter(call => call.kind === 'title').length, 1);
+  assert.equal(driver.businessCalls + resumedDriver.businessCalls, 0);
+  resumed.dispose();
+}
+
 async function main(){
  const scopeInput:SummaryInput={projectId:'scope-project',projectName:'Scope contract',sourceSeq:7,sourceEventIds:[],ledger:['task-root','task-root::audit','planning:direction:root:1'].map(key=>({key,title:key,owner:'me',status:'ready',version:1,specRevision:1,goal:'核对资料',criteria:['保留事实']})),existingTaskIds:['task-root'],factRefs:['task-root','task-root::audit','planning:direction:root:1','fact-source'],facts:[],blackboard:{running:[],review:[],blocked:[],ready:[]},rejectedActions:[],referenceDate:'2026-11-17',timeZone:'Asia/Shanghai'};
  const scopedSchema=summaryOutputSchema(scopeInput);
@@ -120,7 +183,7 @@ async function main(){
  assert.equal(titleSnapshot.collaboration!.tasks[titleTask].activeRunId,scopeBefore.activeRunId,'AI display title cannot fence the active task execution');
  assert.equal(titleSnapshot.collaboration!.tasks[titleTask].claimEpoch,scopeBefore.claimEpoch);
  assert.deepEqual(titleSnapshot.collaboration!.specs,specsBefore,'complete task goal remains immutable');
- const titleCall=driver.calls.find(call=>call.kind==='title')!;assert.equal(titleCall.connectionId,'first-provider');assert.equal((titleCall.outputSchema as any).properties.result.properties.title.maxLength,40);
+ const titleCall=driver.calls.find(call=>call.kind==='title')!;assert.equal(titleCall.connectionId,'first-provider');assert.equal((titleCall.outputSchema as any).properties.result.properties.title.maxLength,20);assert(titleCall.prompt.includes(taskTitleRules));
  assert.equal(driver.businessCalls,0);assert.equal(Object.keys(titleSnapshot.sessions).length,0);
  await base.registerAgent({id:'dsh',name:'DeepSeek Harness',short:'DSH',color:'#445566'});
  memory.set('quandeck.configured-agents.v1',JSON.stringify([{tool:'dsh',connectionId:'dsh-source-config'}]));
@@ -173,6 +236,7 @@ async function main(){
  assert(deltaBatches.some(ids=>ids.includes(projectB)),'changed project remains eligible for summary');
  assert(deltaBatches.every(ids=>ids.every(id=>id===projectB)),'background updates never pull another project history');
  deltaRuntime.dispose();base.listProjects=originalList;base.readProjectUpdates=originalUpdates;
+ await verifyCreationTitles();
  console.log('intelligence runtime: persisted intake; first configured agent; isolated system calls; debounce; stale rerun; confirmation; failures; project-scoped delta reads');
 }
 void main();

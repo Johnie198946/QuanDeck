@@ -57,7 +57,6 @@
 .qd-note-expansion p { margin: 0; white-space: pre-wrap; }
 .qd-note-expansion textarea { border: 1px solid var(--qd-knowledge-line); background: var(--qd-bg); border-radius: 7px; resize: vertical; padding: 9px; width: 100%; }
 .qd-note-expansion > div { display: flex; gap: 8px; align-items: center; }
-.qd-expansion-anchor { justify-content: space-between; color: var(--qd-knowledge-muted); font-size: var(--qd-type-meta); }
 .qd-note-sources { display: grid; justify-items: start; gap: 8px; margin-top: 20px; border-top: 1px solid var(--qd-knowledge-line); padding-top: 18px; overflow-wrap: anywhere; }
 .qd-note-sources a { color: var(--qd-knowledge-blue); }
 .qd-note-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; background: var(--qd-knowledge-soft); border-radius: 6px; max-width: 100%; }

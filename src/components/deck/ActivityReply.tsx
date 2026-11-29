@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { desktopHost } from '../../integration/desktop';
 import { hasDiscussionText, latestConclusion } from '../../data/discussion';
-import { discussionSummary } from '../../data/discussionSnippets';
+import { waitingQuestion } from '../../data/derive';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import type { Session, Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
@@ -18,8 +18,7 @@ export function ActivityReply({ session, snapshot, onOpen }: { session: Session;
   const lock = useRef(false);
   const plan = runtime.planId && (snapshot ?? snap).ideaPlans?.[runtime.planId];
   const conclusion = plan ? latestConclusion(plan,runtime.scope ?? 'root') : undefined;
-  const questions = conclusion?.open.map(item => item.replace(/^Agent 提议，待用户确认：/,'')) ?? [];
-  const question = questions.join('\n') || session.waitingQuestion || session.waitingReason;
+  const question = waitingQuestion(session,snapshot ?? snap);
   const submit = async (action: string, payload?: unknown) => {
     if (lock.current) return false;
     const data = payload as Record<string, unknown>;
@@ -38,6 +37,9 @@ export function ActivityReply({ session, snapshot, onOpen }: { session: Session;
       return false;
     } finally { lock.current = false; setBusy(false); }
   };
+  const taskId = runtime.taskId ?? session.taskId;
+  if (taskId && (snapshot ?? snap).tasks[taskId]?.manualClosure) return null;
+  if (!requests.length && !question && !acknowledged.includes('turn')) return null;
   if (!host && !commands.controlSession) return <button type="button" className="qd-link" onClick={onOpen}>打开会话处理</button>;
   return <div className="qd-activity-reply">
     {requests.length ? <RuntimeRequests compact requests={requests.filter(request => !acknowledged.includes(request.token || request.id))} runId={runtime.runId!} tool={runtime.connection.tool} busy={busy || !!runtime.controlPending} onControl={submit} />
@@ -45,8 +47,8 @@ export function ActivityReply({ session, snapshot, onOpen }: { session: Session;
         event.preventDefault();
         if (hasDiscussionText(text)) void submit('reply', {prompt:text.trim(), ...(plan ? {expectedVersion:plan.draftVersion, conclusionId:conclusion?.id} : {})});
       }}>
-        {question && <p>{discussionSummary(question)}</p>}
-        <label>回复 {session.title}<textarea value={text} rows={2} onChange={event => setText(event.target.value)} /></label>
+        <p style={{whiteSpace:'pre-wrap'}}>{question}</p>
+        <label>你的回复<textarea value={text} rows={2} onChange={event => setText(event.target.value)} /></label>
         <button type="submit" className="qd-btn primary" disabled={busy || !!runtime.controlPending || !hasDiscussionText(text)}>发送回复</button>
       </form>}
     {error && <p className="qd-inline-error" role="alert">{error}</p>}

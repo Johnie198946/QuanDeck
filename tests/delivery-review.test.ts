@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createDeliveryFixture } from "./delivery-map.fixture";
 import { LocalWorkdeckDataSource } from "../src/data/repository";
 import { deriveDeliveryMap } from "../src/data/goalDelivery";
-import { deliveryReview, deliveryReviewCommand } from "../src/data/deliveryReview";
+import { deliveryReview, deliveryReviewCommand, directAcceptanceBlocker, directAcceptanceCommand } from "../src/data/deliveryReview";
 import {
   reviewChecklist,
   reviewCheckSelected,
@@ -147,6 +147,7 @@ async function main() {
   stale.collaboration!.artifacts.find((a) => a.id === artifactId)!.expiresAt =
     "2000-01-01T00:00:00.000Z";
   assert(!deliveryReview(stale, artifactId)!.fresh);
+  assert.throws(() => directAcceptanceCommand(stale, artifactId), /失效/);
   assert.throws(
     () =>
       deliveryReviewCommand(
@@ -171,19 +172,21 @@ async function main() {
   const mismatched = structuredClone(snapshot);
   mismatched.collaboration!.submissions.find((s) => s.id === view.submission!.id)!.specRevision++;
   assert(!deliveryReview(mismatched, artifactId)!.reviewable);
-  const command = deliveryReviewCommand(
-    snapshot,
-    artifactId,
-    "accepted",
-    view.spec!.criteria.map(() => true),
-    "",
-  );
+  assert.throws(() => directAcceptanceCommand(mismatched, artifactId), /最新候选/);
+  const incomplete = structuredClone(snapshot);
+  incomplete.collaboration!.submissions.find(s => s.id === view.submission!.id)!.unresolved.push('本机客户端尚未更新');
+  assert.match(directAcceptanceBlocker(incomplete, artifactId), /本机客户端尚未更新/);
+  assert.throws(() => directAcceptanceCommand(incomplete, artifactId), /本机客户端尚未更新/);
+  assert.equal(directAcceptanceBlocker(snapshot, artifactId), '');
+  const command = directAcceptanceCommand(snapshot, artifactId);
+  assert.deepEqual(command, directAcceptanceCommand(snapshot, artifactId));
   assert.equal(command.taskId, slot.taskId);
   assert.equal(command.workItemId, slot.workItemId);
   const accepted = await api.collaborate(command);
   assert(accepted.ok, accepted.message);
   snapshot = await api.load();
   assert(deliveryReview(snapshot, artifactId)!.accepted);
+  assert.equal(snapshot.collaboration!.reviews.at(-1)!.approvalScope, 'submission');
   assert.equal(snapshot.collaboration!.reviews.at(-1)!.note, "", "checked acceptance can omit the note");
   assert.equal(snapshot.collaboration!.tasks[slot.taskKey].status, "done");
   assert.notEqual(

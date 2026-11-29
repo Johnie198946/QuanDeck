@@ -18,6 +18,13 @@ const analysis=createMethodImporter({
   readWeb:async()=>{throw Error('网页没有可读取正文');},
   assist:async r=>{
     const m=JSON.parse(r.prompt.split('\n').at(-1));const complete=m.text===text;
+    if(m.sections){
+      const base={detail:'比较车次',quote:'比较车次',tool:'custom',query:'',origin:'',destination:'',output:'',standard:'',sectionIds:[]};
+      const node=(id,kind,extra)=>({...base,id,title:id,kind,...extra});
+      return {...r,sourceSessionId:'fixture',toolPolicy:'read-only-isolated',contextPolicy:'new-isolated-session',
+        output:{need:'比较车次并输出行程表',nodes:[node('车次资料','dataset',{sectionIds:['s1']}),node('比较车次','method',{query:'比较车次票价',output:'筛选的车次'}),node('行程表','result',{output:'行程表',standard:'每项票价不超过预算'})],
+          links:[{from:'车次资料',to:'比较车次',label:'车次',conditions:[]},{from:'比较车次',to:'行程表',label:'入选车次',conditions:[]}]}};
+    }
     return {...r,sourceSessionId:'fixture',toolPolicy:'read-only-isolated',contextPolicy:'new-isolated-session',output:{
       classification:complete?'workflow':'reference',reason:complete?'有输入、步骤、产物和票价标准。':'只有散步地点和时间。',steps:complete?[
         {...fullStep('a','查车票','用日期查车票'),input:'日期',output:'车次'},
@@ -28,13 +35,13 @@ const analysis=createMethodImporter({
 });
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(7000);
-const enter=async()=>{await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();await b('灵感逻辑').click();};
+const enter=async()=>{await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();};
 const key='quandeck.personal-knowledge.v1';
 try {
   await page.goto(origin);
   await page.evaluate(({key,note})=>localStorage.setItem(key,JSON.stringify({schema:1,notes:[note],decisions:[],inspirationCanvas:{nodes:[],links:[]}})),{key,note});
-  await enter();await b('导入方法').click();await page.getByRole('checkbox',{name:'京都灵感'}).check();
-  await b('文件').click();await page.getByLabel('选择方法文件').setInputFiles({name:'出行办法.md',mimeType:'text/markdown',buffer:Buffer.from(text)});
+  await enter();await b('灵感识别').click();await b('帮你记').last().click();await page.getByRole('checkbox',{name:'京都灵感'}).check();
+  await b('文件').click();await page.getByLabel('选择识别文件').setInputFiles({name:'出行办法.md',mimeType:'text/markdown',buffer:Buffer.from(text)});
   await b('链接').click();await page.getByRole('textbox',{name:'公开网页'}).fill('https://example.org/unread');
   await page.exposeFunction('qaReadMethod',async spec=>{
     if(spec.kind==='file')spec.bytes=Uint8Array.from(spec.data).buffer;
@@ -43,7 +50,7 @@ try {
   await page.evaluate(()=>{window.quandeckDesktop={analyzeMethod:async input=>{
     const {bytes,...rest}=input;return window.qaReadMethod({...rest,...(bytes&&{data:Array.from(new Uint8Array(bytes))})});
   }};});
-  await b('AI 识别').click();await page.getByRole('heading',{name:'导入预览'}).waitFor();
+  await b('AI 识别').click();await page.getByRole('heading',{name:'画布预览'}).waitFor();
   await page.getByText('网页没有可读取正文').waitFor();
   assert.equal(await page.getByRole('checkbox',{checked:true}).count(),2);
   const firstChoice=page.locator('.qd-method-preview label').first();
@@ -52,11 +59,12 @@ try {
   assert.ok(checkboxBox.width<30 && Math.abs((checkboxBox.y+checkboxBox.height/2)-(nameBox.y+nameBox.height/2))<3,'preview selection beside the source name');
   await page.screenshot({path:path.join(out,'method-import-preview.png')});
   await page.evaluate(()=>{delete window.quandeckDesktop;});
-  await b('加入画布').click();await b('画布灵感「比较车次」').click();await page.getByText('每项票价不超过预算',{exact:true}).waitFor();
+  await b('加入画布').click();await b('画布结果「行程表」').waitFor();
   const snapshot=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
-  assert.equal(snapshot.inspirationCanvas.nodes.length,3);assert.equal(snapshot.inspirationCanvas.links.length,1);
-  assert.equal(snapshot.inspirationCanvas.nodes.filter(n=>n.idea.reference?.file).length,2);
+  assert.equal(snapshot.inspirationCanvas.nodes.length,4);assert.equal(snapshot.inspirationCanvas.links.length,2);
+  assert.equal(snapshot.inspirationCanvas.nodes.find(n=>n.resultCard).resultCard.expectation.includes('每项票价不超过预算'),true);
+  assert.equal(snapshot.inspirationCanvas.nodes.filter(n=>n.idea.reference?.file).length,3);
   const ids=snapshot.inspirationCanvas.nodes.map(n=>n.idea.reference?.file?.id).filter(Boolean);assert.equal(ids[0],ids[1]);
   await page.reload();await enter();await b('画布灵感「清晨散步」').waitFor();
-  assert.deepEqual(errors,[]);console.log('PASS 方法文件、碎片笔记与无法读取的网页逐项预览；两个有向步骤和一张独立灵感可重开、共享原文件；检查标准可打开。');
+  assert.deepEqual(errors,[]);console.log('PASS 方法文件、碎片笔记与无法读取的网页逐项预览；可运行的资料→方法→结果与独立灵感均可重开，验收标准与原文件已保存。');
 } finally{await browser.close();}

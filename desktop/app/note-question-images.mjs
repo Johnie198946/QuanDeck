@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { createKnowledgeFileReader } from "./knowledge-attachment-text.mjs";
 
 const imageRef = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
 const maxBytes = 8 * 1024 * 1024;
-const maxImages = 4;
+const maxAttachments = 4;
 const numbers = /^\s*(?:~~)?(\d+)[.)、．）]\s*/u;
 const bullet = /^\s*[-*+]\s+/u;
 
@@ -69,11 +70,10 @@ export function imageType(bytes) {
     return "image/webp";
 }
 
-// The renderer cannot nominate files. Resolve the selected range, requested numbered item,
+// Resolve inferred images from the saved selection, requested numbered item,
 // and explicitly selected reference passages against the stored note and exact revision.
-export async function readNoteQuestionImages(input, library, readAttachment, tool) {
+function implicitImageFiles(input, library) {
   if (!requestsNoteImages(input.question)) return [];
-  if (tool !== "codex") throw Error("这个连接暂未支持笔记图片输入，请选用 Codex 连接后再读图。");
   const active =
     library?.notes.filter((n) => !n.archivedAt && !library.deletedNoteIds?.includes(n.id)) ?? [];
   const current = active.find((n) => n.id === input.noteId);
@@ -157,29 +157,59 @@ export async function readNoteQuestionImages(input, library, readAttachment, too
   }
   if (!files.size)
     throw Error("所选原文、条目或参考选段中没有可读取的笔记图片。请保存后选择图片所在条目。");
-  if (files.size > maxImages) throw Error("每次最多读取 4 张图片，请缩小选择范围。");
-  if (!readAttachment) throw Error("当前客户端未连接图片存储。");
+  return [...files.values()];
+}
+
+function explicitFiles(refs, library) {
+  if (!Array.isArray(refs) || refs.length > maxAttachments) throw Error("每次最多选择 4 个笔记附件。");
+  const selected = new Map();
+  for (const ref of refs) {
+    const note = library?.notes.find(note => ref && note.id === ref.noteId && !note.archivedAt &&
+      !library.deletedNoteIds?.includes(note.id) && note.revision === ref.revision);
+    const file = note?.attachments?.find(file => file.id === ref.fileId);
+    if (!file) throw Error("所选笔记附件已变化，请重新选择。");
+    selected.set(note.id + "\n" + file.id, { noteId: note.id, title: note.title, file });
+  }
+  return [...selected.values()];
+}
+
+export async function readNoteQuestionAttachments(input, library, readAttachment, tool) {
+  if (input.attachmentRefs !== undefined && !Array.isArray(input.attachmentRefs)) throw Error("所选笔记附件格式无效。");
+  const explicit = !!input.attachmentRefs?.length;
+  const files = explicit ? explicitFiles(input.attachmentRefs, library) : implicitImageFiles(input, library);
+  if (files.length > maxAttachments) throw Error("每次最多读取 4 个附件，请缩小选择范围。");
+  if (files.length && !readAttachment) throw Error("当前客户端未连接笔记附件存储。");
+  const images = [], texts = [], attachments = [];
+  const textReader = createKnowledgeFileReader({ readBytes: readAttachment });
   let total = 0;
-  const images = [];
-  for (const { file, noteId, title } of files.values()) {
+  for (const { file, noteId, title } of files) {
     total += file.size;
     if (!Number.isSafeInteger(file.size) || file.size <= 0 || total > maxBytes)
-      throw Error("此次笔记读图合计最多支持 8 MB，请缩小图片或选择范围。");
-    const bytes = Buffer.from(await readAttachment(file.id));
+      throw Error("本轮所选附件合计最多支持 8 MB，请缩小选择范围。");
+    if (explicit && !file.type?.startsWith("image/")) {
+      const result = await textReader.read(file);
+      if (!result.text?.trim()) {
+        const reason = result.status === "unsupported" ? "当前客户端无法读取这种文件" :
+          result.status === "empty" ? "未提取到文字" : "读取失败或文件与保存版本不一致";
+        throw Error("「" + file.name + "」" + reason + "，请重新选择附件。");
+      }
+      const text = result.text;
+      const partial = result.status === "partial";
+      texts.push({ id: file.id, noteId, name: file.name, text, partial });
+      attachments.push({ name: file.name, kind: "text", bytes: Buffer.byteLength(text), partial });
+      continue;
+    }
+    if (tool !== "codex") throw Error("「" + file.name + "」需要图片输入；当前连接暂未支持，请选择 Codex 连接。");
+    let bytes;
+    try { bytes = Buffer.from(await readAttachment(file.id)); }
+    catch { throw Error("无法读取图片「" + file.name + "」，请检查附件后重试。"); }
+    if (bytes.length !== file.size || (file.sha256 &&
+      createHash("sha256").update(bytes).digest("hex") !== file.sha256.toLowerCase()))
+      throw Error("「" + file.name + "」的图片内容与已保存的版本不一致，请重新选择。");
     const type = imageType(bytes);
-    if (
-      bytes.length !== file.size ||
-      (file.sha256 && createHash("sha256").update(bytes).digest("hex") !== file.sha256)
-    )
-      throw Error("图片内容与已保存的版本不一致，请重新选择。");
-    if (!type || type !== file.type) throw Error("附件不是可读取的 PNG、JPEG、GIF 或 WebP 图片。");
-    images.push({
-      noteId,
-      id: file.id,
-      name: file.name,
-      title,
-      url: "data:" + type + ";base64," + bytes.toString("base64"),
-    });
+    if (!type || type !== file.type) throw Error("「" + file.name + "」不是可读取的 PNG、JPEG、GIF 或 WebP 图片。");
+    images.push({ noteId, id: file.id, name: file.name, title, url: "data:" + type + ";base64," + bytes.toString("base64") });
+    attachments.push({ name: file.name, kind: "image", bytes: bytes.length });
   }
-  return images;
+  return { images, texts, attachments };
 }

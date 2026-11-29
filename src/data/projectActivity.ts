@@ -1,11 +1,14 @@
+import { referenceCorrectionRunning } from './resultReferenceRepair';
+import { partialDeliveryRound } from './partialDelivery';
 import { idleSessionDelivery, sessionSubmissionIssue as submissionIssue } from './sessionDelivery';
 import { discussionSummary } from './discussionSnippets';
 import { latestAttempt } from "./orchestration";
 import type { Session, Snapshot, Step } from "./types";
 import type { SourceReference } from "../integration/contracts";
-import { pendingSessionStatus } from './derive';
+import { pendingSessionStatus, sessionView, waitingQuestion } from './derive';
 import { redactRuntimeText } from './runtimePresentation';
-import { settledDiscussion } from './settledDiscussion';
+import { settledDiscussion, pendingDirectionAction } from './settledDiscussion';
+import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { supersededStoppedSession } from './sessionHistory';
 
 export type ActivityState = "running" | "queued" | "waiting_reply" | "waiting_permission" | "failed";
@@ -23,6 +26,7 @@ export interface ProjectActivityEntry {
   subAgentId?: string;
   source?: SourceReference;
   detail?: string;
+  decisionPlanId?: string;
   step?: Step | null;
   percent?: number | null;
 }
@@ -55,24 +59,27 @@ export const needsAttention = (entry: ProjectActivityEntry) =>
 const inactiveSession = (session?: Session) => !!session && (session.linkedAsHistory || session.status === 'cancelled' || session.status === 'archived');
 // The task ledger deliberately groups source waits under "paused". A concrete source
 // question must remain actionable even when that coarser task projection is paused.
-const sessionAttention = (session?: Session): ActivityState | undefined => {
+const sessionAttention = (snapshot: Snapshot, session?: Session): ActivityState | undefined => {
   if (!session || inactiveSession(session)) return;
   const pending = session.status !== 'archived' ? pendingSessionStatus(session) : null;
   if (pending) return pending;
+  if (session.runtime?.referenceRepair && session.status === 'waiting_reply' && waitingQuestion(session,snapshot)) return 'waiting_reply';
+  if (referenceCorrectionRunning(session)) return 'running';
   if (submissionIssue(session)) return 'failed';
   if (session.runtime?.incident?.status === 'open' && session.runtime.incident.kind === 'failure') return 'failed';
-  if (session.status === 'waiting_permission' || session.status === 'waiting_reply') return session.status;
+  if (session.status === 'waiting_permission' || (session.status === 'waiting_reply' && (waitingQuestion(session,snapshot) || pendingDirectionAction(snapshot,session)))) return session.status;
   if (session.status === 'failed') return 'failed';
 };
-const sessionDetail = (session?: Session) => {
+const sessionDetail = (snapshot:Snapshot, session?: Session) => {
   if (!session) return;
   const requests = Object.values(session.runtime?.requests ?? (session.runtime?.request ? { [session.runtime.request.id]: session.runtime.request } : {}));
   const request = requests.find(request => request.kind === 'permission') ?? requests.at(-1);
-  if (session.status !== 'archived' && request) return request.prompt;
+  if (session.status !== 'archived' && request) return waitingQuestion(session) || request.prompt;
+  if (referenceCorrectionRunning(session)) return '原 Agent 正在纠正成果引用。';
   if (submissionIssue(session)) return submissionIssue(session);
   if (session.runtime?.incident?.status === 'open' && session.runtime.incident.kind === 'failure') return session.runtime.incident.message;
   if (session.status === 'failed') return (session.runtime?.incident?.status === 'open' ? session.runtime.incident.message : undefined) || session.failure || session.waitingReason || session.step?.label;
-  return session.waitingQuestion || session.waitingReason || (session.runtime?.incident?.status === 'open' ? session.runtime.incident.message : undefined);
+  return waitingQuestion(session,snapshot) || session.waitingReason || (session.runtime?.incident?.status === 'open' ? session.runtime.incident.message : undefined);
 };
 
 /**
@@ -91,6 +98,10 @@ export function deriveProjectActivity(snapshot: Snapshot): ProjectActivity {
     ? JSON.stringify(["runtime", source.connectionId, source.tool, source.childSessionId ?? source.sessionId, source.childSessionId ? "" : source.childCallId ?? ""])
     : JSON.stringify(["business", agentId ?? "unknown", sessionId]);
   const add = (entry: ProjectActivityEntry) => {
+    if (entry.taskId && snapshot.tasks[entry.taskId]?.manualClosure) return;
+    const session = entry.sessionId ? snapshot.sessions[entry.sessionId] : undefined;
+    const decision = entry.state === 'waiting_reply' && pendingDirectionAction(snapshot,session);
+    if (decision && decision.planId) entry = {...entry,decisionPlanId:decision.planId,detail:decision.detail};
     if (entry.detail) entry = { ...entry, detail: redactRuntimeText(discussionSummary(entry.detail)) };
     const key = entry.sessionId ? keyFor(entry.agentId, entry.sessionId, entry.source) : entry.id;
     const existing = entries.get(key);
@@ -104,12 +115,14 @@ export function deriveProjectActivity(snapshot: Snapshot): ProjectActivity {
       const source = attempt?.source ?? (attempt?.sessionId ? snapshot.sessions[attempt.sessionId]?.source : undefined);
       if (attempt?.sessionId && (attempt.sessionId !== orchestration.mainSessionId || relevant(item.status))) represented.add(keyFor(agentId, attempt.sessionId, source));
       const session = attempt?.sessionId ? snapshot.sessions[attempt.sessionId] : undefined;
-      const state = sessionAttention(session) ?? item.status;
-      if (item.owner === "me" || historical(session) || deliveredIdle(session) || settledDiscussion(snapshot, session) || !relevant(state)) continue;
+      const reviewWait = reviewWaitPresentation(snapshot,session);
+      if (reviewWait && !reviewWait.needsHelp) continue;
+      const state = sessionAttention(snapshot,session) ?? (item.status === 'waiting_reply' && session && !item.waiting?.question ? sessionView(session) : item.status);
+      if (item.owner === "me" || historical(session) || deliveredIdle(session) || partialDeliveryRound(session) || settledDiscussion(snapshot, session) || !relevant(state)) continue;
       // An unassigned human planning item is not an Agent queue.
       if (!agentId && !attempt) continue;
       hasChildActivity = true;
-      add({ id: `work:${orchestration.taskId}:${item.id}`, title: item.title, state, agentId, taskId: orchestration.taskId, itemId: item.id, attemptId: attempt?.id, sessionId: attempt?.sessionId, source, step: attempt?.step, percent: attempt?.sessionId ? snapshot.sessions[attempt.sessionId]?.percent : undefined, detail: sessionDetail(session) || item.waiting?.question || item.statusReason || attempt?.step?.label });
+      add({ id: `work:${orchestration.taskId}:${item.id}`, title: item.title, state, agentId, taskId: orchestration.taskId, itemId: item.id, attemptId: attempt?.id, sessionId: attempt?.sessionId, source, step: attempt?.step, percent: attempt?.sessionId ? snapshot.sessions[attempt.sessionId]?.percent : undefined, detail: sessionDetail(snapshot,session) || item.waiting?.question || item.statusReason || attempt?.step?.label });
     }
     if (hasChildActivity && orchestration.mainSessionId) rollups.add(keyFor(orchestration.mainAgentId, orchestration.mainSessionId, snapshot.sessions[orchestration.mainSessionId]?.source));
   }
@@ -123,11 +136,13 @@ export function deriveProjectActivity(snapshot: Snapshot): ProjectActivity {
       childActive = true;
       add({ id: `sub:${session.id}:${child.id}`, title: child.title, state: child.status, agentId: session.agentId, taskId: session.taskId ?? undefined, sessionId: child.sessionRef, parentSessionId: session.id, subAgentId: child.id, source: child.source });
     }
-    const state = sessionAttention(session) ?? (session.status === "pending" && session.dispatchPhase === "acknowledged" ? "queued" : session.status);
-    if (!relevant(state) || deliveredIdle(session) || settledDiscussion(snapshot, session) || session.linkedAsHistory || represented.has(key) || (rollups.has(key) && state === "running")) continue;
+    const reviewWait = reviewWaitPresentation(snapshot,session);
+    if (reviewWait && !reviewWait.needsHelp) continue;
+    const state = sessionAttention(snapshot,session) ?? (session.status === "pending" && session.dispatchPhase === "acknowledged" ? "queued" : session.status === "waiting_reply" ? sessionView(session) : session.status);
+    if (!relevant(state) || deliveredIdle(session) || partialDeliveryRound(session) || settledDiscussion(snapshot, session) || session.linkedAsHistory || represented.has(key) || (rollups.has(key) && state === "running")) continue;
     // A parent in an observed session aggregates its running children; a concrete question still needs attention.
     if (childActive && state === "running") continue;
-    add({ id: `session:${session.id}`, title: session.title, state, agentId: session.agentId, taskId: session.taskId ?? undefined, sessionId: session.id, source: session.source, step: session.step, percent: session.percent, detail: sessionDetail(session) || session.step?.label });
+    add({ id: `session:${session.id}`, title: session.title, state, agentId: session.agentId, taskId: session.taskId ?? undefined, sessionId: session.id, source: session.source, step: session.step, percent: session.percent, detail: sessionDetail(snapshot,session) || session.step?.label });
   }
   const result = [...entries.values()].sort((a, b) => priority[a.state] - priority[b.state] || a.title.localeCompare(b.title));
   const groups = new Map<string, ProjectActivityGroup>();

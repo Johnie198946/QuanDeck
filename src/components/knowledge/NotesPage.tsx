@@ -1,6 +1,9 @@
+import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import type { NoteTableSizes } from '../../data/noteTableSizes';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { inboxRows, inboxRowStatus, inboxTaskTitle } from '../projects/agentInboxData';
+import { readProductReminderActions } from '../../data/productAttention';
 import { NoteWorkspaceAnswer } from './NoteWorkspaceAnswer';
 import type { WorkspaceTarget } from '../../data/workspaceQuestion';
 import { NoteAnswerBody } from './NoteAnswerBody';
@@ -14,7 +17,7 @@ import { NoteActionReview } from './NoteActionReview';
 import { addNoteTodo, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
-import { noteDispatchPictureChoices } from '../../data/noteDispatchPictures';
+import { noteDispatchFileChoices } from '../../data/noteDispatchPictures';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -24,7 +27,7 @@ import { NoteWriter, plainNoteBody, type WriterHandle } from './NoteWriter';
 import { blankNote, discardNoteDraft, noteDraftFiles, editDraft, flushDraft, isNotePicture, noteDraftSession, syncSavedNote, unpublishedNotes, uploadNoteFiles, type DraftSession } from './noteDraft';
 import { NoteDraftConflictError, saveReviewedDraft, unsavedEditTime } from './noteDraft';
 import { NoteReceiptMarks, type OpenNoteReceipt } from './NoteReceiptMarks';
-import { projectNoteReceipts, unreadReceiptCount, type ReceiptAnchor } from '../../data/noteReceipts';
+import { projectNoteActivity, unreadReceiptCount, type NoteTaskLink, type ReceiptAnchor } from '../../data/noteReceipts';
 import type { Snapshot } from '../../data/types';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import { NoteReader } from './NoteReader';
@@ -94,9 +97,9 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
   return urls;
 }
 
-function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, projects, isSaved, initialDraft, onSaved, targetTodo, targetLine, quote, selection, receiptAnchors, onOpenReceipt }: {
-  library:KnowledgeLibrary; onOpenNoteGraph:(id:string)=>void; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void;
-  selection?: NoteSelection; receiptAnchors?: ReceiptAnchor[]; onOpenReceipt: OpenNoteReceipt;
+function NoteEditor({ note, library, onOpenWorkspaceSource, projects, isSaved, initialDraft, onSaved, targetTodo, targetLine, quote, selection, receiptAnchors, linkedTasks, onOpenReceipt }: {
+  library:KnowledgeLibrary; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void;
+  selection?: NoteSelection; receiptAnchors?: ReceiptAnchor[]; linkedTasks?: NoteTaskLink[]; onOpenReceipt: OpenNoteReceipt;
   note: KnowledgeNote; projects: Snapshot[]; isSaved: boolean; initialDraft?: NoteDraft; targetTodo?: string; targetLine?: number; quote?: string; onSaved: (note: KnowledgeNote) => void;
 }) {
   const session = useMemo(() => noteDraftSession(note, isSaved, initialDraft?.text), [note.id]);
@@ -117,11 +120,46 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
   },[agendaReceipt]);
   const [taskSource, setTaskSource] = useState<NoteTaskSource>();
   const [dispatchReceipt,setDispatchReceipt] = useState<NoteSendReceipt>();
+  const [lastTask,setLastTask] = useState<{projectId:string; taskId:string}>();
+  const taskLinks = useMemo(() => {
+    if (!linkedTasks?.length) return [];
+    const projectIds = new Set(linkedTasks.map(task => task.projectId));
+    const rows = inboxRows(projects.filter(project => projectIds.has(project.project.id)), undefined, readProductReminderActions());
+    const byTask = new Map(rows.map(row => [row.key,row]));
+    return linkedTasks.map(task => {
+      const row = byTask.get(JSON.stringify([task.projectId,task.taskId]));
+      return {...task, title:row ? inboxTaskTitle(row) : task.title, status:row ? inboxRowStatus(row) : '已关联'};
+    });
+  }, [linkedTasks,projects]);
+  const discussionProjects = useMemo(() => projects.map(snapshot => snapshot.project)
+    .filter(project => project.id && !project.deletedAt), [projects]);
+  const linkedProjectIds = new Set([
+    ...(linkedTasks ?? []).map(task => task.projectId),
+    ...(note.projectQuotes ?? []).map(quote => quote.projectId),
+  ]);
+  const linkedProjects = discussionProjects.filter(project => linkedProjectIds.has(project.id));
+  const currentTask = taskLinks.find(task => task.taskId === lastTask?.taskId && task.projectId === lastTask.projectId) ?? taskLinks[0];
+  const showProjects = new Set(taskLinks.map(task => task.projectId)).size > 1;
+  const receiptHasLink = dispatchReceipt && taskLinks.some(task => task.projectId === dispatchReceipt.projectId && task.taskId === dispatchReceipt.taskId);
+
   useEffect(() => {
     if (!dispatchReceipt) return;
     const timer = window.setTimeout(() => setDispatchReceipt(undefined), 12000);
     return () => window.clearTimeout(timer);
   }, [dispatchReceipt]);
+  function taskLink(task: (typeof taskLinks)[number]) {
+    return <button className="qd-linked-note-task" type="button" aria-current={task === currentTask ? 'true' : undefined}
+      title={'打开任务「'+task.title+'」'} onClick={event => {
+        const details = event.currentTarget.closest('details');
+        if (details) details.open = false;
+        setLastTask(task); onOpenReceipt(task);
+      }}>
+      <Icon name="check-square" size={14}/>
+      <span className="qd-note-task-title">{showProjects && <span className="qd-note-task-project">{task.projectName} · </span>}{task.title}</span>
+      <span className="qd-note-task-status">{task.status}</span>
+      <Icon name="chevron-right" size={13}/>
+    </button>;
+  }
   const todos = useMemo(() => noteTodosForBody(isSaved ? note : saved ?? note, view.body), [isSaved, note, saved, view.body]);
   const projectMarks = useMemo(()=>projectProgressMarks(note.id,projects),[note.id,projects]);
   const progressRows = useMemo(()=>noteProgressRows(todos,view.body,projectMarks),[todos,view.body,projectMarks]);
@@ -271,7 +309,7 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
     const pictureNote = localDraft ? {...stored,body,todos:undefined,attachments:[
       ...new Map([...stored.attachments,...(session.view.saved?.attachments ?? []),...session.view.incoming].map(file=>[file.id,file])).values(),
     ]} : stored;
-    const pictures = noteDispatchPictureChoices(pictureNote,anchor);
+    const pictures = noteDispatchFileChoices(pictureNote,anchor);
     setTaskSource({pictures, draftUrls:new Map(pictures.options.flatMap(file=>{
       const url = session.previews.get(file.id);
       return url ? [[file.id,url] as const] : [];
@@ -292,10 +330,6 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
     if (passage) await prepareDispatch(passage.selection,view.body);
   });
 
-  const openGraph = () => void action(async () => {
-    const latest = await flushDraft(session, true);
-    if (latest && !latest.archivedAt && !session.discarded && shell.current?.isConnected) onOpenNoteGraph(latest.id);
-  });
   const share = () => void action(async () => {
     const latest = await flushDraft(session, true);
     const title = latest?.title ?? view.title;
@@ -361,9 +395,23 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
         <div className="qd-note-title-field">
           <input aria-label="笔记标题" className="qd-note-title" value={view.title === '未命名' ? '' : view.title}
             maxLength={100} placeholder="笔记标题" onChange={event => editDraft(session, { title: event.target.value })} />
-          <small className="qd-note-save-state" role="status">
+          <div className="qd-note-meta-row"><small className="qd-note-save-state" role="status">
             {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? '正在编辑，停顿 30 秒后保存' : saved ? '已保存 · ' + editedAt(saved.updatedAt) : '新笔记')}
           </small>
+          </div>
+          {currentTask && <div className="qd-note-task-links" role="group" aria-label="关联任务">
+            {taskLink(currentTask)}
+            {taskLinks.length > 1 && <details className="qd-note-other-tasks" onKeyDown={event => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return;
+              event.preventDefault(); event.stopPropagation();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }}>
+              <summary>另 {taskLinks.length - 1} 项</summary>
+              <ul aria-label="其他关联任务">{taskLinks.filter(task => task !== currentTask).map(task =>
+                <li key={JSON.stringify([task.projectId,task.taskId])}>{taskLink(task)}</li>)}</ul>
+            </details>}
+          </div>}
           {view.conflict && <details className="qn-save-conflict"><summary>核对保存冲突</summary>
             <p>已保存的版本 · {editedAt(view.conflict.updatedAt)}</p><strong>{view.conflict.title}</strong><pre>{view.conflict.body}</pre>
             <p>当前草稿</p><strong>{view.title}</strong><pre>{view.body}</pre>
@@ -372,9 +420,6 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
               if (reviewed) void action(()=>saveReviewedDraft(session,reviewed));
             }}>用当前草稿更新已核对版本</button></details>}
         </div>
-        <button type="button" className="qd-btn small" aria-label="打开本篇图谱" title="打开本篇图谱"
-          disabled={busy || !!note.archivedAt || !!view.conflict || (!saved && !view.title.trim() && !view.body.trim() && !view.incoming.length)}
-          onClick={openGraph}>本篇图谱</button>
         <NoteReader tableSizes={view.tableSizes} noteId={note.id} title={view.title} body={view.body}
           files={currentFiles} library={library} incoming={view.incoming} imageUrls={imageUrls} expansions={expansions} />
         <button type="button" className="qd-note-share" aria-label="分享笔记" title="分享笔记"
@@ -385,29 +430,26 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
         </button>
       </header>
     </NoteWriter>
-    {!!receiptAnchors?.length && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}
-      onContinue={(anchor,projectId,artifactId)=>setTaskSource({
-        noteId:note.id,noteTitle:note.title,lineIndex:anchor.lineIndex,text:anchor.quote,selection:anchor.selection,
-        selected:!!anchor.selection,continueFrom:{projectId,artifactId},
-      })}/> }
+    {!!receiptAnchors?.length && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}/>}
     <input type="file" multiple hidden ref={chooseFiles} aria-label="选择附件"
       onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
     <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden ref={chooseImages} aria-label="选择图片"
       onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
     <input type="file" accept=".txt,.md,text/plain,text/markdown" hidden ref={transcript} aria-label="选择转写文件"
       onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; importTranscript(file); }} />
-    {followUpTarget && <NoteFollowUp answer={followUpTarget} onDismiss={()=>followUp(undefined)} onAsk={(question,materials)=>{
+    {followUpTarget && <NoteFollowUp answer={followUpTarget} projects={discussionProjects} onDismiss={()=>followUp(undefined)} onAsk={(question,materials)=>{
       askNoteQuestion(session,followUpTarget.selection,followUpTarget.selection.quote,question,undefined,materials,followUpTarget.id,workspaceSource(followUpTarget.selection));
       followUp(undefined);
     }}/>}
     {taskSource && <NoteTaskDialog source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
-      onDispatched={receipt => {setTaskSource(undefined);setDispatchReceipt(receipt);}} />}
+      onDispatched={receipt => {setTaskSource(undefined);setLastTask(receipt);setDispatchReceipt(receipt);}} />}
     {dispatchReceipt && <div className="qd-note-send-receipt" role="status">
       <span>{dispatchReceipt.message}</span>
-      <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>查看任务</button>
+      {!receiptHasLink && <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>查看任务</button>}
       <button type="button" aria-label="关闭发送回执" onClick={()=>setDispatchReceipt(undefined)}><Icon name="close" size={14}/></button>
     </div>}
-    {passage && !asking && <NoteSelectionPrompt passage={passage} surrounding={questionContext(view.title,view.body,passage.selection)} busy={busy} error={message}
+    {passage && !asking && <NoteSelectionPrompt key={JSON.stringify([passage.selection.offset,passage.selection.quote])} passage={passage}
+      projects={discussionProjects} defaultProjectId={linkedProjects.length === 1 ? linkedProjects[0].id : undefined} surrounding={questionContext(view.title,view.body,passage.selection)} busy={busy} error={message}
       hasPublicLinks={links.length > 0} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>}
     {(expansions.length>0 || questionAnchor) && <div className="qd-note-expansions" aria-label="选段补充">
       {questionAnchor && <section className="qd-note-expansion" data-answer-id={questionAnchor.id}>
@@ -415,7 +457,7 @@ function NoteEditor({ note, library, onOpenNoteGraph, onOpenWorkspaceSource, pro
         <NoteAnswerStatus session={session} imageUrls={imageUrls} noteId={note.id} files={currentFiles}/>
       </section>}
       {expansions.map(item =>
-      <Expansion noteId={note.id} files={currentFiles} library={library} onOpenSource={openSource} key={item.id} item={item} onFollowUp={()=>followUp(item)} body={view.body} imageUrls={imageUrls} disabled={busy || item.id === pendingAnswer?.id} onJump={() => writer.current?.focusQuote(item.selection)}
+      <Expansion noteId={note.id} files={currentFiles} library={library} onOpenSource={openSource} key={item.id} item={item} onFollowUp={()=>followUp(item)} body={view.body} imageUrls={imageUrls} disabled={busy || item.id === pendingAnswer?.id}
         onRemove={() => void action(async () => { await mutateKnowledge(library => {
           const stored = library.notes.find(value => value.id === note.id);
           if (stored) stored.expansions = stored.expansions.filter(value => value.id !== item.id);
@@ -458,26 +500,23 @@ function ChangeLog({ changes }: { changes: ReturnType<typeof noteChanges> }) {
   </details>;
 }
 
-function Expansion({ item, noteId, files, library, onOpenSource, body, imageUrls, disabled, onJump, onRemove, onFollowUp }: {
+function Expansion({ item, noteId, files, library, onOpenSource, body, imageUrls, disabled, onRemove, onFollowUp }: {
   noteId:string; files:OutputAttachment[]; library:KnowledgeLibrary; onOpenSource:(target:WorkspaceTarget)=>void;
   onFollowUp: () => void;
-  item: NoteExpansion; body: string; imageUrls: ReadonlyMap<string, string>; disabled: boolean; onJump: () => void; onRemove: () => void;
+  item: NoteExpansion; body: string; imageUrls: ReadonlyMap<string, string>; disabled: boolean; onRemove: () => void;
 }) {
   const at = locateSelection(body, item.selection);
   const inlineQuery = item.workspace && at !== undefined && plainNoteBody(item.selection.quote).trim() === item.question.trim();
   return <section className="qd-note-expansion" data-answer-id={item.id} data-inline-query={inlineQuery || undefined}>
     <header className="qd-answer-heading"><Icon name="bulb" size={17}/><strong>{item.question}</strong>
       <button type="button" className="qd-icon-btn" disabled={disabled} aria-label="移除这条补充" onClick={onRemove}><Icon name="close" size={15} /></button></header>
-    <div className="qd-expansion-anchor">
-      {at === undefined ? <span>原文位置已变化</span> : <button type="button" className="qd-link" onClick={onJump}>查看所选原文</button>}
-      <blockquote data-answer-quote>{plainNoteBody(item.selection.quote)}</blockquote>
-    </div>
     {[...(item.workspace?[item.workspace]:[]),...(item.additionalReads??[])].map((read,i)=><NoteWorkspaceAnswer key={i} result={read} library={library} onOpen={onOpenSource}/>)}
     {item.actionPlan && <NoteActionReview item={item} noteId={noteId} disabled={disabled}/>}
     {item.workspace?.area==='notes' && !item.workspace.noteList && item.workspace.rule?.startsWith('检查了') ?
       <details><summary>查看 Agent 解读</summary><NoteAnswerBody text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library}/></details>
       : <NoteAnswerBody text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library}/>}
-    <footer><button type="button" className="qd-link" disabled={disabled} onClick={onFollowUp}>追问</button>{item.conversationMode === 'replayed' && <small> · 已带入此前问答</small>}</footer>
+    <footer className="qd-answer-actions"><NoteAnswerCopyButton answer={item.answer}/>
+      <button type="button" className="qd-link" disabled={disabled} onClick={onFollowUp}>追问</button>{item.discussionProjectName && <small> · {item.discussionProjectName}</small>}{item.conversationMode === 'replayed' && <small> · 已带入此前问答</small>}</footer>
     {!!item.sources?.length && <details className="qd-web-evidence"><summary>查阅来源 · {item.sources.length} 条</summary>
       <ol>{item.sources.map((source,index) => <li key={source.url+'-'+index}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>{source.label && <small> · {source.label}</small>}
         <p>{source.excerpt}</p><small>{new Date(source.checkedAt).toLocaleDateString('zh-CN')} 读取</small></li>)}</ol>
@@ -495,7 +534,7 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ library, onOpenNoteGraph, onOpenWorkspaceSource, target, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onOpenNoteGraph:(id:string)=>void; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ library, onOpenWorkspaceSource, target, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>();
   const [staged, setStaged] = useState<{ note: KnowledgeNote; draft?: NoteDraft }>();
   const [latest, setLatest] = useState<KnowledgeNote>();
@@ -541,7 +580,7 @@ export function NotesWorkspace({ library, onOpenNoteGraph, onOpenWorkspaceSource
   const [searchOpen, setSearchOpen] = useState(false);
   const filterField = useRef<HTMLInputElement>(null);
   const today = useHomeClock();
-  const receipts = useMemo(() => projectNoteReceipts(projects,library.notes,today.getTime()),[projects,library.notes,today]);
+  const {receipts, tasksByNote} = useMemo(() => projectNoteActivity(projects,library.notes,today.getTime()),[projects,library.notes,today]);
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const seenDraft = useRef<NoteDraft | undefined>(undefined);
@@ -604,7 +643,7 @@ export function NotesWorkspace({ library, onOpenNoteGraph, onOpenWorkspaceSource
           </div>
         </li>)}</ul> : <p className="qd-knowledge-list-empty">{query ? '没有匹配的笔记' : '写下第一篇笔记，就会出现在这里。'}</p>}
       </aside>
-      <NoteEditor onOpenNoteGraph={onOpenNoteGraph} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
+      <NoteEditor library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
         initialDraft={staged?.note.id === chosen.id ? staged.draft : undefined} onSaved={setLatest} />
     </div>
   </>;

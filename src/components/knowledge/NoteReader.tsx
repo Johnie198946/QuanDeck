@@ -10,6 +10,7 @@ import { Icon } from '../ui/Icon';
 import { LinkCard, NoteFileCard, safeNoteUrl } from './NoteInlineCards';
 import { DeferredNoteImage } from './NoteThumbnail';
 import { NoteAnswerBody } from './NoteAnswerBody';
+import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { NoteCompletionChart } from './NoteWorkspaceAnswer';
 import { NotePictureTools } from './NotePictureTools';
 import './note-reader.css';
@@ -126,9 +127,9 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
           {markdown(body)}
           {expansions?.map(item => <section className="qn-reader-answer" key={item.id}>
             <h2>{item.question}</h2>
-            <blockquote>{item.selection.quote}</blockquote>
             {item.workspace && <NoteCompletionChart result={item.workspace}/>}
             <NoteAnswerBody text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library} full/>
+            <NoteAnswerCopyButton answer={item.answer}/>
           </section>)}
         </article>
         <NotePictureTools root={article}/>

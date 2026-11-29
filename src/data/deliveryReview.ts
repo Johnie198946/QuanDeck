@@ -1,6 +1,8 @@
 import { goalDeliveryReadiness } from './goalDelivery';
 import { unfinishedReviewChildren } from './reviewScope';
-import { isCollaborationArtifactFresh, type CollaborationCommand, type CollaborationReview, type CollaborationSubmission, type CollaborationTask } from './collaboration';
+import { assertReviewSourcesCurrent, isCollaborationArtifactFresh, type CollaborationCommand, type CollaborationReview, type CollaborationSubmission, type CollaborationTask } from './collaboration';
+import { currentDeliverySlots, receiptForSlot } from './deliveryContract';
+import { assessCriterionEvidence } from './evidencePreflight';
 import type { OutputAttachment, Snapshot } from './types';
 
 /** A returned candidate remains actionable until a new submission or spec replaces it. */
@@ -32,7 +34,7 @@ export function deliveryReview(snapshot: Snapshot, artifactId?: string) {
   const readiness = goalDeliveryReadiness(snapshot, task.key);
   const unfinishedChildren = unfinishedReviewChildren(snapshot, task);
   const acceptanceReason = unfinishedChildren.length ? `还有 ${unfinishedChildren.length} 项子任务未结束，请先完成并核对各子任务；当前只能查看候选或要求修改。` :
-    readiness.unresolved.length || readiness.partial ? readiness.reason || '仍有未解决事项，请补齐交付后再验收。' :
+    readiness.unresolved.length || readiness.partial ? readiness.reason || readiness.unresolved.join('；') :
     readiness.applicable && !readiness.current ? '方向或交付要求已变化，请更新候选后再验收。' :
     task.requiresRevalidation || !fresh ? '成果或引用来源已失效，请要求更新后再认可。' :
     task.dependencies.some(key => { const dep = c.tasks[key]; return !dep || dep.status !== 'done' || dep.requiresRevalidation || dep.legacyCompletion || !dep.acceptedArtifactId || !isCollaborationArtifactFresh(snapshot, dep.acceptedArtifactId); }) ? '依赖任务尚未验收，请先核对前置成果。' : '';
@@ -54,4 +56,34 @@ export function deliveryReviewCommand(snapshot: Snapshot, artifactId: string, ve
   return { projectId: snapshot.project.id, taskId: view.task.taskId, workItemId: view.task.workItemId,
     type: 'review', expectedVersion: view.task.version, idempotencyKey: crypto.randomUUID(),
     payload: { submissionId: view.submission.id, verdict, checks, note: note.trim(), ...(attachments.length ? { attachments } : {}) } };
+}
+
+/** Only facts known before clicking. The repository rechecks versions and reads the actual evidence on submit. */
+export function directAcceptanceBlocker(snapshot: Snapshot, artifactId: string): string {
+  const view = deliveryReview(snapshot, artifactId);
+  if (!view) return '找不到这份成果。';
+  if (snapshot.tasks[view.task.taskId]?.manualClosure) return '任务已结束。';
+  if (!view.canAccept) return view.reason || '当前成果还不能验收。';
+  try {
+    assertReviewSourcesCurrent(snapshot, view.task, view.artifact);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return assessCriterionEvidence(snapshot, view.artifact).rows.find(row => !row.ready)?.reason ?? '';
+}
+
+/** A single human verdict covers this revision and its delivered items. Evidence is supplied by the delivery. */
+export function directAcceptanceCommand(snapshot: Snapshot, artifactId: string, note = '', attachments: OutputAttachment[] = []): CollaborationCommand {
+  const reason = directAcceptanceBlocker(snapshot, artifactId);
+  if (reason) throw Error(reason);
+  const view = deliveryReview(snapshot, artifactId)!;
+  const command = deliveryReviewCommand(snapshot, artifactId, 'accepted', view.spec!.criteria.map(() => true), note, attachments);
+  const slots = currentDeliverySlots(snapshot, view.task.key).filter(slot =>
+    slot.contract && (slot.contract.required || receiptForSlot(view.artifact, slot)));
+  command.payload!.approvalScope = 'submission';
+  if (slots.length) command.payload!.deliveryChecks = Object.fromEntries(
+    slots.map(slot => [slot.id, slot.contract!.criteria.map(() => true)]),
+  );
+  if (!note.trim() && !attachments.length) command.idempotencyKey = `accept:${view.submission!.id}:${view.task.version}`;
+  return command;
 }

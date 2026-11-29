@@ -354,8 +354,37 @@ assert.equal(JSON.stringify(snapshot.collaboration!.executionLinks), immutable);
 const reuse = execution(hotel, "codex-account-A", "same-provider-id");
 assert.throws(
   () => recordExecutionProvenance(snapshot, reuse.session.id, reuse.receipt),
-  /新运行必须新建/,
+  /源会话已用于另一运行/,
 );
+// Two delivery attempts belong to one provider conversation. Both versions must resolve
+// to their own immutable run, even while reading older installations without an index.
+{
+  const resumed = structuredClone(snapshot);
+  const same = resumed.sessions[first.session.id];
+  const prior = same.runtime!;
+  const previousBinding = prior.collaboration!;
+  const nextRunId = "managed-followup";
+  const nextDriverId = "driver-followup";
+  const nextBinding = {...previousBinding, runId:nextRunId, claimEpoch:previousBinding.claimEpoch + 1};
+  resumed.collaboration!.runs[nextRunId] = {...resumed.collaboration!.runs[first.runId], id:nextRunId, claimEpoch:nextBinding.claimEpoch};
+  same.previousTurns = [{runtime:prior, dispatchPhase:"acknowledged"}];
+  same.runtime = {...prior, collaboration:nextBinding, runId:nextDriverId, resumeFromRunId:first.receipt.runId};
+  recordExecutionProvenance(resumed, same.id, {...first.receipt,runId:nextDriverId});
+  const legacySource = structuredClone(resumed);
+  legacySource.collaboration!.executionLinks = [];
+  recordExecutionProvenance(legacySource, same.id, {...first.receipt,runId:nextDriverId});
+  assert.equal(legacySource.collaboration!.executionLinks[0].resumeFromRunId, undefined);
+  for (const removeReceipts of [false,true]) {
+    if (removeReceipts) resumed.collaboration!.executionLinks = [];
+    const references = taskExecutions(resumed, transport).filter(link => link.sessionId === same.id);
+    assert.equal(references.length, 2);
+    assert.equal(references.find(link => link.runId === first.runId)?.runtimeRunId, first.receipt.runId);
+    assert.equal(references.find(link => link.runId === nextRunId)?.runtimeRunId, nextDriverId);
+  }
+  same.dispatchPhase = "rejected";
+  const admitted = taskExecutions(resumed, transport).filter(link => link.sessionId === same.id);
+  assert.deepEqual(admitted.map(link => link.runId), [first.runId], "a failed retry cannot borrow the prior turn's source receipt");
+}
 const badProject = execution(hotel, "codex-account-B", "cross-project-test");
 badProject.session.runtime!.collaboration!.projectId = "foreign";
 assert.throws(

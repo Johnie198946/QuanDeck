@@ -1,6 +1,7 @@
 // Synthetic transport contract peer; not proof that a released DSH version implements these capabilities.
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 if (process.argv.includes('--version')) { process.stdout.write('DSH 99.0.0-contract-test\n'); process.exit(0); }
 let echoApproval = false, threadPolicy, model;
 let session = '', tool = process.argv.includes('sdk') ? 'dsh' : 'codex';
@@ -17,11 +18,18 @@ const finish = () => {
 };
 readline.createInterface({input:process.stdin}).on('line',line=>{
  const m=JSON.parse(line),p=m.params||{};
+ if(process.env.QUANDECK_TEST_RPC_TRACE && m.method)appendFileSync(process.env.QUANDECK_TEST_RPC_TRACE,JSON.stringify({method:m.method,params:p})+'\n');
  if(m.method==='initialize') { if(p.model==='invalid'){send({id:m.id,error:{code:-32602,message:'Unknown model'}});return;} send({id:m.id,result: tool==='dsh'?{serverInfo:{name:'deepseek-harness-sdk-runtime',version:'test-contract'}}:{userAgent:'test'}}); }
  else if(m.method==='shutdown'){send({id:m.id,result:{}});setTimeout(()=>process.exit(0),5);}
  else if(m.method==='account/read')send({id:m.id,result:{account:{type:'chatgpt'}}});
+ else if(m.method==='thread/read') {
+  const busy = p.threadId === 'busy-thread';
+  send({id:m.id,result:{thread:{id:p.threadId,status:{type:busy?'active':'idle'},turns:[{id:'previous',status:busy?'inProgress':'interrupted'}]}}});
+ }
  else if(m.method==='thread/start'||m.method==='thread/resume'){
   model=p.model;
+  if(m.method==='thread/resume' && model==='missing-on-resume'){send({id:m.id,error:{code:-32600,message:'thread not found'}});return;}
+  if(m.method==='thread/resume' && model==='wrong-on-resume'){send({id:m.id,result:{thread:{id:randomUUID()}}});return;}
   session=p.threadId||(p.model==='reuse-source'?'019a7d11-6213-7110-9279-000000000003':randomUUID());
   threadPolicy={approvalsReviewer:p.approvalsReviewer,approvalPolicy:p.approvalPolicy,sandbox:{type:p.sandbox==='danger-full-access'?'dangerFullAccess':'workspaceWrite'}};
   send({id:m.id,result:{thread:{id:session,cwd:process.cwd()},...(p.model==='unconfirmed-approval'?{}:threadPolicy)}});
@@ -29,10 +37,11 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  else if(m.method==='session/resume'){session=p.sessionId;send({id:m.id,result:{}});}
  else if(m.method==='session/prompt'||m.method==='turn/start'){
   session=p.sessionId||p.threadId;
-  send({id:m.id,result:tool==='dsh'?{messageId:'receipt'}:{turn:{id:'turn1'}}});
   const prompt=tool==='dsh'?p.contentBlocks[0].text:p.input[0].text;
+  if(prompt==='drop-resume-receipt')process.exit(2);
+  send({id:m.id,result:tool==='dsh'?{messageId:'receipt'}:{turn:{id:'turn1'}}});
   if(tool==='dsh')notify('session.status',{sessionId:session,status:'running'});
-  else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
+  else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:model==='revision-usage' ? Number(prompt.match(/usage=(\d+)/)?.[1]) : 25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
   if(prompt==='report-input-types'){
    notify('item/completed',{threadId:session,item:{type:'agentMessage',id:'input-kinds-'+(p.input ?? []).length,text:JSON.stringify((p.input ?? []).map(item=>item.type))}});
    notify('turn/completed',{threadId:session,turn:{id:'turn1',status:'completed'}});

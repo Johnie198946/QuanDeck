@@ -6,7 +6,7 @@ import { getConfiguredAgents } from "../../integration/configuredAgents";
 import { Icon } from "../ui/Icon";
 
 type ConnectionList = Awaited<ReturnType<typeof gateway.listConnections>>["connections"];
-const CHECK_LABELS = { installation: "程序", project: "项目目录", protocol: "连接", login: "登录", model: "模型", quota: "可用额度" };
+const CHECK_LABELS = { installation: "程序", project: "项目目录", protocol: "本机握手", login: "登录", model: "模型", quota: "可用额度" };
 const DEFAULT_POLICY: FallbackPolicy = { mode: "ask", connectionIds: [] };
 
 export function ConnectionHealthPanel({ connectionId, projectPath, modelProbe, showPolicy = true }: { connectionId: string; projectPath: string; modelProbe?: ConnectionProbe; showPolicy?: boolean }) {
@@ -51,9 +51,9 @@ export function ConnectionHealthPanel({ connectionId, projectPath, modelProbe, s
     if (check.key !== "model" || !modelProbe) return check;
     return { ...check, status: modelProbe.status === "connected" ? "passed" as const : "failed" as const, message: modelProbe.message };
   });
-  const title = busy ? "检查连接中" : !health ? "还没有检测结果" : health.status === "unavailable" ? health.issue?.title ?? "暂时不能开始" : health.canStart ? "本机启动检查通过" : "还有连接信息待确认";
+  const title = busy ? "检查连接中" : !health ? "还没有检测结果" : health.status === "unavailable" ? health.issue?.title ?? "暂时不能开始" : health.canStart ? (modelProbe?.status === "failed" ? "本机握手通过 · 模型试发未通过" : modelProbe?.status === "connected" ? "本机握手通过 · 模型已回复" : "本机启动检查通过") : "还有连接信息待确认";
   return <div className="qd-connection-health" aria-busy={busy}>
-    <div className="qd-health-heading"><div><span className={`qd-health-signal is-${health?.status ?? "unknown"}`} aria-hidden="true" /><strong>{title}</strong></div><button type="button" className="qd-link" disabled={busy || saving} onClick={() => void refresh()}>{busy ? "检查中…" : "再检测"}</button></div>
+    <div className="qd-health-heading"><div><span className={`qd-health-signal is-${modelProbe?.status === "failed" ? "unavailable" : health?.status ?? "unknown"}`} aria-hidden="true" /><strong>{title}</strong></div><button type="button" className="qd-link" disabled={busy || saving} onClick={() => void refresh()}>{busy ? "检查中…" : "再检测"}</button></div>
     {health && <>
       <p className="qd-health-time">检测于 {new Date(health.checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · 每次开始任务前会再检查</p>
       <ul className="qd-health-checks">{checks?.map(check => <li key={check.key} className={`is-${check.status}`} title={check.message}><Icon name={check.status === "passed" ? "check-circle" : check.status === "failed" ? "alert" : "clock"} size={14}/><span>{CHECK_LABELS[check.key]}</span><small>{check.status === "passed" ? "已确认" : check.status === "failed" ? "需处理" : "待确认"}</small></li>)}</ul>

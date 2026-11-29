@@ -25,7 +25,7 @@ export class IntelligenceRuntime {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private seen = new Map<string, number>();
   private active = new Map<string, Promise<void>>();
-  private queue: { projectId: string; jobId: string }[] = [];
+  private queue: { projectId: string; jobId: string; completed: Promise<void>; finish: () => void }[] = [];
   private scanning: Promise<void> | null = null;
   private rescan = false;
   private revisions: Record<string, string> = {};
@@ -35,10 +35,17 @@ export class IntelligenceRuntime {
     this.stopListening = base.subscribe(() => { void this.scan().catch(() => {}); });
     this.ready = this.scan();
   }
-  pauseProject(id:string) { this.pausedProjects.add(id); clearTimeout(this.timers.get(id)); this.timers.delete(id); this.queue=this.queue.filter(item=>item.projectId!==id); }
+  pauseProject(id:string) { this.pausedProjects.add(id); clearTimeout(this.timers.get(id)); this.timers.delete(id); this.cancelQueued(id); }
   resumeProject(id:string) { this.pausedProjects.delete(id); this.seen.delete(id); this.schedule(id); }
   async flushProject(id:string) { await Promise.all([...this.active].filter(([job])=>this.activeProjects.get(job)===id).map(([,work])=>work)); }
-  dispose() { this.stopped = true; this.stopListening(); for (const timer of this.timers.values()) clearTimeout(timer); this.timers.clear(); this.queue = []; }
+  dispose() { this.stopped = true; this.stopListening(); for (const timer of this.timers.values()) clearTimeout(timer); this.timers.clear(); this.cancelQueued(); }
+  private cancelQueued(projectId?: string) {
+    this.queue = this.queue.filter(item => {
+      if (projectId && item.projectId !== projectId) return true;
+      item.finish();
+      return false;
+    });
+  }
   private async project(projectId: string) { return this.base.getProjectSnapshot(projectId); }
   private scan(): Promise<void> {
     if (this.scanning) { this.rescan = true; return this.scanning; }
@@ -55,11 +62,13 @@ export class IntelligenceRuntime {
           // business run. Persistent jobs fence retries and manual names are never replaced.
           let canSummarize = false;
           try { systemConnection(snapshot); canSummarize = true; } catch { /* Connection UI retains the original text. */ }
+          const titleJobs = Object.values(snapshot.intelligence?.jobs ?? {}).filter(job => job.kind === 'title');
+          if (canSummarize) for (const job of titleJobs) {
+            if (job.status === 'queued') this.enqueue(snapshot.project.id, job.id);
+          }
           if (canSummarize) for (const task of Object.values(snapshot.tasks)) {
             if (task.id.startsWith('planning:') || Array.from(task.title).length <= 40 || task.originalTitle !== undefined || (task.titleRevision ?? 0) !== 0) continue;
-            const jobs = Object.values(snapshot.intelligence?.jobs ?? {}).filter(job => job.kind === 'title' && (job.input as {taskId:string}).taskId === task.id);
-            const queued = jobs.find(job => job.status === 'queued');
-            if (queued) { this.enqueue(snapshot.project.id, queued.id); continue; }
+            const jobs = titleJobs.filter(job => (job.input as {taskId:string}).taskId === task.id);
             if (jobs.some(job => { const input = job.input as {title:string;titleRevision:number}; return input.title === task.title && input.titleRevision === (task.titleRevision ?? 0); })) continue;
             let receipt: IntelligenceResult | undefined;
             this.base.mutateRuntimeProject(snapshot.project.id, d => {
@@ -89,13 +98,19 @@ export class IntelligenceRuntime {
     (timer as unknown as { unref?: () => void }).unref?.(); this.timers.set(projectId, timer);
   }
   private enqueue(projectId: string, jobId?: string) {
-    if (!jobId || this.stopped || this.pausedProjects.has(projectId) || this.active.has(jobId) || this.queue.some(item => item.jobId === jobId)) return;
-    this.queue.push({ projectId, jobId }); this.pump();
+    if (!jobId || this.stopped || this.pausedProjects.has(projectId)) return;
+    const existing = this.active.get(jobId) ?? this.queue.find(item => item.jobId === jobId)?.completed;
+    if (existing) return existing;
+    let finish!: () => void;
+    const completed = new Promise<void>(resolve => { finish = resolve; });
+    this.queue.push({ projectId, jobId, completed, finish });
+    this.pump();
+    return completed;
   }
   private pump() {
     while (!this.stopped && this.active.size < 2 && this.queue.length) {
       const item = this.queue.shift()!;
-      const promise = this.run(item.projectId, item.jobId).finally(() => { this.active.delete(item.jobId); this.activeProjects.delete(item.jobId); this.pump(); });
+      const promise = this.run(item.projectId, item.jobId).finally(() => { this.active.delete(item.jobId); this.activeProjects.delete(item.jobId); item.finish(); this.pump(); });
       this.active.set(item.jobId, promise); this.activeProjects.set(item.jobId,item.projectId);
     }
   }
@@ -148,6 +163,17 @@ export class IntelligenceRuntime {
     if (receipt.ok) this.enqueue(target, receipt.jobId);
     return receipt;
   }
+  async finishCreationTitle(projectId: string, taskId: string) {
+    const snapshot = await this.project(projectId);
+    if (!snapshot) return;
+    const job = Object.values(snapshot.intelligence?.jobs ?? {}).find(row =>
+      row.kind === 'title' && 'taskId' in row.input && row.input.taskId === taskId &&
+      (row.status === 'queued' || row.status === 'running'));
+    if (!job) return;
+    try { systemConnection(snapshot); } catch { return; } // A later connection can consume the saved job.
+    await this.enqueue(projectId, job.id);
+  }
+
   async summarizeTaskTitle(taskId: string, projectId?: string) {
     const selected = projectId ? Promise.resolve(projectId) : this.base.load().then(snapshot => snapshot.project.id);
     await this.ready; const target = await selected;

@@ -1,11 +1,15 @@
+import { partialDeliveryPresentation } from './sessionDelivery';
+import { automaticReceiptRepair } from './automaticReceiptRepair';
 import { blockedTaskSession } from './blockedTask';
 import { businessTasks } from './businessTasks';
 import { deriveProjectActivity, type ProjectActivityEntry } from './projectActivity';
 import { taskCloseouts } from './taskCloseout';
+import { reviewWaitPresentation } from './reviewWaitPresentation';
+import { taskKey } from './collaboration';
 import { dateInZone } from './timeline';
 import type { Snapshot } from './types';
 
-export type ProductAttentionKind = 'permission' | 'question' | 'review' | 'decision' | 'blocked' | 'overdue' | 'stalled';
+export type ProductAttentionKind = 'permission' | 'question' | 'review' | 'decision' | 'blocked' | 'overdue' | 'stalled' | 'partial';
 export interface ProductAttention {
   id: string;
   projectId: string;
@@ -20,15 +24,16 @@ export interface ProductAttention {
   urgent?: boolean;
   entry?: ProjectActivityEntry;
   blockedSessionId?: string;
+  partialSessionId?: string;
 }
 
-const urgency: Record<ProductAttentionKind, number> = {permission:0, question:1, review:2, decision:3, blocked:4, overdue:5, stalled:6};
+const urgency: Record<ProductAttentionKind, number> = {permission:0, question:1, review:2, decision:3, partial:4, blocked:5, overdue:6, stalled:7};
 export const compareProductAttention = (a: ProductAttention, b: ProductAttention) =>
   urgency[a.kind] - urgency[b.kind] || Number(b.urgent ?? false) - Number(a.urgent ?? false) || a.title.localeCompare(b.title, 'zh-CN');
 const stateLabels: Record<ProductAttentionKind, string> = {
-  permission:'待授权', question:'待回复', review:'待验收', decision:'待确认', blocked:'遇到问题', overdue:'已逾期', stalled:'进展待核对',
+  permission:'待授权', question:'待回复', review:'待验收', decision:'待确认', partial:'部分完成 · 待续做', blocked:'遇到问题', overdue:'已逾期', stalled:'进展待核对',
 };
-const actions: Record<ProductAttentionKind, string> = { permission:'查看授权', question:'去回复', review:'去验收', decision:'去确认', blocked:'查看原因', overdue:'看任务', stalled:'查看进度' };
+const actions: Record<ProductAttentionKind, string> = { permission:'查看授权', question:'去回复', review:'去验收', decision:'去确认', partial:'查看进展', blocked:'查看原因', overdue:'看任务', stalled:'查看进度' };
 const reminderKey = 'quandeck.product.reminder-actions.v1';
 export const PRODUCT_REMINDERS_CHANGED = 'quandeck:product-reminders-changed';
 export type ReminderActions = Record<string, { action: 'later' | 'declined' | 'handled'; at: number; until?: number }>;
@@ -60,6 +65,7 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
     const explicitlyAssigned = (text?: string) => Boolean(text && /(?:^|[【\[「\s])领导交办(?:[】\]」\s：:]|$)/u.test(text));
     const expresslyAssignedRoot = (taskId?: string) => Boolean(taskId && explicitlyAssigned(snapshot.tasks[taskId]?.originalTitle));
     const add = (input: Omit<ProductAttention, 'action' | 'label' | 'projectId'> & Partial<Pick<ProductAttention, 'action' | 'label'>>) => {
+      if (input.taskId && snapshot.tasks[input.taskId]?.manualClosure) return;
       const urgent = explicitlyAssigned(input.title) || (!input.itemId && expresslyAssignedRoot(input.taskId));
       const item = { action: actions[input.kind], label: stateLabels[input.kind], ...input, urgent, id: `${projectId}:${input.id}`, projectId };
       const key = (input.kind === 'permission' || input.kind === 'question') && input.entry?.sessionId ? `response:${input.entry.sessionId}` : input.taskId ? `${input.taskId}:${input.itemId ?? ''}` : input.planId ? `plan:${input.planId}` : `entry:${input.entry?.id ?? input.id}`;
@@ -68,7 +74,25 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
       if (prior?.blockedSessionId && item.kind !== 'permission' && item.kind !== 'question') return;
       if (!prior || urgency[item.kind] < urgency[prior.kind]) unique.set(key, item);
     };
+    const machineWaits = new Set<string>();
     for (const session of Object.values(snapshot.sessions)) {
+      const partial = partialDeliveryPresentation(snapshot,session);
+      if (partial && session.taskId) {
+        machineWaits.add(taskKey(session.taskId,session.runtime?.workItemId));
+        if (partial.action !== 'waiting') add({id:'partial:'+session.id+':'+partial.round.id, kind:'partial',
+          label:partial.label, detail:partial.detail, title:session.title, taskId:session.taskId,
+          itemId:session.runtime?.workItemId, partialSessionId:session.id});
+        continue;
+      }
+      const reviewWait = reviewWaitPresentation(snapshot,session);
+      if (reviewWait && session.taskId) {
+        const key = taskKey(session.taskId,session.runtime?.workItemId);
+        machineWaits.add(key);
+        if (reviewWait.needsHelp) add({id:'peer-review:'+session.id, kind:'blocked', label:reviewWait.label,
+          title:session.title, taskId:session.taskId, itemId:session.runtime?.workItemId, detail:reviewWait.detail,
+          ...(blockedTaskSession(snapshot,session) ? {blockedSessionId:session.id} : {})});
+        continue;
+      }
       if (!blockedTaskSession(snapshot,session)) continue;
       const rt = session.runtime!, issue = rt.submissionIssue!;
       add({id:'materials:'+session.id+':'+issue.messageId, kind:'blocked', action:'补充材料并重新派发',
@@ -77,6 +101,10 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
     for (const entry of deriveProjectActivity(snapshot).entries) {
       const session = entry.sessionId ? snapshot.sessions[entry.sessionId] : undefined;
       if (blockedTaskSession(snapshot,session) && entry.state !== 'waiting_permission') continue;
+      if (entry.decisionPlanId) {
+        add({id:'direction:'+entry.decisionPlanId, title:entry.title, detail:entry.detail || '请核对当前方案。', kind:'decision', planId:entry.decisionPlanId, taskId:entry.taskId,itemId:entry.itemId,entry});
+        continue;
+      }
       const incident = session?.runtime?.incident;
       if (entry.state === 'running' || entry.state === 'queued') {
         if (incident?.status === 'open' && incident.code === 'suspected_stall') add({id:`${entry.id}:stalled:${incident.id}`,title:entry.title,detail:'一段时间没有新进展，执行者可能还在处理。',kind:'stalled',taskId:entry.taskId,itemId:entry.itemId,entry});
@@ -85,15 +113,20 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
       const pending = session?.runtime?.requests ?? (session?.runtime?.request ? { [session.runtime.request.id]:session.runtime.request } : {});
       const kind = entry.state === 'waiting_permission' ? 'permission' : entry.state === 'waiting_reply' ? 'question' : 'blocked';
       const signal = Object.keys(pending).sort().join(',') || session?.runtime?.finalReplyId || session?.lastActivity || entry.attemptId || '';
-      add({id:`${entry.id}:${kind}:${signal}`, title:entry.title, detail:kind === 'permission' ? '执行者需要你的授权。' : kind === 'question' ? '执行者等你回复后才能继续。' : '这项任务遇到了问题。', kind, taskId:entry.taskId, itemId:entry.itemId, entry});
+      add({id:`${entry.id}:${kind}:${signal}`, title:entry.title, detail:kind === 'permission' ? '执行者需要你的授权。' : kind === 'question' ? entry.detail || '打开原会话查看问题。' : '这项任务遇到了问题。', kind, taskId:entry.taskId, itemId:entry.itemId, entry});
     }
     const closeouts = taskCloseouts(snapshot);
     for (const task of businessTasks(snapshot)) {
       const closeout = closeouts.get(task.id);
       for (const scope of closeout ? [closeout.root,...closeout.children] : []) {
         const ledger = snapshot.collaboration?.tasks[scope.key];
-        if (ledger?.archived || ledger?.status === 'cancelled' || scope.settled) continue;
+        if (machineWaits.has(scope.key) || ledger?.archived || ledger?.status === 'cancelled' || scope.settled) continue;
         const common = {taskId:task.id, itemId:scope.itemId, title:scope.title};
+        const repair = automaticReceiptRepair(snapshot, scope.artifactId);
+        if (repair) {
+          if (repair.state === 'needs_help') add({...common,id:'repair:'+scope.artifactId,kind:'blocked',label:'补齐受阻',detail:repair.reason});
+          continue;
+        }
         if (scope.pending || scope.needsUpdate) add({...common,id:`review:${scope.key}:${ledger?.latestSubmissionId ?? ledger?.specRevision ?? ''}:${scope.needsUpdate}`,kind:'review',...(scope.needsUpdate ? {label:'需复核',action:'去复核'} : {}),detail:scope.needsUpdate ? '任务要求或依据已经变化，请重新核对。' : '成果已交付，等你验收。'});
         if (ledger?.blockReason || scope.returned) add({...common,id:`blocked:${scope.key}:${ledger?.version ?? ''}`,kind:'blocked',...(scope.returned ? {label:'待修改'} : {}),detail:scope.returned ? '成果已退回，等修好后重新提交。' : '缺少继续工作的条件。'});
         const plannedDue = snapshot.projectPlanning?.tasks[scope.key]?.end;

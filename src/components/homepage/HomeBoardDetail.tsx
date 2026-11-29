@@ -11,6 +11,10 @@ import { materialTargetKey } from '../../data/materialUse';
 import { createMaterialRecall } from '../../data/materialRecall';
 import { MaterialFiles } from './MaterialActions';
 import { ScheduleOutcomeDialog } from './ScheduleOutcomeDialog';
+import { useProductAttention } from '../deck/ProductExecution';
+import { InboxTaskDetail, InboxTaskHistory } from '../projects/InboxTaskDetail';
+import { inboxRows, inboxRowStatus } from '../projects/agentInboxData';
+import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import { TaskBrief } from './TaskBrief';
 import { RelatedMaterials } from './RelatedMaterials';
 import { scheduleDate, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
@@ -19,7 +23,8 @@ import { agendaDisplayAt, boardStates, type BoardCard } from './homeBoardData';
 
 export interface BoardNavigation {
   onOpenSchedule?: (key: string, at: number) => void;
-  onOpenNote: (noteId: string, todoId?: string, lineIndex?: number, quote?: string) => void;
+  onOpenNote: OpenNoteSource;
+  onOpenMonitor: (id: string) => void;
   onOpenBoardTask: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenProject: (projectId: string) => void;
 }
@@ -33,8 +38,21 @@ interface Props extends BoardNavigation {
   onSend: (source: NoteTaskSource) => void;
 }
 
-export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule}: Props) {
+export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [headingHost,setHeadingHost] = useState<HTMLDivElement|null>(null);
+  const [actionFooter,setActionFooter] = useState<HTMLElement|null>(null);
+  const [scope,setScope] = useState<Pick<HomeTaskFocus,'itemId'|'resultId'> | undefined>(focusScope);
+  const project = projects.find(snapshot => snapshot.project.id === card.projectId);
+  const selectedProjects = useMemo(() => project ? [project] : [], [project]);
+  const {state: reminders, now} = useProductAttention(selectedProjects);
+  const row = useMemo(() => {
+    if (!project || !card.taskId) return undefined;
+    const target = {projectId:project.project.id, taskId:card.taskId, itemId:scope?.itemId};
+    return inboxRows(selectedProjects,target,reminders,now).find(entry => entry.task.id === card.taskId);
+  }, [project,card.taskId,selectedProjects,scope?.itemId,reminders,now]);
+  const openNote: OpenNoteSource = (...args) => { onClose(); onOpenNote(...args); };
+  const [evidenceOpen,setEvidenceOpen] = useState(!!focusKey);
   const [recording,setRecording] = useState(false);
   const [error,setError] = useState(''), [busy,setBusy] = useState(false);
   useEffect(() => {
@@ -64,26 +82,42 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
     catch(cause) {setError(cause instanceof Error ? cause.message : '更新失败，请重试');}
     finally {setBusy(false);}
   };
-  const focusedResult=focusScope?.resultId && card.results.find(result=>result.id===focusScope.resultId && (!focusScope.itemId || result.itemId===focusScope.itemId));
-  const focusedStep=focusScope?.itemId && card.steps.find(step=>step.id===focusScope.itemId);
+  const focusedResult=scope?.resultId && card.results.find(result=>result.id===scope.resultId && (!scope.itemId || result.itemId===scope.itemId));
+  const focusedStep=scope?.itemId && card.steps.find(step=>step.id===scope.itemId);
   const section=useRef<HTMLElement>(null);
   useEffect(()=>{
-    if (focusScope?.itemId || focusScope?.resultId) section.current?.focus();
-  },[focusScope]);
+    if (scope?.itemId || scope?.resultId) section.current?.focus();
+  },[scope]);
+  const openTask = card.projectId && !(focusScope && card.taskId===focusScope.taskId) && <button type="button" className={row ? 'qi-link' : 'qp-btn primary'}
+    onClick={()=>card.taskId ? onOpenBoardTask(card.projectId!,card.taskId) : onOpenProject(card.projectId!)}>{card.taskId?'打开任务':'打开项目'}<Icon name="arrow-right" size={15}/></button>;
+  const brief = <TaskBrief card={card} notes={notes} snapshot={project}/>;
+  function titleBlock(title: string, versionLabel?: string) {
+    const status = row ? inboxRowStatus(row) : boardStates[card.state];
+    // A returned or running task also carries delivery history. Keep the current task state visible.
+    const historical = versionLabel && !['已收结果','待验收','已验收'].includes(status) && !versionLabel.endsWith(status);
+    return <><p className="qhb-dialog-meta"><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>
+      <span>·</span><span>{row?.agent ?? card.ownerName}</span><span>·</span>
+      <span className="qhb-review-state"><span className={'qhb-dot '+card.state}/>{versionLabel || status}{historical && ' · '+status}</span>
+      {!row && card.reason && <><span>·</span>{card.reason}</>}</p><h2 id="home-board-detail-title">{title}</h2></>;
+  }
   return createPortal(<dialog ref={dialog} aria-labelledby="home-board-detail-title" className="qhb-dialog" onCancel={event=>{if(event.target===dialog.current)onClose();}}
     onClick={event=>{if(event.target === dialog.current){const b=dialog.current.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)onClose();}}}>
-    <header><div><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>
-      <h2 id="home-board-detail-title">{card.title}</h2>
-      <p><span className={'qhb-dot '+card.state}/>{boardStates[card.state]}<span>·</span>{card.ownerName}{card.reason && <><span>·</span>{card.reason}</>}</p>
-    </div><button className="qd-icon-btn" type="button" aria-label="关闭任务详情" onClick={onClose} autoFocus><Icon name="close" size={17}/></button></header>
+    <header><div ref={setHeadingHost}>{!row && titleBlock(card.title)}</div><button className="qd-icon-btn" type="button" aria-label="关闭任务详情" onClick={onClose} autoFocus><Icon name="close" size={17}/></button></header>
     <div className="qhb-detail-body">
-      {(focusScope?.itemId || focusScope?.resultId) && <section ref={section} tabIndex={-1} aria-label={focusScope.resultId ? '所选成果' : '所选子任务'}>
-        {focusScope.resultId ? (focusedResult ? <><h3>{focusedResult.title}</h3><small>{focusedResult.status} · {stamp(focusedResult.at)}</small><p>{focusedResult.text}</p></> : <p>这版成果已不可用。</p>)
+      {row && <section ref={section} tabIndex={-1} aria-label={scope?.resultId ? '所选成果' : scope?.itemId ? '所选子任务' : undefined}>
+        <InboxTaskDetail key={JSON.stringify([row.key,scope?.itemId,scope?.resultId])} row={row} itemId={scope?.itemId} resultId={scope?.resultId}
+          actionFooter={actionFooter} renderHeading={(title,version)=>headingHost && createPortal(titleBlock(title,version),headingHost)} showHistory={false} onShowTask={()=>setScope(undefined)} onOpenNote={openNote} onAttention={id=>{onClose();onOpenMonitor(id);}} inlinePermissions/>
+      </section>}
+      {!row && (scope?.itemId || scope?.resultId) && <section ref={section} tabIndex={-1} aria-label={scope.resultId ? '所选成果' : '所选子任务'}>
+        {scope.resultId ? (focusedResult ? <><h3>{focusedResult.title}</h3><small>{focusedResult.status} · {stamp(focusedResult.at)}</small><p>{focusedResult.text}</p></> : <p>这版成果已不可用。</p>)
           : focusedStep ? <><h3>{focusedStep.title}</h3><small>{[focusedStep.owner,focusedStep.state].filter(Boolean).join(' · ')}</small></> : <p>这项子任务已不可用。</p>}
       </section>}
-      <TaskBrief card={card} notes={notes} snapshot={projects.find(s=>s.project.id===card.projectId)}/>
-      <details className="qhb-evidence" open={focusKey ? true : undefined}><summary>查看原文与记录</summary>
-      <RelatedMaterials target={target} materials={materials} onOpenNote={onOpenNote}/>
+      {!row && brief}
+      <details className="qhb-evidence" open={focusKey ? true : undefined} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}><summary>查看原文与记录</summary>
+      {row && <InboxTaskHistory row={row} onOpenNote={openNote}/>}
+      {row && openTask}
+      {row && evidenceOpen && brief}
+      <RelatedMaterials target={target} materials={materials} onOpenNote={openNote}/>
       {!!card.schedule?.length && onOpenSchedule && <section><h3><Icon name="calendar" size={16}/>关联日程</h3>
         <ul className="qht-appointments">{card.schedule.map(entry=>{
           const at=agendaDisplayAt(entry,today,zone);
@@ -117,15 +151,15 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
         {card.sources.map((source,i)=><blockquote key={i}>
           <p>{source.text}</p>
           <footer><span>{source.title} · {stamp(source.at)}</span>
-          {source.noteId && <button type="button" onClick={()=>onOpenNote(source.noteId!,source.todoId)}>打开原笔记 <Icon name="external" size={13}/></button>}</footer>
+          {source.noteId && <button type="button" onClick={()=>openNote(source.noteId!,source.todoId)}>打开原笔记 <Icon name="external" size={13}/></button>}</footer>
         </blockquote>)}</section>
       </details>
     </div>
     {error && <p className="qhb-error" role="alert">{error}</p>}
-    <footer className="qhb-detail-actions">
+    <footer ref={setActionFooter} className="qhb-detail-actions">
       {todo && note && <><button type="button" className="qp-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,todoId:todo.id,lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
         <button type="button" className="qp-btn primary" disabled={busy} onClick={()=>void toggle()}>{todo.completedAt?'重新打开待办':'完成待办'}</button></>}
-      {card.projectId && !(focusScope && card.taskId===focusScope.taskId) && <button type="button" className="qp-btn primary" onClick={()=>card.taskId ? onOpenBoardTask(card.projectId!,card.taskId) : onOpenProject(card.projectId!)}>{card.taskId?'打开任务':'打开项目'}<Icon name="arrow-right" size={15}/></button>}
+      {!row && openTask}
     </footer>
     {recording && note && todo && <ScheduleOutcomeDialog noteId={note.id} todo={todo} mode="record"
       now={Date.now()} zone={zone} projects={projects} onClose={()=>setRecording(false)}/>}

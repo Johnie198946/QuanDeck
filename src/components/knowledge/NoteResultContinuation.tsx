@@ -7,6 +7,10 @@ import { Icon } from '../ui/Icon';
 type FileCheck = { preview: ResultFilePreview; error?: undefined } | { preview?: undefined; error: string };
 type SelectedSource = { id: string; choice?: ResultContinuationChoice; key: string };
 
+function fileError(error: unknown) {
+  return (error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : '') || '无法读取成果文件';
+}
+
 function useResultPreviews(sources: SelectedSource[]) {
   const previewFiles = desktopHost()?.previewResultFiles;
   const cache = useRef(new Map<string, Promise<FileCheck>>());
@@ -25,7 +29,7 @@ function useResultPreviews(sources: SelectedSource[]) {
         const {projectId, artifactId, hash} = choice.pin;
         pending = previewFiles(projectId, artifactId, hash).then(
           preview => ({preview}),
-          error => ({error: error instanceof Error ? error.message : '读取成果文件失败'}),
+          error => ({error: fileError(error)}),
         );
         cache.current.set(key, pending);
       }
@@ -55,8 +59,19 @@ export function useNoteContinuation(project: Snapshot | undefined, text: string,
   const checks = useResultPreviews(sources);
   const available = !!desktopHost()?.previewResultFiles && !!desktopHost()?.freezeResultFiles;
   const request = requirement.trim();
-  const ready = available && !!request && request.length <= 8000 && sources.length > 0 &&
-    sources.every(source => !!source.choice && !!checks[source.key]?.preview);
+  function checkSelection() {
+    if (!available) return '请在支持成果引用的桌面客户端中发送。';
+    if (!sources.length) return '请勾选要引用的成果，或取消「引用已有成果」。';
+    for (const {choice, key} of sources) {
+      if (!choice) return '请移除已不可用的成果。';
+      if (checks[key]?.error) return '请在「' + choice.title + '」下重新核对文件，或取消勾选这项成果。';
+    }
+    if (sources.some(source => !checks[source.key]?.preview)) return '所选文件核对完成后即可继续。';
+    if (!request) return '请填写这次的开发要求。';
+    if (request.length > 8000) return '请将开发要求缩短到 8000 字以内。';
+    return '';
+  }
+  const issue = enabled ? checkSelection() : '';
 
   function toggle(id: string) {
     setIds(current => current.includes(id) ? current.filter(old => old !== id) : [...current, id]);
@@ -66,7 +81,7 @@ export function useNoteContinuation(project: Snapshot | undefined, text: string,
   }
   async function freeze() {
     const freezeFiles = desktopHost()?.freezeResultFiles;
-    if (!ready || !freezeFiles) throw Error('请勾选成果、填写开发要求，并等待文件核对完成。');
+    if (!enabled || issue || !freezeFiles) throw Error(issue || '请先选择要引用的成果。');
     const frozen = [];
     for (const {id, choice, key} of sources) {
       const preview = checks[key]?.preview;
@@ -77,7 +92,7 @@ export function useNoteContinuation(project: Snapshot | undefined, text: string,
         frozen.push({pin, files});
       } catch (error) {
         reload(id);
-        throw Error(choice.title + ' · v' + choice.version + '：' + (error instanceof Error ? error.message : '核对文件失败'));
+        throw Error(choice.title + ' · v' + choice.version + '：' + fileError(error));
       }
     }
     const files = [...new Map(frozen.flatMap(source => source.files).map(file => [file.id, file])).values()];
@@ -87,7 +102,7 @@ export function useNoteContinuation(project: Snapshot | undefined, text: string,
     return {files, origin};
   }
   return {enabled, setEnabled, choices, sources, checks, toggle, reset:() => setIds([]), reload,
-    available, requirement, setRequirement, freeze, ready};
+    available, requirement, setRequirement, freeze, issue};
 }
 
 function sourceStatus(choice: ResultContinuationChoice) {

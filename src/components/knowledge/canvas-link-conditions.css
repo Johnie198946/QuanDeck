@@ -1,0 +1,21 @@
+.qd-link-conditions { display: grid; gap: 8px; border-block: 1px solid var(--logic-line); padding-block: 12px; min-width: 0; font-size: 13px; }
+.qd-link-conditions-heading, .qd-link-condition-actions, .qd-link-conditions-heading strong,
+.qd-link-condition-actions button, .qd-link-condition-form > div { display: flex; align-items: center; gap: 6px; }
+.qd-link-conditions-heading { justify-content: space-between; }
+.qd-link-conditions-heading small { color: var(--logic-muted); font-size: 12px; }
+.qd-link-condition-actions { flex-wrap: wrap; gap: 12px; }
+.qd-link-condition-actions button, .qd-link-condition-form button { color: var(--logic-blue); font-weight: 600; }
+.qd-link-condition-actions button { padding-block: 4px; }
+.qd-link-condition-actions .qd-link-hotel-preset { color: var(--logic-muted); text-decoration: underline; text-underline-offset: 3px; }
+.qd-link-conditions ul { display: grid; list-style: none; margin: 0; padding: 0; gap: 4px; }
+.qd-link-conditions li { display: flex; align-items: center; justify-content: space-between; background: #f2f7f8; border-radius: 5px; }
+.qd-link-conditions li button { display: flex; gap: 6px; align-items: center; padding: 5px 7px; text-align: start; min-width: 0; overflow-wrap: anywhere; }
+.qd-link-conditions li button:first-child { flex: 1; color: #215959; }
+.qd-link-conditions li svg { color: #637e82; flex-shrink: 0; }
+.qd-link-condition-form { display: grid; gap: 7px; }
+.qd-link-condition-form label { display: grid; gap: 3px; font-size: 12px; color: var(--logic-muted); }
+.qd-link-condition-form :is(input,select) { width: 100%; min-width: 0; border: 1px solid #c8d4df; border-radius: 5px; padding: 5px 7px; color: var(--logic-ink); background: white; }
+.qd-link-condition-form button { border: 1px solid var(--logic-line); border-radius: 5px; padding: 5px 10px; }
+.qd-link-condition-form button[type=submit] { background: var(--logic-blue); color: white; border-color: transparent; }
+.qd-link-condition-form button:disabled { opacity: .5; }
+.qd-flow-stage .qd-logic-wire-label > svg { display: inline-block; margin-inline-end: 2px; vertical-align: -2px; }

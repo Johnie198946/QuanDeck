@@ -1,9 +1,46 @@
 import { hashText } from './contentHash';
-import type { KnowledgeNote, NoteSelection } from './knowledgeNotes';
+import { locateSelection, type KnowledgeNote, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
+import { noteRequirement } from './noteRequirement';
 import { todoLineText } from './noteTodos';
 import type { Snapshot } from './types';
 
-export interface NoteSourceRef { noteId: string; lineIndex: number; todoId?: string; selection?: NoteSelection }
+export interface AnswerSourceRef {
+  id: string;
+  scope: 'full' | 'excerpt';
+  answerHash: string;
+  projectId?: string;
+}
+export interface NoteSourceRef {
+  noteId: string;
+  lineIndex: number;
+  todoId?: string;
+  selection?: NoteSelection;
+  answerRef?: AnswerSourceRef;
+}
+
+/** An answer keeps its own original quote even after the note body changes. */
+export function noteAnswerTaskSource(note: KnowledgeNote, expansion: NoteExpansion, excerpt?: string) {
+  const { selection, question } = expansion;
+  const scope = excerpt === undefined ? 'full' : 'excerpt';
+  const answerText = excerpt ?? expansion.answer;
+  if (!answerText.trim()) throw Error('请选择需要执行的回答内容。');
+  const answerRef: AnswerSourceRef = {
+    id: expansion.id, scope, answerHash: hashText(expansion.answer),
+    ...(expansion.discussionProjectId && {projectId: expansion.discussionProjectId}),
+  };
+  const located = locateSelection(note.body, selection);
+  const historicalBody = located === undefined && note.history.find(version =>
+    version.body.slice(selection.offset, selection.offset + selection.quote.length) === selection.quote)?.body;
+  const lineIndex = located !== undefined ? note.body.slice(0, located).split('\n').length - 1
+    : historicalBody ? historicalBody.slice(0, selection.offset).split('\n').length - 1 : 0;
+  const text = [
+    '按方案执行：' + noteRequirement(selection.quote).title,
+    '原文\n' + selection.quote,
+    '研讨问题\n' + question,
+    (scope === 'full' ? 'AI 回答' : 'AI 回答（选段）') + '\n' + answerText,
+  ].join('\n\n');
+  return {noteId: note.id, noteTitle: note.title, text, selected: true, lineIndex, selection, answerRef};
+}
 
 export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
   return 'note-' + hashText(JSON.stringify([noteId, lineIndex, text]));
@@ -11,9 +48,27 @@ export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
 
 /** Separate two equal phrases selected at different points in the same line. */
 export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
+  if (source.answerRef) {
+    const {id, scope, answerHash} = source.answerRef;
+    return 'note-' + hashText(JSON.stringify(['answer',source.noteId,id,scope,answerHash,text]));
+  }
   if (!source.selection) return noteTaskKey(source.noteId, source.lineIndex, text);
   const {before,after,offset} = source.selection;
   return 'note-' + hashText(JSON.stringify([source.noteId, source.lineIndex, text, before, after, offset]));
+}
+
+/** Plain note transfers from older clients can still carry their original row key. */
+export function matchesNoteTaskSource(source: NoteSourceRef, text: string, key: string) {
+  if (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
+      (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId))) return false;
+  if (source.answerRef !== undefined) {
+    const ref = source.answerRef;
+    return !!ref && typeof ref.id === 'string' && !!ref.id && (ref.scope === 'full' || ref.scope === 'excerpt') &&
+      typeof ref.answerHash === 'string' && /^[a-f0-9]{64}$/.test(ref.answerHash) && !!source.selection?.quote && !source.todoId &&
+      (ref.projectId === undefined || (typeof ref.projectId === 'string' && !!ref.projectId)) &&
+      key === noteSelectionTaskKey(source,text);
+  }
+  return key === noteTaskKey(source.noteId, source.lineIndex, text) || key === noteSelectionTaskKey(source,text);
 }
 
 // 0.25.2 and earlier stored the quote and its fingerprint but no navigable note ID.

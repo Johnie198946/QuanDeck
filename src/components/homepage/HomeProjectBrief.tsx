@@ -139,7 +139,7 @@ export function HomeProjectBrief({projects,notes,legacyNoteSources,today,onCreat
       }}/>}
     </article> : <div className="qpb-dossier qpb-no-project"><Icon name="folder" size={25}/><h3>还没有项目</h3>
       <button className="qpb-primary" type="button" onClick={onCreateProject}><Icon name="plus" size={14}/>新建项目</button></div>}
-    {selected && <HomeBoardDetail key={selected.key} card={selected} notes={notes} projects={projects} {...navigation}
+    {selected && <HomeBoardDetail onOpenMonitor={onOpenMonitor} key={selected.key} card={selected} notes={notes} projects={projects} {...navigation}
       onClose={() => setDetail('')} onSend={source => {setDetail('');setSending(source);}}/>}
     {sending && <NoteTaskDialog source={sending} onOpenTask={({projectId,taskId})=>onOpenBoardTask(projectId,taskId)} onClose={() => setSending(undefined)}/>}
     {reading && <BriefEvidenceDialog entry={reading} onClose={() => setReading(undefined)} onLocate={() => {

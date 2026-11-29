@@ -1,3 +1,4 @@
+import { criterionEvidenceRequirements } from './evidencePreflight';
 import { plainTaskWriting, visualTaskWriting } from './responseStyle';
 import { parseHandoffContent } from './taskHandoff';
 /** The constrained CLI fallback channel. Plain assistant prose is never a command. */
@@ -64,15 +65,21 @@ export function runtimeBlockerReason(
   const { payload } = read.envelope;
   if (Object.keys(payload).length === 1 && typeof payload.reason === 'string' && payload.reason.trim() && payload.reason.length <= 2000) return payload.reason;
 }
-export function submissionInstructions(binding: RuntimeSubmissionBinding): string {
+export function submissionInstructions(binding: RuntimeSubmissionBinding, spec?:{goal:string;criteria:string[]}, installRequired = false): string {
+  const required = spec ? criterionEvidenceRequirements(spec).filter(row => row.roles.length) : [];
   return [
     '提交协议 quandeck.runtime.v1：每次提交用独立整条消息，从 <quandeck-submission> 开始，以 </quandeck-submission> 结束。标签内只放一个完整 JSON 对象，标签外不要加文字或 Markdown 代码围栏。候选成果仍需用户验收。',
     `固定绑定（必须原样回显）：${JSON.stringify(binding)}`,
     '<quandeck-submission>{"schemaVersion":"quandeck.runtime.v1","idempotencyKey":"为这次逻辑提交选择唯一 ASCII 键，重试沿用","binding":上述固定绑定,"kind":"result","payload":{"title":"成果标题","body":"完整候选成果正文","sourceIds":[],"unresolved":[],"nextSteps":[]}}</quandeck-submission>',
-    'kind=checkpoint 时 payload 为 {"completed":[],"remaining":[],"note":"恢复提示"}，执行笔记任务时如发现重叠，可以附加本次分工说明中的 overlap 字段；kind=blocker 时为 {"reason":"说明缺少的文件、资料或权限，以及继续需要什么"}；kind=plan_proposal 时为 {"tasks":[{"key":"建议内唯一局部键","title":"标题","goal":"目标","criteria":["验收项"],"owner":"me 或 agent","dependsOn":[]}]}。',
+    'kind=checkpoint 时 payload 为 {"completed":[],"remaining":[],"note":"恢复提示"}，执行笔记任务时如发现重叠，可以附加本次分工说明中的 overlap 字段。剩余工作依赖对方交回成果时，设置 overlap.waitForResult=true，系统会关联成果并唤醒本会话；kind=blocker 时为 {"reason":"说明缺少的文件、资料或权限，以及继续需要什么"}；kind=plan_proposal 时为 {"tasks":[{"key":"建议内唯一局部键","title":"标题","goal":"目标","criteria":["验收项"],"owner":"me 或 agent","dependsOn":[]}]}。',
     '阻塞原因直接给用户看。第一句说明卡在哪里，第二句说明补什么可以继续。用日常用语，避免重复任务背景。',
-    'result payload 可提供 handoff:{"summary":"本次总结","completed":[],"decisions":[],"remaining":[],"nextSteps":[]}，只填写内容；decisions 是工作说明，不是用户授权。remaining 只记录本任务尚未完成或阻塞的事项，后续任务的建议写 nextSteps；交给后续任务不代表本任务未完成。系统将自动校验并生成带任务、运行、规范、来源和成果哈希的交接记录；省略时系统从本次成果、未解决项及下一步生成固定记录。不得在 handoff 中写 id、身份、hash 或验收状态。',
+    '可随 result 添加 handoff:{"summary":"简要结论","completed":[],"decisions":[],"remaining":[],"nextSteps":[]}。查到的现状和依据放 completed，采取的设计或建议放 decisions（保留建议身份）。remaining 写本任务缺口，nextSteps 写后续交接。若有交付文件，可在 handoff.files 逐件填写 {reference,category,purpose,description,handoff}，reference 须用本次成果附件 ID 或文件链接地址。只记录实际发生的事实，用户习惯与要求以用户原话为据。系统登记交接及验收状态。',
     '当前是任务执行阶段：按已确认范围直接完成当前这项任务，不输出 quandeck-conclusion 或重复确认表。如果任务已有子任务，只处理本次分配的部分；仅在本次上下文明示可引用的子成果齐备后汇总（可以是此自动计划内获准引用的候选成果；候选不代表人工验收）。公开进展用简短 checkpoint 列出已完成与剩余工作。',
+    ...(installRequired ? ['用户要求更新本机 QuanDeck 客户端。请实际构建和安装，在任务目录的 .quandeck/client-build 保存同一次构建的独立 Resources/app 内容，含 package.json、main.mjs、preload.cjs、workdeck-core.mjs、dist/ 和 runtime/。使用构建输出，避免复制已安装应用或将其链接到此目录。桌面端会回读已安装应用并逐文件核对构建，两者一致后再提交。需要本机权限时使用原有授权流程。'] : []),
+    ...(required.length ? [
+      '这项任务需要逐条验收配图。按以下验收项索引和角色提交真实画面：'+JSON.stringify(required),
+      'result.payload.criterionEvidence 是数组，每张配图填写 {criterionIndex:验收项索引,role:"before"或"after"或"result",path:"本次任务目录内的相对路径.png",observation:"画面中能看到什么变化"}。开始改动前先保存需要的 before，完成后在同一场景截取 after。每个角色都给对应的真实截图；不要将一张概览图复用于不同前后状态。先逐项对照图片和要求，不符就继续修改。截图保存在任务目录内，客户端会独立回读文件并看图核对。'
+    ] : []),
     plainTaskWriting,
     visualTaskWriting,
     'result 的 title 是短成果名，body 第一段是一句结论，然后就地放视觉证据。实际截图用 Markdown ![用户要看的变化](<项目内实际图片路径>)，原文件另用普通链接。数值比较可用 quandeck-chart 代码块（JSON 对象含 title、type: bar 或 line、labels、series:[{label,values}]）；步骤示意可用 quandeck-flow 代码块（JSON 对象含 version:1、nodes:[{id,label,kind:"step"}]、edges:[{from,to}]}）。一张能说清即可；纯问答或授权回执可以只给一句话。',

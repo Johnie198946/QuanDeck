@@ -15,7 +15,7 @@ const key='quandeck.personal-knowledge.v1';
 const library=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
 async function enter(){
  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).click();
- await b('灵感逻辑').click();
+ await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();
 }
 async function add(title){
  await b('新建灵感').click();
@@ -60,7 +60,7 @@ try {
  await b('用模板新建').click();await page.getByRole('dialog').waitFor({state:'hidden'});
  await b('画布灵感「核对换乘路线」').click();await b('编辑卡片').click();
  await page.getByLabel('卡片说明').fill('使用出发日期对应的时刻表。');
- await b('保存卡片').click();await page.getByText('使用出发日期对应的时刻表。',{exact:true}).waitFor();
+ await b('保存卡片').click();await b('画布灵感「核对换乘路线」').locator('.qd-flow-node-text').filter({hasText:'使用出发日期对应的时刻表。'}).waitFor();
  await b('关闭说明').click();
  const copied=await library();assert.equal(copied.inspirationBoards.active.title,'出行规划');
  assert.equal(copied.inspirationCanvas.links.length,1);
@@ -76,7 +76,7 @@ try {
  assert.equal((await library()).inspirationBoards.active.title,'临时画布');
  await removeBoard();await b('画布灵感「查目的地攻略」').waitFor();
  await b('方法模板库').click();await b('删除模板「出行规划」').click();await b('确认删除').click();
- await page.getByText(/还没有方法模板/).waitFor();await b('关闭窗口').click();
+ await b('删除模板「出行规划」').waitFor({state:'hidden'});await b('新建日本行前规划画布').waitFor();await b('关闭窗口').click();
  await removeBoard();await b('画布灵感「核对换乘路线」').waitFor();
  await removeBoard();await b('创建画布').waitFor();
  await page.reload();await enter();await b('创建画布').waitFor();
@@ -94,7 +94,7 @@ try {
  },fileId);
  await removeBoard();await b('创建画布').waitFor();assert.equal(await fileCount(),1);
  await b('方法模板库').click();await b('删除模板「路线参考」').click();await b('确认删除').click();
- await page.getByText(/还没有方法模板/).waitFor();await b('关闭窗口').click();
+ await b('删除模板「路线参考」').waitFor({state:'hidden'});await b('新建日本行前规划画布').waitFor();await b('关闭窗口').click();
  for(let i=0;i<20&&await fileCount();i++)await new Promise(resolve=>setTimeout(resolve,50));
  assert.equal(await fileCount(),0);
  assert.deepEqual(errors,[]);

@@ -14,6 +14,10 @@ import {
 import { createEmptySnapshot } from "../src/data/projectStorage";
 import { LocalWorkdeckDataSource } from "../src/data/repository";
 import type { Snapshot } from "../src/data/types";
+import { overviewProject } from "../src/data/overviewTree";
+import { listResultContinuations } from "../src/data/resultContinuation";
+import { selectProductAttention } from "../src/data/productAttention";
+import { buildProjectMemory, renderTaskMemoryDetail } from "../src/data/projectMemory";
 
 let sequence = 0;
 const human: CollaborationActor = { kind: "human" },
@@ -168,7 +172,7 @@ assert.equal(
   "in_review",
   "provider turn end cannot complete or regress candidate review",
 );
-assert.match(exportCollaboration(s).blackboard, /## 待验收\n- 交通综合行程/);
+assert.match(exportCollaboration(s).blackboard, /## 待验收\s+- 交通综合行程/);
 accept(s, aiTask, aiSubmission.resourceId!);
 assert.equal(
   JSON.stringify({
@@ -520,11 +524,58 @@ assert(legacy.collaboration!.tasks.old.legacyCompletion);
 assert.equal(legacy.collaboration!.reviews.length, 0);
 assert.equal(legacy.tasks.old.completion!.reason, "all_archived");
 const exported = exportCollaboration(s);
-assert.match(exported.ledger, /来源与版本/);
+assert.match(exported.ledger, /任务要求/);
 assert.equal(JSON.parse(exported.json).generated, true);
 assert.match(exported.blackboard, /## 待复核与阻塞\n/);
-assert.match(exported.blackboard, /交通综合行程[^\n]*需核对原要求与交付/);
+assert.match(exported.blackboard, /交通综合行程/);
+assert.match(exported.blackboard, /needs_revalidation/);
 assert.doesNotMatch(exported.blackboard, /## 待验收\n/);
+
+// Manual closure preserves the returned version while clearing the outstanding action.
+{
+  const workspace = project();
+  const key = create(workspace, "关闭已退回的任务");
+  const submissionId = submit(workspace, key);
+  assert(command(workspace, "review", {
+    submissionId, verdict: "needs_changes", note: "请更新版本", checks: [false, false],
+  }, key).ok);
+  const state = workspace.collaboration!;
+  const evidence = structuredClone({reviews:state.reviews, artifacts:state.artifacts, submissions:state.submissions});
+  assert.equal(command(workspace, "end_task", {}, key, service).code, "FORBIDDEN");
+  assert.equal(command(workspace, "end_task", {}, key, human, {expectedVersion:0}).code, "VERSION_CONFLICT");
+  const note = "已经是最新版，本次结束";
+  const closed = command(workspace, "end_task", {note}, key);
+  assert(closed.ok, closed.message);
+  assert.equal(workspace.tasks[key].manualClosure?.note, note);
+  assert(!workspace.tasks[key].completion);
+  const after = workspace.collaboration!;
+  assert.deepEqual({reviews:after.reviews, artifacts:after.artifacts, submissions:after.submissions}, evidence);
+  assert.equal(command(workspace, "claim", {executor:"codex"}, key, service).code, "TASK_ENDED");
+  assert.equal(command(workspace, "review", {submissionId, verdict:"accepted", note:"过期操作", checks:[true,true]}, key).code, "TASK_ENDED");
+  assert.equal(listResultContinuations(workspace).find(row=>row.returned)?.pin.artifactId, evidence.artifacts[0].id);
+  assert(!selectProductAttention([workspace]).some(row=>row.taskId===key));
+  assert.equal(overviewProject(workspace).children.find(row=>row.taskId===key)?.state, "已结束");
+  assert.deepEqual(buildProjectMemory(workspace).entries.find(row=>row.key===key)?.nextSteps, []);
+  assert(renderTaskMemoryDetail(workspace,key).includes(note));
+  assert(exportCollaboration(workspace).ledger.includes("已结束"));
+}
+{
+  const workspace = project();
+  const key = create(workspace, "运行状态未确认", "agent");
+  assert(command(workspace, "claim", {executor:"codex", runId:"still-live"}, key, service).ok);
+  assert.equal(command(workspace, "end_task", {}, key).code, "INVALID_STATE");
+  assert(!workspace.tasks[key].manualClosure);
+}
+{
+  const workspace = project();
+  const key = create(workspace, "等待派发回执");
+  workspace.sessions.pending = {id:"pending",agentId:"codex",origin:"dispatch",taskId:key,title:"查询",
+    dispatchPhase:"unknown",status:"failed",startedAt:null,lastActivity:"",step:null,tokens:null,rounds:[],subAgents:[]};
+  assert.equal(command(workspace, "end_task", {}, key).code, "INVALID_STATE");
+  workspace.sessions.pending.dispatchPhase = "rejected";
+  assert(command(workspace, "end_task", {}, key).ok);
+  assert(!workspace.tasks[key].manualClosure?.note);
+}
 
 // The same repository transaction owns both legacy UI projection and collaboration facts.
 (async () => {
@@ -589,6 +640,22 @@ assert.doesNotMatch(exported.blackboard, /## 待验收\n/);
     (await repo.listProjects()).find((x) => x.project.id === a)!.collaboration!.submissions.length,
     1,
   );
+  const id = cr.resourceId!;
+  const saved = (await repo.listProjects()).find(row => row.project.id === a)!;
+  const ver = saved.collaboration!.tasks[id].version;
+  assert.equal((await repo.endTask(b,id)).ok,false);
+  assert.equal((await repo.endTask(a,id,"本地结束",ver - 1)).ok,false);
+  failSave = true;
+  await assert.rejects(repo.endTask(a,id,"本地结束",ver),/未保存/);
+  failSave = false;
+  assert.equal((await repo.listProjects()).find(row=>row.project.id===a)?.tasks[id].manualClosure,undefined);
+  assert((await repo.endTask(a,id,"本地结束",ver)).ok);
+  assert((await repo.endTask(a,id,"本地结束",ver)).ok, "duplicate close is idempotent");
+  assert.equal((await repo.endTask(a,id,"替换已经保存的说明")).ok,false);
+  const persisted = (await new LocalWorkdeckDataSource().listProjects()).find(row=>row.project.id===a)!;
+  assert.equal(persisted.tasks[id].manualClosure?.note,"本地结束");
+  assert.equal(persisted.collaboration!.events.filter(event=>event.type==="task_ended").length,1);
+  assert.equal((await repo.load()).project.id,b);
   const ai = await repo.collaborate({
     projectId: b,
     idempotencyKey: "legacy-guard",

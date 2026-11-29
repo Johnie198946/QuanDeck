@@ -1,6 +1,7 @@
+import { automaticReceiptRepair } from './automaticReceiptRepair';
+import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { applyCollaboration, taskKey } from './collaboration';
-import { hashText, stableContent } from './contentHash';
-import { checkResultReply, type ResultReplyInput, type ResultRevision } from './resultReply';
+import { checkResultReply, resultReplyFingerprint, type ResultReplyInput, type ResultRevision } from './resultReply';
 import type { CommandResult, Snapshot } from './types';
 import { rejectedAdmissionStopped } from './dispatchRecovery';
 
@@ -14,11 +15,15 @@ interface Ports {
   submit(snapshot: Snapshot, revision: ResultRevision): Promise<Receipt>;
 }
 
-export async function sendResultReply(input:ResultReplyInput, ports:Ports):Promise<Receipt> {
+export async function sendResultReply(input:ResultReplyInput, ports:Ports, automatic = false):Promise<Receipt> {
   const {target, text, messageId} = input;
   let snapshot = await ports.load();
   if (!snapshot) return {ok:false,message:'项目不存在'};
-  const fingerprint = hashText(stableContent({target,text}));
+  const fingerprint = resultReplyFingerprint(target, text);
+  const targetSession = snapshot.sessions[target.sessionId];
+  const finished = targetSession?.previousTurns?.find(turn => turn.dispatchPhase === 'acknowledged' && turn.runtime.resultRevision?.messageId === messageId);
+  if (finished?.runtime.resultRevision) return finished.runtime.resultRevision.fingerprint === fingerprint
+    ? {ok:true,sessionId:target.sessionId,message:'修改意见已送达原会话'} : {ok:false,message:'这条修改意见已发生变化'};
   const attempts = Object.values(snapshot.sessions).filter(s => s.runtime?.resultRevision?.messageId === messageId);
   if (attempts.some(s => s.runtime!.resultRevision!.fingerprint !== fingerprint)) return {ok:false,message:'这条修改意见已发生变化，请重新发送'};
   let previous = attempts.at(-1);
@@ -31,7 +36,15 @@ export async function sendResultReply(input:ResultReplyInput, ports:Ports):Promi
   if (previous?.dispatchPhase === 'acknowledged') return {ok:true,sessionId:previous.id,message:'修改意见已送达'};
   if (previous && !rejectedAdmissionStopped(previous)) return {ok:false,sessionId:previous.id,message:'上次发送的回执待核对，请在执行记录中查看'};
 
-  if (!target.artifactId) return ports.sendText();
+  if (!target.artifactId) return automatic ? {ok:false,message:'缺少原成果'} : ports.sendText();
+  const canRepair = (draft:Snapshot) => {
+    if (!automatic) return true;
+    const repair = automaticReceiptRepair(draft,target.artifactId);
+    const sub = draft.collaboration?.submissions.find(row => row.artifactId === target.artifactId);
+    return repair?.state === 'pending' && sub?.automaticRepair?.state === 'pending' &&
+      'repair-' + sub.id === messageId && repairInstruction(repair.reason) === text;
+  };
+  if (!canRepair(snapshot)) return {ok:false,message:'任务或成果已变化'};
   const original = snapshot.sessions[target.sessionId];
   const reason = checkResultReply(snapshot,target);
   if (reason || !original?.runtime) return {ok:false,message:reason || '原执行已不存在'};
@@ -43,7 +56,9 @@ export async function sendResultReply(input:ResultReplyInput, ports:Ports):Promi
   const key = taskKey(target.taskId,target.itemId);
   const receiptKey = 'result-reply:' + messageId;
   let reviewId = '';
+  const reviewer = automatic ? automaticRepairActor : '用户回复成果';
   ports.mutate(draft => {
+    if (!canRepair(draft)) throw Error('任务或成果已变化');
     const reason = checkResultReply(draft,target);
     if (reason) throw Error(reason);
     if (!draft.sessions[target.sessionId].runtime?.stoppedConfirmed) throw Error('原执行尚未停稳，请稍后重试');
@@ -52,15 +67,20 @@ export async function sendResultReply(input:ResultReplyInput, ports:Ports):Promi
     if (saved) {
       const review = ledger.reviews.find(r => r.id === saved);
       if (review?.submissionId !== task.latestSubmissionId || review?.note !== text ||
-          review?.key !== key || review.verdict !== 'needs_changes') throw Error('上次登记的修改意见已变化，请重新发送');
+          review?.key !== key || review.verdict !== 'needs_changes' || review.reviewer !== reviewer) throw Error('上次登记的修改意见已变化，请重新发送');
       reviewId = saved;
+      return;
+    }
+    const existingReview = ledger.reviews.filter(row => row.submissionId === task.latestSubmissionId).at(-1);
+    if (existingReview?.verdict === 'needs_changes' && existingReview.reviewer === reviewer && existingReview.note === text) {
+      reviewId = existingReview.id;
       return;
     }
     const reply = applyCollaboration(draft, {
       projectId:target.projectId, taskId:target.taskId, workItemId:target.itemId, type:'review',
       expectedVersion:task.version, idempotencyKey:receiptKey,
       payload:{submissionId:task.latestSubmissionId,verdict:'needs_changes',checks:[],note:text,resultReply:true},
-    },{kind:'human',name:'用户回复成果'});
+    },{kind:automatic ? 'service' : 'human',name:reviewer});
     if (!reply.ok || !reply.resourceId) throw Error(reply.message || '修改意见未保存');
     reviewId = reply.resourceId;
   });

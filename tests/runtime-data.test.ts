@@ -37,7 +37,7 @@ class Driver implements RuntimeDriver {
   async run(input: RuntimeRunInput): Promise<RuntimeReceipt> {
     this.calls.push(input);
     const backup = this.fallbackNext; this.fallbackNext = undefined;
-    const record: RuntimeRunRecord = { ...input, runId: `run-${this.calls.length}`, sessionId: `source-${this.calls.length}`, connectionId: backup ?? input.connectionId, acceptedAt: new Date(this.clock++).toISOString(), acceptance: 'acknowledged' as const, events: [] as RuntimeEvent[], status: 'queued' as const,
+    const record: RuntimeRunRecord = { ...input, runId: `run-${this.calls.length}`, sessionId: input.sourceSessionId ?? `source-${this.calls.length}`, connectionId: backup ?? input.connectionId, acceptedAt: new Date(this.clock++).toISOString(), acceptance: 'acknowledged' as const, events: [] as RuntimeEvent[], status: 'queued' as const,
       ...(backup && !this.omitFallbackProof ? { tool: 'claude', fallback: { fromConnectionId: input.connectionId, toConnectionId: backup, reason: '原 Agent 尚未启动，已使用备用连接', acceptanceNotSent: true as const } } : {}) };
     this.records.push(record);
     if (this.rejectNext) {
@@ -313,6 +313,8 @@ async function main() {
   driver.emit(childRun, { status: 'running', step: { label: 'Another branch continues' } });
   await source.flushRuntime();
   assert.deepEqual(Object.keys((await source.load()).sessions[attempt.sessionId].runtime!.requests!), ['parallel-a', 'parallel-b'], 'running sibling cannot erase pending permission requests');
+  assert.match((await source.controlSession(attempt.sessionId, 'resume')).message!, /先处理当前授权或问题/);
+  assert.equal(driver.controls.filter(control=>control.runId===childRun && control.action==='resume').length,0);
   assert((await source.controlSession(attempt.sessionId, 'reply', { requestId: 'parallel-a', decision: 'rejected' })).ok, 'older still-pending permission remains actionable');
   assert.deepEqual(Object.keys((await source.load()).sessions[attempt.sessionId].runtime!.requests!), ['parallel-b']);
   assert((await source.controlSession(attempt.sessionId, 'reply', { requestId: 'parallel-b', decision: 'allowed-once' })).ok);
@@ -320,6 +322,7 @@ async function main() {
   driver.controlError = true;
   assert.equal((await source.controlSession(attempt.sessionId, 'cancel')).ok, false);
   assert.notEqual((await source.load()).sessions[attempt.sessionId].status, 'cancelled', 'failed request cannot pretend cancellation');
+  driver.emit(childRun, {status:'paused'}); await source.flushRuntime();
   const beforeResume = (await source.load()).sessions[attempt.sessionId].runtime!.capabilities!.context;
   assert.equal((await source.controlSession(attempt.sessionId, 'resume')).ok, false);
   assert.equal((await source.load()).sessions[attempt.sessionId].runtime!.capabilities!.context, beforeResume, 'a source rejection, including a closed rc2 session, cannot claim resumed context');
@@ -327,6 +330,10 @@ async function main() {
   driver.controlError = false;
   assert((await source.controlSession(attempt.sessionId, 'resume')).ok);
   assert.equal((await source.load()).sessions[attempt.sessionId].runtime!.capabilities!.context, 'resumed-source-session', 'context changes only after source acknowledgement');
+
+  const resumes=driver.controls.filter(c=>c.runId===childRun && c.action==='resume').length;
+  assert.equal((await source.controlSession(attempt.sessionId,'resume')).ok,false);
+  assert.equal(driver.controls.filter(c=>c.runId===childRun && c.action==='resume').length,resumes);
 
   // Editing unrelated user content cannot extrapolate runtime duration.
   driver.emit(childRun, { status: 'running' }); await source.flushRuntime();
@@ -608,6 +615,16 @@ async function stopAcknowledgement() {
   assert.equal(snapshot.project.id, project);
   assert.equal(snapshot.sessions[sessionId].runtime!.stoppedConfirmed, false);
   restarted.dispose();
+  base.mutateRuntimeProject(project, d => { d.sessions[sessionId].runtime!.controlPending='resume'; });
+  const reopened = createRuntimeDataSource(new LocalWorkdeckDataSource(),driver);
+  const dispatchCount = driver.calls.length, controlCount = driver.controls.length;
+  await reopened.syncRuntime();
+  assert.equal((await reopened.load()).sessions[sessionId].runtime!.controlPending, undefined);
+  assert.equal(driver.controls.length,controlCount,'opening the paused task does not send anything');
+  assert((await reopened.controlSession(sessionId,'resume')).ok,'an acknowledged run can be checked at source even without a stop receipt');
+  assert.deepEqual(driver.controls.slice(controlCount).map(c=>[c.runId,c.action]),[[runId,'resume']]);
+  assert.equal(driver.calls.length,dispatchCount,'continue never dispatches a fresh task');
+  reopened.dispose();
 }
 
 async function reliability() {
@@ -813,6 +830,8 @@ async function managedHealthIntegration() {
   assert((await source.collaborate({ projectId, taskId, type: 'reopen', idempotencyKey: 'reopen-for-update', expectedVersion: snapshot.collaboration!.tasks[taskId].version, payload: { reason: '明确要求修订' } })).ok);
   const revision = await source.dispatch(taskId, 'primary'); assert(revision.ok, revision.message);
   const revisionSessionId = (await source.load()).tasks[taskId].sessionIds.at(-1)!;
+  assert.equal(revisionSessionId,original.id,'reopening a task keeps its original business session');
+  assert.equal(driver.calls.at(-1)!.sourceSessionId,original.source!.sessionId,'a reopened task resumes its original provider session');
   const handoff = await source.handoffSession(revisionSessionId, 'backup'); assert(handoff.ok, handoff.message);
   snapshot = await source.load();
   const successor = snapshot.sessions[handoff.sessionId!];

@@ -1,3 +1,4 @@
+import { taskDisplayTitle } from '../../data/taskDisplayTitle';
 import { deliveryPresentation, deliverySlotEntry } from '../../data/deliveryPresentation';
 import { taskDependencyReady, taskKey } from '../../data/collaboration';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
@@ -47,12 +48,16 @@ interface BoardSignal {
   attention?: ProductAttention;
 }
 function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSignal {
+  if (node.taskId && snapshot.tasks[node.taskId]?.manualClosure) return {state:'done',reason:'已结束'};
   const attention = node.attention;
   const record = snapshot.collaboration?.tasks[taskKey(node.taskId!, node.itemId)];
   if (node.workBucket === 'done' && !record?.requiresRevalidation) return {state:'done'};
+  if (attention?.kind === 'partial') return {state:'blocked', reason:attention.label, attention};
   if (attention?.kind === 'review') return {state:'review', reason:attention.label, attention};
   if (attention && ['question','permission','decision','blocked'].includes(attention.kind))
     return {state:'blocked', reason:attention.label, attention};
+  if (node.automaticReview) return {state:'pending',reason:node.state};
+  if (node.receiptRepair) return {state:node.workBucket === 'running' ? 'running' : 'pending',reason:node.state};
   if (node.awaitingReview || record?.status === 'in_review') return {state:'review',reason:'待验收'};
   if (record?.blockReason) return {state:'blocked',reason:record.blockReason};
   const unmet = record?.dependencies?.find(id => !taskDependencyReady(snapshot,record.key,id));
@@ -168,8 +173,8 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       }
       if (!owners.size) owners.add('unassigned');
       const ownerName = [owners.has('me') && '我', owners.has('agent') && ([...agents].join('、') || 'AI'), owners.has('unassigned') && '待分派'].filter(Boolean).join(' · ');
-      const at = [task.createdAt, task.completion?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
-      cards.push({key:node.key,projectId,project,taskId:task.id,title:task.title,state,owners:[...owners],ownerName,at,
+      const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
+      cards.push({key:node.key,projectId,project,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),state,owners:[...owners],ownerName,at,
         due:planningTask(snapshot,task.id).end ?? task.due?.date,reason,attention,attentionOwner,
         progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner}))});
     }

@@ -1,25 +1,29 @@
 import { currentDeliverySlots, receiptForSlot } from "../../data/deliveryContract";
+import { ReviewEvidence } from './ReviewEvidence';
 import { AcceptedReflection, NewLesson } from "../projects/AcceptedReflection";
 import { taskInputClipboardFiles } from '../../data/taskInput';
 import { MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS } from '../../data/taskAttachments';
 import { downloadOutputFile, saveOutputFile, removeOutputFile } from '../../data/outputFiles';
-import type { OutputAttachment } from '../../data/types';
-import { useRef, useState } from "react";
-import { deliveryReview, deliveryReviewCommand } from "../../data/deliveryReview";
+import type { OutputAttachment, Snapshot } from '../../data/types';
+import { createPortal } from "react-dom";
+import { useId, useRef, useState } from "react";
+import { assessCriterionEvidence } from '../../data/evidencePreflight';
+import { resultReplyTarget } from '../../data/resultReply';
+import { taskResultEntries } from '../../data/resultPresentation';
+import { automaticReceiptRepair } from '../../data/automaticReceiptRepair';
+import { deliveryReview, deliveryReviewCommand, directAcceptanceBlocker, directAcceptanceCommand } from "../../data/deliveryReview";
 import { useWorkdeck } from "../../state/WorkdeckContext";
-import {
-  reviewChecklist,
-  reviewCheckSelected,
-  updateReviewChecks,
-} from "../outputs/reviewChecklist";
+import "./delivery-map.css";
+import { reviewChecklist } from "../outputs/reviewChecklist";
 
-export function DeliveryReview({ artifactId, actionLabel, newLessonOnly }: { artifactId?: string; actionLabel?: string; newLessonOnly?: boolean }) {
+export function DeliveryReview({ artifactId, newLessonOnly }: { artifactId?: string; newLessonOnly?: boolean }) {
   const { snap } = useWorkdeck();
   const view = deliveryReview(snap, artifactId);
   const [fileError,setFileError] = useState('');
   if (!view) return null;
   const pastReviews = snap.collaboration!.reviews.filter(review => review.attachments?.length && snap.collaboration!.submissions.some(s => s.id === review.submissionId && s.artifactId === artifactId));
   const evidence = pastReviews.length > 0 && <div>{pastReviews.map(review => <details key={review.id}><summary>验收截图 · {review.attachments!.length} 张</summary>{review.attachments!.map(file => <button key={file.id} className="qd-link" type="button" onClick={() => void downloadOutputFile(snap.project.id,file).catch(error => setFileError(error.message))}>{file.name} · 下载</button>)}</details>)}{fileError && <p role="alert">{fileError}</p>}</div>;
+  if (snap.tasks[view.task.taskId]?.manualClosure) return evidence || null;
   if (view.accepted) return <>{evidence}{ view.fresh && view.current && !view.task.archived && !view.task.requiresRevalidation ? (newLessonOnly ? <NewLesson key={view.artifact.id} artifactId={view.artifact.id}/> : <AcceptedReflection key={view.artifact.id} artifactId={view.artifact.id}/>) : null}</>;
   return (
     <>{evidence}<ReviewForm
@@ -29,197 +33,195 @@ export function DeliveryReview({ artifactId, actionLabel, newLessonOnly }: { art
       )
         .map((slot) => `${slot.id}:${slot.contract?.revision}`)
         .join(",")}`}
-      artifactId={artifactId!} actionLabel={actionLabel}
+      artifactId={artifactId!}
     /></>
   );
 }
-function ReviewForm({ artifactId, actionLabel }: { artifactId: string; actionLabel?: string }) {
-  const { snap, api, toast } = useWorkdeck(),
-    view = deliveryReview(snap, artifactId);
-  const [checks, setChecks] = useState<boolean[]>(
-    () => view?.spec?.criteria.map(() => false) ?? [],
-  );
-  const artifact = snap.collaboration?.artifacts.find((item) => item.id === artifactId);
-  const inventory = view
-    ? currentDeliverySlots(snap, view.task.key).filter((slot) => slot.contract)
-    : [];
-  const items = inventory.filter(
-    (slot) => slot.contract!.required || receiptForSlot(artifact, slot),
-  );
-  const checklist = reviewChecklist(
-    view?.spec?.criteria ?? [],
-    inventory.map((slot) => ({
-      id: slot.id,
-      criteria: slot.contract!.criteria,
-      canShare: slot.contract!.required || !!receiptForSlot(artifact, slot),
-    })),
-  );
-  const [deliveryChecks, setDeliveryChecks] = useState<Record<string, boolean[]>>({});
-  const itemChecksComplete = items.every(
-    (slot) =>
-      receiptForSlot(artifact, slot) &&
-      slot.contract!.criteria.every((_, index) => deliveryChecks[slot.id]?.[index]),
-  );
-  const [note, setNote] = useState(""),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  const pending = useRef(false);
-  const [screenshots,setScreenshots] = useState<File[]>([]);
-  const saved = useRef(new Map<File, OutputAttachment>());
+
+export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTitle, sharedDocument }: { snapshot: Snapshot; artifactId?: string; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean }) {
+  const view = deliveryReview(snapshot, artifactId);
+  const [historyOpen,setHistoryOpen] = useState(false);
   if (!view) return null;
-  const perform = async (verdict: "accepted" | "needs_changes") => {
-    if (pending.current) return;
+  if (!view.reviewable || snapshot.tasks[view.task.taskId]?.manualClosure) {
+    const ledger=snapshot.collaboration!;
+    const submission=ledger.submissions.find(row=>row.key===view.task.key && row.artifactId===view.artifact.id);
+    const accepted=submission && ledger.reviews.some(row=>row.key===view.task.key && row.submissionId===submission.id && row.verdict==='accepted');
+    const spec=accepted && ledger.specs.find(row=>row.key===view.task.key && row.revision===submission.specRevision);
+    if (!spec) return null;
+    return <details className="qd-review-options" onToggle={event=>{if(event.target===event.currentTarget)setHistoryOpen(event.currentTarget.open);}}>
+      <summary>验收记录</summary>
+      {historyOpen && <ReviewEvidence artifact={view.artifact} snapshot={snapshot} assessment={assessCriterionEvidence(snapshot, view.artifact)}
+        rows={spec.criteria.map((text,index)=>({text,taskIndexes:[index],itemIndexes:[]}))} taskPanel={actionHost!==undefined} headingTitle={headingTitle} sharedDocument={sharedDocument}/>}
+    </details>;
+  }
+  const key = JSON.stringify([snapshot.project.id, view.artifact.id, view.submission?.id, view.task.specRevision,
+    currentDeliverySlots(snapshot, view.task.key).map(slot => [slot.id, slot.contract?.revision])]);
+  return <ReviewForm key={key} artifactId={view.artifact.id} receiptSnapshot={snapshot} actionHost={actionHost} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
+}
+
+function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sharedDocument }: { artifactId: string; receiptSnapshot?: Snapshot; actionHost?: HTMLElement | null; headingTitle?: string; sharedDocument?: boolean }) {
+  const { snap: activeSnapshot, api, toast, refreshProjects } = useWorkdeck();
+  const snap = receiptSnapshot ?? activeSnapshot;
+  const view = deliveryReview(snap, artifactId);
+  const reasonId = useId();
+  const taskPanel = actionHost !== undefined;
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [screenshots, setScreenshots] = useState<File[]>([]);
+  const saved = useRef(new Map<File, OutputAttachment>());
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [message, setMessage] = useState('');
+  const [evidenceFailure, setEvidenceFailure] = useState('');
+  const [submitted, setSubmitted] = useState<'accepted' | 'needs_changes'>();
+  const revision = useRef<{text:string;id:string} | null>(null);
+  if (!view) return null;
+  const repair = automaticReceiptRepair(snap, artifactId);
+  if (repair && repair.state !== 'needs_help') return null;
+  if (!view.reviewable || !view.spec) return <p className="qd-receipt-acceptance">{view.reason}</p>;
+  const { artifact, task, spec } = view;
+  const blocker = directAcceptanceBlocker(snap, artifactId) || evidenceFailure;
+  const managed = !!(artifact.runId && snap.collaboration?.runs[artifact.runId]?.sessionId);
+  const entry = managed && taskResultEntries(snap, task.taskId, task.workItemId ?? null).find(item => item.artifactId === artifactId);
+  const agent = entry ? resultReplyTarget(snap, task.taskId, entry) : undefined;
+
+  async function submit(verdict: 'accepted' | 'needs_changes', reviewNote = note) {
+    if (pending.current || submitted) return;
     pending.current = true;
     setBusy(true);
-    setMessage("");
+    setMessage('');
     try {
-      for (const file of screenshots) {
-        if (saved.current.has(file)) continue;
-        const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-        const attachment = await saveOutputFile(snap.project.id, file);
-        saved.current.set(file,{ ...attachment,sha256: Array.from(new Uint8Array(hash),byte => byte.toString(16).padStart(2,'0')).join('') });
-      }
-      const command = deliveryReviewCommand(snap, artifactId, verdict, checks, note, screenshots.map(file => saved.current.get(file)!));
-      if (verdict === "accepted" && items.length)
-        (command.payload ??= {}).deliveryChecks = Object.fromEntries(
-          items.map((slot) => [slot.id, deliveryChecks[slot.id] ?? []]),
-        );
+      const files = await saveScreenshots();
+      const command = verdict === 'accepted' ? directAcceptanceCommand(snap, artifactId, reviewNote, files)
+        : deliveryReviewCommand(snap, artifactId, verdict, spec!.criteria.map(() => false), reviewNote, files);
       const result = await api.collaborate(command);
-      if (result.ok) { saved.current.clear(); setScreenshots([]); }
-      const detail =
-        result.message ||
-        (result.ok
-          ? verdict === "accepted"
-            ? "成果已认可，台帐与成果地图已更新。"
-            : "已要求修改，原交付和核对记录已保留。"
-          : "验收未保存，请重新核对");
-      setMessage(detail);
-      toast(detail, result.ok ? "info" : "error");
+      if (!result.ok) {
+        if (verdict === 'accepted' && result.code === 'EVIDENCE_REQUIRED') {
+          void refreshProjects().catch(() => {});
+          setEvidenceFailure(result.message || '本版交付的证据未能通过校验。');
+          return;
+        }
+        void refreshProjects().catch(() => {});
+        throw new Error(result.message || '未能保存验收结果，请重试。');
+      }
+      saved.current.clear();
+      setSubmitted(verdict);
+      toast(verdict === 'accepted' ? '已验收通过' : '成果已退回修改');
+      void refreshProjects().catch(() => {});
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      const detail = error instanceof Error ? error.message : String(error);
+      setMessage(detail);
+      toast(detail, 'error');
     } finally {
       pending.current = false;
       setBusy(false);
     }
-  };
-  return (
-    <details className="qd-delivery-review">
-      <summary>{actionLabel ?? '核对这份成果'}</summary>
-      <div className="qd-delivery-review-form">
-        <p>
-          核对「{view.task.title}」的当前候选 · 要求 v{view.task.specRevision}
-          。这次只验收这一项。
-        </p>
-        {view.reason && <p role="status">{view.reason}</p>}
-        <fieldset disabled={busy || !view.reviewable}>
-          <legend>逐项核对验收条件</legend>
-          {checklist.taskRows.map((row) => (
-            <label key={`task:${row.taskIndexes.join(":")}`}>
-              <input
-                type="checkbox"
-                checked={reviewCheckSelected(row, checks)}
-                onChange={(event) =>
-                  setChecks((values) =>
-                    updateReviewChecks(values, row.taskIndexes, event.target.checked),
-                  )
-                }
-              />
-              <span>{row.text}</span>
-            </label>
-          ))}
-          {items.map((slot) => (
-            <section
-              key={`${slot.id}:${slot.contract!.revision}`}
-              className="qd-delivery-item-review"
-            >
-              <h4>
-                {slot.title}
-                <small>{slot.contract!.format.toUpperCase()}</small>
-              </h4>
-              {checklist.hasSharedChecks && (
-                <p>
-                  当前唯一交付件：{receiptForSlot(artifact, slot)?.fileName || slot.title}
-                  。相同的任务条件与交付条件在此核对一次。
-                </p>
-              )}
-              {!receiptForSlot(artifact, slot) && (
-                <p role="status">尚未收到这件交付的有效内容，暂时不能验收。</p>
-              )}
-              {checklist.itemRows[slot.id].map((row, index) => (
-                <label key={index}>
-                  <input
-                    type="checkbox"
-                    disabled={!receiptForSlot(artifact, slot)}
-                    checked={reviewCheckSelected(row, checks, deliveryChecks[slot.id] ?? [])}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setChecks((values) => updateReviewChecks(values, row.taskIndexes, checked));
-                      setDeliveryChecks((values) => ({
-                        ...values,
-                        [slot.id]: updateReviewChecks(
-                          slot.contract!.criteria.map((_, i) => values[slot.id]?.[i] ?? false),
-                          row.itemIndexes,
-                          checked,
-                        ),
-                      }));
-                    }}
-                  />
-                  <span>{row.text}</span>
-                </label>
-              ))}
-            </section>
-          ))}
-          <label className="qd-delivery-review-note">
-            <span>验收说明</span>
-            <textarea
-              maxLength={5000}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              onPaste={event => {
-                const files = taskInputClipboardFiles(event.clipboardData);
-                if (!files.length) return;
-                event.preventDefault();
-                if (pending.current) return;
-                if (screenshots.length + files.length > MAX_TASK_ATTACHMENTS || files.some(file => !['image/png','image/jpeg','image/gif','image/webp'].includes(file.type) || file.size > MAX_ATTACHMENT_BYTES)) {
-                  setMessage('可粘贴 PNG、JPEG、GIF 或 WebP 截图，每张最多 25 MB，最多 20 张。'); return;
-                }
-                const pasted = event.clipboardData.getData('text/plain');
-                const { selectionStart, selectionEnd } = event.currentTarget;
-                if (pasted) setNote(value => value.slice(0,selectionStart) + pasted + value.slice(selectionEnd));
-                setScreenshots(current => [...current,...files]); setMessage('');
-              }}
-              placeholder="可粘贴截图。认可时说明选填，要求修改时请写意见或附图。"
-              rows={3}
-            />
-          </label>
-          {!!screenshots.length && <ul aria-label="待提交验收截图">{screenshots.map((file,i) => <li key={i}>{file.name} <button type="button" className="qd-link" onClick={() => {
-            const stored = saved.current.get(file); if (stored) { void removeOutputFile(snap.project.id,stored.id).catch(() => {}); saved.current.delete(file); }
-            setScreenshots(current => current.filter((_,n) => n !== i));
-          }}>移除</button></li>)}</ul>}
-          <div className="qd-delivery-review-actions">
-            <button
-              type="button"
-              className="qd-btn primary"
-              disabled={
-                !view.canAccept || !checks.every(Boolean) || !itemChecksComplete
+  }
+
+  async function saveScreenshots() {
+    for (const file of screenshots) {
+      if (saved.current.has(file)) continue;
+      const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const attachment = await saveOutputFile(snap.project.id, file);
+      saved.current.set(file, { ...attachment, sha256: Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('') });
+    }
+    return screenshots.map(file => saved.current.get(file)!);
+  }
+
+  async function askForEvidence(text: string) {
+    if (pending.current || submitted) return;
+    if (!managed) { await submit('needs_changes', text); return; }
+    if (!agent?.target) {
+      setMessage(agent?.reason || '当前交付找不到原执行会话。');
+      return;
+    }
+    const request = revision.current?.text === text ? revision.current : {text, id:crypto.randomUUID()};
+    revision.current = request;
+    pending.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      const reply = await api.replyToResult({target:agent.target, text:request.text, messageId:request.id});
+      if (!reply.ok) throw new Error(reply.message || '原会话尚未确认接收。');
+      setSubmitted('needs_changes');
+      toast('补交要求已送达原会话');
+      void refreshProjects().catch(() => {});
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : '发送失败，请重试。';
+      setMessage(detail);
+      toast(detail, 'error');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (submitted) return receiptSnapshot ? null : <p className="qd-receipt-acceptance" role="status">{submitted === 'accepted' ? '已验收通过' : '已退回修改'}</p>;
+  const reason = blocker && (blocker.length > 160
+    ? <details className="qi-review-blocker" id={reasonId}><summary>待补齐 · 查看原因</summary><p>{blocker}</p></details>
+    : <p className="qi-review-blocker" role="status" id={reasonId}><strong>待补齐</strong>　{blocker}</p>);
+  const cannotRequest = managed && !agent?.target;
+  const sendReason = agent?.reason || '当前交付找不到原执行会话。';
+  const action = blocker
+    ? <button type="button" className="qd-btn primary" disabled={busy || cannotRequest} aria-describedby={reasonId}
+        title={cannotRequest ? sendReason : undefined}
+        onClick={() => void askForEvidence('请补齐本版交付后重新提交。' + blocker)}>
+        {busy ? '正在提交…' : managed ? '让 Agent 补齐' : '退回补齐'}</button>
+    : <button type="button" className="qd-btn primary" disabled={busy} onClick={() => void submit('accepted')}>
+        {busy ? '正在提交…' : '验收通过'}</button>;
+  const inventory = currentDeliverySlots(snap, task.key).filter(slot => slot.contract);
+  const items = inventory.filter(slot => slot.contract!.required || receiptForSlot(artifact, slot));
+  const checklist = reviewChecklist(spec.criteria, inventory.map(slot => ({
+    id:slot.id, criteria:slot.contract!.criteria, canShare:slot.contract!.required || !!receiptForSlot(artifact, slot),
+  })));
+  const assessment = open ? assessCriterionEvidence(snap, artifact) : undefined;
+  const taskRows = assessment?.applicable ? spec.criteria.map((text,index) => ({text,taskIndexes:[index],itemIndexes:[]})) : checklist.taskRows;
+  const actions = <>{reason}{blocker && cannotRequest && <small className="qi-review-status">{sendReason}</small>}{action}</>;
+  return <section className={'qd-delivery-review' + (receiptSnapshot ? ' qd-receipt-acceptance' : '') + (taskPanel ? ' qi-inline-review' : '')} aria-label="成果验收">
+    {taskPanel ? actionHost && createPortal(actions, actionHost) : <div className="qd-direct-review-actions">{actions}</div>}
+    {message && <p className="qd-review-error" role="alert">{message}</p>}
+    <details className="qd-review-options" onToggle={event => {if (event.target === event.currentTarget) setOpen(event.currentTarget.open);}}>
+      <summary>验收详情</summary>
+      {open && assessment && <fieldset className="qd-delivery-review-form" disabled={busy}>
+        <ReviewEvidence sharedDocument={sharedDocument} taskPanel={taskPanel} headingTitle={headingTitle}
+          rows={taskRows} snapshot={snap} artifact={artifact} assessment={assessment}
+          requestLabel={managed ? '让 Agent 补证' : '退回补证'} onRequest={text => void askForEvidence(text)}/>
+        {items.map(slot => {
+          const receipt = receiptForSlot(artifact, slot);
+          const rows = checklist.itemRows[slot.id].filter(row => !assessment.applicable || !row.taskIndexes.length);
+          return <section className="qd-delivery-item-review" key={slot.id}>
+            <h4>{slot.title}<small>{slot.contract!.format.toUpperCase()}</small></h4>
+            {!receipt && <p>待交付</p>}
+            {receipt?.fileName && <p>{receipt.fileName}</p>}
+            {receipt?.textBody && <p>{receipt.textBody}</p>}
+            {rows.length > 0 && <ul>{rows.map((row,i) => <li key={i}>{row.text}</li>)}</ul>}
+          </section>;
+        })}
+        <label className="qd-delivery-review-note">
+          <span>验收说明（选填）</span>
+          <textarea maxLength={5000} rows={2} value={note} onChange={event => setNote(event.target.value)}
+            placeholder="可粘贴截图" onPaste={event => {
+              const files = taskInputClipboardFiles(event.clipboardData);
+              if (!files.length) return;
+              event.preventDefault();
+              if (pending.current) return;
+              if (screenshots.length + files.length > MAX_TASK_ATTACHMENTS || files.some(file => !['image/png','image/jpeg','image/gif','image/webp'].includes(file.type) || file.size > MAX_ATTACHMENT_BYTES)) {
+                setMessage('可粘贴 PNG、JPEG、GIF 或 WebP 截图，每张最多 25 MB，最多 20 张。'); return;
               }
-              onClick={() => void perform("accepted")}
-            >
-              确认认可
-            </button>
-            <button
-              type="button"
-              className="qd-btn"
-              disabled={!note.trim() && !screenshots.length}
-              onClick={() => void perform("needs_changes")}
-            >
-              要求修改
-            </button>
-            {busy && <span role="status">正在保存核对结果…</span>}
-          </div>
-        </fieldset>
-        {message && <p role="status">{message}</p>}
-      </div>
+              const pasted = event.clipboardData.getData('text/plain');
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              if (pasted) setNote(value => value.slice(0, selectionStart) + pasted + value.slice(selectionEnd));
+              setScreenshots(current => [...current, ...files]);
+              setMessage('');
+            }}/>
+        </label>
+        {!!screenshots.length && <ul aria-label="待提交验收截图">{screenshots.map((file,i) => <li key={i}>{file.name} <button type="button" className="qd-link" onClick={() => {
+          const stored = saved.current.get(file);
+          if (stored) { void removeOutputFile(snap.project.id,stored.id).catch(() => {}); saved.current.delete(file); }
+          setScreenshots(current => current.filter((_,n) => n !== i));
+        }}>移除</button></li>)}</ul>}
+        {!receiptSnapshot && <button type="button" className="qd-btn" disabled={!note.trim() && !screenshots.length} onClick={() => void submit('needs_changes')}>要求修改</button>}
+      </fieldset>}
     </details>
-  );
+  </section>;
 }

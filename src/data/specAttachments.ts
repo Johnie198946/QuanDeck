@@ -2,6 +2,7 @@ import type { Snapshot } from './types';
 import { hashText } from './collaboration';
 import { ensureIntegration, listIntegrationSources } from './resultIntegration';
 import { parseDiscussionResponse } from './discussionPresentation';
+import { markdownFileReferences } from './projectFilePath';
 
 export interface SpecAttachmentCandidate {
   id: string;
@@ -57,10 +58,7 @@ export function listSpecAttachmentCandidates(snapshot: Snapshot, artifactId: str
   if (!source.runtimeRunId) return output;
   const response = parseDiscussionResponse(artifact.body);
   const markdown = [response.content, response.conclusion?.summary, ...(response.conclusion?.cards.map(c => c.body) ?? [])].filter(Boolean).join('\n');
-  // Exclude fenced examples; unsupported Markdown link forms stay manual text, never broaden access.
-  const prose = markdown.replace(/```[^\n]*\n[\s\S]*?```|~~~[^\n]*\n[\s\S]*?~~~/g, '');
-  const links = [...prose.matchAll(/!?\[([^\]\n]+)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^\n]*?["'])?\s*\)/g)]
-    .map(match => ({ name: match[1], path: match[2] ?? match[3] }));
+  const links = markdownFileReferences(markdown).map(link => ({name:link.label,path:link.address}));
   for (const item of [...links, ...(response.conclusion?.attachments ?? []).map(a => ({ name: a.name, path: a.path ?? a.url ?? '' }))]) {
     if (localLink(item.path)) add({ kind: 'local', name: item.name.slice(0, 300), path: item.path, runtimeRunId: source.runtimeRunId });
   }

@@ -141,10 +141,13 @@ export async function checkKnowledge(store, webContents) {
   if (!note.body.includes(picture.id)) throw new Error('已保存的正文明细缺少图片引用');
   const bytes = await store.attachment('personal-knowledge', picture.id);
   if (bytes.length !== picture.size || bytes[0] !== 137) throw new Error('已保存截图内容与引用不一致');
-  await wait(() => webContents.executeJavaScript(`(() => {
-    const titles=[...document.querySelectorAll('svg [data-note-id]')].map(node=>node.getAttribute('aria-label') || '');
-    return ${JSON.stringify([newTitle,legacyTitle])}.every(title=>titles.some(label=>label.startsWith(title+' · ')));
-  })()`), '星图纳入新旧两条笔记');
+  const directCanvas = () => webContents.executeJavaScript(`(() => {
+    const canvas = [...document.querySelectorAll('[aria-label="灵感逻辑"]')].find(element => element.getClientRects().length);
+    const graph = document.querySelector('[aria-label="帮你想视图"]');
+    return !!canvas && !graph;
+  })()`);
+  await wait(directCanvas, '帮你想直接打开灵感逻辑');
+  if (!read().notes.some(row => row.title === legacyTitle)) throw new Error('既有笔记未保留');
   const click = (name, scope = 'main') => webContents.executeJavaScript(`(() => {
     const buttons = document.querySelectorAll(${JSON.stringify(scope + ' button')});
     const target = [...buttons].find(item => (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
@@ -152,7 +155,6 @@ export async function checkKnowledge(store, webContents) {
     target.click();
     return true;
   })()`);
-  await wait(() => click('灵感逻辑'), '进入方法画布');
   for (const title of [legacyTitle,newTitle]) {
     await wait(() => click('新建灵感'), '新建灵感');
     await wait(() => webContents.executeJavaScript(`(() => {
@@ -173,7 +175,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => read().inspirationCanvas?.links.some(link => link.from === endId && link.to === startId), '保存反向关系');
   await wait(() => navigate('帮你记'), '离开画布');
   await wait(() => navigate('帮你想'), '重新打开帮你想');
-  await wait(() => click('灵感逻辑'), '重新打开方法画布');
+  await wait(directCanvas, '重新打开方法画布');
   await wait(() => click(newTitle + ' → 接着 → ' + legacyTitle), '重新读取已保存的反向连线');
   await wait(() => click('存为模板'), '从当前画布新建模板');
   await wait(() => click('保存','dialog'), '保存方法模板');
@@ -299,5 +301,5 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => navigate('帮你记'), '重新打开附件笔记');
   await wait(hasInlinePreview, '重开后仍可在正文中读取附件');
   await wait(hasPdfPage, '重开后恢复 PDF 预览');
-  return { ok:true, directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, taskBriefFromBoard:true, inspirationCanvas:true, methodTemplateReuse:true, planetGraph:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
+  return { ok:true, directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, taskBriefFromBoard:true, inspirationCanvas:true, methodTemplateReuse:true, opensCanvasDirectly:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
 }

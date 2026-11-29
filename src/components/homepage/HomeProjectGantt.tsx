@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { AgendaEntry } from '../../data/agendaSchedule';
 import { dateDay, dayText, ganttColumns, planningTask, type PlannedTask } from '../../data/projectPlanning';
 import { DayAxisHeader, DayTrack, GanttBand, ganttDayAxis } from './HomeGanttDay';
+import { taskExecutionStarts } from '../../data/taskExecutionStart';
+import { taskKey } from '../../data/collaboration';
 import { scheduleDate, scheduleOccurrence, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
 import { dateInZone, dayBounds, timeInZone } from '../../data/timeline';
 import type { Snapshot } from '../../data/types';
@@ -11,7 +13,7 @@ import type { BoardProps } from './HomeBoard';
 import { agendaDisplayAt, boardStates, cardSource, type BoardCard } from './homeBoardData';
 
 const shortDate = (day: number) => dayText(day).slice(5).replace('-', '/');
-type Timing = { first?: number; last?: number; milestone?: boolean };
+type Timing = { first?: number; last?: number; milestone?: boolean; startedAt?: number };
 type Row = {
   card: BoardCard;
   key: string;
@@ -40,12 +42,15 @@ function chartSlot(entry: AgendaEntry, today: string, zone: string, occurrence?:
     dayEnd:showsOriginalDayEnd(entry,at,today,zone)};
 }
 
-function chartRows(cards: BoardCard[], project: Snapshot | undefined) {
+function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: string) {
   const itemOf = new Map(project?.plans.map(plan => [plan.id, plan.workItemId]));
   const rows: Row[] = [];
+  const starts = project && taskExecutionStarts(project);
   function append(card: BoardCard, key: string, title: string, state: Row['state'], plan: PlannedTask,
     scheduled: AgendaEntry[], itemId?: string) {
-    const timing = { first:dateDay(plan.start), last:dateDay(plan.end), milestone:plan.milestone };
+    const task = !itemId && card.taskId ? project?.tasks[card.taskId] : undefined;
+    const timing: Timing = { first:dateDay(plan.start), last:dateDay(plan.end ?? task?.due?.date), milestone:plan.milestone };
+    if (card.taskId) timing.startedAt = starts?.get(taskKey(card.taskId, itemId));
     const row = { card, key, title, state, itemId, nested:!!itemId, planned:timing };
     if (scheduled.length === 1) {
       const entry = scheduled[0];
@@ -119,10 +124,10 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       const project = snapshot?.project;
       const list = grouped.get(project?.id) ?? [];
       return { key:JSON.stringify(project?.id ?? null), title:project?.name ?? '个人日程', project,
-        rows:chartRows(list,snapshot) };
+        rows:chartRows(list,snapshot,zone) };
     };
     return [...(grouped.has(undefined) ? [group()] : []), ...projects.filter(p=>!p.project.deletedAt).map(group)];
-  }, [cards,projects]);
+  }, [cards,projects,zone]);
   const visibleGroups = useMemo(() => groups.flatMap(group => {
     let rows = group.rows;
     if (daily) {
@@ -132,8 +137,11 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
         if (occurrence) return [{...row, occurrence}];
         const {first,last,milestone} = row.planned;
         const to = last ?? first, from = milestone ? to : first ?? last;
-        return from !== undefined && to !== undefined && from <= selectedDay && selectedDay <= to
-          ? [{...row,appointment:undefined}] : [];
+        if (from !== undefined && to !== undefined && from <= selectedDay && selectedDay <= to)
+          return [{...row, appointment:undefined}];
+        const { startedAt } = row.planned;
+        return startedAt !== undefined && dateInZone(startedAt,zone) === selectedDate
+          ? [{...row, appointment:undefined, planned:{startedAt}}] : [];
       }).sort((a,b) => (a.occurrence?.at ?? Infinity) - (b.occurrence?.at ?? Infinity));
     }
     const completed = rows.filter(row => row.state === 'done').length;
@@ -235,6 +243,10 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
               const at=slot?.at;
               const stamp=at!==undefined ? dateInZone(slot?.dayEnd ? at-1 : at,zone).slice(5)+' '+(slot?.dayEnd ? '24:00' : timeInZone(at,zone)) : '';
               const source=cardSource(card);
+              const started = row.planned.startedAt;
+              const executionStamp = started !== undefined
+                ? '开始执行 '+dateInZone(started,zone).slice(5)+' '+timeInZone(started,zone)
+                : card.owners.includes('agent') && !row.nested ? '暂无执行开始记录' : '';
               const result = !row.nested && card.results[0];
               function openRow() {
                 if (appointment && at!==undefined) onOpenSchedule?.(appointment.key,slot?.dayEnd ? at-1 : at);
@@ -246,12 +258,12 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                 <div><button type="button" className="qht-row-action" onClick={openRow} title={appointment ? '打开日程 '+stamp : row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
                   <span className="qht-row-copy"><strong>{row.title}</strong>
-                    <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && ' · '+stamp}</small></span>
+                    <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && (executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
                 </div>{daily ? <DayTrack axis={dayAxis} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
                   availableAt={appointment && availableSince.get(appointment.key)}
-                  dateOnly={!appointment ? (row.planned.milestone ? '里程碑' : row.planned.first === undefined ? '截止日' : row.planned.last === undefined ? '开始日' : '日期计划')+' · 未定时' : undefined}
+                  dateOnly={!appointment && (row.planned.first !== undefined || row.planned.last !== undefined) ? (row.planned.milestone ? '里程碑' : row.planned.first === undefined ? '截止日' : row.planned.last === undefined ? '开始日' : '日期计划')+' · 未定时' : undefined}
                   originalAt={appointment && at !== appointment.at && appointment.at < dayAxis.start && !appointment.end ? appointment.at : undefined}
                   now={now} onOpen={openRow} title={row.title}/> : weekTrack(row.planned,row.state,'未排期',appointment,openRow)}</div>;
             })}

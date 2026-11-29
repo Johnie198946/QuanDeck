@@ -78,7 +78,7 @@ export function createGateway(getSettings = getGatewaySettings, fetcher: typeof 
     saveFallbackPolicy: (connectionId: string, policy: FallbackPolicy) => request<FallbackPolicy>("/v1/connections/policy", { connectionId, ...policy }),
     listRuntimeRuns: () => request<{ runs: RuntimeRunView[] }>("/v1/runtime/runs"),
     inspectDshModels: (input: ConnectionInput) => request<DshModelInspection>("/v1/connections/dsh-models", input),
-    probeConnection: (input: { connectionId: string; tool: ToolId; requestId: string }) => request<ConnectionProbe>("/v1/connections/probe", input, input.tool === "codex" ? 135000 : 75000),
+    probeConnection: (input: { connectionId: string; tool: ToolId; requestId: string }) => request<ConnectionProbe>("/v1/connections/probe", input, input.tool === "codex" ? 35000 : 75000),
     async openSource(input: SourceOpenRequest): Promise<SourceOpenResult> {
       if (input.mode === "sample") return { status: "unavailable", message: "这是示例会话。连接真实项目后，可在这里打开对应 Agent 会话。" };
       if (!input.connectionId || !input.tool) return { status: "unavailable", message: "源端尚未同步连接标识，无法准确打开这次会话" };

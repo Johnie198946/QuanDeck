@@ -1,11 +1,15 @@
 import { historicalNoteReminders, isAgentTaskPlan, noteReminder, taskReminder, taskScheduleAt, setTaskScheduleAt, type AgentReminder } from './agentScheduleTime';
+import { automaticReceiptRepair } from './automaticReceiptRepair';
+import { LOCAL_PRINCIPAL } from './governance';
+import { reviewDependencyState } from './reviewDependency';
+import { rereadAcceptanceEvidence, type EvidenceFileReader } from './evidencePreflight';
 import { normalizeResultContinuation } from './resultContinuation';
 import { sourceOwner, taskSourceDirectory } from './taskSourceDirectory';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds, checkExistingFollowup, checkFollowupTarget, checkFollowupRequest, type FollowupRequest } from './scheduleProgress';
 import { registerNoteWork, type NoteDispatchRegistration } from "./noteWorkSharing";
 import { validNoteDispatch, type NoteDispatchSettings, type NoteLogicStep } from "./noteDispatchLogic";
 import { noteRequirement } from './noteRequirement';
-import { noteTaskKey, noteSelectionTaskKey, type NoteSourceRef } from './noteTaskSource';
+import { matchesNoteTaskSource, type NoteSourceRef } from './noteTaskSource';
 import { reconcileProjectAssembly, recoverInitialSpecAssemblyBaselines } from './projectAssembly';
 import { ProjectUpdateReader, type ProjectUpdates } from './projectUpdates';
 export type OutputAttachmentVerifier=(snapshot:Snapshot,input:SaveTaskOutputInput)=>Promise<import('./collaboration').VerifiedDeliveryFile[]>;
@@ -24,7 +28,8 @@ import { recordDiscussionFeedback as appendDiscussionFeedback } from "./discussi
 import type { DiscussionFeedbackInput, DiscussionFeedbackResult } from "./discussionVisual";
 import { deletionBlocker } from './deletion';
 import { approveDirection, planIsApproved, readPlanTasks } from './projectWorkflow';
-import { ensureIntelligence, submitIntakeIn, retryIntakeIn, requestSummaryIn, resolveSuggestionIn, recoverIntelligenceJobs, type IntelligenceResult } from './intelligence';
+import { TASK_TITLE_LIMIT } from "./taskTitlePolicy";
+import { ensureIntelligence, requestTaskTitleIn, submitIntakeIn, retryIntakeIn, requestSummaryIn, resolveSuggestionIn, recoverIntelligenceJobs, type IntelligenceResult } from './intelligence';
 import { applyIntegration, type IntegrationCommand, type IntegrationResult } from './resultIntegration';
 import { getIntegrationReviewState, recoverIntegrationReviews } from './integrationReview';
 import { buildTaskMemoryIndex, queryTaskMemory as queryMemory, readTaskEvidence as readEvidence, type TaskMemoryQuery, type TaskMemoryResponse } from './taskMemory';
@@ -95,7 +100,8 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
   return left.length === right.length && left.every(file=>right.some(other=>file.id===other.id));
 }
 
-export interface NoteTaskOrigin { sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export type TaskTitleSource = "requirement" | "manual";
+export interface NoteTaskOrigin { sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -149,7 +155,7 @@ export interface WorkdeckDataSource {
   deleteBlock(blockId: string): Promise<void>;
   updateTaskTitle(taskId: string, title: string): Promise<void>;
   addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[]): Promise<CommandResult>;
-  createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin): Promise<NoteDispatchRegistration>;
+  createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource): Promise<NoteDispatchRegistration>;
   setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult>;
   convertTextToTask(blockId: string): Promise<string>;
 
@@ -160,6 +166,7 @@ export interface WorkdeckDataSource {
   retryDispatch(sessionId: string): Promise<CommandResult>;
   /** Explicitly hand unfinished work to another configured Agent after stopping the old execution. */
   handoffSession(sessionId: string, targetAgentId: string): Promise<CommandResult & { sessionId?: string }>;
+  endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number): Promise<CommandResult>;
   completeTask(taskId: string): Promise<void>;
   reopenTask(taskId: string): Promise<void>;
   resumeAutoFollow(taskId: string): Promise<void>;
@@ -336,6 +343,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   private taskMemoryCache?: {state:Snapshot;version:number;index:ReturnType<typeof buildTaskMemoryIndex>};
   private onPersist?: (snapshot: Snapshot) => void;
   private verifyOutputAttachments?:OutputAttachmentVerifier;
+  private readEvidenceAttachment?:EvidenceFileReader;
   private listeners = new Set<(s: Snapshot) => void>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private loadedAt = Date.now();
@@ -347,12 +355,13 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   private resumed = false;
   private linking = new Set<string>();
 
-  constructor(options?: { snapshot: Snapshot; onPersist: (snapshot: Snapshot) => void; verifyOutputAttachments?:OutputAttachmentVerifier }) {
+  constructor(options?: { snapshot: Snapshot; onPersist: (snapshot: Snapshot) => void; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader }) {
     this.mode = options ? "local" : "sample";
     this.state = options ? structuredClone(options.snapshot) : createSampleSnapshot();
     if (options) for (const plan of this.state.plans) plan.date ??= this.state.date;
     this.onPersist = options?.onPersist;
     this.verifyOutputAttachments = options?.verifyOutputAttachments;
+    this.readEvidenceAttachment = options?.readEvidenceAttachment;
     this.clockBase = this.state.now;
     this.clockDate = this.state.date;
     if (options) this.demo = undefined;
@@ -445,13 +454,28 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   async collaborate(command: CollaborationCommand): Promise<CollaborationResult> {
     let result: CollaborationResult = {ok:false};
     try {
+      const readableEvidence = await rereadAcceptanceEvidence(this.state,command,this.readEvidenceAttachment);
       this.update(d => {
-        result = applyCollaboration(d,command,{kind:'human'});
+        result = applyCollaboration(d,command,{kind:'human',readableEvidence});
         if(!result.ok) throw Object.assign(new Error(result.message),{collaborationResult:result});
       });
       return result;
     } catch(error) {
       if(error && typeof error==='object' && 'collaborationResult' in error) return error.collaborationResult as CollaborationResult;
+      if(error instanceof Error && 'code' in error && error.code === 'EVIDENCE_REQUIRED') {
+        if (this.readEvidenceAttachment && command.type === 'review' && command.payload?.verdict === 'accepted') {
+          this.update(draft => {
+            const ledger = draft.collaboration;
+            const task = command.taskId && ledger?.tasks[taskKey(command.taskId,command.workItemId)];
+            const sub = ledger?.submissions.find(row => row.id === command.payload?.submissionId);
+            const actor = ledger?.governance?.members[LOCAL_PRINCIPAL];
+            if (actor?.active && actor.role !== 'reader' && task && task.status === 'in_review' &&
+                task.version === command.expectedVersion && sub && task.latestSubmissionId === sub.id && sub.key === task.key)
+              sub.acceptanceEvidenceError = error.message;
+          });
+        }
+        return {ok:false,code:error.code,message:error.message};
+      }
       throw error;
     }
   }
@@ -598,7 +622,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if(this.mode === "local") ensureCollaboration(draft);
     mutator(draft);
     if(this.mode === "local") reconcileCollaborationEdits(previous,draft,fromRuntime);
-    if (this.mode === "local") SampleWorkdeckDataSource.fillAgentSchedules(draft,previous);
+    if (this.mode === 'local') SampleWorkdeckDataSource.fillAgentSchedules(draft, previous);
     for (const p of draft.plans) if (p.manualStartedAt && p.taskId && (draft.tasks[p.taskId]?.completion || p.workItemId && draft.orchestrations?.[p.taskId]?.items[p.workItemId]?.status === "done")) {
       (p.manualActual ??= []).push([p.manualStartedAt, new Date().toISOString()]); delete p.manualStartedAt;
     }
@@ -841,8 +865,23 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     });
   }
 
-  private registerNoteRequirement(d: Snapshot, task: Task, assignedText: string) {
-    const brief = noteRequirement(assignedText);
+  private registerCreationTitle(d: Snapshot, task: Task, requirement: string) {
+    // Create the specification from the full requirement before shortening the display name.
+    const record = ensureCollaboration(d).tasks[task.id];
+    task.originalTitle = requirement;
+    const characters = Array.from(task.title.replace(/\s+/gu, ' ').trim());
+    if (characters.length > TASK_TITLE_LIMIT) {
+      task.title = characters.slice(0, TASK_TITLE_LIMIT - 1).join('').trimEnd() + '…';
+    } else {
+      task.title = characters.join('');
+    }
+    record.title = task.title;
+    const result = requestTaskTitleIn(d, task.id);
+    if (!result.ok) throw new Error(result.message ?? '任务标题请求未能保存');
+  }
+
+  private registerNoteRequirement(d: Snapshot, task: Task, assignedText: string, source?: NoteSourceRef) {
+    const brief = noteRequirement(assignedText, !!source?.answerRef);
     task.title = brief.title;
     const planning = d.projectPlanning ??= {revision:0, tasks:{}};
     planning.tasks[task.id] = {information:brief.information, deliverable:brief.deliverable};
@@ -898,7 +937,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         }
         continue;
       }
-      if (task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
+      if (task.manualClosure || task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
       if (task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
           !task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution' && !draft.sessions[id]?.linkedAsHistory)) continue;
       const prior=plans.find(plan=>!plan.cancelled) ?? plans.find(plan=>plan.cancelled);
@@ -927,7 +966,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     task.schedulePlanId = plan.id;
   }
 
-  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin): Promise<NoteDispatchRegistration> {
+  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource): Promise<NoteDispatchRegistration> {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     if (fromNote) {
@@ -941,14 +980,19 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         } catch {return {ok:false,message:'排期无效，请核对开始时间和时长。'};}
       }
       if (!/^note-[a-f0-9]{64}$/.test(fromNote.key) || typeof fromNote.title !== 'string') return { ok: false, message: '笔记来源无效' };
-      if (fromNote.sourceDirectory !== undefined && (typeof fromNote.sourceDirectory !== "string" || !fromNote.sourceDirectory.trim() || fromNote.sourceDirectory.length > 4096 || fromNote.sourceDirectory.includes("\0"))) return {ok:false,message:"源码目录无效，请重新选择。"};
+      if (fromNote.sourceDirectory !== undefined && (typeof fromNote.sourceDirectory !== "string" || !fromNote.sourceDirectory.trim() || fromNote.sourceDirectory.length > 4096 || fromNote.sourceDirectory.includes("\0"))) return {ok:false,message:"工作目录无效，请重新选择。"};
       const source = fromNote.noteSource;
-      if (source && (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
-        (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId)) ||
-        noteTaskKey(source.noteId, source.lineIndex, text) !== fromNote.key && noteSelectionTaskKey(source,text) !== fromNote.key)) return { ok: false, message: '笔记来源与所选内容不一致' };
+      if (source && !matchesNoteTaskSource(source,text,fromNote.key)) return { ok:false, message:'笔记来源与所选内容不一致' };
       if ((fromNote.dispatch && (!source || !validNoteDispatch(fromNote.dispatch))) || ((fromNote.logic || fromNote.customTags) && !validNoteDispatch({agentId:'saved',logic:fromNote.logic ?? [],customTags:fromNote.customTags})))
         return {ok:false,message:'执行者或做法无效，请重新选择。'};
-      if (fromNote.noteImageIds !== undefined && (!fromNote.continuation || !Array.isArray(fromNote.noteImageIds) ||
+      if (fromNote.canvasFileIds !== undefined && (!Array.isArray(fromNote.canvasFileIds) || !fromNote.canvasFileIds.length ||
+          new Set(fromNote.canvasFileIds).size !== fromNote.canvasFileIds.length ||
+          fromNote.canvasFileIds.some(id => !validated.some(file=>file.id===id)))) return {ok:false,message:'所选画布资料与本次任务附件不符。'};
+      if (fromNote.noteFileIds !== undefined && (!fromNote.continuation || !Array.isArray(fromNote.noteFileIds) ||
+          new Set(fromNote.noteFileIds).size !== fromNote.noteFileIds.length ||
+          fromNote.noteFileIds.some(id=>!validated.some(file=>file.id===id && !/^image\/(png|jpeg|gif|webp)$/i.test(file.type)))))
+        return {ok:false,message:'所选原文文件与本次任务附件不符。'};
+      if (fromNote.noteImageIds !== undefined && ((!fromNote.continuation && !fromNote.canvasFileIds?.length) || !Array.isArray(fromNote.noteImageIds) ||
           new Set(fromNote.noteImageIds).size !== fromNote.noteImageIds.length ||
           fromNote.noteImageIds.some(id=>!validated.some(file=>file.id===id && /^image\/(png|jpeg|gif|webp)$/i.test(file.type)))))
         return {ok:false,message:'所选笔记图片与本次任务附件不符。'};
@@ -957,7 +1001,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           const imageIssue = noteImageLimitIssue(validated.filter(file => fromNote?.noteImageIds?.includes(file.id)));
           if (imageIssue) return {ok:false,message:imageIssue};
           const noteImageIds = [...(fromNote.noteImageIds ?? [])].sort();
-          const continuation = normalizeResultContinuation(this.state,fromNote.continuation,validated,noteImageIds);
+          const continuation = normalizeResultContinuation(this.state,fromNote.continuation,validated,[...noteImageIds,...(fromNote.noteFileIds ?? []),...(fromNote.canvasFileIds ?? [])]);
           fromNote = {...fromNote,noteImageIds,continuation};
         } catch (cause) { return {ok:false,message:cause instanceof Error ? cause.message : '成果版本无效'}; }
       }
@@ -973,8 +1017,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           }, validated);
           if (result.taskId === taskId) {
             const task = d.tasks[taskId];
-            this.registerNoteRequirement(d, task, task.noteWork!.units.join('\n'));
-            this.registerTaskSchedule(d,task,origin);
+            const assigned = task.noteWork!.units.join('\n');
+            this.registerNoteRequirement(d, task, assigned, origin.noteSource);
+            this.registerCreationTitle(d, task, assigned);
+            this.registerTaskSchedule(d, d.tasks[taskId], origin);
           }
           if (result.taskId && (result.dispatchMode==='start' || result.dispatchMode==='split')) {
             const bound=d.tasks[result.taskId];
@@ -1003,9 +1049,12 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const request = fromNote?.continuation?.requirement ?? text;
       const task = this.newTask(taskId, request, d.now);
       task.attachments = validated;
-      if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation,noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
+      if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation}), ...(fromNote.noteImageIds && {noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
       d.tasks[taskId] = task;
-      if (fromNote?.noteSource) {this.registerNoteRequirement(d, task, request);this.registerTaskSchedule(d,task,fromNote);}
+      if (fromNote?.noteSource) this.registerNoteRequirement(d, task, request, fromNote.noteSource);
+      if (fromNote || titleSource === 'requirement') this.registerCreationTitle(d, task, request);
+      else if (titleSource === 'manual') task.titleRevision = 1;
+      if (fromNote?.noteSource) this.registerTaskSchedule(d, d.tasks[taskId], fromNote);
       d.journal.blocks.unshift({ id: uid('block'), kind: 'task', taskId });
     });
     return { ok: true, taskId };
@@ -1058,7 +1107,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     this.update(d => {
       const task = d.tasks[taskId];
       const managed = Object.values(d.collaboration?.goalPlans ?? {}).some(versions=>versions.at(-1)?.tasks.some(row=>row.taskId===taskId));
-      if (this.mode === 'local' && owner === 'agent' && task.owner !== owner && !task.completion && !task.sessionIds.length && d.defaultAgent && !task.scheduleDispatch && !managed) task.scheduleDispatch = {agentId:d.defaultAgent};
+      if (this.mode === 'local' && owner === 'agent' && task.owner !== owner && !task.completion && !task.manualClosure && !task.sessionIds.length && d.defaultAgent && !task.scheduleDispatch && !managed) task.scheduleDispatch = {agentId:d.defaultAgent};
       if (owner === 'me') delete task.scheduleDispatch;
       task.owner = owner;
     });
@@ -1173,6 +1222,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (agent.connection !== "healthy")
       return { ok: false, message: `${agent.name} 未连接，未发送` };
 
+    if (task.manualClosure) return {ok:false, message:"这项任务已结束。"};
     if (task.completion) return { ok: false, message: "任务已完成，先重新打开" };
     // 同一任务已有提交中的委派时复用，不重复派发（含快速连点、重复拖放）
     const inflight = task.sessionIds
@@ -1301,6 +1351,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   async retryDispatch(sessionId: string): Promise<CommandResult> {
     if (this.mode === "local") return { ok: false, message: "请在已配置的 Agent 中执行；本地工作区不会模拟受理或执行进度。" };
     const s = this.state.sessions[sessionId];
+    if (s?.taskId && this.state.tasks[s.taskId]?.manualClosure) return {ok:false, message:"这项任务已结束。"};
     if (!s || s.dispatchPhase !== "rejected")
       return { ok: false, message: "只有委派失败的请求可以重试" };
     this.update((d) => {
@@ -1318,8 +1369,20 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok: false, message: '请在桌面版连接真实 Agent 后交接任务' };
   }
 
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number): Promise<CommandResult> {
+    if (this.state.project.id !== projectId || this.state.project.deletedAt || !this.state.tasks[taskId]) return {ok:false, message:'项目或任务已不可用。'};
+    if (note !== undefined && typeof note !== 'string') return {ok:false,message:'结束说明需要使用文字。'};
+    const closure = this.state.tasks[taskId].manualClosure;
+    const wording = note?.trim() ?? '';
+    if (closure) return (closure.note ?? '') === wording ? {ok:true} : {ok:false,message:'任务已结束，原有结束说明已保留。'};
+    const version = expectedVersion ?? this.state.collaboration?.tasks[taskId]?.version ?? 1;
+    return this.collaborate({projectId, taskId, type:'end_task', expectedVersion:version,
+      idempotencyKey:uid('end-task'), payload:wording ? {note:wording} : {}});
+  }
+
   async completeTask(taskId: string) {
     this.update(d => {
+      if (d.tasks[taskId]?.manualClosure) throw Error('这项任务已结束。');
       if(this.mode !== 'local') {d.tasks[taskId].completion={reason:'manual',at:d.now};d.tasks[taskId].manualLock=true;return;}
       const task=ensureCollaboration(d).tasks[taskId];
       if (!task?.latestSubmissionId) throw new Error('请先提交成果，再逐项验收');
@@ -1329,7 +1392,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
 
   async reopenTask(taskId: string) {
     this.update(d => {
-      if(this.mode !== 'local'){d.tasks[taskId].completion=null;d.tasks[taskId].manualLock=true;return;}
+      if(this.mode !== 'local' && !d.tasks[taskId].manualClosure){d.tasks[taskId].completion=null;d.tasks[taskId].manualLock=true;return;}
       const task=ensureCollaboration(d).tasks[taskId];
       const result=applyCollaboration(d,{projectId:d.project.id,idempotencyKey:uid('reopen'),type:'reopen',taskId,expectedVersion:task?.version},{kind:'human'});
       if(!result.ok)throw new Error(result.message);
@@ -2067,6 +2130,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
 
   async dispatchWork(taskId: string, itemId: string, agentId: AgentId): Promise<CommandResult> {
     if (this.mode === "local") return { ok: false, message: "请在已配置的 Agent 中执行；本地工作区不会模拟受理或执行进度。" };
+    if (this.state.tasks[taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     const o = this.state.orchestrations?.[taskId];
     const w = o?.items[itemId];
     const agent = this.state.agents.find((a) => a.id === agentId);
@@ -2782,10 +2846,10 @@ export class LocalWorkdeckDataSource {
   async resolveSuggestion(id:string,decision:'accepted'|'rejected',projectId=this.library.activeProjectId??''):Promise<IntelligenceResult>{if(!this.library.projects[projectId])return {ok:false,message:'项目不存在'};return this.engine(projectId).resolveSuggestion(id,decision);}
   async refreshProjectSummary(projectId=this.library.activeProjectId??''):Promise<IntelligenceResult>{if(!this.library.projects[projectId])return {ok:false,message:'项目不存在'};return this.engine(projectId).refreshProjectSummary();}
 
-  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin) {
+  async createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return { ok: false, message: '项目不存在' };
-    return this.engine(projectId).createTaskWithAttachments(text, attachments, projectId, fromNote);
+    return this.engine(projectId).createTaskWithAttachments(text, attachments, projectId, fromNote, titleSource);
   }
   async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]) {
     if (this.readError) throw this.readError;
@@ -2817,6 +2881,11 @@ export class LocalWorkdeckDataSource {
     if(!this.library.projects[command.projectId])return {ok:false,code:'NOT_FOUND',message:'项目不存在'};
     return this.engine(command.projectId).collaborate(command);
   }
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number) {
+    if (this.readError) throw this.readError;
+    if (!this.library.projects[projectId]) return {ok:false, message:'项目已不可用。'};
+    return this.engine(projectId).endTask(projectId,taskId,note,expectedVersion);
+  }
   /** Project-bound atomic mutation used by verified local Runtime adapters. */
   mutateRuntimeProject(projectId: string, mutator: (snapshot: Snapshot) => void) {
     this.reconcileProjectSources();
@@ -2836,7 +2905,7 @@ export class LocalWorkdeckDataSource {
   private listeners = new Set<(snapshot: Snapshot) => void>();
   private readError: Error | null = null;
 
-  constructor(private readonly trusted?:{managedWorkspace?:(projectId:string)=>Promise<string>; verifyOutputAttachments?:OutputAttachmentVerifier; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
+  constructor(private readonly trusted?:{managedWorkspace?:(projectId:string)=>Promise<string>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
     try {
       this.library = readProjectLibrary();
       let migrated = false;
@@ -2939,12 +3008,6 @@ export class LocalWorkdeckDataSource {
       this.commit(next);this.emit();
     }
   }
-  readScheduledProjects(): Snapshot[] {
-    if (this.readError) throw this.readError;
-    return Object.values(this.library.projects)
-      .filter(project => !project.project.deletedAt && Object.values(project.tasks).some(task => task.scheduleDispatch))
-      .map(project => this.engine(project.project.id).peek());
-  }
   private engine(id = this.library.activeProjectId ?? '') {
     if (id && (!this.library.projects[id] || this.library.projects[id].project.deletedAt)) throw new Error('项目已删除、归档或不存在');
     let engine = this.engines.get(id);
@@ -2955,7 +3018,7 @@ export class LocalWorkdeckDataSource {
         return { ...structuredClone(agent), ...(snapshot.runtimeConnections?.[agent.id] ? { connection: 'healthy' as const, connectionNote: '本地连接已验证' } : {}), today: existing?.today ?? { minutes: null, tokens: null, sessions: null }, daily14: existing?.daily14 ?? [], scan: existing?.scan ?? agent.scan };
       });
       snapshot.defaultAgent = this.library.defaultAgent;
-      engine = new SampleWorkdeckDataSource({ snapshot, verifyOutputAttachments:this.trusted?.verifyOutputAttachments, onPersist: state => {
+      engine = new SampleWorkdeckDataSource({ snapshot, verifyOutputAttachments:this.trusted?.verifyOutputAttachments, readEvidenceAttachment:this.trusted?.readEvidenceAttachment, onPersist: state => {
         const next = {...this.library,projects:{...this.library.projects}};
         if (id && (!this.library.projects[id] || this.library.projects[id].project.deletedAt)) throw new Error('项目不存在或已归档，拒绝迟到写入');
         if (id) next.projects[id] = state;
@@ -3026,6 +3089,47 @@ export class LocalWorkdeckDataSource {
   async readGoalAutomationProjects(): Promise<Snapshot[]> {
     if (this.readError) throw this.readError;
     return Object.values(this.library.projects).filter(project => !project.project.deletedAt && Object.values(project.collaboration?.goalAutomation ?? {}).some(policy => policy.enabled)).map(project => this.engine(project.project.id).peek());
+  }
+  pendingReferenceCorrections(): string[] {
+    if (this.readError) throw this.readError;
+    return Object.values(this.library.projects).filter(project=>!project.project.deletedAt)
+      .flatMap(project=>Object.values(project.sessions).filter(s=>s.runtime?.submissionIssue?.code==='REFERENCE_INVALID' &&
+        !s.runtime.referenceRepair && s.status==='waiting_reply' && !s.runtime.stoppedConfirmed).map(s=>s.id));
+  }
+  readScheduledProjects(): Snapshot[] {
+    if (this.readError) throw this.readError;
+    return Object.values(this.library.projects)
+      .filter(project => !project.project.deletedAt && Object.values(project.tasks).some(task => task.scheduleDispatch))
+      .map(project => this.engine(project.project.id).peek());
+  }
+  /** Scan stored metadata; a large project is cloned only for an actionable dependency. */
+  readyReceiptRepairs(): {projectId:string;artifactId:string;retryAt?:number}[] {
+    if (this.readError) throw this.readError;
+    const ready:{projectId:string;artifactId:string;retryAt?:number}[] = [];
+    for (const snapshot of Object.values(this.library.projects)) {
+      if (snapshot.project.deletedAt || !snapshot.collaboration) continue;
+      for (const sub of snapshot.collaboration.submissions) {
+        const task = snapshot.collaboration.tasks[sub.key];
+        if (sub.id !== task?.latestSubmissionId || (!['in_review','paused'].includes(task.status) && sub.automaticRepair?.state !== 'pending')) continue;
+        const repair = automaticReceiptRepair(snapshot,sub.artifactId);
+        if (repair?.state === 'pending') ready.push({projectId:snapshot.project.id,artifactId:sub.artifactId,retryAt:repair.retryAt});
+      }
+    }
+    return ready;
+  }
+  readyReviewSessions(): {projectId:string;sessionId:string}[] {
+    if (this.readError) throw this.readError;
+    const ready:{projectId:string;sessionId:string}[] = [];
+    for (const p of Object.values(this.library.projects)) {
+      if (p.project.deletedAt || !p.collaboration?.checkpoints.length) continue;
+      for (const session of Object.values(p.sessions)) {
+        const state = reviewDependencyState(p,session);
+        const receipt = session.runtime?.reviewDispatch;
+        if (state?.status === 'ready' && (receipt?.inputId !== state.input.inputId || receipt.state === 'pending'))
+          ready.push({projectId:p.project.id,sessionId:session.id});
+      }
+    }
+    return ready;
   }
   async readProjectUpdates(known: Record<string, string> = {}): Promise<ProjectUpdates> {
     if (this.readError) throw this.readError;
@@ -3131,7 +3235,7 @@ export class LocalWorkdeckDataSource {
     const owner = snapshot && sourceOwner(snapshot,taskId,itemId);
     if (!snapshot || !owner || !snapshot.agents.some(agent => agent.id === agentId)) return {ok:false,message:'任务或 Agent 已不存在'};
     const prepare = this.trusted?.prepareProjectWorkspace;
-    if (!prepare || typeof directory !== 'string' || !directory.trim()) return {ok:false,message:'请在桌面版选择源码文件夹'};
+    if (!prepare || typeof directory !== 'string' || !directory.trim()) return {ok:false,message:'请在桌面版选择工作文件夹'};
     const selected = taskSourceDirectory(snapshot,taskId,itemId);
     const previous = selected?.path;
     const scopeId = refresh && !owner.sourceDirectory ? undefined : itemId;
@@ -3139,7 +3243,7 @@ export class LocalWorkdeckDataSource {
     const prepared = await prepare(directory,priorBindings,projectId,agentId);
     const binding = prepared.bindings[agentId];
     if (prepared.issues.length || !binding || binding.projectPath !== prepared.workspacePath || binding.capabilities?.dispatch === false)
-      return {ok:false,message:prepared.issues.join('；') || '源码文件夹的 Agent 连接未验证'};
+      return {ok:false,message:prepared.issues.join('；') || '工作文件夹的 Agent 连接未验证'};
     const latest = await this.getProjectSnapshot(projectId);
     const effective = latest && sourceOwner(latest,taskId,scopeId)?.sourceDirectory;
     if (effective?.path === prepared.workspacePath && JSON.stringify(effective.bindings[agentId]) === JSON.stringify(binding))
@@ -3148,7 +3252,7 @@ export class LocalWorkdeckDataSource {
       const target = sourceOwner(draft,taskId,scopeId);
       const current = taskSourceDirectory(draft,taskId,itemId);
       if (!target || current?.path !== previous && current?.path !== prepared.workspacePath)
-        throw Error('任务的源码文件夹刚有变化，请重新核对');
+        throw Error('任务的工作文件夹刚有变化，请重新核对');
       const bindings = current?.path === prepared.workspacePath ? current.bindings : {};
       target.sourceDirectory = {path:prepared.workspacePath,bindings:{...bindings,[agentId]:structuredClone(binding)}};
     });

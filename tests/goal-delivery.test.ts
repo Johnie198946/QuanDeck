@@ -16,7 +16,7 @@ class Driver implements RuntimeDriver{
   id=globalThis.crypto.randomUUID();
   calls:RuntimeRunInput[]=[];records:RuntimeRunRecord[]=[];listener=(_e:RuntimeEvent)=>{};clock=Date.now()+1000;unknown=false;rejectNext=false;
   subscribe(fn:(e:RuntimeEvent)=>void){this.listener=fn;return()=>{};}
-  async run(input:RuntimeRunInput){this.calls.push(input);const record:RuntimeRunRecord={...input,runId:`run-${this.id}-${this.calls.length}`,sessionId:`source-${this.id}-${this.calls.length}`,acceptedAt:new Date(this.clock++).toISOString(),acceptance:this.unknown?'unknown':'acknowledged',status:'queued',events:[]};this.records.push(record);if(this.rejectNext){this.rejectNext=false;record.acceptance='rejected';record.sessionId='';record.acceptedAt='';record.status='failed';record.stoppedConfirmed=true;throw Object.assign(Error('preflight rejected'),{rejected:true});}if(this.unknown)throw Error('lost acknowledgement');return record;}
+  async run(input:RuntimeRunInput){this.calls.push(input);const record:RuntimeRunRecord={...input,runId:`run-${this.id}-${this.calls.length}`,sessionId:input.sourceSessionId??`source-${this.id}-${this.calls.length}`,acceptedAt:new Date(this.clock++).toISOString(),acceptance:this.unknown?'unknown':'acknowledged',status:'queued',events:[]};this.records.push(record);if(this.rejectNext){this.rejectNext=false;record.acceptance='rejected';record.sessionId='';record.acceptedAt='';record.status='failed';record.stoppedConfirmed=true;throw Object.assign(Error('preflight rejected'),{rejected:true});}if(this.unknown)throw Error('lost acknowledgement');return record;}
   emit(record:RuntimeRunRecord,fields:Partial<RuntimeEvent>){const event:RuntimeEvent={...fields,id:`e-${record.runId}-${record.events!.length}`,sequence:record.events!.length,at:new Date(this.clock+=1000).toISOString(),runId:record.runId,sessionId:record.sessionId};record.events!.push(event);if(fields.status)record.status=fields.status;this.listener(event);}
   controls:string[]=[];
   async control(runId:string,action:string,payload?:Record<string,unknown>){this.controls.push(action);const record=this.records.find(r=>r.runId===runId)!;if(action==='reply'){assert.match(String(payload?.prompt),/仅自动尝试一次/);assert.match(String(payload?.prompt),/不要重新执行任务/);this.emit(record,{status:'running'});return;}this.emit(record,{status:'done',stoppedConfirmed:true});return {stoppedConfirmed:true};} scan=async()=>[];listRuns=()=>this.records;
@@ -165,28 +165,37 @@ async function main(){
   await rejectedRuntime.syncRuntime();await rejectedRuntime.flushRuntime();
   rejectedSnapshot=await rejectedRuntime.load();assert.equal(rejectedSnapshot.collaboration!.goalAutomation![rejectedPlan].attempts[rejectedProgram.tasks[0].key].state,'failed','legacy unknown admission is repaired only from explicit rejection + stop evidence');
   assert.equal(rejectedDriver.calls.filter(c=>c.projectId===rejectedProject).length,2,'repair never retries the failed leaf automatically');
+  const rejectedAttempt=structuredClone(rejectedSnapshot.sessions[failedId]);
   const manualRetry=await rejectedRuntime.retryDispatch(failedId);assert(manualRetry.ok,manualRetry.message);await rejectedRuntime.flushRuntime();
   rejectedSnapshot=await rejectedRuntime.load();const successor=rejectedSnapshot.collaboration!.goalAutomation![rejectedPlan].attempts[rejectedProgram.tasks[0].key];
-  assert.equal(successor.state,'sent');assert.notEqual(successor.sessionId,failedId,'explicit retry receipt belongs to new execution');
-  assert.equal(rejectedSnapshot.sessions[failedId].source,undefined,'original failure remains an unadmitted record');
+  assert.equal(successor.state,'sent');assert.equal(successor.sessionId,failedId,'explicit retry keeps the task session');
+  const oldTurn=rejectedSnapshot.sessions[failedId].previousTurns!.at(-1)!;
+  assert.equal(oldTurn.dispatchPhase,'rejected');assert.equal(oldTurn.runtime.dispatchId,rejectedAttempt.runtime!.dispatchId);
+  assert.equal(oldTurn.runtime.acceptedAt,undefined,'original failure remains an unadmitted turn');
   assert.equal(rejectedDriver.calls.filter(c=>c.projectId===rejectedProject).length,3,'exactly one new leaf is sent by explicit retry');
-  assert.equal(rejectedSnapshot.sessions[failedId].linkedAsHistory,true,'acknowledged retry retains predecessor as history');
+  assert.notEqual(rejectedSnapshot.sessions[failedId].linkedAsHistory,true,'the retained task session stays current');
   const firstTask=rejectedSnapshot.sessions[failedId].runtime!.taskId;
   const verifyCurrent=()=>{
     assert.equal(deriveProjectActivity(rejectedSnapshot).counts.failed,0,'old failure is not current attention');
     assert.equal(taskExecutionPresentation(rejectedSnapshot,firstTask).attention.length,0);
     assert.equal(taskProgressTrail(rejectedSnapshot).attention,0);
     assert.notEqual(overviewProject(rejectedSnapshot).children.find(node=>node.taskId===firstTask)!.bucket,'attention');
-    assert.equal(rejectedSnapshot.sessions[failedId].status,'failed','real old failure remains unchanged');
+    assert.equal(rejectedSnapshot.collaboration!.runs[oldTurn.runtime.collaboration!.runId].status,'failed','old execution remains a failed ledger fact');
   };
   verifyCurrent();
-  delete rejectedSnapshot.sessions[failedId].linkedAsHistory;
-  delete rejectedSnapshot.sessions[successor.sessionId!].runtime!.predecessorSessionId;
+  // Old clients persisted a second session for an explicit retry. Rebuild that
+  // historical layout to keep the legacy projection checks independent.
+  const legacyId=failedId+'-retry', newer=rejectedSnapshot.sessions[failedId];
+  newer.id=legacyId;delete newer.previousTurns;
+  rejectedSnapshot.sessions[legacyId]=newer;
+  rejectedSnapshot.sessions[failedId]=rejectedAttempt;
+  rejectedSnapshot.collaboration!.runs[newer.runtime!.collaboration!.runId].sessionId=legacyId;
+  rejectedSnapshot.tasks[firstTask].sessionIds.push(legacyId);
   assert(supersededStoppedSession(rejectedSnapshot,rejectedSnapshot.sessions[failedId]),'legacy retry resolves through exact newer admitted ledger claim');
   verifyCurrent();
-  rejectedSnapshot.sessions[successor.sessionId!].dispatchPhase='unknown';
+  rejectedSnapshot.sessions[legacyId].dispatchPhase='unknown';
   assert(!supersededStoppedSession(rejectedSnapshot,rejectedSnapshot.sessions[failedId]),'unknown successor does not retire failure');
-  rejectedSnapshot.sessions[successor.sessionId!].dispatchPhase='acknowledged';
+  rejectedSnapshot.sessions[legacyId].dispatchPhase='acknowledged';
   rejectedSnapshot.sessions[failedId].runtime!.stoppedConfirmed=false;
   assert(!supersededStoppedSession(rejectedSnapshot,rejectedSnapshot.sessions[failedId]),'unconfirmed old process stays visible');
   rejectedSnapshot.sessions[failedId].runtime!.stoppedConfirmed=true;

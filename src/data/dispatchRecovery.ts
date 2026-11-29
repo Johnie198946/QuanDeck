@@ -10,7 +10,8 @@ export function ownedAdmissionRecord(session: Session, record: RuntimeRunRecord)
     (record.connectionId === meta.connection.connectionId || record.fallback?.acceptanceNotSent === true && record.fallback.fromConnectionId === meta.connection.connectionId && record.fallback.toConnectionId === record.connectionId);
 }
 export function rejectedAdmissionStopped(session?: Session | null): boolean {
-  return session?.dispatchPhase === 'rejected' && session.runtime?.stoppedConfirmed === true && !session.source?.sessionId && !session.runtime.acceptedAt;
+  return session?.dispatchPhase === 'rejected' && session.runtime?.stoppedConfirmed === true &&
+    (!session.source?.sessionId || !!session.runtime.resumeFromRunId) && !session.runtime.acceptedAt;
 }
 export function admissionAttemptState(session?: Session | null): 'sent' | 'failed' | 'unknown' {
   if (session?.dispatchPhase === 'acknowledged') return 'sent';

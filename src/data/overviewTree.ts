@@ -1,4 +1,5 @@
 import { deriveProjectActivity, needsAttention } from './projectActivity';
+import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { workItemPresentation } from './workItemPresentation';
 import { taskExecutionPresentation } from './taskExecutionPresentation';
 import { dashboardOverview, OVERVIEW_LABELS, type OverviewBucket } from './dashboard';
@@ -27,6 +28,7 @@ export interface OverviewNode {
   execution?: ExecutionProgress | null;
   detached?: boolean;
   awaitingReview?: boolean;
+  automaticReview?: boolean;
   children: OverviewNode[];
 }
 export const overviewNodeKey = (projectId: string, taskId?: string, itemId?: string) => JSON.stringify([projectId, taskId ?? null, itemId ?? null]);
@@ -51,6 +53,11 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     };
     const build = (item: WorkItem, detached = false): OverviewNode => {
       seen.add(item.id);
+      if (task.manualClosure) return {
+        key:overviewNodeKey(projectId,task.id,item.id), kind:'work', projectId, taskId:task.id, itemId:item.id,
+        title:item.title, description:item.expected, state:item.status === 'done' ? '已完成' : '随主任务结束',
+        bucket:'done', detached, children:direct(item.id).filter(child=>!seen.has(child.id)).map(child=>build(child)),
+      };
       const display = workItemPresentation(snapshot, orchestration!, item, activity);
       const attempt = latestAttempt(orchestration!, item);
       const session = attempt?.sessionId ? snapshot.sessions[attempt.sessionId] : undefined;
@@ -69,6 +76,8 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     const nested = direct(task.id).filter(item => !seen.has(item.id)).map(item => build(item));
     // Keep malformed imported history reachable, without claiming a valid parent relation.
     for (const item of items) if (!seen.has(item.id)) nested.push(build(item, true));
+    if (task.manualClosure) return {key:overviewNodeKey(projectId,task.id), kind:'task' as const, projectId, taskId:task.id,
+      title:task.title, state:'已结束', bucket:'done' as const, detail:task.manualClosure.note, children:nested};
     const workflow = projectWorkflow(snapshot, task.id);
     const executionView = taskExecutionPresentation(snapshot, task.id);
     const attention = executionView.attention;
@@ -77,11 +86,20 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     const currentAgentId = current?.agentId ?? row.session?.agentId;
     const incomplete = orchestration ? Object.values(orchestration.items).filter(item=>workItemPresentation(snapshot,orchestration,item,activity).awaitingCompletion).length : 0;
     const reviewCount = executionView.deliveries.filter(delivery => !delivery.accepted).length;
-    const awaitingReview = reviewCount > 0 && !executionView.rows.length && !incomplete;
-    const bucket = attention.length || incomplete || awaitingReview ? 'attention' : row.bucket;
+    const ledger = snapshot.collaboration?.tasks[task.id];
+    const awaitingReview = !incomplete && (reviewCount > 0 && !executionView.rows.length || ledger?.status === 'in_review');
+    const machine = reviewWaitPresentation(snapshot,executionView.primarySession);
+    const otherAttention = pending && pending.sessionId !== executionView.primarySession?.id;
+    const showMachine = !!machine && !otherAttention;
+    const bucket: OverviewBucket = showMachine ? (machine.needsHelp ? 'attention' : 'pending')
+      : attention.length || incomplete || awaitingReview ? 'attention' : ledger?.status === 'running' ? 'running' : row.bucket;
+    let state: string = OVERVIEW_LABELS[bucket];
+    if (showMachine) state = machine.label;
+    else if (attention.length || incomplete) state = [...attention.map(item => item.label), ...(incomplete ? [`${incomplete} 项待补齐`] : [])].join(' · ');
+    else if (awaitingReview) state = ledger?.requiresRevalidation ? '需复核' : reviewCount > 1 ? `${reviewCount} 项待验收` : '待验收';
     return { key: overviewNodeKey(projectId, task.id), kind: 'task' as const, projectId, taskId: task.id,
-      title: task.title, description: task.originalTitle || undefined, state: attention.length ? attention.map(item => item.label).join(" · ") + (incomplete ? ` · ${incomplete} 项待补齐` : "") : incomplete ? `${incomplete} 项待补齐` : awaitingReview ? `${reviewCount} 项待验收` : OVERVIEW_LABELS[row.bucket], bucket, awaitingReview,
-      phase: PHASES[workflow.phase], detail: pending?.detail ?? (awaitingReview ? '完整候选成果已保存，等待验收。' : row.waiting ? row.question : undefined),
+      title: task.title, description: task.originalTitle || undefined, state, bucket, awaitingReview, automaticReview:showMachine && !machine.needsHelp,
+      phase: PHASES[workflow.phase], detail: (showMachine ? machine.detail : pending?.detail) ?? (awaitingReview ? '完整候选成果已保存，等待验收。' : row.waiting ? row.question : undefined),
       owner: currentAgentId ? snapshot.agents.find(agent => agent.id === currentAgentId)?.name : task.owner === 'me' ? '我' : task.owner === 'agent' ? 'Agent · 待委派' : undefined,
       agentId: currentAgentId, progress: progress(task.id), execution: current?.progress ?? (executionView.hasChildActivity || executionView.deliveries.length ? null : row.status !== 'done' && row.status !== 'cancelled' && row.session ? sessionProgress(row.session) : null), children: nested,
     };

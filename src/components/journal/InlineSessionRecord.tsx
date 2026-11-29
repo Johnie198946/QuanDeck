@@ -58,6 +58,8 @@ export function InlineSessionRecord({
   const [treeOpen, setTreeOpen] = useState(!taskDone);
   const [busy, setBusy] = useState(false);
   const agent = agentOf(session.agentId);
+  const ownerId = session.runtime?.taskId ?? session.taskId;
+  const closedTask = !!(ownerId && snap.tasks[ownerId]?.manualClosure);
   const quiet = settledDiscussion(snap, session);
   const view = sessionView(session);
   const latest = session.rounds[session.rounds.length - 1];
@@ -65,7 +67,7 @@ export function InlineSessionRecord({
   const latestDetail = latest ? discussionDetail(latest.reply) : "";
   const step = stepText(session);
   const ended = session.status === "archived" && session.startedAt && session.endedAt;
-  const waiting = !quiet && (view === "waiting_reply" || view === "waiting_permission");
+  const waiting = !closedTask && !quiet && (view === "waiting_reply" || view === "waiting_permission");
   const hasSource = view !== "submitting" && view !== "rejected" && view !== "unknown";
   const question = waiting ? waitingQuestion(session) : null;
   const tree = subAgentTree(session.subAgents);
@@ -144,7 +146,7 @@ export function InlineSessionRecord({
 
       {!quiet && <RunProgress session={session} />}
 
-      {view === "submitting" && (
+      {!closedTask && view === "submitting" && (
         <p className="qd-record-note">
           提交中
           <button
@@ -181,7 +183,7 @@ export function InlineSessionRecord({
         </div>
       )}
 
-      {!quiet && (view === "rejected" || view === "unknown" || view === "failed") && (
+      {!closedTask && !quiet && (view === "rejected" || view === "unknown" || view === "failed") && (
         <div
           className={`qd-callout ${view === "unknown" ? "tone-waiting" : "tone-error"}`}
           role="status"

@@ -1,6 +1,7 @@
 export { resolveNoteTodoDue } from './noteTodoDue';
 export { LocalWorkdeckDataSource } from './repository';
 export { createRuntimeDataSource } from './runtimeDataSource';
+export { reviewFilesForDispatch } from './blockedTask';
 export { BUSINESS_COMMANDS } from './commands';
 export { deriveProjectActivity } from './projectActivity';
 export { createProjectSnapshotSync } from './projectUpdates';
@@ -18,7 +19,7 @@ export { projectKnowledgeCandidates } from './projectKnowledgeCandidates';
 export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 
 export { savedTaskBriefInput } from './taskBrief';
-export { savedProjectBriefInput } from './projectBriefAgentInput';
+export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAgentInput';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';
@@ -28,3 +29,10 @@ export { projectMaterialPrompt, projectReceiptFiles } from './taskMaterialContex
 export { projectUnderstandingPrompt } from './projectUnderstanding';
 
 export { findResultContinuation } from './resultContinuation';
+
+export { canvasMethodPlan } from './canvasMethod';
+export { methodBoards } from './methodBoards';
+
+export { projectDiscussionRecords } from './projectRelayMemory';
+
+export { canvasWorkflowPlan, saveCanvasWorkflowResults } from './canvasWorkflow';

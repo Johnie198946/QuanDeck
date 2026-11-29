@@ -1,6 +1,6 @@
 import { methodBoards } from '../../data/methodBoards';
 import { useEffect, useState } from 'react';
-import type { KnowledgeLibrary, NoteMemoryRef, NoteQuestionContext, QuestionMaterials } from '../../data/knowledgeNotes';
+import type { KnowledgeLibrary, NoteAttachmentRef, NoteMemoryRef, NoteQuestionContext, QuestionMaterials } from '../../data/knowledgeNotes';
 import { onKnowledgeChange, readKnowledge } from '../../data/knowledgeStore';
 import { getConfiguredAgents } from '../../integration/configuredAgents';
 import { TOOL_LABELS } from '../../integration/contracts';
@@ -11,16 +11,18 @@ interface Props {
   surrounding?: NoteQuestionContext;
   quote?: string;
   newQuestion?: boolean;
+  withContext?: boolean;
+  onContextChange?: (include: boolean) => void;
 }
 
-export function NoteQuestionMaterials({ onChange, surrounding, quote, newQuestion }: Props) {
+export function NoteQuestionMaterials({ onChange, surrounding, quote, newQuestion, withContext, onContextChange }: Props) {
   const [library,setLibrary] = useState<KnowledgeLibrary>();
   const [opened,setOpened] = useState(false);
   const [source,setSource] = useState('');
   const [selection,setSelection] = useState<{start:number;end:number}>();
   const [picks,setPicks] = useState<Pick[]>([]);
+  const [attachments,setAttachments] = useState<{ label: string; ref: NoteAttachmentRef }[]>([]);
   const [background,setBackground] = useState('');
-  const [withContext,setWithContext] = useState(false);
   const [agent,setAgent] = useState('');
   const [error,setError] = useState('');
   const profiles = newQuestion && opened ? getConfiguredAgents().filter(profile =>
@@ -44,11 +46,20 @@ export function NoteQuestionMaterials({ onChange, surrounding, quote, newQuestio
     onChange({
       ...(background.trim() && {background:background.trim()}),
       ...(picks.length && {memoryRefs:picks.map(p=>p.ref)}),
-      ...(withContext && surrounding && {surrounding}),
+      ...(attachments.length && {attachmentRefs:attachments.map(p=>p.ref)}),
       ...(agent && {agentConnectionId:agent}),
     });
-  }, [background,picks,withContext,surrounding,agent,onChange]);
+  }, [background,picks,attachments,agent,onChange]);
 
+  const fileNotes = library?.notes.filter(n => !n.archivedAt && !library.deletedNoteIds?.includes(n.id) && n.attachments.length) ?? [];
+  const addAttachment = (key: string) => {
+    for (const note of fileNotes) {
+      const file = note.attachments.find(file => JSON.stringify([note.id,file.id]) === key);
+      if (!file) continue;
+      setAttachments(previous => [...previous, { label:file.name, ref:{ noteId:note.id, revision:note.revision, fileId:file.id } }]);
+      return;
+    }
+  };
   const note = library?.notes.find(n=>'n:'+n.id===source);
   const boards = library ? methodBoards(library) : [];
   const cardKey = (boardId:string, nodeId:string) => boardId === 'default' ? 'i:'+nodeId : JSON.stringify([boardId,nodeId]);
@@ -68,13 +79,13 @@ export function NoteQuestionMaterials({ onChange, surrounding, quote, newQuestio
   };
 
   return <details className="qd-question-materials" onToggle={e=>setOpened(e.currentTarget.open)}>
-    <summary>补充背景与参考{picks.length ? ' · '+picks.length : ''}</summary>
+    <summary>补充背景与参考{picks.length + attachments.length > 0 ? ' · '+(picks.length + attachments.length) : ''}</summary>
     {profiles.length > 1 && <label>回答者<select value={agent} onChange={e=>setAgent(e.target.value)}>
       <option value="">默认 Agent</option>
       {profiles.map(p=><option key={p.id} value={p.connectionId}>{p.displayName || TOOL_LABELS[p.tool]}</option>)}
     </select></label>}
     {surrounding && (surrounding.before || surrounding.after || surrounding.title) && <>
-      <label className="qd-context-toggle"><input type="checkbox" checked={withContext} onChange={e=>setWithContext(e.target.checked)}/>附上原文前后文</label>
+      <label className="qd-context-toggle"><input type="checkbox" checked={withContext} onChange={e=>onContextChange?.(e.target.checked)}/>附上原文前后文</label>
       {withContext && <blockquote className="qd-context-preview"><strong>{surrounding.title}</strong>
         <p>{surrounding.before}<mark>{quote}</mark>{surrounding.after}</p></blockquote>}
     </>}
@@ -92,6 +103,15 @@ export function NoteQuestionMaterials({ onChange, surrounding, quote, newQuestio
     {picks.length > 0 && <small>提问时会读取所选参考里的公开网页。</small>}
     {picks.map((p,i)=><div className="qd-reference-pick" key={i}><span title={p.label}>{p.label}</span><button type="button" className="qd-link"
       aria-label={'移除参考 '+(i+1)} onClick={()=>setPicks(picks.filter((_,j)=>i!==j))}>移除</button></div>)}
+    {fileNotes.length > 0 && <label>笔记附件<select value="" aria-label="添加笔记附件" disabled={attachments.length>=4} onChange={event=>addAttachment(event.target.value)}>
+      <option value="">{attachments.length>=4 ? '已选择 4 个附件' : '选择附件'}</option>
+      {fileNotes.map(n=><optgroup key={n.id} label={n.title || '未命名笔记'}>
+        {n.attachments.map(file=><option key={file.id} value={JSON.stringify([n.id,file.id])}
+          disabled={attachments.some(p=>p.ref.noteId===n.id && p.ref.fileId===file.id)}>{file.name}</option>)}
+      </optgroup>)}
+    </select></label>}
+    {attachments.map(({label,ref})=><div className="qd-reference-pick" key={JSON.stringify(ref)}><span title={label}>{label}</span>
+      <button type="button" className="qd-link" aria-label={'移除附件 '+label} onClick={()=>setAttachments(attachments.filter(p=>p.ref!==ref))}>移除</button></div>)}
     {error && <small role="alert">{error}</small>}
   </details>;
 }

@@ -6,6 +6,7 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from './app/node_modules/fflate/esm/index.mjs';
+import { readDatasetWorkbook } from './app/office-preview.mjs';
 import { createAttachmentPreview, parseAttachment } from './app/attachment-preview.mjs';
 const archive = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, value]) => [name, strToU8(value)]))));
 const docx = archive({ 'word/document.xml': '<w:document xmlns:w="w"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>旅行信息确认</w:t></w:r></w:p><w:p><w:r><w:t>预算 &amp; 行程 &lt;script&gt;</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>曼谷</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2 天</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>' });
@@ -15,6 +16,22 @@ const xlsx = archive({
   'xl/sharedStrings.xml': '<sst><si><t>机票</t></si></sst>',
   'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1"><v>5000</v></c><c r="D1"><f>SUM(C1:C2)</f><v>8000</v></c></row></sheetData></worksheet>',
   'xl/worksheets/sheet2.xml': '<worksheet><sheetData><row r="2"><c r="A2" t="inlineStr"><is><t>芭提雅</t></is></c></row></sheetData></worksheet>',
+});
+
+test('dataset import retains cells outside preview limits, formulas and every sheet', () => {
+  const records=Array.from({length:201}, (_,i)=>'<row r="'+(i+1)+'"><c r="AZ'+(i+1)+'" t="inlineStr"><is><t>记录 '+(i+1)+'</t></is></c></row>').join('');
+  const bytes=archive({
+    'xl/workbook.xml':'<workbook xmlns:r="r"><sheets><sheet name="第一页" r:id="r1"/><sheet name="第二页" r:id="r2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="/xl/worksheets/sheet2.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml':'<worksheet><sheetData>'+records+'</sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml':'<worksheet><sheetData><row r="7"><c r="A7" t="s"><v>0</v></c><c r="C7"><f>10+3</f><v>13</v></c></row></sheetData></worksheet>',
+    'xl/sharedStrings.xml':'<sst><si><r><t>奈良</t></r><r><t>井宿</t></r></si></sst>',
+  });
+  const result=readDatasetWorkbook(bytes);
+  assert.deepEqual(result.map(s=>s.name),['第一页','第二页']);
+  assert.equal(result[0].rows.length,201);
+  assert.deepEqual(result[0].rows[200],{number:201,cells:[{ref:'AZ201',text:'记录 201'}]});
+  assert.deepEqual(result[1].rows[0],{number:7,cells:[{ref:'A7',text:'奈良井宿'},{ref:'C7',text:'13',formula:'10+3'}]});
 });
 
 test('DOCX preview preserves headings, readable entities and tables without injecting markup', () => {
@@ -283,4 +300,14 @@ test('An outcome file is readable from its original note and cannot be opened th
   const service={readLibrary:()=>library,readBytes:id=>{assert.equal(id,file.id);return bytes;}};
   assert.equal((await previewKnowledgeAttachment(service,'original',file.id)).text,bytes.toString());
   await assert.rejects(previewKnowledgeAttachment(service,'other',file.id),/未找到/);
+});
+
+test('dataset attachments are scoped to a node, including saved template copies', async () => {
+  const {previewKnowledgeAttachment}=await import('./app/attachment-preview.mjs');
+  const bytes=Buffer.from('大阪,京都');
+  const file={id:'file-data',name:'table.csv',type:'text/csv',size:bytes.length};
+  const board={nodes:[{noteId:'data',dataset:{sources:[{id:'source',kind:'file',file}]}}],links:[]};
+  const service={readLibrary:()=>({notes:[],methodTemplates:[{id:'template',board}]}),readBytes:async()=>bytes};
+  assert.equal((await previewKnowledgeAttachment(service,'data',file.id)).text,'大阪,京都');
+  await assert.rejects(previewKnowledgeAttachment({...service,readBytes:assert.fail},'other',file.id),/未找到/);
 });

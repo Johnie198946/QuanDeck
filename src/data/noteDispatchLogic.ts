@@ -1,5 +1,8 @@
 import { methodBoards, type MethodBoard } from './methodBoards';
-import { describeInspiration, type CanvasIdea } from './inspirationCanvas';
+import { describeInspiration, NODE_CAPABILITY_LABELS, ONSEN_LABELS, type CanvasIdea, type InspirationNode } from './inspirationCanvas';
+import { visibleCanvasScope, type CanvasScope } from './canvasTaskMaterials';
+import { formatCanvasCondition } from './canvasLinkConditions';
+import { canvasMethodLines } from './canvasMethod';
 import type { KnowledgeLibrary } from './knowledgeNotes';
 
 /** The sending dialog shows the exact directed relationships the run will receive. */
@@ -27,7 +30,7 @@ export function validNoteDispatch(settings: NoteDispatchSettings): boolean {
   for (const edge of settings.logic) {
     if (!edge || [edge.id, edge.from, edge.to, edge.fromTitle, edge.toTitle, edge.label].some(
       field => typeof field !== 'string' || !field.trim() || field.length > 1000) ||
-      [edge.fromIdea,edge.toIdea].some(value => value !== undefined && (typeof value !== 'string' || value.length > 6000)) ||
+      [edge.fromIdea,edge.toIdea].some(value => value !== undefined && (typeof value !== 'string' || value.length > 10000)) ||
       typeof edge.detail !== 'string' || edge.detail.length > 6000 || ids.has(edge.id) || edge.from === edge.to) return false;
     ids.add(edge.id);
   }
@@ -43,11 +46,56 @@ function methodDetail(idea?:CanvasIdea) {
     step.quote, step.url].filter(Boolean).join('\n');
 }
 
+export function nodeConfigurationLines(node?: InspirationNode) {
+  const config = node?.configuration;
+  if (!config) return [];
+  const units = {total:'总预算',night:'每晚',person:'每人'};
+  return [
+    '节点能力：'+NODE_CAPABILITY_LABELS[config.capability],
+    config.budget && '预算：'+config.budget.amount+' '+config.budget.currency+'（'+units[config.budget.unit]+'）',
+    config.location && '位置（Google Maps 搜索）：'+config.location,
+    config.onsen && '温泉偏好：'+ONSEN_LABELS[config.onsen],
+    config.requirements && '特殊要求：'+config.requirements,
+    config.output && '输出要求：'+config.output,
+  ].filter(Boolean) as string[];
+}
+
+function canvasNodeLines(node?: InspirationNode) {
+  const lines: string[] = [];
+  if (node?.resultCard) lines.push('结果卡：'+(node.resultCard.expectation || '沿用方法的预期结果')+'。完整运行结果见任务附件「画布输入.json」。');
+  if (node?.dataset) lines.push('数据集：'+node.dataset.sources.length+' 项，完整资料见任务附件「画布输入.json」。');
+  if (node?.methodCall) lines.push(canvasMethodLines(node.methodCall).join('\n').slice(0,1800));
+  return lines;
+}
+
+function nodeDetail(node?: InspirationNode) {
+  return [methodDetail(node?.idea), ...nodeConfigurationLines(node), ...canvasNodeLines(node)].filter(Boolean).join('\n');
+}
+
+/** Standalone nodes travel through the existing supplementary-instruction field. */
+function nodeInstructions(title: string, node: InspirationNode) {
+  const parts = [methodDetail(node.idea), ...nodeConfigurationLines(node), ...canvasNodeLines(node)].filter(Boolean);
+  if (!parts.length) return [title];
+  // Each custom tag has a 1000-character limit. Keep long configurations intact
+  // without changing the dispatch schema or cutting off a requirement.
+  return parts.flatMap(part => {
+    let remaining = [title,part].filter(Boolean).join('：');
+    const chunks: string[] = [];
+    while (remaining.length) {
+      let end = Math.min(1000,remaining.length);
+      if (end < remaining.length && /[\uD800-\uDBFF]/u.test(remaining[end-1])) end--;
+      chunks.push(remaining.slice(0,end));
+      remaining = remaining.slice(end);
+    }
+    return chunks;
+  });
+}
+
 function boardLogicGroups(library:KnowledgeLibrary, entry:MethodBoard, template=false) {
   const notes = new Map(library.notes.filter(note => !note.archivedAt).map(note => [note.id, note]));
   const cards = new Map(entry.board.nodes.map(node => [node.noteId, node]));
   const scoped = (id:string) => entry.id === 'default' ? id : entry.id+':'+id;
-  const cardTitle = (id:string) => cards.get(id)?.idea?.title || notes.get(id)?.title || '未命名灵感';
+  const cardTitle = (id:string) => cards.get(id)?.displayTitle || cards.get(id)?.idea?.title || notes.get(id)?.title || '未命名灵感';
   const cardExists = (id:string) => cards.get(id)?.idea || notes.has(id);
   const links = entry.board.links.filter(edge => cardExists(edge.from) && cardExists(edge.to));
   const neighbors = new Map<string, Set<string>>();
@@ -56,7 +104,7 @@ function boardLogicGroups(library:KnowledgeLibrary, entry:MethodBoard, template=
     neighbors.get(node)!.add(other);
   }
   const visited = new Set<string>();
-  const groups: {id:string; title:string; noteIds:string[]; steps:NoteLogicStep[]; instructions?:string[]}[] = [];
+  const groups: {id:string; title:string; noteIds:string[]; steps:NoteLogicStep[]; instructions?:string[]; canvasScope?:CanvasScope}[] = [];
   for (const first of neighbors.keys()) {
     if (visited.has(first)) continue;
     const ids = new Set([first]);
@@ -66,24 +114,34 @@ function boardLogicGroups(library:KnowledgeLibrary, entry:MethodBoard, template=
     }
     const cardIds = [...ids].sort();
     const noteIds = [...new Set(cardIds.map(id => cards.get(id)?.idea?.source?.noteId ?? cards.get(id)?.idea?.method?.sourceNote?.id ?? (notes.has(id) ? id : '')).filter(Boolean))];
+    const canvasScope = visibleCanvasScope(entry.board,entry.id,template,cardIds);
     const steps = links.filter(edge => ids.has(edge.from)).map(edge => {
       const fromTitle = cardTitle(edge.from);
       const toTitle = cardTitle(edge.to);
       const label = edge.label.trim() || '接着';
-      const fromIdea = methodDetail(cards.get(edge.from)?.idea);
-      const toIdea = methodDetail(cards.get(edge.to)?.idea);
+      const fromIdea = nodeDetail(cards.get(edge.from));
+      const toIdea = nodeDetail(cards.get(edge.to));
+      const description = edge.detail.trim() || describeInspiration(fromTitle,toTitle,label);
+      const conditions = edge.conditions?.map(formatCanvasCondition).join('、');
+      const detail = conditions ? [description, '同时满足：' + conditions].join('\n') : description;
       return { ...(fromIdea && {fromIdea}), ...(toIdea && {toIdea}), id:scoped(edge.id), from:scoped(edge.from), to:scoped(edge.to), fromTitle, toTitle, label,
-        detail:edge.detail.trim() || describeInspiration(fromTitle,toTitle,label) };
+        detail: detail.length <= 6000 || !conditions ? detail : '完整连线说明和筛选条件见任务附件「画布输入.json」。' };
     });
     const incoming = new Set(steps.map(step => step.to));
     const start = steps.find(step => !incoming.has(step.from)) ?? steps[0];
-    groups.push({id:scoped(JSON.stringify(cardIds)),noteIds,steps,title:(entry.id === 'default' ? '' : entry.title+' · ')+start.fromTitle + ' → ' + start.toTitle + (steps.length > 1 ? ' 等 ' + steps.length + ' 条连线' : '')});
+    groups.push({id:scoped(JSON.stringify(cardIds)),noteIds,steps,canvasScope,title:(entry.id === 'default' ? '' : entry.title+' · ')+start.fromTitle + ' → ' + start.toTitle + (steps.length > 1 ? ' 等 ' + steps.length + ' 条连线' : '')});
   }
   if (template) {
     const isolated=entry.board.nodes.filter(node=>!neighbors.has(node.noteId));
-    const instructions=isolated.map(node=>[cardTitle(node.noteId),methodDetail(node.idea)].filter(Boolean).join('：'));
+    const instructions=isolated.flatMap(node=>nodeInstructions(cardTitle(node.noteId),node));
     return [{id:'template:'+entry.id,title:'模板 · '+entry.title,noteIds:[...new Set(entry.board.nodes.map(node=>node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? (notes.has(node.noteId)?node.noteId:'')).filter(Boolean))],
-      steps:groups.flatMap(group=>group.steps), instructions}];
+      steps:groups.flatMap(group=>group.steps), instructions, canvasScope:visibleCanvasScope(entry.board,entry.id,true,entry.board.nodes.map(node=>node.noteId))}];
+  }
+  for (const node of entry.board.nodes) {
+    if (!(node.configuration || node.dataset || node.methodCall || node.resultCard) || neighbors.has(node.noteId) || !cardExists(node.noteId)) continue;
+    const sourceId = node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? (notes.has(node.noteId) ? node.noteId : '');
+    groups.push({id:scoped(JSON.stringify([node.noteId])),title:(entry.id === 'default' ? '' : entry.title+' · ')+cardTitle(node.noteId),
+      noteIds:sourceId ? [sourceId] : [],steps:[],canvasScope:visibleCanvasScope(entry.board,entry.id,false,[node.noteId]),instructions:nodeInstructions(cardTitle(node.noteId),node)});
   }
   return groups;
 }

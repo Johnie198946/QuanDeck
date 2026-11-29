@@ -6,7 +6,16 @@ const fieldNames: Record<string, 'goal'|'information'|'criteria'|'deliverable'> 
   需求:'goal', 目标:'goal', 任务目标:'goal', 背景:'information', 验收:'criteria', 验收标准:'criteria', 交付:'deliverable', 交付物:'deliverable',
 };
 
-export function noteRequirement(text: string) {
+export function noteRequirement(text: string, executeAnswer = false) {
+  if (executeAnswer) {
+    const headline = [...text.trim().split('\n', 1)[0]];
+    const title = headline.length > 64 ? headline.slice(0,63).join('') + '…' : headline.join('');
+    return {
+      title, goal:title, information:undefined,
+      criteria:['交回的成果符合原文要求和选定的 AI 回答。'],
+      deliverable:'按选定的方案完成任务，交回实际成果。',
+    };
+  }
   const fields = {goal:[] as string[], information:[] as string[], criteria:[] as string[], deliverable:[] as string[]};
   let structured = false;
   let field: keyof typeof fields = 'goal';

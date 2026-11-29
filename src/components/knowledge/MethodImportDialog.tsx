@@ -5,6 +5,7 @@ import type {InspirationBoard} from '../../data/inspirationCanvas';
 import {methodFragment,type MethodInput,type MethodPreview} from '../../data/methodImport';
 import {saveOutputFile,removeOutputFile} from '../../data/outputFiles';
 import type {OutputAttachment} from '../../data/types';
+import {recognitionFileInput,recognitionFileLimit} from '../../data/recognitionFiles';
 import {Icon} from '../ui/Icon';
 import './method-import.css';
 
@@ -14,14 +15,14 @@ const message=(e:unknown)=> e instanceof Error?e.message.replace(/^Error invokin
 export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];close:()=>void;apply:(board:InspirationBoard)=>Promise<boolean>}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const alive=useRef(true), applying=useRef(false);
-  const [tab,setTab]=useState<'note'|'file'|'url'>('note');
+  const [tab,setTab]=useState<'note'|'file'|'url'>('file');
   const [find,setFind]=useState(''),[noteIds,setNoteIds]=useState<string[]>([]),[files,setFiles]=useState<File[]>([]),[links,setLinks]=useState('');
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[results,setResults]=useState<Result[]>(),[chosen,choose]=useState<string[]>([]);
   useEffect(()=>{alive.current=true;dialog.current?.showModal();return ()=>{alive.current=false;};},[]);
   const available=notes.filter(n=>!n.archivedAt),urls=Array.from(new Set(links.split(/\s+/u).filter(Boolean)));
   const selectionCount=noteIds.length+files.length+urls.length;
   function addFiles(next:File[]) {
-    if(next.some(f=>f.size>25*1024*1024)){setError('单个文件上限为 25 MB。');return;}
+    if(next.some(f=>f.size>recognitionFileLimit(f))){setError('Excel 最大 256 MB，其他文件最大 25 MB。');return;}
     setFiles(current=>[...current,...next.filter(f=>!current.some(old=>old.name===f.name&&old.size===f.size&&old.lastModified===f.lastModified))]);setError('');
   }
   function toggle(list:string[],key:string) {return list.includes(key)?list.filter(x=>x!==key):[...list,key];}
@@ -44,8 +45,8 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
       while(at<items.length&&alive.current) {
         const i=at++, item=items[i];
         try {
-          const input=item.input ?? {kind:'file' as const,name:item.file!.name,bytes:await item.file!.arrayBuffer()};
-          response[i]={item,preview:await host!.analyzeMethod!(input)};
+          const input=item.input ?? await recognitionFileInput(item.file!);
+          response[i]={item,preview:await host!.analyzeMethod!(input.kind==='note'&&!input.fileId?input:{...input,intent:'canvas'})};
         }catch(cause){response[i]={item,error:message(cause)};}
         if(alive.current)setBusy('已分析 '+(++done)+' / '+items.length);
       }
@@ -64,9 +65,10 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
         const src=preview.source;
         if((src.kind==='note'||src.kind==='noteFile')&&!notes.some(n=>n.id===src.noteId&&n.revision===src.revision))
           throw Error('来源笔记已变化，请返回重新分析。');
-        const file=r.item.file?await saveOutputFile(KNOWLEDGE_FILES,r.item.file):undefined;
+        const file=r.item.file&&r.item.file.size<=25*1024*1024?await saveOutputFile(KNOWLEDGE_FILES,r.item.file):undefined;
         if(file)stored.push(file);
-        rows.push({preview,file});
+        const original=r.item.file&&r.item.file.size>25*1024*1024 ? await desktopHost()?.registerRecognitionFile?.(r.item.file) : undefined;
+        rows.push({preview,file,original});
       }
       if(!await apply(methodFragment(rows)))throw Error('画布未保存，可重试。');
       close();
@@ -76,13 +78,13 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
     }finally{applying.current=false;if(alive.current)setBusy('');}
   }
   return <dialog ref={dialog} className="qd-method-import-dialog" aria-labelledby="qd-method-title" onCancel={e=>{e.preventDefault();if(!applying.current)close();}}>
-    <header><div><h3 id="qd-method-title">{results?'导入预览':'从资料生成工作流'}</h3><p>{results?'选择要加入画布的内容。':'选择方法文档或碎片灵感，先看识别结果。'}</p></div><button aria-label="关闭导入" disabled={applying.current} onClick={close}><Icon name="close" size={17}/></button></header>
+    <header><div><h3 id="qd-method-title">{results?'画布预览':'灵感识别'}</h3><p>{results?'核对需求、方法与结果，再加入当前画布。':'从文件、网页或笔记生成可运行的画布。'}</p></div><button aria-label="关闭导入" disabled={applying.current} onClick={close}><Icon name="close" size={17}/></button></header>
     <div className="qd-method-body">
     {results ? results.map(({item,preview,error:fail})=><article key={item.key} className="qd-method-preview">
       <label><input type="checkbox" disabled={!!busy||!preview?.steps.length} checked={chosen.includes(item.key)} onChange={()=>choose(toggle(chosen,item.key))}/>
       <b>{preview?.source.title || item.label}</b><small data-flow={preview?.classification==='workflow'}>{!preview?'未读取':preview.classification==='workflow'?'方法流程':'参考灵感'}</small></label>
       <p>{fail||preview?.reason}</p>
-      {preview&&<>{'partial' in preview.source&&preview.source.partial&&<small>依据可读取的正文片段</small>}
+      {preview&&<>{preview.source.coverage&&<small>{preview.source.coverage}</small>}{'partial' in preview.source&&preview.source.partial&&<small>根据可读取的正文识别，未涵盖的内容请参照原件</small>}
       {preview.steps.map(s=><details key={s.id}><summary>{s.title}<span>{s.component}</span></summary><p>{s.detail}</p><MethodEvidence step={s}/></details>)}
       {preview.links.length>0&&<ul>{preview.links.map(e=><li key={e.from+'-'+e.to}>{preview.steps.find(s=>s.id===e.from)?.title} → {preview.steps.find(s=>s.id===e.to)?.title} · {e.label}</li>)}</ul>}</>}
     </article>):<>
@@ -93,8 +95,8 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
         <label key={n.id}><input type="checkbox" checked={noteIds.includes(n.id)} onChange={()=>setNoteIds(toggle(noteIds,n.id))}/>{n.title}</label>)}</div>
       {!available.length&&<p>还没有笔记，也可以从文件或链接导入。</p>}</>:
       tab==='file'?<><label className="qd-method-files" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)addFiles(Array.from(e.dataTransfer.files));}}>选择或拖入文件
-        <small>Word、Excel、PPT、文本；Mac 还支持 PDF 和图片文字识别。</small>
-        <input aria-label="选择方法文件" type="file" multiple onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value='';}}/></label>
+        <small>Excel、Word、PDF 或文本。大工作簿导入全部工作表文字，图片保留在原文件。</small>
+        <input aria-label="选择识别文件" type="file" multiple onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value='';}}/></label>
         {files.map((f,i)=><div className="qd-method-file" key={f.name+i}><span>{f.name}</span><button aria-label={'移除 '+f.name} onClick={()=>setFiles(files.filter((_,j)=>j!==i))}><Icon name="close" size={14}/></button></div>)}</>:
       <label>公开网页<textarea rows={4} placeholder="每行一个网址" value={links} onChange={e=>setLinks(e.target.value)}/></label>}
       </fieldset></>}

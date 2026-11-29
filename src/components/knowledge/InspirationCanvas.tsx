@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   canRefreshInspiration,
+  createNodeConfiguration,
+  type NodeConfiguration,
+  type NodeCapability,
   connectInspirations,
   describeInspiration,
   emptyInspirationBoard,
@@ -21,7 +24,24 @@ import { LinkCard, NoteFileCard, safeNoteUrl } from "./NoteInlineCards";
 import { saveOutputFile, removeOutputFile } from "../../data/outputFiles";
 import type { OutputAttachment } from "../../data/types";
 import { plainNoteBody } from "./NoteWriter";
-import { activeMethodBoard, appendMethodFragment, editableMethodBoard, methodBoards, methodFileIds, switchMethodBoard } from "../../data/methodBoards";
+import { createJapanTravelWorkflow } from "../../data/japanTravelWorkflow";
+import { applyDatasetSources, type CanvasDataset } from "../../data/canvasDataset";
+import { type CanvasMethod } from "../../data/canvasMethod";
+import { desktopHost } from "../../integration/desktop";
+import { createWorkflowCard, renameCanvasCard } from "../../data/canvasCards";
+import { canvasCardMime, copyCanvasCard, pasteCanvasCard, readCopiedCanvasCard, type CopiedCanvasCard } from "../../data/canvasClipboard";
+import { regionResultIds, type CanvasRunScope } from "../../data/canvasRegion";
+import { remainingHotelCandidates, appendHotelVerification, updateHotelGroupStay } from "../../data/hotelVerification";
+import { canvasRunIssue } from "../../data/canvasWorkflow";
+import { CanvasLinkConditionsEditor } from "./CanvasLinkConditionsEditor";
+import type { CanvasLinkCondition } from "../../data/canvasLinkConditions";
+import { CanvasNodeGroup } from "./CanvasNodeGroup";
+import { CanvasResultEditor } from "./CanvasResultEditor";
+import { importDatasetFiles, pastedDatasetSource } from "../../data/importCanvasDataset";
+import { CanvasDatasetEditor } from "./CanvasDatasetEditor";
+import { CanvasMethodEditor } from "./CanvasMethodEditor";
+import { NodeCapabilityEditor } from "./NodeCapabilityEditor";
+import { createMethodBoard, activeMethodBoard, appendMethodFragment, editableMethodBoard, methodBoards, methodFileIds, switchMethodBoard } from "../../data/methodBoards";
 import { pruneMethodLinks } from "../../data/deleteKnowledgeNote";
 import { MethodLibraryDialog, type BoardAction } from "./MethodLibraryDialog";
 import { MethodImportDialog } from "./MethodImportDialog";
@@ -30,6 +50,7 @@ import { MethodStepDetails } from "./MethodStepDetails";
 import type { IconName } from "../ui/Icon";
 import "./inspiration-canvas.css";
 import "./method-workbench.css";
+import "./node-configuration.css";
 
 function noteText(note?: KnowledgeNote) {
   return note ? plainNoteBody(note.body).replace(/\s+/g, " ").trim() : "";
@@ -77,13 +98,14 @@ function LinkField({
         <span>{label}</span>
         {multiline ? (
           <textarea
+            aria-label={label}
             {...props}
             rows={3}
             maxLength={1800}
             placeholder="写下要怎么衔接，或为什么这样安排"
           />
         ) : (
-          <input {...props} maxLength={36} placeholder="例如：前往" />
+          <input aria-label={label} {...props} maxLength={36} placeholder="例如：前往" />
         )}
       </label>
       {failed && (
@@ -127,15 +149,29 @@ type CanvasProps = {
 };
 export function InspirationCanvas(props: CanvasProps) {
   const current = activeMethodBoard(props.library);
-  return <CanvasEditor key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
+  const [focus, setFocus] = useState<{boardId: string; nodeId: string}>();
+  const consumeFocus = useCallback(() => setFocus(undefined), []);
+  return <CanvasEditor focus={focus} requestFocus={setFocus} consumeFocus={consumeFocus} key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
 }
-function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}: CanvasProps) {
+type CanvasFocus = { boardId: string; nodeId: string };
+function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote, focus, requestFocus, consumeFocus}: CanvasProps & {
+  focus?: CanvasFocus;
+  requestFocus: (target: CanvasFocus) => void;
+  consumeFocus: () => void;
+}) {
   const current = activeMethodBoard(library);
   const board = current?.board ?? blank;
   const [action,setAction] = useState<BoardAction|undefined>(initialTemplateId ? 'templates' : undefined);
   const [drawer,setDrawer] = useState(Boolean(initialSelection));
   const [expanded,setExpanded] = useState(false);
   const [importing,setImporting] = useState(false);
+  const [nodeGroup,setNodeGroup] = useState(false);
+  const [running,setRunning] = useState(false);
+  const [regionTool,setRegionTool] = useState(false);
+  const [runningIds,setRunningIds] = useState<string[]>([]);
+  const lastScopes = useRef(new Map<string,CanvasRunScope>());
+  const runLock = useRef(false);
+  const runIssue = canvasRunIssue(board);
   const [menu,setMenu] = useState(false);
   const [picker, setPicker] = useState<"extract" | "manual" | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -150,7 +186,7 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
       const originals = new Map(library.notes.map(note => [note.id,note]));
       return new Map(board.nodes.map(node => {
         const note = originals.get(node.idea?.source?.noteId ?? node.idea?.method?.sourceNote?.id ?? node.noteId);
-        const title = node.idea?.title || note?.title || "原笔记已移除";
+        const title = node.displayTitle || node.idea?.title || note?.title || "原笔记已移除";
         const typeLabel = node.idea?.method?.component || (node.idea?.origin === "manual" ? "我的灵感" : node.idea?.origin === "reference" ? "参考资料" : node.idea ? "笔记中的灵感" : "原有笔记");
         return [node.noteId,{title, note, typeLabel}];
       }));
@@ -165,6 +201,14 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
       ? board.nodes.find((node) => node.noteId === selection.id)
       : undefined;
 
+
+  useEffect(() => {
+    if (!focus || current?.id !== focus.boardId) return;
+    select({kind: "note", id: focus.nodeId});
+    setDrawer(true);
+    setInserted(focus.nodeId);
+    consumeFocus();
+  }, [current?.id, focus, consumeFocus]);
 
   useEffect(() => {
     if (picker || !inserted || !wrap.current) return;
@@ -270,16 +314,58 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
     } catch (cause) { setError(cause instanceof Error ? cause.message : "参考资料保存失败"); }
     finally { if (!persisted) await Promise.allSettled(saved.map(file => removeOutputFile(KNOWLEDGE_FILES,file.id))); }
   }
+  function cloneCard(card: CopiedCanvasCard) {
+    let id = "";
+    void edit(draft => {id = pasteCanvasCard(draft,card);}).then(saved => {
+      if (saved) {setRegionTool(false); setInserted(id); selectItem({kind:"note",id});}
+    });
+  }
+  function captureCard(node: InspirationNode): CopiedCanvasCard {
+    return {node, title:notes.get(node.noteId)?.title ?? "卡片",
+      originalNoteId: !node.idea && library.notes.some(note => note.id === node.noteId) ? node.noteId : undefined};
+  }
+  function copy(event: React.ClipboardEvent) {
+    if (!selectedNode || (event.target as Element).closest('input,textarea,[contenteditable=true],dialog') ||
+      window.getSelection()?.toString()) return;
+    const card = captureCard(selectedNode);
+    event.clipboardData.setData(canvasCardMime, copyCanvasCard(card));
+    event.clipboardData.setData("text/plain", card.title);
+    event.preventDefault();
+  }
   function transfer(event: React.DragEvent | React.ClipboardEvent) {
     if ((event.target as Element).closest("input,textarea,dialog,[contenteditable=true]")) return;
+    if ("clipboardData" in event) {
+      const card = readCopiedCanvasCard(event.clipboardData.getData(canvasCardMime));
+      if (card) { event.preventDefault(); cloneCard(card); return; }
+    }
+    if ((event.target as Element).closest(".qd-node-expanded")) return;
     const data = "clipboardData" in event ? event.clipboardData : event.dataTransfer;
     const files = Array.from(data.files);
     const url = data.getData("text/uri-list").split(/\r?\n/).find(line => line && !line.startsWith("#")) || data.getData("text/plain");
+    const targetId = (event.target as Element).closest<HTMLElement>('[data-move-card]')?.dataset.moveCard;
+    const target = targetId ? placed.get(targetId) : selectedNode;
+    if (target?.dataset && (files.length || url.trim())) {
+      event.preventDefault();
+      const save = (update:(dataset:CanvasDataset)=>void) => writeDataset(update,target.noteId);
+      setPending(count=>count+1);
+      void (async () => {
+        try {
+          if (files.length) await importDatasetFiles(files,save);
+          else {
+            const addition = pastedDatasetSource(url);
+            await save(dataset=>applyDatasetSources(dataset,[addition]));
+          }
+        } catch (cause) { setError(cause instanceof Error ? cause.message : '数据未能导入。'); }
+        finally { setPending(count=>count-1); }
+      })();
+      return;
+    }
     if (!files.length && !safeNoteUrl(url.trim())) return;
     event.preventDefault();
     void addReferences(files,url);
   }
   function selectItem(item: CanvasSelection) {
+    if (item) setRegionTool(false);
     select(item);
     setDrawer(!!item);setMenu(false);
   }
@@ -304,14 +390,278 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
     });
     return Boolean(saved);
   }
+  async function setLinkConditions(original: InspirationLink, conditions: CanvasLinkCondition[]) {
+    return Boolean(await edit(draft => {
+      const target = draft.links.find(link => link.id === original.id);
+      if (!target || target.from !== original.from || target.to !== original.to ||
+        JSON.stringify(target.conditions ?? []) !== JSON.stringify(original.conditions ?? []))
+        throw Error("连线已变更，请核对后重试。");
+      if (conditions.length) target.conditions = conditions;
+      else delete target.conditions;
+    }));
+  }
   function tool(icon:IconName,label:string,run:()=>void) {
     return <button type="button" aria-label={label} title={label} onClick={run}><Icon name={icon} size={18}/><span>{label}</span></button>;
   }
   function clear() {selectItem(null);setWireFrom(null);}
+  function closeEditor() {
+    const target = selection;
+    clear();
+    if (!target) return;
+    const control = target.kind === "note" ? "data-drag-note" : "data-edge-label";
+    requestAnimationFrame(() => {
+      const trigger = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>("button["+control+"]") ?? [])
+        .find(el => el.getAttribute(control) === target.id);
+      trigger?.focus({ preventScroll: true });
+    });
+  }
+  async function createTravelBoard() {
+    const workflow = createJapanTravelWorkflow();
+    const result = await write(fresh => {
+      const names = new Set(methodBoards(fresh).map(item => item.title));
+      const base = "日本行前规划";
+      let name = base;
+      for (let sequence = 2; names.has(name); sequence++) name = base + " " + sequence;
+      createMethodBoard(fresh, name);
+      fresh.inspirationCanvas = structuredClone(workflow);
+    });
+    const created = result && activeMethodBoard(result);
+    const hotel = created?.board.nodes.find(node => node.configuration?.capability === "hotel");
+    if (created && hotel) requestFocus({boardId: created.id, nodeId: hotel.noteId});
+    return !!result;
+  }
+  async function addNode(kind:NodeCapability|'dataset'|'method'|'result', title?:string) {
+    const id = kind + "-" + crypto.randomUUID();
+    const saved = await edit(draft => createWorkflowCard(draft,kind,id,title));
+    if (saved) {
+      setNodeGroup(false);
+      setInserted(id);
+      selectItem({kind:"note",id});
+    }
+  }
+  async function deleteCard(id:string) {
+    const saved = await edit(draft=>removeInspiration(draft,id),true);
+    if (saved) clear();
+    return !!saved;
+  }
+  async function runWorkflow(scope?: CanvasRunScope) {
+    if (!current || runLock.current || pending || runIssue) return;
+    const targetIds = scope ? regionResultIds(board,scope) : board.nodes.filter(node=>node.resultCard).map(node=>node.noteId);
+    if (scope && !targetIds.length) {setError("所选范围已变更，请重新框选。"); return;}
+    if (wrap.current?.querySelector('[data-canvas-unsaved="true"], .qd-logic-retry')) {
+      setError("请先保存或取消卡片里正在编辑的内容，再运行。");
+      return;
+    }
+    if (!scope) lastScopes.current.clear();
+    else targetIds.forEach(id => lastScopes.current.set(id,scope));
+    setRunningIds(targetIds); setRegionTool(false);
+    const startedAt = new Date().toISOString();
+    const focusResult=(id:string)=>{setInserted(id);selectItem({kind:"note",id});};
+    runLock.current=true;
+    setRunning(true);
+    setError("");
+    try {
+      const host = desktopHost();
+      if (!host?.runCanvasWorkflow) throw Error("请在桌面客户端连接 Agent 后运行画布。");
+      const {resultIds} = await host.runCanvasWorkflow({boardId:current.id, ...(scope && {scope})});
+      if (resultIds[0]) focusResult(resultIds[0]);
+    } catch (cause) {
+      const raw = cause instanceof Error ? cause.message : "运行失败，请重试。";
+      const message = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i,'').trim() || "运行失败，请重试。";
+      // A different run or changed inputs own their results. Never mark them as failed here.
+      if (!targetIds.length || /正在运行|运行期间.*变更/.test(message)) {
+        setError(message);
+      } else {
+        const saved=await edit(draft=>{
+          for (const node of draft.nodes) {
+            const prior = board.nodes.find(original=>original.noteId===node.noteId)?.resultCard;
+            if (node.resultCard && targetIds.includes(node.noteId) && JSON.stringify(node.resultCard)===JSON.stringify(prior)) {
+              node.resultCard.failure={message,at:startedAt};
+            }
+          }
+        });
+        if (saved) focusResult(targetIds[0]);
+      }
+    } finally {runLock.current=false;setRunning(false);setRunningIds([]);}
+  }
+  async function writeDataset(update: (dataset: CanvasDataset) => void, nodeId = selectedNode?.noteId) {
+    if (!nodeId) return false;
+    return !!await edit((draft, fresh) => {
+      const node = draft.nodes.find(item => item.noteId === nodeId);
+      if (!node?.dataset) throw Error("这张数据卡已移除。");
+      const data = node.dataset;
+      update(data);
+      for (const source of data.sources) {
+        if (source.kind === "note" && !fresh.notes.some(note => note.id === source.noteId)) {
+          throw Error("这篇笔记已删除，请重新选择。");
+        }
+      }
+    }, true);
+  }
+
+  async function writeMethod(method: CanvasMethod, expected?: CanvasMethod) {
+    if (!selectedNode) return false;
+    return !!await edit(draft => {
+      const node = draft.nodes.find(item => item.noteId === selectedNode.noteId);
+      if (!node) throw Error("该节点已删除。");
+      if (expected && JSON.stringify(node.methodCall) !== JSON.stringify(expected)) throw Error("方法已修改，请重新运行。");
+      node.methodCall = method;
+    });
+  }
+  async function configure(patch: Partial<NodeConfiguration>) {
+    if (!selectedNode) return false;
+    const saved = await edit(draft => {
+      const node = draft.nodes.find(item => item.noteId === selectedNode.noteId);
+      if (!node) throw Error("这个节点已被移除。");
+      node.configuration = { ...(node.configuration ?? createNodeConfiguration()), ...patch };
+    });
+    return !!saved;
+  }
+  const hotelCount = selectedNode?.resultCard ? remainingHotelCandidates(board,selectedNode.noteId).length : 0;
+  async function addHotelSteps(sourceId: string) {
+    let ids: string[] = [];
+    const saved = await edit(draft=>{ids=appendHotelVerification(draft,sourceId);});
+    if (saved && ids[0]) {setInserted(ids[0]); selectItem({kind:"note",id:ids[0]});}
+  }
+  const nodeEditor = selectedNode && drawer ? (
+    <div className="qd-node-expanded-content">
+      <header className="qd-node-expanded-head">
+        <Icon name={selectedNode.dataset ? "table" : selectedNode.methodCall ? "flask" : "sliders"} size={16}/>
+        <h3>{selectedNode.resultCard ? "结果卡" : selectedNode.dataset ? "编辑数据集" : selectedNode.methodCall ? "编辑方法" : "节点设置"}</h3>
+        <button type="button" title="收起卡片" aria-label="关闭说明" onClick={closeEditor}><Icon name="contract" size={15}/></button>
+      </header>
+      {selectedNode.dataset && <CanvasDatasetEditor key={selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
+      {selectedNode.methodCall && <CanvasMethodEditor key={"method:"+selectedNode.noteId} nodeId={selectedNode.noteId} method={selectedNode.methodCall} board={board} notes={library.notes} save={writeMethod}
+        saveGroupStay={selectedNode.methodCall.hotelCheck ? async stay=>!!await edit(draft=>updateHotelGroupStay(draft, selectedNode.noteId,stay)) : undefined}/>}
+      {selectedNode.resultCard && <CanvasResultEditor key={"result:"+selectedNode.noteId} value={selectedNode.resultCard} cardTitle={id=>notes.get(id)?.title}
+        running={runningIds.includes(selectedNode.noteId)} openInput={id=>{setInserted(id);selectItem({kind:"note",id});}} retry={()=>void runWorkflow(lastScopes.current.get(selectedNode.noteId))}
+        saveExpectation={async (original,next)=>!!await edit(draft=>{
+          const card = draft.nodes.find(n=>n.noteId===selectedNode.noteId)?.resultCard;
+          if (!card || card.expectation!==original) throw Error("结果要求刚有变化，请重新打开卡片核对。");
+          card.expectation=next;
+        })}/>}
+      {hotelCount > 0 && <button type="button" className="qd-card-edit" title="逐家查询 Booking、Agoda、Trip.com"
+        onClick={()=>void addHotelSteps(selectedNode.noteId)}><Icon name="search" size={14}/>添加 {hotelCount} 个酒店核实节点</button>}
+      {!selectedNode.resultCard && (selectedNode.configuration || (!selectedNode.dataset && !selectedNode.methodCall)) &&
+        <NodeCapabilityEditor key={"params:" + selectedNode.noteId} configuration={selectedNode.configuration} defaultOutput={selectedNode.idea?.method?.output} save={configure}/>}
+      {(!selectedNode.resultCard && !selectedNode.dataset && !selectedNode.methodCall || selectedNode.idea?.method) && <details className="qd-node-origin" key={"source:" + selectedNode.noteId} open={selectedNode.idea?.origin !== "manual"}>
+        <summary>内容与来源</summary>
+        <EvidenceNote node={selectedNode} library={library} step={notes.get(selectedNode.noteId)!.typeLabel} open={onOpenNote} />
+      </details>}
+      {selectedNode.idea && <IdeaCardEditor key={selectedNode.noteId} node={selectedNode} save={async (original,next)=>{
+        const saved=await edit(draft=>{
+          const target=draft.nodes.find(n=>n.noteId===selectedNode.noteId);
+          if(!target?.idea || JSON.stringify(target.idea)!==JSON.stringify(original)) throw Error("卡片刚有变化，请关闭编辑后再试。");
+          target.idea=next;
+        });
+        return Boolean(saved);
+      }}/>}
+      {board.nodes.length > 1 && <label className="qd-node-input-picker">
+        <span><Icon name="enter" size={13}/>关联输入</span>
+        <select aria-label="关联输入节点" value="" onChange={e => {
+          const from = e.target.value;
+          if (!from) return;
+          void edit(draft => {
+            const edge = connectInspirations(draft, from, selectedNode.noteId);
+            if (edge.label === "接着") edge.label = "提供输入";
+          });
+        }}>
+          <option value="">选择提供信息的卡片</option>
+          {board.nodes.filter(node => node.noteId !== selectedNode.noteId && !board.links.some(link => link.from === node.noteId && link.to === selectedNode.noteId)).map(node =>
+            <option key={node.noteId} value={node.noteId}>{notes.get(node.noteId)?.title}</option>)}
+        </select>
+      </label>}
+      {board.links.some(link => link.from === selectedNode.noteId || link.to === selectedNode.noteId) && <section className="qd-node-connections" aria-label="相连步骤">
+        <h4>相连步骤</h4>
+        {board.links.filter(link => link.from === selectedNode.noteId || link.to === selectedNode.noteId).map(link => {
+          const outgoing = link.from === selectedNode.noteId;
+          const peer = notes.get(outgoing ? link.to : link.from);
+          return <button type="button" key={link.id} onClick={() => selectItem({ kind: "link", id: link.id })}>
+            <small>{outgoing ? "传给" : "来自"}</small><strong>{peer?.title || "灵感"}</strong><span>{link.label}</span><Icon name="chevron-right" size={12}/>
+          </button>;
+        })}
+      </section>}
+      <div className="qd-logic-actions">
+        <button title="创建卡片副本（也可使用 ⌘/Ctrl+C、⌘/Ctrl+V）" onClick={()=>cloneCard(captureCard(selectedNode))}>
+          <Icon name="copy" size={14}/>创建副本
+        </button>
+        <button onClick={() => {selectItem(null);setWireFrom(selectedNode.noteId);}}>
+          <Icon name="link" size={14} />
+          从这里连线
+        </button>
+        <button
+          onClick={() =>
+            void edit((draft) => removeInspiration(draft, selectedNode.noteId),true).then(result => {if(result)clear();})
+          }
+        >
+          <Icon name="trash" size={14} />
+          从画布移除
+        </button>
+      </div>
+    </div>
+  ) : null;
+  const edgeEditor = edge && drawer ? (
+    <div className="qd-node-expanded-content" key={edge.id + ":" + edge.from}>
+      <header className="qd-node-expanded-head">
+        <Icon name="link" size={16}/><h3>连线说明</h3>
+        <button type="button" title="收起连线" aria-label="关闭说明" onClick={closeEditor}><Icon name="contract" size={15}/></button>
+      </header>
+      <div className="qd-logic-route">
+        <b>{notes.get(edge.from)?.title || "原笔记已移除"}</b>
+        <span>
+          {edge.label || "接着"} <Icon name="arrow-right" size={13} />
+        </span>
+        <b>{notes.get(edge.to)?.title || "原笔记已移除"}</b>
+      </div>
+      <p className="qd-logic-sentence">
+        {describeInspiration(
+          notes.get(edge.from)?.title || "起点笔记",
+          notes.get(edge.to)?.title || "终点笔记",
+          edge.label,
+        )}
+      </p>
+      <CanvasLinkConditionsEditor conditions={edge.conditions ?? []}
+        hotel={[placed.get(edge.from), placed.get(edge.to)].some(node => node && (node.configuration?.capability === 'hotel' ||
+          /酒店|住宿|旅馆|旅館|hotel/i.test([notes.get(node.noteId)?.title, node.idea?.detail, node.methodCall?.output,
+            node.methodCall?.query, ...(node.methodCall?.steps ?? []), node.resultCard?.expectation].join(' '))))}
+        save={(conditions, original) => setLinkConditions({...edge, conditions:original}, conditions)}/>
+      <LinkField
+        label="连线名称"
+        value={edge.label}
+        change={(v) => setField(edge, "label", v)}
+      />
+      <LinkField
+        label="补充说明"
+        value={edge.detail}
+        multiline
+        change={(v) => setField(edge, "detail", v)}
+      />
+      <div className="qd-logic-actions">
+        <button onClick={() => void edit((draft) => reverseInspiration(draft, edge.id))}>
+          <Icon name="refresh" size={14} />
+          反转方向
+        </button>
+        <button
+          onClick={() =>
+            void edit((draft) => {
+              draft.links = draft.links.filter((link) => link.id !== edge.id);
+            },true).then(result=>{if(result)clear();})
+          }
+        >
+          <Icon name="trash" size={14} />
+          删除连线
+        </button>
+      </div>
+      <div className="qd-logic-sources">
+        <EvidenceNote node={board.nodes.find(n => n.noteId === edge.from)} library={library} step="起点" open={onOpenNote}/>
+        <EvidenceNote node={board.nodes.find(n => n.noteId === edge.to)} library={library} step="终点" open={onOpenNote}/>
+      </div>
+    </div>
+  ) : null;
   const available=methodBoards(library);
   return (
-    <section ref={wrap} className="qd-inspiration" aria-label="灵感逻辑" tabIndex={0} onPaste={current?transfer:undefined} onDrop={current?transfer:undefined}
-      onKeyDown={e=>{if(e.key==="Escape" && !(e.target as Element).closest("dialog"))clear();}}
+    <section ref={wrap} className="qd-inspiration qd-flow-workbench" aria-label="灵感逻辑" tabIndex={0} onCopy={current?copy:undefined} onPaste={current?transfer:undefined} onDrop={current?transfer:undefined}
+      onKeyDown={e=>{if(e.key==="Escape" && !(e.target as Element).closest("dialog")){clear(); setRegionTool(false);}}}
       onDragOver={event => { if (current && event.dataTransfer.types.some(t => ["Files","text/uri-list","text/plain"].includes(t))) event.preventDefault(); }}>
       <div className="qd-logic-board">
         <header className="qd-method-head">
@@ -328,24 +678,50 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
           <div className="qd-method-head-end">
             <button onClick={()=>setAction("templates")}><Icon name="folder" size={16}/><span>方法模板库</span></button>
             {current && <button className="qd-method-save" disabled={!board.nodes.length} onClick={()=>setAction("save")}><Icon name="inbox" size={16}/><span>存为模板</span></button>}
+            {current && <>
+              <span className="qd-workflow-summary" id="qd-workflow-summary">{running ? "Agent 正在处理画布…" : runIssue || "将发送全部 "+board.nodes.length+" 张卡片和 "+board.links.length+" 条连线"}</span>
+              <button className="qd-workflow-run" type="button" aria-label="运行" aria-describedby="qd-workflow-summary"
+                disabled={!!runIssue || running || pending>0} onClick={()=>void runWorkflow()}><Icon name="play" size={15}/>{running ? "运行中…" : "运行"}</button>
+            </>}
           </div>
         </header>
         {error && <p className="qd-method-error" role="alert">{error}<button aria-label="关闭提示" onClick={()=>setError("")}><Icon name="close" size={14}/></button></p>}
         {current ? <>
         <nav aria-label="画布工具" className="qd-method-rail" data-expanded={expanded}>
           <button aria-label={expanded?"折叠工具栏":"展开工具栏"} aria-expanded={expanded} title={expanded?"折叠工具栏":"展开工具栏"} onClick={()=>setExpanded(!expanded)}><Icon name={expanded?"chevron-left":"chevron-right"} size={16}/><span>画布工具</span></button>
+          <button type="button" aria-label="框选范围" aria-pressed={regionTool} title="框选范围"
+            disabled={running || !board.nodes.length} onClick={()=>{clear();setRegionTool(!regionTool);}}>
+            <Icon name="marquee" size={18}/><span>框选范围</span>
+          </button>
           {tool("plus","新建灵感",()=>setPicker("manual"))}
+          {tool("table","新建数据集",()=>void addNode("dataset"))}
+          {tool("flask","新建方法",()=>void addNode("method"))}
+          {tool("home","添加节点",()=>setNodeGroup(true))}
+          {tool("inbox","新建结果",()=>void addNode("result"))}
           {tool("bulb","灵感提炼",()=>setPicker("extract"))}
-          {tool("merge","导入方法",()=>setImporting(true))}
+          {tool("merge","灵感识别",()=>setImporting(true))}
           {tool("attachment","加入参考",()=>fileInput.current?.click())}
           {tool("help-circle","画布说明",()=>{select(null);setMenu(false);setDrawer(!drawer || !!selection);})}
         </nav>
         <input ref={fileInput} type="file" multiple hidden onChange={e => { void addReferences(Array.from(e.target.files ?? []),""); e.target.value = ""; }}/>
         <InspirationStage
+          key={current.id}
+          openTemplates={()=>setAction("templates")}
+          nodeEditor={nodeEditor}
+          runningIds={runningIds}
+          regionTool={regionTool}
+          closeRegion={()=>setRegionTool(false)}
+          runRegion={scope=>void runWorkflow(scope)}
+          busy={running || pending>0}
+          edgeEditor={edgeEditor}
           board={board}
           notes={notes}
           selection={selection}
           select={selectItem}
+          renameCard={async (id,original,next)=>!!await edit((draft,fresh)=>{
+            renameCanvasCard(draft,id,original,next,fresh.notes.find(n=>n.id===id)?.title);
+          })}
+          deleteCard={deleteCard}
           wireFrom={wireFrom}
           setWireFrom={setWireFrom}
           connect={connect}
@@ -363,112 +739,24 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote}
         <div className="qd-method-count" role="status">{pending?"正在保存…":board.nodes.length+" 张卡片 · "+board.links.length+" 条连线"}</div>
         </> : <div className="qd-method-blank"><Icon name="merge" size={28}/><h3>新建你的第一张画布</h3><button className="qd-method-main-action" onClick={()=>setAction("create")}>创建画布</button></div>}
       </div>
-      {current && drawer && <aside className="qd-logic-inspector" aria-label="画布说明">
+      {current && drawer && !selection && <aside className="qd-logic-inspector" aria-label="画布说明">
         <header>
-          <Icon name={edge ? "link" : selectedNode ? "pencil" : "help-circle"} size={17} />
-          <h3>{edge ? "连线说明" : selectedNode ? "卡片详情" : "画布说明"}</h3>
-          <button aria-label="关闭说明" onClick={clear}><Icon name="close" size={17}/></button>
+          <Icon name="help-circle" size={17} />
+          <h3>画布说明</h3>
+          <button aria-label="关闭说明" onClick={closeEditor}><Icon name="close" size={17}/></button>
         </header>
-        {edge ? (
-          <div className="qd-logic-inspector-body" key={edge.id + ":" + edge.from}>
-            <div className="qd-logic-route">
-              <b>{notes.get(edge.from)?.title || "原笔记已移除"}</b>
-              <span>
-                {edge.label || "接着"} <Icon name="arrow-right" size={13} />
-              </span>
-              <b>{notes.get(edge.to)?.title || "原笔记已移除"}</b>
-            </div>
-            <p className="qd-logic-sentence">
-              {describeInspiration(
-                notes.get(edge.from)?.title || "起点笔记",
-                notes.get(edge.to)?.title || "终点笔记",
-                edge.label,
-              )}
-            </p>
-            <LinkField
-              label="连线名称"
-              value={edge.label}
-              change={(v) => setField(edge, "label", v)}
-            />
-            <LinkField
-              label="补充说明"
-              value={edge.detail}
-              multiline
-              change={(v) => setField(edge, "detail", v)}
-            />
-            <div className="qd-logic-actions">
-              <button onClick={() => void edit((draft) => reverseInspiration(draft, edge.id))}>
-                <Icon name="refresh" size={14} />
-                反转方向
-              </button>
-              <button
-                onClick={() =>
-                  void edit((draft) => {
-                    draft.links = draft.links.filter((link) => link.id !== edge.id);
-                  },true).then(result=>{if(result)clear();})
-                }
-              >
-                <Icon name="trash" size={14} />
-                删除连线
-              </button>
-            </div>
-            <div className="qd-logic-sources">
-              <EvidenceNote node={board.nodes.find(n => n.noteId === edge.from)} library={library} step="起点" open={onOpenNote}/>
-              <EvidenceNote node={board.nodes.find(n => n.noteId === edge.to)} library={library} step="终点" open={onOpenNote}/>
-            </div>
-          </div>
-        ) : selectedNode ? (
-          <div className="qd-logic-inspector-body">
-            <EvidenceNote node={selectedNode} library={library} step={notes.get(selectedNode.noteId)!.typeLabel} open={onOpenNote} />
-            {selectedNode.idea && <IdeaCardEditor key={selectedNode.noteId} node={selectedNode} save={async (original,next)=>{
-              const saved=await edit(draft=>{
-                const target=draft.nodes.find(n=>n.noteId===selectedNode.noteId);
-                if(!target?.idea || JSON.stringify(target.idea)!==JSON.stringify(original)) throw Error("卡片刚有变化，请关闭编辑后再试。");
-                target.idea=next;
-              });
-              return Boolean(saved);
-            }}/>}
-            {board.links
-              .filter(
-                (link) => link.from === selectedNode.noteId || link.to === selectedNode.noteId,
-              )
-              .map((link) => (
-                <button
-                  key={link.id}
-                  className="qd-logic-neighbour"
-                  onClick={() => selectItem({ kind: "link", id: link.id })}
-                >
-                  {notes.get(link.from)?.title || "起点"} <span>{link.label || "接着"} →</span>{" "}
-                  {notes.get(link.to)?.title || "终点"}
-                </button>
-              ))}
-            <div className="qd-logic-actions">
-              <button onClick={() => setWireFrom(selectedNode.noteId)}>
-                <Icon name="link" size={14} />
-                从这里连线
-              </button>
-              <button
-                onClick={() =>
-                  void edit((draft) => removeInspiration(draft, selectedNode.noteId),true).then(result => {if(result)clear();})
-                }
-              >
-                <Icon name="trash" size={14} />
-                从画布移除
-              </button>
-            </div>
-          </div>
-        ) : (
+
           <div className="qd-logic-instructions">
             <p>这些灵感之间，是什么关系？</p>
             <ol>
               <li>选几篇笔记提炼观点，或自己写一个灵感。</li>
-              <li>把起点右侧的圆点拖到下一张卡片。</li>
-              <li>选中连线，写下它们如何衔接。也可在画布粘贴网址、截图或拖入参考文件。</li>
+              <li>新建数据集放入资料，新建方法选择要使用的工具。在卡片中选择「关联输入」，也可拖线连接输出与输入。</li>
+              <li>点连线写下卡片如何衔接。用「新建结果」填写希望得到的内容，点右上角「运行」，Agent 会读取画布上全部卡片并把答复写进结果卡。</li>
             </ol>
           </div>
-        )}
       </aside>}
-      {action && <MethodLibraryDialog key={action} initialTemplateId={initialTemplateId} action={action} current={current} library={library} write={write} close={()=>setAction(undefined)}/>}
+      {action && <MethodLibraryDialog key={action} initialTemplateId={initialTemplateId} action={action} current={current} library={library} write={write} createTravel={createTravelBoard} close={()=>setAction(undefined)}/>}
+      {nodeGroup && <CanvasNodeGroup add={addNode} close={()=>setNodeGroup(false)}/>}
       {importing && <MethodImportDialog notes={library.notes.filter(n=>!n.archivedAt)} close={()=>setImporting(false)} apply={importFragment}/>}
       {picker && <InspirationPicker notes={library.notes.filter(n => !n.archivedAt)} placed={placed}
         manual={picker === "manual"} add={addCards} close={() => setPicker(null)}/>}

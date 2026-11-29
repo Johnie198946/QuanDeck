@@ -135,7 +135,7 @@ const extraKeys = Array.from({ length: 11 }, (_, index) => command('create_task'
 const exported = exportCollaboration(snapshot);
 for (const key of [source,target,...extraKeys]) assert(exported.ledger.includes(key));
 assert(exported.ledger.includes('已归档'));
-assert(!exported.blackboard.includes('待办序号'), 'ordinary to-dos belong in the brief, not the coordination board');
+assert(extraKeys.every(key => exported.blackboard.includes(key)), 'all pending assignments have board references');
 const dueKey = [...extraKeys].sort().at(-1)!;
 snapshot.tasks[dueKey].due = { precision: 'date', date: snapshot.date, rawText: '今天' };
 const scheduledKey = extraKeys.find(key => key !== dueKey)!;
@@ -146,11 +146,11 @@ assert.deepEqual(readyEntries.slice(0, 2).map(row => row.key), [scheduledKey, du
 assert(readyEntries[0].schedule?.includes('10:30'));
 command('submit', { title: '待验收交付', body: '交接可核对。' }, dueKey);
 const board = exportCollaboration(snapshot).blackboard;
-assert(board.includes('待验收') && board.includes(dueKey) && !board.includes(scheduledKey));
+assert(board.includes('待验收') && board.includes(dueKey) && board.includes(scheduledKey));
 const firstCandidate = snapshot.collaboration!.tasks[dueKey].latestSubmissionId!;
 command('review', { submissionId: firstCandidate, verdict: 'needs_changes', checks: [false], note: '补上雨天备用路线' }, dueKey);
 const returnedBoard = exportCollaboration(snapshot).blackboard;
-assert(returnedBoard.includes('## 待修改') && returnedBoard.includes('补上雨天备用路线'));
+assert(returnedBoard.includes('## 待修改') && returnedBoard.includes('changeRequestRef') && !returnedBoard.includes('补上雨天备用路线') && exportCollaboration(snapshot).ledger.includes('补上雨天备用路线'));
 command('submit', { title: '修订交付', body: '已附雨天备用路线。' }, dueKey);
 const resubmittedBoard = exportCollaboration(snapshot).blackboard;
 assert(resubmittedBoard.includes('待验收') && !resubmittedBoard.includes('补上雨天备用路线'));

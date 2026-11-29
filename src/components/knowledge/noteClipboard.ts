@@ -1,4 +1,5 @@
 import { desktopHost } from "../../integration/desktop";
+import { safeNoteUrl } from "./NoteInlineCards";
 
 function tsvRows(text: string): string[][] | undefined {
   if (!text.includes("\t")) return;
@@ -42,6 +43,14 @@ function markdownRows(text: string): string[][] | undefined {
   return [header, ...lines.slice(2).map(split)];
 }
 
+// Retain link targets when a rich fragment is flattened into plain text.
+export function includeNoteLinkAddresses(root: HTMLElement) {
+  for (const link of root.querySelectorAll("a[href]")) {
+    const href = safeNoteUrl(link.getAttribute("href") || "");
+    if (href && href !== safeNoteUrl(link.textContent || "")) link.append(" (" + href + ")");
+  }
+}
+
 function htmlRows(table: HTMLTableElement) {
   const rows: string[][] = [];
   const count = table.rows.length;
@@ -61,6 +70,7 @@ function htmlRows(table: HTMLTableElement) {
       }
       const copy = cell.cloneNode(true) as HTMLElement;
       copy.querySelectorAll("style,script,template").forEach((el) => el.remove());
+      includeNoteLinkAddresses(copy);
       copy.querySelectorAll("br").forEach((el) => el.replaceWith(" "));
       row[c] = copy.textContent?.trim() || "";
       c += width;
@@ -133,11 +143,22 @@ export function clipboardTables(data: DataTransfer): string | undefined {
       if (node.nodeType === Node.COMMENT_NODE) return "";
       if (node instanceof Element && node.tagName === "BR") return "<br>";
       const body = Array.from(node.childNodes).map(safeContent).join("");
-      if (
-        node instanceof Element &&
-        ["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6"].includes(node.tagName)
-      )
-        return "<p>" + body + "</p>";
+      if (node instanceof HTMLAnchorElement) {
+        const href = safeNoteUrl(node.getAttribute("href") || "");
+        if (!href) return body;
+        const link = document.createElement("a");
+        link.href = href;
+        link.innerHTML = body;
+        return link.outerHTML;
+      }
+      if (node instanceof HTMLOListElement)
+        return '<ol start="' + node.start + '">' + body + "</ol>";
+      if (node instanceof HTMLElement) {
+        const tag = node.tagName.toLowerCase();
+        // Rebuild only the text and block structure the note editor understands.
+        if (["p","li","ul","h1","h2","h3","h4","h5","h6","pre","code","b","strong","i","em","s","del","blockquote"].includes(tag))
+          return "<" + tag + ">" + body + "</" + tag + ">";
+      }
       return body;
     }
     return safeContent(template.content) + "<p><br></p>";

@@ -1,6 +1,6 @@
 {
   "name": "quandeck-desktop-tools",
-  "version": "0.33.9",
+  "version": "0.34.32",
   "private": true,
   "type": "module",
   "devDependencies": {

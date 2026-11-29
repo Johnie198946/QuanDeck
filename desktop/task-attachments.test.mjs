@@ -170,18 +170,19 @@ test('only selected stored task images become verified first-turn image inputs',
   function byteEqual(url,data){return url==='data:image/png;base64,'+data.toString('base64');}
 }));
 
-test('continuation freezes the chosen version’s linked prototype, image, ZIP and registered material into actual task inputs', async()=>fixture(async({store,binding,projectPath})=>{
+test('continuation freezes the chosen version’s linked prototype, image, ZIP, patches and registered material into actual task inputs', async()=>fixture(async({store,binding,projectPath})=>{
   const { createResultContinuationFiles } = await import('./app/result-continuation-files.mjs');
   const { zipSync } = createRequire(new URL('./app/package.json', import.meta.url))('fflate');
   const png=Buffer.from([137,80,78,71,13,10,26,10,0]);
   await mkdir(path.join(projectPath,'design'));
   const body='<html><body>prototype</body></html>';
   const zip=zipSync({'prototype.html':Buffer.from(body)});
-  for (const [name,data] of [['prototype.html',body],['screen.png',png],['handoff.zip',zip]])
+  const patch = Buffer.from('--- a/guide.md\n+++ b/guide.md\n@@ -1 +1 @@\n-old\n+新版\n');
+  for (const [name,data] of [['prototype.html',body],['screen.png',png],['handoff.zip',zip],['guide.patch',patch],['guide.diff',patch]])
     await writeFile(path.join(projectPath,'design',name),data);
   const original = await store.saveAttachment('project-a',{name:'handoff.txt',type:'text/plain',bytes:Buffer.from('requirements'),contentAddressed:true});
   const artifact={id:'v2',hash:'d'.repeat(64),key:'source',runId:'managed',createdAt:new Date(Date.now()+2000).toISOString(),
-    body:'[Prototype](design/prototype.html) ![Preview](design/screen.png) [Download](design/handoff.zip) [Notes](attachment:'+original.id+') [Remote](https://example.org)',
+    body:'[Prototype](design/prototype.html) ![Preview](design/screen.png) [Download](design/handoff.zip) [Patch](design/guide.patch) [Diff](design/guide.diff) [Notes](attachment:'+original.id+') [Remote](https://example.org)',
     attachments:[original]};
   const project={project:{id:'project-a'},runtimeConnections:{agent:binding},tasks:{target:{id:'target'}},sessions:{session:{runtime:{runId:'runtime',collaboration:{runId:'managed'}}}},
     collaboration:{tasks:{source:{taskId:'source'}},artifacts:[artifact]}};
@@ -190,13 +191,18 @@ test('continuation freezes the chosen version’s linked prototype, image, ZIP a
   const adapter=createResultContinuationFiles({snapshot:()=>project,findSource:()=>({historical}),readRun:()=>run,store});
   const args=['project-a','v2',artifact.hash];
   const preview=await adapter.preview(...args);
-  assert.deepEqual(preview.files.map(f=>f.name),['handoff.txt','prototype.html','screen.png','handoff.zip']);
+  assert.deepEqual(preview.files.map(f=>f.name),['handoff.txt','prototype.html','screen.png','handoff.zip','guide.patch','guide.diff']);
   const locked=await adapter.freeze(...args,preview.fingerprint);
   assert.deepEqual(locked,await adapter.freeze(...args,preview.fingerprint));
   project.tasks.target.attachments=locked;
   const inputs=await prepareTaskFiles(store,project,binding,{projectId:'project-a',connectionId:binding.connectionId,taskId:'target',ids:locked.map(f=>f.id)});
   assert.equal(await readFile(inputs[1].path,'utf8'),body);
   assert.deepEqual(await readFile(inputs[3].path),Buffer.from(zip));
+  for (const name of ['guide.patch','guide.diff']) {
+    const prepared = inputs.find(file => file.name === name);
+    assert.deepEqual(await readFile(prepared.path), patch);
+    assert.equal(prepared.sha256, preview.files.find(file => file.name === name).sha256);
+  }
   // Persisted task metadata from older clients can omit sha256; the content-addressed ID still pins every byte.
   const html = locked[1];
   project.tasks.target.attachments = [{id:html.id,name:html.name,type:html.type,size:html.size}];

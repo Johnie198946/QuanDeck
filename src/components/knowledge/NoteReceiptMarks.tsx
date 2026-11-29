@@ -18,7 +18,6 @@ interface Props {
   anchors: ReceiptAnchor[];
   read?: string[];
   onOpen: OpenNoteReceipt;
-  onContinue: (anchor:ReceiptAnchor, projectId:string, artifactId:string)=>void;
 }
 interface Pin { y: number; anchors: ReceiptAnchor[] }
 
@@ -27,7 +26,7 @@ function uniqueReceipts(anchors: ReceiptAnchor[]) {
     .sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
-export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,read,onOpen,onContinue}:Props) {
+export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,read,onOpen}:Props) {
   const [pins,setPins]=useState<Pin[]>([]);
   const [detached,setDetached]=useState<ReceiptAnchor[]>([]);
   const [opened,setOpened]=useState<string[]>();
@@ -74,12 +73,14 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
     return ()=>el?.close();
   },[opened]);
 
+  const isUnread=(row:NoteReceipt)=>!row.silent && !read?.includes(row.id);
+
   function reveal(group:ReceiptAnchor[]) {
     setOpened(group.map(anchor=>anchor.key));
     const rows=uniqueReceipts(group);
-    setSelectedId((rows.find(row=>!read?.includes(row.id)) ?? rows[0]).id);
+    setSelectedId((rows.find(isUnread) ?? rows[0]).id);
     setError('');
-    const unread=rows.filter(row=>!read?.includes(row.id));
+    const unread=rows.filter(isUnread);
     if(unread.length) void acknowledge(unread.map(row=>row.id));
   }
 
@@ -96,7 +97,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
   const showButton=(group:ReceiptAnchor[],y?:number)=>{
     const records=uniqueReceipts(group);
     const count=unreadReceiptCount(group,read);
-    const label=(records.find(row=>!read?.includes(row.id)) ?? records[0]).kind;
+    const label=(records.find(isUnread) ?? records[0]).kind;
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y}} data-unread={!!count}
       aria-label={(y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'')} onClick={()=>reveal(group)}>
       {label}{records.length>1 && <span>{records.length}</span>}
@@ -115,14 +116,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
         {group.map(anchor=><blockquote key={anchor.key}>{anchor.quote}</blockquote>)}
       </details>
       <ul className="qnr-records">{rows.map(row=><NoteReceiptDetails key={row.id} row={row} expanded={row.id===selected?.id}
-        project={projects.find(project=>project.project.id===row.projectId)} unread={!read?.includes(row.id)}
-        onContinue={row.entry?.artifactId ? ()=>{
-          const anchor = group.find(item=>item.receipts.some(receipt=>receipt.id===row.id));
-          if (anchor && row.entry?.artifactId) {setOpened(undefined);onContinue(anchor,row.projectId,row.entry.artifactId);}
-        } : undefined}
-        onSelect={()=>{setSelectedId(row.id===selected?.id ? null : row.id);if(!read?.includes(row.id))void acknowledge([row.id]);}} onOpen={onOpen}/>)}</ul>
+        project={projects.find(project=>project.project.id===row.projectId)} unread={isUnread(row)}
+        onSelect={()=>{setSelectedId(row.id===selected?.id ? null : row.id);if(isUnread(row))void acknowledge([row.id]);}} onOpen={onOpen}/>)}</ul>
       {!rows.length && <p role="status">这条回执已处理。</p>}
-      {error && <p role="alert">{error}<button className="qd-link" type="button" onClick={()=>void acknowledge(rows.map(row=>row.id))}>重新标为已读</button></p>}
+      {error && <p role="alert">{error}<button className="qd-link" type="button" onClick={()=>void acknowledge(rows.filter(isUnread).map(row=>row.id))}>重新标为已读</button></p>}
     </dialog>,document.body)}
   </>;
 }

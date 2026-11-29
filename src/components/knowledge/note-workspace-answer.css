@@ -12,7 +12,6 @@
 .qd-workspace-group li button svg { color: #7184a5; flex-shrink: 0; }
 
 .qd-note-expansion[data-inline-query][data-anchored] > .qd-answer-heading { position:absolute; top:9px; right:10px; }
-.qd-note-expansion[data-inline-query][data-anchored] > .qd-answer-heading > :is(strong,svg),
-.qd-note-expansion[data-inline-query][data-anchored] > .qd-expansion-anchor { display:none; }
+.qd-note-expansion[data-inline-query][data-anchored] > .qd-answer-heading > :is(strong,svg) { display:none; }
 .qd-note-expansion[data-inline-query][data-anchored] > .qd-workspace-answer { margin-block:0; padding:0; border:0; background:transparent; border-radius:0; }
 .qd-note-expansion[data-inline-query][data-anchored] .qd-workspace-answer header { padding-inline-end:24px; }

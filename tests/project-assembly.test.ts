@@ -16,7 +16,7 @@ class Driver implements RuntimeDriver {
   verifyDeliveryFiles?:RuntimeDriver['verifyDeliveryFiles']; stopAcknowledged=true;
   calls:RuntimeRunInput[]=[]; records:RuntimeRunRecord[]=[]; controls:string[]=[]; listener=(_event:RuntimeEvent)=>{}; clock=Date.now()+1000;
   subscribe(fn:(event:RuntimeEvent)=>void){this.listener=fn;return()=>{};}
-  async run(input:RuntimeRunInput){this.calls.push(input);const record:RuntimeRunRecord={...input,runId:`assembly-run-${globalThis.crypto.randomUUID()}`,sessionId:`source-${globalThis.crypto.randomUUID()}`,acceptedAt:new Date(this.clock++).toISOString(),acceptance:'acknowledged',status:'queued',events:[]};this.records.push(record);return record;}
+  async run(input:RuntimeRunInput){this.calls.push(input);const record:RuntimeRunRecord={...input,runId:`assembly-run-${globalThis.crypto.randomUUID()}`,sessionId:input.sourceSessionId??`source-${globalThis.crypto.randomUUID()}`,acceptedAt:new Date(this.clock++).toISOString(),acceptance:'acknowledged',status:'queued',events:[]};this.records.push(record);return record;}
   emit(record:RuntimeRunRecord,fields:Partial<RuntimeEvent>){const event:RuntimeEvent={...fields,id:`event-${record.runId}-${record.events!.length}`,sequence:record.events!.length,at:new Date(this.clock+=1000).toISOString(),runId:record.runId,sessionId:record.sessionId};record.events!.push(event);if(fields.status)record.status=fields.status;this.listener(event);}
   async control(_id:string,action:string,payload?:Record<string,unknown>){this.controls.push(action);if(action==='reply')assert.match(String(payload?.prompt),/仅自动尝试一次/);return {stoppedConfirmed:action==='stop'?this.stopAcknowledged:true};}
   scan=async()=>[];listRuns=()=>this.records;

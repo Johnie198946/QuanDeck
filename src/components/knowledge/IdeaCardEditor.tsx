@@ -17,7 +17,7 @@ export function IdeaCardEditor({node, save}:{node:InspirationNode; save:(origina
     try {if(await save(original,{...draft,title:draft.title.trim(),detail:draft.detail.trim()}))setDraft(undefined);}
     finally {setPending(false);}
   }
-  return <form className="qd-card-form" onSubmit={e=>{e.preventDefault();void submit();}}>
+  return <form data-canvas-unsaved="true" className="qd-card-form" onSubmit={e=>{e.preventDefault();void submit();}}>
     <label>卡片名称<input required value={draft.title} maxLength={240} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
     <label>卡片说明<textarea value={draft.detail} rows={3} onChange={e=>setDraft({...draft,detail:e.target.value})}/></label>
     {draft.method && (['input','output','standard'] as const).map((key,i)=><label key={key}>{['输入','输出','检查标准'][i]}<textarea rows={2} value={draft.method![key]} onChange={e=>setDraft({...draft,method:{...draft.method!,[key]:e.target.value}})}/></label>)}

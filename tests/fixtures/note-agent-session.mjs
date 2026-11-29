@@ -1,5 +1,6 @@
-export async function seedNoteAgentSession(page, { received = false } = {}) {
-  await page.addInitScript(({ received }) => {
+export async function seedNoteAgentSession(page, { received = false, prepareSources = false, readEvidence = false, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
+  await page.addInitScript(({ received, prepareSources, readEvidence, aiTitle, taskTitle, returnedNote, resultBody }) => {
+    if (aiTitle) localStorage.setItem('quandeck.configured-agents.v1', JSON.stringify([{tool:'codex', agentId:'codex', connectionId:'test'}]));
     const key = 'quandeck.personal-knowledge.v1';
     const quote = '比较京都到和歌山的路线。';
     const body = '旅行准备：' + quote;
@@ -13,7 +14,9 @@ export async function seedNoteAgentSession(page, { received = false } = {}) {
       const { createRuntimeDataSource } = await import('/src/data/runtimeDataSource.ts');
       const { makeSelection } = await import('/src/data/knowledgeNotes.ts');
       const { noteSelectionTaskKey } = await import('/src/data/noteTaskSource.ts');
-      const base = new LocalWorkdeckDataSource(), runs = [];
+      const base = new LocalWorkdeckDataSource(readEvidence ? {
+        readEvidenceAttachment: (projectId, fileId) => window.inboxTest.readEvidenceAttachment(projectId, fileId),
+      } : undefined), runs = [];
       let listener;
       function emit(run, payload) {
         const sequence = run.events.length + 1;
@@ -25,23 +28,44 @@ export async function seedNoteAgentSession(page, { received = false } = {}) {
       const api = createRuntimeDataSource(base, {
         subscribe(callback) { listener = callback; return () => {}; },
         listRuns: () => runs, scan: async () => [],
+        ...(aiTitle && {async assist(input) {
+          if (input.kind !== 'title') throw Error('Fixture only provides task titles.');
+          const fields = input.outputSchema.properties;
+          const binding = Object.fromEntries(Object.entries(fields.binding.properties).map(([key, value]) => [key, value.const]));
+          return {requestId:input.requestId, projectId:input.projectId, connectionId:input.connectionId, tool:input.tool,
+            sourceSessionId:'title-' + input.requestId, contextPolicy:'new-isolated-session', toolPolicy:'read-only-isolated',
+            actualTokens:null, output:{schemaVersion:fields.schemaVersion.const, binding, result:{title:aiTitle}}};
+        }}),
         prepareAttachments: input => window.inboxTest.prepareAttachments(input),
-        async control(id, action) {
+        ...(prepareSources && {prepareSourceAttachments: input => window.inboxTest.prepareSourceAttachments(input)}),
+        async control(id, action, payload) {
+          await window.inboxTest?.beforeControl?.(id, action, payload);
           const stoppedConfirmed = action === 'stop';
-          emit(runs.find(r => r.runId === id), { status: stoppedConfirmed ? 'paused' : 'running', stoppedConfirmed });
+          emit(runs.find(r => r.runId === id), { status: stoppedConfirmed ? 'paused' : 'running', stoppedConfirmed,
+            ...(action === 'reply' && payload?.requestId && { requestResolved: payload.requestId }) });
           return { stoppedConfirmed };
         },
         async run(input) {
           const n = runs.length;
-          const run = { ...input, runId: 'run' + n, sessionId: 'session' + n, acceptedAt: at, acceptance: 'acknowledged', events: [] };
+          if (input.resumeFromRunId) {
+            const predecessor = runs.find(run => run.runId === input.resumeFromRunId);
+            if (!predecessor || !input.sourceSessionId || input.sourceSessionId !== predecessor.sessionId)
+              throw Error('Fixture could not find the requested original Agent session.');
+          }
+          const run = { ...input, runId: 'run' + n, sessionId: input.sourceSessionId || 'session' + n, acceptedAt: at, acceptance: 'acknowledged', events: [] };
           runs.push(run);
           return run;
         },
       });
+      const savedIds = sessionStorage.getItem('fixture.note-agent.ids');
+      if (savedIds) {
+        window.inboxTest = { ...JSON.parse(savedIds), api, base, runs };
+        return api;
+      }
       const ok = r => { if (!r.ok) throw Error(r.message); return r; };
       const projectId = ok(await api.createProject({ name: '旅行计划' })).projectId;
       ok(await api.registerAgent({ id: 'codex', name: 'Codex', short: 'Codex', color: '#234567' }));
-      ok(await api.bindRuntimeConnection('codex', { tool: 'codex', connectionId: 'test', projectPath: '/isolated/travel', capabilities: { dispatch: true } }));
+      ok(await api.bindRuntimeConnection('codex', { tool: 'codex', connectionId: 'test', projectPath: '/isolated/travel', capabilities: { dispatch: true, resume: true } }));
       const finish = async (run, id, text) => {
         emit(run, { status: 'waiting_reply', turnCompleted: true, reply: { id, text } });
         await api.flushRuntime();
@@ -51,9 +75,23 @@ export async function seedNoteAgentSession(page, { received = false } = {}) {
         const ref = { noteId: 'route', lineIndex: 0, selection: makeSelection(body, body.indexOf(quote), body.length) };
         const origin = { key: noteSelectionTaskKey(ref, quote), title: '旅行准备', noteSource: ref, dispatch: { agentId: 'codex', logic: [] } };
         taskId = ok(await api.createTaskWithAttachments(quote, [], projectId, origin)).taskId;
+        if (taskTitle) await base.updateTaskTitle(taskId, taskTitle);
         ok(await api.dispatchProjectTask(projectId, taskId, 'codex'));
-        await finish(runs[0], 'v1', '第一版建议在大阪换乘。');
+        await finish(runs[0], 'v1', resultBody);
+        if (returnedNote) {
+          // An older client saved the review and stopped before it could dispatch the revision.
+          const original = Object.values((await base.getProjectSnapshot(projectId)).sessions).find(session => session.taskId === taskId);
+          ok(await api.controlSession(original.id, 'stop'));
+          const {applyCollaboration} = await import('/src/data/collaboration.ts');
+          base.mutateRuntimeProject(projectId, snapshot => {
+            const task = snapshot.collaboration.tasks[taskId];
+            ok(applyCollaboration(snapshot, {projectId, taskId, type: 'review', expectedVersion: task.version,
+              idempotencyKey:'result-reply:fixture-persisted-opinion', payload: {submissionId:task.latestSubmissionId,
+              note:returnedNote, verdict:'needs_changes', checks:[], resultReply:true}}, {kind:'human',name:'用户回复成果'}));
+          });
+        }
         other = ok(await api.createProject({ name: '工作安排' })).projectId;
+        sessionStorage.setItem('fixture.note-agent.ids', JSON.stringify({ projectId, taskId, other }));
       }
       window.inboxTest = { api, base, other, projectId, taskId, runs, finish, emit };
       return api;
@@ -73,5 +111,5 @@ export async function seedNoteAgentSession(page, { received = false } = {}) {
       },
       savePreference: async (k, value) => localStorage.setItem(k, value),
     };
-  }, { received });
+  }, { received, prepareSources, readEvidence, aiTitle, taskTitle, returnedNote, resultBody });
 }

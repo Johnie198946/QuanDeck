@@ -97,7 +97,13 @@ export function deriveDeliveryMap(snapshot:Snapshot,filter:{planId?:string;taskI
     const matching=slot.contract?!!receiptForSlot(artifact,slot):!!artifact&&(artifact.deliverySlotIds?.includes(slot.id)||(artifact.deliverySlotIds===undefined&&plan.slots.filter(s=>!s.retired&&s.taskKey===slot.taskKey).length===1&&!submission?.unresolved.length));
     const stale=!plan.approved||!task||task.archived||task.specRevision!==binding?.specRevision||!!task.requiresRevalidation||!!artifact&&!isCollaborationArtifactFresh(snapshot,artifact.id);
     let state:DeliverySlotView['state']=review?.verdict==='needs_changes'?'changes_requested':stale?'stale':matching&&readiness.unresolved.length?'blocked':matching?(task?.acceptedArtifactId===artifact?.id&&review?.verdict==='accepted'?'accepted':'candidate'):task?.status==='running'?'running':['blocked','paused','failed','waiting_input','waiting_permission'].includes(task?.status??'')?'blocked':'empty';
-    const session=artifact?.runId?Object.values(snapshot.sessions).find(s=>s.runtime?.collaboration?.runId===artifact.runId&&s.runtime?.collaboration?.projectId===snapshot.project.id&&s.runtime?.collaboration?.taskId===slot.taskId&&(s.runtime?.collaboration?.workItemId??undefined)===(slot.workItemId??undefined)):undefined;
+    const session = artifact?.runId ? Object.values(snapshot.sessions).find(session =>
+      [session.runtime, ...(session.previousTurns ?? []).filter(turn => turn.dispatchPhase === 'acknowledged').map(turn => turn.runtime)]
+        .some(runtime => {
+          const binding = runtime?.collaboration;
+          return binding?.runId === artifact.runId && binding?.projectId === snapshot.project.id &&
+            binding.taskId === slot.taskId && (binding.workItemId ?? undefined) === (slot.workItemId ?? undefined);
+        })) : undefined;
     const reason=readiness.partial?'部分进展已保存；'+readiness.reason:state==='empty'?matching?undefined:'尚未收到此交付槽的成果':state==='stale'?'方向、任务要求或引用已变化':state==='changes_requested'?'成果已退回，需要修改':state==='blocked'?task?.blockReason||'等待前置成果或用户处理':undefined;
     return {...slot,state,missingReason:reason,sourceSessionId:session?.id,...(matching?{artifact,submissionId:submission!.id}:{})};
   }));

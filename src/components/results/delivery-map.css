@@ -85,6 +85,15 @@
 
 .qd-delivery-review { margin: 20px 0 24px; border-block: 1px solid var(--qd-line); padding: 14px 0; font-size: 13px; }
 .qd-delivery-review summary { cursor: pointer; font-weight: 600; color: var(--qd-brand); }
+.qd-receipt-acceptance { margin: 0 0 12px; }
+p.qd-receipt-acceptance { color: var(--qd-muted); font-size: 13px; overflow-wrap: anywhere; }
+.qd-delivery-review.qd-receipt-acceptance { border: 0; padding: 0; }
+.qd-direct-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.qd-direct-review-actions .qi-review-blocker { flex: 1 1 100%; margin: 0; }
+.qd-review-options { margin-block-start: 8px; }
+.qd-review-options > summary { width: fit-content; color: var(--qd-muted); font-size: var(--qd-type-meta); font-weight: 500; }
+.qd-review-options .qd-delivery-review-form { margin-top: 12px; }
+.qd-review-error { margin-top: 8px; color: var(--qd-error, #a52824); overflow-wrap: anywhere; }
 .qd-delivery-review-form { padding-top: 16px; max-width: 82ch; }
 .qd-delivery-review-form p { color: var(--qd-muted); line-height: 1.8; margin-bottom: 12px; overflow-wrap: anywhere; }
 .qd-delivery-review fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -145,3 +154,6 @@
 .qd-delivery-version-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 9px; }
 .qd-delivery-version-grid article { min-width: 0; border: 1px solid var(--line, #dfe4eb); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
 .qd-delivery-version-grid article p { margin: 5px 0; }
+.qd-title-review { margin-block: 1rem; padding: 14px 16px; border-inline-start: 3px solid #2563eb; background: #f4f8ff; color: #213653; }
+.qd-title-review > p { margin: 0 0 10px; font-size: 14px; }
+.qd-title-review .qd-delivery-review > summary { width: fit-content; color: white; background: #1854bd; padding: 8px 16px; border-radius: 6px; cursor: pointer; }

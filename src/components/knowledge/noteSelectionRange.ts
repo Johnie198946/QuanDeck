@@ -77,10 +77,11 @@ function sourceGlyphs(seed: HTMLElement, body: string) {
   return glyphs;
 }
 
-function selectedText(range: Range) {
-  const fragment = range.cloneContents();
-  fragment.querySelectorAll('[contenteditable="false"]').forEach(node => node.remove());
-  return fragment.textContent ?? '';
+// Chromium can put the endpoints of Select All inside the first and last
+// editable blocks, leaving empty wrappers or a trailing <br> outside the range.
+function hasNoteContent(fragment: DocumentFragment) {
+  return !!fragment.textContent?.trim() ||
+    !!fragment.querySelector('img,hr,input,[data-note-file],[data-note-link],[data-note-remote-image]');
 }
 
 export interface SelectedPassage { selection: NoteSelection; range: Range; label: string }
@@ -100,7 +101,18 @@ export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string
   if (!selected) return;
   const prefix = document.createRange();
   prefix.selectNodeContents(editor); prefix.setEnd(range.startContainer, range.startOffset);
-  const offset = significant(selectedText(prefix)).length;
+  const before = prefix.cloneContents();
+  if (!hasNoteContent(before)) {
+    const suffix = document.createRange();
+    suffix.selectNodeContents(editor); suffix.setStart(range.endContainer, range.endOffset);
+    if (!hasNoteContent(suffix.cloneContents())) {
+      // Lists, table separators and Markdown delimiters have no corresponding
+      // visible glyph. A whole editor selection owns the whole saved body.
+      return { selection: makeSelection(body, 0, body.length), range: range.cloneRange(), label };
+    }
+  }
+  before.querySelectorAll('[contenteditable="false"]').forEach(node => node.remove());
+  const offset = significant(before.textContent ?? '').length;
   const glyphs = sourceGlyphs(seed, body);
   let start: number, end: number;
   if (glyphs.slice(offset, offset+selected.length).map(glyph=>glyph.char).join('') === selected) {

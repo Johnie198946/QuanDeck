@@ -86,7 +86,14 @@ async function run() {
   const dispatched = await runtime.dispatchProjectTask(projectId, taskId, 'codex', itemId);
   assert(dispatched.ok, dispatched.message);
   assert.equal(calls.length, 1);
-  assert(!calls[0].prompt.includes(summary), 'the actual source request omits legacy phase narrative in both fixed context and adopted execution method');
+  const sent = calls[0].prompt;
+  const span = (await source.load()).collaboration!.contextPackages.find(pack => pack.id === calls[0].collaboration!.contextPackageId)!.projectMemorySpan!;
+  assert(!sent.slice(0,span.start).includes(summary), 'phase narrative is absent from the execution scope');
+  const ledger = JSON.parse(sent.slice(span.start, span.start + span.length).split('\n')[1]);
+  const recordedPlan = ledger.plans.find((item:{id:string}) => item.id === planId);
+  assert(JSON.stringify(recordedPlan.discussions).includes(summary),'preserve the attributed original discussion');
+  assert(!JSON.stringify([recordedPlan.adopted,recordedPlan.draft,ledger.humanRequirements,ledger.humanPreferences]).includes(summary),'discussion narrative never becomes a confirmed project decision or adopted method');
+  assert(!JSON.stringify(ledger.humanRequirements).includes('legacy-summary-v1'));
   assert(calls[0].prompt.includes(proposal) && calls[0].prompt.includes('对比两个独立路线来源'));
   runtime.dispose();
 

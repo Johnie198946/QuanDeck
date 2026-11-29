@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 import { readPublicKnowledgeSource } from './knowledge-source.mjs';
 import { configuredAnalysisConnection, isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { recognizeCanvas } from './canvas-recognition.mjs';
+import { readRecognitionWorkbook,readRecognitionDocument } from './office-preview.mjs';
 import { digest } from './knowledge-reasoning.mjs';
 
 const string = { type:'string' };
@@ -90,28 +92,47 @@ export function createMethodImporter({readLibrary, readAttachment, readConfigure
       if(input.fileId) {
         const file=note.attachments?.find(f=>f.id===input.fileId);
         if(!file)throw Error('原笔记附件已移除。');
+        if(input.intent==='canvas' && /\.xlsx$/i.test(file.name)){
+          return {kind:'noteFile',title:file.name,noteId:note.id,revision:note.revision,file,...readRecognitionWorkbook(await readAttachment(file.id))};
+        }
         const value=await files.read(file);
         return {kind:'noteFile',title:file.name,noteId:note.id,revision:note.revision,file,text:value.text,partial:value.status==='partial'};
       }
       const field=note.body.trim()?'body':'title';
       return {kind:'note',title:note.title,noteId:note.id,revision:note.revision,field,text:note[field]};
     }
+    if(input?.kind==='pdf-text' && input.intent==='canvas'){
+      if(!short(input.name,255)||!(/\.pdf$/i.test(input.name))||!Array.isArray(input.pages)||!input.pages.length||
+        input.pages.some(s=>typeof s!=='string')||input.pages.reduce((n,s)=>n+s.length,0)>500000)throw Error('PDF 的文字层过大或无法读取。');
+      const sections=input.pages.map((text,i)=>({id:'s'+(i+1),name:'第 '+(i+1)+' 页',text})).filter(s=>s.text.trim());
+      return {kind:'file',title:input.name,sections,text:sections.map(s=>s.text).join('\n'),coverage:'已读 '+sections.length+'/'+input.pages.length+' 页文字层 · 图片未识别'};
+    }
     if (input?.kind==='file') {
       if(!(input.bytes instanceof ArrayBuffer)||input.bytes.byteLength>25*1024*1024 || !short(input.name,255))
         throw Error('请选择 25 MB 以内的文件。');
       const bytes=Buffer.from(input.bytes);
+      if(input.intent==='canvas' && /\.docx$/i.test(input.name))return {kind:'file',title:input.name,...readRecognitionDocument(bytes)};
+      if(input.intent==='canvas' && /\.xlsx$/i.test(input.name)){
+        const count=Number.isSafeInteger(input.omittedMedia)&&input.omittedMedia>=0?input.omittedMedia:0;
+        return {kind:'file',title:input.name,...readRecognitionWorkbook(bytes,count)};
+      }
       const parsed=await createKnowledgeFileReader({readBytes:()=>bytes}).read({name:input.name,size:bytes.length,id:'upload'});
-      return {kind:'file',title:input.name,text:parsed.text,partial:parsed.status==='partial'};
+      return {kind:'file',title:input.name,text:parsed.text,partial:parsed.status==='partial',...(parsed.method&&{coverage:parsed.method})};
     }
     if (input?.kind==='url') {
-      const page=await readWeb(input.url,{includeLinks:true});
-      return {kind:'url',title:page.title,url:page.url,text:page.text,partial:true};
+      const page=await readWeb(input.url,{includeLinks:true,fullArticle:input.intent==='canvas'});
+      return {kind:'url',title:page.title,url:page.url,text:page.text,partial:input.intent!=='canvas',coverage:input.intent==='canvas'?'已读取当前公开网页的正文及链接':undefined};
     }
     throw Error('请选择笔记、文件或公开网页。');
   }
   async function analyze(input) {
     const source=await read(input);
     if(!source.text?.trim())throw Error('没有读到可分析的正文，请提供可复制文字的文件或笔记。');
+    if(input.intent==='canvas') {
+      const preview=await recognizeCanvas(source,ask);
+      if(source.noteId&&!readLibrary().notes.some(n=>n.id===source.noteId&&!n.archivedAt&&n.revision===source.revision))throw Error('分析期间原笔记已变化，请重新分析。');
+      return preview;
+    }
     if(source.text.length>120000)throw Error('正文较长，请按方法拆成 12 万字以内的章节导入。');
     const answer=await ask(instruction+'\n'+JSON.stringify({title:source.title,text:source.text}),schema);
     if (source.noteId && !readLibrary().notes.some(n=>n.id===source.noteId && n.revision===source.revision))

@@ -260,6 +260,24 @@ test('integrated revisions, publications, AI reviews and source bindings are imm
   assert.deepEqual(open().read(key), data);
 }));
 
+test('durable execution receipts allow consecutive runs only within their original task and business session', () => fixture(async (_directory, open) => {
+  const store=open(), data=library(), links=data.projects.real.collaboration.executionLinks=[];
+  const source={projectId:'real',taskKey:'task-a',taskId:'task-a',sessionId:'managed-session-a',agentId:'codex',tool:'codex',connectionId:'connection-a',sourceSessionId:'native-session-a'};
+  const first={...source,id:'first',runId:'claim-a',runtimeRunId:'native-run-a'};
+  links.push(first);
+  store.write(key,data);
+  const second={...source,id:'second',runId:'claim-b',runtimeRunId:'native-run-b',resumeFromRunId:first.runtimeRunId};
+  const third={...source,id:'third',runId:'claim-c',runtimeRunId:'native-run-c',resumeFromRunId:second.runtimeRunId};
+  links.push(second,third);
+  store.write(key,data);
+  for(const changes of [{taskId:'another-task'},{taskKey:'another-key'},{sessionId:'another-session'},{agentId:'other'},{resumeFromRunId:'missing'},{resumeFromRunId:first.runtimeRunId}]){
+    const changed=structuredClone(data);
+    changed.projects.real.collaboration.executionLinks.push({...source,id:'fourth',runId:'claim-d',runtimeRunId:'native-run-d',resumeFromRunId:third.runtimeRunId,...changes});
+    assert.throws(()=>store.write(key,changed), /同一源会话/);
+  }
+  assert.deepEqual(open().read(key),data);
+}));
+
 test('schema 1 upgrades in place while preserving documents and enforcing schema 3 on reopen', () => fixture(async (directory, open) => {
   const store = open(); store.write(key, library());
   const db = new DatabaseSync(store.file); db.exec('PRAGMA user_version=1'); db.close();
@@ -341,4 +359,16 @@ test('warm incremental writes retain immutability, cross-project ownership and e
     const rebound=structuredClone(newer);rebound.projects.other.collaboration.executionLinks=[{...binding,projectId:'other'}];
     assert.throws(()=>store.write(key,rebound),/不能绑定多个项目/,'unchanged project bindings still checked globally');
   } finally {db.close();}
+}));
+
+test('research folder grants are local to one existing project and disappear with its partition', () => fixture(async (_directory, open) => {
+  const store=open(), data=library(); data.projects.other=structuredClone(data.projects.real);
+  store.write(key,data);
+  store.setDiscussionSourceDirectory('real','/fixture/project-src');
+  assert.equal(store.discussionSourceDirectory('other'),undefined);
+  assert.equal(store.discussionSourceDirectory('real'),'/fixture/project-src');
+  assert.throws(()=>store.setDiscussionSourceDirectory('missing','/fixture/elsewhere'));
+  assert.ok(!JSON.stringify(store.read(key)).includes('/fixture/project-src'));
+  delete data.projects.real;store.write(key,data);
+  assert.equal(store.discussionSourceDirectory('real'),undefined);
 }));
