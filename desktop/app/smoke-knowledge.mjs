@@ -113,7 +113,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
   await wait(() => click('查看笔记更新'), '打开更新分栏');
   await wait(canvasReachesBottom, '分栏中的短笔记正文可直接点到窗口底部');
-  await wait(() => click('关闭详情分栏'), '关闭更新分栏');
+  await wait(() => click('收起右侧分栏', '.qr-reading-aside'), '关闭更新分栏');
   await wait(canvasReachesBottom, '收起分栏后正文铺满剩余画布');
   await webContents.executeJavaScript(`(() => {
     const editor = document.querySelector('[aria-label="笔记正文"]');
@@ -294,7 +294,7 @@ export async function checkKnowledge(store, webContents) {
   const todoText = '今天下午四点前核对场地';
   await wait(() => navigate('帮你记'), '打开笔记创建日程');
   await openLibrary();
-  await wait(() => click('新建'), '创建日程测试笔记');
+  await wait(() => click('新建笔记', '.qr-library-page'), '创建日程测试笔记');
   await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
     const title = document.querySelector('[aria-label="笔记标题"]');
@@ -395,7 +395,7 @@ export async function checkKnowledge(store, webContents) {
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>' +
     excerpt + '</w:t></w:r></w:p></w:body></w:document>') });
   await wait(() => navigate('帮你记'), '打开笔记验证附件');
-  await wait(() => click('新建'), '新建附件笔记');
+  await wait(() => click('新建笔记', '.qr-library-page'), '新建附件笔记');
   await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
     const title = document.querySelector('[aria-label="笔记标题"]');
@@ -439,7 +439,7 @@ export async function checkKnowledge(store, webContents) {
     if (expected.size < 100 * 1024 * 1024) throw Error('测试工作簿须超过 100 MB');
     const name = basename(workbookPath);
     await wait(() => navigate('帮你记'), '进入笔记列表');
-    await wait(() => click('新建'), '新建大型 Excel 附件笔记');
+    await wait(() => click('新建笔记', '.qr-library-page'), '新建大型 Excel 附件笔记');
     await wait(() => webContents.executeJavaScript(`(() => {
       const title = document.querySelector('[aria-label="笔记标题"]');
       if (!title || title.value) return false;
