@@ -1,3 +1,8 @@
+import '../../../ui/workbench/workflow-method.css';
+import {revealMethodEditor} from '../../../ui/workbench/workflowMethodPosition';
+import {useMemo} from 'react';
+import {WorkflowNodeActions,WorkflowNodeFace,workflowKind} from '../../../ui/workbench/WorkflowNodeFace';
+import {workflowFrames,workflowPortOffset} from '../../../ui/workbench/workflowNodeGeometry';
 import "./inspiration-stage.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
@@ -27,15 +32,15 @@ type Gesture =
   | { type: "wire"; id: string; start: CanvasPoint }
   | { type: "pan"; start: CanvasPoint; original: CanvasPoint };
 
-function wirePath(a: CanvasPoint, b: CanvasPoint) {
-  if (b.x >= a.x + 65) {
+function wirePath(a: CanvasPoint, b: CanvasPoint, belowCards?:number) {
+  if (b.x >= a.x + (belowCards===undefined ? 65 : 12)) {
     const mid = (a.x + b.x) / 2;
     return {
       d: `M ${a.x} ${a.y} C ${mid} ${a.y}, ${mid} ${b.y}, ${b.x} ${b.y}`,
       label: { x: mid, y: (a.y + b.y) / 2 },
     };
   }
-  const below = Math.max(a.y, b.y) + NODE_HEIGHT / 2 + 45;
+  const below = belowCards ?? (Math.max(a.y, b.y) + NODE_HEIGHT / 2 + 45);
   return {
     d: `M ${a.x} ${a.y} C ${a.x + 48} ${a.y}, ${a.x + 48} ${below}, ${a.x} ${below} H ${b.x} C ${b.x - 48} ${below}, ${b.x - 48} ${b.y}, ${b.x} ${b.y}`,
     label: { x: (a.x + b.x) / 2, y: below },
@@ -43,8 +48,8 @@ function wirePath(a: CanvasPoint, b: CanvasPoint) {
 }
 // Existing cards may have been manually arranged edge-to-edge at the original dimensions.
 const compact = (node: InspirationNode) => !node.configuration && !node.dataset && !node.methodCall && !node.resultCard;
-const nodeWidth = (node: InspirationNode) => !compact(node) ? NODE_WIDTH : 184;
-const nodeHeight = (node: InspirationNode) => !compact(node) ? NODE_HEIGHT : 80;
+const baseNodeWidth = (node: InspirationNode) => !compact(node) ? NODE_WIDTH : 184;
+const baseNodeHeight = (node: InspirationNode) => !compact(node) ? NODE_HEIGHT : 80;
 function cardFields(node: InspirationNode, notes: Map<string,CanvasView>): [string, string][] {
   if (node.dataset) return datasetCardFields(node.dataset, id=>notes.get(id)?.title);
   if (node.methodCall) {
@@ -112,6 +117,15 @@ export function InspirationStage({
   insert: () => void;
   openTemplates: () => void;
 }) {
+  const reviewNodes = document.documentElement.dataset.workbench === 'desktop';
+  const frames = useMemo(()=>reviewNodes ? workflowFrames(board.nodes) : undefined,[board.nodes,reviewNodes]);
+  const linked = useMemo(()=>{
+    const incoming=new Set<string>(),outgoing=new Set<string>();
+    if(reviewNodes)for(const link of board.links){incoming.add(link.to);outgoing.add(link.from);}
+    return {incoming,outgoing};
+  },[board.links,reviewNodes]);
+  const nodeWidth = (node:InspirationNode)=>frames?.get(node.noteId)?.width ?? baseNodeWidth(node);
+  const nodeHeight = (node:InspirationNode)=>frames?.get(node.noteId)?.height ?? baseNodeHeight(node);
   const frame = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const dragging = useRef<Gesture | null>(null);
@@ -171,15 +185,23 @@ export function InspirationStage({
   const marker = useId().replace(/:/g, "");
   const owner = nodeEditor && selection?.kind === "note" ? board.nodes.find(n => n.noteId === selection.id) : undefined;
   const expandedHeight = (node: InspirationNode) => owner?.noteId === node.noteId ? Math.min(nodeHeight(node), 94) : nodeHeight(node);
-  const portY = (node: InspirationNode) => node.y + (compact(node) ? 40 : expandedHeight(node) - 19);
-  const output = (node: InspirationNode) => ({ x: node.x + nodeWidth(node) + 1, y: portY(node) });
-  const input = (node: InspirationNode) => ({ x: node.x - 1, y: portY(node) });
-  const editWidth = Math.max(195, Math.min(390, viewport.width - 72));
-  const editHeight = Math.max(205, Math.min(460, viewport.height - 94));
+  const portY = (node: InspirationNode) => node.y + (reviewNodes ? workflowPortOffset(expandedHeight(node)) : compact(node) ? 40 : expandedHeight(node) - 19);
+  const output = (node: InspirationNode) => ({ x: node.x + nodeWidth(node) + (reviewNodes ? 0 : 1), y: portY(node) });
+  const input = (node: InspirationNode) => ({ x: node.x - (reviewNodes ? 0 : 1), y: portY(node) });
+  const wireRoute = (from:InspirationNode,to:InspirationNode)=>wirePath(output(from),input(to),
+    reviewNodes ? Math.max(from.y+expandedHeight(from),to.y+expandedHeight(to))+36 : undefined);
+
+  const reviewMethod=!!owner?.methodCall && document.documentElement.dataset.workbench === 'desktop';
+  const editWidth=reviewMethod
+    ? Math.max(160,Math.min(470,viewport.width-(viewport.width<400 ? 16 : 80)))
+    : Math.max(195, Math.min(390, viewport.width - 72));
+  const editHeight=reviewMethod
+    ? Math.max(125,Math.min(620,viewport.height-90))
+    : Math.max(205,Math.min(460,viewport.height-94));
   const edge = edgeEditor && selection?.kind === "link" ? board.links.find(e => e.id === selection.id) : undefined;
   const from = edge && board.nodes.find(node => node.noteId === edge.from);
   const to = edge && board.nodes.find(node => node.noteId === edge.to);
-  const edgeAnchor = from && to ? wirePath(output(from), input(to)).label : undefined;
+  const edgeAnchor = from && to ? wireRoute(from,to).label : undefined;
   const editX = owner ? owner.x * scale : edgeAnchor ? Math.max(0, edgeAnchor.x * scale - editWidth / 2) : 0;
   const editY = owner ? (owner.y + expandedHeight(owner)) * scale - 1 : from && to && edgeAnchor ? Math.max(edgeAnchor.y, from.y + nodeHeight(from), to.y + nodeHeight(to)) * scale + 15 : 0;
   const editing = !!owner || !!edgeAnchor;
@@ -207,6 +229,7 @@ export function InspirationStage({
     if (!ownerId || !frame.current || !panel.current) return;
     const container = frame.current;
     const card = panel.current;
+    if(reviewMethod)return revealMethodEditor(container,card);
     const adjust = requestAnimationFrame(() => {
       const view = container.getBoundingClientRect();
       const rect = card.getBoundingClientRect();
@@ -218,7 +241,7 @@ export function InspirationStage({
       if (!card.contains(document.activeElement)) card.focus({preventScroll:true});
     });
     return () => cancelAnimationFrame(adjust);
-  }, [ownerId]);
+  }, [ownerId,reviewMethod ? editWidth : 0,reviewMethod ? editHeight : 0]);
 
   function fit() {
     const element=frame.current;
@@ -230,7 +253,7 @@ export function InspirationStage({
     const persisted = new Map(board.nodes.map(node => [node.noteId,node]));
     const routes=board.links.flatMap(edge=>{
       const from=persisted.get(edge.from),to=persisted.get(edge.to);
-      return from && to ? [wirePath(output(from),input(to)).label.y+30] : [];
+      return from && to ? [wireRoute(from,to).label.y+30] : [];
     });
     const bottom=Math.max(...board.nodes.map(node=>node.y+nodeHeight(node)+30),...routes);
     const next=Math.max(.001,Math.min(1,(element.clientWidth-leftInset(element)-22)/(right-left),(element.clientHeight-70)/(bottom-top)));
@@ -392,7 +415,7 @@ export function InspirationStage({
                   const from = nodes.get(edge.from),
                     to = nodes.get(edge.to);
                   if (!from || !to) return null;
-                  const { d } = wirePath(output(from), input(to));
+                  const { d } = wireRoute(from,to);
                   const active = selection?.kind === "link" && selection.id === edge.id;
                   return (
                     <g
@@ -403,7 +426,7 @@ export function InspirationStage({
                       <path
                         className={"qd-logic-wire " + (active ? "active" : "")}
                         d={d}
-                        markerEnd={"url(#" + marker + (active ? "active" : "idle") + ")"}
+                        markerEnd={reviewNodes ? undefined : "url(#" + marker + (active ? "active" : "idle") + ")"}
                       />
                       <path className="qd-logic-wire-hit" d={d} />
                     </g>
@@ -420,12 +443,13 @@ export function InspirationStage({
                 const from = nodes.get(edge.from),
                   to = nodes.get(edge.to);
                 if (!from || !to) return null;
-                const { label } = wirePath(output(from), input(to));
+                const { label } = wireRoute(from,to);
                 return (
                   <button
                     type="button"
                     className="qd-logic-wire-label"
                     data-edge-label={edge.id}
+                    data-workflow-conditional={!!edge.conditions?.length || (!!edge.label && edge.label!=='接着')}
                     data-active={selection?.kind === "link" && edge.id === selection.id}
                     key={edge.id}
                     style={{ left: label.x, top: label.y, ...(to.x > from.x + nodeWidth(from) + 60 && {maxWidth:Math.min(115, to.x-from.x-nodeWidth(from)-12)}) }}
@@ -451,12 +475,15 @@ export function InspirationStage({
                   <div
                     key={id}
                     data-compact={compact(node)}
+                    data-workflow-node={reviewNodes ? workflowKind(node) : undefined}
+                    data-workflow-in={reviewNodes && linked.incoming.has(id)}
+                    data-workflow-out={reviewNodes && linked.outgoing.has(id)}
                     data-editing={owner?.noteId === id}
                     data-capability={node.resultCard ? "result" : node.dataset ? "dataset" : node.methodCall ? "method" : config?.capability || "custom"}
                     className="qd-logic-node"
                     data-selected={active}
                     data-source={wireFrom === id}
-                    style={{ left: node.x, top: node.y, width: nodeWidth(node), height: expandedHeight(node) }}
+                    style={{ left: node.x, top: node.y, width: nodeWidth(node), height: expandedHeight(node), ...(reviewNodes && {"--qw-port-offset":workflowPortOffset(expandedHeight(node))+"px"}) } as CSSProperties}
                   >
                     <button
                       type="button"
@@ -499,8 +526,13 @@ export function InspirationStage({
                       }}
                     >
                         <Icon name={node.resultCard ? "inbox" : node.dataset ? "table" : node.methodCall ? "flask" : config ? capabilityIcons[config.capability] : node.idea?.origin === "reference" ? "link" : "bulb"} size={14}/>
-                        <span>{role}</span><Icon name="grip" size={13}/>
+                        {reviewNodes ? <span title={title}>{title}</span> : <><span>{role}</span><Icon name="grip" size={13}/></>}
                     </button>
+                    {reviewNodes ? <>
+                      <WorkflowNodeActions title={title} rename={(original,next)=>renameCard(id,original,next)} settings={!!(node.methodCall || node.configuration)}
+                        open={()=>select({kind:'note',id})} remove={()=>{setRemoveError('');setDeleteId(id);}}/>
+                      <WorkflowNodeFace node={node} views={notes} fields={fields} running={running} open={()=>select({kind:'note',id})}/>
+                    </> : <>
                     <button type="button" data-card-action className="qd-card-delete" title={'删除「'+title+'」'} aria-label={'删除「'+title+'」'}
                       onClick={()=>{setRemoveError('');setDeleteId(id);}}><Icon name="trash" size={13}/></button>
                     <InlineCardTitle title={title} rename={(original,next)=>renameCard(id,original,next)}/>
@@ -519,6 +551,7 @@ export function InspirationStage({
                           : config?.output || node.idea?.method?.output || node.idea?.detail
                       }</span>}
                       <span className="qd-flow-node-ports"><span>输入</span><span>输出</span></span>
+</>}
                     </div>
                     <button
                       type="button"
@@ -536,7 +569,12 @@ export function InspirationStage({
             </div>
             {regionTool && <CanvasRegionSelector board={board} surface={surface} scale={scale} busy={busy} run={runRegion} close={closeRegion}/>}
             {edgeAnchor && <i aria-hidden="true" className="qd-edge-editor-stem" style={{left:edgeAnchor.x * scale,top:edgeAnchor.y * scale + 7,height:editY - edgeAnchor.y * scale - 7}}/>}
-            {editing && <section ref={panel} key={ownerId} className="qd-node-expanded" tabIndex={-1} aria-label={owner ? "展开卡片「" + notes.get(owner.noteId)?.title + "」" : "展开连线"}
+            {editing && <section ref={panel} key={ownerId} className="qd-node-expanded" data-workflow-method={reviewMethod || undefined} tabIndex={-1} onKeyDown={event=>{
+    if(!reviewMethod || event.key!=='Escape' || event.defaultPrevented || event.nativeEvent.isComposing)return;
+    event.stopPropagation();
+    if(CSS.supports('selector(select:open)') && event.currentTarget.querySelector('select:open'))return;
+    event.currentTarget.querySelector<HTMLButtonElement>('.qd-node-expanded-head button')?.click();
+  }} aria-label={owner ? "展开卡片「" + notes.get(owner.noteId)?.title + "」" : "展开连线"}
               style={{left:editX,top:editY,width:editWidth,maxHeight:editHeight}}>
               {nodeEditor || edgeEditor}
             </section>}
@@ -564,7 +602,7 @@ export function InspirationStage({
           }}>
             {board.links.map(link => {
               const from = nodes.get(link.from), to = nodes.get(link.to);
-              return from && to && <path key={link.id} d={wirePath(output(from),input(to)).d}/>;
+              return from && to && <path key={link.id} d={wireRoute(from,to).d}/>;
             })}
             {Array.from(nodes.values(),node=><rect key={node.noteId} data-map-node={node.noteId} x={node.x} y={node.y} width={nodeWidth(node)} height={expandedHeight(node)} className={selection?.id===node.noteId?'active':''}/>)}
             <rect className="qd-minimap-viewport" x={viewport.x/scale} y={viewport.y/scale} width={Math.min(width,viewport.width/scale)} height={Math.min(height,viewport.height/scale)}/>
@@ -587,7 +625,7 @@ export function InspirationStage({
         const node = nodes.get(id);
         if(node)reveal(node);
       }}/>}
-      {deleteId && nodes.has(deleteId) && <ConfirmDialog title="删除卡片" confirmLabel="删除卡片"
+      {deleteId && nodes.has(deleteId) && <ConfirmDialog destructive title="删除卡片？" confirmLabel="删除"
         text={'从当前画布删除「'+notes.get(deleteId)?.title+'」及其 '+board.links.filter(edge=>edge.from===deleteId || edge.to===deleteId).length+' 条连线？'}
         busy={removing} error={removeError} onClose={()=>{if(!removing)setDeleteId(undefined);}}
         onConfirm={async ()=>{

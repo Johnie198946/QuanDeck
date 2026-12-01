@@ -1,0 +1,97 @@
+.qd-notes-shell .qd-knowledge-page:has(> .qr-library-editor),
+html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page:has(> .qr-library-page) {
+  box-sizing: border-box; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0;
+}
+html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page > .qr-library-page {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 100dvh; margin: 0;
+  padding: clamp(20px, 2.5vw, 38px); background: var(--qr-canvas); color: var(--qr-ink); container-type: inline-size;
+}
+.qr-library-head {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 12px 20px; padding-block-end: 20px; border-bottom: 1px solid var(--qr-line);
+}
+.qr-library-actions,.qr-library-page .qr-list-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+html[data-workbench=desktop] .qr-library-page .qr-library-date-filter {
+  box-sizing: border-box; width: auto; min-width: 70px; min-height: 34px; padding: 4px 8px;
+  border: 1px solid var(--qr-line); border-radius: 8px; background: var(--qr-surface); color: var(--qr-ink);
+  font-family: inherit; font-size: 13px; line-height: 1.45; cursor: pointer;
+}
+.qr-library-collection { display: grid; gap: 28px; min-width: 0; margin-top: 24px; }
+.qr-library-page .qr-library-section h2 {
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; color: var(--qr-ink);
+  font-size: 18px; font-weight: 640; line-height: 1.4;
+}
+.qr-library-section h2 small { color: var(--qr-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.qr-library-page .qr-library-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 295px), 1fr));
+  gap: 16px; list-style: none; margin: 0; padding: 0;
+}
+.qr-library-row { position: relative; min-width: 0; }
+.qr-library-row .qr-library-link {
+  display: grid; width: 100%; height: 100%; min-width: 0; padding: 0; border: 0; border-radius: 12px;
+  background: transparent; color: var(--qr-ink); text-align: start; cursor: pointer; font-family: inherit;
+}
+html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-row .qr-card-cover {
+  position: relative; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 166px;
+  overflow: hidden; border: 1px solid var(--qr-line); border-radius: 12px;
+  color: var(--qr-ink); background: var(--qr-surface); box-shadow: none;
+}
+html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-link:hover .qr-card-cover {
+  border-color: color-mix(in srgb, var(--qr-accent) 40%, var(--qr-line));
+}
+.qr-card-media { display: block; }
+.qr-card-media > .qd-note-thumbnail:not(.has-picture) {
+  display: grid; place-items: center; width: 32px; height: 32px; margin: 15px 16px 0;
+  border: 0; border-radius: 8px; color: var(--qr-accent); background: var(--qr-selected);
+}
+.qr-card-media > .qr-card-photo,.qr-card-media .qd-note-thumbnail.has-picture {
+  box-sizing: border-box; display: block; width: 100%; height: 100px; border: 0; border-radius: 0;
+  background: var(--qr-hover); object-fit: cover;
+}
+.qr-card-media .qd-note-thumbnail.has-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.qr-card-copy { display: grid; grid-template-rows: auto 1fr; gap: 6px; min-width: 0; padding: 14px 16px 16px; }
+.qr-library-link .qr-card-caption { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.qr-card-caption strong {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; overflow: hidden;
+  overflow-wrap: anywhere; font-size: 17px; font-weight: 650; line-height: 1.4;
+}
+.qr-card-description { display: flex; flex-flow: column; gap: 12px; min-width: 0; }
+.qr-card-summary {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere; color: var(--qr-muted); font-size: 13px; line-height: 1.55;
+}
+.qr-card-time { margin-top: auto; color: var(--qr-muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.45; }
+.qr-library-row .qr-cover-trigger-area { inset: 9px 9px auto auto; padding: 0; width: auto; height: auto; aspect-ratio: auto; }
+.qr-library-row .qr-cover-trigger,.qr-library-row .qr-library-delete {
+  display: grid; place-items: center; padding: 0; width: 32px; height: 32px;
+  border: 1px solid var(--qr-line); border-radius: 50%; background: var(--qr-surface); color: var(--qr-muted); cursor: pointer;
+}
+.qr-library-row .qr-library-delete { position: absolute; inset: 9px 46px auto auto; }
+.qr-library-row .qr-library-delete:hover { color: var(--qr-danger); }
+@media (hover: hover) {
+  .qr-library-row .qr-library-delete,.qr-library-row .qr-cover-trigger-area { opacity: 0; }
+  .qr-library-row:is(:hover,:focus-within) :is(.qr-library-delete,.qr-cover-trigger-area) { opacity: 1; }
+}
+.qr-library-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: clamp(275px, 45vh, 395px); padding: 20px; text-align: center;
+  border: 1px solid var(--qr-line); border-radius: 14px; background: var(--qr-surface);
+}
+.qr-library-empty-icon {
+  display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 15px;
+  border-radius: 14px; background: var(--qr-selected); color: var(--qr-accent);
+}
+.qd-knowledge-page .qr-library-empty h2 { margin: 0; font-size: 20px; line-height: 1.45; font-weight: 650; color: var(--qr-ink); }
+.qr-library-empty p { margin: 5px 0 0; color: var(--qr-muted); font-size: 14px; line-height: 1.5; }
+.qr-library-empty button { margin-top: 16px; }
+.qr-library-show-all {
+  display: inline-flex; align-items: center; gap: 3px; padding: 6px 10px; min-height: 34px; color: var(--qr-accent);
+  background: var(--qr-selected); border: 0; border-radius: 8px; cursor: pointer; font: 550 13px var(--font-sans);
+}
+.qr-library-page .qr-open-search {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid var(--qr-line); border-radius: 8px; color: var(--qr-muted); background: var(--qr-surface); cursor: pointer;
+}
+.qr-library-page .qr-open-search:hover { color: var(--qr-ink); background: var(--qr-hover); }
+.qr-library-page :is(button,select):focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+.qd-notes-shell .qd-knowledge-split.qd-notebook.qr-library-editor { display: block; width: 100%; max-width: none; margin: 0; }

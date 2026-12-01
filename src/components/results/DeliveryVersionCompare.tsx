@@ -1,9 +1,10 @@
+import type {ReactNode} from 'react';
 import { isCollaborationArtifactFresh, taskKey } from '../../data/collaboration';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import type { Snapshot } from '../../data/types';
 
 /** Show only stored submissions for this exact task and requirement version. */
-export function DeliveryVersionCompare({ snapshot, taskId, itemId, openSource, tabular=false }: { tabular?:boolean; snapshot: Snapshot; taskId?: string; itemId?: string; openSource: (id:string) => void }) {
+export function DeliveryVersionCompare({ snapshot, taskId, itemId, openSource, tabular=false,openVersion }: { tabular?:boolean;openVersion?:(id:string)=>ReactNode; snapshot: Snapshot; taskId?: string; itemId?: string; openSource: (id:string) => void }) {
   const collaboration = snapshot.collaboration;
   if (!taskId || !collaboration) return null;
   const key = taskKey(taskId,itemId), task = collaboration.tasks[key];
@@ -26,7 +27,7 @@ export function DeliveryVersionCompare({ snapshot, taskId, itemId, openSource, t
   if (entries.length < 2) return null;
   if (tabular) return <details className="qd-delivery-version-compare qm-compare"><summary>比较成果 · {entries.length} 个版本</summary>
     <div className="qm-compare-scroll" tabIndex={0} role="region" aria-label="成果版本对比"><table>
-      <thead><tr><th scope="col">对比项目</th>{entries.map(({artifact})=><th scope="col" key={artifact.id}>{artifact.title}<small>v{artifact.version}</small></th>)}</tr></thead>
+      <thead><tr><th scope="col">对比项目</th>{entries.map(({artifact})=><th scope="col" key={artifact.id}>{artifact.title}<small>v{artifact.version}</small>{openVersion?.(artifact.id)}</th>)}</tr></thead>
       <tbody><tr><th scope="row">主要内容</th>{entries.map(({artifact})=><td key={artifact.id}>{resultExcerpt(artifact.body,180)}</td>)}</tr>
         <tr><th scope="row">提交人</th>{entries.map(({artifact,author})=><td key={artifact.id}>{['human','user','me'].includes(author)?'我':author}</td>)}</tr>
         <tr><th scope="row">验收情况</th>{entries.map(({artifact,status})=><td key={artifact.id}>{status}</td>)}</tr>

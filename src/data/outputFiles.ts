@@ -1,6 +1,12 @@
 import type { OutputAttachment } from './types';
 import { desktopHost, type OutputAttachmentVersion, type RuntimeAttachmentPreview } from '../integration/desktop';
 
+export const normalFileLimit = 25 * 1024 * 1024;
+const noteWorkbookLimit = 512 * 1024 * 1024;
+export const isNoteWorkbook = (name: string) => /\.xls(?:x|m|b)?$/i.test(name);
+export const usesWorkbookCard = (file: { name: string; size: number }) =>
+  isNoteWorkbook(file.name) && file.size > 20 * 1024 * 1024;
+
 const database = () => new Promise<IDBDatabase>((resolve, reject) => {
   if (!globalThis.indexedDB) { reject(new Error('当前环境无法保存附件')); return; }
   const request = indexedDB.open('quandeck-output-files', 1);
@@ -16,9 +22,18 @@ async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectSt
     tx.onerror = tx.onabort = () => { db.close(); reject(tx.error ?? new Error('附件未保存，请检查磁盘空间')); };
   });
 }
-export async function saveOutputFile(projectId: string, file: File, contentAddressed = false): Promise<OutputAttachment> {
-  if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} 超过 25 MB`);
+export async function saveOutputFile(projectId: string, file: File, contentAddressed = false, noteDispatch = false): Promise<OutputAttachment> {
   const host = desktopHost();
+  const note = projectId === 'personal-knowledge' && !contentAddressed;
+  if (note && host?.importNoteFile) {
+    const original = await host.importNoteFile(file);
+    if (original) return original;
+    if (file.size > normalFileLimit) throw Error('请从文件夹选择或拖入这个大型原件。');
+  }
+  if (noteDispatch && file.size > normalFileLimit && host?.importNoteDispatchFile)
+    return host.importNoteDispatchFile(projectId,file);
+  const limit = !host && note && isNoteWorkbook(file.name) ? noteWorkbookLimit : normalFileLimit;
+  if (file.size > limit) throw new Error(`${file.name} 超过 ${limit / (1024 * 1024)} MB`);
   if (host) return host.saveAttachment(projectId, { name: file.name, type: file.type, bytes: await file.arrayBuffer(), ...(contentAddressed && {contentAddressed:true}) });
   // Match the desktop store's identity so re-opening the chooser or losing an acknowledgement is safe.
   let id: string = crypto.randomUUID();

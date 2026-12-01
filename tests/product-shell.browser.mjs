@@ -24,7 +24,8 @@ try {
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['首页','帮你记','帮你想','帮你管','帮你盯','帮你找']);
   const schedule = page.getByRole('region', { name: '日程', exact: true });
   await schedule.getByRole('heading', { name: '今天的日程' }).waitFor();
-  await schedule.getByText('这一天还没有日程').waitFor();
+  await schedule.getByRole('group', { name: '选择日程日期' }).waitFor();
+  assert.equal(await schedule.getByText('这一天还没有日程').count(), 0);
   assert.equal(await page.getByRole('region', { name: '待核对的资料关联' }).count(), 0);
   await page.keyboard.press('Tab');
   assert.equal(await page.locator(':focus').textContent(), '跳到页面内容');

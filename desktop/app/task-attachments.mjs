@@ -1,3 +1,4 @@
+import { inspectAttachment, publishAttachment } from './attachment-stream.mjs';
 import { projectConnectionForRun } from './project-connection.mjs';
 import path from 'node:path';
 import { imageType } from './note-question-images.mjs';
@@ -50,6 +51,21 @@ export async function prepareTaskFiles(store, snapshot, connection, input, froze
   const prepared = [];
   try {
   for (const file of references) {
+    if (file.size > 25 * 1024 * 1024 && store.attachmentFilePath) {
+      const source = store.attachmentFilePath(input.projectId, file.id);
+      const parent = await directory(['.quandeck', 'attachments', input.projectId, file.id]);
+      const target = path.join(parent, filename(file.name));
+      const temp = path.join(parent, '.upload-' + randomUUID() + '.tmp');
+      const handle = await open(temp, 'wx', 0o600);
+      try {
+        const receipt = await inspectAttachment(source, file, handle);
+        await handle.sync();
+        assertPresent();
+        await publishAttachment(temp, target, receipt);
+        prepared.push({id:file.id, name:file.name, path:target, sha256:receipt.sha256});
+      } finally { try { await handle.close(); } finally { await unlink(temp); } }
+      continue;
+    }
     const bytes = Buffer.from(await store.attachment(input.projectId, file.id));
     assertPresent();
     const sha256 = hash(bytes);

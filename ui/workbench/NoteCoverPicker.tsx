@@ -1,0 +1,87 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon } from '../../src/components/ui/Icon';
+import { useCoverAlbum } from './coverStore';
+import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
+import { saveNoteCover } from '../../src/data/knowledgeStore';
+import './note-cover.css';
+
+type CoverPickerProps = { noteId:string; title:string; original?:string; prepare?:()=>Promise<KnowledgeNote|undefined> };
+
+export function NoteCoverPicker({header, cover, ...props}: CoverPickerProps & {header?:boolean; cover?:string}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const button = <button type="button" className={header ? 'qd-note-thumbnail qr-header-cover' : 'qr-cover-trigger'}
+    ref={trigger} aria-label={'更换「'+props.title+'」的封面'} title="更换封面" aria-haspopup="dialog"
+    aria-expanded={open} onClick={() => setOpen(true)}>
+    {header && cover ? <img src={cover} alt=""/> : <Icon name={header ? 'pencil' : 'picture'} size={16}/>}
+  </button>;
+  return <>
+    {header ? button : <span className="qr-cover-trigger-area">{button}</span>}
+    {open && <PickerDialog key={props.noteId} {...props} onClose={() => {
+      setOpen(false); trigger.current?.focus({preventScroll:true});
+    }}/>}
+  </>;
+}
+
+function PickerDialog({ noteId, title, original:initialCover, prepare, onClose }: CoverPickerProps & {onClose:()=>void}) {
+  const [original] = useState(initialCover);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const heading = useId();
+  const noteCoverChoices = useCoverAlbum();
+  const [saving,setSaving] = useState(false);
+  const [draft,setDraft] = useState(original);
+  const [error,setError] = useState('');
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    const button = grid.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]') ?? grid.current?.querySelector('button');
+    button?.focus({preventScroll:true});
+    return () => node.close();
+  }, []);
+  function dismiss() {
+    dialog.current?.close();
+    onClose();
+  }
+  async function apply() {
+    setSaving(true);
+    try {
+      const seed = await prepare?.();
+      await saveNoteCover(noteId, original, noteCoverChoices.find(choice => choice.id === draft), seed);
+      dismiss();
+    }
+    catch (cause) {setError(cause instanceof Error ? cause.message : '封面未保存，请重试。');setSaving(false);}
+  }
+  function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const columns = getComputedStyle(grid.current!).gridTemplateColumns.split(' ').length;
+    const offsets: Record<string,number> = { ArrowRight:1, ArrowLeft:-1, ArrowDown:columns, ArrowUp:-columns, Home:-index, End:noteCoverChoices.length-1-index };
+    if (!(event.key in offsets)) return;
+    event.preventDefault();
+    const next=Math.max(0,Math.min(noteCoverChoices.length-1,index+offsets[event.key]));
+    grid.current?.querySelectorAll('button')[next]?.focus();
+  }
+  return createPortal(<dialog ref={dialog} className="qr-cover-dialog" aria-labelledby={heading}
+    onCancel={event=>{event.preventDefault();if(!saving)dismiss();}}
+    onClick={event=>{
+      if (saving || event.target !== dialog.current) return;
+      const rect = dialog.current.getBoundingClientRect();
+      if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) dismiss();
+    }}>
+    <header><button type="button" aria-label="关闭封面选择" disabled={saving} onClick={dismiss}><Icon name="close" size={17}/></button>
+      <h2 id={heading}>选择封面<span className="qr-cover-sr">，{title}</span></h2></header>
+    <div className="qr-cover-scroll"><div className="qr-cover-grid" ref={grid} role="group" aria-label="封面照片">
+      {noteCoverChoices.map(({id,url},i)=><button type="button" className="qr-cover-choice" key={id} disabled={saving}
+        aria-label={'封面照片 '+(i+1)} aria-pressed={draft===id} onKeyDown={event=>arrow(event,i)}
+        onClick={()=>{setDraft(id);setError('');}}>
+        <img alt="" src={url} loading="lazy" decoding="async"/>
+        {draft===id && <span className="qr-cover-check"><Icon name="check" size={13}/></span>}
+      </button>)}
+    </div></div>
+    {error && <p role="alert">{error}</p>}
+    <footer><button type="button" disabled={saving || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>
+      <button type="button" disabled={saving} onClick={dismiss}>取消</button>
+      <button type="button" className="qr-cover-apply" onClick={apply} disabled={saving || draft===original}>保存</button>
+    </footer>
+  </dialog>,document.body);
+}

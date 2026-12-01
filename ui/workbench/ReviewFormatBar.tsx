@@ -1,0 +1,154 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+
+/** Anchor the existing commands to selected content and keep their native menus mounted. */
+export function ReviewFormatBar({ children }: { children: ReactNode }) {
+  const toolbar = useRef<HTMLDivElement>(null);
+  const design = document.documentElement.dataset.workbench === 'desktop';
+
+  useLayoutEffect(() => {
+    const bar = toolbar.current;
+    const shell = bar?.closest<HTMLElement>('.qd-note-edit');
+    const editor = shell?.querySelector<HTMLElement>('.qd-writer-content');
+    const header = shell?.closest('.qpa-workspace')?.querySelector<HTMLElement>('.qpa-bar') ??
+      shell?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? shell?.querySelector<HTMLElement>('.qd-note-edit-head');
+    if (!design || !bar || !shell || !editor || !header) return;
+
+    let frame = 0;
+    let ownedRange: Range | undefined;
+    let keyboardCaret: Range | undefined;
+    function hide() {
+      bar!.inert = true;
+      delete bar!.dataset.floating;
+    }
+    function place() {
+      frame = 0;
+      if (!bar || !editor || !header || !shell) return;
+      const selection = window.getSelection();
+      const live = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+      const focused = document.activeElement;
+      const inCommands = bar.contains(focused) || !!bar.querySelector(':popover-open');
+      const anchorNode = live?.startContainer;
+      const anchorElement = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement;
+      const selectedCell = live?.collapsed && editor.contains(anchorNode ?? null)
+        ? anchorElement?.closest('td,th') : null;
+      const atKeyboardCaret = !!keyboardCaret && (inCommands ||
+        (live?.collapsed && live.startContainer === keyboardCaret.startContainer && live.startOffset === keyboardCaret.startOffset));
+      if (live && editor.contains(live.commonAncestorContainer) && (!live.collapsed || selectedCell || atKeyboardCaret)) {
+        ownedRange = live.cloneRange();
+      } else if (!inCommands) {
+        ownedRange = undefined;
+      }
+      if (!ownedRange || !editor.contains(ownedRange.commonAncestorContainer) ||
+          shell.querySelector('.qd-passage-popover.is-open, .qr-answer-panel[open]') ||
+          (focused !== document.body && !editor.contains(focused) && !inCommands && !focused?.closest('.qd-passage-actions'))) {
+        hide();
+        return;
+      }
+
+      const viewport = window.visualViewport;
+      const bounds = editor.getBoundingClientRect();
+      const left = Math.max(viewport?.offsetLeft ?? 0, bounds.left) + 6;
+      const right = Math.min((viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth), bounds.right) - 6;
+      const top = Math.max(viewport?.offsetTop ?? 0, header.getBoundingClientRect().bottom) + 3;
+      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - 6;
+      const rects = selectedCell ? [selectedCell.getBoundingClientRect()] : Array.from(ownedRange.getClientRects());
+      if (atKeyboardCaret && !rects.some(rect => rect.height)) {
+        const padding = getComputedStyle(editor);
+        rects.push(new DOMRect(bounds.left + parseFloat(padding.paddingLeft), bounds.top + parseFloat(padding.paddingTop), 1, parseFloat(padding.lineHeight)));
+      }
+      const visible = rects.filter(r => r.height && (r.width || atKeyboardCaret) && r.bottom > top && r.top < bottom && r.right > left && r.left < right);
+      if (!visible.length || right <= left) { hide(); return; }
+
+      bar.style.setProperty('--review-palette-width', (right - left) + 'px');
+      const first = visible[0];
+      const last = visible[visible.length - 1];
+      const actions = shell.querySelector<HTMLElement>('.qd-passage-actions');
+      const gap = 5;
+      const width = bar.offsetWidth, height = bar.offsetHeight;
+      const actionWidth = actions?.offsetWidth ?? 0, actionHeight = actions?.offsetHeight ?? 0;
+      const stacked = !!actions && width + gap + actionWidth > right - left;
+      const groupWidth = stacked ? Math.max(width, actionWidth) : width + (actions ? gap + actionWidth : 0);
+      const groupHeight = stacked ? height + gap + actionHeight : Math.max(height, actionHeight);
+      const x = Math.max(left, Math.min(first.left, right - groupWidth));
+      let above = first.top - groupHeight - gap;
+      let below = last.bottom + gap;
+      // A narrow updated paragraph can wrap below the selection. Leave its
+      // trailing update button reachable alongside the formatting commands.
+      for (const pin of shell.querySelectorAll('.qr-change-pins button')) {
+        const rect = pin.getBoundingClientRect();
+        if (rect.right <= x || rect.left >= x + groupWidth) continue;
+        if (rect.bottom > above && rect.top < above + groupHeight) above = rect.top - groupHeight - gap;
+        if (rect.bottom > below && rect.top < below + groupHeight) below = rect.bottom + gap;
+      }
+      const y = above >= top ? above : Math.max(top, Math.min(below, bottom - groupHeight));
+      const barY = stacked && above >= top ? y + actionHeight + gap : y;
+      bar.style.left = x + 'px';
+      bar.style.top = barY + 'px';
+      if (actions) {
+        shell.style.setProperty('--review-actions-x', (stacked ? x : x + width + gap) + 'px');
+        shell.style.setProperty('--review-actions-y', (stacked ? (above >= top ? y : y + height + gap) : y + (groupHeight-actionHeight)/2) + 'px');
+      }
+      bar.inert = false;
+      bar.dataset.floating = 'true';
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const keydown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.altKey && event.key === 'F10' && editor.contains(document.activeElement)) {
+        event.preventDefault();
+        const selection = window.getSelection();
+        keyboardCaret = selection?.rangeCount && selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : undefined;
+        place();
+        if (!bar.dataset.floating) return;
+        bar.querySelector<HTMLElement>('button:not(:disabled),select')?.focus({ preventScroll: true });
+      }
+      if (event.key !== 'F10' && editor.contains(document.activeElement)) keyboardCaret = undefined;
+      if (bar.dataset.floating && event.key === 'Escape' && !bar.querySelector(':popover-open') &&
+          (editor.contains(document.activeElement) || bar.contains(document.activeElement))) {
+        if (!ownedRange) return;
+        const caret = ownedRange.cloneRange();
+        caret.collapse(false);
+        editor.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(caret);
+        keyboardCaret = undefined;
+        ownedRange = undefined;
+        hide();
+      }
+    };
+    const releaseCaret = (event: PointerEvent) => {
+      if (!bar.contains(event.target as Node)) { keyboardCaret = undefined; schedule(); }
+    };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(editor);
+    resize.observe(bar);
+    const changes = new MutationObserver(schedule);
+    changes.observe(shell, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('pointerdown', releaseCaret, true);
+    document.addEventListener('selectionchange', schedule);
+    document.addEventListener('focusin', schedule);
+    document.addEventListener('scroll', schedule, true);
+    document.addEventListener('keydown', keydown);
+    window.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('scroll', schedule);
+    place();
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      changes.disconnect();
+      document.removeEventListener('pointerdown', releaseCaret, true);
+      document.removeEventListener('selectionchange', schedule);
+      document.removeEventListener('focusin', schedule);
+      document.removeEventListener('scroll', schedule, true);
+      document.removeEventListener('keydown', keydown);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('scroll', schedule);
+    };
+  }, [design]);
+
+  const commands = <div className="qd-writer-bar" role="toolbar" aria-label="笔记格式" aria-keyshortcuts={design ? 'Alt+F10' : undefined} ref={toolbar}>{children}</div>;
+  return design ? <div className="qr-format-dock">{commands}</div> : commands;
+}

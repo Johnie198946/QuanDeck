@@ -125,7 +125,7 @@ export function ProjectGantt({rows,select,tree,openEditor,save,day,crossProject,
       <button type="button" className="qp-icon" aria-label="下一段时间" onClick={()=>setOffset(offset+1)}><Icon name="chevron-right" size={15}/></button>
       <button type="button" className="qp-btn" onClick={()=>setOffset(0)}>今天</button>
       <button type="button" className="qp-btn" disabled={!undo||saving} onClick={()=>undo&&void commit(undo,true)}><Icon name="undo" size={14}/>撤销排期</button>
-      <label className="qp-cross"><input type="checkbox" checked={crossProject} onChange={event=>onCrossProject(event.target.checked)}/>所有项目</label>
+      {document.documentElement.dataset.workbench !== 'desktop' && <label className="qp-cross"><input type="checkbox" checked={crossProject} onChange={event=>onCrossProject(event.target.checked)}/>所有项目</label>}
     </div>
     {pending && <div className="qp-schedule-change" role="status">
       <strong>{pending.row.node.title}</strong><span>{pending.next.start} 至 {pending.next.end}</span>

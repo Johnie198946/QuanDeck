@@ -1,0 +1,120 @@
+.qpa-questions.qpa-guide {
+  --guide-edge: clamp(20px, 3.15vw, 60px);
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  color: #1d1e1b;
+  background: #fff;
+  box-shadow: none;
+}
+.qpa-guide[open] { display: grid; grid-template-columns: 1fr 1fr; }
+.qpa-questions.qpa-guide::backdrop { background: #fff; backdrop-filter: none; }
+.qpa-guide-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.qpa-guide .qpa-guide-close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  color: #222421;
+  background: #f4f4f2;
+}
+.qpa-guide-fields {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(56px, 6.8dvh, 90px) clamp(28px, 4.9vw, 94px) 24px clamp(36px, 6.45vw, 124px);
+  overscroll-behavior: contain;
+}
+.qpa-guide-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(32px, 2.7vw, 46px);
+  height: clamp(32px, 2.7vw, 46px);
+  color: #fff;
+  background: #141513;
+  border-radius: 50%;
+}
+.qpa-guide .qpa-guide-fields h2 {
+  color: #191a18;
+  margin: clamp(24px, 3.5dvh, 44px) 0 8px;
+  font-size: clamp(22px, 2.05vw, 38px);
+  font-weight: 670;
+  line-height: 1.22;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.qpa-guide-fields p { margin: 0; color: #494b46; font-size: clamp(14px, 1.16vw, 18px); line-height: 1.55; }
+.qpa-guide-fields label { display: block; margin: clamp(24px, 3.3dvh, 40px) 0 8px; font-size: 15px; font-weight: 630; }
+.qpa-guide-fields textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 94px;
+  max-height: 36dvh;
+  padding: 12px 16px;
+  resize: vertical;
+  border: 1px solid #d6d7d3;
+  border-radius: 18px;
+  outline: 0;
+  background: white;
+  color: #1c1d1b;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.qpa-guide-fields textarea:focus { border-color: #777971; box-shadow: 0 0 0 1px #777971; }
+.qpa-guide .qpa-guide-fields small { display: block; margin-top: 9px; color: #61645c; font-size: 12px; line-height: 1.5; }
+.qpa-guide-actions { flex: none; padding: 12px calc(var(--guide-edge) / 2) max(24px, 3.8dvh, env(safe-area-inset-bottom)) var(--guide-edge); }
+.qpa-guide-actions progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #e5e5e3;
+  color: #191a18;
+}
+.qpa-guide-actions progress::-webkit-progress-bar { background: #e5e5e3; }
+.qpa-guide-actions progress::-webkit-progress-value { border-radius: inherit; background: #191a18; }
+.qpa-guide-actions progress::-moz-progress-bar { background: #191a18; }
+.qpa-guide-controls { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.qpa-guide-controls button { min-height: 38px; font-size: 14px; line-height: 1.3; font-weight: 590; }
+.qpa-guide .qpa-guide-back { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px; border: 0; border-radius: 8px; color: #282a25; background: transparent; }
+.qpa-guide .qpa-guide-back:hover, .qpa-guide .qpa-guide-close:hover { background: #eaeae7; }
+.qpa-guide-position { white-space: nowrap; color: #696b64; font-size: 12px; }
+.qpa-guide .qpa-guide-next { margin-left: auto; padding: 8px 22px; min-width: 90px; border: 0; border-radius: 999px; background: #191a18; color: #fff; }
+.qpa-guide .qpa-guide-next:disabled { color: #fff; background: #92948e; cursor: default; }
+.qpa-guide button:focus-visible { outline: 2px solid #53564e; outline-offset: 3px; }
+.qpa-guide-picture { min-width: 0; min-height: 0; align-self: stretch; margin: clamp(14px, 1.6vw, 30px); overflow: hidden; border-radius: 17px; }
+.qpa-guide-picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 56% 54%; }
+@media (max-width: 660px) {
+  .qpa-guide[open] { grid-template-columns: minmax(0, 1fr); }
+  .qpa-guide-picture { display: none; }
+  .qpa-guide-fields { padding: max(62px, env(safe-area-inset-top)) var(--guide-edge) 18px; }
+  .qpa-guide-actions { padding: 8px var(--guide-edge) max(16px, env(safe-area-inset-bottom)); }
+  .qpa-guide-controls button { min-height: 44px; }
+  .qpa-guide-fields textarea { font-size: 16px; }
+}

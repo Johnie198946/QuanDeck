@@ -1,0 +1,17 @@
+/* SVG task actions have drawing-space coordinates. Keep the response centred on the clicked graphic. */
+svg [data-qd-press-svg] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-qd-button-motion] .qd-plane:active svg {
+    transform: none;
+    transition: none;
+  }
+}
+
+:root[data-qd-button-motion][data-motion="reduced"] .qd-plane:active svg {
+  transform: none;
+  transition: none;
+}

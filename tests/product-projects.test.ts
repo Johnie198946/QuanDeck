@@ -117,6 +117,50 @@ async function run() {
   assert.deepEqual(readProjectAnalysis({summary:'来自原文',questions:[],tasks:[{...task('main'),parentKey:''}]},'synthetic-analysis',false).tasks.map(task=>task.key),['main']);
   assert.deepEqual(readProjectAnalysis({summary:'来自原文',questions:[],tasks:[task('main')]},'synthetic-analysis',true).tasks,[]);
   assert.throws(()=>readProjectAnalysis({summary:'没有回执',questions:[],tasks:[]},'',true));
+  await verifyCalendarEdits(source);
   console.log('Product projects: creation validates first, rolls back attachment failure, confirmation replays safely, task IDs remain stable, scheduling and research context stay scoped.');
+}
+
+async function verifyCalendarEdits(source: LocalWorkdeckDataSource) {
+  const projectId = (await source.createProject({name:'日历回归样本'})).projectId!;
+  const taskId = (await source.createTaskWithAttachments('整理交付清单', [], projectId)).taskId!;
+  const project = () => source.getProjectSnapshot(projectId);
+  const dueEdit = {kind:'task' as const, taskId, expectedRevision:0, fields:{end:'2026-12-09'}, deadline:{expected:null, time:'14:35'}};
+  assert.ok((await source.updateProjectPlanning(projectId, dueEdit)).ok);
+  const saved = await project();
+  assert.equal(saved!.tasks[taskId].due?.time, '14:35');
+  assert.equal(saved!.projectPlanning?.tasks[taskId].end, saved!.tasks[taskId].due?.date);
+  assert.equal((await source.updateProjectPlanning(projectId, {...dueEdit, expectedRevision:1})).ok, false, 'stale source deadline');
+  const current = saved!.tasks[taskId].due!;
+  assert.equal((await source.updateProjectPlanning(projectId, {...dueEdit, expectedRevision:1,
+    fields:{end:'2026-12-10'}, deadline:{expected:current, time:'25:12'}})).ok, false);
+  assert.equal((await project())!.projectPlanning!.revision, 1, 'rejected edit is atomic');
+  assert.ok((await source.updateProjectPlanning(projectId, {...dueEdit, expectedRevision:1,
+    deadline:{expected:current, time:''}})).ok);
+  assert.equal((await project())!.tasks[taskId].due?.precision, 'date');
+
+  const date = '2026-12-09', start = '09:10';
+  source.mutateRuntimeProject(projectId, draft => {
+    draft.project.timeZone = 'Asia/Shanghai';
+    const legacy = {date, start, title:'既有日程', minutes:30, kind:'fixed' as const, actual:[]};
+    draft.plans.push({...legacy, id:'scheduled'}, {...legacy, id:'immediate', timing:'immediate', minutes:0},
+      {...legacy, id:'attached', taskId});
+  });
+  const update = {kind:'appointment' as const, planId:'scheduled', expectedRevision:2, date:'2026-12-10',
+    time:'10:05', expected:{date,start,timing:'scheduled' as const}};
+  assert.equal((await source.updateProjectPlanning(projectId, {...update, planId:'attached'})).ok, false);
+  assert.ok((await source.updateProjectPlanning(projectId, update)).ok);
+  const row = (await project())!.plans.find(p => p.id === 'scheduled')!;
+  assert.deepEqual([row.date, row.start], ['2026-12-10', '10:05']);
+  assert.equal((await source.updateProjectPlanning(projectId, {...update, expectedRevision:3})).ok, false);
+  const immediate = {...update, planId:'immediate', expectedRevision:3, expected:{date, start, timing:'immediate' as const}};
+  assert.ok((await source.updateProjectPlanning(projectId, immediate)).ok);
+  const reminderAt = (await project())!.plans.find(p => p.id === 'immediate')!.reminder?.at;
+  assert.equal(reminderAt, '2026-12-10T02:05:00.000Z');
+  assert.ok((await source.updateProjectPlanning(projectId, {...immediate, expectedRevision:4, time:'',
+    expected:{...immediate.expected, date:immediate.date, reminderAt}})).ok);
+  const restored = (await new LocalWorkdeckDataSource().getProjectSnapshot(projectId))!;
+  assert.equal(restored.plans.find(p => p.id === 'immediate')!.reminder, undefined);
+  assert.equal(restored.plans.find(p => p.id === 'scheduled')!.start, '10:05');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

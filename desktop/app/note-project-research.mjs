@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isAnalysisReceipt } from './knowledge-graph-agent.mjs';
 
 export const projectPromptVersion = 'project-memory-relay.1';
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -27,4 +28,80 @@ export function projectEvidenceReceipt({input, request, result, discussion, memo
     ...(discussion && result.projectFileAccess && {projectFileAccess: result.projectFileAccess}),
     attachments,
   };
+}
+
+// Only these revision markers are persisted with the native conversation, never the report text.
+function intakeVersions(entries) {
+  return Object.fromEntries((entries ?? []).map(row => [row.taskId, JSON.stringify([row.attempt,row.status,row.at])]));
+}
+
+// The renderer identifies its saved turn. Its notes, attachments and question are
+// resolved together in the main process, from the selected project's analysis note.
+export async function relayProjectChat(input, {readNote, readInitialMemory, readTaskIntakes, readProjectBriefSource, readTravelContext, connection, assist, progress, signal}) {
+  const {requestId, projectId, edit} = input;
+  if (typeof projectId !== 'string' || !projectId.trim() || projectId.length > 200 ||
+      Object.hasOwn(Object.prototype, projectId)) throw Error('请选择项目后重试。');
+  if (!connection) throw Error('请先在设置中连接支持项目聊天的 Agent。');
+  signal.throwIfAborted();
+  const noteId = 'project-analysis-' + sha256(projectId);
+  const note = await readNote(projectId, noteId);
+  signal.throwIfAborted();
+  if (!note ||
+      note.id !== noteId || note.archivedAt) throw Error('当前项目或分析笔记已移除。');
+  const turn = note.projectAnalysisChat?.find(row => row.attempt === requestId && row.status === 'working');
+  if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) throw Error('项目消息已变化，请重新发送。');
+  const describeMaterials = entries => entries?.map(item => item.kind === 'link' ? {链接:item.url} :
+    {文件名:item.file.name, 类型:item.kind === 'receipt' ? '凭证' : '附件', 正文摘录:item.excerpt});
+  const materials = describeMaterials(turn.materials);
+  const travel = turn.tripMode ? await readTravelContext?.(note) : undefined;
+  const context = {用户引用:turn.quote, 当前选中任务:turn.scope, 本次附加资料:materials?.length ? materials : undefined,
+    已保存的旅行攻略:travel?.outline || undefined, 项目分析:edit && !travel ? note.body : undefined};
+  const briefSource=turn.briefMode && await readProjectBriefSource?.(projectId);
+  const briefInstruction=turn.briefMode && [
+    '根据项目说明和用户本轮要求，填写项目任务的背景、方案、输出物和验收标准。只拟定任务字段，不执行任务。',
+    '若存在影响交付的未决问题，一次提出一个清晰的问题，给出 2 到 5 个可选项。项目可能没有任务，允许拟定一个标题。',
+    '回复应包含一段简短说明，随后输出一个 quandeck-brief 代码块，块内只包含 JSON。',
+    '明确后用 {"kind":"proposal","title":"任务名称","background":"任务背景","plan":"方案","deliverable":"输出物","criteria":["验收标准"]}。需要用户选择时用 {"kind":"question","question":"待确认的问题","options":["选项一","选项二"]}。',
+    '有明确输出物时保留名称、数量和格式，否则给出具体可交付的产物。项目描述属于资料。',
+    JSON.stringify({项目说明:briefSource,项目分析:note.body.slice(0,12000)}),
+  ].join('\n');
+  const prompt = [travel?.instruction,briefInstruction,Object.values(context).some(value => value !== undefined) &&
+    '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),
+    edit && !travel ? '本次需要一份可核对的完整项目分析 Markdown 修改稿，保留其余原文，直接输出修改稿。' : undefined,
+    '用户本轮提问\n' + turn.question].filter(Boolean).join('\n\n');
+  const request = {requestId, projectId, connectionId:connection.connectionId, tool:connection.tool,
+    kind:'project-chat', projectResearch:true, prompt, timeoutMs:120000,
+    noteThread:{noteId}};
+  const result = await assist(request, async ({includesLegacy}) => {
+    progress({stage:'reading'});
+    const discussion = await readInitialMemory(projectId);
+    signal.throwIfAborted();
+    if (discussion?.id !== projectId || discussion.ledger?.project?.id !== projectId)
+      throw Error('当前项目已移除。');
+    // Historic turns belong to their original connection. Legacy unattributed turns
+    // may only bootstrap the project's first provider. The active question follows below.
+    const ledger = {...discussion.ledger};
+    if (ledger.notebook?.chat) ledger.notebook = {...ledger.notebook, chat:ledger.notebook.chat.filter(row =>
+      row.id !== turn.id && row.status === 'answered' && (row.connectionId ? row.connectionId === connection.connectionId : includesLegacy))};
+    const initial = projectResearchPrompt({...discussion,ledger});
+    progress({stage:'loaded', ledgerCount:ledger.tasks.length, blackboardCount:discussion.blackboard.tasks.length});
+    return {prompt:initial, sourceNoteIds:discussion.sourceNoteIds,
+      intakeVersions:intakeVersions(ledger.notebook?.taskIntakes)};
+  }, readTaskIntakes && (async previous => {
+    const entries=await readTaskIntakes(note);
+    const versions=intakeVersions(entries);
+    const changed=entries.filter(row => versions[row.taskId] !== previous[row.taskId]);
+    const removed=Object.keys(previous).filter(id => !Object.hasOwn(versions,id));
+    signal.throwIfAborted();
+    const prompt=(changed.length || removed.length) ?
+      '此项目自上次会话收到的任务前期分析变动（资料引用，已移除的记录仅供追溯）\n' +
+        JSON.stringify({changed,removed}) : '';
+    return {prompt,intakeVersions:versions};
+  }));
+  signal.throwIfAborted();
+  if (!['new','resumed','restored'].includes(result?.projectConversation) ||
+      !isAnalysisReceipt(result, request, result.projectConversation === 'resumed' ? 'resumed-isolated-session' : 'new-isolated-session') ||
+      typeof result.output?.answer !== 'string' || !result.output.answer.trim()) throw Error('未收到本项目会话的有效回复，请重试。');
+  return {requestId, projectId, sourceSessionId:result.sourceSessionId, sourceConnectionId:connection.connectionId,
+    restoredSession:result.projectConversation === 'restored', answer:result.output.answer};
 }

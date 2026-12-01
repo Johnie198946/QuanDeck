@@ -324,7 +324,12 @@ test('direct project erase preserves referencing projects, shared settings, sour
   value.projects.private.project.workspacePath=workspace;store.write(key,value);
   store.write('quandeck.configured-agents.v1',[{id:'shared',model:'fixture'}]);store.write('runtime.connections',[{connectionId:'shared'}]);
   store.write('runtime.runs',[{runId:'remove',projectId:'private'},{runId:'retain',projectId:'other'}]);
+  const otherThread=['other-thread',{projectId:'other',sourceSessionId:'other-source'}];
+  store.write('runtime.note-thread-bindings',[['private-thread',{projectId:'private',sourceSessionId:'gone'}],otherThread]);
   const target=await store.saveAttachment('private',{name:'target',bytes:Buffer.from('target')});const other=await store.saveAttachment('other',{name:'other',bytes:Buffer.from('other')});
+  const knowledge='quandeck.personal-knowledge.v1', note='project-analysis-'+storageDigest('private'), scope=id=>JSON.stringify([id,'t',null]);
+  store.write(knowledge,{notes:[{id:note,projectAnalysisChat:[{question:'删除这条归属项目的讨论'}]},{id:'spec',specProjectId:'private'},{id:'personal',body:'保留'}],
+    taskWorkflowLinks:{[scope('private')]:{id:'method'},[scope('other')]:{id:'method'}}});
   const backup=path.join(root,'mixed');store.backup(backup);const beforeOther=JSON.stringify(value.projects.other);
   const plan=store.previewEraseProject('private',{scope:'project'});assert.deepEqual(plan.affectedProjectIds,['private']);
   // Other-project changes cannot invalidate a target-only confirmation.
@@ -337,7 +342,11 @@ test('direct project erase preserves referencing projects, shared settings, sour
   assert.equal(await store.attachment('other',other.id).then(String),'other');await assert.rejects(store.attachment('private',target.id));
   await assert.rejects(store.saveAttachment('private',{name:'late',bytes:Buffer.from('late')}),/永久清除/);
   store.write('runtime.runs',[{runId:'late',projectId:'private'},{runId:'retain',projectId:'other'}]);assert.deepEqual(store.read('runtime.runs'),[{runId:'retain',projectId:'other'}]);
-  const backupStore=createLocalStore(backup);try {assert.equal(backupStore.readProject('private'),undefined);assert.equal(JSON.stringify(backupStore.readProject('other')),beforeOther);assert.deepEqual(backupStore.read('quandeck.configured-agents.v1'),[{id:'shared',model:'fixture'}]);}finally{backupStore.close();}
+  assert.deepEqual(store.read('runtime.note-thread-bindings'),[otherThread]);
+  const retained=store.read(knowledge);
+  assert.deepEqual(retained.notes,[{id:'personal',body:'保留'}]);
+  assert.deepEqual(retained.taskWorkflowLinks,{[scope('other')]:{id:'method'}});
+  const backupStore=createLocalStore(backup);try {assert.deepEqual(backupStore.read('runtime.note-thread-bindings'),[otherThread]);assert.deepEqual(backupStore.read(knowledge),retained);assert.equal(backupStore.readProject('private'),undefined);assert.equal(JSON.stringify(backupStore.readProject('other')),beforeOther);assert.deepEqual(backupStore.read('quandeck.configured-agents.v1'),[{id:'shared',model:'fixture'}]);}finally{backupStore.close();}
   const manifest=JSON.parse(readFileSync(path.join(backup,'manifest.json')));for(const file of manifest.files){const bytes=readFileSync(path.join(backup,file.path));assert.equal(storageDigest(bytes),file.sha256);assert.equal(bytes.length,file.size);}
   assert(store.prepareRestore(backup).restartRequired,'the scrubbed mixed backup remains a valid restore source');
 }));

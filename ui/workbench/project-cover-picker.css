@@ -1,0 +1,33 @@
+.qpc-picker { display:inline-flex; position:relative; flex:none; align-items:center; }
+.qpc-picker button { cursor:pointer; }
+.qpc-create .qr-inbox-create { border-start-end-radius:0; border-end-end-radius:0; padding-inline-end:10px; }
+.qpc-toggle { display:grid; place-items:center; padding:0; border:0; background:transparent; color:inherit; }
+.qpc-create .qpc-toggle {
+  min-height:34px; width:30px; border-radius:0 99px 99px 0; border-inline-start:1px solid #ffffff45;
+  background:var(--qr-ink,#22251f); color:white;
+}
+.qpc-create .qpc-toggle:hover { background:color-mix(in srgb, var(--qr-ink) 86%, white); }
+.qpc-edit .qpc-toggle { width:30px; height:32px; border-radius:7px; }
+.qpc-edit .qpc-toggle .qm-project-cover { width:25px; height:25px; border-radius:6px; }
+.qpc-edit .qpc-toggle:hover { background:var(--qr-hover); }
+.qpc-panel {
+  position:absolute; z-index:35; inset-block-start:calc(100% + 6px); inset-inline-end:0;
+  width:max-content; max-width:calc(100vw - 20px); padding:10px;
+  border:1px solid var(--qr-line); border-radius:12px; background:white; color:var(--qr-ink);
+  box-shadow:0 8px 28px #26292320, 0 2px 5px #2629230d;
+}
+.qpc-edit .qpc-panel { inset-inline-start:0; inset-inline-end:auto; }
+.qpc-panel>strong { display:block; margin:0 3px 8px; font-size:12px; font-weight:600; }
+.qpc-colors { display:flex; gap:3px; }
+.qpc-colors button {
+  display:grid; justify-items:center; gap:5px; padding:4px; min-width:35px; border:0;
+  border-radius:7px; background:transparent; color:var(--qr-muted); font:inherit; font-size:11px;
+}
+.qpc-colors button:hover,.qpc-colors button[aria-pressed=true] { background:var(--qr-hover); color:var(--qr-ink); }
+.qpc-colors .qm-project-cover { display:block; width:28px; height:28px; border-radius:5px; }
+.qpc-colors button[aria-pressed=true] .qm-project-cover { outline:1.5px solid var(--qr-ink); outline-offset:2px; }
+.qpc-picker button:focus-visible { outline:2px solid var(--qr-accent); outline-offset:2px; }
+@container analysis (max-width:390px) {
+  .qpc-edit .qpc-toggle { width:24px; height:28px; }
+  .qpc-edit .qpc-toggle .qm-project-cover { width:19px; height:19px; border-radius:4px; }
+}

@@ -295,7 +295,7 @@ test('knowledge analysis keeps the structured contract on HTTPS and other projec
   } finally { await driver.close(); }
 });
 
-for (const kind of ['project-understanding','inspiration-extraction','canvas-workflow','connectivity','title']) {
+for (const kind of ['project-understanding','inspiration-extraction','activity-review','canvas-workflow','connectivity','title']) {
   test(kind + ' keeps the configured Codex model and a read-only structured answer on low-effort HTTPS', async () => {
     const driver = createRuntimeDriver({getConnection: () => ({...connection, model:'configured-model'})});
     try {
@@ -443,4 +443,133 @@ test('only native project bindings admit Agent-initiated reads for the correct p
   assert.ok(structured.sentPromptSha256);
   await assert.rejects(run(projectFiles,'session','read_project_file','integration',false),{code:'SYSTEM_TOOL_POLICY'});
   assert.equal(reads.length,2);
+});
+
+test('project chat stops its admitted provider process, acknowledges only the owner and preserves other requests', async () => {
+  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {randomUUID}=await import('node:crypto');
+  const requests=createAssistantRequests(),driver=createRuntimeDriver({getConnection:()=>connection});
+  const id=randomUUID();
+  let accepted;
+  const admitted=new Promise(resolve=>{accepted=resolve;});
+  try {
+    const answer=requests.run(1,id,signal=>driver.assist({...input,requestId:id,kind:'note-question',
+      prompt:'TIMEOUT',timeoutMs:30000,noteThread:{noteId:'my-note'}},p=>{if(p.stage==='accepted')accepted();},{signal}));
+    const rejected=assert.rejects(answer, failure=>failure.code==='SYSTEM_USER_CANCELLED');
+    await admitted;
+    assert.deepEqual(await requests.stop(2,id),{requestId:id,stopped:false});
+    assert.deepEqual(await requests.stop(1,id),{requestId:id,stopped:true});
+    await rejected;
+    const another = await driver.assist({...input,requestId:'after-user-stop'});
+    assert.equal(another.output.schemaVersion,'quandeck.ai.classify.v1');
+  } finally { await driver.close(); }
+});
+
+test('assistant cancellation waits for a terminal acknowledgement and respects a completed reply', async () => {
+  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {randomUUID}=await import('node:crypto');
+  const registry=createAssistantRequests(), id=randomUUID();
+  let finish;
+  const answer=registry.run(1,id,()=>new Promise(resolve=>{finish=resolve;}));
+  await Promise.resolve();
+  const stop=registry.stop(1,id);
+  finish('ready');
+  assert.equal(await answer,'ready');
+  assert.deepEqual(await stop,{requestId:id,stopped:false});
+});
+
+test('an immediately stopped assistant request never starts inference',async()=>{
+  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {randomUUID}=await import('node:crypto');
+  const registry=createAssistantRequests(),id=randomUUID();
+  let invoked=false;
+  const assistant=createSystemAssistant({getConnection:()=>{invoked=true;return connection;}});
+  const result=registry.run(1,id,signal=>assistant.assist(input,undefined,{signal})).catch(e=>e.code);
+  assert.deepEqual(await registry.stop(1,id),{requestId:id,stopped:true});
+  assert.equal(await result,'SYSTEM_USER_CANCELLED');
+  assert.equal(invoked,false);
+});
+
+test('Claude project chat uses the SDK persistent session and original cwd across restarts; lost sessions fail explicitly', async () => {
+  const sessions=new Map(), saved=[], optionsSeen=[];
+  let wrongReceipt=false;
+  const sdk={query:({prompt,options})=>{
+    optionsSeen.push(options);
+    const sessionId=options.resume || options.sessionId;
+    if(options.resume) assert.ok(sessions.has(sessionId), 'resumed an unknown session');
+    const history=sessions.get(sessionId) ?? [];
+    history.push(prompt); sessions.set(sessionId,history);
+    const source=wrongReceipt ? 'WRONG_SESSION' : sessionId;
+    return {close(){},async *[Symbol.asyncIterator](){
+      yield {type:'system',subtype:'init',session_id:source,tools:[]};
+      yield {type:'result',subtype:'success',session_id:source,is_error:false,result:history.join(' / ')};
+    }};
+  }};
+  const open=()=>createRuntimeDriver({getConnection:()=>({...connection,tool:'claude'}),systemSdk:sdk,
+    initialNoteThreads:saved,saveNoteThreads:rows=>saved.splice(0,saved.length,...structuredClone(rows))});
+  const chat=(d,id,prompt)=>d.assist({...note,requestId:id,tool:'claude',kind:'project-chat',projectResearch:true,prompt,noteThread:{noteId:'analysis'}});
+  let d=open();
+  try {
+    const one=await chat(d,'claude-one','问题一');
+    await d.close(); d=open();
+    const two=await chat(d,'claude-two','问题二');
+    assert.equal(two.sourceSessionId,one.sourceSessionId);assert.equal(two.projectConversation,'resumed');
+    assert.equal(two.output.answer,'问题一 / 问题二');
+    const [first,next]=optionsSeen;
+    assert.equal(first.persistSession,true);assert.equal(next.resume,first.sessionId);
+    assert.equal(next.sessionId,undefined);assert.equal(next.cwd,first.cwd);
+    assert.match(next.systemPrompt,/按用户要求的深度和格式作答/);assert.deepEqual(next.tools,[]);
+    wrongReceipt=true;
+    await assert.rejects(chat(d,'claude-wrong','不应进入不同会话'),{code:'SYSTEM_RECEIPT_INVALID'});
+  } finally {await d.close();}
+});
+
+test('DSH continues legacy project chats in process and modern project chats across restarts', async()=>{
+  const dsh={...connection,tool:'dsh',projectPath:fileURLToPath(new URL('./fixtures',import.meta.url)),binary:fileURLToPath(new URL('./fixtures/dsh-system-peer.mjs',import.meta.url))};
+  let bindings=[];
+  const open=()=>createRuntimeDriver({getConnection:()=>dsh,initialNoteThreads:bindings,saveNoteThreads:rows=>{bindings=structuredClone(rows);}});
+  let runtime=open();
+  const ask=(requestId,projectId)=>runtime.assist({...note,tool:'dsh',projectId,requestId,kind:'project-chat',projectResearch:true,noteThread:{noteId:'analysis-'+projectId}});
+  const previous=process.env.QD_FIXTURE_MODERN;
+  try {
+    delete process.env.QD_FIXTURE_MODERN;
+    const first=await ask('legacy-first','legacy'), second=await ask('legacy-next','legacy');
+    assert.equal(first.output.answer,'初建');assert.equal(second.output.answer,'恢复');
+    assert.equal(second.sourceSessionId,first.sourceSessionId);
+    await runtime.close(); runtime=open();
+    const rehydrated=await runtime.assist({...note,tool:'dsh',projectId:'legacy',requestId:'legacy-reopen',kind:'project-chat',
+      projectResearch:true,noteThread:{noteId:'analysis-legacy'},projectChatHistory:[{connectionId:'first',问题:'之前的问题',回复:'已记住蓝色'}]});
+    assert.equal(rehydrated.projectConversation,'restored');
+    assert.notEqual(rehydrated.sourceSessionId,first.sourceSessionId);
+    assert.equal(rehydrated.output.answer,'恢复上次蓝色答案');
+    process.env.QD_FIXTURE_MODERN='1';
+    const modern=await ask('modern-first','modern');
+    await runtime.close(); runtime=open();
+    const resumed=await ask('modern-reopen','modern');
+    assert.equal(modern.output.answer,'初建');assert.equal(resumed.output.answer,'恢复');
+    assert.equal(resumed.sourceSessionId,modern.sourceSessionId);assert.equal(resumed.projectConversation,'resumed');
+  } finally {
+    if(previous===undefined)delete process.env.QD_FIXTURE_MODERN;else process.env.QD_FIXTURE_MODERN=previous;
+    await runtime.close();
+  }
+});
+
+test('only the initial project provider inherits legacy saved replies; resumed sessions receive only the latest input', async()=>{
+  const prompts=[];
+  const sdk={query:({prompt,options})=>{
+    prompts.push(prompt);
+    return {close(){},async *[Symbol.asyncIterator](){
+      yield {type:'result',subtype:'success',session_id:options.resume || options.sessionId,is_error:false,result:'收到'};
+    }};
+  }};
+  const runtime=createRuntimeDriver({getConnection:id=>({...connection,connectionId:id,tool:'claude'}),systemSdk:sdk});
+  const history=[{回复:'旧版的历史问答'},{connectionId:'provider-b',回复:'仅乙的答案'}];
+  const ask=(requestId,connectionId)=>runtime.assist({...note,requestId,connectionId,tool:'claude',kind:'project-chat',projectResearch:true,
+    noteThread:{noteId:'analysis'},projectChatHistory:history,prompt:'最新完整项目记忆及本次问题'});
+  try {
+    await ask('old-1','provider-a');await ask('old-2','provider-a');await ask('other','provider-b');
+    assert.match(prompts[0],/旧版的历史问答/);assert.doesNotMatch(prompts[0],/仅乙的答案/);
+    assert.equal(prompts[1],'最新完整项目记忆及本次问题');
+    assert.doesNotMatch(prompts[2],/旧版的历史问答/);assert.match(prompts[2],/仅乙的答案/);
+  } finally {await runtime.close();}
 });

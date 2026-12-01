@@ -76,7 +76,7 @@ export function ResultContent({ text, runId }: { text: string; runId?: string })
   </>;
 }
 
-export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry }: { entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; reviewEntry?: React.ReactNode }) {
+export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry,projectReview,sourceAction }: { entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; projectReview?:boolean; sourceAction?:()=>void; reviewEntry?: React.ReactNode }) {
   const resizeRef = useResultResize();
   const { snap, openSourceSession, openAttemptSource } = useWorkdeck();
   const { record, status, sessionId, runId } = entry;
@@ -85,7 +85,7 @@ export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit =
   const supportingFiles = (record.attachments ?? []).filter(file => !previews.some(preview => preview.id === file.id));
   const preferred = previews.find(file => /\.html?$/i.test(file.name)) ?? previews.find(file => /\.(png|jpe?g|webp|gif)$/i.test(file.name)) ?? previews[0];
   const immersive = previews.some(file => /\.html?$/i.test(file.name));
-  const source = () => sessionId ? openSourceSession(sessionId) : record.attemptId && openAttemptSource(taskId, record.attemptId);
+  const source = sourceAction ?? (() => sessionId ? openSourceSession(sessionId) : record.attemptId && openAttemptSource(taskId, record.attemptId));
   const download = () => {
     const url = URL.createObjectURL(new Blob([reportMarkdown(record)], { type: 'text/markdown;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = `${record.title.replace(/[\\/:*?"<>|]/g, '_')}.md`; link.click();
@@ -109,7 +109,7 @@ export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit =
     {immersive ? <details className="qd-result-text-details"><summary>交付摘要与说明</summary><div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} /></div></details> : <div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} /></div>}
     </OutputPictures.Provider>
     {!!(record.links?.length || supportingFiles.length) && <section className="qd-delivery-files"><h3>文件与参考资料</h3><OutputAssets report={{ ...record, attachments: supportingFiles }} /></section>}
-    {taskId && <ResultReply key={record.id} snapshot={snap} taskId={taskId} entry={entry} />}
+    {!projectReview && taskId && <ResultReply key={record.id} snapshot={snap} taskId={taskId} entry={entry} />}
     <details className="qd-delivery-provenance"><summary>交付记录</summary><p>{record.origin === 'human' ? '人工提交' : snap.agents.find(agent => agent.id === record.agentId)?.name ?? 'Agent 提交'} · {resultTime(record.at)}</p><dl><div><dt>结果</dt><dd>{record.id}</dd></div>{sessionId && <div><dt>来源会话</dt><dd>{sessionId}</dd></div>}</dl></details>
   </article>;
 }

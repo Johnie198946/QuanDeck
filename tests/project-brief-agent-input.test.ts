@@ -158,3 +158,60 @@ const deletedRef=savedProjectDiscussion(snapshot,[withRefs]);
 const lostPassage=deletedRef.ledger.notebook.discussions[0].references?.[0];
 assert.equal(lostPassage?.kind === 'passage' && lostPassage.text,undefined);
 assert.ok(!deletedRef.sourceNoteIds.includes(referenceNote.id));
+
+// A new child gets the current saved conversation and confirmed work state.
+// Retrying a stopped turn replaces its row; an unpublished draft never leaves its note.
+import type { ChatNote } from '../src/data/projectChatRecords';
+import { hashText } from '../src/data/contentHash';
+import { dispatchProjectMemory } from '../src/data/collaboration';
+import { projectRelayDocuments } from '../src/data/projectRelayDocuments';
+const owner = 'project-analysis-' + hashText(projectId);
+const projectChat: ChatNote = {...unrelated,id:owner,title:'项目分析',body:'已确认的项目分析',
+  projectChatDraftMaterials:[{kind:'link',url:'https://example.invalid/private-draft'}],
+  projectAnalysisChat:[
+    {id:'one',attempt:'attempt1',at,status:'answered',question:'录入设计决定',reply:{source:'desktop',sourceConnectionId:'first',text:'完整保存的回答'}},
+    {id:'two',attempt:'attempt2',at,status:'stopped',question:'第二问',partial:'回答尚未完成'},
+  ]};
+const foreignChat: ChatNote = {...projectChat,id:'project-analysis-' + hashText('elsewhere'),body:'FOREIGN_BODY',
+  projectAnalysisChat:[{id:'another',attempt:'other',at,status:'working',question:'FOREIGN_QUESTION'}]};
+const packet = savedProjectDiscussion(snapshot,[projectChat,foreignChat]);
+assert.deepEqual(packet.sourceNoteIds,[owner]);
+assert.equal(packet.ledger.notebook.chat?.[0].answer,'完整保存的回答');
+assert.equal(packet.ledger.notebook.chat?.[1].partial,'回答尚未完成');
+assert.equal(packet.ledger.notebook.chat?.[1].answer,undefined);
+assert.doesNotMatch(JSON.stringify(packet),/FOREIGN_|private-draft/);
+projectChat.projectAnalysisChat![1]={id:'two',attempt:'retry',at,status:'answered',question:'第二问',
+  reply:{source:'desktop',sourceConnectionId:'first',text:'完成的新答复',revision:{baseHash:'base',markdown:'提出的修订'}}};
+snapshot.project.notebookMemory = projectDiscussionRecords(projectId,[projectChat,foreignChat]);
+assert.equal(snapshot.project.notebookMemory.chat?.length,2);
+const childMemory = dispatchProjectMemory(snapshot);
+assert.match(childMemory,/完成的新答复/);
+assert.match(childMemory,/已确认的项目分析/);
+assert.match(childMemory,/提出的修订/);
+assert.doesNotMatch(childMemory,/回答尚未完成|FOREIGN_|private-draft/);
+assert.equal(projectDiscussionRecords(projectId,[{...projectChat,archivedAt:at},foreignChat]).chat,undefined);
+const originalAnalysis = {background:'用户提供的来源', acceptancePlan:'依次核对产出',
+  criteria:['新增核对项'], steps:[{title:'提取',action:'筛选必需条目',output:'要点清单'}], conclusion:'先整理资料，再核对清单。'};
+projectChat.projectTaskIntakes = {'work-0':{status:'ready',attempt:'report-one',at,report:originalAnalysis,
+  existingCriteria:['既有标准'],taskTitle:'整理资料',boardId:'generated-workflow',sessionId:'PRIVATE_AGENT_SESSION'}};
+foreignChat.projectTaskIntakes = {'foreign-task':{status:'failed',attempt:'elsewhere',at,error:'FOREIGN_ANALYSIS'}};
+snapshot.project.notebookMemory = projectDiscussionRecords(projectId,[projectChat,foreignChat]);
+const intakeMemory = buildProjectRelayMemory(snapshot,projectId), documents=projectRelayDocuments(intakeMemory);
+assert.deepEqual(intakeMemory.ledger.notebook.taskIntakes?.[0].report, originalAnalysis);
+assert.deepEqual(intakeMemory.ledger.notebook.taskIntakes?.[0].existingCriteria,['既有标准']);
+assert.equal(intakeMemory.blackboard.tasks.find(task=>task.key==='work-0')?.intakeAnalysis?.generatedBoardId,'generated-workflow');
+assert.match(documents.ledger,/依次核对产出/);
+assert.match(documents.blackboard,/先整理资料，再核对清单/);
+assert.doesNotMatch(JSON.stringify(intakeMemory),/PRIVATE_AGENT_SESSION|FOREIGN_ANALYSIS/);
+delete projectChat.projectTaskIntakes;
+snapshot.project.notebookMemory = projectDiscussionRecords(projectId,[projectChat]);
+
+collab.decisions.push({id:'revision1',decisionId:'onlyCurrent',revision:1,text:'已撤销的约定',kind:'constraint',authority:'confirmed',at,source:'human'},
+  {id:'revision2',decisionId:'onlyCurrent',revision:2,text:'已撤销的约定',kind:'constraint',authority:'withdrawn',at,source:'human'},
+  {id:'revision3',decisionId:'activeDecision',revision:1,text:'只做黑色图标',kind:'constraint',authority:'confirmed',at,source:'human'});
+collab.checkpoints.push({id:'check',runId:'run',key:'work-0',at,completed:['已更新图标'],remaining:['核对窗口'],note:'已导出'});
+const board=projectRelayDocuments(buildProjectRelayMemory(snapshot,projectId)).blackboard;
+assert.match(board,/只做黑色图标/);
+assert.match(board,/已更新图标/);
+assert.match(board,/核对窗口/);
+assert.doesNotMatch(board,/已撤销的约定|完整保存的回答/);

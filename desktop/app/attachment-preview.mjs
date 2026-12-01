@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { realpath, open, mkdir, lstat, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { realpath, open, mkdir, lstat, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +11,7 @@ import { parseOfficePreview } from './office-preview.mjs';
 
 export const PREVIEW_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'mov', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt', 'md', 'html', 'htm'];
 const types = { png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'], mp4: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'], pdf: ['pdf', 'application/pdf'], docx: ['document'], xlsx: ['spreadsheet'], pptx: ['slides'], csv: ['text'], txt: ['text'], md: ['text'], diff: ['text'], patch: ['text'], html: ['html'], htm: ['html'] };
+const sourceExtension = /\.(?:c|cc|cpp|h|hpp|java|kt|swift|go|rs|py|rb|ts|tsx|js|jsx|mjs|cjs|vue|svelte|css|scss|sql|sh|json|ya?ml|toml|xml|diff|patch)$/i;
 const kindOf = file => types[path.extname(file).slice(1).toLowerCase()];
 const inside = (root, file) => file !== root && file.startsWith(root + path.sep);
 const maximum = kind => kind === 'video' ? 120 * 1024 * 1024 : 20 * 1024 * 1024;
@@ -162,13 +165,28 @@ function publishedAttachment(project, outputId, attachmentId, reference) {
 export async function previewOutputAttachment({ snapshot, attachment }, projectId, outputId, attachmentId, reference) {
   const project = await snapshot(projectId);
   if (!project || project.project?.id !== projectId || project.project?.deletedAt) throw new Error('成果附件不存在');
-  const file = reference === undefined
-    ? project.outputs?.[outputId]?.attachments?.find(value => value.id === attachmentId)
-    : publishedAttachment(project, outputId, attachmentId, reference);
+  let file;
+  if (reference?.kind === 'review') {
+    const artifact = project.collaboration?.artifacts?.find(row => row.id === reference.artifactId &&
+      row.key === reference.scope && row.hash === reference.hash && (row.outputId ?? '') === outputId);
+    file = artifact?.attachments?.find(row => row.id === attachmentId);
+  } else {
+    file = reference === undefined
+      ? project.outputs?.[outputId]?.attachments?.find(value => value.id === attachmentId)
+      : publishedAttachment(project, outputId, attachmentId, reference);
+  }
   if (!file) throw new Error('成果附件不存在');
   const bytes = Buffer.from(await attachment(projectId, attachmentId));
   if (bytes.length !== file.size) throw new Error('附件内容与记录不一致');
-  if (file.contentHash && createHash('sha256').update(bytes).digest('hex') !== file.contentHash.toLowerCase()) throw new Error('附件内容校验失败，与已保存版本不一致');
+  const hash = file.contentHash ?? file.sha256;
+  if (hash && createHash('sha256').update(bytes).digest('hex') !== hash.toLowerCase()) throw new Error('附件内容校验失败，与已保存版本不一致');
+  if (sourceExtension.test(file.name)) {
+    if (bytes.length > maximum('text')) throw Error('文件过大，无法在此预览');
+    const truncated = bytes.length > 100000;
+    const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(0, 100000), {stream:truncated});
+    if (text.includes('\0')) throw Error('此文件无法作为文本预览');
+    return {name:file.name, path:'', size:bytes.length, kind:'text', text, truncated};
+  }
   return { name: file.name, path: '', size: bytes.length, ...parseAttachment(bytes, file.name) };
 }
 
@@ -192,14 +210,30 @@ export async function previewKnowledgeAttachment({ readLibrary, readBytes, thumb
   const library = readLibrary();
   const file = knowledgeAttachment(library, noteId, fileId);
   if (!file) throw new Error('未找到这篇笔记中的附件');
-  const bytes = await readBytes(file.id);
+  if (/\.xls(?:x|m|b)?$/i.test(file.name) && file.size > 20 * 1024 * 1024)
+    throw Error('大型工作簿可下载原件后用 Excel 打开。');
+  if (file.size > 25 * 1024 * 1024) throw Error('大型附件，可下载原件查看。');
+  return previewOwnedAttachment(file,Buffer.from(await readBytes(file.id)),thumbnail);
+}
+export async function decodeApplePhoto(source, output, size, format = 'jpeg') {
+  await promisify(execFile)('/usr/bin/sips', [
+    '-s', 'format', format, ...(format==='jpeg'?['-s','formatOptions','88']:[]), '-Z', String(size), source, '--out', output,
+  ], {timeout:15000,maxBuffer:65536}).catch(() => { throw Error('系统无法解码这张照片，可以下载原件。'); });
+  return readFile(output);
+}
+
+export async function previewOwnedAttachment(file,bytes,thumbnail,{imageThumbnail=false}={}) {
+  if (file.sha256 && createHash('sha256').update(bytes).digest('hex') !== file.sha256.toLowerCase()) throw Error('附件内容校验失败');
   if (bytes.length !== file.size) throw new Error('附件内容与记录不一致');
   const info = { name: file.name, path: '', size: bytes.length };
   const ext = path.extname(file.name).toLowerCase();
-  if (thumbnail && ['.doc', '.xls', '.ppt'].includes(ext)) {
+  const applePhoto = /\.(heic|heif)$/i.test(ext) || /^image\/(heic|heif)$/i.test(file.type);
+  const photoExtension = applePhoto ? (ext === '.heif' || file.type === 'image/heif' ? '.heif' : '.heic') : ext;
+  if (thumbnail && (applePhoto || imageThumbnail && /\.(png|jpe?g|gif|webp)$/i.test(ext) || ['.doc', '.xls', '.ppt'].includes(ext))) {
+    if (bytes.length > 25 * 1024 * 1024) throw Error('附件过大，可以下载原件查看。');
     const directory = await mkdtemp(path.join(tmpdir(), 'quandeck-note-preview-'));
     try {
-      const source = path.join(directory, 'preview' + ext);
+      const source = path.join(directory, 'preview' + photoExtension);
       await writeFile(source, bytes, { flag: 'wx', mode: 0o600 });
       const image = await thumbnail(source);
       if (!image.length) throw new Error('系统无法预览这个文件，可以下载原件');

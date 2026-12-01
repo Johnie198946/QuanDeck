@@ -16,6 +16,7 @@ export interface TodoOutcome {
 }
 
 export interface TodoFollowup {
+  scheduleTitle?: string;
   dayEnd?: boolean;
   progress?: ScheduleProgress[];
   dueAt: string;
@@ -24,6 +25,7 @@ export interface TodoFollowup {
 }
 
 export interface NoteTodo {
+  scheduleTitle?: string;
   dayEnd?: boolean;
   follows?: import('./scheduleProgress').FollowupSource;
   outcome?: TodoOutcome;
@@ -79,6 +81,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
   return value.every(item => {
     if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || (!item.follows && rows.has(item.lineIndex)) ||
       !Number.isSafeInteger(item.lineIndex) || item.lineIndex < 0 || item.lineIndex >= lines.length ||
+      (item.scheduleTitle !== undefined && (typeof item.scheduleTitle !== 'string' || !item.scheduleTitle.trim())) ||
       (item.dayEnd !== undefined && typeof item.dayEnd !== 'boolean') ||
       typeof item.text !== 'string' || !item.text.trim() || !validTime(item.dueAt) || !validTime(item.createdAt) ||
       (item.progress !== undefined && (!Array.isArray(item.progress) || !item.progress.every(isScheduleProgress))) ||
@@ -94,7 +97,8 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
         (outcome.purpose !== undefined && (typeof outcome.purpose !== 'string' || outcome.purpose.length > 240)) ||
         (outcome.url !== undefined && (typeof outcome.url !== 'string' || !outcomeUrl(outcome.url))))) return false;
     if (followup !== undefined && (!followup || !validTime(followup.dueAt) ||
-        (followup.dayEnd !== undefined && typeof followup.dayEnd !== 'boolean') ||
+        (followup.scheduleTitle !== undefined && (typeof followup.scheduleTitle !== 'string' || !followup.scheduleTitle.trim())) ||
+      (followup.dayEnd !== undefined && typeof followup.dayEnd !== 'boolean') ||
         (followup.receivedAt !== undefined && !validTime(followup.receivedAt)) ||
         (followup.note !== undefined && typeof followup.note !== 'string'))) return false;
     if (item.follows && (typeof item.follows.parentId !== 'string' || !item.follows.parentId ||

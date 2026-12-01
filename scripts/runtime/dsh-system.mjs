@@ -21,6 +21,7 @@ const allowed = new Set(['cordis-plugin-timer', ...[
 const required = ['dsh-llm','dsh-session','dsh-agent','dsh-tools','dsh-system-prompt','dsh-agent-loop','dsh-sdk-app','dsh-sdk-jsonrpc-server'].map(name=>`@deepseek-ai/${name}`);
 const unavailable = () => Object.assign(new Error('此 DSH 配置暂不支持隔离检测，请检查 DSH SDK 配置后重试'), { code: 'SYSTEM_ADAPTER_UNSUPPORTED' });
 const plain = node => isScalar(node) && !node.tag ? node.value : undefined;
+const sessionStoragePlugin = '@deepseek-ai/dsh-session-persistence-jsonl';
 function entries(source) {
   try {
     const doc = parseDocument(source, { prettyErrors:false, strict:true, uniqueKeys:true });
@@ -40,21 +41,22 @@ const resetConfig = (name, instructions) => ({
   '@deepseek-ai/dsh-agent-loop': {agents:[]},
   '@deepseek-ai/dsh-sdk-jsonrpc-server': {maxTokensAsSuccess:false},
 }[name]);
-export function buildDshSystemPatch(source, instructions) {
+export function buildDshSystemPatch(source, instructions, persistent = false) {
   const rows=entries(source);
   for (const name of required) if (rows.filter(r=>r.name===name).length!==1) throw unavailable();
-  return rows.map(({id,name,row}) => ({id, ...(!allowed.has(name) ? {disabled:true} : resetConfig(name,instructions) ? {disabled:false,config:resetConfig(name,instructions)} : {disabled:plain(row.get('disabled',true))===true})}));
+  return rows.map(({id,name,row}) => ({id, ...(persistent && name === sessionStoragePlugin ? {disabled:false,config:{}} : !allowed.has(name) ? {disabled:true} : resetConfig(name,instructions) ? {disabled:false,config:resetConfig(name,instructions)} : {disabled:plain(row.get('disabled',true))===true})}));
 }
-export function verifyDshSystemConfig(source, instructions) {
+export function verifyDshSystemConfig(source, instructions, persistent = false) {
   const rows=entries(source);
   for (const {name,row} of rows) {
+    if (persistent && name === sessionStoragePlugin) continue;
     if (!allowed.has(name) && plain(row.get('disabled',true))!==true) throw unavailable();
     const config=resetConfig(name,instructions);
     if (config && (plain(row.get('disabled',true))===true || JSON.stringify(row.get('config')?.toJSON())!==JSON.stringify(config))) throw unavailable();
   }
-  for (const name of required) if (rows.filter(r=>r.name===name&&plain(r.row.get('disabled',true))!==true).length!==1) throw unavailable();
+  for (const name of persistent ? [...required,sessionStoragePlugin] : required) if (rows.filter(r=>r.name===name&&plain(r.row.get('disabled',true))!==true).length!==1) throw unavailable();
 }
-export async function prepareDshSystem(connection, cwd, instructions, { runtimeInvocation, commandInvocation, execute = executeFile, signal, modelConfigDirectory } = {}) {
+export async function prepareDshSystem(connection, cwd, instructions, { runtimeInvocation, commandInvocation, execute = executeFile, signal, modelConfigDirectory, persistent = false } = {}) {
   let modelConfig;
   const dump=async (args, projectPath) => {
     modelConfig=connection.dshModelConfig ? await readDshModelConfig(connection.dshModelConfig,{storageDir:modelConfigDirectory}) : undefined;
@@ -67,8 +69,8 @@ export async function prepareDshSystem(connection, cwd, instructions, { runtimeI
   const defaults=!modelConfig&&connection.provider&&connection.model ? {provider:connection.provider,model:connection.model} : parseDshDefaults(source);
   if(modelConfig&&['provider','model','reasoningEffort'].some(key=>defaults[key]!==modelConfig[key])) throw unavailable();
   const patchPath=path.join(cwd,'system.patch.json');
-  await writeFile(patchPath,JSON.stringify(buildDshSystemPatch(source,instructions)),{mode:0o600});
+  await writeFile(patchPath,JSON.stringify(buildDshSystemPatch(source,instructions,persistent)),{mode:0o600});
   signal?.throwIfAborted();
-  verifyDshSystemConfig(await dump(['--patch',patchPath,'--dump-config'],cwd),instructions);
+  verifyDshSystemConfig(await dump(['--patch',patchPath,'--dump-config'],cwd),instructions,persistent);
   return {patchPath,defaults};
 }

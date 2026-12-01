@@ -127,6 +127,7 @@ export function createKnowledgeFileReader({
     const apple = ext === ".pdf" || images.has(ext);
     if (!office[ext] && !textExt.has(ext) && !(apple && platform === "darwin"))
       return { status: "unsupported" };
+    if (file.size > (office[ext] ? 20 : 25) * 1024 * 1024) return { status: "unsupported" };
     const bytes = Buffer.from(await readBytes(file.id));
     if (bytes.length !== file.size || (file.sha256 && hash(bytes) !== file.sha256.toLowerCase()))
       throw Error("附件与原始记录不符");

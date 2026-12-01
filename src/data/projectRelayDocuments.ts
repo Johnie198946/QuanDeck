@@ -38,8 +38,9 @@ export function projectRelayDocuments({ledger, blackboard}: Memory) {
   const board = ['# ' + ledger.project.name + ' · 协作黑板',
     ...[...grouped].map(([label,lines]) => '## ' + label + '\n\n' + lines.join('\n\n'))];
   const {tasks: _tasks, ...otherItems} = blackboard;
+  const boardSections: Record<string, string> = {openDecisions:'待定事项', confirmedDecisions:'已确认的要求与决定', chosenOptions:'已选方案'};
   for (const [key, value] of Object.entries(otherItems)) {
-    if (Array.isArray(value) && value.length) board.push('## ' + (key === 'openDecisions' ? '待定事项' : key) + '\n\n' + record(value));
+    if (Array.isArray(value) && value.length) board.push('## ' + (boardSections[key] ?? key) + '\n\n' + record(value));
   }
   if (board.length === 1) board.push('目前没有待协调事项。');
   return {ledger:book.join('\n\n'),blackboard:board.join('\n\n')};

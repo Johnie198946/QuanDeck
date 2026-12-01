@@ -5,6 +5,7 @@ import './note-insert.css';
 interface Props {
   disabled: boolean;
   onPicture: () => void;
+  onPlace?: () => void;
   onAttach: () => void;
   onLink: () => void;
   onTranscript: () => void;
@@ -14,7 +15,7 @@ interface Props {
 
 const columns = 6;
 const rows = 5;
-export function NoteInsertMenu({ disabled, onPicture, onAttach, onLink, onTranscript, onRule, onTable }: Props) {
+export function NoteInsertMenu({ disabled, onPlace, onPicture, onAttach, onLink, onTranscript, onRule, onTable }: Props) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
   const [chooseTable, setChooseTable] = useState(false);
@@ -33,6 +34,7 @@ export function NoteInsertMenu({ disabled, onPicture, onAttach, onLink, onTransc
     ['分隔线', 'rule', () => insert(onRule)],
     ['导入转写', 'pencil', () => insert(onTranscript)],
   ];
+  if(onPlace) options.splice(3,0,['地址','pin',() => insert(onPlace)]);
   return <div className="qd-writer-tools qd-insert-tools">
     <button type="button" className="qn-insert-button" disabled={disabled} popoverTarget={id} aria-haspopup="dialog">
       <Icon name="plus" size={15}/>插入<Icon name="chevron-down" size={13}/>
@@ -60,7 +62,7 @@ export function NoteInsertMenu({ disabled, onPicture, onAttach, onLink, onTransc
               onClick={() => insert(() => onTable(r + 1, c + 1))}/>;
           })}
         </div>
-      </> : options.map(([label, icon, action]) => <button type="button" className="qn-insert-item" key={label} onClick={action}>
+      </> : options.map(([label, icon, action]) => <button type="button" className="qn-insert-item" key={label} data-activity-control={icon === 'picture' || icon === 'attachment' ? 'action.' + icon : undefined} onClick={action}>
         <Icon name={icon} size={17}/><span>{label}</span>{label === '表格' && <Icon name="chevron-right" size={14}/>}
       </button>)}
     </div>

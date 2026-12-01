@@ -1,3 +1,4 @@
+export { tripPlanningInstruction, savedTripOutline } from './tripChatContext';
 export { resolveNoteTodoDue } from './noteTodoDue';
 export { LocalWorkdeckDataSource } from './repository';
 export { createRuntimeDataSource } from './runtimeDataSource';
@@ -33,6 +34,15 @@ export { findResultContinuation } from './resultContinuation';
 export { canvasMethodPlan } from './canvasMethod';
 export { methodBoards } from './methodBoards';
 
-export { projectDiscussionRecords } from './projectRelayMemory';
+export { projectDiscussionRecords, projectIntakeMemory } from './projectRelayMemory';
 
 export { canvasWorkflowPlan, saveCanvasWorkflowResults } from './canvasWorkflow';
+
+export {readWorkbenchTaskBrief,findWorkbenchFile,pruneTaskWorkbenchLinks} from './workbenchTaskBrief';
+export { noteTaskIntake, recordNoteTaskIntake } from './noteTaskIntake';
+
+export { projectNoteActivity } from './noteReceipts';
+export { taskResultEntries } from './resultPresentation';
+
+export { dateInZone, dayBounds, nextDate } from './timeline';
+export { scheduleDate } from './scheduleOccurrence';

@@ -169,7 +169,11 @@ async function main() {
     assert.equal((await readProject()).tasks[taskIdForPlan].sessionIds.length,0);
   } finally { runtime.dispose(); }
   await restarted.setTaskOwner(taskIdForPlan,'agent');
-  await assert.rejects(restarted.completePlanFollowup(plan.id,true,projectId,'旧页面上的人工操作'),/成果验收/);
+  await restarted.completePlanFollowup(plan.id,true,projectId,'人工完成了这条跟进日程');
+  const afterSchedule=(await readProject());
+  assert.ok(scheduleEntries([],[afterSchedule]).find(row=>'planId' in row && row.planId===plan.id)?.done);
+  assert.equal(afterSchedule.tasks[taskIdForPlan].completion,null,'日程完成不等于验收任务');
+  await restarted.completePlanFollowup(plan.id,false,projectId);
   assert.equal((await readProject()).tasks[taskIdForPlan].schedulePlanId,plan.id);
   const readStage=async()=>{
     const snapshot=await readProject(), entries=scheduleEntries([],[snapshot]).filter(row=>'planId' in row && row.planId===plan.id);

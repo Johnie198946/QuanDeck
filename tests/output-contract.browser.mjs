@@ -33,6 +33,24 @@ try{
  await dialog.getByRole('textbox',{name:'使用说明交付正文'}).fill('保留尚未提交的草稿');
  assert(await submit.isDisabled());
  assert(await dialog.getByRole('button',{name:'存草稿',exact:true}).isEnabled());
+ await dialog.getByRole('button',{name:'关闭成果编辑'}).click();
+ const draftId=await page.evaluate(()=>window.outputContractFixture.mountStoredDraft());
+ const stored=page.getByRole('dialog',{name:'编辑成果'});
+ const remove=stored.getByRole('button',{name:'移除',exact:true});
+ await remove.click();
+ const confirmation=page.getByRole('dialog',{name:'删除成果草稿？'});
+ const cancel=confirmation.getByRole('button',{name:'取消',exact:true});
+ const confirm=confirmation.getByRole('button',{name:'删除',exact:true});
+ await cancel.waitFor();
+ const a=await cancel.boundingBox(),b=await confirm.boundingBox();
+ assert(a&&b&&a.x<b.x&&a.y===b.y,'destructive actions share a horizontal row');
+ await confirmation.getByRole('button',{name:'关闭删除确认'}).click();
+ await confirmation.waitFor({state:'detached'});
+ assert(await remove.evaluate(el=>document.activeElement===el),'closing the child dialog restores focus');
+ await remove.click();await page.mouse.click(8,8);await confirmation.waitFor({state:'detached'});
+ assert(await page.evaluate(async id=>Boolean((await window.outputContractFixture.api.load()).outputs[id]),draftId),'dismissal keeps the draft');
+ await remove.click();await confirm.click();await stored.waitFor({state:'detached'});
+ assert(!(await page.evaluate(async id=>Boolean((await window.outputContractFixture.api.load()).outputs[id]),draftId)),'confirmed removal deletes the persisted draft');
  assert.deepEqual(errors,[]);
- await writeFile(path.join(output,'checks.json'),JSON.stringify({isolatedFixture:true,backendCommit:false,requiredAndOptional:true,acceptanceIsSeparate:true,taskRevisionChangeBlocksCandidate:true,realBrowserUploadAndPaste:true,draftPayload:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));console.log('Output contract UI: per-item body/file inputs, upload and paste, candidate-only submission, stale-revision guard, partial drafts, keyboard and four widths passed');
+ await writeFile(path.join(output,'checks.json'),JSON.stringify({isolatedFixture:true,backendCommit:false,requiredAndOptional:true,acceptanceIsSeparate:true,taskRevisionChangeBlocksCandidate:true,realBrowserUploadAndPaste:true,draftPayload:true,sharedDraftDeletion:true,keyboard:true,widths:[320,768,1024,1440],errors},null,2));console.log('Output contract UI: per-item body/file inputs, upload and paste, candidate-only submission, stale-revision guard, partial drafts, keyboard and four widths passed');
 }finally{await browser.close();}

@@ -3,62 +3,62 @@
   "assets": [
     {
       "path": "desktop/icons/QuanDeck.icns",
-      "sha256": "5fc1806e6caea17347723a7d2e05f173aae3d6bfad19680a69c9972ec0fd841d",
+      "sha256": "812b3b37f39b10da7b5a3d92a3633e9d43b6f30c3d7de168b9e00f4dc50836b5",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.ico",
-      "sha256": "4df89c753c67e42ab5323aa8fcee63b4870450756c676804f67c2b9c99bbbe44",
+      "sha256": "2feed2df94b1ca51e84c6d47c071fa0baf4d9f556b6129f7f7bdf40c56e52686",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_128x128.png",
-      "sha256": "8d9848446ab60e9c7bfa31168a63b7127269ed6981166273e2004908c735a1f9",
+      "sha256": "a630796eaae9f683c588fb97ac469581390bb6345e9d3d789435e1bd6c9760d8",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_128x128@2x.png",
-      "sha256": "3516cac3e23b4d66fa042b7b2c943ea21675d354bd86c80fd08faebe4806d357",
+      "sha256": "3419c50be8a33afd878be370485537f966d7c5615329c0e2ca218d8d86059dc8",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_16x16.png",
-      "sha256": "3b40ec4ad04d2c77b351b2a24b7a1688702e950305e7fde2212119556e65eb58",
+      "sha256": "8ddd3f5b3d5f7f10c0051cca184ba669132da07dc6a4cc92db8f63e99520e6ce",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_16x16@2x.png",
-      "sha256": "b13c2b5cdd1e195a6a4ed306e8786637e49a61014f7e1e1decf4c56d90baf057",
+      "sha256": "11593040617e14a8672e0db2f556476a9294744df6d3ebc3a35f962c7776131d",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_256x256.png",
-      "sha256": "3516cac3e23b4d66fa042b7b2c943ea21675d354bd86c80fd08faebe4806d357",
+      "sha256": "3419c50be8a33afd878be370485537f966d7c5615329c0e2ca218d8d86059dc8",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_256x256@2x.png",
-      "sha256": "cf476e613a7b454a0ef65265a483bffca46dae416516de0f6a081df9b3048137",
+      "sha256": "a4e42090f9c96171960cf494b3f276337af48f96159edb2f1e2b774359af6082",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_32x32.png",
-      "sha256": "b13c2b5cdd1e195a6a4ed306e8786637e49a61014f7e1e1decf4c56d90baf057",
+      "sha256": "11593040617e14a8672e0db2f556476a9294744df6d3ebc3a35f962c7776131d",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_32x32@2x.png",
-      "sha256": "91b7d9a5592ad2d23295ded81165807a1d384aaee521ec6608e99a405f628795",
+      "sha256": "fe2c948e304c7951fbc8d812a120f11235e65fdc6409bdeaa5a97409f4bae974",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_512x512.png",
-      "sha256": "cf476e613a7b454a0ef65265a483bffca46dae416516de0f6a081df9b3048137",
+      "sha256": "a4e42090f9c96171960cf494b3f276337af48f96159edb2f1e2b774359af6082",
       "category": "product-brand"
     },
     {
       "path": "desktop/icons/QuanDeck.iconset/icon_512x512@2x.png",
-      "sha256": "5cb4738280a672ee9a40def4663f617def74328643c7be8ffdf571a9f454313d",
+      "sha256": "3d175962de95d861de4f71061a6d3a21764489735b0da8e782efb13d959985a6",
       "category": "product-brand"
     },
     {
@@ -185,6 +185,36 @@
       "path": "src/assets/agents/hermes.png",
       "sha256": "89b4442a3310a1a24b08b72e0404400257b9739ef619074ff43db26bc61bc9d6",
       "category": "product-brand"
+    },
+    {
+      "path": "ui/workbench/covers/mist-1.webp",
+      "sha256": "7973f43f51bd64381af08bf2775689f157983f93074b6f051290171ff09d4b97",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/covers/mist-2.webp",
+      "sha256": "d48509938ac604967e792e114c5ace975ff4c60c1de82430c44846c79c71a3a6",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/covers/mist-3.webp",
+      "sha256": "17ae16a7792ae45f74470da36ddf5029d6439e836b181fc26fa1f79a03bfd3d6",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/covers/mist-4.webp",
+      "sha256": "4248df30fda0c6c01bda3ee2f4de852d896d2e46a8f94d33ac73b23b8c92826c",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/covers/mist-5.webp",
+      "sha256": "085853191a22280c209b5acde962fe0d44640145306dfe299b671b7df4a0b759",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/covers/mist-6.webp",
+      "sha256": "595625e3c39b669dc5893badbd45737bb6c70ce78d898cc2cf4cc2190f79499f",
+      "category": "product-artwork"
     }
   ]
 }

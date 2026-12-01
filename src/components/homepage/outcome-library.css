@@ -43,3 +43,6 @@
 .qh-outcome-path li small, .qh-outcome-path time { color:#56697b; font-size:11px; }
 .qh-outcome-path time { margin-right:7px; white-space:nowrap; }
 .qh-outcome-path li p { margin:3px 0; white-space:pre-wrap; }
+.qh-outcome-preview { display: grid; gap: 8px; margin: 10px 0 14px; min-width: 0; }
+.qh-outcome-preview > button { justify-self: start; }
+.qh-outcome-preview [aria-pressed=true] { background: var(--qr-inset,#eceee8); }

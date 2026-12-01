@@ -31,6 +31,13 @@ assert.equal(transfer.targetTaskKey, target);
 assert.equal(transfer.sourceArtifactId, snapshot.collaboration!.tasks[source].acceptedArtifactId);
 assert.equal(transfer.sourceReviewId, snapshot.collaboration!.reviews.at(-1)!.id);
 assert(transfer.sourceHandoffId && transfer.sourceHandoffHash);
+const expectedSource={artifactId:transfer.sourceArtifactId,artifactHash:transfer.sourceArtifactHash,version:1,
+  submissionId:submission,reviewId:transfer.sourceReviewId,handoffHash:transfer.sourceHandoffHash};
+const trial=structuredClone(snapshot);
+const pinned={...input,expectedSource,idempotencyKey:'frozen-review'};
+assert.equal(createTaskFromHandoffIn(trial,trial.project.id,{...pinned,expectedSource:{...expectedSource,artifactHash:'other'}}).code,'HANDOFF_VERSION_CHANGED');
+assert.ok(createTaskFromHandoffIn(trial,trial.project.id,pinned).ok);
+assert.equal(createTaskFromHandoffIn(trial,trial.project.id,pinned).replayed,true);
 const beforeReplay = Object.keys(snapshot.tasks).length;
 const replay = createTaskFromHandoffIn(snapshot, snapshot.project.id, input);
 assert.equal(replay.taskId, target);

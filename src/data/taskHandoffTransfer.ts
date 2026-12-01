@@ -1,3 +1,4 @@
+import { matchesAcceptedSource, type AcceptedSourcePin } from '../../ui/workbench/acceptedNextStepSource';
 import { applyCollaboration, ensureCollaboration, hashText } from './collaboration';
 import { getTaskHandoff, type TaskHandoffTransfer } from './taskHandoff';
 import type { Snapshot, CommandResult } from './types';
@@ -6,6 +7,7 @@ export type { TaskHandoffTransfer } from './taskHandoff';
 
 export interface CreateTaskFromHandoffInput {
   sourceTaskKey: string;
+  expectedSource?: AcceptedSourcePin;
   title: string;
   goal?: string;
   execute?: boolean;
@@ -30,7 +32,10 @@ export function createTaskFromHandoffIn(
   const reject = (code: string, message: string): CreateTaskFromHandoffResult => ({ ok: false, code, message });
   if (snapshot.project.id !== projectId) return reject('PROJECT_MISMATCH', '任务交接必须在当前项目内创建');
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => !['sourceTaskKey', 'title', 'goal', 'execute', 'idempotencyKey', 'targetTaskKey', 'expectedTargetVersion'].includes(key)) ||
+      Object.keys(input).some(key => !['sourceTaskKey', 'title', 'goal', 'execute', 'idempotencyKey', 'targetTaskKey', 'expectedTargetVersion', 'expectedSource'].includes(key)) ||
+      input.expectedSource !== undefined && (!input.expectedSource || typeof input.expectedSource !== 'object' ||
+        !Number.isSafeInteger(input.expectedSource.version) || input.expectedSource.version < 1 ||
+        !(['artifactId','artifactHash','submissionId','reviewId','handoffHash'] as const).every(key=>typeof input.expectedSource![key]==='string' && input.expectedSource![key].length>0)) ||
       typeof input.sourceTaskKey !== 'string' || typeof input.title !== 'string' ||
       !input.title.trim() || input.title.trim().length > 200 ||
       input.goal !== undefined && (typeof input.goal !== 'string' || !input.goal.trim() || input.goal.length > 12000) ||
@@ -40,7 +45,8 @@ export function createTaskFromHandoffIn(
     return reject('SCHEMA_INVALID', '交接任务的来源、标题或请求编号无效');
   const title = input.title.trim(), goal = input.goal?.trim() || title;
   const fingerprint = hashText(JSON.stringify({ projectId, sourceTaskKey: input.sourceTaskKey, title, goal, execute: input.execute === true,
-    targetTaskKey: input.targetTaskKey, expectedTargetVersion: input.expectedTargetVersion }));
+    targetTaskKey: input.targetTaskKey, expectedTargetVersion: input.expectedTargetVersion, expectedSource:input.expectedSource && [input.expectedSource.artifactId,input.expectedSource.artifactHash,
+      input.expectedSource.version,input.expectedSource.submissionId,input.expectedSource.reviewId,input.expectedSource.handoffHash] }));
   const c = ensureCollaboration(snapshot);
   const prior = c.handoffTransfers?.find(transfer => transfer.idempotencyKey === input.idempotencyKey);
   if (prior) {
@@ -52,6 +58,8 @@ export function createTaskFromHandoffIn(
   if (!source || source.archived || !source.acceptedArtifactId || !memory ||
       memory.reviewStatus !== 'accepted' || !memory.current || memory.stale || !memory.reviewId)
     return reject('HANDOFF_SOURCE_NOT_READY', '来源任务需要有当前有效的已验收成果，才能交给新任务');
+  if(input.expectedSource!==undefined && !matchesAcceptedSource(snapshot,memory,input.expectedSource))
+    return reject('HANDOFF_VERSION_CHANGED','这版成果或验收记录已变化，请重新打开当前版本。');
   const target = input.targetTaskKey ? c.tasks[input.targetTaskKey] : undefined;
   if (input.targetTaskKey) {
     if (!target || target.workItemId || target.archived || target.key === source.key)

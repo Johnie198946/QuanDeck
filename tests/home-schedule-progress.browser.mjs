@@ -15,7 +15,9 @@ try {
   await page.clock.setFixedTime(new Date('2026-11-26T11:10:00+08:00'));
   await page.goto(origin,{waitUntil:'networkidle'});
   await page.getByRole('region',{name:'日程',exact:true}).waitFor().catch(async error=>{console.error(errors,await page.locator('body').innerText());throw error;});
-  await page.evaluate(async () => {
+  const longProgress='已收到两种房型的报价。'+
+    '还需要向三家旅馆复核入住时间、行李寄存和提前取消的条件，再把逐项差异交给团队。'.repeat(3);
+  await page.evaluate(async longProgress => {
     const { localDataSource: api } = await import('/src/data/repository.ts');
     if(window.quandeckDesktop || (await api.listProjects()).length) throw Error('Use an empty browser profile');
     const {projectId} = await api.createProject({name:'京都摄影手册',timeZone:'Asia/Shanghai'});
@@ -23,23 +25,54 @@ try {
       payload:{title:'校对路线图',goal:'校对路线图',criteria:['能核对换乘'],owner:'me'}});
     if(!result.ok)throw Error(result.message);
     await api.addPlan({taskId:result.resourceId,title:'校对路线图',kind:'flexible',start:'10:30',minutes:30,date:'2026-11-25'},projectId);
+    const {noteTaskKey}=await import('/src/data/noteTaskSource.ts');
+    const agentTitle='核对交通接驳计划';
+    const agentTask=await api.createTaskWithAttachments(agentTitle,[],projectId,{
+      key:noteTaskKey('schedule-layout-fixture',0,agentTitle),title:agentTitle,
+      noteSource:{noteId:'schedule-layout-fixture',lineIndex:0},schedule:{date:'2026-11-26',start:'18:00'},
+    });
+    if(!agentTask.ok) throw Error(agentTask.message);
+    await api.switchProject(projectId);
+    await api.setTaskOwner(agentTask.taskId,'agent');
     const titles=['联系京都向导','确认温泉旅馆','汇总行程预算'];
     const dates=['2026-11-25T09:00:00+08:00','2026-11-23T13:30:00+08:00','2026-11-26T16:15:00+08:00'];
     const createdAt='2026-11-20T10:00:00+08:00';
-    const progress=[{id:'seed',text:'已收到两种房型的报价',at:'2026-11-25T15:40:00+08:00'}];
+    const progress=[{id:'seed',text:longProgress,at:'2026-11-25T15:40:00+08:00'}];
     const todos=titles.map((text,lineIndex)=>({id:'t-'+lineIndex,text,lineIndex,dueAt:dates[lineIndex],createdAt,...(lineIndex===1?{progress}:{})}));
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,notes:[
       {id:'kyoto',title:'京都行前准备',body:titles.join('\n'),createdAt,updatedAt:createdAt,revision:1,attachments:[],expansions:[],history:[],todos}],decisions:[]}));
-  });
+  },longProgress);
   await page.reload();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
-  const items=schedule.getByRole('list',{name:'日程事项'}).locator(':scope > li');
+  const items=schedule.getByRole('list',{name:'日程事项',exact:true}).locator(':scope > li');
   const row=title=>items.filter({has:page.locator('.qh-entry-copy > button > strong').and(page.getByText(title,{exact:true}))});
   await row('汇总行程预算').waitFor().catch(async error=>{console.error(errors,(await page.locator('body').innerText()).slice(0,2400));throw error;});
   assert.deepEqual(await items.locator('.qh-entry-time time').allTextContents(),['09:00','10:30','13:30','16:15']);
   assert.equal(await row('联系京都向导').locator('.qh-delay-orange').textContent(),'逾期 1 天');
   assert.equal(await row('确认温泉旅馆').locator('.qh-delay-red').textContent(),'逾期 3 天');
   assert.match(await row('校对路线图').locator('.qh-entry-time time').getAttribute('datetime'),/^2026-11-26T02:30/);
+  const personal=schedule.getByRole('list',{name:'日程事项',exact:true});
+  const ai=schedule.getByRole('list',{name:'AI 日程事项',exact:true});
+  const latest=row('确认温泉旅馆').getByText(longProgress,{exact:true});
+  for (const width of [2560,900,390]) {
+    await page.setViewportSize({width,height:width===2560?1380:900});
+    await ai.waitFor();
+    const [left,right,agenda]=await Promise.all([personal.boundingBox(),ai.boundingBox(),schedule.boundingBox()]);
+    if (width===2560) {
+      assert.ok(right.x>=left.x+left.width-1 && Math.abs(right.y-left.y)<28,'wide agenda uses both groups side by side');
+      assert.ok(left.x-agenda.x<50 && agenda.x+agenda.width-right.x-right.width<50,'groups use the available panel width');
+    } else {
+      assert.ok(right.y>=left.y+left.height-1,'narrow agenda stacks its groups');
+    }
+    assert.ok(await latest.evaluate(element=>{
+      const range=document.createRange();
+      range.selectNodeContents(element);
+      const text=range.getBoundingClientRect(),box=element.getBoundingClientRect();
+      return text.left>=box.left-1 && text.right<=box.right+1 && text.bottom<=box.bottom+1;
+    }),'the complete progress note stays inside its text box');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no page-wide horizontal scroll');
+  }
+  await page.setViewportSize({width:1440,height:1000});
   for (const [title,text] of [['确认温泉旅馆','已确认双床房，等前台回复入住时间'],['校对路线图','已核对京都站的换乘站台']]) {
     await row(title).getByRole('button',{name:'写进展'}).click();
     await row(title).getByRole('textbox').fill(text);
@@ -50,7 +83,7 @@ try {
   await row('校对路线图').getByText('已核对京都站的换乘站台').waitFor();
   const inn=row('确认温泉旅馆');
   await inn.getByRole('button',{name:'全部 2 条'}).click();
-  assert.deepEqual(await inn.getByRole('list',{name:'进展记录'}).locator('p').allTextContents(),['已确认双床房，等前台回复入住时间','已收到两种房型的报价']);
+  assert.deepEqual(await inn.getByRole('list',{name:'进展记录'}).locator('p').allTextContents(),['已确认双床房，等前台回复入住时间',longProgress]);
   await schedule.screenshot({path:path.join(out,'schedule-progress.png')});
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
@@ -62,14 +95,13 @@ try {
   await inn.getByRole('checkbox',{name:'完成「确认温泉旅馆」'}).click();
   const outcome=page.getByRole('dialog',{name:'记录结果'});
   await outcome.getByLabel('结果说明').fill('旅馆接受提前寄存。');
-  await outcome.locator('summary').click();
   await outcome.getByLabel('材料链接').fill('https://example.com/bag');
   await outcome.getByLabel('添加材料文件').setInputFiles({name:'京都凭证.txt',mimeType:'text/plain',buffer:Buffer.from('房间确认')});
   await outcome.getByRole('button',{name:'移除 京都凭证.txt'}).waitFor();
   await outcome.getByRole('button',{name:'取消'}).click();
   await page.reload();
-  await inn.getByRole('button',{name:'继续写结果'}).click();
-  const resumed=inn.getByRole('region',{name:'记录结果'});
+  await inn.getByRole('checkbox',{name:'完成「确认温泉旅馆」'}).click();
+  const resumed=page.getByRole('dialog',{name:'记录结果'});
   assert.equal(await resumed.getByLabel('结果说明').inputValue(),'旅馆接受提前寄存。');
   assert.equal(await resumed.getByLabel('材料链接').inputValue(),'https://example.com/bag');
   await resumed.getByRole('button',{name:'移除 京都凭证.txt'}).waitFor();
@@ -117,10 +149,12 @@ try {
   assert.equal(await child.locator('.qh-entry-time time').innerText(),'13:00');
   await child.getByRole('button',{name:'写进展'}).click();
   await child.getByRole('textbox').fill('收到了材料，已经核过');
-  await child.getByLabel('完成日程',{exact:true}).check();
-  await child.getByLabel('结果说明').fill('材料已收齐');
-  await schedule.screenshot({path:path.join(out,'write-result.png')});
-  await child.getByRole('button',{name:'保存并完成日程'}).click();
+  await child.getByRole('button',{name:'保存进展'}).click();
+  await child.getByText('收到了材料，已经核过',{exact:true}).waitFor();
+  await child.getByRole('checkbox',{name:'完成「11点再确认一遍」'}).click();
+  await outcome.getByLabel('结果说明').fill('材料已收齐');
+  await outcome.screenshot({path:path.join(out,'write-result.png')});
+  await outcome.getByRole('button',{name:'保存并完成日程'}).click();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos.find(t => t.text === '11点再确认一遍')?.completedAt);
   assert.equal(await contact.getByRole('checkbox').isChecked(),false);
   await page.reload();
@@ -151,7 +185,9 @@ try {
   await moving.getByRole('button',{name:'保存进展并改期'}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos[0].dueAt==='2026-11-30T10:00:00.000Z');
   await schedule.getByRole('button',{name:/成果库/}).click();
+  await schedule.getByRole('list',{name:'成果标题'}).getByRole('button',{name:/京都凭证/}).click();
   await schedule.getByText('旅馆接受提前寄存。',{exact:true}).first().waitFor();
+  await schedule.getByRole('button',{name:'收起成果库',exact:true}).click();
   const projects=page.getByRole('region',{name:'任务管理',exact:true});
   await projects.getByRole('button',{name:'甘特图',exact:true}).click();
   const chart=projects.getByRole('region',{name:'任务时间轴'});
@@ -171,7 +207,7 @@ try {
     if (!result.ok) throw Error(result.message);
   }, repositoryUrls.findLast(url=>new URL(url).searchParams.has('t')) ?? repositoryUrls.at(-1));
   // The home projection must pick up newly saved project dates without reloading the page.
-  await planned.locator('.qgt-band').filter({hasText:'11/27 – 12/01'}).waitFor();
+  await planned.getByTitle(/校对路线图 · 计划 11\/27 – 12\/01/).waitFor();
   await projects.screenshot({path:path.join(out,'project-gantt.png')});
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'chart and result panel must not widen mobile viewport');

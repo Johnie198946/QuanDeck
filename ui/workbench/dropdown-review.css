@@ -1,0 +1,118 @@
+/* A single menu surface for selectors, command menus and editable suggestions.
+   Keep the real select so forms, option groups and the editor's selection keep
+   their existing behavior, including when the control sits in a modal. */
+html[data-workbench="desktop"] {
+  --qr-menu-radius: 14px;
+  --qr-menu-shadow: 0 5px 24px rgb(24 26 22 / .14);
+  --qr-menu-pad: 5px;
+  --qr-menu-row: 32px;
+  --qr-menu-inset: 12px;
+  --qr-menu-text: 13px;
+  --qr-menu-hover: #f3f3f0;
+  --qr-menu-selected: #eeeeeb;
+  --qr-menu-ink: #212322;
+  --qr-menu-font: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @position-try --qr-select-below {
+    position-area: block-end span-all;
+    justify-self: center;
+    align-self: start;
+  }
+  @position-try --qr-select-above {
+    position-area: block-start span-all;
+    justify-self: center;
+    align-self: end;
+  }
+  html[data-workbench="desktop"] select:not([multiple]):is(:not([size]),[size="1"]),
+  html[data-workbench="desktop"] select:not([multiple]):is(:not([size]),[size="1"])::picker(select) {
+    appearance: base-select;
+  }
+  html[data-workbench="desktop"] select:not([multiple]):is(:not([size]),[size="1"]) {
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font-family: var(--qr-menu-font);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  html[data-workbench="desktop"] select:disabled { cursor: default; }
+  html[data-workbench="desktop"] select::picker-icon {
+    content: "";
+    box-sizing: border-box;
+    inline-size: 6px;
+    block-size: 6px;
+    flex: none;
+    margin-inline: 2px;
+    margin-block-start: -3px;
+    border: solid currentColor;
+    border-width: 0 1.4px 1.4px 0;
+    rotate: 45deg;
+  }
+  html[data-workbench="desktop"] select:open::picker-icon { rotate: 225deg; margin-block-start: 3px; }
+  html[data-workbench="desktop"] select::picker(select) {
+    box-sizing: border-box;
+    inset: auto;
+    position-area: block-end span-inline-end;
+    justify-self: start;
+    align-self: start;
+    position-try-fallbacks: flip-inline, --qr-select-below, flip-block, flip-block flip-inline, --qr-select-above;
+    position-try-order: normal;
+    inline-size: max-content;
+    min-inline-size: min(148px, calc(100dvw - 16px));
+    max-inline-size: min(320px, calc(100dvw - 16px));
+    max-block-size: min(355px, var(--qr-picker-room, max(40px, calc(50dvh - 28px))));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    margin: 4px 0;
+    padding: var(--qr-menu-pad);
+    border: 1px solid #e9e9e5;
+    border-radius: var(--qr-menu-radius);
+    background: #fff;
+    color: var(--qr-menu-ink);
+    box-shadow: var(--qr-menu-shadow);
+    font: 400 var(--qr-menu-text)/1.45 var(--qr-menu-font);
+    text-align: start;
+    white-space: normal;
+  }
+  html[data-workbench="desktop"] select option {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--qr-menu-row);
+    padding: 5px var(--qr-menu-inset);
+    border: 0;
+    border-radius: 8px;
+    color: var(--qr-menu-ink);
+    background: transparent;
+    font: 400 var(--qr-menu-text)/1.45 var(--qr-menu-font);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  html[data-workbench="desktop"] select option::checkmark { display: none; }
+  html[data-workbench="desktop"] select option:checked { background: var(--qr-menu-selected); font-weight: 600; }
+  html[data-workbench="desktop"] select option:is(:hover,:focus-visible):enabled { background: var(--qr-menu-hover); }
+  html[data-workbench="desktop"] select option:focus-visible { outline: 1px solid #6c7069; outline-offset: -2px; }
+  html[data-workbench="desktop"] select option:disabled { color: #838680; cursor: default; }
+  html[data-workbench="desktop"] select optgroup {
+    margin: 0;
+    padding-block: 3px;
+    font: 600 11px/1.5 var(--qr-menu-font);
+    color: #626660;
+  }
+  html[data-workbench="desktop"] select optgroup::before { padding: 3px var(--qr-menu-inset); }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-workbench="desktop"]:not([data-motion="reduced"]) select:open::picker(select) {
+      animation: qr-select-in 130ms ease-out;
+    }
+    @keyframes qr-select-in { from { opacity: 0; } to { opacity: 1; } }
+  }
+  @media (pointer: coarse) {
+    html[data-workbench="desktop"] select option { min-block-size: 40px; }
+  }
+}

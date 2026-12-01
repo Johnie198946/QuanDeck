@@ -1,0 +1,22 @@
+/* Keep the mounted conversation in place when switching back from the route map. */
+.qpa-workspace .qpa-chat-desk:has(.qtrip[data-map-overview]) > :is(.qpa-bar,.qpa-conversation-column) { display:none; }
+.qpa-workspace .qpa-chat-desk:has(.qtrip[data-map-overview]) > .qpa-task-display[data-collection] {
+  grid-area:1 / 1 / -1 / -1; display:block; margin:0; border:0; border-radius:0; box-shadow:none;
+}
+.qtrip[data-map-overview] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
+.qtrip[data-map-overview] > .qtrip-scroll { container-type:inline-size; }
+.qtrip-overview-map { position:relative; min-width:0; min-height:0; border-left:1px solid #e7e7e7; }
+.qtrip-overview-map > .qtrip-map { margin:0; position:relative; width:100%; height:100%; }
+.qtrip-overview-map .qtrip-map .qr-place-panel { position:absolute; inset:0; height:100%; border-radius:0; }
+.qtrip-overview-map .qtrip-map-select {
+  position:absolute; bottom:32px; left:16px; z-index:2; max-width:calc(100% - 86px);
+  display:flex; flex-wrap:wrap; gap:10px; background:#fff; border:1px solid #dedede; border-radius:12px; padding:8px 12px;
+}
+.qtrip-overview-map .qtrip-map-empty { height:100%; margin:0; justify-content:center; }
+.qtrip-map-close { display:grid; place-items:center; position:absolute; z-index:3; right:16px; top:16px; width:32px; height:32px; color:#111; background:white; border:1px solid #dedede; border-radius:50%; }
+.qtrip-map-close:hover {background:#f4f4f4;}
+@container analysis (max-width:720px) {
+  .qtrip[data-map-overview] { grid-template-columns:minmax(0,1fr); }
+  .qtrip[data-map-overview] > .qtrip-scroll { display:none; }
+  .qtrip-overview-map { border:0; }
+}

@@ -7,8 +7,19 @@ import "./components/layout/workbench-display.css";
 import { desktopHost } from './integration/desktop';
 import { saveGatewaySettings } from './integration/gateway';
 import { RuntimeConsole } from './components/runtime/RuntimeConsole';
+import { installPressMotion } from './components/ui/pressMotion';
+import { installSegmentMotion } from './components/ui/segmentMotion';
+
+import { installCustomDropdowns } from '../ui/workbench/customDropdowns';
+import '../ui/workbench/design.css';
+import '../ui/workbench/task-views.css';
+import '../ui/workbench/dropdown-review.css';
+import './components/layout/desktop-glass.css';
+import '../ui/workbench/component-surfaces.css';
 
 async function start() {
+  document.documentElement.dataset.workbench = 'desktop';
+  installCustomDropdowns();
   const host = desktopHost();
   if (host) {
     const keys = ['quandeck.projects.v1', 'quandeck.configured-agents.v1', 'quandeck.preferences.v1'];
@@ -23,6 +34,9 @@ async function start() {
     host.onStorageError(message => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: message })));
   }
   const run = new URLSearchParams(location.search).get('run');
+  const disposePress = installPressMotion();
+  const disposeSegments = installSegmentMotion();
+  import.meta.hot?.dispose(() => { disposePress(); disposeSegments(); });
   ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>{run && host ? <RuntimeConsole runId={run} /> : <App />}</React.StrictMode>);
 }
 void start().catch(error => {

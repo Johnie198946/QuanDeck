@@ -1,0 +1,21 @@
+.qr-reading-main .qr-place-insert { position: absolute; transform: translateY(-50%); z-index: 2; width: 24px; height: 24px; padding: 0; border: 1px solid var(--qr-line); border-radius: 50%; display: grid; place-items: center; color: var(--qr-ink); background: #fff; cursor: pointer; box-shadow: 0 1px 3px #20242016; }
+.qr-place-insert:is(:hover,:focus-visible) { background: var(--qr-selected); }
+.qr-reading-main [data-reading-itinerary] { display: inline; box-decoration-break: clone; -webkit-box-decoration-break: clone; font: inherit; }
+/* Group each pin and label in one inline box. The pin stays at the first line
+   even on saved editor markup with inline formatting or a very long address. */
+.qr-reading-main .qd-writer-content [data-reading-itinerary] button[data-reading-stop] {
+  display:inline-block !important; position:relative; box-sizing:border-box; max-inline-size:100%; min-inline-size:0;
+  vertical-align:baseline; padding:0 2px 0 17px; border:0; border-radius:3px; background:transparent;
+  font:inherit; font-weight:620; color:var(--qr-ink); text-align:start; cursor:pointer;
+  white-space:normal; overflow-wrap:anywhere;
+}
+.qr-reading-main .qd-writer-content [data-reading-stop] svg {
+  position:absolute; inset:calc((1lh - 13px) / 2) auto auto 2px; display:block; width:13px; height:13px;
+  max-width:13px; max-height:13px; margin:0;
+}
+.qr-reading-main .qd-writer-content [data-reading-stop] span { display:inline; white-space:normal; overflow-wrap:anywhere; }
+.qr-reading-main [data-edit-itinerary] { display:none !important; }
+.qr-itinerary-inline button:is(:hover,:focus-visible) { background: var(--qr-selected); }
+.qr-itinerary-inline button:focus-visible,.qr-place-insert:focus-visible { outline: 2px solid var(--qr-ink); outline-offset: 1px; }
+.qr-itinerary-separator { color: var(--qr-muted); margin-inline: 3px; }
+.qr-place-error { font-size: 12px; color: var(--qr-ink); }

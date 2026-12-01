@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 const dir = mkdtempSync(path.join(tmpdir(), "quandeck-gateway-test-"));
 const require = createRequire(import.meta.url);
-execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "src/integration/gateway.ts", "--outDir", dir, "--module", "commonjs", "--target", "ES2020", "--lib", "ES2020,DOM", "--skipLibCheck"]);
-const { createGateway, validateGatewayUrl } = require(path.join(dir, "integration/gateway.js"));
+execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "src/integration/gateway.ts", "--rootDir", ".", "--outDir", dir, "--module", "commonjs", "--target", "ES2020", "--lib", "ES2020,DOM", "--skipLibCheck"]);
+const { createGateway, validateGatewayUrl } = require(path.join(dir, "src/integration/gateway.js"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const settings = () => ({ baseUrl: "http://127.0.0.1:4175", token: "pairing-test" });
 

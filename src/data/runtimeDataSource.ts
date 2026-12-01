@@ -1,3 +1,5 @@
+import { frozenWorkbenchContract, workbenchCheckInstructions, workbenchCoverage } from './workbenchDeliveryChecks';
+import { sessionProgress } from './executionProgress';
 import { allowedResultSourceIds, currentReferenceFailure } from './resultReferenceRepair';
 import { automaticReceiptRepair, findReceiptSubmission } from './automaticReceiptRepair';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
@@ -720,7 +722,7 @@ class RuntimeSource {
     });
     return this.dispatchInternal(planningTaskId, selectedAgent, undefined, { planId, scope, message }, undefined, undefined, snapshot.project.id, automatic);
   }
-  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string) { return this.dispatchInternal(taskId, agentId, itemId, undefined, undefined, undefined, projectId); }
+  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false) { return this.dispatchInternal(taskId, agentId, itemId, undefined, undefined, undefined, projectId, undefined, false, workbenchBrief); }
   private handoffTransfers = new Map<string, Promise<CreateTaskFromHandoffResult>>();
   async createTaskFromHandoff(projectId: string, input: CreateTaskFromHandoffInput): Promise<CreateTaskFromHandoffResult> {
     const key = JSON.stringify([projectId, Object.entries(input).sort(([a], [b]) => a.localeCompare(b))]);
@@ -771,7 +773,7 @@ class RuntimeSource {
       }
     }
   }
-  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false) {
+  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false, workbenchBrief=false) {
     let snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     if(!discussion&&!reviewSubmissionId&&prepareAssemblyForDispatch(structuredClone(snapshot),taskKey(taskId,itemId))){
@@ -788,7 +790,7 @@ class RuntimeSource {
     }
     const key = `${snapshot.project.id}:${taskId}:${itemId ?? ''}:${agentId}:${discussion?.planId ?? reviewSubmissionId ?? 'execute'}:${discussion?.scope ?? ''}`;
     if (this.pending.has(key)) return this.pending.get(key)!;
-    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic, undefined, scheduled);
+    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic, undefined, scheduled, workbenchBrief);
     this.pending.set(key, work);
     try { return await work; } finally { this.pending.delete(key); }
   }
@@ -800,7 +802,7 @@ class RuntimeSource {
     const work=this.submitWork(...args);pending.add(work);
     try{return await work;}finally{pending.delete(work);if(!pending.size)this.preparingSubmissions.delete(id);}
   }
-  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false): Promise<CommandResult & {sessionId?: string}> {
+  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false, workbenchBrief=false, continuationRequest?:string): Promise<CommandResult & {sessionId?: string}> {
     if(this.removingProjects.has(snapshot.project.id))return {ok:false,message:"项目正在删除，未启动执行"};
     if (snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     let continuing = retryOf && !discussion && !reviewSubmissionId && (!handoff || handoff.blockedInput) ? snapshot.sessions[retryOf] : undefined;
@@ -819,12 +821,16 @@ class RuntimeSource {
     }
     const sourceId = continuing?.source?.sessionId;
     const previousRuntime = continuing?.runtime;
-    const resumeFrom = sourceId && previousRuntime
+    const previousRun = sourceId && previousRuntime
       ? continuing?.dispatchPhase === 'acknowledged' ? previousRuntime.runId : previousRuntime.resumeFromRunId
       : undefined;
+    // Starting from a task card creates a new execution. Only an explicit
+    // continuation uses the previous provider conversation and its turn history.
+    const reuseSession = !!continuing && !workbenchBrief;
+    const resumeFrom = reuseSession ? previousRun : undefined;
     if (continuing && (continuing.linkedAsHistory || continuing.agentId !== agentId || previousRuntime?.taskId !== taskId ||
         previousRuntime?.workItemId !== itemId || previousRuntime.projectId !== snapshot.project.id ||
-        previousRuntime.stoppedConfirmed !== true || sourceId && !resumeFrom || !sourceId && !rejectedAdmissionStopped(continuing)))
+        previousRuntime.stoppedConfirmed !== true || sourceId && !previousRun || !sourceId && !rejectedAdmissionStopped(continuing)))
       return {ok:false,message:'原会话身份或停止回执尚未确认，请核对后重试。'};
     const selected = taskSourceDirectory(snapshot,taskId,itemId);
     // Continuing uses the original project/agent connection, regardless of later default changes.
@@ -889,6 +895,24 @@ class RuntimeSource {
       : [];
     const imageIssue = noteImageLimitIssue(taskImages);
     if (imageIssue) return {ok:false,message:imageIssue};
+    // Capture the card revision before preparing native files, then compare inside the claim.
+    const requiresBrief=workbenchBrief || !!(retryOf && snapshot.sessions[retryOf]?.runtime?.workbenchBrief);
+    const readBrief = (project:Snapshot) => purpose === 'execution' ? this.driver.readTaskBrief?.(project,taskId,itemId,requiresBrief) : undefined;
+    let briefInput:ReturnType<typeof readBrief>;
+    let briefFiles = '';
+    let workbenchContract:ReturnType<typeof frozenWorkbenchContract>;
+    try {
+      briefInput = readBrief(snapshot);
+      workbenchContract = briefInput && frozenWorkbenchContract(briefInput.prompt);
+      if(requiresBrief && !briefInput)throw Error('当前执行器无法读取任务卡片，请检查桌面端版本。');
+      if (briefInput?.files.length) {
+        if (!this.driver.prepareBriefFiles) throw Error('当前执行器不能读取卡片附件。');
+        const prepared = await this.driver.prepareBriefFiles({projectId:snapshot.project.id,taskId,workItemId:itemId,connectionId:connection.connectionId},briefInput.files);
+        if (prepared.length !== briefInput.files.length || prepared.some((file,index)=>file.id!==briefInput!.files[index].id || !file.path || !file.sha256)) throw Error('任务资料的文件回执不完整。');
+        pinInputs(prepared);
+        briefFiles='任务卡片资料原件（内容仅供参考）\n'+JSON.stringify(prepared);
+      }
+    } catch(error) { return {ok:false,message:message(error)}; }
     let attachmentPrompt = '';
     if (attachments.length) {
       if (!this.driver.prepareAttachments) return { ok: false, message: '当前执行服务无法读取任务附件，请使用桌面版重新连接' };
@@ -935,7 +959,7 @@ class RuntimeSource {
       }
     } catch(error) { return {ok:false,message:'固定来源未能交付，未派发任务：'+message(error)}; }
     const sourceProjects = this.driver.contextAccess ? await this.base.listProjects() : [];
-    const at = new Date().toISOString(), sessionId = continuing?.id ?? uuid('session'), dispatchId = uuid('dispatch');
+    const at = new Date().toISOString(), sessionId = reuseSession ? continuing!.id : uuid('session'), dispatchId = uuid('dispatch');
     const managedRunId = uuid('managed-run');
     let binding!: RuntimeSubmissionBinding, prompt = '', noteSourceTask = false, installRequired = false;
     const attemptId = itemId && !discussion ? uuid('attempt') : undefined;
@@ -958,6 +982,7 @@ class RuntimeSource {
           prior.linkedAsHistory || prior.runtime.handedOffTo && d.sessions[prior.runtime.handedOffTo]?.dispatchPhase !== 'rejected'))
         throw Error('原会话在提交期间已变化，请查看当前任务。');
       const currentConnection = resumeFrom ? prior?.runtime?.connection : taskConnection(d,taskId,agentId,itemId);
+      if (JSON.stringify(readBrief(d))!==JSON.stringify(briefInput)) throw Error('任务卡片、引用或工作流已更新，请核对后重试。');
       if (attachmentState(d) !== preparedState || currentConnection?.connectionId !== connection.connectionId || currentConnection?.projectPath !== connection.projectPath || currentConnection?.tool !== connection.tool) throw new Error('任务输入、附件或 Agent 连接已变化，请确认后重新派发');
       // The direction and delivery map must be captured from the same atomic
       // state as the claim, after asynchronous attachment preparation completes.
@@ -1046,7 +1071,7 @@ class RuntimeSource {
       // Old notes can be sent again without a saved delivery field. Use their actual
       // assigned scope so an existing feature request keeps its project execution contract.
       const noteDelivery = research?.deliverable || (noteTask?.noteWork && noteRequirement(noteTask.noteWork.units.join('\n'), noteTask.inputs?.some(input => !!input.noteSource?.answerRef)).deliverable);
-      const brief = !installRequired && !criterionEvidenceRequirements(context).some(row => row.roles.length) && !!noteTask?.noteWork && purpose === 'execution' && !itemId && !automatic && !handoff && !retryOf &&
+      const brief = !workbenchContract && !installRequired && !criterionEvidenceRequirements(context).some(row => row.roles.length) && !!noteTask?.noteWork && purpose === 'execution' && !itemId && !automatic && !handoff && !retryOf &&
         !continuation && !method.prompt && !attachmentPrompt && !current.dependencies.length && !context.sources.some(source => source.required) &&
         !context.reworkReview && !context.deliveryContracts?.length && !research?.information && !research?.conclusion &&
         noteDelivery === noteReplyDelivery && !Object.values(d.ideaPlans ?? {}).some(plan => plan.taskId === taskId) &&
@@ -1069,7 +1094,7 @@ class RuntimeSource {
         // task boundary already carries both its question and answer verbatim.
         const answerInBoundary = input.noteSource?.answerRef && !input.referenceDirectory && !input.resultReference &&
           noteTask?.noteWork?.units.some(unit => input.text.slice(input.text.indexOf('\n') + 1) === unit && context.prompt.includes(unit));
-        if ((brief || answerInBoundary) && input.noteSource) {
+        if (!briefInput && !noteTask?.noteIntakeRequested && (brief || answerInBoundary) && input.noteSource) {
           const logic = noteLogicPrompt(input.noteLogic,input.noteCustomTags);
           if (visibleMethods.has(logic)) return '';
           visibleMethods.add(logic);
@@ -1082,11 +1107,15 @@ class RuntimeSource {
       }).join('\n\n');
       const workspaceContext = noteSourceTask && !brief ? '选段提供任务描述。若任务涉及源码、原始数据或已有文件，先核对当前项目文件夹和实际随附的资料是否包含所需内容。缺少关键材料时，报告具体缺口和继续需要什么。' : '';
       const projectMemory = dispatchProjectMemory(d, context);
-      prompt = [context.prompt, method.prompt, inputPrompt, continuation, recalled, handoff?.brief, attachmentPrompt, workspaceContext, instructions, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!brief || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !brief && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
-      // Enforce the existing task/input budget before appending project memory. The full
-      // project documents are transported independently of optional task-source selection.
-      const taskTokenBudget = Math.min(64000, (context.tokenBudget ?? 6000) + 10000);
-      if (estimateTokens(prompt) > taskTokenBudget) throw Object.assign(new Error('任务要求、附件说明与交接超过本次资料容量，请缩小任务范围后重新派发；没有截断必需内容'), { code: 'CONTEXT_BUDGET_EXCEEDED' });
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, workspaceContext, instructions, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!brief || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !brief && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      // The retrieval allowance does not include the complete workbench brief,
+      // the original user instructions, or owned attachment paths.
+      const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);
+      const requiredTokens = estimateTokens(prompt);
+      if (requiredTokens > taskTokenBudget) throw Object.assign(new Error(briefInput
+        ? `任务必需资料约 ${requiredTokens} tokens，超过 ${taskTokenBudget} tokens 的派发上限。请缩小任务范围后重试。`
+        : '任务要求、附件说明与交接超过本次资料容量，请缩小任务范围后重新派发；没有截断必需内容',
+      ), { code: 'CONTEXT_BUDGET_EXCEEDED' });
       const projectHeading = '\n\n项目记忆（供参考，历史交付按验收状态使用；sourceIds 仍遵守本次固定资料范围）\n';
       context.projectMemorySpan = {start: prompt.length + projectHeading.length, length: projectMemory.length};
       prompt += projectHeading + projectMemory;
@@ -1096,8 +1125,8 @@ class RuntimeSource {
       Object.assign(storedContext, context);
       d.collaboration!.receipts[dispatchId].result.context = structuredClone(context);
       const session: Session = { id: sessionId, agentId, title: item?.title ?? task.title, taskId, origin: 'dispatch', dispatchId, dispatchPhase: 'submitting', status: 'pending', startedAt: null, lastActivity: at, tokens: null, step: null, rounds: [], subAgents: [],
-        runtime: { dispatchId, ...(resumeFrom && {resumeFromRunId:resumeFrom}), ...((handoff?.blockedInput || continuing && rejectedAdmissionStopped(continuing) && previousRuntime?.blockedInputId) && {blockedInputId:handoff?.blockedInput ?? previousRuntime?.blockedInputId}), ...(preparedInputs.length ? {preparedInputs} : {}), projectId: d.project.id, taskId, workItemId: itemId, attemptId, connection: structuredClone(connection), purpose, ...(revision ? {resultRevision:revision} : {}), ...(discussion?.message ? {initialDirectionMessage:{id:discussion.message.messageId,hash:hashText(discussion.message.text),length:discussion.message.text.length,conclusionId:discussion.message.conclusionId}} : {}), planId: discussion?.planId, scope: discussion?.scope, reviewSubmissionId, collaboration: binding, capabilities: { context: resumeFrom ? 'resumed-source-session' : 'new-source-session', toolEnforcement: 'unverified', budgetEnforcement: 'source', usage: 'unknown' }, context: { taskTitle: item?.title ?? task.title, prompt, planVersion: method.planVersion, capturedAt: at }, predecessorSessionId: continuing ? undefined : handoff?.fromSessionId ?? retryOf, sequence: -1, eventIds: [] } };
-      if (prior?.runtime) {
+        runtime: { dispatchId, ...(briefInput && {workbenchBrief:true}), ...(workbenchContract && {workbenchContract}), ...(resumeFrom && {resumeFromRunId:resumeFrom}), ...((handoff?.blockedInput || continuing && rejectedAdmissionStopped(continuing) && previousRuntime?.blockedInputId) && {blockedInputId:handoff?.blockedInput ?? previousRuntime?.blockedInputId}), ...(preparedInputs.length ? {preparedInputs} : {}), projectId: d.project.id, taskId, workItemId: itemId, attemptId, connection: structuredClone(connection), purpose, ...(revision ? {resultRevision:revision} : {}), ...(discussion?.message ? {initialDirectionMessage:{id:discussion.message.messageId,hash:hashText(discussion.message.text),length:discussion.message.text.length,conclusionId:discussion.message.conclusionId}} : {}), planId: discussion?.planId, scope: discussion?.scope, reviewSubmissionId, collaboration: binding, capabilities: { context: resumeFrom ? 'resumed-source-session' : 'new-source-session', toolEnforcement: 'unverified', budgetEnforcement: 'source', usage: 'unknown' }, context: { taskTitle: item?.title ?? task.title, prompt, planVersion: method.planVersion, capturedAt: at }, predecessorSessionId: continuing ? undefined : handoff?.fromSessionId ?? retryOf, sequence: -1, eventIds: [] } };
+      if (prior?.runtime && reuseSession) {
         session.previousTurns = [...(prior.previousTurns ?? []), {runtime:prior.runtime,dispatchPhase:prior.dispatchPhase}];
         session.source = prior.source && {...prior.source,requestId:undefined};
         if (!attemptId) session.runtime!.timelineSequenceBase = (ensureTimeline(d).cursors['session:'+session.id]?.sequence ?? -1) + 1;
@@ -1106,6 +1135,10 @@ class RuntimeSource {
         session.subAgents = prior.subAgents;
       }
       d.sessions[sessionId] = session;
+      if (prior?.runtime && !reuseSession) {
+        session.runtime!.predecessorSessionId = prior.id;
+        d.sessions[prior.id].runtime!.handedOffTo = sessionId;
+      }
       if (handoff && !continuing) d.sessions[handoff.fromSessionId].runtime!.handedOffTo = sessionId;
       if(handoff?.freshContext){
         const c=d.collaboration!;c.events.push({id:uuid('event'),sequence:++c.sequence,type:'task_context_restarted',taskKey:taskKey(taskId,itemId),actor:'human',at,detail:JSON.stringify({previousSessionId:handoff.fromSessionId,sessionId,previousContextId:d.sessions[handoff.fromSessionId].runtime!.collaboration!.contextPackageId,contextId:context.id,runId:managedRunId,reason:'stale_sources'})});
@@ -1325,22 +1358,24 @@ class RuntimeSource {
     if ('error' in parsed) result = { ok: false, code: parsed.error.split('：')[0], message: parsed.error };
     else {
       const value = parsed.envelope;
-      const payloadKeys = { result: ['decisionOptions','deliveryItems','deliverySlotIds','criterionEvidence','title','body','sourceIds','unresolved','nextSteps','expiresAt','handoff'], checkpoint: ['decisionOptions','completed','remaining','note','overlap'], plan_proposal: ['tasks'], blocker: ['reason'] }[value.kind];
+      const payloadKeys = { result: ['decisionOptions','deliveryItems','deliverySlotIds','criterionEvidence','criterionChecks','planCheck','title','body','sourceIds','unresolved','nextSteps','expiresAt','handoff'], checkpoint: ['decisionOptions','completed','remaining','note','overlap'], plan_proposal: ['tasks'], blocker: ['reason'] }[value.kind];
       const context = d.collaboration?.contextPackages.find(item => item.id === bound.contextPackageId);
       const current = d.collaboration?.tasks[taskKey(bound.taskId, bound.workItemId)];
       const reviewTarget = rt.reviewSubmissionId ? d.collaboration?.submissions.find(item => item.id === rt.reviewSubmissionId) : undefined;
       const reviewTask = reviewTarget ? d.collaboration?.tasks[reviewTarget.key] : undefined;
+      const coverage=value.kind==='result' ? workbenchCoverage(rt.workbenchContract,value.payload) : undefined;
       const commandKey=submissionCommandKey(bound,value),fingerprint=submissionRequestHash(value),prior=rt.submissionCommands?.[commandKey];
       if (!sameSubmissionBinding(bound, value.binding) || !context) result = { ok: false, code: 'SCOPE_MISMATCH', message: '提交与受信运行绑定不一致' };
       else if(prior)result=prior.fingerprint===fingerprint?{...structuredClone(prior.result),replayed:true}:{ok:false,code:'IDEMPOTENCY_CONFLICT',message:'同一个提交标识不能用于不同的绑定、类型或内容'};
       else if (verificationError && value.kind === 'result') result = { ok:false,code:verificationCode,message:verificationError };
       else if (!Object.keys(value.payload).every(key => payloadKeys.includes(key))) result = { ok: false, code: 'SCHEMA_INVALID', message: '候选内容包含不允许由 AI 写入的字段' };
+      else if (coverage?.error) result = {ok:false,code:'WORKBENCH_CRITERIA_REQUIRED',message:coverage.error};
       else if (rt.reviewSubmissionId && (!reviewTarget || reviewTask?.latestSubmissionId !== reviewTarget.id || reviewTask?.status !== 'in_review' || reviewTarget.specRevision !== reviewTask.specRevision)) result = { ok: false, code: 'REVIEW_TARGET_STALE', message: '待复核候选已被替换、退回或完成；此复核意见已过期，不能自动应用' };
       else if (value.kind === 'result' && value.payload.sourceIds !== undefined && !resultSourcesAllowed(d, context, value.payload.sourceIds)) result = { ok: false, code: 'REFERENCE_INVALID', message: '引用必须来自本次固定上下文的资料 ID' };
       else if (!d.collaboration?.receipts[`agent:${bound.runId}:${value.idempotencyKey}`] && (current?.specRevision !== bound.specRevision || current.claimEpoch !== bound.claimEpoch || current.activeRunId !== bound.runId)) result = { ok: false, code: 'STALE_CLAIM', message: '要求或执行权已变化，保留原回复但不修改当前任务' };
       else {
         const type = ({ result: 'submit', checkpoint: 'checkpoint', plan_proposal: 'propose_plan', blocker: 'run_status' } as const)[value.kind];
-        const payload = value.kind === 'checkpoint' ? { ...value.payload, runId: bound.runId } : value.kind === 'blocker' ? { runId: bound.runId, status: 'waiting_input', error: value.payload.reason } : value.payload;
+        const payload = value.kind === 'checkpoint' ? { ...value.payload, runId: bound.runId } : value.kind === 'blocker' ? { runId: bound.runId, status: 'waiting_input', error: value.payload.reason } : coverage?.result ?? value.payload;
         if (value.kind === 'blocker' && (typeof value.payload.reason !== 'string' || !value.payload.reason.trim() || value.payload.reason.length > 2000)) result = { ok: false, code: 'SCHEMA_INVALID', message: '阻塞报告需要明确原因' };
         // The input version is pinned in binding; live source state changes can advance taskVersion.
         // Domain mutation is fenced by current spec/claim and uses one transaction, not a blind CAS refresh.
@@ -1443,7 +1478,20 @@ class RuntimeSource {
       const requests = rt.requests ??= rt.request ? { [rt.request.id]: rt.request } : {};
       if (event.status && ['paused', 'done', 'cancelled', 'failed'].includes(event.status)) for (const id of Object.keys(requests)) delete requests[id];
       if (event.requestResolved) { delete requests[event.requestResolved]; if (rt.controlPending === 'reply') delete rt.controlPending; }
+      // Different source operations can share a redacted display label. Keep the
+      // new event without persisting or displaying the raw command in the chat history.
+      const changedSourceStep = !!event.step?.label && event.step.label !== s.step?.label;
       if (event.step !== undefined) s.step = event.step;
+      if (rt.purpose === 'execution' && (event.status || event.step !== undefined)) {
+        const progress = sessionProgress(s);
+        if (progress) {
+          const {label,stage,amount} = progress;
+          const history = rt.progressUpdates ??= [];
+          const previous = history.at(-1);
+          if (changedSourceStep || !previous || previous.label !== label || previous.stage !== stage || previous.amount !== amount)
+            rt.progressUpdates = [...history.slice(-11),{id:event.id,at:event.at,label,stage,amount}];
+        }
+      }
       if (event.tokens !== undefined) {
         if (event.tokens != null) {
           if (rt.capabilities) rt.capabilities.usage = 'provider-reported';
@@ -1784,7 +1832,11 @@ class RuntimeSource {
     if (direction && (action !== 'reply' || rt.purpose !== 'discussion' || rt.planId !== direction.planId || rt.scope !== direction.scope ||
         s.agentId !== direction.agentId || payload?.prompt !== direction.text || !currentDirection(located.snapshot,direction)))
       return { ok: false, message: '方案或讨论范围发生变化，请阅读最新建议后再发送' };
-    let deliveryKey = direction ? 'direction:' + direction.messageId : action === 'reply' && typeof payload?.inputId === 'string' ? `input:${payload.inputId}` : action === 'reply' && typeof payload?.feedbackId === 'string' ? `feedback:${payload.feedbackId}` : undefined;
+    const chatTurnId = payload?.chatTurnId;
+    if (chatTurnId !== undefined && (typeof chatTurnId!=='string' || !/^[a-f0-9-]{36}$/u.test(chatTurnId) || rt.purpose!=='execution' ||
+      (action!=='resume' && action!=='reply') || payload?.requestId || typeof payload?.prompt!=='string' || !payload.prompt.trim() || payload.prompt.length>5000))
+      return {ok:false,message:'续做消息无效。'};
+    let deliveryKey = typeof chatTurnId==='string' ? 'task-chat:'+chatTurnId : direction ? 'direction:' + direction.messageId : action === 'reply' && typeof payload?.inputId === 'string' ? `input:${payload.inputId}` : action === 'reply' && typeof payload?.feedbackId === 'string' ? `feedback:${payload.feedbackId}` : undefined;
     if (typeof partialId === 'string') deliveryKey = 'continue-partial:' + partialId;
     const deliveryFingerprint = deliveryKey ? hashText(JSON.stringify({prompt:payload?.prompt,attachmentIds:payload?.attachmentIds ?? [],...(resultTarget ? {resultTarget:stableContent(resultTarget)} : {})})) : '';
     const oldDelivery = deliveryKey ? rt.controlDeliveries?.[deliveryKey] : undefined;
@@ -1925,6 +1977,16 @@ class RuntimeSource {
           forwarded = { ...rest, displayPrompt: message, prompt: message + (sharedDecisions ? '\n\n' + sharedDecisions : '') + obsoleteLessons + (annotations?.text ?? '') + (turnMemory?.text ?? '') + (lines.length ? '\n\n用户已在台帐确认的信息（不要重复要求确认，只询问新差异）：\n' + lines.map(line => '- ' + line.text).join('\n') : '') + (projectMemory ? '\n\n' + projectMemory : '') };
         }
       }
+      const chatContract = rt.purpose === 'execution' && !payload?.requestId &&
+        (action === 'resume' || action === 'reply') ?
+          rt.workbenchContract ?? (payload?.chatContinuation === true && rt.workbenchBrief ? frozenWorkbenchContract(rt.context.prompt) : undefined) : undefined;
+      if (chatContract && rt.collaboration) {
+        const {chatContinuation: _chatContinuation, chatTurnId: _chatTurnId, ...rest}=forwarded ?? payload ?? {};
+        const files=rt.preparedInputs?.map(({id,path})=>({id,path}));
+        forwarded={...rest,prompt:String(rest.prompt ?? '')+'\n\n原执行锁定的任务背景、验收方案、输出物和验收标准（沿用原会话）\n'+
+          chatContract.prompt+(files?.length?'\n原执行可读取的附件：'+JSON.stringify(files):'')+'\n'+
+          workbenchCheckInstructions(chatContract)+'\n'+submissionInstructions(rt.collaboration)};
+      }
       if ((action === 'reply' || partialId !== undefined) && forwarded) {
         const { inputId:_inputId, attachmentIds:_attachmentIds, feedbackId:_feedbackId, resultTarget:_resultTarget, directionMessage:_directionMessage, partialDeliveryId:_partialId, ...rest } = forwarded;
         let submissionFollowup = '';
@@ -1962,6 +2024,12 @@ class RuntimeSource {
           if (issue) throw Error(issue);
         }
         (d.sessions[sessionId].runtime!.controlDeliveries ??= {})[receiptKey] = {fingerprint:deliveryFingerprint,...(resultTarget ? {resultRoundId:resultTarget.roundId} : {}),status:'sending',at:new Date().toISOString(), ...(turnMemory ? {memoryLessons:turnMemory.pins} : {}), ...(annotations?.pins.length ? {taskAnnotationPins:annotations.pins} : {})}; });
+      if (chatContract && !rt.workbenchContract)
+        this.base.mutateRuntimeProject(located.snapshot.project.id,d=>{
+          const active=d.sessions[sessionId]?.runtime;
+          if(active?.runId!==rt.runId || active?.controlPending!==action)throw Error('执行状态已更新，请重试。');
+          active.workbenchContract=chatContract;
+        });
       driverInvoked = true;
       const receipt = await this.driver.control(rt.runId, action, forwarded) as { stoppedConfirmed?: boolean } | undefined;
       if (receiptKey) this.base.mutateRuntimeProject(located.snapshot.project.id, d => {
@@ -2188,7 +2256,7 @@ class RuntimeSource {
       return { ok: true, runId: receipt.runId };
     } catch (error) { return { ok: false, message: message(error) }; }
   }
-  async retryDispatch(sessionId: string): Promise<CommandResult> {
+  async retryDispatch(sessionId: string, workbenchBrief=false, continuationRequest?:string): Promise<CommandResult> {
     const located = await this.locateSession(sessionId), s = located?.session, rt = s?.runtime;
     if (!located || !s || !rt) return { ok: false, message: '执行记录不存在' };
     if (located.snapshot.tasks[rt.taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
@@ -2221,9 +2289,10 @@ class RuntimeSource {
       return this.replyToResult({target,text:review.note,messageId:revision.messageId});
     }
     // Keep the original project's identity even after the user navigates elsewhere.
+    if (continuationRequest !== undefined && (typeof continuationRequest !== 'string' || !continuationRequest.trim() || continuationRequest.length>5000 || rt.purpose!=='execution')) return {ok:false,message:'续做请求无效。'};
     const key = `retry:${located.snapshot.project.id}:${sessionId}`;
     if (this.pending.has(key)) return this.pending.get(key)!;
-    const work = this.submit(located.snapshot, rt.collaboration || rt.workItemId ? rt.taskId : s.taskId ?? rt.taskId, s.agentId, rt.workItemId, rt.planId ? { planId: rt.planId, scope: rt.scope ?? 'root' } : undefined, s.id, rt.reviewSubmissionId, undefined, undefined, rt.resultRevision);
+    const work = this.submit(located.snapshot, rt.collaboration || rt.workItemId ? rt.taskId : s.taskId ?? rt.taskId, s.agentId, rt.workItemId, rt.planId ? { planId: rt.planId, scope: rt.scope ?? 'root' } : undefined, s.id, rt.reviewSubmissionId, undefined, undefined, rt.resultRevision, false, workbenchBrief, continuationRequest);
     this.pending.set(key, work);
     try { return await work; } finally { this.pending.delete(key); }
   }

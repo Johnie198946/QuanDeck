@@ -1,0 +1,65 @@
+.qr-open-search {
+  display:inline-grid;place-items:center;flex:none;width:30px;height:30px;padding:0;
+  border:0;border-radius:8px;background:transparent;color:var(--qr-ink);cursor:pointer;
+}
+.qr-open-search:hover {background:var(--qr-hover);}
+.qr-search-panel {
+  position: fixed; inset: auto; margin: 0; padding: 0; border: 1px solid #e0e1de;
+  max-width: none; border-radius: 16px; background: #fff; color: #272925;
+  box-shadow: 0 18px 55px #15181825, 0 3px 12px #15181812;
+  transform-origin: var(--anchor-x, 16px) var(--anchor-y, -18px); overflow: hidden;
+}
+.qr-search-panel[open] { display: flex; flex-direction: column; animation: qr-search-open var(--qr-enter-time, 360ms) var(--qr-enter-ease, cubic-bezier(.12,.76,.19,1)) both; }
+.qr-search-panel[open][data-closing] { animation: qr-search-close 280ms both; }
+.qr-search-panel::backdrop { background: rgb(24 26 25 / .46); animation: qr-search-dim 180ms ease-out both; }
+.qr-search-panel[data-closing]::backdrop { animation: qr-search-undim 280ms ease-in both; }
+.qr-search-panel button:focus-visible, .qr-open-search:focus-visible {
+  outline: 2px solid var(--qd-focus,#3f6054); outline-offset: -2px;
+}
+.qr-search-panel .qr-search-heading {
+  display: grid; grid-template-columns: 30px 1fr 30px; align-items: center;
+  margin: 0; padding: 12px 16px; border-bottom: 1px solid #e6e6e4;
+}
+.qr-search-heading h2 { margin: 0; text-align: center; font-size: 15px; font-weight: 650; }
+.qr-search-heading button,.qr-search-input button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; }
+.qr-search-heading button:hover, .qr-search-input button:hover { background: #ededeb; }
+.qr-search-input {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  margin: 15px 16px 8px; padding: 4px 6px 4px 12px; min-height: 39px;
+  border: 1px solid #b2b4b0; border-radius: 22px;
+}
+.qr-search-input:focus-within { border-color: #424540; box-shadow: inset 0 0 0 .5px #424540; }
+.qr-search-input input { flex: 1; min-width: 0; padding: 0; border: none; background: transparent; font-size: 14px; outline: none; }
+.qr-search-input input::-webkit-search-cancel-button { display: none; }
+.qr-search-input button { width: 24px; height: 24px; background: #f0f0ee; color: #525551; }
+.qr-search-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px 10px 12px; max-height: min(52dvh,365px); }
+.qr-search-results > button {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px;
+  text-align: left; border: 0; border-radius: 9px; background: transparent;
+}
+.qr-search-results > button:hover, .qr-search-results > button:focus-visible { background: #f6f6f4; }
+.qr-search-results > button[aria-current] { background: var(--qr-selected); color: var(--qr-ink); }
+.qr-result-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.qr-result-top > span, .qr-result-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qr-result-top > span { min-width: 0; font-size: 14px; font-weight: 530; }
+.qr-result-top time { flex: none; font-size: 11px; color: #696d68; font-variant-numeric: tabular-nums; }
+.qr-result-excerpt { display: block; max-width: 100%; font-size: 12px; color: #62665f; }
+.qr-search-results mark { background: transparent; color: #232521; font-weight: 720; }
+.qr-search-results > p { margin: 24px 12px; text-align: center; color: #62665f; font-size: 14px; }
+@keyframes qr-search-open { from { opacity: 0; transform: scale(.1); } to { opacity: 1; transform: none; } }
+@keyframes qr-search-close {
+  0% { opacity: 1; transform: none; animation-timing-function: ease-out; }
+  25% { opacity: 1; transform: scale(1.018); animation-timing-function: cubic-bezier(.55,.04,.75,.28); }
+  100% { opacity: 0; transform: scale(.1); }
+}
+@keyframes qr-search-dim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qr-search-undim { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .qr-search-panel[open],.qr-search-panel[open][data-closing],.qr-search-panel::backdrop { animation-duration: 1ms; }
+}
+html[data-motion=reduced] .qr-search-panel[open], html[data-motion=reduced] .qr-search-panel::backdrop { animation-duration: 1ms; }
+@media (max-width: 500px) {
+  .qr-search-panel .qr-search-heading { padding: 9px 12px; }
+  .qr-search-input { margin-inline: 12px; }
+  .qr-result-top { gap: 6px; }
+}

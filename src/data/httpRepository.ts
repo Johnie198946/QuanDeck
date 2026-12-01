@@ -53,12 +53,12 @@ export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { na
     "getQualityCostReport", "exportTaskRevisions", "previewTaskRevisions", "importTaskRevisions",
     "integrate", "reviewIntegration", "queryTaskMemory", "readTaskEvidence", "createTaskFromHandoff",
     "createProject", "switchProject", "updateProject", "updateProjectPlanning", "deleteProject", "archiveProject", "restoreProject", "listArchivedProjects", "deleteTask", "createTaskWithAttachments", "setTaskAttachments", "saveTaskOutput", "deleteTaskOutput", "addManualSubtask", "setTaskOwner", "collaborate", "startReview", "replyToResult", "summarizeTaskTitle", "submitIntake", "retryIntake", "resolveSuggestion", "refreshProjectSummary",
-    "updateJournal", "addBlock", "updateText", "deleteBlock", "updateTaskTitle", "addTaskInput", "convertTextToTask",
+    "updateJournal", "addBlock", "updateText", "deleteBlock", "saveTaskBrief", "updateTaskTitle", "addTaskInput", "convertTextToTask",
     "dispatch", "cancelDispatch", "reconcile", "retryDispatch", "handoffSession", "endTask", "completeTask", "reopenTask", "resumeAutoFollow", "linkSession", "createTaskFromSession",
     "setTracked", "toggleStar", "togglePin", "setDefaultAgent", "registerAgent", "scanAgent", "createIdea", "ensureTaskPlan", "ensureProjectPlan", "savePlanOutline", "configureGoalAutomation", "setDiscussionAgent",
     "recordDiscussionConclusion", "adoptDiscussionConclusion", "approvePlan", "recordPlanConfirmation", "recordDiscussionFeedback", "editPlanLine", "generateDrafts", "updateDraft", "removeDraft",
     "mergeDraftUp", "indentDraft", "addDraftsToTasks", "openLocalPlan", "resolveConflict", "setWorkOwner", "setWorkStatus",
-    "dispatchWork", "applyRevision", "addCustomAgent", "updateCustomAgent", "removeCustomAgent", "addPlan", "addPlanProgress", "followPlanProgress", "completePlanFollowup", "removePlan", "setPlanTimer", "applyPlanMoves", "manageNow", "applyExecutionEvent",
+    "dispatchWork", "applyRevision", "addCustomAgent", "updateCustomAgent", "removeCustomAgent", "addPlan", "addPlanProgress", "editAgendaPlan", "followPlanProgress", "completePlanFollowup", "removePlan", "setPlanTimer", "applyPlanMoves", "manageNow", "applyExecutionEvent",
   ] as const satisfies readonly (keyof WorkdeckDataSource)[];
   const command = async (name: string, args: unknown[]) => {
     const changesProject = name === "switchProject" || name === "createProject" || name === "deleteProject" || name === "archiveProject" || name === "restoreProject";

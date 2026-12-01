@@ -19,6 +19,15 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
   const [error, setError] = useState('');
   const [writing, setWriting] = useState(false);
   const [saving,setSaving] = useState(false);
+  const recordButton=useRef<HTMLButtonElement>(null);
+  const recordText=useRef<HTMLTextAreaElement>(null);
+  const wasWriting=useRef(false);
+  useEffect(()=>{
+    if(document.documentElement.dataset.workbench !== 'desktop')return;
+    if(writing)recordText.current?.focus();
+    else if(wasWriting.current)recordButton.current?.focus({preventScroll:true});
+    wasWriting.current=writing;
+  },[writing]);
   const [text, setText] = useState('');
   const [citation, setCitation] = useState('');
   const pending = useRef(Promise.resolve(true));
@@ -91,10 +100,10 @@ export function CanvasMethodEditor({nodeId,board,notes,method,save,saveGroupStay
     </details>}
     <div className="qd-method-actions">
       {url && <a href={url} target="_blank" rel="noreferrer">{draft.tool==='google-transit'?'打开地图':'打开搜索'} ↗</a>}
-      {!writing && <button type="button" onClick={()=>{setText('');setCitation('');setError('');setWriting(true);}}>记录结果</button>}
+      {!writing && <button ref={recordButton} type="button" onClick={()=>{setText('');setCitation('');setError('');setWriting(true);}}>记录结果</button>}
     </div>
     {writing && <div className="qd-method-manual">
-      <label>核对结果<textarea aria-label="核对结果" rows={3} value={text} maxLength={10000} onChange={e=>setText(e.target.value)}/></label>
+      <label>核对结果<textarea ref={recordText} aria-label="核对结果" rows={3} value={text} maxLength={10000} onChange={e=>setText(e.target.value)}/></label>
       <label>来源链接<textarea aria-label="来源链接" rows={1} value={citation} placeholder="每行一个网址" onChange={e=>setCitation(e.target.value)}/></label>
       <div className="qd-method-actions"><button type="button" disabled={!text.trim()} onClick={()=>void record()}>保存结果</button><button type="button" onClick={()=>{setWriting(false);setError('');}}>取消</button></div>
     </div>}

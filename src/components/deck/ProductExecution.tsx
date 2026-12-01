@@ -1,3 +1,9 @@
+import {flushSync} from 'react-dom';
+import {canOpenMonitorTask} from '../../../ui/workbench/monitorSourceTask';
+import {MonitorReviewDialog,MonitorReasonDialog} from '../../../ui/workbench/MonitorReviewDialog';
+import {markKey,targetFor,type ReviewTarget} from '../../../ui/workbench/monitorAnnotations';
+import type {ProductAttention} from '../../data/productAttention';
+import type {Snapshot} from '../../data/types';
 import { BlockedTaskMaterials } from './BlockedTaskMaterials';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { Agent } from '../../data/types';
@@ -180,9 +186,14 @@ export function ProductDispatchDock({ onManage }: { onManage?: () => void } = {}
 
 const attentionIcons: Record<string,IconName> = {partial:'play',permission:'lock',question:'message',review:'check-circle',decision:'bulb',blocked:'alert',overdue:'calendar',stalled:'clock'};
 
-export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAttentionId?: string; onOpenTask?:(projectId:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void } = {}) {
+export function ProductMonitor({ selectedAttentionId, onOpenTask, onOpenSourceTask }: { onOpenSourceTask?:(projectId:string,taskId:string,itemId?:string)=>void; selectedAttentionId?: string; onOpenTask?:(projectId:string,taskId:string,itemId?:string,resultId?:string,attentionId?:string)=>void } = {}) {
   const { snap, projectSnapshots, switchProject, agentOf, openWorkspace, openSourceSession, api, toast } = useWorkdeck();
   const [expanded, setExpanded] = useState<string>();
+  const monitorReviewMode=document.documentElement.dataset.workbench === 'desktop';
+  const [reviewTarget,setReviewTarget]=useState<ReviewTarget>();
+  const [sourceError,setSourceError]=useState('');
+  const reviewTrigger=useRef<HTMLElement|null>(null);
+  const pendingMonitor=useRef(0);
   const selectedCard = useRef<HTMLElement>(null);
   useEffect(() => {
     selectedCard.current?.focus({preventScroll:true});
@@ -210,11 +221,30 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAt
   const inProject = async (projectId: string, command: () => void | Promise<void>) => {
     if (projectId === snap.project.id || await switchProject(projectId)) await command();
   };
-  return <main className="qd-product-monitor">
-    <header className="qd-product-monitor-heading"><h1>帮你盯</h1></header>
+  const targetProject=reviewTarget && projects.find(project=>project.project.id===reviewTarget.row.projectId);
+  function showReview(row:ProductAttention,project:Snapshot,trigger:HTMLElement) {
+    const request=++pendingMonitor.current,target=targetFor(project,row);
+    reviewTrigger.current=trigger;
+    setSourceError('');
+    void inProject(row.projectId,()=>{if(request===pendingMonitor.current)setReviewTarget(target);});
+  }
+  const exitReview=()=>{pendingMonitor.current++;setReviewTarget(undefined);};
+  function openOriginalTask(taskId?:string,itemId?:string) {
+    const projectId=reviewTarget?.row.projectId;
+    if(!projectId || !taskId || !canOpenMonitorTask(snap,{projectId,taskId,itemId})) {
+      setSourceError('原任务已不可用，请关闭弹窗后查看最新记录。');
+      return;
+    }
+    flushSync(exitReview);
+    if(reviewTrigger.current?.isConnected)reviewTrigger.current.focus({preventScroll:true});
+    if(onOpenSourceTask)onOpenSourceTask(projectId,taskId,itemId);
+    else openWorkspace(taskId,{projectId,view:'tasks',itemId:itemId??null,selected:itemId??null});
+  }
+  return <main className={monitorReviewMode?'qd-product-monitor qmr-monitor':'qd-product-monitor'} aria-label={monitorReviewMode?'帮你盯':undefined}>
+    {!monitorReviewMode && <header className="qd-product-monitor-heading"><h1>帮你盯</h1></header>}
     <div className="qd-product-monitor-board">
-    <section className={`qd-product-monitor-attention ${visible.length ? 'has-attention' : ''}`} aria-labelledby="qd-attention-heading">
-      <h2 id="qd-attention-heading"><Icon name={visible.length ? "inbox" : "check-circle"} size={21}/>需要你处理 <small>{visible.length}</small></h2>
+    <section className={`qd-product-monitor-attention ${visible.length ? 'has-attention' : ''}`} aria-label={monitorReviewMode ? "需要你处理" : undefined} aria-labelledby={monitorReviewMode ? undefined : "qd-attention-heading"}>
+      {!monitorReviewMode && <h2 id="qd-attention-heading"><Icon name={visible.length ? "inbox" : "check-circle"} size={21}/>需要你处理 <small>{visible.length}</small></h2>}
       {visible.length ? <div className="qd-product-monitor-cards">{visible.map((row, index) => {
         const project = projects.find(candidate => candidate.project.id === row.projectId)!;
         const sessionId = row.partialSessionId ?? row.blockedSessionId ?? row.entry?.sessionId;
@@ -234,13 +264,14 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAt
             else if (session) openSourceSession(session.id);
           });
         };
-        return <article key={row.id} ref={row.id === selectedAttentionId ? selectedCard : undefined} tabIndex={-1} className={`qd-product-monitor-card ${row.id === selectedAttentionId ? 'is-selected' : ''}`} data-priority={index === 0 ? 'first' : undefined}>
-          <div className="qd-product-monitor-card-head"><span className="qd-product-monitor-mark"><Icon name={attentionIcons[row.kind]} size={20}/></span><div><strong>{row.title}</strong><p>{project.project.name}{row.urgent ? ' · 领导交办' : ''}</p></div><button className={index === 0 ? "qd-btn primary" : "qd-btn ghost"} type="button" aria-expanded={inline ? expanded === row.id : undefined} onClick={() => inline ? void inProject(row.projectId, () => setExpanded(value => value === row.id ? undefined : row.id)) : open()}>{inline && expanded === row.id ? '收起' : row.action}</button></div>
+        return <article key={row.id} ref={row.id === selectedAttentionId ? selectedCard : undefined} tabIndex={-1} className={`qd-product-monitor-card ${row.id === selectedAttentionId ? 'is-selected' : ''}`} data-kind={monitorReviewMode?row.kind:undefined} data-priority={index === 0 ? 'first' : undefined}>
+          <div className="qd-product-monitor-card-head"><span className="qd-product-monitor-mark"><Icon name={attentionIcons[row.kind]} size={20}/></span><div>{monitorReviewMode&&<small className="qmr-card-state">{row.label}</small>}<strong>{row.title}</strong><p>{project.project.name}{row.urgent ? ' · 领导交办' : ''}</p></div><button className={index === 0 ? "qd-btn primary" : "qd-btn ghost"} type="button" aria-haspopup={monitorReviewMode&&(row.kind==='blocked'||row.kind==='review')?'dialog':undefined}
+      aria-expanded={monitorReviewMode&&(row.kind==='blocked'||row.kind==='review')?reviewTarget?.row.id===row.id:inline ? expanded === row.id : undefined} onClick={event => monitorReviewMode&&(row.kind==='blocked'||row.kind==='review')?showReview(row,project,event.currentTarget):inline ? void inProject(row.projectId, () => setExpanded(value => value === row.id ? undefined : row.id)) : open()}>{inline && expanded === row.id ? '收起' : row.action}</button></div>
           <p>{row.detail}</p>
           {expanded === row.id && session && (row.blockedSessionId
             ? <BlockedTaskMaterials key={session.id} snapshot={project} session={session}/>
             : <ActivityReply session={session} snapshot={project} onOpen={open}/>)}
-          {row.kind === 'blocked' && row.entry?.detail && executionStage(row.entry.detail) !== '正在运行任务工具' && <details><summary>查看原因</summary><p>{resultExcerpt(row.entry.detail, 220)}</p></details>}
+          {!monitorReviewMode && row.kind === 'blocked' && row.entry?.detail && executionStage(row.entry.detail) !== '正在运行任务工具' && <details><summary>查看原因</summary><p>{resultExcerpt(row.entry.detail, 220)}</p></details>}
           {!requiresResponse && <details className="qd-monitor-reminder-options"><summary>提醒选项</summary><div>{([['later','明天提醒'],['handled','标记提醒已处理'],['declined','不再提醒此事项']] as const).map(([value,label])=><button type="button" className="qd-link" key={value} onClick={() => updateProductReminder(row.id,value)}>{label}</button>)}</div></details>}
         </article>;
       })}</div> : <div className="qd-monitor-clear"><Icon name="check-circle" size={38}/><p className="qd-product-monitor-empty">现在没有需要你处理的事。</p></div>}
@@ -276,5 +307,11 @@ export function ProductMonitor({ selectedAttentionId, onOpenTask }: { selectedAt
       <h2 id="qd-queue-heading"><Icon name="clock" size={22}/>等待执行 <small>{queued.length}</small></h2>
       {queued.length ? <ul className="qd-product-monitor-list">{queued.map(({project,entry,id},index) => <li key={id} className="qd-product-run-line"><div><strong>{entry.title}</strong><small>{project.agents.find(agent => agent.id === entry.agentId)?.name || project.project.name}</small></div>{index > 0 && queued[index-1].project.project.id === project.project.id && <button type="button" className="qd-link" aria-label={`将「${entry.title}」在列表上移`} onClick={() => void inProject(project.project.id,async () => { try { await api.manageNow({type:'move',id:entry.id,beforeId:queued[index-1].entry.id,view:'all'}); } catch { toast('暂时无法调整显示顺序','error'); } })}>上移</button>}</li>)}</ul> : <p className="qd-product-monitor-empty">暂无排队任务。</p>}
     </section></aside></div>
+    {monitorReviewMode&&reviewTarget&&targetProject&&targetProject.project.id===snap.project.id&&(reviewTarget.row.kind==='review'?
+      <MonitorReviewDialog key={markKey(reviewTarget)} target={reviewTarget} s={snap} close={exitReview}
+        sourceError={sourceError} openSource={()=>openOriginalTask(reviewTarget.row.taskId,reviewTarget.row.itemId)}
+        openRelated={(projectId,taskId)=>{if(projectId===reviewTarget.row.projectId)openOriginalTask(taskId);}}/>:
+      <MonitorReasonDialog key={reviewTarget.row.id} row={reviewTarget.row} s={snap} close={exitReview}
+        sourceError={sourceError} openSession={id=>{exitReview();openSourceSession(id);}} openTask={openOriginalTask}/>)}
   </main>;
 }

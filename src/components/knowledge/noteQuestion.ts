@@ -1,3 +1,4 @@
+import { capturePreviewAnchor } from '../../../ui/workbench/answerAnchor';
 import { actionEvidence, noteActionRequest, readNoteAction } from '../../data/noteActions';
 import { methodBoards } from '../../data/methodBoards';
 import { readTaskLabels } from '../../data/noteTaskLabel';
@@ -128,7 +129,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
           }
         } else if (/^\s*(?:`{3}(?:json)?\s*)?\{/u.test(answerText)) answerText=reads[0].summary+'。';
       }
-      void save({ id: crypto.randomUUID(), ...materials, ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(actionPlan && {actionPlan}), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, conversationMode:result.conversationMode, at: new Date().toISOString(), selection, question,
+      void save({ id: crypto.randomUUID(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(actionPlan && {actionPlan}), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, conversationMode:result.conversationMode, at: new Date().toISOString(), selection, question,
         ...(reads[0] && {workspace:reads[0]}), ...(reads.length>1 && { additionalReads:reads.slice(1) }), answer: answerText, sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
     } catch (error) {
       publish(session, { status: 'failed', message: error instanceof Error ? error.message : '提问未完成', retry: () => void send() });

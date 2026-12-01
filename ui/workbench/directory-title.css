@@ -1,0 +1,15 @@
+html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  margin: 0;
+  color: var(--qr-ink);
+  font-size: clamp(23px, 2.4vw, 30px);
+  font-weight: 670;
+  line-height: 1.18;
+  letter-spacing: -.045em;
+}
+.qr-directory-title > svg { flex: none; width: .84em; height: .84em; }
+@container (max-width: 300px) {
+  html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title { font-size: 23px; }
+}

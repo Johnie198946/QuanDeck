@@ -1,3 +1,5 @@
+import '../../../ui/workbench/selection-prompt-review.css';
+import '../../../ui/workbench/selection-todo.css';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../ui/Icon';
 import type { SelectedPassage } from './noteSelectionRange';
@@ -8,15 +10,18 @@ import './note-selection.css';
 type DiscussionProject = { id: string; name: string };
 
 type Props = {
+  previewComposer?: boolean; onPreviewOpen?: () => void;
+  todoAction?: { line: number; text: string; exists: boolean; toggle: () => void };
   projects: DiscussionProject[]; defaultProjectId?: string;
   passage: SelectedPassage; surrounding: NoteQuestionContext; busy: boolean; error: string; hasPublicLinks: boolean;
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, readPublic: boolean, materials:QuestionMaterials) => void;
 };
 
-export function NoteSelectionPrompt({passage, surrounding, projects, defaultProjectId, busy, error, hasPublicLinks, onDismiss, onAsk, onSend}: Props) {
+export function NoteSelectionPrompt({previewComposer,onPreviewOpen,passage, surrounding, projects, defaultProjectId, busy, error, hasPublicLinks, onDismiss, onAsk, onSend, todoAction}: Props) {
+  const review = document.documentElement.dataset.workbench === 'desktop';
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!previewComposer);
   const [question, setQuestion] = useState('');
   const [sendFailure, setSendFailure] = useState<{passage: SelectedPassage; reason: string}>();
   const [readPublic, setReadPublic] = useState(false);
@@ -38,12 +43,13 @@ export function NoteSelectionPrompt({passage, surrounding, projects, defaultProj
   }, [open,passage]);
 
   useLayoutEffect(() => {
+    if (previewComposer) return;
     const element = panel.current;
     const ancestor = passage.range.commonAncestorContainer;
     const parent = ancestor instanceof HTMLElement ? ancestor : ancestor.parentElement;
     if (!element || !parent) return;
     const editor = parent.closest<HTMLElement>('.qd-writer-content');
-    const header = editor?.closest('.qd-note-edit')?.querySelector('.qd-note-sticky-header');
+    const header = editor?.closest('.qr-reading-layout')?.querySelector('.qr-reading-page-head') ?? editor?.closest('.qd-note-edit')?.querySelector('.qd-note-sticky-header');
     const viewport = window.visualViewport;
     function position() {
       if (!element) return;
@@ -93,6 +99,7 @@ export function NoteSelectionPrompt({passage, surrounding, projects, defaultProj
     onDismiss();
   }, [passage,onDismiss]);
   useEffect(() => {
+    if (previewComposer) return;
     const outside = (event: PointerEvent | FocusEvent) => {
       if (busy || !(event.target instanceof Node) || panel.current?.contains(event.target)) return;
       if (event.type === 'focusin' && event.target instanceof Element && event.target.closest('.qd-writer-content') && !open) return;
@@ -116,22 +123,27 @@ export function NoteSelectionPrompt({passage, surrounding, projects, defaultProj
       ...(projectId && { discussionProjectId: projectId }),
     });
   }
-  return <div className={'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt>
+  return <div className={previewComposer ? 'qr-drawer-compose' : 'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt data-review-prompt={review || undefined}>
     {!open ? <div className="qd-passage-actions" role="group" aria-label="选段操作"><button type="button" className="qd-passage-trigger" aria-label="就这段提问" title="就这段提问" aria-haspopup="dialog"
-      onMouseDown={event=>event.preventDefault()} onClick={()=>setOpen(true)}><Icon name="ask-ai" size={16}/></button>
+      onMouseDown={event=>event.preventDefault()} onClick={()=>onPreviewOpen ? onPreviewOpen() : setOpen(true)}><Icon name={review ? "message" : "ask-ai"} size={16}/>{review && <span>提问</span>}</button>
       <button type="button" className="qd-passage-trigger" title="发给帮你管" aria-label="发送选段到帮你管" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={async () => {
         setSendFailure(undefined);
         const reason = await onSend();
         if (reason) setSendFailure({ passage, reason });
       }}><Icon name="plane" size={16}/></button>
+      {todoAction && <button type="button" className="qd-passage-trigger qr-selection-todo"
+        aria-label={(todoAction.exists ? '取消待办 · 第 ' : 'to do · 设为待办 · 第 ') + todoAction.line + ' 行'}
+        title={(todoAction.exists ? '取消待办并保留原文 · ' : '将此行加入日程 · ') + todoAction.text}
+        aria-pressed={todoAction.exists} disabled={busy} onMouseDown={event => event.preventDefault()}
+        onClick={() => { todoAction.toggle(); cancel(); }}><Icon name={todoAction.exists ? 'check' : 'check-square'} size={14}/><span>to do</span></button>}
       {sendFailure?.passage === passage && <small className="qd-selection-send-error" role="alert">{sendFailure.reason}</small>}
       </div>
-    : <form role="dialog" aria-label="就这段提问" className="qd-passage-form" onSubmit={submit}>
-      <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
-        <button type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>
+    : <form role={previewComposer ? undefined : "dialog"} aria-label="就这段提问" className="qd-passage-form" onSubmit={submit}>
+      {!previewComposer && <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
+        <button type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>}
       <div className="qd-passage-question"><input ref={input} aria-label="补充问题" maxLength={1200} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
         disabled={busy} onChange={event=>setQuestion(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter' && event.nativeEvent.isComposing) event.preventDefault(); }}/>
-        <button type="submit" aria-label="问 AI 并追加" title="问 AI 并追加" disabled={!prompt || busy || tooLong || unavailableProject}><Icon name="send" size={15}/></button></div>
+        <button type="submit" aria-label={review ? "发送问题" : "问 AI 并追加"} title={review ? "发送问题" : "问 AI 并追加"} disabled={!prompt || busy || tooLong || unavailableProject}>{review ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg> : <Icon name="send" size={15}/>}</button></div>
       {(projects.length > 0 || unavailableProject) && <label className="qd-discussion-project">
         <Icon name="folder" size={14}/><span>项目背景</span>
         <select aria-label="项目背景" value={projectId} disabled={busy} onChange={event => setProjectChoice(event.target.value)}>
@@ -150,22 +162,21 @@ export function NoteSelectionPrompt({passage, surrounding, projects, defaultProj
 }
 
 
-export function NoteFollowUp({answer,projects,onDismiss,onAsk}:{answer:NoteExpansion;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials)=>void}){
+export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer}:{previewComposer?:boolean;answer:NoteExpansion;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials)=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [question,setQuestion]=useState('');
   const [materials,setMaterials]=useState<QuestionMaterials>({});
-  useEffect(()=>{const dialog=ref.current; dialog?.showModal();return ()=>dialog?.close()},[]);
+  useEffect(()=>{if(previewComposer)return; const dialog=ref.current; dialog?.showModal();return ()=>dialog?.close()},[]);
   const projectId = answer.discussionProjectId;
   const projectName = projects.find(project => project.id === projectId)?.name ?? answer.discussionProjectName;
-  return <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>
-    <form onSubmit={e=>{e.preventDefault();if(question.trim())onAsk(question.trim(),{...materials,...(projectId && {discussionProjectId:projectId})})}}>
-      <strong>追问这个回答</strong><small>{answer.question}</small>
+  const form = <form onSubmit={e=>{e.preventDefault();if(question.trim())onAsk(question.trim(),{...materials,...(projectId && {discussionProjectId:projectId})})}}>
+      {!previewComposer && <><strong>追问这个回答</strong><small>{answer.question}</small></>}
       {projectId && <p className="qd-discussion-project">
         <Icon name="folder" size={14}/><span>项目背景</span><strong>{projectName || '原项目'}</strong>
       </p>}
       <textarea autoFocus rows={2} aria-label="追问" placeholder="还想问什么？" value={question} maxLength={1200} onChange={e=>setQuestion(e.target.value)}/>
       <NoteQuestionMaterials onChange={setMaterials}/>
-      <footer><button type="button" onClick={onDismiss}>取消</button><button disabled={!question.trim()}>发送追问</button></footer>
-    </form>
-  </dialog>;
+      <footer>{!previewComposer && <button type="button" onClick={onDismiss}>取消</button>}<button aria-label="发送追问" disabled={!question.trim()}>{previewComposer ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg> : "发送追问"}</button></footer>
+    </form>;
+  return previewComposer ? <div className="qr-drawer-compose qr-drawer-followup">{form}</div> : <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>{form}</dialog>;
 }

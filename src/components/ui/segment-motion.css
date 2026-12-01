@@ -1,0 +1,46 @@
+@property --qd-segment-x { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --qd-segment-y { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --qd-segment-w { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --qd-segment-h { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+[data-qd-segment-track] { isolation: isolate; }
+[data-qd-segment-position] { position: relative; }
+[data-qd-segment-paint]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  box-sizing: border-box;
+  inset: auto;
+  left: var(--qd-segment-x);
+  top: var(--qd-segment-y);
+  width: var(--qd-segment-w);
+  height: var(--qd-segment-h);
+  background: var(--qd-segment-color);
+  border: var(--qd-segment-border);
+  border-radius: var(--qd-segment-radius);
+  box-shadow: var(--qd-segment-shadow);
+}
+[data-qd-segment-paint] > [data-qd-segment-option] {
+  font-weight: var(--qd-segment-weight) !important;
+}
+[data-qd-segment-paint="fill"] > [data-qd-segment-option] {
+  background-color: transparent !important;
+}
+[data-qd-segment-paint="fill"] > [data-qd-segment-selected] {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+[data-qd-segment-paint="line"] > [data-qd-segment-selected] {
+  border-bottom-color: transparent !important;
+}
+[data-qd-segment-paint="line"] > [data-qd-segment-selected]::after {
+  visibility: hidden !important;
+}
+
+/* A CSS transition would delay reading the active style during retargeting. */
+[data-qd-segment-track],
+[data-qd-segment-track]::before,
+[data-qd-segment-track] > [data-qd-segment-option] {
+  transition-property: none !important;
+}

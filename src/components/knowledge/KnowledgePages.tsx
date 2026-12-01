@@ -1,3 +1,4 @@
+import '../../../ui/workbench/idea-workflow.css';
 import type { WorkspaceTarget } from '../../data/workspaceQuestion';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -181,12 +182,12 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
   </main>;
 }
 
-export function IdeasPage({ noteId, canvas, templateId, onOpenNote }: Pick<OpenDoors, 'onOpenNote'> & { noteId?: string; templateId?: string; canvas?: 'link' | 'note' }) {
+export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote }: Pick<OpenDoors, 'onOpenNote'> & { noteId?: string; boardId?:string; templateId?: string; canvas?: 'link' | 'note' }) {
   const { library, error, ready } = useKnowledgeLibrary();
-  return <main className="qd-knowledge-page qd-library-page">
-    <header className="qd-idea-top"><h1>帮你想 · 灵感逻辑</h1></header>
+  return <main aria-label={document.documentElement.dataset.workbench === 'desktop'?'帮你想':undefined} className={document.documentElement.dataset.workbench === 'desktop'?'qd-knowledge-page qd-library-page qi-workflow-page':'qd-knowledge-page qd-library-page'}>
+    {!(document.documentElement.dataset.workbench === 'desktop') && <header className="qd-idea-top"><h1>帮你想 · 灵感逻辑</h1></header>}
     {error && <p className="qd-knowledge-message" role="alert">{error}</p>}
-    {ready ? <InspirationCanvas initialTemplateId={templateId} initialSelection={canvas && noteId ? {kind:canvas,id:noteId} : undefined} library={library} onOpenNote={onOpenNote}/>
+    {ready ? <InspirationCanvas initialBoardId={boardId} initialTemplateId={templateId} initialSelection={canvas && noteId ? {kind:canvas,id:noteId} : undefined} library={library} onOpenNote={onOpenNote}/>
       : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}
   </main>;
 }

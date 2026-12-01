@@ -1,12 +1,14 @@
+import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
-import { fileSize, downloadOutputFile } from '../../data/outputFiles';
+import { fileSize, downloadOutputFile, usesWorkbookCard } from '../../data/outputFiles';
 import { readNoteFilePreview } from '../../data/noteFilePreview';
 import type { OutputAttachment } from '../../data/types';
 import type { RuntimeAttachmentPreview } from '../../integration/desktop';
 import { PreviewBody } from '../runtime/AttachmentPreview';
 import { Icon } from '../ui/Icon';
+import { DeferredNoteImage, isPreviewableNotePicture } from './NoteThumbnail';
 import './note-inline-cards.css';
 
 export function safeNoteUrl(value: string) {
@@ -42,6 +44,7 @@ function FileSummary({data}: {data:RuntimeAttachmentPreview}) {
 }
 
 export function NoteFileCard({noteId, file, label, pending = false}: {noteId:string; file?:OutputAttachment; label:string; pending?:boolean}) {
+  const reading = useReadingDetail();
   const card = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDialogElement>(null);
   const [visible,setVisible] = useState(false), [open,setOpen] = useState(false);
   const [preview,setPreview] = useState<RuntimeAttachmentPreview>(), [error,setError] = useState(''), [downloadError,setDownloadError] = useState('');
@@ -52,13 +55,13 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
     return () => observer.disconnect();
   }, [visible]);
   useEffect(() => {
-    if (!file || !visible) return;
+    if (!file || !visible || pending || usesWorkbookCard(file)) return;
     let current = true;
     setError(''); setPreview(undefined);
     readNoteFilePreview(noteId,file).then(value => { if(current)setPreview(value); })
       .catch(reason => { if(current)setError(reason instanceof Error ? reason.message : '暂时无法预览'); });
     return () => { current=false; };
-  }, [noteId,file?.id,visible]);
+  }, [noteId,file?.id,visible,pending]);
   useEffect(() => { if(open)dialog.current?.showModal(); },[open]);
   const name = file?.name || label;
   const extension = name.includes('.') ? name.split('.').at(-1)!.toUpperCase().slice(0,6) : '文件';
@@ -70,8 +73,10 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
   }
   return <div ref={card} className="qn-file-card" role="group" aria-label={'附件预览 · '+name}>
     <div className="qn-file-heading"><span className="qn-file-type" data-type={extension}>{extension}</span><strong>{name}</strong>{file && <small>{fileSize(file.size)}</small>}</div>
-    {preview ? <FileSummary data={preview}/> : <p className="qn-file-status">{error || (pending ? '正在保存附件…' : file ? '正在读取预览…' : '未找到附件记录')}</p>}
-    {file && <div className="qn-file-actions">{preview && <button type="button" aria-label={'展开预览 '+name} onClick={() => setOpen(true)}><Icon name="expand" size={13}/>展开预览</button>}
+    {preview ? <FileSummary data={preview}/> : <p className="qn-file-status">{error || (pending ? '正在保存附件…' : file && usesWorkbookCard(file) ? '大型工作簿，可下载原件后用 Excel 打开。' : file ? '正在读取预览…' : '未找到附件记录')}</p>}
+    {file && <div className="qn-file-actions">{preview && <button type="button" aria-label={'展开预览 '+name} onClick={e => {
+      if(reading) reading.open({kind:'files',id:file.id,preview},e.currentTarget); else setOpen(true);
+    }}><Icon name="expand" size={13}/>展开预览</button>}
       <button type="button" aria-label={'下载 '+name} onClick={() => void download()}>下载原件</button></div>}
     {downloadError && <p role="alert">{downloadError}</p>}
     {open && preview && createPortal(<dialog ref={dialog} className="qd-inline-attachment-dialog" aria-label={name+' 预览'} onClose={() => setOpen(false)}>
@@ -84,11 +89,15 @@ type CardSlot = {node:HTMLElement; host:HTMLElement; key:number; value:string; l
 export function NoteInlineCards({content,noteId,files,incoming}: {
   content:RefObject<HTMLElement|null>; noteId:string; files:OutputAttachment[]; incoming:OutputAttachment[];
 }) {
+  const reading=useReadingDetail();
+  const pictureIds=files.filter(isPreviewableNotePicture).map(f=>f.id).join('|');
   const [slots,setSlots]=useState<CardSlot[]>([]);
   useLayoutEffect(() => {
     const editor=content.current;
     if (!editor) return;
+    const ids=new Set(pictureIds.split('|').filter(Boolean));
     let last:CardSlot[]=[];
+    let decorated:HTMLElement[]=[];
     let sequence=0;
     function scan(){
       const next=Array.from(editor!.querySelectorAll<HTMLElement>('[data-note-file],[data-note-link]')).map(node=>{
@@ -97,15 +106,34 @@ export function NoteInlineCards({content,noteId,files,incoming}: {
         if (host.parentNode!==node) node.replaceChildren(host);
         return {node,host,key:previous?.key ?? ++sequence,value:node.dataset.noteFile || node.dataset.noteLink || '',label:node.dataset.label || '',link:!!node.dataset.noteLink};
       });
+      const blocks=new Set([...decorated,...Array.from(editor!.querySelectorAll<HTMLElement>('img[data-note-image],[data-note-file]')).flatMap(node=>node.parentElement ? [node.parentElement] : [])]);
+      decorated=[];
+      for(const block of blocks) {
+        if(block===editor || !editor!.contains(block) || !block.matches('p,div'))continue;
+        const children=Array.from(block.childNodes).filter(node=>node.nodeType!==Node.TEXT_NODE || node.textContent?.trim());
+        const pictures=children.filter(node=>node instanceof HTMLElement && (node.matches('img[data-note-image]') || !!node.dataset.noteFile && ids.has(node.dataset.noteFile)));
+        if(pictures.length && children.every(node=>pictures.includes(node) || node instanceof HTMLBRElement)){
+          block.dataset.notePictureGrid=String(pictures.length);
+          decorated.push(block);
+        }else delete block.dataset.notePictureGrid;
+      }
       if (last.length===next.length && next.every((slot,i)=>slot.node===last[i].node && slot.value===last[i].value && slot.label===last[i].label)) return;
       last=next;setSlots(next);
     }
     scan();
     const observer=new MutationObserver(scan);
-    observer.observe(editor,{childList:true,subtree:true,attributes:true,attributeFilter:['data-note-file','data-note-link','data-label']});
+    observer.observe(editor,{childList:true,subtree:true,attributes:true,attributeFilter:['data-note-file','data-note-link','data-label'],characterData:true});
     return ()=>observer.disconnect();
-  },[content]);
-  return <>{slots.map(slot=>createPortal(slot.link ? <LinkCard url={slot.value} label={slot.label}/> :
-    <NoteFileCard file={files.find(file=>file.id===slot.value)} noteId={noteId} label={slot.label}
-      pending={slot.value.startsWith('pending-') || incoming.some(file=>file.id===slot.value)}/>,slot.host,String(slot.key)))}</>;
+  },[content,pictureIds]);
+  return <>{slots.map(slot=>{
+    const file=files.find(file=>file.id===slot.value);
+    return createPortal(slot.link ? <LinkCard url={slot.value} label={slot.label}/> :
+      reading && file && isPreviewableNotePicture(file) ?
+        <button type="button" className="qn-inline-picture" aria-label={'放大图片，'+file.name}
+          onClick={event=>{event.stopPropagation();reading.open({kind:'image',id:file.id},event.currentTarget);}}>
+          <DeferredNoteImage noteId={noteId} file={file} alt={file.name} thumbnail/>
+        </button> :
+      <NoteFileCard file={file} noteId={noteId} label={slot.label}
+        pending={slot.value.startsWith('pending-') || incoming.some(item=>item.id===slot.value)}/>,slot.host,String(slot.key));
+  })}</>;
 }

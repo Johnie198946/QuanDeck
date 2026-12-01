@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { useEffect, useMemo, useState } from 'react';
 import { HomeBoard, type BoardProps } from './HomeBoard';
 import { homeBoardCards } from './homeBoardData';
@@ -18,7 +19,10 @@ export function HomeProjects(props: BoardProps) {
       <div className="qhp-view-mode" role="group" aria-label="任务管理视图">
         {(Object.keys(views) as View[]).map(view=><button key={view} type="button" aria-pressed={mode===view} onClick={()=>setMode(view)}>{views[view]}</button>)}
       </div>
+      {document.documentElement.dataset.workbench === 'desktop' && (mode !== 'board' || cards.length > 0) && <button type="button" className="qhb-new" onClick={()=>props.onCreateTask()}><Icon name="plus" size={14}/>新建任务</button>}
     </div>
-    {mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode}/>}
+    <div className="qh-panel-scroll" id="home-projects-content">
+      {mode === 'gantt' ? <HomeProjectGantt {...props} cards={cards}/> : <HomeBoard {...props} cards={cards} mode={mode}/>}
+    </div>
   </div>;
 }

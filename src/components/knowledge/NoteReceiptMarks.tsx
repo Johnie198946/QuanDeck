@@ -1,3 +1,4 @@
+import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Snapshot } from '../../data/types';
 import { NoteReceiptDetails } from './NoteReceiptDetails';
@@ -27,6 +28,7 @@ function uniqueReceipts(anchors: ReceiptAnchor[]) {
 }
 
 export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,read,onOpen}:Props) {
+  const reading = useReadingDetail();
   const [pins,setPins]=useState<Pin[]>([]);
   const [detached,setDetached]=useState<ReceiptAnchor[]>([]);
   const [opened,setOpened]=useState<string[]>();
@@ -99,7 +101,12 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
     const count=unreadReceiptCount(group,read);
     const label=(records.find(isUnread) ?? records[0]).kind;
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y}} data-unread={!!count}
-      aria-label={(y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'')} onClick={()=>reveal(group)}>
+      aria-label={(y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'')} onClick={e=>{
+      if(!reading){reveal(group);return;}
+      const unread=records.filter(isUnread);
+      if(unread.length)void acknowledge(unread.map(r=>r.id));
+      reading.open({kind:'messages',receiptIds:records.map(r=>r.id)},e.currentTarget);
+    }}>
       {label}{records.length>1 && <span>{records.length}</span>}
     </button>;
   };

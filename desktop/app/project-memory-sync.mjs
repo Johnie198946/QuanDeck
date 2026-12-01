@@ -100,11 +100,26 @@ export function projectMemoryLocations(snapshot,sourceDirectory,gitOrigin) {
     : undefined;
 }
 
+// Limit projection writes to the owner of an edited or removed project analysis.
+export function changedAnalysisNotes(before, after) {
+  const analyses = rows => new Map(rows.filter(note => !note.archivedAt && note.id.startsWith('project-analysis-'))
+    .map(note => [note.id, note]));
+  const previous = analyses(before), next = analyses(after);
+  const changed = new Set();
+  for (const id of new Set([...previous.keys(), ...next.keys()])) {
+    const a = previous.get(id), b = next.get(id);
+    if (a?.body !== b?.body || a?.revision !== b?.revision ||
+        JSON.stringify(a?.projectAnalysisChat) !== JSON.stringify(b?.projectAnalysisChat) ||
+        JSON.stringify(a?.projectTaskIntakes) !== JSON.stringify(b?.projectTaskIntakes)) changed.add(id);
+  }
+  return changed;
+}
+
 // The note library owns the source records. Replacing the scoped projection also propagates deletions.
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes);
-  const next = records.quotes.length || records.discussions.length ? records : undefined;
+  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.taskIntakes?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;

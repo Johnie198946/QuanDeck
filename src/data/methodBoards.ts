@@ -53,7 +53,19 @@ export function renameMethodBoard(library: KnowledgeLibrary, id: string, title: 
   item.title = titleOf(title);
   select(library, all[0], all.slice(1));
 }
-export function deleteMethodBoard(library: KnowledgeLibrary, id: string) {
+export function referencingTasks(library: KnowledgeLibrary, kind: 'board' | 'template', id: string) {
+  return Object.entries(library.taskWorkflowLinks ?? {})
+    .filter(([, ref]) => ref.kind === kind && ref.id === id).map(([key]) => key).sort();
+}
+
+function unlinkConfirmedTasks(library: KnowledgeLibrary, kind: 'board' | 'template', id: string, expected: string[]) {
+  const keys = referencingTasks(library, kind, id);
+  if (JSON.stringify(keys) !== JSON.stringify(expected)) throw Error('任务关联已变化，请重新确认删除。');
+  for (const key of keys) delete library.taskWorkflowLinks![key];
+}
+
+export function deleteMethodBoard(library: KnowledgeLibrary, id: string, expectedLinks: string[] = []) {
+  unlinkConfirmedTasks(library, 'board', id, expectedLinks);
   const remaining = methodBoards(library).filter(item => item.id !== id);
   select(library, remaining[0], remaining.slice(1));
 }
@@ -65,7 +77,8 @@ export function saveMethodTemplate(library: KnowledgeLibrary, boardId: string, t
   (library.methodTemplates ??= []).push(template);
   return template.id;
 }
-export function deleteMethodTemplate(library: KnowledgeLibrary, id: string) {
+export function deleteMethodTemplate(library: KnowledgeLibrary, id: string, expectedLinks: string[] = []) {
+  unlinkConfirmedTasks(library, 'template', id, expectedLinks);
   library.methodTemplates = library.methodTemplates?.filter(t => t.id !== id);
 }
 export function appendMethodFragment(board: InspirationBoard, fragment: InspirationBoard) {

@@ -1,3 +1,6 @@
+import { TaskDrawerFacts } from '../../../ui/workbench/TaskDrawerFacts';
+import { useTaskDrawer } from '../../../ui/workbench/homeTaskMotion';
+import { OutcomeEditButton } from '../../../ui/workbench/OutcomeEditButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HomeTaskFocus } from './HomeBoard';
 import { createPortal } from 'react-dom';
@@ -33,13 +36,16 @@ const stamp = (at: string) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleString('zh-CN', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
 };
 interface Props extends BoardNavigation {
+  origin?: HTMLElement;
   focusScope?:HomeTaskFocus;
   focusKey?: string; card: BoardCard; notes: KnowledgeNote[]; projects: Snapshot[]; onClose: () => void;
   onSend: (source: NoteTaskSource) => void;
 }
 
-export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
+export function HomeBoardDetail({origin,card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const review=document.documentElement.dataset.workbench === 'desktop';
+  const drawer=useTaskDrawer(dialog,origin);
   const [headingHost,setHeadingHost] = useState<HTMLDivElement|null>(null);
   const [actionFooter,setActionFooter] = useState<HTMLElement|null>(null);
   const [scope,setScope] = useState<Pick<HomeTaskFocus,'itemId'|'resultId'> | undefined>(focusScope);
@@ -89,34 +95,11 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
     if (scope?.itemId || scope?.resultId) section.current?.focus();
   },[scope]);
   const openTask = card.projectId && !(focusScope && card.taskId===focusScope.taskId) && <button type="button" className={row ? 'qi-link' : 'qp-btn primary'}
-    onClick={()=>card.taskId ? onOpenBoardTask(card.projectId!,card.taskId) : onOpenProject(card.projectId!)}>{card.taskId?'打开任务':'打开项目'}<Icon name="arrow-right" size={15}/></button>;
+    onClick={()=>review && card.taskId ? drawer.open() : card.taskId ? onOpenBoardTask(card.projectId!,card.taskId) : onOpenProject(card.projectId!)}>{card.taskId?'打开任务':'打开项目'}<Icon name="arrow-right" size={15}/></button>;
   const brief = <TaskBrief card={card} notes={notes} snapshot={project}/>;
-  function titleBlock(title: string, versionLabel?: string) {
-    const status = row ? inboxRowStatus(row) : boardStates[card.state];
-    // A returned or running task also carries delivery history. Keep the current task state visible.
-    const historical = versionLabel && !['已收结果','待验收','已验收'].includes(status) && !versionLabel.endsWith(status);
-    return <><p className="qhb-dialog-meta"><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>
-      <span>·</span><span>{row?.agent ?? card.ownerName}</span><span>·</span>
-      <span className="qhb-review-state"><span className={'qhb-dot '+card.state}/>{versionLabel || status}{historical && ' · '+status}</span>
-      {!row && card.reason && <><span>·</span>{card.reason}</>}</p><h2 id="home-board-detail-title">{title}</h2></>;
-  }
-  return createPortal(<dialog ref={dialog} aria-labelledby="home-board-detail-title" className="qhb-dialog" onCancel={event=>{if(event.target===dialog.current)onClose();}}
-    onClick={event=>{if(event.target === dialog.current){const b=dialog.current.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)onClose();}}}>
-    <header><div ref={setHeadingHost}>{!row && titleBlock(card.title)}</div><button className="qd-icon-btn" type="button" aria-label="关闭任务详情" onClick={onClose} autoFocus><Icon name="close" size={17}/></button></header>
-    <div className="qhb-detail-body">
-      {row && <section ref={section} tabIndex={-1} aria-label={scope?.resultId ? '所选成果' : scope?.itemId ? '所选子任务' : undefined}>
-        <InboxTaskDetail key={JSON.stringify([row.key,scope?.itemId,scope?.resultId])} row={row} itemId={scope?.itemId} resultId={scope?.resultId}
-          actionFooter={actionFooter} renderHeading={(title,version)=>headingHost && createPortal(titleBlock(title,version),headingHost)} showHistory={false} onShowTask={()=>setScope(undefined)} onOpenNote={openNote} onAttention={id=>{onClose();onOpenMonitor(id);}} inlinePermissions/>
-      </section>}
-      {!row && (scope?.itemId || scope?.resultId) && <section ref={section} tabIndex={-1} aria-label={scope.resultId ? '所选成果' : '所选子任务'}>
-        {scope.resultId ? (focusedResult ? <><h3>{focusedResult.title}</h3><small>{focusedResult.status} · {stamp(focusedResult.at)}</small><p>{focusedResult.text}</p></> : <p>这版成果已不可用。</p>)
-          : focusedStep ? <><h3>{focusedStep.title}</h3><small>{[focusedStep.owner,focusedStep.state].filter(Boolean).join(' · ')}</small></> : <p>这项子任务已不可用。</p>}
-      </section>}
-      {!row && brief}
-      <details className="qhb-evidence" open={focusKey ? true : undefined} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}><summary>查看原文与记录</summary>
-      {row && <InboxTaskHistory row={row} onOpenNote={openNote}/>}
-      {row && openTask}
-      {row && evidenceOpen && brief}
+  const renderEvidence=()=><>      {row && <InboxTaskHistory row={row} onOpenNote={openNote}/>}
+      {!review && row && openTask}
+      {!review && row && evidenceOpen && brief}
       <RelatedMaterials target={target} materials={materials} onOpenNote={openNote}/>
       {!!card.schedule?.length && onOpenSchedule && <section><h3><Icon name="calendar" size={16}/>关联日程</h3>
         <ul className="qht-appointments">{card.schedule.map(entry=>{
@@ -134,7 +117,7 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
           {todo.outcome.url && <a href={todo.outcome.url} target="_blank" rel="noreferrer">打开材料<Icon name="external" size={12}/></a>}
           <MaterialFiles noteId={note.id} files={todo.outcome.files}/>
         </div>}
-        <button type="button" className="qd-link" onClick={()=>setRecording(true)}>{todo.outcome?'编辑结果':'记录结果'}</button>
+        <OutcomeEditButton type="button" className="qd-link" onClick={()=>setRecording(true)}>{todo.outcome?'编辑结果':'记录结果'}</OutcomeEditButton>
       </section>}
       {!!card.results.length && <section><h3><Icon name="box" size={16}/>交回的成果</h3>
         {card.results.map(result=><button className="qhb-result" type="button" key={result.id} onClick={()=>onOpenBoardTask(card.projectId!,card.taskId!,result.itemId,result.id)}>
@@ -153,13 +136,41 @@ export function HomeBoardDetail({card,focusKey,focusScope,notes,projects,onClose
           <footer><span>{source.title} · {stamp(source.at)}</span>
           {source.noteId && <button type="button" onClick={()=>openNote(source.noteId!,source.todoId)}>打开原笔记 <Icon name="external" size={13}/></button>}</footer>
         </blockquote>)}</section>
-      </details>
+</>;
+  function titleBlock(title: string, versionLabel?: string) {
+    const status = row ? inboxRowStatus(row) : boardStates[card.state];
+    // A returned or running task also carries delivery history. Keep the current task state visible.
+    const historical = versionLabel && !['已收结果','待验收','已验收'].includes(status) && !versionLabel.endsWith(status);
+    return <><p className="qhb-dialog-meta"><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>
+      <span>·</span><span>{row?.agent ?? card.ownerName}</span><span>·</span>
+      <span className="qhb-review-state"><span className={'qhb-dot '+card.state}/>{versionLabel || status}{historical && ' · '+status}</span>
+      {!row && card.reason && <><span>·</span>{card.reason}</>}</p><h2 id="home-board-detail-title">{title}</h2></>;
+  }
+  return createPortal(<dialog ref={dialog} aria-labelledby="home-board-detail-title" className={drawer.expanded ? "qhb-dialog qr-task-drawer" : "qhb-dialog"} onCancel={event=>{if(event.target===dialog.current)onClose();}}
+    onClick={event=>{if(event.target === dialog.current){const b=dialog.current.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)onClose();}}}>
+    {drawer.expanded && <p className="qr-task-crumb">{card.project}<span>/</span>{card.title}</p>}
+    <header><div ref={setHeadingHost}>{!row && titleBlock(card.title)}</div><button className="qd-icon-btn" type="button" aria-label="关闭任务详情" onClick={onClose} autoFocus><Icon name="close" size={17}/></button></header>
+    <div className="qhb-detail-body">
+      {drawer.expanded && <TaskDrawerFacts card={card} project={project}/>}
+      {row && <section ref={section} tabIndex={-1} aria-label={scope?.resultId ? '所选成果' : scope?.itemId ? '所选子任务' : undefined}>
+        <InboxTaskDetail key={JSON.stringify([row.key,scope?.itemId,scope?.resultId])} row={row} itemId={scope?.itemId} resultId={scope?.resultId}
+          actionFooter={actionFooter} renderHeading={(title,version)=>headingHost && createPortal(titleBlock(title,version),headingHost)} showHistory={false} onShowTask={()=>setScope(undefined)} onOpenNote={openNote} onAttention={id=>{onClose();onOpenMonitor(id);}} inlinePermissions/>
+      </section>}
+      {!row && (scope?.itemId || scope?.resultId) && <section ref={section} tabIndex={-1} aria-label={scope.resultId ? '所选成果' : '所选子任务'}>
+        {scope.resultId ? (focusedResult ? <><h3>{focusedResult.title}</h3><small>{focusedResult.status} · {stamp(focusedResult.at)}</small><p>{focusedResult.text}</p></> : <p>这版成果已不可用。</p>)
+          : focusedStep ? <><h3>{focusedStep.title}</h3><small>{[focusedStep.owner,focusedStep.state].filter(Boolean).join(' · ')}</small></> : <p>这项子任务已不可用。</p>}
+      </section>}
+      {!review && !row && brief}
+      {review ? (drawer.expanded || !card.taskId || !!focusScope) && <div className="qr-drawer-sections">{renderEvidence()}</div> :
+      <details className="qhb-evidence" open={focusKey ? true : undefined} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}>
+        <summary>查看原文与记录</summary>{renderEvidence()}
+      </details>}
     </div>
     {error && <p className="qhb-error" role="alert">{error}</p>}
     <footer ref={setActionFooter} className="qhb-detail-actions">
       {todo && note && <><button type="button" className="qp-btn" onClick={()=>onSend({noteId:note.id,noteTitle:note.title,todoId:todo.id,lineIndex:todo.lineIndex,text:todo.text})}>加入项目</button>
         <button type="button" className="qp-btn primary" disabled={busy} onClick={()=>void toggle()}>{todo.completedAt?'重新打开待办':'完成待办'}</button></>}
-      {!row && openTask}
+      {(!row || review) && !drawer.expanded && openTask}
     </footer>
     {recording && note && todo && <ScheduleOutcomeDialog noteId={note.id} todo={todo} mode="record"
       now={Date.now()} zone={zone} projects={projects} onClose={()=>setRecording(false)}/>}

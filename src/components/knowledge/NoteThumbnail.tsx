@@ -11,14 +11,21 @@ import { isNotePicture } from './noteDraft';
 type Picture = { owners: number; url: Promise<string> };
 const pictures = new Map<string, Picture>();
 
-export function acquireNotePicture(noteId: string, file: OutputAttachment) {
-  const key = JSON.stringify([noteId, file.id, file.type, file.size]);
+export const isPreviewableNotePicture = (file: {type:string; name?:string}) => isNotePicture(file) || /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name ?? '');
+
+export function acquireNotePicture(noteId: string, file: OutputAttachment, size?: 'thumbnail'|'enlarged') {
+  const key = JSON.stringify([noteId, file.id, file.type, file.size, size]);
   let picture = pictures.get(key);
   if (!picture) {
     const host = desktopHost();
-    const blob = host?.readKnowledgeImage
+    const original = () => host?.readKnowledgeImage
       ? host.readKnowledgeImage(noteId, file.id).then(bytes => new Blob([Uint8Array.from(bytes)], { type: file.type }))
       : readOutputBlob(KNOWLEDGE_FILES, file.id);
+    const preview = host?.readKnowledgePicturePreview && (size || !isNotePicture(file));
+    const blob = preview
+      ? host.readKnowledgePicturePreview!(noteId,file.id,size!=='thumbnail').then(bytes=>new Blob([Uint8Array.from(bytes)],{type:'image/jpeg'}))
+          .catch(error=>{if(isNotePicture(file))return original();throw error;})
+      : original();
     picture = { owners: 0, url: blob.then(bytes => URL.createObjectURL(bytes)) };
     pictures.set(key, picture);
   }
@@ -53,7 +60,7 @@ function observeCover(element: Element, setVisible: (value: boolean) => void) {
   };
 }
 
-function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: boolean) {
+function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: boolean, thumbnail = false) {
   const element = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [src, setSrc] = useState('');
@@ -67,17 +74,17 @@ function useVisiblePicture(noteId: string, file: OutputAttachment, keepLoaded: b
     setSrc('');
     if (!visible) return;
     let active = true;
-    const handle = acquireNotePicture(noteId, file);
+    const handle = acquireNotePicture(noteId, file, thumbnail?'thumbnail':undefined);
     void handle.url.then(url => { if (active) setSrc(url); }, () => {});
     return () => { active = false; handle.release(); };
-  }, [noteId, file.id, file.type, file.size, visible]);
+  }, [noteId, file.id, file.type, file.size, visible, thumbnail]);
   return { element, src, clear: () => setSrc('') };
 }
 
-export function DeferredNoteImage({ noteId, file, alt, className }: {
-  noteId: string; file: OutputAttachment; alt: string; className?: string;
+export function DeferredNoteImage({ noteId, file, alt, className, thumbnail }: {
+  noteId: string; file: OutputAttachment; alt: string; className?: string; thumbnail?:boolean;
 }) {
-  const { element, src } = useVisiblePicture(noteId, file, true);
+  const { element, src } = useVisiblePicture(noteId, file, true,thumbnail);
   return <span ref={element}><img src={src || undefined} decoding="async" alt={alt} className={className} data-note-image={file.id}/></span>;
 }
 

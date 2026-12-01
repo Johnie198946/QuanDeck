@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectResearchPrompt, projectEvidenceReceipt } from './app/note-project-research.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { createRuntimeDriver } from '../scripts/runtime/driver.mjs';
+import { createAssistantRequests } from './app/knowledge-source.mjs';
+import { projectResearchPrompt, projectEvidenceReceipt, relayProjectChat } from './app/note-project-research.mjs';
 
 test('note relay sends the complete recorded memory once and never inserts source excerpts', () => {
   const ledger = {project:{name:'Demo'}, tasks: Array.from({length:27}, (_,i) => ({key: 't'+i, title: 'requirement-'+i}))};
@@ -20,7 +24,7 @@ test('note relay sends the complete recorded memory once and never inserts sourc
   assert.throws(() => projectResearchPrompt({name:'Missing'}),/项目记忆/);
 });
 
-import { githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
+import { changedAnalysisNotes, githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
 test('managed repository addresses exclude transport credentials and share links only to the repository', async () => {
   assert.equal(githubRepository('https://alice:example@github.com/org/repo.git?token=example#readme'),'https://github.com/org/repo');
   assert.equal(githubRepository('git@github.com:org/repo.git'),'https://github.com/org/repo');
@@ -76,4 +80,194 @@ test('only same-directory Git metadata is retained on a refresh; switching or cl
   assert.deepEqual(projectMemoryLocations(s,'/old'),{sourceDirectory:'/old',repositoryUrl:url,repositorySource:{kind:'git-origin',recordId:'p'}});
   assert.deepEqual(projectMemoryLocations(s,'/new'),{sourceDirectory:'/new'});
   assert.equal(projectMemoryLocations(s),undefined);
+});
+
+test('project chat loads memory once per native session and continues after cancellation and desktop restart', async () => {
+  const binary = fileURLToPath(new URL('../scripts/runtime/fixtures/system-peer.mjs',import.meta.url));
+  const configured = id => ({connectionId:id,tool:'codex',binary,nodePath:process.execPath,projectPath:'/unused'});
+  let bindings = [], suffix = '初始尾项', size = 135;
+  const open = () => createRuntimeDriver({getConnection:configured,initialNoteThreads:bindings,
+    saveNoteThreads:rows=>{bindings=structuredClone(rows);}});
+  let runtime = open();
+  const calls = createAssistantRequests(), received = [], initialReads = [];
+  const ask = (projectId, question, {profile='agent-a', requestId=randomUUID(), onProgress=()=>{}} = {}) =>
+    calls.run('window', requestId, signal => relayProjectChat({projectId,requestId},{
+      signal, connection:configured(profile), progress:onProgress,
+      readNote:async (id,noteId) => {
+        assert.equal(id, projectId);
+        assert.equal(noteId, 'project-analysis-'+createHash('sha256').update(id).digest('hex'));
+        return {id:noteId,body:'该项目的分析',projectAnalysisChat:[{id:'active',question,attempt:requestId,status:'working'}]};
+      },
+      readInitialMemory:async id=>{
+        initialReads.push([id, profile]);
+        const tasks = Array.from({length:size}, (_,i)=>({title:i===size-1 ? suffix : '历史资料'.repeat(180)}));
+        return {id,ledger:{project:{id},tasks},blackboard:{tasks:[{next:suffix}]},sourceNoteIds:['filed-'+id]};
+      },
+      assist:(request,loadProjectMemory)=>{
+        assert.equal(request.prompt, '用户本轮提问\n'+question);
+        return runtime.assist(request,event=>{received.push(event);onProgress(event);},{signal,loadProjectMemory});
+      },
+    }));
+  try {
+    const first = await ask('A','检查项目会话');
+    assert.deepEqual(JSON.parse(first.answer),['A',135,'初始尾项','初始尾项']);
+    const foreign = await ask('B','检查项目会话');
+    const foreignAgent = await ask('A','检查项目会话',{profile:'agent-b'});
+    assert.notEqual(first.sourceSessionId,foreign.sourceSessionId);
+    assert.notEqual(first.sourceSessionId,foreignAgent.sourceSessionId);
+    const requestId=randomUUID(); let ack;
+    const accepted=new Promise(resolve=>{ack=resolve;});
+    const pending=ask('A','TIMEOUT',{requestId,onProgress:event=>{if(event.stage==='accepted')ack();}});
+    const cancelled=assert.rejects(pending,{code:'SYSTEM_USER_CANCELLED'});
+    await accepted;
+    await assert.rejects(ask('A','另一个窗口'),{code:'PROJECT_CHAT_BUSY'});
+    assert.deepEqual(await calls.stop('window',requestId),{requestId,stopped:true});
+    await cancelled;
+    assert.equal((await ask('A','检查项目会话')).sourceSessionId,first.sourceSessionId);
+    await runtime.close();
+    assert.doesNotMatch(JSON.stringify(bindings),/初始尾项|历史资料|检查项目会话/);
+    runtime=open(); suffix='重启后任务的新状态'; size=137;
+    const resumed=await ask('A','检查项目会话');
+    assert.equal(resumed.sourceSessionId,first.sourceSessionId);
+    assert.deepEqual(JSON.parse(resumed.answer),['continued']);
+    assert.equal((await ask('B','检查项目会话')).sourceSessionId,foreign.sourceSessionId);
+    assert.ok(received.some(event=>event.stage==='responding' && event.text));
+    assert.doesNotMatch(JSON.stringify(received),/PRIVATE_THOUGHT/);
+    assert.deepEqual(initialReads, [['A','agent-a'], ['B','agent-a'], ['A','agent-b']]);
+    assert.ok(bindings.filter(([,v])=>v.projectId==='A').every(([,v])=>v.sourceNoteIds.includes('filed-A')));
+    runtime.forgetProject('A');
+    assert.ok(bindings.every(([,value])=>value.projectId==='B'));
+    const fresh=await ask('A','检查项目会话');
+    assert.deepEqual(JSON.parse(fresh.answer),['A',137,suffix,suffix]);
+    assert.notEqual(fresh.sourceSessionId,first.sourceSessionId);
+  } finally {await runtime.close();}
+});
+
+test('project relay rejects a missing persisted turn or a mis-scoped project before invoking an Agent',async()=>{
+  const projectId='only', requestId=randomUUID(), signal=new AbortController().signal;
+  for (const which of ['project','turn']) await assert.rejects(relayProjectChat({projectId,requestId},{
+    signal,connection:{tool:'codex',connectionId:'user'},progress:()=>{},
+    readNote:(_,noteId)=>({id:noteId,projectAnalysisChat:[{attempt:which==='turn'?'other':requestId,status:'working',question:'hello'}]}),
+    readInitialMemory:()=>({id:projectId,ledger:{project:{id:'foreign'},tasks:[]},blackboard:{tasks:[]}}),
+    assist:async (_,load)=>{await load({includesLegacy:true});assert.fail('Agent should never receive foreign material');},
+  }),/已移除|已变化/);
+});
+
+test('project analysis changes propagate the owner on save, retry, archiving and deletion', () => {
+  const id='project-analysis-a', other='project-analysis-b';
+  const previous=[{id,body:'a',revision:1},{id:other,body:'b',revision:2},{id:'personal',body:'private'}];
+  const turn={id:'q',status:'working',question:'q'};
+  const working=[{...previous[0],projectAnalysisChat:[turn]},...previous.slice(1)];
+  const complete=[{...working[0],projectAnalysisChat:[{...turn,status:'answered',reply:{text:'saved'}}]},...working.slice(1)];
+  assert.deepEqual([...changedAnalysisNotes(previous,working)],[id]);
+  assert.deepEqual([...changedAnalysisNotes(working,complete)],[id]);
+  assert.deepEqual([...changedAnalysisNotes(complete,structuredClone(complete))],[]);
+  assert.deepEqual([...changedAnalysisNotes(complete,complete.map(row=>row.id===id?{...row,archivedAt:'today'}:row))],[id]);
+  assert.deepEqual([...changedAnalysisNotes(complete,complete.slice(1))],[id]);
+  assert.deepEqual([...changedAnalysisNotes(previous,previous.map(row=>({...row,projectChatDraftMaterials:[{url:'draft'}]})))],[]);
+});
+
+test('project initialization replays only the completed replies owned by this provider',async()=>{
+  const projectId='only', requestId=randomUUID(), signal=new AbortController().signal;
+  const chat=[{id:'old',status:'answered',answer:'legacy'}, {id:'own',status:'answered',connectionId:'my-agent',answer:'my reply'},
+    {id:'foreign',status:'answered',connectionId:'other',answer:'foreign'}, {id:'active',status:'working',question:'in flight'},
+    {id:'stopped',status:'stopped',partial:'unfinished'}];
+  for(const includesLegacy of [true,false]) await assert.rejects(relayProjectChat({projectId,requestId},{
+    signal,connection:{tool:'codex',connectionId:'my-agent'},progress:()=>{},
+    readNote:(_,id)=>({id,body:'body',projectAnalysisChat:[{id:'active',attempt:requestId,status:'working',question:'question'}]}),
+    readInitialMemory:()=>({id:projectId,ledger:{project:{id:projectId},tasks:[],notebook:{chat}},blackboard:{tasks:[]}}),
+    assist:async (_request,load)=>{
+      const init=await load({includesLegacy});
+      const replay=JSON.parse(init.prompt.split('\n')[1]).ledger.notebook.chat;
+      assert.deepEqual(replay.map(row=>row.id), includesLegacy ? ['old','own'] : ['own']);
+      throw Error('fixture checked');
+    },
+  }),/fixture checked/);
+  assert.equal(chat.length,5);
+});
+
+test('an existing project chat receives only changed task analyses across retries, switches and desktop restart',async()=>{
+  const binary=fileURLToPath(new URL('../scripts/runtime/fixtures/system-peer.mjs',import.meta.url));
+  const configured=connectionId=>({tool:'codex',connectionId,binary,nodePath:process.execPath,projectPath:'/unused'});
+  const initial={taskId:'a',status:'ready',attempt:'original',at:'one',report:{background:'FIRST_BACKGROUND'}};
+  const updates={A:[initial], B:[]};
+  const memoryReads=[],received=[];
+  let bindings=[];
+  const open=()=>createRuntimeDriver({getConnection:configured,initialNoteThreads:bindings,
+    saveNoteThreads:rows=>{bindings=structuredClone(rows);}});
+  let runtime=open();
+  async function ask(projectId) {
+    const requestId=randomUUID(),question='检查项目会话';
+    const result=await relayProjectChat({projectId,requestId},{
+      connection:configured('test-connection'),signal:new AbortController().signal,progress:()=>{},
+      readNote:(_,id)=>({id,projectAnalysisChat:[{id:'ask',attempt:requestId,question,status:'working'}]}),
+      readTaskIntakes:()=>updates[projectId],
+      readInitialMemory:id=>{
+        memoryReads.push(id);
+        return {id,ledger:{project:{id},tasks:[{title:'end'}],notebook:{taskIntakes:updates[id]}},
+          blackboard:{tasks:[{next:'idle'}]},sourceNoteIds:[]};
+      },
+      assist:async (request,loadProjectMemory,loadProjectUpdates)=>{
+        const receipt=await runtime.assist(request,undefined,{loadProjectMemory,loadProjectUpdates:async seen=>{
+          const changes=await loadProjectUpdates(seen);
+          received.push({projectId,prompt:changes.prompt});
+          return changes;
+        }});
+        const delta=received.at(-1);
+        if(receipt.projectConversation==='resumed'){
+          const expected=[delta.prompt,request.prompt].filter(Boolean).join('\n\n');
+          assert.equal(receipt.sentPromptSha256,createHash('sha256').update(expected).digest('hex'));
+        }
+        return receipt;
+      },
+    });
+    return result.sourceSessionId;
+  }
+  try {
+    const first=await ask('A');
+    updates.A.push({taskId:'b',status:'failed',attempt:'try1',at:'two',error:'读取失败'});
+    assert.equal(await ask('A'),first);
+    assert.match(received.at(-1).prompt,/读取失败/);
+    assert.doesNotMatch(received.at(-1).prompt,/FIRST_BACKGROUND/);
+    await ask('B');
+    updates.A[1]={taskId:'b',status:'ready',attempt:'try2',at:'three',
+      report:{background:'重试后生成的背景',steps:[{title:'核实',output:'步骤产出'}]},generatedBoardId:'board-b'};
+    await runtime.close();
+    runtime=open();
+    assert.equal(await ask('A'),first);
+    assert.match(received.at(-1).prompt,/重试后生成的背景/);
+    assert.doesNotMatch(received.at(-1).prompt,/读取失败|FIRST_BACKGROUND/);
+    await ask('A');
+    assert.equal(received.at(-1).prompt,'');
+    await ask('B');
+    assert.equal(received.at(-1).prompt,'');
+    updates.A.shift();
+    await ask('A');
+    assert.match(received.at(-1).prompt,/"removed":\["a"\]/);
+    assert.deepEqual(memoryReads,['A','B']);
+    assert.doesNotMatch(JSON.stringify(bindings),/FIRST_BACKGROUND|读取失败|步骤产出|board-b/);
+  } finally {await runtime.close();}
+});
+
+test('only the saved travel turn supplies the current project itinerary to the chat agent', async () => {
+  const projectId='travel-fixture';
+  for (const tripMode of [true,false,true]) {
+    const requestId=randomUUID();
+    let reads=0;
+    const title='回程步骤 '+requestId;
+    await assert.rejects(relayProjectChat({projectId,requestId,edit:tripMode,tripMode:!tripMode,outline:'foreign itinerary'}, {
+      signal:new AbortController().signal, connection:{tool:'codex',connectionId:'synthetic'}, progress:()=>{},
+      readNote:(_id,id)=>({id,body:'analysis body',projectTripPlan:{title},projectAnalysisChat:[{
+        id:'turn',attempt:requestId,status:'working',tripMode,question:'这天下午怎么安排？',
+      }]}),
+      readTravelContext:note=>{reads++;return {instruction:'travel rules',outline:note.projectTripPlan.title};},
+      assist:async request=>{
+        assert.equal(reads,tripMode?1:0);
+        assert.equal(request.prompt.includes(title),tripMode);
+        assert.equal(request.prompt.includes('travel rules'),tripMode);
+        assert.doesNotMatch(request.prompt,/foreign itinerary|完整项目分析 Markdown 修改稿/);
+        throw Error('fixture checked');
+      },
+    }), /fixture checked/);
+  }
 });

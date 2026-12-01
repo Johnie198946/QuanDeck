@@ -1,0 +1,61 @@
+.qpa-editor,.qpa-editor .qd-notebook,.qpa-editor .qd-note-edit {position:relative;display:block;width:100%;min-width:0;max-width:none;margin:0;border:0;box-shadow:none;background:transparent}
+.qpa-editor .qd-note-title-field .qd-note-title,.qpa-editor .qd-writer-content:empty::before {display:none}
+.qpa-editor .qd-note-edit-head {min-width:0}
+.qpa-editor .qd-note-edit-head .qd-note-title-field {min-width:0;flex:1}
+.qpa-editor .qd-writer-content {min-height:clamp(220px,45vh,580px);padding-inline:clamp(6px,1.3vw,18px);overflow-wrap:anywhere}
+.qpa-editor[data-plane-menu] .qd-passage-popover,.qpa-editor[data-plane-menu] .qr-format-dock {visibility:hidden!important}
+.qpa-editor-status {font-size:12px;line-height:1.5;color:#585b55;margin:6px 10px}
+.qpa-editor-status:empty {margin:0}
+.qpa-editor-status[role=alert] {color:#923d2e}
+.qpa-plane-menu {position:fixed;z-index:1200;padding:4px;border:1px solid #dedfda;border-radius:12px;background:#fff;box-shadow:0 5px 22px rgb(25 27 23 / 14%);color:#242624}
+.qpa-plane-menu button {display:flex;align-items:center;gap:8px;min-height:36px;padding:5px 9px;border:0;border-radius:8px;color:inherit;background:#fff;font-family:inherit;font-size:13px;font-weight:600;line-height:1.3;cursor:pointer}
+.qpa-plane-menu button:hover,.qpa-plane-menu button:focus-visible {background:#efefec}
+.qpa-plane-menu button span {min-width:18px;text-align:center;font-size:11px;padding:2px 4px;border-radius:9px;background:#e9eae6}
+@media(pointer:coarse){.qpa-plane-menu button{min-height:44px}}
+/* The actual note controls are mounted once in the project bar. The native title
+   field yields to the editable project name, while save conflicts and actions stay available. */
+.qpa-bar .qpa-name {flex:0 1 auto;min-width:0}
+.qpa-bar .qpa-name-form {min-width:0}
+.qpa-bar .qpa-note-actions,.qpa-note-actions .qd-note-edit-head {display:contents}
+.qpa-note-actions .qd-note-title-field {display:block;position:relative;order:1;min-width:0}
+.qpa-bar .qpa-begin-empty {order:2}
+.qpa-bar .qpa-mobile-switch {order:3}
+.qpa-note-actions .qd-note-share[aria-label="全屏阅读"] {margin-inline-start:auto}
+.qpa-note-actions .qd-note-title {display:none}
+.qpa-note-actions .qd-note-meta-row {min-width:0;margin:0}
+.qpa-note-actions .qd-note-save-state {display:block;max-width:clamp(55px,12vw,170px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#696d65;font-size:12px;line-height:1.5}
+.qpa-note-actions .qd-note-share {display:inline-grid;place-items:center;order:4;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;color:#343730;background:transparent}
+.qpa-note-actions .qd-note-share:not(:disabled):hover {background:#eff0eb}
+.qpa-note-actions .qd-note-share:disabled {opacity:.42}
+.qpa-note-actions .qn-save-conflict {position:absolute;top:100%;z-index:20;left:0;max-width:min(350px,60vw);max-height:64dvh;overflow:auto;border:1px solid #d7d9d1;border-radius:9px;background:white;padding:6px 8px}
+.qpa-note-actions .qn-save-conflict p,.qpa-note-actions .qn-save-conflict pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.qpa-writing {--qpa-note-margin:clamp(18px,2.65vw,51px)}
+.qpa-writing .qpa-editor.qd-notes-shell {--note-gutter:var(--qpa-note-margin);--sheet-margin:var(--qpa-note-margin)}
+.qpa-writing .qpa-editor .qd-note-sticky-header {min-height:0;padding:0;border:0;box-shadow:none}
+.qpa-writing .qpa-editor .qd-writer-sheet {min-width:0;max-width:none;margin:0;padding:0;background:transparent}
+.qpa-writing .qpa-editor .qd-writer-content {width:100%;margin:0;padding:12px var(--qpa-note-margin) 36px;min-height:clamp(290px,47vh,625px);font-size:clamp(15px,1.1vw,18px);line-height:1.65;scroll-margin-block-start:12px}
+.qpa-writing .qpa-editor .qd-writer-content :is(h1,h2,h3) {color:#20231f;line-height:1.35;font-weight:650;letter-spacing:-.025em}
+.qpa-writing .qpa-editor .qd-writer-content h2 {margin:1.1em 0 .6em;font-size:clamp(21px,1.72vw,30px)}
+.qpa-writing .qpa-editor .qd-writer-content h3 {margin:1em 0 .55em;font-size:clamp(17px,1.3vw,23px)}
+.qpa-writing .qpa-editor .qd-writer-content>:first-child {margin-block-start:2px}
+.qpa-writing .qpa-editor .qd-writer-content :is(p,li) {line-height:1.65}
+.qpa-writing .qpa-editor .qd-writer-content p {margin-block:0 .8em}
+.qpa-writing .qpa-editor .qd-writer-content :is(ul,ol) {margin-block:0 1em;padding-inline-start:1.25em}
+@container analysis (max-width:665px) {
+  .qpa-bar .qpa-name {flex:0 1 auto;max-width:none}
+  .qpa-bar .qpa-mobile-switch {margin-inline-start:auto}
+  .qpa-note-actions .qd-note-share[aria-label="全屏阅读"] {margin-inline-start:0}
+  .qpa-writing {--qpa-note-margin:clamp(14px,4vw,32px)}
+}
+@container analysis (max-width:390px) {
+  .qpa-workspace .qpa-bar {gap:1px;padding-inline:3px}
+  .qpa-bar .qpa-icon {width:25px}
+  .qpa-bar .qpa-name {gap:2px;padding:5px 2px}
+  .qpa-bar .qpa-name strong {font-size:13px}
+  .qpa-bar .qpa-name>svg {width:10px}
+  .qpa-note-actions .qd-note-share {width:26px;height:32px}
+  .qpa-note-actions .qd-note-share svg {width:15px}
+  .qpa-note-actions .qd-note-title-field {min-width:32px;flex:none}
+  .qpa-note-actions .qd-note-save-state {width:32px;max-width:32px;font-size:10px;letter-spacing:0}
+  .qpa-workspace .qpa-mobile-switch,.qpa-workspace .qpa-begin-empty {padding:5px 6px;font-size:11px!important}
+}

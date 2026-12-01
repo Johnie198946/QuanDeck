@@ -1,7 +1,7 @@
 import type { CollaborationState } from './collaboration';
 import type { ScheduleProgress } from './scheduleProgress';
 
-export type AgendaProgress = ScheduleProgress & { source?: 'checkpoint' | 'submission' | 'review' };
+export type AgendaProgress = ScheduleProgress & { source?: 'checkpoint' | 'submission' | 'review' | 'activity' };
 
 /** Project immutable execution receipts into the original schedule log. No second copy is saved. */
 export function agentScheduleProgress(ledger?: CollaborationState) {

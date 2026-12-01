@@ -1,3 +1,4 @@
+import type { ActivityModule, ActivityReview } from '../data/activityReview';
 import type { Snapshot, OutputAttachment } from '../data/types';
 import type { GatewaySettings, AgentIncident } from './contracts';
 
@@ -25,6 +26,10 @@ export interface TaskAgentComparisonInput {
 export type TaskAgentAlternative = { agentId: string; error: string } |
   { agentId: string; title: string; summary: string; body: string; sourceSessionId: string };
 export interface DesktopHost {
+  readActivityReview?(): Promise<ActivityReview | undefined>;
+  onActivityReviewChange?(listener: () => void): () => void;
+  recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;
+  readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;
@@ -33,7 +38,12 @@ export interface DesktopHost {
   onAgendaReminderClick?(listener: () => void): () => void;
   onKnowledgeChange?(listener: () => void): () => void;
   previewKnowledgeAttachment?(noteId: string, fileId: string): Promise<RuntimeAttachmentPreview>;
+  importNoteDispatchFile?(project: string, file: File): Promise<import('../data/types').OutputAttachment>;
+  notePlaceStatus?():Promise<Record<'google'|'amap', boolean>>;
+  configureNotePlace?(provider:'google'|'amap',key:string):Promise<void>;
+  searchNotePlace?(provider:'google'|'amap',query:string):Promise<{label:string;address?:string;url:string}[]>;
   copyCanvasFile?(ownerId: string, fileId: string, projectId: string): Promise<import('../data/types').OutputAttachment>;
+  readKnowledgePicturePreview?(noteId:string,fileId:string,enlarged:boolean):Promise<Uint8Array>;
   readKnowledgeImage?(noteId: string, fileId: string): Promise<Uint8Array>;
   shareKnowledgeNote?(input: { title: string; text: string; noteId?: string }): Promise<boolean>;
   getKnowledgeGraphProgress?(): Promise<{ completed: number; total: number } | null>;
@@ -49,20 +59,27 @@ export interface DesktopHost {
   extractInspirations?(noteIds: string[]): Promise<import('../data/inspirationCanvas').IdeaCard[]>;
   generateKnowledgeGraph?(): Promise<{ count: number; noteCount: number; reused?: boolean }>;
   onNoteAnswerProgress?(callback: (event: { requestId: string; noteId: string; stage: 'accepted' | 'responding' | 'reconnecting'; text?: string }) => void): () => void;
-  expandKnowledge?(input: { workspaceEvidence?: import('../data/workspaceQuestion').WorkspaceEvidence } & import('../data/knowledgeNotes').QuestionMaterials & { parentAnswerId?:string; requestId: string; noteId: string; revision?: number; selection: { quote: string; offset: number }; question: string; usePublicSources?: boolean; publicLinks?: string[] }): Promise<{ evidenceReceipt?: import('../data/knowledgeNotes').NoteEvidenceReceipt; discussionProjectId?: string; discussionProjectName?: string; agentConnectionId?:string; conversationMode?:'new'|'resumed'|'replayed'; answer: string; sourceIds: string[]; sources?: import('../data/knowledgeNotes').PublicKnowledgeSource[]; unreadSources?: import('../data/knowledgeNotes').UnreadKnowledgeSource[]; note?: string }>;
+  stopAssistant?(requestId: string): Promise<{requestId:string; stopped:boolean}>;
+  retryNoteTaskAnalysis?(projectId:string,taskId:string):Promise<void>;
+  answerProjectChat?(input: { requestId:string; projectId:string; edit:boolean }): Promise<{ requestId:string; projectId:string; sourceSessionId:string; sourceConnectionId:string; restoredSession?:boolean; answer:string }>;
+  onTaskIntakeProgress?(listener:(event:{projectId:string;taskId:string;attempt:string;text:string})=>void):()=>void;
+  onProjectChatProgress?(listener: (event: { requestId:string; projectId:string; stage:'reading'|'loaded'|'accepted'|'responding'|'reconnecting'|'restoring'; ledgerCount?:number; blackboardCount?:number; text?:string }) => void): () => void;
+  expandKnowledge?(input: { cancellable?: boolean; workspaceEvidence?: import('../data/workspaceQuestion').WorkspaceEvidence } & import('../data/knowledgeNotes').QuestionMaterials & { parentAnswerId?:string; requestId: string; noteId: string; revision?: number; selection: { quote: string; offset: number }; question: string; usePublicSources?: boolean; publicLinks?: string[] }): Promise<{ evidenceReceipt?: import('../data/knowledgeNotes').NoteEvidenceReceipt; discussionProjectId?: string; discussionProjectName?: string; agentConnectionId?:string; conversationMode?:'new'|'resumed'|'replayed'; answer: string; sourceIds: string[]; sources?: import('../data/knowledgeNotes').PublicKnowledgeSource[]; unreadSources?: import('../data/knowledgeNotes').UnreadKnowledgeSource[]; note?: string }>;
   getCodexApprovalMode?(): Promise<CodexApprovalMode>;
   setCodexApprovalMode?(mode: CodexApprovalMode): Promise<void>;
   previewResultFiles?(projectId: string, artifactId: string, artifactHash: string): Promise<ResultFilePreview>;
   freezeResultFiles?(projectId: string, artifactId: string, artifactHash: string, fingerprint: string): Promise<OutputAttachment[]>;
   importSpecAttachment?(projectId: string, artifactId: string, candidateId: string): Promise<import('../data/specAttachments').SpecAttachmentImport>;
   previewDiscussionAttachment?(projectId:string,planId:string,conclusionId:string,blockId:string,optionId?:string):Promise<RuntimeAttachmentPreview>;
-  previewOutputAttachment?(projectId: string, outputId: string, attachmentId: string, reference?: OutputAttachmentVersion): Promise<RuntimeAttachmentPreview>;
+  previewOutputAttachment?(projectId: string, outputId: string, attachmentId: string, reference?: OutputAttachmentVersion | {kind:'review';artifactId:string;hash:string;scope:string}): Promise<RuntimeAttachmentPreview>;
   chooseRunAttachments?(runId: string): Promise<RuntimeAttachment[]>;
+  previewWorkbenchMaterial?(projectId:string,owner:import('../data/workbenchTaskBrief').WorkbenchFileOwner,fileId:string,thumbnail?:boolean):Promise<RuntimeAttachmentPreview>;
   previewTaskAttachment?(projectId: string, taskId: string, attachmentId: string, workItemId?: string): Promise<RuntimeAttachmentPreview>;
   previewRunAttachment?(runId: string, path: string): Promise<RuntimeAttachmentPreview>;
   revealRunAttachment?(runId: string, path: string): Promise<void>;
   exportProject?(projectId:string):Promise<{sourceHash:string;projectId:string;generation:string;generatedAt:string;files:unknown}>;
-  deleteProjectPermanently?(projectId:string):Promise<{erasedProjectIds:string[];restartRequired:boolean;externalCopies:string}|null>;
+  previewProjectDeletion?(projectId:string):Promise<{token:string;projectName:string;backupCount:number}>;
+  deleteProjectPermanently?(projectId:string,confirmationToken:string):Promise<{erasedProjectIds:string[];restartRequired:boolean;externalCopies:string}|null>;
   previewEraseProject?(projectId:string):Promise<ErasePreview>;
   eraseProject?(input:{token:string;confirmation:string}):Promise<{erasedProjectIds:string[];restartRequired:boolean;externalCopies:unknown}|null>;
   restoreWorkspace?():Promise<{restartRequired:boolean;rollbackPoint:string;files:number;replayedErasureCount:number}|null>;
@@ -85,6 +102,8 @@ export interface DesktopHost {
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
   onNavigate(listener: (target: { projectId: string; planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string; view?: "plan" | "tasks" | "results" }) => void): () => void;
   savePreference(key: string, value: string): Promise<void>;
+  pasteKnowledgePictures?(): Promise<OutputAttachment[]>;
+  importNoteFile?(file: File): Promise<OutputAttachment | null>;
   saveAttachment(projectId: string, file: { name: string; type: string; bytes: ArrayBuffer; contentAddressed?: boolean }): Promise<OutputAttachment>;
   downloadAttachment(projectId: string, attachment: OutputAttachment): Promise<boolean>;
   removeAttachment(projectId: string, id: string): Promise<void>;

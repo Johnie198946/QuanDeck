@@ -31,6 +31,8 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
   const memory = buildProjectRelayMemory(snapshot,id,notebook);
   const liveNoteIds = new Set(notes.filter(note => !note.archivedAt).map(note => note.id));
   const sourceNoteIds = [...new Set([
+    ...(notebook.analysis ? [notebook.analysis.noteId] : []),
+    ...(notebook.chat ?? []).map(row => row.noteId),
     ...notebook.quotes.map(row => row.noteId),
     ...notebook.discussions.flatMap(row => [row.noteId, ...(row.attachmentRefs ?? []).map(ref => ref.noteId),
       ...(row.references ?? []).flatMap(ref => ref.kind === 'passage' ? [ref.noteId] : [])]),

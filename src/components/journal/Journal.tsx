@@ -1,3 +1,4 @@
+import { WorkspaceMenuBody } from '../../../ui/workbench/MethodSuggestions';
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import type { TaskCloseout } from '../../data/taskCloseout';
@@ -156,7 +157,7 @@ export function Journal({projection, railControl, attention, running}:{attention
           </header>
           {!focused && total > 0 && <div className="qd-project-toolbar">
             <nav aria-label="任务筛选">{([['all', '全部任务', total], ['active', '待推进', total - completeCount], ['done', '已完成', completeCount]] as const).map(([key, label, count]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}<span>{count}</span></button>)}</nav>
-            <details className="qd-project-options"><summary>更多</summary><button type="button" className="qd-link" onClick={() => void openProjectDirection()}>项目方向</button><label className="qd-log-density">执行记录<select aria-label="执行记录密度" value={preferences.logDensity} onChange={e=>update({logDensity:e.target.value as LogDensity})}><option value="brief">简略</option><option value="standard">标准</option><option value="detailed">详细</option></select></label><InlineEditable as="p" className="qd-summary" label="编辑项目笔记" value={snap.journal.summary || '添加项目笔记'} onSave={summary => api.updateJournal({summary})}/></details>
+            <details className="qd-project-options"><summary>更多</summary><WorkspaceMenuBody><button type="button" className="qd-link" onClick={() => void openProjectDirection()}>项目方向</button><label className="qd-log-density">执行记录<select aria-label="执行记录密度" value={preferences.logDensity} onChange={e=>update({logDensity:e.target.value as LogDensity})}><option value="brief">简略</option><option value="standard">标准</option><option value="detailed">详细</option></select></label><InlineEditable as="p" className="qd-summary" label="编辑项目笔记" value={snap.journal.summary || '添加项目笔记'} onSave={summary => api.updateJournal({summary})}/></WorkspaceMenuBody></details>
           </div>}
           {attention.length > 0 && <section className="qd-task-attention" aria-label="等你处理">
             <h2>等你处理</h2>

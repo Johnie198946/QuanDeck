@@ -6,6 +6,22 @@ const fieldNames: Record<string, 'goal'|'information'|'criteria'|'deliverable'> 
   需求:'goal', 目标:'goal', 任务目标:'goal', 背景:'information', 验收:'criteria', 验收标准:'criteria', 交付:'deliverable', 交付物:'deliverable',
 };
 
+export function explicitNoteDeliverable(text: string) {
+  const heading = /^(?:(#{1,6})\s+)?(?:[一二三四五六七八九十]+[、.．]\s*|\d+[.．、]\s*)?(?:输出物|输出要求|交付物|交付成果|交付内容|交付)(?:\s*[:：]\s*(.*)|\s*)$/u;
+  const lines = text.split(/\r?\n/u);
+  const start = lines.findIndex(line => heading.test(line.trim()));
+  if (start < 0) return;
+  const match = heading.exec(lines[start].trim())!;
+  const output = match[2] ? [match[2]] : [];
+  for (const line of lines.slice(start + 1)) {
+    const nextHeading = /^(#{1,6})\s+/u.exec(line.trim());
+    if ((nextHeading && nextHeading[1].length <= (match[1]?.length ?? 6)) ||
+      /^(?:[一二三四五六七八九十]+[、.．]\s*)?[^：:\s]{0,12}(?:需求|目标|背景|验收标准|验收方案)(?:\s*[:：]|\s*$)/u.test(line.trim())) break;
+    output.push(line);
+  }
+  return output.join('\n').trim() || undefined;
+}
+
 export function noteRequirement(text: string, executeAnswer = false) {
   if (executeAnswer) {
     const headline = [...text.trim().split('\n', 1)[0]];
@@ -51,7 +67,7 @@ export function noteRequirement(text: string, executeAnswer = false) {
       else criteria.push('按任务目标逐项核对，保留原文中的限制。');
     }
   }
-  const deliverable = fields.deliverable.join('\n') || (textReply ? noteReplyDelivery :
+  const deliverable = explicitNoteDeliverable(text) || fields.deliverable.join('\n') || (textReply ? noteReplyDelivery :
     actionRequested ? '可使用的改动，以及实际操作的验证结果。' : '按原文要求交回成果和核对结果。');
   return {title,goal,criteria,information:fields.information.join('\n') || undefined,deliverable};
 }

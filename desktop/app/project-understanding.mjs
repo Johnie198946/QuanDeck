@@ -47,7 +47,7 @@ const recommendation = {type:'object', additionalProperties:false, required:['so
   properties:{source:string,quote:string,reason:string,use:string}};
 
 export function createProjectUnderstanding({readConfigured, connections, knowledgeCandidates, analysisCore, assist}) {
-  return async input => {
+  return async (input, signal) => {
     const {name = '', goal, information, files = [], deadline = '', previousQuestions = []} = input ?? {};
     if (typeof name !== 'string' || name.length > 200 || !textWithin(goal, 2500) ||
         typeof information !== 'string' || information.length > 16000 ||
@@ -72,7 +72,7 @@ export function createProjectUnderstanding({readConfigured, connections, knowled
     const requestId = randomUUID();
     const request = {requestId, projectId:'project-analysis-'+requestId, connectionId:connection.connectionId, tool:connection.tool,
       kind:'project-understanding', timeoutMs:120000, outputSchema, prompt};
-    const response = await assist(request);
+    const response = await assist(request, signal);
     if (!isAnalysisReceipt(response, request)) throw Error('AI 回复的来源与本次理解不一致，请重试');
     const parsed = readProjectAnalysis(response.output, response.sourceSessionId, false);
     const recommendations = readSelections(response.output.recommendations, candidates);

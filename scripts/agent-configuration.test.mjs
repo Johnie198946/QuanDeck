@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 const dir = mkdtempSync(path.join(tmpdir(), 'quandeck-config-test-'));
-execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/integration/configuredAgents.ts', 'src/integration/connectionDiagnostics.ts', '--outDir', dir, '--module', 'commonjs', '--target', 'ES2022', '--lib', 'ES2022,DOM', '--skipLibCheck']);
+execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/integration/configuredAgents.ts', 'src/integration/connectionDiagnostics.ts', '--rootDir', '.', '--outDir', dir, '--module', 'commonjs', '--target', 'ES2022', '--lib', 'ES2022,DOM', '--skipLibCheck']);
 mkdirSync(path.join(dir, 'node_modules'));
 symlinkSync(path.dirname(require.resolve('react/package.json')), path.join(dir, 'node_modules/react'));
-const { applicationAgentEntries, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'integration/configuredAgents.js'));
-const { getTestedConnections, saveTestedConnection } = require(path.join(dir, 'integration/gateway.js'));
+const { applicationAgentEntries, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'src/integration/configuredAgents.js'));
+const { getTestedConnections, saveTestedConnection } = require(path.join(dir, 'src/integration/gateway.js'));
 process.on('exit', () => rmSync(dir, {recursive:true, force:true}));
 const store = () => { const data=new Map(); return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key),clear:()=>data.clear()}; };
 globalThis.localStorage=store();globalThis.sessionStorage=store();globalThis.window=new EventTarget();
@@ -119,7 +119,7 @@ test('retesting an existing DSH project with source defaults clears old override
  }
 });
 
-const { diagnoseConnection, connectionDiagnosticReport } = require(path.join(dir, 'integration/connectionDiagnostics.js'));
+const { diagnoseConnection, connectionDiagnosticReport } = require(path.join(dir, 'src/integration/connectionDiagnostics.js'));
 test('connection diagnostics distinguish SDK startup, model reply and local service failures',()=>{
  assert.equal(diagnoseConnection('handshake',new Error('无法读取 DSH 的默认模型'),'dsh').code,'SDK_MODEL');
  assert.equal(diagnoseConnection('handshake',new Error('此命令行包装器不能安全接收任务参数'),'dsh').code,'CLI_LAUNCHER');

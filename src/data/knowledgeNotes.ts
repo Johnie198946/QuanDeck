@@ -1,3 +1,6 @@
+import { noteTextSplices } from './noteTextEdits';
+import {keepProjectRevisionPositions} from '../../ui/workbench/projectRevisionPositions';
+import { itineraryDisplayText } from '../../ui/workbench/itineraryText';
 import { validateMethodCollections, type MethodBoards, type MethodTemplate } from './methodBoards';
 import { sameTableSizes, type NoteTableSizes } from './noteTableSizes';
 import { isInspirationBoard, type InspirationBoard } from './inspirationCanvas';
@@ -98,6 +101,10 @@ export interface NoteExpansion extends QuestionMaterials {
   sources?: PublicKnowledgeSource[];
   unreadSources?: UnreadKnowledgeSource[];
 }
+export function sharedNoteText(plainBody: string, expansions: ReadonlyArray<Pick<NoteExpansion, 'question' | 'answer'>>) {
+  return [plainBody, ...expansions.flatMap(item => ['', item.question, item.answer])].join('\n').trim();
+}
+
 export interface NoteVersion {
   revision: number;
   title: string;
@@ -105,12 +112,15 @@ export interface NoteVersion {
   at: string;
 }
 export interface NoteChange {
+  editVisit?: string;
+  offset?: number;
   at: string;
   field: '标题' | '正文' | '附件';
   before: string;
   after: string;
 }
 export interface KnowledgeNote {
+  coverId?: string;
   tableSizes?: NoteTableSizes;
   id: string;
   title: string;
@@ -172,6 +182,7 @@ export interface AgentKnowledgeGraph {
 }
 
 export interface KnowledgeLibrary {
+  coverImages?: Record<string, string>;
   manualGraphLinks?: [string, string][];
   deletedNoteIds?: string[];
   orphanedNoteFiles?: string[];
@@ -179,6 +190,8 @@ export interface KnowledgeLibrary {
   inspirationCanvas?: InspirationBoard;
   inspirationBoards?: MethodBoards;
   methodTemplates?: MethodTemplate[];
+  hideTravelTemplateCard?: boolean;
+  taskWorkflowLinks?: Record<string, {kind:'board' | 'template' | 'builtin'; id:string}>;
   schema: 1;
   notes: KnowledgeNote[];
   decisions: KnowledgeDecision[];
@@ -263,10 +276,13 @@ function textDelta(before: string, after: string) {
   return { before: left.slice(start, left.length - end).join(''), after: right.slice(start, right.length - end).join('') };
 }
 
-function changesBetween(previous: Pick<KnowledgeNote, 'title' | 'body'>, current: Pick<KnowledgeNote, 'title' | 'body'>, at: string) {
+function changesBetween(previous: Pick<KnowledgeNote, 'title' | 'body'>, current: Pick<KnowledgeNote, 'title' | 'body'>, at: string, exactOffsets = false) {
   const changes: NoteChange[] = [];
   if (previous.title !== current.title) changes.push({ at, field: '标题', before: previous.title, after: current.title });
-  if (previous.body !== current.body) changes.push(...bodyDeltas(previous.body, current.body).map(delta => ({ at, field: '正文' as const, ...delta })));
+  if (previous.body !== current.body) {
+    const deltas = exactOffsets ? noteTextSplices(previous.body, current.body) : bodyDeltas(previous.body, current.body);
+    changes.push(...deltas.map(delta => ({ at, field: '正文' as const, ...delta })));
+  }
   return changes;
 }
 
@@ -295,10 +311,10 @@ export function noteChanges(note: KnowledgeNote): NoteChange[] {
 }
 
 export function noteDisplayTitle(title: string, body: string) {
-  return title.trim() || body.trim().split('\n')[0]?.replace(/!\[[^\]]*\]\([^)]+\)/g, '').trim().slice(0, 40) || '未命名';
+  return title.trim() || itineraryDisplayText(body.trim().split('\n')[0])?.replace(/!\[[^\]]*\]\([^)]+\)/g, '').trim().slice(0, 40) || '未命名';
 }
 
-export function updateNote(note: KnowledgeNote, draft: { title: string; body: string; attachments?: OutputAttachment[]; tableSizes?: NoteTableSizes }, now: string): KnowledgeNote {
+function updateStoredNote(note: KnowledgeNote, draft: { title: string; body: string; editVisit?: string; attachments?: OutputAttachment[]; tableSizes?: NoteTableSizes }, now: string): KnowledgeNote {
   const title = noteDisplayTitle(draft.title, draft.body);
   const attachments = draft.attachments ?? note.attachments;
   const tableSizes = draft.tableSizes ?? note.tableSizes;
@@ -307,15 +323,16 @@ export function updateNote(note: KnowledgeNote, draft: { title: string; body: st
     // Display dimensions do not invalidate citations to this text revision.
     return sameTableSizes(tableSizes, note.tableSizes) ? note : { ...note, tableSizes, updatedAt: now };
   }
+  const exactOffsets = !!draft.editVisit || !!note.changes?.some(change => change.editVisit);
+  const changes = changesBetween(note, { title, body: draft.body }, now, exactOffsets);
+  for (const file of attachments) if (!note.attachments.some(previous => previous.id === file.id))
+    changes.push({ at: now, field: '附件', before: '', after: file.name });
+  for (const file of note.attachments) if (!attachments.some(current => current.id === file.id))
+    changes.push({ at: now, field: '附件', before: file.name, after: '' });
   return {
     ...note, ...(tableSizes && (Object.keys(tableSizes).length || note.tableSizes) && { tableSizes }), title, body: draft.body, attachments, updatedAt: now, revision: note.revision + 1,
     ...(note.todos?.length ? { todos: noteTodosForBody(note, draft.body, new Date(now)) } : {}),
-    changes: [
-      ...noteChanges(note),
-      ...changesBetween(note, { title, body: draft.body }, now),
-      ...attachments.filter(file => !note.attachments.some(item => item.id === file.id)).map(file => ({ at: now, field: '附件' as const, before: '', after: file.name })),
-      ...note.attachments.filter(file => !attachments.some(item => item.id === file.id)).map(file => ({ at: now, field: '附件' as const, before: file.name, after: '' })),
-    ],
+    changes: [...noteChanges(note), ...changes.map(change => draft.editVisit ? { ...change, editVisit: draft.editVisit } : change)],
   };
 }
 
@@ -344,3 +361,5 @@ export function publicNoteLinks(body: string): string[] {
   }
   return [...links];
 }
+
+export function updateNote(...args: Parameters<typeof updateStoredNote>): KnowledgeNote {const next=updateStoredNote(...args); return /^project-analysis-[a-f0-9]{64}$/.test(next.id) ? keepProjectRevisionPositions(args[0],next) : next; }

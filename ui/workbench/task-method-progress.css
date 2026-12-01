@@ -1,0 +1,97 @@
+.qtm-cards,.qtp-progress{min-width:0}
+.qtm-cards p,.qtm-step,.qtm-workflow{overflow-wrap:anywhere}
+.qtm-description p{margin:3px 0 0;white-space:pre-wrap}
+.qtm-step+.qtm-step{margin-top:12px}
+.qtm-step strong,.qtm-workflow-caption strong{display:block;font-size:13px;font-weight:600;line-height:1.45}
+.qtm-step small,.qtm-workflow-caption :is(small,span){display:block;color:#646964;font-size:11px;line-height:1.5}
+.qtm-step p small{display:inline}
+.qtm-cards .qtm-muted,.qtp-progress .qtm-muted{color:#646964}
+.qtm-inputs,.qtp-receipts{margin-top:12px}
+.qtm-inputs summary,.qtp-receipts summary{width:fit-content;font:550 12px/1.5 var(--font-sans,sans-serif);cursor:pointer}
+.qtm-inputs[open] summary,.qtp-receipts[open] summary{margin-bottom:10px}
+.qtm-workflow-caption{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qtm-workflow-card .qtm-muted{margin:5px 0 0;font-size:12px}
+.qtm-attach,.qtp-appointment button{font-family:var(--font-sans,sans-serif);color:inherit;cursor:pointer}
+.qtm-attach{display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;font-size:12px;font-weight:550;line-height:1.25}
+.qtm-workflow{box-sizing:border-box;overflow:hidden;margin:9px 0 0;border:1px solid #dce2de;border-radius:10px;background:#fff}
+.qtm-art{display:grid;place-items:center;min-width:0;min-height:72px;overflow:hidden;border-bottom:1px solid #e0e5e1;background-color:#eff3ee;background-image:radial-gradient(#b9c7bc .75px,transparent .85px);background-size:9px 9px}
+.qtm-art svg{display:block;width:100%;height:auto;max-height:140px}
+.qtm-edge{fill:none;stroke:#768a83;stroke-width:1.6}
+.qtm-node-box{fill:#fff;stroke:#a6b0a7;stroke-width:1.2}
+.qtm-node-mark{stroke:#869e98;stroke-width:2.8;stroke-linecap:round}
+.qtm-node[data-kind=method] .qtm-node-mark{stroke:#a18459}
+.qtm-node[data-kind=data] .qtm-node-mark{stroke:#497f79}
+.qtm-node[data-kind=result] .qtm-node-mark{stroke:#85799c}
+.qtm-node text{fill:#38433b;font-family:var(--font-sans,sans-serif);font-weight:570}
+.qtm-blank-art{font:500 12px var(--font-sans,sans-serif);color:#58675e}
+.qtm-workflow-caption{padding:9px 11px}
+.qtm-workflow-caption>div{min-width:0}
+.qtm-workflow-caption strong{margin:1px 0;color:var(--qr-ink,#212322)}
+.qtm-attach{flex:none;min-height:28px;padding:4px 9px;color:#fff;background:#252924;border:1px solid #252924;border-radius:6px}
+.qtm-attach:hover{background:#42483f}
+.qtm-attach:focus-visible,.qtm-select:focus-visible{outline:2px solid #4b514b;outline-offset:2px}
+html[data-workbench="desktop"] .qtm-workflow-card>.qdc-header>.qtm-select{
+  box-sizing:border-box;flex:0 1 auto;inline-size:auto;max-inline-size:min(52%,200px);
+  min-height:30px;padding:4px 11px;border:1px solid var(--qr-line,#dedfda);border-radius:999px;
+  background:#fff;color:var(--qr-ink,#212322);font:500 12px/1.4 var(--qr-menu-font,sans-serif);
+}
+.qtm-select option[hidden]{display:none}
+.qtp-gantt,.qtp-gantt .qhg,.qtp-gantt .qhg-scroll{min-width:0;max-width:100%}
+.qtp-gantt .qhg-scroll{overflow:auto;overscroll-behavior-x:contain}
+.qtp-gantt .qhg-group{display:none}
+.qtp-receipts{border-top:1px solid #e4e5e2;padding-top:12px}
+.qtp-appointment{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:9px;border:1px solid #e1e2df;border-radius:6px;font-size:12px}
+.qtp-appointment time{display:block;color:#646762}
+.qtp-appointment button{background:#fff;border:1px solid #ddd;border-radius:5px;padding:4px 8px}
+html[data-workbench="desktop"] .qtp-gantt.qh-panel-projects{padding:0;border:0;border-radius:0}
+.qtp-appointment strong,.qtp-appointment span{display:block}
+.qtp-progress{container-type:inline-size}
+.qtp-progress .qtp-gantt .qhg-grid:not([data-scale=day]){min-width:0}
+.qtp-progress .qtp-gantt .qhg-grid:not([data-scale=day]) .qhg-line{grid-template-columns:clamp(90px,29%,148px) minmax(0,1fr)}
+.qtp-progress .qtp-gantt .qhg-task .qht-source{display:none}
+.qtp-progress .qtp-gantt .qhg-grid:not([data-scale=day]) .qr-period-axis>time{padding-inline:2px;text-align:center}
+.qtp-progress .qtp-gantt .qr-month-axis span{padding-inline-start:4px;white-space:nowrap}
+@container(max-width:300px){
+  .qtp-progress .qtp-gantt .qhg-grid:not([data-scale=day]) .qhg-line{grid-template-columns:73px minmax(0,1fr)}
+  .qtp-progress .qtp-gantt .qhg-task .qht-row-action{padding-inline:4px}
+  .qtp-progress .qtp-gantt .qr-period-axis>time{font-size:10px}
+  .qtp-progress .qtp-gantt .qhg-head>span{padding-inline:4px}
+  .qtp-progress .qtp-gantt .qhg-grid[data-scale=sixWeeks]{min-width:306px}
+}
+.qtp-progress .qtp-gantt .qr-period-axis:has(.qhg-today-label){padding-bottom:15px}
+@container(max-width:300px){
+  .qtp-progress .qtp-gantt .qr-period-axis>.qr-month-axis>span{padding-inline:0;font-size:9px}
+  .qtp-progress .qtp-gantt .qhg-grid[data-scale=week] .qr-period-axis>time{white-space:nowrap;padding-inline:0}
+}
+/* Keep the native timeline handlers and range text. Only its task-panel toolbar is compact. */
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar{
+  display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:2px;max-width:100%;min-width:0;
+  margin:4px 0 6px;padding:2px 0 3px;overflow-x:auto;overscroll-behavior-x:contain;scroll-padding-inline:3px;
+  white-space:nowrap;scrollbar-width:thin;font:500 12px/1.3 var(--font-sans,sans-serif);
+}
+.qtp-progress .qtp-gantt .qhg-toolbar>*{flex:0 0 auto}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar .qht-scales{
+  gap:0;padding:2px;border-radius:7px;background:#f2f3ef;border:0;
+}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar .qht-scales button{
+  margin:0;min-width:0;min-height:24px;padding:3px 3px;border:0;border-radius:5px;
+  font:550 12px/1.2 var(--font-sans,sans-serif);color:#565c55;
+}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar .qht-scales button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #222b231c;color:#212322}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar>:is(select,button){
+  min-width:0;min-height:26px;height:26px;border-radius:5px;padding:2px 4px;
+  font:500 12px/1.2 var(--font-sans,sans-serif);color:#373d36;background:#fff;
+}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar>button[aria-label]{width:23px;height:26px}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar>button[aria-label] svg{width:13px;height:13px}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar>button:disabled{color:#8b9088}
+html[data-workbench="desktop"] .qtp-progress .qtp-gantt .qhg-toolbar .qht-range{
+  margin-inline:0 1px;letter-spacing:-.02em;font:500 11.5px/1.3 var(--font-sans,sans-serif);font-variant-numeric:tabular-nums;color:#434941;
+}
+.qtp-progress .qhg-toolbar :is(button,select):focus-visible{outline:2px solid #525950;outline-offset:-2px}
+.qtm-method-steps { margin:0; padding-inline-start:1.4em; }
+.qtm-method-steps li+li { margin-top:14px; }
+.qtm-method-steps li p, .qat-intake p { margin:5px 0; line-height:1.6; }
+.qtm-method-steps li small,.qat-intake time { color:var(--qr-muted); }
+.qat-intake { margin:12px 0; padding:12px 16px; background:rgb(255 255 255 / 58%); border-radius:12px; }
+.qat-intake time { margin-inline-start:10px; font-size:12px; }

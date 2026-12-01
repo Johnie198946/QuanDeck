@@ -1,0 +1,18 @@
+.qh-task-dialog { color: #212322; background: #fff; border: 1px solid #dedfd8; border-radius: 20px; width: min(520px,calc(100vw - 32px)); max-height: calc(100dvh - 36px); margin: auto; padding: 0; box-shadow: 0 16px 42px #21232230; }
+.qh-task-dialog::backdrop { background: #20231f57; }
+.qh-task-dialog form { display: grid; grid-template-rows: auto auto minmax(0,1fr) auto auto; max-height: calc(100dvh - 38px); }
+.qh-task-dialog header, .qh-task-dialog footer { display: flex; align-items: start; justify-content: space-between; padding: 20px 24px; }
+.qh-task-dialog h2 { margin: 0; font-size: 22px; font-weight: 700; }
+.qh-task-dialog header p { margin: 4px 0 0; color: #63655d; overflow-wrap: anywhere; }
+.qh-task-steps { display: flex; gap: 8px; padding: 0 24px 12px; margin: 0; list-style: none; color: #62645c; font-size: 13px; }
+.qh-task-steps li { padding: 5px 10px; border-radius: 999px; }
+.qh-task-steps [aria-current] { background: #eeefe9; color: #212322; font-weight: 650; }
+.qh-task-fields { display: grid; gap: 12px; overflow: auto; padding: 4px 24px 14px; }
+.qh-task-fields label { display: grid; gap: 5px; font-weight: 600; }
+.qh-task-fields :is(input,select,textarea) { width: 100%; min-width: 0; padding: 8px 10px; background: #fff; color: #212322; border: 1px solid #d9dbd2; border-radius: 9px; font-weight: 400; }
+.qh-task-fields textarea { resize: vertical; }
+.qh-task-dialog footer { justify-content: flex-end; gap: 8px; border-top: 1px solid #eeefe9; padding-block: 14px; }
+.qh-task-dialog footer button, .qh-task-close { min-height: 34px; padding: 6px 13px; border: 1px solid #dedfd8; border-radius: 999px; background: #fff; }
+.qh-task-dialog button[type=submit] { color: #fff; background: #212322; border-color: #212322; }
+.qh-task-dialog button:disabled { opacity: .5; cursor: default; }
+.qh-task-error { color: #a42e23; padding: 0 24px 8px; margin: 0; }

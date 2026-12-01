@@ -7,6 +7,7 @@ import {
   isGeneratedDiscussionSummaryDecision,
 } from "./discussionAuthority";
 import { currentDeliverySlots } from "./deliveryContract";
+import type { ChatNote } from "./projectChatRecords";
 import type { KnowledgeNote } from "./knowledgeNotes";
 import { markdownFileReferences, projectFilePath } from "./projectFilePath";
 import { hashText } from "./contentHash";
@@ -15,6 +16,16 @@ import { projectBackground } from "./projectUnderstanding";
 import { currentProjectSpec } from "./specLineage";
 import { resultExcerpt } from "./resultExcerpt";
 import type { OutputAttachment, Snapshot } from "./types";
+
+/** Retain analysis provenance separately from execution, approval and delivery records. */
+export function projectIntakeMemory(note: ChatNote | undefined) {
+  return Object.entries(note?.projectTaskIntakes ?? {}).map(([taskId, record]) => ({
+    taskId, title: record.taskTitle, attempt: record.attempt, at: record.at, status: record.status,
+    ...(record.status === 'ready' && {report: record.report, existingCriteria: record.existingCriteria,
+      generatedBoardId: record.boardId, files: record.files}),
+    ...(record.status === 'failed' && {error: record.error}),
+  }));
+}
 
 /** Only the material actually filed or discussed in this project may leave its originating notebook. */
 export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote[]) {
@@ -102,7 +113,28 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
           }),
       })),
   );
-  return { quotes, discussions };
+  // The saved project conversation is owned by its canonical analysis note.
+  // Rows keep the stable turn id when an interrupted attempt is retried.
+  const chatNote = byId.get('project-analysis-' + hashText(projectId)) as ChatNote | undefined;
+  const chat = (chatNote?.projectAnalysisChat ?? []).filter(row => row.status !== 'guide').map(row => ({
+    noteId: chatNote!.id, id: row.id, at: row.at, question: row.question, status: row.status,
+    ...(row.reply?.source && {source: row.reply.source}),
+    ...(row.reply?.sourceConnectionId && {connectionId: row.reply.sourceConnectionId}),
+    ...(row.scope && {scope: row.scope}), ...(row.quote && {quote: row.quote}),
+    ...(row.materials?.length && {materials: row.materials.map(item => item.kind === 'link' ? item :
+      {kind: item.kind, id: item.file.id, name: item.file.name, excerpt: item.excerpt})}),
+    ...(row.status === 'answered' && row.reply && {answer: row.reply.text,
+      ...(row.reply.revision && {proposedRevision: row.reply.revision.markdown, applied: !!row.reply.applied})}),
+    ...((row.status === 'stopped' || row.status === 'failed') && row.partial && {partial: row.partial}),
+  }));
+  const analysis = chatNote?.body.trim() ? {noteId: chatNote.id, revision: chatNote.revision, text: chatNote.body} : undefined;
+  const taskIntakes = projectIntakeMemory(chatNote);
+  const records: {quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
+    analysis?: typeof analysis; taskIntakes?: typeof taskIntakes} = {quotes, discussions};
+  if (taskIntakes.length) records.taskIntakes = taskIntakes;
+  if (chat.length) records.chat = chat;
+  if (analysis) records.analysis = analysis;
+  return records;
 }
 export type ProjectNotebookMemory = ReturnType<typeof projectDiscussionRecords>;
 
@@ -432,6 +464,7 @@ export function buildProjectRelayMemory(
   const decisions = (c?.decisions ?? []).filter(
     (item) => !isGeneratedDiscussionSummaryDecision(snapshot, item),
   );
+  const projectNotebook: ProjectNotebookMemory = notebook ?? {quotes: [], discussions: []};
   const ledger = {
     project: {
       id: projectId,
@@ -473,7 +506,7 @@ export function buildProjectRelayMemory(
         sections: spec.sections,
       },
     }),
-    notebook: notebook ?? { quotes: [], discussions: [] },
+    notebook: projectNotebook,
     deliverySlots: [...slotById.values()].map(({ id, taskKey, title, description, contract }) => ({
       id,
       taskKey,
@@ -537,6 +570,13 @@ export function buildProjectRelayMemory(
     annotations: c?.taskAnnotations ?? [],
     workChanges: snapshot.noteWorkChanges ?? [],
   };
+  const latestCheckpoints = new Map(ledger.checkpoints.map(checkpoint => [checkpoint.key, checkpoint]));
+  const currentDecisions = [...new Map(decisions.map(item => [item.decisionId, item])).values()]
+    .filter(item => item.authority === "confirmed");
+  const chosenOptions = ledger.sharedDecisions.filter(item => !item.closed && item.selectedOptionId)
+    .map(item => ({id: item.id, title: item.title, revision: item.revision, taskKeys: item.taskKeys,
+      selected: item.options.find(option => option.id === item.selectedOptionId)?.text}));
+  const intakes = new Map(projectNotebook.taskIntakes?.map(row => [row.taskId, row]));
   const boardTasks = rows
     .filter(
       (row) =>
@@ -550,6 +590,7 @@ export function buildProjectRelayMemory(
       const session = run?.sessionId ? snapshot.sessions[run.sessionId] : undefined;
       const returned = currentChangeRequestFor(snapshot, row.key);
       const state = currentBoardState(row, !!returned);
+      const intake = intakes.get(row.key);
       const activeRun =
         row.status === "running" &&
         run &&
@@ -559,9 +600,12 @@ export function buildProjectRelayMemory(
       return {
         key: row.key,
         state,
+        ...(intake && {intakeAnalysis: {status: intake.status, at: intake.at, conclusion: intake.report?.conclusion,
+          generatedBoardId: intake.generatedBoardId, error: intake.error}}),
         assignedTo: activeRun?.executor ?? row.owner,
         runId: activeRun?.id,
         changeRequestRef: returned?.id,
+        ...(latestCheckpoints.has(row.key) && {progress: latestCheckpoints.get(row.key)}),
         waitingFor: row.dependencies.filter((key) => !taskDependencyReady(snapshot, row.key, key)),
         blocker: row.blockReason,
         question:
@@ -575,6 +619,8 @@ export function buildProjectRelayMemory(
     ledger,
     blackboard: {
       tasks: boardTasks,
+      ...(currentDecisions.length && {confirmedDecisions: currentDecisions}),
+      ...(chosenOptions.length && {chosenOptions}),
       openDecisions: (c?.sharedDecisions?.items ?? [])
         .filter((item) => !item.closed && !item.selectedOptionId)
         .map((item) => item.id),

@@ -112,7 +112,8 @@ export function executionDrafts(snap: Snapshot, taskId: string, itemId: string |
       delivery.resultRoundId && delivery.status !== 'failed' ? [delivery.resultRoundId] : [],
     ));
     const first = replied.size ? session.rounds.find(round => replied.has(round.id)) : undefined;
-    const showLatest = ['waiting_reply', 'archived'].includes(session.status) && !runtime.request;
+    const showLatest = (['waiting_reply', 'archived'].includes(session.status) ||
+      session.status === 'paused' && runtime.stoppedConfirmed === true && runtime.finalReplyId === last.id) && !runtime.request;
     // A reply the user is revising must stay readable while its next turn is running.
     const addRound = (round: typeof last) => drafts.push({
       id: !first || first.id === round.id ? `draft:${session.id}` : 'turn:' + JSON.stringify([session.id, round.id]),

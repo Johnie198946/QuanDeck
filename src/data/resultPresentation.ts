@@ -1,6 +1,7 @@
 import { completedResults, executionDrafts, type ResultRecord } from './results';
 import { listIntegrationSources } from './resultIntegration';
 import type { Snapshot } from './types';
+import { workBranch } from './results';
 import { taskKey } from './collaboration';
 
 export interface PresentedResult {
@@ -34,7 +35,26 @@ export function presentResult(snapshot: Snapshot, taskId: string, record: Result
 
 /** A submitted artifact and its transport reply are one delivery, not two. */
 export function taskResultEntries(snapshot: Snapshot, taskId: string, itemId: string | null): PresentedResult[] {
+  if (!snapshot.tasks[taskId]) return [];
+  const tree = snapshot.orchestrations?.[taskId];
+  const scopes = new Map<string, string | undefined>();
+  if (!itemId) scopes.set(taskKey(taskId), undefined);
+  if (tree) for (const item of workBranch(tree, itemId)) scopes.set(taskKey(taskId, item.id), item.id);
   const candidates = executionDrafts(snapshot, taskId, itemId);
+  const ledger = snapshot.collaboration;
+  const seen = new Set(candidates.map(record => record.artifactId));
+  const artifacts = new Map(ledger?.artifacts.map(artifact => [artifact.id, artifact]));
+  for (const submission of [...(ledger?.submissions ?? [])].reverse()) {
+    const artifact = artifacts.get(submission.artifactId);
+    if (!artifact || artifact.key !== submission.key || !scopes.has(submission.key) || seen.has(artifact.id)) continue;
+    seen.add(artifact.id);
+    const sessionId = submission.runId ? ledger?.runs[submission.runId]?.sessionId : undefined;
+    candidates.push({
+      id: 'submission:' + artifact.id, artifactId: artifact.id, outputId: artifact.outputId,
+      title: artifact.title, text: artifact.body, at: submission.at, itemId: scopes.get(submission.key),
+      origin: submission.runId ? 'agent' : 'human', sessionId, links: artifact.links, attachments: artifact.attachments,
+    });
+  }
   const saved = completedResults(snapshot, taskId, itemId).map(record => {
     const archived = candidates.find(candidate => candidate.replyRoundId && candidate.sessionId === record.sessionId
       && candidate.at === record.at && candidate.text === record.text);

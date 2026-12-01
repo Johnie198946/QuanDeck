@@ -39,3 +39,29 @@
 .qd-delete-issues strong { font-size: 13px; overflow-wrap: anywhere; }
 .qd-delete-issues small { font-size: 12px; color: var(--qd-muted); }
 .qd-delete-issues li > button { flex-shrink: 0; font-size: 12px; }
+
+.qd-discussion-dialog.qd-delete-task-dialog {
+  position:fixed;inset:0;width:min(402px,calc(100vw - 32px));padding:27px 24px 20px;
+  text-align:center;border:1px solid #e3e4df;border-radius:20px;background:#fff;
+  box-shadow:0 24px 65px #1b211d32;
+}
+.qd-delete-task-dialog::backdrop {background:#22292362}
+.qd-discussion-dialog.qd-delete-task-dialog > header {display:block;margin:9px 0 5px;padding:0 28px}
+.qd-delete-task-dialog > header h2 {font-size:20px;font-weight:690;line-height:1.35}
+.qd-delete-emblem {display:grid;place-items:center;width:41px;height:41px;margin-inline:auto;border-radius:13px;background:#f8e9e5;color:#a1352c}
+.qd-delete-task-dialog .qd-delete-subject {margin:8px auto 6px;max-width:32ch;font-size:14px;font-weight:620;overflow-wrap:anywhere;color:#353b36}
+.qd-delete-task-dialog .qd-dialog-description {max-width:32ch;margin:0 auto;text-align:center;color:#646b64}
+.qd-delete-task-dialog .qd-delete-dialog-close {
+  position:absolute;top:9px;right:10px;bottom:auto;left:auto;margin:0;
+  width:34px;height:34px;display:grid;place-items:center;border-radius:10px;color:#575d57;
+}
+.qd-delete-task-dialog .qd-delete-dialog-close:hover {background:#f1f2ef;color:#202620}
+.qd-discussion-dialog.qd-delete-task-dialog > footer {display:flex;justify-content:center;gap:9px;margin-top:21px}
+.qd-discussion-dialog.qd-delete-task-dialog > footer > .qd-btn {
+  display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:38px;
+  width:auto;min-width:102px;border-radius:10px;padding:7px 14px;font-weight:630;
+}
+.qd-delete-task-dialog > footer > .primary {background:#a63529;color:#fff;border-color:#a63529}
+.qd-delete-task-dialog > footer > .primary:hover {background:#872a22}
+.qd-discussion-dialog.qd-delete-task-dialog > footer {flex-flow:row nowrap}
+.qd-discussion-dialog.qd-delete-task-dialog > footer > .qd-btn {min-width:0;flex:0 1 116px}

@@ -42,8 +42,8 @@ export function GanttBand({type, left, right, text, description, state, onOpen, 
     : <span {...props} aria-label={description}>{content}</span>;
 }
 
-export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLabel, now, onOpen, title, originalAt, closed}: {
-  axis: Axis; at?: number; until?: number; availableAt?: number; state?: string; dateOnly?: string; closed?: boolean;
+export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLabel, estimate, now, onOpen, title, originalAt, closed}: {
+  axis: Axis; at?: number; until?: number; availableAt?: number; state?: string; dateOnly?: string; closed?: boolean; estimate?:boolean;
   now: number; onOpen?: () => void; title?: string; originalAt?: number; pointLabel?: string;
 }) {
   const scheduled = at !== undefined && until !== undefined && until > at;
@@ -51,13 +51,13 @@ export function DayTrack({axis, at, until, availableAt, state, dateOnly, pointLa
   const start = available ? availableAt! : at;
   const end = scheduled ? until! : at;
   const time = (t: number) => t === axis.end ? '24:00' : timeInZone(t,axis.zone);
-  const range = at === undefined ? '' : scheduled ? time(at)+' – '+(until! >= axis.end ? '24:00' : time(until!)) : time(at);
+  const range = at === undefined ? '' : scheduled ? (at < axis.start ? '00:00' : time(at))+' – '+(until! >= axis.end ? '24:00' : time(until!)) : time(at);
   const label = scheduled ? range : (closed ? '完成 ' : (pointLabel || '截止')+' ')+range;
-  const detail = available ? (closed ? '从创建到实际完成' : '可办窗口从记录创建到本次截止') : scheduled ? '已排时段' : closed ? '实际完成' : pointLabel || '仅有截止时间';
+  const detail = available ? (closed ? '从创建到实际完成' : '可办窗口从记录创建到本次截止') : scheduled ? (estimate?'创建至预计结束':'已排时段') : closed ? '实际完成' : pointLabel || '仅有截止时间';
   const original = originalAt !== undefined ? '，原定 '+new Date(originalAt).toLocaleString('zh-CN',{timeZone:axis.zone}) : '';
   return <span className="qhg-track qht-day-track">
     {now >= axis.start && now < axis.end && <i className="qhg-today" aria-hidden="true" style={{left:axis.position(now)+'%'}}/>}
-    {start !== undefined && end !== undefined && <GanttBand type={scheduled?'planned':available?'window':'deadline'}
+    {start !== undefined && end !== undefined && <GanttBand type={scheduled?(estimate?'window':'planned'):available?'window':'deadline'}
       left={axis.position(start)} right={axis.position(end)} text={label} description={title+' · '+detail+' · '+label+original}
       action={'打开日程 '+title+' '+range} state={state} onOpen={onOpen}/>}
     {dateOnly && <GanttBand type="calendar" left={0} right={100} text={dateOnly} state={state} onOpen={onOpen}

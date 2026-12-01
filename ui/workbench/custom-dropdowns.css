@@ -1,0 +1,56 @@
+html[data-workbench=desktop] [data-qr-menu]:popover-open {
+  box-sizing: border-box; position: fixed !important; inset: auto !important;
+  left: var(--qr-open-x) !important; top: var(--qr-open-y) !important;
+  position-anchor: auto; position-try-fallbacks: none; margin: 0 !important; transform: none !important;
+  width: max-content; min-width: min(142px,var(--qr-open-width)); max-width: var(--qr-open-width);
+  max-height: var(--qr-open-height); overflow: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0;
+  text-align: start; color: var(--qr-ink,#212322); background: white;
+  border: 1px solid #e7e7e4 !important; border-radius: var(--qr-menu-radius,14px) !important; box-shadow: var(--qr-menu-shadow) !important;
+  padding: var(--qr-menu-pad,5px); font: 400 var(--qr-menu-text,13px)/1.4 var(--font-sans,system-ui);
+  white-space: normal; z-index: 70; scrollbar-width: thin;
+}
+html[data-workbench=desktop] [data-qr-menu]:is(.qd-project-picker-menu,.qi-menu-panel,.qr-workspace-menu-body) { min-width: min(205px,var(--qr-open-width)); }
+html[data-workbench=desktop] [data-qr-menu].qd-method-options { width: var(--qr-field-width); }
+html[data-workbench=desktop] [data-qr-menu] :is(button,a)[type],html[data-workbench=desktop] [data-qr-menu] button {
+  flex: 0 0 auto; box-sizing: border-box; min-width: 0; max-width: 100%;
+}
+html[data-workbench=desktop] [data-qr-menu] :is(button:not([data-cell]),.qd-menu-item) {
+  min-height: var(--qr-menu-row,32px); height: auto; width: 100%; margin: 0;
+  display: flex; justify-content: flex-start; align-items: center; gap: 6px;
+  padding: 5px var(--qr-menu-inset,12px); text-align: start; white-space: normal; overflow-wrap: anywhere;
+  border-radius: 8px; border: 0; box-shadow: none; background: transparent;
+  color: var(--qr-ink,#212322); font: 400 var(--qr-menu-text,13px)/1.45 var(--font-sans,system-ui);
+}
+html[data-workbench=desktop] [data-qr-menu] button:enabled:is(:hover,:focus-visible) { background: var(--qr-menu-hover,#f3f3f0); }
+html[data-workbench=desktop] [data-qr-menu] button:is([aria-pressed=true],[aria-selected=true],[aria-current=true]) { background: var(--qr-menu-selected,#eeeeeb); }
+html[data-workbench=desktop] [data-qr-menu] button:focus-visible { outline: 2px solid var(--qr-ink,#212322); outline-offset: -2px; }
+html[data-workbench=desktop] [data-qr-menu] button:disabled { opacity: .48; cursor: not-allowed; }
+html[data-workbench=desktop] [data-qr-menu=plain] :is(.qn-insert-item,.qp-quiet,.qp-btn,button[aria-label="发送此行到帮你管"]) > svg { display: none; }
+html[data-workbench=desktop] :is(.qd-board-menu > [data-qr-menu],.qm-submit-options[data-qr-menu]) > button > svg { display: none; }
+html[data-workbench=desktop] [data-qr-menu=plain] .qn-insert-item span { flex: 1; }
+html[data-workbench=desktop] [data-qr-menu=plain] button[aria-label="发送此行到帮你管"]::after { content: "发送到帮你管"; }
+html[data-workbench=desktop] [data-qr-menu] :is(.qd-menu-title,.qi-menu-tools>small,header>strong,.qr-workspace-menu-body label) { color: var(--qr-muted,#626560); }
+html[data-workbench=desktop] [data-qr-menu] :is(.qd-menu-title,header,.qi-menu-tools>small) { padding: 5px var(--qr-menu-inset,12px); }
+html[data-workbench=desktop] [data-qr-menu] :is(footer,.qi-menu-tools,.qd-project-picker-list) { display: grid; gap: 0; border: 0; }
+html[data-workbench=desktop] [data-qr-menu] :is(.qi-menu-tools,.qd-project-picker-list) { padding: 0; }
+html[data-workbench=desktop] [data-qr-menu] .qd-project-picker-row>button:not(:first-child),
+html[data-workbench=desktop] [data-qr-menu] header button { width: auto; min-width: 28px; justify-content: center; }
+html[data-workbench=desktop] [data-qr-menu] :is(.qd-menu-item-main,strong,small) { white-space: normal; overflow-wrap: anywhere; }
+html[data-workbench=desktop] [data-qr-menu].qd-runtime-menu > small,
+html[data-workbench=desktop] .qd-runtime-menu > [data-qr-menu] > small,
+html[data-workbench=desktop] [data-qr-menu].qi-menu-panel > label,
+html[data-workbench=desktop] [data-qr-menu].qr-workspace-menu-body > :is(label,.qd-summary) { padding: 6px var(--qr-menu-inset,12px); }
+html[data-workbench=desktop] .qd-project-options[open]:has(>.qr-workspace-menu-body) { position: static; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+html[data-workbench=desktop] .qd-note-other-tasks[open] { width: auto; }
+html[data-workbench=desktop] [data-qr-menu].qn-insert-popup:has(.qn-table-grid) { width: max-content; max-width: var(--qr-open-width); }
+html[data-workbench=desktop] [data-qr-menu].qn-insert-popup .qn-table-heading button { width: 26px; min-height: 26px; padding: 3px; justify-content: center; }
+html[data-workbench=desktop] .qr-project-options:popover-open {
+  border: 1px solid #e7e7e4 !important; border-radius: var(--qr-menu-radius,14px) !important; box-shadow: var(--qr-menu-shadow) !important; padding: var(--qr-menu-pad,5px);
+}
+html[data-workbench=desktop] .qr-project-options [role=option] {
+  min-height: var(--qr-menu-row,32px); padding: 5px var(--qr-menu-inset,12px);
+  border: 0; border-radius: 8px; font-size: var(--qr-menu-text,13px); color: var(--qr-ink);
+}
+html[data-workbench=desktop] .qr-project-options [role=option]:is(:hover,.is-active) { background: var(--qr-menu-hover); }
+html[data-workbench=desktop] .qr-project-options [role=option][aria-selected=true] { background: var(--qr-menu-selected); }

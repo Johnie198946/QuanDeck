@@ -4,7 +4,7 @@ import { TaskEndAction } from '../projects/TaskEndAction';
 import { taskEndIssue } from '../../data/taskClosure';
 import { selectProductAttention } from '../../data/productAttention';
 import { automaticReceiptRepair } from '../../data/automaticReceiptRepair';
-import { deliveryReview, directAcceptanceBlocker } from '../../data/deliveryReview';
+import { deliveryReview } from '../../data/deliveryReview';
 import { blockedTaskSession } from '../../data/blockedTask';
 import type { NoteReceipt } from '../../data/noteReceipts';
 import { receiptNarrative } from '../../data/receiptNarrative';
@@ -33,6 +33,7 @@ interface DeliveryProps {
   taskId: string;
   showReply?: boolean;
   compact?: boolean;
+  confirmResult?: boolean;
   compactAction?: ReactNode;
   reviewActionHost?: HTMLElement | null;
   headingTitle?: string;
@@ -40,7 +41,7 @@ interface DeliveryProps {
   onOpenTask?: OpenNoteReceipt;
 }
 
-export function NoteDelivery({ project, entry, taskId, showReply = true, compact, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
+export function NoteDelivery({ project, entry, taskId, showReply = true, compact, confirmResult, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
   const lastDraft = useRef('');
   const [ending, setEnding] = useState(false);
   const { record } = entry;
@@ -67,7 +68,7 @@ export function NoteDelivery({ project, entry, taskId, showReply = true, compact
   const closure = project.tasks[taskId]?.manualClosure;
   const repair = automaticReceiptRepair(project, entry.artifactId);
   const autoInProgress = repair?.state === 'pending' || repair?.state === 'sent';
-  const accept = !closure && <ReceiptAcceptance snapshot={project} artifactId={entry.artifactId} actionHost={reviewActionHost} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
+  const accept = !closure && <ReceiptAcceptance snapshot={project} artifactId={entry.artifactId} actionHost={reviewActionHost} headingTitle={headingTitle} sharedDocument={sharedDocument} confirmResult={confirmResult}/>;
   const reply = !closure && showReply && !autoInProgress && <ResultReply onDraftChange={text=>{lastDraft.current=text; onDraftChange?.(text);}} snapshot={project} taskId={taskId} entry={entry} compact quietReceipt={!compact}/>;
   if (compact) return <CompactDelivery key={record.id} project={project} entry={entry} taskId={taskId} body={body} hasEvidence={!!evidence}
     actions={<>{compactAction}{accept}{reply}</>} showReply={showReply && !closure}>{document}</CompactDelivery>;
@@ -134,8 +135,8 @@ function resultState(project: Snapshot, row: NoteReceipt) {
   if (!view) return entry.status;
   const repair = automaticReceiptRepair(project, entry.artifactId);
   if (view.current && repair) {
-    if (repair.state === 'needs_help') return '需处理';
-    return repair.state === 'sent' ? '补齐中' : '待补齐';
+    if (repair.state === 'needs_help') return '待确认';
+    return repair.state === 'sent' ? '补齐中' : '处理中';
   }
   const ledger = project.collaboration!;
   const submission = ledger.submissions.find(item => item.artifactId === view.artifact.id && item.key === view.task.key);
@@ -143,7 +144,7 @@ function resultState(project: Snapshot, row: NoteReceipt) {
   if (verdict === 'needs_changes') return '已退回';
   if (view.accepted) return view.fresh && !view.task.requiresRevalidation ? '已验收' : '待复核';
   if (!view.current) return verdict === 'accepted' ? '曾验收' : '历史版本';
-  if (view.reviewable) return directAcceptanceBlocker(project, view.artifact.id) ? '待补齐' : '待验收';
+  if (view.reviewable) return '待确认';
   return entry.status;
 }
 
@@ -168,7 +169,7 @@ export function NoteReceiptDetails({ row, expanded, unread, project, onSelect, o
       <Icon name="chevron-down" size={16}/>
     </button>
     {expanded && <div id={panel} className="qnr-record-body">
-      {row.entry && project ? <NoteDelivery project={project} taskId={row.taskId} entry={row.entry} onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project}/>}
+      {row.entry && project ? <NoteDelivery project={project} taskId={row.taskId} entry={row.entry} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project}/>}
       {row.kind !== '成果' && <footer className="qnr-footer">
         <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
           {row.blockedSessionId ? '在帮你管中查看任务' : row.kind === '提醒' ? '处理提醒' : '查看相关任务'} <Icon name="external" size={12}/>

@@ -1,6 +1,7 @@
+import { activityReviewKey, projectActivityPrefixes, stripActivitySources } from './activity-review.mjs';
 import { connectionIdsIn, removableProjectConnections } from './project-connection-cleanup.mjs';
 import { readStoredProjectLibrary, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, fsyncSync, closeSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, readSync, fsyncSync, closeSync, constants, chmodSync } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -24,6 +25,18 @@ export function createCoalescedDrain(drain) {
   return flush;
 }
 const hash = value => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
+export function fingerprintFile(file) {
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const hash = createHash('sha256'), chunk = Buffer.allocUnsafe(1024 * 1024);
+  let size = 0;
+  try {
+    for (let n; (n = readSync(fd, chunk, 0, chunk.length, null)) > 0;) {
+      hash.update(chunk.subarray(0,n));
+      size += n;
+    }
+  } finally { closeSync(fd); }
+  return { size, sha256:hash.digest('hex') };
+}
 const safe = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const atomic = (file, value) => {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -44,19 +57,59 @@ function copyTree(from, to) {
   if (lstatSync(from).isDirectory()) { mkdirSync(to, { recursive: true, mode: 0o700 }); for (const name of readdirSync(from)) copyTree(path.join(from, name), path.join(to, name)); }
   else copyFileSync(from, to);
 }
+const knowledgeKey = 'quandeck.personal-knowledge.v1';
+const threadsKey = 'runtime.note-thread-bindings';
+function removeProjectThreads(value, ids) {
+  if (!value) return value;
+  const rows = JSON.parse(value);
+  const kept = rows.filter(([, binding]) => !ids.includes(binding.projectId));
+  return kept.length === rows.length ? value : JSON.stringify(kept);
+}
+
+// A project's chat turns and task cards are stored on its analysis note. Keep
+// personal notes and the actual method board when removing a task's selection.
+function removeProjectWorkbenchData(raw, ids) {
+  if (!raw) return raw;
+  const library = JSON.parse(raw);
+  const analysisIds = new Set(ids.map(id=>'project-analysis-'+hash(id)));
+  const removed = library.notes?.filter(note=>analysisIds.has(note.id) || ids.includes(note.specProjectId)) ?? [];
+  const links = Object.keys(library.taskWorkflowLinks ?? {}).filter(key=>{
+    try { const owner=JSON.parse(key); return Array.isArray(owner) && ids.includes(owner[0]); }
+    catch { return false; }
+  });
+  if (!removed.length && !links.length) return raw;
+  const noteIds = new Set(removed.map(note=>note.id));
+  library.notes = library.notes.filter(note=>!noteIds.has(note.id));
+  for (const note of removed) {
+    if (!(library.deletedNoteIds ??= []).includes(note.id)) library.deletedNoteIds.push(note.id);
+    if (note.coverId && library.coverImages && !library.notes.some(other=>other.coverId===note.coverId)) delete library.coverImages[note.coverId];
+  }
+  if (library.manualGraphLinks) library.manualGraphLinks = library.manualGraphLinks.filter(([from,to])=>!noteIds.has(from) && !noteIds.has(to));
+  for (const key of links) delete library.taskWorkflowLinks[key];
+  return JSON.stringify(library);
+}
 function eraseDatabase(db, ids, records=[]) {
   const libraryRow = db.prepare('SELECT value FROM documents WHERE key=?').get(PROJECTS_KEY);
   const present = libraryRow ? JSON.parse(libraryRow.value) : {};
+  const knowledge = db.prepare('SELECT value FROM documents WHERE key=?').get(knowledgeKey)?.value;
+  const retainedKnowledge = removeProjectWorkbenchData(knowledge,ids);
+  const threads = db.prepare('SELECT value FROM documents WHERE key=?').get(threadsKey)?.value;
+  const retainedThreads = removeProjectThreads(threads, ids);
+  const activity = db.prepare('SELECT value FROM documents WHERE key=?').get(activityReviewKey)?.value;
+  const retainedActivity = stripActivitySources(activity, projectActivityPrefixes(ids));
   const runRow = db.prepare("SELECT value FROM documents WHERE key='runtime.runs'").get();
   const connectionRow=db.prepare("SELECT value FROM documents WHERE key='runtime.connections'").get();
   const profiles=db.prepare("SELECT value FROM documents WHERE key='quandeck.configured-agents.v1'").get();
   const removeConnections=new Set(removableProjectConnections({library:readStoredProjectLibrary(db),runs:runRow?JSON.parse(runRow.value):[],profiles:profiles?JSON.parse(profiles.value):[],connections:connectionRow?JSON.parse(connectionRow.value):[],projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
   const filteredConnections=connectionRow?JSON.parse(connectionRow.value).filter(connection=>!removeConnections.has(connection.connectionId)):[];
-  if (!ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
+  if (activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
   db.exec('PRAGMA secure_delete=ON; BEGIN IMMEDIATE');
   try {
     db.exec('DROP TRIGGER IF EXISTS immutable_facts_delete');
     for (const id of ids) db.prepare('DELETE FROM immutable_facts WHERE project=?').run(id);
+    if (activity !== retainedActivity) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedActivity,activityReviewKey);
+    if (threads !== retainedThreads) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedThreads,threadsKey);
+    if (knowledge !== retainedKnowledge) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedKnowledge,knowledgeKey);
     if (libraryRow) {
       const library = JSON.parse(libraryRow.value);
       if(library.storage===PROJECT_PARTITIONS_FORMAT){
@@ -94,6 +147,8 @@ function scrubMigrationCopies(directory, ids, records=[]) {
       const documents=readJSON(file,{}), raw=documents[PROJECTS_KEY];
       if (raw) { const library=JSON.parse(raw);
         if(documents['runtime.connections']){const remove=new Set(removableProjectConnections({library,runs:JSON.parse(documents['runtime.runs']??'[]'),profiles:JSON.parse(documents['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(documents['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));documents['runtime.connections']=JSON.stringify(JSON.parse(documents['runtime.connections']).filter(connection=>!remove.has(connection.connectionId)));} for(const id of ids)delete library.projects?.[id]; if(ids.includes(library.activeProjectId))library.activeProjectId=Object.keys(library.projects??{})[0]??null; documents[PROJECTS_KEY]=JSON.stringify(library); }
+      if(documents[threadsKey]) documents[threadsKey] = removeProjectThreads(documents[threadsKey],ids);
+      if(documents[knowledgeKey])documents[knowledgeKey]=removeProjectWorkbenchData(documents[knowledgeKey],ids);
       if(documents['runtime.runs'])documents['runtime.runs']=JSON.stringify(JSON.parse(documents['runtime.runs']).filter(run=>!ids.includes(run.projectId)));
       atomic(file,documents);
     }
@@ -117,7 +172,7 @@ function backupWitness(directory, ids, records=[]) {
     const library=readStoredProjectLibrary(check), projects=Object.fromEntries(Object.entries(library?.projects??{}).filter(([id])=>!ids.includes(id)));
     const rawDocuments=check.prepare('SELECT key,value FROM documents ORDER BY key').all(),raw=Object.fromEntries(rawDocuments.map(row=>[row.key,row.value]));
     const remove=new Set(removableProjectConnections({library,runs:JSON.parse(raw['runtime.runs']??'[]'),profiles:JSON.parse(raw['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(raw['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
-    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY).map(row=>row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
+    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY).map(row=>row.key===activityReviewKey ? {...row,value:stripActivitySources(row.value,projectActivityPrefixes(ids))} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:removeProjectWorkbenchData(row.value,ids)} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
     const facts=check.prepare('SELECT project,collection,id,payload,sha256 FROM immutable_facts ORDER BY project,collection,id').all().filter(row=>!ids.includes(row.project));
     return hash({library:library?{...library,projects,activeProjectId:null}:null,documents,facts});
   } finally {check.close();}
@@ -128,8 +183,8 @@ function validateBackupFiles(backup, manifest) {
     if(typeof entry.path!=='string'||path.isAbsolute(entry.path)||entry.path.includes('\\')||entry.path.split('/').some(part=>!part||part==='.'||part==='..')||!(entry.path==='workspace.sqlite'||entry.path.startsWith('attachments/')))throw Error('备份文件路径无效');
     const ownAttachment=entry.path.startsWith('attachments/') && backup.scrubPendingIds?.includes(entry.path.split('/')[1]);
     if(backup.scrubPendingIds && (entry.path==='workspace.sqlite'||ownAttachment))continue;
-    const bytes=readFileSync(path.join(backup.directory,entry.path));
-    if(bytes.length!==entry.size||hash(bytes)!==entry.sha256)throw Error('备份完整性检查失败，未重新签名：'+entry.path);
+    const copy=fingerprintFile(path.join(backup.directory,entry.path));
+    if(copy.size!==entry.size||copy.sha256!==entry.sha256)throw Error('备份完整性检查失败，未重新签名：'+entry.path);
   }
 }
 function validateErasureBackups(control,ids,records=[]) {
@@ -163,7 +218,7 @@ function scrubBackups(control, erased) {
     if(backupWitness(backup.directory,selected,scrubRecords)!==witness)throw Error('备份清理影响了其他项目，停止提交');
     manifest.files=manifest.files.filter(entry=>existsSync(path.join(backup.directory,entry.path))).map(entry=>{
       if(path.isAbsolute(entry.path)||entry.path.split(/[\\/]/).some(part=>part==='..'))throw Error('备份文件路径无效');
-      const content=readFileSync(path.join(backup.directory,entry.path));return {...entry,size:content.length,sha256:hash(content)};
+      return {...entry,...fingerprintFile(path.join(backup.directory,entry.path))};
     });
     const rewritten=JSON.stringify(manifest,null,2)+'\n';
     // Either hash is authorized while the manifest replacement is in flight.
@@ -266,9 +321,12 @@ export function createStorageMaintenance(directory, db, getLibrary, collectFacts
         mkdirSync(stage, { mode: 0o700 });
         for (const file of manifest.files) {
           if (typeof file.path !== 'string' || file.path.includes('\\') || file.path.split('/').some(x => !x || x === '.' || x === '..') || path.isAbsolute(file.path) || !(file.path === 'workspace.sqlite' || file.path.startsWith('attachments/'))) throw new Error('备份文件路径无效');
-          const bytes = readFileSync(path.join(source, file.path));
-          if (bytes.length !== file.size || hash(bytes) !== file.sha256) throw new Error('备份完整性检查失败：' + file.path);
-          const target = path.join(stage, file.path); mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 }); writeFileSync(target, bytes, { mode: 0o600, flag: 'wx' });
+          const target = path.join(stage, file.path);
+          mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+          copyFileSync(path.join(source, file.path), target, constants.COPYFILE_EXCL);
+          chmodSync(target, 0o600);
+          const verified = fingerprintFile(target);
+          if (verified.size !== file.size || verified.sha256 !== file.sha256) throw new Error('备份完整性检查失败：' + file.path);
         }
         const check = new DatabaseSync(path.join(stage, 'workspace.sqlite'));
         try {

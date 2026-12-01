@@ -1,3 +1,6 @@
+import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createClientInstallEvidence } from './client-install-evidence.mjs';
 import { createCriterionVisualReviewer } from './criterion-visual-review.mjs';
 import { deleteProjectPermanently } from './project-deletion.mjs';
@@ -8,9 +11,11 @@ import { createDeliveryFileVerifier, createManualDeliveryFileVerifier } from './
 import { createAgendaNotifier, reminderMessage } from './agenda-notifier.mjs';
 import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
-import { projectResearchPrompt } from './note-project-research.mjs';
-import { projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
-import { relayNoteQuestion } from './knowledge-source.mjs';
+import { createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
+import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
+import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
+import { createAssistantRequests, relayNoteQuestion } from './knowledge-source.mjs';
+import { createNotePlaceSearch } from './note-place-search.mjs';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 import { readHotelPlatformPage } from './canvas-hotel-check.mjs';
 import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
@@ -29,10 +34,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, mkdtempSync } from 'node:fs';
-import { writeFile, readdir, realpath, stat, unlink } from 'node:fs/promises';
+import { readFile, writeFile, readdir, realpath, stat, unlink, link, mkdtemp, rm } from 'node:fs/promises';
 import { createBridgeServer, createBridgeService } from './agent-bridge.mjs';
 import { createLocalStore } from './local-store.mjs';
-import { knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
+import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
 import { prepareTaskFiles, prepareContextFiles } from './task-attachments.mjs';
 import { projectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
 import { codexApprovalPolicy } from './runtime/codex-approval-mode.mjs';
@@ -46,7 +51,7 @@ const deletingProjects=new Set();
 let knowledgeReviews;
 const graphShutdown = new AbortController();
 let maintenanceActive = false, quitting = false, projectionDrain, projectionTimer;
-let createProjectSnapshotSync, traySync, agendaNotifier;
+let createProjectSnapshotSync, traySync, agendaNotifier, activityReview;
 const trayActivity = new WeakMap();
 function scheduleProjections() {
   if (quitting) return;
@@ -162,6 +167,12 @@ async function ensureCore() {
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
     const driver = Object.assign(Object.create(service.runtime), { verifyDeliveryFiles,
+      readTaskBrief: (snapshot,taskId,itemId,required) => module.readWorkbenchTaskBrief(snapshot,store.read('quandeck.personal-knowledge.v1',{schema:1,notes:[],decisions:[]}),taskId,itemId,required),
+      prepareBriefFiles: async (input,files) => {
+        const snapshot=await core.getProjectSnapshot(input.projectId);
+        const connection=projectConnectionForRun(snapshot,input.connectionId,input.taskId,input.workItemId);
+        return prepareTaskFiles(store,snapshot,connection,{...input,ids:files.map(file=>file.id)},files);
+      },
       ...createClientInstallEvidence({ installedPath: app.isPackaged ? app.getAppPath() : undefined, readRun: id => service.runtime.read(id), store }),
       reviewCriterionEvidence: createCriterionVisualReviewer({
         readProject: id => store.readProject(id), readRun: id => service.runtime.read(id), readAttachment: (project, id) => store.attachment(project, id),
@@ -235,6 +246,17 @@ async function ensureCore() {
       });
       agendaNotifier.setNotes(store.read('quandeck.personal-knowledge.v1', { notes: [] }).notes);
       electron.powerMonitor.on('resume', agendaNotifier.check);
+      activityReview = createActivityReview({
+        store, readLibrary: () => store.read('quandeck.personal-knowledge.v1', { notes: [], decisions: [] }),
+        boards: module.methodBoards, projects: () => core.listProjects(), entries: module.scheduleEntries,
+        dateInZone: module.dateInZone, dayBounds: module.dayBounds, nextDate: module.nextDate, scheduleDate: module.scheduleDate,
+        connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
+        assist: request => service.runtime.assist(request),
+        enabled: () => !quitting && !maintenanceActive && !deletingProjects.size,
+        changed: () => broadcast('activity-review-changed', null),
+      });
+      electron.powerMonitor.on('resume', activityReview.check);
+      void activityReview.check();
     }
     core.subscribe(snapshot => { syncProjectLocation(snapshot); broadcast('snapshot-invalidated', { activeProjectId: snapshot.project.id }); void updateTray().catch(error => broadcast('storage-error', error.message)); scheduleProjections(); });
     const notes = store.read('quandeck.personal-knowledge.v1', {notes: []}).notes;
@@ -324,7 +346,25 @@ if (ownsInstance) app.whenReady().then(async () => {
     store.write('runtime.codexApprovalMode', mode);
   });
   handle('connection', () => connection);
-  handle('bootstrap', async values => { store.migrate(values); await ensureCore(); return { 'quandeck.projects.v1': null, ...Object.fromEntries(preferenceKeys.map(key => [key, store.storage.getItem(key)])) }; });
+  const notePlaces = createNotePlaceSearch(app.getPath('userData'), electron.safeStorage);
+  handle('note-place-status', () => notePlaces.configured());
+  handle('note-place-configure', (provider,key) => notePlaces.configure(provider,key));
+  handle('note-place-search', (provider,query) => notePlaces.search(provider,query));
+  let recoveredIntake=false;
+  const startIntake = (project,task) => { void intakeAnalyzer(project,task).catch(e=>broadcast('storage-error',e.message)); };
+  handle('bootstrap', async values => { store.migrate(values); await ensureCore();
+    if(!recoveredIntake) {
+      recoveredIntake=true;
+      const library=readKnowledge(), {noteTaskIntake}=await import('./workdeck-core.mjs');
+      for(const id of store.projectIds()) {
+        const snapshot=store.readProject(id);
+        if(snapshot?.project.deletedAt)continue;
+        for(const task of Object.values(snapshot?.tasks??{})) {
+          if(task.noteIntakeRequested && !['ready','failed'].includes(noteTaskIntake(library,id,task.id)?.status))startIntake(id,task.id);
+        }
+      }
+    }
+    return { 'quandeck.projects.v1': null, ...Object.fromEntries(preferenceKeys.map(key => [key, store.storage.getItem(key)])) }; });
   handle('command', async (name, args) => {
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     const source = await ensureCore();
@@ -334,9 +374,32 @@ if (ownsInstance) app.whenReady().then(async () => {
       const files = name === 'createTaskWithAttachments' ? args[1] : args[2];
       if (!Array.isArray(files) || files.length > 20) throw new Error('附件请求无效');
       if (!await source.getProjectSnapshot(project)) throw new Error('附件项目不存在');
-      for (const file of files) { const bytes = await store.attachment(project, file.id); if (bytes.length !== file.size) throw new Error('附件内容与记录不一致'); }
+      for (const file of files) {
+        const info = await stat(store.attachmentFilePath(project, file.id));
+        if (info.size !== file.size) throw new Error('附件内容与记录不一致');
+      }
     }
-    return source[name](...args);
+    const result=await source[name](...args);
+    if (name==='deleteTask' && result.ok) {
+      try {
+        const snapshot=await source.getProjectSnapshot(args[1]);
+        const {pruneTaskWorkbenchLinks}=await import('./workdeck-core.mjs');
+        const library=readKnowledge();
+        if (snapshot && pruneTaskWorkbenchLinks(library,snapshot,args[0],args[2])) {
+          store.storage.setItem(knowledgeKey,JSON.stringify(library));
+          broadcast('knowledge-changed',null);
+        }
+      } catch (error) {console.warn('Task removed; workbench references will be hidden by scope',error);}
+    }
+    if(name==='createTaskWithAttachments' && result.ok && result.taskId && args[3]?.analyzeOnArrival && result.dispatchMode!=='joined')
+      startIntake(args[2],result.taskId);
+    return result;
+  });
+  handle('activity-review', async () => { await ensureCore(); return activityReview?.published(); });
+  ipcMain.handle('activity-usage', (event, module, seconds, control) => {
+    requireTrusted(event);
+    if (!maintenanceActive && !quitting && BrowserWindow.fromWebContents(event.sender)?.isFocused())
+      activityReview?.record(module, seconds, control);
   });
   handle('preference', (key, value) => {
     if (!preferenceKeys.includes(key) || typeof value !== 'string' || value.length > 1024 * 1024) throw new Error('配置项无效');
@@ -396,7 +459,66 @@ if (ownsInstance) app.whenReady().then(async () => {
   const knowledgeKey = 'quandeck.personal-knowledge.v1';
   const knowledgeFiles = 'personal-knowledge';
   const readKnowledge = () => store.read(knowledgeKey, { schema: 1, notes: [], decisions: [] });
+  function liveIntake(project,taskId) {
+    if(maintenanceActive || deletingProjects.has(project) || quitting)return;
+    const snapshot=store.readProject(project),task=snapshot?.tasks?.[taskId];
+    if(!task?.noteIntakeRequested || snapshot.project.deletedAt || task.manualClosure || snapshot.collaboration?.tasks?.[taskId]?.archived)return;
+    return {snapshot,task};
+  }
+  const intakeAnalyzer=createNoteTaskAnalyzer({
+    load:async(project,id)=>{
+      const live=liveIntake(project,id);
+      if(!live)return;
+      const {snapshot,task}=live,{noteTaskIntake}=await import('./workdeck-core.mjs');
+      return selectTaskIntakeSource(snapshot,task,noteTaskIntake(readKnowledge(),project,id));
+    },
+    context:async snapshot=>(await import('./workdeck-core.mjs')).savedProjectDiscussion(snapshot,readKnowledge().notes),
+    materials:(project,files,tool)=>intakeAttachments(files,{
+      readBytes:id=>store.attachment(project,id),filePath:id=>store.attachmentFilePath(project,id),
+      visualPreview:tool==='codex'?async file=>previewIntakeImage(file,await store.attachmentFilePath(project,file.id),
+        (filename,size)=>nativeImage.createThumbnailFromPath(filename,size)):undefined,
+    }),
+    connection:({snapshot,task})=>{
+      const configured=store.read('quandeck.configured-agents.v1',[]), connections=service.exportConnections();
+      const agentId=task.noteWork?.agentId;
+      if(!agentId)return configuredAnalysisConnection(configured,connections);
+      const binding=snapshot.runtimeConnections?.[agentId]??snapshot.agents?.find(a=>a.id===agentId)?.runtimeConnection??configured.find(p=>(p.agentId??p.tool)===agentId);
+      return binding && configuredAnalysisConnection([binding],connections);
+    },
+    assist:(request,onProgress)=>service.runtime.assist(request,onProgress,{signal:graphShutdown.signal}),
+    progress:event=>broadcast('note-task:progress',event),
+    write:async(project,id,record,connectionId)=>{
+      const {recordNoteTaskIntake,projectDiscussionRecords}=await import('./workdeck-core.mjs');
+      const live=liveIntake(project,id);
+      if(!live)return false;
+      const library=readKnowledge();
+      if(!recordNoteTaskIntake(library,project,live.snapshot.project.name,id,live.task.title,record,connectionId))return false;
+      const value=JSON.stringify(library);
+      if(Buffer.byteLength(value)>25*1024*1024)throw Error('笔记文本空间不足，请导出后重试。');
+      store.storage.setItem(knowledgeKey,value);
+      syncNotebookMemory(live.snapshot,library.notes,projectDiscussionRecords,(key,change)=>core.mutateRuntimeProject(key,change));
+      broadcast('knowledge-changed',null);
+      return true;
+    },
+  });
+  handle('note-task:analyze',(project,id)=>intakeAnalyzer(project,id,true));
   const deletedNoteQuestions = new Set(readKnowledge().deletedNoteIds ?? []);
+  handle('workbench-cover-album', async () => {
+    const dir = path.join(app.getPath('userData'), 'workbench-covers');
+    const names = await readdir(dir, {withFileTypes:true}).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const result = [];
+    for (const entry of names.filter(e => e.isFile() && /^cover-\d{2}\.webp$/.test(e.name)).sort((a,b) => a.name.localeCompare(b.name)).slice(0, 20)) {
+      const file = path.join(dir, entry.name);
+      if ((await stat(file)).size > 384 * 1024) continue;
+      const bytes = await readFile(file);
+      if (bytes.length > 384 * 1024 || bytes.toString('ascii',0,4) !== 'RIFF' || bytes.toString('ascii',8,12) !== 'WEBP') continue;
+      result.push({id:'local-'+createHash('sha256').update(bytes).digest('hex'),url:'data:image/webp;base64,'+bytes.toString('base64')});
+    }
+    return result;
+  });
   handle('knowledge-read', () => store.storage.getItem(knowledgeKey));
   handle('knowledge-todo-due', async text => {
     if (typeof text !== 'string') throw new Error('请先选择一行笔记');
@@ -414,13 +536,28 @@ if (ownsInstance) app.whenReady().then(async () => {
         library.notes.some(note => !note || typeof note.id !== 'string' || typeof note.title !== 'string' ||
           typeof note.body !== 'string' || !Number.isSafeInteger(note.revision) || !Array.isArray(note.attachments) ||
           !Array.isArray(note.history) || !Array.isArray(note.expansions))) throw new Error('笔记数据无效');
-    const previous = expected ? JSON.parse(expected).notes : [];
+    const previousLibrary = expected ? JSON.parse(expected) : { notes: [], decisions: [] };
+    const previous = previousLibrary.notes;
+    const noteSources = (library.deletedNoteIds ?? []).filter(id => !(previousLibrary.deletedNoteIds ?? []).includes(id))
+      .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'followup:' + id, 'project-chat:' + id]);
+    const oldActivity = noteSources.length ? store.storage.getItem(activityReviewKey) : null;
+    const nextActivity = stripActivitySources(oldActivity, noteSources);
     const linkedProjects = new Set();
     for (const note of [...previous, ...library.notes]) {
       for (const quote of note.projectQuotes ?? []) linkedProjects.add(quote.projectId);
       for (const answer of note.expansions ?? []) if (answer.discussionProjectId) linkedProjects.add(answer.discussionProjectId);
     }
+    const changedChats = changedAnalysisNotes(previous, library.notes);
+    if (changedChats.size) for (const id of store.projectIds()) {
+      if (changedChats.has('project-analysis-' + createHash('sha256').update(id).digest('hex'))) linkedProjects.add(id);
+    }
     store.storage.setItem(knowledgeKey, value);
+    if (oldActivity !== nextActivity) {
+      store.storage.setItem(activityReviewKey, nextActivity);
+      broadcast('activity-review-changed', null);
+    }
+    try { activityReview?.knowledgeChanged(previousLibrary, library); }
+    catch (error) { console.warn('记录画布活动失败', error.message); }
     for (const id of linkedProjects) {
       const snapshot = store.readProject(id);
       if (snapshot && !snapshot.project.deletedAt && !deletingProjects.has(id))
@@ -450,9 +587,42 @@ if (ownsInstance) app.whenReady().then(async () => {
     const item = new electron.ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) });
     await electron.clipboard.write([item]);
   });
+  handle('knowledge-picture-preview', async (noteId, fileId, enlarged) => {
+    const note = readKnowledge().notes.find(note => note.id === noteId && !note.archivedAt);
+    const file = note?.attachments.find(file => file.id === fileId);
+    const extension = /\.hei[cf]$/i.exec(file?.name ?? '')?.[0].toLowerCase();
+    const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
+      'image/heic': '.heic', 'image/heif': '.heif' }[file?.type] ?? extension;
+    if (typeof ext !== 'string' || process.platform !== 'darwin') throw Error('此图片格式需要下载原件查看。');
+    const source = store.attachmentFilePath(knowledgeFiles, fileId);
+    if ((await stat(source)).size !== file.size) throw Error('图片内容与记录不一致。');
+    const work = await mkdtemp(path.join(store.directory, '.picture-preview-'));
+    try {
+      const typed = path.join(work, 'picture' + ext);
+      await link(source, typed);
+      const size = enlarged === true ? 2048 : 560;
+      if (ext === '.heic' || ext === '.heif') {
+        const decoded = path.join(work, 'picture.jpg');
+        const jpeg=await decodeApplePhoto(typed, decoded, size);
+        if (nativeImage.createFromBuffer(jpeg).isEmpty()) throw Error('系统无法读取照片预览，可以下载原件。');
+        return Uint8Array.from(jpeg);
+      }
+      const picture = await nativeImage.createThumbnailFromPath(typed, {width:size,height:size});
+      if (picture.isEmpty()) throw Error('系统无法读取图片，可以下载原件。');
+      // Quick Look can return a HiDPI representation larger than the request.
+      const jpeg = picture.toJPEG(88);
+      const pixels = nativeImage.createFromBuffer(jpeg);
+      const {width,height} = pixels.getSize();
+      const ratio = size / Math.max(width,height);
+      return Uint8Array.from(ratio >= 1 ? jpeg : pixels.resize({
+        width:Math.max(1,Math.round(width*ratio)),height:Math.max(1,Math.round(height*ratio)),quality:'best',
+      }).toJPEG(88));
+    } finally { await rm(work, {recursive:true,force:true}); }
+  });
   handle('knowledge-image', async (noteId, fileId) => {
     const file = readKnowledge().notes.find(note => note.id === noteId)?.attachments.find(file => file.id === fileId);
     if (!file || !/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('未找到笔记图片');
+    if (file.size > 25 * 1024 * 1024) throw Error('大型图片可下载原件查看。');
     const bytes = await store.attachment(knowledgeFiles, fileId);
     if (bytes.length !== file.size) throw new Error('图片内容与记录不一致');
     return Uint8Array.from(bytes);
@@ -574,6 +744,42 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
     knowledgeReviews.changed();
   }
+  const assistantRequests = createAssistantRequests();
+  ipcMain.handle('assistant-stop', (event, id) => {
+    requireTrusted(event);
+    return assistantRequests.stop(event.sender.id, id);
+  });
+  ipcMain.handle('project-chat:ask', (event, input) => {
+    requireTrusted(event);
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    const {projectId, requestId} = input;
+    const progress = update => {
+      if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId});
+    };
+    return assistantRequests.run(event.sender.id, requestId, signal => relayProjectChat(input, {
+      connection:configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
+      readNote:(id, noteId) => {
+        if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
+        return readKnowledge().notes.find(note => note.id === noteId);
+      },
+      readInitialMemory:async id => {
+        if (maintenanceActive || deletingProjects.has(id)) throw Error('项目正在维护，请稍后再试。');
+        const snapshot = await (await ensureCore()).getProjectSnapshot(id);
+        if (snapshot?.project.id !== id || snapshot.project.deletedAt) throw Error('项目已移除。');
+        const {savedProjectDiscussion} = await import('./workdeck-core.mjs');
+        return savedProjectDiscussion(snapshot, readKnowledge().notes);
+      },
+      readTravelContext: async note => {
+        const {tripPlanningInstruction, savedTripOutline} = await import('./workdeck-core.mjs');
+        return {instruction:tripPlanningInstruction, outline:savedTripOutline(note.projectTripPlan)};
+      },
+      readProjectBriefSource: id=>store.readProject(id)?.project?.description,
+      readTaskIntakes:async note => (await import('./workdeck-core.mjs')).projectIntakeMemory(note),
+      assist:(request, loadProjectMemory, loadProjectUpdates) => service.runtime.assist(request, progress, {
+        projectFiles:projectFilesForResearch(request), signal, loadProjectMemory, loadProjectUpdates}),
+      progress, signal,
+    }));
+  });
   ipcMain.handle('knowledge-expand', async (event, input) => {
     requireTrusted(event);
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
@@ -582,7 +788,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const findConnection = id => configured.some(profile => profile.connectionId === id)
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
-    return relayNoteQuestion(input, {
+    const answer = signal => relayNoteQuestion(input, {
       connection:findConnection(configured[0]?.connectionId), findConnection, projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
         .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
@@ -600,9 +806,10 @@ if (ownsInstance) app.whenReady().then(async () => {
           if (!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress', {
             ...progress, noteId: input.noteId, requestId: request.requestId,
           });
-        }, {projectFiles});
+        }, {projectFiles, signal});
       },
     });
+    return input.cancellable ? assistantRequests.run(event.sender.id, input.requestId, answer) : answer();
   });
   handle('task-brief:read', createTaskBriefReader({
     input: async (key, projectId) => {
@@ -643,16 +850,19 @@ if (ownsInstance) app.whenReady().then(async () => {
   const understandDraft = createProjectUnderstanding({
     readConfigured: () => store.read('quandeck.configured-agents.v1', []),
     connections: () => service.exportConnections(),
-    assist: request => service.runtime.assist(request),
+    assist: (request, signal) => service.runtime.assist(request, undefined, {signal}),
     analysisCore: () => import('./workdeck-core.mjs'),
     knowledgeCandidates: async query => {
       const {projectKnowledgeCandidates} = await import('./workdeck-core.mjs');
       return projectKnowledgeCandidates(readKnowledge(), await (await ensureCore()).listProjects(), query);
     },
   });
-  handle('project-analysis', async input => {
+  ipcMain.handle('project-analysis', async (event, input) => {
+    requireTrusted(event);
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
-    if (!input?.taskId) return understandDraft(input);
+    if (!input?.taskId) return input?.requestId
+      ? assistantRequests.run(event.sender.id, input.requestId, signal => understandDraft(input, signal))
+      : understandDraft(input);
     const {goal, information, projectId, taskId, itemId} = input;
     if (typeof goal !== 'string' || !goal.trim() || goal.length > 2500 ||
         typeof information !== 'string' || information.length > 16000) throw new Error('请检查目标与研究资料');
@@ -675,6 +885,41 @@ if (ownsInstance) app.whenReady().then(async () => {
       throw new Error('AI 回复的来源与本次研究不一致');
     return readProjectAnalysis(response.output, response.sourceSessionId, true);
   });
+  ipcMain.handle('knowledge-paste-pictures', async event => {
+    requireTrusted(event);
+    if (maintenanceActive || process.platform !== 'darwin' || !BrowserWindow.fromWebContents(event.sender)?.isFocused()) return [];
+    const script = `ObjC.import('AppKit');
+      const items = $.NSPasteboard.generalPasteboard.pasteboardItems;
+      const files = [];
+      for (let i = 0; i < Number(items.count); i++) {
+        const value = ObjC.unwrap(items.objectAtIndex(i).stringForType('public.file-url'));
+        if (typeof value === 'string') files.push(value);
+      }
+      JSON.stringify(files);`;
+    const {stdout} = await promisify(execFile)('/usr/bin/osascript', ['-l','JavaScript','-e',script], {timeout:5000,maxBuffer:262144});
+    const sources = JSON.parse(stdout);
+    const saved = [];
+    try {
+      for (const url of new Set(sources)) {
+        if (typeof url !== 'string' || !url.startsWith('file:')) continue;
+        const source = fileURLToPath(url);
+        const extension = path.extname(source).toLowerCase().slice(1);
+        const type = ({heic:'image/heic',heif:'image/heif',jpg:'image/jpeg',jpeg:'image/jpeg',
+          png:'image/png',webp:'image/webp',gif:'image/gif'})[extension];
+        if (typeof type !== 'string') continue;
+        const file = await stat(source);
+        if (file.isFile()) saved.push(await store.importNoteFile(source,file.size,type));
+      }
+      return saved;
+    } catch (error) {
+      await Promise.allSettled(saved.map(file=>store.removeAttachment(knowledgeFiles,file.id)));
+      throw error;
+    }
+  });
+  handle('knowledge-import-file', (source, size, type) => {
+    if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
+    return store.importNoteFile(source, size, type);
+  });
   handle('attachment-save', async (project, input) => {
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
     if (project === knowledgeFiles) {
@@ -690,11 +935,13 @@ if (ownsInstance) app.whenReady().then(async () => {
         !await (await ensureCore()).getProjectSnapshot(project)) throw Error('找不到来源或目标项目');
     const file = knowledgeAttachment(readKnowledge(), ownerId, fileId);
     if (!file) throw Error('引用的原文件已移除，请重新选择');
-    const bytes = await store.attachment(knowledgeFiles, fileId);
-    if (bytes.length !== file.size || (file.sha256 && createHash('sha256').update(bytes).digest('hex') !== file.sha256)) {
-      throw Error('原文件与资料记录不一致：' + file.name);
-    }
-    return store.saveAttachment(project, {name:file.name, type:file.type, bytes, contentAddressed:true});
+    return store.importDispatchFile(project, store.attachmentFilePath(knowledgeFiles, fileId), file);
+  });
+  handle('note-send-import-file', async (project, source, size, type) => {
+    if (maintenanceActive || typeof project !== 'string' || project === knowledgeFiles ||
+        typeof source !== 'string' || !path.isAbsolute(source) ||
+        !await (await ensureCore()).getProjectSnapshot(project)) throw Error('找不到来源或目标项目');
+    return store.importDispatchFile(project, source, {name:path.basename(source), size, type:type || 'application/octet-stream'});
   });
   handle('attachment-remove', (project, id) => {
     if (project === knowledgeFiles && knowledgeAttachment(readKnowledge(), undefined, id)) throw new Error('附件仍在笔记中');
@@ -703,10 +950,23 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   handle('attachment-download', async (project, file) => {
     if (project === knowledgeFiles && (!file || knowledgeAttachment(readKnowledge(), undefined, file.id)?.name !== file.name)) throw new Error('未找到笔记附件');
-    const bytes = await store.attachment(project, file.id);
     const result = await dialog.showSaveDialog(window, { defaultPath: path.basename(file.name), title: '保存附件' });
     if (result.canceled || !result.filePath) return false;
-    await writeFile(result.filePath, bytes); return true;
+    await store.exportAttachment(project, file.id, result.filePath); return true;
+  });
+  handle('workbench-material-preview', async (project,owner,fileId,thumbnail) => {
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试');
+    const snapshot=await (await ensureCore()).getProjectSnapshot(project);
+    const {findWorkbenchFile}=await import('./workdeck-core.mjs');
+    const file=snapshot && findWorkbenchFile(snapshot,readKnowledge(),owner,fileId);
+    if(!file)throw Error('该记录已移除或没有这个附件。');
+    const bytes=Buffer.from(await store.attachment(project,fileId));
+    const small = thumbnail === true;
+    return previewOwnedAttachment(file,bytes,process.platform === 'darwin' ? async source => {
+      if (/\.(heic|heif)$/i.test(source)) return decodeApplePhoto(source, source + '.png', small ? 420 : 2048, 'png');
+      const image = await nativeImage.createThumbnailFromPath(source, {width:small ? 420 : 900,height:small ? 420 : 1000});
+      return image.isEmpty() ? Buffer.alloc(0) : image.toPNG();
+    } : undefined,{imageThumbnail:small});
   });
   handle('task-attachment-preview', (project, task, file, item) => previewTaskAttachment({ snapshot: id => store.readProject(id), attachment: (id, fileId) => store.attachment(id, fileId) }, project, task, file, item));
   handle('discussion-attachment-preview', (project, plan, conclusion, block, option) => previewDiscussionAttachment({ snapshot: id => store.readProject(id), attachment: (id, fileId) => store.attachment(id, fileId) }, project, plan, conclusion, block, option));
@@ -756,13 +1016,25 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (result.state !== 'done' || result.receipt?.superseded) throw new Error('导出尚未完成，请重试');
     if (!smokeTest) await shell.openPath(result.receipt.generation); return result.receipt;
   });
-  handle('project-delete-permanently', async projectId => {
+  const deleteConfirmations = new WeakMap();
+  ipcMain.handle('project-delete-preview', async (event,projectId) => {
+    requireTrusted(event);
+    if(maintenanceActive||deletingProjects.size)throw Error('正在处理项目删除，请稍后重试');
+    await ensureCore();
+    const plan=store.previewEraseProject(projectId,{scope:'project'});
+    deleteConfirmations.set(event.sender,{projectId,token:plan.token});
+    return {token:plan.token,projectName:plan.projectName,backupCount:plan.backupCount};
+  });
+  ipcMain.handle('project-delete-permanently', async (event,projectId,confirmationToken) => {
+    requireTrusted(event);
     if(maintenanceActive||deletingProjects.size)throw Error('正在处理项目删除，请稍后重试');
     const source=await ensureCore();
     if(store.isProjectErased(projectId)&&!store.readProject(projectId))return {erasedProjectIds:[projectId],restartRequired:false,externalCopies:'用户原始文件和 Agent 自身副本保留。'};
-    const plan=store.previewEraseProject(projectId,{scope:'project'});
-    const confirmed=await dialog.showMessageBox(window,{type:'warning',buttons:['取消','停止本项目执行并删除'],defaultId:0,cancelId:0,title:'删除项目',message:`永久删除“${plan.projectName}”？`,detail:`将停止本项目执行，并删除其任务、记忆、成果、运行记录、托管附件及 ${plan.backupCount} 份登记备份中的本项目数据。其他项目与共享 Agent 设置保留。用户文件夹里的原始文件和 Agent 自身副本保留。此操作无法撤销。`});
-    if(confirmed.response!==1)return null;
+    const confirmation=deleteConfirmations.get(event.sender);
+    if(!confirmation || confirmation.projectId!==projectId || confirmation.token!==confirmationToken)
+      throw Error('删除确认已失效，请重新打开弹窗。');
+    deleteConfirmations.delete(event.sender);
+    store.validateEraseProject({token:confirmationToken,confirmation:projectId});
     if(maintenanceActive||deletingProjects.size)throw Error('正在维护数据，请稍后重试');
     deletingProjects.add(projectId);service.blockProjectConnections(projectId);
     const runIds=new Set(service.runtime.listRuns().filter(run=>run.projectId===projectId).map(run=>run.runId));
@@ -773,7 +1045,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         return service.pruneConnections([...connectionIds].filter(id=>!retained.has(id)),projectId);
       }});
       for(const [key,target]of sources)if(runIds.has(key.split(':')[0])&&!target.isDestroyed())target.close();
-      broadcast('snapshot-invalidated');return result;
+      return result;
     } finally {if(!store.isProjectErased(projectId))service.unblockProjectConnections(projectId);deletingProjects.delete(projectId);scheduleProjections();}
   });
   handle('project-erase-preview', projectId => store.previewEraseProject(projectId));
@@ -870,38 +1142,26 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (initialProjects || initialAgents) throw new Error(`Fresh installation must have no sample projects or agents (projects: ${initialProjects}, agents: ${initialAgents})`);
     let emptyOverview = false;
     for (let attempt = 0; attempt < 100; attempt++) {
-      emptyOverview = await window.webContents.executeJavaScript('!!document.querySelector(".qd-product-home [aria-label=日程] .qh-schedule-empty") && document.querySelectorAll(".qd-product-navigation nav button").length === 6');
+      emptyOverview = await window.webContents.executeJavaScript('document.querySelectorAll(".qr-agenda .qh-week-day").length === 7 && !!document.querySelector(".qr-agenda .qr-schedule-add") && !document.querySelector(".qr-agenda .qh-schedule-list, .qr-agenda .qh-schedule-empty, .qr-agenda .qh-upcoming-note, .qr-agenda [role=status]") && Array.from(document.querySelectorAll(".qd-product-navigation nav button"), button => button.textContent.trim()).join("/") === "首页/帮你记/帮你想/帮你管"');
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!emptyOverview) throw new Error('Fresh installation data is empty, but the project overview empty state did not render');
+    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda');
     const unauthorized = await fetch(connection.baseUrl + '/v1/tools');
     const tools = await fetch(connection.baseUrl + '/v1/tools', { headers: { Authorization: `Bearer ${token}` } });
     if (unauthorized.status !== 401 || tools.status !== 200) throw new Error('Local authentication check failed');
     const { checkCollaboration } = await import('./smoke-collaboration.mjs');
     const collaboration = await checkCollaboration(core, store);
-    const { checkIntegration, openProjectToolsFromInbox } = await import('./smoke-integration.mjs');
-    await openProjectToolsFromInbox(window.webContents);
-    let taskRendered = false;
-    for (let attempt = 0; attempt < 100; attempt++) {
-      taskRendered = await window.webContents.executeJavaScript(`!!document.querySelector('.qp-project-head') && document.body.innerText.includes('核对人工成果')`);
-      if (taskRendered) break;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    if (!taskRendered) throw new Error('Existing task workspace did not render the persisted task');
+    const { checkIntegration, checkProjectWorkspaceFromInbox } = await import('./smoke-integration.mjs');
+    await checkProjectWorkspaceFromInbox(window.webContents, (await core.load()).project.id);
     const projectWorkspace = await window.webContents.executeJavaScript(`(async () => {
-      const tabs = Array.from(document.querySelectorAll('nav[aria-label="项目页签"] button'));
-      const labels = tabs.map(button => button.textContent.trim());
-      if (labels.join('/') !== '总览/任务/甘特图/成果/记忆') throw Error('Project workspace tabs failed to render');
-      tabs.find(button => button.textContent.trim() === '任务').click();
-      for (let attempt = 0; attempt < 80; attempt++) {
-        const headings = Array.from(document.querySelectorAll('main h3')).map(node => node.textContent.trim());
-        if (['研究信息','研究结论','验收标准','交付物'].every(title => headings.includes(title))) {
-          return {agentInbox:true, tabs:labels, taskSections:4};
-        }
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const chat = document.querySelector('.qpc-chat');
+        const delivery = [...(chat?.querySelectorAll('.qpc-delivery') ?? [])].find(result => result.textContent.includes('保留预算 5000 元'));
+        if (delivery) return {agentInbox:true, retiredToolsRemoved:true, reviewedTaskDelivery:true};
         await new Promise(resolve => setTimeout(resolve, 100));
       }
-      throw Error('Selected task did not show its four sections');
+      throw Error('Project chat did not show its persisted accepted delivery');
     })()`);
     if (process.env.QUANDECK_SMOKE_PROJECT_SCREENSHOT) {
       const image = await window.webContents.capturePage();
@@ -945,7 +1205,7 @@ app.on('before-quit', event => {
   if (!service) return;
   event.preventDefault();
   if (quitting) return;
-  quitting = true; graphShutdown.abort(); knowledgeReviews?.stop(); agendaNotifier?.stop(); clearInterval(scanTimer); clearTimeout(projectionTimer);
+  quitting = true; graphShutdown.abort(); knowledgeReviews?.stop(); agendaNotifier?.stop(); activityReview?.stop(); clearInterval(scanTimer); clearTimeout(projectionTimer);
   void (async () => {
     core?.stopIntelligence?.();
     await core?.stopGoalAutomation?.();

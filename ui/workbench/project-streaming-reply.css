@@ -1,0 +1,28 @@
+.qpc-stream-body { position: relative; }
+.qpc-stream-body .qpc-markdown { font-size: 15px; line-height: 1.75; }
+.qpc-answer-actions, .qpc-code-tools { display: flex; align-items: center; gap: 3px; color: var(--qpc-faint); }
+.qpc-answer-actions { margin-top: 8px; }
+.qpc-answer-actions button, .qpc-code-tools button {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.qpc-answer-actions button:is(:hover,:focus-visible,[aria-pressed=true]), .qpc-code-tools button:hover { color: #202421; background: #20242112; }
+.qpc-answer-actions button[aria-pressed=true] svg { fill: #20242125; }
+.qpc-code-block { margin: 8px 0; border-radius: 10px; overflow: hidden; background: #f3f4f1; }
+.qpc-code-tools { justify-content: flex-end; padding: 2px 5px 0; }
+.qpc-code-block pre { margin: 0; padding: 0 12px 12px; white-space: pre; background: none; }
+.qpc-chat .qpc-activity { color: var(--qpc-faint); margin: 0 0 7px; font-size: 12px; }
+.qpc-activity summary { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; cursor: pointer; list-style: none; }
+.qpc-activity summary::-webkit-details-marker { display: none; }
+.qpc-activity[open] summary svg { transform: rotate(90deg); }
+.qpc-activity ol { margin: 6px 0 8px 5px; padding: 0 0 0 12px; border-left: 1px solid #6a726e40; }
+.qpc-activity li { margin: 4px 0; }
+.qpc-activity p { margin: 3px 0; }
+.qpc-session-restored { margin: 0 0 7px; color: var(--qpc-faint); font-size: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=reduced]) .qpc-stream[data-fresh] .qpc-answer-actions button { animation: qpc-tools-in .24s ease-out backwards; }
+  html:not([data-motion=reduced]) .qpc-stream[data-fresh] .qpc-answer-actions button:nth-child(2) { animation-delay: 40ms; }
+  html:not([data-motion=reduced]) .qpc-stream[data-fresh] .qpc-answer-actions button:nth-child(3) { animation-delay: 80ms; }
+  html:not([data-motion=reduced]) .qpc-stream[data-fresh] .qpc-answer-actions button:nth-child(4) { animation-delay: 120ms; }
+}
+@keyframes qpc-tools-in { from { opacity: 0; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }

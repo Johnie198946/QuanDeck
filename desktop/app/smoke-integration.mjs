@@ -1,19 +1,53 @@
-/** Navigate through the default inbox, just as a user opening the project tools would. */
-export async function openProjectToolsFromInbox(webContents) {
+/** Verify the desktop project route and the Home task composer. */
+export async function checkProjectWorkspaceFromInbox(webContents, projectId) {
   await webContents.executeJavaScript(`(async () => {
-    const navigation = document.querySelector('nav[aria-label="主导航"]');
-    Array.from(navigation.querySelectorAll('button')).find(button => button.textContent.trim() === '帮你管').click();
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const inbox = document.querySelector('main[aria-label="Agent 任务收件箱"]');
-      const tools = inbox && Array.from(inbox.querySelectorAll('button')).find(button => button.textContent.trim() === '项目工具');
-      if (tools) {
-        if (document.querySelector('nav[aria-label="项目页签"]')) throw Error('Project tools appeared before opening them');
-        tools.click();
-        return;
+    const id = ${JSON.stringify(projectId)};
+    const wait = async (read, label) => {
+      for (let i = 0; i < 100; i++) {
+        const found = read();
+        if (found) return found;
+        await new Promise(resolve => setTimeout(resolve, 100));
       }
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    throw Error('Agent inbox did not offer the project tools');
+      throw Error('Project navigation: ' + label);
+    };
+    const navigate = label => [...document.querySelectorAll('nav[aria-label="主导航"] button')]
+      .find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === label).click();
+    navigate('帮你管');
+    const open = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory');
+    const remove = open.closest('tr')?.querySelector('button.qr-project-delete');
+    if (!remove?.getAttribute('aria-label')?.includes(open.innerText.trim()) || remove.disabled)
+      throw Error('Project directory is missing its named delete action');
+    open.click();
+    const timeline = await wait(() => document.querySelector('.qpa-workspace'), 'project analysis workspace');
+    if (timeline.querySelector('button[aria-label="打开项目工具"]') || document.querySelector('nav[aria-label="项目页签"]'))
+      throw Error('Retired desktop project tools must not open');
+    const overview = await wait(() => timeline.querySelector('button[aria-label="项目任务总览"]'), 'task overview');
+    if(overview.getAttribute('aria-expanded')==='false')overview.click();
+    const task = await wait(() => document.querySelector('.qbr-summary tbody button'), 'persisted task');
+    task.click();
+    const panels = await wait(() => {
+      const buttons = [...document.querySelectorAll('.qpa-task-display [role="tab"]')];
+      return buttons.length === 3 && buttons;
+    }, 'task detail tabs');
+    if (panels.map(button => button.textContent.trim()).join('/') !== '任务简述/任务方法/任务进展')
+      throw Error('Project analysis task tabs did not render');
+    await wait(() => document.querySelectorAll('.qpa-task-display .qbc-card').length === 4 && document.querySelector('[data-brief-section=deliverable]'), 'background, plan, deliverables and acceptance cards');
+    panels[1].click();
+    await wait(() => document.querySelector('.qtm-workflow-card')?.getClientRects().length, 'method and workflow');
+    panels[2].click();
+    await wait(() => document.querySelector('.qtp-gantt')?.getClientRects().length, 'task progress Gantt');
+    navigate('首页');
+    const tools = await wait(() => document.querySelector('.qh-panel-projects .qhb-new'), 'Home task-management entry');
+    tools.click();
+    const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
+    if (!taskDialog.querySelector('select[required]')) throw Error('Task creation requires a project');
+    taskDialog.querySelector('button[aria-label="关闭"]').click();
+    navigate('帮你管');
+    const directoryRow = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory after task modal');
+    directoryRow.click();
+    await wait(() => document.querySelector('.qpa-workspace'), 'project analysis after Home');
+    if(document.querySelector('button[aria-label="打开项目工具"], nav[aria-label="项目页签"]'))
+      throw Error('Desktop navigation returned to the retired project tools');
   })()`);
 }
 
@@ -86,17 +120,13 @@ export async function checkIntegration(core, store, webContents) {
   persisted.projects[project.projectId].integration.versions[0].sections[0].body = 'illegal rewrite';
   let rejected = false; try { store.write('quandeck.projects.v1', persisted); } catch { rejected = true; }
   require(rejected && JSON.stringify(store.read('quandeck.projects.v1').projects[project.projectId].integration.versions[0]) === publishedV1, 'immutable published history rejects direct rewrite');
-  await openProjectToolsFromInbox(webContents);
+  await checkProjectWorkspaceFromInbox(webContents, project.projectId);
+  await webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('quandeck:show-results'))`);
   await wait(() => webContents.executeJavaScript(`(() => {
-    const button = Array.from(document.querySelectorAll('nav[aria-label="项目页签"] button')).find(button => button.textContent.trim() === '成果');
+    const button = Array.from(document.querySelectorAll('nav[aria-label="成果内容"] button')).find(button => button.textContent.trim() === '完整成果 · 历史');
     if (!button) return false;
     button.click(); return true;
   })()`), 'open integration history for the active project');
-  await wait(() => webContents.executeJavaScript(`(() => {
-    const summary = Array.from(document.querySelectorAll('.qp-results summary')).find(element => element.textContent.trim() === '查看历史完整成果');
-    if (!summary) return false;
-    summary.click(); return true;
-  })()`), 'expand the preserved historical documents');
   await wait(() => webContents.executeJavaScript(`(() => {
     const select = document.querySelector('select[aria-label="选择历史完整成果"]');
     if (!select) return false;

@@ -21,3 +21,29 @@
 .qd-writer-content a.qn-link-card { padding:12px 14px; }
 .qn-link-card > span { flex:1; min-width:0; }
 .qn-link-card small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--qd-muted); font-size:12px; }
+
+.qd-writer-content [data-note-picture-grid] {
+  --note-picture-row: clamp(75px, 10vw, 132px);
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:var(--note-picture-row);
+  gap:4px;
+  max-width:740px;
+  margin-block:12px;
+}
+.qd-writer-content [data-note-picture-grid='1'] { grid-template-columns:minmax(0, 240px); }
+.qd-writer-content [data-note-picture-grid='2'] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.qd-writer-content [data-note-picture-grid='3'] > :is(img,[data-note-file]):first-child,
+.qd-writer-content [data-note-picture-grid='4'] > :is(img,[data-note-file]):first-child { grid-column:span 2; }
+.qd-writer-content [data-note-picture-grid]:not([data-note-picture-grid='1'],[data-note-picture-grid='2'],[data-note-picture-grid='3'],[data-note-picture-grid='4']) > :is(img,[data-note-file]):first-child { grid-column:span 2; grid-row:span 2; }
+.qd-writer-content [data-note-picture-grid] > br { display:none; }
+.qd-writer-content [data-note-picture-grid] > [data-note-file] { display:block; min-width:0; min-height:0; margin:0; }
+.qd-writer-content [data-note-picture-grid] > [data-note-file] > span { display:block; height:100%; }
+.qn-inline-picture { display:block; width:100%; height:100%; padding:0; border:0; border-radius:7px; background:#f1f2ef; cursor:zoom-in; overflow:hidden; }
+.qn-inline-picture > span {display:block;height:100%;}
+.qd-writer-content [data-note-picture-grid] > img,
+.qd-writer-content .qn-inline-picture img { display:block; width:100%; height:100%; max-width:100%; max-height:none; object-fit:cover; }
+.qd-writer-content :not([data-note-picture-grid]) > [data-note-file] .qn-inline-picture {width:min(240px,100%);height:140px;}
+.qd-writer-content [data-note-picture-grid='4'] { grid-template-columns:2fr 1fr 1fr; }
+.qd-writer-content [data-note-picture-grid='4'] > :is(img,[data-note-file]):first-child { grid-column:1; grid-row:span 2; }
+.qd-writer-content [data-note-picture-grid='4'] > :is(img,[data-note-file]):nth-child(2) { grid-column:2 / 4; }

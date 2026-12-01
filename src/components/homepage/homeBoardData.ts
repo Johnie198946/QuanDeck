@@ -1,3 +1,4 @@
+import {publishedMaterials} from '../../../ui/workbench/publishedMaterial';
 import { taskDisplayTitle } from '../../data/taskDisplayTitle';
 import { deliveryPresentation, deliverySlotEntry } from '../../data/deliveryPresentation';
 import { taskDependencyReady, taskKey } from '../../data/collaboration';
@@ -25,6 +26,7 @@ interface BoardSource {
 export interface BoardResult {
   id: string; itemId?: string; title: string; at: string; text: string; status: string; ai: boolean;
   currentSubmission?: boolean;
+  materialPins?:Record<string,import('../../data/outputFiles').PublishedAttachmentPreview>; outputId?:string; attachments?: import('../../data/types').OutputAttachment[]; links?:{label:string;url:string}[];
 }
 export interface BoardCard {
   key: string; projectId?: string; taskId?: string; todoId?: string; noteId?: string;
@@ -88,7 +90,7 @@ export function boardResults(snapshot: Snapshot) {
     const currentSubmission = !!current && current.key === scope && (slotArtifactId !== undefined ?
       current.id === slotArtifactId : !!current.outputId && current.outputId === record.outputId && current.body === record.text);
     entries.push({ id, itemId: record.itemId, title: record.title, at: record.at, text: record.text,
-      status: entry.status, ai: record.origin === 'agent' || !!entry.sessionId || !!entry.runId, currentSubmission });
+      materialPins:publishedMaterials(snapshot,entry,id),outputId:record.outputId,attachments:record.attachments,links:record.links,status: entry.status, ai: record.origin === 'agent' || !!entry.sessionId || !!entry.runId, currentSubmission });
     grouped.set(taskId, entries);
   };
   for (const slot of deliveries.contributions) {
@@ -182,7 +184,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       if (plan.cancelled || plan.taskId) continue;
       const date = plan.date ?? snapshot.date;
       const progress = plan.progress ?? [];
-      cards.push({key:JSON.stringify([projectId,'plan',plan.id]),projectId,project,title:plan.title,
+      cards.push({key:JSON.stringify([projectId,'plan',plan.id]),projectId,project,title:plan.scheduleTitle ?? plan.title,
         owners:['me'],ownerName:'我',at:progress.at(-1)?.at ?? date,due:date,
         state:planFinished(plan,snapshot) ? 'done' : progress.length || plan.manualStartedAt ? 'running' : 'pending',
         noteResult:plan.outcomeText ? {at:plan.completedAt || date,text:plan.outcomeText} : undefined,
@@ -196,7 +198,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const progress = todo.progress ?? [];
       const outcome = todo.outcome;
       const noteResult = outcome && {at:outcome.at,text:outcome.text || outcome.files?.map(f=>f.name).join('、') || outcome.url || ''};
-      cards.push({key,project:'个人待办',title:todo.text,noteId:note.id,todoId:todo.id,
+      cards.push({key,project:'个人待办',title:todo.scheduleTitle ?? todo.text,noteId:note.id,todoId:todo.id,
         owners:['me'],ownerName:'我',state:todo.completedAt ? 'done' : progress.length ? 'running' : 'pending',
         at:todo.completedAt ?? progress.at(-1)?.at ?? todo.createdAt,due:todo.dueAt,noteResult,
         progress,sources:[{id:todo.id,at:todo.createdAt,title:note.title || '未命名笔记',text:todo.text,noteId:note.id,todoId:todo.id,lineIndex:todo.lineIndex}],results:[],steps:[]});

@@ -15,14 +15,14 @@ try {
   execFileSync(process.execPath, [
     require.resolve("typescript/bin/tsc"),
     "src/data/search.ts", "src/data/projectActivity.ts", "src/data/fixtures.ts",
-    "--rootDir", "src", "--outDir", build,
+    "--rootDir", ".", "--outDir", build,
     "--module", "commonjs", "--target", "ES2020", "--moduleResolution", "node",
-    "--skipLibCheck", "--esModuleInterop", "--strict",
+    "--skipLibCheck", "--esModuleInterop", "--resolveJsonModule", "--strict",
   ], { cwd: project, stdio: "inherit" });
   writeFileSync(join(build, "package.json"), JSON.stringify({ type: "commonjs" }));
-  const { createSampleSnapshot } = require(join(build, "data/fixtures.js"));
-  const { searchSnapshot, SearchRequestGate, createHttpSearchBackend } = require(join(build, "data/search.js"));
-  const { deriveProjectActivity } = require(join(build, "data/projectActivity.js"));
+  const { createSampleSnapshot } = require(join(build, "src/data/fixtures.js"));
+  const { searchSnapshot, SearchRequestGate, createHttpSearchBackend } = require(join(build, "src/data/search.js"));
+  const { deriveProjectActivity } = require(join(build, "src/data/projectActivity.js"));
 const cases = [];
 function check(name, run) { run(); cases.push(name); }
 async function main() {

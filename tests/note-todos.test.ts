@@ -7,7 +7,7 @@ import { scheduleDate, scheduleOccurrence } from '../src/data/scheduleOccurrence
 import { agendaReminders } from '../src/data/agendaReminders';
 import { dayBounds } from '../src/data/timeline';
 import { noteTodoTime, resolveNoteTodoDue } from '../src/data/noteTodoDue';
-import { addNoteTodo, addNoteTodoProgress, assignTodoMaterial, saveNoteTodoOutcome, removeNoteTodo, setNoteTodoCompleted } from '../src/data/knowledgeStore';
+import { addNoteTodo, addNoteTodoProgress, editScheduleTodo, assignTodoMaterial, saveNoteTodoOutcome, removeNoteTodo, setNoteTodoCompleted } from '../src/data/knowledgeStore';
 import { emptyKnowledge, parseKnowledge, updateNote, type KnowledgeNote } from '../src/data/knowledgeNotes';
 import { noteTodosForBody, todoLineText, type NoteTodo } from '../src/data/noteTodos';
 
@@ -361,6 +361,17 @@ async function concurrentUpdates() {
   assert.equal(readded.completedAt, undefined);
   await removeNoteTodo(note.id, todo.id); // a delayed request cannot remove the new item
   assert.ok(parseKnowledge(data).notes[0].todos?.some(item => item.id === readded.id));
+  const scheduleEdit = {expectedTitle: readded.text, expectedAt:Date.parse(readded.dueAt), title:'确认交稿计划',
+    at:Date.parse(midnight), dayEnd:true, timeChanged:true};
+  await editScheduleTodo(note.id,readded.id,scheduleEdit);
+  const reopened = parseKnowledge(data).notes[0];
+  const renamed = scheduleEntries([reopened],[]).find(entry => 'todoId' in entry && entry.todoId === readded.id)!;
+  assert.equal(renamed.title,scheduleEdit.title);
+  assert.equal(renamed.at,scheduleEdit.at);
+  assert.equal(scheduleDate(renamed,zone),day);
+  assert.equal(reopened.body,restored.body);
+  assert.equal(reopened.todos!.find(item=>item.id === readded.id)!.text,readded.text);
+  await assert.rejects(editScheduleTodo(note.id,readded.id,scheduleEdit),/刚有变更/);
   await assert.rejects(addNoteTodo(note.id,0,'旧正文'),/刚有改动/);
   await assert.rejects(addNoteTodo(note.id,1,note.body),/这行/);
 }

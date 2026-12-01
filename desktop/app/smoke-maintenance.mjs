@@ -8,7 +8,7 @@ import { recoverWorkspaceMaintenance } from './storage-maintenance.mjs';
 export async function checkMaintenance(core, store, webContents) {
   const require = (condition, message) => { if (!condition) throw new Error('Maintenance smoke: ' + message); };
   const current = (await core.load()).project.id;
-  const invoke = (method, value) => webContents.executeJavaScript(`window.quandeckDesktop[${JSON.stringify(method)}](${JSON.stringify(value)})`);
+  const invoke = (method, ...values) => webContents.executeJavaScript(`window.quandeckDesktop[${JSON.stringify(method)}](...${JSON.stringify(values)})`);
   require(await invoke('getCodexApprovalMode') === 'manual', 'manual approval default');
   for (const mode of ['ai', 'full', 'manual']) {
     await invoke('setCodexApprovalMode', mode);
@@ -30,6 +30,11 @@ export async function checkMaintenance(core, store, webContents) {
   try { await invoke('eraseProject', { token: 'not-a-valid-token', confirmation: current }); } catch { rejected = true; }
   require(rejected && (await core.listProjects()).some(p => p.project.id === current), 'bad erasure token rejected before dialog or mutation');
 
+  const direct = await invoke('previewProjectDeletion', current);
+  require(direct.token && direct.projectName && Number.isInteger(direct.backupCount), 'project confirmation has the native deletion scope');
+  let directRejected = false;
+  try { await invoke('deleteProjectPermanently', current, 'invalid-confirmation'); } catch { directRejected = true; }
+  require(directRejected && (await core.listProjects()).some(p=>p.project.id===current), 'invalid project confirmation cannot delete');
   // No destructive IPC is bypassed. Test destructive mechanics in a second,
   // disposable store, while the live test project remains available to the UI.
   const sandbox = mkdtempSync(path.join(os.tmpdir(), 'quandeck-maintenance-smoke-'));
@@ -50,5 +55,5 @@ export async function checkMaintenance(core, store, webContents) {
   } finally { isolated?.close(); rmSync(sandbox, { recursive: true, force: true }); }
   const projectViews = path.join(store.directory, 'projections', current);
   require(readdirSync(projectViews).filter(name => /^[a-f0-9]{64}$/.test(name)).length <= 20, 'bounded generated views');
-  return { ok: true, ipcCodexApprovalModes: true, ipcExport: true, ipcRepair: true, ipcErasePreview: true, ipcInvalidEraseRejected: true, isolatedErasure: true, restoredErasureReplay: true, nativeConfirmationBypassed: false, usesUserData: false };
+  return { ok: true, ipcCodexApprovalModes: true, ipcExport: true, ipcRepair: true, ipcErasePreview: true, ipcInvalidEraseRejected: true, ipcProjectDeletePreview: true, ipcInvalidProjectDeleteRejected: true, isolatedErasure: true, restoredErasureReplay: true, nativeConfirmationBypassed: false, usesUserData: false };
 }

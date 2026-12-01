@@ -1,3 +1,8 @@
+import {TaskChoiceRequests} from '../../../ui/workbench/TaskReviewPanel';
+import {reportState,reportRound} from '../../../ui/workbench/projectTaskDeliveries';
+import {ResultReviewEntry} from '../../../ui/workbench/ResultReviewEntry';
+import { useId as useProjectOutcomeId } from 'react';
+import { ProjectOutcomeEmpty, ProjectOutcomeIndex, ProjectOutcomeSearch } from '../../../ui/workbench/ProjectOutcomeReview';
 import { DeliveryChangeDialog } from "./DeliveryChangeDialog";
 import { DeliveryPublication } from "./DeliveryPublication";
 import { receiptForSlot } from "../../data/deliveryContract";
@@ -26,8 +31,8 @@ import { useResultResize } from "./useResultResize";
 import { clearResultFilters, historyCard, matchesResult, ProjectResultIndex, slotCard } from "../projects/projectResultCards";
 import "./delivery-map.css";
 
-export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, projectSubmit }: {
-  scope?: DeliveryScope; projectBrowser?: boolean; taskFilter?: ReactNode; projectSubmit?: ReactNode;
+export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, projectSubmit, onSourceTask }: {
+  scope?: DeliveryScope; projectBrowser?: boolean; taskFilter?: ReactNode; projectSubmit?: ReactNode; onSourceTask?:(taskId:string,itemId?:string,resultId?:string)=>void;
 }) {
   const { snap, openWorkspace, openSourceSession, openProjectDirection } = useWorkdeck();
   const {taskId:scopeTask, workItemId:scopeItem}=scope;
@@ -62,6 +67,8 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
     window.addEventListener(deliveryFocusEvent, focus);
     return () => window.removeEventListener(deliveryFocusEvent, focus);
   }, [snap, scope.taskId, scope.workItemId, view]);
+  const reviewShelf=projectBrowser && document.documentElement.dataset.workbench === 'desktop';
+  const outcomePreviewId=useProjectOutcomeId();
   const reader = useRef<HTMLDivElement>(null);
   const resizeRef = useResultResize();
   const activeCard=visibleCards.find(card=>card.history ? card.key===historyId : !historyId && card.key===selected) ?? visibleCards[0];
@@ -103,7 +110,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
     if (matchMedia("(max-width: 760px)").matches)
       requestAnimationFrame(() => {
         reader.current?.scrollIntoView({
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          behavior: (matchMedia("(prefers-reduced-motion: reduce)").matches || reviewShelf && document.documentElement.dataset.motion==="reduced") ? "auto" : "smooth",
           block: "start",
         });
         reader.current?.focus({ preventScroll: true });
@@ -118,6 +125,10 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
       focus: true,
     });
   const atTitle = !!scope.taskId && !projectBrowser && deliveryReview(snap, report?.artifactId)?.reviewable;
+  const reviewArtifact=slot?.artifact?.id ?? report?.artifactId;
+  const reviewResult=reviewShelf && taskId && report ? {snapshot:snap,taskId,itemId,artifactId:reviewArtifact,result:report,
+    onOpenSource:onSourceTask?()=>onSourceTask(taskId,itemId):undefined,
+    openRelated:onSourceTask?(projectId:string,id:string)=>{if(projectId===snap.project.id)onSourceTask(id);}:undefined} : undefined;
   const definitionTools = <div className="qd-map-toolbar">
         <div className="qd-map-definition-actions">
           {(view.plans.length > 0 || scope.taskId) && (
@@ -140,19 +151,23 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
         <DeliveryPublication scope={scope} />
       </div>;
   const reviewTools = <>
-    {report && !atTitle && <DeliveryReview artifactId={report.artifactId}/>}
+    {!reviewResult && report && !atTitle && <DeliveryReview artifactId={report.artifactId}/>}
     <DeliveryVersionCompare snapshot={snap} taskId={taskId ?? scopeTask} itemId={itemId ?? scopeItem}
-      openSource={openSourceSession} tabular={projectBrowser}/>
+      openSource={openSourceSession} tabular={projectBrowser}
+      openVersion={reviewShelf && taskId ? artifact=>artifact!==reviewArtifact && <ResultReviewEntry snapshot={snap} taskId={taskId} itemId={itemId} artifactId={artifact}
+        openRelated={reviewResult?.openRelated} onOpenSource={onSourceTask?()=>onSourceTask(taskId,itemId):undefined}>查看此版</ResultReviewEntry> : undefined}/>
   </>;
   return (
     <section
       ref={resizeRef}
-      className="qd-delivery-map"
+      className={reviewShelf ? "qd-delivery-map qr-project-outcomes" : "qd-delivery-map"}
       aria-label={scope.taskId ? "任务交付地图" : "项目交付地图"}
     >
       {projectBrowser ? <header className="qm-result-tools"><div><h2>成果</h2><small>{visibleCards.length===cards.length ? cards.length+' 件' : visibleCards.length+' / '+cards.length+' 件'}</small></div>
-        <label className="qm-result-search"><Icon name="search" size={16}/>
-          <input type="search" aria-label="搜索成果" placeholder="搜索任务或成果…" value={filters.query} onChange={event=>setFilters({...filters,query:event.target.value})}/></label>
+        {reviewShelf ? <ProjectOutcomeSearch cards={visibleCards} active={activeCard} pick={select}
+      query={filters.query} onQuery={query=>setFilters(current=>({...current,query}))}
+      focusReader={()=>reader.current?.focus({preventScroll:true})}/> : <label className="qm-result-search"><Icon name="search" size={16}/>
+          <input type="search" aria-label="搜索成果" placeholder="搜索任务或成果…" value={filters.query} onChange={event=>setFilters({...filters,query:event.target.value})}/></label>}
         {taskFilter}
         <select aria-label="成果类型" value={filters.kind} onChange={event=>setFilters({...filters,kind:event.target.value})}><option value="">全部类型</option>
           {[...new Set(cards.map(card=>card.kind))].map(kind=><option key={kind}>{kind}</option>)}</select>
@@ -196,13 +211,15 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
           onClose={() => setEditing(false)}
         />
       )}
-      {projectBrowser && !visibleCards.length && <p className="qm-record-empty" role="status"><Icon name="box" size={24}/>
+      {projectBrowser && !visibleCards.length && (reviewShelf ? <ProjectOutcomeEmpty filtered={!!cards.length} clear={()=>setFilters(clearResultFilters)}/> : <p className="qm-record-empty" role="status"><Icon name="box" size={24}/>
         {cards.length ? '没有符合条件的成果' : '还没有成果'}
         {cards.length>0&&<button className="qd-link" type="button" onClick={()=>setFilters(clearResultFilters)}>清除筛选</button>}
-      </p>}
+      </p>)}
       {(projectBrowser ? visibleCards.length>0 : view.slots.length > 0 || view.history.length > 0) && (
-        <div className="qd-map-layout">
-          {projectBrowser ? <ProjectResultIndex cards={visibleCards} active={activeCard?.key} pick={select} timeZone={snap.project.timeZone}/> : <nav className="qd-map-index" aria-label="交付件地图">
+        <div className={reviewShelf ? "qd-map-layout qr-outcome-columns" : "qd-map-layout"}>
+          {projectBrowser ? reviewShelf ? <ProjectOutcomeIndex quickReview={reviewResult && <ResultReviewEntry {...reviewResult}>
+      <Icon name="expand" size={15}/><span className="qr-calendar-sr">审阅所选成果 {activeCard?.title}</span></ResultReviewEntry>} cards={visibleCards} active={activeCard} pick={select}
+      controls={outcomePreviewId} timeZone={snap.project.timeZone}/> : <ProjectResultIndex cards={visibleCards} active={activeCard?.key} pick={select} timeZone={snap.project.timeZone}/> : <nav className="qd-map-index" aria-label="交付件地图">
             {!!view.slots.length && (
               <>
                 <h3>
@@ -286,7 +303,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
           <div
             ref={reader}
             tabIndex={-1}
-            className="qd-map-reader"
+            id={reviewShelf?outcomePreviewId:undefined} className={reviewShelf ? "qd-map-reader qr-outcome-reader" : "qd-map-reader"}
             data-delivery-slot={slot?.id}
             data-delivery-plan={slot?.planId}
             data-state={slot?.state}
@@ -296,9 +313,9 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
               <ResultDocument
                 key={`${slot ? deliverySlotKey(slot) : "history"}:${report.record.id}`}
                 entry={report}
-                reviewEntry={atTitle ? <div className="qd-title-review"><DeliveryReview artifactId={report.artifactId} /></div> : undefined}
+                projectReview={!!reviewResult} reviewEntry={reviewResult ? <div className="qr-map-review-entry"><small>{report && reportRound(snap,report)}</small><ResultReviewEntry {...reviewResult}/></div> : atTitle ? <div className="qd-title-review"><DeliveryReview artifactId={report.artifactId} /></div> : undefined}
                 taskId={taskId}
-                statusLabel={slot ? DELIVERY_STATE[slot.state] : undefined}
+                statusLabel={slot ? DELIVERY_STATE[slot.state] : reviewResult && report ? reportState(snap,report) : undefined}
                 allowEdit={!slot?.contract}
               />
             )}
@@ -462,6 +479,7 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
                 {slot.missingReason}
               </p>
             )}
+            {reviewResult && report?.sessionId && <TaskChoiceRequests snapshot={snap} taskId={reviewResult.taskId} itemId={reviewResult.itemId} sessionId={report.sessionId} runId={report.runId}/>}
             {reviewTools}
             {!report && slot ? (
               <section className="qd-map-empty-slot" aria-label={`${slot.title}尚无成果`}>
@@ -482,7 +500,10 @@ export function DeliveryMap({ scope = {}, projectBrowser = false, taskFilter, pr
               </section>
             ) : null}
             {historical && (
-              <p className="qd-map-history-note">
+              reviewShelf && task ? <div className="qd-map-origin">
+              <span>来自 {historical.taskTitle} · {resultTime(historical.entry.record.at)}</span>
+              <button type="button" onClick={()=>onSourceTask?onSourceTask(task.id,itemId,report?.record.id):openTaskResults()}>打开来源任务<Icon name="arrow-right" size={12}/></button>
+            </div> : <p className="qd-map-history-note">
                 {historical.taskTitle} · {resultTime(historical.entry.record.at)}
                 。此记录不会填充其他待交付位置。
               </p>

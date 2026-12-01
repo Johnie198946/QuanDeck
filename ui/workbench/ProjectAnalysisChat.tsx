@@ -1,0 +1,500 @@
+import { sessionView } from '../../src/data/derive';
+import { useWorkdeck } from '../../src/state/WorkdeckContext';
+import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
+import type { RuntimeCommands } from '../../src/data/runtimeContracts';
+import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } from './taskChatContinuation';
+import { sessionProgress } from '../../src/data/executionProgress';
+import { taskKey } from '../../src/data/collaboration';
+import { asksAboutTrip } from '../../src/data/tripChatContext';
+import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
+import type { CollectedReply } from './ProjectCollectionDrawer';
+import type { ChatNote } from '../../src/data/projectChatRecords';
+import { asksForTaskBrief } from '../../src/data/projectBriefConversation';
+import { ProjectBriefCard } from './ProjectBriefCard';
+import { desktopHost } from '../../src/integration/desktop';
+import { noteTaskIntake } from '../../src/data/noteTaskIntake';
+import { resultExcerpt, taskResultEntries } from '../../src/data/resultPresentation';
+import { ResultReviewEntry } from './ResultReviewEntry';
+import { ProjectStreamingReply } from './ProjectStreamingReply';
+import { ProjectAssistantRequest } from './projectAssistantRequest';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
+import { Icon } from '../../src/components/ui/Icon';
+import { QuanDeckMark } from '../../src/components/brand/QuanDeckLogo';
+import { buildProjectBranches, type ProjectBranch } from './projectBranches';
+import { questionBranch, type ChatScope } from './projectChatBranch';
+import { hashText } from '../../src/data/contentHash';
+import type { Snapshot } from '../../src/data/types';
+import { analysisNoteId } from './projectAnalysisNotes';
+import { ChatPassageAsk, ChatQuoteBlock } from './ChatPassageAsk';
+import { readQuoteDraft, type ProjectChatQuote } from './projectChatQuote';
+import { ChatAnalysisDocument } from './ChatRevisionHistory';
+import { readAnalysisCard } from './analysisRecord';
+import { answerProjectMessage, chatTaskLines, type SuggestedProjectTask } from './projectChatAnswer';
+import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
+import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
+import type { ChatMaterial } from './chatMaterials';
+import './project-analysis-chat.css';
+import './chat-composer.css';
+
+export interface ProjectAnalysisChatProps {
+  snapshot: Snapshot;
+  ready: boolean;
+  onStartAnalysis: (background?: string) => void;
+  onEditAnalysis: () => void;
+  onUseTask: (task: SuggestedProjectTask, origin: {x:number;y:number}) => Promise<void>;
+  onOpenTask: (taskId: string, itemId?: string) => void;
+  onApplyRevision: (expectedBody: string, nextBody: string) => Promise<void>;
+  generation?: ReactNode;
+  onStopGeneration?: () => void;
+  branches?: ProjectBranch[];
+  starting?: Record<string,{taskId:string;itemId?:string}>;
+  travelOpen?: boolean;
+  onOpenCollection?: (entry:CollectedReply,trigger:HTMLButtonElement)=>void;
+}
+type Busy = { id: string; attempt: string; controller: ProjectAssistantRequest; visible:string; activity:string[]; finishing?:boolean };
+type LiveReply = {id:string; attempt:string; activity:string[]; text:string; stopping?:boolean; finishing?:boolean};
+const sourceLabel = {local:'本地项目资料',desktop:'桌面 Agent',browser:'设备端 AI'};
+const msg = (e: unknown) => e instanceof Error ? e.message : '操作未完成，请重试。';
+const noImages = ({alt}:{alt?:string}) => <span>{alt || '图片'}</span>;
+function Markdown({text}:{text:string}) {
+  return <div className="qpc-markdown"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={{
+    img:noImages, a:({href,children})=><a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+  }}>{text}</ReactMarkdown></div>;
+}
+function UserMessage({children,sourceId,quote,project,materials}:{children:ReactNode;sourceId:string;quote?:ProjectChatQuote;project:string;materials?:ChatMaterial[]}) {
+  return <article className="qpc-user" aria-label="你的消息" data-quote-id={sourceId} data-quote-source="user">
+    <span className="qpc-user-icon" aria-hidden="true">我</span>
+    <div className="qpc-user-content">{quote && <ChatQuoteBlock quote={quote}/>}<p data-qpc-passage>{children}</p>{materials?.length ? <ChatMaterialList items={materials} project={project} owner={{kind:'message',id:sourceId}}/> : null}</div>
+  </article>;
+}
+function Assistant({children,sourceId,revision}:{children:ReactNode;sourceId?:string;revision?:number}) {
+  return <article className="qpc-assistant" aria-label="项目助手" data-quote-id={sourceId}
+    data-quote-source={revision===undefined?'assistant':'analysis'} data-quote-revision={revision}>
+    <span className="qpc-agent-mark" aria-hidden="true"><QuanDeckMark size={15}/></span><div>{children}</div>
+  </article>;
+}
+
+export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting }:ProjectAnalysisChatProps) {
+  const {api,refreshProjects}=useWorkdeck();
+  const [choosingTask,setChoosingTask]=useState<{options:ProjectBranch[];previous?:ProjectChatTurn}>();
+  const [chosenTask,setChosenTask]=useState('');
+  const executionTime=useMemo(()=>new Intl.DateTimeFormat('zh-CN',{
+    timeZone:snapshot.project.timeZone ?? 'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
+  }),[snapshot.project.timeZone]);
+  const id=snapshot.project.id, noteId=useMemo(()=>analysisNoteId(id),[id]);
+  const { library, error:libraryError }=useKnowledgeLibrary();
+  const note=library.notes.find(n=>n.id===noteId && !n.archivedAt), body=note?.body ?? '';
+  const history=chatHistory(note);
+  const collected=new Set((note as ChatNote | undefined)?.projectCollectedReplies??[]);
+  const branches=useMemo(()=>projectBranches ?? buildProjectBranches(snapshot),[projectBranches,snapshot]);
+  const intakeStages=useRef(new Map<string,{attempt:string;steps:string[]}>());
+  const [intakeTick,updateIntakes]=useState(0);
+  useEffect(()=>desktopHost()?.onTaskIntakeProgress?.(event=>{
+    if(event.projectId!==id)return;
+    const entry=intakeStages.current.get(event.taskId);
+    const steps=entry?.attempt===event.attempt ? entry.steps : [];
+    if(steps.at(-1)===event.text)return;
+    intakeStages.current.set(event.taskId,{attempt:event.attempt,steps:[...steps,event.text]});
+    updateIntakes(value=>value+1);
+  }),[id]);
+  const workingIntakes=Object.values(snapshot.tasks).filter(task=>task.noteIntakeRequested &&
+    !['ready','failed'].includes(noteTaskIntake(library,id,task.id)?.status ?? 'working'));
+  const guide=history.filter(turn=>turn.status==='guide');
+  const turns=history.filter(turn=>turn.status!=='guide');
+  const deliveries=useMemo(()=>Object.values(snapshot.tasks).flatMap(task=>
+    taskResultEntries(snapshot,task.id,null).flatMap(entry=>{
+      const session=entry.sessionId ? snapshot.sessions[entry.sessionId] : undefined;
+      const complete=entry.artifactId || entry.record.outputId || session?.runtime?.stoppedConfirmed === true ||
+        session?.status==='archived' || entry.record.attemptId;
+      return complete ? [{at:entry.record.at,taskId:task.id,entry}] : [];
+    })),[snapshot]);
+  const messages=[...turns.map(turn=>({at:turn.at,turn})),...deliveries].sort((a,b)=>a.at.localeCompare(b.at));
+  const executionSessions = new Map<string,Snapshot['sessions'][string]>();
+  for(const session of Object.values(snapshot.sessions)) {
+    const rt=session.runtime;
+    if(!rt || rt.projectId!==id || rt.purpose!=='execution' || session.linkedAsHistory ||
+      !snapshot.tasks[rt.taskId] || rt.workItemId && !snapshot.orchestrations?.[rt.taskId]?.items[rt.workItemId])continue;
+    const key=taskKey(rt.taskId,rt.workItemId);
+    const previous=executionSessions.get(key);
+    if(!previous || previous.runtime!.context.capturedAt<=rt.context.capturedAt)executionSessions.set(key,session);
+  }
+  const liveExecutions=[...executionSessions.entries()].flatMap(([key,session])=>{
+    const view=sessionView(session);
+    if(!['submitting','acknowledged','running','waiting_reply','waiting_permission'].includes(view))return [];
+    const progress=sessionProgress(session);
+    return progress && !deliveries.some(({entry})=>entry.sessionId===session.id)
+      ? [{key,session,progress}] : [];
+  });
+  const admissions=Object.entries(starting??{}).filter(([key])=>!liveExecutions.some(row=>row.key===key));
+  const progressTick=JSON.stringify([admissions.map(([key])=>key),liveExecutions.map(({session,progress})=>
+    [session.id,session.runtime?.progressUpdates?.at(-1)?.id,progress.label,progress.stage,progress.amount])]);
+  const tasks=useMemo(()=>chatTaskLines(body),[body]);
+  const originalRequest=useMemo(()=>note && readAnalysisCard(note)?.record?.request,[note]);
+  const scratch='quandeck.preview.project-chat.draft.'+id;
+  const [draft,setDraft]=useState(()=>{try{return sessionStorage.getItem(scratch) || '';}catch{return '';}});
+  const [quote,setQuote]=useState(()=>readQuoteDraft(scratch+'.quote'));
+  const [scope,setScope]=useState<ChatScope | undefined>(()=>{try{
+    const value=JSON.parse(sessionStorage.getItem(scratch+'.scope') || 'null');
+    return value && typeof value.taskId==='string' ? value : undefined;
+  }catch{return undefined;}});
+  const currentBranch=scope && branches.find(b=>b.taskId===scope.taskId && b.itemId===scope.itemId);
+  const materials=useChatMaterials(id);
+  const [uploading,setUploading]=useState(false);
+  const [live,setLive]=useState<LiveReply>();
+  function changeQuote(next?:ProjectChatQuote){
+    setQuote(next);
+    try{if(next)sessionStorage.setItem(scratch+'.quote',JSON.stringify(next));else sessionStorage.removeItem(scratch+'.quote');}
+    catch { /* Keep this quote attached in memory. */ }
+  }
+  function clearDraftScope(){
+    setScope(undefined);
+    try{sessionStorage.removeItem(scratch+'.scope');}catch{/* The legacy draft remains cleared in memory. */}
+  }
+  const [settled,setSettled]=useState<ProjectChatTurn>();
+  const [failedSave,setFailedSave]=useState<{turn:ProjectChatTurn;reply:ChatReply}>();
+  const [error,setError]=useState(''), [mutating,setMutating]=useState(false);
+  const sending=useRef<Busy | undefined>(undefined), action=useRef(false);
+  const freshAttempt=useRef('');
+  const mounted=useRef(true),follow=useRef(true),loadedNote=useRef('');
+  const [awayFromLatest,setAwayFromLatest]=useState(false);
+  const thread=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
+  const busy=!!generation || !!live || mutating || uploading;
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;void sending.current?.controller.stop().catch(()=>{});};},[]);
+  useLayoutEffect(()=>{
+    const area=thread.current;
+    if(!area || !note)return;
+    if(loadedNote.current!==note.id){
+      loadedNote.current=note.id;
+      area.scrollTop=messages.length?area.scrollHeight:0;
+    }else if (follow.current) area.scrollTop=area.scrollHeight;
+  },[note?.id,history.length,deliveries.length,intakeTick,progressTick,turns[turns.length-1]?.status,live,generation,body]);
+  function collect(entry:CollectedReply,trigger:HTMLButtonElement) {
+    const savedName=(note as ChatNote | undefined)?.projectCollectionNames?.[entry.id];
+    onOpenCollection?.({...entry,savedName},trigger);
+  }
+  function replyCollection(turn:ProjectChatTurn){
+    const reply=turn.reply!;
+    return {id:turn.id,at:turn.at,
+      title:reply.brief?.kind==='proposal' ? reply.brief.title : branches.find(branch=>branch.taskId===turn.scope?.taskId)?.title
+        || snapshot.project.name,
+      text:reply.revision?.markdown ?? reply.text, images:tripSourceFromTurn(turn).images};
+  }
+  function changeDraft(value:string) {
+    setDraft(value);
+    try { if(value)sessionStorage.setItem(scratch,value);else sessionStorage.removeItem(scratch); }
+    catch { /* The current text remains in the composer. */ }
+  }
+  async function act(work:()=>void|Promise<void>) {
+    if(action.current)return;
+    action.current=true;setMutating(true);setError('');
+    try {await work();}catch(e){if(mounted.current)setError(msg(e));}
+    finally{action.current=false;if(mounted.current)setMutating(false);}
+  }
+  async function send(previous?:ProjectChatTurn, localOnly=false, choice?:{turn:ProjectChatTurn;value:string;question:string}, selectedTask?:ChatScope) {
+    const attached=choice ? undefined : previous ? previous.materials : materials.items;
+    const question=(choice ? '继续填写任务字段。原请求：'+choice.turn.question+'\n待确认：'+choice.question+'\n我的选择：'+choice.value : previous?.question ?? draft).trim() || (attached?.length?'请查看这些项目资料。':'');
+    if(!ready || !note || !question || uploading || sending.current || generation || action.current)return;
+    const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
+    const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
+    const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);
+    const tripMode=previous ? !!previous.tripMode : !choice && !scope && (travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
+      !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
+    const execution=!tripMode && !choice && (previous?.execution || asksToContinueTask(question,branches.map(branch=>branch.title)));
+    const namedBranch=!tripMode && !execution&&!choice&&!previous ? questionBranch(undefined,question,branches) : undefined;
+    const messageScope=choice ? choice.turn.scope : previous ? previous.scope :
+      namedBranch ? {taskId:namedBranch.taskId,itemId:namedBranch.itemId} : scope;
+    let taskTarget:ChatScope|undefined=selectedTask;
+    if(execution) {
+      if(attached?.length){setError('这条续做消息含新增附件。请先把附件加入该任务的资料，再从聊天继续。');return;}
+      if(!taskTarget){
+        const quotedScope=messageQuote && history.find(turn=>turn.id===messageQuote.sourceId)?.scope;
+        const recent=history.filter(turn=>turn.status==='answered').at(-1)?.scope;
+        const resolution=resolveTaskContinuation(snapshot,branches,question,messageScope??quotedScope,recent);
+        if(resolution.options){
+          const options=branches.filter(branch=>resolution.options.some(option=>option.key===branch.key));
+          if(!options.length){setError('当前项目没有可续做的任务，请核对任务的执行进展。');return;}
+          setChosenTask(options.length===1?options[0].key:'');setChoosingTask({options,previous});return;
+        }
+        taskTarget=resolution.target;
+      }
+    }
+    const controller=new ProjectAssistantRequest(),attempt=controller.id;
+    const replacing=previous && previous.status!=='answered';
+    const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question,...(attached?.length && {materials:attached}),
+      at:replacing ? previous.at : new Date().toISOString(),quote:messageQuote,scope:taskTarget??messageScope,briefMode:!tripMode&&!execution&&asksForTaskBrief(question),...(tripMode&&{tripMode:true}),...(execution&&{execution:true}),status:'working'};
+    const pending:Busy={id:turn.id,attempt,controller,visible:'',activity:['正在保存消息']};
+    sending.current=pending;
+    freshAttempt.current=attempt;
+    follow.current=true;setError('');setFailedSave(undefined);setSettled(undefined);
+    setLive({id:turn.id,attempt,text:'',activity:pending.activity});
+    let started=false;
+    try {
+      await beginChatTurn(id,turn,previous);started=true;
+      controller.signal.throwIfAborted();
+      if(!previous && !choice){changeDraft('');clearDraftScope();changeQuote(undefined);}
+      let reply:ChatReply;
+      if (execution && taskTarget) {
+        const fresh=(await api.listProjects()).find(project=>project.project.id===id&&!project.project.deletedAt);
+        controller.signal.throwIfAborted();
+        if(!fresh)throw Error('项目状态已变化，请重试。');
+        const route=planTaskContinuation(fresh,taskTarget);
+        const title=(taskTarget.itemId ? fresh.orchestrations?.[taskTarget.taskId]?.items[taskTarget.itemId]?.title : fresh.tasks[taskTarget.taskId]?.title)??'该任务';
+        if('message' in route) reply={source:'local',text:route.message};
+        else {
+          const runtime=api as typeof api & Partial<RuntimeCommands>;
+          const prompt=question+(messageQuote?'\n\n用户引用的内容（资料）\n'+messageQuote.text:'');
+          if(!runtime.controlSession)throw Error('请在桌面客户端继续原执行。');
+          setLive(current=>current?.attempt===attempt?{...current,activity:['正在联系「'+title+'」的执行会话'],finishing:true}:current);
+          const receipt=route.action==='retry'
+            ? await api.retryDispatch(route.session.id,!!route.session.runtime?.workbenchBrief,prompt)
+            : await runtime.controlSession(route.session.id,route.action,{prompt,chatContinuation:true,chatTurnId:turn.id});
+          if(!receipt.ok)throw Error(receipt.message || 'Agent 尚未受理续做请求。');
+          reply={source:'local',text:route.action==='retry'?'已为「'+title+'」重试执行，后续进展会显示在聊天中。':'已将续做要求交给「'+title+'」的原执行会话，后续进展会显示在聊天中。'};
+          void refreshProjects().catch(()=>{});
+        }
+      } else reply=await answerProjectMessage(snapshot,note,history,question,(text,status)=>{
+        if (!mounted.current || sending.current?.attempt!==attempt || controller.signal.aborted) return;
+        if (text) pending.visible=text;
+        if (status && pending.activity[pending.activity.length-1]!==status) pending.activity=[...pending.activity.slice(-31),status];
+        setLive(current=>current?.attempt===attempt ? {...current,text:text || current.text,activity:pending.activity} : current);
+      },controller,branches,turn.scope,localOnly,turn.quote,turn.materials,tripMode);
+      controller.signal.throwIfAborted();
+      pending.finishing=true;
+      pending.activity=[...pending.activity,'正在保存回复'];
+      if(mounted.current)setLive(current=>current?.attempt===attempt ? {...current,finishing:true,stopping:false,activity:pending.activity} : current);
+      if(choice) await updateChatTurn(id,choice.turn.id,choice.turn.attempt,{briefAction:choice.value});
+      const completed:ProjectChatTurn={...turn,status:'answered',activity:pending.activity,reply};
+      try {
+        await updateChatTurn(id,turn.id,attempt,{status:'answered',activity:pending.activity,reply});
+        if(mounted.current)setSettled(completed);
+      } catch(e) {
+        if(mounted.current){setFailedSave({turn:completed,reply});setError('回复尚未保存。'+msg(e));}
+      }
+    } catch(e) {
+      if(started){
+        const stopped=controller.signal.aborted;
+        if(stopped && sending.current?.attempt!==attempt)return;
+        const finished:ProjectChatTurn={...turn,status:stopped?'stopped':'failed',partial:pending.visible,activity:pending.activity,error:stopped?undefined:msg(e)};
+        try {
+          await updateChatTurn(id,turn.id,attempt,finished);
+          if(mounted.current)setSettled(finished);
+        } catch(persist){if(mounted.current)setError(msg(persist));}
+      } else if(!controller.signal.aborted && mounted.current) setError(msg(e));
+    } finally {
+      if(sending.current?.attempt===attempt){
+        sending.current=undefined;if(mounted.current)setLive(undefined);
+      }
+    }
+  }
+  async function stop() {
+    const pending=sending.current;
+    if(!pending || pending.finishing || pending.controller.stopPending)return;
+    setLive(current=>current && {...current,stopping:true});
+    try {
+      await pending.controller.stop();
+    } catch(error) { if(mounted.current)setError(msg(error)); }
+    finally {
+      if(mounted.current && sending.current===pending && !pending.controller.signal.aborted)
+        setLive(current=>current?.attempt===pending.attempt ? {...current,stopping:false} : current);
+    }
+  }
+  function saveReply(){
+    const pending=failedSave;
+    if(pending)void act(async()=>{
+      await updateChatTurn(id,pending.turn.id,pending.turn.attempt,{status:'answered',activity:pending.turn.activity,reply:pending.reply});
+      setSettled(pending.turn);
+      setFailedSave(undefined);
+    });
+  }
+  function runSuggestion(task:SuggestedProjectTask,button:HTMLElement) {
+    const bounds=button.getBoundingClientRect();
+    void act(()=>onUseTask(task,{x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2}));
+  }
+  function taskButton(task:SuggestedProjectTask) {
+    const found=Object.values(snapshot.tasks).find(t=>!snapshot.collaboration?.tasks[t.id]?.archived &&
+      t.inputs?.some(i=>i.noteSource?.noteId===noteId && i.noteSource.lineIndex===task.lineIndex &&
+        (t.title===task.text || i.noteSource.selection?.quote.trim()===task.text)));
+    return <button key={'task-'+task.lineIndex} className="qpc-task" type="button" disabled={busy}
+      aria-label={(found?'打开任务：':'发送任务：')+task.text}
+      onClick={e=>{
+        const selection=window.getSelection();
+        if(selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(e.currentTarget))return;
+        if(found)onOpenTask(found.id);else runSuggestion(task,e.currentTarget);
+      }}>
+      <span>{task.text}</span><Icon name={found?'chevron-right':'plane'} size={14}/></button>;
+  }
+  function savedBody() {
+    // Keep writer line indices. In the task section replace source lines with actionable titles.
+    const lines=body.split('\n'),parts:ReactNode[]=[];
+    let chunk:string[]=[];
+    const flush=()=>{if(chunk.length){parts.push(<Markdown key={'text-'+parts.length} text={chunk.join('\n')}/>);chunk=[];}};
+    lines.forEach((line,index)=>{
+      const task=tasks.get(index);
+      if(task){flush();parts.push(taskButton(task));}else chunk.push(line);
+    });
+    flush();return parts;
+  }
+  function answer(turn:ProjectChatTurn, reply:ChatReply) {
+    const proposal=reply.revision,already=reply.applied || !!proposal && body===proposal.markdown;
+    const stale=proposal && hashText(body)!==proposal.baseHash;
+    const brief=reply.brief;
+    return <>
+      {brief?.kind==='question' && <section className="qpc-brief-card" aria-label="需要你确认">
+        <h3>{brief.question}</h3>
+        <div role="group" aria-label="请选择一项">{brief.options.map(option=><button type="button" className="qd-btn ghost" key={option}
+          disabled={busy || !!turn.briefAction} aria-pressed={turn.briefAction===option} onClick={()=>void send(undefined,false,{turn,value:option,question:brief.question})}>{option}</button>)}</div>
+      </section>}
+      {brief?.kind==='proposal' && <ProjectBriefCard proposal={brief} snapshot={snapshot} scope={turn.scope?.taskId}
+        applied={turn.briefAction} onApplied={async taskId=>{await updateChatTurn(id,turn.id,turn.attempt,{briefAction:taskId});}}/>}
+      {proposal && <div className="qpc-revision"><details><summary>查看修改稿</summary><Markdown text={proposal.markdown}/></details>
+        {already ? <small>修改已应用</small> : stale ? <small>原文已更新，请按当前版本重新提出修改。</small> :
+          <button type="button" className="qpc-text-action" disabled={busy} onClick={()=>void act(async()=>{
+            await onApplyRevision(body,proposal.markdown);
+            await updateChatTurn(id,turn.id,turn.attempt,{reply:{...reply,applied:true}});
+          })}><Icon name="check" size={14}/>应用到分析</button>}
+      </div>}
+    </>;
+  }
+  function response(stored:ProjectChatTurn) {
+    // Desktop writes trigger an asynchronous library reload. Keep its confirmed result visible until then.
+    const turn=stored.status==='working' && settled?.attempt===stored.attempt ? settled : stored;
+    const current=live?.attempt===turn.attempt ? live : undefined;
+    const unsaved=failedSave?.turn.attempt===turn.attempt ? failedSave : undefined;
+    const reply=turn.reply ?? unsaved?.reply;
+    const active=!!current && !reply;
+    const activity=current?.activity ?? turn.activity ?? unsaved?.turn.activity ?? [];
+    const status=active ? current.stopping ? '正在等待停止回执' : activity[activity.length-1] :
+      reply ? reply.elapsed===undefined ? sourceLabel[reply.source] : '回复用时 '+reply.elapsed+' 秒' :
+      turn.status==='stopped' ? '已停止' : turn.status==='failed' ? '回复失败' : '上次回复尚未完成。';
+    const stopped=!active && !reply;
+    const text=reply?.text ?? (turn.briefMode ? (current?.text ?? turn.partial ?? '').split(String.fromCharCode(96).repeat(3))[0] : current?.text ?? turn.partial ?? '');
+    return <Assistant sourceId={reply || turn.partial ? turn.id : undefined}>
+      {active && !text ? <section className="qpc-thinking" role="status" aria-live="polite">
+        <p>{current?.stopping ? '正在停止' : '正在思考'}</p>
+        <ol aria-label="处理记录">{activity.slice(-3).map((step,index)=><li key={index}>{step}</li>)}</ol>
+      </section> : <details className="qpc-activity">
+        <summary><span role="status">{status}</span><Icon name="chevron-right" size={12}/></summary>
+        {activity.length>0 && <ol aria-label="处理记录">{activity.map((step,index)=><li key={index}>{step}</li>)}</ol>}
+        {reply && <p>{sourceLabel[reply.source]} · {snapshot.project.name}</p>}
+        {turn.scope && <p>{branches.find(b=>b.taskId===turn.scope?.taskId && b.itemId===turn.scope.itemId)?.title || '原任务已移除'}</p>}
+      </details>}
+      {reply?.restoredSession && <p className="qpc-session-restored">已从项目聊天记录恢复</p>}
+      <ProjectStreamingReply key={turn.attempt} text={text} active={active} stopped={stopped}
+        paused={!!current?.stopping} busy={busy||!!unsaved} feedback={turn.feedback} animateOnMount={freshAttempt.current===turn.attempt}
+        onVisible={value=>{if (sending.current?.attempt===turn.attempt) sending.current.visible=value;}}
+        onGrow={()=>{if(follow.current && thread.current) thread.current.scrollTop=thread.current.scrollHeight;}}
+        collected={collected.has(turn.id)}
+        onCollect={reply && onOpenCollection ? trigger=>collect(replyCollection({...turn,reply}),trigger) : undefined}
+        onRetry={turn.execution && reply ? undefined : ()=>void send(turn)} onFeedback={feedback=>void act(()=>updateChatTurn(id,turn.id,turn.attempt,{feedback}).then(()=>{}))}>
+        {reply && answer(turn,reply)}
+      </ProjectStreamingReply>
+      {unsaved && <button type="button" className="qpc-text-action" onClick={saveReply}>重试保存</button>}
+      {stopped && <>{turn.error && <p className="qpc-progress">{turn.error}</p>}
+        <div className="qpc-retry">{!text && <button type="button" disabled={busy} onClick={()=>void send(turn)}>重试回复</button>}
+        {turn.status==='failed' && !turn.execution && <button type="button" disabled={busy} onClick={()=>void send(turn,true)}>查看本地项目资料</button>}</div></>}
+    </Assistant>;
+  }
+  return <section className="qpc-chat" aria-label="项目对话消息">
+    {choosingTask&&<ConfirmDialog title="继续哪个任务？" text="选择本条消息要交给的任务。" confirmLabel="继续执行"
+      confirmDisabled={!chosenTask} onClose={()=>setChoosingTask(undefined)} onConfirm={()=>{
+        const branch=choosingTask.options.find(option=>option.key===chosenTask);
+        if(!branch)return;
+        setChoosingTask(undefined);
+        void send(choosingTask.previous,false,undefined,{taskId:branch.taskId,itemId:branch.itemId});
+      }}>
+      <div className="qpc-continuation-options">{choosingTask.options.map(option=><label key={option.key}>
+        <input type="radio" name="continuation-target" checked={chosenTask===option.key} onChange={()=>setChosenTask(option.key)}/>
+        <span>{option.parentTitle&&option.parentTitle+' › '}{option.title}</span>
+      </label>)}</div>
+    </ConfirmDialog>}
+    <div ref={thread} tabIndex={-1} className="qpc-thread" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<64;setAwayFromLatest(!follow.current);}}>
+      {guide.map(t=><UserMessage project={id} materials={t.materials} key={t.id} sourceId={t.id} quote={t.quote}>{t.question}</UserMessage>)}
+      {originalRequest && !guide.some(t=>t.question===originalRequest) && <UserMessage project={id} sourceId={noteId+'/request'}>{originalRequest}</UserMessage>}
+      {note && (body.trim() || note.changes?.some(c=>c.field==='正文' && c.before) || note.history.some(v=>v.body)) ?
+        <Assistant sourceId={note.id} revision={note.revision}><ChatAnalysisDocument note={note} onEdit={onEditAnalysis}>{savedBody()}</ChatAnalysisDocument></Assistant> :
+        !generation && !Object.values(snapshot.tasks).some(task=>task.noteIntakeRequested) && <Assistant><h2 className="qpc-welcome">从哪里开始这个项目？</h2>
+          {snapshot.project.description && <p className="qpc-description">{snapshot.project.description}</p>}
+          <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={()=>onStartAnalysis(guide[guide.length-1]?.question)}>{guide.length?'继续项目引导':'开始分析'}<Icon name="arrow-right" size={14}/></button>
+        </Assistant>}
+      {messages.map(message=>{
+        if ('entry' in message) {
+          const {entry,taskId}=message;
+          return <div className="qpc-turn" key={JSON.stringify([taskId,entry.record.id,entry.record.at])}><Assistant>
+            <section className="qpc-delivery" aria-label="任务成果"><small>任务成果</small><h3>{entry.record.title}</h3>
+              <Markdown text={resultExcerpt(entry.record.text,300)}/>
+              <ResultReviewEntry snapshot={snapshot} taskId={taskId} itemId={entry.record.itemId} result={entry}>查看成果<Icon name="chevron-right" size={14}/></ResultReviewEntry>
+              {onOpenCollection && <div className="qpc-answer-actions"><button type="button" className="qpc-collect"
+                aria-pressed={collected.has('result:'+entry.record.id)} onClick={event=>collect({
+                  id:'result:'+entry.record.id,title:entry.record.title,text:entry.record.text,at:entry.record.at,
+                  images:(entry.record.attachments??[]).filter(file=>file.type.startsWith('image/')).map(file=>({file,name:file.name,storageId:id})),
+                },event.currentTarget)}><Icon name="bookmark" size={15}/>{collected.has('result:'+entry.record.id)?'已收藏':'收藏'}</button></div>}
+
+            </section>
+          </Assistant></div>;
+        }
+        const {turn}=message;
+        return <div className="qpc-turn" key={turn.id}>
+        <UserMessage project={id} materials={turn.materials} sourceId={turn.id} quote={turn.quote}>{turn.question}</UserMessage>
+        {response(turn)}
+      </div>;})}
+      {workingIntakes.map(task=><div className="qpc-turn" key={'intake:'+task.id}><Assistant>
+        <section className="qpc-intake-stages" aria-label={task.title} role="status" aria-live="polite">
+          <strong>正在分析「{task.title}」</strong>
+          <ol>{(intakeStages.current.get(task.id)?.steps ?? ['等待载入笔记和附件']).map((stage,index)=><li key={index}>{stage}</li>)}</ol>
+        </section>
+      </Assistant></div>)}
+      {admissions.map(([key,{taskId,itemId}])=>{
+        const task=itemId?snapshot.orchestrations?.[taskId]?.items[itemId]:snapshot.tasks[taskId];
+        return task&&<div className="qpc-turn" key={'dispatch:'+key}><Assistant>
+          <section className="qpc-intake-stages" role="status"><strong>正在准备执行「{task.title}」</strong></section>
+        </Assistant></div>;
+      })}
+      {liveExecutions.map(({session,progress})=><div className="qpc-turn" key={'execution:'+session.id}><Assistant>
+        <section className="qpc-intake-stages" aria-label={'执行进展：'+session.title} aria-live="polite" aria-relevant="additions text">
+          <strong>{progress.label}「{session.title}」</strong>
+          {!!session.runtime?.progressUpdates?.length?<ol>{session.runtime.progressUpdates.map(step=>
+            <li key={step.id} className="qpc-execution-step">
+              <span>{[step.stage||step.label,step.amount].filter(Boolean).join(' · ')}</span>
+              {Number.isFinite(Date.parse(step.at))&&<time dateTime={step.at}>{executionTime.format(Date.parse(step.at))}</time>}
+            </li>)}</ol>:
+            (progress.stage||progress.amount)&&<p>{[progress.stage,progress.amount].filter(Boolean).join(' · ')}</p>}
+        </section>
+      </Assistant></div>)}
+      {generation}
+    </div>
+    <ChatPassageAsk thread={thread} disabled={!ready||busy} onIssue={setError} onAsk={next=>{
+      changeQuote(next);setError('');input.current?.focus({preventScroll:true});
+    }}/>
+    {(error || libraryError) && <p role="alert" className="qpc-error">{error||libraryError}</p>}
+    {awayFromLatest && <div className="qpc-jump-anchor"><button type="button" title="回到最新消息" aria-label="回到最新消息"
+      onClick={()=>{follow.current=true;if(thread.current)thread.current.scrollTop=thread.current.scrollHeight;setAwayFromLatest(false);}}>
+      <Icon name="arrow-right" size={16}/></button></div>}
+    <form className="qpc-composer" onSubmit={e=>{e.preventDefault();void send();}}>
+      {quote && <ChatQuoteBlock quote={quote} onRemove={()=>{changeQuote();input.current?.focus();}}/>}
+      {currentBranch && <div className="qpc-scope"><span>{currentBranch.title}</span><button type="button" aria-label="移除任务范围" onClick={()=>clearDraftScope()}><Icon name="close" size={11}/></button></div>}
+      <ChatMaterialList items={materials.items} project={id} remove={materials.remove} disabled={busy}/>
+      <textarea aria-label="项目消息" ref={input} rows={1} value={draft} maxLength={1200} disabled={!ready||!!generation}
+        placeholder={travelOpen ? "一起规划这次旅行…" : "询问这个项目…"} onChange={e=>changeDraft(e.target.value)}
+        onKeyDown={e=>{
+          if(e.nativeEvent.isComposing || e.nativeEvent.keyCode===229)return;
+          if(e.key==='Escape' && quote){e.preventDefault();changeQuote();return;}
+          if(e.key==='Enter' && !e.shiftKey){e.preventDefault();void send();}
+        }}/>
+      <div className="qpc-composer-actions">
+        <ComposerAddMenu project={id} disabled={!ready||busy} add={materials.add} setLoading={setUploading} onIssue={setError}/>
+        <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
+          const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;
+          const next=draft.slice(0,start)+words+draft.slice(end);
+          if(next.length>1200){setError('输入已达字数上限，请缩短后再继续听写。');return;}
+          changeDraft(next);field?.focus();
+          requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
+        }}/>
+      {(live || generation && onStopGeneration) ? <button type="button" className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}><i/></button> :
+        <button type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}><Icon name={draft.trim()||materials.items.length ? "arrow-right" : "plane"} size={18}/></button>}</div>
+    </form>
+    <small className="qcm-footnote"><span aria-hidden="true">ⓘ</span> AI 回复可能有误，请核对重要信息。</small>
+  </section>;
+}

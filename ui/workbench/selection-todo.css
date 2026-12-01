@@ -1,0 +1,17 @@
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger.qr-selection-todo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 0 8px;
+  color: #363833;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 530;
+  line-height: 1;
+  white-space: nowrap;
+}
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-todo:hover:enabled { background: #eeefeb; }
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-todo:disabled { color: #73766f; opacity: .72; }

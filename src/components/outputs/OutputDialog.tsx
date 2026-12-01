@@ -5,6 +5,7 @@ import type { OutputAttachment, SaveTaskOutputInput, TaskOutput } from "../../da
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import { fileSize, readOutputPreview, removeOutputFile, saveOutputFile } from "../../data/outputFiles";
 import { Icon } from "../ui/Icon";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { taskInputClipboardFiles } from "../../data/taskInput";
 import "./outputs.css";
 import { currentDeliverySlots, type DeliveryItemInput } from "../../data/deliveryContract";
@@ -165,6 +166,7 @@ export function OutputDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   useEffect(() => {
     alive.current = true;
     const trigger = document.activeElement as HTMLElement | null;
@@ -285,8 +287,9 @@ export function OutputDialog({
     }
   };
   const remove = async () => {
-    if (!output || busy) return;
+    if (output?.status !== "draft" || busy) return;
     setBusy(true);
+    setDeleteError("");
     try {
       const result = await api.deleteTaskOutput(output.id);
       if (!result.ok) throw new Error(result.message ?? "删除失败");
@@ -303,11 +306,12 @@ export function OutputDialog({
       toast("成果已移除");
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "删除失败");
+      setDeleteError(e instanceof Error ? e.message : "删除失败");
       setBusy(false);
     }
   };
   return createPortal(
+    <>
     <dialog
       ref={dialog}
       className="qd-output-dialog"
@@ -476,9 +480,9 @@ export function OutputDialog({
             type="button"
             className="qd-output-delete"
             disabled={busy}
-            onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))}
+            onClick={() => { setDeleteError(""); setConfirmDelete(true); }}
           >
-            {confirmDelete ? "确认移除成果" : "移除"}
+            移除
           </button>
         )}
         <div>
@@ -500,7 +504,21 @@ export function OutputDialog({
           </button>
         </div>
       </footer>
-    </dialog>,
+    </dialog>
+    {confirmDelete && output?.status === "draft" && (
+      <ConfirmDialog
+        destructive
+        title="删除成果草稿？"
+        subject={output.title}
+        text="这份成果草稿将从任务中移除。"
+        confirmLabel={busy ? "删除中…" : "删除"}
+        busy={busy}
+        error={deleteError}
+        onConfirm={() => void remove()}
+        onClose={() => setConfirmDelete(false)}
+      />
+    )}
+    </>,
     document.body,
   );
 }

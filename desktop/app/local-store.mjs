@@ -1,10 +1,11 @@
+import { inspectAttachment, publishAttachment } from './attachment-stream.mjs';
 import { readStoredProjectLibrary, readStoredProject, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync, fsyncSync, closeSync, renameSync, copyFileSync, readdirSync, lstatSync, rmSync, linkSync, unlinkSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
+import { open, copyFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { createStorageMaintenance, createDurableOutbox, recoverWorkspaceMaintenance, storageDigest } from './storage-maintenance.mjs';
+import { createStorageMaintenance, createDurableOutbox, recoverWorkspaceMaintenance, storageDigest, fingerprintFile } from './storage-maintenance.mjs';
 
 const PROJECTS = 'quandeck.projects.v1';
 const MIGRATIONS = 'quandeck.storage-migrations.v1';
@@ -300,8 +301,43 @@ export function createLocalStore(directory) {
     if (!safe(projectId) || !safe(id)) throw new Error('附件标识无效');
     return path.join(directory, 'attachments', projectId, id);
   };
+  function ensureAttachmentParents(target) {
+    for (const parent of [path.join(directory, 'attachments'), path.dirname(target)]) {
+      try { mkdirSync(parent, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+      const info = lstatSync(parent);
+      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('附件目录不能是符号链接或文件');
+    }
+  }
+  function existingAttachment(projectId, id) {
+    const target = attachmentPath(projectId, id);
+    for (const candidate of [path.join(directory, 'attachments'), path.dirname(target), target]) {
+      if (lstatSync(candidate).isSymbolicLink()) throw new Error('附件路径不能是符号链接');
+    }
+    if (!lstatSync(target).isFile()) throw new Error('附件不是文件');
+    return target;
+  }
+  async function importDispatchFile(projectId, source, file) {
+    const allowed = () => { if (maintenance.erasedIds().has(projectId)) throw Error('目标项目已删除'); };
+    allowed();
+    if (!safe(projectId) || !path.isAbsolute(source) || !Number.isSafeInteger(file.size) || file.size < 0 ||
+        typeof file.name !== 'string' || !file.name.trim() || file.name.length > 255 || /[\0\r\n]/.test(file.name) ||
+        typeof file.type !== 'string' || file.type.length > 255) throw Error('无效的附件');
+    const temp = path.join(directory, '.note-send-' + randomUUID() + '.tmp');
+    const output = await open(temp, 'wx', 0o600);
+    try {
+      const receipt = await inspectAttachment(source, file, output);
+      await output.sync();
+      const target = attachmentPath(projectId, receipt.id);
+      allowed();
+      ensureAttachmentParents(target);
+      await publishAttachment(temp, target, receipt);
+      allowed();
+      return receipt;
+    } finally { try { await output.close(); } finally { await rm(temp, {force:true}); } }
+  }
   return {
     storage, directory, file,
+    attachmentFilePath:existingAttachment, importDispatchFile,
     get outbox() { return outbox; },
     get migrationReports() { return JSON.parse(get.get(MIGRATIONS)?.value ?? '[]'); },
     previewEraseProject: (projectId,options) => maintenance.previewErase(projectId,options),
@@ -314,6 +350,8 @@ export function createLocalStore(directory) {
       if (!directory) db.prepare('DELETE FROM discussion_source_directories WHERE project=?').run(projectId);
       else db.prepare('INSERT INTO discussion_source_directories(project,directory) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET directory=excluded.directory').run(projectId,directory);
     },
+    hasLiveProject: id => !!db.prepare("SELECT 1 FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
+    projectIds: () => db.prepare('SELECT project FROM project_documents').all().map(row => row.project),
     readProject: projectId => readStoredProject(db,projectId),
     prepareRestore: source => maintenance.prepareRestore(source),
     close() { db.close(); },
@@ -343,7 +381,7 @@ export function createLocalStore(directory) {
           else if (info.isFile()) copyFileSync(from, path.join(target, relative));
         };
         if (existsSync(path.join(directory, 'attachments'))) copy(path.join(directory, 'attachments'), 'attachments');
-        const scan = relative => { for (const name of readdirSync(path.join(target, relative))) { const next = path.join(relative, name), full = path.join(target, next); if (lstatSync(full).isDirectory()) scan(next); else { const bytes = readFileSync(full); files.push({ path: next.split(path.sep).join('/'), size: bytes.length, sha256: digest(bytes) }); } } };
+        const scan = relative => { for (const name of readdirSync(path.join(target, relative))) { const next = path.join(relative, name), full = path.join(target, next); if (lstatSync(full).isDirectory()) scan(next); else { files.push({ path: next.split(path.sep).join('/'), ...fingerprintFile(full) }); } } };
         scan('');
         writeFileSync(path.join(target, 'manifest.json'), JSON.stringify({ schema: 1, createdAt: new Date().toISOString(), storage: 'sqlite-document-v1', files }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
         maintenance.registerBackup(target);
@@ -355,11 +393,7 @@ export function createLocalStore(directory) {
       const bytes = Buffer.from(input.bytes);
       if (bytes.length > 25 * 1024 * 1024) throw new Error('每个文件最多 25 MB');
       const id = input.contentAddressed === true ? 'delivery-' + digest(Buffer.concat([Buffer.from(String(input.name)+'\0'+String(input.type)+'\0'),bytes])) : randomUUID(), target = attachmentPath(projectId, id), temp = target + '.' + randomUUID() + '.tmp';
-      for (const parent of [path.join(directory, 'attachments'), path.dirname(target)]) {
-        try { mkdirSync(parent, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
-        const info = lstatSync(parent);
-        if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('附件目录不能是符号链接或文件');
-      }
+      ensureAttachmentParents(target);
       const fd = openSync(temp, 'wx', 0o600);
       try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
       try {
@@ -369,14 +403,32 @@ export function createLocalStore(directory) {
       } finally {if(existsSync(temp))unlinkSync(temp);}
       return { id, name: String(input.name).slice(0, 255), type: String(input.type || 'application/octet-stream'), size: bytes.length, sha256: digest(bytes) };
     },
+    // The preload obtains the source path from a user-selected File. Only the receipt crosses back.
+    async importNoteFile(source, size, type = '') {
+      if (typeof source !== 'string' || !path.isAbsolute(source))
+        throw Error('请从本机选择或拖入原文件。');
+      if (!Number.isSafeInteger(size) || size < 0 || typeof type !== 'string' || type.length > 255)
+        throw Error('无效的笔记附件。');
+      const file = {name:path.basename(source), size, type:type || 'application/octet-stream'};
+      const id = randomUUID(), target = attachmentPath('personal-knowledge', id);
+      ensureAttachmentParents(target);
+      const temp = path.join(directory, '.note-import-' + id + '.tmp');
+      const output = await open(temp, 'wx', 0o600);
+      try {
+        let receipt;
+        try {
+          receipt = await inspectAttachment(source, file, output);
+          await output.sync();
+        } finally { await output.close(); }
+        renameSync(temp, target);
+        return {...receipt, id};
+      } finally { await rm(temp, {force:true}); }
+    },
     async attachment(projectId, id) {
-      const target = attachmentPath(projectId, id);
-      for (const candidate of [path.join(directory, 'attachments'), path.dirname(target), target]) {
-        const info = lstatSync(candidate);
-        if (info.isSymbolicLink()) throw new Error('附件路径不能是符号链接');
-      }
-      if (!lstatSync(target).isFile()) throw new Error('附件不是文件');
-      return readFile(target);
+      return readFile(existingAttachment(projectId, id));
+    },
+    async exportAttachment(projectId, id, destination) {
+      return copyFile(existingAttachment(projectId, id), destination);
     },
     async removeAttachment(projectId, id) {
       const target = attachmentPath(projectId, id);

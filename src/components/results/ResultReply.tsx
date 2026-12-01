@@ -1,3 +1,9 @@
+import { reviewDrafts } from '../../../ui/workbench/reviewDrafts';
+import {useOfflineReportDraft} from '../../../ui/workbench/reportDraftMode';
+import {useContext} from 'react';
+import {MonitorDecisionContext} from '../../../ui/workbench/monitorDecisionContext';
+import {MonitorFeedbackMeter} from '../../../ui/workbench/MonitorFeedbackMeter';
+import {mergeMonitorFeedback,feedbackOverflow} from '../../../ui/workbench/monitorAnnotations';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { PresentedResult } from '../../data/resultPresentation';
 import { rejectedResultReply, resultReplyTarget, type ResultReplyTarget } from '../../data/resultReply';
@@ -7,11 +13,11 @@ import { Icon } from '../ui/Icon';
 import './result-reply.css';
 
 interface Props { snapshot: Snapshot; taskId: string; entry: PresentedResult; compact?: boolean; quietReceipt?: boolean; onDraftChange?: (text:string)=>void }
-interface Draft { text: string; messageId: string; target?: ResultReplyTarget }
+interface Draft { wireText?: string; text: string; messageId: string; target?: ResultReplyTarget }
 
 function readDraft(key: string): Draft {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+    const saved = JSON.parse(reviewDrafts.getItem(key) || 'null');
     if (saved && typeof saved.text === 'string' && typeof saved.messageId === 'string') return saved;
   } catch { /* Private browsing can disable storage. */ }
   return { text: '', messageId: '' };
@@ -19,8 +25,8 @@ function readDraft(key: string): Draft {
 
 function storeDraft(key: string, draft: Draft) {
   try {
-    if (draft.text) sessionStorage.setItem(key, JSON.stringify(draft));
-    else sessionStorage.removeItem(key);
+    if (draft.text) reviewDrafts.setItem(key, JSON.stringify(draft));
+    else reviewDrafts.removeItem(key);
   } catch { /* The in-memory draft still works. */ }
 }
 
@@ -51,6 +57,8 @@ export function ResultReply(props: Props) {
 
 function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, onDraftChange }: Props & { draftKey: string }) {
   const { api, refreshProjects, toast } = useWorkdeck();
+  const monitor=useContext(MonitorDecisionContext);
+  const offlineDraft=useOfflineReportDraft();
   const inputId = useId();
   const [edited, setDraft] = useState<Draft | null>(() => {
     const saved = readDraft(draftKey);
@@ -62,7 +70,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const { target, reason } = resultReplyTarget(snapshot, taskId, entry);
   const recovered = rejectedResultReply(snapshot, target);
-  const draft = edited ?? recovered ?? {text:'',messageId:''};
+  const draft:Draft = edited ?? recovered ?? {text:'',messageId:''};
   useEffect(()=>{
     onDraftChange?.(draft.text);
     return ()=>onDraftChange?.('');
@@ -88,6 +96,11 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const delivered = '修改意见已送达 ' + agent + ' 的原会话';
   const retrying = !!draft.messageId && (feedback?.error || draft.messageId === recovered?.messageId);
   const formRef = useRef<HTMLFormElement>(null);
+  const notifySending=monitor?.setSending;
+  useEffect(()=>{notifySending?.(sending);return ()=>notifySending?.(false);},[sending,notifySending]);
+  const frozenWire=draft.messageId && (draft.wireText || draft.messageId===recovered?.messageId && draft.text);
+  const wireText=frozenWire || mergeMonitorFeedback(draft.text.trim(),monitor?.marks??'').trim();
+  const hasFeedback=!!wireText && (!monitor || !feedbackOverflow(wireText));
 
   function edit(text: string) {
     const value = { text, messageId: '' };
@@ -98,18 +111,19 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || !recipient || !draft.text.trim()) return;
+    if (busy.current || !recipient || !hasFeedback) return;
     busy.current = true;
     setSending(true);
     setFeedback(null);
-    const pending = { ...draft, target: recipient, messageId: draft.messageId || crypto.randomUUID() };
+    const pending = { ...draft, ...(monitor?{wireText}:{}), text:draft.text||wireText, target: recipient, messageId: draft.messageId || crypto.randomUUID() };
     setDraft(pending);
     storeDraft(draftKey, pending);
     try {
-      const reply = await api.replyToResult({ target: recipient, text: pending.text.trim(), messageId: pending.messageId });
+      const reply = await api.replyToResult({ target: recipient, text: monitor ? wireText : pending.text.trim(), messageId: pending.messageId });
       if (!reply.ok) throw new Error(reply.message || '发送失败，请重试。');
       // A second viewer may have edited its own draft while this request was in flight.
       if (readDraft(draftKey).messageId === pending.messageId) storeDraft(draftKey, { text: '', messageId: '' });
+      monitor?.onSubmitted();
       setDraft({ text: '', messageId: '' });
       // An old client may have handed a previously sent opinion to another session.
       const acknowledgement = reply.sessionId && reply.sessionId !== recipient.sessionId
@@ -136,9 +150,13 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     if (compact) return null;
     return <>{priorComment}{reason && <p className="qd-result-reply-note">{reason}</p>}</>;
   }
+  if(offlineDraft)return <section className="qr-offline-reply" aria-label="修改草稿">
+      <label htmlFor={inputId}>修改草稿</label><textarea id={inputId} rows={2} maxLength={5000} value={draft.text} placeholder="希望哪里改一下？" onChange={event=>edit(event.target.value)}/>
+      <small>连接原 Agent 后可发送修改意见。</small>{!!draft.text&&<small role="status">{readDraft(draftKey).text===draft.text?'草稿已保存在此设备':'草稿仅保留在当前窗口'}</small>}
+    </section>;
   const form = <form ref={formRef} className="qd-result-reply" aria-label="回复成果" onSubmit={send}>
     {priorComment}
-    <label htmlFor={inputId}><Icon name="reply" size={16} />{'回复 ' + agent}</label>
+    <label htmlFor={inputId}><Icon name="reply" size={16} />{monitor?'回复这版，让 AI 修改':'回复 ' + agent}</label>
     <div className="qd-result-reply-field">
       <textarea id={inputId} rows={2} maxLength={5000} placeholder="希望哪里改一下？" value={draft.text}
         readOnly={sending} onChange={event => edit(event.target.value)} onKeyDown={event => {
@@ -147,10 +165,12 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
             event.currentTarget.form?.requestSubmit();
           }
         }} />
-      <button type="submit" disabled={sending || !recipient || !draft.text.trim()}>
-        <Icon name="send" size={14} />{sending ? '正在发送…' : retrying ? '重试发送' : '继续修改'}
+      {monitor && <div className="qmr-acceptance-host" ref={monitor.setAcceptanceHost}/>}
+      <button type="submit" disabled={sending || !recipient || !hasFeedback}>
+        <Icon name="send" size={14} />{sending ? '正在发送…' : retrying ? '重试发送' : monitor?'发送修改意见':'继续修改'}
       </button>
     </div>
+    {monitor&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
     <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : ''}>
       {sending ? '正在把修改意见发给 ' + agent + ' 的原会话…' :
         feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见已保存，等待发送到原会话。' : !target ? reason : '')}

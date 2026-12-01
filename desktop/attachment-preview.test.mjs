@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, realpath, truncate } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from './app/node_modules/fflate/esm/index.mjs';
 import { readDatasetWorkbook } from './app/office-preview.mjs';
-import { createAttachmentPreview, parseAttachment } from './app/attachment-preview.mjs';
+import { createAttachmentPreview, decodeApplePhoto, parseAttachment, previewOutputAttachment, previewOwnedAttachment } from './app/attachment-preview.mjs';
 const archive = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, value]) => [name, strToU8(value)]))));
 const docx = archive({ 'word/document.xml': '<w:document xmlns:w="w"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>旅行信息确认</w:t></w:r></w:p><w:p><w:r><w:t>预算 &amp; 行程 &lt;script&gt;</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>曼谷</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2 天</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>' });
 const xlsx = archive({
@@ -310,4 +311,36 @@ test('dataset attachments are scoped to a node, including saved template copies'
   const service={readLibrary:()=>({notes:[],methodTemplates:[{id:'template',board}]}),readBytes:async()=>bytes};
   assert.equal((await previewKnowledgeAttachment(service,'data',file.id)).text,'大阪,京都');
   await assert.rejects(previewKnowledgeAttachment({...service,readBytes:assert.fail},'other',file.id),/未找到/);
+});
+
+test('monitor source preview reads only the pinned artifact and verifies its file hash',async()=>{
+  const file={id:'source',name:'excerpt.ts',type:'text/plain',size:3,sha256:createHash('sha256').update('abc').digest('hex')};
+  const artifact={id:'art',key:'task',hash:'v-hash',attachments:[file]};
+  const reference={kind:'review',artifactId:'art',scope:'task',hash:'v-hash'};
+  let bytes=Buffer.from('abc'),reads=0;
+  const reader={snapshot:async()=>({project:{id:'p'},collaboration:{artifacts:[artifact]}}),attachment:async()=>{reads++;return bytes;}};
+  await assert.rejects(previewOutputAttachment(reader,'p','','source',{...reference,hash:'old'}));
+  assert.equal(reads,0);
+  assert.equal((await previewOutputAttachment(reader,'p','','source',reference)).text,'abc');
+  bytes=Buffer.from('xyz');
+  await assert.rejects(previewOutputAttachment(reader,'p','','source',reference),/校验/);
+});
+
+test('macOS decodes HEIC originals into thumbnail PNGs and verifies file ownership metadata', {skip:process.platform!=='darwin'}, async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'quandeck-heic-test-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const bmp=path.join(directory,'fixture.bmp'),heic=path.join(directory,'fixture.heic');
+  const width=800,height=450,bitmap=Buffer.alloc(54+width*height*3,0);
+  bitmap.write('BM');bitmap.writeUInt32LE(bitmap.length,2);bitmap.writeUInt32LE(54,10);
+  bitmap.writeUInt32LE(40,14);bitmap.writeUInt32LE(width,18);bitmap.writeUInt32LE(height,22);
+  bitmap.writeUInt16LE(1,26);bitmap.writeUInt16LE(24,28);
+  bitmap.fill(127,54);
+  await writeFile(bmp,bitmap);
+  execFileSync('/usr/bin/sips',['-s','format','heic',bmp,'--out',heic]);
+  const bytes=await readFile(heic),sha256=createHash('sha256').update(bytes).digest('hex');
+  const file={name:'fixture.HEIC',type:'image/heic',size:bytes.length,sha256};
+  const preview=await previewOwnedAttachment(file,bytes,source=>decodeApplePhoto(source,source+'.png',420,'png'),{imageThumbnail:true});
+  assert.equal(preview.mime,'image/png');
+  assert.equal(Buffer.from(preview.bytes).readUInt32BE(16),420);
+  await assert.rejects(previewOwnedAttachment({...file,sha256:'0'.repeat(64)},bytes,()=>assert.fail('corrupt data must not reach the decoder')),/校验失败/);
 });

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { flowLines, type FlowDiagram as FlowData } from '../../data/flowDiagram';
 import './flow-diagram.css';
 
-interface Props { graph: FlowData; title: string; states?: Record<string, string>; onNode?: (id: string) => void }
+interface Props { graph: FlowData; title: string; alwaysDiagram?: boolean; states?: Record<string, string>; onNode?: (id: string) => void }
 const FlowSvg = memo(function FlowSvg({ graph, title, states, onNode }: Props) {
   const marker = `flow-arrow-${useId().replace(/:/g, '')}`;
   const nodeData = new Map(graph.nodes.map(n => [n.id, n]));
@@ -75,7 +75,7 @@ function shortRoute(graph: FlowData) {
 /** Rendering is declarative; no remote fonts, scripts, arbitrary HTML or model-generated SVG. */
 export const FlowDiagram = memo(function FlowDiagram(props: Props) {
   const [expanded, setExpanded] = useState(false);
-  const steps = !props.onNode && !props.states ? shortRoute(props.graph) : undefined;
+  const steps = !props.alwaysDiagram && !props.onNode && !props.states ? shortRoute(props.graph) : undefined;
   if (steps) return <div className="qd-flow is-route" data-flow-diagram="1">
     <ol className="qd-flow-route" aria-label={props.title}>{steps.map((node, index) => <li key={node.id}>
       <span aria-hidden="true" className="qd-route-dot">{index + 1}</span>

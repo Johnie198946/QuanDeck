@@ -56,16 +56,9 @@
 .qh-ai-schedule > h2 button span { color: var(--qh-muted); font-variant-numeric: tabular-nums; }
 .qh-schedule-list + .qh-ai-schedule { margin-top: 12px; border-top: 1px solid var(--qh-edge); }
 
-.qh-upcoming-note {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  padding: 5px 0;
-  color: var(--qh-muted);
-  font-size: 12px;
-  text-align: start;
+/* Give the title and the source their own pointer and keyboard targets. */
+.qh-entry-copy > .qh-entry-title { display: block; }
+.qh-entry-title:hover strong, .qh-entry-title:focus-visible strong {
+  text-decoration: underline;
+  text-underline-offset: .18em;
 }
-.qh-upcoming-note span, .qh-upcoming-note time, .qh-upcoming-note svg { flex-shrink: 0; }
-.qh-upcoming-note time { font-variant-numeric: tabular-nums; }
-.qh-upcoming-note strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--qh-blue); }

@@ -16,6 +16,7 @@ export type AgendaEntry = {
   end?: number;
   dayEnd?: true;
   timing?: PlanItem['timing'];
+  calendarEvent?: PlanItem['calendarEvent'];
   timeSource?: AgentReminder['source'];
   remindAt?: number;
   reminderSourceKey?: string;
@@ -45,11 +46,11 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       entries.push({ ...(dayEnd && {dayEnd:true}), key, noteId: note.id, todoId: todo.id,
         ...(todo.follows && {followup: true, linkedId: todo.id, progressId: todo.follows.progressId,
           parentKey: (todo.follows.legacy ? 'followup:' : 'note:') + note.id + ':' + todo.follows.parentId}),
-        title: todo.text, source: note.title || '未命名笔记', at, done: !!todo.completedAt, completedAt: todo.completedAt, progress: todo.progress });
+        title: todo.scheduleTitle ?? todo.text, source: note.title || '未命名笔记', at, done: !!todo.completedAt, completedAt: todo.completedAt, progress: todo.progress });
       const followupAt = Date.parse(todo.followup?.dueAt ?? '');
       if (todo.completedAt && !todo.followup?.receivedAt && Number.isFinite(followupAt)) {
         entries.push({key:'followup:'+note.id+':'+todo.id, noteId:note.id, todoId:todo.id,
-          ...(todo.followup?.dayEnd && {dayEnd:true}), source:note.title || '未命名笔记', title:'跟进 · '+todo.text, at:followupAt, done:false, followup:true, parentKey:'note:'+note.id+':'+todo.id, progress:todo.followup?.progress});
+          ...(todo.followup?.dayEnd && {dayEnd:true}), source:note.title || '未命名笔记', title:todo.followup?.scheduleTitle ?? ('跟进 · '+todo.text), at:followupAt, done:false, followup:true, parentKey:'note:'+note.id+':'+todo.id, progress:todo.followup?.progress});
       }
     }
   }
@@ -70,25 +71,25 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       const repair = current?.artifactId && !current.accepted && !cancelled ? currentReceiptRepair(project, task!.id) : undefined;
       const legacyDone=!!current && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
-      const status = current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
+      const status = plan.completedAt ? '日程已完成' : current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
         : repair?.state === 'needs_help' || record?.status === 'blocked' ? '受阻'
         : repair?.state === 'pending' || repair?.state === 'sent' ? '补齐中'
         : record?.status === 'running' ? '进行中' : current?.returned ? '待返工' : current?.label;
-      const fact = cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';
+      const fact = plan.completedAt ? plan.outcomeText ?? '' : cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';
       const item = plan.taskId && plan.workItemId ? project.orchestrations?.[plan.taskId]?.items[plan.workItemId] : undefined;
       if (plan.taskId && !task || plan.workItemId && !item || item?.status === 'cancelled') continue;
-      const completion = legacyDone ? task?.completion?.at : current ? current.accepted && project.collaboration?.reviews.find(review=>review.submissionId===record?.latestSubmissionId && review.verdict==='accepted')?.at || undefined : plan.completedAt ?? (item ? item.completedAt : task?.completion?.at);
+      const completion = plan.completedAt ?? (legacyDone ? task?.completion?.at : current ? current.accepted && project.collaboration?.reviews.find(review=>review.submissionId===record?.latestSubmissionId && review.verdict==='accepted')?.at || undefined : (item ? item.completedAt : task?.completion?.at));
       // A legacy completion recorded only as HH:mm has no reliable calendar day.
       const completedAt = completion && /^\d{4}-\d\d-\d\dT/.test(completion) && Number.isFinite(Date.parse(completion)) ? completion : undefined;
       const sourceKey = plan.timing === 'immediate' && plan.reminder?.source === 'note' ? plan.reminder.sourceKey : undefined;
-      const dayEnd = sourceKey && dayEndNotes.get(sourceKey) === at;
+      const dayEnd = Date.parse(plan.scheduleDayEndAt ?? '') === at || (sourceKey && dayEndNotes.get(sourceKey) === at);
       entries.push({ ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
-        title: current ? plan.title : item?.title ?? task?.title ?? plan.title, source: project.project.name, at, ...(plan.timing && {timing:plan.timing}),
+        ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (current ? plan.title : item?.title ?? task?.title ?? plan.title), source: project.project.name, at, ...(plan.timing && {timing:plan.timing}),
         ...(plan.timing==='immediate' && plan.reminder && {remindAt:at,timeSource:plan.reminder.source,reminderSourceKey:plan.reminder.sourceKey,
           ...(task?.firstExecutionAt && {startedAt:Date.parse(task.firstExecutionAt)})}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
         ...(current && status && {taskUpdate:{status,text:fact.split(/[。！？\n]/u)[0].slice(0,80),artifactId:!repair && (current.pending || current.accepted) ? current.artifactId : undefined}}),
-        ...(cancelled && {cancelled: true as const}), done: current ? (current.accepted || legacyDone) : planFinished(plan, project), completedAt, progress: mergeScheduleProgress(plan.progress, current && task ? agentProgress?.get(task.id) : undefined) });
+        ...(cancelled && {cancelled: true as const}), done: !!plan.completedAt || (current ? (current.accepted || legacyDone) : planFinished(plan, project)), completedAt, progress: mergeScheduleProgress(plan.progress, current && task ? agentProgress?.get(task.id) : undefined) });
     }
   }
   return entries.sort((a, b) => Number(a.done) - Number(b.done) || a.at - b.at || a.key.localeCompare(b.key));

@@ -3,6 +3,7 @@ import { LocalWorkdeckDataSource } from "../src/data/repository";
 import { WorkdeckProvider } from "../src/state/WorkdeckContext";
 import { OutputDialog } from "../src/components/outputs/OutputDialog";
 import { applyDeliveryChange } from "../src/data/deliveryChanges";
+import type { TaskOutput } from "../src/data/types";
 import { defaultDeliveryContract } from "../src/data/deliveryContract";
 
 /** Synthetic browser-only form fixture. Captures UI input; it does not claim a backend commit. */
@@ -48,6 +49,7 @@ export async function mountOutputContractFixture() {
     if (!result.ok) throw Error(result.message);
   });
   const captured: unknown[] = [];
+  const persist = api.saveTaskOutput.bind(api);
   api.saveTaskOutput = async (input) => {
     captured.push(structuredClone(input));
     return { ok: true, outputId: "captured-input" };
@@ -55,10 +57,10 @@ export async function mountOutputContractFixture() {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  const mount = () =>
+  const mount = (output?: TaskOutput) =>
     root.render(
       <WorkdeckProvider source={api} fallback={<p>正在加载验收表单</p>}>
-        <OutputDialog key={crypto.randomUUID()} taskId={taskId} onClose={() => root.render(null)} />
+        <OutputDialog key={crypto.randomUUID()} taskId={taskId} output={output} onClose={() => root.render(null)} />
       </WorkdeckProvider>,
     );
   mount();
@@ -68,6 +70,14 @@ export async function mountOutputContractFixture() {
     projectId,
     captured,
     mount,
+    async mountStoredDraft() {
+      const result = await persist({ taskId, status: "draft", title: "待核对的成果", body: "草稿正文" }, projectId);
+      if (!result.ok || !result.outputId) throw Error(result.message || "Fixture draft failed");
+      const draft = (await api.load()).outputs?.[result.outputId];
+      if (!draft) throw Error("Fixture draft missing");
+      mount(draft);
+      return draft.id;
+    },
   };
   return { projectId, taskId };
 }

@@ -1,0 +1,66 @@
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] {
+  --qw-green:#83be83; --qw-blue:#769eda; --qw-pad:13px;
+  color:#202120; border:1px solid #dedfdd; border-radius:9px; box-sizing:border-box;
+  background:#fff; box-shadow:0 3px 8px #1b1e1a0e,0 1px 2px #1b1e1a09;
+}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node]:is([data-selected=true],[data-source=true]) {
+  border-color:#767d78;box-shadow:0 0 0 1px #7c898060,0 3px 8px #2224;
+}
+.qi-workflow-page .qd-flow-stage [data-workflow-node] .qd-logic-node-main {
+  position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;color:#242623;border-radius:inherit;
+}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-flow-node-type {
+  flex:0 0 43px; min-height:34px;max-height:43px;max-width:100%;width:100%;
+  background:#fff;border:0;color:#222422;display:flex;align-items:center;gap:7px;
+  padding:0 39px 0 var(--qw-pad); font:600 13px/1.25 var(--font-sans,sans-serif);
+}
+.qi-workflow-page .qd-flow-stage [data-workflow-node=method].qd-logic-node .qd-flow-node-type{padding-right:65px}
+.qi-workflow-page .qd-flow-stage [data-workflow-node] .qd-flow-node-type span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-workflow-page .qd-flow-stage [data-workflow-node] .qd-flow-node-type svg{flex:0 0 auto;color:#8677a1}
+.qi-workflow-page .qd-flow-stage [data-workflow-node=text] .qd-flow-node-type svg{display:none}
+.qi-workflow-page .qd-flow-stage [data-workflow-node=dataset] .qd-flow-node-type svg{color:#478078}
+.qw-node-tools{position:absolute;right:7px;top:8px;display:flex;gap:2px;align-items:center}
+.qw-node-tools button{width:25px;height:25px;min-width:0;display:grid;place-items:center;border:0;background:transparent;border-radius:5px;color:#292c2b;padding:0;cursor:pointer}
+.qw-node-tools button:hover,.qw-node-tools button[aria-expanded=true]{background:#eeeeec}
+.qw-node-menu{box-sizing:border-box;position:fixed;overflow:auto;overscroll-behavior:contain;z-index:2000;width:178px;max-width:calc(100vw - 12px);padding:5px;background:white;color:#262824;border:1px solid #dedfdb;border-radius:9px;box-shadow:0 6px 18px #15171524;font:400 13px/1.45 var(--font-sans,sans-serif)}
+.qw-node-menu button,.qw-node-rename{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;background:none;color:inherit;text-align:left;border:0;padding:4px 8px;border-radius:5px;cursor:pointer}
+.qw-node-menu button:hover,.qw-node-rename:hover{background:#f1f2ef}
+.qw-node-rename{position:relative;padding:0 8px}.qw-node-rename>svg{flex:none}.qw-node-rename .qd-flow-node-title{font-size:0;min-width:0;padding-left:0}
+.qw-node-rename .qd-flow-node-title::before{content:'重命名';font-size:13px}
+.qw-node-rename .qd-node-rename{display:flex;align-items:center;flex:1;min-width:0}.qw-node-rename input{min-width:0;width:100%;padding:4px;border:1px solid #9ca49c}
+.qw-node-content{display:flex;flex:1;min-height:0;min-width:0;flex-direction:column;align-items:stretch;gap:8px;overflow:hidden;margin:0 var(--qw-pad) 12px;cursor:grab}
+.qw-node-prose{margin:0;color:#5b605e;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;font:400 13px/1.65 var(--font-sans,sans-serif)}
+.qw-node-picture{margin:0;flex:1 0 55%;min-height:0;overflow:hidden;border-radius:4px;background:#f2f3f0}
+.qw-node-picture>span,.qw-node-picture img{display:block;width:100%;height:100%;object-fit:cover}
+.qw-node-sources{margin:0;padding:0;list-style:none}.qw-node-sources li{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 0;color:#4a514c;border-bottom:1px solid #eeeeec;font-size:12px}.qw-node-sources li svg{flex:none}.qw-node-sources li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qw-node-fields{margin:0;padding:3px 11px;min-height:0;overflow:hidden;background:#f5f5f3;border-radius:5px}.qw-node-fields>div{padding:8px 0;border-bottom:1px solid #e5e6e2}.qw-node-fields>div:last-child{border-bottom:0}.qw-node-fields dt,.qw-node-fields dd{margin:0;line-height:1.45;overflow:hidden;text-overflow:ellipsis}
+.qw-node-fields dt{color:#777c76;font-size:10px}.qw-node-fields dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:12px;color:#2c302b;overflow-wrap:anywhere}
+.qw-node-placeholder,.qw-node-result .qd-canvas-result-preview{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;text-align:center;background:#f6f6f4;color:#70756e;padding:12px;border-radius:5px;font-size:12px}
+.qw-node-result .qd-canvas-result-excerpt{overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.qw-node-footer{display:flex;justify-content:flex-end;border-top:1px solid #e9e9e7;padding:7px 10px;flex:none}
+.qw-node-footer button{background:#171916;color:#fff;border:0;border-radius:5px;padding:4px 9px;font:500 11px/1.5 var(--font-sans,sans-serif);cursor:pointer}
+.qw-node-footer button:hover{background:#383c38}
+.qi-workflow-page .qd-flow-stage [data-workflow-node][data-editing=true] :is(.qw-node-content,.qw-node-footer){display:none}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-logic-port {
+  position:absolute;display:grid;place-items:center;top:calc(var(--qw-port-offset) - 1px);bottom:auto;
+  width:28px;height:28px;padding:0;border:0;background:transparent;box-shadow:none;border-radius:50%;
+}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-logic-port.incoming{left:-1px;right:auto;transform:translate(-50%,-50%)}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-logic-port.outgoing{right:-1px;left:auto;transform:translate(50%,-50%)}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-logic-port::after{
+  content:'';box-sizing:border-box;width:11px;height:11px;background:#fff;border:1.5px solid var(--qw-blue);border-radius:50%;pointer-events:none;
+}
+.qi-workflow-page .qd-flow-stage [data-workflow-node][data-workflow-in=true] .qd-logic-port.incoming::after,
+.qi-workflow-page .qd-flow-stage [data-workflow-node][data-workflow-out=true] .qd-logic-port.outgoing::after{border-color:var(--qw-green)}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-workflow-node] .qd-logic-port:is(:hover,:focus-visible)::after{box-shadow:0 0 0 3px #a4bfab59}
+.qi-workflow-page .qd-flow-stage .qd-logic-wires .qd-logic-wire{stroke:#92bf8e;stroke-width:1.5}
+.qi-workflow-page .qd-flow-stage .qd-logic-wires .qd-logic-wire:is(.preview,.active){stroke:#4e8259;stroke-width:2}
+.qi-workflow-page .qd-flow-stage .qd-logic-wire-label[data-workflow-conditional=false]:not([data-active=true]):not(:focus-visible):not(:hover){opacity:0}
+.qi-workflow-page .qd-flow-stage[data-overview=true] .qd-logic-node[data-workflow-node] .qd-flow-node-type{font-size:16px}
+
+.qw-node-result .qd-canvas-result-preview:has([data-state=idle]){
+  background-color:#f8f9f7;
+  background-image:conic-gradient(#eceeeb 25%,transparent 0 50%,#eceeeb 0 75%,transparent 0);
+  background-size:22px 22px;
+}
+.qw-node-result .qd-canvas-result-preview:has([data-state=idle]) .qd-canvas-result-excerpt{color:#4d514c}

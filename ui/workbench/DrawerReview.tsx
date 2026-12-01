@@ -1,0 +1,27 @@
+import { useEffect, type ReactNode } from 'react';
+import { Icon } from '../../src/components/ui/Icon';
+import './drawer-review.css';
+
+export function ReviewRail({navigation, onSearch, previousAction}: {
+  navigation: ReactNode;
+  onSearch?: (query: string) => void;
+  previousAction?: { label: string; onClick: () => void };
+}) {
+  // The shared product header owns the shortcut on pages where it is visible.
+  useEffect(() => {
+    if (!onSearch) return;
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      onSearch('');
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [onSearch]);
+  return <div className="qr-library-rail">{navigation}
+    {previousAction && <button type="button" className="qr-project-origin-back" onClick={previousAction.onClick}
+      aria-label={previousAction.label} title={previousAction.label}>
+      <Icon name="chevron-left" size={16}/><span>{previousAction.label}</span>
+    </button>}
+  </div>;
+}

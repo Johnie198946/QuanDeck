@@ -1,0 +1,10 @@
+html[data-workbench="desktop"] :is(.qr-agenda,.qhb-dialog) button.qr-outcome-edit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 28px; width: fit-content; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px;
+  background-color: var(--qr-selected,#eeeeeb); color: var(--qr-ink,#212322); text-decoration: none;
+  font-family: var(--font-sans,system-ui,sans-serif); font-size: 12px; line-height: 1.35; font-weight: 560;
+  cursor: pointer;
+}
+html[data-workbench="desktop"] :is(.qr-agenda,.qhb-dialog) button.qr-outcome-edit:hover { background-color: #e1e2de; }
+html[data-workbench="desktop"] :is(.qr-agenda,.qhb-dialog) button.qr-outcome-edit:focus-visible { outline: 2px solid var(--qr-ink,#212322); outline-offset: 2px; }
+.qr-outcome-edit-icon { flex: none; }

@@ -120,6 +120,9 @@ export interface Session {
 }
 
 export interface Task {
+  /** A new note transfer requested preparation before execution. */
+  noteIntakeRequested?: boolean;
+  brief?: import('./taskBriefFields').TaskBriefFields;
   schedulePlanId?: string;
   firstExecutionAt?: string;
   scheduleDispatch?: {agentId:string; sourceDirectory?:string};
@@ -152,6 +155,9 @@ export type JournalBlock =
   | { id: string; kind: "session"; sessionId: string };
 
 export interface PlanItem {
+  calendarEvent?: {place?: string; address?: string; url?: string};
+  scheduleTitle?: string;
+  scheduleDayEndAt?: string;
   /** Immediate work records a start, without reserving time or implying a deadline. */
   timing?: 'immediate' | 'scheduled';
   reminder?: import('./agentScheduleTime').AgentReminder;

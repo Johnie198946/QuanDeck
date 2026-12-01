@@ -69,6 +69,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
       }
       if (!binding?.ok) return {...claimed,ok:false,retryable:true,message:binding?.message || '任务已保存，工作文件夹尚未绑定，请重试。'};
     }
+    if (origin.analyzeOnArrival && !origin.schedule) return {...claimed,message:'已创建任务并开始前期分析。'};
     const sent = await api.dispatchProjectTask(projectId, taskId, agentId);
     const message = [claimed.dispatchMode === 'split' ? claimed.message : '', sent.ok ? (sent.message || '已派发给 Agent。') : '任务已保存。' + (sent.message || '连接失败，可在任务中重试。')].filter(Boolean).join(' ');
     return {...claimed, ...sent, retryable: !sent.ok && await mayRetry(), message};

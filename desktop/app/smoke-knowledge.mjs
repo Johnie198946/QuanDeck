@@ -20,11 +20,26 @@ export async function checkKnowledge(store, webContents) {
     throw new Error('笔记安装验证未完成：' + label);
   }
   const navigate = name => webContents.executeJavaScript(`(() => {
-    const button = [...document.querySelectorAll('nav[aria-label="主导航"] button')].find(item => item.textContent.trim() === ${JSON.stringify(name)});
+    const button = [...document.querySelectorAll('nav[aria-label="主导航"] button')].find(item => (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
     if (!button) return false;
     button.click();
     return true;
   })()`);
+  const click = (name, scope = 'main') => webContents.executeJavaScript(`(() => {
+    const buttons = document.querySelectorAll(${JSON.stringify(scope + ' button')});
+    const target = [...buttons].find(item => item.getClientRects().length && (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
+    if (!target || target.disabled) return false;
+    target.click();
+    return true;
+  })()`);
+  async function openLibrary() {
+    await wait(async () => await webContents.executeJavaScript("!!document.querySelector('.qr-library-page')?.getClientRects().length") || await click('返回笔记库'), '进入笔记库');
+  }
+  async function openNote(name) {
+    await openLibrary();
+    await wait(() => click(name, '.qr-library-page'), '从 Library 打开 ' + name);
+  }
+  const openCanvas = () => wait(() => click('打开画布：我的画布', '.qi-flow-directory'), '从目录打开现有画布');
   await webContents.executeJavaScript(`(async () => {
     const host = window.quandeckDesktop;
     const previous = await host.readKnowledge();
@@ -49,20 +64,18 @@ export async function checkKnowledge(store, webContents) {
   })()`);
   if (!directSelection) throw new Error('草稿选区未送达 Agent 连接入口');
   await wait(() => navigate('帮你记'), '打开帮你记');
-  await wait(() => webContents.executeJavaScript(`document.body.innerText.includes(${JSON.stringify(legacyTitle)})`), '显示原有笔记');
+  await openNote(legacyTitle);
   await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
     const title = document.querySelector('[aria-label="笔记标题"]');
-    const toolbar = document.querySelector('[role="toolbar"][aria-label="笔记格式"]');
     const share = document.querySelector('button[aria-label="分享笔记"]');
-    if (!body || title?.value !== ${JSON.stringify(legacyTitle)} || !toolbar || !share || body.clientHeight < innerHeight * 2) return false;
+    if (!body || title?.value !== ${JSON.stringify(legacyTitle)} || !share || body.clientHeight < innerHeight * 2) return false;
     window.scrollTo(0, innerHeight);
-    const box = title.getBoundingClientRect();
-    const tools = toolbar.getBoundingClientRect();
-    return window.scrollY > innerHeight / 2 && box.top >= 0 && tools.top >= box.bottom && tools.bottom < innerHeight
-      && body.getBoundingClientRect().top < 0 && share.childElementCount === 1 && !!share.querySelector('svg')
-      && !share.textContent.trim() && getComputedStyle(share).borderTopWidth === '0px';
-  })()`), '滚动长笔记后标题、工具栏和分享图标仍可用');
+    const titleBox = title.getBoundingClientRect(), shareBox = share.getBoundingClientRect();
+    return window.scrollY > innerHeight / 2 && titleBox.top >= 0 && titleBox.bottom < innerHeight &&
+      body.getBoundingClientRect().top < 0 && shareBox.top >= 0 && shareBox.bottom < innerHeight &&
+      !share.textContent.trim() && !!share.querySelector('svg') && !share.disabled;
+  })()`), '滚动长笔记后标题和分享图标仍可用');
   await webContents.executeJavaScript(`document.querySelector('button[aria-label="全屏阅读"]').click()`, true);
   await wait(() => webContents.executeJavaScript(`(() => {
     const page = document.fullscreenElement;
@@ -72,7 +85,7 @@ export async function checkKnowledge(store, webContents) {
   })()`), '在真正的全屏中滚动到笔记末尾');
   await webContents.executeJavaScript(`document.querySelector('button[aria-label="退出全屏阅读"]').click()`, true);
   await wait(() => webContents.executeJavaScript(`!document.fullscreenElement && !document.querySelector('dialog.qn-reader-dialog[open]')`), '返回普通笔记');
-  await webContents.executeJavaScript('window.scrollTo(0,0)');
+  await wait(() => navigate('帮你记'), '返回 Library 新建笔记');
   await wait(() => webContents.executeJavaScript(`(() => {
     const button = [...document.querySelectorAll('main button')].find(item => item.textContent.trim() === '新建' || item.textContent.trim() === '新建笔记');
     if (!button) return false;
@@ -90,6 +103,18 @@ export async function checkKnowledge(store, webContents) {
     document.execCommand('insertText', false, ${JSON.stringify(noteText)});
     return true;
   })()`), '填写笔记');
+  const canvasReachesBottom = () => webContents.executeJavaScript(`(() => {
+    const editor = document.querySelector('[contenteditable="true"][aria-label="笔记正文"]');
+    if (!editor) return false;
+    const bounds = editor.getBoundingClientRect();
+    const bottom = document.elementFromPoint(bounds.left + bounds.width / 2, innerHeight - 2);
+    return Math.abs(bounds.bottom - innerHeight) <= 1 && editor.contains(bottom);
+  })()`);
+  await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
+  await wait(() => click('查看笔记更新'), '打开更新分栏');
+  await wait(canvasReachesBottom, '分栏中的短笔记正文可直接点到窗口底部');
+  await wait(() => click('关闭详情分栏'), '关闭更新分栏');
+  await wait(canvasReachesBottom, '收起分栏后正文铺满剩余画布');
   await webContents.executeJavaScript(`(() => {
     const editor = document.querySelector('[aria-label="笔记正文"]');
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
@@ -122,7 +147,7 @@ export async function checkKnowledge(store, webContents) {
     window.getSelection().selectAllChildren(editor);
     window.getSelection().collapseToEnd();
   })()`);
-  await webContents.executeJavaScript(`(async () => {
+  const pasteScreenshot = () => webContents.executeJavaScript(`(async () => {
     const editor = document.querySelector('[contenteditable="true"][aria-label="笔记正文"]');
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 4;
@@ -134,6 +159,7 @@ export async function checkKnowledge(store, webContents) {
     clipboardData.items.add(new File([blob], 'example.png', {type:'image/png'}));
     editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
   })()`);
+  await pasteScreenshot();
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('[contenteditable="true"][aria-label="笔记正文"] img')`), '正文显示截图');
   await wait(() => navigate('帮你想'), '切换到帮你想');
   const note = await wait(() => read().notes.find(row => row.title === newTitle && row.body.includes(noteText) && row.attachments.length === 1), '离开编辑器时保存');
@@ -141,20 +167,96 @@ export async function checkKnowledge(store, webContents) {
   if (!note.body.includes(picture.id)) throw new Error('已保存的正文明细缺少图片引用');
   const bytes = await store.attachment('personal-knowledge', picture.id);
   if (bytes.length !== picture.size || bytes[0] !== 137) throw new Error('已保存截图内容与引用不一致');
+  await wait(() => navigate('帮你记'), '回到笔记库验证保存后的界面');
+  await openNote(newTitle);
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const thumbnail = document.querySelector('button.qr-header-cover');
+    return document.querySelector('[aria-label="笔记正文"] img') && thumbnail &&
+      !document.querySelector('.qr-update-count, [data-reading-pin]') &&
+      thumbnail.querySelector('img')?.src !== document.querySelector('[aria-label="笔记正文"] img').src;
+  })()`), '首写和截图无更新标记，正文图片不会变成笔记图标');
+
+  await wait(() => click('更换「' + newTitle + '」的封面'), '从标题图标打开封面选择');
+  await wait(() => click('封面照片 1', 'dialog.qr-cover-dialog'), '选择第一张封面');
+  await wait(() => click('保存', 'dialog.qr-cover-dialog'), '保存显式选择的封面');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const thumbnail = document.querySelector('.qr-header-cover img');
+    return thumbnail?.naturalWidth > 0 && thumbnail.src === document.querySelector('.qr-cover-picture img')?.src;
+  })()`), '标题图标与已选择的封面一致');
+  const chosenCover = await webContents.executeJavaScript(`document.querySelector('.qr-header-cover img').src`);
+  await webContents.executeJavaScript(`(() => {
+    const editor = document.querySelector('[aria-label="笔记正文"]');
+    editor.focus();
+    getSelection().selectAllChildren(editor); getSelection().collapseToEnd();
+  })()`);
+  await pasteScreenshot();
+  await wait(() => webContents.executeJavaScript(`document.querySelectorAll('[aria-label="笔记正文"] img[data-note-image]').length === 2 &&
+    document.querySelector('.qr-header-cover img')?.src === ${JSON.stringify(chosenCover)}`), '选择封面后再次粘贴截图，标题图标仍是所选封面');
+
+  await wait(() => click('配置地点 · 未记录地点'), '从标题栏配置地点');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const input = document.querySelector('dialog[open] input[aria-label="搜索地点或地址"]');
+    if (document.activeElement !== input || !input) return false;
+    return document.execCommand('insertText', false, '上海书城');
+  })()`), '搜索地点');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const choice = [...document.querySelectorAll('[role="option"]')].find(row => row.querySelector('strong')?.textContent === '上海书城');
+    if (!choice) return false;
+    choice.click();
+    return true;
+  })()`), '选中本地匹配的地址');
+  await wait(() => click('保存', 'dialog.qr-place-picker'), '保存地点');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const editor = document.querySelector('[aria-label="笔记正文"]');
+    if (document.querySelector('dialog.qr-place-picker[open]') || !editor?.querySelector('[data-itinerary-id]') ||
+      !document.querySelector('.qr-note-place')?.textContent.includes('上海书城')) return false;
+    editor.focus();
+    const first = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().collapse(first, first.length);
+    return document.execCommand('insertText', false, '已准备入场。') && editor.textContent.includes('已准备入场。');
+  })()`), '地点同步到顶栏和正文，继续输入文字');
+  await wait(() => navigate('帮你记'), '离开已配置地点的笔记');
+  await openNote(newTitle);
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const thumbnail = document.querySelector('.qr-header-cover img');
+    return thumbnail?.naturalWidth > 0 && thumbnail.src === document.querySelector('.qr-cover-picture img')?.src &&
+      document.querySelector('.qr-note-place')?.textContent.includes('上海书城') &&
+      document.querySelector('[aria-label="笔记正文"]')?.textContent.includes('已准备入场。') &&
+      !document.querySelector('.qr-update-count');
+  })()`), '重开后封面、地点和续写均保留，新增内容不计文案修改');
+
+  await webContents.executeJavaScript(`(() => {
+    const editor = document.querySelector('[aria-label="笔记正文"]');
+    editor.focus();
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let text;
+    while ((text = walker.nextNode()) && !text.data.includes('东门')) {}
+    if (!text) throw Error('旧正文缺失');
+    const range = document.createRange(), offset = text.data.indexOf('东门');
+    range.setStart(text, offset); range.setEnd(text, offset + 1);
+    const selection = getSelection();
+    selection.removeAllRanges(); selection.addRange(range);
+    document.execCommand('insertText', false, '西');
+  })()`);
+  await wait(() => navigate('帮你记'), '保存对旧文的修改');
+  await openNote(newTitle);
+  await wait(() => click('查看笔记更新'), '查看真正的修改');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const row = document.querySelector('.qr-reading-updates');
+    return document.querySelector('.qr-update-count')?.textContent === '1' &&
+      row?.querySelector('.qr-update-before')?.textContent.includes('东') &&
+      row?.querySelector('.qr-update-new')?.textContent.includes('西') &&
+      !!document.querySelector('[data-reading-pin]');
+  })()`), '重开修改旧字后，计数、前后文与行内标记对应');
+  await wait(() => navigate('帮你想'), '返回方法画布');
   const directCanvas = () => webContents.executeJavaScript(`(() => {
     const canvas = [...document.querySelectorAll('[aria-label="灵感逻辑"]')].find(element => element.getClientRects().length);
     const graph = document.querySelector('[aria-label="帮你想视图"]');
     return !!canvas && !graph;
   })()`);
-  await wait(directCanvas, '帮你想直接打开灵感逻辑');
+  await openCanvas();
+  await wait(directCanvas, '打开灵感逻辑');
   if (!read().notes.some(row => row.title === legacyTitle)) throw new Error('既有笔记未保留');
-  const click = (name, scope = 'main') => webContents.executeJavaScript(`(() => {
-    const buttons = document.querySelectorAll(${JSON.stringify(scope + ' button')});
-    const target = [...buttons].find(item => (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
-    if (!target || target.disabled) return false;
-    target.click();
-    return true;
-  })()`);
   for (const title of [legacyTitle,newTitle]) {
     await wait(() => click('新建灵感'), '新建灵感');
     await wait(() => webContents.executeJavaScript(`(() => {
@@ -175,6 +277,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => read().inspirationCanvas?.links.some(link => link.from === endId && link.to === startId), '保存反向关系');
   await wait(() => navigate('帮你记'), '离开画布');
   await wait(() => navigate('帮你想'), '重新打开帮你想');
+  await openCanvas();
   await wait(directCanvas, '重新打开方法画布');
   await wait(() => click(newTitle + ' → 接着 → ' + legacyTitle), '重新读取已保存的反向连线');
   await wait(() => click('存为模板'), '从当前画布新建模板');
@@ -190,6 +293,7 @@ export async function checkKnowledge(store, webContents) {
   // Exercise the installed renderer, native clock parser and SQLite together.
   const todoText = '今天下午四点前核对场地';
   await wait(() => navigate('帮你记'), '打开笔记创建日程');
+  await openLibrary();
   await wait(() => click('新建'), '创建日程测试笔记');
   await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
@@ -207,14 +311,13 @@ export async function checkKnowledge(store, webContents) {
     if (text?.textContent !== ${JSON.stringify(todoText)}) throw Error('测试输入未到达编辑器');
     editor.focus();
     const range = document.createRange();
-    range.setStart(text, text.length);
-    range.collapse(true);
+    range.selectNodeContents(text);
     const selection = getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
   })()`);
-  await wait(() => click('将此行设为待办'), '从行尾加入待办');
+  await wait(() => click('to do · 设为待办 · 第 1 行'), '选中行并加入待办');
   const savedTodo = await wait(() => read().notes.find(row => row.title === '日程测试')?.todos?.find(todo => todo.text === todoText), '本地保存待办');
   const nativeTime = await webContents.executeJavaScript(`window.quandeckDesktop.resolveNoteTodoDue(${JSON.stringify(todoText)})`);
   if (savedTodo.dueAt !== nativeTime || new Date(nativeTime).getHours() !== 16) throw Error('本机解析的截止时间与笔记不一致');
@@ -224,15 +327,39 @@ export async function checkKnowledge(store, webContents) {
     const card = [...(board?.querySelectorAll('button') ?? [])].find(b => b.getAttribute('aria-label') === '查看任务 ' + ${JSON.stringify(todoText)});
     if (!card) return false;
     card.click(); return true;
-  })()`), '从首页看板打开这条待办的任务简报');
+  })()`), '从首页看板打开这条待办的详情');
   await wait(() => webContents.executeJavaScript(`(() => {
-    const brief = document.querySelector('dialog[open] [aria-label="任务简报"]');
-    if (!brief?.textContent.includes(${JSON.stringify(todoText)}) || !brief.textContent.includes('连接 Agent 后可生成简报。')) return false;
+    const detail = document.querySelector('dialog.qhb-dialog[open]');
+    const source = [...(detail?.querySelectorAll('blockquote') ?? [])].find(row => row.textContent.includes(${JSON.stringify(todoText)}));
+    if (!source?.querySelector('button') || !detail.querySelector('#home-board-detail-title')?.textContent.includes(${JSON.stringify(todoText)})) return false;
     document.querySelector('dialog[open] [aria-label="关闭任务详情"]').click(); return true;
-  })()`), '独立配置的桌面工作区显示真实原文与 Agent 状态');
+  })()`), '任务详情显示真实来源并提供打开原笔记入口');
+  const sourceId = read().notes.find(row => row.todos?.some(todo => todo.id === savedTodo.id)).id;
+  const cardKey = JSON.stringify([sourceId, savedTodo.id]);
+  const {savedTaskBriefInput} = await import('./workdeck-core.mjs');
+  const evidence = savedTaskBriefInput(cardKey, undefined, read().notes);
+  const unavailableBrief = await webContents.executeJavaScript(`window.quandeckDesktop.distillTaskBrief(${JSON.stringify(cardKey)}, undefined, ${JSON.stringify(evidence.revision)})
+    .then(() => false, error => String(error).includes('连接 Agent 后可生成简报'))`);
+  if (!unavailableBrief) throw Error('离线任务简报未报告真实的 Agent 配置状态');
+  const editedScheduleTitle = '核对展览集合时间';
+  await wait(() => click('编辑日程「' + todoText + '」', '.qh-schedule'), '点击日程标题打开编辑器');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const dialog = document.querySelector('dialog[aria-label="编辑日程"]');
+    const input = dialog?.querySelector('input:not([type]), input[type="text"]');
+    if (!input || input.value !== ${JSON.stringify(todoText)}) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(editedScheduleTitle)});
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    return true;
+  })()`), '编辑已有日程标题');
+  await wait(() => click('保存', 'dialog[aria-label="编辑日程"]'), '保存日程编辑');
+  await wait(() => {
+    const note = read().notes.find(row => row.id === sourceId);
+    const todo = note?.todos?.find(row => row.id === savedTodo.id);
+    return note?.body.includes(todoText) && todo && JSON.stringify(todo).includes(editedScheduleTitle);
+  }, '保留原笔记文字及待办身份，持久化新的日程标题');
   await wait(() => webContents.executeJavaScript(`(() => {
     const panel = document.querySelector('[aria-label="日程"]');
-    if (!panel?.textContent.includes(${JSON.stringify(todoText)}) || !panel.textContent.includes('16:00')) return false;
+    if (!panel?.textContent.includes(${JSON.stringify(editedScheduleTitle)}) || !panel.textContent.includes('16:00')) return false;
     const box = panel.querySelector('input[type="checkbox"],[role="checkbox"]');
     if (!box) return false;
     box.click();
@@ -251,6 +378,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => read().notes.some(row => row.todos?.some(todo =>
     todo.id === savedTodo.id && todo.completedAt && todo.outcome?.text === '原文中的展览资料已核对')), '结果与完成状态同步到笔记');
   await wait(() => navigate('帮你记'), '打开已完成待办所在笔记');
+  await openNote('日程测试');
   await wait(() => webContents.executeJavaScript(`(() => {
     const time = document.querySelector('button.qd-note-time');
     if (!time) return false;
@@ -299,7 +427,71 @@ export async function checkKnowledge(store, webContents) {
     row.attachments.some(file => file.name === docName && row.body.includes(file.id))), '保存正文中的附件位置');
   if (attached.body.includes(excerpt)) throw Error('预览文字混入了笔记正文');
   await wait(() => navigate('帮你记'), '重新打开附件笔记');
+  await openNote('附件预览验证');
   await wait(hasInlinePreview, '重开后仍可在正文中读取附件');
   await wait(hasPdfPage, '重开后恢复 PDF 预览');
-  return { ok:true, directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, taskBriefFromBoard:true, inspirationCanvas:true, methodTemplateReuse:true, opensCanvasDirectly:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
+  const workbookPath = process.env.QUANDECK_SMOKE_WORKBOOK;
+  let transferredWorkbook;
+  if (workbookPath) {
+    const { basename } = await import('node:path');
+    const { fingerprintFile } = await import('./storage-maintenance.mjs');
+    const expected = fingerprintFile(workbookPath);
+    if (expected.size < 100 * 1024 * 1024) throw Error('测试工作簿须超过 100 MB');
+    const name = basename(workbookPath);
+    await wait(() => navigate('帮你记'), '进入笔记列表');
+    await wait(() => click('新建'), '新建大型 Excel 附件笔记');
+    await wait(() => webContents.executeJavaScript(`(() => {
+      const title = document.querySelector('[aria-label="笔记标题"]');
+      if (!title || title.value) return false;
+      title.focus();
+      document.execCommand('insertText', false, '大型工作簿验证');
+      const input = document.createElement('input');
+      input.id = 'smoke-native-file'; input.type = 'file'; input.hidden = true;
+      document.body.appendChild(input);
+      return true;
+    })()`), '新建工作簿测试草稿');
+    // A browser-created File has a real file handle, exactly as a Finder drop does.
+    const debug = webContents.debugger;
+    const wasAttached = debug.isAttached();
+    if (!wasAttached) debug.attach('1.3');
+    try {
+      const { root } = await debug.sendCommand('DOM.getDocument');
+      const { nodeId } = await debug.sendCommand('DOM.querySelector', { nodeId:root.nodeId, selector:'#smoke-native-file' });
+      await debug.sendCommand('DOM.setFileInputFiles', { nodeId, files:[workbookPath] });
+      await webContents.executeJavaScript(`(() => {
+        const input = document.querySelector('#smoke-native-file');
+        const editor = document.querySelector('[aria-label="笔记正文"]');
+        const data = new DataTransfer(); data.items.add(input.files[0]);
+        editor.focus();
+        const box = editor.getBoundingClientRect();
+        editor.dispatchEvent(new DragEvent('drop', {dataTransfer:data, bubbles:true, cancelable:true,
+          clientX:box.left+10, clientY:box.top+10}));
+        input.remove();
+      })()`);
+    } finally {
+      if (!wasAttached) debug.detach();
+    }
+    const hasWorkbookCard = () => webContents.executeJavaScript(`[...document.querySelectorAll('[aria-label="笔记正文"] [data-note-file]')].some(card =>
+      card.textContent.includes(${JSON.stringify(name)}) && card.textContent.includes('用 Excel 打开') &&
+      card.querySelector('button[aria-label^="下载 "]'))`);
+    await wait(hasWorkbookCard, '大型 Excel 已写入，正文显示可下载的卡片');
+    await wait(() => navigate('首页'), '保存工作簿笔记');
+    const savedNote = await wait(() => read().notes.find(row => row.title === '大型工作簿验证' && row.attachments.some(file => file.name === name)),
+      '工作簿附件元数据已保存到新笔记');
+    const workbook = savedNote.attachments.find(file => file.name === name);
+    if (workbook.size !== expected.size || workbook.sha256 !== expected.sha256) throw Error('工作簿原件校验不一致');
+    const project = store.projectIds().find(id => store.hasLiveProject(id));
+    if (!project) throw Error('未找到隔离测试项目');
+    const copied = await webContents.executeJavaScript(`window.quandeckDesktop.copyCanvasFile(...${JSON.stringify([savedNote.id, workbook.id, project])})`);
+    const fromDisk = fingerprintFile(store.attachmentFilePath(project, copied.id));
+    if (copied.name !== name || copied.size !== expected.size || copied.sha256 !== expected.sha256 ||
+      fromDisk.size !== expected.size || fromDisk.sha256 !== expected.sha256) throw Error('笔记到项目的工作簿副本与原件不一致');
+    transferredWorkbook = { size:copied.size, sha256:fromDisk.sha256 };
+    await wait(() => navigate('帮你记'), '重开工作簿笔记列表');
+    await openNote('大型工作簿验证');
+    await wait(hasWorkbookCard, '重新打开后显示原工作簿卡片');
+  }
+  return { ok:true, ...(workbookPath && {nativeLargeWorkbookDrop:true, noteToProjectWorkbook:transferredWorkbook}),
+    canvasFillsEditor:true, editExistingTextOnly:true, headerPlaceSaved:true, headerCoverSaved:true, screenshotKeepsCover:true,
+    directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, scheduleTitleEdit:true, taskSourceFromBoard:true, offlineTaskBrief:true, inspirationCanvas:true, methodTemplateReuse:true, opensCanvasFromDirectory:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
 }

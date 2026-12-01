@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+
+const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({channel:'chrome',headless:true});
+const url = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4376';
+try {
+  const page = await browser.newPage({viewport:{width:1009,height:866},timezoneId:'Asia/Shanghai'});
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.goto(url);
+  const nav = page.getByRole('navigation',{name:'主导航'});
+  await nav.getByRole('button',{name:'首页',exact:true}).waitFor();
+  await page.evaluate(async () => {
+    const {mutateKnowledge} = await import('/src/data/knowledgeStore.ts');
+    const {createMethodBoard} = await import('/src/data/methodBoards.ts');
+    const {emptyInspirationBoard} = await import('/src/data/inspirationCanvas.ts');
+    if (window.quandeckDesktop) throw Error('Desktop user data must not be used in browser tests');
+    const now = new Date().toISOString();
+    await mutateKnowledge(lib => {
+      const todos = Array.from({length:32},(_,i)=>({id:'todo-'+i,lineIndex:i,text:'测试待办 '+i,createdAt:now,dueAt:now}));
+      lib.notes.push({id:'test-note',title:'测试笔记',body:todos.map(t=>t.text).join('\n'),todos,revision:1,createdAt:now,updatedAt:now,attachments:[],expansions:[],history:[]});
+      const id = createMethodBoard(lib,'测试工作流');
+      lib.taskWorkflowLinks = {linked:{kind:'board',id},keep:{kind:'builtin',id:'japan-travel'}};
+      lib.methodTemplates = [{id:'roster',title:'校验模板',createdAt:now,summary:'核对步骤',board:emptyInspirationBoard()}];
+    });
+  });
+  await page.getByRole('button',{name:'编辑日程「测试待办 31」',exact:true}).waitFor();
+  assert.equal(await page.locator('.qd-product-navigation').getByRole('button',{name:/帮你盯|帮你找/}).count(),0);
+  assert.equal(await page.locator('.qhb-brief').count(),0);
+  const panels = [
+    ['#home-schedule-content','.qh-schedule-heading','.qh-schedule-views','日程'],
+    ['#home-projects-content','.qh-panel-projects .qh-panel-heading','.qhp-controls','任务管理'],
+  ];
+  async function scrollAndCheck(scroller,heading,views) {
+    const before = await Promise.all([heading.boundingBox(),views.boundingBox()]);
+    const offset = await scroller.evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+      return {scroll:el.scrollTop,body:document.scrollingElement.scrollTop};
+    });
+    assert.ok(offset.scroll > 100);
+    assert.equal(offset.body,0);
+    assert.deepEqual(await Promise.all([heading.boundingBox(),views.boundingBox()]),before);
+  }
+  for (const [scroll,head,tabs,label] of panels) {
+    await scrollAndCheck(page.locator(scroll),page.locator(head),page.locator(tabs));
+    await page.getByRole('button',{name:'展开'+label,exact:true}).click();
+    await page.waitForTimeout(750);
+    await scrollAndCheck(page.locator(scroll),page.locator(head),page.locator(tabs));
+    await page.getByRole('button',{name:'收起'+label,exact:true}).click();
+    await page.waitForTimeout(400);
+  }
+  await nav.getByRole('button',{name:'帮你想',exact:true}).click();
+  const open = page.getByRole('button',{name:'打开画布：测试工作流',exact:true});
+  const boardRemove = page.getByLabel('删除画布「测试工作流」',{exact:true});
+  await open.hover();
+  await page.waitForTimeout(600);
+  assert.equal(await boardRemove.isVisible(),false);
+  await boardRemove.waitFor();
+  await boardRemove.click();
+  let dialog = page.getByRole('dialog',{name:'删除画布',exact:true});
+  await dialog.getByText(/解除 1 项任务/).waitFor();
+  await dialog.getByRole('button',{name:'取消'}).click();
+  await open.waitFor();
+  await open.hover();
+  await boardRemove.click();
+  await dialog.getByRole('button',{name:'删除',exact:true}).click();
+  await open.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'查看模板：校验模板',exact:true}).focus();
+  await page.keyboard.press('Tab');
+  const removeTemplate = page.getByRole('button',{name:'删除模板「校验模板」',exact:true});
+  assert.ok(await removeTemplate.evaluate(el => document.activeElement===el));
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog',{name:'删除模板',exact:true}).getByRole('button',{name:'删除',exact:true}).click();
+  await page.getByRole('button',{name:'查看模板：校验模板',exact:true}).waitFor({state:'detached'});
+  const travel = page.getByRole('button',{name:'使用模板：日本行前规划'});
+  await travel.hover();
+  await page.getByRole('button',{name:'移除模板卡片「日本行前规划」'}).click();
+  await page.getByRole('dialog',{name:'移除模板卡片'}).getByRole('button',{name:'移除',exact:true}).click();
+  await travel.waitFor({state:'detached'});
+  await page.reload();
+  await nav.getByRole('button',{name:'帮你想',exact:true}).click();
+  await page.getByRole('region',{name:'画布与方法模板'}).waitFor();
+  assert.equal(await page.locator('.qi-flow-card').count(),0);
+  const links = await page.evaluate(async () => (await (await import('/src/data/knowledgeStore.ts')).readKnowledge()).taskWorkflowLinks);
+  assert.deepEqual(links,{keep:{kind:'builtin',id:'japan-travel'}});
+  await page.getByRole('button',{name:'查看全部模板'}).click();
+  await page.getByRole('button',{name:'新建日本行前规划画布'}).waitFor();
+
+  const touch = await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:412,height:820}});
+  await touch.goto(url);
+  await touch.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你想'}).tap();
+  await touch.getByRole('button',{name:'移除模板卡片「日本行前规划」'}).tap();
+  await touch.getByRole('dialog',{name:'移除模板卡片'}).waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS: fixed panel headers while scrolling, split/expand, hidden sidebar shortcuts, one-second hover, keyboard and touch deletion, linked task cleanup, built-in/template/board persistence');
+} finally {await browser.close();}

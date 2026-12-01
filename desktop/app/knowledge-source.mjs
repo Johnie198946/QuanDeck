@@ -398,3 +398,33 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     ...(failures.length && { unreadSources: failures }),
   };
 }
+
+
+// The requester can cancel only an invocation that its own desktop window admitted.
+// Keep the IPC receipt coupled to the settled operation, including provider cleanup.
+export function createAssistantRequests() {
+  const pending = new Map();
+  return {
+    async run(owner, id, operation) {
+      if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) || pending.has(id))
+        throw Error('无效或重复的项目助手请求');
+      const controller = new AbortController();
+      const done = Promise.resolve().then(() => operation(controller.signal));
+      pending.set(id, { owner, controller, done });
+      try { return await done; }
+      finally { pending.delete(id); }
+    },
+    async stop(owner, id) {
+      const entry = pending.get(id);
+      if (!entry || entry.owner !== owner) return { requestId:id, stopped:false };
+      const reason = Object.assign(Error('本次项目助手请求已停止'), {code:'SYSTEM_USER_CANCELLED'});
+      entry.controller.abort(reason);
+      try { await entry.done; }
+      catch (failure) {
+        if (failure?.code === reason.code) return { requestId:id, stopped:true };
+        throw failure;
+      }
+      return { requestId:id, stopped:false };
+    },
+  };
+}

@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalStore } from './app/local-store.mjs';
+import { fingerprintFile } from './app/storage-maintenance.mjs';
 const key = 'quandeck.projects.v1';
 const library = () => ({ schema: 1, projects: { real: { collaboration: { specs: [], decisions: [], artifacts: [], submissions: [], reviews: [], checkpoints: [], events: [], contextPackages: [], receipts: {} } } }, agents: [] });
 
@@ -108,6 +109,20 @@ test('schema 2 backup restore is validated, recovered and upgraded without losin
   close(store);
   const restored=open();assert.deepEqual(restored.read(key),data);
   assert.equal(restored.migrationReports.at(-1).fromSchema,2);assert.equal(restored.migrationReports.at(-1).toSchema,3);
+}));
+
+test('workspace backup restores the saved personal note cover and image without the source album', () => fixture(async (directory, open, close) => {
+  const store = open(), key = 'quandeck.personal-knowledge.v1';
+  const bytes = await readFile(new URL('../ui/workbench/covers/mist-1.webp', import.meta.url));
+  const id = 'local-' + (await import('node:crypto')).createHash('sha256').update(bytes).digest('hex');
+  const saved = {schema:1, decisions:[], notes:[{id:'note',coverId:id}], coverImages:{[id]:'data:image/webp;base64,'+bytes.toString('base64')}};
+  store.write(key,saved);
+  const backup = path.join(directory,'note-cover-backup');
+  store.backup(backup);
+  store.write(key, {schema:1,decisions:[],notes:[]});
+  store.prepareRestore(backup);
+  close(store);
+  assert.deepEqual(open().read(key),saved);
 }));
 
 test('handoff and transfer facts are append-only, atomic and survive restart without rewriting old snapshots', () => fixture(async (_directory, open) => {
@@ -371,4 +386,40 @@ test('research folder grants are local to one existing project and disappear wit
   assert.ok(!JSON.stringify(store.read(key)).includes('/fixture/project-src'));
   delete data.projects.real;store.write(key,data);
   assert.equal(store.discussionSourceDirectory('real'),undefined);
+}));
+
+test('note workbook import retains exact originals through export, restart and backup restore', () => fixture(async (directory, open, close) => {
+  const root = path.join(directory, 'workspace'), destination = path.join(directory, 'export.xlsx');
+  const specified = process.env.QUANDECK_SMOKE_WORKBOOK;
+  const source = specified || path.join(directory, 'original.xlsx');
+  if (!specified) await writeFile(source, 'no document parsing during transfer');
+  const expected = fingerprintFile(source);
+  const store = open(root), owner = 'personal-knowledge', key = 'quandeck.personal-knowledge.v1';
+  await assert.rejects(store.importNoteFile(source, expected.size + 1), /不一致/);
+  await assert.rejects(store.importNoteFile(source, 513 * 1024 * 1024), /不一致/);
+  await assert.rejects(store.importNoteFile('relative.xlsx', 9), /原文件/);
+  const pdf = path.join(directory, 'other.pdf');
+  await writeFile(pdf, '%PDF-test');
+  const importedPdf = await store.importNoteFile(pdf, 9, 'application/pdf');
+  assert.equal(importedPdf.type,'application/pdf');
+  assert.deepEqual(fingerprintFile(store.attachmentFilePath(owner, importedPdf.id)), fingerprintFile(pdf));
+  const file = await store.importNoteFile(source, expected.size);
+  assert.equal(file.size, expected.size);
+  assert.equal(file.sha256, expected.sha256);
+  const note = { id:'excel-test', title:'工作簿', body:'[' + file.name + '](attachment:' + file.id + ')', attachments:[file] };
+  store.write(key, {schema:1, notes:[note], decisions:[]});
+  const backup = path.join(directory, 'backup');
+  store.backup(backup);
+  close(store);
+  const reopened = open(root);
+  assert.deepEqual(reopened.read(key).notes[0], note);
+  await reopened.exportAttachment(owner, file.id, destination);
+  assert.deepEqual(fingerprintFile(destination), expected);
+  await reopened.removeAttachment(owner, file.id);
+  reopened.prepareRestore(backup);
+  close(reopened);
+  const restored = open(root);
+  assert.deepEqual(restored.read(key).notes[0], note);
+  await restored.exportAttachment(owner, file.id, destination);
+  assert.deepEqual(fingerprintFile(destination), expected);
 }));

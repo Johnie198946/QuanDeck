@@ -19,8 +19,8 @@ page.setDefaultTimeout(8_000);
 const nav = name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true });
 const body = page.getByRole('textbox', { name: '笔记正文' });
 const title = page.getByRole('textbox', { name: '笔记标题' });
-const add = page.getByRole('button', { name: '将此行设为待办', exact: true });
-const send = page.getByRole('button', { name: '发送此行到帮你管', exact: true });
+const add = page.getByRole('button', { name: /^to do · 设为待办 · 第 / });
+const send = page.getByRole('button', { name: '发送选段到帮你管', exact: true });
 const schedule = page.getByRole('region', { name: '日程', exact: true });
 const noteName = '旅行准备';
 const midnightTodo = '今天24:00前提交车站示意图';
@@ -28,47 +28,32 @@ const lines = ['今天下班前核对京都路线', '下午四点前联系大阪
 const notes = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes);
 const checkboxAtHome = text => schedule.getByRole('checkbox', { name: new RegExp(text) });
 const personal = schedule.getByRole('list',{name:'日程事项',exact:true});
-const homeLine = text => personal.getByRole('button', { name: new RegExp('^'+text) });
+const homeLine = text => personal.getByRole('button', { name: '编辑日程「'+text+'」', exact: true });
 async function completeAtHome(text) {
   await checkboxAtHome(text).click();
-  const result = page.getByRole('dialog',{name:'记录结果'});
+  const result = page.getByRole('dialog',{name:/^(记录结果|编辑结果)$/});
   await result.getByLabel('结果说明').fill('民宿已确认入住安排');
   await result.getByRole('button',{name:'保存并完成日程'}).click();
   await result.waitFor({state:'hidden'});
 }
-async function hoverLine(text) {
-  const point = await body.evaluate((editor, value) => {
+async function selectLine(text) {
+  await body.evaluate((editor, value) => {
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
       const start = node.data.indexOf(value);
       if (start < 0) continue;
-      const range = document.createRange();
-      range.setStart(node, start); range.setEnd(node, start + value.length);
-      const box = range.getBoundingClientRect();
-      return {x: box.left + 3, y: box.top + box.height / 2};
-    }
-    throw Error('未找到笔记文字 ' + value);
-  }, text);
-  await page.mouse.move(point.x, point.y);
-}
-async function caretAtEnd(text) {
-  await body.evaluate((editor, value) => {
-    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!node.data.includes(value)) continue;
       editor.focus();
       const range = document.createRange();
-      range.setStart(node, node.data.length);
-      range.collapse(true);
+      range.setStart(node,start);
+      range.setEnd(node,start+value.length);
       const selection = getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
       document.dispatchEvent(new Event('selectionchange'));
       return;
     }
-    throw Error('没有找到原行 ' + value);
+    throw Error('未找到笔记原文 ' + value);
   }, text);
 }
 try {
@@ -82,9 +67,8 @@ try {
     if (index) await page.keyboard.press('Enter');
     await page.keyboard.insertText(line);
   }
-  for (const [index, line] of lines.entries()) {
-    if (index === 0) await hoverLine(line);
-    else { await page.mouse.move(0, 0); await caretAtEnd(line); }
+  for (const line of lines) {
+    await selectLine(line);
     await add.click();
     await page.waitForFunction(value => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1') || '{}').notes?.some(n => n.todos?.some(t => t.text === value)), line);
   }
@@ -101,17 +85,17 @@ try {
   const after = await pill.boundingBox();
   assert(after.width > before.width + 12, '指向时间后展开月日');
   assert.match(await pill.textContent(), /11-26/);
-  await hoverLine('查一下车站的行李寄存位置');
+  await selectLine('查一下车站的行李寄存位置');
   await add.waitFor();
   await page.screenshot({ path: path.join(out, 'note-line-actions.png'), animations: 'disabled' });
-  await hoverLine(lines[1]);
+  await selectLine(lines[1]);
   await send.click();
   const modal = page.getByRole('dialog');
   await modal.getByLabel('新项目名称').fill('关西旅行');
   await modal.getByRole('button', { name: '仅保存任务', exact: true }).click();
   await page.locator('.qd-note-send-receipt').getByText('仅保存任务，尚未派发。').waitFor();
   assert.equal(await modal.count(),0);
-  await hoverLine(lines[1]);
+  await selectLine(lines[1]);
   await send.click();
   await modal.getByRole('button', { name: '仅保存任务', exact: true }).click();
   await modal.waitFor({state:'hidden'});
@@ -154,7 +138,7 @@ try {
   assert.ok((await personal.boundingBox()).y < (await aiRow.boundingBox()).y,'个人日程优先显示');
   assert.doesNotMatch(await aiRow.innerText(),/至 24:00/);
   await aiRow.getByRole('button',{name:'写进展'}).click();
-  assert.equal(await aiRow.getByRole('checkbox',{name:'完成日程'}).count(),0,'AI 交付由真实验收完成');
+  await aiRow.getByRole('button',{name:'记录完成',exact:true}).waitFor();
   await aiRow.getByRole('textbox',{name:'进展内容'}).fill('已记录车站联络方式。');
   await aiRow.getByRole('button',{name:'保存进展',exact:true}).click();
   await aiRow.getByText('已记录车站联络方式。',{exact:true}).waitFor();
@@ -185,7 +169,7 @@ try {
   await page.reload();
   await schedule.waitFor();
   assert(await checkboxAtHome(lines[1]).isChecked());
-  await homeLine(lines[1]).click();
+  await personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
   const original = page.getByRole('checkbox', { name: '重新打开待办 · ' + lines[1] });
   await original.waitFor(); assert(await original.isChecked());
   await page.waitForFunction(() => document.activeElement?.hasAttribute('data-todo-id'));
@@ -196,7 +180,7 @@ try {
 
   // Completing a todo leaves it on the schedule. Removing that state keeps the note text.
   await completeAtHome(lines[1]);
-  await homeLine(lines[1]).click();
+  await personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
   const originalBody = (await notes()).find(note => note.title === noteName).body;
   const remove = page.getByRole('button', { name: '取消待办', exact:true });
   const capsule = page.getByRole('button', { name: /16:00，查看待办操作/ });
@@ -219,8 +203,7 @@ try {
         const box = menu.getBoundingClientRect();
         return box.width && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
       },null,{timeout:1300}).catch(() => {throw Error('超出视口边界 ' + x + '/' + y);});
-      const box = await remove.boundingBox();
-      await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:8});
+      await remove.hover();
       assert(await remove.evaluate(el => el.matches(':hover')), x+'/'+y);
       await page.keyboard.press('Escape');
       await panel.waitFor({state:'hidden'});
@@ -262,7 +245,8 @@ try {
   const reopened = (await notes()).find(note => note.title === noteName);
   assert.equal(reopened.body, originalBody);
   assert(!reopened.todos.some(todo => todo.id === todos[1].id));
-  await hoverLine(lines[1]);
+  await page.locator('.qr-library-page').getByRole('button',{name:noteName,exact:true}).click();
+  await selectLine(lines[1]);
   await add.click();
   await nav('首页').click();
   await checkboxAtHome(lines[1]).waitFor();
@@ -282,28 +266,45 @@ try {
   // A new todo with no time inherits the usual eight hours, even when that falls after midnight.
   await page.clock.setFixedTime(new Date('2026-11-26T23:40:00+08:00'));
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'返回笔记库'}).click();
   await page.getByRole('button',{name:/^(新建|新建笔记)$/}).first().click();
   await title.fill('寄件备忘');
   const overnight='准备寄件纸箱';
   await body.fill(overnight);
-  await hoverLine(overnight);
+  await selectLine(overnight);
   await add.click();
   await page.waitForFunction(needle=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.some(note=>
     note.todos?.some(todo=>todo.text===needle && todo.dueAt==='2026-11-26T23:40:00.000Z')),overnight);
   await page.getByRole('status').filter({hasText:'已加入日程 · 11月27日 07:40'}).waitFor();
   await nav('首页').click();
-  const shortcut=schedule.getByRole('button',{name:/下一项待办.*明天 07:40.*准备寄件纸箱/});
-  await shortcut.waitFor();
-  await shortcut.screenshot({path:path.join(out,'next-personal-todo.png'),animations:'disabled'});
+  assert.equal(await schedule.getByText('下一项待办',{exact:true}).count(),0);
   assert.equal(await homeLine(overnight).count(),0,'明早的事项没有重复计入今天的列表');
-  await shortcut.click();
-  assert.equal(await schedule.getByRole('button',{name:/^2026-11-27/}).getAttribute('aria-pressed'),'true');
-  await homeLine(overnight).waitFor();
-  await completeAtHome(overnight);
+  await schedule.getByRole('button',{name:/^2026-11-27/}).click();
+  await homeLine(overnight).click();
+  const editor = page.getByRole('dialog',{name:'编辑日程',exact:true});
+  assert.equal(await editor.getByLabel('日程标题').inputValue(),overnight);
+  await editor.getByLabel('日程标题').fill('整理寄件材料');
+  await editor.getByRole('button',{name:/选择待办日期/}).click();
+  const calendar = page.locator('dialog.qr-board-calendar');
+  await calendar.getByRole('button',{name:'2026-11-28'}).click();
+  await calendar.getByRole('button',{name:'确定',exact:true}).click();
+  await editor.getByRole('button',{name:/选择待办时间/}).click();
+  const clock = page.getByRole('dialog',{name:'选择时间'});
+  await clock.getByRole('spinbutton',{name:'小时'}).fill('09');
+  await clock.getByRole('spinbutton',{name:'分钟'}).fill('25');
+  await clock.getByRole('button',{name:'确定'}).click();
+  await editor.getByRole('button',{name:'保存',exact:true}).click();
+  await homeLine('整理寄件材料').waitFor();
+  await page.reload();
+  await schedule.getByRole('button',{name:/^2026-11-28/}).click();
+  await homeLine('整理寄件材料').waitFor();
+  const edited = personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「整理寄件材料」',exact:true})});
+  assert.equal(await edited.locator('.qh-entry-time time').innerText(),'09:25');
+  assert.equal((await notes()).find(note=>note.title==='寄件备忘').body,overnight);
+  await completeAtHome('整理寄件材料');
   await schedule.getByRole('button',{name:'回到今天',exact:true}).click();
-  assert.equal(await shortcut.count(),0,'已完成的事项不再当作下一项待办');
   assert.deepEqual(errors, []);
-  console.log('OK: line hover/caret, five local deadlines including 24:00, personal and AI groups, scope-safe AI progress, board focus, expanding date, deferred project task and repeat send, navigation, daily ordering, persistent two-way completion, original line, remove completed todo, persist ordinary text, restore schedule, next day, mobile, overnight eight-hour shortcut and AI rescheduling without a new run.');
+  console.log('OK: selected text, five local deadlines including 24:00, personal and AI groups, scope-safe AI progress, board focus, expanding date, deferred project task and repeat send, navigation, daily ordering, persistent two-way completion, original line, remove completed todo, persist ordinary text, restore schedule, next day, mobile, persisted schedule rename and date/time editing and AI rescheduling without a new run.');
 } catch (error) {
   if (errors.length) console.error(errors);
   await page.screenshot({path: path.join(out, 'home-note-failure.png')}).catch(()=>{});

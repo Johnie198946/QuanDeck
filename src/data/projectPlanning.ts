@@ -1,4 +1,6 @@
 import { taskKey } from './collaboration';
+import type { TaskDue } from './intelligence';
+import { instant, timeInZone } from './timeline';
 import type { Snapshot } from './types';
 
 export const priorityLevels = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'] as const;
@@ -20,7 +22,9 @@ export interface ProjectPlanning {
   changes?: {eventId:string;key:string;fields:PlannedTask;previous?:PlannedTask}[];
 }
 export type PlanningEdit =
-  | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; expectedSpecRevision?: number; criteria?: string[] }
+  | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; expectedSpecRevision?: number; criteria?: string[]; deadline?: { expected: TaskDue | null; time?: string } }
+  | { kind: 'appointment'; planId: string; date: string; time?: string; expectedRevision: number;
+      expected: { date: string; start: string; timing: 'immediate' | 'scheduled'; reminderAt?: string } }
   | { kind: 'order'; order: string[]; expectedRevision: number };
 
 const dayMs = 86400000;
@@ -36,6 +40,59 @@ export function optionalDate(value?: string) {
   if (!value) return undefined;
   if (dateDay(value) === undefined) throw Error('请选择有效日期');
   return value;
+}
+
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+export function setPlanningDeadline(snapshot: Snapshot, edit: Extract<PlanningEdit, {kind:'task'}>, end?: string) {
+  if (!edit.deadline) return;
+  const task = snapshot.tasks[edit.taskId];
+  if (edit.itemId || !task || !end) throw Error('请选择主任务的截止日期');
+  const {expected, time} = edit.deadline;
+  const prior = task.due;
+  if (!('expected' in edit.deadline) || (prior?.date ?? null) !== (expected?.date ?? null) ||
+      prior?.time !== expected?.time || prior?.precision !== expected?.precision || prior?.period !== expected?.period)
+    throw Error('任务截止时间已变化，请重新打开日历');
+  if (time === undefined && prior?.precision === 'period' && prior.period) {
+    const label = {morning:'上午', afternoon:'下午', evening:'傍晚', night:'晚上'}[prior.period];
+    task.due = {...prior, date:end, rawText:end + ' ' + label};
+    return;
+  }
+  const clock = time ?? (prior?.precision === 'time' ? prior.time : '') ?? '';
+  if (clock !== '') {
+    if (typeof clock !== 'string' || !clockTime.test(clock)) throw Error('任务截止时间无效');
+    instant(clock, end, snapshot.project.timeZone);
+  }
+  task.due = clock ? {date:end, precision:'time', time:clock, rawText:end+' '+clock}
+    : {date:end, precision:'date', rawText:end};
+}
+
+/** Legacy appointments belong to a project but have no backing task. */
+export function rescheduleAppointment(snapshot: Snapshot, edit: Extract<PlanningEdit, {kind:'appointment'}>) {
+  const plan = snapshot.plans.find(row => row.id === edit.planId && !row.cancelled && !row.taskId && !row.workItemId);
+  const {expected, date, time} = edit;
+  if (!plan || !expected || (plan.date ?? snapshot.date) !== expected.date ||
+      plan.start !== expected.start || (plan.timing ?? 'scheduled') !== expected.timing ||
+      plan.reminder?.at !== expected.reminderAt) throw Error('日程已变化，请重新打开日历');
+  if (dateDay(date) === undefined || (time !== undefined && (typeof time !== 'string' || time && !clockTime.test(time))))
+    throw Error('请选择有效的日期和时间');
+  const zone = snapshot.project.timeZone ?? 'Asia/Shanghai';
+  if (plan.timing === 'immediate') {
+    if (time === '') delete plan.reminder;
+    else if (time !== undefined) plan.reminder = {source:'manual', at:instant(time, date, zone)};
+    else if (plan.reminder) {
+      const original = Date.parse(plan.reminder.at);
+      const minute = Date.parse(instant(timeInZone(original, zone), date, zone));
+      const at = new Date(minute + ((original % 60000) + 60000) % 60000).toISOString();
+      plan.reminder = {source:'manual', at};
+    }
+  } else {
+    const start = time ?? plan.start;
+    if (!clockTime.test(start)) throw Error('已排入日程的事项需要开始时间');
+    instant(start, date, zone);
+    plan.start = start;
+  }
+  plan.date = date;
 }
 export function planningTask(snapshot: Snapshot, taskId: string, itemId?: string): PlannedTask {
   const own = snapshot.projectPlanning?.tasks[taskKey(taskId, itemId)];

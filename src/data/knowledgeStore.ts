@@ -5,10 +5,12 @@ import { validateTaskAttachments } from './taskAttachments';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds, checkExistingFollowup, checkFollowupTarget, checkFollowupRequest, type FollowupRequest } from './scheduleProgress';
 import { matchesDayEnd, resolveNoteTodoDue } from './noteTodoDue';
 import { outcomeUrl, todoLineText, type NoteTodo } from './noteTodos';
+import { checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
+import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
 import { eraseKnowledgeNote, unreferencedNoteFiles, outcomeFileIds } from './deleteKnowledgeNote';
 import { removeOutputFile } from './outputFiles';
-import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, parseKnowledge, type KnowledgeLibrary } from './knowledgeNotes';
+import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, parseKnowledge, updateNote, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
 
 const changed = 'quandeck:personal-knowledge';
 let mutationTail: Promise<void> = Promise.resolve();
@@ -67,7 +69,7 @@ export function mutateKnowledge(
       const library = parseKnowledge(before);
       const previousReceipts=library.notes.flatMap(outcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
-      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.expansions]);
+      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.expansions, edited.coverId]);
       const previousDetails=details();
       mutate(library);
       if (edited && details()!==previousDetails) edited.updatedAt=new Date().toISOString();
@@ -137,6 +139,23 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
     if (!todos.some(todo => todo.lineIndex === lineIndex)) todos.push(candidate);
   },noteId);
   return library.notes.find(item => item.id === noteId)!.todos!.find(todo => todo.lineIndex === lineIndex)!;
+}
+
+export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit, legacyFollowup = false) {
+  await mutateKnowledge(library => {
+    const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
+    if (!todo) throw Error('原笔记中的这条待办已移除');
+    const target = legacyFollowup ? todo.followup : todo;
+    if (!target || (legacyFollowup && (!todo.completedAt || todo.followup?.receivedAt))) throw Error('这条跟进已结束或移除');
+    const originalTitle = legacyFollowup ? '跟进 · '+todo.text : todo.text;
+    checkScheduleEdit(edit, target.scheduleTitle ?? originalTitle, Date.parse(target.dueAt));
+    if (edit.title === originalTitle) delete target.scheduleTitle;
+    else target.scheduleTitle = edit.title;
+    if (edit.timeChanged) {
+      target.dueAt = new Date(edit.at).toISOString();
+      target.dayEnd = edit.dayEnd;
+    }
+  }, noteId);
 }
 
 export async function addNoteTodoProgress(noteId: string, todoId: string, id: string, text: string, legacy = false, move?: ProgressMove): Promise<void> {
@@ -285,4 +304,39 @@ export async function confirmNoteAction(answerNoteId:string,answerId:string):Pro
   const library=await mutateKnowledge(library=>applyNoteAction(library,answerNoteId,answerId,new Date().toISOString()),answerNoteId);
   const plan=library.notes.find(n=>n.id===answerNoteId)?.expansions.find(e=>e.id===answerId)?.actionPlan;
   if(plan?.status!=='applied')throw Error(plan?.message??'笔记未修改，请重新提问。');
+}
+
+export async function saveNoteCover(noteId: string, original: string | undefined, choice?: {id:string; url:string}, newNote?: KnowledgeNote) {
+  await mutateKnowledge(library => {
+    let note = library.notes.find(item => item.id === noteId);
+    if (!note) {
+      if (!choice || newNote?.id !== noteId || library.deletedNoteIds?.includes(noteId)) throw Error('这篇笔记已不存在，请重新打开。');
+      note = {...newNote};
+      library.notes.push(note);
+    }
+    if (note.coverId !== original && note.coverId !== choice?.id) throw Error('封面已在其他窗口更改，请重新打开后选择。');
+    note.coverId = choice?.id;
+    if (choice?.id.startsWith('local-')) (library.coverImages ??= {})[choice.id] = choice.url;
+    if (original && library.coverImages && !library.notes.some(item => item.coverId === original)) delete library.coverImages[original];
+  }, noteId);
+}
+
+export async function createScheduleTodo(title: string, date: string, time: string, zone: string) {
+  const dueAt = instant(time || '24:00', date, zone);
+  const text = todoLineText(title);
+  if (!text) throw new Error('请填写待办内容。');
+  const createdAt = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const group = 'schedule-note-' + date + '-';
+  const newId = group + crypto.randomUUID();
+  await mutateKnowledge(library => {
+    const index = library.notes.findIndex(n => n.id.startsWith(group) && !n.archivedAt);
+    const previous = library.notes[index];
+    const body = previous?.body ? previous.body + '\n\n' + title : title;
+    const note: KnowledgeNote = previous ? updateNote(previous, { title: previous.title, body }, createdAt) :
+      { id: newId, title: '日程待办 · ' + date, body, revision: 1, createdAt, updatedAt: createdAt, attachments: [], expansions: [], history: [] };
+    note.todos = [...(note.todos ?? []), { id, text, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time }];
+    if (previous) library.notes[index] = note;
+    else library.notes.unshift(note);
+  });
 }

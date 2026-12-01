@@ -1,3 +1,4 @@
+import { removeProjectReviewDrafts } from '../../../ui/workbench/reviewDrafts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { desktopHost } from '../../integration/desktop';
@@ -7,26 +8,43 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Icon } from '../ui/Icon';
 import './projects.css';
 
-/** The native handler owns the single permanent-delete confirmation and rechecks
- * project identity, affected data and execution state immediately before erasure. */
+/** The desktop supplies the deletion scope and revalidates the confirmation before erasure. */
 export function DeleteProjectButton({ projectId, title, className = '', label = false, onDeleted }: { projectId: string; title: string; className?: string; label?: boolean; onDeleted?: () => void }) {
   const { toast, refreshProjects } = useWorkdeck();
   const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState<{token:string;projectName:string;backupCount:number}>();
+  const [error, setError] = useState('');
+  async function preview() {
+    const host=desktopHost();
+    if (!host?.previewProjectDeletion || !host.deleteProjectPermanently) {
+      toast('请在更新后的桌面版中删除项目', 'error');return;
+    }
+    setBusy(true);setError('');
+    try {setPlan(await host.previewProjectDeletion(projectId));}
+    catch(cause){toast(cause instanceof Error ? cause.message : '无法读取项目删除范围','error');}
+    finally{setBusy(false);}
+  }
   const remove = async () => {
-    if (busy) return;
+    if (busy || !plan) return;
     const host = desktopHost();
     if (!host?.deleteProjectPermanently) { toast('请在更新后的桌面版中删除项目', 'error'); return; }
-    setBusy(true);
+    setBusy(true);setError('');
     try {
-      const result = await host.deleteProjectPermanently(projectId);
+      const result = await host.deleteProjectPermanently(projectId,plan.token);
       if (!result) return;
+      setPlan(undefined);
+      try {removeProjectReviewDrafts(projectId);} catch {toast('项目已删除，本机审阅草稿暂未清理','error');}
       onDeleted?.();
       toast(result.restartRequired ? '项目已删除，正在重新打开工作台' : '项目已删除');
       if (!result.restartRequired) void refreshProjects().catch(() => toast('项目已删除，列表暂未刷新', 'error'));
-    } catch (cause) { toast(cause instanceof Error ? cause.message : '项目尚未删除，请重试', 'error'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '项目尚未删除，请重试'); }
     finally { setBusy(false); }
   };
-  return <button type="button" className={`${label ? 'qd-btn danger' : 'qd-icon-btn qd-delete-work'} ${className}`} disabled={busy} aria-busy={busy} aria-label={`删除项目 ${title}`} title="删除项目及其本机数据" onClick={event => { event.stopPropagation(); void remove(); }}><Icon name="trash" size={15} />{label && (busy ? '正在处理…' : '删除项目')}</button>;
+  return <><button type="button" className={`${label ? 'qd-btn danger' : 'qd-icon-btn qd-delete-work'} ${className}`} disabled={busy} aria-busy={busy} aria-label={`删除项目 ${title}`} title="删除项目及其本机数据" onClick={event => { event.stopPropagation(); void preview(); }}><Icon name="trash" size={15} />{label && (busy ? '正在处理…' : '删除项目')}</button>
+    {plan&&createPortal(<ConfirmDialog destructive title="永久删除项目？" subject={plan.projectName}
+      text={`将停止项目执行，并删除项目任务、运行记录、成果、托管附件和 ${plan.backupCount} 份登记备份中的项目数据。此操作无法撤销。`}
+      confirmLabel={busy?'删除中…':'删除'} busy={busy} error={error} confirmDisabled={!!error}
+      onConfirm={()=>void remove()} onClose={()=>{if(!busy)setPlan(undefined);}}/>,document.body)}</>;
 }
 
 export function ArchiveProjectButton({ projectId, title, onArchived }: { projectId: string; title: string; onArchived?: () => void }) {

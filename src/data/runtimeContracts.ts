@@ -83,6 +83,8 @@ export interface RuntimeDriver {
     evidence:import('./evidencePreflight').CriterionEvidenceReceipt[]; files:import('./collaboration').VerifiedDeliveryFile[]}):
     Promise<import('./evidencePreflight').CriterionVisualReview|void>;
   contextAccess?(binding: RuntimeSubmissionBinding, grants?: {sourceProjectId:string;token:string;artifactIds:string[]}[]): string;
+  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): ReturnType<typeof import('./workbenchTaskBrief').readWorkbenchTaskBrief>;
+  prepareBriefFiles?(input:{projectId:string;taskId:string;workItemId?:string;connectionId:string},files:import('./types').OutputAttachment[]):Promise<{id:string;name:string;path:string;sha256:string}[]>;
   prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[]; reviewInput?:import('./blockedTask').ReviewAttachmentScope }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
   prepareReceiptFiles?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string }[]>;
   prepareSourceAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; reviewSubmissionId?: string; reworkReviewId?: string; sources: {id:string;hash:string}[] }): Promise<{ id: string; name: string; path: string; sha256: string }[]>;
@@ -102,7 +104,10 @@ export interface DirectionMessage {
   draftVersion: number; conclusionId?: string; messageId: string; text: string;
 }
 export interface RuntimeExecutionMeta {
+  workbenchBrief?:boolean;
+  workbenchContract?:import('./workbenchDeliveryChecks').WorkbenchDeliveryContract;
   timelineSequenceBase?: number;
+  progressUpdates?: {id:string;at:string;label:string;stage:string;amount:string}[];
   resumeFromRunId?: string;
   blockedInputId?: string;
   reviewWaitInterrupted?:boolean;
@@ -148,7 +153,7 @@ export interface RuntimeCommands {
   replyToResult(input: import('./resultReply').ResultReplyInput): Promise<{ok:boolean;message?:string;sessionId?:string}>;
   resolveProjectAgentConnection(projectId:string,agentId:string):Promise<{ok:boolean;message?:string;binding?:RuntimeConnectionBinding}>;
   bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<{ ok: boolean; message?: string }>;
-  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
+  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   sendDirectionMessage(input: DirectionMessage): Promise<{ ok: boolean; message?: string; sessionId?: string; recovery?: 'retry' | 'reconcile' }>;
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   startReview(submissionId: string, agentId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;

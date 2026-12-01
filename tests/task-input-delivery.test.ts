@@ -1,12 +1,225 @@
+import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } from '../ui/workbench/taskChatContinuation';
+import { workbenchCoverage } from '../src/data/workbenchDeliveryChecks';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
+import { formatBriefLists } from '../ui/workbench/formatBriefLists';
+import { criteriaEditReason } from '../ui/workbench/taskBriefData';
+import { applyCollaboration, estimateTokens } from '../src/data/collaboration';
+import { findWorkbenchFile,readWorkbenchTaskBrief } from '../src/data/workbenchTaskBrief';
+import { blankPart,briefKey,briefSources,type BriefBook } from '../ui/workbench/taskBriefData';
+import { analysisNoteId } from '../ui/workbench/projectAnalysisNotes';
+import { analysisAdmission } from '../ui/workbench/analysisTaskExecution';
 import { noteTaskKey } from '../src/data/noteTaskSource';
 import { KNOWLEDGE_STORAGE_KEY } from '../src/data/knowledgeNotes';
 import { projectMaterialPrompt, projectReceiptFiles } from '../src/data/taskMaterialContext';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
 const values=new Map<string,string>();Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v),removeItem:(k:string)=>values.delete(k)}});
+async function testWorkbenchTaskDispatch() {
+  values.clear();
+  const base=new LocalWorkdeckDataSource();
+  const project=(await base.createProject({name:'街区阅读'})).projectId!;
+  await base.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#222222'});
+  assert.equal(formatBriefLists('请交付：① 第一份；② 第二份'), '请交付：\n\n① 第一份；\n\n② 第二份');
+  assert.equal(formatBriefLists('1. 已排版\n2. 保留原样'), '1. 已排版\n2. 保留原样');
+  assert.equal(formatBriefLists('版本 3.1 与 4.0'), '版本 3.1 与 4.0');
+  const requirements='访谈对象、地点、记录格式均需在出发前确定。\n\n## 三、输出物\n1. 访谈记录.xlsx\n2. 走访说明.md';
+  const task=(await base.createTaskWithAttachments(requirements,[],project,{
+    title:'街区阅读 · 项目分析',key:noteTaskKey(analysisNoteId(project),0,requirements),noteSource:{noteId:analysisNoteId(project),lineIndex:0},
+  })).taskId!;
+  const source=(await base.createTaskWithAttachments('收集提纲',[],project)).taskId!;
+  base.mutateRuntimeProject(project,s=>{
+    const result=applyCollaboration(s,{projectId:project,idempotencyKey:'source-answer',taskId:source,
+      expectedVersion:s.collaboration!.tasks[source].version,type:'submit',payload:{body:'按楼层登记书目与访谈时间',title:'走访手册'}},{kind:'human'});
+    assert.ok(result.ok,result.message);
+  });
+  const snapshot=(await base.getProjectSnapshot(project))!;
+  const ref=briefSources(snapshot).find(s=>s.ref.task===source);
+  assert.ok(ref,'the handoff selected from the drawer has a versioned result');
+  const file={id:'worksheet-file',name:'登记表.xlsx',size:512,type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',sha256:'a'.repeat(64)};
+  const book:BriefBook={[briefKey(task)]:{background:{...blankPart,text:''},plan:{...blankPart,text:''}}};
+  const parts=book[briefKey(task)];
+  const note={id:analysisNoteId(project),title:'街区阅读',body:requirements,createdAt:'now',updatedAt:'now',revision:1,
+    attachments:[],expansions:[],history:[],projectTaskBriefs:book,projectAnalysisChat:[{id:'message-1',materials:[{kind:'file',file}]}]};
+  const links:Record<string,{kind:'builtin';id:string}>={};
+  const lib={schema:1 as const,notes:[note],decisions:[],taskWorkflowLinks:links};
+  const calls:RuntimeRunInput[]=[];
+  const controls:{runId:string;action:string;prompt?:unknown}[]=[];
+  let incoming=(_event:RuntimeEvent)=>{};
+  let changeDuringPreparation=false;
+  const runtime=createRuntimeDataSource(base,{
+    subscribe(listener){incoming=listener;return ()=>{};},listRuns:()=>[],scan:async()=>({sessions:[]}),
+    control:async(runId,action,payload)=>{controls.push({runId,action,prompt:payload?.prompt});return {};},
+
+    readTaskBrief:(s,t,i,required)=>readWorkbenchTaskBrief(s,lib,t,i,required),
+    prepareBriefFiles:async(_input,files)=>{
+      assert.deepEqual(files,[file]);
+      if(changeDuringPreparation)parts.background!.version++;
+      return [{...file,path:'/verified/project/登记表.xlsx'}];
+    },
+    run:async input=>{
+      calls.push(input);
+      return {runId:'brief-run',sessionId:'brief-session',connectionId:input.connectionId,acceptedAt:new Date().toISOString()};
+    },
+  });
+  try {
+    await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'brief-agent',projectPath:'/verified/project'});
+    assert.deepEqual(snapshot.tasks[task].sessionIds,[],'creation is manual and must never dispatch');
+    const start=()=>runtime.dispatchProjectTask(project,task,'codex',undefined,true);
+    assert.match((await start()).message!,/任务背景/);
+    parts.background!.extra=[{storage:project,file}];
+    assert.match((await start()).message!,/验收方案/);
+    parts.plan!.refs=[{...ref.ref,signature:'stale'}];
+    assert.match((await start()).message!,/版本已变化/);
+    parts.plan!.refs=[ref.ref];
+    assert.deepEqual(findWorkbenchFile(snapshot,lib,{kind:'message',id:'message-1'},file.id),file);
+    assert.equal(findWorkbenchFile(snapshot,lib,{kind:'message',id:'wrong-turn'},file.id),undefined);
+    assert.deepEqual(findWorkbenchFile(snapshot,lib,{kind:'brief',taskId:task,section:'background'},file.id),file);
+    assert.equal(findWorkbenchFile(snapshot,lib,{kind:'brief',taskId:source,section:'background'},file.id),undefined);
+    assert.match(readWorkbenchTaskBrief(snapshot,lib,task)!.prompt,/"workflows":\[\]/);
+    assert.match(readWorkbenchTaskBrief(snapshot,lib,task)!.prompt,/访谈记录\.xlsx.*走访说明\.md/);
+    parts.deliverable={...blankPart,text:'交付用户确认的访谈地图 HTML'};
+    links[JSON.stringify([project,task,null])]={kind:'builtin',id:'japan-travel'};
+    changeDuringPreparation=true;
+    assert.match((await start()).message!,/已更新/);
+    assert.equal(calls.length,0);
+    changeDuringPreparation=false;
+    const beforeRevision=(await base.getProjectSnapshot(project))!.collaboration!;
+    const owner=beforeRevision.tasks[task];
+    const spec=beforeRevision.specs.find(spec=>spec.key===task && spec.revision===owner.specRevision)!;
+    const updated=await base.collaborate({type:'revise_task',projectId:project,taskId:task,
+      idempotencyKey:'criteria-edit',expectedVersion:owner.version,
+      payload:{goal:spec.goal,criteria:['修订后只验收带数据源的地图'],reason:criteriaEditReason}});
+    assert.ok(updated.ok,updated.message);
+    const longBrief='用每条采访记录核对出处。'.repeat(1000)+'完整资料结束标记';
+    parts.background!.text=longBrief;
+    const result=await start();
+    assert.ok(result.ok,result.message);
+    assert.equal(calls.length,1);
+    assert.ok(estimateTokens(calls[0].prompt)>16000, 'required workbench instructions exceed the old retrieval-derived limit');
+    assert.ok(calls[0].prompt.includes(longBrief),'the full brief reaches the agent');
+    assert.match(calls[0].prompt,/"验收标准":\["修订后只验收带数据源的地图"\]/);
+    assert.match(calls[0].prompt,/按楼层登记书目与访谈时间/);
+    assert.ok(calls[0].prompt.includes('/verified/project/登记表.xlsx'));
+    assert.match(calls[0].prompt,/日本行前规划/);
+    assert.match(calls[0].prompt,/交付用户确认的访谈地图 HTML/);
+    assert.ok(calls[0].prompt.includes(requirements));
+    assert.match(calls[0].prompt,/"steps":\[\{/);
+    const session=(await base.getProjectSnapshot(project))!.sessions[result.sessionId!];
+    assert.equal(session.runtime?.context.prompt,calls[0].prompt);
+    assert.equal(session.runtime?.preparedInputs?.[0].sha256,file.sha256);
+    parts.background!.text='之后编辑的资料';
+    assert.doesNotMatch(session.runtime!.context.prompt,/之后编辑/);
+    assert.match(calls[0].prompt,/criterionChecks/);
+    const runId=session.runtime!.runId!,sessionId=session.source!.sessionId;
+    let sequence=0;
+    function event(value:Partial<RuntimeEvent>) {
+      sequence++;
+      incoming({id:'brief-event-'+sequence,runId,sessionId,sequence,at:new Date(Date.now()+sequence*5000).toISOString(),...value});
+    }
+    event({status:'running'});event({status:'paused',stoppedConfirmed:true});
+    await runtime.flushRuntime();
+    const paused=(await base.getProjectSnapshot(project))!;
+    const choices=[{taskId:task,key:task,title:'街区阅读 · 项目分析'},{taskId:source,key:source,title:'收集提纲'}];
+    assert(asksToContinueTask('继续街区阅读 · 项目分析',choices.map(choice=>choice.title)));
+    assert(!asksToContinueTask('如何继续执行？'));
+    assert.equal(resolveTaskContinuation(paused,choices,'继续执行，保留访问记录').target?.taskId,task);
+    assert.equal(resolveTaskContinuation(paused,choices,'继续收集提纲',{taskId:task}).target?.taskId,source,'named task outranks stale composer scope');
+    assert.equal(resolveTaskContinuation(paused,choices,'继续另一个任务').options?.length,1,'unrecognized explicit target is not guessed');
+    assert.equal(resolveTaskContinuation(paused,[...choices,{taskId:source,key:'duplicate',title:choices[0].title}],'继续街区阅读 · 项目分析').options?.length,2);
+    const route=planTaskContinuation(paused,{taskId:task});
+    assert('session' in route && route.action==='resume' && route.session.id===session.id);
+    const chat={prompt:'继续执行，保留访问记录',chatContinuation:true,chatTurnId:crypto.randomUUID()};
+    const resumed=await runtime.controlSession(session.id,'resume',chat);
+    assert(resumed.ok,resumed.message);
+    assert.equal(controls.at(-1)?.runId,runId);
+    assert.match(String(controls.at(-1)?.prompt),/继续执行，保留访问记录/);
+    assert.match(String(controls.at(-1)?.prompt),/按楼层登记书目与访谈时间/);
+    assert.match(String(controls.at(-1)?.prompt),/登记表.xlsx/);
+    assert.match(String(controls.at(-1)?.prompt),/修订后只验收带数据源的地图/);
+    assert.doesNotMatch(String(controls.at(-1)?.prompt),/之后编辑/);
+    assert((await runtime.controlSession(session.id,'resume',chat)).ok);
+    assert.equal(controls.filter(control=>control.action==='resume').length,1);
+    event({status:'running'});
+    const binding=session.runtime!.collaboration!;
+    const submission={schemaVersion:'quandeck.runtime.v1',binding,kind:'result',idempotencyKey:'no-checks',payload:{title:'访谈地图',body:'地图正文',planCheck:'按照楼层登记手册复核了采访日期'}};
+    event({submission});
+    await runtime.flushRuntime();
+    const omitted=(await base.getProjectSnapshot(project))!;
+    assert.equal(omitted.sessions[session.id].runtime?.submissionIssue?.code,'WORKBENCH_CRITERIA_REQUIRED');
+    assert(!omitted.collaboration!.artifacts.some(artifact=>artifact.title==='访谈地图'));
+    const checks=[{index:0,outcome:'supported',evidence:'访谈地图第一节列出数据源'}];
+    assert(workbenchCoverage(session.runtime!.workbenchContract,{body:'地图正文',planCheck:submission.payload.planCheck,criterionChecks:[{...checks[0],outcome:'missing'}]}).error);
+    event({submission:{...submission,idempotencyKey:'with-checks',payload:{...submission.payload,criterionChecks:checks}}});
+    await runtime.flushRuntime();
+    const checked=(await base.getProjectSnapshot(project))!;
+    assert.match(checked.collaboration!.artifacts.find(artifact=>artifact.title==='访谈地图')?.body??'',/验收方案执行记录[\s\S]*按照楼层登记手册[\s\S]*验收标准对照[\s\S]*访谈地图第一节列出数据源/);
+
+  }finally{runtime.dispose();}
+}
+async function testFreshWorkbenchSubtasks() {
+  values.clear();
+  const base = new LocalWorkdeckDataSource();
+  const other = (await base.createProject({name:'其他项目'})).projectId!;
+  await base.createTaskWithAttachments('外部项目专用记录', [], other);
+  const project = (await base.createProject({name:'本地子任务验收'})).projectId!;
+  await base.registerAgent({id:'codex',name:'Codex',short:'C',color:'#222222'});
+  const root = (await base.createTaskWithAttachments('准备采访', [], project)).taskId!;
+  const left = (await base.addManualSubtask(root,root,'整理提纲')).itemId!;
+  const right = (await base.addManualSubtask(root,root,'整理名册')).itemId!;
+  let listener = (_event: RuntimeEvent) => {};
+  const calls: RuntimeRunInput[] = [];
+  const book: BriefBook = {};
+  for (const item of [left,right]) book[briefKey(root,item)] = {
+    background:{...blankPart,text:'编辑背景'+item},plan:{...blankPart,text:'编辑方案'+item},
+  };
+  const lib = {schema:1 as const,notes:[{id:analysisNoteId(project),title:'项目分析',body:'',createdAt:'now',
+    updatedAt:'now',revision:1,attachments:[],history:[],expansions:[],projectTaskBriefs:book}],decisions:[]};
+  const runtime = createRuntimeDataSource(base,{
+    subscribe(fn){listener=fn;return ()=>{};},listRuns:()=>[],scan:async()=>({sessions:[]}),control:async()=>({}),
+    readTaskBrief:(s,t,i,required)=>readWorkbenchTaskBrief(s,lib,t,i,required),
+    run:async input=>{
+      calls.push(input);
+      return {runId:'attempt-'+calls.length,sessionId:'source-'+calls.length,connectionId:input.connectionId,acceptedAt:new Date().toISOString()};
+    },
+  });
+  try {
+    await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'subtask-agent',projectPath:'/verified/subtasks'});
+    const first = await runtime.dispatchProjectTask(project,root,'codex',left,true);
+    assert.ok(first.ok,first.message);
+    assert.match(calls[0].prompt,/协作黑板/);
+    assert.ok(calls[0].prompt.includes('编辑背景'+left));
+    assert.equal(calls[0].sourceSessionId,undefined);
+    const newTask = (await base.createTaskWithAttachments('后来登记的回访',[],project)).taskId!;
+    const second = await runtime.dispatchProjectTask(project,root,'codex',right,true);
+    assert.ok(second.ok,second.message);
+    const boardFor = (call:RuntimeRunInput) => call.prompt.split('协作黑板（当前待办，按标识查阅台账）\n').at(-1)!;
+    assert.ok(boardFor(calls[1]).includes(newTask));
+    assert.ok(calls[1].prompt.includes('编辑方案'+right));
+    assert.equal(calls[1].sourceSessionId,undefined);
+    listener({id:'failure',at:new Date(Date.now()+500).toISOString(),sequence:1,runId:'attempt-1',sessionId:'source-1',status:'failed',stoppedConfirmed:true});
+    await runtime.flushRuntime();
+    const failed=(await base.getProjectSnapshot(project))!;
+    assert.equal(analysisAdmission(failed,failed.tasks[root],undefined,left).retrySession?.id,first.sessionId);
+    book[briefKey(root,left)].plan!.text='修订后的采访方案';
+    const retried = await runtime.retryDispatch(first.sessionId!,true,'继续整理提纲，补充来源');
+    assert.ok(retried.ok,retried.message);
+    assert.equal(calls.length,3);
+    assert.equal(calls[2].resumeFromRunId,undefined);
+    assert.equal(calls[2].sourceSessionId,undefined);
+    assert.ok(boardFor(calls[2]).includes(newTask));
+    assert.match(calls[2].prompt,/后来登记的回访/);
+    assert.match(calls[2].prompt,/修订后的采访方案/);
+    assert.match(calls[2].prompt,/继续整理提纲，补充来源/);
+    for (const call of calls) assert.doesNotMatch(call.prompt,/外部项目专用记录/);
+    const snapshot=(await base.getProjectSnapshot(project))!;
+    assert.equal(snapshot.sessions[first.sessionId!].source?.sessionId,'source-1');
+    assert.equal(snapshot.sessions[second.sessionId!].source?.sessionId,'source-2');
+    const successor=snapshot.sessions[first.sessionId!].runtime?.handedOffTo;
+    assert.ok(successor && snapshot.sessions[successor].source?.sessionId==='source-3');
+  } finally {runtime.dispose();}
+}
 async function testMaterialRecallOnStart() {
   values.clear();
   const base = new LocalWorkdeckDataSource();
@@ -209,6 +422,6 @@ async function main(){
  duringPrepare=()=>base.mutateRuntimeProject(projectId,d=>{d.collaboration!.tasks[taskId].claimEpoch++;});
  assert.equal((await runtime.controlSession(sessionId,'reply',{prompt:'核对图片',inputId:'input-race',attachmentIds:[file.id]})).ok,false,'claim changes during asynchronous export fence the old reply');
  assert.equal(sent.length,2);
- runtime.dispose();await testMaterialRecallOnStart();await testSourceDirectoryClaims();console.log('task input attachment delivery and project material recall tests passed');
+ runtime.dispose();await testWorkbenchTaskDispatch();await testFreshWorkbenchSubtasks();await testMaterialRecallOnStart();await testSourceDirectoryClaims();console.log('task input attachment delivery and project material recall tests passed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

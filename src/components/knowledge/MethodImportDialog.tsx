@@ -1,3 +1,4 @@
+import { InspirationImportView } from '../../../ui/workbench/InspirationImportView';
 import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../integration/desktop';
 import {KNOWLEDGE_FILES,type KnowledgeNote} from '../../data/knowledgeNotes';
@@ -28,7 +29,7 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
   function toggle(list:string[],key:string) {return list.includes(key)?list.filter(x=>x!==key):[...list,key];}
   async function analyze(){
     const host=desktopHost();
-    if(!host?.analyzeMethod){setError('请在桌面版连接 Agent 后导入。');return;}
+    if(!host?.analyzeMethod && document.documentElement.dataset.workbench !== 'desktop'){setError('请在桌面版连接 Agent 后导入。');return;}
     const items:Item[]=[];
     for(const note of available.filter(n=>noteIds.includes(n.id))) {
       items.push({key:'n'+note.id,label:note.title,input:{kind:'note',id:note.id}});
@@ -38,6 +39,7 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
     try {urls.forEach(raw=>{const url=new URL(raw);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error();items.push({key:'u'+url.href,label:url.hostname,input:{kind:'url',url:url.href}});});}
     catch {setError('请输入完整的公开网页地址，每行一个。');return;}
     if(!items.length)return;
+    if(!host?.analyzeMethod){setError('请在桌面版连接 Agent 后导入。');return;}
     setError('');setBusy('正在读取资料…');
     const response:Result[]=new Array(items.length);
     let at=0,done=0;
@@ -77,6 +79,14 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
       setError(message(cause)+(cleanup.some(r=>r.status==='rejected')?' 部分暂存文件仍需清理。':''));
     }finally{applying.current=false;if(alive.current)setBusy('');}
   }
+  if (document.documentElement.dataset.workbench === 'desktop') return <InspirationImportView
+    dialog={dialog} tab={tab} changeTab={next=>{setTab(next);setError('');}} available={available}
+    search={find} changeSearch={setFind} noteIds={noteIds} toggleNote={id=>{setNoteIds(ids=>toggle(ids,id));setError('');}}
+    files={files} addFiles={addFiles} removeFile={at=>{setFiles(values=>values.filter((_,i)=>i!==at));setError('');}}
+    links={links} changeLinks={value=>{setLinks(value);setError('');}} urlCount={urls.length} count={selectionCount}
+    results={results} chosen={chosen} toggleResult={key=>choose(keys=>toggle(keys,key))} busy={busy} error={error}
+    close={close} committing={applying.current} back={()=>{setResults(undefined);setError('');}}
+    proceed={()=>void(results?commit():analyze())}/>;
   return <dialog ref={dialog} className="qd-method-import-dialog" aria-labelledby="qd-method-title" onCancel={e=>{e.preventDefault();if(!applying.current)close();}}>
     <header><div><h3 id="qd-method-title">{results?'画布预览':'灵感识别'}</h3><p>{results?'核对需求、方法与结果，再加入当前画布。':'从文件、网页或笔记生成可运行的画布。'}</p></div><button aria-label="关闭导入" disabled={applying.current} onClick={close}><Icon name="close" size={17}/></button></header>
     <div className="qd-method-body">

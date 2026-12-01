@@ -62,10 +62,7 @@
 .qh-schedule-list > li > input[type=checkbox] { width:18px; height:18px; accent-color:var(--qh-blue); cursor:pointer; }
 .qh-schedule-list > li > svg { color:var(--qh-muted); }
 .qh-schedule-list > li.is-done .qh-entry-copy strong { color:var(--qh-muted); text-decoration:line-through; }
-.qh-schedule-empty { min-height:146px; text-align:center; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--qh-muted); }
-.qh-schedule-empty > svg { color:var(--qh-blue); margin-bottom:3px; }
-.qh-schedule-empty strong { color:var(--qh-ink); font-size:15px; font-weight:600; }
-.qh-schedule-empty p, .qh-schedule-error { font-size:13px; max-width:40ch; }
+.qh-schedule-error { font-size:13px; max-width:40ch; }
 .qh-schedule-error { color:var(--qd-error); }
 @media(max-width:580px) {
   .qh-panel.qh-schedule { padding:14px 10px; min-height:315px; }

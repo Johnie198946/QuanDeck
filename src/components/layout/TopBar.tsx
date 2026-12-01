@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
+import { NavigationGlyph } from './NavigationGlyph';
 import { Icon, type IconName } from '../ui/Icon';
 import './product-shell.css';
 
@@ -17,23 +18,33 @@ const navigation: { page: MainPage; label: string; icon: IconName }[] = [
 
 type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 
-export function ProductNavigation({ page, onNavigate, onSettings, running, offline }: NavigationProps & {
+export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, reportOpen, running, offline, projectAttentionCount=0 }: NavigationProps & {
   onSettings: () => void;
+  onOpenReport: () => void;
+  reportOpen: boolean;
   running: number;
+  projectAttentionCount?:number;
   offline: boolean;
 }) {
   const { preferences } = usePreferences();
+  const workbench = document.documentElement.dataset.workbench === 'desktop';
   return <aside className="qd-product-navigation">
     <button className="qd-product-brand" type="button" onClick={() => onNavigate('home')} aria-label="QuanDeck 首页"><QuanDeckLogo /></button>
     <nav aria-label="主导航">
-      {navigation.map(item => <button type="button" key={item.page} aria-current={page === item.page ? 'page' : undefined} onClick={() => onNavigate(item.page)}>
-        <Icon name={item.icon} size={20} /><span>{item.label}</span>
+      {navigation.filter(item => !workbench || (item.page !== 'search' && item.page !== 'monitor')).map(item => <button type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
+        aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
+        <span className="qd-nav-glyph">
+          <NavigationGlyph name={item.icon} current={page === item.page && !reportOpen}/>
+          {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
+        </span><span>{item.label}</span>
       </button>)}
     </nav>
     <div className="qd-rail-footer">
       {running > 0 && !offline && <button type="button" className="qd-rail-activity" onClick={() => onNavigate('monitor')} title="查看 Agent 执行情况">
         <span className="qd-rail-status-dot" aria-hidden="true" /><span>Agent 执行中</span><strong>{running} 项</strong>
       </button>}
+      <button className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
+        aria-current={reportOpen ? 'page' : undefined} onClick={onOpenReport}>工作汇报</button>
       <button className="qd-product-settings" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label="设置" title="个人资料与设置">
         <span className="qd-product-avatar" aria-hidden="true">
           {preferences.avatar ? <img alt="" src={preferences.avatar} /> : Array.from(preferences.name)[0] || '我'}

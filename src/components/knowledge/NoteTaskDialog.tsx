@@ -1,3 +1,4 @@
+import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
 import { deliverCanvasMaterials } from '../../data/canvasTaskMaterials';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -6,8 +7,8 @@ import { NoteResultContinuation, useNoteContinuation } from './NoteResultContinu
 import { noteTaskKey, noteSelectionTaskKey, type NoteSourceRef } from '../../data/noteTaskSource';
 import { DeferredNoteImage } from './NoteThumbnail';
 import { copyNoteDispatchFiles, isNoteImage, type DispatchPictureChoices } from '../../data/noteDispatchPictures';
-import { MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS, noteImageLimitIssue } from '../../data/taskAttachments';
-import { saveOutputFile } from '../../data/outputFiles';
+import { MAX_TASK_ATTACHMENTS, inlineNoteImages } from '../../data/taskAttachments';
+import { normalFileLimit, saveOutputFile } from '../../data/outputFiles';
 import type { OutputAttachment } from '../../data/types';
 import { clearProjectDraft, projectDraftInput, storeProjectDraft, type ProjectIntake, type SavedProjectDraft } from '../../data/projectIntake';
 import { ProjectConflictActions, ProjectIntakeFields } from '../projects/ProjectIntakeFields';
@@ -261,9 +262,6 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       if (blockReason) throw Error(blockReason);
       if (!continuing && source.pictures?.needsChoice && !selectedNoteFiles.some(isNoteImage) && !extraFiles.some(isNoteImage) && !textOnly) throw Error('请选择配图，或勾选「不附配图」。');
       if (selectedNoteFiles.length + extraFiles.length > MAX_TASK_ATTACHMENTS) throw Error('每个任务最多添加 20 个附件');
-      if (extraFiles.some(file => file.size > MAX_ATTACHMENT_BYTES)) throw Error('每个附件最多 25 MB，请调整所选文件。');
-      const imageIssue = noteImageLimitIssue([...selectedNoteFiles,...extraFiles]);
-      if (imageIssue) throw Error(imageIssue);
       const { noteId, lineIndex, todoId, selection, answerRef } = source;
       if (source.localDraft || answerRef) {
         const latest = await readKnowledge();
@@ -309,16 +307,18 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         savedNoteFiles.current = {projectId:id,selection:noteFileKey,files:copies};
       }
       const uploaded: OutputAttachment[] = [];
-      for (const file of extraFiles) uploaded.push(await saveOutputFile(id,file,true));
+      for (const file of extraFiles) uploaded.push(await saveOutputFile(id,file,true,true));
       const noteFiles = [...new Map([...savedNoteFiles.current.files,...uploaded].map(file=>[file.id,file])).values()];
       const attachments = [...new Map([...noteFiles,...canvasFiles,...(fixed?.files ?? [])].map(file=>[file.id,file])).values()];
-      const ordinaryFileIds = noteFiles.filter(file=>!isNoteImage(file)).map(file=>file.id);
-      const origin = {key,title:source.noteTitle,noteSource,logic,customTags:instructions,
+      const inlineIds = inlineNoteImages(noteFiles).map(file=>file.id);
+      const ordinaryFileIds = noteFiles.filter(file=>!inlineIds.includes(file.id)).map(file=>file.id);
+      const analyzeOnArrival = !!host?.retryNoteTaskAnalysis && !continuing;
+      const origin = {key,analyzeOnArrival,title:source.noteTitle,noteSource,logic,customTags:instructions,
         ...(source.todoId && source.sourceDueAt && {sourceDueAt:source.sourceDueAt}),
         ...(scheduleLater && {schedule:{date:chosenDate,start:scheduleTime,...(duration && {minutes:Number(duration)})}}),
         ...(fixed && {continuation:fixed.origin}), ...(canvasFiles.length && {canvasFileIds:[...new Set(canvasFiles.map(file=>file.id))]}),
         ...(fixed && ordinaryFileIds.length && {noteFileIds:ordinaryFileIds}),
-        ...((fixed || canvasFiles.length) && {noteImageIds:noteFiles.filter(isNoteImage).map(file=>file.id)})};
+        ...((fixed || canvasFiles.length || inlineIds.length < noteFiles.filter(isNoteImage).length) && {noteImageIds:inlineIds})};
       const result = agentId ? await sendNoteDispatch(runtime,{projectId:id,text:source.text,retry,attachments,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
         await api.createTaskWithAttachments(source.text,attachments,id,origin);
       if (!result.taskId) throw Error(result.message || '未创建任务，请重试');
@@ -329,9 +329,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         } catch { /* Sending works without remembering a destination. */ }
       } else if (result.ok && !agentId) { try { localStorage.removeItem(preferenceKey); } catch { /* optional local preference */ } }
       const message = result.message || '请打开任务查看当前进展。';
-      if (result.ok && result.dispatchMode !== 'conflict') {
+      if (result.ok && (analyzeOnArrival || result.dispatchMode !== 'conflict')) {
         let acknowledgement = agentId ? agentLabel + ' 已受理，结果会回到这条笔记。' : '仅保存任务，尚未派发。';
         if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
+        if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，项目分析会出现在帮你管。';
         if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement});
         else { toast(acknowledgement); onClose(); }
       } else {
@@ -360,7 +361,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         if (isNoteImage(file)) setTextOnly(false);
         setError('');
       }}/>
-      {isNoteImage(file) && (preview ? <img src={preview} alt=""/> : <DeferredNoteImage noteId={source.noteId} file={file} alt=""/>)}
+      {isNoteImage(file) && file.size <= normalFileLimit && (preview ? <img src={preview} alt=""/> : <DeferredNoteImage noteId={source.noteId} file={file} alt=""/>)}
       <span>{file.name}</span>
     </label>;
   }
@@ -423,7 +424,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         <details className="qd-note-send-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
           <summary>思路与设置{selected.length+customTags.length>0 && <small>{selected.length+customTags.length} 个思路</small>}</summary>
           <label className="qd-handoff-field">执行时间<select value={scheduleLater?'scheduled':'now'} disabled={busy}
-            onChange={event=>setScheduleLater(event.target.value==='scheduled')}><option value="now">立即执行</option><option value="scheduled">指定开始时间</option></select></label>
+            onChange={event=>setScheduleLater(event.target.value==='scheduled')}><option value="now">{host?.retryNoteTaskAnalysis && !continuing ? '分析后手动开始' : '立即执行'}</option><option value="scheduled">指定开始时间</option></select></label>
           {scheduleLater && <div className="qd-note-schedule-fields">
             <label className="qd-handoff-field">开始日期<input type="date" value={chosenDate} disabled={busy} required onChange={event=>setScheduleDate(event.target.value)}/></label>
             <label className="qd-handoff-field">开始时间<input type="time" value={scheduleTime} disabled={busy} required onChange={event=>setScheduleTime(event.target.value)}/></label>
@@ -437,7 +438,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
               {customTags.map(tag=><button type="button" className="qd-custom-tag" key={tag} disabled={busy} aria-label={'移除补充 '+tag}
                 onClick={()=>setCustomTags(customTags.filter(label=>label!==tag))}>{tag}<Icon name="close" size={12}/></button>)}
             </div>}
-            <input id="qd-method-search" placeholder="搜索帮你想的思路，或写下补充并按回车" maxLength={1000} disabled={busy}
+
+            {document.documentElement.dataset.workbench === 'desktop' ? <MethodSuggestions busy={busy} matches={matches} query={tagQuery}
+              onQuery={setTagQuery} editing={editingTags} setEditing={setEditingTags}
+              addMethod={addMethod} addCustom={addCustom}/> : <>            <input id="qd-method-search" placeholder="搜索帮你想的思路，或写下补充并按回车" maxLength={1000} disabled={busy}
               autoComplete="off" value={tagQuery} onFocus={()=>setEditingTags(true)}
               onChange={e=>{setTagQuery(e.target.value);setEditingTags(true);}}
               onKeyDown={e=>{
@@ -448,7 +452,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             {editingTags && (matches.length>0 || tagQuery.trim()) && <div className="qd-method-options">
               {matches.map(group=><button type="button" key={group.id} onClick={()=>addMethod(group.id)}>{group.title}</button>)}
               {tagQuery.trim() && <button type="button" onClick={addCustom}>添加补充「{tagQuery.trim()}」</button>}
-            </div>}
+            </div>}</>}
           </div>
           {selected.some(group=>group.canvasScope) && <small className="qd-method-hint">所选画布中的数据、关联笔记、原文件和方法结果将随任务发送。</small>}
           {logic.length>0 && <details className="qd-method-preview"><summary>随任务发送的 {logic.length} 条连线</summary><ol>

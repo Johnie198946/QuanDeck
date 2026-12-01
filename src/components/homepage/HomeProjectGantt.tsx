@@ -1,3 +1,5 @@
+import {useContext} from 'react';
+import {TaskProgressScope} from '../../../ui/workbench/taskProgressScope';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { AgendaEntry } from '../../data/agendaSchedule';
 import { dateDay, dayText, ganttColumns, planningTask, type PlannedTask } from '../../data/projectPlanning';
@@ -23,6 +25,7 @@ type Row = {
   state: BoardCard['state'];
   appointment?: AgendaEntry;
   planned: Timing;
+  estimate?: {at:number;until:number};
   occurrence?: ReturnType<typeof scheduleOccurrence>;
 };
 
@@ -51,7 +54,12 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: stri
     const task = !itemId && card.taskId ? project?.tasks[card.taskId] : undefined;
     const timing: Timing = { first:dateDay(plan.start), last:dateDay(plan.end ?? task?.due?.date), milestone:plan.milestone };
     if (card.taskId) timing.startedAt = starts?.get(taskKey(card.taskId, itemId));
-    const row = { card, key, title, state, itemId, nested:!!itemId, planned:timing };
+    const created = Date.parse(task?.createdAt ?? '');
+    const deadline = scheduled[0]?.end ?? scheduled[0]?.at;
+    const duration = task?.estimate && task.estimate>0 ? Math.min(1440, task.estimate)*60_000 : 86_400_000;
+    const estimate = task && card.owners.includes('agent') && Number.isFinite(created)
+      ? {at:created,until:Math.min(created+duration,deadline!==undefined && deadline>created ? deadline : created+duration)} : undefined;
+    const row = { card, key, title, state, itemId, nested:!!itemId, planned:timing,estimate };
     if (scheduled.length === 1) {
       const entry = scheduled[0];
       rows.push({...row, state:entry.done ? 'done' : state === 'done' ? 'pending' : state, appointment:entry});
@@ -59,7 +67,7 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: stri
       rows.push(row);
       for (const entry of scheduled) rows.push({...row, key:entry.key, title:entry.title, nested:true,
         state:entry.done ? 'done' : entry.progress?.length ? 'running' : 'pending',
-        appointment:entry, planned:{}});
+        appointment:entry, planned:{}, estimate:undefined});
     }
   }
   for (const card of cards) {
@@ -86,8 +94,9 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: stri
 }
 
 export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask, onOpenProject, onOpenSchedule, onOpenNote}: BoardProps & {cards:BoardCard[]}) {
+  const taskScope=useContext(TaskProgressScope);
   const [offset,setOffset] = useState(0);
-  const [scale,setScale] = useState<'day'|'week'|'sixWeeks'>('day');
+  const [scale,setScale] = useState<'day'|'week'|'sixWeeks'>(() => document.documentElement.dataset.workbench === 'desktop' ? 'week' : 'day');
   const [statusFilter,setStatusFilter] = useState('all');
   const [closed,setClosed] = useState<string[]>([]);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -124,16 +133,17 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       const project = snapshot?.project;
       const list = grouped.get(project?.id) ?? [];
       return { key:JSON.stringify(project?.id ?? null), title:project?.name ?? '个人日程', project,
-        rows:chartRows(list,snapshot,zone) };
+        rows:chartRows(list,snapshot,zone).filter(row=>!taskScope || !!row.card.taskId && taskScope.has(taskKey(row.card.taskId,row.itemId))) };
     };
     return [...(grouped.has(undefined) ? [group()] : []), ...projects.filter(p=>!p.project.deletedAt).map(group)];
-  }, [cards,projects,zone]);
+  }, [cards,projects,zone,taskScope]);
   const visibleGroups = useMemo(() => groups.flatMap(group => {
     let rows = group.rows;
     if (daily) {
       rows = rows.flatMap((row): Row[] => {
         const entry = row.appointment;
         const occurrence = entry && scheduleOccurrence(entry, selectedDate, date, zone);
+        if (row.estimate) return row.estimate.at < dayAxis.end && row.estimate.until >= dayAxis.start ? [{...row,occurrence}] : [];
         if (occurrence) return [{...row, occurrence}];
         const {first,last,milestone} = row.planned;
         const to = last ?? first, from = milestone ? to : first ?? last;
@@ -149,7 +159,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     if (statusFilter !== 'all') rows = rows.filter(row => (row.state === 'done') === (statusFilter === 'done'));
     if (!rows.length && (daily || statusFilter !== 'all')) return [];
     return [{...group,rows,count,completed}];
-  }), [groups,daily,selectedDate,selectedDay,date,zone,statusFilter]);
+  }), [groups,daily,selectedDate,selectedDay,date,zone,statusFilter,dayAxis]);
   const scrollRegion = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const region = scrollRegion.current;
@@ -176,7 +186,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     return dateDay(date)! + (at-from)/(to-from);
   }
 
-  function weekTrack(plan: Timing, state: Row['state'], fallback: string, appointment?: AgendaEntry, onOpen?: () => void) {
+  function weekTrack(plan: Timing, state: Row['state'], fallback: string, appointment?: AgendaEntry, onOpen?: () => void, taskTitle?: string) {
     const from = plan.first ?? plan.last, to = plan.last ?? plan.first;
     const hasPlan = from !== undefined && to !== undefined;
     const planStart = plan.milestone ? to : from;
@@ -200,9 +210,9 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       ? timeInZone(at,zone)+' – '+timeInZone(slotEnd!,zone) : (slot?.closed ? '完成 ' : pointLabel+' ')+time(at);
     return <span className="qhg-track qgt-period" data-stack={planVisible && slotVisible || undefined}>
       {todayLine()}
-      {planVisible && <span className="qgt-lane"><GanttBand type={planType==='计划'?'planned':'calendar'}
-        left={position(planStart)} right={position(to+1)} state={state} text={planType+' '+label}
-        description={planType+' '+label+'（按日期排定）'} onOpen={onOpen}/></span>}
+      {planVisible && <span className="qgt-lane" data-task-caption={document.documentElement.dataset.workbench === 'desktop' && taskTitle && planType==='计划' ? true : undefined}><GanttBand type={planType==='计划'?'planned':'calendar'}
+        left={position(planStart)} right={position(to+1)} state={state} text={document.documentElement.dataset.workbench === 'desktop' && taskTitle && planType==='计划' ? taskTitle : planType+' '+label}
+        description={(document.documentElement.dataset.workbench === 'desktop' && taskTitle ? taskTitle+' · ' : '')+planType+' '+label+'（按日期排定）'} onOpen={onOpen}/></span>}
       {slotVisible && at !== undefined && appointment && <span className="qgt-lane"><GanttBand
         type={hasSpan?'planned':hasWindow?'window':'deadline'} left={position(a)} right={position(b)} state={state} text={slotLabel}
         action={'打开日程 '+appointment.title+' '+time(at)}
@@ -226,7 +236,12 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     <div className="qgt-key"><span><i aria-hidden="true"/>已排时段</span><span title="从创建待办到截止；已完成事项止于实际完成时间"><i aria-hidden="true"/>待办窗口</span></div>
     {!visibleGroups.length ? <p className="qhg-empty" role="status">{daily ? selectedDate+' 没有'+(statusFilter==='done'?'已完成的':statusFilter==='open'?'未完成的':'')+'任务。' : '没有符合条件的任务。'}</p> : <div ref={scrollRegion} className="qhg-scroll" role="region" aria-label="任务时间轴" tabIndex={0}>
       <div className="qhg-grid" data-scale={scale} style={daily ? {'--hour-count':dayAxis.hours.length} as CSSProperties : undefined}>
-        <div className="qhg-line qhg-head"><span>任务与日程</span>{daily ? <DayAxisHeader axis={dayAxis} now={now}/> : <div>{columns.map(c=><time key={c.start} dateTime={dayText(c.start)}>{shortDate(c.start)}</time>)}
+        <div className="qhg-line qhg-head"><span>任务与日程</span>{daily ? <DayAxisHeader axis={dayAxis} now={now}/> : <div className={document.documentElement.dataset.workbench === 'desktop' ? 'qr-period-axis' : undefined}>{document.documentElement.dataset.workbench === 'desktop' && <div className="qr-month-axis">{columns.map((c,index)=>{
+          const month=dayText(c.start).slice(0,7);
+          if (index && dayText(columns[index-1].start).startsWith(month)) return null;
+          const boundary=columns.findIndex((next,at)=>at>index && !dayText(next.start).startsWith(month));
+          return <span key={c.start} style={{gridColumn:(index+1)+' / '+(boundary<0 ? columns.length+1 : boundary+1)}}>{Number(month.slice(5))}月</span>;
+        })}</div>}{columns.map(c=><time key={c.start} dateTime={dayText(c.start)}>{document.documentElement.dataset.workbench === 'desktop' && scale==='week' ? Number(dayText(c.start).slice(8))+'日' : shortDate(c.start)}</time>)}
           {todayLine()}{inRange && <span className="qhg-today-label" style={{left:position(day+0.5)+'%'}}>今天</span>}</div>}</div>
         {visibleGroups.map(({key,title,project,rows,count,completed}) => {
           const open=!closed.includes(key);
@@ -239,7 +254,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
             </div>{daily ? <DayTrack axis={dayAxis} now={now}/> : weekTrack({last:dateDay(project?.deadline)},'pending',project?'未设项目截止':' ')}</div>
             {open && rows.map(row => {
               const {card,appointment} = row;
-              const slot=appointment && chartSlot(appointment,date,zone,row.occurrence);
+              const slot=row.estimate ? {...row.estimate,dayEnd:false,closed:false} : appointment && chartSlot(appointment,date,zone,row.occurrence);
               const at=slot?.at;
               const stamp=at!==undefined ? dateInZone(slot?.dayEnd ? at-1 : at,zone).slice(5)+' '+(slot?.dayEnd ? '24:00' : timeInZone(at,zone)) : '';
               const source=cardSource(card);
@@ -247,7 +262,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
               const executionStamp = started !== undefined
                 ? '开始执行 '+dateInZone(started,zone).slice(5)+' '+timeInZone(started,zone)
                 : card.owners.includes('agent') && !row.nested ? '暂无执行开始记录' : '';
-              const result = !row.nested && card.results[0];
+              const result = taskScope ? (row.key===(row.itemId ? JSON.stringify([card.key,row.itemId]) : card.key) && card.results.find(entry=>entry.itemId===row.itemId)) : !row.nested && card.results[0];
               function openRow() {
                 if (appointment && at!==undefined) onOpenSchedule?.(appointment.key,slot?.dayEnd ? at-1 : at);
                 else if (project && card.taskId) onOpenBoardTask(project.id,card.taskId,row.itemId);
@@ -258,14 +273,14 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                 <div><button type="button" className="qht-row-action" onClick={openRow} title={appointment ? '打开日程 '+stamp : row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
                   <span className="qht-row-copy"><strong>{row.title}</strong>
-                    <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && (executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
+                    <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
-                </div>{daily ? <DayTrack axis={dayAxis} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
+                </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
                   availableAt={appointment && availableSince.get(appointment.key)}
                   dateOnly={!appointment && (row.planned.first !== undefined || row.planned.last !== undefined) ? (row.planned.milestone ? '里程碑' : row.planned.first === undefined ? '截止日' : row.planned.last === undefined ? '开始日' : '日期计划')+' · 未定时' : undefined}
-                  originalAt={appointment && at !== appointment.at && appointment.at < dayAxis.start && !appointment.end ? appointment.at : undefined}
-                  now={now} onOpen={openRow} title={row.title}/> : weekTrack(row.planned,row.state,'未排期',appointment,openRow)}</div>;
+                  originalAt={!row.estimate && appointment ? at !== appointment.at && appointment.at < dayAxis.start && !appointment.end ? appointment.at : undefined : undefined}
+                  now={now} onOpen={openRow} title={row.title}/> : row.estimate ? <span className="qhg-track qgt-period">{row.estimate.at < dayBounds(dayText(last-1),zone)[1] && row.estimate.until >= dayBounds(dayText(first),zone)[0] && <GanttBand type="window" left={Math.max(0,position(instantColumn(row.estimate.at)))} right={Math.min(100,position(instantColumn(row.estimate.until)))} state={row.state} text="预计时段" description={row.title+' · 创建至预计结束'} onOpen={openRow}/>}</span> : weekTrack(row.planned,row.state,'未排期',appointment,openRow,row.title)}</div>;
             })}
             {open && !rows.length && <p className="qhg-empty">暂无任务</p>}
           </section>;

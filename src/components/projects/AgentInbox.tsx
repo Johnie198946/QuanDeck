@@ -1,3 +1,4 @@
+import { ProjectInboxIndex } from "../../../ui/workbench/ProjectInboxReview";
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -49,7 +50,7 @@ function nextAction(row: InboxRow, canCorrectReferences:boolean) {
 
 interface Props {
   initial?: ProjectBoardEntry;
-  onCreateProject:()=>void;
+  onCreateProject:(color?: string)=>void;
   onOpenNote:OpenNoteSource;
   onAttention:(id:string)=>void;
   onTools:(projectId?:string)=>void;
@@ -73,7 +74,14 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
   const [projectId,setProjectId]=useState(initial?.projectId ?? '');
   const [target,setTarget]=useState(initial);
   const { state:reminders, now } = useProductAttention(projects);
-  const rows=useMemo(()=>inboxRows(projects.filter(project=>!projectId || project.project.id===projectId),target,reminders,now),[projects,projectId,target,reminders,now]);
+  const linkedTask=initial?.taskId && initial.projectId===projectId ? initial : undefined;
+  const rows=useMemo(()=>{
+    if (document.documentElement.dataset.workbench === 'desktop' && !linkedTask) return [];
+    const scoped=projects.filter(project=>!projectId || project.project.id===projectId);
+    const taskTarget=target ?? (document.documentElement.dataset.workbench === 'desktop' && linkedTask ? {projectId:linkedTask.projectId,taskId:linkedTask.taskId} : undefined);
+    const entries=inboxRows(scoped,taskTarget,reminders,now);
+    return document.documentElement.dataset.workbench === 'desktop' && linkedTask ? entries.filter(row=>row.task.id===linkedTask.taskId && row.snapshot.project.id===linkedTask.projectId) : entries;
+  },[projects,projectId,target,linkedTask,reminders,now]);
   const [filter,setFilter]=useState<InboxFilter>('all');
   const [opened,setOpened]=useState(initial?.taskId ? JSON.stringify([initial.projectId,initial.taskId]) : undefined);
   const rowRef=useRef<HTMLLIElement>(null);
@@ -108,7 +116,7 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
   },[]);
 
   return <main aria-label="Agent 任务收件箱" className="qi-inbox">
-    <header className="qi-head"><h1>帮你管</h1>
+{document.documentElement.dataset.workbench === 'desktop' ? <ProjectInboxIndex projects={projects} onOpen={onTools} onCreate={onCreateProject}/> : <>    <header className="qi-head"><h1>帮你管</h1>
       <div className="qi-head-actions">
         <details ref={menu} className="qi-menu" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeMenu(true);}}}
           onBlur={event=>{if(event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeMenu();}}>
@@ -120,21 +128,23 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
             </select></label>
             {menuProject.id && <div className="qi-menu-tools"><small>{menuProject.name}</small>
               {onEditProject && <button type="button" onClick={()=>{closeMenu(true);onEditProject(menuProject.id);}}>项目设置</button>}
-              <button type="button" onClick={()=>{closeMenu(true);onTools(menuProject.id);}}>项目工具</button>
+              <button type="button" onClick={()=>{closeMenu(true);onTools(menuProject.id);}}>{document.documentElement.dataset.workbench === 'desktop'?'打开项目':'项目工具'}</button>
             </div>}
-            {!menuProject.id && <button type="button" onClick={()=>{closeMenu(true);onTools();}}>项目工具</button>}
+            {!menuProject.id && !(document.documentElement.dataset.workbench === 'desktop') && <button type="button" onClick={()=>{closeMenu(true);onTools();}}>{document.documentElement.dataset.workbench === 'desktop'?'打开项目':'项目工具'}</button>}
           </div>
         </details>
-        <button type="button" className="qi-create-project" title="创建项目" aria-label="创建项目" onClick={onCreateProject}><Icon name="plus" size={20}/></button>
+        <button type="button" className="qi-create-project" title="创建项目" aria-label="创建项目" onClick={()=>onCreateProject()}><Icon name="plus" size={20}/></button>
       </div>
     </header>
     {projects.length>0 && <nav className="qi-shortcuts" aria-label="快速进入项目">{projects.map(({project})=><button key={project.id} type="button" title={`打开项目：${project.name}`} onClick={()=>onTools(project.id)}><Icon name="folder" size={15}/><span>{project.name}</span><Icon name="chevron-right" size={13}/></button>)}</nav>}
-    <section className="qi-stream" aria-label="收到的任务">
-      <nav className="qi-filters" aria-label="任务筛选">{filters.map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}<span>{rows.filter(row=>matches(row,key)).length}</span></button>)}</nav>
+</>}
+    {(!(document.documentElement.dataset.workbench === 'desktop') || linkedTask) && <section className="qi-stream" aria-label="收到的任务">
+
+      {!(document.documentElement.dataset.workbench === 'desktop') && <nav className="qi-filters" aria-label="任务筛选">{filters.map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}<span>{rows.filter(row=>matches(row,key)).length}</span></button>)}</nav>}
       {initial?.taskId && target && !rows.some(row=>row.task.id===initial.taskId) && <p role="status" className="qi-missing">原任务已不可用。</p>}
-      {visible.length===0 && <div className="qi-empty"><Icon name="inbox" size={30}/><h2>{rows.length?'这里暂时没有任务':'还没有发给 Agent 的任务'}</h2>
+      {!(document.documentElement.dataset.workbench === 'desktop') && visible.length===0 && <div className="qi-empty"><Icon name="inbox" size={30}/><h2>{rows.length?'这里暂时没有任务':'还没有发给 Agent 的任务'}</h2>
         {!rows.length && <p>在「帮你记」选中需求，点纸飞机发送。</p>}</div>}
-      <ul className="qi-list">{visible.map(row=>{
+      <ul className="qi-list">{(document.documentElement.dataset.workbench === 'desktop'?rows:visible).map(row=>{
         const expanded=opened===row.key;
         const status=inboxRowStatus(row);
         const excerpt=expanded ? undefined : preview(row,status);
@@ -153,6 +163,6 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
             onOpenNote={onOpenNote} onAttention={onAttention}/></div>}
         </li>;
       })}</ul>
-    </section>
+    </section>}
   </main>;
 }

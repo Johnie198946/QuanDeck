@@ -223,3 +223,28 @@
 .qd-projects-shell .qd-product-top-context { min-width:0; }
 .qd-projects-shell .qd-product-top-context strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .qd-projects-shell .qd-product-quick-search { background:#fff; border-radius:22px; }
+
+.qd-rail-report {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 6px;
+  background: #eeefed;
+  color: #151515;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: center;
+  cursor: pointer;
+}
+.qd-rail-report:hover,
+.qd-rail-report[aria-current="page"] { background: #e2e4e0; }
+.qd-rail-report:focus-visible { outline: 2px solid #515650; outline-offset: 2px; }
+
+@media (max-width: 780px) {
+  html:not([data-workbench="desktop"]) .qd-rail-footer { display: flex; align-items: center; gap: 8px; }
+  html:not([data-workbench="desktop"]) .qd-rail-report { width: auto; margin: 0; padding: 5px 10px; }
+  html:not([data-workbench="desktop"]) .qd-rail-footer .qd-product-settings { width: auto; }
+}

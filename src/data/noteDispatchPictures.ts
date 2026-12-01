@@ -1,7 +1,7 @@
 import { desktopHost } from '../integration/desktop';
 import { KNOWLEDGE_FILES, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { noteListItems } from './noteListItems';
-import { readOutputBlob, saveOutputFile } from './outputFiles';
+import { normalFileLimit, readOutputBlob, saveOutputFile } from './outputFiles';
 import type { OutputAttachment } from './types';
 
 const inlineImage = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
@@ -94,7 +94,8 @@ export function noteDispatchFileChoices(note: KnowledgeNote, selection: NoteSele
   const end = selection.offset + selection.quote.length;
   const photos = noteDispatchPictureChoices(note, selection);
   if (!selection.quote || selection.offset < 0 || note.body.slice(selection.offset, end) !== selection.quote) return photos;
-  const documents = note.attachments.filter(file => !isNoteImage(file));
+  const pictureIds = new Set(photos.options.map(file => file.id));
+  const documents = note.attachments.filter(file => !isNoteImage(file) || (file.size > normalFileLimit && !pictureIds.has(file.id)));
   if (!documents.length) return photos;
   const lineStart = note.body.lastIndexOf('\n', selection.offset - 1) + 1;
   const lineEnd = note.body.indexOf('\n', end - 1);
@@ -103,7 +104,7 @@ export function noteDispatchFileChoices(note: KnowledgeNote, selection: NoteSele
     if (item.start < end && item.blockEnd > selection.offset) blocks.push(note.body.slice(item.start, item.blockEnd));
   }
   const linked = new Set(blocks.flatMap(block => [...block.matchAll(/!?\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu)].map(match => match[1])));
-  return { ...photos, options: [...photos.options, ...documents], suggested: [...photos.suggested, ...documents.filter(file => linked.has(file.id))] };
+  return { ...photos, options: [...photos.options,...documents], suggested: [...photos.suggested,...documents.filter(file => linked.has(file.id))] };
 }
 
 export function noteDispatchPictures(note: KnowledgeNote, selection: NoteSelection): OutputAttachment[] {
@@ -116,12 +117,12 @@ export async function copyNoteDispatchFiles(projectId: string, noteId: string, f
   for (const file of files) {
     const host = desktopHost();
     const draftUrl = draftUrls?.get(file.id);
-    if (!draftUrl?.startsWith('blob:') && host && !isNoteImage(file)) {
-      if (!host.copyCanvasFile) throw Error('请更新桌面版以发送笔记文件');
+    if (!draftUrl?.startsWith('blob:') && host?.copyCanvasFile) {
       const saved = await host.copyCanvasFile(noteId,file.id,projectId);
       copied.set(saved.id,saved);
       continue;
     }
+    if (file.size > normalFileLimit) throw Error(host ? '请先保存笔记中的原件，再发送大型附件。' : '请在桌面客户端发送大型原件。');
     let blob: Blob;
     if (draftUrl?.startsWith('blob:')) {
       const response = await fetch(draftUrl);
@@ -138,7 +139,7 @@ export async function copyNoteDispatchFiles(projectId: string, noteId: string, f
       const hash = Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
       if (hash !== file.sha256) throw Error('附件内容与笔记记录不一致：'+file.name);
     }
-    const saved = await saveOutputFile(projectId,new File([blob],file.name,{type:file.type}),true);
+    const saved = await saveOutputFile(projectId,new File([blob],file.name,{type:file.type}),true,true);
     copied.set(saved.id,saved);
   }
   return [...copied.values()];

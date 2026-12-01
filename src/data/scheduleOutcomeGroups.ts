@@ -22,7 +22,7 @@ export function scheduleOutcomeGroups(entries: AgendaEntry[], notes: KnowledgeNo
     // Closed follow-ups in the old format no longer appear in active scheduleEntries.
     if (todo.followup?.receivedAt) rows.push({
       key:'followup:'+note.id+':'+todo.id, parentKey:key, noteId:note.id, todoId:todo.id,
-      source:note.title, title:'跟进 · '+todo.text, at:Date.parse(todo.followup.dueAt),
+      source:note.title, title:todo.followup.scheduleTitle ?? ('跟进 · '+todo.text), at:Date.parse(todo.followup.dueAt),
       completedAt:todo.followup.receivedAt, progress:todo.followup.progress, done:true, followup:true,
     });
   }

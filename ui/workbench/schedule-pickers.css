@@ -1,0 +1,39 @@
+html[data-workbench="desktop"] .qr-schedule-composer .qr-todo-picker {
+  display: grid; gap: 5px; min-width: 0; font-size: 12px; color: var(--qa-dim);
+  button { min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 37px; padding: 6px 11px;
+    border-radius: 999px; border: 1px solid var(--qa-line); background: white; color: var(--qa-ink);
+    font: 13px/1.45 var(--font-sans,system-ui,sans-serif); text-align: left; font-variant-numeric: tabular-nums; }
+  button:hover { border-color: #858882; }
+  button:focus-visible { outline: 2px solid #64675f; outline-offset: 1px; }
+  button > svg { flex: none; }
+  button > svg:last-child { margin-left: auto; color: #6b6e67; }
+}
+html[data-workbench="desktop"] dialog.qr-time-picker {
+  position: fixed; inset: 0; margin: auto; width: min(328px, calc(100vw - 28px)); max-width: none; max-height: calc(100dvh - 20px); padding: 0;
+  border: 1px solid #dedfdb; border-radius: 15px; box-shadow: 0 5px 22px #15151120; background: white; color: var(--qr-ink,#212322);
+  overflow: auto; overscroll-behavior: contain; font-family: var(--font-sans,system-ui,sans-serif);
+  header { display: grid; place-items: center; position: relative; min-height: 55px; padding: 12px 44px; border-bottom: 1px solid #e9e9e6; }
+  h2 { margin: 0; font-weight: 630; font-size: 17px; line-height: 1.4; }
+  button { background: transparent; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #656962; outline-offset: -2px; }
+  button:hover { background: #f2f2ef; }
+  header button { position: absolute; left: 10px; display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; }
+  .qr-time-parts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding: 15px 20px 0; }
+  .qr-time-part { min-width: 0; }
+  label { display: grid; gap: 5px; font-size: 12px; color: #666a63; }
+  input { min-width: 0; width: 100%; height: 38px; padding: 6px; border: 1px solid #d5d7d1; border-radius: 999px; text-align: center; color: var(--qr-ink,#212322); font: 550 17px/1.35 var(--font-sans,system-ui,sans-serif); font-variant-numeric: tabular-nums; }
+  input[aria-invalid=true] { border-color: #943e32; }
+  .qr-time-options { position: relative; height: clamp(70px,24dvh,158px); margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .qr-time-options button { display: block; width: 100%; height: 32px; border-radius: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .qr-time-options button[aria-pressed=true] { background: var(--qr-selected,#eeeeeb); font-weight: 640; }
+  footer { display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding: 14px 16px 15px; }
+  footer button { min-height: 34px; padding: 6px 12px; border-radius: 999px; font-size: 13px; }
+  footer .qr-time-clear { margin-right: auto; }
+  footer .qr-time-apply { min-width: 65px; color: white; background: var(--qr-ink,#212322); }
+  footer .qr-time-apply:hover { background: #40433d; }
+  footer .qr-time-apply:disabled { opacity: .45; cursor: default; }
+}
+.qr-time-picker::backdrop { background: rgb(0 0 0 / .47); }
+@media (max-width: 390px) {
+  html[data-workbench="desktop"] .qr-schedule-composer .qr-todo-picker button { gap: 5px; padding-inline: 8px; }
+}

@@ -1,0 +1,98 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { ResultDocument } from '../../src/components/results/ResultDocument';
+import { Icon } from '../../src/components/ui/Icon';
+import { taskKey } from '../../src/data/collaboration';
+import { deliveryReview } from '../../src/data/deliveryReview';
+import { taskResultEntries, type PresentedResult } from '../../src/data/resultPresentation';
+import { resultReplyTarget } from '../../src/data/resultReply';
+import type { Snapshot } from '../../src/data/types';
+import { useWorkdeck } from '../../src/state/WorkdeckContext';
+import { MonitorReviewDialog } from './MonitorReviewDialog';
+import { desktopHost } from '../../src/integration/desktop';
+import { OfflineReportDraft } from './reportDraftMode';
+import { markKey, type ReviewTarget } from './monitorAnnotations';
+import { reportRound, reportState } from './projectTaskDeliveries';
+import './task-review-panel.css';
+
+type OpenRelated=(projectId:string,taskId:string)=>void;
+interface Props {
+  snapshot:Snapshot; taskId:string; itemId?:string; artifactId?:string; result?:PresentedResult;
+  children?:ReactNode; onOpenSource?:()=>void; openRelated?:OpenRelated;
+}
+type Selection={projectId:string;taskId:string;itemId?:string} & ({target:ReviewTarget}|{report:PresentedResult});
+
+function formalTarget({snapshot,taskId,itemId}:Props,artifactId:string):ReviewTarget|undefined {
+  const ledger=snapshot.collaboration,scope=taskKey(taskId,itemId);
+  const art=ledger?.artifacts.find(row=>row.id===artifactId&&row.key===scope);
+  if(!art || !snapshot.tasks[taskId])return;
+  const submission=ledger?.submissions.find(row=>row.key===scope && row.artifactId===art.id);
+  if(!submission)return;
+  const title=ledger?.tasks[scope]?.title || snapshot.tasks[taskId].title;
+  return {scope,submission:submission.id,artifact:art.id,hash:art.hash,version:art.version,output:art.outputId,
+    row:{id:art.id,projectId:snapshot.project.id,taskId,itemId,title,kind:'review',detail:'',action:'审阅成果',label:'成果'}};
+}
+
+function matchingReport(s:Snapshot,taskId:string,itemId:string|undefined,result:PresentedResult) {
+  if(result.record.itemId!==itemId)return;
+  return taskResultEntries(s,taskId,itemId??null).find(row=>row.record.itemId===itemId && row.record.id===result.record.id &&
+    row.record.at===result.record.at && row.record.text===result.record.text && row.artifactId===result.artifactId && row.sessionId===result.sessionId);
+}
+
+export function selectResultReview(props:Props):Selection|undefined {
+  const {snapshot,taskId,itemId,result}=props;
+  const scope={projectId:snapshot.project.id,taskId,itemId};
+  const artifactId=props.artifactId ?? result?.artifactId;
+  if(artifactId) {
+    const target=formalTarget(props,artifactId);
+    if(target)return {...scope,target};
+  }else if(result) {
+    const report=matchingReport(snapshot,taskId,itemId,result);
+    if(report)return {...scope,report};
+  }
+}
+
+export function SelectedResultDialog({snapshot,selection,close,onOpenSource,openRelated}:{
+  snapshot:Snapshot;selection:Selection;close:()=>void;onOpenSource?:()=>void;openRelated?:OpenRelated;
+}) {
+  if(selection.projectId!==snapshot.project.id)return null;
+  const leave=(next:()=>void)=>{flushSync(close);next();};
+  if('target' in selection)return <MonitorReviewDialog key={markKey(selection.target)} s={snapshot} target={selection.target} close={close}
+    openSource={onOpenSource?()=>leave(onOpenSource):undefined} openRelated={openRelated?(projectId,id)=>leave(()=>openRelated(projectId,id)):undefined}/>;
+  return <ReportDialog snapshot={snapshot} taskId={selection.taskId} itemId={selection.itemId} report={selection.report}
+    close={close} leave={leave} onOpenSource={onOpenSource}/>;
+}
+
+export function ResultReviewEntry(props:Props) {
+  const {snapshot,taskId,itemId,children,onOpenSource,openRelated}=props;
+  const [opened,setOpened]=useState<Selection>();
+  const trigger=useRef<HTMLButtonElement>(null);
+  const selection=selectResultReview(props);
+  const close=()=>{setOpened(undefined);requestAnimationFrame(()=>{
+    if(document.activeElement===document.body)trigger.current?.focus({preventScroll:true});
+  });};
+  const inScope=opened && opened.projectId===snapshot.project.id && opened.taskId===taskId && opened.itemId===itemId;
+  const state=selection && 'target' in selection && deliveryReview(snapshot,selection.target.artifact) || undefined;
+  return <><button ref={trigger} type="button" className="qr-result-review-open" aria-haspopup="dialog" disabled={!selection}
+    onClick={()=>setOpened(selection)}>
+    {children ?? <><Icon name={state?.reviewable?'check-square':'expand'} size={14}/>{state?.reviewable?'审阅成果':state?.current && state.accepted?'查看验收结果':'查看交付'}</>}</button>
+    {inScope && <SelectedResultDialog snapshot={snapshot} selection={opened} close={close} onOpenSource={onOpenSource} openRelated={openRelated}/>}
+  </>;
+}
+
+function ReportDialog({snapshot,taskId,itemId,report,close,leave,onOpenSource}:{snapshot:Snapshot;taskId:string;itemId?:string;report:PresentedResult;
+  close:()=>void;leave:(action:()=>void)=>void;onOpenSource?:()=>void}) {
+  const ref=useRef<HTMLDialogElement>(null),{api,openSourceSession,openAttemptSource}=useWorkdeck();
+  useLayoutEffect(()=>{const node=ref.current,trigger=document.activeElement;node?.showModal();return()=>{node?.close();if(trigger instanceof HTMLElement && trigger.isConnected)trigger.focus({preventScroll:true});};},[]);
+  const current=matchingReport(snapshot,taskId,itemId,report),round=reportRound(snapshot,report);
+  const sessionId=report.sessionId,attemptId=report.record.attemptId;
+  const canReply=current && resultReplyTarget(snapshot,taskId,current).target;
+  const hasTransport=!!desktopHost() || (Reflect.has(api,'controlSession') && Reflect.has(api,'replyToResult') && typeof api.replyToResult==='function');
+  const flags={projectReview:!canReply,sourceAction:()=>leave(()=>{if(sessionId)openSourceSession(sessionId);else if(attemptId)openAttemptSource(taskId,attemptId);})};
+  return createPortal(<dialog ref={ref} className="qmr-dialog qr-raw-review" aria-label="查看交付" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
+    if(e.target!==ref.current)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}>
+    <header className="qmr-heading"><div><p>{snapshot.project.name}{round&&' / '+round}</p><h2>查看交付</h2></div><button autoFocus type="button" aria-label="关闭弹窗" onClick={close}><Icon name="close" size={18}/></button></header>
+    <div className="qr-report-reader"><OfflineReportDraft.Provider value={!hasTransport}><ResultDocument {...flags} taskId={taskId} entry={report} statusLabel={reportState(snapshot,report)} allowEdit={false}/></OfflineReportDraft.Provider></div>
+    {onOpenSource && <footer className="qmr-actions"><button type="button" onClick={()=>leave(onOpenSource)}>打开原任务<Icon name="arrow-right" size={13}/></button></footer>}
+  </dialog>,document.body);
+}

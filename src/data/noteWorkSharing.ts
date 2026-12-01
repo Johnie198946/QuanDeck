@@ -293,7 +293,7 @@ export function registerNoteWork(
   const request = "send-" + hashText(JSON.stringify(directory ? [origin.key, logicKey, directory] : [origin.key, logicKey]));
   const effectiveDirectory = directory ?? projectDirectory(s, origin.dispatch.agentId);
   const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory);
-  const started = tasks.find((task) => task.noteWork?.request === request);
+  const started = tasks.find((task) => task.noteWork?.request === request && (!origin.analyzeOnArrival || task.noteIntakeRequested));
   const prior = s.noteWorkChanges?.find(
     (change) => change.request === request && tasks.some(task => task.id === change.taskId),
   );
@@ -304,7 +304,7 @@ export function registerNoteWork(
       dispatchMode: noteWorkGuard(s, started.id) ? "conflict" : "existing",
       message: prior?.detail,
     };
-  if (prior)
+  if (prior && !origin.analyzeOnArrival)
     return { ok: true, taskId: prior.taskId, dispatchMode: "joined", message: prior.detail };
   const saved = tasks.find(
     (task) =>
@@ -318,7 +318,7 @@ export function registerNoteWork(
             logicKey,
       ),
   );
-  const peers = tasks.filter((task) => task !== saved && active(s, task) && assigned(s, task));
+  const peers = origin.analyzeOnArrival ? [] : tasks.filter((task) => task !== saved && active(s, task) && assigned(s, task));
   const methodText = noteMethodMaterials(origin.dispatch.logic, origin.dispatch.customTags);
   const peerMethods = new Map(peers.map(peer => [peer.id, taskMethods(peer)]));
   const mine: string[] = [],
@@ -421,11 +421,12 @@ export function registerNoteWork(
   return { ok: true, taskId: task.id, dispatchMode: kind, message: detail };
 }
 
-function executing(s: Snapshot, peer: Task) {
+function executing(s: Snapshot, peer: Task, confirmedStops = false) {
   const claimId = s.collaboration?.tasks[peer.id]?.activeRunId;
   const claim = claimId && s.collaboration?.runs[claimId];
+  const claimStopped = confirmedStops && claim && claim.sessionId && s.sessions[claim.sessionId]?.runtime?.stoppedConfirmed === true;
   if (
-    claim &&
+    claim && !claimStopped &&
     claim.purpose === "execution" &&
     !["succeeded", "failed", "cancelled", "lost"].includes(claim.status)
   )
@@ -434,6 +435,7 @@ function executing(s: Snapshot, peer: Task) {
     const session = s.sessions[id];
     return (
       session?.runtime?.purpose === "execution" &&
+      !(confirmedStops && session.runtime.stoppedConfirmed === true && session.dispatchPhase !== "unknown") &&
       (session.dispatchPhase === "unknown" ||
         !["done", "archived", "failed", "cancelled"].includes(session.status) ||
         session.runtime.stoppedConfirmed === false)
@@ -447,7 +449,7 @@ export function noteWorkGuard(s: Snapshot, taskId: string): string | undefined {
   const work = task.noteWork;
   const writers = Object.values(s.tasks).filter((peer) => {
     if (peer === task || workDirectory(s, peer) !== workDirectory(s, task) || (!work && !peer.noteWork)) return false;
-    return executing(s, peer);
+    return executing(s, peer, task.noteIntakeRequested);
   });
   const methodText = taskMethods(task);
   const writerMethods = new Map(writers.map(peer=>[peer.id,taskMethods(peer)]));
@@ -455,12 +457,12 @@ export function noteWorkGuard(s: Snapshot, taskId: string): string | undefined {
     for (const peer of writers)
       for (const theirs of peerUnits(s, peer)) {
         if (unitKey(unit) === unitKey(theirs))
-          return "「" + unit + "」已经有人在做，请查看原任务。";
+          return "「" + peer.title + "」已有执行会话，请结束重叠的执行后再试。";
         const reason = writeConflict(unit+"\n"+methodText, theirs+"\n"+writerMethods.get(peer.id), !!work && !!peer.noteWork);
         if (reason) return reason + "，请等「" + peer.title + "」结束后再写入。";
       }
   if (!work) return;
-  const blockers = work.waitsFor.map((id) => s.tasks[id]).filter((peer) => peer && workDirectory(s, peer) === workDirectory(s, task) && active(s, peer));
+  const blockers = work.waitsFor.map((id) => s.tasks[id]).filter((peer) => peer && workDirectory(s, peer) === workDirectory(s, task) && (task.noteIntakeRequested ? executing(s, peer, true) : active(s, peer)));
   if (blockers.length)
     return (
       "执行范围与「" + blockers.map((t) => t.title).join("、") + "」重叠，请等原任务结束后再执行。"

@@ -103,6 +103,21 @@ async function main() {
   const sid = snapshot.tasks[taskId].sessionIds[0], runId = snapshot.sessions[sid].runtime!.runId!;
   assert.equal(snapshot.sessions[sid].status, 'running'); assert.equal(snapshot.sessions[sid].tokens, 12, 'early events replay');
   assert.equal(snapshot.sessions[sid].source!.sessionId, 'source-1');
+  assert.deepEqual(snapshot.sessions[sid].runtime?.progressUpdates?.map(step=>[step.label,step.stage,step.amount]), [
+    ['正在执行','',''],['正在执行','read files','本轮已完成 1/3 步'],
+  ]);
+  const toolEvent=driver.emit(runId,{step:{completed:2,total:3,label:'/usr/bin/git status'}});
+  driver.listener(toolEvent);
+  await source.flushRuntime();
+  snapshot=await source.load();
+  assert.deepEqual(snapshot.sessions[sid].runtime?.progressUpdates?.map(step=>step.stage),['','read files','正在运行任务工具']);
+  driver.emit(runId,{step:{completed:2,total:3,label:'/usr/bin/git log'}});
+  driver.emit(runId,{step:{completed:2,total:3,label:'/usr/bin/git log'}});
+  await source.flushRuntime();
+  snapshot=await source.load();
+  const updates=snapshot.sessions[sid].runtime?.progressUpdates ?? [];
+  assert.deepEqual(updates.map(step=>step.stage),['','read files','正在运行任务工具','正在运行任务工具']);
+  assert(!JSON.stringify(updates).includes('/usr/bin'),'only public labels are saved in the progress history');
   const b = (await source.createProject({ name: 'Project B' })).projectId!;
   const taskBBlock = await source.addBlock('task', 'B task');
   const taskB = ((await source.load()).journal.blocks.find(b => b.id === taskBBlock) as {taskId: string}).taskId;

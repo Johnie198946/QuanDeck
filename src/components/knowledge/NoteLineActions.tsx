@@ -28,8 +28,15 @@ function indentLines(editor: HTMLElement, lines: WriterLine[], todos: Map<number
     const line = lines[i], todo = todos.get(line.lineIndex);
     if (!todo) continue;
     const { startContainer: node, startOffset: at } = line.range;
+    // An update highlight wraps the first text run. Keep the spacer outside
+    // that decoration so its text range and font metrics remain stable.
+    let first: Node = node;
+    if (node instanceof Text && at === 0) {
+      while (first.parentElement?.hasAttribute('data-reading-fragment') && first.parentElement.firstChild === first)
+        first = first.parentElement;
+    }
     const previous = node instanceof Text
-      ? (at === 0 ? node.previousSibling : null)
+      ? (at === 0 ? first.previousSibling : null)
       : node.childNodes[at - 1];
     if (previous instanceof HTMLElement && previous.dataset.todoIndent === todo.id) {
       keep.add(previous);
@@ -39,7 +46,7 @@ function indentLines(editor: HTMLElement, lines: WriterLine[], todos: Map<number
     marker.dataset.todoIndent = todo.id;
     marker.setAttribute('aria-hidden', 'true');
     marker.contentEditable = 'false';
-    if (node instanceof Text && !at) node.before(marker);
+    if (node instanceof Text && !at) first.parentNode!.insertBefore(marker, first);
     else {
       const start = line.range.cloneRange();
       start.collapse(true);
@@ -312,8 +319,8 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
               title="还原为普通文字，并从首页日程移除" onClick={() => onRemoveTodo(todo.id)}>取消待办</button>
             {sendButton}
           </div>}
-          {active && <div className="qd-note-transient-tools">
-            {!todo && <button type="button" className="qd-note-line-add" disabled={disabled} aria-label="将此行设为待办" title="加入日程"
+          {active && document.documentElement.dataset.workbench !== 'desktop' && <div className="qd-note-transient-tools">
+            {!todo && !(document.documentElement.dataset.workbench === 'desktop') && <button type="button" className="qd-note-line-add" disabled={disabled} aria-label="将此行设为待办" title="加入日程"
               onMouseDown={event => event.preventDefault()} onClick={() => onAddTodo(index)}><Icon name="check-square" size={12}/>to do</button>}
             {sendButton}
           </div>}

@@ -49,7 +49,7 @@ export function deletionIssues(snapshot: Snapshot, taskId?: string, itemIds?: Se
 export function deletionBlocker(snapshot: Snapshot, taskId?: string, itemIds?: Set<string>): string | undefined {
   const issues = deletionIssues(snapshot, taskId, itemIds);
   if (!issues.length) return;
-  return `还有 ${issues.length} 项需收尾：${issues.slice(0, 2).map(issue => `${issue.title}（${issue.detail}）`).join('、')}。请在下方处理后再删除。`;
+  return `还有 ${issues.length} 项需收尾：${issues.slice(0, 2).map(issue => `${issue.title}（${issue.detail}）`).join('、')}。执行收尾后可以重试。`;
 }
 
 /** Stop/archive is explicit and source-acknowledged; a sent command is not proof of stopping. */
@@ -66,11 +66,11 @@ export async function closeDeletionSession(api: {
     const stopped = await api.controlSession(sessionId, 'stop');
     if (!stopped.ok) return stopped;
     session = await read();
-    if (!session || ['running', 'pending', 'waiting_permission'].includes(session.status)) return { ok: false, message: '正在等待停止回执，收到后可继续归档；项目尚未删除' };
+    if (!session || ['running', 'pending', 'waiting_permission'].includes(session.status)) return { ok: false, message: '正在等待停止回执，收到后可继续归档' };
   }
   if (sessionSettled(session)) return { ok: true };
   const archived = await api.controlSession(sessionId, 'archive');
   if (!archived.ok) return archived;
   session = await read();
-  return session && sessionSettled(session) ? { ok: true } : { ok: false, message: '正在等待归档回执；项目尚未删除' };
+  return session && sessionSettled(session) ? { ok: true } : { ok: false, message: '正在等待归档回执' };
 }

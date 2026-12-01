@@ -1,8 +1,9 @@
+import type { OutputAttachment } from '../../data/types';
 import { hashText } from '../../data/contentHash';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { KNOWLEDGE_FILES, noteDisplayTitle, updateNote, type KnowledgeNote } from '../../data/knowledgeNotes';
 import { mutateKnowledge } from '../../data/knowledgeStore';
-import { removeOutputFile, saveOutputFile } from '../../data/outputFiles';
+import { normalFileLimit, removeOutputFile, saveOutputFile } from '../../data/outputFiles';
 
 const prefix = 'quandeck.note-draft.v1.';
 const idleMs = 30_000;
@@ -24,6 +25,7 @@ export class NoteDraftConflictError extends Error {
 }
 
 type Draft = {
+  editVisit?: string;
   base?: { textHash: string; tableSizes?: NoteTableSizes };
   inherited?: Record<string, string>;
   tableSizes?: NoteTableSizes;
@@ -35,6 +37,7 @@ type Draft = {
 };
 type DraftView = Draft & { dirty: boolean; saving: boolean; error?: string; conflict?: KnowledgeNote; saved?: KnowledgeNote };
 export interface DraftSession {
+  activeVisit?: string;
   noteId: string;
   scratchKey: string;
   discarded?: boolean;
@@ -108,6 +111,14 @@ export function noteDraftSession(note: KnowledgeNote, saved: boolean, initialTex
   if (stored) { writeScratch(session); schedule(session); }
   return session;
 }
+export function beginNoteEditVisit(session: DraftSession) {
+  // A recovered/queued draft still belongs to the visit that created it.
+  session.activeVisit = (session.view.dirty ? session.view.editVisit : undefined) ?? crypto.randomUUID();
+  if (session.view.dirty && !session.view.editVisit) {
+    publish(session, { editVisit: session.activeVisit });
+    writeScratch(session);
+  }
+}
 export function unsavedEditTime(noteId:string) {
   const view=sessions.get(noteId)?.view;
   return view?.dirty ? view.editedAt : undefined;
@@ -123,8 +134,8 @@ function writeScratch(session: DraftSession) {
   if (session.discarded) return;
   try {
     if (session.view.dirty) {
-      const { title, body, tableSizes, incoming, baseRevision, editedAt, base, inherited } = session.view;
-      localStorage.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, incoming, baseRevision, editedAt, base, inherited }));
+      const { title, body, tableSizes, incoming, baseRevision, editedAt, base, inherited, editVisit } = session.view;
+      localStorage.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, incoming, baseRevision, editedAt, base, inherited, editVisit }));
     } else {
       localStorage.removeItem(session.scratchKey);
       for (const { key, draft } of scratchEntries(session.noteId)) {
@@ -136,12 +147,6 @@ function writeScratch(session: DraftSession) {
   } catch {
     publish(session, { error: '暂时无法保存编辑草稿，内容仍在当前窗口。' });
   }
-}
-// Keep original files available for undo. Only visible attachments occupy a slot.
-function attachmentCount(files: KnowledgeNote['attachments'], body: string, expansions: KnowledgeNote['expansions'] = []) {
-  const content = [body, ...expansions.map(item => item.answer)].join('\n');
-  const references = new Set(Array.from(content.matchAll(/!?\[[^\]]*\]\(attachment:([0-9a-z-]+)\)/gi), match => match[1]));
-  return files.filter(file => references.has(file.id)).length;
 }
 const pendingLink = /!?\[[^\]]*\]\(attachment:(pending-[0-9a-f-]+)\)/gi;
 function withoutPendingFiles(body: string) { return body.replace(pendingLink, ''); }
@@ -164,7 +169,7 @@ export function editDraft(session: DraftSession, fields: Partial<Pick<Draft, 'ti
   const previous = session.view;
   const base = previous.base ?? (previous.saved && previous.baseRevision === previous.saved.revision ?
     { textHash: textHash(previous.saved), tableSizes: previous.saved.tableSizes } : undefined);
-  publish(session, { ...fields, base, dirty: true, editedAt: new Date().toISOString(), error: undefined });
+  publish(session, { ...fields, editVisit: session.activeVisit, base, dirty: true, editedAt: new Date().toISOString(), error: undefined });
   writeScratch(session);
   if (!session.view.saved && previous.dirty && noteDisplayTitle(previous.title,previous.body)!==noteDisplayTitle(session.view.title,session.view.body)) {
     window.dispatchEvent(new Event('quandeck:note-draft-list'));
@@ -201,14 +206,13 @@ export function flushDraft(session: DraftSession, drain = false): Promise<Knowle
         if (!previous && captured.baseRevision !== undefined) throw new Error('原笔记已不存在，编辑仍在本机草稿中。');
         const note = previous ?? { ...blankNote(session.noteId), createdAt: captured.editedAt };
         const attachments = [...note.attachments, ...captured.incoming.filter(file => !note.attachments.some(item => item.id === file.id))];
-        if (attachmentCount(attachments, captured.body, note.expansions) > 20) throw new Error('每条笔记最多保存 20 个附件');
         let tableSizes = captured.tableSizes;
         const baselineSizes = captured.base ? captured.base.tableSizes : captured.saved?.tableSizes;
         if (previous && !sameTableSizes(previous.tableSizes, baselineSizes) && !sameTableSizes(previous.tableSizes, tableSizes)) {
           if (captured.body === previous.body && sameTableSizes(tableSizes, baselineSizes)) tableSizes = previous.tableSizes;
           else { publish(session,{conflict:previous}); throw new NoteDraftConflictError(previous); }
         }
-        committed = updateNote(note, { title: captured.title, body: captured.body, tableSizes, attachments }, now);
+        committed = updateNote(note, { title: captured.title, body: captured.body, editVisit: captured.editVisit, tableSizes, attachments }, now);
         if (previous && previous.revision !== captured.baseRevision && committed !== previous && captured.base?.textHash !== textHash(previous)) {
           publish(session,{conflict:previous});
           throw new NoteDraftConflictError(previous);
@@ -255,25 +259,21 @@ const supportedPicture = /^(image\/(?:png|jpeg|gif|webp))$/i;
 export const isNotePicture = (file: { type: string }) => supportedPicture.test(file.type);
 export function uploadNoteFiles(
   session: DraftSession, files: File[], insert: (file: File, preview: string, placeholder: string) => void,
-  finalized: (placeholder: string, id: string) => void,
+  finalized: (placeholder: string, id: string) => void, imported?: ReadonlyMap<File, OutputAttachment>,
 ) {
-  if (!files.length) return;
-  const view = session.view;
-  const placed = attachmentCount([...(view.saved?.attachments ?? []), ...view.incoming], view.body, view.saved?.expansions);
-  if (placed + session.pending.size + files.length > 20 ||
-      files.some(file => file.size > 25 * 1024 * 1024)) {
-    publish(session, { error: '每条笔记最多保存 20 个文件，每个文件不超过 25 MB' });
-    return;
-  }
+  const pending: Promise<void>[] = [];
+  const failed: string[] = [];
   for (const file of files) {
     const placeholder = 'pending-' + crypto.randomUUID();
-    const url = isNotePicture(file) ? URL.createObjectURL(file) : '';
+    const url = !imported?.has(file) && isNotePicture(file) && file.size <= normalFileLimit ? URL.createObjectURL(file) : '';
     if (url) session.previews.set(placeholder, url);
     insert(file, url, placeholder);
-    const task = saveOutputFile(KNOWLEDGE_FILES, file).then(saved => {
+    const savedFile = imported?.get(file);
+    const task = (savedFile ? Promise.resolve(savedFile) : saveOutputFile(KNOWLEDGE_FILES, file)).then(saved => {
       session.previews.delete(placeholder);
       if (session.discarded || !session.view.body.includes(`(attachment:${placeholder})`)) {
         if (url) URL.revokeObjectURL(url);
+        failed.push(file.name);
         return removeOutputFile(KNOWLEDGE_FILES, saved.id);
       }
       if (url) session.previews.set(saved.id, url);
@@ -283,19 +283,22 @@ export function uploadNoteFiles(
         body: session.view.body.split(`(attachment:${placeholder})`).join(`(attachment:${saved.id})`),
         incoming: [...session.view.incoming, { ...saved, inline: true }],
       });
-    }).catch(() => {
+    }).catch(error => {
+      if (!failed.includes(file.name)) failed.push(file.name);
       finalized(placeholder, '');
       session.previews.delete(placeholder);
       if (url) URL.revokeObjectURL(url);
       editDraft(session, { body: session.view.body.replace(pendingLink, (match, id: string) => id === placeholder ? '' : match) });
-      publish(session, { error: '文件暂时未能保存，可重新插入。' });
+      publish(session, { error: error instanceof Error ? error.message : '文件暂时未能保存，可重新插入。' });
     }).finally(() => {
       session.pending.delete(task);
       // The desktop preview authorizes reads against the saved note, including immediately after dropping a document.
       if (!url && !session.view.error) void flushDraft(session).catch(() => {});
     });
     session.pending.add(task);
+    pending.push(task);
   }
+  return Promise.all(pending).then(() => failed);
 }
 
 export function noteDraftFiles(id:string) {

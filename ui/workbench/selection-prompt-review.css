@@ -1,0 +1,85 @@
+/* A compact segmented control with an explicit question and an icon-only
+   project handoff. Positioning stays with the selection and formatting UI. */
+.qd-notes-shell [data-review-prompt] .qd-passage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border: 1px solid #d9dad6;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 2px 7px #20221d15;
+}
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  color: #323430;
+  border-radius: 14px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 580;
+  line-height: 1;
+}
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger:first-child {
+  width: auto;
+  padding-inline: 9px 10px;
+  color: #fff;
+  background: #242622;
+}
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger + .qd-passage-trigger { position: relative; margin-inline-start: 5px; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger + .qd-passage-trigger::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -3px;
+  width: 1px;
+  height: 14px;
+  background: #dddeda;
+}
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger > svg { width: 14px; height: 14px; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger:first-child:hover { background: #41433d; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger + .qd-passage-trigger:hover { background: #f1f2ee; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 1px; }
+.qd-notes-shell [data-review-prompt] .qd-passage-trigger:disabled { opacity: .55; }
+
+.qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-todo { width: auto; padding-inline: 8px; }
+.qr-answer-panel .qr-drawer-compose {
+  flex: none; min-height: 0; max-height: 64%; overflow: auto; overscroll-behavior: contain;
+  padding: 0 clamp(16px,2vw,26px) max(18px,env(safe-area-inset-bottom));
+  color: #272925; font: 14px/1.5 var(--font-sans);
+}
+.qr-answer-panel .qr-drawer-compose form {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px;
+  box-sizing: border-box; width: 100%; max-height: none; overflow: visible; margin: 0; padding: 11px;
+  border: 1px solid #d8dad4; border-radius: 18px; background: white; box-shadow: 0 2px 8px #24272109;
+}
+.qr-answer-panel .qr-drawer-compose form:focus-within { border-color: #95988e; }
+.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question, .qd-discussion-project, .qd-passage-sources, form > small) { grid-column: 1 / -1; }
+.qr-answer-panel .qr-drawer-compose .qd-passage-question {
+  display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent;
+}
+.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question > input, textarea[aria-label="追问"]) {
+  min-width: 0; flex: 1; min-height: 36px; padding: 5px; border: 0; outline: none;
+  color: #252723; background: transparent; font: inherit;
+}
+.qr-answer-panel .qr-drawer-compose textarea[aria-label="追问"] { grid-column: 1; grid-row: 1; width: 100%; resize: vertical; }
+.qr-answer-panel .qr-drawer-followup footer { grid-column: 2; grid-row: 1; }
+.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button) {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  color: white; background: #222420; border-radius: 50%; cursor: pointer;
+}
+.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button):disabled { background: #e9eae6; color: #72766c; opacity: 1; cursor: default; }
+.qr-answer-panel .qr-drawer-compose .qd-question-materials { grid-column: 1 / -1; min-width: 0; }
+.qr-answer-panel .qr-drawer-compose .qd-question-materials summary { min-height: 25px; width: fit-content; padding: 3px 5px; color: #5d6157; font-size: 12px; }
+.qr-answer-panel .qr-drawer-compose :is(select, .qd-question-materials textarea) { border: 1px solid #d9dbd4; border-radius: 6px; }
+.qr-answer-panel .qr-drawer-compose .qd-context-preview { border-color: #979b90; }
+.qr-answer-panel .qr-drawer-compose .qd-context-preview mark { background: var(--qr-selected); color: var(--qr-ink); }
+@media (pointer: coarse) {
+  .qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger { min-width: 36px; min-height: 32px; }
+  .qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button) { width: 40px; height: 40px; }
+}

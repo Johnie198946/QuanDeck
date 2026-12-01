@@ -1,0 +1,28 @@
+.qr-runtime-choice-card {display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:14px 16px;border:1px solid #dedfdd;border-radius:12px;background:white;color:#252623}
+.qr-runtime-choice-card strong {font-size:14px;overflow-wrap:anywhere}
+.qr-runtime-choice-card button {border:0;border-radius:999px;background:#242622;color:#fff;padding:7px 12px;white-space:nowrap;cursor:pointer}
+dialog.qr-runtime-choice {box-sizing:border-box;position:fixed;inset:0;max-width:calc(100vw - 24px);width:560px;max-height:calc(100dvh - 26px);margin:auto;padding:0;border:1px solid #e0e0dd;border-radius:12px;background:#fff;color:#20221f;box-shadow:0 18px 75px #1113;font-family:var(--font-sans,system-ui)}
+.qr-runtime-choice::backdrop {background:rgb(30 34 29 / .19)}
+.qr-runtime-choice form {display:flex;flex-direction:column;max-height:calc(100dvh - 30px)}
+.qr-choice-content {padding:24px 24px 22px;overflow:auto;overscroll-behavior:contain;min-height:0}
+.qr-choice-content h2 {margin:0 0 9px;font-size:20px;line-height:1.35;letter-spacing:-.025em;font-weight:650}
+.qr-choice-content fieldset {padding:0;border:0;margin:18px 0 0;min-width:0}
+.qr-choice-content legend,.qr-choice-prompt {font-size:14px;line-height:1.55;color:#565952;overflow-wrap:anywhere}
+.qr-choice-content legend {margin-bottom:9px}
+.qr-choice-content .qr-choice-option {display:flex;align-items:flex-start;gap:10px;padding:8px 0;cursor:pointer;font-size:14px;font-weight:500;line-height:20px;overflow-wrap:anywhere}
+.qr-choice-option input {box-sizing:border-box;flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#20221f}
+.qr-choice-option small {display:block;color:#646760;font-size:13px;font-weight:400}
+.qr-choice-content textarea {resize:vertical;width:100%;min-height:80px;border:1px solid #d9dad6;border-radius:7px;margin-top:12px;padding:10px 12px;color:inherit;background:white;font:inherit;font-size:14px}
+.qr-choice-content pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.qr-runtime-choice footer {display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #eeeee9;padding:14px 18px}
+.qr-runtime-choice footer button {border:0;border-radius:7px;padding:8px 16px;background:transparent;color:#444840;font:inherit;font-size:14px;font-weight:560;cursor:pointer}
+.qr-runtime-choice footer button[type=submit] {color:white;background:#21231f}
+.qr-runtime-choice footer button:disabled {color:#999d95;background:#f1f2ee;cursor:default}
+.qr-choice-error {color:#923c31}
+.qr-choice-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:no-preference){.qr-runtime-choice[open]{animation:qr-choice-enter .18s ease-out}@keyframes qr-choice-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}}
+.qr-sample-choice {position:fixed;z-index:8;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));padding:12px 14px;border:1px solid #dbded7;border-radius:14px;background:white;box-shadow:0 5px 16px #161b120e;font-size:14px}
+.qr-sample-choice>small {display:block;color:#686d64;margin-bottom:7px}
+.qr-sample-choice .qr-runtime-choice-card {padding:0;border:0}
+.qr-sample-choice>div {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.qr-sample-choice>div button {white-space:nowrap;text-decoration:underline}

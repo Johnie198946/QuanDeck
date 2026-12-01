@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityMonth, ArchivedActivity, useActivityReview } from './ActivityReview';
+import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
+import { NewScheduleTodo, ScheduleTodoComposer } from '../../../ui/workbench/ScheduleTodoComposer';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
-import { addNoteTodoProgress, followNoteProgress, setNoteTodoCompleted } from '../../data/knowledgeStore';
-import { dateInZone, dayBounds, nextDate, timeInZone } from '../../data/timeline';
+import { addNoteTodoProgress, editScheduleTodo, followNoteProgress, setNoteTodoCompleted } from '../../data/knowledgeStore';
+import { dateInZone, dayBounds, instant, nextDate, timeInZone } from '../../data/timeline';
 import type { Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
+import { NoteThumbnail } from '../knowledge/NoteThumbnail';
+import { MaterialThumbnail, isBriefImage } from '../../../ui/workbench/BriefAttachmentGallery';
 
 import { scheduleOutcomeGroups } from '../../data/scheduleOutcomeGroups';
 import { occurrences, scheduleDate } from '../../data/scheduleOccurrence';
@@ -19,6 +24,8 @@ import { createMaterialRecall } from '../../data/materialRecall';
 import { RelatedMaterials } from './RelatedMaterials';
 
 import './schedule-followups.css';
+import './daily-agenda.css';
+import './agenda-entry.css';
 
 const reminderLabels = {note:'原待办时间',deadline:'截止',default:'默认跟进',manual:'提醒'} as const;
 
@@ -27,6 +34,10 @@ function dueTime(entry: AgendaEntry, zone:string) {
 }
 
 interface Props {
+  showResults: boolean;
+  setShowResults: (show: boolean) => void;
+  inactive?: boolean;
+  footer?: ReactNode;
   focusRequest?: {key: string; at: number; nonce: number};
   onScheduleFocused?: () => void;
   onOpenBoard?: (key: string) => void;
@@ -41,9 +52,9 @@ interface Props {
   onOpenNoteTodo: (noteId: string, todoId: string) => void;
 }
 
-export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
+export function HomeSchedule({ showResults, setShowResults, inactive, footer, notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
   const { api, refreshProjects, toast } = useWorkdeck();
-  const [showResults, setShowResults] = useState(false);
+  const [editing, setEditing] = useState<AgendaEntry>();
   const [dialog, setDialog] = useState<{noteId: string; todo: NoteTodo; mode: OutcomeMode}>();
   const [planDialog,setPlanDialog] = useState<Extract<AgendaEntry,{planId:string}>>();
   const savePlanResult = (entry: Extract<AgendaEntry,{planId:string}>) => async (result: string, progress?: ClosingProgress) => {
@@ -59,7 +70,20 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
   const date = selected ?? today;
   const isToday = date === today;
   const [start, end] = dayBounds(date, zone);
-  const entries = useMemo(() => scheduleEntries(notes, projects), [notes, projects]);
+  const review = useActivityReview();
+  const entries = useMemo(() => {
+    const scheduled = scheduleEntries(notes, projects);
+    const progress = new Map<string, NonNullable<AgendaEntry['progress']>>();
+    for (const day of Object.values(review?.days ?? {})) for (const row of day.rows) {
+      if (!row.target) continue;
+      const records = progress.get(row.target) ?? [];
+      records.push({ id: 'activity:' + day.date + ':' + row.id, text: row.details.join('\n'), at: row.at, source: 'activity' });
+      progress.set(row.target, records);
+    }
+    return scheduled.map(entry => progress.has(entry.key) ? { ...entry,
+      progress: [...entry.progress ?? [], ...progress.get(entry.key)!].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
+    } : entry);
+  }, [notes, projects, review]);
   const findMaterials = useMemo(() => createMaterialRecall(notes, projects.map(p => p.project)), [notes, projects]);
   const resultGroups = useMemo(() => scheduleOutcomeGroups(entries,notes,projects), [entries,notes,projects]);
   const resultCount = resultGroups.length;
@@ -119,9 +143,10 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
     const monday = nextDate(date, -((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7));
     return Array.from({length: 7}, (_, index) => {
       const day = nextDate(monday, index);
-      return { day, hasItems: occurrences(entries, day, today, zone).length > 0 };
+      return { day, hasItems: occurrences(entries, day, today, zone).length > 0 || !!review?.days[day]?.rows.length ||
+        review?.reports[day.slice(0, 7)]?.date === day };
     });
-  }, [entries, date, today, zone]);
+  }, [entries, date, today, zone, review]);
   const rows = useMemo(() => occurrences(entries, date, today, zone), [entries, date, today, zone]);
   const personalRows = rows.filter(({entry}) => !entry.taskUpdate);
   const aiRows = rows.filter(({entry}) => entry.taskUpdate);
@@ -143,12 +168,13 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
     catch (error) { toast(error instanceof Error ? error.message : '更改未能保存，请重试', 'error'); }
     finally { setSaving(current => { const next = new Map(current); next.delete(entry.key); return next; }); }
   };
-  const dateLabel = new Date(start).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long', timeZone: zone });
+  const dayStart = new Date(start);
+  const dateLabel = dayStart.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', timeZone: zone });
+  const weekday = dayStart.toLocaleDateString('zh-CN', { weekday: 'long', timeZone: zone });
   const rowKeys = new Set(rows.map(({entry}) => entry.key));
-  const upcoming = isToday && entries.find(entry => 'noteId' in entry && !entry.done && !entry.cancelled &&
-    entry.at >= end && scheduleDate(entry,zone) > today);
-  const upcomingDate = upcoming ? scheduleDate(upcoming,zone) : '';
-  const upcomingLabel = upcoming && (upcomingDate === nextDate(today) ? '明天' : upcomingDate.slice(5).replace('-','/')) + ' ' + dueTime(upcoming,zone);
+  const archived = review?.days[date]?.rows.filter(row => !row.target || !rowKeys.has(row.target)) ?? [];
+  const reports = review?.reports ?? {};
+  const monthReport = reports[date.slice(0, 7)] ?? (isToday ? Object.values(reports).sort((a,b)=>b.date.localeCompare(a.date))[0] : undefined);
   const otherDrafts = entries.filter(e => !rowKeys.has(e.key) && (progressDraft(e.key) || hasOutcomeDraft(e.key)));
   function renderEntry({entry, at, until, dayEnd}: (typeof rows)[number]) {
     const note = 'noteId' in entry;
@@ -156,8 +182,15 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
     const sourceNote = 'noteId' in entry ? noteIndex.get(entry.noteId) : undefined;
     const linked = new Set(sourceNote?.projectQuotes?.filter(q => q.lineIndex === todo?.lineIndex && q.text === todo?.text).map(q => q.projectId));
     const projectId = 'projectId' in entry ? entry.projectId : linked.size === 1 ? [...linked][0] : undefined;
-    const plan = 'planId' in entry ? projects.find(p=>p.project.id===entry.projectId)?.plans.find(p=>p.id===entry.planId) : undefined;
-    const canChangeCompletion = !entry.taskUpdate && (!entry.done || note || !!plan?.completedAt);
+    const project = 'projectId' in entry ? projects.find(p=>p.project.id===entry.projectId) : undefined;
+    const plan = 'planId' in entry ? project?.plans.find(p=>p.id===entry.planId) : undefined;
+    const task = plan?.taskId ? project?.tasks[plan.taskId] : undefined;
+    const item = task && plan?.workItemId ? project?.orchestrations?.[task.id]?.items[plan.workItemId] : undefined;
+    const owner = item ?? task;
+    const picture = project && task && owner && [...owner.attachments??[],...(owner.inputs??[]).flatMap(input=>input.attachments??[])]
+      .map(file=>({storage:project.project.id,file,owner:{kind:'task' as const,taskId:task.id,itemId:item?.id}})).find(isBriefImage);
+    const glyph=<Icon name={entry.calendarEvent?.place ? 'pin' : entry.followup ? 'reply' : task ? 'check-square' : note ? 'pencil' : 'calendar'} size={22}/>;
+    const canChangeCompletion = !entry.cancelled && (!entry.done || note || !!plan?.completedAt);
     const legacy = !!entry.followup && !entry.linkedId;
     const parent = entry.parentKey ? entries.find(e => e.key === entry.parentKey) : undefined;
     const target = 'noteId' in entry && !legacy ? {noteId:entry.noteId,todoId:entry.todoId} : undefined;
@@ -170,30 +203,39 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
     const followupDue = entry.timeSource === 'default';
     const lateDays = overdue && !followupDue ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
     return <li key={entry.key} data-delay={lateDays >= 3 ? "red" : lateDays >= 1 ? "orange" : undefined} data-agenda-key={entry.key} tabIndex={-1} data-located={spot?.key === entry.key || undefined} className={entry.done ? 'is-done' : undefined}>
-      <div className="qh-entry-time">
-        <time dateTime={new Date(at).toISOString()}>{dayEnd ? '24:00' : timeInZone(at, zone)}</time>
-        {entry.timing === 'immediate' && entry.timeSource && <small>{reminderLabels[entry.timeSource]}</small>}
-        {until !== undefined && <small>至 {until >= end ? '24:00' : timeInZone(until, zone)}</small>}
-        {overdue && <small className={'qh-delay ' + (lateDays >= 3 ? 'qh-delay-red' : lateDays >= 1 ? 'qh-delay-orange' : '')}
-          title={'原定 ' + scheduleDate(entry, zone) + ' ' + dueTime(entry,zone)}>{followupDue ? '待跟进' : lateDays ? '逾期 ' + lateDays + ' 天' : '已到时间'}</small>}
+      <div className="qh-entry-emblem" aria-hidden="true">
+        {sourceNote ? <NoteThumbnail note={sourceNote}/> : picture ? <MaterialThumbnail source={picture} fallback={glyph}/> : glyph}
       </div>
-      <div className="qh-entry-copy"><button type="button" title={'打开' + (note ? '笔记' : 'taskId' in entry && entry.taskId ? '任务' : '项目') + '「' + entry.source + '」'}
-        onClick={() => 'noteId' in entry ? onOpenNoteTodo(entry.noteId, entry.todoId) : entry.taskId ? onOpenResult(entry.projectId,entry.taskId,undefined,entry.taskUpdate?.artifactId) : onOpenProject(entry.projectId)}>
-        <strong>{entry.title}</strong><span><Icon name={note ? 'pencil' : 'folder'} size={12}/>{entry.source}<Icon name="arrow-right" size={12}/></span>
-      </button>
-        {entry.taskUpdate && <small>{entry.taskUpdate.status}{entry.taskUpdate.text && ' · '+entry.taskUpdate.text}</small>}
+      <div className="qh-entry-copy">{entry.cancelled ? <strong>{entry.title}</strong> :
+        <button type="button" className="qh-entry-title" aria-label={'编辑日程「'+entry.title+'」'} aria-haspopup="dialog"
+          title="编辑日程" onClick={() => setEditing(entry)}><strong>{entry.title}</strong></button>}
+        <div className="qh-entry-meta"><div className="qh-entry-time"><Icon name="clock" size={13}/>
+          <time dateTime={new Date(at).toISOString()}>{dayEnd ? '24:00' : timeInZone(at, zone)}</time>
+          {entry.timing === 'immediate' && entry.timeSource && <small>{reminderLabels[entry.timeSource]}</small>}
+          {until !== undefined && <small>至 {until >= end ? '24:00' : timeInZone(until, zone)}</small>}
+          {overdue && <small className={'qh-delay ' + (lateDays >= 3 ? 'qh-delay-red' : lateDays >= 1 ? 'qh-delay-orange' : '')}
+            title={'原定 ' + scheduleDate(entry, zone) + ' ' + dueTime(entry,zone)}>{followupDue ? '待跟进' : lateDays ? '逾期 ' + lateDays + ' 天' : '已到时间'}</small>}
+        </div>
+        <div className="qh-entry-origin"><button type="button" title={'打开' + (note ? '笔记' : 'taskId' in entry && entry.taskId ? '任务' : '项目') + '「' + entry.source + '」'}
+          onClick={() => 'noteId' in entry ? onOpenNoteTodo(entry.noteId, entry.todoId) : entry.taskId ? onOpenResult(entry.projectId,entry.taskId,undefined,entry.taskUpdate?.artifactId) : onOpenProject(entry.projectId)}>
+          <span><Icon name={note ? 'pencil' : 'folder'} size={12}/>{entry.source}<Icon name="arrow-right" size={12}/></span>
+        </button>
         <div className="qh-schedule-links">
           {parent && <button type="button" onClick={() => visit(parent)} title={parent.title}>
             <Icon name="reply" size={12}/>原事项 · {parent.title}</button>}
           {onOpenBoard && <button type="button" aria-label={'在看板查看「'+entry.title+'」'} title="在看板查看"
             onClick={() => onOpenBoard(entry.key)}><Icon name="chart" size={12}/></button>}
-        </div>
+        </div></div></div>
+        {entry.taskUpdate && <small className="qh-entry-status">{entry.taskUpdate.status}{entry.taskUpdate.text && ' · '+entry.taskUpdate.text}</small>}
         <RelatedMaterials materials={materials} onOpenNote={onOpenNoteTodo} target={target}/>
         {!entry.cancelled && <ScheduleProgressLog key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
-          renderResult={entry.taskUpdate ? undefined : (close,finish) => note && todo && 'noteId' in entry
+          markComplete={entry.taskUpdate && !entry.done ? <button type="button" onClick={()=>void update(entry)}><Icon name="check-circle" size={13}/>记录完成</button> : undefined}
+          completedAction={document.documentElement.dataset.workbench === 'desktop' && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
+            record={record} openPlan={setPlanDialog} openResult={onOpenResult}/> : undefined}
+          renderResult={(close,finish) => note && todo && 'noteId' in entry
             ? <ScheduleOutcomeDialog noteId={entry.noteId} todo={todo} mode={legacy ? 'receive' : 'record'} now={now} zone={zone}
                 projects={projects} inline onClose={close} onSaved={finish}/>
-            : 'planId' in entry ? <ScheduleOutcomeDialog title={entry.title} entryKey={entry.key} currentResult="" completed={entry.done}
+            : 'planId' in entry ? <ScheduleOutcomeDialog title={entry.title} entryKey={entry.key} currentResult={plan?.outcomeText ?? ""} completed={entry.done}
                 now={now} zone={zone} projects={projects} inline onClose={close} onSaved={finish} submitPlan={savePlanResult(entry)}/> : null}
           entryKey={entry.key} date={date} records={entry.progress} children={children.get(entry.key) ?? []} open={visit}
           submit={async (id, text, move) => {
@@ -207,7 +249,7 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
             const due = Date.parse(request.dueAt);
             toast('跟进 ' + display(due) + ' · 原事项 ' + display(due + 3600000));
           }}/>}
-        {note && todo && (entry.done || legacy) && <div className="qh-outcome-actions">
+        {note && todo && !(document.documentElement.dataset.workbench === 'desktop' && entry.done) && (entry.done || legacy) && <div className="qh-outcome-actions">
           {legacy ? <button type="button" onClick={()=>record(entry.noteId,todo,'receive')}>记下收到的材料</button> :
             <button type="button" onClick={()=>record(entry.noteId,todo,'record')}>{todo.outcome ? '编辑结果' : '补上材料'}</button>}
         </div>}
@@ -218,53 +260,75 @@ export function HomeSchedule({ notes, projects, ready, error, now, onWriteNote, 
     </li>;
   }
 
-  return <section ref={panel} className="qh-schedule qh-panel" aria-label="日程">
+  return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !rows.length && !archived.length && !monthReport && !review?.retryReason && !otherDrafts.length || undefined} inert={inactive}>
     <header className="qh-schedule-heading">
-      <div><p><time dateTime={date}>{dateLabel}</time></p><h1>{showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</h1></div>
-      {!showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
+      <div className="qh-agenda-title">
+        <h1>{showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</h1>
+
+      </div>
+      <div className="qh-schedule-views" data-segment-motion={document.documentElement.dataset.workbench === 'desktop' ? 'off' : undefined} role="group" aria-label="日程视图">
+        <button type="button" aria-pressed={!showResults} onClick={()=>setShowResults(false)}>日程</button>
+        <button type="button" aria-pressed={showResults} onClick={()=>setShowResults(true)}>成果库{resultCount > 0 && <small>{resultCount}</small>}</button>
+      </div>
+      {document.documentElement.dataset.workbench === 'desktop' ? <NewScheduleTodo date={date} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/> : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
     </header>
-    <div className="qh-schedule-views" role="group" aria-label="日程视图">
-      <button type="button" aria-pressed={!showResults} onClick={()=>setShowResults(false)}>日程</button>
-      <button type="button" aria-pressed={showResults} onClick={()=>setShowResults(true)}>成果库{resultCount > 0 && <small>{resultCount}</small>}</button>
-    </div>
+    <div className="qh-panel-scroll" id="home-schedule-content">
     {error && <p className="qh-schedule-error" role="alert">读取笔记待办失败。{error}</p>}
     {showResults ? <ScheduleOutcomes groups={resultGroups} notes={notes} projects={projects} zone={zone}
       onRecord={record} onOpenNote={onOpenNoteTodo} onOpenProject={onOpenProject} onOpenResult={onOpenResult}/> : <>
-    <div className="qh-week" role="group" aria-label="选择日程日期">
-      <button type="button" className="qh-week-step" aria-label="上一周" onClick={() => select(nextDate(date, -7))}><Icon name="chevron-left" size={17}/></button>
-      {days.map(({day, hasItems}, i) => <button type="button" className="qh-week-day" key={day} aria-pressed={date === day} aria-current={day === today ? 'date' : undefined}
-        aria-label={day + (day === today ? ' 今天' : '') + (hasItems ? '，有日程' : '')} onClick={() => select(day)}>
-        <span>{day === today ? '今天' : '周' + '一二三四五六日'[i]}</span><strong>{Number(day.slice(-2))}</strong>
-        <i className={hasItems ? 'has-entries' : undefined} aria-hidden="true"/>
-      </button>)}
-      <button type="button" className="qh-week-step" aria-label="下一周" onClick={() => select(nextDate(date, 7))}><Icon name="chevron-right" size={17}/></button>
+    <div className="qh-agenda-datebar">
+      <div className="qh-agenda-week-heading">
+        <div className="qh-agenda-date-label">
+          <time dateTime={date}>{dateLabel} {weekday}</time>
+          {!isToday && <button type="button" className="qh-agenda-today" onClick={() => setSelected(undefined)}>回到今天</button>}
+        </div>
+        <button type="button" className="qh-week-step" aria-label="上一周" onClick={() => select(nextDate(date, -7))}><Icon name="chevron-left" size={17}/></button>
+        <button type="button" className="qh-week-step" aria-label="下一周" onClick={() => select(nextDate(date, 7))}><Icon name="chevron-right" size={17}/></button>
+      </div>
+      <div className="qh-week" role="group" aria-label="选择日程日期">
+        {days.map(({day, hasItems}, i) => <button type="button" className="qh-week-day" key={day} aria-pressed={date === day} aria-current={day === today ? 'date' : undefined}
+          aria-label={day + (day === today ? ' 今天' : '') + (hasItems ? '，有日程' : '')} onClick={() => select(day)}>
+          <span>{day === today ? '今天' : '周' + '一二三四五六日'[i]}</span><strong>{Number(day.slice(-2))}</strong>
+          <i className={hasItems ? 'has-entries' : undefined} aria-hidden="true"/>
+        </button>)}
+      </div>
+      {rows.length > 0 && <div className="qh-schedule-summary"><span>{rows.filter(({ entry }) => !entry.done && !entry.cancelled).length} 项待办 · {rows.filter(({ entry }) => entry.done).length} 项已完成</span></div>}
     </div>
-    <div className="qh-schedule-summary"><span>{rows.length ? rows.filter(({ entry }) => !entry.done && !entry.cancelled).length + ' 项待办 · ' + rows.filter(({ entry }) => entry.done).length + ' 项已完成' : ''}</span>
-      {!isToday && <button type="button" onClick={() => setSelected(undefined)}>回到今天</button>}</div>
-    {upcoming && <button type="button" className="qh-upcoming-note" onClick={() => visit(upcoming)}>
-      <Icon name="calendar" size={14}/><span>下一项待办</span><time dateTime={new Date(upcoming.at).toISOString()}>{upcomingLabel}</time>
-      <strong>{upcoming.title}</strong><Icon name="chevron-right" size={14}/>
-    </button>}
+    {review?.retryReason && <p role="status">{review.retryReason}</p>}
+    {monthReport && <ActivityMonth key={monthReport.month} report={monthReport}/>}
+    <ArchivedActivity rows={archived}/>
     {otherDrafts.length > 0 && <div className="qh-other-drafts">
       {otherDrafts.map(e => <button type="button" key={e.key} onClick={() => visit(e)}><Icon name="pencil" size={12}/>续写草稿 · {e.title}</button>)}
     </div>}
-    {rows.length ? <>
-      {personalRows.length > 0 && <>
-        {aiRows.length > 0 && <h2 className="qh-agenda-group-title">我的日程</h2>}
+    {rows.length ? <div className="qh-agenda-groups">
+      {personalRows.length > 0 && <section className="qh-personal-schedule" aria-label="个人日程">
+        {aiRows.length > 0 && <h2 className="qh-agenda-group-title">我的日程 <span>{personalRows.length}</span></h2>}
         <ul className="qh-schedule-list" aria-label="日程事项">{personalRows.map(renderEntry)}</ul>
-      </>}
+      </section>}
       {aiRows.length > 0 && <section className="qh-ai-schedule" aria-label="AI 任务日程">
         <h2><button type="button" aria-expanded={collapsedAiDate !== date} onClick={() => setCollapsedAiDate(collapsedAiDate === date ? undefined : date)}>
           AI 任务 <span>{aiRows.length}</span><Icon name={collapsedAiDate === date ? 'chevron-right' : 'chevron-down'} size={14}/>
         </button></h2>
         {collapsedAiDate !== date && <ul className="qh-schedule-list" aria-label="AI 日程事项">{aiRows.map(renderEntry)}</ul>}
       </section>}
-    </> : <div className="qh-schedule-empty">
-      <Icon name="calendar" size={30}/><strong>{ready ? '这一天还没有日程' : '正在读取日程…'}</strong>
-      {ready && <p>在「帮你记」的一行末尾点「to do」，就能在这里看到待办和截止时间。</p>}
-    </div>}</>}
-    {planDialog && <ScheduleOutcomeDialog title={planDialog.title} entryKey={planDialog.key} currentResult="" completed={false}
+    </div> : !ready && <p role="status">正在读取日程…</p>}</>}
+    {editing && <ScheduleTodoComposer date={scheduleDate(editing,zone)}
+      initial={{title:editing.title, time:dueTime(editing,zone).replace('24:00','')}}
+      allowAllDay={editing.end === undefined} close={() => setEditing(undefined)}
+      onSave={async (title, day, time) => {
+        const timeChanged = day !== scheduleDate(editing,zone) || (time || '24:00') !== dueTime(editing,zone);
+        const at = timeChanged ? Date.parse(instant(time || '24:00', day, zone)) : editing.at;
+        const edit = {title, at, dayEnd:!time, timeChanged, expectedAt:editing.at, expectedTitle:editing.title};
+        if ('noteId' in editing) await editScheduleTodo(editing.noteId, editing.todoId, edit, !!editing.followup && !editing.linkedId);
+        else { await api.editAgendaPlan(editing.planId, edit, editing.projectId); await refreshProjects(); }
+        setEditing(undefined);
+        if (timeChanged) select(day);
+        toast('日程已保存');
+      }}/>}
+    {planDialog && <ScheduleOutcomeDialog title={planDialog.title} entryKey={planDialog.key} currentResult={projects.find(p=>p.project.id===planDialog.projectId)?.plans.find(p=>p.id===planDialog.planId)?.outcomeText ?? ""} completed={document.documentElement.dataset.workbench === 'desktop' && planDialog.done}
       projects={projects} now={now} zone={zone} submitPlan={savePlanResult(planDialog)} onClose={()=>setPlanDialog(undefined)}/>}
     {dialog && <ScheduleOutcomeDialog {...dialog} projects={projects} now={now} zone={zone} onClose={()=>setDialog(undefined)}/>}
+    </div>
+    {footer}
   </section>;
 }

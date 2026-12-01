@@ -1,3 +1,4 @@
+import {IdeaWorkflowDirectory} from '../../../ui/workbench/IdeaWorkflowDirectory';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   canRefreshInspiration,
@@ -144,18 +145,30 @@ const blank = emptyInspirationBoard();
 type CanvasProps = {
   initialSelection?: CanvasSelection;
   initialTemplateId?: string;
+  initialBoardId?: string;
   library: KnowledgeLibrary;
   onOpenNote: (id: string) => void;
 };
 export function InspirationCanvas(props: CanvasProps) {
   const current = activeMethodBoard(props.library);
   const [focus, setFocus] = useState<{boardId: string; nodeId: string}>();
+  const [directory,setDirectory]=useState(!props.initialSelection && !props.initialTemplateId && !props.initialBoardId);
+  useEffect(()=>{if(props.initialSelection || props.initialTemplateId || props.initialBoardId)setDirectory(false);},[props.initialSelection?.kind,props.initialSelection?.id,props.initialTemplateId,props.initialBoardId]);
+  useEffect(()=>{
+    const show=()=>setDirectory(true);
+    window.addEventListener('quandeck:workbench-open-workflows',show);
+    return ()=>window.removeEventListener('quandeck:workbench-open-workflows',show);
+  },[]);
+  const showDirectory=(value:boolean)=>{
+    setDirectory(value);
+    requestAnimationFrame(()=>document.querySelector<HTMLElement>(value?'.qi-flow-hero-content h1':'.qi-workflow-back')?.focus({preventScroll:true}));
+  };
   const consumeFocus = useCallback(() => setFocus(undefined), []);
-  return <CanvasEditor focus={focus} requestFocus={setFocus} consumeFocus={consumeFocus} key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
+  return <CanvasEditor directory={document.documentElement.dataset.workbench === 'desktop' && directory} setDirectory={showDirectory} focus={focus} requestFocus={setFocus} consumeFocus={consumeFocus} key={[current?.id,props.initialTemplateId,props.initialSelection?.kind,props.initialSelection?.id].join(':')} {...props}/>;
 }
 type CanvasFocus = { boardId: string; nodeId: string };
-function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote, focus, requestFocus, consumeFocus}: CanvasProps & {
-  focus?: CanvasFocus;
+function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateId, library, onOpenNote, focus, requestFocus, consumeFocus}: CanvasProps & {
+  directory:boolean;setDirectory:(value:boolean)=>void;focus?: CanvasFocus;
   requestFocus: (target: CanvasFocus) => void;
   consumeFocus: () => void;
 }) {
@@ -216,6 +229,10 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote,
       (el) => el.dataset.dragNote === inserted,
     );
     if (!node) return;
+    if (wrap.current.querySelector('[data-workflow-method]') && selection?.id===inserted) {
+      setInserted(null);
+      return;
+    }
     const frame = wrap.current.querySelector<HTMLElement>(".qd-logic-stage-scroll")!;
     const nodeRect = node.getBoundingClientRect(),
       frameRect = frame.getBoundingClientRect();
@@ -528,7 +545,8 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote,
       <header className="qd-node-expanded-head">
         <Icon name={selectedNode.dataset ? "table" : selectedNode.methodCall ? "flask" : "sliders"} size={16}/>
         <h3>{selectedNode.resultCard ? "结果卡" : selectedNode.dataset ? "编辑数据集" : selectedNode.methodCall ? "编辑方法" : "节点设置"}</h3>
-        <button type="button" title="收起卡片" aria-label="关闭说明" onClick={closeEditor}><Icon name="contract" size={15}/></button>
+        <button type="button" title="收起卡片" aria-label={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? '收起方法编辑器' : '关闭说明'}
+        onClick={closeEditor}><Icon name={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? 'close' : 'contract'} size={15}/></button>
       </header>
       {selectedNode.dataset && <CanvasDatasetEditor key={selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
       {selectedNode.methodCall && <CanvasMethodEditor key={"method:"+selectedNode.noteId} nodeId={selectedNode.noteId} method={selectedNode.methodCall} board={board} notes={library.notes} save={writeMethod}
@@ -659,13 +677,29 @@ function CanvasEditor({initialSelection, initialTemplateId, library, onOpenNote,
     </div>
   ) : null;
   const available=methodBoards(library);
+  const [shelfTemplate,pickTemplate]=useState('');
+  async function writeFromDirectory(update:Parameters<typeof write>[0],cleanup=false) {
+    const saved=await write(update,cleanup);
+    if(saved && activeMethodBoard(saved)?.id!==current?.id)setDirectory(false);
+    return saved;
+  }
+  async function useTravel() {if(await createTravelBoard())setDirectory(false);}
+  if(directory)return <>
+    <IdeaWorkflowDirectory library={library} pending={!!pending} error={error} write={write}
+      onCreate={()=>setAction('create')} onTemplates={()=>{pickTemplate('');setAction('templates');}}
+      onBoard={async id=>{if(id===current?.id || await write(fresh=>switchMethodBoard(fresh,id)))setDirectory(false);}}
+      onTemplate={id=>{pickTemplate(id);setAction('templates');}} onTravel={()=>void useTravel()}/>
+    {action && <MethodLibraryDialog key={action} initialTemplateId={shelfTemplate||undefined} action={action} current={current} library={library}
+      write={writeFromDirectory} createTravel={async()=>{const ok=await createTravelBoard();if(ok)setDirectory(false);return ok;}} close={()=>setAction(undefined)}
+      onBrowseTemplates={()=>{pickTemplate('');setAction('templates');}}/>}
+  </>;
   return (
     <section ref={wrap} className="qd-inspiration qd-flow-workbench" aria-label="灵感逻辑" tabIndex={0} onCopy={current?copy:undefined} onPaste={current?transfer:undefined} onDrop={current?transfer:undefined}
       onKeyDown={e=>{if(e.key==="Escape" && !(e.target as Element).closest("dialog")){clear(); setRegionTool(false);}}}
       onDragOver={event => { if (current && event.dataTransfer.types.some(t => ["Files","text/uri-list","text/plain"].includes(t))) event.preventDefault(); }}>
       <div className="qd-logic-board">
         <header className="qd-method-head">
-          <div className="qd-method-head-start">
+          <div className="qd-method-head-start">{document.documentElement.dataset.workbench === 'desktop' && <button type="button" className="qi-workflow-back" title="返回画布列表" aria-label="返回画布列表" onClick={()=>{setAction(undefined);setDirectory(true);}}><Icon name="chevron-left" size={17}/></button>}
             {current && <label className="qd-board-switch"><Icon name="merge" size={17}/><select aria-label="切换画布" value={current.id} onChange={e=>{const id=e.target.value;void write(fresh=>switchMethodBoard(fresh,id));}}>
               {available.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
             </select><Icon name="chevron-down" size={14}/></label>}

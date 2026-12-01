@@ -2,6 +2,7 @@ import type { TaskDraft } from './types';
 import { readPlanTasks } from './projectWorkflow';
 
 export interface ProjectAnalysisInput {
+  requestId?: string;
   goal: string; information: string;
   name?: string; deadline?: string; previousQuestions?: string[];
   files?: {name: string; type: string; bytes: ArrayBuffer}[];

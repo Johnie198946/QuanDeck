@@ -1,3 +1,4 @@
+import {reportKind,reportState,reportRound} from '../../../ui/workbench/projectTaskDeliveries';
 import { useState } from 'react';
 import { taskKey } from '../../data/collaboration';
 import { OutputDialog } from '../outputs/OutputDialog';
@@ -7,7 +8,7 @@ import { resultExcerpt } from '../../data/resultExcerpt';
 import { Icon, type IconName } from '../ui/Icon';
 
 type HistoryItem=ReturnType<typeof deliveryPresentation>['history'][number];
-export type ProjectResultCard = {
+export type ProjectResultCard = {round?:string;
   key:string; history:boolean; title:string; summary:string; kind:string; state:string; task:string; at?:string; author?:string;
 };
 export type ResultFilters={query:string;kind:string;state:string};
@@ -21,15 +22,15 @@ function kindOf(format='',files:OutputAttachment[]=[],body='') {
   return '文档';
 }
 export function slotCard(snap:Snapshot,slot:DeliverySlot):ProjectResultCard {
-  return {key:deliverySlotKey(slot),history:false,title:slot.title,summary:resultExcerpt(slot.artifact?.body||slot.description||'',80),
+  return {round:document.documentElement.dataset.workbench === 'desktop' && slot.artifact ? 'v'+slot.artifact.version:undefined,key:deliverySlotKey(slot),history:false,title:slot.title,summary:resultExcerpt(slot.artifact?.body||slot.description||'',80),
     kind:kindOf(slot.contract?.format,slot.artifact?.attachments,slot.artifact?.body),state:DELIVERY_STATE[slot.state],
     task:(slot.workItemId&&snap.orchestrations?.[slot.taskId]?.items[slot.workItemId]?.title)||snap.tasks[slot.taskId]?.title||'',at:slot.artifact?.createdAt};
 }
 export function historyCard(snap:Snapshot,row:HistoryItem):ProjectResultCard {
   const {record}=row.entry;
   const agent=record.agentId ?? (row.entry.sessionId && snap.sessions[row.entry.sessionId]?.agentId);
-  return {key:record.id,history:true,title:record.title,summary:resultExcerpt(record.text,80),
-    kind:kindOf('',record.attachments,record.text),state:row.entry.status,task:row.taskTitle,at:record.at,
+  return {round:document.documentElement.dataset.workbench === 'desktop' ? reportRound(snap,row.entry):undefined,key:record.id,history:true,title:record.title,summary:resultExcerpt(record.text,80),
+    kind:document.documentElement.dataset.workbench === 'desktop' ? reportKind(row.entry,kindOf('',record.attachments,record.text)) : kindOf('',record.attachments,record.text),state:document.documentElement.dataset.workbench === 'desktop' ? reportState(snap,row.entry) : row.entry.status,task:row.taskTitle,at:record.at,
     author:record.origin==='human'?'我':snap.agents.find(item=>item.id===agent)?.name};
 }
 export function matchesResult(card:ProjectResultCard,filters:ResultFilters) {

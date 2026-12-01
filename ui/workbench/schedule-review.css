@@ -1,0 +1,128 @@
+html[data-workbench="desktop"] :is(.qr-agenda, .qh-outcome-dialog, .qr-schedule-composer) {
+  --qa-ink: var(--qr-ink, #212322);
+  --qa-selected: var(--qr-selected, #eeeeeb);
+  --qa-dim: var(--qr-muted);
+  --qa-line: var(--qr-line);
+  --qa-fill: var(--qr-hover);
+  --qh-ink: var(--qa-ink);
+  --qh-muted: var(--qa-dim);
+  --qh-edge: var(--qa-line);
+  --qh-blue: var(--qa-ink);
+  --qd-brand: var(--qa-ink);
+  --qd-brand-soft: var(--qa-selected);
+  --qd-line-soft: var(--qa-line);
+  --qd-focus: var(--qa-ink);
+  accent-color: var(--qa-ink);
+  color: var(--qa-ink);
+}
+.qd-home-shell .qh-panel.qr-agenda {
+  padding:clamp(17px,2.1vw,32px) var(--qr-panel-inset,clamp(17px,2.1vw,32px));
+  background:white;
+  border:1px solid var(--qa-line);
+  border-radius:12px;
+  box-shadow:none;
+}
+.qr-agenda :is(button,input,summary,textarea,select):focus-visible,
+html[data-workbench="desktop"] .qh-outcome-dialog :focus-visible {
+  outline:2px solid var(--qa-ink);
+  outline-offset:2px;
+}
+.qr-agenda .qh-schedule-heading h1 { font-size:clamp(22px,2.5vw,34px);line-height:1.25;letter-spacing:-.04em; }
+.qr-agenda .qh-schedule-heading p {font-size:12px;color:var(--qa-dim);}
+.qr-agenda .qh-shelf-bar [role=group] button {
+  min-height:30px;padding:4px 12px;border:0;border-radius:20px;color:var(--qa-dim);background:transparent;
+}
+.qr-agenda .qh-shelf-bar [role=group] button[aria-pressed=true],
+.qr-agenda .qh-week-day[aria-pressed=true],
+.qr-agenda .qh-log-actions button:where(:not(.qr-write-progress))[aria-expanded=true],
+.qr-agenda .qh-time-choices button[aria-pressed=true],
+.qr-agenda .qh-reschedule-preview button[aria-pressed=true] {
+  background:var(--qa-selected);color:var(--qa-ink);font-weight:650;
+}
+.qr-agenda .qh-week {margin:0 0 6px;gap:3px;padding-bottom:10px;border-color:var(--qa-line);}
+.qr-agenda .qh-week-day {min-height:56px;border-radius:12px;}
+.qr-agenda .qh-week-step:hover,.qr-agenda .qh-week-day:not([aria-pressed=true]):hover,
+.qr-agenda .qh-shelf-bar button:not([aria-pressed=true]):hover {background:var(--qa-fill);color:var(--qa-ink);}
+.qr-agenda .qh-schedule-summary {font-size:12px;min-height:24px;}
+.qr-agenda .qh-schedule-list>li {border-color:var(--qa-line);}
+.qr-agenda .qh-schedule-list>li[data-located] {background:var(--qa-selected);outline-color:var(--qa-ink);border-radius:8px;}
+.qr-agenda .qh-entry-copy {border-left-color:var(--qa-line);}
+.qr-agenda .qh-entry-copy>button:hover strong {text-decoration:underline;text-underline-offset:3px;}
+.qr-agenda .qh-entry-time time {font-variant-numeric:tabular-nums;}
+.qr-agenda .qh-schedule-links button,.qr-agenda .qh-other-drafts button,
+.qr-agenda .qh-log .qh-progress-link,.qr-agenda .qh-log .qh-progress-applied,
+.qr-agenda .qh-material-origin :is(button,a),.qr-agenda .qh-receipt-files summary,
+.qr-agenda .qh-shelf-trail button,.qr-agenda .qh-shelf-url,.qr-agenda .qh-shelf-edit,
+.qr-agenda .qh-outcome-path :is(button,a,summary) {color:var(--qa-ink);}
+.qr-agenda .qh-log-actions {gap:5px;}
+.qr-agenda .qh-log-actions button,.qr-agenda .qh-log .qh-progress-link,.qr-agenda .qh-outcome-actions button {
+  padding:3px 7px;border-color:var(--qa-line);border-radius:7px;background:var(--qa-fill);color:var(--qa-ink);
+}
+.qr-agenda .qh-log-actions > button { min-height:28px; padding:4px 10px; border-radius:999px; }
+.qr-agenda .qh-log-actions > .qr-write-progress {
+  border-color:var(--qr-ink); background:var(--qr-ink); color:white; font-weight:600;
+}
+.qr-agenda .qh-log-actions > .qr-write-progress:hover { background:#393c39; }
+.qr-agenda .qh-log-form :is(textarea,input),.qr-agenda .qh-follow-preview input,
+html[data-workbench="desktop"] .qh-outcome-dialog :is(input:not([type=checkbox]),textarea,select) {
+  min-width:0;max-width:100%;border:1px solid var(--qa-line);border-radius:8px;background:white;color:var(--qa-ink);
+}
+.qr-agenda .qh-log-form input[type=checkbox] {accent-color:var(--qa-ink);}
+.qr-agenda .qh-log-form .qh-reschedule-preview,.qr-agenda .qh-follow-preview,
+.qr-agenda .qh-materials,.qr-agenda .qh-outcome-inline {
+  max-width:100%;background:var(--qa-fill);border-color:var(--qa-line);border-radius:9px;color:var(--qa-ink);
+}
+.qr-agenda .qh-follow-preview label {min-width:0;max-width:100%;}
+.qr-agenda .qh-time-choices button,.qr-agenda .qh-reschedule-preview>button {background:white;border-color:var(--qa-line);color:var(--qa-ink);}
+.qr-agenda :is(.qh-log-form,.qh-follow-preview) button[type=submit],
+html[data-workbench="desktop"] .qh-outcome-dialog .qd-btn.primary {
+  padding:5px 11px;border-color:var(--qa-ink);border-radius:16px;background:var(--qa-ink);color:white;
+}
+.qr-agenda .qh-materials .qh-material-title,.qr-agenda .qh-use-material[aria-pressed=true] {color:var(--qa-ink);}
+.qr-agenda .qh-materials li {border-color:var(--qa-line);}
+
+.qr-agenda .qh-shelf-bar {gap:10px;}
+.qr-agenda .qh-shelf-bar label {border-radius:18px;border-color:var(--qa-line);color:var(--qa-dim);}
+.qr-agenda .qh-shelf-item,.qr-agenda .qh-shelf-meta span,.qr-agenda .qh-shelf-used,.qr-agenda .qh-outcome-path ol {border-color:var(--qa-line);}
+.qr-agenda .qh-shelf-marker,.qr-agenda .qh-shelf-marker[data-material=true] {background:var(--qa-selected);color:var(--qa-ink);border-radius:8px;}
+.qr-agenda .qh-shelf-body h3 {color:var(--qa-ink);}
+.qr-agenda .qh-shelf-edit {border-radius:14px;background:var(--qa-fill);padding:5px 9px;}
+.qr-agenda :is(.qh-shelf-meta,.qh-shelf-trail,.qh-shelf-purpose,.qh-outcome-empty,.qh-shelf-used),
+.qr-agenda .qh-outcome-path :is(time,small) {color:var(--qa-dim);}
+.qr-agenda .qh-outcome-path li::before {background:var(--qa-dim);}
+html[data-workbench="desktop"] .qh-outcome-dialog {border-color:var(--qa-line);border-radius:16px;}
+html[data-workbench="desktop"] .qh-outcome-dialog details>summary {color:var(--qa-ink);}
+html[data-workbench="desktop"] .qh-outcome-dialog::backdrop,.qr-schedule-composer::backdrop {background:#21232240;}
+html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {color:var(--qa-ink);background:var(--qa-fill);border-color:var(--qa-line);border-radius:16px;}
+
+.qr-schedule-composer {
+  margin:auto;padding:0;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 32px);
+  border:1px solid var(--qa-line);border-radius:18px;background:white;box-shadow:0 14px 55px #2123221c;
+}
+.qr-schedule-composer form {padding:21px;display:grid;gap:15px;}
+.qr-schedule-composer header,.qr-schedule-composer footer {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.qr-schedule-composer h2 {font-size:20px;font-weight:650;}
+.qr-schedule-composer header button {display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--qa-fill);color:var(--qa-ink);}
+.qr-schedule-composer label {display:grid;gap:5px;font-size:12px;color:var(--qa-dim);min-width:0;}
+.qr-schedule-composer form>div {display:grid;grid-template-columns:1.2fr 1fr;gap:10px;}
+.qr-schedule-composer input {width:100%;min-width:0;font-size:14px;padding:8px 9px;border:1px solid var(--qa-line);border-radius:9px;color:var(--qa-ink);background:white;}
+.qr-schedule-composer footer {justify-content:flex-end;}
+.qr-schedule-composer footer button {padding:7px 14px;border-radius:20px;font-size:13px;}
+.qr-schedule-composer button[type=submit] {background:var(--qa-ink);color:white;}
+.qr-schedule-composer button:disabled {opacity:.48;}
+.qr-schedule-composer [role=alert] {color:#963b2c;font-size:13px;}
+@media(max-width:640px) {
+  .qd-home-shell .qh-panel.qr-agenda {padding:15px var(--qr-panel-inset,12px);}
+  .qr-agenda .qh-week {gap:1px;}
+  .qr-agenda .qh-week-day {min-height:49px;border-radius:9px;}
+  .qr-agenda .qh-schedule-list>li {grid-template-columns:46px minmax(0,1fr) 18px;column-gap:6px;}
+  .qr-agenda .qh-log-history li,.qr-agenda .qh-log-latest {flex-wrap:wrap;gap:3px 6px;}
+}
+
+.qr-agenda .qh-log-actions > .qr-result-action {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 28px;
+  padding: 4px 10px; border: 1px solid var(--qa-line); border-radius: 999px; cursor: pointer;
+}
+.qr-agenda .qh-log-actions:has(.qr-saved-plan-result) { flex-wrap: wrap; }
+.qr-agenda .qh-log-actions .qr-saved-plan-result { order: 1; flex-basis: 100%; min-width: 0; margin-block: 3px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qr-agenda .qh-log-actions .qr-result-action:focus-visible { outline: 2px solid var(--qa-ink); outline-offset: 2px; }

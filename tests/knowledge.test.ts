@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { noteDispatchPictureChoices, noteDispatchFileChoices } from '../src/data/noteDispatchPictures';
 import { projectKnowledgeCandidates } from '../src/data/projectKnowledgeCandidates';
 import { buildKnowledgeIndex, buildNoteGraph, buildPersonalNoteGraph, knowledgeRelations, recommendKnowledge, searchKnowledge } from '../src/data/knowledgeIndex';
-import { makeSelection, locateSelection, noteLinks, emptyKnowledge, parseKnowledge, updateNote, type KnowledgeNote } from '../src/data/knowledgeNotes';
+import { makeSelection, locateSelection, noteLinks, sharedNoteText, emptyKnowledge, parseKnowledge, updateNote, type KnowledgeNote } from '../src/data/knowledgeNotes';
+import { readingTextUpdates } from '../ui/workbench/readingUpdates';
+import { scheduleEntries } from '../src/data/agendaSchedule';
+import { directPlace, manualPlace, searchOnline } from '../ui/workbench/placeSuggestions';
+import { itineraryLink, itineraryUrl, notePlaces, preferredReadingLocation, setNoteItinerary } from '../ui/workbench/readingPlace';
 import { exploreNoteLayers } from '../src/data/personalNoteGraph';
-import { saveNoteGraphLinks } from '../src/data/knowledgeStore';
+import { createScheduleTodo, readKnowledge, saveNoteCover, saveNoteGraphLinks } from '../src/data/knowledgeStore';
 import { eraseKnowledgeNote } from '../src/data/deleteKnowledgeNote';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 
@@ -59,6 +63,45 @@ const multiple = updateNote({ ...first, body: '首行\n删除这一行\n锚点�
   { title: first.title, body: '首行\n锚点甲\n预算300元\n锚点乙\n新加一行' }, '2026-11-24T12:00:00Z');
 assert.deepEqual(multiple.changes?.map(change => [change.before, change.after]), [['删除这一行', ''], ['2','3'], ['', '新加一行']]);
 assert.equal(knowledgeRelations(revision, index, library)[0].kind, '冲突', 'changed evidence can reappear');
+// The reader uses the text present when the user opened the note, including
+// across idle saves, navigation away and a later visit after reopening the app.
+{
+  let draft = note('personal', '未命名', '');
+  const save = (visit: string, body: string, title = draft.title) => {
+    draft = updateNote(draft, { title, body, editVisit: visit }, at);
+  };
+  const updates = () => readingTextUpdates(draft, draft.changes ?? []);
+  save('create', '预算100元', '出游计划');
+  save('create', '预算200元');
+  save('create', '预算200元\n路线甲', '行程');
+  assert.deepEqual(updates(), [], 'first writing and multiple idle saves have no update badges');
+  save('reopen', draft.body + '\n新增草稿');
+  save('reopen', draft.body.replace('新增草稿', '新增终稿') + '\n![截图](attachment:test)');
+  assert.deepEqual(updates(), [], 'new paragraphs, edits to them and pictures are additions');
+  save('reopen', draft.body.replace('200', '300'));
+  assert.deepEqual(updates().map(({before, text}) => [before,text]), [['2','3']]);
+  const pin = updates()[0].ranges![0];
+  assert.equal(draft.body.slice(pin.start, pin.end), '3');
+  save('reopen', draft.body.replace('300','200'));
+  assert.deepEqual(updates(), [], 'undo to entry text removes an update');
+  save('third', draft.body.replace('路线甲','路线乙'));
+  assert.deepEqual(updates().map(({before, text}) => [before,text]), [['甲','乙']]);
+  save('fourth', draft.body.replace('新增终稿\n',''));
+  assert.ok(updates().some(u => u.before?.includes('新增终稿') && !u.text), 'old deletion survives reopening');
+  const legacy = note('legacy', '笔记', '甲新版');
+  legacy.changes = [{at,field:'标题',before:'未命名',after:'笔记'}, {at,field:'正文',before:'',after:'甲旧版'},
+    {at,field:'附件',before:'',after:'截图.png'}, {at,field:'正文',before:'旧',after:'新'}];
+  assert.deepEqual(readingTextUpdates(legacy, legacy.changes).map(u=>u.text), ['新']);
+  draft = note('mixed', '笔记', '甲');
+  save('visit', '乙\n附加段落');
+  assert.deepEqual(updates().map(u => [u.before,u.text]), [['甲','乙']]);
+  save('visit', draft.body.replace('附加', '新写的'));
+  assert.deepEqual(updates().map(u => [u.before,u.text]), [['甲','乙']]);
+  draft = note('duplicate', '笔记', '预算100\n预算100');
+  save('visit', '预算100\n预算200', '笔记');
+  save('next', '其他200\n预算100\n预算200', '笔记');
+  assert.deepEqual(updates()[0].ranges?.map(r => r.start), [draft.body.lastIndexOf('200')]);
+}
 const selected = makeSelection(first.body, 8, 14);
 assert.equal(locateSelection('新增：' + first.body, selected), selected.offset + 3);
 assert.equal(locateSelection('已经重写', selected), undefined);
@@ -247,4 +290,82 @@ async function personalGraphs() {
   await assert.rejects(saveNoteGraphLinks('a', [], ['a']), /其他笔记/);
   assert.equal(raw, retained, 'a stale picker with a deleted target changes no links');
 }
-void personalGraphs().then(() => console.log('Personal graphs: three layers, stable paths, deletion and concurrent manual updates passed'));
+async function desktopNoteFlows() {
+  let raw = JSON.stringify({ ...emptyKnowledge(), notes: [note('a', '第一篇', '正文'), note('b', '第二篇', '')] });
+  const host = {
+    readKnowledge: async () => raw,
+    compareKnowledge: async (expected: string, next: string) => {
+      if (expected !== raw) return false;
+      raw = next;
+      return true;
+    },
+  };
+  Object.defineProperty(globalThis, 'window', {configurable:true, value:Object.assign(new EventTarget(), {quandeckDesktop:host})});
+  const choice = {id:'local-'+'a'.repeat(64), url:'data:image/webp;base64,UklGRg=='};
+  await saveNoteCover('a', undefined, choice);
+  await saveNoteCover('b', undefined, choice);
+  assert.deepEqual((await readKnowledge()).coverImages, {[choice.id]:choice.url});
+  await assert.rejects(saveNoteCover('a', undefined, {id:'mist-1',url:'packaged.webp'}), /其他窗口/);
+  await saveNoteCover('a', choice.id, {id:'mist-1',url:'packaged.webp'});
+  const both = await readKnowledge();
+  assert.equal(both.notes[0].coverId,'mist-1');
+  assert.equal(both.coverImages?.[choice.id],choice.url);
+  eraseKnowledgeNote(both,'b');
+  assert.equal(both.coverImages?.[choice.id],undefined);
+  await saveNoteCover('b', choice.id);
+  assert.equal((await readKnowledge()).coverImages?.[choice.id],undefined);
+  const fresh = note('new-cover-note', '未命名', '');
+  const preset = {id:'mist-2',url:'packaged.webp'};
+  await saveNoteCover(fresh.id,undefined,preset,fresh);
+  const stored = await readKnowledge();
+  assert.equal(stored.notes.find(item=>item.id===fresh.id)?.coverId, preset.id);
+  assert.equal(fresh.coverId,undefined, 'choosing a cover does not mutate the fresh draft');
+  eraseKnowledgeNote(stored, fresh.id);
+  raw = JSON.stringify(stored);
+  await assert.rejects(saveNoteCover(fresh.id,undefined,preset,fresh), /已不存在/);
+  assert.ok(!(await readKnowledge()).notes.some(item=>item.id===fresh.id), 'a stale cover picker cannot recreate a deleted note');
+  await Promise.all([createScheduleTodo('书店走访','2026-12-01','09:30','Asia/Shanghai'), createScheduleTodo('签收样本','2026-12-01','','Asia/Shanghai')]);
+  const loaded = await readKnowledge();
+  const daily = loaded.notes.filter(item => item.title === '日程待办 · 2026-12-01');
+  assert.equal(daily.length,1);
+  assert.deepEqual(daily[0].todos?.map(todo => daily[0].body.split('\n')[todo.lineIndex]),['书店走访','签收样本']);
+  const rows = scheduleEntries(loaded.notes,[]);
+  assert.deepEqual(rows.map(row => 'noteId' in row && row.noteId),[daily[0].id,daily[0].id]);
+  assert.equal(new Date(rows[0].at).toISOString(),'2026-12-01T01:30:00.000Z');
+  assert.ok(rows[1].dayEnd);
+  const savedAnswers = [{question:'历史问题',answer:'保留的回答',previewInBody:false},{question:'正文问题',answer:'附在正文的回答',previewInBody:true}];
+  assert.equal(sharedNoteText('正文',savedAnswers),'正文\n\n历史问题\n保留的回答\n\n正文问题\n附在正文的回答');
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  try {
+    globalThis.fetch = async (input, options) => {
+      requests++;
+      const url = new URL(String(input));
+      assert.equal(url.origin,'https://photon.komoot.io');
+      assert.deepEqual([...url.searchParams],[['q','地图测试'],['limit','7']]);
+      assert.equal(options?.credentials,'omit');
+      return Response.json({features:[{geometry:{type:'Point',coordinates:[116.4,39.9]},properties:{name:'地图测试'}}]});
+    };
+    const local = manualPlace('线下手动地点').place;
+    const pinned = directPlace('39.90, 116.40').choice!.place;
+    const markdown = '[行程](<'+itineraryUrl({stops:[local,pinned],roadTrip:false},'trip-test')+'>)';
+    assert.deepEqual(notePlaces(markdown).map(stop=>[stop.label,stop.lat,stop.lon]),[[local.label,undefined,undefined],[pinned.label,39.90,116.40]]);
+    const oldBody = '展览使用东门入场。\n\n![截图](attachment:abc)';
+    const route = {id:'header-trip', stops:[local], roadTrip:false};
+    const updated = { ...route, stops:[pinned] };
+    const configured = setNoteItinerary(oldBody,{},route);
+    assert.equal(configured, oldBody+'\n\n'+itineraryLink(route));
+    const previous = preferredReadingLocation('header-note', configured);
+    assert.equal(setNoteItinerary(configured,previous,updated), oldBody+'\n\n'+itineraryLink(updated));
+    assert.equal(setNoteItinerary(configured,{},route),configured,'a retry must not add the location twice');
+    assert.throws(()=>setNoteItinerary(oldBody,previous,updated), /原地点已变化/);
+    for (const oldLink of ['[店铺](<https://maps.apple.com/?q=shop> "预览卡片")','<https://maps.apple.com/?q=shop>','https://maps.apple.com/?q=shop']) {
+      const imported = oldBody+'\n\n'+oldLink;
+      assert.equal(setNoteItinerary(imported,preferredReadingLocation('imported',imported),route), configured);
+    }
+    assert.equal(requests,0);
+    assert.equal((await searchOnline('地图测试',new AbortController().signal))[0].place.lat,39.9);
+    assert.equal(requests,1);
+  } finally {globalThis.fetch=originalFetch;}
+}
+void personalGraphs().then(desktopNoteFlows).then(() => console.log('Personal graphs, desktop note covers, daily todo links, all saved answers and explicit online/local place flows passed'));

@@ -1,0 +1,113 @@
+.qd-knowledge-page.qi-workflow-page{--logic-ink:#232527;--logic-muted:#65696d;--logic-line:#dcdee0;--logic-blue:#24272a;color:#232527;padding:0;min-width:0;max-width:none;min-height:100dvh;background:#fff}
+.qd-product-shell .qd-knowledge-page.qi-workflow-page:has(> .qi-flow-directory){box-sizing:border-box;width:100%;max-width:none;margin:0;padding:0}
+.qi-flow-directory {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 100dvh; margin: 0;
+  padding: clamp(20px, 2.5vw, 38px); background: var(--qr-canvas); container-type: inline-size;
+}
+.qi-flow-directory .qi-flow-hero-content {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 12px 20px; padding-block-end: 20px; border-bottom: 1px solid var(--qr-line);
+}
+.qi-flow-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.qi-flow-actions .qi-template-link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; min-height: 34px;
+  background: transparent; border: 0; border-radius: 8px; color: var(--qr-muted);
+  font: inherit; font-weight: 550; font-size: 13px; cursor: pointer;
+}
+.qi-template-link:hover { background: var(--qr-hover); color: var(--qr-ink); }
+.qi-flow-shelves { margin-top: 24px; }
+.qi-flow-gallery {
+  display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+}
+.qi-flow-gallery:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qi-flow-card { position: relative; min-width: 0; }
+.qi-flow-card .qi-flow-open {
+  display: grid; grid-template-rows: auto 1fr; width: 100%; height: 100%; min-width: 0;
+  overflow: hidden; padding: 0; background: var(--qr-surface); border: 1px solid var(--qr-line);
+  border-radius: 14px; color: var(--qr-ink); text-align: start; font: inherit; cursor: pointer;
+}
+.qi-flow-card .qi-flow-open:hover:enabled { border-color: color-mix(in srgb, var(--qr-accent) 40%, var(--qr-line)); }
+.qi-flow-preview { display: grid; min-width: 0; border-bottom: 1px solid var(--qr-line); overflow: hidden; }
+.qi-flow-preview :is(.qtm-art,.qi-flow-art) {
+  display: grid; box-sizing: border-box; min-width: 0; width: 100%; height: clamp(155px, 19cqw, 238px);
+  overflow: hidden; place-items: center; border: 0; border-radius: 0;
+  color: var(--qr-accent); background-color: var(--qr-selected);
+  background-image: radial-gradient(color-mix(in srgb, var(--qr-accent) 28%, transparent) .8px, transparent .9px);
+  background-size: 13px 13px;
+}
+.qi-flow-preview .qtm-art { padding: 10px 12px; }
+.qi-flow-preview .qtm-art svg { width: 100%; height: auto; max-height: 100%; }
+.qi-flow-card:not([data-kind="board"]) .qtm-art {
+  background-color: var(--qr-ink);
+  background-image: radial-gradient(color-mix(in srgb, var(--qr-selected) 25%, transparent) .8px, transparent .9px);
+}
+.qi-flow-preview .qtm-edge { stroke: var(--qr-accent); stroke-width: 1.8; }
+.qi-flow-preview marker path { fill: var(--qr-accent); }
+.qi-flow-card:not([data-kind="board"]) .qtm-edge { stroke: var(--qr-selected); }
+.qi-flow-card:not([data-kind="board"]) marker path { fill: var(--qr-selected); }
+.qi-flow-preview .qtm-node-box { fill: var(--qr-surface); stroke: var(--qr-line); }
+.qi-flow-preview .qtm-node text { fill: var(--qr-ink); }
+.qi-flow-preview .qtm-node .qtm-node-mark { stroke: var(--qr-accent); }
+.qi-flow-preview .qtm-node[data-kind="method"] .qtm-node-mark { stroke: var(--qr-warning); }
+.qi-flow-preview .qtm-node[data-kind="result"] .qtm-node-mark { stroke: var(--qr-review); }
+.qi-flow-preview .qtm-node[data-kind="data"] .qtm-node-mark { stroke: var(--qr-info); }
+.qi-flow-art>img { width: 100%; height: 100%; object-fit: cover; }
+.qi-empty-board { display: grid; place-items: center; width: 68px; height: 58px; border-radius: 10px;
+  border: 1px solid var(--qr-line); background: var(--qr-surface); color: var(--qr-accent); }
+.qi-mini-board { width: 100%; height: 100%; position: relative; }
+.qi-mini-board>span { position: absolute; width: 22%; height: 23%; min-height: 15px; display: grid; align-content: center;
+  gap: 3px; padding: 0 4px; box-sizing: border-box; border: 1px solid var(--qr-line); border-radius: 4px; background: var(--qr-surface); }
+.qi-mini-board i { width: 70%; height: 2px; background: var(--qr-line); }
+.qi-mini-board i+i { width: 45%; }
+.qi-flow-caption { display: grid; align-content: start; justify-items: start; gap: 5px; min-width: 0; padding: 16px 18px 18px; }
+.qi-flow-kind { color: var(--qr-muted); font-size: 12px; line-height: 1.4; font-weight: 550; }
+.qi-flow-kind[data-current] { display: inline-flex; align-items: center; gap: 6px; color: var(--qr-accent); }
+.qi-flow-kind[data-current]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.qi-flow-caption strong { font-size: 18px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.qi-flow-caption small { color: var(--qr-muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.qi-flow-delete {
+  position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 1px solid var(--qr-line); border-radius: 50%; background: var(--qr-surface); color: var(--qr-muted); cursor: pointer;
+}
+.qi-flow-delete:hover { color: var(--qr-danger); }
+@media (hover: hover) {
+  .qi-flow-card .qi-flow-delete { opacity: 0; pointer-events: none; }
+  .qi-flow-card:is(:hover,:focus-within) .qi-flow-delete { opacity: 1; pointer-events: auto; }
+}
+.qi-flow-directory button:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+@container (max-width: 610px) {
+  .qi-flow-gallery:has(> :nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
+  .qi-flow-shelves { margin-top: 18px; }
+}
+.qi-workflow-page .qd-inspiration{--logic-blue:#333638;--logic-ink:#232527;--logic-muted:#62676b;--logic-line:#dfe1e1}
+.qi-workflow-page .qd-inspiration .qd-logic-board{border:0;border-radius:0;min-height:370px;height:100dvh}
+.qi-workflow-page .qd-method-head{padding:7px clamp(7px,1.3vw,20px);min-height:49px;border-bottom:1px solid #dedfe0;gap:8px}
+.qi-workflow-page .qd-method-head button,.qi-workflow-page .qd-board-switch {color:#292c2d}
+.qi-workflow-page .qd-method-head .qd-workflow-run,.qi-workflow-page .qd-logic-stage-empty button:first-child,.qi-workflow-page .qd-method-dialog .primary {background:#202223;color:#fff;border-color:#202223}
+.qi-workflow-page .qd-method-head .qd-workflow-run:disabled{color:#777a7b;background:#eceeed;border-color:transparent}
+.qi-workflow-page .qd-method-head .qd-method-save{background:#f0f1ef;color:#333638}
+.qi-workflow-page .qd-inspiration .qd-logic-stage{border:0;background-color:#f1f2f3;background-image:radial-gradient(#cdd0d1 .67px,transparent .82px);background-size:17px 17px}
+.qi-workflow-page .qd-method-rail{left:12px;top:50%;transform:translateY(-43%);max-height:calc(100% - 145px);overflow-y:auto;overscroll-behavior:contain;border-color:#dbe0dd;box-shadow:0 3px 12px #1c242312;border-radius:10px;scrollbar-width:thin}
+.qi-workflow-page .qd-method-rail button{color:#373b3c;min-height:31px}
+.qi-workflow-page .qd-method-rail button[aria-pressed=true],.qi-workflow-page .qd-method-rail button[aria-expanded=true]{background:#202223;color:white}
+.qi-workflow-page .qd-logic-zoom{right:auto!important;left:50%;transform:translateX(-50%);bottom:13px;max-width:calc(100% - 16px);background:white;border:1px solid #dbdedd;box-shadow:0 3px 12px #1c242312;border-radius:9px}
+.qi-workflow-page .qd-method-count{bottom:12px;left:13px;color:#62676b;background:#f1f2f3ee}
+.qi-workflow-page .qd-canvas-minimap{bottom:15px;border-color:#dcdfdc}
+.qi-workflow-page .qd-flow-stage .qd-logic-node{border-color:#d5d8d6;background:white;border-radius:8px;box-shadow:0 3px 9px #20272512}
+.qi-workflow-page .qd-flow-stage .qd-logic-node[data-selected=true],.qi-workflow-page .qd-flow-stage .qd-logic-node[data-source=true]{border-color:#59675c;box-shadow:0 0 0 2px #71988038}
+.qi-workflow-page .qd-flow-node-type{background:#fff;border-bottom:1px solid #eee;color:#424a44}
+.qi-workflow-page .qd-flow-field{background:#f5f6f4}.qi-workflow-page .qd-logic-wire{stroke:#79a38b;stroke-width:1.6}.qi-workflow-page .qd-logic-arrow{fill:#79a38b}
+.qi-workflow-page .qd-logic-port{background:white;border:1.5px solid #82a78c}
+.qi-workflow-page .qd-flow-stage .qd-logic-zoom button,.qi-workflow-page .qd-workflow-summary,.qi-workflow-page .qd-method-rail button:hover{color:#414744}
+.qi-workflow-page .qd-node-expanded,.qi-workflow-page .qd-logic-inspector{border-color:#d2d8d4;border-radius:10px;box-shadow:0 6px 26px #15241c1a}
+.qi-workflow-page .qd-method-dialog,.qi-workflow-page .qd-logic-picker,.qi-workflow-page dialog{border-color:#dce0dd;border-radius:12px;box-shadow:0 10px 45px #10191326}
+.qi-workflow-page dialog::backdrop{background:#1d212661;backdrop-filter:blur(3px)}
+.qi-workflow-page .qd-method-dialog input,.qi-workflow-page .qd-method-dialog textarea{border-color:#ced3ce;border-radius:7px}
+.qi-flow-create-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}
+.qi-flow-create-options button{height:75px;border:1px solid #dedfdd;border-radius:7px;background:#f1f2ef;position:relative;overflow:hidden;text-align:left;padding:8px;color:#29302c}
+.qi-flow-create-options img{position:absolute;inset:0;height:100%;width:100%;object-fit:cover}
+.qi-flow-create-options button span{position:absolute;bottom:4px;left:5px;background:#fffffff0;padding:2px 5px;border-radius:4px;font-size:11px}
+.qi-workflow-page button:focus-visible,.qi-workflow-page select:focus-visible{outline:2px solid #396149;outline-offset:2px}
+@media(max-width:800px){.qi-workflow-page .qd-workflow-summary{position:absolute;right:7px;top:calc(100% + 5px);max-width:78%;background:#fffffff0;border-radius:4px;padding:2px 5px;font-size:10px;line-height:1.4;text-align:end}.qi-workflow-page .qd-method-count{bottom:54px}}
+@media(max-width:560px){.qi-workflow-page .qd-method-head{flex-wrap:wrap;align-content:start}.qi-workflow-page .qd-method-head-start,.qi-workflow-page .qd-method-head-end{max-width:100%;gap:2px}.qi-workflow-page .qd-method-head-end{flex-wrap:wrap}.qi-workflow-page .qd-board-switch select{max-width:min(37vw,145px)}.qi-workflow-page .qd-method-rail{left:5px;max-height:calc(100% - 185px)}.qi-workflow-page .qd-logic-stage-empty{padding-inline:12px}.qi-workflow-page .qd-logic-zoom{gap:1px}.qi-workflow-page .qd-logic-zoom button{min-width:25px}}
+@media(max-height:550px){.qi-workflow-page .qd-method-rail{top:70px;transform:none;max-height:calc(100% - 116px)}}

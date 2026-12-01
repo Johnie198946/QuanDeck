@@ -18,9 +18,29 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     if(!valid){send({id:m.id,error:{code:-32602,message:'isolation options missing'}});return;}
     session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});
   }else if(m.method==='mcpServerStatus/list')send({id:m.id,result:{data:[],nextCursor:null}});
+  else if(m.method==='turn/interrupt' && p.threadId===session && p.turnId==='system-turn'){
+    send({id:m.id,result:{}});
+    send({method:'turn/completed',params:{threadId:session,turn:{id:p.turnId,status:'interrupted'}}});
+  }
   else if(m.method==='turn/start'){
     send({id:m.id,result:{turn:{id:'system-turn'}}});
     const prompt=p.input[0].text;
+    if (noteSystemPrompt.includes('按用户要求的深度和格式作答') && prompt.includes('检查项目会话')) {
+      const memoryLine = prompt.split('\n').find(line => line.startsWith('{"ledger"'));
+      const memory = memoryLine && JSON.parse(memoryLine);
+      const reply = JSON.stringify(memory ? [memory.ledger.project.id, memory.ledger.tasks.length, memory.ledger.tasks.at(-1).title, memory.blackboard.tasks.at(-1).next] : ['continued']);
+      send({method:'item/reasoning/textDelta',params:{threadId:session,itemId:'private',delta:'PRIVATE_THOUGHT'}});
+      send({method:'item/agentMessage/delta',params:{threadId:session,itemId:'r',delta:reply}});
+      send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:reply}}});
+      send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+    }
+    if (p.outputSchema?.properties?.acceptancePlan && (prompt.includes('TEST_INTAKE_TRANSPORT') || prompt.includes('TEST_PIXELS_RECEIPT'))) {
+      const data=JSON.parse(prompt.split('\n').at(-1));
+      const output={background:data.选段与附加指令[0].original,acceptancePlan:'复核原始附件',deliverable:'带来源的执行结论。',criteria:data.已有验收标准,
+        steps:[{title:'提取',action:'核对资料',output:'记录'},{title:'比较',action:'验证原句',output:'签收'}],conclusion:prompt.includes('TEST_PIXELS_RECEIPT') && p.input[1]?.type==='image' && p.input[1].url.startsWith('data:image/png;base64,')?'图片已传输':data.附件[0].content};
+      send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'a',text:JSON.stringify(output)}}});
+      send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+    }
     if (prompt.startsWith('TEST_NOTE_CONVERSATION')) {
       const text = prompt.includes('此前只属于') ? 'replayed' : 'direct';
       send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'a',text}}});

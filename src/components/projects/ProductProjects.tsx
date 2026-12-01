@@ -1,3 +1,9 @@
+import { ProjectWorkingEditor } from '../knowledge/NotesPage';
+import { ProjectSpecWorkspace } from '../../../ui/workbench/ProjectSpecWorkspace';
+import { ProjectTimelineReview } from '../../../ui/workbench/ProjectTimelineReview';
+import { ProjectDetailReview, type ProjectSummaryTab, type ProjectDetailTab } from '../../../ui/workbench/ProjectDetailReview';
+import { ProjectBackButton } from "../../../ui/workbench/ProjectInboxReview";
+import {useMonitorTaskArrival} from '../../../ui/workbench/monitorSourceTask';
 import { Activity, Fragment, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { projectRegister, type ProjectRegisterNode as OverviewNode } from './projectRegister';
@@ -54,33 +60,53 @@ function visibleTree(registers:Map<Snapshot,OverviewNode>,projects:Snapshot[],fo
   });
 }
 
-export interface ProjectBoardEntry { projectId: string; taskId?: string; itemId?: string; resultId?: string; attentionId?: string; inbox?: boolean }
+export interface ProjectBoardEntry { monitorArrival?:number; projectId: string; taskId?: string; itemId?: string; resultId?: string; attentionId?: string; inbox?: boolean }
 interface ProjectHubProps {
+  noteActions: Pick<React.ComponentProps<typeof ProjectWorkingEditor>,'onOpenReceipt'|'onOpenWorkspaceSource'>;
+  onOpenAnalysis?:(projectId:string)=>void;
+  onProjectSchedule?:(key:string,at:number)=>void;
   boardEntry?: ProjectBoardEntry;
   initialProjectTools?: boolean;
   onShowTools: (show: boolean, projectId?: string) => void;
   onWriteNote: () => void;
   onOpenNote: OpenNoteSource;
   onAttention: (id: string) => void;
-  onCreateProject: () => void;
+  onCreateProject: (color?: string) => void;
   onEditProject: (projectId: string) => void;
   onOpenLegacyTasks?: (projectId: string) => void;
 }
 export function ProjectHub(props: ProjectHubProps) {
   const entry=props.boardEntry;
-  const toolsOpen=Boolean(props.initialProjectTools || (entry && !entry.inbox));
+  const toolsOpen=document.documentElement.dataset.workbench !== 'desktop' && Boolean(props.initialProjectTools || (entry && !entry.inbox));
   const toolEntry=entry?.inbox ? undefined : entry;
+  const inboxTrigger = useRef<HTMLElement | null>(null);
+  function openInboxProject(id?: string) {
+    if (document.documentElement.dataset.workbench === 'desktop') inboxTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if(document.documentElement.dataset.workbench === 'desktop' && id && props.onOpenAnalysis){props.onOpenAnalysis(id);return;}
+    props.onShowTools(true, id);
+  }
+  function returnFromTools(show: boolean, id?: string) {
+    props.onShowTools(show, id);
+    if (show || !(document.documentElement.dataset.workbench === 'desktop')) return;
+    requestAnimationFrame(() => {
+      const trigger = inboxTrigger.current;
+      const fallback = document.querySelector<HTMLElement>('.qi-inbox .qr-inbox-create');
+      (trigger?.isConnected && trigger.checkVisibility() && trigger !== document.body ? trigger : fallback)?.focus({preventScroll: true});
+    });
+  }
   return <>
     <Activity mode={toolsOpen ? 'hidden' : 'visible'}>
-      <AgentInbox initial={entry?.inbox ? entry : undefined} onCreateProject={props.onCreateProject} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={id=>props.onShowTools(true,id)}/>
+      <AgentInbox initial={entry?.inbox ? entry : undefined} onCreateProject={props.onCreateProject} onOpenNote={props.onOpenNote} onAttention={props.onAttention} onEditProject={props.onEditProject} onTools={openInboxProject}/>
     </Activity>
-    {toolsOpen && <><div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={()=>props.onShowTools(false)}><Icon name="chevron-left" size={14}/>返回收件箱</button></div>
-      <ProjectTools key={JSON.stringify(toolEntry)} {...props} boardEntry={toolEntry}/></>}
+    {toolsOpen && <>{!(document.documentElement.dataset.workbench === 'desktop') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={()=>props.onShowTools(false)}><Icon name="chevron-left" size={14}/>返回收件箱</button></div>}
+      <ProjectTools key={JSON.stringify(toolEntry)} {...props} onShowTools={returnFromTools} boardEntry={toolEntry}/></>}
   </>;
 }
 
-function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntry,onOpenNote,onAttention}: ProjectHubProps) {
+function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject,onEditProject,onOpenLegacyTasks,boardEntry,onOpenNote,onAttention}: ProjectHubProps) {
   const {snap,projectSnapshots,switchProject,refreshProjects,api,toast,openProjectDirection}=useWorkdeck();
+  const review=document.documentElement.dataset.workbench === 'desktop';
+  const [section,setSection]=useState<ProjectSummaryTab>('activity');
   const [activeView,setActiveView]=useState<View>(boardEntry ? boardEntry.resultId ? 'results' : 'tasks' : 'summary');
   const [selected,setSelected]=useState<{taskId:string;itemId?:string;projectId:string}|undefined>(boardEntry?.taskId ? {projectId:boardEntry.projectId,taskId:boardEntry.taskId,itemId:boardEntry.itemId} : undefined);
   const [folded,setFolded]=useState<Set<string>>(()=>new Set());
@@ -92,13 +118,15 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
   const [error,setError]=useState('');
   const drag=useRef<ProjectTreeRow|undefined>(undefined);
   const registers = useMemo(() => new Map([...new Set([snap,...projectSnapshots])].map(snapshot => [snapshot,projectRegister(snapshot)])), [snap,projectSnapshots]);
-  const rows=useMemo(()=>visibleTree(registers,activeView==='timeline'&&crossProject?projectSnapshots:[snap],folded,activeView==='timeline'&&crossProject,activeView!=='summary'&&hideDone),
+  const rows=useMemo(()=>visibleTree(registers,activeView==='timeline'&&!review&&crossProject?projectSnapshots:[snap],folded,activeView==='timeline'&&!review&&crossProject,activeView!=='summary'&&hideDone),
     [registers,activeView,crossProject,projectSnapshots,snap,folded,hideDone]);
   const unfiltered=useMemo(()=>visibleTree(registers,[snap],new Set(),false,false),[registers,snap]);
-  const current=rows.find(row=>row.node.taskId===selected?.taskId&&row.node.itemId===selected?.itemId&&row.node.projectId===selected?.projectId)??rows.find(row=>row.node.taskId&&row.node.projectId===snap.project.id);
+  const current=rows.find(row=>row.node.taskId===selected?.taskId&&row.node.itemId===selected?.itemId&&row.node.projectId===selected?.projectId)??(boardEntry?.monitorArrival && selected?.taskId===boardEntry.taskId && selected?.itemId===boardEntry.itemId
+    ? undefined : rows.find(row=>row.node.taskId&&row.node.projectId===snap.project.id));
+  const monitorTaskLayout=useMonitorTaskArrival(boardEntry,activeView,current?.node);
   const projectNode=registers.get(snap)!;
   const annotationCounts=useMemo(()=>{
-    const projects = new Map((activeView==='timeline'&&crossProject?projectSnapshots:[snap]).map(snapshot=>[snapshot.project.id,snapshot]));
+    const projects = new Map((activeView==='timeline'&&!review&&crossProject?projectSnapshots:[snap]).map(snapshot=>[snapshot.project.id,snapshot]));
     const counts=new Map<string,number>();
     for (const [projectId,snapshot] of projects) for (const row of annotationHistory(snapshot)) {
       if(row.state!=='current'||!(row.kind==='note'||row.kind==='discussion')||!row.taskId)continue;
@@ -207,12 +235,14 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
     ? unfiltered.find(row=>row.node.taskId===selected.taskId&&row.node.itemId===selected.itemId) : undefined;
   const selectProject = (id:string) => {
     if (id === snap.project.id) return;
+    if(review)setSection("activity");
     void switchProject(id); setSelected(undefined); setEditingDates(false); setMore(false);
     setNewTask(false); setTaskTitle(''); setSubtask(false); setError('');
   };
   const detailsKey = current?.node.key + ':' + editingDates;
-  const projectHeader = <header className="qp-head qp-project-head qm-project-header"><div className="qm-project-identity"><ProjectCover project={snap.project}/><div><div className="qp-project-title">
+  const projectHeader = <header className="qp-head qp-project-head qm-project-header"><div className="qm-project-identity">{document.documentElement.dataset.workbench === 'desktop' && <ProjectBackButton onClick={() => onShowTools(false)}/>}<ProjectCover project={snap.project}/><div><div className="qp-project-title">
         <h2>{snap.project.name}</h2>
+        {review&&<span className={'qr-pd-status qp-state-badge '+projectNode.bucket}>{projectNode.state}</span>}
         {projectSnapshots.length > 1 && <label className="qp-project-switch">
           <Icon name="chevron-down" size={17}/>
           <select aria-label="切换项目" value={snap.project.id} onChange={event => {
@@ -221,35 +251,52 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
         </label>}
       </div>{snap.project.description&&<p>{snap.project.description}</p>}</div></div>
         <div className="qp-project-head-actions"><span className={'qp-state-badge '+projectNode.bucket}>{projectNode.state}</span>{snap.project.deadline&&<time dateTime={snap.project.deadline}><Icon name="calendar" size={14}/>{snap.project.deadline.slice(5).replace('-','/')}</time>}<button className="qp-icon" type="button" aria-expanded={more} aria-label="更多项目操作" onClick={()=>setMore(!more)}>···</button>
-          {more&&<div className="qp-project-menu qp-panel">{activeView !== 'summary' && <button type="button" className="qp-quiet" onClick={onCreateProject}>新建项目</button>}<button type="button" className="qp-quiet" onClick={()=>{setMore(false);onEditProject(snap.project.id);}}>项目设置</button><button type="button" className="qp-quiet" onClick={()=>{setMore(false);void openProjectDirection(snap.project.id);}}>项目方向</button>
+          {more&&<div className="qp-project-menu qp-panel">{activeView !== 'summary' && <button type="button" className="qp-quiet" onClick={()=>onCreateProject()}>新建项目</button>}<button type="button" className="qp-quiet" onClick={()=>{setMore(false);onEditProject(snap.project.id);}}>项目设置</button><button type="button" className="qp-quiet" onClick={()=>{setMore(false);void openProjectDirection(snap.project.id);}}>项目方向</button>
             {onOpenLegacyTasks&&<button type="button" className="qp-quiet" onClick={()=>onOpenLegacyTasks(snap.project.id)}>完整任务记录</button>}</div>}</div>
       </header>;
+  const selectProjectTab=(next:ProjectDetailTab)=>{
+    if(next==='activity'||next==='plan'||next==='decisions'){setSection(next);setActiveView('summary');}
+    else setActiveView(next);
+    setEditingDates(false);
+  };
   const projectTabs = <nav className="qp-tabs" aria-label="项目页签">{views.map(([key,label])=><button type="button" key={key} aria-current={activeView===key?'page':undefined} onClick={()=>{setActiveView(key);setEditingDates(false);}}>{label}</button>)}</nav>;
-  return <main className="qp-hub" data-project-view={activeView} data-has-project={Boolean(snap.project.id)}>
-    {!snap.project.id?<section className="qp-stage qp-empty"><Icon name="folder" size={44}/><h2>开始一个项目</h2><p>把目标拆成任务，在这里跟进交付。</p><button type="button" className="qp-btn primary" onClick={onCreateProject}>新建项目</button></section>:<section className="qp-stage">
-      {activeView==='timeline'?<div className="qp-calendar-project">{projectHeader}{projectTabs}</div>:<>{activeView!=='tasks'&&projectHeader}{projectTabs}</>}
-      {newTask&&(activeView==='tasks'||activeView==='summary')&&<form className="qp-new-task qp-actions" onSubmit={event=>{event.preventDefault();void addTask();}}>
+  const projectContent=<>
+
+      {newTask&&(activeView==='tasks'||activeView==='summary'&&(!review||section==='plan'))&&<form className="qp-new-task qp-actions" onSubmit={event=>{event.preventDefault();void addTask();}}>
         <input autoFocus aria-label="新任务名称" placeholder="任务名称" value={taskTitle} maxLength={200} onChange={event=>setTaskTitle(event.target.value)} required />
         {current&&activeView==='tasks'&&<label><input type="checkbox" checked={subtask} onChange={event=>setSubtask(event.target.checked)}/> 作为子任务</label>}
         <button type="submit" className="qp-btn primary" disabled={busy||!taskTitle.trim()}>确认添加</button><button type="button" className="qp-btn" onClick={()=>setNewTask(false)}>取消</button>
         {error&&<p role="alert" className="qp-error">{error}</p>}
       </form>}
-      {newTask && (activeView==='tasks'||activeView==='summary') && taskTitle.trim() &&
+      {newTask && (activeView==='tasks'||activeView==='summary'&&(!review||section==='plan')) && taskTitle.trim() &&
         <TaskMaterials query={{text:taskTitle,projectId:snap.project.id,projectName:snap.project.name}} onOpenNote={onOpenNote}/>}
-      {activeView==='summary'&&<ProjectOverview key={snap.project.id} onOpenNote={onOpenNote} onAttention={onAttention} results={taskResults} showResult={showTaskResults} snapshot={snap} project={projectNode} rows={rows} allRows={unfiltered} selected={summarySelection} noteCount={summarySelection?annotationCounts.get(summarySelection.node.key)??0:0} tree={tree}
+      {activeView==='summary'&&(!review||section==='plan')&&<ProjectOverview key={snap.project.id} onOpenNote={onOpenNote} onAttention={onAttention} results={taskResults} showResult={showTaskResults} snapshot={snap} project={projectNode} rows={rows} allRows={unfiltered} selected={summarySelection} noteCount={summarySelection?annotationCounts.get(summarySelection.node.key)??0:0} tree={tree}
         select={row=>pickRow(row)} close={()=>setSelected(undefined)} open={row=>openTask(row.node.taskId!,row.node.itemId)} addTask={()=>setNewTask(!newTask)}>
-        <SharedDecisions openTask={openDecisionTask}/>
+        {!review&&<SharedDecisions openTask={openDecisionTask}/>}
         <PlanSuggestions key={snap.project.id}/>
         {!!snap.project.attachments?.length&&<section className="qp-panel qp-source"><h3>参考资料</h3>{snap.project.attachments.map(file=><button type="button" className="qp-btn" key={file.id} onClick={()=>void downloadOutputFile(snap.project.id,file).catch(error=>toast(error.message,'error'))}><Icon name="folder" size={14}/>{file.name}</button>)}</section>}
       </ProjectOverview>}
-      {activeView==='tasks'&&<div className="qp-task-layout"><div className="qp-tree" aria-label="任务树">{projectHeader}<header className="qp-tree-heading"><h3>任务树</h3><span>{unfiltered.length} 项</span></header>
+      {activeView==='tasks'&&<div className="qp-task-layout" ref={monitorTaskLayout}><div className="qp-tree" aria-label="任务树">{!review&&projectHeader}<header className="qp-tree-heading"><h3>任务树</h3><span>{unfiltered.length} 项</span></header>
         <div className="qp-tree-tools"><button type="button" className="qp-btn" aria-expanded={newTask} onClick={()=>setNewTask(!newTask)}><Icon name="plus" size={15}/>新建任务</button><button type="button" className="qp-icon" aria-label="隐藏已完成" title="隐藏已完成" aria-pressed={hideDone} onClick={()=>setHideDone(!hideDone)}><Icon name="sliders" size={16}/></button></div>{rows.length?rows.map(row=><Fragment key={row.node.key}>{tree(row)}</Fragment>):<p className="qp-muted">没有任务可显示</p>}</div>
-        {current?.node.taskId&&current.node.projectId===snap.project.id&&<ProjectTaskDetail key={detailsKey} row={current} openDecisionTask={openDecisionTask} onOpenNote={onOpenNote} results={taskResults.get(localKey(current.node))??[]} showResults={id=>showTaskResults(current,id)}/>}</div>}
-      {activeView==='timeline'&&<><ProjectGantt key={JSON.stringify([snap.project.id,crossProject])} rows={rows} tree={tree} day={snap.date} crossProject={crossProject} onCrossProject={setCrossProject}
-        selectedKey={current?.node.key} select={row=>pickRow(row)} openEditor={row=>{pickRow(row,true);setEditingDates(true);}} save={saveSchedule}/>
+        {boardEntry?.monitorArrival && !current && <p role="status">此任务已不在当前任务列表中。</p>}
+        {current?.node.taskId&&current.node.projectId===snap.project.id&&<ProjectTaskDetail key={detailsKey} row={current} readingResearch={review} openDecisionTask={openDecisionTask} onOpenNote={onOpenNote} results={taskResults.get(localKey(current.node))??[]} showResults={id=>showTaskResults(current,id)}/>}</div>}
+      {activeView==='timeline'&&<>{review ? <ProjectTimelineReview key={snap.project.id} snapshot={snap}
+      onOpenSchedule={onProjectSchedule} onOpenNote={onOpenNote} onOpenMonitor={onAttention}
+      onCreateTask={()=>{setActiveView('tasks');setNewTask(true);}} onOpenProject={()=>selectProjectTab('activity')}
+      onOpenBoardTask={(_projectId,taskId,itemId,resultId)=>{
+        const row=unfiltered.find(row=>row.node.taskId===taskId&&row.node.itemId===itemId);
+        if(!row)return;
+        if(resultId){showTaskResults(row,resultId);return;}
+        setHideDone(false);setFolded(new Set());openTask(taskId,itemId);
+      }}><ProjectGantt key={JSON.stringify([snap.project.id,crossProject])} rows={rows} tree={tree} day={snap.date} crossProject={crossProject} onCrossProject={setCrossProject}
+        selectedKey={current?.node.key} select={row=>pickRow(row)} openEditor={row=>{pickRow(row,true);setEditingDates(true);}} save={saveSchedule}/></ProjectTimelineReview> : <ProjectGantt key={JSON.stringify([snap.project.id,crossProject])} rows={rows} tree={tree} day={snap.date} crossProject={crossProject} onCrossProject={setCrossProject}
+        selectedKey={current?.node.key} select={row=>pickRow(row)} openEditor={row=>{pickRow(row,true);setEditingDates(true);}} save={saveSchedule}/>}
         {editingDates&&current?.node.taskId&&current.node.projectId===snap.project.id&&<ProjectTaskDetail key={detailsKey} row={current} onOpenNote={onOpenNote} results={taskResults.get(localKey(current.node))??[]} showResults={id=>showTaskResults(current,id)} datesOnly close={()=>setEditingDates(false)}/>}</>}
       {activeView==='results'&&<div className="qp-results">
-        <DeliveryMap key={snap.project.id+':'+selected?.taskId+':'+selected?.itemId} projectBrowser projectSubmit={<ProjectSubmit snap={snap} items={unfiltered.flatMap(({node})=>node.taskId?[{taskId:node.taskId,itemId:node.itemId,title:node.title}]:[])}/>} taskFilter={<select aria-label="按任务查看成果" value={selected?.projectId===snap.project.id ? unfiltered.find(row=>row.node.taskId===selected.taskId&&row.node.itemId===selected.itemId)?.node.key??'':''} onChange={event=>{
+        <DeliveryMap key={snap.project.id+':'+selected?.taskId+':'+selected?.itemId} projectBrowser onSourceTask={review ? (taskId,itemId,resultId)=>{
+      if(resultId)requestDeliveryFocus(snap.project.id,{taskId,workItemId:itemId},resultId);
+      setHideDone(false);setFolded(new Set());openTask(taskId,itemId);
+    }:undefined} projectSubmit={<ProjectSubmit snap={snap} items={unfiltered.flatMap(({node})=>node.taskId?[{taskId:node.taskId,itemId:node.itemId,title:node.title}]:[])}/>} taskFilter={<select aria-label="按任务查看成果" value={selected?.projectId===snap.project.id ? unfiltered.find(row=>row.node.taskId===selected.taskId&&row.node.itemId===selected.itemId)?.node.key??'':''} onChange={event=>{
         const match=unfiltered.find(row=>row.node.key===event.target.value);
         setSelected(match?.node.taskId?{projectId:snap.project.id,taskId:match.node.taskId,itemId:match.node.itemId}:undefined);
       }}><option value="">全部任务</option>{unfiltered.map(row=><option key={row.node.key} value={row.node.key}>{'　'.repeat(row.depth)+row.node.title}</option>)}</select>} scope={selected?.projectId===snap.project.id?{taskId:selected.taskId,workItemId:selected.itemId}:{}}/>
@@ -257,7 +304,15 @@ function ProjectTools({onCreateProject,onEditProject,onOpenLegacyTasks,boardEntr
           <summary>查看历史完整成果</summary><ResultsIntegration key={snap.project.id} />
         </details>}
       </div>}
-      {activeView==='memory'&&<ProjectMemory key={snap.project.id} snapshot={snap} open={openTask}/>}
+      {activeView==='memory'&&(review ? <ProjectSpecWorkspace key={snap.project.id} snapshot={snap} renderEditor={(note,library)=>
+        <ProjectWorkingEditor key={note.id} embedded note={note} isSaved library={library} projects={[snap]} {...noteActions}/>}/>
+        : <ProjectMemory key={snap.project.id} snapshot={snap} open={openTask}/>)}
+  </>;
+  return <main className="qp-hub" data-project-view={activeView} data-has-project={Boolean(snap.project.id)}>
+    {!snap.project.id?<section className="qp-stage qp-empty">{document.documentElement.dataset.workbench === 'desktop' && <ProjectBackButton onClick={() => onShowTools(false)}/>}<Icon name="folder" size={44}/><h2>开始一个项目</h2><p>把目标拆成任务，在这里跟进交付。</p><button type="button" className="qp-btn primary" onClick={()=>onCreateProject()}>新建项目</button></section>:<section className="qp-stage">
+      {review ? <ProjectDetailReview key={snap.project.id} snapshot={snap} rows={unfiltered} header={projectHeader}
+        tab={activeView==='summary'?section:activeView} selectTab={selectProjectTab} openTask={openDecisionTask} openAttention={onAttention} onEditProject={onEditProject}>{projectContent}</ProjectDetailReview>
+        : <>{activeView==='timeline'?<div className="qp-calendar-project">{projectHeader}{projectTabs}</div>:<>{activeView!=='tasks'&&projectHeader}{projectTabs}</>}{projectContent}</>}
     </section>}
   </main>;
 }

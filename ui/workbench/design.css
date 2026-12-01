@@ -1,0 +1,202 @@
+@import './home-panels.css';
+/* Workbench palette. Media, map tiles and user-picked project covers keep their own colours. */
+html[data-workbench="desktop"] {
+  --qr-surface: #ffffff;
+  --qr-canvas: #fafafa;
+  --qr-hover: #f2f2f2;
+  --qr-line: #e5e5e5;
+  --qr-muted: #666666;
+  --qr-ink: #000000;
+  --qr-accent: #000000;
+  --qr-selected: #f2f2f2;
+  --qr-info: #22599c;
+  --qr-warning: #805214;
+  --qr-review: #704897;
+  --qr-success: #24704d;
+  --qr-danger: #b23830;
+  --qr-panel-inset: clamp(17px, 2.1vw, 32px);
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", system-ui, "Microsoft YaHei", sans-serif;
+}
+.qr-primary-action {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  gap: 5px; min-height: 34px; padding: 5px 14px;
+  border: 0; border-radius: 999px; color: #fff; background: var(--qr-ink);
+  font-family: inherit; font-size: 13px; line-height: 1.45; font-weight: 600; cursor: pointer;
+}
+.qr-primary-action:hover:enabled { background: color-mix(in srgb, var(--qr-ink) 86%, white); }
+.qr-primary-action:active:enabled { background: var(--qr-ink); }
+.qr-primary-action:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: 3px; }
+.qr-primary-action:disabled { color: var(--qr-muted); background: var(--qr-hover); cursor: default; }
+@media (max-width: 640px) {
+  html[data-workbench="desktop"] { --qr-panel-inset: 12px; }
+}
+/* The app rail is the only outer column. Each page owns a single inner gutter. */
+html[data-workbench="desktop"] {
+  --qr-workspace-inset: clamp(12px, 1.25vw, 20px);
+  --qr-page-gutter: var(--qr-workspace-inset);
+}
+html[data-workbench="desktop"] .qd-product-shell :is(.qd-product-home, .qd-knowledge-page:has(> .qr-library-page)) {
+  box-sizing: border-box;
+  width: 100%; max-width: none; min-width: 0; min-height: 100dvh;
+  margin: 0;
+}
+html[data-workbench="desktop"] .qd-product-shell .qd-product-home {
+  --qr-panel-inset: var(--qr-workspace-inset);
+  padding: var(--qr-page-gutter);
+}
+html[data-workbench="desktop"] .qd-product-home .qh-modules { gap: var(--qr-page-gutter); }
+html[data-workbench="desktop"] .qd-product-home .qh-panel {
+  padding: var(--qr-workspace-inset);
+}
+@container (min-width: 1172px) {
+  html[data-workbench="desktop"] .qd-product-home .qh-panel-projects .qhb-lanes {
+    grid-template-columns: repeat(5, minmax(224px, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  html[data-workbench="desktop"] { --qr-workspace-inset: 10px; }
+}
+html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-library-page)) {
+  background: var(--qr-canvas);
+}
+.qd-product-shell.qd-notes-shell, .qr-spec-writer.qd-notes-shell {
+  --qd-type-display: 1.375rem;
+  --qd-type-section: 1rem;
+  --qd-type-body: .875rem;
+  --qd-type-label: .8125rem;
+  --qd-type-meta: .75rem;
+  --qd-type-caption: .6875rem;
+  font-family: var(--font-sans);
+  --qr-enter-ease: cubic-bezier(.12,.76,.19,1);
+  --qr-enter-time: 360ms;
+  --note-surface: var(--qr-surface);
+  --note-rule: var(--qr-line);
+  --note-ink: var(--qr-ink);
+  --note-secondary: var(--qr-muted);
+  --note-hover: var(--qr-hover);
+  --qd-focus: var(--qr-ink);
+  --qd-brand-soft: var(--qr-selected);
+  --qd-brand: var(--qr-ink);
+  --note-selected: var(--qr-selected);
+  background: var(--note-surface);
+  color: var(--note-ink);
+}
+.qd-notes-shell .qd-product-top {
+  background: var(--note-surface);
+  border-bottom: 1px solid var(--note-rule);
+  padding-inline: var(--qd-s5);
+}
+.qd-notes-shell .qd-product-top-context h1 { font-size: var(--qd-type-section); color: var(--note-ink); }
+.qd-notes-shell .qd-product-quick-search { border-color: var(--note-rule); }
+.qd-notes-shell .qd-knowledge-page {
+  padding: 0;
+  --qd-knowledge-ink: var(--note-ink);
+  --qd-knowledge-muted: var(--note-secondary);
+  --qd-knowledge-blue: var(--note-ink);
+}
+.qd-notes-shell .qd-notebook { display: block; }
+.qd-notes-shell .qd-notebook .qd-note-edit {
+  background: var(--note-surface);
+  border: 0;
+  border-radius: 0;
+}
+.qd-notes-shell .qd-notebook .qd-note-edit {
+  --sheet-margin: clamp(22px, 4vw, 72px);
+  --note-gutter: max(var(--sheet-margin), calc((100% - var(--qd-reading-width)) / 2));
+}
+.qd-notes-shell .qd-note-sticky-header {
+  border-radius: 0;
+  border-bottom: 0;
+  padding: 0;
+}
+.qd-notes-shell .qd-notebook .qd-note-edit-head {
+  padding: clamp(20px, 2.5vw, 36px) var(--note-gutter) var(--qd-s2);
+  gap: var(--qd-s2);
+}
+.qd-notes-shell .qd-notebook .qd-note-title {
+  color: var(--note-ink);
+  font-size: clamp(1.3125rem, 1.7vw, 1.5625rem);
+  font-weight: 620;
+  letter-spacing: -.025em;
+}
+.qd-notes-shell .qd-note-title-field { gap: var(--qd-s1); }
+.qd-notes-shell .qd-note-title-field small { font-size: var(--qd-type-caption); }
+.qd-notes-shell .qd-writer-sheet .qd-writer-content {
+  font-size: var(--qd-type-body);
+  padding-block: var(--qd-s4) var(--qd-s5);
+  line-height: 1.6;
+}
+.qd-notes-shell .qd-writer-content :is(h2,h3) {
+  color: var(--note-ink);
+  margin: 18px 0 6px;
+  font-weight: 650;
+}
+.qd-notes-shell .qd-writer-content h2 { font-size: var(--qd-type-section); }
+.qd-notes-shell .qd-writer-content h3 { font-size: .9375rem; }
+.qd-notes-shell .qd-note-edit > .qd-note-history { margin-inline: var(--note-gutter); }
+
+/* The toolbar stays measurable while hidden and never reserves a row above the note. */
+.qd-notes-shell .qr-format-dock { height: 0; margin: 0; }
+.qd-notes-shell .qr-format-dock .qd-writer-bar { position: fixed; z-index: 8; }
+.qd-notes-shell .qr-format-dock .qd-writer-bar:not([data-floating]) { visibility: hidden; pointer-events: none; }
+.qd-notes-shell .qd-writer-bar {
+  width: max-content;
+  max-width: var(--review-palette-width, 100%);
+  min-height: 32px;
+  margin: 0;
+  padding: 1px;
+  border: 1px solid var(--qr-line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 5px #31232917;
+  gap: 0;
+  overflow: visible;
+}
+@keyframes qr-reveal-selection { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .qd-notes-shell .qd-writer-bar[data-floating] {
+    animation: qr-reveal-selection 120ms ease-out;
+  }
+}
+.qd-notes-shell .qd-writer-bar > .qd-writer-tools {
+  min-height: 28px;
+  padding: 0 2px;
+  gap: 0;
+}
+.qd-notes-shell .qd-writer-bar > .qd-writer-tools + .qd-writer-tools { border-color: var(--qr-line); }
+.qd-notes-shell .qd-writer-tools > :is(button,select) {
+  min-height: 28px;
+  min-width: 26px;
+  padding-inline: 5px;
+  font-size: .75rem;
+  border-radius: 4px;
+  color: var(--qr-ink);
+}
+.qd-notes-shell .qd-writer-tools > select { min-width: 56px; }
+.qd-notes-shell .qd-writer-tools > button > svg { width: 14px; height: 14px; }
+.qd-notes-shell .qd-writer-tools > .qn-insert-button { gap: 3px; }
+.qd-notes-shell .qd-writer-tools > .qn-insert-button svg:last-child { width: 10px; }
+.qd-notes-shell .qd-writer-tools > :is(button,select):hover { background: var(--qr-hover); }
+.qd-notes-shell .qd-writer-tools > button[aria-pressed=true] { color: var(--qr-ink); background: var(--qr-selected); }
+.qd-notes-shell .qd-writer-tools > :disabled { opacity: .48; }
+.qd-notes-shell .qd-writer-content ::selection, .qd-notes-shell .qd-writer-content::selection { background: var(--qr-selected); color: var(--qr-ink); }
+.qd-notes-shell .qd-writer-content ::highlight(qd-current-question),
+.qd-notes-shell .qd-writer-content ::highlight(qd-recalled-passage) {
+  background-color: var(--qr-selected);
+  color: var(--qr-ink);
+}
+.qd-notes-shell .qd-writer-sheet .qd-writer-content { padding-block-start: 22px; }
+@media (max-width: 690px) {
+  .qd-notes-shell .qd-notebook .qd-note-edit { --sheet-margin: 14px; }
+  .qd-notes-shell .qd-notebook .qd-note-edit-head { padding-block-start: 18px; }
+}
+@media (pointer: coarse) {
+  .qd-notes-shell .qd-writer-tools > :is(button,select) { min-height: 32px; min-width: 30px; }
+}
+
+/* The product writes the default anchor inline. Use the reviewed coordinates
+   only while the floating formatting strip and collapsed passage actions coexist. */
+.qd-note-edit:has(.qd-writer-bar[data-floating]) .qd-passage-popover:not(.is-open):not(:has(.qd-selection-send-error)) {
+  left: var(--review-actions-x, auto) !important;
+  top: var(--review-actions-y, auto) !important;
+}

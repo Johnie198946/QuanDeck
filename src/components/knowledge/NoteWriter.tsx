@@ -1,3 +1,12 @@
+import { removeOutputFile } from '../../data/outputFiles';
+import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
+import { desktopHost } from '../../integration/desktop';
+import { ReviewFormatBar } from '../../../ui/workbench/ReviewFormatBar';
+import { useDoubleEnter } from '../../../ui/workbench/useDoubleEnter';
+import { useReadingDetail, ReadingCover } from '../../../ui/workbench/ReadingDetailContext';
+import { usePlaceWriter } from '../../../ui/workbench/usePlaceWriter';
+import { itineraryMarkdown, ReadingItineraryInline } from '../../../ui/workbench/ReadingItineraryInline';
+import { parseItinerary } from '../../../ui/workbench/readingPlace';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { documentTableSizes, restoreTableSizes } from './noteTableLayout';
 import { NoteTableTools } from './NoteTableTools';
@@ -14,10 +23,11 @@ import { NoteLineActions, type NoteLineActionProps } from './NoteLineActions';
 import { NoteInlineCards, safeNoteUrl } from './NoteInlineCards';
 import type { OutputAttachment } from '../../data/types';
 import { clipboardTables, insertClipboardTable } from './noteClipboard';
+import { isPreviewableNotePicture } from './NoteThumbnail';
 import { NotePictureTools } from './NotePictureTools';
 import { NoteInsertMenu } from './NoteInsertMenu';
 import { Icon } from '../ui/Icon';
-import { expandListMarker, paintFormat, sampleFormat, type BrushFormat } from './writerFormatting';
+import { expandListMarker, paintFormat, sampleFormat, selectedParagraphStyle, type BrushFormat } from './writerFormatting';
 
 type WriterOptions = NoteLineActionProps & {
   children: ReactNode; progressRows:ProgressRow[];
@@ -25,13 +35,13 @@ type WriterOptions = NoteLineActionProps & {
   noteId: string; files: OutputAttachment[]; incoming: OutputAttachment[];
   focusOnMount: boolean; targetLine?: number; targetQuote?: string; targetSelection?: NoteSelection;
   text: string; indexedText: string; refreshIndex: () => void; disabled: boolean; imageUrls: ReadonlyMap<string, string>;
-  draftFiles: (files: File[], range: Range | undefined) => void;
+  draftFiles: (files: File[], range: Range | undefined, imported?: ReadonlyMap<File,OutputAttachment>) => void;
   tableSizes?: NoteTableSizes; onEdit: (text: string, sizes?: NoteTableSizes) => void; onSelection: (selection?: SelectedPassage) => void;
   editor: (value: WriterHandle) => void;
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
 };
 export interface WriterHandle {
-  insertFile: (file: File, url: string, id: string, range?: Range) => Range | undefined;
+  insertFiles: (files: {file:File;url:string;id:string}[],range?:Range)=>void;
   replaceFile: (from: string, to: string) => boolean;
   insertText: (text: string) => void;
 }
@@ -46,6 +56,7 @@ function markdown(node: Node): string {
   if (!(node instanceof HTMLElement) && !(node instanceof DocumentFragment)) return '';
   const content = () => Array.from(node.childNodes).map(markdown).join('');
   if (node instanceof DocumentFragment) return content();
+  if(node.dataset.readingItinerary)return itineraryMarkdown(node);
   const label = escapePictureLabel(node.dataset.label ?? '');
   if (node.dataset.noteFile) return `[${label}](attachment:${node.dataset.noteFile})`;
   if (node.dataset.noteLink && allowLink(node.dataset.noteLink)) return `[${label}](<${node.dataset.noteLink}> "预览卡片")`;
@@ -102,6 +113,8 @@ export const plainNoteBody = (value: string) => value
 const NoteSource = memo(function NoteSource({ text }: { text: string }) {
   return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[markNoteSource]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : allowLink(url)}
         components={{ a: ({href,title,children,node}) => {
+          const itinerary = href && document.documentElement.dataset.workbench === 'desktop' ? parseItinerary(href) : undefined;
+          if(itinerary && href)return <ReadingItineraryInline href={href} route={itinerary}/>;
           const id = inlineId(href);
           if (id || (href && title === '预览卡片')) return <span contentEditable={false} data-note-line={(node?.position?.start.line ?? 1) - 1}
             data-note-file={id} data-note-link={id ? undefined : href}>{children}</span>;
@@ -117,11 +130,30 @@ const NoteSource = memo(function NoteSource({ text }: { text: string }) {
       </ReactMarkdown>);
 });
 
+function ensureTrailingCaret(root: HTMLElement) {
+  const last = root.lastElementChild;
+  if (!last || root.lastChild !== last) return;
+  const media = '[data-note-file],[data-note-image],[data-note-remote-image],img';
+  if (last.tagName !== 'HR' && !last.matches(media)) {
+    if (!last.querySelector(media)) return;
+    const copy = last.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll(media).forEach(node => node.remove());
+    if (copy.textContent?.trim()) return;
+  }
+  const paragraph = document.createElement('p');
+  paragraph.append(document.createElement('br'));
+  root.append(paragraph);
+  return paragraph;
+}
+
 export function NoteWriter({ tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+  const readingDetail = useReadingDetail();
   const content = useRef<HTMLDivElement>(null);
+  const insertRule = () => format('insertHTML', '<hr><p><br></p>');
+  const doubleEnter = useDoubleEnter(!disabled && document.documentElement.dataset.workbench === 'desktop', insertRule);
   const pinnedHeader = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const header = pinnedHeader.current;
+    const header = pinnedHeader.current?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? pinnedHeader.current;
     if (!header) return;
     // Keep caret and quote navigation clear of wrapped toolbar controls.
     const root = document.documentElement;
@@ -136,7 +168,9 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
   const lastSizes = useRef<NoteTableSizes | undefined>(undefined);
   const lastBody = useRef<string | undefined>(undefined);
   const lastRange = useRef<Range | undefined>(undefined);
+  const placeWriter = usePlaceWriter({content,lastRange,disabled:disabled || !readingDetail,restore:setRange,save:capture,commit:readingDetail?.commitPlace});
   const [link, setLink] = useState<string>();
+  const [paragraphStyle,setParagraphStyle]=useState("p");
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
   const [linkError, setLinkError] = useState(false);
   const [clipboardMessage, setClipboardMessage] = useState('');
@@ -161,12 +195,8 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
       hydrated.querySelectorAll<HTMLElement>('[data-note-file],[data-note-link]').forEach(card => {
         card.dataset.label = card.textContent ?? '';
       });
-      // Markdown omits trailing empty paragraphs. Restore a typing line after a saved divider.
-      if (hydrated.lastElementChild?.tagName === 'HR') {
-        const paragraph = document.createElement('p');
-        paragraph.append(document.createElement('br'));
-        hydrated.append(paragraph);
-      }
+      // Markdown omits trailing empty paragraphs. Restore a typing line after terminal media and dividers.
+      ensureTrailingCaret(hydrated);
       restoreTableSizes(hydrated, tableSizes);
       content.current.replaceChildren(...hydrated.childNodes);
       lastSizes.current = tableSizes;
@@ -177,6 +207,7 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
       lastSizes.current = tableSizes;
     }
     content.current?.querySelectorAll<HTMLImageElement>('img[data-note-image]').forEach(image => {
+      if (image.closest('[data-note-file]')) return;
       const url = imageUrls.get(image.dataset.noteImage ?? '');
       if (url && image.getAttribute('src') !== url) image.src = url;
       if (!url) image.removeAttribute('src');
@@ -204,7 +235,7 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
     const clear = () => globalThis.CSS?.highlights?.delete('qd-recalled-passage');
     if (typeof Highlight === 'function') CSS.highlights.set('qd-recalled-passage', new Highlight(range));
     const frame = requestAnimationFrame(() => {
-      const sticky = document.querySelector('.qd-note-sticky-header')?.getBoundingClientRect().height ?? 0;
+      const sticky = (root.closest('.qr-reading-layout')?.querySelector('.qr-reading-page-head') ?? root.closest('.qd-note-edit')?.querySelector('.qd-note-sticky-header'))?.getBoundingClientRect().height ?? 0;
       const rect = range.getBoundingClientRect();
       if (rect.top < sticky || rect.bottom > innerHeight) window.scrollBy(0, rect.top - (innerHeight + sticky) / 2);
     });
@@ -258,19 +289,34 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
 
   useLayoutEffect(() => {
     editor({
-      insertFile(file, url, id, range) {
+      insertFiles(files,range) {
+        if(!files.length)return;
         setRange(range ?? lastRange.current);
-        let element: HTMLElement;
-        if (url) {
-          const picture = document.createElement('img');
-          picture.dataset.noteImage = id; picture.alt = escapePictureLabel(file.name); picture.src = url;
-          element = picture;
-        } else {
-          element = cardElement('noteFile', id, file.name);
+        const insertions = files.map(({file,url,id})=>{
+          if(!url && (!desktopHost()?.readKnowledgePicturePreview || !isPreviewableNotePicture(file)))
+            return cardElement('noteFile',id,file.name).outerHTML;
+          const picture=document.createElement('img');
+          picture.dataset.noteImage=id;
+          picture.alt=escapePictureLabel(file.name);
+          if (url) picture.src=url;
+          if (readingDetail) {
+            picture.setAttribute('role','button');
+            picture.setAttribute('aria-label','放大图片，'+file.name);
+            picture.tabIndex=0;
+          }
+          return picture.outerHTML;
+        });
+        const html=insertions.join('<br>');
+        const collage=files.length>1 && files.every(({file})=>isPreviewableNotePicture(file));
+        document.execCommand('insertHTML',false,collage ? '<div><br></div><div>'+html+'</div><div><br></div>' : html+'<br>');
+        const tail = content.current && ensureTrailingCaret(content.current);
+        if (tail) {
+          const caret = document.createRange();
+          caret.setStart(tail, 0);
+          caret.collapse(true);
+          setRange(caret);
         }
-        document.execCommand('insertHTML', false, element.outerHTML + '<br>');
         capture();
-        return getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).cloneRange() : undefined;
       },
       replaceFile(from, to) {
         const key = CSS.escape(from);
@@ -293,6 +339,7 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
       const range = selection.getRangeAt(0);
       if (!node.contains(range.commonAncestorContainer)) { onSelection(undefined); return; }
       lastRange.current = range.cloneRange();
+      setParagraphStyle(selectedParagraphStyle(node));
       const next = { bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), strikeThrough: document.queryCommandState('strikeThrough') };
       setFormatState(old => old.bold === next.bold && old.italic === next.italic && old.strikeThrough === next.strikeThrough ? old : next);
       if (range.collapsed || !seed.current) { onSelection(undefined); return; }
@@ -310,6 +357,7 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
     // Recreating an identical collapsed selection discards pending typing styles.
     if (!node || document.activeElement !== node || !selection?.anchorNode || !node.contains(selection.anchorNode)) setRange(lastRange.current);
     document.execCommand(command, false, value);
+    if(node)setParagraphStyle(selectedParagraphStyle(node));
     capture();
     setFormatState({ bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), strikeThrough: document.queryCommandState('strikeThrough') });
   }
@@ -395,6 +443,22 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
     const files = Array.from(event.clipboardData.files);
     if (files.length) { draftFiles(files, lastRange.current); return; }
     const plain = event.clipboardData.getData('text/plain');
+    const host = desktopHost();
+    if ((!plain || plain.startsWith('file:')) && host?.pasteKnowledgePictures) {
+      const root = content.current;
+      const selection = window.getSelection();
+      const range = selection?.rangeCount && root?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : lastRange.current;
+      void host.pasteKnowledgePictures().then(saved=>{
+        if (!saved.length) return;
+        if (!root?.isConnected || content.current !== root || root.contentEditable !== 'true') {
+          void Promise.allSettled(saved.map(file=>removeOutputFile(KNOWLEDGE_FILES,file.id)));
+          return;
+        }
+        const imported = new Map(saved.map(file=>[new File([],file.name,{type:file.type}),file]));
+        draftFiles([...imported.keys()],range,imported);
+      }).catch(()=>setClipboardMessage('无法读取剪贴板里的图片，请从 Finder 拖入原文件。'));
+      return;
+    }
     const uri = allowLink(plain.trim());
     if (uri && !/\s/u.test(plain.trim())) insertLinkCard(uri, getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).cloneRange() : undefined);
     else if (plain) { document.execCommand('insertText', false, plain); capture(); }
@@ -403,15 +467,15 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
   return <>
     <div className="qd-note-sticky-header" ref={pinnedHeader}>
       {children}
-      <div className="qd-writer-bar" role="toolbar" aria-label="笔记格式">
+      <ReviewFormatBar>
         <div className="qd-writer-tools">
           <button type="button" aria-label="撤销" title="撤销" onMouseDown={event => event.preventDefault()} onClick={() => format('undo')}><Icon name="undo" size={17} /></button>
           <button type="button" aria-label="重做" title="重做" onMouseDown={event => event.preventDefault()} onClick={() => format('redo')}><Icon name="undo" size={17} className="qd-writer-redo" /></button>
           <button type="button" aria-label="格式刷" title="格式刷 · 复制文字格式" aria-pressed={!!brush} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={toggleBrush}><Icon name="paintbrush" size={17} /></button>
         </div>
         <div className="qd-writer-tools">
-          <select aria-label="段落样式" defaultValue="p" onChange={event => format('formatBlock', event.target.value)}>
-            <option value="p">正文</option><option value="h2">标题 1</option><option value="h3">标题 2</option><option value="blockquote">引用</option>
+          <select aria-label="段落样式" value={paragraphStyle} onChange={event => format('formatBlock', event.target.value)}>
+            <option value="" disabled>混合样式</option><option value="p">正文</option><option value="h2">标题 1</option><option value="h3">标题 2</option><option value="blockquote">引用</option>
           </select>
           {([['bold', '加粗', 'B'], ['italic', '斜体', 'I'], ['strikeThrough', '删除线', 'S']] as const).map(([command, label, glyph]) =>
             <button key={command} type="button" aria-pressed={formatState[command]} className={'qd-writer-' + command} aria-label={label} title={label} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{glyph}</button>)}
@@ -420,11 +484,11 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
           <button type="button" aria-label="项目符号" title="项目符号" onMouseDown={event => event.preventDefault()} onClick={() => format('insertUnorderedList')}><Icon name="list-bullets" size={19}/></button>
           <button type="button" aria-label="编号列表" title="编号列表" onMouseDown={event => event.preventDefault()} onClick={() => format('insertOrderedList')}><Icon name="list-numbers" size={19}/></button>
         </div>
-        <NoteInsertMenu disabled={disabled} onPicture={onChoosePicture} onAttach={onAttach} onTranscript={onTranscript}
+        <NoteInsertMenu onPlace={readingDetail ? placeWriter.open : undefined} disabled={disabled} onPicture={onChoosePicture} onAttach={onAttach} onTranscript={onTranscript}
           onLink={() => { setLink(''); setLinkError(false); requestAnimationFrame(() => linkField.current?.focus()); }}
-          onTable={insertTable} onRule={() => format('insertHTML', '<hr><p><br></p>')}/>
+          onTable={insertTable} onRule={insertRule}/>
         <NoteTableTools root={content} disabled={disabled} save={capture}/>
-      </div>
+      </ReviewFormatBar>
       {link !== undefined && <form className="qd-writer-link" onSubmit={event => {
         event.preventDefault();
         const url = allowLink(link.trim());
@@ -438,23 +502,12 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
       {clipboardMessage && <p role="status" className="qd-writer-brush-hint">{clipboardMessage}</p>}
       {brush && <p className="qd-writer-brush-hint" role="status">选中要套用格式的文字，按 Esc 取消。</p>}
     </div>
+    <ReadingCover/>
     <div ref={seed} data-note-source hidden aria-hidden="true">
       <NoteSource text={indexedText} />
     </div>
-    <div className="qd-writer-sheet">
-    <div ref={content} className="qd-writer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
-      aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning
-      data-format-brush={!!brush} onMouseUp={finishBrush}
-      onKeyUp={event => {
-        if (event.key === 'Escape') setBrush(undefined);
-        else if (event.key === 'Shift' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a')) finishBrush();
-      }}
-      data-placeholder="开始记录，或直接粘贴截图。"
-      onBeforeInput={event => {
-        if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType.startsWith('insert') &&
-            (lastBody.current?.length ?? 0) + (event.nativeEvent.data?.length ?? 1) > 50_000) event.preventDefault();
-      }}
-      onInput={() => capture()} onPaste={paste}
+    {readingDetail && placeWriter.dialog}
+    <div className="qd-writer-sheet"
       onDragOver={event => { if (!disabled && event.dataTransfer.types.some(type => type === 'Files' || type === 'text/uri-list' || type === 'text/plain')) event.preventDefault(); }}
       onDrop={event => {
         const dropped = Array.from(event.dataTransfer.files);
@@ -465,12 +518,54 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
         event.preventDefault();
         if (disabled) return;
         const point = document.caretRangeFromPoint(event.clientX,event.clientY);
-        const range = point && content.current?.contains(point.commonAncestorContainer) ? point : lastRange.current;
+        const root = content.current;
+        let range = point && root?.contains(point.commonAncestorContainer) ? point : lastRange.current;
+        if (root && (!point || !root.contains(point.commonAncestorContainer) ||
+            event.clientY >= (root.lastElementChild?.getBoundingClientRect().bottom ?? Infinity))) {
+          range = document.createRange();
+          range.selectNodeContents(root);
+          range.collapse(false);
+        }
         if (dropped.length) draftFiles(dropped,range);
         else insertLinkCard(url,range);
-      }} />
+      }}>
+    <div ref={content} className="qd-writer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
+      aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning
+      {...doubleEnter}
+      data-format-brush={!!brush} onMouseUp={finishBrush}
+      onClickCapture={event => {
+        if (event.target === content.current && !disabled) {
+          const tail = content.current.lastElementChild;
+          if (tail && event.clientY > tail.getBoundingClientRect().bottom) setRange();
+        }
+        if (!readingDetail || !(event.target instanceof HTMLImageElement)) return;
+        const id = event.target.dataset.noteImage;
+        if (!id || id.startsWith('pending-')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        readingDetail.open({kind:'image',id},event.target);
+      }}
+      onKeyDownCapture={event => {
+        if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLImageElement &&
+            event.target.dataset.noteImage) {
+          event.preventDefault();
+          event.target.click();
+        }
+      }}
+      onKeyUp={event => {
+        if (event.key === 'Escape') setBrush(undefined);
+        else if (event.key === 'Shift' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a')) finishBrush();
+      }}
+      data-placeholder="开始记录，或直接粘贴截图。"
+      onBeforeInput={event => {
+        if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType.startsWith('insert') &&
+            (lastBody.current?.length ?? 0) + (event.nativeEvent.data?.length ?? 1) > 50_000) event.preventDefault();
+      }}
+      onInput={() => capture()} onPaste={paste}
+      />
+    {readingDetail && placeWriter.button}
     <NotePictureTools root={content}/>
-    {!!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
+    {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteInlineCards content={content} noteId={noteId} files={files} incoming={incoming}/>
     <NoteLineActions content={content} seed={seed} body={text} disabled={disabled} todos={todos} targetTodo={targetTodo}
       onAddTodo={onAddTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />

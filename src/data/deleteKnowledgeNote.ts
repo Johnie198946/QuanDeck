@@ -100,6 +100,7 @@ export function eraseKnowledgeNote(library:KnowledgeLibrary,id:string,draftFiles
   const orphanedCandidates=new Set([...draftFiles,...(note?.attachments.map(f=>f.id)??[]), ...(note ? outcomeFileIds(note) : [])]);
   if(!library.deletedNoteIds?.includes(id)) (library.deletedNoteIds??=[]).push(id);
   library.notes=library.notes.filter(n=>n.id!==id);
+  if (note?.coverId && library.coverImages && !library.notes.some(other => other.coverId === note.coverId)) delete library.coverImages[note.coverId];
   if (library.manualGraphLinks) {
     library.manualGraphLinks = library.manualGraphLinks.filter(([a, b]) => a !== id && b !== id);
   }

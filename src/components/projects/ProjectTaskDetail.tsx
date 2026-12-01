@@ -1,3 +1,5 @@
+import {TaskReviewPanel} from '../../../ui/workbench/TaskReviewPanel';
+import {requestedChoices} from '../../../ui/workbench/projectTaskDeliveries';
 import { useEffect, useRef, useState } from 'react';
 import { TaskWorkspaces } from '../runtime/TaskWorkspace';
 import { SharedDecisions } from './SharedDecisions';
@@ -18,7 +20,7 @@ import { requestProductDispatch } from '../deck/ProductExecution';
 import { NoteDispatchTrail, TaskResultPreview, type OpenNoteSource } from './NoteDispatchTrail';
 import type { BoardResult } from '../homepage/homeBoardData';
 
-export function ProjectTaskDetail({row,datesOnly=false,close,showResults,onOpenNote,results,openDecisionTask}: {row:ProjectTreeRow;openDecisionTask?:(key:string)=>void;datesOnly?:boolean;close?:()=>void;showResults:(id?:string)=>void;onOpenNote:OpenNoteSource;results:BoardResult[]}) {
+export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,close,showResults,onOpenNote,results,openDecisionTask}: {row:ProjectTreeRow;readingResearch?:boolean;openDecisionTask?:(key:string)=>void;datesOnly?:boolean;close?:()=>void;showResults:(id?:string)=>void;onOpenNote:OpenNoteSource;results:BoardResult[]}) {
   const {api,snap,toast,openTaskDirection,openWorkspace,openSourceSession}=useWorkdeck();
   const {node}=row;
   const taskId=node.taskId!;
@@ -140,7 +142,7 @@ export function ProjectTaskDetail({row,datesOnly=false,close,showResults,onOpenN
       <div className="qp-task-heading"><span className="qp-title-icon"><Icon name="check-square" size={21}/></span><h2>{node.title}</h2><span className={'qp-task-state '+node.bucket}>{node.state}</span></div>
       {datesOnly? <button type="button" className="qp-icon" aria-label="关闭排期编辑" onClick={close}><Icon name="close" size={16}/></button>:
         <div className="qp-actions">
-          {attention && !edit && <button className="qp-btn primary" type="button" onClick={openAction}>{attention.action}<Icon name="arrow-right" size={14}/></button>}
+          {attention && !(readingResearch && (attention.kind==="review" || attention.kind==="question" && requestedChoices(snap,taskId,node.itemId).length>0)) && !edit && <button className="qp-btn primary" type="button" onClick={openAction}>{attention.action}<Icon name="arrow-right" size={14}/></button>}
           {(!sourceTask || showResearch || edit) && <button className={attention && !edit ? "qp-btn" : "qp-btn primary"} type="button" disabled={busy} onClick={()=>void research()}><Icon name="play" size={14}/>{busy?'请稍候…':'开始研究'}</button>}
           <button type="button" className="qp-icon" aria-label="更多任务操作" aria-expanded={more} onClick={()=>setMore(!more)}>···</button>
         </div>}
@@ -158,7 +160,11 @@ export function ProjectTaskDetail({row,datesOnly=false,close,showResults,onOpenN
     {!datesOnly && <>
       {!edit && <TaskWorkspaces snapshot={snap} taskId={taskId} itemId={node.itemId}/>}
       {openDecisionTask && !edit && <SharedDecisions taskKey={key} openTask={openDecisionTask}/>}
-      {sourceTask ? <NoteDispatchTrail task={sourceTask} results={results} onOpenNote={onOpenNote} onResult={showResults}/> : <TaskResultPreview results={results} onResult={showResults}/>}
+      {readingResearch ? <>
+      {sourceTask && <NoteDispatchTrail task={sourceTask} results={[]} onOpenNote={onOpenNote} onResult={showResults}/>}
+      <TaskReviewPanel key={JSON.stringify([snap.project.id,taskId,node.itemId])} snapshot={snap} taskId={taskId} itemId={node.itemId} showResults={showResults}
+        openRelated={openDecisionTask?(projectId,id)=>{if(projectId===snap.project.id)openDecisionTask(taskKey(id));}:undefined}/>
+      </> : sourceTask ? <NoteDispatchTrail task={sourceTask} results={results} onOpenNote={onOpenNote} onResult={showResults}/> : <TaskResultPreview results={results} onResult={showResults}/>}
       {sourceTask && !edit && <button type="button" className="qn-source-link" aria-expanded={showResearch} onClick={()=>setShowResearch(!showResearch)}>{showResearch?'收起研究与验收要求':'查看研究与验收要求'}<Icon name={showResearch?'chevron-down':'chevron-right'} size={13}/></button>}
       {(!sourceTask || showResearch || edit) && <>{!repeatsGoal && <p className="qp-task-objective" onPointerUp={selectText} onKeyUp={event=>{if(event.shiftKey)selectText();}}>{goal}</p>}
       <div className="qp-task-sections" onPointerUp={selectText} onKeyUp={event=>{if(event.shiftKey)selectText();}}>
@@ -186,13 +192,13 @@ export function ProjectTaskDetail({row,datesOnly=false,close,showResults,onOpenN
           <details><summary>查看本次来源</summary><small>只读分析回执 {analysis.sourceId}</small></details>
         </div>
       </section>}
-      <div className="qp-actions qp-task-foot">
+      {!readingResearch && <div className="qp-actions qp-task-foot">
         <AnnotationHistory taskId={taskId} itemId={node.itemId}/>
         <details className="qp-material"><summary>附件</summary><TaskAttachmentsPanel taskId={taskId} workItemId={node.itemId}/></details>
         {current.researchSourceId&&<details><summary>结论来源</summary><small>只读分析回执 {current.researchSourceId}</small></details>}
         {!results.length && <button type="button" className="qp-btn" onClick={()=>showResults()}>看成果</button>}
         <TaskOutputButton taskId={taskId} itemId={node.itemId}/>
-      </div>
+      </div>}
     </>}
     {edit && changesAcceptance && <p className="qp-muted">更新验收要求后，旧成果可在历史中查看，这项任务需要重新验收。</p>}
     {edit && <div className="qp-actions qp-task-foot"><button type="button" className="qp-btn primary" disabled={busy||!api.updateProjectPlanning} onClick={()=>void save()}>确认保存</button><button type="button" className="qp-btn" onClick={()=>{setEdit(false);close?.();}}>取消</button></div>}

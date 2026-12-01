@@ -22,6 +22,17 @@ function paragraphAt(editor: HTMLElement, node: Node) {
   return found && found !== editor && editor.contains(found) ? found : undefined;
 }
 
+export function selectedParagraphStyle(editor:HTMLElement): string {
+  const range=editorRange(editor);
+  if(!range)return 'p';
+  const style=(node:Node)=>{
+    const tag=paragraphAt(editor,node)?.localName;
+    return tag==='h2'||tag==='h3'||tag==='blockquote' ? tag : 'p';
+  };
+  const first=style(range.startContainer);
+  return range.collapsed||first===style(range.endContainer) ? first : '';
+}
+
 export function sampleFormat(editor: HTMLElement): BrushFormat | undefined {
   const range = editorRange(editor);
   if (!range) return;

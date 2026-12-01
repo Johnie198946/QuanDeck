@@ -1,3 +1,4 @@
+import { TaskStatusList } from '../../../ui/workbench/TaskStatusList';
 import { useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -22,6 +23,7 @@ function dateLabel(value?: string) {
 
 export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,openStep,createProject}:Props) {
   const [closed,setClosed] = useState<string[]>([]);
+  if (document.documentElement.dataset.workbench === 'desktop' && cards.length) return <TaskStatusList cards={cards} openCard={openCard} openProject={openProject} openStep={openStep} dateLabel={dateLabel}/>;
   const byProject = new Map<string,BoardCard[]>();
   for (const card of cards) {
     const id = card.projectId ?? '';

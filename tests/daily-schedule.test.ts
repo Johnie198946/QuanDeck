@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
+import { scheduleEntries } from '../src/data/agendaSchedule';
 import { dailySchedule, pendingScheduleTasks, scheduleCapacity } from '../src/data/dailySchedule';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 import { scheduleDayView, initialScheduleDate, scheduleClock, latestExecutionDay, scheduleDayStatus, scheduleDuration } from '../src/data/scheduleHistory';
@@ -233,6 +234,18 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getIte
   const linked=structuredClone(history);linked.plans=[{id:'actual-plan',taskId:'night-task',title:'已排期',date:'2026-11-17',start:'00:30',minutes:30,kind:'fixed',actual:[]}];
   assert.equal(dailySchedule([linked],'2026-11-17').unplanned.length,0,'planned execution is not repeated as unplanned');
   assert.equal(dailySchedule([linked],'2026-11-16').unplanned.length,1,'tomorrow’s plan cannot hide yesterday’s unplanned execution');
+  await source.addPlan({title:'日程编辑测试',taskId, date:'2027-02-06',start:'15:20',minutes:40,kind:'fixed'},a);
+  const project = (await source.listProjects()).find(item=>item.project.id===a)!;
+  const editedPlan = project.plans.find(item=>item.title==='日程编辑测试')!;
+  const entry = scheduleEntries([], [project]).find(item=>'planId' in item && item.planId===editedPlan.id)!;
+  const agendaEdit = {expectedTitle:entry.title,expectedAt:entry.at,title:'日程新标题',
+    at:Date.parse(instant('10:25','2027-02-07',project.project.timeZone)),dayEnd:false,timeChanged:true};
+  await source.editAgendaPlan(editedPlan.id,agendaEdit,a);
+  await assert.rejects(source.editAgendaPlan(editedPlan.id,agendaEdit,a),/刚有变更/);
+  const reopened = (await new LocalWorkdeckDataSource().listProjects()).find(item=>item.project.id===a)!;
+  const scheduled = scheduleEntries([], [reopened]).find(item=>'planId' in item && item.planId===editedPlan.id)!;
+  assert.deepEqual([scheduled.title,scheduled.at,scheduled.end! - scheduled.at],[agendaEdit.title,agendaEdit.at,40*60000]);
+  assert.equal(reopened.tasks[taskId].title,project.tasks[taskId].title);
   console.log('daily schedule: immediate pending queue, explicit arrangement/cancellation, cross-project newest-first, partial children, completion/deletion/reload, date edits, timer persistence and interval union passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, mkdir, rm, symlink, realpath } from 'node:fs/promises';
+import { open, mkdtemp, readFile, writeFile, mkdir, rm, symlink, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createLocalStore } from './app/local-store.mjs';
@@ -224,4 +224,24 @@ test('continuation freezes the chosen version’s linked prototype, image, ZIP, 
   await assert.rejects(adapter.preview(...args),/不在当前项目/);
   run.taskId='unrelated';
   await assert.rejects(adapter.preview(...args),/与来源任务不一致/);
+}));
+
+test('large note originals transfer to a project and reach the executor byte-for-byte on retry', () => fixture(async ({root, store, binding}) => {
+  const source = path.join(root, 'large.xlsx');
+  const size = 113 * 1024 * 1024;
+  const fd = await open(source, 'wx');
+  try { await fd.truncate(size); await fd.write(Buffer.from('workbook'), 0, 8, size - 8); }
+  finally { await fd.close(); }
+  const original = await store.importNoteFile(source, size, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const storedPath = store.attachmentFilePath('personal-knowledge', original.id);
+  const file = await store.importDispatchFile('project-a', storedPath, original);
+  assert.equal(file.size, size);
+  assert.equal(file.sha256, original.sha256);
+  assert.deepEqual(await store.importDispatchFile('project-a', storedPath, original), file);
+  const {snapshot, input} = scoped(file, binding);
+  const [copy] = await prepareTaskFiles(store, snapshot, binding, input);
+  assert.equal(copy.sha256, file.sha256);
+  assert.deepEqual(await prepareTaskFiles(store, snapshot, binding, input), [copy]);
+  await assert.rejects(store.importDispatchFile('project-a', storedPath, {...original, sha256:'f'.repeat(64)}), /不一致/);
+  assert.deepEqual(await store.importDispatchFile('project-a', source, {size, name:original.name, type:original.type}), file);
 }));
