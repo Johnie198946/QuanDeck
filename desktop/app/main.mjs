@@ -1147,6 +1147,23 @@ if (ownsInstance) app.whenReady().then(async () => {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda');
+    const reportNav = await window.webContents.executeJavaScript(`(async () => {
+      const button = document.querySelector('[data-work-report-nav]');
+      const settings = document.querySelector('.qd-product-settings');
+      if (!button || button.nextElementSibling !== settings || button.textContent.trim() !== '工作汇报'
+        || getComputedStyle(button).borderRadius !== '999px') return false;
+      button.click();
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const report = document.querySelector('.qr-report');
+        if (report?.textContent.includes('日报') && button.getAttribute('aria-current') === 'page') {
+          report.querySelector('.qr-report-back').click();
+          return true;
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return false;
+    })()`);
+    if (!reportNav) throw new Error('Work report did not open from the sidebar above Settings');
     const unauthorized = await fetch(connection.baseUrl + '/v1/tools');
     const tools = await fetch(connection.baseUrl + '/v1/tools', { headers: { Authorization: `Bearer ${token}` } });
     if (unauthorized.status !== 401 || tools.status !== 200) throw new Error('Local authentication check failed');

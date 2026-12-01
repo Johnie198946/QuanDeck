@@ -108,7 +108,7 @@ export async function checkKnowledge(store, webContents) {
     if (!editor) return false;
     const bounds = editor.getBoundingClientRect();
     const bottom = document.elementFromPoint(bounds.left + bounds.width / 2, innerHeight - 2);
-    return Math.abs(bounds.bottom - innerHeight) <= 1 && editor.contains(bottom);
+    return bounds.bottom >= innerHeight - 1 && editor.contains(bottom) && parseFloat(getComputedStyle(editor).paddingBlockEnd) >= 1000;
   })()`);
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
   await wait(() => click('查看笔记更新'), '打开更新分栏');
