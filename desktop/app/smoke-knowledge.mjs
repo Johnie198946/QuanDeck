@@ -32,11 +32,21 @@ export async function checkKnowledge(store, webContents) {
     target.click();
     return true;
   })()`);
-  async function openLibrary() {
-    await wait(async () => await webContents.executeJavaScript("!!document.querySelector('.qr-library-page')?.getClientRects().length") || await click('返回笔记库'), '进入笔记库');
+  async function openLibrary(reason = '新建笔记') {
+    let lastRequest = 0;
+    await wait(async () => {
+      const ready = await webContents.executeJavaScript(`[...document.querySelectorAll('.qr-library-page .qr-new-note')]
+        .some(button => button.getClientRects().length && !button.closest('[inert]'))`);
+      if (ready) return true;
+      if (Date.now() - lastRequest >= 500) {
+        lastRequest = Date.now();
+        if (!await click('返回笔记库', '.qd-knowledge-page')) await navigate('帮你记');
+      }
+      return false;
+    }, '进入笔记库 · ' + reason);
   }
   async function openNote(name) {
-    await openLibrary();
+    await openLibrary(name);
     await wait(() => click(name, '.qr-library-page'), '从 Library 打开 ' + name);
   }
   const openCanvas = () => wait(() => click('打开画布：我的画布', '.qi-flow-directory'), '从目录打开现有画布');
