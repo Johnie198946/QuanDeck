@@ -436,6 +436,11 @@ export async function checkKnowledge(store, webContents) {
   const attached = await wait(() => read().notes.find(row => row.title === '附件预览验证' &&
     row.attachments.some(file => file.name === docName && row.body.includes(file.id))), '保存正文中的附件位置');
   if (attached.body.includes(excerpt)) throw Error('预览文字混入了笔记正文');
+  // Reopen from a fresh renderer to test that both previews are rebuilt
+  // from persisted attachments rather than retained editor or PDF state.
+  webContents.reload();
+  await wait(() => webContents.executeJavaScript(`!!document.querySelector('[aria-label="日程"]')`),
+    '附件保存后重新加载首页');
   await wait(() => navigate('帮你记'), '重新打开附件笔记');
   await openNote('附件预览验证');
   await wait(hasInlinePreview, '重开后仍可在正文中读取附件');
