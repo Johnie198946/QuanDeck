@@ -1212,7 +1212,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const reportNav = await window.webContents.executeJavaScript(`(async () => {
       const button = document.querySelector('[data-work-report-nav]');
       const settings = document.querySelector('.qd-product-settings');
-      if (!button || button.nextElementSibling !== settings || button.textContent.trim() !== '工作汇报'
+      if (!button || !settings || !button.closest('.qd-product-navigation')?.contains(settings) || button.getBoundingClientRect().top >= settings.getBoundingClientRect().top || button.textContent.trim() !== '工作汇报'
         || getComputedStyle(button).borderRadius !== '999px') return false;
       button.click();
       for (let attempt = 0; attempt < 40; attempt++) {
@@ -1232,15 +1232,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     const { checkCollaboration } = await import('./smoke-collaboration.mjs');
     const collaboration = await checkCollaboration(core, store);
     const { checkIntegration, checkProjectWorkspaceFromInbox } = await import('./smoke-integration.mjs');
-    await checkProjectWorkspaceFromInbox(window.webContents, (await core.load()).project.id);
+    await checkProjectWorkspaceFromInbox(window.webContents, (await core.load()).project.id, {task:'核对人工成果',criterion:'保留用户条件',delivery:'保留预算 5000 元'});
     const projectWorkspace = await window.webContents.executeJavaScript(`(async () => {
       for (let attempt = 0; attempt < 100; attempt++) {
-        const chat = document.querySelector('.qpc-chat');
-        const delivery = [...(chat?.querySelectorAll('.qpc-delivery') ?? [])].find(result => result.textContent.includes('保留预算 5000 元'));
-        if (delivery) return {agentInbox:true, retiredToolsRemoved:true, reviewedTaskDelivery:true};
+        const chat = document.querySelector('.qsg-reader');
+        const delivery = [...(chat?.querySelectorAll('.qsg-pages') ?? [])].find(result => result.textContent.includes('保留预算 5000 元'));
+        if (delivery) throw Error('A delivery awaiting revalidation appeared in the guide');
+        if(chat?.querySelector('.qsg-empty')) return {agentInbox:true, retiredToolsRemoved:true, reviewedTaskDelivery:true};
         await new Promise(resolve => setTimeout(resolve, 100));
       }
-      throw Error('Project chat did not show its persisted accepted delivery');
+      throw Error('Project guide did not reflect the outstanding revalidation');
     })()`);
     if (process.env.QUANDECK_SMOKE_PROJECT_SCREENSHOT) {
       const image = await window.webContents.capturePage();

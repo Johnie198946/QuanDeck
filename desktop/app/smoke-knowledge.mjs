@@ -32,6 +32,11 @@ export async function checkKnowledge(store, webContents) {
     target.click();
     return true;
   })()`);
+  async function openUpdates() {
+    if (await click('更新','.qr-reading-aside')) return true;
+    await click('展开右侧分栏');
+    return false;
+  }
   async function openLibrary(reason = '新建笔记') {
     let lastRequest = 0;
     await wait(async () => {
@@ -121,7 +126,7 @@ export async function checkKnowledge(store, webContents) {
     return bounds.bottom >= innerHeight - 1 && editor.contains(bottom) && parseFloat(getComputedStyle(editor).paddingBlockEnd) >= 1000;
   })()`);
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
-  await wait(() => click('查看笔记更新'), '打开更新分栏');
+  await wait(openUpdates, '打开更新分栏');
   await wait(canvasReachesBottom, '分栏中的短笔记正文可直接点到窗口底部');
   await wait(() => click('收起右侧分栏', '.qr-reading-aside'), '关闭更新分栏');
   await wait(canvasReachesBottom, '收起分栏后正文铺满剩余画布');
@@ -250,7 +255,7 @@ export async function checkKnowledge(store, webContents) {
   })()`);
   await wait(() => navigate('帮你记'), '保存对旧文的修改');
   await openNote(newTitle);
-  await wait(() => click('查看笔记更新'), '查看真正的修改');
+  await wait(openUpdates, '查看真正的修改');
   await wait(() => webContents.executeJavaScript(`(() => {
     const row = document.querySelector('.qr-reading-updates');
     return document.querySelector('.qr-update-count')?.textContent === '1' &&

@@ -1,5 +1,5 @@
 /** Verify the desktop project route and the Home task composer. */
-export async function checkProjectWorkspaceFromInbox(webContents, projectId) {
+export async function checkProjectWorkspaceFromInbox(webContents, projectId, expected) {
   await webContents.executeJavaScript(`(async () => {
     const id = ${JSON.stringify(projectId)};
     const wait = async (read, label) => {
@@ -14,28 +14,23 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId) {
       .find(button => (button.getAttribute('aria-label') || button.textContent.trim()) === label).click();
     navigate('帮你管');
     const open = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory');
-    const remove = open.closest('tr')?.querySelector('button.qr-project-delete');
-    if (!remove?.getAttribute('aria-label')?.includes(open.innerText.trim()) || remove.disabled)
+    const remove = open.closest('li')?.querySelector('button[aria-label^="删除项目 "]');
+    if (!remove?.getAttribute('aria-label')?.includes(open.querySelector('.qr-project-name').textContent.trim()) || remove.disabled)
       throw Error('Project directory is missing its named delete action');
     open.click();
-    const timeline = await wait(() => document.querySelector('.qpa-workspace'), 'project analysis workspace');
-    if (timeline.querySelector('button[aria-label="打开项目工具"]') || document.querySelector('nav[aria-label="项目页签"]'))
-      throw Error('Retired desktop project tools must not open');
-    const overview = await wait(() => timeline.querySelector('button[aria-label="项目任务总览"]'), 'task overview');
-    if(overview.getAttribute('aria-expanded')==='false')overview.click();
-    const task = await wait(() => document.querySelector('.qbr-summary tbody button'), 'persisted task');
+    await wait(() => document.querySelector('.qspace'), 'project space');
+    const task = await wait(() => [...document.querySelectorAll('.qspace .qsb-card')].find(b=>b.textContent.includes(${JSON.stringify(expected.task)})), 'persisted task');
     task.click();
     const panels = await wait(() => {
-      const buttons = [...document.querySelectorAll('.qpa-task-display [role="tab"]')];
-      return buttons.length === 3 && buttons;
-    }, 'task detail tabs');
-    if (panels.map(button => button.textContent.trim()).join('/') !== '任务简述/任务方法/任务进展')
-      throw Error('Project analysis task tabs did not render');
-    await wait(() => document.querySelectorAll('.qpa-task-display .qbc-card').length === 4 && document.querySelector('[data-brief-section=deliverable]'), 'background, plan, deliverables and acceptance cards');
-    panels[1].click();
-    await wait(() => document.querySelector('.qtm-workflow-card')?.getClientRects().length, 'method and workflow');
+      const buttons = [...document.querySelectorAll('dialog[open] .qps-task-tabs [role="tab"]')];
+      return buttons.length===3 && buttons;
+    }, 'task drawer tabs');
+    if(panels.map(b=>b.textContent.trim()).join('/')!=='进展记录/任务成果/验收标准') throw Error('Unexpected task drawer tabs');
     panels[2].click();
-    await wait(() => document.querySelector('.qtp-gantt')?.getClientRects().length, 'task progress Gantt');
+    await wait(()=>document.querySelector('.qps-task-drawer-body')?.textContent.includes(${JSON.stringify(expected.criterion)}),'persisted acceptance criteria');
+    panels[1].click();
+    await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
+    document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');
     const tools = await wait(() => document.querySelector('.qh-panel-projects .qhb-new'), 'Home task-management entry');
     tools.click();
@@ -45,7 +40,9 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId) {
     navigate('帮你管');
     const directoryRow = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory after task modal');
     directoryRow.click();
-    await wait(() => document.querySelector('.qpa-workspace'), 'project analysis after Home');
+    await wait(() => document.querySelector('.qspace'), 'project space after Home');
+    const guide=await wait(()=>document.querySelector('.qspace-nav [data-view="guide"]'),'project guide entry');
+    guide.click();
     if(document.querySelector('button[aria-label="打开项目工具"], nav[aria-label="项目页签"]'))
       throw Error('Desktop navigation returned to the retired project tools');
   })()`);
@@ -120,7 +117,7 @@ export async function checkIntegration(core, store, webContents) {
   persisted.projects[project.projectId].integration.versions[0].sections[0].body = 'illegal rewrite';
   let rejected = false; try { store.write('quandeck.projects.v1', persisted); } catch { rejected = true; }
   require(rejected && JSON.stringify(store.read('quandeck.projects.v1').projects[project.projectId].integration.versions[0]) === publishedV1, 'immutable published history rejects direct rewrite');
-  await checkProjectWorkspaceFromInbox(webContents, project.projectId);
+  await checkProjectWorkspaceFromInbox(webContents, project.projectId, {task:'第一天 · 抵达曼谷',criterion:'记录当天安排并保留来源',delivery:'办理入住'});
   await webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('quandeck:show-results'))`);
   await wait(() => webContents.executeJavaScript(`(() => {
     const button = Array.from(document.querySelectorAll('nav[aria-label="成果内容"] button')).find(button => button.textContent.trim() === '完整成果 · 历史');
