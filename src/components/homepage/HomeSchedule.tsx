@@ -1,3 +1,5 @@
+import { planningTask } from '../../data/projectPlanning';
+import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { ActivityMonth, ArchivedActivity, useActivityReview } from './ActivityReview';
 import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
 import { NewScheduleTodo, ScheduleTodoComposer } from '../../../ui/workbench/ScheduleTodoComposer';
@@ -209,7 +211,8 @@ export function HomeSchedule({ showResults, setShowResults, inactive, footer, no
       <div className="qh-entry-copy">{entry.cancelled ? <strong>{entry.title}</strong> :
         <button type="button" className="qh-entry-title" aria-label={'编辑日程「'+entry.title+'」'} aria-haspopup="dialog"
           title="编辑日程" onClick={() => setEditing(entry)}><strong>{entry.title}</strong></button>}
-        <div className="qh-entry-meta"><div className="qh-entry-time"><Icon name="clock" size={13}/>
+        <div className="qh-entry-meta"><div className="qh-entry-time">
+          <TaskPriorityPill showUnset={!!(project && 'taskId' in entry && entry.taskId)} priority={project && 'taskId' in entry && entry.taskId ? planningTask(project,entry.taskId,plan?.workItemId).priority : undefined}/><Icon name="clock" size={13}/>
           <time dateTime={new Date(at).toISOString()}>{dayEnd ? '24:00' : timeInZone(at, zone)}</time>
           {entry.timing === 'immediate' && entry.timeSource && <small>{reminderLabels[entry.timeSource]}</small>}
           {until !== undefined && <small>至 {until >= end ? '24:00' : timeInZone(until, zone)}</small>}
@@ -226,7 +229,7 @@ export function HomeSchedule({ showResults, setShowResults, inactive, footer, no
           {onOpenBoard && <button type="button" aria-label={'在看板查看「'+entry.title+'」'} title="在看板查看"
             onClick={() => onOpenBoard(entry.key)}><Icon name="chart" size={12}/></button>}
         </div></div></div>
-        {entry.taskUpdate && <small className="qh-entry-status">{entry.taskUpdate.status}{entry.taskUpdate.text && ' · '+entry.taskUpdate.text}</small>}
+        {entry.taskUpdate && (entry.taskUpdate.status!=='待推进' || entry.taskUpdate.text) && <small className="qh-entry-status">{entry.taskUpdate.status}{entry.taskUpdate.text && ' · '+entry.taskUpdate.text}</small>}
         <RelatedMaterials materials={materials} onOpenNote={onOpenNoteTodo} target={target}/>
         {!entry.cancelled && <ScheduleProgressLog key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
           markComplete={entry.taskUpdate && !entry.done ? <button type="button" onClick={()=>void update(entry)}><Icon name="check-circle" size={13}/>记录完成</button> : undefined}

@@ -27,6 +27,8 @@ import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectUnderstanding } from './project-understanding.mjs';
 import { createTaskBriefReader } from './task-brief-agent.mjs';
 import { createProjectBriefDistiller } from './project-brief-agent.mjs';
+import { createNotePictureAnalyzer } from './note-picture-analysis.mjs';
+import { createProjectMaterialDistiller } from './project-material-insight.mjs';
 import { createTaskCompare } from './task-compare.mjs';
 import electron, { app, BrowserWindow, dialog, ipcMain, net, protocol, shell, Tray, Menu, nativeImage, Notification } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -714,6 +716,52 @@ if (ownsInstance) app.whenReady().then(async () => {
   handle('knowledge-graph-progress', () => graphProgress);
   const graphFiles = createKnowledgeFileReader({readBytes: id => store.attachment(knowledgeFiles,id)});
   handle('knowledge-attachment-quote', anchor => graphFiles.quote(readKnowledge(),anchor));
+  function currentProjectMaterial(model,projectId,itemId) {
+    if (maintenanceActive || deletingProjects.has(projectId) || quitting) throw Error('项目正在维护，请稍后再试。');
+    const snapshot=store.readProject(projectId);
+    if (snapshot?.project?.id!==projectId || snapshot.project.deletedAt) throw Error('项目已移除。');
+    const library=readKnowledge();
+    const item=model.getProjectSpaceCollection(library,projectId,snapshot).find(row=>row.id===itemId);
+    if (!item) throw Error('这份资料已移出项目。');
+    return {model,library,item,fingerprint:model.materialFingerprint(projectId,item),cached:model.cachedMaterialInsight(library,projectId,item)};
+  }
+  handle('note-pictures:analyze', createNotePictureAnalyzer({
+    readLibrary:()=>{
+      if (maintenanceActive || quitting) throw Error('正在维护笔记库，请稍后重试。');
+      return readKnowledge();
+    },
+    readBytes:id=>store.attachment(knowledgeFiles,id),
+    selected:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
+    assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal}),
+    writeLibrary:library=>{
+      const value=JSON.stringify(library);
+      if (Buffer.byteLength(value)>25*1024*1024) throw Error('笔记空间不足以保存图片识别结果。');
+      store.storage.setItem(knowledgeKey,value);
+      broadcast('knowledge-changed',null);
+    },
+  }));
+  handle('project-material:distill', createProjectMaterialDistiller({
+    load:async (projectId,itemId)=>currentProjectMaterial(await import('./workdeck-core.mjs'),projectId,itemId),
+    selected:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
+    readFiles:async (projectId,item,files)=>{
+      const reader=item.noteId ? graphFiles : createKnowledgeFileReader({readBytes:id=>store.attachment(projectId,id)});
+      const results=[];
+      for (const file of files) results.push(await reader.read(file));
+      return results;
+    },
+    assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal}),
+    save:async (projectId,itemId,fingerprint,result,agentCurrent)=>{
+      const current=currentProjectMaterial(await import('./workdeck-core.mjs'),projectId,itemId),{model,library,item}=current;
+      const owner=model.materialOwner(library,projectId,item);
+      if (!owner || current.fingerprint!==fingerprint || !agentCurrent()) throw Error('资料或 Agent 已变化，请重新整理。');
+      const cache=owner.materialInsights??={},key=model.materialCacheKey(projectId,itemId);
+      cache[key]=result;
+      const value=JSON.stringify(library);
+      if (Buffer.byteLength(value)>25*1024*1024) throw Error('笔记空间不足以保存整理结果。');
+      store.storage.setItem(knowledgeKey,value);
+      broadcast('knowledge-changed',null);
+    },
+  }));
   const generateGraph = createKnowledgeGraphGenerator({
     prepareAttachments: graphFiles.prepare,
     signal: graphShutdown.signal,
@@ -778,6 +826,20 @@ if (ownsInstance) app.whenReady().then(async () => {
       assist:(request, loadProjectMemory, loadProjectUpdates) => service.runtime.assist(request, progress, {
         projectFiles:projectFilesForResearch(request), signal, loadProjectMemory, loadProjectUpdates}),
       progress, signal,
+    }));
+  });
+  ipcMain.handle('search-flights', async (event, query) => {
+    requireTrusted(event);
+    if (!query || !/^[A-Z]{3}$/.test(query.from) || !/^[A-Z]{3}$/.test(query.to) || query.from===query.to || !/^\d{4}-\d{2}-\d{2}$/.test(query.date)) throw Error('请检查机场与日期。');
+    const key=process.env.SERPAPI_API_KEY;
+    if(!key)throw Error('桌面端尚未配置机票数据服务（SERPAPI_API_KEY）。');
+    const params=new URLSearchParams({engine:'google_flights',type:'2',departure_id:query.from,arrival_id:query.to,outbound_date:query.date,currency:'CNY',hl:'zh-cn',api_key:key});
+    const response=await fetch('https://serpapi.com/search.json?'+params,{signal:AbortSignal.timeout(35000)});
+    if(!response.ok)throw Error('票价服务暂时无法查询，请稍后重试。');
+    const data=await response.json();
+    if(data.error)throw Error('票价服务未能完成查询，请检查机场和日期。');
+    return [...(data.best_flights||[]),...(data.other_flights||[])].filter(o=>o.flights?.length && Number.isFinite(o.price)).map(o=>({
+      airline:o.flights[0].airline,number:o.flights.map(s=>s.flight_number).join(' / '),departure:o.flights[0].departure_airport.time,arrival:o.flights.at(-1).arrival_airport.time,minutes:o.total_duration,stops:o.flights.length-1,price:o.price
     }));
   });
   ipcMain.handle('knowledge-expand', async (event, input) => {

@@ -59,3 +59,4 @@ html[data-workbench="desktop"] .qr-outcome-modal .qr-project-options:popover-ope
   html[data-workbench="desktop"] .qr-outcome-modal .qr-project-options:popover-open { animation: none; }
 }
 html[data-workbench="desktop"][data-motion="reduced"] .qr-outcome-modal .qr-project-options:popover-open { animation: none; }
+html[data-workbench=desktop] dialog.qh-outcome-dialog.qr-outcome-modal>footer {justify-content:flex-end;border-top:1px solid #e5e5e5;padding-top:14px;}

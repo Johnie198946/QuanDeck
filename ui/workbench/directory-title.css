@@ -13,3 +13,48 @@ html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title {
 @container (max-width: 300px) {
   html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title { font-size: 23px; }
 }
+
+:root {--qd-directory-title-size:clamp(17px,1.5vw,21px);--qd-directory-title-weight:680;--qd-detail-title-size:clamp(15px,1.35vw,18px);--qd-header-rule:#e2e3e5;}
+html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title {font-family:var(--font-sans,system-ui);font-size:var(--qd-directory-title-size);font-weight:var(--qd-directory-title-weight);letter-spacing:-.025em;}
+.qd-directory-toolbar {display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;min-height:48px;padding-block:4px 10px;border-bottom:1px solid var(--qd-header-rule);}
+.qd-detail-titlebar :is(.qspace-top-project,.qd-board-switch,.qpa-name strong,.qd-note-title) {font-family:var(--font-sans,system-ui);font-size:var(--qd-detail-title-size);font-weight:650;}
+.qd-detail-titlebar :is(.qr-note-back,.qi-workflow-back) {border-radius:50%;}
+.qd-meta-segments>span+span {border-inline-start:1px solid var(--qd-header-rule);}
+.qd-directory-card {--directory-card-radius:12px;border-radius:var(--directory-card-radius);background:#fff;}
+html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-row .qd-directory-card {border:1px solid var(--qd-header-rule);border-radius:12px;background:#fff;}
+html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-card-media :is(.qr-card-photo,.has-picture) {height:112px;}
+.qd-directory-toolbar .qr-primary-action {min-height:34px;}
+.qdir-tools .qd-directory-segments {display:inline-flex;gap:1px;padding:3px;border:1px solid #e2e3e5;border-radius:99px;background:#f5f5f6;}
+.qdir-tools .qd-directory-segments button {font-weight:560;}
+.qdir-tools .qd-directory-segments button[aria-pressed=true] {background:white;color:#161719;box-shadow:0 1px 3px #22222219;}
+.qdir-tools .qd-directory-search {width:clamp(140px,21vw,245px);min-height:34px;box-sizing:border-box;}
+.qdir-tools .qd-directory-search input {width:100%;min-width:0;}
+html[data-workbench=desktop] .qd-product-shell :is(.qh-schedule-heading,.qr-report-page,.qspace-short) h1,
+html[data-workbench=desktop] :is(.qd-settings-dialog-header h1,.qd-settings-page-title) {
+  font-family:var(--font-sans,system-ui);
+  font-size:var(--qd-directory-title-size);
+  font-weight:var(--qd-directory-title-weight);
+  line-height:1.18;
+  letter-spacing:-.025em;
+}
+.qd-directory-toolbar .qr-primary-action {border-radius:99px;background:#171717;color:white;padding-inline:15px;}
+.qr-library-row .qr-card-media.qdir-picture {display:grid;place-items:center;}
+.qr-card-media.qdir-picture>.qd-note-thumbnail:not(.has-picture) {margin:0;background:white;width:44px;height:44px;border-radius:12px;}
+
+html[data-workbench=desktop] .qd-product-shell :is(.qi-inbox:has(.qd-directory-header),.qi-flow-directory,.qr-library-page) {
+  --directory-inset:clamp(16px,2vw,30px);
+  padding:0 var(--directory-inset) 32px;
+}
+html[data-workbench=desktop] .qd-product-shell .qd-directory-header {
+  box-sizing:border-box;height:48px;min-height:48px;padding:0;margin:0;
+  display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;border-bottom:1px solid #ececeb;
+}
+.qd-directory-header .qd-directory-actions {display:flex;align-items:center;gap:8px;}
+html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:15px;font-weight:650;line-height:1.25;letter-spacing:0;}
+.qd-directory-header h1>svg {display:none;}
+html[data-workbench=desktop] .qd-product-shell .qd-directory-header .qr-primary-action {display:inline-flex;align-items:center;gap:5px;height:30px;min-height:30px;padding:0 12px;border:0;background:#101010;color:white;border-radius:99px;font:550 12px/1 var(--font-sans,system-ui);}
+.qd-directory-header .qpc-create .qpc-toggle {min-height:30px;height:30px;}
+.qr-library-page .qr-library-list {grid-template-columns:repeat(auto-fill,minmax(min(100%,238px),1fr));}
+.qr-library-page .qr-library-row {max-width:460px;}
+html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:14px;font-weight:600}
+.qd-directory-header .qd-directory-actions .qi-template-link {display:inline-flex;align-items:center;gap:5px;border:1px solid #dededc;background:#fff;border-radius:99px;height:30px;padding-inline:12px;font:550 12px/1 var(--font-sans,system-ui);white-space:nowrap}

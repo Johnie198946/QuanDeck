@@ -3,12 +3,14 @@ import { AnalysisHeaderPortal } from '../../../ui/workbench/AnalysisHeaderPortal
 import { isAnalysisNoteId } from '../../../ui/workbench/projectAnalysisNotes';
 import { isProjectWorkingNote } from '../../../ui/workbench/projectWorkingNotes';
 import { setNoteItinerary } from '../../../ui/workbench/readingPlace';
+import { insertGalleryReference,uploadGalleryPictures } from '../../../ui/workbench/GalleryUpload';
+import { hasPictureAI } from '../../data/pictureAI';
+import { organizeNotePictures } from '../../data/organizeNotePictures';
 import { NoteReading } from '../../../ui/workbench/NoteReading';
 import { ReviewAnswers, inPreviewBody } from "../../../ui/workbench/ReviewAnswers";
 import { previewAnswerSelection } from "../../../ui/workbench/answerAnchor";
 import { cleanPreviewAnswer } from "../../../ui/workbench/previewReply";
 import { ReviewNoteLead, ReviewNoteWhen } from "../../../ui/workbench/ReviewNoteHeader";
-import { ListReview } from "../../../ui/workbench/ListReview";
 import { LibraryReview } from "../../../ui/workbench/libraryReview";
 import { selectedTodoLine } from '../../../ui/workbench/selectedTodoLine';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
@@ -27,7 +29,7 @@ import {
 } from '../../data/knowledgeNotes';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { NoteActionReview } from './NoteActionReview';
-import { addNoteTodo, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, readKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
+import { addNoteTodo, collectNoteSelection, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, readKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
 import { noteDispatchFileChoices } from '../../data/noteDispatchPictures';
@@ -80,7 +82,8 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
       for(const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
-        const id=(entry.target as HTMLImageElement).dataset.noteImage;
+        const {noteImage,blockImage}=(entry.target as HTMLImageElement).dataset;
+        const id=noteImage||blockImage;
         const file=id && pictures.get(id);
         if (!file || handles.has(file.id)) continue;
         const handle=acquireNotePicture(noteId,file);
@@ -93,8 +96,8 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
       }
     },{rootMargin:'250px'});
     function observe(node:Element) {
-      if (node.matches('img[data-note-image]') && !node.closest('[data-note-file]')) observer.observe(node);
-      for (const img of node.querySelectorAll('img[data-note-image]')) if (!img.closest('[data-note-file]')) observer.observe(img);
+      if (node.matches('img[data-note-image],img[data-block-image]') && !node.closest('[data-note-file]')) observer.observe(node);
+      for (const img of node.querySelectorAll('img[data-note-image],img[data-block-image]')) if (!img.closest('[data-note-file]')) observer.observe(img);
     }
     observe(root);
     const mutations=new MutationObserver(records=>{
@@ -103,7 +106,7 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
         else for(const node of record.addedNodes) if(node instanceof Element) observe(node);
       }
     });
-    mutations.observe(root,{subtree:true,childList:true,attributeFilter:['data-note-image']});
+    mutations.observe(root,{subtree:true,childList:true,attributeFilter:['data-note-image','data-block-image']});
     setUrls(old=>old.size ? new Map() : old);
     return ()=>{active=false;observer.disconnect();mutations.disconnect();handles.forEach(handle=>handle.release());};
   },[noteId,signature,sheet]);
@@ -265,7 +268,15 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     writer.current.insertFiles(additions,range);
     void upload.then(async failed => {
       const saved = await flushDraft(session, true);
-      if (uploadBatch.current !== batch || !saved) return;
+      if (!saved) return;
+      const newPictures=additions.flatMap(({id})=>{
+        const file=saved.attachments.find(row=>row.id===session.uploadedIds.get(id));
+        return file && /^image\//i.test(file.type)?[file.id]:[];
+      });
+      if(hasPictureAI()&&newPictures.length)void organizeNotePictures(saved.id,newPictures).catch(error=>{
+        if(uploadBatch.current===batch)setFileNotice('图片已保存。'+(error instanceof Error?error.message:'请在图库重试整理。'));
+      });
+      if (uploadBatch.current !== batch) return;
       setFileNotice(failed.length ? '已保存 ' + (files.length - failed.length) + ' 个文件。未导入：' + failed.join('、')
         : '已保存 ' + files.length + ' 个文件。');
     }).catch(() => {
@@ -376,6 +387,17 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     if (passage) await prepareDispatch(passage.selection,view.body);
   });
 
+  const collectSelection = (projectId:string) => action(async () => {
+    const project=discussionProjects.find(item=>item.id===projectId);
+    if (!project || !passage) throw Error('请选择有效的项目和笔记选段。');
+    const latest=await flushDraft(session,true);
+    if (!latest) throw Error('来源笔记已关闭，请重新打开。');
+    await collectNoteSelection(project,latest.id,passage.selection,passage.label);
+    setAgendaReceipt({text:'已关联到「'+project.name+'」的项目资料'});
+    window.getSelection()?.removeAllRanges();
+    dismissPassage();
+  });
+
   const share = () => void action(async () => {
     const savedNote = await flushDraft(session, true);
     const latest = savedNote && (await readKnowledge()).notes.find(item => item.id === savedNote.id);
@@ -446,7 +468,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const issue = message || view.error;
   const readingLayout=!embedded && document.documentElement.dataset.workbench === 'desktop';
   useNoteTabPosition(shell,readingLayout);
-  const noteHeader=(<header className="qd-note-edit-head" onBlur={event=>{
+  const noteHeader=(<header className="qd-note-edit-head qd-detail-titlebar" onBlur={event=>{
       const next=event.relatedTarget;
       if(readingLayout && next instanceof Node && !event.currentTarget.contains(next) && !shell.current?.contains(next))record();
     }}>
@@ -457,11 +479,11 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         <div className="qd-note-title-field">
           <input aria-label="笔记标题" className="qd-note-title" value={view.title === '未命名' ? '' : view.title}
             maxLength={100} placeholder={readingLayout && view.body.trim() ? noteDisplayTitle(view.title,view.body) : "笔记标题"} onChange={event => editDraft(session, { title: event.target.value })} />
-          <div className="qd-note-meta-row"><small className="qd-note-save-state" role="status">
+          <div className="qd-note-meta-row"><small className="qd-note-save-state" data-state={issue?"error":view.saving||view.dirty?"pending":"saved"} role="status">
             {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? '正在编辑，停顿 30 秒后保存' : saved ? (document.documentElement.dataset.workbench === 'desktop' ? '已保存' : '已保存 · ' + editedAt(saved.updatedAt)) : '新笔记')}
           </small>
           </div>
-          {currentTask && <div className="qd-note-task-links" role="group" aria-label="关联任务">
+          {!readingLayout && currentTask && <div className="qd-note-task-links" role="group" aria-label="关联任务">
             {taskLink(currentTask)}
             {taskLinks.length > 1 && <details className="qd-note-other-tasks" onKeyDown={event => {
               if (event.key !== 'Escape' || !event.currentTarget.open) return;
@@ -482,7 +504,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
               if (reviewed) void action(()=>saveReviewedDraft(session,reviewed));
             }}>用当前草稿更新已核对版本</button></details>}
         </div>
-        {document.documentElement.dataset.workbench === 'desktop' && !embedded && <ReviewNoteWhen id={note.id} at={saved?.updatedAt ?? note.createdAt}/>}
+        {document.documentElement.dataset.workbench === 'desktop' && !embedded && <ReviewNoteWhen note={readingNote} at={saved?.updatedAt ?? note.createdAt} prepare={()=>flushDraft(session,true)}/>}
         <NoteReader tableSizes={view.tableSizes} noteId={note.id} title={view.title} body={view.body}
           files={currentFiles} library={library} incoming={view.incoming} imageUrls={imageUrls} expansions={expansions} />
         <button type="button" className="qd-note-share" aria-label="分享笔记" title="分享笔记"
@@ -498,7 +520,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       record();
     }}>
     {fileNotice && <p className="qd-writer-brush-hint" role="status">{fileNotice}</p>}
-    <NoteWriter progressRows={progressRows} focusOnMount={!isSaved} text={view.body} indexedText={sourceBody} refreshIndex={refreshIndex} disabled={busy} imageUrls={imageUrls} draftFiles={addFiles}
+    <NoteWriter projects={projects} uploadBlockImage={files=>uploadGalleryPictures(session,files)} progressRows={progressRows} focusOnMount={!isSaved} text={view.body} indexedText={sourceBody} refreshIndex={refreshIndex} disabled={busy} imageUrls={imageUrls} draftFiles={addFiles}
       noteId={note.id} uploadedIds={session.uploadedIds} files={currentFiles} incoming={view.incoming}
       todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={selection} onAddTodo={addTodo} onSendLine={sendLine}
       onRemoveTodo={id => void action(() => removeNoteTodo(note.id, id))}
@@ -527,7 +549,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     </div>}
     {passage && !asking && !drawerPassage && <NoteSelectionPrompt onPreviewOpen={reviewAnswers ? () => {setDrawerPassage(passage);dismissPassage();} : undefined} key={JSON.stringify([passage.selection.offset,passage.selection.quote])} passage={passage}
       projects={discussionProjects} defaultProjectId={linkedProjects.length === 1 ? linkedProjects[0].id : undefined} surrounding={questionContext(view.title,view.body,passage.selection)} busy={busy} error={message}
-      todoAction={todoAction} hasPublicLinks={links.length > 0} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>}
+      onCollect={collectSelection} todoAction={todoAction} hasPublicLinks={links.length > 0} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>}
     {(reviewAnswers || expansions.length>0 || questionAnchor) && <div className="qd-note-expansions" aria-label="选段补充">
       {!reviewAnswers && questionAnchor && <section className="qd-note-expansion" data-answer-id={questionAnchor.id}>
         <header className="qd-answer-heading"><Icon name="bulb" size={16}/><strong>{questionAnchor.question}</strong></header>
@@ -558,7 +580,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     </div>}
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
-  return readingLayout ? <NoteReading header={noteHeader} note={readingNote} body={view.body} indexed={sourceBody===view.body}
+  return readingLayout ? <NoteReading onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
+    localBody.current=undefined;
+    await insertGalleryReference(session,file,info);
+  }} header={noteHeader} note={readingNote} body={view.body} indexed={sourceBody===view.body}
     title={view.title} setTitle={v=>editDraft(session,{title:v})} changes={changes} progress={progressRows} projectMarks={projectMarks} anchors={receiptAnchors}
     files={currentFiles} urls={imageUrls} projects={projects} onSavePlace={async (previous,route)=>{
       const body = setNoteItinerary(session.view.body,previous,route);
@@ -714,7 +739,6 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, todoId,
       return {note,draftAt,at,...listDate(at,today,yesterday)};
     });
   const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
-  const [libraryGroup, setLibraryGroup] = useState('全部');
   const entries = allEntries.filter(({note}) => !query || note.title.toLocaleLowerCase().includes(query) ||
     note.body.toLocaleLowerCase().includes(query));
   const returnId = useRef<string | undefined>(undefined);
@@ -732,8 +756,6 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, todoId,
   }, [reviewLayout, showLibrary]);
   function openFromLibrary(id: string) {
     returnId.current = id;
-    const group = allEntries.find(entry => entry.note.id === id)?.group;
-    if (libraryGroup !== '全部' && group) setLibraryGroup(group);
     setSelected(id);
     setFilter('');
     setSearchOpen(false);
@@ -746,13 +768,10 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, todoId,
       text="这篇笔记、待办提醒、关联的灵感与笔记附件将一起删除。已发到项目的独立任务和其他笔记共用的附件会保留。"
       confirmLabel="删除笔记" onConfirm={()=>void confirmDelete()} onClose={()=>{if(!deleteBusy)setDeleting(undefined);}} busy={deleteBusy} error={deleteError}/>}
     {reviewLayout && !inEditor ? <LibraryReview
-      entries={allEntries} group={libraryGroup} onGroup={setLibraryGroup} returnId={returnId.current} onOpen={openFromLibrary}
+      entries={allEntries} returnId={returnId.current} onOpen={openFromLibrary}
       onDelete={note => { setDeleteError(''); setDeleting(note); }}
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)}/>}
-      onCreate={() => { returnId.current = undefined; setLibraryGroup('全部'); create(); window.scrollTo(0, 0); }}
-      controls={<ListReview group={libraryGroup === '全部' ? '全部笔记' : libraryGroup} query={filter} onQuery={setFilter}
-        open={searchOpen} onOpen={setSearchOpen}
-        entries={entries} selectedId={returnId.current} onSelect={openFromLibrary}/>}
+      onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">
         <header className="qd-notes-list-actions">

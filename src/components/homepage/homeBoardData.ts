@@ -5,7 +5,7 @@ import { taskDependencyReady, taskKey } from '../../data/collaboration';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import { compareProductAttention, type ProductAttention } from '../../data/productAttention';
 import type { NoteSourceRef } from '../../data/noteTaskSource';
-import { planningTask } from '../../data/projectPlanning';
+import { planningTask, type TaskPriority } from '../../data/projectPlanning';
 import { flattenOverview } from '../../data/overviewTree';
 import { resultExcerpt, type PresentedResult } from '../../data/resultPresentation';
 import type { ScheduleProgress } from '../../data/scheduleProgress';
@@ -31,13 +31,13 @@ export interface BoardResult {
 export interface BoardCard {
   key: string; projectId?: string; taskId?: string; todoId?: string; noteId?: string;
   project: string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string;
-  at: string; due?: string; reason?: string; progress: ScheduleProgress[];
+  at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
   schedule?: AgendaEntry[];
   noteResult?: { at:string; text:string };
   attention?: ProductAttention;
   attentionOwner?: BoardOwner;
   sources: BoardSource[]; results: BoardResult[];
-  steps: {id: string; title: string; state: string; bucket?: BoardState; owner?: string}[];
+  steps: {id: string; title: string; state: string; bucket?: BoardState; owner?: string; priority?: TaskPriority}[];
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -176,9 +176,10 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       if (!owners.size) owners.add('unassigned');
       const ownerName = [owners.has('me') && '我', owners.has('agent') && ([...agents].join('、') || 'AI'), owners.has('unassigned') && '待分派'].filter(Boolean).join(' · ');
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
+      const planning=planningTask(snapshot,task.id);
       cards.push({key:node.key,projectId,project,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),state,owners:[...owners],ownerName,at,
-        due:planningTask(snapshot,task.id).end ?? task.due?.date,reason,attention,attentionOwner,
-        progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner}))});
+        due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,
+        progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner,priority:planningTask(snapshot,task.id,child.itemId).priority}))});
     }
     for (const plan of snapshot.plans) {
       if (plan.cancelled || plan.taskId) continue;

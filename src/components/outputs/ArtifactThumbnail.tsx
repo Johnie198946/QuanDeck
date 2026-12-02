@@ -33,7 +33,7 @@ export function outputPicture(scope: OutputPictureScope | undefined, src: string
   } catch { return undefined; }
 }
 
-export function StoredPicture({ projectId, outputId, file, publishedAttachment, alt, inline = false }: { projectId: string; outputId: string; file: OutputAttachment; publishedAttachment?: PublishedAttachmentPreview; alt?: string; inline?: boolean }) {
+export function StoredPicture({ projectId, outputId, file, publishedAttachment, alt, inline = false, thumbnailOnly=false }: { projectId: string; outputId: string; file: OutputAttachment; publishedAttachment?: PublishedAttachmentPreview; alt?: string; inline?: boolean; thumbnailOnly?:boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const [source, setSource] = useState<{key: string; url?: string; error?: string}>();
@@ -58,6 +58,8 @@ export function StoredPicture({ projectId, outputId, file, publishedAttachment, 
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [key, visible, file.name, file.size]);
   const current = source?.key === key ? source : undefined;
+  if(thumbnailOnly)return <span className="qd-output-cover" ref={ref}>{current?.url
+    ? <img src={current.url} alt={alt ?? file.name}/> : <span role="status">{current?.error || '正在载入成果图…'}</span>}</span>;
   return <aside className={inline ? "qd-artifact-thumbnail is-inline" : "qd-artifact-thumbnail"} aria-label="成果图片" ref={ref}>
     {current?.url ? <VisualPhoto localUrl={current.url} alt={alt || file.name} /> : <span role="status">{current?.error || '正在载入成果图…'}</span>}
   </aside>;

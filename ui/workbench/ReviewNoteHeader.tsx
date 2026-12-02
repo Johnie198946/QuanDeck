@@ -1,3 +1,6 @@
+import {useState,useRef,useLayoutEffect} from 'react';
+import {MonthGrid,localTime} from './MonthGrid';
+import {saveNoteDate} from '../../src/data/knowledgeStore';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { NoteCoverPicker } from './NoteCoverPicker';
 import { Icon } from '../../src/components/ui/Icon';
@@ -18,10 +21,23 @@ export function ReviewNoteLead({ note, prepareCover }: { note: KnowledgeNote; pr
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ReviewNoteWhen({ at }: { id: string; at: string }) {
+export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:string; prepare:()=>Promise<unknown> }) {
   const ctx = useReadingDetail();
   const place = ctx?.place?.label ?? '未记录地点';
-  const date = new Date(at);
+  const date = new Date(note.noteDate || at);
+  const [editing,setEditing]=useState(false);
+  const [value,setValue]=useState('');
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const original=useRef<string|undefined>(undefined);
+  const dialog=useRef<HTMLDialogElement>(null);
+  useLayoutEffect(()=>{if(editing)dialog.current?.showModal();},[editing]);
+  async function apply(){
+    setBusy(true);
+    try{await prepare();await saveNoteDate(note.id,original.current,new Date(value).toISOString(),note);setEditing(false);}
+    catch(err){setError(err instanceof Error?err.message:'日期保存失败');}
+    finally{setBusy(false);}
+  }
   return <div className="qr-note-when" role="group" aria-label="地点与更新时间">
     <button type="button" className="qr-note-place" aria-label={'配置地点 · '+place} aria-haspopup="dialog" title="搜索或编辑地点" onClick={e=>ctx?.configurePlace(e.currentTarget)}>
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
@@ -29,7 +45,12 @@ export function ReviewNoteWhen({ at }: { id: string; at: string }) {
       </svg>
       <span>{place}</span>
     </button>
-    <button type="button" aria-label="查看笔记更新" title={'更新时间 · '+date.toLocaleString('zh-CN')} aria-pressed={ctx?.current?.kind==='updates'} onClick={e=>ctx?.open({kind:'updates'},e.currentTarget)}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={at} title={'更新时间 · ' + date.toLocaleString('zh-CN')}>{dateFormat.format(date)}</time>{!!ctx?.updates && <span className="qr-update-count">{ctx.updates}</span>}</button>
+    <button type="button" aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onClick={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={date.toISOString()}>{dateFormat.format(date)}</time>{!!ctx?.updates && <span className="qr-update-count">{ctx.updates}</span>}</button>
+    {editing && <dialog ref={dialog} className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间" onCancel={e=>{e.preventDefault();if(!busy)setEditing(false);}}>
+      <header><strong>笔记日期时间</strong><button type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
+      <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
+      {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
+    </dialog>}
     {!!ctx && !ctx.cover && <ReadingToggle/>}
     {!!ctx?.files.length && <button type="button" aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onClick={e=>ctx.open({kind:'files'},e.currentTarget)}><Icon name="attachment" size={14}/></button>}
   </div>;

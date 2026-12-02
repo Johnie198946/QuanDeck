@@ -6,10 +6,10 @@ import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/
 import { MarkdownMessage } from './RichMessage';
 import './runtime-approvals.css';
 
-export function RuntimeRequests({ requests, runId, tool, busy, onControl, compact }: { compact?: boolean; requests: RuntimeRequest[]; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
-  return <>{requests.map(request => <RuntimeRequestForm key={document.documentElement.dataset.workbench === 'desktop' && request.kind !== 'permission' ? JSON.stringify([runId, request.targetSessionId, request.token || request.id]) : request.token || request.id} compact={compact} request={request} runId={runId} tool={tool} busy={busy} onControl={onControl} />)}</>;
+export function RuntimeRequests({ requests, runId, tool, busy, onControl, compact, inline }: { inline?: boolean; compact?: boolean; requests: RuntimeRequest[]; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
+  return <>{requests.map(request => <RuntimeRequestForm key={document.documentElement.dataset.workbench === 'desktop' && request.kind !== 'permission' ? JSON.stringify([runId, request.targetSessionId, request.token || request.id]) : request.token || request.id} compact={compact} inline={inline} request={request} runId={runId} tool={tool} busy={busy} onControl={onControl} />)}</>;
 }
-function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact }: { compact?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
+function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, inline }: { inline?: boolean; compact?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
   const fieldGroup = useId();
   const [answers, setAnswers] = useState<Record<string, { selected: string[]; text: string }>>({});
   const [error, setError] = useState('');
@@ -47,7 +47,7 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact }: 
       : { answers: Object.fromEntries(questions.map(q => [q.id, { answers: [...(answers[q.id]?.selected ?? []), ...(answers[q.id]?.text.trim() ? [answers[q.id].text.trim()] : [])] }])) };
     return onControl('reply', { requestId: request.id, requestToken:request.token, answer: value });
   };
-  if (document.documentElement.dataset.workbench === 'desktop' && request.kind!=='permission' && questions.length) {
+  if (!inline && document.documentElement.dataset.workbench === 'desktop' && request.kind!=='permission' && questions.length) {
     return <RuntimeChoice request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
   }
   return <section className="qd-runtime-request" aria-label={request.kind === 'permission' ? '操作授权' : 'Agent 提问'}>

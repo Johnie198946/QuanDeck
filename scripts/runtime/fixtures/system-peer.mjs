@@ -34,6 +34,20 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:reply}}});
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
     }
+    if (p.outputSchema?.properties?.pictures) {
+      // Only this known PNG may produce the fixture answer. A name, digest, or text-only prompt cannot pass.
+      const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kGioAAAAASUVORK5CYII=';
+      const images=p.input.slice(1);
+      const valid=images.length>0 && images.every(image=>image.type==='image' && image.url===png) &&
+        p.sandboxPolicy?.type==='readOnly' && p.sandboxPolicy.networkAccess===false;
+      if (valid) {
+        const pictures=images.map((_,index)=>({index:index+1,recognized:true,title:'测试色块',description:'单像素色块',category:'色样',
+          purpose:'比对显示颜色',group:'色彩参考',groupDescription:'可用于核对显示样式的素材'}));
+        send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'pixels',text:JSON.stringify({pictures})}}});
+      }
+      send({method:'turn/completed',params:{threadId:session,turn:{status:valid?'completed':'failed'}}});
+      return;
+    }
     if (p.outputSchema?.properties?.acceptancePlan && (prompt.includes('TEST_INTAKE_TRANSPORT') || prompt.includes('TEST_PIXELS_RECEIPT'))) {
       const data=JSON.parse(prompt.split('\n').at(-1));
       const output={background:data.选段与附加指令[0].original,acceptancePlan:'复核原始附件',deliverable:'带来源的执行结论。',criteria:data.已有验收标准,

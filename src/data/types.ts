@@ -119,7 +119,10 @@ export interface Session {
   counted?: boolean;
 }
 
+export interface TaskActivityNote { id:string; text:string; at:string; attachments?:OutputAttachment[] }
+
 export interface Task {
+  personalRecords?: TaskActivityNote[];
   /** A new note transfer requested preparation before execution. */
   noteIntakeRequested?: boolean;
   brief?: import('./taskBriefFields').TaskBriefFields;
@@ -255,6 +258,7 @@ export interface Attempt {
 export interface WorkItem {
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   inputs?: Task["inputs"];
+  personalRecords?: TaskActivityNote[];
   attachments?: OutputAttachment[];
   id: string;
   rootTaskId: string;

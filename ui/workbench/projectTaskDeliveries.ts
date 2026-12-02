@@ -89,3 +89,15 @@ export function requestedChoices(snapshot:Snapshot,taskId:string,itemId?:string)
     return requests.length?[{session,requests}]:[];
   });
 }
+
+
+export function legacyDeliveryAgent(snapshot:Snapshot,taskId:string,itemId?:string) {
+  const tree=snapshot.orchestrations?.[taskId];
+  const childSessions=new Set(Object.values(tree?.attempts??{}).filter(attempt=>attempt.sessionId!==tree?.mainSessionId).map(attempt=>attempt.sessionId));
+  const agents=new Set(Object.values(snapshot.sessions).filter(session=>{
+    if(session.taskId!==taskId || session.linkedAsHistory || session.origin!=='dispatch')return false;
+    if(session.runtime) return session.runtime.projectId===snapshot.project.id && session.runtime.purpose==='execution' && session.runtime.workItemId===itemId;
+    return itemId ? Object.values(tree?.attempts??{}).some(attempt=>attempt.sessionId===session.id && attempt.workItemId===itemId) : !childSessions.has(session.id);
+  }).map(session=>session.agentId).filter(Boolean));
+  return agents.size===1 ? [...agents][0] : undefined;
+}

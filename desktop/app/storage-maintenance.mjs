@@ -73,11 +73,19 @@ function removeProjectWorkbenchData(raw, ids) {
   const library = JSON.parse(raw);
   const analysisIds = new Set(ids.map(id=>'project-analysis-'+hash(id)));
   const removed = library.notes?.filter(note=>analysisIds.has(note.id) || ids.includes(note.specProjectId)) ?? [];
-  const links = Object.keys(library.taskWorkflowLinks ?? {}).filter(key=>{
+  const belongsToProject = key => {
     try { const owner=JSON.parse(key); return Array.isArray(owner) && ids.includes(owner[0]); }
     catch { return false; }
-  });
-  if (!removed.length && !links.length) return raw;
+  };
+  const links = Object.keys(library.taskWorkflowLinks ?? {}).filter(belongsToProject);
+  let removedInsights = false;
+  for (const note of library.notes ?? []) {
+    for (const key of Object.keys(note.materialInsights ?? {}).filter(belongsToProject)) {
+      delete note.materialInsights[key];
+      removedInsights = true;
+    }
+  }
+  if (!removed.length && !links.length && !removedInsights) return raw;
   const noteIds = new Set(removed.map(note=>note.id));
   library.notes = library.notes.filter(note=>!noteIds.has(note.id));
   for (const note of removed) {

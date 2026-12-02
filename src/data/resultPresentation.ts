@@ -2,6 +2,7 @@ import { completedResults, executionDrafts, type ResultRecord } from './results'
 import { listIntegrationSources } from './resultIntegration';
 import type { Snapshot } from './types';
 import { workBranch } from './results';
+import { stableContent } from './contentHash';
 import { taskKey } from './collaboration';
 
 export interface PresentedResult {
@@ -11,6 +12,15 @@ export interface PresentedResult {
   sessionId?: string;
   runId?: string;
   inlineAttachments?: ResultRecord['attachments'];
+}
+
+/** A raw reader resolves the exact saved output in this task, including the attachment and link revision. */
+export function isCurrentPublishedOutput(snapshot:Snapshot,taskId:string,itemId:string|undefined,record:ResultRecord) {
+  const output=record.outputId ? snapshot.outputs?.[record.outputId] : undefined;
+  return !!output && output.id===record.outputId && output.status==='published' && output.taskId===taskId &&
+    (output.workItemId??undefined)===itemId && record.itemId===itemId && record.at===output.updatedAt &&
+    record.text===output.body && record.title===output.title && stableContent(record.attachments??[])===stableContent(output.attachments??[]) &&
+    stableContent(record.links??[])===stableContent(output.links??[]);
 }
 
 /** Published is a storage state, not evidence of acceptance. Source runs come only from saved bindings. */

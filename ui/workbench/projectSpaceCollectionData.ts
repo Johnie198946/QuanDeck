@@ -1,0 +1,217 @@
+import { emptyCollectionIndex, isProjectCollectionIndex, mergeMembership, type CollectionFolder, type CollectionIcon, type CollectionTag, type ProjectCollectionIndex, type TagColor } from '../../src/data/projectCollectionIndex';
+import { blankNote } from '../../src/components/knowledge/noteDraft';
+import { KNOWLEDGE_FILES, type KnowledgeLibrary, type KnowledgeNote, type NoteRecord } from '../../src/data/knowledgeNotes';
+import { mutateKnowledge, readKnowledge } from '../../src/data/knowledgeStore';
+import type { OutputAttachment, Snapshot } from '../../src/data/types';
+import { removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
+import type { MaterialFile } from './outcomeMaterials';
+import { analysisNoteId } from './projectAnalysisNotes';
+import { collectTripSources } from './tripPlanStore';
+
+export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
+export const collectionSourceLabels = {
+  project:'项目内创建', note:'帮你记', chat:'项目对话', result:'任务交付',
+} satisfies Record<CollectionSource,string>;
+
+export interface ProjectCollectionItem {
+  id: string;
+  title: string;
+  text: string;
+  at: string;
+  source: CollectionSource;
+  noteId?: string;
+  noteTitle?: string;
+  files?: OutputAttachment[];
+  sourceId: string;
+  recordId?: string;
+  quoteId?: string;
+  taskId?: string;
+  itemId?: string;
+  outputId?: string;
+}
+
+export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
+  const ownerId=analysisNoteId(projectId);
+  const items:ProjectCollectionItem[]=collectTripSources(library,projectId,snapshot).map(source=>({
+    id:'saved:'+source.id, sourceId:source.sourceId, quoteId:source.quoteId, taskId:source.taskId, itemId:source.itemId, outputId:source.outputId, title:source.title, text:source.text, at:source.at, source:source.kind,
+    noteId:source.sourceNoteId, noteTitle:source.kind==='note'?source.title:undefined, files:source.files,
+  }));
+  for (const note of library.notes) {
+    if (note.archivedAt) continue;
+    for (const record of note.records??[]) {
+      if (record.project?.id!==projectId) continue;
+      const direct=record.origin==='project' && note.id===ownerId;
+      items.push({
+        id:'record:'+JSON.stringify([note.id,record.id]), sourceId:record.id, recordId:record.id,
+        title:record.title.trim() || record.body.trim().split('\n')[0]?.slice(0,100) || record.attachments?.[0]?.name || '未命名记录',
+        text:record.body, at:record.createdAt, source:direct?'project':'note',
+        noteId:note.id, noteTitle:direct?undefined:note.title, files:record.attachments,
+      });
+    }
+  }
+  return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at) || a.id.localeCompare(b.id));
+}
+
+export function collectionFile(projectId:string,item:ProjectCollectionItem,file:OutputAttachment):MaterialFile {
+  if (item.noteId) return {storage:KNOWLEDGE_FILES,noteId:item.noteId,file};
+  const owner=item.source==='chat' ? {kind:'message' as const,id:item.sourceId}
+    : item.taskId ? {kind:'result' as const,taskId:item.taskId,itemId:item.itemId,id:item.sourceId} : undefined;
+  return {storage:projectId,owner,outputId:item.outputId,file};
+}
+
+const emptyIndex=emptyCollectionIndex();
+export function projectCollectionIndex(library:KnowledgeLibrary,projectId:string):ProjectCollectionIndex {
+  const note=library.notes.find(note=>note.id===analysisNoteId(projectId) && !note.archivedAt);
+  return isProjectCollectionIndex(note?.projectCollectionIndex) ? note.projectCollectionIndex : emptyIndex;
+}
+
+function changeCollection(project:Snapshot['project'],edit:(note:KnowledgeNote)=>void) {
+  const ownerId=analysisNoteId(project.id);
+  return mutateKnowledge(library=>{
+    let note=library.notes.find(entry=>entry.id===ownerId);
+    if (note?.archivedAt || library.deletedNoteIds?.includes(ownerId)) throw Error('项目笔记已移除，无法保存资料。');
+    if (!note) {
+      note={...blankNote(ownerId),title:project.name+' · 项目分析'};
+      library.notes.push(note);
+    }
+    edit(note);
+  },ownerId);
+}
+function editableIndex(note:KnowledgeNote) {
+  const index=note.projectCollectionIndex??=emptyCollectionIndex();
+  if(!isProjectCollectionIndex(index))throw Error('无法识别此项目的收藏夹设置，请保留原始数据。');
+  return index;
+}
+
+type SaveEntry = {original?:CollectionFolder|CollectionTag;kind:'folder'|'tag';name:string;icon:CollectionIcon;color:TagColor;id?:string;tagIds:string[];beforeTagIds:string[]};
+export function saveCollectionEntry(project:Snapshot['project'],input:SaveEntry) {
+  const name=input.name.trim(),id=input.id ?? crypto.randomUUID();
+  if(!name)throw Error('请填写名称。');
+  return changeCollection(project,note=>{
+    const index=editableIndex(note);
+    const entries:(CollectionFolder|CollectionTag)[]=input.kind==='folder'?index.folders:index.tags;
+    const current=entries.find(entry=>entry.id===id);
+    if(input.id && !current)throw Error('此项目条目已被移除。');
+    const nextName=current&&input.original?.name===name ? current.name : name;
+    const nextIcon=current&&input.original?.icon===input.icon ? current.icon : input.icon;
+    if(entries.some(entry=>entry.id!==id && entry.name.toLocaleLowerCase()===nextName.toLocaleLowerCase()))throw Error('这个名称已在使用。');
+    if(input.kind==='folder'){
+      const folder=index.folders.find(entry=>entry.id===id);
+      const tagIds=mergeMembership(folder?.tagIds??[],input.beforeTagIds,input.tagIds).filter(key=>index.tags.some(tag=>tag.id===key));
+      if(folder)Object.assign(folder,{name:nextName,icon:nextIcon,tagIds});
+      else index.folders.push({id,name,icon:input.icon,tagIds,itemIds:[]});
+    }else if(current && 'color' in current){
+      const color=input.original && 'color' in input.original && input.original.color===input.color ? current.color : input.color;
+      Object.assign(current,{name:nextName,icon:nextIcon,color});
+    }
+    else index.tags.push({id,name,icon:input.icon,color:input.color});
+  });
+}
+
+export interface MaterialMembership {folders:string[];tags:string[]}
+export function materialMembership(index:ProjectCollectionIndex,itemId:string):MaterialMembership {
+  return {folders:index.folders.filter(row=>row.itemIds.includes(itemId)).map(row=>row.id),tags:index.itemTags[itemId]??[]};
+}
+export function fileCollectionMaterial(project:Snapshot['project'],itemId:string,before:MaterialMembership,after:MaterialMembership) {
+  return changeCollection(project,note=>{
+    const index=editableIndex(note);
+    for(const folder of index.folders){
+      const included=after.folders.includes(folder.id);
+      if(before.folders.includes(folder.id)===included)continue;
+      folder.itemIds=included ? [...new Set([...folder.itemIds,itemId])] : folder.itemIds.filter(key=>key!==itemId);
+    }
+    const tags=mergeMembership(index.itemTags[itemId]??[],before.tags,after.tags).filter(key=>index.tags.some(tag=>tag.id===key));
+    if(tags.length)index.itemTags[itemId]=tags;else delete index.itemTags[itemId];
+  });
+}
+
+export function fileFolderMaterials(project:Snapshot['project'],folderId:string,before:string[],after:string[]) {
+  return changeCollection(project,note=>{
+    const folder=editableIndex(note).folders.find(row=>row.id===folderId);
+    if(!folder)throw Error('收藏夹已被移除。');
+    folder.itemIds=mergeMembership(folder.itemIds,before,after);
+  });
+}
+
+function storeRecords(project:Snapshot['project'],records:NoteRecord[],folderId?:string) {
+  return changeCollection(project,note=>{
+    if(folderId){
+      const folder=editableIndex(note).folders.find(row=>row.id===folderId);
+      if(!folder)throw Error('目标收藏夹已被移除。');
+      folder.itemIds=[...new Set([...folder.itemIds,...records.map(record=>'record:'+JSON.stringify([note.id,record.id]))])];
+    }
+    const saved=note.records??=[];
+    const ids=new Set(saved.map(record=>record.id));
+    saved.unshift(...records.filter(record=>!ids.has(record.id)));
+  });
+}
+
+function newRecord(project:Snapshot['project'],title:string,body:string):NoteRecord {
+  return {id:crypto.randomUUID(),title,body,createdAt:new Date().toISOString(),
+    origin:'project',project:{id:project.id,name:project.name}};
+}
+
+export function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
+  const text=body.trim();
+  if (!text) throw Error('请填写资料内容。');
+  const record=newRecord(project,title.trim() || text.split('\n')[0].slice(0,100),text);
+  return storeRecords(project,[record],folderId);
+}
+
+export async function uploadProjectCollectionFiles(project:Snapshot['project'],files:File[],onProgress?:(done:number)=>void,folderId?:string) {
+  if (!files.length) throw Error('请选择文件。');
+  const records:NoteRecord[]=[];
+  try {
+    for (const file of files) {
+      const stored=await saveOutputFile(KNOWLEDGE_FILES,file);
+      records.push({...newRecord(project,file.name,''),attachments:[stored]});
+      onProgress?.(records.length);
+    }
+    await storeRecords(project,records,folderId);
+  } catch (cause) {
+    if (records.length) {
+      // A desktop write may have succeeded before its acknowledgement was lost.
+      // Remove only byte handles that the authoritative library does not own.
+      const latest=await readKnowledge().catch(()=>undefined);
+      if (latest) {
+        const retained=new Set(latest.notes.flatMap(note=>note.records?.map(record=>record.id) ?? []));
+        if (records.length===files.length && records.every(record=>retained.has(record.id))) return;
+        await Promise.allSettled(records.filter(record=>!retained.has(record.id)).map(record=>
+          removeOutputFile(KNOWLEDGE_FILES,record.attachments![0].id)));
+      }
+    }
+    throw cause;
+  }
+}
+
+/** Removing a collection entry detaches its project filing. Source notes, replies and their files remain available. */
+export function removeCollectionMaterial(project:Snapshot['project'],item:ProjectCollectionItem) {
+  const ownerId=analysisNoteId(project.id);
+  return mutateKnowledge(library=>{
+    const owner=library.notes.find(note=>note.id===ownerId && !note.archivedAt);
+    if(library.deletedNoteIds?.includes(ownerId))throw Error('项目笔记已移除。');
+    if(item.recordId || item.quoteId) {
+      const source=library.notes.find(note=>note.id===item.noteId && !note.archivedAt);
+      const record=source?.records?.find(row=>row.id===item.recordId && row.project?.id===project.id);
+      if(record)delete record.project;
+      if(source && item.quoteId)source.projectQuotes=source.projectQuotes?.filter(quote=>!(quote.id===item.quoteId && quote.projectId===project.id));
+    } else if(owner && (item.source==='chat'||item.source==='result')) {
+      const chat=owner as import('../../src/data/projectChatRecords').ChatNote;
+      const id=item.source==='result'?'result:'+item.sourceId:item.sourceId;
+      chat.projectCollectedReplies=chat.projectCollectedReplies?.filter(key=>key!==id);
+      if(chat.projectCollectionNames)delete chat.projectCollectionNames[id];
+    }
+    if(owner?.projectCollectionIndex){
+      const index=editableIndex(owner);
+      index.folders.forEach(folder=>{folder.itemIds=folder.itemIds.filter(id=>id!==item.id);});
+      delete index.itemTags[item.id];
+    }
+  },item.noteId??ownerId);
+}
+
+export function removeCollectionFolder(project:Snapshot['project'],folderId:string) {
+  return changeCollection(project,note=>{
+    const index=editableIndex(note);
+    index.folders=index.folders.filter(folder=>folder.id!==folderId);
+  });
+}

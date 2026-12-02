@@ -118,3 +118,8 @@ html[data-motion=reduced] *, html[data-motion=reduced] *::before, html[data-moti
 .qd-profile-photo-actions input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .qd-profile-photo-actions label:focus-within { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
 .qd-settings .qd-setting-row strong, .qd-settings .qd-setting-row > span { font-size: var(--qd-type-label); font-weight: 600; }
+dialog.qd-settings-dialog {--qd-brand:#121212;--qd-brand-soft:#efefed;border-radius:18px;}
+.qd-settings-dialog .qd-settings-dialog-header {height:51px;padding-inline:18px;}
+.qd-settings-dialog .qd-settings-sidebar {background:#fafaf9;padding:14px 10px;}
+.qd-settings-dialog .qd-settings-tabs button {min-height:36px;font-size:13px;border-radius:9px;}
+.qd-settings-dialog .qd-settings-panel h2 {font-size:19px;}

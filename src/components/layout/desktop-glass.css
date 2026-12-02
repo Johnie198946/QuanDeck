@@ -120,19 +120,13 @@ html[data-workbench="desktop"] .qd-product-shell .qpc-composer {
   background:var(--qr-surface);border:1px solid var(--qr-line);box-shadow:0 2px 8px color-mix(in srgb,var(--qr-ink) 5%,transparent);
 }
 .qd-nav-glyph {display:inline-grid;place-items:center;position:relative;flex:none;width:20px;height:21px}
-.qd-nav-badge {position:absolute;top:-5px;right:-6px;min-width:14px;height:14px;box-sizing:content-box;padding:0 2px;
-  display:grid;place-items:center;border:1.5px solid #fff;border-radius:999px;background:var(--qr-warning);color:white;
-  font:bold 9px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-
-@media (min-width: 901px) {
-  html[data-workbench="desktop"] .qr-library-rail nav button { position: relative; }
-  html[data-workbench="desktop"] .qr-library-rail .qd-nav-glyph { position: static; }
-  html[data-workbench="desktop"] .qr-library-rail .qd-nav-badge {
-    right: 10px; top: 50%; transform: translateY(-50%);
-    height: 18px; min-width: 18px; border: 0; padding-inline: 3px;
-    background: var(--qr-hover);
-    color: var(--qr-muted); font-size: 11px;
-  }
+.qd-nav-badge {margin-inline-start:auto;flex:none;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;
+  display:inline-grid;place-items:center;border-radius:999px;background:#696d69;color:#fff;
+  font:650 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+@media(max-width:900px){
+  .qd-product-navigation nav button:has(>.qd-nav-badge){position:relative;}
+  .qd-product-navigation nav button>.qd-nav-badge{position:absolute;inset-inline-end:4px;top:2px;}
+  .qr-library-rail .qd-product-navigation nav button>.qd-nav-badge{position:static;}
 }
 
 html[data-workbench="desktop"] .qd-product-shell.qd-home-shell {

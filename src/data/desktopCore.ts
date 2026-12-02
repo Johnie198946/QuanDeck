@@ -24,6 +24,8 @@ export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAg
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';
+export { getProjectSpaceCollection } from '../../ui/workbench/projectSpaceCollectionData';
+export { materialFingerprint, materialOwner, materialCacheKey, cachedMaterialInsight } from './materialInsight';
 
 export { projectMaterialPrompt, projectReceiptFiles } from './taskMaterialContext';
 

@@ -1,6 +1,6 @@
 import { desktopHost, type RuntimeAttachmentPreview } from '../integration/desktop';
 import { KNOWLEDGE_FILES } from './knowledgeNotes';
-import { normalFileLimit, readOutputBlob, usesWorkbookCard } from './outputFiles';
+import { normalFileLimit, readOfficeBlobPreview, readOutputBlob, usesWorkbookCard } from './outputFiles';
 import type { OutputAttachment } from './types';
 
 export async function readNoteFilePreview(noteId: string, file: OutputAttachment): Promise<RuntimeAttachmentPreview> {
@@ -12,11 +12,8 @@ export async function readNoteFilePreview(noteId: string, file: OutputAttachment
   if (blob.size !== file.size) throw new Error('附件大小与记录不一致');
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
   const info = { name: file.name, size: file.size, path: '' };
-  const kind = ext === 'docx' ? 'document' : ext === 'xlsx' ? 'spreadsheet' : ext === 'pptx' ? 'slides' : undefined;
-  if (kind) {
-    const { parseOfficePreview } = await import('../../desktop/app/office-preview.mjs');
-    return { ...info, ...parseOfficePreview(new Uint8Array(await blob.arrayBuffer()), kind) };
-  }
+  const office=await readOfficeBlobPreview(file.name,blob);
+  if(office)return {...info,...office};
   if (/^(png|jpe?g|gif|webp)$/.test(ext)) {
     const mime = 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
     return { ...info, kind: 'image', mime, bytes: new Uint8Array(await blob.arrayBuffer()) };

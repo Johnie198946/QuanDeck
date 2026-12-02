@@ -27,6 +27,12 @@ export interface ProductAttention {
   partialSessionId?: string;
 }
 
+/** Reminders counted beside 帮你管 and in its project spaces. */
+export function requiresProjectResponse(row: ProductAttention) {
+  return row.kind === 'permission' || row.kind === 'question' || row.kind === 'review' ||
+    row.kind === 'decision' || row.kind === 'partial';
+}
+
 const urgency: Record<ProductAttentionKind, number> = {permission:0, question:1, review:2, decision:3, partial:4, blocked:5, overdue:6, stalled:7};
 export const compareProductAttention = (a: ProductAttention, b: ProductAttention) =>
   urgency[a.kind] - urgency[b.kind] || Number(b.urgent ?? false) - Number(a.urgent ?? false) || a.title.localeCompare(b.title, 'zh-CN');

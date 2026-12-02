@@ -70,3 +70,30 @@
 .qp-create .qp-research-columns { overflow-wrap:anywhere; }
 
 .qp-creation-conflict { margin-top:10px; flex-wrap:wrap; }
+.qp-guided {min-height:100%;background:#fff;color:#181818}
+.qp-guided header,.qp-guided footer {display:flex;align-items:center;gap:12px}
+.qp-guided header {height:48px;border-bottom:1px solid #e6e6e4;padding-inline:20px;font-size:14px}
+.qp-guided button {border:0;border-radius:99px;background:#f4f4f2;padding:8px 14px;font:inherit;cursor:pointer}
+.qp-guided form {width:min(440px,calc(100% - 40px));margin:clamp(48px,12vh,140px) auto}
+.qp-question-progress {display:flex;gap:5px;margin-bottom:32px}
+.qp-question-progress span {flex:1;height:3px;border-radius:3px;background:#e9e9e7}
+.qp-question-progress [data-filled=true] {background:#181818}
+.qp-guided label {display:grid;gap:12px}
+.qp-guided small {color:#666}
+.qp-guided h1 {margin:0;font-size:26px;line-height:1.3}
+.qp-guided :is(input,textarea) {box-sizing:border-box;width:100%;padding:14px;border:1px solid #ccc;border-radius:12px;font:inherit}
+.qp-guided textarea {min-height:125px;resize:vertical}
+.qp-guided footer {justify-content:flex-end;margin-top:20px}
+.qp-guided button[type=submit] {display:flex;align-items:center;gap:8px;color:#fff;background:#151515}
+.qp-guided button:disabled {opacity:.45;cursor:default}
+
+.qp-question-layout {display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,50px);min-height:calc(100dvh - 54px);padding:16px;box-sizing:border-box}
+.qp-question-layout form {display:flex;flex-direction:column;width:auto;margin:0;padding:clamp(28px,5vw,80px) clamp(12px,2vw,36px) 12px}
+.qp-question-layout label {order:0}
+.qp-question-layout .qp-question-progress {order:1;margin:auto 0 0;padding-top:28px}
+.qp-question-layout footer {order:2;justify-content:space-between}
+.qp-question-layout button[type=submit] {margin-left:auto}
+.qp-question-art {border-radius:16px;background:center/cover url('../../../ui/workbench/covers/mist-1.webp')}
+.qp-question-art.step-2 {background-image:url('../../../ui/workbench/covers/mist-3.webp')}
+.qp-question-art.step-3 {background-image:url('../../../ui/workbench/covers/mist-5.webp')}
+@media(max-width:700px){.qp-question-layout {grid-template-columns:1fr}.qp-question-art{display:none}}

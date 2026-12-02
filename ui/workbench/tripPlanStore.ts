@@ -17,18 +17,34 @@ export function readTripPlan(library:KnowledgeLibrary,projectId:string,projectNa
   return projectNote(library,projectId)?.projectTripPlan ?? emptyTripPlan(projectName);
 }
 
-export function collectTripSources(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):TripSource[] {
+export interface CollectedProjectSource extends TripSource {
+  kind: 'chat' | 'result' | 'note';
+  at: string;
+  sourceNoteId?: string;
+  quoteId?: string;
+  taskId?: string;
+  itemId?: string;
+  outputId?: string;
+  sourceId: string;
+  files?: OutputAttachment[];
+}
+
+export function collectTripSources(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):CollectedProjectSource[] {
   const note=projectNote(library,projectId);
   const ids=new Set(note?.projectCollectedReplies ?? []);
-  const sources=new Map<string,TripSource>();
+  const sources=new Map<string,CollectedProjectSource>();
   for (const turn of note?.projectAnalysisChat ?? []) {
-    if (ids.has(turn.id) && turn.reply) sources.set(turn.id,tripSourceFromTurn(turn,note?.projectCollectionNames?.[turn.id]));
+    if (ids.has(turn.id) && turn.reply) sources.set(turn.id,{
+      ...tripSourceFromTurn(turn,note?.projectCollectionNames?.[turn.id]),kind:'chat',at:turn.at,sourceId:turn.id,
+      files:turn.materials?.flatMap(material=>material.kind==='link'?[]:[material.file]),
+    });
   }
   if (snapshot?.project.id===projectId && [...ids].some(id=>id.startsWith('result:'))) {
     for (const task of Object.values(snapshot.tasks)) {
       for (const {record} of taskResultEntries(snapshot,task.id,null)) {
         const id='result:'+record.id;
         if (ids.has(id)) sources.set(id,{id,title:note?.projectCollectionNames?.[id] || record.title,text:record.text,
+          kind:'result',at:record.at,files:record.attachments,sourceId:record.id,taskId:task.id,itemId:record.itemId,outputId:record.outputId,
           images:(record.attachments ?? []).filter(file=>file.type.startsWith('image/')).map(file=>({name:file.name,file}))});
       }
     }
@@ -40,9 +56,10 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
       if (quote.projectId!==projectId) continue;
       const text=quote.markdown || quote.text;
       const referenced=referencedImageIds(text);
-      const files=sourceNote.attachments.filter(file=>referenced.has(file.id) && file.type.startsWith('image/'));
+      const files=sourceNote.attachments.filter(file=>referenced.has(file.id));
       collected.push({id:'note:'+JSON.stringify([sourceNote.id,quote.id]),title:sourceNote.title || '笔记片段',text,
-        images:[...urlImages(text),...files.map(file=>({name:file.name,file,storageId:KNOWLEDGE_FILES,noteId:sourceNote.id}))]});
+        kind:'note',at:quote.at,sourceNoteId:sourceNote.id,sourceId:quote.id,quoteId:quote.id,files,
+        images:[...urlImages(text),...files.filter(file=>file.type.startsWith('image/')).map(file=>({name:file.name,file,storageId:KNOWLEDGE_FILES,noteId:sourceNote.id}))]});
     }
   }
   return collected;

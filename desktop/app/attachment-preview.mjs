@@ -249,6 +249,10 @@ export function knowledgeAttachment(library, ownerId, fileId) {
     if (ownerId && note.id !== ownerId) continue;
     const file = note.attachments?.find(item => item.id === fileId);
     if (file) return file;
+    for (const record of note.records ?? []) {
+      const attachment = record.attachments?.find(item => item.id === fileId);
+      if (attachment) return attachment;
+    }
     for (const todo of note.todos ?? []) {
       const receipt = todo.outcome?.files?.find(item => item.id === fileId);
       if (receipt) return receipt;

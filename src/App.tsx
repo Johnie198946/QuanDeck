@@ -2,8 +2,9 @@ import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
 import {ProjectWorkingEditor} from './components/knowledge/NotesPage';
+import {ProjectSpace} from '../ui/workbench/ProjectSpace';
 import {ProjectAnalysisWorkspace} from '../ui/workbench/ProjectAnalysisWorkspace';
-import {useNewAnalysisProject} from '../ui/workbench/useNewAnalysisProject';
+
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WorkdeckDataSource } from './data/repository';
 import { createDesktopDataSource } from './data/desktopRepository';
@@ -34,6 +35,7 @@ import { ProductMonitor, ProductDispatchDock, useProductAttention } from './comp
 import { ProductHome } from './components/homepage/ProductHome';
 import { deriveProjectActivity, needsAttention } from './data/projectActivity';
 import { taskCloseouts } from './data/taskCloseout';
+import { requiresProjectResponse } from './data/productAttention';
 import { businessJournal } from './data/businessTasks';
 
 function LegacyJournal() {
@@ -57,11 +59,11 @@ const dataSourcePromise: Promise<WorkdeckDataSource> = host
     ? Promise.resolve(createHttpDataSource(import.meta.env.VITE_WORKDECK_API))
     : import('./data/repository').then(module => module.localDataSource);
 
-type ProjectView = 'analysis' | 'hub' | 'tools' | 'create' | 'legacy' | 'results';
+type ProjectView = 'space' | 'analysis' | 'hub' | 'tools' | 'create' | 'legacy' | 'results';
 
 function Workbench() {
   const { snap, projectSnapshots, drag, setDrag, workspace, closeWorkspace, switchProject, toast } = useWorkdeck();
-  const newAnalysisProject=useNewAnalysisProject();
+
   const navigationId=useRef(0);
   const toolsOrigin=useRef<string>(undefined);
   const [page, setPage] = useState<MainPage>('home');
@@ -75,6 +77,7 @@ function Workbench() {
   const [homeRevision, setHomeRevision] = useState(0);
   const [projectView, setProjectView] = useState<ProjectView>('hub');
   const [editingProject, setEditingProject] = useState<string>();
+  const [settingsSection,setSettingsSection]=useState("profile");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [runtimeOffline, setRuntimeOffline] = useState(false);
@@ -104,7 +107,7 @@ function Workbench() {
     if(announcements.length) toast(announcements.join(' / '),'info',7000);
   },[projects,page,toast]);
   const { visible: attention } = useProductAttention(projects);
-  const running = useMemo(() => projects.reduce((sum, project) => sum + deriveProjectActivity(project).counts.running, 0), [projects]);
+  const projectReminders = useMemo(() => attention.filter(requiresProjectResponse), [attention]);
 
   const navigate = useCallback((next: MainPage) => {
     navigationId.current++;
@@ -272,6 +275,15 @@ function Workbench() {
     if (next === 'monitor') return openMonitor();
     navigate(next);
   };
+  const returnToProjectList = () => {
+    navigationId.current++;
+    setBoardEntry(undefined);
+    setProjectView('hub');
+    requestAnimationFrame(() => {
+      const row=document.querySelector<HTMLButtonElement>('.qr-project-open[data-project-id="'+CSS.escape(snap.project.id)+'"]');
+      (row ?? document.querySelector<HTMLButtonElement>('.qi-inbox .qr-inbox-create'))?.focus({preventScroll:true});
+    });
+  };
   const openBoard = async (id?: string, taskId?: string, itemId?: string, resultId?: string, attentionId?:string, fromNote=false) => {
     const request=++navigationId.current;
     const projectId = id || projects[0]?.project.id;
@@ -336,13 +348,7 @@ function Workbench() {
       case 'home': navigate('home');setSourceSchedule({key:target.key,at:target.at,nonce:performance.now()});return;
     }
   };
-  const createProject = (color?: string) => {
-    if (document.documentElement.dataset.workbench === 'desktop') {
-      if(newAnalysisProject.busy.current)return;
-      const opening=++navigationId.current;
-      void newAnalysisProject.create(color).then(id=>{if(id && opening===navigationId.current)void openProject(id);});
-      return;
-    }
+  const createProject = () => {
     navigationId.current++;
     closeWorkspace();
     setPage('projects');
@@ -374,7 +380,7 @@ function Workbench() {
     navigate('home');
     setReportOpen(true);
   }
-  const navigation = <ProductNavigation page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={attention.filter(row=>['review','decision','question','permission','partial'].includes(row.kind)).length} running={running} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={() => setSettingsOpen(true)} />;
+  const navigation = <ProductNavigation page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   return <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
     {reviewDesign ? <ReviewRail navigation={navigation} previousAction={activePage === 'projects' && previous && !workspace ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}
@@ -397,15 +403,13 @@ function Workbench() {
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
+            : projectView === 'space' && snap.project.id ? <ProjectSpace key={snap.project.id} snapshot={snap}
+                onBack={returnToProjectList} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
+                onOpenNote={openNote} onOpenWorkflow={(taskId,itemId)=>void openBoard(snap.project.id,taskId,itemId)}/>
             : projectView === 'analysis' && snap.project.id ? <ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
-                onBack={()=>{
-                  const id=snap.project.id;
-                  navigationId.current++;setBoardEntry(undefined);setProjectView('hub');
-                  requestAnimationFrame(()=>{const targets=Array.from(document.querySelectorAll<HTMLButtonElement>('.qi-inbox .qr-project-open'));
-                    (targets.find(button=>button.dataset.projectId===id)??document.querySelector<HTMLButtonElement>('.qi-inbox .qr-inbox-create'))?.focus({preventScroll:true});});
-                }}/>
+                onBack={returnToProjectList}/>
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery onNew={() => setProjectView('hub')} />
               : projectView === 'legacy' && snap.project.id
@@ -413,16 +417,16 @@ function Workbench() {
                 : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={(key,at)=>{
     openWorkspaceSource({page:'home',key,at});setHomeRevision(revision=>revision+1);
   }} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
-                    onOpenAnalysis={id=>void openProject(id)} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
+                    onOpenAnalysis={id=>void openProject(id,'space')} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
         </>}
       </div>
     </div>
-    <ProductDispatchDock onManage={() => setSettingsOpen(true)} />
+    <ProductDispatchDock onManage={()=>{setSettingsSection("agents");setSettingsOpen(true);}} />
     {editingProject && <ProjectDialog projectId={editingProject} onClose={() => setEditingProject(undefined)} onSaved={() => setEditingProject(undefined)} />}
-    {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    {settingsOpen && <SettingsDialog initialSection={settingsSection} onClose={() => setSettingsOpen(false)} />}
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
-    <Toasts />
+    <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
   </div>;
 }
 

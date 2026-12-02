@@ -164,3 +164,9 @@
  .qd-health-checks, .qd-connection-result .qd-health-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .qd-agent-connect-heading { flex-direction: column; align-items: flex-start; }
 }
+dialog.qd-connection-dialog {--qd-brand:#161616;--qd-brand-soft:#efefed;--qd-inset:#fafaf9;border-radius:18px;}
+.qd-tool-identity {display:flex;align-items:center;gap:9px;}
+.qd-connection-dialog .qd-tool-list {background:#fbfbfa;}
+.qd-connection-dialog .qd-tool-list button {border-radius:10px;font-size:13px;}
+.qd-connection-dialog .qd-tool-list button.is-selected {color:#111;background:#ededeb;}
+.qd-connection-dialog footer button {border-radius:99px;}

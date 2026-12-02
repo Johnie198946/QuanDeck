@@ -1,3 +1,4 @@
+import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { useId, useMemo, useState } from 'react';
 import { taskKey } from '../../data/collaboration';
 import { overviewProject, type OverviewNode } from '../../data/overviewTree';
@@ -73,7 +74,7 @@ function AgendaRow({ item, project, open, first, toggle, onAction, today }: {
       <Icon name={symbols[item.kind]} size={17}/>
       <div className="qh-task-copy"><div className="qh-task-title">
         <h3><button type="button" onClick={toggle} aria-expanded={open} aria-controls={id}>{item.title}</button></h3>
-        <span className="qh-task-project">{project?.project.name}</span><span className="qh-task-badge">{item.label}</span>
+        <span className="qh-task-project">{project?.project.name}</span><span className="qh-task-badge">{item.label}</span><TaskPriorityPill priority={plan?.priority}/>
         {dateLabel && <time dateTime={due}><Icon name="calendar" size={12}/>{dateLabel}</time>}
       </div><p>{summary}</p></div>
       <button type="button" className={'qh-action' + (first ? ' is-primary' : '')} onClick={() => onAction(item.id)}>{item.action}</button>

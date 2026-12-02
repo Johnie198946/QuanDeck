@@ -1,5 +1,8 @@
 import { desktopHost } from '../integration/desktop';
 import { KNOWLEDGE_FILES, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
+import { readKnowledge } from './knowledgeStore';
+import type { PictureGallery } from './notePictureGallery';
+import { renderPictureReference } from './pictureComposition';
 import { noteListItems } from './noteListItems';
 import { normalFileLimit, readOutputBlob, saveOutputFile } from './outputFiles';
 import type { OutputAttachment } from './types';
@@ -112,11 +115,20 @@ export function noteDispatchPictures(note: KnowledgeNote, selection: NoteSelecti
 }
 
 /** Freeze the user's selections into this project's attachment storage before registering a task. */
-export async function copyNoteDispatchFiles(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>): Promise<OutputAttachment[]> {
+export async function copyNoteDispatchFiles(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>, gallery?:PictureGallery): Promise<OutputAttachment[]> {
+  const hasPictures=files.some(file=>/^image\//i.test(file.type));
+  const meta=gallery??(hasPictures?(await readKnowledge()).notes.find(note=>note.id===noteId&&!note.archivedAt)?.pictureGallery:undefined);
   const copied = new Map<string,OutputAttachment>();
   for (const file of files) {
     const host = desktopHost();
     const draftUrl = draftUrls?.get(file.id);
+    const info=meta?.pictures[file.id];
+    if(info && !draftUrl?.startsWith('blob:')){
+      const rendered=await renderPictureReference(noteId,file,info);
+      const saved=await saveOutputFile(projectId,rendered,true,true);
+      copied.set(saved.id,saved);
+      continue;
+    }
     if (!draftUrl?.startsWith('blob:') && host?.copyCanvasFile) {
       const saved = await host.copyCanvasFile(noteId,file.id,projectId);
       copied.set(saved.id,saved);

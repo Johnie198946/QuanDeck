@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { LocalWorkdeckDataSource } from '../src/data/repository';
+import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
+import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
+import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../ui/workbench/projectSpaceTaskActivity';
+import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
+import { isCurrentPublishedOutput } from '../src/data/resultPresentation';
+import { projectSpaceTaskReports } from '../ui/workbench/projectSpaceTaskReports';
+import { sendProjectSpaceTaskInput } from '../ui/workbench/projectSpaceTaskSend';
+
+const memory=new Map<string,string>();
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:(key:string)=>memory.get(key)??null,
+  setItem:(key:string,value:string)=>memory.set(key,value),
+  removeItem:(key:string)=>memory.delete(key),
+}});
+
+(async()=>{
+  const base=new LocalWorkdeckDataSource();
+  const project=(await base.createProject({name:'Activity regression'})).projectId!;
+  const task=(await base.createTaskWithAttachments('住宿',[],project)).taskId!;
+  const child=(await base.addManualSubtask(task,task,'第一晚')).itemId!;
+  const sibling=(await base.addManualSubtask(task,task,'第二晚')).itemId!;
+  await base.registerAgent({id:'codex',name:'执行助手',short:'助手',color:'#555555'});
+  await base.setDefaultAgent('codex');
+  const childInput=submissionInputId('shared-id');
+  const privateFile={id:'personal-file',name:'private.txt',type:'text/plain',size:1};
+  assert((await base.addTaskInput(project,task,'私人预算不能外发','private',[privateFile],{itemId:child,personal:true})).ok);
+  assert((await base.addTaskInput(project,task,'私人预算不能外发','private',[privateFile],{itemId:child,personal:true})).ok);
+  assert((await base.addTaskInput(project,task,'第一晚交通便利',childInput,[],{itemId:child})).ok);
+  assert((await base.addTaskInput(project,task,'第二晚独立材料',childInput,[],{itemId:sibling})).ok);
+  assert.equal((await base.addTaskInput(project,task,'不能关联','invalid',[],{itemId:'no-such-item'})).ok,false);
+  await assert.rejects(sendProjectSpaceTaskInput(base,project,task,child,childInput),/桌面端/);
+  const saved=(await new LocalWorkdeckDataSource().load()).orchestrations![task].items[child];
+  assert.equal(saved.personalRecords!.length,1);
+  assert.equal(saved.personalRecords![0].attachments![0].id,'personal-file');
+  assert.equal(saved.inputs!.length,1);
+  assert(!saved.attachments?.some(file=>file.id==='personal-file'));
+  const initial=await base.load();
+  assert.equal(projectSpaceTaskActivity(initial,task,child).find(event=>event.inputId===childInput)?.status,'尚无受理回执');
+  assert(!projectSpaceTaskActivity(initial,task).some(event=>event.inputId===childInput));
+  assert(!projectSpaceTaskActivity(initial,task,sibling).some(event=>event.id==='note:private'));
+
+  const runs:RuntimeRunInput[]=[],controls:Record<string,unknown>[]=[],prepared: {workItemId?:string;ids:string[]}[]=[];
+  let listener=(_event:RuntimeEvent)=>{};
+  const driver:RuntimeDriver={
+    subscribe:f=>{listener=f;return ()=>{};},listRuns:()=>[],scan:async()=>({sessions:[]}),
+    readTaskBrief:()=>({prompt:'请交付住宿建议',files:[]}),
+    prepareAttachments:async request=>{prepared.push(request);return request.ids.map(id=>({id,name:'交通.txt',path:'/project/交通.txt'}));},
+    run:async input=>{runs.push(input);return {runId:'run-1',sessionId:'native-1',connectionId:input.connectionId,acceptedAt:new Date().toISOString()};},
+    control:async (_run,_action,payload)=>{controls.push(payload??{});},
+  };
+  const api=createRuntimeDataSource(base,driver);
+  await api.bindRuntimeConnection('codex',{tool:'codex',connectionId:'conn',projectPath:'/project'});
+  await sendProjectSpaceTaskInput(api,project,task,child,childInput);
+  await sendProjectSpaceTaskInput(api,project,task,child,childInput);
+  assert.equal(runs.length,1,'retry of accepted initial instruction cannot dispatch again');
+  assert.match(runs[0].prompt,/第一晚交通便利/);
+  assert.doesNotMatch(runs[0].prompt,/私人预算不能外发|personal-file|第二晚独立材料/);
+  let snapshot=await api.load();
+  const session=Object.values(snapshot.sessions).find(s=>s.runtime?.runId==='run-1')!;
+  assert.deepEqual(session.runtime!.taskInputIds,[childInput]);
+  assert.equal(taskInputDeliveryState(snapshot,task,sibling,childInput),'unsent','same input id in a sibling does not reuse the receipt');
+  const accepted=projectSpaceTaskActivity(snapshot,task,child);
+  assert.equal(accepted.filter(event=>event.inputId===childInput).length,1);
+  assert.equal(accepted.find(event=>event.inputId===childInput)?.receiptDetails?.length,1);
+  assert(!accepted.some(event=>event.title==='已受理任务'),'bound acceptance merges with the original submission');
+
+  listener({id:'waiting',sequence:1,at:new Date().toISOString(),runId:'run-1',sessionId:'native-1',status:'waiting_reply'});
+  await api.flushRuntime();
+  const followup=submissionInputId('child-file');
+  const file={id:'routing-file',name:'交通.txt',size:3,type:'text/plain'};
+  assert((await api.addTaskInput(project,task,'看附件',followup,[file],{itemId:child})).ok);
+  await sendProjectSpaceTaskInput(api,project,task,child,followup);
+  await sendProjectSpaceTaskInput(api,project,task,child,followup);
+  assert.equal(controls.length,1,'an accepted paper-plane follow-up is sent only once');
+  assert.equal(prepared.at(-1)?.workItemId,child);
+  assert.deepEqual(prepared.at(-1)?.ids,['routing-file']);
+  assert.equal(controls[0].inputItemId,undefined,'local routing fields are not exposed to the provider');
+  assert.match(String(controls[0].prompt),/看附件/);
+  assert.match(String(controls[0].prompt),/交通.txt/);
+  snapshot=await api.load();
+  let events=projectSpaceTaskActivity(snapshot,task,child);
+  assert.equal(events.find(event=>event.inputId===followup)?.status,'已收到回执');
+  assert.equal(events.find(event=>event.inputId===followup)?.receiptDetails?.length,1);
+  assert(!events.some(event=>event.title==='已收到补充内容'));
+
+  const runtime=snapshot.sessions[session.id].runtime!;
+  const outcome=runtime.controlDeliveries!['item-input:'+followup];
+  runtime.controlDeliveries!['input:'+followup]={...outcome,status:'sent'}; // A legacy journal follow-up routed to this run owns its parent input.
+  outcome.status='unknown';
+  assert.equal(taskInputDeliveryState(snapshot,task,child,followup),'unconfirmed');
+  assert.equal(projectSpaceTaskActivity(snapshot,task,child).find(event=>event.inputId===followup)?.retryable,false);
+  outcome.status='failed';
+  assert.equal(projectSpaceTaskActivity(snapshot,task,child).find(event=>event.inputId===followup)?.retryable,true);
+  snapshot.sessions[session.id].status='waiting_reply';
+  const earlier={id:'round-1',at:'2026-10-01T10:00:00Z',reply:'先确认第一晚的到达时间。'};
+  const latest={id:'round-2',at:'2026-10-01T11:00:00Z',reply:'推荐车站附近的住宿。'};
+  snapshot.sessions[session.id].rounds=[earlier,latest];
+  events=projectSpaceTaskActivity(snapshot,task,child);
+  assert.deepEqual(events.filter(event=>[earlier.reply,latest.reply].includes(event.body??'')).map(event=>event.body).sort(),[earlier.reply,latest.reply].sort(),'presentation and transport representations produce only one row per reply');
+  assert(!projectSpaceTaskActivity(snapshot,task,sibling).some(event=>event.body===latest.reply));
+  const history={sessionId:'old-independent',transferredToTaskId:'elsewhere',at:earlier.at,title:'历史',status:'archived' as const,rounds:[earlier]};
+  snapshot.tasks[task].sessionHistory=[history];
+  (snapshot.outputs??={}).published={id:'published',taskId:task,workItemId:child,title:'住宿指南',body:'这是另一个单独交付的成果。',links:[],createdAt:earlier.at,updatedAt:latest.at,origin:'human',status:'published'};
+  const artifactEvent=projectSpaceTaskActivity(snapshot,task,child).find(event=>event.delivery?.result?.record.outputId==='published');
+  assert.equal(artifactEvent?.title,'提交了交付物');
+  assert.equal(artifactEvent?.actor,'user');
+  assert.equal(artifactEvent?.body,'这是另一个单独交付的成果。');
+  assert(!projectSpaceTaskActivity(snapshot,task,sibling).some(event=>event.delivery?.result?.record.outputId==='published'));
+  assert.equal(projectSpaceTaskActivity(snapshot,task).filter(event=>event.title==='历史会话回复').length,1,'an independent historical reply survives');
+  const reports=projectSpaceTaskReports(snapshot,task,child);
+  assert.deepEqual(reports.map(row=>row.record.title),['住宿指南'],'registered delivery enters reports, raw messages do not');
+  assert.equal(isCurrentPublishedOutput(snapshot,task,child,reports[0].record),true);
+  assert.equal(isCurrentPublishedOutput(snapshot,task,sibling,reports[0].record),false);
+  assert.equal(isCurrentPublishedOutput(snapshot,'another-task',child,reports[0].record),false);
+  assert.equal(isCurrentPublishedOutput(snapshot,task,child,{...reports[0].record,attachments:[privateFile]}),false,'an old or unrelated file list cannot open a new output');
+  assert.equal(isCurrentPublishedOutput(snapshot,task,child,{...reports[0].record,at:earlier.at}),false,'a different output version must be reselected');
+  assert.equal(reports[0].state,'已提交','a published output alone does not prove task acceptance');
+  assert.equal(projectSpaceTaskReports(snapshot,task,sibling).length,0);
+  const live=structuredClone(snapshot);
+  const run=live.collaboration!.runs[runtime.collaboration!.runId];
+  run.status='running'; run.sessionId=session.id;
+  const current=live.sessions[session.id];
+  current.status='running';
+  current.runtime!.context.capturedAt='2026-10-01T10:30:00Z';
+  current.runtime!.progressUpdates=[{id:'stage',at:latest.at,label:'正在执行',stage:'核对去车站的路线',amount:''}];
+  live.collaboration!.checkpoints.push({id:'route',runId:run.id,key:run.key,at:latest.at,completed:['核对地点'],remaining:[],note:'已收到位置'});
+  const stream=projectSpaceLiveEvents(live,task,child,current);
+  assert(stream.some(row=>row.text==='核对去车站的路线'));
+  assert(stream.some(row=>row.text.includes('已收到位置')));
+  assert(stream.some(row=>row.text===latest.reply));
+  assert(!stream.some(row=>row.text===earlier.reply),'an earlier turn is not a current run event');
+  assert.deepEqual(projectSpaceLiveEvents(live,task,sibling,current),[],'a different child cannot see this stream');
+  run.status='paused';
+  assert.deepEqual(projectSpaceLiveEvents(live,task,child,current),[],'stopped runs do not retain a live feed');
+  delete runtime.taskInputIds;
+  assert.equal(taskInputDeliveryState(snapshot,task,child,childInput),'unsent','older acceptance cannot be guessed from a nearby input');
+  assert.equal(projectSpaceTaskActivity(snapshot,task,child).filter(event=>event.title==='已受理任务').length,1,'unbound historical receipt still appears');
+  api.dispose();
+  console.log('project-space task activity: scoped original material, private persistence, adapter dispatch and follow-up receipts, attachments, safe retry, historic reply deduplication');
+})().catch(error=>{console.error(error);process.exitCode=1;});

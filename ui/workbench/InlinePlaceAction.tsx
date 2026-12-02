@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 interface Anchor { range:Range; left:number; top:number }
-interface Props { content:RefObject<HTMLDivElement|null>; disabled:boolean; insert:(range:Range)=>void }
+interface Props { components:(range:Range,source:HTMLElement)=>void; content:RefObject<HTMLDivElement|null>; disabled:boolean; insert:(range:Range)=>void }
 
 function activeCaret(editor:HTMLElement) {
   const selection=window.getSelection();
@@ -69,7 +69,7 @@ function inlinePosition(editor:HTMLElement,range:Range) {
   return {left:x-bounds.left,top:Math.max(topEdge+size/2,Math.min(y,bottomEdge-size/2))-bounds.top};
 }
 
-export function InlinePlaceAction({content,disabled,insert}:Props) {
+export function InlinePlaceAction({content,disabled,insert,components}:Props) {
   const button=useRef<HTMLButtonElement>(null);
   const active=useRef<Anchor|undefined>(undefined);
   const [anchor,setAnchor]=useState<Anchor>();
@@ -123,7 +123,7 @@ export function InlinePlaceAction({content,disabled,insert}:Props) {
       if(e.target instanceof Node && button.current?.contains(e.target))stop();
     }
     function pointerDown(e:PointerEvent) {
-      if(e.target instanceof Node && button.current?.contains(e.target)){stop();return;}
+      if(e.target instanceof Element && e.target.closest(".qr-place-insert,.qnb-popover")){stop();return;}
       dragging=true;hide();
     }
     function pointerUp() { if(dragging){dragging=false;caret();} }
@@ -171,11 +171,13 @@ export function InlinePlaceAction({content,disabled,insert}:Props) {
     };
   },[content,disabled]);
   if(!anchor || disabled)return null;
-  return <button ref={button} type="button" className="qr-place-insert" aria-label="插入地址" title="插入地址"
+  return <><button ref={button} type="button" className="qr-place-insert" aria-label="插入地址" title="插入地址"
     style={{left:anchor.left,top:anchor.top}} onPointerDown={e=>{if(e.pointerType==='mouse')e.preventDefault();}}
     onClick={()=>insert(anchor.range.cloneRange())}>
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>
     </svg>
-  </button>;
+  </button><button type="button" className="qr-place-insert qnb-inline-plus" aria-label="添加组件" title="添加组件"
+    style={{left:Math.min(anchor.left+27,(content.current?.clientWidth??200)-28),top:anchor.top}}
+    onPointerDown={e=>e.preventDefault()} onClick={e=>components(anchor.range,e.currentTarget)}>＋</button></>;
 }

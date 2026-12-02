@@ -79,7 +79,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack}:{
   const [view,setView]=useState<TripView>('itinerary');
   const [distances,setDistances]=useState(true);
   const sources=useMemo(()=>{
-    const all=collectTripSources(library,project,snapshot);
+    const all:TripSource[]=collectTripSources(library,project,snapshot);
     if(entry && !all.some(s=>s.id===entry.id))all.unshift({id:entry.id,title:entry.savedName??entry.title,text:entry.text,images:entry.images??[]});
     if(pendingSource)return [pendingSource,...all.filter(s=>s.id!==pendingSource.id)];
     return all;

@@ -108,7 +108,7 @@ html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-t
   color:var(--qr-ink); font-size:13px; font-weight:550;
 }
 html[data-workbench=desktop] .qr-todo-picker > span { color:var(--qr-muted); }
-html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-task-fields) :is(input:not([type=checkbox]),select,textarea),
+html[data-workbench=desktop] :is(.qr-schedule-composer,.qpa-new-collection,.qh-task-fields,.qd-form-fields) :is(input:not([type=checkbox],[type=file]),select,textarea),
 html[data-workbench=desktop] .qr-schedule-composer .qr-todo-picker > button {
   min-height:40px; border:1px solid var(--qr-line); border-radius:9px;
   background:var(--qr-surface); color:var(--qr-ink); font-size:14px;

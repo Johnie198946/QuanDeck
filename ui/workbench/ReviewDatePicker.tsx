@@ -14,9 +14,9 @@ function monthDays(date: string, step: number) {
   return month.toISOString().slice(0,10);
 }
 
-export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired, initiallyUnset, applyLabel = '确定', onClose, onApply }: {
+export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired, initiallyUnset, projectSpace=false, applyLabel = '确定', onClose, onApply }: {
   anchor: HTMLButtonElement; value: string; min?: string; title: string; applyLabel?: string;
-  time?:string; timeRequired?:boolean; initiallyUnset?:boolean;
+  time?:string; timeRequired?:boolean; initiallyUnset?:boolean; projectSpace?:boolean;
   onClose: () => void; onApply: (date: string, time?:string) => void | Promise<void>;
 }) {
   const dlg = useRef<HTMLDialogElement>(null);
@@ -76,7 +76,7 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
     catch (error) {setError(error instanceof Error ? error.message : '日期未保存，请重试');}
     finally {saving.current=false;setBusy(false);}
   }
-  return createPortal(<dialog ref={dlg} className="qr-board-calendar" aria-labelledby={titleId}
+  return createPortal(<dialog ref={dlg} className="qr-board-calendar" data-project-space={projectSpace || undefined} aria-labelledby={titleId}
     onCancel={e=>{e.preventDefault();e.stopPropagation();if(!saving.current)onClose();}}
     onClick={e=>{
       if(e.target!==dlg.current || saving.current)return;

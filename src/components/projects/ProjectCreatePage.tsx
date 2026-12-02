@@ -47,7 +47,8 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
 }) {
   const {api,refreshProjects,switchProject,toast} = useWorkdeck();
   const [draft,setDraft] = useState<CreationDraft>(()=>dispatch?.initial ?? emptyProjectDraft());
-  const draftKey = dispatch?.draftKey ?? 'current';
+  const guided = !dispatch && document.documentElement.dataset.workbench === 'desktop';
+  const draftKey = dispatch?.draftKey ?? (guided ? 'guided-project' : 'current');
   const initialDraft = dispatch?.initial;
   const backRef = dispatch?.backRef;
   const [ready,setReady] = useState(false);
@@ -232,6 +233,26 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
     else onCancel();
   };
   if(!ready) return <main className="qp-create" aria-busy="true"><h1>新建项目</h1></main>;
+  if (guided) {
+    const questions = [
+      {field:'name', title:'你的项目叫什么？', placeholder:'项目名称'},
+      {field:'goal', title:'你希望达成什么目标？', placeholder:'描述你想得到的结果'},
+      {field:'context', title:'还有什么需要提前了解？', placeholder:'背景、限制或已有资料（选填）'},
+    ] as const;
+    const question = questions[step - 1];
+    return <main className="qp-guided">
+      <header><button type="button" onClick={back} disabled={isBusy} aria-label={backLabel}><Icon name="close" size={17}/></button><strong>新建项目</strong></header>
+      <div className="qp-question-layout"><form onSubmit={event=>{event.preventDefault();if(step===3)void create();else showStep(step===1?2:3);}}>
+        <div className="qp-question-progress" aria-label={'第 '+step+' 步，共 3 步'}>{questions.map((q,i)=><span key={q.field} data-filled={i<step}/>)}</div>
+        <label key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>
+          {step===1?<input autoFocus required maxLength={100} value={draft.name} placeholder={question.placeholder} onChange={e=>update('name',e.target.value)}/>:
+            <textarea autoFocus required={step===2} maxLength={step===3?16000:2000} value={draft[question.field]} placeholder={question.placeholder} onChange={e=>update(question.field,e.target.value)}/>}</label>
+        {error && <p role="alert">{error}</p>}
+        {creationConflict && <ProjectConflictActions disabled={isBusy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{update('id',crypto.randomUUID());setCreationConflict(undefined);setError('');}}/>}
+        <footer>{step>1 && <button type="button" disabled={isBusy} onClick={()=>showStep(step===3?2:1)}>上一步</button>}
+          <button type="submit" disabled={isBusy || step!==3 && !draft[question.field].trim()}>{step===3?'创建项目':'继续'}<Icon name="arrow-right" size={15}/></button></footer>
+      </form><div className={"qp-question-art step-"+step} aria-hidden="true"/></div></main>;
+  }
   return <main className="qp-create">
     <header className="qp-head"><button className="qp-icon" type="button" ref={backRef} aria-label={backLabel} title={backLabel} onClick={back} disabled={isBusy}><Icon name="chevron-left" size={19}/></button><h1 id="qp-create-heading">新建项目</h1></header>
     {dispatch && <p className="qp-return-note">确认创建后将返回笔记派工，你可以继续发送原选段。</p>}

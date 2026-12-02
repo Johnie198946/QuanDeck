@@ -2,6 +2,8 @@
 import { itineraryDisplayText } from './itineraryText';
 import { plainNoteBody } from '../../src/components/knowledge/NoteWriter';
 
+import {readableBlocks} from './NoteBlocks';
+
 const graphemes = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
 
 /** The ellipsis consumes one visible character. Leave emoji sequences and accents intact. */
@@ -18,7 +20,7 @@ export function cardText(value:string, limit:number) {
 
 /** Present the editor's stored Markdown as a short, readable preview. */
 export function readableNoteLines(body:string): string[] {
-  const text=itineraryDisplayText(body)
+  const text=itineraryDisplayText(readableBlocks(body))
     .replace(/<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?<\/\1\s*>/giu,' ')
     .replace(/<\/?(?:p|div|br|b|strong|i|em|u|s|del|mark|span|code|pre|h[1-6]|ul|ol|li|blockquote|table|tr|td|th)\b[^>]*>/giu,' ')
     .replace(/!?\[([^\]\n]*)\]\(<?https?:\/\/[^\n)>]+>?(?:\s+"[^"\n]*")?\)/giu,'$1')

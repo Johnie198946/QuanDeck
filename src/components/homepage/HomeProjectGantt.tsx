@@ -1,8 +1,9 @@
+import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import {useContext} from 'react';
 import {TaskProgressScope} from '../../../ui/workbench/taskProgressScope';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { AgendaEntry } from '../../data/agendaSchedule';
-import { dateDay, dayText, ganttColumns, planningTask, type PlannedTask } from '../../data/projectPlanning';
+import { dateDay, dayText, ganttColumns, planningTask, type PlannedTask, type TaskPriority } from '../../data/projectPlanning';
 import { DayAxisHeader, DayTrack, GanttBand, ganttDayAxis } from './HomeGanttDay';
 import { taskExecutionStarts } from '../../data/taskExecutionStart';
 import { taskKey } from '../../data/collaboration';
@@ -15,7 +16,7 @@ import type { BoardProps } from './HomeBoard';
 import { agendaDisplayAt, boardStates, cardSource, type BoardCard } from './homeBoardData';
 
 const shortDate = (day: number) => dayText(day).slice(5).replace('-', '/');
-type Timing = { first?: number; last?: number; milestone?: boolean; startedAt?: number };
+type Timing = {priority?:TaskPriority; first?: number; last?: number; milestone?: boolean; startedAt?: number };
 type Row = {
   card: BoardCard;
   key: string;
@@ -52,7 +53,7 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: stri
   function append(card: BoardCard, key: string, title: string, state: Row['state'], plan: PlannedTask,
     scheduled: AgendaEntry[], itemId?: string) {
     const task = !itemId && card.taskId ? project?.tasks[card.taskId] : undefined;
-    const timing: Timing = { first:dateDay(plan.start), last:dateDay(plan.end ?? task?.due?.date), milestone:plan.milestone };
+    const timing: Timing = { first:dateDay(plan.start), last:dateDay(plan.end ?? task?.due?.date), milestone:plan.milestone, priority:plan.priority };
     if (card.taskId) timing.startedAt = starts?.get(taskKey(card.taskId, itemId));
     const created = Date.parse(task?.createdAt ?? '');
     const deadline = scheduled[0]?.end ?? scheduled[0]?.at;
@@ -67,7 +68,7 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: stri
       rows.push(row);
       for (const entry of scheduled) rows.push({...row, key:entry.key, title:entry.title, nested:true,
         state:entry.done ? 'done' : entry.progress?.length ? 'running' : 'pending',
-        appointment:entry, planned:{}, estimate:undefined});
+        appointment:entry, planned:{priority:plan.priority}, estimate:undefined});
     }
   }
   for (const card of cards) {
@@ -273,7 +274,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                 <div><button type="button" className="qht-row-action" onClick={openRow} title={appointment ? '打开日程 '+stamp : row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
                   <span className="qht-row-copy"><strong>{row.title}</strong>
-                    <small><span data-state={row.state}>{boardStates[row.state]}</span>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
+                    <small><span data-state={row.state}>{boardStates[row.state]}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
                 </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}

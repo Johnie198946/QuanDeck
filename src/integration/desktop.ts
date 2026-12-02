@@ -25,10 +25,13 @@ export interface TaskAgentComparisonInput {
 }
 export type TaskAgentAlternative = { agentId: string; error: string } |
   { agentId: string; title: string; summary: string; body: string; sourceSessionId: string };
+export type FlightOffer={airline:string;number:string;departure:string;arrival:string;minutes:number;stops:number;price:number};
 export interface DesktopHost {
+  searchFlights?(query:{from:string;to:string;date:string}):Promise<FlightOffer[]>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
   recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;
+  analyzeNotePictures?(noteId:string,fileIds:string[]):Promise<import('../data/pictureAI').NotePictureAnalysis[]>;
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
@@ -53,6 +56,7 @@ export interface DesktopHost {
   registerRecognitionFile?(file:File):Promise<{id:string;name:string}>;
   revealRecognitionFile?(id:string):Promise<void>;
   analyzeMethod?(input:import('../data/methodImport').MethodInput): Promise<import('../data/methodImport').MethodPreview>;
+  distillProjectMaterial?(projectId:string,itemId:string,fingerprint:string):Promise<import('../data/materialInsight').ProjectMaterialInsight>;
   runCanvasWorkflow?(input:{boardId:string;scope?:import('../data/canvasRegion').CanvasRunScope}):Promise<{resultIds:string[]}>;
   runCanvasMethod?(input:{boardId:string;nodeId:string}):Promise<import('../data/canvasMethod').CanvasMethodResult>;
   summarizeMethod?(input:import('../data/methodImport').MethodSummaryInput): Promise<string>;

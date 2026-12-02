@@ -40,8 +40,16 @@ export function outcomeFileIds(note:{todos?: {outcome?:{files?:{id:string}[]}}[]
   return note.todos?.flatMap(todo => todo.outcome?.files?.map(file => file.id) ?? []) ?? [];
 }
 
+function noteOwnedFileIds(note:KnowledgeLibrary['notes'][number]) {
+  return [
+    ...note.attachments.map(file=>file.id),
+    ...outcomeFileIds(note),
+    ...(note.records??[]).flatMap(record=>(record.attachments??[]).map(file=>file.id)),
+  ];
+}
+
 export function usedKnowledgeFiles(library:KnowledgeLibrary) {
-  const files=new Set(library.notes.flatMap(note=>[...note.attachments.map(file=>file.id), ...outcomeFileIds(note)]));
+  const files=new Set(library.notes.flatMap(noteOwnedFileIds));
   for(const id of methodFileIds(library)) files.add(id);
   return files;
 }
@@ -97,7 +105,7 @@ export function removeDeletedReferences(answer:NoteExpansion, notes:Set<string>,
 /** ID-only tombstones prevent an older window from re-creating a discarded draft. */
 export function eraseKnowledgeNote(library:KnowledgeLibrary,id:string,draftFiles:readonly string[]=[]) {
   const note=library.notes.find(n=>n.id===id);
-  const orphanedCandidates=new Set([...draftFiles,...(note?.attachments.map(f=>f.id)??[]), ...(note ? outcomeFileIds(note) : [])]);
+  const orphanedCandidates=new Set([...draftFiles,...(note ? noteOwnedFileIds(note) : [])]);
   if(!library.deletedNoteIds?.includes(id)) (library.deletedNoteIds??=[]).push(id);
   library.notes=library.notes.filter(n=>n.id!==id);
   if (note?.coverId && library.coverImages && !library.notes.some(other => other.coverId === note.coverId)) delete library.coverImages[note.coverId];

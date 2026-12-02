@@ -1,3 +1,5 @@
+import {cardText, readableNoteLines} from './libraryText';
+import { FormatGlyph, attachmentFormat } from './collectionPresentation';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote, NoteChange } from '../../src/data/knowledgeNotes';
 import { KNOWLEDGE_FILES } from '../../src/data/knowledgeNotes';
@@ -13,6 +15,9 @@ import type { OpenNoteReceipt } from '../../src/components/knowledge/NoteReceipt
 import type { ScheduleProgress } from '../../src/data/scheduleProgress';
 import type { ProgressRow } from '../../src/components/knowledge/noteProgressRows';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
+import type { PictureInfo } from '../../src/data/notePictureGallery';
+import defaultCover from './covers/mist-2.webp';
+import { DeferredNoteImage,isPreviewableNotePicture } from '../../src/components/knowledge/NoteThumbnail';
 import { ReadingPictures } from './ReadingPictures';
 import { ReadingDetailContext, type ReadingView } from './ReadingDetailContext';
 import { ReadingUpdateMarks } from './ReadingUpdateMarks';
@@ -26,10 +31,10 @@ import './note-reading.css';
 import './review-floating-tabs.css';
 
 const labels={updates:'更新',messages:'消息',place:'地点',image:'图片',files:'附件'} as const;
-const detailKinds = Object.keys(labels) as ReadingView['kind'][];
+const detailKinds = ['updates','messages','image','files'] as const;
 const neverAnchors:ReceiptAnchor[]=[];
 const noProjects:{events:ScheduleProgress[]}[]=[];
-type Props={children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
+type Props={onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
   progress:ProgressRow[];projectMarks:{events:ScheduleProgress[]}[];anchors?:ReceiptAnchor[];files:OutputAttachment[];urls:ReadonlyMap<string,string>;projects:Snapshot[];onSavePlace:(previous:ReadingLocation,route:SavedItinerary)=>Promise<void>;commitPlace:()=>Promise<unknown>;onOpenReceipt:OpenNoteReceipt};
 function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:RuntimeAttachmentPreview}) {
   const [data,setData]=useState(ready), [error,setError]=useState('');
@@ -37,13 +42,13 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
     {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status">正在读取附件…</p>}</>;
 }
-export function NoteReading({children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,commitPlace,onOpenReceipt}:Props){
+export function NoteReading({onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,commitPlace,onOpenReceipt}:Props){
   const layoutQuery='(max-width: 760px)';
   const [compact,setCompact]=useState(()=>matchMedia(layoutQuery).matches);
   const [panes,setPanes]=useState({wide:true,narrow:false});
   const isOpen=compact ? panes.narrow : panes.wide;
   const [visited,setVisited]=useState(!compact);
-  const [view,setView]=useState<ReadingView>(()=>preferredReadingLocation(note.id,body).place ? {kind:'place'} : {kind:'updates'});
+  const [view,setView]=useState<ReadingView>({kind:'updates'});
   const [shownReceipt,setShownReceipt]=useState<string>();
   const main=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLElement>(null),closeButton=useRef<HTMLButtonElement>(null);
   const trigger=useRef<HTMLElement|null>(null);
@@ -81,6 +86,7 @@ export function NoteReading({children,header,note,body,indexed,title,setTitle,ch
     caret.current={editor,range,backward:selection.anchorNode===range.endContainer && selection.anchorOffset===range.endOffset,scroll};
   }
   const cover=useNoteCover(note.coverId);
+  const heroPicture=files.find(isPreviewableNotePicture);
   const [placeEdit,setPlaceEdit]=useState<{location:ReadingLocation;id:string;source:HTMLElement}>();
   const location=useMemo(()=>preferredReadingLocation(note.id,body),[note.id,body,view,placeEdit]);
   function configurePlace(source:HTMLElement) {
@@ -142,6 +148,9 @@ export function NoteReading({children,header,note,body,indexed,title,setTitle,ch
       const previousFocus=document.activeElement;
       const focusedPane=panel.current?.contains(previousFocus);
       const focusedMain=main.current?.contains(previousFocus);
+      if(panel.current?.querySelector('.qpg-lightbox[open]')) {
+        setPanes(previous=>({...previous,[media.matches?'narrow':'wide']:true}));
+      }
       setCompact(media.matches);
       if(focusedPane || focusedMain)requestAnimationFrame(()=>{
         if(focusedPane && panel.current?.closest('[inert]'))root.current?.querySelector<HTMLElement>('.qr-reading-toggle')?.focus({preventScroll:true});
@@ -198,7 +207,9 @@ export function NoteReading({children,header,note,body,indexed,title,setTitle,ch
       {indexed && <ReadingUpdateMarks host={main} body={body} updates={edits} openKey={isOpen && view.kind==='updates'?view.pin:undefined} open={(pin,el)=>open({kind:'updates',line:pin.line,pin:pin.key,updateIds:pin.ids},el)}/>}
       <div id={id+'-drawer'} className="qr-reading-aside-slot" hidden={!isOpen} inert={!isOpen}>
       {(isOpen || visited) && <aside ref={panel} className="qr-reading-aside" aria-label="笔记详情分栏">
-        <div className="qr-detail-controls">
+        <div className="qr-detail-controls qr-note-overview"><header className="qr-drawer-bar"><Icon name="bookmark" size={15}/><span>{view.kind==='messages' && view.receiptIds ? '任务回执' : '笔记详情'}</span><button ref={closeButton} type="button" className="qr-detail-collapse" aria-label="收起右侧分栏" title="收起右侧分栏" onClick={()=>close()}><Icon name="close" size={16}/></button></header>
+          <div className="qr-reading-drawer-title"><strong>{title || '未命名笔记'}</strong><p>{cardText(readableNoteLines(body).join(' '),92)}</p></div>
+          <div className="qr-overview-photo">{!cover && heroPicture ? <DeferredNoteImage noteId={note.id} file={heroPicture} alt={heroPicture.name} thumbnail/> : <img src={cover||defaultCover} alt=""/>}</div>
           <div className="qr-floating-tabs" role="tablist" aria-label="详情内容">{detailKinds.map((kind,index)=>
             <button key={kind} type="button" role="tab" id={id+'-'+kind} aria-selected={kind===view.kind}
               aria-controls={id} tabIndex={kind===view.kind?0:-1} onClick={event=>open({kind},event.currentTarget)}
@@ -210,27 +221,27 @@ export function NoteReading({children,header,note,body,indexed,title,setTitle,ch
                 const target=document.getElementById(id+'-'+nextKind);
                 if(target){open({kind:nextKind},target);target.focus({preventScroll:true});}
               }}>{labels[kind]}</button>)}</div>
-          <button ref={closeButton} type="button" className="qr-detail-collapse" aria-label="收起右侧分栏" title="收起右侧分栏" onClick={()=>close()}><Icon name="chevron-right" size={16}/></button>
+
         </div>
-        <div id={id} role="tabpanel" tabIndex={0} aria-labelledby={id+'-'+view.kind} className="qr-reading-detail-content" key={view.kind}>
+        <div id={id} role="tabpanel" tabIndex={0} aria-label={view.kind==='place'?'地点':undefined} aria-labelledby={view.kind==='place'?undefined:id+'-'+view.kind} className="qr-reading-detail-content" key={view.kind}>
         {view.kind==='place' && <ReadingPlacePanel place={location.place} itinerary={location.itinerary} stopIndex={location.stopIndex}/>}
         {view.kind==='updates' && <>
           {view.line!==undefined && <div className="qr-update-scope"><strong>第 {view.line+1} 行</strong><button type="button" onClick={()=>open({kind:'updates'})}>全部更新</button></div>}
-          {!displayed.length && <p className="qr-reading-empty">还没有更新记录。</p>}
+          {!displayed.length && (view.line!==undefined?<p className="qr-reading-empty">这行还没有更新记录。</p>:<div className="qr-note-history"><h3>笔记动态</h3>{[['最近保存',note.updatedAt],['创建笔记',note.createdAt]].map(([label,at])=><div key={label}><Icon name={label==='最近保存'?'check-square':'pencil'} size={15}/><span>{label}</span><time dateTime={at}>{new Date(at).toLocaleString('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div>)}</div>)}
           <ol className="qr-reading-updates">{displayed.map(update=><ReadingUpdateEntry key={update.id} update={update}/>)}</ol>
         </>}
         {view.kind==='messages' && <>
-          {view.receiptIds && <div className="qr-update-scope"><strong>任务回执</strong><button type="button" onClick={()=>open({kind:'messages'})}>全部消息</button></div>}
           {!visibleMessages.length && <p className="qr-reading-empty">还没有任务消息。</p>}
           <ol className="qr-reading-updates">{visibleMessages.map(receipt=><NoteReceiptDetails key={receipt.id} row={receipt} expanded={shownReceipt===receipt.id}
             unread={!receipt.silent && !note.readReceiptIds?.includes(receipt.id)} project={projects.find(p=>p.project.id===receipt.projectId)}
             onOpen={onOpenReceipt} onSelect={()=>selectReceipt(receipt)}/>)}</ol>
           {receiptError && <p role="alert">{receiptError}</p>}
         </>}
-        {view.kind==='image' && <ReadingPictures key={note.id} noteId={note.id} body={body} files={files} urls={urls}
+        {view.kind==='image' && <ReadingPictures key={note.id} note={note} onUpload={onUploadPictures} onCite={onCitePicture} body={body} files={files} urls={urls}
           selectedId={view.id} select={id=>open({kind:'image',id})}/>}
-        {view.kind==='files' && <>{files.length ? <div className="qr-reading-file-list" aria-label="笔记附件">{files.map(f=><button key={f.id} type="button"
-          aria-current={file?.id===f.id||undefined} onClick={()=>open({kind:'files',id:f.id})}><Icon name="attachment" size={15}/>{f.name}</button>)}</div> : <p className="qr-reading-empty">尚未添加附件。</p>}
+        {view.kind==='files' && <>{files.length ? <div className="qr-reading-file-table"><table aria-label="笔记附件"><thead><tr><th scope="col">文件</th><th scope="col">大小</th></tr></thead><tbody>{files.map(f=><tr key={f.id} data-selected={file?.id===f.id}>
+          <td><button type="button" aria-current={file?.id===f.id||undefined} onClick={()=>open({kind:'files',id:f.id})}><FormatGlyph format={attachmentFormat(f)}/>{f.name}</button></td><td>{fileSize(f.size)}</td>
+          </tr>)}</tbody></table></div> : <p className="qr-reading-empty">尚未添加附件。</p>}
           {file && <FileView key={file.id} id={note.id} file={file} ready={view.preview}/>}</>}
         </div>
       </aside>}

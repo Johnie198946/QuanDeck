@@ -1,8 +1,8 @@
 .qd-note-edit:has(.qnr-layer) { position: relative; }
-.qd-note-edit:has(.qnr-layer) .qd-writer-content { padding-inline-end: max(var(--sheet-margin), calc(2ic + 147px)); }
+.qd-note-edit:has(.qnr-layer) .qd-writer-content { padding-inline-end: max(var(--sheet-margin), 58px); }
 .qnr-layer { position: absolute; inset: 0; pointer-events: none; }
-.qnr-layer .qnr-pill { position: absolute; inset-inline-end: 5px; transform: translateY(-50%); z-index: 2; pointer-events: auto; }
-.qnr-pill { display: inline-flex; gap: 2px; align-items: center; justify-content: center; min-width: 38px; height: 22px; padding: 0 4px; border-radius: 7px; border: 1px solid #b3d2c4; color: #245540; background: #f1f7f3; font: 550 11px/1 system-ui,sans-serif; }
+.qnr-layer .qnr-pill { position: absolute; inset-inline-end: auto; transform: translateY(-50%); z-index: 2; pointer-events: auto; }
+.qnr-pill { display: inline-flex; gap: 2px; align-items: center; justify-content: center; min-width: 30px; height: 18px; padding: 0 5px; border-radius: 99px; border: 1px solid #b3d2c4; color: #245540; background: #f1f7f3; font: 550 11px/1 system-ui,sans-serif; }
 .qnr-pill[data-unread=true] { background: #ddf2e7; border-color: #85ba9f; }
 .qnr-pill:focus-visible { outline: 2px solid #255cba; }
 ::highlight(qd-returned-passage) { background-color: #e1f3e9; color: #203c31; }
@@ -86,3 +86,6 @@
   .qnr-record-head { padding: 12px; }
   .qnr-record-body { margin-inline: 12px; }
 }
+.qnr-dialog {border-radius:16px 0 0 16px;box-shadow:-10px 0 35px #15213120;}
+.qnr-dialog-head {flex-direction:row-reverse;justify-content:flex-end;}
+.qnr-dialog-head > h2 svg {color:inherit;}

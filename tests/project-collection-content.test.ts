@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {collectionTextFormat,formatDraft,gridRows} from '../ui/workbench/collectionText';
+import {collectionPlace} from '../ui/workbench/collectionPlace';
+
+assert.equal(collectionTextFormat('京都市东山区清水 1-294'),'笔记');
+assert.equal(collectionPlace('京都市东山区清水 1-294'),undefined);
+assert.equal(collectionPlace('https://example.com/maps/place/京都塔'),undefined);
+assert.equal(collectionPlace('https://www.openstreetmap.org/about'),undefined);
+assert.equal(collectionPlace('https://www.google.com/search?q=Kyoto'),undefined);
+assert.equal(collectionPlace('https://www.google.com@evil.invalid/maps/place/Kyoto'),undefined);
+assert.equal(collectionPlace('https://www.google.com/maps/place/Kyoto+Tower/')?.label,'Kyoto Tower');
+assert.equal(collectionPlace('[寺院地图](https://www.openstreetmap.org/?mlat=34.99&mlon=135.78)')?.label,'寺院地图');
+assert.equal(collectionPlace('https://maps.apple.com/?q=清水寺&ll=34.995,135.785')?.point,'34.995, 135.785');
+assert.equal(collectionPlace('https://uri.amap.com/marker?position=120.1,30.2')?.point,'30.2, 120.1');
+assert.equal(collectionPlace('https://maps.apple.com/?ll=91,188'),undefined);
+assert.equal(collectionTextFormat('普通信息\n包含 HTML 一词'),'笔记');
+assert.equal(collectionTextFormat('一段引文',true),'高亮');
+assert.equal(collectionTextFormat(formatDraft('highlight','','引文')),'高亮');
+assert.equal(collectionTextFormat(formatDraft('section','章节标题','正文')),'章节');
+const table=gridRows('站名\t车次\n京都\t10:00');
+assert.equal(collectionTextFormat(table),'表格');
+assert.equal(formatDraft('grid','表名',table),table);
+assert.match(gridRows('站名\t票价\n甲|乙\t5'),/甲\\\|乙/u);
+assert.throws(()=>gridRows('只有一列\n内容'),/两行两列/);
+assert.throws(()=>formatDraft('html','','普通网页说明'),/HTML 标签/);
+assert.equal(collectionTextFormat('<article>原始 HTML</article>'),'HTML');
+console.log('Project collection structural formats and verified place links passed.');

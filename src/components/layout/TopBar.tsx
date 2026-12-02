@@ -3,6 +3,8 @@ import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
 import { NavigationGlyph } from './NavigationGlyph';
 import { Icon, type IconName } from '../ui/Icon';
+import { RunningRailActivity } from './RunningRailActivity';
+import type { Snapshot } from '../../data/types';
 import './product-shell.css';
 
 export type MainPage = 'home' | 'notes' | 'ideas' | 'projects' | 'monitor' | 'search';
@@ -18,16 +20,18 @@ const navigation: { page: MainPage; label: string; icon: IconName }[] = [
 
 type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 
-export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, reportOpen, running, offline, projectAttentionCount=0 }: NavigationProps & {
-  onSettings: () => void;
+export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
+  onSettings: (section?:string) => void;
   onOpenReport: () => void;
   reportOpen: boolean;
-  running: number;
+  projects: Snapshot[];
   projectAttentionCount?:number;
   offline: boolean;
 }) {
   const { preferences } = usePreferences();
   const workbench = document.documentElement.dataset.workbench === 'desktop';
+  const reportButton=<button className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
+        aria-current={reportOpen ? 'page' : undefined} onClick={onOpenReport}>工作汇报</button>;
   return <aside className="qd-product-navigation">
     <button className="qd-product-brand" type="button" onClick={() => onNavigate('home')} aria-label="QuanDeck 首页"><QuanDeckLogo /></button>
     <nav aria-label="主导航">
@@ -35,23 +39,24 @@ export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, 
         aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
         <span className="qd-nav-glyph">
           <NavigationGlyph name={item.icon} current={page === item.page && !reportOpen}/>
-          {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
         </span><span>{item.label}</span>
+        {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
       </button>)}
     </nav>
+    {workbench && reportButton}
     <div className="qd-rail-footer">
-      {running > 0 && !offline && <button type="button" className="qd-rail-activity" onClick={() => onNavigate('monitor')} title="查看 Agent 执行情况">
-        <span className="qd-rail-status-dot" aria-hidden="true" /><span>Agent 执行中</span><strong>{running} 项</strong>
-      </button>}
-      <button className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
-        aria-current={reportOpen ? 'page' : undefined} onClick={onOpenReport}>工作汇报</button>
-      <button className="qd-product-settings" type="button" onClick={onSettings} aria-haspopup="dialog" aria-label="设置" title="个人资料与设置">
+      {!offline && <RunningRailActivity projects={projects} onOpen={()=>onNavigate('monitor')}/>}
+      {!workbench && reportButton}
+      <button className="qd-product-settings" type="button" popoverTarget={workbench?"qd-account-menu":undefined} onClick={workbench?undefined:()=>onSettings()} aria-haspopup={workbench?"true":"dialog"} aria-label="设置" title="个人资料与设置">
         <span className="qd-product-avatar" aria-hidden="true">
           {preferences.avatar ? <img alt="" src={preferences.avatar} /> : Array.from(preferences.name)[0] || '我'}
         </span>
-        <span className="qd-profile-label"><strong>{preferences.name || '我'}</strong><small>设置</small></span>
-        <Icon name="sliders" size={17} />
+        <span className="qd-profile-label"><strong>{preferences.name || '我'}</strong><small>个人设置</small></span>
+        <span className="qd-account-more" aria-hidden="true">···</span>
       </button>
+      {workbench && <div id="qd-account-menu" className="qd-account-menu" popover="auto" aria-label="工作台设置">
+        {([['profile','user','个人资料'],['agents','box','Agent 管理'],['notifications','bell','提醒'],['data','folder','数据管理']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={e=>{e.currentTarget.parentElement?.hidePopover();onSettings(id);}}><Icon name={icon} size={15}/>{label}</button>)}
+      </div>}
     </div>
   </aside>;
 }

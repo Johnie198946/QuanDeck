@@ -57,14 +57,23 @@ export function changeChatDraftMaterial(project:string,entry:ChatMaterial,remove
   });
 }
 
-export function saveReplyCollection(projectId:string,id:string,collected:boolean,name?:string) {
+export function saveReplyCollection(projectId:string,id:string,collected:boolean,name?:string,folderId?:string) {
   return write(projectId,(_rows,note)=>{
     const ids=new Set(note.projectCollectedReplies??[]);
     if(collected) {
+      if(folderId){
+        const folder=note.projectCollectionIndex?.folders.find(row=>row.id===folderId);
+        if(!folder)throw Error('目标收藏夹已移除，请重新选择。');
+        folder.itemIds=[...new Set([...folder.itemIds,'saved:'+id])];
+      }
       ids.add(id);
       if(name?.trim()) note.projectCollectionNames={...note.projectCollectionNames,[id]:name.trim()};
     } else {
       ids.delete(id);
+      if(note.projectCollectionIndex){
+        for(const folder of note.projectCollectionIndex.folders)folder.itemIds=folder.itemIds.filter(key=>key!=='saved:'+id);
+        delete note.projectCollectionIndex.itemTags['saved:'+id];
+      }
       if(note.projectCollectionNames) delete note.projectCollectionNames[id];
     }
     note.projectCollectedReplies=[...ids];

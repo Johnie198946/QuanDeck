@@ -10,7 +10,7 @@ import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
 import { eraseKnowledgeNote, unreferencedNoteFiles, outcomeFileIds } from './deleteKnowledgeNote';
 import { removeOutputFile } from './outputFiles';
-import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, parseKnowledge, updateNote, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
+import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, locateSelection, parseKnowledge, updateNote, type NoteSelection, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
 
 const changed = 'quandeck:personal-knowledge';
 let mutationTail: Promise<void> = Promise.resolve();
@@ -34,6 +34,21 @@ export async function fileNoteQuote(projectId: string, noteId: string, lineIndex
     const quotes = note.projectQuotes ??= [];
     if (!quotes.some(q => q.projectId === projectId && q.lineIndex === lineIndex && q.text === expectedText))
       quotes.push({ id, projectId, lineIndex, text: expectedText, markdown: rawLine === expectedText ? undefined : rawLine, at });
+  },noteId);
+}
+
+export async function collectNoteSelection(project: { id:string; name:string }, noteId:string, selection:NoteSelection, label:string) {
+  const id=crypto.randomUUID(), createdAt=new Date().toISOString();
+  return mutateKnowledge(library=>{
+    const note=library.notes.find(item=>item.id===noteId && !item.archivedAt);
+    if (!note || !selection.quote.trim() || locateSelection(note.body,selection)===undefined)
+      throw Error('这段原文刚有变化，请重新选择。');
+    const title=label.trim().split('\n')[0].slice(0,100);
+    const records=note.records??=[];
+    if (records.some(record=>record.project?.id===project.id && record.title===title && record.body===selection.quote)) return;
+    const fileIds=new Set([...selection.quote.matchAll(/!?\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu)].map(match=>match[1]));
+    const attachments=note.attachments.filter(file=>fileIds.has(file.id));
+    records.unshift({id,createdAt,title,body:selection.quote,project:{id:project.id,name:project.name},...(attachments.length && {attachments})});
   },noteId);
 }
 
@@ -69,7 +84,7 @@ export function mutateKnowledge(
       const library = parseKnowledge(before);
       const previousReceipts=library.notes.flatMap(outcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
-      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.expansions, edited.coverId]);
+      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate]);
       const previousDetails=details();
       mutate(library);
       if (edited && details()!==previousDetails) edited.updatedAt=new Date().toISOString();
@@ -315,6 +330,7 @@ export async function saveNoteCover(noteId: string, original: string | undefined
       library.notes.push(note);
     }
     if (note.coverId !== original && note.coverId !== choice?.id) throw Error('封面已在其他窗口更改，请重新打开后选择。');
+    if (note.coverId !== choice?.id) delete note.projectGuideCover;
     note.coverId = choice?.id;
     if (choice?.id.startsWith('local-')) (library.coverImages ??= {})[choice.id] = choice.url;
     if (original && library.coverImages && !library.notes.some(item => item.coverId === original)) delete library.coverImages[original];
@@ -339,4 +355,18 @@ export async function createScheduleTodo(title: string, date: string, time: stri
     if (previous) library.notes[index] = note;
     else library.notes.unshift(note);
   });
+}
+
+export async function saveNoteDate(id:string, original:string|undefined, date:string, seed:KnowledgeNote) {
+  if (!Number.isFinite(Date.parse(date))) throw Error('请选择有效的日期时间。');
+  await mutateKnowledge(library=>{
+    let note=library.notes.find(item=>item.id===id);
+    if (!note) {
+      if (library.deletedNoteIds?.includes(id) || seed.id!==id) throw Error('这篇笔记已删除。');
+      note={...seed};
+      library.notes.push(note);
+    }
+    if (note.noteDate!==original && note.noteDate!==date) throw Error('日期已更改，请重新打开后选择。');
+    note.noteDate=date;
+  },id);
 }

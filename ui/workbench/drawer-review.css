@@ -140,3 +140,23 @@ html[data-workbench="desktop"] .qr-library-rail .qd-product-avatar {
   background: #ffdcaa;
   color: #432c15;
 }
+
+@media(min-width:601px) {
+  .qd-product-shell .qr-library-rail {background:white;padding-inline:10px;}
+  .qd-product-shell .qr-library-rail nav {gap:4px;margin-top:16px;padding-block:7px;}
+  .qd-product-shell .qr-library-rail nav button {border-radius:10px;min-height:40px;gap:10px;}
+  .qd-product-shell .qr-library-rail nav button[aria-current] {background:#f3f3f1;color:#121311;}
+  .qd-product-shell .qr-library-rail .qd-product-settings {margin-top:8px;border-top:1px solid #dededb;border-radius:0;padding-top:12px;}
+}
+html[data-workbench=desktop] .qr-library-rail .qd-product-brand .qd-wordmark {font-size:16px;}
+html[data-workbench=desktop] .qr-library-rail .qd-product-brand .qd-mark {width:19px;height:auto;}
+html[data-workbench=desktop] .qr-library-rail .qd-product-navigation nav button {font-size:12px;font-weight:400;}
+html[data-workbench=desktop] .qr-library-rail .qd-product-navigation nav button[aria-current=page] {font-weight:650;}
+.qr-library-rail .qd-nav-glyph>svg {width:17px;height:17px;}
+.qr-library-rail .qd-product-settings {anchor-name:--qd-account-trigger;}
+.qr-library-rail .qd-profile-label strong {font-size:12px;}
+.qr-library-rail .qd-profile-label small {font-size:10px;}
+.qd-account-more {margin-left:auto;letter-spacing:1px;}
+.qd-account-menu:popover-open {position:fixed;position-anchor:--qd-account-trigger;inset:auto;bottom:anchor(top);left:anchor(left);margin:0 0 6px;padding:5px;width:166px;background:white;border:1px solid #dfdfdc;border-radius:12px;box-shadow:0 6px 26px #0002;}
+.qd-account-menu button {display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;width:100%;font-size:12px;text-align:start;}
+.qd-account-menu button:is(:hover,:focus-visible) {background:#f2f2f1;}

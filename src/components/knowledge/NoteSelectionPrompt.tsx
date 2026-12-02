@@ -14,10 +14,11 @@ type Props = {
   todoAction?: { line: number; text: string; exists: boolean; toggle: () => void };
   projects: DiscussionProject[]; defaultProjectId?: string;
   passage: SelectedPassage; surrounding: NoteQuestionContext; busy: boolean; error: string; hasPublicLinks: boolean;
+  onCollect?: (projectId:string) => Promise<string | undefined>;
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, readPublic: boolean, materials:QuestionMaterials) => void;
 };
 
-export function NoteSelectionPrompt({previewComposer,onPreviewOpen,passage, surrounding, projects, defaultProjectId, busy, error, hasPublicLinks, onDismiss, onAsk, onSend, todoAction}: Props) {
+export function NoteSelectionPrompt({previewComposer,onPreviewOpen,passage, surrounding, projects, defaultProjectId, busy, error, hasPublicLinks, onDismiss, onAsk, onSend, onCollect, todoAction}: Props) {
   const review = document.documentElement.dataset.workbench === 'desktop';
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -131,6 +132,18 @@ export function NoteSelectionPrompt({previewComposer,onPreviewOpen,passage, surr
         const reason = await onSend();
         if (reason) setSendFailure({ passage, reason });
       }}><Icon name="plane" size={16}/></button>
+      {onCollect && projects.length>0 && <label className="qd-collect-selection" title="关联选段到项目资料">
+        <Icon name="folder" size={14}/><span>关联项目</span>
+        <select value="" disabled={busy} aria-label="关联选段到项目资料" onChange={async event=>{
+          const target=event.currentTarget.value;
+          if (!target) return;
+          setSendFailure(undefined);
+          const reason=await onCollect(target);
+          if (reason) setSendFailure({passage,reason});
+        }}><option value="" disabled>选择项目</option>
+          {projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+      </label>}
       {todoAction && <button type="button" className="qd-passage-trigger qr-selection-todo"
         aria-label={(todoAction.exists ? '取消待办 · 第 ' : 'to do · 设为待办 · 第 ') + todoAction.line + ' 行'}
         title={(todoAction.exists ? '取消待办并保留原文 · ' : '将此行加入日程 · ') + todoAction.text}

@@ -1,3 +1,4 @@
+import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { findTaskOrigin } from '../../../ui/workbench/homeTaskMotion';
 import { BoardDateChip } from '../../../ui/workbench/BoardDateChip';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +34,7 @@ function BoardTile({card, open}: {card: BoardCard; open: () => void}) {
   return <Tile data-home-card={design ? card.key : undefined} className="qhb-tile" {...(design ? {} : {type:'button' as const,onClick:open,'aria-label':label})}>
     {design && <button type="button" className="qr-tile-open" aria-label={label} onClick={open}/>}
 
-    <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{card.projectId && card.project}</span>
+    <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{card.projectId && card.project}<TaskPriorityPill priority={card.priority}/></span>
     <strong>{card.title}</strong>
     {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
     <span className="qhb-tile-meta"><span><Icon name={card.owners.includes('agent')?'flask':'user'} size={12}/>{card.ownerName}</span>

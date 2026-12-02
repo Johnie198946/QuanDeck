@@ -1,19 +1,28 @@
 import { createPortal } from 'react-dom';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useId,useMemo,useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
-import {ResultContent} from '../../src/components/results/ResultDocument';
+import {CollectionTextPreview} from './CollectionTextPreview';
+import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
+import {chatHistory} from './projectChatStore';
+import {analysisNoteId} from './projectAnalysisNotes';
+import {getProjectSpaceCollection} from './projectSpaceCollectionData';
+import {ProjectSpaceCollection} from './ProjectSpaceCollection';
 import {CollectionCalendar} from './CollectionCalendar';
 import {TripPlanner} from './TripPlanner';
 import type {TripImage,TripSource} from '../../src/data/tripPlan';
 import type {Snapshot} from '../../src/data/types';
 
 export interface CollectedReply {id:string;title:string;text:string;at:string; savedName?:string;images?:TripImage[]}
-const tabs=[{id:'content',title:'内容'},{id:'travel',title:'旅行攻略'},{id:'calendar',title:'日历'}] as const;
+const tabs=[{id:'content',title:'内容'},{id:'chats',title:'对话'},{id:'travel',title:'旅行攻略'},{id:'calendar',title:'日历'}] as const;
 
 export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initialView,pendingTripSource,onTravelViewChange}:{
   snapshot:Snapshot; entry:CollectedReply|null; onClose:()=>void; onRemove?:()=>Promise<void>; initialView?:'travel'; pendingTripSource?:TripSource; onTravelViewChange?:(active:boolean)=>void
 }){
+  const {library,ready,error:libraryError}=useKnowledgeLibrary();
+  const savedChats=useMemo(()=>getProjectSpaceCollection(library,snapshot.project.id).filter(row=>row.source==='chat'),[library,snapshot.project.id]);
+  const history=chatHistory(library.notes.find(n=>n.id===analysisNoteId(snapshot.project.id)));
+  const [openChat,setOpenChat]=useState<string>();
   const [tab,setTab]=useState<typeof tabs[number]['id']>(initialView??'content');
   useEffect(()=>{if(pendingTripSource)setTab('travel');},[pendingTripSource]);
   useEffect(()=>{onTravelViewChange?.(tab==='travel');},[tab,onTravelViewChange]);
@@ -27,7 +36,7 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
     finally{setBusy(false);}
   }
   const id=useId();
-  return <section className="qpa-collection" aria-label={tab==='travel'?'旅行攻略':undefined} aria-labelledby={tab==='travel'?undefined:id}
+  return <section className="qpa-collection qcl-drawer" aria-label={tab==='travel'?'旅行攻略':undefined} aria-labelledby={tab==='travel'?undefined:id}
     onKeyDown={event=>{if(event.key==='Escape' && !(event.target instanceof Element && event.target.closest('dialog[open]'))){event.stopPropagation();onClose();}}}>
     {tab==='travel'?<TripPlanner key={snapshot.project.id} snapshot={snapshot} pendingSource={pendingTripSource} entry={entry} onClose={onClose} onBack={()=>setTab('content')}/>:<>
     <header>
@@ -56,13 +65,19 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
           }}>{title}</button>)}
       </div>
     </header>
-    {removing&&createPortal(<ConfirmDialog destructive title="移除收藏？" subject={entry?.title}
+    {removing&&createPortal(<ConfirmDialog className="qcl-confirm" destructive title="移除收藏？" subject={entry?.title}
       text="该内容会从项目收藏移除，原始消息仍可在对话中查看。"
       confirmLabel="移除" busy={busy} error={error} onClose={()=>setRemoving(false)} onConfirm={()=>void remove()}/>,document.body)}
     <div className="qpa-collection-pane" tabIndex={0} id={id+'-panel'} role="tabpanel" aria-labelledby={id+'-'+tab}>
-      {tab==='calendar'?<CollectionCalendar snapshot={snapshot} initialAt={entry?.at}/>:
-        entry?<article className="qpa-collection-content"><ResultContent text={entry.text}/></article>:
-        <div className="qpa-collection-empty"><Icon name="bookmark" size={23}/><p>暂无收藏内容</p></div>}
+      {tab==='chats'?<section className="qcl-saved-chats"><h3>收藏的对话 <small>{savedChats.length}</small></h3>
+        {libraryError?<p role="alert">{libraryError}</p>:!ready?<p role="status">正在读取收藏…</p>:savedChats.length?savedChats.map(row=>{
+          const question=history.find(turn=>turn.id===row.sourceId)?.question;
+          return <article key={row.id}><button type="button" aria-expanded={openChat===row.id} onClick={()=>setOpenChat(openChat===row.id?undefined:row.id)}>
+            <Icon name="message" size={16}/><span><strong>{row.title}</strong><small>{snapshot.project.name} · {new Date(row.at).toLocaleDateString('zh-CN')}</small></span><Icon name="chevron-right" size={14}/></button>
+            {openChat===row.id&&<div>{question && <blockquote>{question}</blockquote>}<CollectionTextPreview text={row.text} title={row.title}/></div>}</article>;
+        }):<p>还没有收藏的对话。</p>}</section>:tab==='calendar'?<CollectionCalendar snapshot={snapshot} initialAt={entry?.at}/>:
+        entry?<article className="qpa-collection-content"><CollectionTextPreview text={entry.text} title={entry.title}/></article>:
+        <div className="qcl-drawer-collection"><ProjectSpaceCollection snapshot={snapshot}/></div>}
     </div></>}
   </section>;
 }

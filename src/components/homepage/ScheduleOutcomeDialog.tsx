@@ -152,7 +152,7 @@ export function ScheduleOutcomeDialog(props: Props) {
     <footer><button type="button" disabled={busy} onClick={onClose}>收起</button>
     <button type="button" className="qd-btn primary" disabled={busy || disabled || newerOutcome} onClick={()=>void submit()}>{label}</button></footer>
   </section>;
-  return <ConfirmDialog className={reviewOutcome ? "qh-outcome-dialog qr-outcome-modal" : "qh-outcome-dialog"} title={title} text={'title' in props ? props.title : props.todo.text}
+  return <ConfirmDialog className={reviewOutcome ? "qh-outcome-dialog qr-outcome-modal" : "qh-outcome-dialog"} title={title} text={reviewOutcome ? '' : 'title' in props ? props.title : props.todo.text}
     confirmLabel={label} busy={busy} error={error} onClose={()=>{if(!busy)onClose();}} onConfirm={()=>void submit()} confirmDisabled={disabled || newerOutcome}>
     {fields}
   </ConfirmDialog>;

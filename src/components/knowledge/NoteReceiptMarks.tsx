@@ -20,7 +20,7 @@ interface Props {
   read?: string[];
   onOpen: OpenNoteReceipt;
 }
-interface Pin { y: number; anchors: ReceiptAnchor[] }
+interface Pin { x:number; y: number; anchors: ReceiptAnchor[] }
 
 function uniqueReceipts(anchors: ReceiptAnchor[]) {
   return Array.from(new Map(anchors.flatMap(anchor => anchor.receipts.map(row => [row.id,row] as const))).values())
@@ -51,10 +51,16 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
         if (!range || !rect) {lost.push(anchor);continue;}
         ranges.push(range);
         const y=((rect.top+rect.bottom)/2-layer.top)/scale-root!.clientTop;
+        const line=range.cloneRange();
+        const paragraph=range.endContainer.parentElement?.closest('p,li,h1,h2,h3,div');
+        if(paragraph)line.selectNodeContents(paragraph);
+        const right=Array.from(line.getClientRects()).reduce((edge,box)=>
+          box.top<rect.bottom && box.bottom>rect.top ? Math.max(edge,box.right) : edge,rect.right);
+        const x=Math.min(root!.clientWidth-52,(right-layer.left)/scale+5);
         // Two selections can finish on the same screen row. One capsule opens both.
         const existing=points.find(point=>Math.abs(point.y-y)<19);
-        if(existing)existing.anchors.push(anchor);
-        else points.push({y,anchors:[anchor]});
+        if(existing){existing.anchors.push(anchor);existing.x=Math.max(existing.x,x);}
+        else points.push({x,y,anchors:[anchor]});
       }
       if(typeof Highlight==='function') CSS.highlights.set(tone,new Highlight(...ranges));
       setPins(points);setDetached(lost);
@@ -96,25 +102,25 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
     }catch{setError('已读标记未保存。');}
   }
 
-  const showButton=(group:ReceiptAnchor[],y?:number)=>{
+  const showButton=(group:ReceiptAnchor[],y?:number,x?:number)=>{
     const records=uniqueReceipts(group);
     const count=unreadReceiptCount(group,read);
     const label=(records.find(isUnread) ?? records[0]).kind;
-    return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y}} data-unread={!!count}
+    return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
       aria-label={(y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'')} onClick={e=>{
       if(!reading){reveal(group);return;}
       const unread=records.filter(isUnread);
       if(unread.length)void acknowledge(unread.map(r=>r.id));
       reading.open({kind:'messages',receiptIds:records.map(r=>r.id)},e.currentTarget);
     }}>
-      {label}{records.length>1 && <span>{records.length}</span>}
+      <Icon name={label==='成果'?'box':'message'} size={11}/>{label}{records.length>1 && <span>{records.length}</span>}
     </button>;
   };
   const group=opened ? anchors.filter(anchor=>opened.includes(anchor.key)) : [];
   const rows=uniqueReceipts(group);
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
-    <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{showButton(pin.anchors,pin.y)}</span>)}</div>
+    <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>
     {!!detached.length && <div className="qnr-detached"><span>原文位置已变化</span>{showButton(detached)}</div>}
     {opened && createPortal(<dialog ref={dialog} className="qnr-dialog" aria-label="笔记任务回执" onCancel={()=>setOpened(undefined)}>
       <header className="qnr-dialog-head"><h2><Icon name="inbox" size={19}/>任务回执</h2><button autoFocus type="button" className="qd-icon-btn" aria-label="关闭回执" onClick={()=>setOpened(undefined)}><Icon name="close" size={16}/></button></header>

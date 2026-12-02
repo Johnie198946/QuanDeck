@@ -256,7 +256,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
   if(snap.project.id!==projectId)return <main aria-label="项目分析"><p role="status">正在打开项目…</p></main>;
   return <main className="qpa-workspace" aria-label="项目分析" data-mobile-tasks={mobileTasks||undefined}>
     <div className="qpa-columns qpa-chat-desk">
-    <header className="qpa-bar">
+    <header className="qpa-bar qd-detail-titlebar">
       <button type="button" className="qpa-icon" aria-label="返回项目列表" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
       {editingName?<form className="qpa-name-form" onSubmit={rename}><input autoFocus aria-label="项目名称" value={newName} maxLength={80}
         onFocus={e=>e.target.select()} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setEditingName(false);}}/>
@@ -330,14 +330,14 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
         }:undefined}/>}
     </section>
     </div>
-    {collectionDraft && <CreateCollectionDialog key={collectionDraft.id} suggestedTitle={collectionDraft.title} initialName={collectionDraft.savedName}
+    {collectionDraft && <CreateCollectionDialog key={collectionDraft.id} projectId={projectId} sourceText={collectionDraft.text} suggestedTitle={collectionDraft.title} initialName={collectionDraft.savedName}
       onOpenTrip={name=>{
         const source={id:collectionDraft.id,title:name || collectionDraft.savedName || collectionDraft.title,
           text:collectionDraft.text,images:collectionDraft.images??[]};
         flushSync(()=>setCollectionDraft(undefined));
         void showDrawer(collection??null,false,source);
-      }} onClose={()=>setCollectionDraft(undefined)} onCreate={async name=>{
-        await saveReplyCollection(projectId,collectionDraft.id,true,name);
+      }} onClose={()=>setCollectionDraft(undefined)} onCreate={async (name,folderId)=>{
+        await saveReplyCollection(projectId,collectionDraft.id,true,name,folderId);
         flushSync(()=>setCollectionDraft(undefined));
         await showDrawer({...collectionDraft,title:name});
       }}/>}

@@ -1,3 +1,4 @@
+import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,NoteBlocks,type BlockKind} from '../../../ui/workbench/NoteBlocks';
 import { removeOutputFile } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
@@ -21,7 +22,7 @@ import { NoteProgressMarks } from './NoteProgressMarks';
 import type { ProgressRow } from './noteProgressRows';
 import { NoteLineActions, type NoteLineActionProps } from './NoteLineActions';
 import { NoteInlineCards, safeNoteUrl } from './NoteInlineCards';
-import type { OutputAttachment } from '../../data/types';
+import type { OutputAttachment,Snapshot } from '../../data/types';
 import { clipboardTables, insertClipboardTable } from './noteClipboard';
 import { isPreviewableNotePicture } from './NoteThumbnail';
 import { NotePictureTools } from './NotePictureTools';
@@ -30,6 +31,7 @@ import { Icon } from '../ui/Icon';
 import { expandListMarker, paintFormat, sampleFormat, selectedParagraphStyle, type BrushFormat } from './writerFormatting';
 
 type WriterOptions = NoteLineActionProps & {
+  projects:Snapshot[];uploadBlockImage:(files:File[])=>Promise<OutputAttachment[]>;
   children: ReactNode; progressRows:ProgressRow[];
   uploadedIds: ReadonlyMap<string, string>;
   noteId: string; files: OutputAttachment[]; incoming: OutputAttachment[];
@@ -56,6 +58,7 @@ function markdown(node: Node): string {
   if (!(node instanceof HTMLElement) && !(node instanceof DocumentFragment)) return '';
   const content = () => Array.from(node.childNodes).map(markdown).join('');
   if (node instanceof DocumentFragment) return content();
+  if(node.dataset.qdBlock)return blockMarkdown(node);
   if(node.dataset.readingItinerary)return itineraryMarkdown(node);
   const label = escapePictureLabel(node.dataset.label ?? '');
   if (node.dataset.noteFile) return `[${label}](attachment:${node.dataset.noteFile})`;
@@ -133,7 +136,7 @@ const NoteSource = memo(function NoteSource({ text }: { text: string }) {
 function ensureTrailingCaret(root: HTMLElement) {
   const last = root.lastElementChild;
   if (!last || root.lastChild !== last) return;
-  const media = '[data-note-file],[data-note-image],[data-note-remote-image],img';
+  const media = '[data-qd-block],[data-note-file],[data-note-image],[data-note-remote-image],img';
   if (last.tagName !== 'HR' && !last.matches(media)) {
     if (!last.querySelector(media)) return;
     const copy = last.cloneNode(true) as HTMLElement;
@@ -146,7 +149,7 @@ function ensureTrailingCaret(root: HTMLElement) {
   return paragraph;
 }
 
-export function NoteWriter({ tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const content = useRef<HTMLDivElement>(null);
   const insertRule = () => format('insertHTML', '<hr><p><br></p>');
@@ -168,7 +171,41 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
   const lastSizes = useRef<NoteTableSizes | undefined>(undefined);
   const lastBody = useRef<string | undefined>(undefined);
   const lastRange = useRef<Range | undefined>(undefined);
-  const placeWriter = usePlaceWriter({content,lastRange,disabled:disabled || !readingDetail,restore:setRange,save:capture,commit:readingDetail?.commitPlace});
+  const blockMenu=useRef<HTMLDivElement>(null);
+  const blockRange=useRef<Range|undefined>(undefined);
+  function showBlocks(range:Range|undefined,source:HTMLElement){
+    const menu=blockMenu.current;if(!menu)return;
+    blockRange.current=range?.cloneRange();
+    const rect=source.getBoundingClientRect();
+    menu.style.left=Math.max(8,Math.min(innerWidth-166,rect.left))+'px';
+    menu.style.top=Math.max(8,Math.min(innerHeight-224,rect.bottom+4))+'px';
+    menu.showPopover();
+    menu.querySelector('button')?.focus();
+  }
+  function addBlock(kind:BlockKind){
+    blockMenu.current?.hidePopover();
+    if(disabled || !content.current)return;
+    const editor=content.current;
+    const saved=blockRange.current;
+    const range=saved && editor.contains(saved.endContainer)?saved.cloneRange():document.createRange();
+    if(!saved || !editor.contains(saved.endContainer))range.selectNodeContents(editor);
+    range.collapse(false);
+    const element=range.startContainer instanceof Element?range.startContainer:range.startContainer.parentElement;
+    const enclosing=element?.closest('[data-qd-block]');
+    if(enclosing)range.setStartAfter(enclosing);
+    range.collapse(true);
+    const node=blockNode(kind);
+    const after=document.createElement('p');
+    after.append(document.createElement('br'));
+    const fragment=document.createDocumentFragment();
+    fragment.append(node,after);
+    range.insertNode(fragment);
+    range.setStart(after,0);
+    range.collapse(true);
+    setRange(range);
+    capture();
+  }
+  const placeWriter = usePlaceWriter({content,lastRange,disabled:disabled || !readingDetail,restore:setRange,save:capture,components:showBlocks,commit:readingDetail?.commitPlace});
   const [link, setLink] = useState<string>();
   const [paragraphStyle,setParagraphStyle]=useState("p");
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
@@ -196,6 +233,7 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
         card.dataset.label = card.textContent ?? '';
       });
       // Markdown omits trailing empty paragraphs. Restore a typing line after terminal media and dividers.
+      hydrateBlocks(hydrated);
       ensureTrailingCaret(hydrated);
       restoreTableSizes(hydrated, tableSizes);
       content.current.replaceChildren(...hydrated.childNodes);
@@ -563,7 +601,9 @@ export function NoteWriter({ tableSizes, children, progressRows, noteId, uploade
       }}
       onInput={() => capture()} onPaste={paste}
       />
-    {readingDetail && placeWriter.button}
+        {readingDetail && <button className="qnb-sheet-insert" type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}><Icon name="box" size={15}/></button>}
+    {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div>
+      <NoteBlocks root={content} noteId={noteId} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture}/></>}
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteInlineCards content={content} noteId={noteId} files={files} incoming={incoming}/>

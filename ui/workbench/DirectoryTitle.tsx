@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import './directory-title.css';
 
@@ -7,4 +8,11 @@ export function DirectoryTitle({ icon, children, id, tabIndex }: {
   return <h1 className="qr-directory-title" id={id} tabIndex={tabIndex}>
     <Icon name={icon}/><span>{children}</span>
   </h1>;
+}
+
+export function DirectoryHeader({title,icon,id,children}:{title:string;icon:IconName;id?:string;children:ReactNode}) {
+  return <header className="qd-directory-toolbar qd-directory-header">
+    <DirectoryTitle icon={icon} id={id} tabIndex={-1}>{title}</DirectoryTitle>
+    <div className="qd-directory-actions">{children}</div>
+  </header>;
 }

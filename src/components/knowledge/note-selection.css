@@ -44,3 +44,8 @@
 .qd-reference-pick { display:flex; align-items:baseline; gap:8px; margin-top:4px; }
 .qd-reference-pick span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .qd-reference-pick button { flex:none; }
+
+.qd-collect-selection { position:relative; display:inline-flex; flex:none; align-items:center; gap:4px; min-height:30px; padding:0 6px; border-radius:5px; }
+.qd-collect-selection select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.qd-collect-selection:focus-within { outline:2px solid var(--qd-knowledge-blue); outline-offset:-2px; }
+.qd-collect-selection:hover { background:var(--qd-hover,#f1f1ef); }

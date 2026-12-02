@@ -1,4 +1,5 @@
 import { ProjectInboxIndex } from "../../../ui/workbench/ProjectInboxReview";
+import { requiresProjectResponse } from '../../data/productAttention';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -73,7 +74,7 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
   },[snap,projectSnapshots]);
   const [projectId,setProjectId]=useState(initial?.projectId ?? '');
   const [target,setTarget]=useState(initial);
-  const { state:reminders, now } = useProductAttention(projects);
+  const { state:reminders, now, visible:projectAttention } = useProductAttention(projects);
   const linkedTask=initial?.taskId && initial.projectId===projectId ? initial : undefined;
   const rows=useMemo(()=>{
     if (document.documentElement.dataset.workbench === 'desktop' && !linkedTask) return [];
@@ -116,7 +117,7 @@ function InboxView({initial,onCreateProject,onOpenNote,onAttention,onTools,onEdi
   },[]);
 
   return <main aria-label="Agent 任务收件箱" className="qi-inbox">
-{document.documentElement.dataset.workbench === 'desktop' ? <ProjectInboxIndex projects={projects} onOpen={onTools} onCreate={onCreateProject}/> : <>    <header className="qi-head"><h1>帮你管</h1>
+{document.documentElement.dataset.workbench === 'desktop' ? <ProjectInboxIndex reminders={projectAttention.filter(requiresProjectResponse)} projects={projects} onOpen={onTools} onCreate={onCreateProject}/> : <>    <header className="qi-head"><h1>帮你管</h1>
       <div className="qi-head-actions">
         <details ref={menu} className="qi-menu" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeMenu(true);}}}
           onBlur={event=>{if(event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeMenu();}}>

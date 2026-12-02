@@ -1,3 +1,5 @@
+import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
 import { TaskDrawerFacts } from '../../../ui/workbench/TaskDrawerFacts';
 import { useTaskDrawer } from '../../../ui/workbench/homeTaskMotion';
 import { OutcomeEditButton } from '../../../ui/workbench/OutcomeEditButton';
@@ -42,7 +44,17 @@ interface Props extends BoardNavigation {
   onSend: (source: NoteTaskSource) => void;
 }
 
-export function HomeBoardDetail({origin,card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
+export function HomeBoardDetail(props:Props) {
+  const project=props.projects.find(snapshot=>snapshot.project.id===props.card.projectId);
+  const branch=useMemo(()=>project && props.card.taskId
+    ? buildProjectBranches(project).find(row=>row.taskId===props.card.taskId && row.itemId===props.focusScope?.itemId)
+    : undefined,[project,props.card.taskId,props.focusScope?.itemId]);
+  if(project && branch) return <ProjectSpaceTaskDrawer snapshot={project} branch={branch} onClose={props.onClose}
+    initialReportId={props.focusScope?.resultId} initialTab={props.focusScope?.resultId || props.focusKey || props.card.results.length ? 1 : 0}/>;
+  return <AgendaCardDetail {...props}/>;
+}
+
+function AgendaCardDetail({origin,card,focusKey,focusScope,notes,projects,onClose,onSend,onOpenNote,onOpenBoardTask,onOpenProject,onOpenSchedule,onOpenMonitor}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const review=document.documentElement.dataset.workbench === 'desktop';
   const drawer=useTaskDrawer(dialog,origin);

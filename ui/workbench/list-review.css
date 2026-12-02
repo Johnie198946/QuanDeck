@@ -4,7 +4,7 @@ html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page
 }
 html[data-workbench=desktop] .qd-product-shell.qd-notes-shell .qd-knowledge-page > .qr-library-page {
   box-sizing: border-box; width: 100%; min-width: 0; min-height: 100dvh; margin: 0;
-  padding: clamp(20px, 2.5vw, 38px); background: var(--qr-canvas); color: var(--qr-ink); container-type: inline-size;
+  padding: 0 var(--directory-inset, 20px) 32px; background: var(--qr-canvas); color: var(--qr-ink); container-type: inline-size;
 }
 .qr-library-head {
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;

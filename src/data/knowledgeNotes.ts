@@ -119,7 +119,20 @@ export interface NoteChange {
   before: string;
   after: string;
 }
+export interface GuideFigure {url:string;caption:string;materialId?:string;fullFrame?:boolean}
+export interface GuideChapterEdit {title:string;text:string;figure?:GuideFigure|null;revision:string;sourceHash:string}
+export interface GuideCrop {x:number;y:number;zoom:number}
+export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
+
 export interface KnowledgeNote {
+  noteDate?: string;
+  pictureAnalyses?: Record<string, import('./pictureAI').NotePictureAnalysis>;
+  pictureGallery?: import('./notePictureGallery').PictureGallery;
+  projectCollectionIndex?: import('./projectCollectionIndex').ProjectCollectionIndex;
+  projectGuideFigures?: Record<string, GuideFigure>;
+  projectGuideEdits?: Record<string, GuideChapterEdit>;
+  projectGuideCover?: GuideCoverSettings;
+  materialInsights?: Record<string, import('./materialInsight').ProjectMaterialInsight>;
   coverId?: string;
   tableSizes?: NoteTableSizes;
   id: string;
@@ -129,13 +142,23 @@ export interface KnowledgeNote {
   updatedAt: string;
   revision: number;
   archivedAt?: string;
-  attachments: (OutputAttachment & { inline?: boolean })[];
+  attachments: (OutputAttachment & { inline?: boolean; pictureSourceId?:string })[];
   expansions: NoteExpansion[];
   history: NoteVersion[];
   changes?: NoteChange[];
   todos?: NoteTodo[];
   readReceiptIds?: string[];
   projectQuotes?: FiledNoteQuote[];
+  records?: NoteRecord[];
+}
+export interface NoteRecord {
+  origin?: 'project';
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  project?: { id?: string; name: string };
+  attachments?: OutputAttachment[];
 }
 export interface FiledNoteQuote {
   id: string;
@@ -217,6 +240,14 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
     if (note.readReceiptIds !== undefined && (!Array.isArray(note.readReceiptIds) || !note.readReceiptIds.every((id: unknown) => typeof id === 'string')))
       throw new Error('识别不了笔记中的回执记录，已保留原文件');
     if (note.todos !== undefined && !validNoteTodos(note.todos, note.body)) throw new Error('识别不了笔记待办，已保留原文件');
+    if (note.records !== undefined && (!Array.isArray(note.records) || !note.records.every((record: NoteRecord) =>
+      record && typeof record.id === 'string' && typeof record.title === 'string' && typeof record.body === 'string' &&
+      Number.isFinite(Date.parse(record.createdAt)) &&
+      (record.attachments === undefined || Array.isArray(record.attachments) && record.attachments.every(file =>
+        file && typeof file.id === 'string' && typeof file.name === 'string' &&
+        typeof file.type === 'string' && Number.isSafeInteger(file.size) && file.size >= 0)) && (record.project === undefined || record.project &&
+        typeof record.project.name === 'string' && (record.project.id === undefined || typeof record.project.id === 'string')))))
+      throw new Error('识别不了笔记中的记录块，已保留原文件');
     if (note.projectQuotes !== undefined && (!Array.isArray(note.projectQuotes) || !note.projectQuotes.every((q: FiledNoteQuote) =>
       q && typeof q.id === 'string' && typeof q.projectId === 'string' && typeof q.text === 'string' &&
       (q.markdown === undefined || typeof q.markdown === 'string') &&

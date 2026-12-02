@@ -1,3 +1,4 @@
+/// <reference path="../office-preview.d.ts" />
 import type { OutputAttachment } from './types';
 import { desktopHost, type OutputAttachmentVersion, type RuntimeAttachmentPreview } from '../integration/desktop';
 
@@ -75,6 +76,15 @@ export function fileSize(bytes: number) { return bytes >= 1024 * 1024 ? `${(byte
 
 
 export interface PublishedAttachmentPreview { reference: OutputAttachmentVersion; contentHash: string }
+export async function readOfficeBlobPreview(name:string,blob:Blob) {
+  const ext=name.split('.').pop()?.toLowerCase();
+  const kind = ext === 'docx' ? 'document' : ext === 'xlsx' ? 'spreadsheet' : ext === 'pptx' ? 'slides' : undefined;
+  if (kind) {
+    const { parseOfficePreview } = await import('../../desktop/app/office-preview.mjs');
+    return parseOfficePreview(new Uint8Array(await blob.arrayBuffer()), kind);
+  }
+}
+
 export async function readOutputPreview(projectId: string, outputId: string, file: OutputAttachment, publishedAttachment?: PublishedAttachmentPreview): Promise<RuntimeAttachmentPreview> {
   const host = desktopHost();
   if (host?.previewOutputAttachment) return host.previewOutputAttachment(projectId, outputId, file.id, publishedAttachment?.reference);
@@ -86,6 +96,8 @@ export async function readOutputPreview(projectId: string, outputId: string, fil
     if (hash !== publishedAttachment.contentHash.toLowerCase()) throw new Error('附件内容校验失败，与已发布版本不一致');
   }
   const meta = { name: file.name, path: '', size: blob.size };
+  const office=await readOfficeBlobPreview(file.name,blob);
+  if(office)return {...meta,...office};
   if (/\.html?$/i.test(file.name)) return { ...meta, kind: 'html', html: await blob.text() };
   const kind = /\.(png|jpe?g|gif|webp)$/i.test(file.name) ? 'image' : /\.(mp4|webm|mov)$/i.test(file.name) ? 'video' : /\.pdf$/i.test(file.name) ? 'pdf' : null;
   if (kind) return { ...meta, kind, mime: blob.type || file.type, bytes: new Uint8Array(await blob.arrayBuffer()) };

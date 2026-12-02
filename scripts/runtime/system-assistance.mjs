@@ -113,8 +113,9 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const isVisualReview = input.kind === 'delivery-visual-review';
     const isCanvasWorkflow = input.kind === 'canvas-workflow';
     const isIntake = input.kind === 'note-task-intake';
-    const images = isVisualReview || isCanvasWorkflow || isIntake ? input.images : input.noteImages;
-    const quickStructured = isIntake || isCanvasWorkflow || input.kind === 'project-understanding' || ['inspiration-extraction', 'activity-review'].includes(input.kind);
+    const isPictureAnalysis = input.kind === 'note-picture-analysis';
+    const images = isVisualReview || isCanvasWorkflow || isIntake || isPictureAnalysis ? input.images : input.noteImages;
+    const quickStructured = isIntake || isCanvasWorkflow || isPictureAnalysis || input.kind === 'project-understanding' || ['inspiration-extraction', 'activity-review'].includes(input.kind);
     const research = input.projectResearch === true && (plainAnswer || input.kind === 'integration');
     const files = research && input.tool === 'codex' && input.projectId === projectFiles?.projectId ? projectFiles : undefined;
     const fileAccess = {available:!!files, files:[], listCalls:0};
@@ -131,7 +132,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     if (shuttingDown) throw preflight('SYSTEM_INTERRUPTED', '应用正在退出，系统任务已停止');
     if (sourceNoteIds.some(id=>deletedNotes.has(id))) throw preflight('NOTE_REMOVED', '原笔记或所选资料已删除');
     if (input.noteImages !== undefined && (!plainAnswer || input.tool!=='codex' || !Array.isArray(input.noteImages) || !input.noteImages.length || input.noteImages.length>4 || !input.noteImages.every(url=>typeof url==='string' && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(url)) || input.noteImages.reduce((total,url)=>total+url.length,0)>11200000)) throw preflight('SYSTEM_IMAGE_INPUT_INVALID','笔记图片输入、大小或连接不受支持');
-    if ((isVisualReview || (isCanvasWorkflow || isIntake) && images !== undefined) && (input.tool !== 'codex' || !Array.isArray(images) || images.length < 1 || images.length > 8 ||
+    if ((isVisualReview || isPictureAnalysis || (isCanvasWorkflow || isIntake) && images !== undefined) && (input.tool !== 'codex' || !Array.isArray(images) || images.length < 1 || images.length > 8 ||
       !images.every(url => typeof url === 'string' && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(url)) ||
       images.reduce((size,url) => size + url.length, 0) > 11200000)) throw preflight('SYSTEM_IMAGE_INPUT_INVALID','此次分析的图片输入无效');
     const original = getConnection(input.connectionId);

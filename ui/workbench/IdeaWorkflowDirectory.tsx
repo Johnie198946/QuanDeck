@@ -6,7 +6,7 @@ import type { InspirationBoard } from '../../src/data/inspirationCanvas';
 import { useNoteCover, useCoverAlbum } from './coverStore';
 import { workflows, workflowKey, type Workflow } from './taskMethodLinks';
 import { TaskWorkflowThumbnail, workflowBoard } from './TaskWorkflowThumbnail';
-import { DirectoryTitle } from './DirectoryTitle';
+import { DirectoryHeader } from './DirectoryTitle';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
 import type { WriteLibrary } from '../../src/components/knowledge/MethodLibraryDialog';
 
@@ -52,13 +52,10 @@ export function IdeaWorkflowDirectory({library,pending,error,write,onCreate,onTe
     if (saved) setRemoving(undefined);
   }
   return <section className="qi-flow-directory" aria-label="画布与方法模板">
-    <header className="qi-flow-hero-content">
-      <DirectoryTitle icon="merge" tabIndex={-1}>画布与模板</DirectoryTitle>
-      <div className="qi-flow-actions">
-        <button type="button" className="qi-template-link" onClick={onTemplates}>查看全部模板<Icon name="chevron-right" size={14}/></button>
+    <DirectoryHeader title="画布与模板" icon="merge"><button type="button" className="qi-template-link" onClick={onTemplates}><Icon name="list-bullets" size={14}/>查看全部模板</button>
         <button type="button" className="qr-primary-action" onClick={onCreate} disabled={pending}><Icon name="plus" size={16}/>新建画布</button>
-      </div>
-    </header>
+
+    </DirectoryHeader>
     <div className="qi-flow-shelves">
       <div className="qi-flow-gallery">{cards.map(item => {
           const board = item.kind === 'board';

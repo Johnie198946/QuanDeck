@@ -81,3 +81,20 @@
   .qr-reading-page-head .qr-update-count { display: none; }
   .qd-notes-shell .qr-library-editor .qr-reading-page-head .qd-note-edit-head > .qd-note-share { width: 26px; height: 26px; }
 }
+.qd-notes-shell .qr-library-editor .qr-reading-page-head .qd-note-edit-head {box-sizing:border-box;height:48px;min-height:48px;padding-block:4px}
+.qr-reading-page-head .qd-note-title-field {display:flex;align-items:center;gap:7px;min-width:0}
+.qr-reading-page-head .qd-note-title-field .qd-note-title {field-sizing:content;width:auto;min-width:3em;max-width:100%;font-size:14px;font-weight:600}
+.qr-reading-page-head .qd-note-meta-row {min-width:0;flex-shrink:0}
+.qr-reading-page-head .qd-note-save-state {display:block;max-width:9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 7px;border-radius:99px;font:500 10px/1.25 var(--font-sans,system-ui);background:#e9f4ea;color:#316342}
+.qr-reading-page-head .qd-note-save-state[data-state=pending] {background:#fff0cd;color:#76581f}
+.qr-reading-page-head .qd-note-save-state[data-state=error] {background:#fbe9e5;color:#8b3022}
+
+.qr-note-date-dialog {position:fixed;inset:0;margin:auto;width:min(330px,90vw);padding:20px;border-radius:16px;box-shadow:0 12px 50px #0002}
+.qr-note-date-dialog::backdrop {background:#15151540}
+.qr-note-date-dialog>header,.qr-note-date-dialog>label {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.qr-note-date-dialog>label input {width:auto}
+.qr-note-date-dialog footer {margin-top:14px}
+.qr-note-date-dialog footer button {background:#151515;color:white}
+.qd-notes-shell .qr-library-editor .qd-note-edit-head .qd-note-title {font-size:14px;font-weight:600}
+.qr-note-when > dialog.qr-note-date-dialog[open] {display:block;background:white;color:#222;padding:18px;white-space:normal}
+.qr-note-when > dialog.qr-note-date-dialog input {color:inherit}

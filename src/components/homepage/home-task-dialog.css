@@ -16,3 +16,5 @@
 .qh-task-dialog button[type=submit] { color: #fff; background: #212322; border-color: #212322; }
 .qh-task-dialog button:disabled { opacity: .5; cursor: default; }
 .qh-task-error { color: #a42e23; padding: 0 24px 8px; margin: 0; }
+
+.qh-task-dialog form[data-fixed-project] { grid-template-rows: auto minmax(0,1fr) auto auto; }

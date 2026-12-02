@@ -1,0 +1,77 @@
+import { blankNote } from '../../src/components/knowledge/noteDraft';
+import { hashText } from '../../src/data/contentHash';
+import type { GuideChapterEdit, GuideCrop, KnowledgeLibrary, KnowledgeNote } from '../../src/data/knowledgeNotes';
+import { mutateKnowledge } from '../../src/data/knowledgeStore';
+import type { Snapshot } from '../../src/data/types';
+import { analysisNoteId } from './projectAnalysisNotes';
+
+export type { GuideFigure, GuideCoverSettings, GuideCrop } from '../../src/data/knowledgeNotes';
+export const centerCrop:GuideCrop={x:.5,y:.5,zoom:1};
+export const guideChapterKey=(versionId:string|undefined,chapterId:string)=>JSON.stringify([versionId??null,chapterId]);
+export const guideSourceHash=(chapter:{title:string;text:string})=>hashText(JSON.stringify([chapter.title,chapter.text]));
+export const isGuidePhoto=(url?:string):url is string=>!!url && /^data:image\/(?:webp|jpeg|png);base64,/iu.test(url);
+type Project=Pick<Snapshot['project'],'id'|'name'>;
+
+function guideOwner(library:KnowledgeLibrary,project:Project) {
+  const id=analysisNoteId(project.id);
+  let note=library.notes.find(row=>row.id===id);
+  if (note?.archivedAt || library.deletedNoteIds?.includes(id)) throw Error('项目笔记已移除。');
+  if (!note) {
+    note={...blankNote(id),title:project.name+' · 项目分析'};
+    library.notes.push(note);
+  }
+  return note;
+}
+
+export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefined,chapter:{id:string;title:string;text:string}) {
+  const key=guideChapterKey(versionId,chapter.id);
+  const figure=note?.projectGuideFigures?.[key];
+  const edit=note?.projectGuideEdits?.[key];
+  const current=edit?.sourceHash===guideSourceHash(chapter) ? edit : undefined;
+  return {key,figure,edit:current,revision:edit?.revision,title:current?.title??chapter.title,
+    text:current?.text??chapter.text,displayFigure:current?.figure===undefined?figure:current.figure??undefined};
+}
+
+export function saveGuideChapter(project:Project,key:string,previous:string|undefined,edit:Omit<GuideChapterEdit,'revision'>) {
+  if (!edit.title.trim()) throw Error('请填写章节标题。');
+  const revision=crypto.randomUUID();
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    const edits=note.projectGuideEdits??={};
+    if (edits[key]?.revision!==previous) throw Error('这章已在其他窗口保存。请保留修改，重新打开编辑。');
+    edits[key]={...edit,title:edit.title.trim(),revision};
+  },analysisNoteId(project.id));
+}
+
+export function saveGuideCover(project:Project,previous:string|undefined,source:{albumId?:string;originalUrl?:string},crop:GuideCrop,url:string) {
+  const id='local-'+crypto.randomUUID();
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    if (note.coverId!==previous) throw Error('封面已在其他窗口更换，请重新选择。');
+    const photos=library.coverImages??={};
+    photos[id]=url;
+    note.coverId=id;
+    note.projectGuideCover={...source,coverId:id,crop};
+    if (previous?.startsWith('local-') && !library.notes.some(row=>row.coverId===previous)) delete photos[previous];
+  },analysisNoteId(project.id));
+}
+
+export const coverAspect=2.4;
+export function cropRect(width:number,height:number,crop:GuideCrop) {
+  const w=Math.min(width,height*coverAspect)/Math.max(1,Math.min(3,crop.zoom)),h=w/coverAspect;
+  return {x:(width-w)*Math.max(0,Math.min(1,crop.x)),y:(height-h)*Math.max(0,Math.min(1,crop.y)),w,h};
+}
+
+export async function readGuidePhoto(file:File) {
+  if (file.size>25*1024*1024 || !/^image\/(?:jpeg|png|webp|gif|avif)$/i.test(file.type)) throw Error('请选择 25 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片。');
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片，请选择其他文件。');});
+  try {
+    const ratio=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+    const ctx=canvas.getContext('2d');
+    if (!ctx) throw Error('无法读取图片。');
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/webp',.81);
+  } finally {bitmap.close();}
+}

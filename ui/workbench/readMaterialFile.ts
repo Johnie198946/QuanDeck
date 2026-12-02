@@ -1,3 +1,5 @@
+import {readKnowledge} from '../../src/data/knowledgeStore';
+import {renderPictureReference} from '../../src/data/pictureComposition';
 import { readNoteFilePreview } from '../../src/data/noteFilePreview';
 import { readOutputBlob, readOutputPreview } from '../../src/data/outputFiles';
 import { desktopHost, type RuntimeAttachmentPreview } from '../../src/integration/desktop';
@@ -19,6 +21,14 @@ export async function checkedMaterialBlob({storage,file,published}:MaterialFile)
 }
 export async function readMaterialFile(source:MaterialFile,thumbnail=false):Promise<RuntimeAttachmentPreview> {
   const {file,storage,noteId,outputId,published}=source,host=desktopHost();
+  if(noteId && /^image\//iu.test(file.type)){
+    const note=(await readKnowledge()).notes.find(row=>row.id===noteId&&!row.archivedAt);
+    const info=note?.pictureGallery?.pictures[file.id];
+    if(info){
+      const picture=await renderPictureReference(noteId,file,info);
+      return {kind:'image',name:picture.name,path:'',size:picture.size,mime:picture.type,bytes:new Uint8Array(await picture.arrayBuffer())};
+    }
+  }
   // The native readers can produce a system thumbnail for older Office files.
   if(noteId && host?.previewKnowledgeAttachment)return readNoteFilePreview(noteId,file);
   if(source.owner && !published && host?.previewWorkbenchMaterial)return host.previewWorkbenchMaterial(storage,source.owner,file.id,thumbnail);

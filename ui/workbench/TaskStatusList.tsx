@@ -1,3 +1,4 @@
+import { TaskPriorityPill } from '../../src/components/ui/TaskPriorityPill';
 import { TaskListDateChip } from './TaskListDateChip';
 import { useState } from 'react';
 import { boardStates, cardSource, type BoardCard } from '../../src/components/homepage/homeBoardData';
@@ -35,6 +36,7 @@ export function TaskStatusList({ cards, openCard, openProject, openStep, dateLab
               <button type="button" className="qr-work-row" onClick={() => openCard(card)} aria-label={'查看任务 '+card.title}>
                 <strong>{card.title}</strong>
                 <span className="qr-work-meta">
+                  <TaskPriorityPill priority={card.priority}/>
                   <span className="qr-work-chip" data-state={state}><i className={'qhb-dot '+state}/>{boardStates[state]}</span>
                   <span className="qr-work-chip" title={source.label}><Icon name={card.owners.includes('agent') ? 'flask' : 'user'} size={11}/>{card.ownerName}</span>
                 </span>
@@ -44,7 +46,7 @@ export function TaskStatusList({ cards, openCard, openProject, openStep, dateLab
             {card.steps.length > 0 && card.projectId && card.taskId && <details className="qhw-steps">
               <summary>{card.steps.length} 项子任务</summary>
               {card.steps.map(step => <button type="button" key={step.id} onClick={() => openStep(card.projectId!, card.taskId!, step.id)}>
-                <span>{step.title}</span><small data-state={step.bucket}>{step.state}</small><Icon name="chevron-right" size={12}/>
+                <span>{step.title}</span><TaskPriorityPill priority={step.priority}/><small data-state={step.bucket}>{step.state}</small><Icon name="chevron-right" size={12}/>
               </button>)}
             </details>}
           </div>;

@@ -1124,8 +1124,10 @@ class RuntimeSource {
       const storedContext = d.collaboration!.contextPackages.find(value => value.id === context.id)!;
       Object.assign(storedContext, context);
       d.collaboration!.receipts[dispatchId].result.context = structuredClone(context);
+      const scopedInputs=new Set(sourceOwner(d,taskId,itemId)?.inputs??[]);
+      const taskInputIds=taskInputs.filter(input=>scopedInputs.has(input) && (!input.noteSource || input.text && prompt.includes(input.text.slice(input.text.indexOf('\n')+1)))).map(input=>input.id);
       const session: Session = { id: sessionId, agentId, title: item?.title ?? task.title, taskId, origin: 'dispatch', dispatchId, dispatchPhase: 'submitting', status: 'pending', startedAt: null, lastActivity: at, tokens: null, step: null, rounds: [], subAgents: [],
-        runtime: { dispatchId, ...(briefInput && {workbenchBrief:true}), ...(workbenchContract && {workbenchContract}), ...(resumeFrom && {resumeFromRunId:resumeFrom}), ...((handoff?.blockedInput || continuing && rejectedAdmissionStopped(continuing) && previousRuntime?.blockedInputId) && {blockedInputId:handoff?.blockedInput ?? previousRuntime?.blockedInputId}), ...(preparedInputs.length ? {preparedInputs} : {}), projectId: d.project.id, taskId, workItemId: itemId, attemptId, connection: structuredClone(connection), purpose, ...(revision ? {resultRevision:revision} : {}), ...(discussion?.message ? {initialDirectionMessage:{id:discussion.message.messageId,hash:hashText(discussion.message.text),length:discussion.message.text.length,conclusionId:discussion.message.conclusionId}} : {}), planId: discussion?.planId, scope: discussion?.scope, reviewSubmissionId, collaboration: binding, capabilities: { context: resumeFrom ? 'resumed-source-session' : 'new-source-session', toolEnforcement: 'unverified', budgetEnforcement: 'source', usage: 'unknown' }, context: { taskTitle: item?.title ?? task.title, prompt, planVersion: method.planVersion, capturedAt: at }, predecessorSessionId: continuing ? undefined : handoff?.fromSessionId ?? retryOf, sequence: -1, eventIds: [] } };
+        runtime: { dispatchId, ...(purpose==='execution' && {taskInputIds}), ...(briefInput && {workbenchBrief:true}), ...(workbenchContract && {workbenchContract}), ...(resumeFrom && {resumeFromRunId:resumeFrom}), ...((handoff?.blockedInput || continuing && rejectedAdmissionStopped(continuing) && previousRuntime?.blockedInputId) && {blockedInputId:handoff?.blockedInput ?? previousRuntime?.blockedInputId}), ...(preparedInputs.length ? {preparedInputs} : {}), projectId: d.project.id, taskId, workItemId: itemId, attemptId, connection: structuredClone(connection), purpose, ...(revision ? {resultRevision:revision} : {}), ...(discussion?.message ? {initialDirectionMessage:{id:discussion.message.messageId,hash:hashText(discussion.message.text),length:discussion.message.text.length,conclusionId:discussion.message.conclusionId}} : {}), planId: discussion?.planId, scope: discussion?.scope, reviewSubmissionId, collaboration: binding, capabilities: { context: resumeFrom ? 'resumed-source-session' : 'new-source-session', toolEnforcement: 'unverified', budgetEnforcement: 'source', usage: 'unknown' }, context: { taskTitle: item?.title ?? task.title, prompt, planVersion: method.planVersion, capturedAt: at }, predecessorSessionId: continuing ? undefined : handoff?.fromSessionId ?? retryOf, sequence: -1, eventIds: [] } };
       if (prior?.runtime && reuseSession) {
         session.previousTurns = [...(prior.previousTurns ?? []), {runtime:prior.runtime,dispatchPhase:prior.dispatchPhase}];
         session.source = prior.source && {...prior.source,requestId:undefined};
@@ -1837,6 +1839,12 @@ class RuntimeSource {
       (action!=='resume' && action!=='reply') || payload?.requestId || typeof payload?.prompt!=='string' || !payload.prompt.trim() || payload.prompt.length>5000))
       return {ok:false,message:'续做消息无效。'};
     let deliveryKey = typeof chatTurnId==='string' ? 'task-chat:'+chatTurnId : direction ? 'direction:' + direction.messageId : action === 'reply' && typeof payload?.inputId === 'string' ? `input:${payload.inputId}` : action === 'reply' && typeof payload?.feedbackId === 'string' ? `feedback:${payload.feedbackId}` : undefined;
+    if (payload?.inputItemId !== undefined) {
+      if (action!=='reply' || typeof payload.inputId!=='string' || typeof payload.inputItemId!=='string' || !payload.inputItemId ||
+          payload.inputItemId!==rt.workItemId || rt.purpose!=='execution' || s.taskId!==rt.taskId) return {ok:false,message:'补充记录不属于本次执行'};
+      // Legacy journal replies on child sessions use parent task inputs.
+      deliveryKey='item-input:'+payload.inputId;
+    }
     if (typeof partialId === 'string') deliveryKey = 'continue-partial:' + partialId;
     const deliveryFingerprint = deliveryKey ? hashText(JSON.stringify({prompt:payload?.prompt,attachmentIds:payload?.attachmentIds ?? [],...(resultTarget ? {resultTarget:stableContent(resultTarget)} : {})})) : '';
     const oldDelivery = deliveryKey ? rt.controlDeliveries?.[deliveryKey] : undefined;
@@ -1903,7 +1911,10 @@ class RuntimeSource {
       let noteInputLogic = '';
       if (action === 'reply' && (payload?.inputId !== undefined || payload?.attachmentIds !== undefined)) {
         const targetId = rt.planId ? located.snapshot.ideaPlans?.[rt.planId]?.taskId : s.taskId ?? rt.taskId;
-        const input = targetId && located.snapshot.tasks[targetId]?.inputs?.find(input => input.id === payload?.inputId);
+        // Legacy journal replies on a child can carry a parent input. Explicitly scoped workspace replies may only read their own item.
+        const itemId = typeof payload?.inputItemId === 'string' ? payload.inputItemId : undefined;
+        const owner = (snapshot:Snapshot) => targetId ? sourceOwner(snapshot,targetId,itemId) : undefined;
+        const input = owner(located.snapshot)?.inputs?.find(input => input.id === payload?.inputId);
         const ids = payload?.attachmentIds ?? [];
         if (!input || !Array.isArray(ids) || ids.some(id => typeof id !== 'string') || JSON.stringify(ids) !== JSON.stringify((input.attachments ?? []).map(file => file.id)) || payload?.prompt !== (input.text || '请查看我补充的附件。')) throw new Error('补充内容或附件与已保存的任务记录不一致，请重新保存');
         deliveryValidated = true;
@@ -1911,10 +1922,10 @@ class RuntimeSource {
         const fingerprint = JSON.stringify(input);
         if (ids.length) {
           if (!this.driver.prepareAttachments) throw new Error('当前执行服务无法交付附件，请使用桌面版重新连接');
-          const files = await this.driver.prepareAttachments({projectId:located.snapshot.project.id,taskId:targetId as string,connectionId:rt.connection.connectionId,ids:ids as string[]});
+          const files = await this.driver.prepareAttachments({projectId:located.snapshot.project.id,taskId:targetId as string,...(itemId && {workItemId:itemId}),connectionId:rt.connection.connectionId,ids:ids as string[]});
           if (files.length !== ids.length || files.some((file,i) => file.id !== ids[i] || !file.path)) throw new Error('附件交付回执不完整，尚未发送');
           const latest = await this.locateSession(sessionId);
-          if (!latest || latest.session.runtime?.runId !== rt.runId || JSON.stringify(latest.session.runtime?.connection) !== JSON.stringify(rt.connection) || JSON.stringify(latest.snapshot.tasks[targetId as string]?.inputs?.find(value => value.id === input.id)) !== fingerprint || JSON.stringify(latest.session.runtime?.collaboration) !== JSON.stringify(rt.collaboration)) throw new Error('任务或附件在交付期间变化，尚未发送');
+          if (!latest || latest.session.runtime?.runId !== rt.runId || JSON.stringify(latest.session.runtime?.connection) !== JSON.stringify(rt.connection) || JSON.stringify(owner(latest.snapshot)?.inputs?.find(value => value.id === input.id)) !== fingerprint || JSON.stringify(latest.session.runtime?.collaboration) !== JSON.stringify(rt.collaboration)) throw new Error('任务或附件在交付期间变化，尚未发送');
           const binding = rt.collaboration;
           if (binding) {
             const task = latest.snapshot.collaboration?.tasks[taskKey(binding.taskId,binding.workItemId)], run = latest.snapshot.collaboration?.runs[binding.runId];
@@ -1988,7 +1999,7 @@ class RuntimeSource {
           workbenchCheckInstructions(chatContract)+'\n'+submissionInstructions(rt.collaboration)};
       }
       if ((action === 'reply' || partialId !== undefined) && forwarded) {
-        const { inputId:_inputId, attachmentIds:_attachmentIds, feedbackId:_feedbackId, resultTarget:_resultTarget, directionMessage:_directionMessage, partialDeliveryId:_partialId, ...rest } = forwarded;
+        const { inputId:_inputId, inputItemId:_inputItemId, attachmentIds:_attachmentIds, feedbackId:_feedbackId, resultTarget:_resultTarget, directionMessage:_directionMessage, partialDeliveryId:_partialId, ...rest } = forwarded;
         let submissionFollowup = '';
         if (!rest.requestId && rt.submissionIssue && rt.collaboration) {
           const issue = rt.submissionIssue;

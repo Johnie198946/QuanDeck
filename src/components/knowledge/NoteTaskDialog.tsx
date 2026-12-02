@@ -301,9 +301,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       const materialHint = canvasFiles.length ? ['读取附件「画布输入.json」及其关联的原文件。依照连线的方向，从来源节点取出指定信息交给目标节点。引用资料包含原文和已有结果，核对来源与时间。'] : [];
       const instructions = [...new Set([...chosen.flatMap(group=>group.instructions??[]), ...materialHint, ...includedTags])];
       const fixed = continuing ? await continuation.freeze() : undefined;
-      const noteFileKey = JSON.stringify(selectedNoteFiles.map(file=>file.id));
+      const gallery=library.notes.find(row=>row.id===noteId)?.pictureGallery;
+      const noteFileKey = JSON.stringify(selectedNoteFiles.map(file=>[file.id,gallery?.pictures[file.id]?.revision]));
       if (!savedNoteFiles.current || savedNoteFiles.current.projectId!==id || savedNoteFiles.current.selection!==noteFileKey) {
-        const copies = await copyNoteDispatchFiles(id,noteId,selectedNoteFiles,source.draftUrls);
+        const copies = await copyNoteDispatchFiles(id,noteId,selectedNoteFiles,source.draftUrls,gallery);
         savedNoteFiles.current = {projectId:id,selection:noteFileKey,files:copies};
       }
       const uploaded: OutputAttachment[] = [];

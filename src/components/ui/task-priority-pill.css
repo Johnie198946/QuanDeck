@@ -1,0 +1,7 @@
+.qd-priority-pill {
+  display:inline-flex; align-items:center; flex:none; padding:2px 6px; border-radius:99px;
+  font:650 10px/1.35 system-ui,sans-serif; color:#4c5460; background:#eceef1;
+}
+.qd-priority-pill[data-priority=P0]{color:#9b3036;background:#fbe9ea;}
+.qd-priority-pill[data-priority=P1]{color:#87521a;background:#fbefd8;}
+.qd-priority-pill[data-priority=P2]{color:#265988;background:#e9f1fb;}

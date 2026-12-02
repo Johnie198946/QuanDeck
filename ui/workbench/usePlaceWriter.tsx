@@ -7,9 +7,9 @@ import './reading-itinerary.css';
 
 type PlaceRequest = { range: Range; previous?:Range; backward: boolean; group?: HTMLElement; route?: ReadingItinerary & {id?:string}; stopIndex?:number; focus?: HTMLElement };
 type Options = { content: RefObject<HTMLDivElement|null>; lastRange: RefObject<Range|undefined>; disabled: boolean;
-  restore: (range: Range) => void; save: () => void; commit?: () => Promise<unknown> };
+  components:(range:Range,source:HTMLElement)=>void; restore: (range: Range) => void; save: () => void; commit?: () => Promise<unknown> };
 
-export function usePlaceWriter({content,lastRange,disabled,restore,save,commit}: Options) {
+export function usePlaceWriter({content,lastRange,disabled,restore,save,commit,components}: Options) {
   const [request, setRequest] = useState<PlaceRequest>();
   const [error, setError] = useState('');
   const confirmed = useRef<{href: string; route: SavedItinerary} | undefined>(undefined);
@@ -107,7 +107,7 @@ export function usePlaceWriter({content,lastRange,disabled,restore,save,commit}:
   });
   return {
     open: () => open(),
-    button: <InlinePlaceAction content={content} disabled={disabled || !!request} insert={range=>open(undefined,range)}/>,
+    button: <InlinePlaceAction components={components} content={content} disabled={disabled || !!request} insert={range=>open(undefined,range)}/>,
     dialog: <>{error && <p className="qr-place-error" role="alert">{error}</p>}{request &&
       <ReadingPlacePicker value={request.route} initialStop={request.stopIndex} onConfirm={confirm} onClose={close}/>}</>,
   };

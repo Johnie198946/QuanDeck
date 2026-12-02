@@ -4,7 +4,7 @@ import { ResultDocument } from '../../src/components/results/ResultDocument';
 import { Icon } from '../../src/components/ui/Icon';
 import { taskKey } from '../../src/data/collaboration';
 import { deliveryReview } from '../../src/data/deliveryReview';
-import { taskResultEntries, type PresentedResult } from '../../src/data/resultPresentation';
+import { isCurrentPublishedOutput, taskResultEntries, type PresentedResult } from '../../src/data/resultPresentation';
 import { resultReplyTarget } from '../../src/data/resultReply';
 import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
@@ -34,7 +34,7 @@ function formalTarget({snapshot,taskId,itemId}:Props,artifactId:string):ReviewTa
 }
 
 function matchingReport(s:Snapshot,taskId:string,itemId:string|undefined,result:PresentedResult) {
-  if(result.record.itemId!==itemId)return;
+  if(result.record.itemId!==itemId || result.record.outputId&&!isCurrentPublishedOutput(s,taskId,itemId,result.record))return;
   return taskResultEntries(s,taskId,itemId??null).find(row=>row.record.itemId===itemId && row.record.id===result.record.id &&
     row.record.at===result.record.at && row.record.text===result.record.text && row.artifactId===result.artifactId && row.sessionId===result.sessionId);
 }
@@ -46,7 +46,11 @@ export function selectResultReview(props:Props):Selection|undefined {
   if(artifactId) {
     const target=formalTarget(props,artifactId);
     if(target)return {...scope,target};
-  }else if(result) {
+  }
+  // Imported published outputs can have an artifact identity without a review submission.
+  // Read the exact stored output; review actions still require the formal target above.
+  const imported=artifactId && snapshot.collaboration?.artifacts.find(art=>art.legacy && art.id===artifactId && art.key===taskKey(taskId,itemId));
+  if(result && (!artifactId || (imported && result.artifactId===imported.id && result.record.outputId===imported.outputId))) {
     const report=matchingReport(snapshot,taskId,itemId,result);
     if(report)return {...scope,report};
   }
@@ -92,7 +96,9 @@ function ReportDialog({snapshot,taskId,itemId,report,close,leave,onOpenSource}:{
   return createPortal(<dialog ref={ref} className="qmr-dialog qr-raw-review" aria-label="查看交付" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target!==ref.current)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}>
     <header className="qmr-heading"><div><p>{snapshot.project.name}{round&&' / '+round}</p><h2>查看交付</h2></div><button autoFocus type="button" aria-label="关闭弹窗" onClick={close}><Icon name="close" size={18}/></button></header>
-    <div className="qr-report-reader"><OfflineReportDraft.Provider value={!hasTransport}><ResultDocument {...flags} taskId={taskId} entry={report} statusLabel={reportState(snapshot,report)} allowEdit={false}/></OfflineReportDraft.Provider></div>
+    <div className="qr-report-reader">{report.record.outputId && !current
+      ? <p role="status">这份交付的版本已变化。请关闭后重新选择。</p>
+      : <OfflineReportDraft.Provider value={!hasTransport}><ResultDocument {...flags} taskId={taskId} entry={report} statusLabel={reportState(snapshot,report)} allowEdit={false}/></OfflineReportDraft.Provider>}</div>
     {onOpenSource && <footer className="qmr-actions"><button type="button" onClick={()=>leave(onOpenSource)}>打开原任务<Icon name="arrow-right" size={13}/></button></footer>}
   </dialog>,document.body);
 }

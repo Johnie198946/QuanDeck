@@ -114,6 +114,8 @@ export interface RuntimeExecutionMeta {
   reviewDispatch?: { inputId:string; state:"pending"|"sent"|"failed"; message?:string };
   resultRevision?: import('./resultReply').ResultRevision;
   taskWorkspace?:TaskWorkspaceReceipt;
+  /** Exact scoped task inputs included in this execution. Older sessions may have no binding. */
+  taskInputIds?:string[];
   preparedInputs?:{id:string;path:string;sha256:string}[];
   initialDirectionMessage?: { id: string; hash: string; length?: number; conclusionId?: string };
   protocol?: string;

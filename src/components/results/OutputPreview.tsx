@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { RuntimeAttachmentPreview } from '../../integration/desktop';
 import type { OutputAttachment } from '../../data/types';
 import { downloadOutputFile, readOutputPreview, type PublishedAttachmentPreview } from '../../data/outputFiles';
@@ -6,7 +6,7 @@ export type { PublishedAttachmentPreview } from '../../data/outputFiles';
 import { PreviewBody } from '../runtime/AttachmentPreview';
 
 export const isVisualDocument = (file: OutputAttachment) => /\.(html?|pdf|png|jpe?g|gif|webp|mp4|webm|mov|docx|xlsx|pptx|diff|patch)$/i.test(file.name);
-export function OutputPreview({ projectId, outputId, file, initialOpen = false, publishedAttachment }: { projectId: string; outputId: string; file: OutputAttachment; initialOpen?: boolean; publishedAttachment?: PublishedAttachmentPreview }) {
+export function OutputPreview({ projectId, outputId, file, initialOpen = false, publishedAttachment, fileIcon }: { projectId: string; outputId: string; file: OutputAttachment; initialOpen?: boolean; fileIcon?:ReactNode; publishedAttachment?: PublishedAttachmentPreview }) {
   const [open, setOpen] = useState(initialOpen), [wide, setWide] = useState(false);
   const [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
   const id = useId();
@@ -24,9 +24,9 @@ export function OutputPreview({ projectId, outputId, file, initialOpen = false, 
     return () => { element?.close(); requestAnimationFrame(() => document.getElementById(id + '-expand')?.focus()); };
   }, [wide, id]);
   const content = <>
-    <header><div><span>交付文档</span><strong>{file.name}</strong></div><div className="qd-output-preview-actions">
+    <header>{fileIcon ? <button className="qps-file-open" type="button" aria-label={'预览 '+file.name} aria-expanded={open} aria-controls={id} onClick={()=>{setOpen(!open);setWide(false);}}>{fileIcon}<span>{file.name}</span></button> : <div><span>交付文档</span><strong>{file.name}</strong></div>}<div className="qd-output-preview-actions">
       {open && <button type="button" id={id + '-expand'} aria-pressed={wide} onClick={() => setWide(!wide)}>{wide ? '退出沉浸阅读' : '沉浸阅读'}</button>}
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setWide(false); }}>{open ? '收起' : '预览'}</button>
+      {!fileIcon && <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setWide(false); }}>{open ? '收起' : '预览'}</button>}
       <button type="button" onClick={() => void downloadOutputFile(projectId, file).catch(reason => setError(String(reason.message || reason)))}>下载</button>
     </div></header>
     {open && <div id={id} className="qd-output-preview-content">{loading && <p role="status">正在载入图文内容…</p>}{error && <p role="alert">{error}</p>}{data && <PreviewBody data={data} />}</div>}

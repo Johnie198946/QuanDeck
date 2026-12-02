@@ -52,11 +52,11 @@ interface ConnectionRetest {
 }
 const connectionSignature = (config: ConfiguredAgent) => JSON.stringify([config.id, config.tool, config.agentId, config.displayName, config.projectPath, config.binary, config.nodePath, config.provider, config.model, config.connectionId, config.dshModelSource, config.previousConnection]);
 
-export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
+export function SettingsPage({ embedded = false, initialSection="profile" }: { embedded?: boolean; initialSection?:string }) {
   const { snap, api } = useWorkdeck();
   const { agents, configured, profileLabels } = useConfiguredAgents(snap.agents);
   const { preferences, update } = usePreferences();
-  const [section, setSection] = useState('profile');
+  const [section, setSection] = useState(initialSection);
   const [connecting, setConnecting] = useState(false);
   const [editingConfig, setEditingConfig] = useState<ConfiguredAgent | undefined>();
   const [name, setName] = useState(preferences.name);
