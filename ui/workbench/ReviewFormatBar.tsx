@@ -29,6 +29,14 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       const inCommands = bar.contains(focused) || !!bar.querySelector(':popover-open');
       const anchorNode = live?.startContainer;
       const anchorElement = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement;
+      const endNode = live?.endContainer;
+      const endElement = endNode instanceof Element ? endNode : endNode?.parentElement;
+      if (anchorElement?.closest('[data-note-result-tray]') || endElement?.closest('[data-note-result-tray]')) {
+        ownedRange = undefined;
+        keyboardCaret = undefined;
+        hide();
+        return;
+      }
       const selectedCell = live?.collapsed && editor.contains(anchorNode ?? null)
         ? anchorElement?.closest('td,th') : null;
       const atKeyboardCaret = !!keyboardCaret && (inCommands ||
@@ -50,7 +58,8 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       const left = Math.max(viewport?.offsetLeft ?? 0, bounds.left) + 6;
       const right = Math.min((viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth), bounds.right) - 6;
       const top = Math.max(viewport?.offsetTop ?? 0, header.getBoundingClientRect().bottom) + 3;
-      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - 6;
+      const column=editor.closest('.qr-editor-columns > .qr-reading-main')?.getBoundingClientRect();
+      const bottom = Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight), column?.bottom ?? Infinity) - 6;
       const rects = selectedCell ? [selectedCell.getBoundingClientRect()] : Array.from(ownedRange.getClientRects());
       if (atKeyboardCaret && !rects.some(rect => rect.height)) {
         const padding = getComputedStyle(editor);

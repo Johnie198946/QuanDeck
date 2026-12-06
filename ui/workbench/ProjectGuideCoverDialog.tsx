@@ -56,7 +56,7 @@ export function ProjectGuideCoverDialog({project,coverId,coverUrl,settings,onClo
     } catch (e) {setError(e instanceof Error?e.message:'封面保存失败。');setBusy(false);}
   }
   return createPortal(<dialog className="qsg-crop-dialog" aria-labelledby={heading} ref={dialog} onCancel={e=>{e.preventDefault();if (!busy) onClose();}}>
-    <header><h2 id={heading}>调整封面</h2><button aria-label="关闭封面编辑" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+    <header><h2 id={heading}>调整封面</h2><button data-qd-dismiss aria-label="关闭封面编辑" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
     <canvas ref={canvas} width={1440} height={600} role="img" aria-label="封面裁切预览" onPointerDown={e=>{
       if(!image||busy)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={px:e.clientX,py:e.clientY,crop};
     }} onPointerMove={e=>{

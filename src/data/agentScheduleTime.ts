@@ -43,7 +43,7 @@ export function historicalNoteReminders() {
   return reminders;
 }
 
-export function taskReminder(project:Snapshot,task:Task,plan:PlanItem,source?:AgentReminder): AgentReminder {
+export function taskReminder(project:Snapshot,task:Task,plan:PlanItem,source?:AgentReminder): AgentReminder | undefined {
   if (plan.reminder?.source==='manual') return plan.reminder;
   if (source || plan.reminder?.source==='note') return source ?? plan.reminder!;
   const zone=project.project.timeZone;
@@ -52,14 +52,16 @@ export function taskReminder(project:Snapshot,task:Task,plan:PlanItem,source?:Ag
     const time=task.due?.date===date && task.due.precision==='time' ? task.due.time : undefined;
     try { return {at:instant(time || '23:59',date,zone),source:'deadline'}; } catch { /* Invalid legacy deadline. */ }
   }
-  const created=Date.parse(task.createdAt);
-  const start=Number.isFinite(created) ? created : Date.parse(instant(plan.start,plan.date ?? project.date,zone));
-  // The personal calendar follows up after eight elapsed hours when no time was provided.
-  return {at:new Date(start+8*3600000).toISOString(),source:'default'};
 }
 
 export function taskScheduleAt(project:Snapshot,plan:PlanItem) {
-  if (plan.timing==='immediate' && plan.reminder) return Date.parse(plan.reminder.at);
+  if (plan.timing==='immediate') {
+    const task = plan.taskId ? project.tasks[plan.taskId] : undefined;
+    const reminder = task ? taskReminder(project,task,plan) : plan.reminder;
+    if (reminder && reminder.source !== 'default') return Date.parse(reminder.at);
+    const created = Date.parse(task?.createdAt ?? '');
+    if (Number.isFinite(created)) return created;
+  }
   return Date.parse(instant(plan.start,plan.date ?? project.date,project.project.timeZone));
 }
 

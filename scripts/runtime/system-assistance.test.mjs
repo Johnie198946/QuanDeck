@@ -295,11 +295,12 @@ test('knowledge analysis keeps the structured contract on HTTPS and other projec
   } finally { await driver.close(); }
 });
 
-for (const kind of ['project-understanding','inspiration-extraction','activity-review','canvas-workflow','connectivity','title']) {
+for (const kind of ['project-understanding','inspiration-extraction','activity-review','canvas-workflow','connectivity','title','task-priority','task-start-brief']) {
   test(kind + ' keeps the configured Codex model and a read-only structured answer on low-effort HTTPS', async () => {
     const driver = createRuntimeDriver({getConnection: () => ({...connection, model:'configured-model'})});
     try {
       const receipt = await driver.assist({...input, kind, prompt:'CHECK_QUICK_STRUCTURED_STREAM'});
+      assert.equal(receipt.effectiveModel, 'configured-model');
       assert.equal(receipt.output.result.decision, 'keep_note');
       assert.equal(receipt.toolPolicy, 'read-only-isolated');
       assert.equal(receipt.contextPolicy, 'new-isolated-session');
@@ -335,6 +336,34 @@ test('independent questions get different conversations; followups resume only t
     const other=await ask('e','n2','c');assert.notEqual(other.sourceSessionId,c.sourceSessionId);assert.equal(other.noteConversation,'replayed');
     d.forgetNote('n1');await assert.rejects(ask('f','n1','b'), {code:'NOTE_REMOVED'});
   } finally {await d.close();}
+});
+
+test('selected passages resume the note across restart and isolate different notes, projects and old sessions', async () => {
+  let persisted;
+  const options = {getConnection:()=>connection,saveNoteThreads:rows=>{persisted=structuredClone(rows)}};
+  const ask = (driver,requestId,noteId,projectId,selectionSession=true)=>driver.assist({
+    ...note,requestId,projectId,prompt:'TEST_NOTE_CONVERSATION',noteThread:{noteId,selectionSession}
+  });
+  const first = createRuntimeDriver(options);
+  let source;
+  try {
+    const legacy = await ask(first,'legacy','one','personal',false);
+    const [one,two] = await Promise.all([ask(first,'first','one','personal'),ask(first,'elsewhere','two','personal')]);
+    source = one.sourceSessionId;
+    assert.notEqual(source,legacy.sourceSessionId);
+    assert.notEqual(source,two.sourceSessionId);
+    const linked = await ask(first,'linked','one','project-p');
+    assert.notEqual(linked.sourceSessionId,source);
+    assert.equal((await ask(first,'linked-again','one','project-p')).sourceSessionId,linked.sourceSessionId);
+  } finally {await first.close();}
+  const restarted = createRuntimeDriver({...options,initialNoteThreads:persisted});
+  try {
+    const next = await ask(restarted,'reopened','one','personal');
+    assert.equal(next.sourceSessionId,source);
+    assert.equal(next.noteConversation,'resumed');
+    restarted.forgetNote('one');
+    assert.ok(persisted.every(([,binding])=>binding.noteId!=='one'));
+  } finally {await restarted.close();}
 });
 
 test('knowledge reasoning extends the idle deadline only for distinct completed reasoning items', async () => {

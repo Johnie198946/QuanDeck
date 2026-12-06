@@ -2,6 +2,7 @@ import { analysisAdmission } from './analysisTaskExecution';
 import { taskInputDeliveryState,taskInputReceipt } from './projectSpaceTaskActivity';
 import { canReplyToTask } from '../../src/data/taskInput';
 import { taskKey } from '../../src/data/collaboration';
+import { hashText } from '../../src/data/contentHash';
 import { sourceOwner } from '../../src/data/taskSourceDirectory';
 import type { WorkdeckDataSource } from '../../src/data/repository';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
@@ -35,6 +36,18 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   if(session && canReplyToTask(snapshot,session) && api.controlSession) {
     result=await api.controlSession(session.id,'reply',{inputId,...(itemId && {inputItemId:itemId}),prompt:input.text || '请查看我补充的附件。',
       attachmentIds:(input.attachments??[]).map(file=>file.id)});
+  } else if(unit?.latestSubmissionId && session && ['in_review','ready'].includes(unit.status)) {
+    // A submitted candidate has closed its claim. Start the next turn on the
+    // owned source thread through the versioned feedback route. Task inputs
+    // (including their verified task files) are already packed by dispatch.
+    const submission=snapshot.collaboration?.submissions.find(row=>row.id===unit.latestSubmissionId && row.key===key);
+    const artifact=snapshot.collaboration?.artifacts.find(row=>row.id===submission?.artifactId && row.key===key);
+    const run=artifact?.runId ? snapshot.collaboration?.runs[artifact.runId] : undefined;
+    if (!artifact || run?.sessionId!==session.id) throw Error('此成果的原执行已变更，请打开最新成果。');
+    const text=input.text.trim();
+    result=await api.replyToResult({target:{projectId,taskId,itemId,agentId:session.agentId,sessionId:session.id,
+      artifactId:artifact.id,hash:artifact.hash}, text:text && text.length<=5000 ? text : '请根据本次补充的任务输入继续，并交回结果。',
+      messageId:'task-input-'+hashText(JSON.stringify([projectId,taskId,itemId,inputId]))});
   } else if(admission.retrySession) {
     result=await api.retryDispatch(admission.retrySession.id,true);
   } else if(admission.mayStart && api.dispatchProjectTask) {
@@ -49,7 +62,7 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   if(!result.ok)throw Error(result.message || '输入已保存，尚无受理回执。');
   throw Error('输入已保存，尚未收到这条输入的受理回执。');
 }
-function assignedAgent(snapshot:Snapshot,taskId:string,itemId?:string) {
+export function assignedAgent(snapshot:Snapshot,taskId:string,itemId?:string) {
   const task=snapshot.tasks[taskId],tree=snapshot.orchestrations?.[taskId],item=itemId?tree?.items[itemId]:undefined;
   return (item?.executorId && tree?.executors[item.executorId]?.agentId) || item?.suggestedAgentId || task.noteWork?.agentId || task.scheduleDispatch?.agentId || snapshot.defaultAgent;
 }

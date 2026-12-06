@@ -22,7 +22,7 @@ function SavedInputs({ inputs, projectId, onClose }: { inputs: SavedInput[]; pro
     return () => { element?.close(); previous?.focus(); };
   }, []);
   return createPortal(<dialog ref={dialog} className="qd-input-reader" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><div><span>任务资料</span><h2 id={titleId}>已保存的补充</h2></div><button type="button" className="qd-btn ghost" onClick={onClose}>关闭</button></header>
+    <header><div><span>任务资料</span><h2 id={titleId}>已保存的补充</h2></div><button data-qd-dismiss aria-label="关闭" type="button" className="qd-btn ghost" onClick={onClose}><Icon name="close" size={18}/></button></header>
     <div className="qd-input-reader-body">{error && <p role="alert">{error}</p>}{inputs.map((input, index) => <article key={input.id}><span className="qd-input-number">补充 {index + 1}</span>{input.text && <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>, img: ({ alt }) => <span>{alt || '图片'}</span> }}>{input.text}</ReactMarkdown>}{!!input.attachments?.length && <ul className="qd-input-files">{input.attachments.map(file => <li key={file.id}><span className="qd-input-file-kind">{fileLabel(file)}</span><button type="button" title={`下载 ${file.name}`} onClick={() => void downloadOutputFile(projectId, file).catch(cause => setError(cause instanceof Error ? cause.message : '无法读取附件'))}><span>{file.name}</span><small>{fileSize(file.size)} · 下载</small></button></li>)}</ul>}</article>)}</div>
   </dialog>, document.body);
 }

@@ -98,7 +98,7 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   const latest={id:'round-2',at:'2026-10-01T11:00:00Z',reply:'推荐车站附近的住宿。'};
   snapshot.sessions[session.id].rounds=[earlier,latest];
   events=projectSpaceTaskActivity(snapshot,task,child);
-  assert.deepEqual(events.filter(event=>[earlier.reply,latest.reply].includes(event.body??'')).map(event=>event.body).sort(),[earlier.reply,latest.reply].sort(),'presentation and transport representations produce only one row per reply');
+  assert.deepEqual(events.filter(event=>[earlier.reply,latest.reply].includes(event.body??'')).map(event=>event.body),[earlier.reply,latest.reply],'each reply appears once, oldest first');
   assert(!projectSpaceTaskActivity(snapshot,task,sibling).some(event=>event.body===latest.reply));
   const history={sessionId:'old-independent',transferredToTaskId:'elsewhere',at:earlier.at,title:'历史',status:'archived' as const,rounds:[earlier]};
   snapshot.tasks[task].sessionHistory=[history];

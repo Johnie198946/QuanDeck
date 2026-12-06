@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { ResultDocument } from '../../src/components/results/ResultDocument';
 import { Icon } from '../../src/components/ui/Icon';
 import { taskKey } from '../../src/data/collaboration';
@@ -8,7 +8,7 @@ import { isCurrentPublishedOutput, taskResultEntries, type PresentedResult } fro
 import { resultReplyTarget } from '../../src/data/resultReply';
 import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
-import { MonitorReviewDialog } from './MonitorReviewDialog';
+import { MonitorReviewDialog, ReviewDialogFrame } from './MonitorReviewDialog';
 import { desktopHost } from '../../src/integration/desktop';
 import { OfflineReportDraft } from './reportDraftMode';
 import { markKey, type ReviewTarget } from './monitorAnnotations';
@@ -20,7 +20,7 @@ interface Props {
   snapshot:Snapshot; taskId:string; itemId?:string; artifactId?:string; result?:PresentedResult;
   children?:ReactNode; onOpenSource?:()=>void; openRelated?:OpenRelated;
 }
-type Selection={projectId:string;taskId:string;itemId?:string} & ({target:ReviewTarget}|{report:PresentedResult});
+export type ResultReviewSelection={projectId:string;taskId:string;itemId?:string} & ({target:ReviewTarget}|{report:PresentedResult});
 
 function formalTarget({snapshot,taskId,itemId}:Props,artifactId:string):ReviewTarget|undefined {
   const ledger=snapshot.collaboration,scope=taskKey(taskId,itemId);
@@ -39,7 +39,7 @@ function matchingReport(s:Snapshot,taskId:string,itemId:string|undefined,result:
     row.record.at===result.record.at && row.record.text===result.record.text && row.artifactId===result.artifactId && row.sessionId===result.sessionId);
 }
 
-export function selectResultReview(props:Props):Selection|undefined {
+export function selectResultReview(props:Props):ResultReviewSelection|undefined {
   const {snapshot,taskId,itemId,result}=props;
   const scope={projectId:snapshot.project.id,taskId,itemId};
   const artifactId=props.artifactId ?? result?.artifactId;
@@ -56,8 +56,35 @@ export function selectResultReview(props:Props):Selection|undefined {
   }
 }
 
+export function selectTaskResultReview(snapshot:Snapshot,taskId:string,itemId?:string,resultId?:string) {
+  const entries=taskResultEntries(snapshot,taskId,itemId??null);
+  if(resultId) {
+    const result=entries.find(entry=>entry.artifactId===resultId || entry.record.id===resultId || entry.record.outputId===resultId);
+    return selectResultReview({snapshot,taskId,itemId:result ? result.record.itemId : itemId,result,artifactId:result?.artifactId??resultId});
+  }
+  const ledger=snapshot.collaboration;
+  const key=taskKey(taskId,itemId);
+  const latest=ledger?.tasks[key]?.latestSubmissionId;
+  const artifactId=latest && ledger?.submissions.find(row=>row.id===latest && row.key===key)?.artifactId;
+  if(artifactId) {
+    const selection=selectResultReview({snapshot,taskId,itemId,artifactId});
+    if(selection)return selection;
+  }
+  for(const result of entries) {
+    if(result.record.itemId!==itemId || (!result.artifactId && !result.record.outputId))continue;
+    const selection=selectResultReview({snapshot,taskId,itemId,result});
+    if(selection)return selection;
+  }
+}
+
+export function InlineResultReview({snapshot,taskId,entry}:{snapshot:Snapshot;taskId:string;entry:PresentedResult}) {
+  const selection=selectResultReview({snapshot,taskId,itemId:entry.record.itemId,result:entry});
+  if (!selection || !('target' in selection)) return null;
+  return <MonitorReviewDialog key={markKey(selection.target)} s={snapshot} target={selection.target} close={()=>{}} inline/>;
+}
+
 export function SelectedResultDialog({snapshot,selection,close,onOpenSource,openRelated}:{
-  snapshot:Snapshot;selection:Selection;close:()=>void;onOpenSource?:()=>void;openRelated?:OpenRelated;
+  snapshot:Snapshot;selection:ResultReviewSelection;close:()=>void;onOpenSource?:()=>void;openRelated?:OpenRelated;
 }) {
   if(selection.projectId!==snapshot.project.id)return null;
   const leave=(next:()=>void)=>{flushSync(close);next();};
@@ -69,7 +96,7 @@ export function SelectedResultDialog({snapshot,selection,close,onOpenSource,open
 
 export function ResultReviewEntry(props:Props) {
   const {snapshot,taskId,itemId,children,onOpenSource,openRelated}=props;
-  const [opened,setOpened]=useState<Selection>();
+  const [opened,setOpened]=useState<ResultReviewSelection>();
   const trigger=useRef<HTMLButtonElement>(null);
   const selection=selectResultReview(props);
   const close=()=>{setOpened(undefined);requestAnimationFrame(()=>{
@@ -86,19 +113,16 @@ export function ResultReviewEntry(props:Props) {
 
 function ReportDialog({snapshot,taskId,itemId,report,close,leave,onOpenSource}:{snapshot:Snapshot;taskId:string;itemId?:string;report:PresentedResult;
   close:()=>void;leave:(action:()=>void)=>void;onOpenSource?:()=>void}) {
-  const ref=useRef<HTMLDialogElement>(null),{api,openSourceSession,openAttemptSource}=useWorkdeck();
-  useLayoutEffect(()=>{const node=ref.current,trigger=document.activeElement;node?.showModal();return()=>{node?.close();if(trigger instanceof HTMLElement && trigger.isConnected)trigger.focus({preventScroll:true});};},[]);
+  const {api,openSourceSession,openAttemptSource}=useWorkdeck();
   const current=matchingReport(snapshot,taskId,itemId,report),round=reportRound(snapshot,report);
   const sessionId=report.sessionId,attemptId=report.record.attemptId;
   const canReply=current && resultReplyTarget(snapshot,taskId,current).target;
   const hasTransport=!!desktopHost() || (Reflect.has(api,'controlSession') && Reflect.has(api,'replyToResult') && typeof api.replyToResult==='function');
   const flags={projectReview:!canReply,sourceAction:()=>leave(()=>{if(sessionId)openSourceSession(sessionId);else if(attemptId)openAttemptSource(taskId,attemptId);})};
-  return createPortal(<dialog ref={ref} className="qmr-dialog qr-raw-review" aria-label="查看交付" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
-    if(e.target!==ref.current)return;const rect=e.currentTarget.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close();}}>
-    <header className="qmr-heading"><div><p>{snapshot.project.name}{round&&' / '+round}</p><h2>查看交付</h2></div><button autoFocus type="button" aria-label="关闭弹窗" onClick={close}><Icon name="close" size={18}/></button></header>
+  return <ReviewDialogFrame title="查看交付" caption={snapshot.project.name+(round?' / '+round:'')} close={close} className="qr-raw-review">
     <div className="qr-report-reader">{report.record.outputId && !current
       ? <p role="status">这份交付的版本已变化。请关闭后重新选择。</p>
       : <OfflineReportDraft.Provider value={!hasTransport}><ResultDocument {...flags} taskId={taskId} entry={report} statusLabel={reportState(snapshot,report)} allowEdit={false}/></OfflineReportDraft.Provider>}</div>
     {onOpenSource && <footer className="qmr-actions"><button type="button" onClick={()=>leave(onOpenSource)}>打开原任务<Icon name="arrow-right" size={13}/></button></footer>}
-  </dialog>,document.body);
+  </ReviewDialogFrame>;
 }

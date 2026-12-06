@@ -80,17 +80,41 @@ export async function checkKnowledge(store, webContents) {
   if (!directSelection) throw new Error('草稿选区未送达 Agent 连接入口');
   await wait(() => navigate('帮你记'), '打开帮你记');
   await openNote(legacyTitle);
-  await wait(() => webContents.executeJavaScript(`(() => {
+  const controls = await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
-    const title = document.querySelector('[aria-label="笔记标题"]');
+    const pane = body?.closest('.qr-reading-main');
+    const title = document.querySelector('input[aria-label="笔记标题"]');
     const share = document.querySelector('button[aria-label="分享笔记"]');
-    if (!body || title?.value !== ${JSON.stringify(legacyTitle)} || !share || body.clientHeight < innerHeight * 2) return false;
-    window.scrollTo(0, innerHeight);
-    const titleBox = title.getBoundingClientRect(), shareBox = share.getBoundingClientRect();
-    return window.scrollY > innerHeight / 2 && titleBox.top >= 0 && titleBox.bottom < innerHeight &&
-      body.getBoundingClientRect().top < 0 && shareBox.top >= 0 && shareBox.bottom < innerHeight &&
-      !share.textContent.trim() && !!share.querySelector('svg') && !share.disabled;
+    if (!pane || pane.scrollHeight <= pane.clientHeight * 2 || title?.value !== ${JSON.stringify(legacyTitle)} ||
+        !share || share.disabled || share.textContent.trim() || !share.querySelector('svg')) return false;
+    pane.scrollTop = pane.clientHeight;
+    if (pane.scrollTop < pane.clientHeight / 2 || body.getBoundingClientRect().top >= pane.getBoundingClientRect().top) return false;
+    function center(element) {
+      const rect = element.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2);
+      return rect.top >= 0 && rect.bottom <= innerHeight && element.contains(document.elementFromPoint(x,y)) && {x,y};
+    }
+    const titlePoint = center(title), sharePoint = center(share);
+    return titlePoint && sharePoint && { titlePoint, sharePoint };
   })()`), '滚动长笔记后标题和分享图标仍可用');
+  const pressAt = point => {
+    for (const type of ['mouseDown','mouseUp']) webContents.sendInputEvent({ type, ...point, button:'left', clickCount:1 });
+  };
+  pressAt(controls.titlePoint);
+  await wait(() => webContents.executeJavaScript(`document.activeElement?.getAttribute('aria-label') === '笔记标题'`), '滚动后可点击笔记标题');
+  // The isolated native bridge declines sharing. Capture the Web Share fallback
+  // so the real button can run without opening a system menu or writing the clipboard.
+  await webContents.executeJavaScript(`(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable:true, value:() => true });
+    Object.defineProperty(navigator, 'share', { configurable:true, value:async data => { window.smokeSharedNote = data; } });
+  })()`);
+  try {
+    pressAt(controls.sharePoint);
+    await wait(() => webContents.executeJavaScript(`window.smokeSharedNote?.title === ${JSON.stringify(legacyTitle)} &&
+      window.smokeSharedNote.text.includes('展览筹备记录 80')`), '滚动后可点击分享并取得完整笔记');
+  } finally {
+    await webContents.executeJavaScript(`delete navigator.canShare; delete navigator.share; delete window.smokeSharedNote;`);
+  }
   await webContents.executeJavaScript(`document.querySelector('button[aria-label="全屏阅读"]').click()`, true);
   await wait(() => webContents.executeJavaScript(`(() => {
     const page = document.fullscreenElement;
@@ -212,14 +236,14 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => webContents.executeJavaScript(`(() => {
     const input = document.querySelector('dialog[open] input[aria-label="搜索地点或地址"]');
     if (document.activeElement !== input || !input) return false;
-    return document.execCommand('insertText', false, '上海书城');
-  })()`), '搜索地点');
+    return document.execCommand('insertText', false, 'https://www.google.com/maps/search/?api=1&query=上海书城');
+  })()`), '粘贴 Google Maps 地点链接');
   await wait(() => webContents.executeJavaScript(`(() => {
     const choice = [...document.querySelectorAll('[role="option"]')].find(row => row.querySelector('strong')?.textContent === '上海书城');
     if (!choice) return false;
     choice.click();
     return true;
-  })()`), '选中本地匹配的地址');
+  })()`), '选中 Google Maps 链接对应的地点');
   await wait(() => click('保存', 'dialog.qr-place-picker'), '保存地点');
   await wait(() => webContents.executeJavaScript(`(() => {
     const editor = document.querySelector('[aria-label="笔记正文"]');
@@ -357,7 +381,8 @@ export async function checkKnowledge(store, webContents) {
     .then(() => false, error => String(error).includes('连接 Agent 后可生成简报'))`);
   if (!unavailableBrief) throw Error('离线任务简报未报告真实的 Agent 配置状态');
   const editedScheduleTitle = '核对展览集合时间';
-  await wait(() => click('编辑日程「' + todoText + '」', '.qh-schedule'), '点击日程标题打开编辑器');
+  await wait(() => click('查看日程 ' + todoText, '.qh-schedule'), '点击整行打开日程详情');
+  await wait(() => click('编辑日程「' + todoText + '」', 'dialog.qh-agenda-dialog[open]'), '从详情编辑日程');
   await wait(() => webContents.executeJavaScript(`(() => {
     const dialog = document.querySelector('dialog[aria-label="编辑日程"]');
     const input = dialog?.querySelector('input:not([type]), input[type="text"]');
@@ -373,13 +398,13 @@ export async function checkKnowledge(store, webContents) {
     return note?.body.includes(todoText) && todo && JSON.stringify(todo).includes(editedScheduleTitle);
   }, '保留原笔记文字及待办身份，持久化新的日程标题');
   await wait(() => webContents.executeJavaScript(`(() => {
-    const panel = document.querySelector('[aria-label="日程"]');
+    const panel = document.querySelector('dialog.qh-agenda-dialog[open]');
     if (!panel?.textContent.includes(${JSON.stringify(editedScheduleTitle)}) || !panel.textContent.includes('16:00')) return false;
     const box = panel.querySelector('input[type="checkbox"],[role="checkbox"]');
     if (!box) return false;
     box.click();
     return true;
-  })()`), '首页显示并勾选笔记日程');
+  })()`), '在详情中勾选已更名的笔记日程');
   await wait(() => webContents.executeJavaScript(`(() => {
     const text = document.querySelector('dialog.qh-outcome-dialog[open] textarea');
     if (!text) return false;
@@ -392,6 +417,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => click('保存并完成日程'), '保存日程结果');
   await wait(() => read().notes.some(row => row.todos?.some(todo =>
     todo.id === savedTodo.id && todo.completedAt && todo.outcome?.text === '原文中的展览资料已核对')), '结果与完成状态同步到笔记');
+  await wait(() => click('关闭详情', 'dialog.qh-agenda-dialog[open]'), '关闭已完成的日程详情');
   await wait(() => navigate('帮你记'), '打开已完成待办所在笔记');
   await openNote('日程测试');
   await wait(() => webContents.executeJavaScript(`(() => {

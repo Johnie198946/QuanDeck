@@ -19,7 +19,9 @@ export function admissionAttemptState(session?: Session | null): 'sent' | 'faile
   return 'unknown';
 }
 export function canRetryDispatch(session?: Session | null): boolean {
-  return !!session?.runtime && ['failed', 'cancelled'].includes(session.status) && session.dispatchPhase !== 'unknown' &&
+  const incident = session?.runtime?.incident;
+  const stoppedFailure = session?.status === 'paused' && incident?.status === 'open' && incident.kind === 'failure';
+  return !!session?.runtime && (stoppedFailure || ['failed', 'cancelled'].includes(session.status)) && session.dispatchPhase !== 'unknown' &&
     (rejectedAdmissionStopped(session) || session.dispatchPhase === 'acknowledged' && session.runtime.stoppedConfirmed === true);
 }
 

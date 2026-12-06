@@ -27,7 +27,7 @@ export function AnalysisQuestions({values,onChange,onClose,onSubmit,engine}:{val
   useEffect(()=>{input.current?.focus();},[index]);
   const next=()=>{if(!values[current.key].trim())return;if(index===2)onSubmit();else setIndex(index+1);};
   return createPortal(<dialog className="qpa-questions qpa-guide" ref={dialog} aria-labelledby="qpa-question-title" onCancel={e=>{e.preventDefault();onClose();}}>
-    <button type="button" className="qpa-guide-close" aria-label="关闭项目引导" onClick={onClose}><Icon name="close" size={16}/></button>
+    <button data-qd-dismiss type="button" className="qpa-guide-close" aria-label="关闭项目引导" onClick={onClose}><Icon name="close" size={16}/></button>
     <form className="qpa-guide-form" onSubmit={e=>{e.preventDefault();next();}}>
       <div className="qpa-guide-fields">
         <span aria-hidden="true" className="qpa-guide-mark"><Icon name="ask-ai" size={21}/></span>

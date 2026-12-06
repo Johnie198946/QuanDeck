@@ -1,4 +1,6 @@
+import {plainDeliveryIssue} from '../../src/data/publicResearch';
 import { inboxRows, inboxRowStatus, type InboxRow } from '../../src/components/projects/agentInboxData';
+import {pendingReviewSubmission} from '../../src/data/deliveryReview';
 import { taskKey } from '../../src/data/collaboration';
 import { latestAttempt } from '../../src/data/orchestration';
 import { overviewProject, type OverviewNode } from '../../src/data/overviewTree';
@@ -73,9 +75,11 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const stopped=state==='paused' || item?.status==='paused' || phase==='paused';
     const waiting=state==='blocked' || state==='in_review' || node.awaitingReview || node.bucket==='attention' ||
       !!item?.waiting || !!run?.awaitingReceipt || (!item && !!task.due?.date && task.due.date<snapshot.date);
-    const tone:BranchTone=done?'done':failed?'interrupted':stopped||waiting?'warning':'neutral';
+    const submitted = (!session || ['paused','done','completed','failed','cancelled'].includes(session.status)) && pendingReviewSubmission(snapshot,taskKey(task.id,item?.id));
+    const tone:BranchTone=done?'done':submitted?'warning':failed?'interrupted':stopped||waiting?'warning':'neutral';
     let status=row.session || row.results.length ? inboxRowStatus(row) : node.state;
     if(done)status='已完成';
+    else if(submitted)status='待验收';
     else if(!session && run)status=run.awaitingReceipt?'回执待核对':({starting:'准备执行',running:'执行中',completed:'已完成',blocked:'执行遇阻'} as const)[run.phase];
     else if(!session && !row.results.length) {
       if(state==='blocked')status='待处理';
@@ -88,7 +92,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     }
     const percent=done?100:native?.value!==undefined && native.total?Math.round(native.value/native.total*100):
       !session && typeof run?.percent==='number' && Number.isFinite(run.percent)?run.percent:undefined;
-    const detail=ledger?.blockReason || row.problem || native?.stage || run?.error || run?.activity || node.detail || item?.expected;
+    const detail=(submitted && (submitted.unresolved.length ? '本版未完成：'+submitted.unresolved.map(plainDeliveryIssue).join(' ') : '成果已交付，等你验收。')) || ledger?.blockReason || row.problem || native?.stage || run?.error || run?.activity || node.detail || item?.expected;
     return {...base,tone,status,percent,detail,started:!!run||!!session||done||!!latest||['running','in_review','failed','paused'].includes(state||'')||!!row.results.length};
   });
 }

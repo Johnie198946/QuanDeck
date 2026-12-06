@@ -1,3 +1,4 @@
+import {previewTitle} from './previewText';
 import './list-review.css';
 import './project-inbox-review.css';
 import { useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -34,7 +35,7 @@ function LibraryCard({entry,badge,onOpen,onDelete}:{
     <button type="button" className="qr-library-link qdir-open qd-directory-card" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'}>
       <NoteCardCover note={note}/>
-      <strong className="qr-project-name">{title}</strong>
+      <strong className="qr-project-name">{previewTitle(title)}</strong>
       <span className="qdir-summary" id={description}>{summary}</span>
       <span className="qdir-meta"><time dateTime={at}>{draftAt && '草稿 · '}{label}</time><span id={description+'-receipts'}>{badge}</span></span>
     </button>

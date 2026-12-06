@@ -6,6 +6,8 @@ import type { OutputAttachment, Snapshot, Task } from "./types";
 
 export type NoteDispatchMode = "start" | "split" | "joined" | "existing" | "conflict";
 export interface NoteWork {
+  independent?: boolean;
+  recoveredStartInputId?: string;
   request: string;
   agentId: string;
   logicKey: string;
@@ -144,6 +146,11 @@ function active(snapshot: Snapshot, task: Task) {
     row?.status !== "failed"
   );
 }
+// Older selected-text sends ran through intake before the execution claim.
+export function isIndependentNoteTask(task: Task | undefined) {
+  return !!task?.noteWork && (task.noteWork.independent === true ||
+    !!task.noteIntakeRequested && !!task.inputs?.some(input => input.noteSource?.selection));
+}
 function peerUnits(s: Snapshot, task: Task) {
   if (task.noteWork) return task.noteWork.units;
   if (task.originalTitle === undefined) return workUnits(task.title);
@@ -221,6 +228,14 @@ function directoryKey(path?: string) {
 function projectDirectory(s: Snapshot, agentId: string) {
   return directoryKey(s.project.workspacePath ?? s.runtimeConnections?.[agentId]?.projectPath);
 }
+// Public flight information can be verified independently while a peer researches
+// the same route. An actual shared write or a review of that peer's own work still waits.
+export function independentFlightLookup(unit:string,method='') {
+  if (!/(?:航班|机票|票价)/u.test(unit) || /(?:预订|预定|购买|下单|支付|改签|退票|(?:复核|审核|核对|验证|评审).{0,15}(?:对方|原任务|任务成果)|对方(?:交回|提供))/u.test(unit)) return false;
+  const write=writeScope(unit+'\n'+method);
+  return !write.unnamed && !write.paths.size;
+}
+
 function workDirectory(s: Snapshot, task: Task) {
   const chosen = task.sourceDirectory?.path ?? task.noteWork?.sourceDirectory;
   if (chosen) return directoryKey(chosen);
@@ -290,7 +305,9 @@ export function registerNoteWork(
 ): NoteDispatchRegistration {
   const logicKey = scopeSignature(origin.dispatch.logic, files, origin.dispatch.customTags,origin.continuation,origin.noteImageIds);
   const directory = directoryKey(origin.sourceDirectory);
-  const request = "send-" + hashText(JSON.stringify(directory ? [origin.key, logicKey, directory] : [origin.key, logicKey]));
+  const request = "send-" + hashText(JSON.stringify(origin.assignment
+    ? [origin.key,origin.dispatch.agentId,origin.assignment.requirement.trim(),logicKey,directory,origin.schedule]
+    : directory ? [origin.key,logicKey,directory] : [origin.key,logicKey]));
   const effectiveDirectory = directory ?? projectDirectory(s, origin.dispatch.agentId);
   const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory);
   const started = tasks.find((task) => task.noteWork?.request === request && (!origin.analyzeOnArrival || task.noteIntakeRequested));
@@ -306,6 +323,15 @@ export function registerNoteWork(
     };
   if (prior && !origin.analyzeOnArrival)
     return { ok: true, taskId: prior.taskId, dispatchMode: "joined", message: prior.detail };
+  if (origin.assignment) {
+    const requirement = origin.continuation?.requirement || origin.assignment.requirement.trim() || text;
+    const task = create(requirement);
+    task.owner = "agent";
+    task.noteWork = {independent:true,request,agentId:origin.dispatch.agentId,logicKey,units:[requirement],shared:[],waitsFor:[],
+      ...(directory && {sourceDirectory:directory})};
+    link(task,origin,text,request,files);
+    return {ok:true,taskId:task.id,dispatchMode:"start"};
+  }
   const saved = tasks.find(
     (task) =>
       !task.noteWork &&
@@ -318,7 +344,7 @@ export function registerNoteWork(
             logicKey,
       ),
   );
-  const peers = origin.analyzeOnArrival ? [] : tasks.filter((task) => task !== saved && active(s, task) && assigned(s, task));
+  const peers = origin.analyzeOnArrival ? [] : tasks.filter((task) => task !== saved && !isIndependentNoteTask(task) && active(s, task) && assigned(s, task));
   const methodText = noteMethodMaterials(origin.dispatch.logic, origin.dispatch.customTags);
   const peerMethods = new Map(peers.map(peer => [peer.id, taskMethods(peer)]));
   const mine: string[] = [],
@@ -451,17 +477,19 @@ export function noteWorkGuard(s: Snapshot, taskId: string): string | undefined {
     if (peer === task || workDirectory(s, peer) !== workDirectory(s, task) || (!work && !peer.noteWork)) return false;
     return executing(s, peer, task.noteIntakeRequested);
   });
+  const independent = isIndependentNoteTask(task);
   const methodText = taskMethods(task);
   const writerMethods = new Map(writers.map(peer=>[peer.id,taskMethods(peer)]));
   for (const unit of peerUnits(s, task))
     for (const peer of writers)
       for (const theirs of peerUnits(s, peer)) {
-        if (unitKey(unit) === unitKey(theirs))
+        const eitherIndependent = independent || isIndependentNoteTask(peer);
+        if (!eitherIndependent && unitKey(unit) === unitKey(theirs) && !independentFlightLookup(unit,methodText))
           return "「" + peer.title + "」已有执行会话，请结束重叠的执行后再试。";
-        const reason = writeConflict(unit+"\n"+methodText, theirs+"\n"+writerMethods.get(peer.id), !!work && !!peer.noteWork);
+        const reason = writeConflict(unit+"\n"+methodText, theirs+"\n"+writerMethods.get(peer.id), !eitherIndependent && !!work && !!peer.noteWork);
         if (reason) return reason + "，请等「" + peer.title + "」结束后再写入。";
       }
-  if (!work) return;
+  if (!work || independent) return;
   const blockers = work.waitsFor.map((id) => s.tasks[id]).filter((peer) => peer && workDirectory(s, peer) === workDirectory(s, task) && (task.noteIntakeRequested ? executing(s, peer, true) : active(s, peer)));
   if (blockers.length)
     return (
@@ -474,8 +502,14 @@ export function renderNoteWorkBoundary(s: Snapshot, taskId: string) {
   const task = s.tasks[taskId],
     work = task?.noteWork;
   if (!work) return "";
+  if (isIndependentNoteTask(task)) {
+    const source = task.inputs?.find(input => input.noteSource?.selection);
+    const assigned = work.independent ? work.units :
+      [source?.continuation?.requirement || source?.noteCustomTags?.join("\n") || work.units.join("\n")];
+    return ["这是用户单独发送的任务。按本次要求和随附思路独立完成。原选段是来源材料，其他会话的进展仅供背景参考。",...assigned].join("\n");
+  }
   const peers = Object.values(s.tasks).filter(
-    (t) => t.id !== taskId && workDirectory(s, t) === workDirectory(s, task) && active(s, t) && (t.noteWork || t.owner === "agent"),
+    (t) => t.id !== taskId && !isIndependentNoteTask(t) && workDirectory(s, t) === workDirectory(s, task) && active(s, t) && (t.noteWork || t.owner === "agent"),
   );
   return [
     "下列各项来自选中的笔记，包含需求和背景。只执行以下认领事项。",
@@ -484,7 +518,7 @@ export function renderNoteWorkBoundary(s: Snapshot, taskId: string) {
     ...peers
       .slice(0, 16)
       .map((peer) => "同项目任务 " + peer.id + "：" + peerUnits(s, peer).join("；").slice(0, 240)),
-    '发现重复时，先停做争议部分。用 checkpoint 的 overlap 字段报告 {"taskId":"对方任务编号","mine":"本次完整条目","theirs":"对方完整条目","reason":"为何重叠"}，只继续无争议事项。若剩下的工作只能等对方成果到齐后复核，在 overlap 中加 waitForResult:true。系统会把成果送回本会话。不要更改别人的文件。',
+    '查公开航班、票价、地点或照片时，在本任务里直接核实；其他任务也在查同一主题时，无需等待对方。只有写入相同文件或确实需要对方的专属成果时，先停做争议部分。用 checkpoint 的 overlap 字段报告 {"taskId":"对方任务编号","mine":"本次完整条目","theirs":"对方完整条目","reason":"为何重叠"}，只继续无争议事项。若剩下的工作只能等对方成果到齐后复核，在 overlap 中加 waitForResult:true。系统会把成果送回本会话。不要更改别人的文件。',
   ].join("\n");
 }
 
@@ -524,12 +558,13 @@ function shareUnit(task: Task, peer: Task, unit: string) {
 export function reconcileNoteCheckpoint(s: Snapshot, taskId: string, remaining: string[]) {
   const task = s.tasks[taskId],
     work = task?.noteWork;
-  if (!work || !remaining.length) return remaining;
+  if (!work || !remaining.length || isIndependentNoteTask(task)) return remaining;
   const peers = Object.values(s.tasks).filter(
-    (peer) => peer !== task && workDirectory(s, peer) === workDirectory(s, task) && active(s, peer) && (peer.noteWork || executing(s, peer)),
+    (peer) => peer !== task && !isIndependentNoteTask(peer) && workDirectory(s, peer) === workDirectory(s, task) && active(s, peer) && (peer.noteWork || executing(s, peer)),
   );
   const retained: string[] = [];
   for (const unit of remaining) {
+    if (independentFlightLookup(unit,taskMethods(task))) {retained.push(unit); continue;}
     if (work.shared.some((entry) => unitKey(entry.unit) === unitKey(unit))) continue;
     const matches = peers.filter((peer) =>
       peerUnits(s, peer).some((theirs) => unitKey(theirs) === unitKey(unit)),
@@ -601,6 +636,7 @@ export function checkpointOverlap(s: Snapshot, id: string, value: unknown) {
     throw Error("项目中没有这两个仍有效的认领条目");
   const unit = row.mine as string,
     theirs = row.theirs as string;
+  if (isIndependentNoteTask(task) || isIndependentNoteTask(peer) || independentFlightLookup(unit,taskMethods(task))) return;
   const request = JSON.stringify(["report", id, peer.id, unit, theirs]);
   const exact = unitKey(unit) === unitKey(theirs) && methodMatches(s, peer, task.noteWork.logicKey);
   if (exact) shareUnit(task, peer, unit);

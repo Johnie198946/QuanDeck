@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+
+export async function verifySelectionReply(page, origin) {
+  const storageKey = 'quandeck.personal-knowledge.v1';
+  const noteTitle = '选词回答状态验收';
+  const quote = '哪条路适合步行？';
+  const question = '从南出口出发要怎么走？';
+  const streamed = '这段流式内容只能在主动展开后读到';
+  const answer = '先走到**南出口**，沿人行道向东，在第二个路口转弯。';
+  const editor = page.getByRole('textbox', {name:'笔记正文'});
+
+  async function reopen() {
+    await page.reload();
+    await page.getByRole('button', {name:'帮你记', exact:true}).click();
+    await page.getByRole('button', {name:noteTitle, exact:true}).click();
+    await editor.waitFor();
+  }
+
+  await page.goto(origin);
+  await page.getByRole('button', {name:'帮你记', exact:true}).waitFor();
+  await page.evaluate(({storageKey,noteTitle,quote}) => {
+    const at = new Date().toISOString();
+    const note = {id:'selection-reply',title:noteTitle,body:'京都车站\n\n**'+quote+'**\n\n行前核对。',
+      createdAt:at,updatedAt:at,revision:1,attachments:[],history:[],expansions:[]};
+    localStorage.setItem(storageKey,JSON.stringify({schema:1,decisions:[],notes:[note]}));
+  },{storageKey,noteTitle,quote});
+  await reopen();
+  const details = page.getByRole('complementary',{name:'笔记详情分栏'});
+  const columns = () => page.locator('.qr-reading-layout').evaluate(layout =>
+    [...layout.querySelectorAll('.qr-reading-main,.qr-note-context')].map(node => {
+      const {x,width} = node.getBoundingClientRect();
+      return {x,width};
+    }));
+  for (const width of [1440, 720]) {
+    await page.setViewportSize({width,height:900});
+    await details.waitFor({state:'hidden'});
+    const before = await columns();
+    await page.getByRole('button',{name:'展开右侧分栏',exact:true}).click();
+    await details.waitFor();
+    assert.deepEqual(await columns(),before,'details must overlay without changing the workspace columns');
+    assert.equal(await details.locator('..').evaluate(node=>getComputedStyle(node).position),'fixed');
+    await details.getByRole('button',{name:'收起右侧分栏'}).click();
+    assert.deepEqual(await columns(),before);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(storageKey => {
+    const fixture = window.selectionReply = {requests:[],writeAttempts:0};
+    window.quandeckDesktop = {
+      platform:'darwin',
+      readKnowledge:async () => localStorage.getItem(storageKey),
+      compareKnowledge:async (before,after) => {
+        if (JSON.parse(after).notes[0].expansions.length && ++fixture.writeAttempts===1) {
+          await new Promise(resolve => {fixture.releaseFailedSave=resolve;});
+          throw Error('写盘暂不可用');
+        }
+        if (before!==localStorage.getItem(storageKey)) return false;
+        localStorage.setItem(storageKey,after);
+        return true;
+      },
+      onNoteAnswerProgress:listener => {
+        fixture.emitProgress = (stage,text) => {
+          const {requestId,noteId} = fixture.requests.at(-1);
+          listener({requestId,noteId,stage,text});
+        };
+        return () => {delete fixture.emitProgress;};
+      },
+      expandKnowledge:input => {
+        fixture.requests.push(input);
+        return new Promise(resolve => {fixture.answer=text => resolve({answer:text,sourceIds:[]});});
+      }
+    };
+  },storageKey);
+
+  await editor.evaluate(node => {
+    node.focus();
+    const range = new Range();
+    range.selectNodeContents(node.querySelector('strong'));
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.getByRole('button', {name:'就这段提问',exact:true}).click();
+  const composer = page.getByRole('dialog',{name:'就这段提问'});
+  await composer.getByRole('textbox',{name:'补充问题'}).fill(question);
+  await composer.getByRole('button',{name:'发送问题'}).click();
+  const chat = page.getByRole('dialog',{name:'选段回答'});
+  await chat.getByText('等待回答',{exact:false}).waitFor();
+  const request = await page.evaluate(() => window.selectionReply.requests[0]);
+  assert.equal(request.selection.quote,quote);
+  assert.equal(request.question,question);
+  await page.evaluate(streamed => window.selectionReply.emitProgress('responding',streamed),streamed);
+  await chat.getByText(streamed,{exact:true}).waitFor();
+  await page.evaluate(answer => window.selectionReply.answer(answer),answer);
+  await chat.getByText('正在保存回答…',{exact:true}).waitFor();
+  await page.waitForFunction(() => !!window.selectionReply.releaseFailedSave);
+  await page.evaluate(() => window.selectionReply.releaseFailedSave());
+
+  await chat.getByRole('button',{name:'重试保存'}).click();
+  await chat.getByRole('textbox',{name:'追问'}).waitFor();
+  await chat.getByText('南出口',{exact:true}).waitFor();
+  const saved = await page.evaluate(key => ({
+    requestCount:window.selectionReply.requests.length,writeAttempts:window.selectionReply.writeAttempts,
+    note:JSON.parse(localStorage.getItem(key)).notes[0]
+  }),storageKey);
+  assert.equal(saved.requestCount,1,'storage retry must not resend to the Agent');
+  assert.equal(saved.writeAttempts,2);
+  assert.equal(saved.note.expansions.length,1);
+  assert.equal(saved.note.expansions[0].answer,answer);
+  assert.equal(saved.note.body.includes('南出口'),false);
+
+  const follow = chat.getByRole('textbox',{name:'追问'});
+  await follow.fill('请补上第二个路口的地标。');
+  await follow.press('Shift+Enter');
+  await follow.press('End');
+  await page.keyboard.insertText('顺便说明无障碍路线。');
+  await follow.press('Enter');
+  await page.waitForFunction(() => window.selectionReply.requests.length===2);
+  const next = await page.evaluate(() => window.selectionReply.requests[1]);
+  assert.equal(next.parentAnswerId,saved.note.expansions[0].id);
+  assert.match(next.question,/地标。\n顺便说明/);
+  await chat.getByText('南出口',{exact:true}).waitFor();
+  await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
+  await chat.getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
+  await chat.getByRole('textbox',{name:'追问'}).waitFor();
+  assert.equal(await chat.locator('.qr-chat-turn').count(),2);
+  await chat.getByRole('button',{name:'关闭回答面板'}).click();
+  await reopen();
+  const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
+  assert.equal(persisted.length,2);
+  assert.equal(persisted[1].parentAnswerId,persisted[0].id);
+  return {overlay:true,selectionSend:true,streamVisible:true,saveRetry:true,followUp:true,reopened:true};
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+  const browser = await chromium.launch({headless:true,channel:'chrome'});
+  try {
+    console.log('PASS overlay and note chat',await verifySelectionReply(await browser.newPage(),process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173'));
+  } finally {await browser.close();}
+}

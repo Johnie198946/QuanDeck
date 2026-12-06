@@ -14,6 +14,20 @@ export async function checkMaintenance(core, store, webContents) {
     await invoke('setCodexApprovalMode', mode);
     require(await invoke('getCodexApprovalMode') === mode && store.read('runtime.codexApprovalMode') === mode, 'approval setting round trip');
   }
+  // Existing installations may have granted full access specifically to Codex.
+  await invoke('setCodexApprovalMode', 'full');
+  const agentModes = () => invoke('getAgentApprovalSettings');
+  const modeOf = (rows, tool) => rows.find(row => row.tool === tool)?.mode;
+  const separate = await agentModes();
+  require(modeOf(separate, 'codex') === 'full' && modeOf(separate, 'workbuddy') === 'manual', 'existing grant stays with Codex');
+  const workbuddy = separate.find(row => row.tool === 'workbuddy');
+  for (const value of workbuddy.supportedModes) {
+    await invoke('setAgentApprovalMode', 'workbuddy', value);
+    require(modeOf(await agentModes(), 'workbuddy') === value && await invoke('getCodexApprovalMode') === 'full', 'WorkBuddy mode round trip is independent');
+  }
+  await invoke('setAgentApprovalMode', 'workbuddy', 'manual');
+  await invoke('setAgentApprovalMode', 'codex', 'manual');
+  require(await invoke('getCodexApprovalMode') === 'manual', 'both settings paths use the same stored Codex mode');
   const exported = await invoke('exportProject', current);
   require(exported.projectId === current && JSON.stringify([...exported.files].sort()) === JSON.stringify(['blackboard.md', 'ledger.md', 'project-memory.json', 'project-memory.md']), 'renderer IPC business-memory export result');
   const memory = readFileSync(path.join(exported.generation, 'project-memory.md'), 'utf8');
@@ -55,5 +69,5 @@ export async function checkMaintenance(core, store, webContents) {
   } finally { isolated?.close(); rmSync(sandbox, { recursive: true, force: true }); }
   const projectViews = path.join(store.directory, 'projections', current);
   require(readdirSync(projectViews).filter(name => /^[a-f0-9]{64}$/.test(name)).length <= 20, 'bounded generated views');
-  return { ok: true, ipcCodexApprovalModes: true, ipcExport: true, ipcRepair: true, ipcErasePreview: true, ipcInvalidEraseRejected: true, ipcProjectDeletePreview: true, ipcInvalidProjectDeleteRejected: true, isolatedErasure: true, restoredErasureReplay: true, nativeConfirmationBypassed: false, usesUserData: false };
+  return { ok: true, ipcCodexApprovalModes: true, ipcAgentApprovalModes: true, ipcExport: true, ipcRepair: true, ipcErasePreview: true, ipcInvalidEraseRejected: true, ipcProjectDeletePreview: true, ipcInvalidProjectDeleteRejected: true, isolatedErasure: true, restoredErasureReplay: true, nativeConfirmationBypassed: false, usesUserData: false };
 }

@@ -11,7 +11,7 @@ function actions(item:Material,handlers:Handlers) {
   const {entry,todo}=item.part,result=item.delivery;
   const openSource=()=>result && 'projectId' in entry && entry.taskId
     ? handlers.onOpenResult(entry.projectId,entry.taskId,result.itemId,result.id) : handlers.openEntry(entry);
-  const edit=todo && 'noteId' in entry ? ()=>handlers.onRecord(entry.noteId,todo,todo.followup&&!todo.followup.receivedAt?'receive':'record') : undefined;
+  const edit=todo && 'noteId' in entry ? ()=>handlers.onRecord(entry.noteId,todo) : undefined;
   return {openSource,edit};
 }
 

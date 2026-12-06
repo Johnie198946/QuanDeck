@@ -56,7 +56,7 @@ export function CanvasCardSearch({notes,board,pick,close}:{notes:Map<string,Canv
   });
   return <dialog className="qd-method-dialog qd-search-cards" aria-label="查找卡片" ref={dialog}
     onCancel={e=>{e.preventDefault();close();}} onKeyDown={e=>{if(e.key==='Escape')e.stopPropagation();}}>
-    <header><h3>查找卡片</h3><button aria-label="关闭窗口" onClick={close}><Icon name="close" size={17}/></button></header>
+    <header><h3>查找卡片</h3><button data-qd-dismiss aria-label="关闭窗口" onClick={close}><Icon name="close" size={17}/></button></header>
     <input type="search" autoFocus aria-label="搜索画布卡片" placeholder="搜索名称或说明" value={query} onChange={e=>setQuery(e.target.value)}/>
     <div className="qd-lookup-rows">{cards.map(node=><button type="button" key={node.noteId} onClick={()=>pick(node.noteId)}>
       <span>{notes.get(node.noteId)?.title}</span><Icon name="arrow-right" size={14}/></button>)}

@@ -1,15 +1,19 @@
 import type { NoteTableSizes } from '../../data/noteTableSizes';
 import { restoreTableSizes } from './noteTableLayout';
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { KnowledgeLibrary, NoteExpansion } from '../../data/knowledgeNotes';
+import { locateSelection, type KnowledgeLibrary, type NoteExpansion } from '../../data/knowledgeNotes';
+import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
+import { findIdeaPassage, isCardCode, readableBlocks } from '../../../ui/workbench/NoteBlocks';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import { LinkCard, NoteFileCard, safeNoteUrl } from './NoteInlineCards';
 import { DeferredNoteImage } from './NoteThumbnail';
-import { NoteAnswerBody } from './NoteAnswerBody';
+import { NoteResultTray } from './NoteResultTray';
+import { NoteAnswerFigure } from './NoteAnswerBody';
+import { answerEmphasis } from './answerEmphasis';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { NoteCompletionChart } from './NoteWorkspaceAnswer';
 import { NotePictureTools } from './NotePictureTools';
@@ -28,6 +32,100 @@ interface ReaderProps {
 }
 
 const fileId = (url?: string) => url?.match(/^attachment:([a-z0-9-]+)$/i)?.[1];
+
+type MarkdownElement = NonNullable<ExtraProps['node']>;
+type MarkdownParent = Pick<MarkdownElement, 'children'>;
+const ReaderAnswers = createContext<(index:number)=>ReactNode>(()=>null);
+
+function ReaderParagraph({children}:{children?:ReactNode}) {
+  return <div className="qn-reader-paragraph">{children}</div>;
+}
+
+function ReaderSlot({node, children}:ExtraProps & {children?:ReactNode}) {
+  const render = useContext(ReaderAnswers);
+  const index = node?.properties.readerAnswerIndex;
+  return typeof index === 'number' ? render(index) : <div>{children}</div>;
+}
+
+// A paragraph may cover several soft lines, even inside an emphasis span or link.
+// Split only at the source newline where a result belongs, keeping markup on either side.
+function splitReaderLine(children:MarkdownElement['children'], line:number, endOffset:number):
+  [MarkdownElement['children'], MarkdownElement['children']] | undefined {
+  for (const [i, child] of children.entries()) {
+    const pos = child.position;
+    if (!pos) continue;
+    if (pos.start.line > line) return [children.slice(0,i), children.slice(i)];
+    if (pos.end.line <= line) continue;
+    const before = children.slice(0,i), after = children.slice(i+1);
+    const boundary = {line:line+1, column:1, offset:endOffset+1};
+    if (child.type === 'element') {
+      if (child.tagName === 'br') return [before, after];
+      const parts = splitReaderLine(child.children, line, endOffset);
+      if (!parts) continue;
+      if (parts[0].length) before.push({...child, children:parts[0]});
+      if (parts[1].length) after.unshift({...child, children:parts[1], position:{start:boundary,end:pos.end}});
+    } else if (child.type === 'text') {
+      const lines = child.value.split(/\r?\n/);
+      const count = line - pos.start.line + 1;
+      if (lines.length <= count) continue;
+      before.push({...child, value:lines.slice(0,count).join('\n')});
+      after.unshift({...child, value:lines.slice(count).join('\n'), position:{start:boundary,end:pos.end}});
+    } else continue;
+    return [before, after];
+  }
+}
+
+function answerPlacement(body:string, answers:NoteExpansion[]) {
+  return () => (tree:MarkdownParent) => {
+    // Find the innermost Markdown block containing the end of the selection.
+    // Place list/table results inside their item/cell so the document stays valid.
+    function attach(parent:MarkdownParent, at:number, slot:MarkdownElement):boolean {
+      for (const [i, node] of parent.children.entries()) {
+        if (node.type !== 'element' || node.position?.start.offset === undefined ||
+          node.position.end.offset === undefined || at < node.position.start.offset || at >= node.position.end.offset) continue;
+        if (attach(node, at, slot)) return true;
+        if (['p','li','td','th','blockquote'].includes(node.tagName)) {
+          const lineEnd = body.indexOf('\n', at);
+          const split = lineEnd >= 0 && lineEnd < node.position.end.offset
+            ? splitReaderLine(node.children, body.slice(0,lineEnd).split('\n').length, lineEnd)
+            : undefined;
+          if (split) node.children = [...split[0], slot, ...split[1]];
+          else node.children.push(slot);
+          return true;
+        }
+        if (/^(h[1-6]|pre|hr|table)$/.test(node.tagName)) {
+          // Add after earlier results sharing this heading or code block.
+          let after = i + 1;
+          while (after < parent.children.length) {
+            const sibling = parent.children[after];
+            if (sibling.type !== 'element' || sibling.properties.readerAnswerIndex === undefined) break;
+            after++;
+          }
+          parent.children.splice(after, 0, slot);
+          return true;
+        }
+      }
+      return false;
+    }
+    const detached:MarkdownElement[] = [];
+    for (const [index, item] of answers.entries()) {
+      if (!item.answer.trim() || (item as NoteExpansion & {insertedIntoBodyAt?:string}).insertedIntoBodyAt) continue;
+      const slot:MarkdownElement = {type:'element', tagName:'div', properties:{readerAnswerIndex:index}, children:[]};
+      let at:number | undefined;
+      if (item.sourceIdeaId) {
+        const idea = findIdeaPassage(body, item.sourceIdeaId);
+        if (idea) at = idea.offset + idea.markdown.trimEnd().length - 1;
+      } else {
+        const selection = previewAnswerSelection(body, item);
+        const start = selection && locateSelection(body, selection);
+        if (selection && start !== undefined) at = start + selection.quote.trimEnd().length - 1;
+      }
+      if (at === undefined || !attach(tree, at, slot)) detached.push(slot);
+    }
+    if (detached.length) tree.children.push({type:'element', tagName:'aside',
+      properties:{className:['qn-reader-detached']}, children:[{type:'element',tagName:'small',properties:{},children:[{type:'text',value:'原文位置已变化'}]}, ...detached]});
+  };
+}
 
 export function NoteReader({ library, tableSizes, noteId, title, body, files, incoming, imageUrls, expansions }: ReaderProps) {
   const [isReading, setReading] = useState(false);
@@ -86,9 +184,27 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
     window.scrollTo({ left: previous.x, top: previous.y, behavior: 'instant' });
   }
 
+  function answerCard(index:number) {
+    const item = expansions![index];
+    return <section className="qn-reader-answer"><NoteResultTray key={item.id} noteId={noteId} answer={item} files={files} library={library} imageUrls={imageUrls}
+      answerTools={<>{item.workspace && <NoteCompletionChart result={item.workspace}/>}
+        {!!item.sources?.length && <details><summary>查阅来源 · {item.sources.length} 条</summary>
+          <ul>{item.sources.map((source,i)=><li key={i}><a href={safeNoteUrl(source.url)} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul></details>}
+        <NoteAnswerCopyButton answer={item.answer}/></>}/></section>;
+  }
+
   function markdown(value: string) {
     const components: ComponentProps<typeof ReactMarkdown>['components'] = {
-      p: ({ children }) => <div className="qn-reader-paragraph">{children}</div>,
+      div: ReaderSlot,
+      pre: ({children}) => <NoteAnswerFigure>{children}</NoteAnswerFigure>,
+      code: ({node, children, className}) => {
+        const raw = String(children).replace(/\n$/, '');
+        const start = node?.position?.start.offset, end = node?.position?.end.offset;
+        if (start !== undefined && end !== undefined && isCardCode(raw, node?.properties.className))
+          return <span className="qn-reader-component">{readableBlocks(value.slice(start,end))}</span>;
+        return <code className={className}>{children}</code>;
+      },
+      p: ReaderParagraph,
       a: ({ href, title: label, children }) => {
         const id = fileId(href);
         if (id) return <NoteFileCard noteId={noteId} file={files.find(file => file.id === id)} label={String(children)}
@@ -104,8 +220,8 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
         return url ? <img src={url} data-note-image={fileId(typeof src === 'string' ? src : undefined)} alt={alt || '笔记插图'} /> : <span>{alt || '图片'}</span>;
       },
     };
-    return <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={components}
-      urlTransform={url => fileId(url) ? url : safeNoteUrl(url)}>{value}</ReactMarkdown>;
+    return <ReaderAnswers.Provider value={answerCard}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis,{starts:new Set(expansions?.map(a=>a.answer.trim().split('\n',1)[0]))}]]} rehypePlugins={[answerPlacement(value, expansions ?? [])]} components={components}
+      urlTransform={url => fileId(url) ? url : safeNoteUrl(url)}>{value}</ReactMarkdown></ReaderAnswers.Provider>;
   }
 
   return <>
@@ -119,18 +235,12 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
         close();
       }}>
       <section ref={page} className="qn-reader-page" tabIndex={0}>
-        <button type="button" className="qn-reader-close" aria-label="退出全屏阅读" title="退出全屏阅读（Esc）" onClick={close}>
+        <button data-qd-dismiss type="button" className="qn-reader-close" aria-label="退出全屏阅读" title="退出全屏阅读（Esc）" onClick={close}>
           <Icon name="close" size={22} />
         </button>
-        <article className="qn-reader-copy" ref={article} tabIndex={-1}>
+        <article className="qn-reader-copy qd-answer-content" ref={article} tabIndex={-1}>
           {title && <h1>{title}</h1>}
           {markdown(body)}
-          {expansions?.map(item => <section className="qn-reader-answer" key={item.id}>
-            <h2>{item.question}</h2>
-            {item.workspace && <NoteCompletionChart result={item.workspace}/>}
-            <NoteAnswerBody text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library} full/>
-            <NoteAnswerCopyButton answer={item.answer}/>
-          </section>)}
         </article>
         <NotePictureTools root={article}/>
       </section>

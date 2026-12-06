@@ -57,7 +57,9 @@ export function goalDeliveryReadiness(snapshot:Snapshot,key:string,artifact?:Col
   submission??=c?currentSubmission(c,key):undefined;
   artifact??=submission&&c?.artifacts.find(a=>a.id===submission!.artifactId&&a.key===key);
   const slots=[...new Map(plans.flatMap(p=>p.slots.filter(s=>!s.retired&&s.taskKey===key)).map(s=>[s.id,s])).values()];
-  const unresolved=submission?.unresolved??[];
+  const accepted = task?.status === 'done' && task.acceptedArtifactId === artifact?.id && submission
+    ? c?.reviews.find(row => row.submissionId === submission.id && row.verdict === 'accepted') : undefined;
+  const unresolved = accepted?.acknowledgedRemaining ? [] : (submission?.unresolved ?? []);
   const missingSlots=slots.filter(slot=>slot.contract?slot.contract.required&&!receiptForSlot(artifact,slot):!artifact||!(artifact.deliverySlotIds?.includes(slot.id)||(artifact.deliverySlotIds===undefined&&slots.length===1&&!unresolved.length)));
   const applicable=plans.length>0;
   const current=applicable&&plans.every(plan=>{

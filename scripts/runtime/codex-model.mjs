@@ -1,0 +1,37 @@
+export function optionalCodexMetadata(failure) {
+  // Older app-servers may lack discovery. A timed-out modern server has not
+  // confirmed a default; silently inheriting its global model can dispatch elsewhere.
+  if (/timed?\s*out|timeout|超时/i.test(failure?.message || '')) throw failure;
+  return null;
+}
+
+export function confirmCodexModel(requested, received) {
+  if (requested && typeof received === 'string' && received !== requested)
+    throw Object.assign(new Error(`Codex 返回的模型「${received}」与请求的「${requested}」不一致，尚未发送内容。`), {code:'MODEL_MISMATCH', incident:'model'});
+}
+// Ask the same app-server that will own the turn. Its account catalog can differ
+// from the desktop app or the user's global config. Never edit the CLI config.
+export async function codexAccountModel(rpc, config, explicit, knownAccount) {
+  if (!config || config.model_provider && config.model_provider !== 'openai' ||
+      config.openai_base_url || process.env.OPENAI_BASE_URL || config.model_providers?.openai ||
+      config.chatgpt_base_url && config.chatgpt_base_url.replace(/\/$/, '') !== 'https://chatgpt.com/backend-api') return explicit;
+  const account = knownAccount ?? await rpc.call('account/read', {refreshToken:false}, 7000).catch(optionalCodexMetadata);
+  if (!['chatgpt','chatgptAuthTokens'].includes(account?.account?.type)) return explicit;
+  const requested = explicit || config.model;
+  const seen = new Set();
+  let cursor, defaultModel;
+  do {
+    const page = await rpc.call('model/list', {limit:100, includeHidden:true, ...(cursor && {cursor})}, 7000).catch(optionalCodexMetadata);
+    if (!Array.isArray(page?.data) || !page.data.length) return explicit;
+    for (const entry of page.data) {
+      if (!entry || typeof entry.model !== 'string' || !entry.model) continue;
+      if (requested && requested === entry.model) return requested;
+      if (entry.isDefault) defaultModel = entry.model;
+    }
+    cursor = page.nextCursor;
+    if (cursor && seen.has(cursor)) return explicit;
+    seen.add(cursor);
+  } while (cursor);
+  if (explicit) throw Object.assign(new Error(`当前 Codex 账户的模型清单中没有「${explicit}」，该模型不可用。请在 Agent 连接中选择可用模型${defaultModel ? '，例如「'+defaultModel+'」' : ''}。`), {code:'MODEL_NOT_IN_CATALOG', incident:'model'});
+  return defaultModel;
+}

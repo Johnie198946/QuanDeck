@@ -1,3 +1,4 @@
+import { hashText } from './contentHash';
 import { discussionSummary } from './discussionSnippets';
 import { parseDiscussionResponse } from './discussionPresentation';
 import type { Session, Snapshot, Task } from "./types";
@@ -154,6 +155,33 @@ export function waitingHeadline(s: Session) {
 }
 
 /** Only surface a question the source actually supplied for the current turn. */
+
+export function executionQuestionKey(session:Session,question:string) {
+  return 'task-question:'+hashText(JSON.stringify([session.runtime?.runId,session.rounds.at(-1)?.id,question]));
+}
+
+// A validated blocker can carry a real follow-up question inside its submission
+// envelope. Only offer an ordinary answer for the live execution that owns it.
+export function executionQuestion(session:Session,snapshot:Snapshot):string|null {
+  const rt=session.runtime, pending=pendingSessionStatus(session);
+  if (!rt || rt.purpose!=='execution' || session.linkedAsHistory || pending==='waiting_permission' ||
+      session.status==='waiting_permission' || ['failed','archived','cancelled'].includes(session.status)) return null;
+  const binding=rt.collaboration;
+  if (binding) {
+    const unit=snapshot.collaboration?.tasks[binding.workItemId?binding.taskId+'::'+binding.workItemId:binding.taskId];
+    if (!unit || unit.archived || unit.activeRunId!==binding.runId ||
+        ['done','cancelled','in_review','waiting_permission'].includes(unit.status)) return null;
+  }
+  const issue=rt.submissionIssue;
+  if (!pending && issue) {
+    const question=issue.message.trim();
+    return session.status==='waiting_reply' && issue.code==='AGENT_BLOCKED' &&
+      rt.submissionReceipts?.some(receipt=>receipt.ok && receipt.kind==='blocker' && receipt.messageId===issue.messageId) &&
+      /[?？]$/u.test(question) ? question : null;
+  }
+  return waitingQuestion(session,snapshot);
+}
+
 export function waitingQuestion(session: Session, snapshot?: Snapshot): string | null {
   const pending = Object.values(session.runtime?.requests ?? (session.runtime?.request ? { [session.runtime.request.id]: session.runtime.request } : {}));
   const request = pending.find(value => value.kind === 'permission') ?? pending.at(-1);

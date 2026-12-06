@@ -1,5 +1,5 @@
-export async function seedNoteAgentSession(page, { received = false, prepareSources = false, readEvidence = false, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
-  await page.addInitScript(({ received, prepareSources, readEvidence, aiTitle, taskTitle, returnedNote, resultBody }) => {
+export async function seedNoteAgentSession(page, { received = false, prepareSources = false, readEvidence = false, activityReview, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
+  await page.addInitScript(({ received, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody }) => {
     if (aiTitle) localStorage.setItem('quandeck.configured-agents.v1', JSON.stringify([{tool:'codex', agentId:'codex', connectionId:'test'}]));
     const key = 'quandeck.personal-knowledge.v1';
     const quote = '比较京都到和歌山的路线。';
@@ -99,6 +99,13 @@ export async function seedNoteAgentSession(page, { received = false, prepareSour
     let ready;
     const get = () => ready ??= backend();
     window.quandeckDesktop = {
+      ...(activityReview && {
+        readActivityReview: async () => activityReview,
+        onActivityReviewChange: listener => {
+          window.addEventListener('fixture-activity-change', listener);
+          return () => window.removeEventListener('fixture-activity-change', listener);
+        },
+      }),
       platform: 'darwin', bootstrap: async () => { await get(); return {}; },
       getConnection: async () => ({ baseUrl: 'http://127.0.0.1:9099', token: '' }),
       command: async (name, args) => (await get())[name](...args),
@@ -111,5 +118,5 @@ export async function seedNoteAgentSession(page, { received = false, prepareSour
       },
       savePreference: async (k, value) => localStorage.setItem(k, value),
     };
-  }, { received, prepareSources, readEvidence, aiTitle, taskTitle, returnedNote, resultBody });
+  }, { received, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody });
 }

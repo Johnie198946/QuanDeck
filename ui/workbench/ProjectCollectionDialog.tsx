@@ -12,7 +12,7 @@ export function CollectionDialog({title,children,onClose,busy=false}:{title:stri
   return createPortal(<dialog ref={dialog} className="qsc-dialog" aria-label={title}
     onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <div className="qsc-dialog-head"><h3>{title}</h3>
-      <button type="button" className="qsc-close" disabled={busy} aria-label="关闭资料窗口" onClick={onClose}><Icon name="close" size={17}/></button>
+      <button data-qd-dismiss type="button" className="qsc-close" disabled={busy} aria-label="关闭资料窗口" onClick={onClose}><Icon name="close" size={17}/></button>
     </div>
     {children}
   </dialog>,document.body);

@@ -60,7 +60,7 @@ function HistoryDrawer({view,updates,onAll,onClose}:{view:HistoryView;updates:Re
   return createPortal(<dialog ref={box} className="qpc-history-drawer" aria-label="分析更新记录"
     onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{const rect=e.currentTarget.getBoundingClientRect();
       if(e.target===e.currentTarget && (e.clientX<rect.left || e.clientX>=rect.right || e.clientY<rect.top || e.clientY>=rect.bottom))onClose();}}>
-    <header><button type="button" aria-label="关闭更新记录" title="关闭" onClick={onClose} autoFocus><Icon name="chevron-right" size={17}/></button><h2>更新记录</h2></header>
+    <header><button data-qd-dismiss type="button" aria-label="关闭更新记录" title="关闭" onClick={onClose} autoFocus><Icon name="close" size={17}/></button><h2>更新记录</h2></header>
     {view.line!==undefined && <div className="qr-update-scope"><strong>第 {view.line+1} 行</strong><button type="button" onClick={onAll}>全部更新</button></div>}
     <div className="qpc-history-list"><ol className="qr-reading-updates">{displayed.map(u=><ReadingUpdateEntry key={u.id} update={u}/>)}</ol></div>
   </dialog>,document.body);

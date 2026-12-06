@@ -1,4 +1,7 @@
-import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,NoteBlocks,type BlockKind} from '../../../ui/workbench/NoteBlocks';
+import { answerEmphasis } from './answerEmphasis';
+import { NoteWriterFigures, isAnswerFigure } from './NoteWriterFigures';
+import { legacyAnswerRoutes, itineraryKey } from '../../../ui/workbench/noteRoutePins';
+import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,isCardCode,NoteBlocks,type BlockKind,type IdeaCardActions} from '../../../ui/workbench/NoteBlocks';
 import { removeOutputFile } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
@@ -11,11 +14,11 @@ import { parseItinerary } from '../../../ui/workbench/readingPlace';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { documentTableSizes, restoreTableSizes } from './noteTableLayout';
 import { NoteTableTools } from './NoteTableTools';
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { markNoteSource, notePassage, resolveNoteRange, type SelectedPassage } from './noteSelectionRange';
-import { type NoteSelection } from '../../data/knowledgeNotes';
+import { type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
 import { writerLines } from './noteEditorLines';
 import { todoLineText } from '../../data/noteTodos';
 import { NoteProgressMarks } from './NoteProgressMarks';
@@ -23,27 +26,33 @@ import type { ProgressRow } from './noteProgressRows';
 import { NoteLineActions, type NoteLineActionProps } from './NoteLineActions';
 import { NoteInlineCards, safeNoteUrl } from './NoteInlineCards';
 import type { OutputAttachment,Snapshot } from '../../data/types';
-import { clipboardTables, insertClipboardTable } from './noteClipboard';
-import { isPreviewableNotePicture } from './NoteThumbnail';
+import { clipboardPictures, clipboardTables, insertClipboardTable, noteSelectionFormats } from './noteClipboard';
+import { acquireNotePicture, isPreviewableNotePicture } from './NoteThumbnail';
 import { NotePictureTools } from './NotePictureTools';
 import { NoteInsertMenu } from './NoteInsertMenu';
 import { Icon } from '../ui/Icon';
 import { expandListMarker, paintFormat, sampleFormat, selectedParagraphStyle, type BrushFormat } from './writerFormatting';
 
+type PictureLayout = (images: string[]) => string;
+
 type WriterOptions = NoteLineActionProps & {
+  insertedAnswers: NoteExpansion[];
+  ideaActions?: IdeaCardActions;
   projects:Snapshot[];uploadBlockImage:(files:File[])=>Promise<OutputAttachment[]>;
   children: ReactNode; progressRows:ProgressRow[];
   uploadedIds: ReadonlyMap<string, string>;
   noteId: string; files: OutputAttachment[]; incoming: OutputAttachment[];
   focusOnMount: boolean; targetLine?: number; targetQuote?: string; targetSelection?: NoteSelection;
   text: string; indexedText: string; refreshIndex: () => void; disabled: boolean; imageUrls: ReadonlyMap<string, string>;
-  draftFiles: (files: File[], range: Range | undefined, imported?: ReadonlyMap<File,OutputAttachment>) => void;
+  draftFiles: (files: File[], range: Range | undefined, imported?: ReadonlyMap<File,OutputAttachment>, layout?: PictureLayout) => void;
   tableSizes?: NoteTableSizes; onEdit: (text: string, sizes?: NoteTableSizes) => void; onSelection: (selection?: SelectedPassage) => void;
+  revisionHistory?: {undone?:boolean;toggle:()=>Promise<void>};
   editor: (value: WriterHandle) => void;
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
 };
 export interface WriterHandle {
-  insertFiles: (files: {file:File;url:string;id:string}[],range?:Range)=>void;
+  openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string)=>void;
+  insertFiles: (files: {file:File;url:string;id:string}[],range?:Range,layout?:PictureLayout)=>void;
   replaceFile: (from: string, to: string) => boolean;
   insertText: (text: string) => void;
 }
@@ -53,11 +62,40 @@ const allowLink = safeNoteUrl;
 const escapePictureLabel = (value: string) => value.replace(/[\[\]\r\n]/g, ' ');
 const escapeText = (value: string) => value.replace(/\u200b/g, '').replace(/\u00a0/g, ' ').replace(/[\\*`_~[\]]/g, '\\$&');
 
+// Inline code and code fences normally serialize from textContent. When a selected
+// word inside code becomes an idea, serialize the untouched code on each side.
+function codeWithIdeas(node:HTMLElement) {
+  const output:string[]=[];
+  let text='';
+  const block=node.tagName==='PRE';
+  function flush() {
+    if (!text) return;
+    const longest=Math.max(0,...(text.match(/`+/g) ?? []).map(run=>run.length));
+    const fence='`'.repeat(Math.max(block ? 3 : 1,longest+1));
+    output.push(block ? '\n\n'+fence+'\n'+text.replace(/\n$/,'')+'\n'+fence+'\n\n'
+      : fence+' '+text+' '+fence);
+    text='';
+  }
+  function visit(child:Node) {
+    if (child.nodeType===Node.TEXT_NODE) text+=child.textContent ?? '';
+    else if (child instanceof HTMLElement && child.dataset.qdBlock) {
+      flush(); output.push(blockMarkdown(child));
+    } else child.childNodes.forEach(visit);
+  }
+  node.childNodes.forEach(visit);
+  flush();
+  // Empty HTML comments separate adjacent code spans without adding visible spaces.
+  return output.join(block ? '\n\n' : '<!-- -->');
+}
+
 function markdown(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeText(node.textContent ?? '');
   if (!(node instanceof HTMLElement) && !(node instanceof DocumentFragment)) return '';
-  const content = () => Array.from(node.childNodes).map(markdown).join('');
+  const content = () => Array.from(node.childNodes).map(markdown).reduce((previous,next) =>
+    previous+(previous.endsWith('`') && next.startsWith('`') ? '<!-- -->' : '')+next,'');
   if (node instanceof DocumentFragment) return content();
+  if(node.hasAttribute('data-note-result-tray'))return '';
+  if(node.dataset.noteFigure)return '\n\n' + (node.dataset.figureOriginal ?? node.dataset.noteFigure) + '\n\n';
   if(node.dataset.qdBlock)return blockMarkdown(node);
   if(node.dataset.readingItinerary)return itineraryMarkdown(node);
   const label = escapePictureLabel(node.dataset.label ?? '');
@@ -66,6 +104,12 @@ function markdown(node: Node): string {
   const remote = node.dataset.noteRemoteImage;
   if (remote && allowLink(remote)) return `![${escapePictureLabel(node.dataset.alt ?? '')}](<${remote}>)`;
   const tag = node.tagName;
+  if ((tag==='CODE' || tag==='PRE') && node.querySelector('[data-note-result-tray]')) {
+    const clean=node.cloneNode(true) as HTMLElement;
+    clean.querySelectorAll('[data-note-result-tray]').forEach(tray=>tray.remove());
+    return markdown(clean);
+  }
+  if ((tag==='CODE' || tag==='PRE') && node.querySelector('[data-qd-block]')) return codeWithIdeas(node);
   switch (tag) {
     case 'IMG': {
       const id = node.dataset.noteImage;
@@ -86,7 +130,12 @@ function markdown(node: Node): string {
       const bullet = tag === 'OL' ? (Number(node.getAttribute('start') ?? 1) + index) + '. ' : '- ';
       return bullet + markdown(item).trim().split('\n').join('\n' + ' '.repeat(bullet.length));
     }).join('\n') + '\n\n';
-    case 'PRE': return '\n\n```\n' + (node.textContent ?? '').trimEnd() + '\n```\n\n';
+    case 'PRE': {
+      const source = (node.textContent ?? '').replace(/\n$/, '');
+      const language = node.querySelector(':scope > code')?.className.match(/(?:^|\s)language-([\w.+-]+)/)?.[1] ?? '';
+      const fence = '`'.repeat(Math.max(3, ...(source.match(/`+/g) ?? []).map(run => run.length + 1)));
+      return '\n\n' + fence + language + '\n' + source + '\n' + fence + '\n\n';
+    }
     case 'CODE': return '`' + (node.textContent ?? '').replace(/`/g, '\\`') + '`';
     case 'A': {
       const href = allowLink(node.getAttribute('href') ?? '');
@@ -94,7 +143,7 @@ function markdown(node: Node): string {
     }
     case 'HR': return '\n\n---\n\n';
     case 'TABLE': {
-      const rows = Array.from(node.querySelectorAll('tr')).map(row =>
+      const rows = Array.from(node.querySelectorAll('tr')).filter(row=>!row.closest('[data-note-result-tray]')).map(row =>
         '| ' + Array.from(row.children).map(cell => markdown(cell).trim().replace(/\|/g, '\\|').replace(/\n/g, ' ')).join(' | ') + ' |');
       const divider = '| ' + Array.from(node.querySelector('tr')?.children ?? []).map(() => '---').join(' | ') + ' |';
       return '\n\n' + [rows[0], divider, ...rows.slice(1)].join('\n') + '\n\n';
@@ -113,10 +162,24 @@ export const plainNoteBody = (value: string) => value
   .replace(/\\([\\*`_~[\]])/g, '$1');
 
 // The editor already contains the live text. Parse its Markdown only when the source index changes.
-const NoteSource = memo(function NoteSource({ text }: { text: string }) {
-  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[markNoteSource]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : allowLink(url)}
-        components={{ a: ({href,title,children,node}) => {
+const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }: { text: string; legacyRoutes: ReadonlyMap<string,string>; answerStarts:ReadonlySet<string> }) {
+  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis, {starts:answerStarts}]]} rehypePlugins={[[markNoteSource,{isCardCode}]]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : allowLink(url)}
+        components={{
+          table: ({children,node,...props}) => <div className="qd-answer-table" data-note-block-end={node?.position?.end.offset}><table {...props}>{children}</table></div>,
+          pre: ({children,node,...props}) => {
+            const code=node?.children[0];
+            if (code?.type==='element' && code.tagName==='code' && isAnswerFigure(code.properties.className)) {
+              const raw=text.slice(node?.position?.start.offset,node?.position?.end.offset);
+              return <div contentEditable={false} data-note-line={(node?.position?.start.line ?? 1)-1}
+                data-note-block-end={node?.position?.end.offset} data-note-figure={raw}/>;
+            }
+            return <pre {...props}>{children}</pre>;
+          },
+          a: ({href,title,children,node}) => {
           const itinerary = href && document.documentElement.dataset.workbench === 'desktop' ? parseItinerary(href) : undefined;
+          const legacy=itinerary && legacyRoutes.get(itineraryKey(itinerary));
+          if(legacy) return <span contentEditable={false} data-note-figure={legacy}
+            data-figure-original={text.slice(node?.position?.start.offset,node?.position?.end.offset)}/>;
           if(itinerary && href)return <ReadingItineraryInline href={href} route={itinerary}/>;
           const id = inlineId(href);
           if (id || (href && title === '预览卡片')) return <span contentEditable={false} data-note-line={(node?.position?.start.line ?? 1) - 1}
@@ -136,7 +199,7 @@ const NoteSource = memo(function NoteSource({ text }: { text: string }) {
 function ensureTrailingCaret(root: HTMLElement) {
   const last = root.lastElementChild;
   if (!last || root.lastChild !== last) return;
-  const media = '[data-qd-block],[data-note-file],[data-note-image],[data-note-remote-image],img';
+  const media = '[data-note-figure],[data-qd-block],[data-note-file],[data-note-image],[data-note-remote-image],img';
   if (last.tagName !== 'HR' && !last.matches(media)) {
     if (!last.querySelector(media)) return;
     const copy = last.cloneNode(true) as HTMLElement;
@@ -149,8 +212,10 @@ function ensureTrailingCaret(root: HTMLElement) {
   return paragraph;
 }
 
-export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
+  const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
+  const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
   const content = useRef<HTMLDivElement>(null);
   const insertRule = () => format('insertHTML', '<hr><p><br></p>');
   const doubleEnter = useDoubleEnter(!disabled && document.documentElement.dataset.workbench === 'desktop', insertRule);
@@ -173,9 +238,11 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
   const lastRange = useRef<Range | undefined>(undefined);
   const blockMenu=useRef<HTMLDivElement>(null);
   const blockRange=useRef<Range|undefined>(undefined);
-  function showBlocks(range:Range|undefined,source:HTMLElement){
+  const blockText=useRef<string|undefined>(undefined);
+  function showBlocks(range:Range|undefined,source:HTMLElement,selectedText?:string){
     const menu=blockMenu.current;if(!menu)return;
     blockRange.current=range?.cloneRange();
+    blockText.current=selectedText;
     const rect=source.getBoundingClientRect();
     menu.style.left=Math.max(8,Math.min(innerWidth-166,rect.left))+'px';
     menu.style.top=Math.max(8,Math.min(innerHeight-224,rect.bottom+4))+'px';
@@ -187,6 +254,23 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
     if(disabled || !content.current)return;
     const editor=content.current;
     const saved=blockRange.current;
+    const selectedText=blockText.current;
+    if (kind==='idea' && selectedText!==undefined) {
+      if (!saved || saved.collapsed || !editor.contains(saved.commonAncestorContainer)) {
+        setClipboardMessage('选段位置已变化，请重新选择。');
+        return;
+      }
+      if (saved.cloneContents().querySelector('[contenteditable=false],img,hr')) {
+        setClipboardMessage('请选择文字，选区中包含其他组件或图片。');
+        return;
+      }
+      const idea=blockNode('idea',selectedText);
+      setRange(saved);
+      // One native edit preserves the original DOM and inline formatting for Cmd/Ctrl+Z.
+      document.execCommand('insertHTML',false,idea.outerHTML);
+      capture();
+      return;
+    }
     const range=saved && editor.contains(saved.endContainer)?saved.cloneRange():document.createRange();
     if(!saved || !editor.contains(saved.endContainer))range.selectNodeContents(editor);
     range.collapse(false);
@@ -203,6 +287,28 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
     range.setStart(after,0);
     range.collapse(true);
     setRange(range);
+    capture();
+  }
+  function replaceBlock(node:HTMLElement, replacement?:string) {
+    if (disabled || !content.current?.contains(node)) return;
+    const selection=document.createRange();
+    // Chromium needs editable endpoints to delete a non-editable block via the native undo stack.
+    const before=document.createTextNode('\u200b');
+    const after=document.createTextNode('\u200b');
+    node.before(before);
+    node.after(after);
+    selection.setStart(before,0);
+    selection.setEnd(after,after.length);
+    setRange(selection);
+    if (replacement) {
+      const next=node.cloneNode(false) as HTMLElement;
+      delete next.dataset.instance;
+      next.dataset.qdBlock=replacement;
+      next.textContent='\u200b';
+      document.execCommand('insertHTML',false,next.outerHTML);
+    } else {
+      document.execCommand('delete');
+    }
     capture();
   }
   const placeWriter = usePlaceWriter({content,lastRange,disabled:disabled || !readingDetail,restore:setRange,save:capture,components:showBlocks,commit:readingDetail?.commitPlace});
@@ -275,7 +381,10 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
     const frame = requestAnimationFrame(() => {
       const sticky = (root.closest('.qr-reading-layout')?.querySelector('.qr-reading-page-head') ?? root.closest('.qd-note-edit')?.querySelector('.qd-note-sticky-header'))?.getBoundingClientRect().height ?? 0;
       const rect = range.getBoundingClientRect();
-      if (rect.top < sticky || rect.bottom > innerHeight) window.scrollBy(0, rect.top - (innerHeight + sticky) / 2);
+      const column=root.closest<HTMLElement>('.qr-editor-columns > .qr-reading-main');
+      const viewport=column?.getBoundingClientRect();
+      const top=viewport?.top ?? sticky, bottom=viewport?.bottom ?? innerHeight;
+      if (rect.top < top || rect.bottom > bottom) (column ?? window).scrollBy(0,rect.top-(top+bottom)/2);
     });
     root.addEventListener('pointerdown', clear, {once:true});
     root.addEventListener('keydown', clear, {once:true});
@@ -327,7 +436,8 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
 
   useLayoutEffect(() => {
     editor({
-      insertFiles(files,range) {
+      openBlocks:readingDetail && !disabled ? showBlocks : undefined,
+      insertFiles(files,range,layout) {
         if(!files.length)return;
         setRange(range ?? lastRange.current);
         const insertions = files.map(({file,url,id})=>{
@@ -346,7 +456,7 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
         });
         const html=insertions.join('<br>');
         const collage=files.length>1 && files.every(({file})=>isPreviewableNotePicture(file));
-        document.execCommand('insertHTML',false,collage ? '<div><br></div><div>'+html+'</div><div><br></div>' : html+'<br>');
+        document.execCommand('insertHTML',false,layout ? layout(insertions) : collage ? '<div><br></div><div>'+html+'</div><div><br></div>' : html+'<br>');
         const tail = content.current && ensureTrailingCaret(content.current);
         if (tail) {
           const caret = document.createRange();
@@ -375,6 +485,8 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
       if (document.activeElement?.closest('[data-note-prompt]')) return;
       if (!selection?.rangeCount || !node || node.dataset.formatBrush === 'true') { onSelection(undefined); return; }
       const range = selection.getRangeAt(0);
+      const endpoint=(edge:Node)=>edge instanceof Element ? edge : edge.parentElement;
+      if (endpoint(range.startContainer)?.closest('[data-note-result-tray]') || endpoint(range.endContainer)?.closest('[data-note-result-tray]')) { onSelection(undefined); return; }
       if (!node.contains(range.commonAncestorContainer)) { onSelection(undefined); return; }
       lastRange.current = range.cloneRange();
       setParagraphStyle(selectedParagraphStyle(node));
@@ -390,6 +502,10 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
 
   function format(command: string, value?: string) {
     if (disabled) return;
+    if (revisionHistory && command === (revisionHistory.undone ? 'redo' : 'undo')) {
+      void revisionHistory.toggle();
+      return;
+    }
     const node = content.current;
     const selection = window.getSelection();
     // Recreating an identical collapsed selection discards pending typing styles.
@@ -466,10 +582,43 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
     capture();
   }
 
+  async function loadClipboardPicture(id:string,src:string) {
+      const file = [...files,...incoming].find(item=>item.id===id);
+      if (src.startsWith('blob:')) {
+        try { return await (await fetch(src)).blob(); } catch { /* Load the saved attachment below. */ }
+      }
+      if (!file) throw Error('请等图片保存后再复制。');
+      const handle = acquireNotePicture(noteId,file);
+      try { return await (await fetch(await handle.url)).blob(); } finally { handle.release(); }
+  }
+
+  function copySelection(event: ClipboardEvent<HTMLDivElement>) {
+    const selection = getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (!content.current?.contains(range.commonAncestorContainer)) return;
+    const fragment = range.cloneContents();
+    const images = fragment.querySelectorAll('img[data-note-image]');
+    if (!images.length || (images.length===1 && !range.toString().trim()) || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
+    event.preventDefault();
+    const plain = new Blob([range.toString()],{type:'text/plain'});
+    const {html,png} = noteSelectionFormats(fragment,loadClipboardPicture);
+    void navigator.clipboard.write([new ClipboardItem({'text/plain':plain,'text/html':html,'image/png':png})])
+      .catch(()=>setClipboardMessage('图文未复制。请等图片加载完成后重试。'));
+  }
+
   function paste(event: ClipboardEvent<HTMLDivElement>) {
     if (disabled) return;
     event.preventDefault();
     try {
+      const rich = clipboardPictures(event.clipboardData.getData('text/html'));
+      if (rich) {
+        const selection = getSelection();
+        const range = selection?.rangeCount && content.current?.contains(selection.anchorNode)
+          ? selection.getRangeAt(0).cloneRange() : lastRange.current;
+        draftFiles(rich.files,range,undefined,rich.render);
+        return;
+      }
       const table = clipboardTables(event.clipboardData);
       if (table) {
         const range = window.getSelection();
@@ -542,10 +691,10 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
     </div>
     <ReadingCover/>
     <div ref={seed} data-note-source hidden aria-hidden="true">
-      <NoteSource text={indexedText} />
+      <NoteSource text={indexedText} legacyRoutes={legacyRoutes} answerStarts={answerStarts} />
     </div>
     {readingDetail && placeWriter.dialog}
-    <div className="qd-writer-sheet"
+    <div className="qd-writer-sheet qd-answer-reading"
       onDragOver={event => { if (!disabled && event.dataTransfer.types.some(type => type === 'Files' || type === 'text/uri-list' || type === 'text/plain')) event.preventDefault(); }}
       onDrop={event => {
         const dropped = Array.from(event.dataTransfer.files);
@@ -567,7 +716,7 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
         if (dropped.length) draftFiles(dropped,range);
         else insertLinkCard(url,range);
       }}>
-    <div ref={content} className="qd-writer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
+    <div ref={content} className="qd-writer-content qd-answer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
       aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning
       {...doubleEnter}
       data-format-brush={!!brush} onMouseUp={finishBrush}
@@ -599,13 +748,14 @@ export function NoteWriter({ projects,uploadBlockImage,tableSizes, children, pro
         if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType.startsWith('insert') &&
             (lastBody.current?.length ?? 0) + (event.nativeEvent.data?.length ?? 1) > 50_000) event.preventDefault();
       }}
-      onInput={() => capture()} onPaste={paste}
+      onInput={() => capture()} onCopy={copySelection} onPaste={paste}
       />
         {readingDetail && <button className="qnb-sheet-insert" type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}><Icon name="box" size={15}/></button>}
     {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div>
-      <NoteBlocks root={content} noteId={noteId} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture}/></>}
+      <NoteBlocks root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/></>}
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
+    <NoteWriterFigures content={content}/>
     <NoteInlineCards content={content} noteId={noteId} files={files} incoming={incoming}/>
     <NoteLineActions content={content} seed={seed} body={text} disabled={disabled} todos={todos} targetTodo={targetTodo}
       onAddTodo={onAddTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />

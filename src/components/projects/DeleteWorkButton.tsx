@@ -59,7 +59,7 @@ function DeleteTaskButton({ projectId, taskId, workItemId, title, className = ''
   };
   return <>
     <button type="button" className={`qd-icon-btn qd-delete-work ${className}`} aria-label={`删除${kind} ${title}`} title={`删除${kind}`} onClick={event => { event.stopPropagation(); setError(''); setOpen(true); }}><Icon name="trash" size={15} /></button>
-    {open && <ConfirmDialog destructive title={`删除${kind}？`} subject={title}
+    {open && <ConfirmDialog destructive className="qd-delete-work-confirm" title={`删除${kind}？`} subject={title}
       text="删除后，工作台及相关位置的任务引用会一并移除。"
       confirmLabel={busy ? '正在删除…' : `删除${kind}`} busy={busy} error={error}
       onConfirm={() => void remove()} onClose={() => { if (!busy) setOpen(false); }}/>

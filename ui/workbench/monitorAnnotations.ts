@@ -7,7 +7,7 @@ import { taskKey } from '../../src/data/collaboration';
 export type ReviewTarget = {row:ProductAttention; scope:string; submission?:string; artifact?:string; hash?:string; version?:number; output?:string; updated?:string};
 export type Segment={part:string;start:number;end:number};
 export type Anchor = {file:string; name:string; page:number; part:string; label:string; segments?:Segment[]; quote?:string; rect?:[number,number,number,number]};
-export type ReviewMark = {id:string;anchor:Anchor;text:string;at:string};
+export type ReviewMark = {id:string;anchor:Anchor;text:string;at:string;submitted?:boolean};
 export const ReviewNotesContext=createContext('');
 export const feedbackLimit=5000;
 export function mergeMonitorFeedback(note:string,marks:string){
@@ -33,5 +33,5 @@ export function readMarks(key:string):ReviewMark[] {
   return data as ReviewMark[];
 }
 export function reviewMarkNote(rows:ReviewMark[], excluded?:ReadonlySet<string>){
-  return rows.flatMap((r,i)=>excluded?.has(r.id)?[]:['['+(i+1)+'] '+r.anchor.name+' · '+r.anchor.label+(r.anchor.quote?'「'+r.anchor.quote+'」':'')+'：'+r.text]).join('\n');
+  return rows.flatMap((r,i)=>r.submitted||excluded?.has(r.id)?[]:['['+(i+1)+'] '+r.anchor.name+' · '+r.anchor.label+(r.anchor.quote?'「'+r.anchor.quote+'」':'')+'：'+r.text]).join('\n');
 }

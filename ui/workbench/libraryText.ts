@@ -1,26 +1,19 @@
 /// <reference lib="es2022.intl" />
+import {noteMarkdownSections,noteRouteFigure} from './noteMarkdownSections';
 import { itineraryDisplayText } from './itineraryText';
 import { plainNoteBody } from '../../src/components/knowledge/NoteWriter';
 
 import {readableBlocks} from './NoteBlocks';
 
-const graphemes = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
-
-/** The ellipsis consumes one visible character. Leave emoji sequences and accents intact. */
-export function cardText(value:string, limit:number) {
-  const text=value.replace(/\s+/gu,' ').trim();
-  let count=0, ellipsisAt=0;
-  for(const unit of graphemes.segment(text)) {
-    if(count===limit)return text.slice(0,ellipsisAt)+'…';
-    if(count===limit-1)ellipsisAt=unit.index;
-    count++;
-  }
-  return text;
-}
+export {cardText} from './previewText';
 
 /** Present the editor's stored Markdown as a short, readable preview. */
 export function readableNoteLines(body:string): string[] {
-  const text=itineraryDisplayText(readableBlocks(body))
+  const blocks=readableBlocks(body);
+  const prose=blocks.includes('quandeck-route')
+    ? Array.from(noteMarkdownSections(blocks),section=>section.kind==='route' ? noteRouteFigure(section.text)?.title ?? '行程路线' : section.kind==='inline-map' ? '路线地图' : section.text).join('\n')
+    : blocks;
+  const text=itineraryDisplayText(prose)
     .replace(/<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?<\/\1\s*>/giu,' ')
     .replace(/<\/?(?:p|div|br|b|strong|i|em|u|s|del|mark|span|code|pre|h[1-6]|ul|ol|li|blockquote|table|tr|td|th)\b[^>]*>/giu,' ')
     .replace(/!?\[([^\]\n]*)\]\(<?https?:\/\/[^\n)>]+>?(?:\s+"[^"\n]*")?\)/giu,'$1')

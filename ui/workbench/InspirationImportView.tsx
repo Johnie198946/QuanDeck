@@ -64,7 +64,7 @@ export function InspirationImportView(props: Props) {
   return <dialog ref={dialog} className="qi-import" aria-labelledby={uid+'-title'} aria-describedby={uid+'-desc'}
     onCancel={event => { event.preventDefault(); if (!props.committing) props.close(); }}>
     <header className="qi-import-head">
-      <button type="button" aria-label="关闭导入" className="qi-import-close" disabled={props.committing} onClick={props.close}><Icon name="close" size={19}/></button>
+      <button data-qd-dismiss type="button" aria-label="关闭导入" className="qi-import-close" disabled={props.committing} onClick={props.close}><Icon name="close" size={19}/></button>
       <h2 id={uid+'-title'} ref={title} tabIndex={-1}>{preview ? '画布预览' : '灵感识别'}</h2>
     </header>
     <div className="qi-import-body">

@@ -43,7 +43,8 @@ function inlinePosition(editor:HTMLElement,range:Range) {
   const viewport=window.visualViewport;
   const header=editor.closest('.qr-reading-layout')?.querySelector('.qr-reading-page-head')?.getBoundingClientRect();
   const topEdge=Math.max(header?.bottom??0,viewport?.offsetTop??0);
-  const bottomEdge=(viewport?.offsetTop??0)+(viewport?.height??innerHeight);
+  const column=editor.closest('.qr-editor-columns > .qr-reading-main')?.getBoundingClientRect();
+  const bottomEdge=Math.min((viewport?.offsetTop??0)+(viewport?.height??innerHeight), column?.bottom ?? Infinity);
   if (baseline<topEdge || baseline>bottomEdge) return;
 
   // Measure text fragments on this visual line. The insertion Range remains at the

@@ -67,7 +67,7 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
     catch(e){setError(e instanceof Error?e.message:'取消失败');setBusy(false);}
   };
   return <dialog ref={dialog} className="qd-schedule-dialog" aria-labelledby={titleId} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-    <header><div><span className="qd-schedule-kicker">任务安排</span><h2 id={titleId}>{existing?'调整日程':'安排到日程'}</h2></div><button type="button" className="qd-icon-btn" aria-label="关闭日程安排" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+    <header><div><span className="qd-schedule-kicker">任务安排</span><h2 id={titleId}>{existing?'调整日程':'安排到日程'}</h2></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭日程安排" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
     <form onSubmit={submit}>
       <label>项目<select aria-label="日程项目" value={projectId} disabled={busy} onChange={e=>{const p=projects.find(s=>s.project.id===e.target.value)!;changeScope(p.project.id,businessTasks(p)[0]?.id??'','');}}>{projects.map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select></label>
       <label><span className="qd-task-name">{taskId && <TaskIcon snapshot={source} taskId={taskId} workItemId={itemId || undefined} size={18}/>}关联任务</span><select aria-label="关联任务" value={taskId} onChange={e=>changeScope(projectId,e.target.value,'')} disabled={busy} required><option value="" disabled>选择任务</option>{businessTasks(source).map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select></label>

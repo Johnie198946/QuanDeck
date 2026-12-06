@@ -5,7 +5,8 @@ import { rejectedAdmissionStopped, rejectedDirectionDraft } from '../../data/dis
 import { pendingSessionStatus } from '../../data/derive';
 import { hasDiscussionText, latestConclusion } from '../../data/discussion';
 import { useWorkdeck } from '../../state/WorkdeckContext';
-import { toolForAgent, useConfiguredAgents } from '../../integration/configuredAgents';
+import { testForConfig, useConfiguredAgents } from '../../integration/configuredAgents';
+import { canAttemptAgentDispatch } from '../../integration/agentProfiles';
 import { AgentConnectionSetup } from '../deck/AgentConnectionSetup';
 import { DiscussionHandoff } from './DiscussionDialogs';
 import { ConclusionMedia } from './PlanDiscussionBody';
@@ -18,7 +19,7 @@ const emptyDraft = (): Draft => ({ text: '', messageId: crypto.randomUUID() });
 
 export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope: string; onScope: (scope: string) => void }) {
   const { snap, api, openSourceSession } = useWorkdeck();
-  const { agents } = useConfiguredAgents(snap.agents);
+  const { agents, configured, tested } = useConfiguredAgents(snap.agents);
   const configuredAgent = agents.find(a => a.id === plan.discussion?.agentId) ?? agents.find(a => a.id === snap.defaultAgent) ?? agents[0];
   const section = plan.draft.sections.find(s => s.id === scope);
   const latest = latestConclusion(plan, scope);
@@ -70,7 +71,9 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
     if (!canSend || sending.current) return;
     if (!agent) { setSetup(true); return; }
     const runtime = api as typeof api & Partial<RuntimeCommands>;
-    if (toolForAgent(agent) === 'workbuddy' || !runtime.sendDirectionMessage) { setFallback(true); return; }
+    const profile = configured.find(record => (record.agentId || record.tool) === agent.id);
+    const binding = active?.runtime?.connection ?? snap.runtimeConnections?.[agent.id];
+    if (!runtime.sendDirectionMessage || !canAttemptAgentDispatch(profile,binding,profile && testForConfig(profile,tested))) { setFallback(true); return; }
     sending.current = true; setBusy(true); setError(''); setSource(''); setRecovery(undefined); setSent('');
     remember(draft);
     try {

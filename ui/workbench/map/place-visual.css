@@ -1,0 +1,10 @@
+.qr-place-visual {
+  position:relative; display:grid; place-items:center; overflow:hidden; flex:none;
+  width:108px; height:69px; border-radius:8px; background:#eeefeb; color:#516451;
+}
+.qr-place-visual[data-visual-kind=icon]:not(.qr-place-visual-large):not(:has(iframe)) {width:39px;height:39px}
+.qr-place-visual iframe {position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.qr-place-visual-placeholder {position:absolute;inset:0;z-index:1;display:grid;place-items:center;background:inherit}
+.qr-place-visual-large {width:100%;height:clamp(145px,45cqw,270px);margin-bottom:12px;border-radius:12px}
+.qr-place-visual-large[data-visual-kind=photo] iframe {pointer-events:auto}
+.qr-place-visual-large small {position:absolute;top:8px;left:8px;padding:3px 7px;border-radius:7px;background:white;color:#252525}

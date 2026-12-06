@@ -1,3 +1,4 @@
+import { codexAccountModel, confirmCodexModel, optionalCodexMetadata } from './codex-model.mjs';
 import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { codexApprovalPolicy, checkCodexApprovalReceipt } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
@@ -8,13 +9,14 @@ import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import { scanDshSessions, scanCodexSessions } from './discovery.mjs';
 import { createClaudeRuntime, scanClaudeSessions } from './claude.mjs';
+import { createWorkBuddyRuntime, workBuddyInvocation } from './workbuddy.mjs';
 import { codexNoteStreamOptions, createSystemAssistant } from './system-assistance.mjs';
 import { probeDshVersion } from './dshVersion.mjs';
 import { classifyIncident, incidentMetadata, redactDiagnostic } from './health.mjs';
 import { resolveDshDefaults } from './dshDefaults.mjs';
 import { readDshModelConfig } from './dsh-model-source.mjs';
 
-const permissionRequest = request => request.method === 'approval/request' || /requestApproval$/.test(request.method);
+const permissionRequest = request => request.method === 'approval/request' || request.method === 'session/request_permission' || /requestApproval$/.test(request.method);
 const pendingRequestStatus = run => [...run.requests.values()].some(permissionRequest) ? 'waiting_permission' : run.requests.size ? 'waiting_reply' : undefined;
 const canResolveRequest = run => !run.stopping && run.rpc && !run.rpc.closed && !run.turnEnded && ['running', 'waiting_permission', 'waiting_reply'].includes(run.status);
 const textBlocks = blocks => Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text || '').join('') : '';
@@ -117,11 +119,13 @@ export function createRpcProcess(invocation, { cwd, spawnProcess = spawn, onNoti
 
 /** Supports JS CLI entries explicitly, including paths containing spaces; never a shell command string. */
 export async function runtimeInvocation(connection, args, commandInvocation) {
+  if (connection.tool === 'workbuddy') return workBuddyInvocation(connection, args);
   if (/\.[cm]?js$/i.test(connection.binary)) return { binary: connection.nodePath || process.execPath, args: [connection.binary, ...args], env: connection.nodePath ? {} : { ELECTRON_RUN_AS_NODE: '1' } };
   return commandInvocation ? commandInvocation(connection.binary, args, process.platform, { nodePath: connection.nodePath }) : { binary: connection.binary, args };
 }
 
 export async function initializeRuntime(connection, options = {}) {
+  if (connection.tool === 'workbuddy') return createWorkBuddyRuntime(connection, options);
   if (connection.tool === 'claude') {
     if (/\.(cmd|bat)$/i.test(connection.binary)) {
       const invocation = await runtimeInvocation(connection, [], options.commandInvocation);
@@ -163,14 +167,15 @@ export async function initializeRuntime(connection, options = {}) {
       rpc.protocol = 'hermes-acp';
       rpc.canLoadSession = result.agentCapabilities?.loadSession === true;
     } else {
-      await rpc.call('initialize', { clientInfo: { name: 'quandeck', title: 'QuanDeck', version: '0.7.3' }, capabilities: { experimentalApi: true } });
+      await rpc.call('initialize', { clientInfo: { name: 'quandeck', title: 'QuanDeck', version: '0.7.3' }, capabilities: { experimentalApi: true } }, options.initializeTimeoutMs);
       rpc.notify('initialized', {});
     }
     return rpc;
   } catch (error) { await rpc.close(); throw error; }
 }
 
-export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () => 'manual', commandInvocation, spawnProcess, onEvent, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
+export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () => 'manual', getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
+  const approvalModeFor = tool => tool === 'codex' ? getCodexApprovalMode() : getAgentApprovalMode(tool);
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
   const assertProjectOpen = projectId => { if (blockedProjects.has(projectId)) throw Object.assign(new Error("项目正在删除，未启动新的执行"), {rejected:true}); };
   // A task can have several execution receipts. Only its latest admitted attempt may operate the source thread.
@@ -183,7 +188,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
   };
   const system = createSystemAssistant({ getConnection, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads });
   for(const id of blockedProjects)system.blockProject(id);
-  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.connection.provider, model: run.connection.model, sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
+  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.connection.provider, model: run.effectiveModel ?? run.connection.model, sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
   const failedPersistence = error => {
     if (persistenceError) return;
@@ -237,7 +242,18 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     if (!run.requests.delete(id)) return;
     emit(run, { requestResolved: id, ...(canResolveRequest(run) ? { status: pendingRequestStatus(run) || 'running' } : {}) });
   };
-  const stopProcess = async run => { const hadLiveProcess = !!run.rpc; run.stopping = true; for (const [id, request] of run.requests) { try { run.rpc?.reject(request.wireId, '用户停止了执行'); } catch {} run.requests.delete(id); emit(run, { requestResolved: id }); } await run.rpc?.close(run.connection.tool === 'dsh' ? 'shutdown' : undefined); run.rpc = null;
+  const stopProcess = async run => {
+    const hadLiveProcess = !!run.rpc;
+    run.stopping = true;
+    for (const [id, request] of run.requests) {
+      try {
+        if (request.method === 'session/request_permission') run.rpc?.reply(request.wireId, {outcome: {outcome: 'cancelled'}});
+        else run.rpc?.reject(request.wireId, '用户停止了执行');
+      } catch {}
+      resolveRequest(run, id);
+    }
+    await run.rpc?.close(run.connection.tool === 'dsh' ? 'shutdown' : undefined);
+    run.rpc = null;
     if (run.noteStreamActive && run.sessionId && sourceOwner(run.connection,run.sessionId) === run) {
       // A scoped provider alias is unknown to the standalone Codex client.
       // Switch the saved thread back after closing its live stream; never send a turn.
@@ -247,7 +263,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         const config = await native.call('config/read',{includeLayers:false,cwd:run.connection.projectPath},1000);
         if ((await codexNoteStreamOptions(native,config?.config)).modelProvider) {
           await native.call('thread/resume',{threadId:run.sessionId,cwd:run.connection.projectPath,modelProvider:'openai',
-            ...(run.connection.model && {model:run.connection.model}), ...codexApprovalPolicy(getCodexApprovalMode())});
+            ...((run.effectiveModel || run.connection.model) && {model:run.effectiveModel || run.connection.model}), ...codexApprovalPolicy(getCodexApprovalMode())});
           run.noteStreamActive = false;
         }
       } catch { /* A stopped or unavailable source can still be reopened through QuanDeck. */ }
@@ -259,8 +275,16 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     const target = params.threadId || params.sessionId;
     // Retry/error/heartbeat notifications show transport activity, not recovered model progress.
     if (target && (target === run.sessionId || run.knownSessions.has(target)) && ['item/agentMessage/delta','item/reasoning/summaryTextDelta','item/reasoning/textDelta'].includes(method) && typeof params.delta === 'string' && params.delta.length) {
+      if (target===run.sessionId && method==='item/agentMessage/delta' && run.input.purpose==='execution') {
+        onReplyPreview?.({runId:run.runId,projectId:run.input.projectId,taskId:run.input.taskId,
+          itemId:run.input.workItemId,messageId:params.itemId,delta:params.delta});
+      }
       run.health ||= {};
       run.health.lastActivityAt = new Date(now()).toISOString();
+    }
+    if (run.connection.tool === 'workbuddy' && method === 'workbuddy/activity' && target === run.sessionId) {
+      run.health.lastActivityAt = new Date(now()).toISOString();
+      return;
     }
     if (run.connection.tool === 'hermes') {
       if (method !== 'session/update' || target !== run.sessionId || !run.hermesTurn) return;
@@ -278,7 +302,12 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       }
       return;
     }
-    if (method === 'quandeck/event') { emit(run, params.event); return; }
+    if (method === 'quandeck/event') {
+      if (run.connection.tool === 'workbuddy' && params.event.workBuddyTurnTokens !== undefined)
+        emit(run, { tokens: (run.tokens ?? 0) + params.event.workBuddyTurnTokens });
+      else emit(run, params.event);
+      return;
+    }
     if (run.connection.tool === 'dsh') {
       if (method === 'session.status' && params.sessionId === run.sessionId && params.status === 'running') emit(run, { status: 'running' });
       if (method === 'session.event') {
@@ -335,9 +364,11 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       const label = {approved:'AI 已允许本次操作',denied:'AI 已拒绝本次操作',timedOut:'AI 审批超时',aborted:'本次审批已停止'}[params.review?.status];
       if (label) emit(run, {log:{kind:'tool',label,detail:safeError(params.review?.rationale || label)}});
     }
+    if (method === 'turn/started' && run.connection.tool === 'workbuddy') run.stoppedConfirmed = false;
     if (method === 'turn/started') { run.resumePending = false; run.turnEnded = false; run.turnId = params.turn?.id; emit(run, { status: 'running' }); }
     if (method === 'turn/completed') {
       if (params.turn?.id && run.turnId && params.turn.id !== run.turnId) return;
+      if (run.connection.tool === 'workbuddy' && params.workBuddyProcessClosed === true) run.stoppedConfirmed = true;
       run.turnEnded = true;
       for (const [id, request] of run.requests) {
         if (!request.answering && (request.params.threadId || run.sessionId) === run.sessionId) resolveRequest(run, id);
@@ -392,14 +423,17 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
   };
   const serverRequest = (run, message) => {
     if (run.connection.tool === 'hermes') {
-      if (message.method === 'session/request_permission') run.rpc?.reply(message.id, { outcome: { outcome: 'cancelled' } });
-      else run.rpc?.reject(message.id, 'QuanDeck 未开放该客户端能力');
-      return;
+      if (message.method !== 'session/request_permission') { run.rpc?.reject(message.id, 'QuanDeck 未开放该客户端能力'); return; }
+      if (!run.hermesTurn || run.stopping || run.turnEnded || message.params?.sessionId !== run.sessionId) {
+        run.rpc?.reply(message.id, { outcome: { outcome: 'cancelled' } });
+        return;
+      }
+      run.hermesTurn.acknowledge();
     }
     if (run.protocol === 'legacy-rc2') { run.rpc?.reject(message.id, '此 DSH 版本未提供已适配的外部交互协议'); emit(run, { log: { kind: 'tool', label: '源端交互未接入', detail: '未发送权限批准或结构化问题回答。' } }); return; }
     if (run.stopping || run.turnEnded || ['paused', 'failed', 'done', 'cancelled'].includes(run.status)) { run.rpc?.reject(message.id, '本轮已停止或结束，请重新发起请求'); return; }
     const p = message.params ?? {}, id = String(p.requestId ?? message.id), targetSessionId = p.sessionId || p.threadId || run.sessionId;
-    const details = operationDetails(run.toolCalls?.get(p.callId) || p, run.connection.projectPath);
+    const details = operationDetails(run.toolCalls?.get(p.callId) || p.toolCall?.rawInput || p, run.connection.projectPath);
     const permission = permissionRequest(message);
     const question = message.method === 'user-question/ask' || message.method === 'item/tool/requestUserInput';
     if (!permission && !question) { run.rpc?.reject(message.id, '此源端请求未适配'); return; }
@@ -407,8 +441,12 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     const canDelegateToAI = run.supportsApprovalSwitch &&
       targetSessionId === run.sessionId && approvals?.some(option => ['once', 'session', 'turn'].includes(option.scope));
     const token = randomUUID();
-    run.requests.set(id, { token, wireId: message.id, method: message.method, params: p, approvals });
-    emit(run, { targetSessionId, status: pendingRequestStatus(run), request: { id, token, targetSessionId, details, kind: permission ? 'permission' : 'question', prompt: p.reason || p.command || p.toolName || p.questions?.map(q => q.question || q.title || q.header).join('\n') || '源端需要你的输入', questions: p.questions, options: approvals?.map(option => option.label), ...(permission ? { permissionOptions: publicApprovalChoices(approvals), permissionSource: run.connection.tool, ...(canDelegateToAI ? {canDelegateToAI:true} : {}) } : {}) } });
+    const request = { id, token, targetSessionId, details, kind: permission ? 'permission' : 'question',
+      prompt: p.reason || p.command || p.toolName || p.toolCall?.title || p.questions?.map(q => q.question || q.title || q.header).join('\n') || '源端需要你的输入',
+      questions: p.questions, options: approvals?.map(option => option.label),
+      ...(permission && { permissionOptions: publicApprovalChoices(approvals), permissionSource: run.connection.tool, ...(canDelegateToAI && {canDelegateToAI:true}) }) };
+    run.requests.set(id, { token, wireId: message.id, method: message.method, params: p, approvals, request });
+    emit(run, { targetSessionId, status: pendingRequestStatus(run), request });
   };
   const attach = async (run, resume, expectedApprovalMode) => {
     assertSourceOwner(run);
@@ -427,7 +465,12 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     if (resume && !admissions.has(run.input.dispatchId) && beforeStart) { const report = await beforeStart(run.connection.connectionId); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
-    try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
+    run.browserMode = run.connection.tool === 'codex' ? getCodexBrowserMode() : 'auto';
+    const browserConfig = run.browserMode === 'ego-lite'
+      ? {web_search: 'disabled', 'features.browser_use': false, 'features.browser_use_external': false}
+      : undefined;
+    const mode = approvalModeFor(run.connection.tool);
+    try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, configOverrides: browserConfig, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
     catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
     run.protocol = rpc.protocol;
@@ -447,23 +490,24 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       }
     } else {
       const isCodex = run.connection.tool === 'codex';
-      const mode = isCodex ? getCodexApprovalMode() : 'manual';
       let response;
       try {
         if (expectedApprovalMode && mode !== expectedApprovalMode) throw Error('审批方式已变更，任务已暂停。');
         // The same stock route used by note questions avoids WebSocket prewarm
         // and reconnect delays. Keep provider policy, model and tool permissions.
         let route = {};
-        if (isCodex && (run.input.noteSourceTask === true || run.input.noteTextTask === true)) {
-          const effective = await rpc.call('config/read', { includeLayers: false, cwd: run.connection.projectPath }, 1000).catch(() => null);
-          route = await codexNoteStreamOptions(rpc, effective?.config);
+        let model = run.connection.model;
+        if (isCodex) {
+          const effective = await rpc.call('config/read', { includeLayers: false, cwd: run.connection.projectPath }, 5000).catch(optionalCodexMetadata);
+          model = await codexAccountModel(rpc, effective?.config, model);
+          if (run.input.noteSourceTask === true || run.input.noteTextTask === true) route = await codexNoteStreamOptions(rpc, effective?.config);
         }
         response = await rpc.call(resume ? 'thread/resume' : 'thread/start', {
           ...route,
           ...(resume ? { threadId: run.sessionId } : {}),
           cwd: run.connection.projectPath,
           ...(isCodex ? codexApprovalPolicy(mode) : {}),
-          ...(run.connection.model ? { model: run.connection.model } : {}),
+          ...(model ? {model} : {}),
         });
         if (!response?.thread?.id) throw Error('Agent 未返回真实会话标识');
         if (resume && response.thread.id !== run.sessionId)
@@ -471,6 +515,8 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         assertSourceOwner(run, response.thread.id);
         if (isCodex) {
           checkCodexApprovalReceipt(mode, response);
+          confirmCodexModel(model, response.model);
+          run.effectiveModel = response.model || model;
           run.noteStreamActive = !!route.modelProvider;
           run.codexApprovalMode = mode;
           run.supportsApprovalSwitch = mode === 'manual' && response.sandbox?.type === 'workspaceWrite' &&
@@ -488,6 +534,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       run.sessionId = response.thread.id;
       run.knownSessions.add(response.thread.id);
     }
+    run.agentApprovalMode = mode;
     return rpc;
   };
   const prompt = async (run, message, userText, images = [], beforeSend, role = 'user') => {
@@ -496,14 +543,22 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     // ordinary direct-message limit and reject oversized packets without truncating.
     const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
     if (message.length > maxChars) throw new Error('任务及完整项目记忆超过本次传输容量，未发送');
-    if (run.connection.tool === 'codex' && run.codexApprovalMode !== getCodexApprovalMode()) {
-      if (!run.turnEnded || run.requests.size) throw new Error('工具授权设置已更新，本轮结束后继续即可使用新设置。');
+    if (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && run.browserMode !== getCodexBrowserMode())) {
+      if (!run.turnEnded || run.requests.size) throw new Error('工具设置已更新，本轮结束后继续即可使用新设置。');
       await stopProcess(run);
       await attach(run, true);
     }
     if (beforeSend) await beforeSend();
     emit(run, { message: { id: randomUUID(), role, text: typeof userText === 'string' && message.startsWith(userText + '\n\n') ? userText : message } });
     message = discussionTurnMessage(run.input, message);
+    if (run.browserMode === 'ego-lite') {
+      const executable = await findEgoBrowser();
+      const browserInstructions = executable
+        ? '本次网页工具为 ego-lite。需要搜索或操作网页时，使用本机 ego-browser，程序路径为 ' +
+          JSON.stringify(executable) + '。先运行该程序的 skill 子命令，再按指引运行 nodejs。只有实际浏览成功才报告已核实，并附来源。'
+        : '本次指定的 ego-lite 未在本机找到。若任务需要浏览网页，请说明浏览器不可用和未核实的信息。';
+      message = browserInstructions + ' 浏览器不可用或访问失败时保留具体原因，未经用户同意请勿改用其他搜索服务。仅需解释或讨论时直接回答。\n\n' + message;
+    }
     run.turnEnded = false;
     if (run.connection.tool === 'dsh') {
       const result = await run.rpc.call('session/prompt', { sessionId: run.sessionId, contentBlocks: [{ type: 'text', text: message }] });
@@ -530,10 +585,16 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         }).catch(error => {
           if (!turn.acknowledged) reject(error);
           else if (!run.stopping && run.rpc === rpc) emit(run, { status: 'failed', error: safeError(error) });
-        }).finally(() => { if (run.hermesTurn === turn) run.hermesTurn = null; });
+        }).finally(() => {
+          if (run.hermesTurn !== turn) return;
+          run.hermesTurn = null;
+          for (const [id, request] of run.requests) {
+            if (request.method === 'session/request_permission') resolveRequest(run, id);
+          }
+        });
       });
     }
-    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
+    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...(run.connection.tool === 'codex' && run.effectiveModel && {model:run.effectiveModel}), input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
     if (!result?.turn?.id) throw new Error('源端没有返回本轮执行标识，受理结果未知。');
     run.turnId = result.turn.id; return result;
   };
@@ -594,6 +655,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     const connection = getConnection(connectionId); if (!connection) throw new Error('连接不存在');
     if (connection.tool === 'dsh') return scanDshSessions(connection);
     if (connection.tool === 'claude') return scanClaudeSessions(connection);
+    if (connection.tool === 'workbuddy') return { sessions: [], coverage: '可查看 QuanDeck 发起的 WorkBuddy 任务' };
     if (connection.tool === 'hermes') return { sessions: [], coverage: '已接入受管执行；外部 Hermes 会话发现尚未接入' };
     if (connection.tool !== 'codex') throw new Error('此工具尚未提供已适配的会话读取协议');
     const rpc = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess });
@@ -605,7 +667,15 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
   const recover = record => {
     const connection = getConnection(record.connectionId); if (!connection) return null;
     const originalInput = { ...record, connectionId: record.originalConnectionId || record.fallback?.fromConnectionId || record.connectionId };
-    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
+    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, effectiveModel:record.model, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled', 'failed'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
+    // Older WorkBuddy adapters emitted this local diagnostic exclusively on child close.
+    // A generic source failure or a failure before a subsequent turn is insufficient.
+    if (connection.tool === 'workbuddy' && record.protocol === 'workbuddy-stream' && !record.adopted &&
+        record.status === 'failed' && record.acceptance === 'acknowledged' && !record.resumePending) {
+      const last = run.events.at(-1);
+      if (last?.runId === run.runId && last.sessionId === run.sessionId && last.status === 'failed' &&
+          last.sequence === run.sequence && last.diagnostic === 'WorkBuddy 已退出，未交回完整成果') run.stoppedConfirmed = true;
+    }
     if (record.taskWorkspace) {
       run.taskWorkspace = structuredClone(record.taskWorkspace);
       // Commands validate this durable binding before starting a source process.
@@ -618,6 +688,13 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       if (retry) {
         const failed = record.status === 'failed' || run.events.some(event => event.sequence >= retry.sequence && event.status === 'failed');
         run.health.incident = failed ? { ...previous, kind: 'failure' } : { ...previous, status: 'recovering' };
+      }
+    }
+    if (previous?.code === 'unknown' && previous.status === 'open') {
+      const evidence = run.events.findLast(event => event.incident?.id === previous.id && event.diagnostic);
+      if (evidence) {
+        const issue = classifyIncident(evidence.diagnostic);
+        if (issue.code === 'process') run.health.incident = { ...previous, ...issue };
       }
     }
     run.childUsage = new Map();
@@ -731,7 +808,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
               let replacement;
               for (const id of candidates) {
                 const candidate = getConnection(id);
-                if (!candidate || candidate.projectPath !== connection.projectPath || !['dsh', 'codex', 'claude', 'hermes'].includes(candidate.tool)) continue;
+                if (!candidate || candidate.projectPath !== connection.projectPath || !['dsh', 'codex', 'claude', 'hermes', 'workbuddy'].includes(candidate.tool) || (candidate.tool === 'workbuddy' && !candidate.binary)) continue;
                 const checked = await beforeStart(id);
                 if (checked.canStart) { replacement = candidate; break; }
               }
@@ -749,7 +826,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
           if (run.taskWorkspace) persist();
           await attach(run, !!previous);
           assertProjectOpen(input.projectId);
-          run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace)+'\n\n'+input.prompt : input.prompt, undefined, run.connection.tool === 'codex' ? images : []);
+          run.acceptance = 'unknown'; persist(); await prompt(run, run.taskWorkspace ? taskWorktreeInstructions(run.taskWorkspace)+'\n\n'+input.prompt : input.prompt, undefined, ['codex','workbuddy'].includes(run.connection.tool) ? images : []);
           run.acceptance = 'acknowledged'; run.acceptedAt = new Date().toISOString();
           if (run.fallback) emit(run, { fallback: run.fallback, fallbackAccepted: true }, false);
         } catch (error) {
@@ -775,6 +852,14 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     get lastPersistenceError() { return persistenceError; },
     async flush() { await persistenceWrite; try { await saveRuns?.([...runs.values()].map(snapshot)); persistenceError = null; } catch (error) { failedPersistence(error); throw error; } },
     listRuns() { return [...runs.values()].map(snapshot); },
+    listPendingPermissionRuns() {
+      return [...runs.values()].filter(canResolveRequest).flatMap(run => {
+        const pendingPermissions = [...run.requests.values()].filter(permissionRequest).map(entry => entry.request);
+        if (!pendingPermissions.length) return [];
+        return [{runId: run.runId, projectId: run.input.projectId, taskId: run.input.taskId, title: run.input.title,
+          tool: run.connection.tool, sessionId: run.sessionId, status: run.status, sequence: run.sequence, events: [], pendingPermissions}];
+      });
+    },
     read(runId) { const run = runs.get(runId); if (!run) throw new Error('执行不存在'); return snapshot(run); },
     recover,
     scan,
@@ -907,8 +992,9 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         const suspendedWait = run.status === 'waiting_reply' && !run.requests.size ||
           run.status === 'paused' && lastStatus?.reviewWaitInterrupted === true;
         await stopProcess(run);
-        if (!['done','cancelled','failed'].includes(run.status))
-          emit(run,{status:'paused',...(suspendedWait && run.stoppedConfirmed && {reviewWaitInterrupted:true})});
+        if (!['done','cancelled','failed','paused'].includes(run.status))
+          emit(run,{status:'paused',notice:suspendedWait ? '本轮已交回，等待处理成果。' : '客户端已退出，本轮执行已暂停。可在任务抽屉继续原会话。',
+            ...(suspendedWait && run.stoppedConfirmed && {reviewWaitInterrupted:true})});
       }));
     },
   };

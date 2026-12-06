@@ -15,7 +15,7 @@ import {
 } from "../src/data/collaboration";
 import { noteWorkGuard, renderNoteWorkBoundary } from "../src/data/noteWorkSharing";
 import { noteRequirement, noteReplyDelivery } from "../src/data/noteRequirement";
-import { noteTaskKey } from "../src/data/noteTaskSource";
+import { noteSelectionTaskKey, noteTaskKey } from "../src/data/noteTaskSource";
 import { findNoteLogicGroups, noteLogicPrompt, validNoteDispatch, type NoteLogicStep } from "../src/data/noteDispatchLogic";
 import type { Snapshot } from "../src/data/types";
 
@@ -91,6 +91,86 @@ async function main() {
     }
     memory.clear();
   }
+  {
+    const base = new LocalWorkdeckDataSource();
+    const projectId = (await base.createProject({name:'独立选段派工'})).projectId!;
+    const quote = '抵达京都后逛车站周边或市区';
+    const noteSource = {noteId:'kyoto',lineIndex:0,selection:{offset:0,before:'',after:'',quote}};
+    const dispatch = {agentId:'dsh',logic:[]};
+    const calls: import('../src/data/runtimeContracts').RuntimeRunInput[] = [];
+    const runtime = createRuntimeDataSource(base,{subscribe:()=>()=>{},scan:async()=>[],control:async()=>({}),run:async input=>{
+      calls.push(input);
+      return {connectionId:input.connectionId,runId:'run-'+input.taskId,sessionId:'source-'+input.taskId,acceptedAt:new Date().toISOString()};
+    }});
+    try {
+      await runtime.registerAgent({id:'dsh',name:'Fixture',short:'F',color:'#667788'});
+      assert((await runtime.bindRuntimeConnection('dsh',{connectionId:'fixture',tool:'dsh',projectPath:'/fixture',
+        capabilities:{observe:true,dispatch:true,resume:true,usage:true,subAgents:true,sourceOpen:true,permissions:true}})).ok);
+      const send=(requirement:string)=>sendNoteDispatch(runtime,{projectId,text:quote,origin:{
+        key:noteSelectionTaskKey(noteSource,quote),noteSource,title:'京都笔记',assignment:{requirement},dispatch
+      }});
+      const [a,b]=await Promise.all([send('查古建筑和传统街区'),send('查京都北面的景点并排序')]);
+      assert.ok(a.ok,a.message); assert.ok(b.ok,b.message); assert.notEqual(a.taskId,b.taskId);
+      const snapshot=await base.load();
+      for (const [receipt,own] of [[a,'查古建筑和传统街区'],[b,'查京都北面的景点并排序']] as const) {
+        const task=snapshot.tasks[receipt.taskId!];
+        assert.equal(task.sessionIds.length,1);
+        const session=snapshot.sessions[task.sessionIds[0]];
+        assert.equal(session.dispatchPhase,'acknowledged');
+        assert.equal(session.source.sessionId,'source-'+task.id);
+        assert.equal(session.runtime!.taskId,task.id);
+        assert.deepEqual(task.noteWork?.units,[own]);
+        assert.equal(task.inputs?.[0].noteSource?.selection?.quote,quote);
+        assert.equal(snapshot.projectPlanning?.tasks[task.id]?.priority,'P2');
+        assert.equal(task.noteIntakeRequested,undefined);
+        const call=calls.find(row=>row.taskId===task.id)!;
+        assert.equal(call.sourceSessionId,undefined);
+        assert(call.prompt.includes(own) && call.prompt.includes(quote));
+        assert(call.prompt.includes('项目记忆'));
+      }
+      assert.notEqual(calls[0].collaboration?.contextPackageId,calls[1].collaboration?.contextPackageId);
+      const replay=await send('查古建筑和传统街区');
+      assert.equal(replay.taskId,a.taskId);
+      assert.equal(calls.length,2);
+      // Earlier builds kept the selected sentence as the work unit and the real request in tags.
+      for(const id of [a.taskId!,b.taskId!]){
+        const task=snapshot.tasks[id];delete task.noteWork!.independent;task.noteIntakeRequested=true;
+        task.noteWork!.units=[quote];task.inputs![0].noteCustomTags=[task.title];
+      }
+      assert.equal(noteWorkGuard(snapshot,b.taskId!),undefined);
+      // Simulate the previous client on disk. A confirmed parallel start can be restored
+      // after upgrading; an unanswered task or a declined parallel start must stay idle.
+      const addLegacy=async (tag:string,answer?:string)=>{
+        const result=await base.createTaskWithAttachments(quote,[],projectId,{key:noteSelectionTaskKey(noteSource,quote),
+          analyzeOnArrival:true,title:'京都笔记',noteSource,dispatch:{...dispatch,customTags:[tag]}});
+        assert.ok(result.ok,result.message);
+        const id=result.taskId!;
+        if(answer) base.mutateRuntimeProject(projectId,d=>{
+          const inputId='priority-'+id;
+          d.tasks[id].inputs!.push({id:inputId,at:new Date().toISOString(),text:'是否独立于同内容任务另行完成？\n'+answer});
+          d.projectPlanning!.priorityAssessments![id]={taskId:id,status:'ranked',executionInputId:inputId};
+        });
+        return id;
+      };
+      const noAnswer=await addLegacy('没有提供确认');
+      const declined=await addLegacy('不再需要', '不必同时完成');
+      const confirmed=await addLegacy('查京都北面美术馆并排序','同时完成');
+      const restored=await base.load();
+      assert.equal(restored.tasks[confirmed].scheduleDispatch?.agentId,'dsh');
+      assert.equal(restored.tasks[noAnswer].scheduleDispatch,undefined);
+      assert.equal(restored.tasks[declined].scheduleDispatch,undefined);
+      await runtime.syncRuntime();
+      await runtime.syncRuntime();
+      const after=await base.load();
+      assert.equal(calls.length,3);
+      assert.equal(after.tasks[confirmed].sessionIds.length,1);
+      assert.equal(after.tasks[confirmed].scheduleDispatch,undefined);
+      assert.equal(after.tasks[noAnswer].sessionIds.length,0);
+      assert.equal(after.tasks[declined].sessionIds.length,0);
+      assert.ok(calls[2].prompt.includes('查京都北面美术馆并排序'));
+      for(const item of [a,b]) assert.deepEqual(after.tasks[item.taskId!].sessionIds,snapshot.tasks[item.taskId!].sessionIds);
+    } finally {runtime.dispose(); memory.clear();}
+  }
   const api = new LocalWorkdeckDataSource();
   const projectId = (await api.createProject({ name: "京都" })).projectId!;
   const settings = (note: string, text: string, logic: NoteLogicStep[] = []) => ({
@@ -120,25 +200,25 @@ async function main() {
   assert.equal(current.tasks[taskIdForPlan].sessionIds.length,0);
   assert.equal(plan.timing,'immediate');
   assert.equal(plan.minutes,0);
-  assert.equal(plan.reminder?.source,'default');
-  assert.equal(Date.parse(plan.reminder!.at),Date.parse(current.tasks[taskIdForPlan].createdAt)+8*3600000);
+  assert.equal(plan.reminder,undefined);
   const entry=scheduleEntries([],[current]).find(row=>'planId' in row && row.planId===plan.id)!;
-  assert.equal(entry.at,Date.parse(plan.reminder!.at));assert.equal(entry.end,undefined);assert.equal(entry.remindAt,entry.at);
+  assert.equal(entry.at,Date.parse(current.tasks[taskIdForPlan].createdAt));
+  assert.equal(entry.end,undefined);
+  assert.equal(entry.remindAt,undefined);
   assert.equal(entry.taskUpdate,undefined,'saving the note to myself does not assign the task to an Agent');
   await restarted.completePlanFollowup(plan.id,true,projectId,'人工核对完成');
   assert.equal(scheduleEntries([],[await readProject()]).find(row=>'planId' in row && row.planId===plan.id)?.done,true);
   await restarted.completePlanFollowup(plan.id,false,projectId);
   const due=new Date(Date.now()+3*86400000).toISOString();
-  await restarted.addPlanProgress(plan.id,'user-move','改为新的跟进时间',projectId,{dueAt:due,expectedAt:entry.at});
+  await restarted.addPlanProgress(plan.id,'user-move','改到新的截止时间',projectId,{dueAt:due,expectedAt:entry.at});
   const moved=(await readProject()).plans.find(row=>row.id===plan.id)!;
   assert.equal(moved.start,plan.start); assert.equal(moved.reminder?.source,'manual');assert.equal(moved.reminder.at,due);
 
-  const followAt=new Date(Date.now()+4*86400000).toISOString();
-  const followId=await restarted.followPlanProgress(plan.id,{id:'follow-move',text:'等补充资料',title:'核对资料',dueAt:followAt,expectedAt:Date.parse(due)},projectId);
-  assert.ok(followId);
-  const followed=(await readProject()).plans.find(row=>row.id===plan.id)!;
-  assert.equal(followed.start,plan.start);assert.equal(Date.parse(followed.reminder!.at),Date.parse(followAt)+3600000);
-  await assert.rejects(restarted.addPlanProgress(plan.id,'stale','改期',projectId,{dueAt:followAt,expectedAt:entry.at}));
+  await restarted.addPlanProgress(plan.id,'ordinary-update','等补充资料',projectId);
+  const savedPlans=(await readProject()).plans;
+  assert.equal(savedPlans.length,1);
+  assert.equal(savedPlans[0].reminder?.at,due);
+  await assert.rejects(restarted.addPlanProgress(plan.id,'stale','改期',projectId,{dueAt:due,expectedAt:entry.at}));
   await restarted.addPlan({...plan,date:'2030-01-02',start:'10:15',minutes:45},projectId);
   assert.deepEqual((await readProject()).plans.filter(row=>row.taskId===taskIdForPlan).map(row=>[row.id,row.date,row.start,row.minutes]),[[plan.id,'2030-01-02','10:15',45]]);
   let launches=0;

@@ -61,7 +61,7 @@ export function ProjectSubmit({snap,items}:{snap:Snapshot;items:{taskId:string;i
   return <div className="qm-submit">
     <button type="button" className="qp-btn primary" aria-expanded={choosing} onClick={()=>setChoosing(!choosing)}><Icon name="plus" size={15}/>提交成果</button>
     {choosing&&<section className="qm-submit-options" aria-label="选择提交成果的任务" onKeyDown={event=>{if(event.key==='Escape')setChoosing(false);}}>
-      <header>选择任务<button type="button" aria-label="关闭任务选择" onClick={()=>setChoosing(false)}><Icon name="close" size={14}/></button></header>
+      <header>选择任务<button data-qd-dismiss type="button" aria-label="关闭任务选择" onClick={()=>setChoosing(false)}><Icon name="close" size={14}/></button></header>
       {eligible.map(item=><button type="button" key={taskKey(item.taskId,item.itemId)} onClick={()=>{setPicked(item);setChoosing(false);}}>{item.title}<Icon name="chevron-right" size={14}/></button>)}
     </section>}
     {picked&&<OutputDialog taskId={picked.taskId} itemId={picked.itemId} output={draft} onClose={()=>setPicked(undefined)}/>}

@@ -4,6 +4,7 @@ import { KNOWLEDGE_FILES, type KnowledgeNote } from '../../data/knowledgeNotes';
 import type { OutputAttachment } from '../../data/types';
 import { desktopHost } from '../../integration/desktop';
 import { Icon, type IconName } from '../ui/Icon';
+import { useNoteCover } from '../../../ui/workbench/coverStore';
 import { isNotePicture } from './noteDraft';
 
 // The list, editor and reader can display the same image. Keep one source URL
@@ -96,6 +97,7 @@ function LocalCover({ noteId, file, icon }: { noteId: string; file: OutputAttach
 }
 
 export function NoteThumbnail({ note, icon = 'pencil' }: { note: KnowledgeNote; icon?: IconName }) {
+  const cover = useNoteCover(note.coverId);
   const picture = useMemo(() => {
     if (!note.attachments.length) return;
     const files = new Map(note.attachments.filter(isNotePicture).map(file => [file.id, file]));
@@ -104,6 +106,7 @@ export function NoteThumbnail({ note, icon = 'pencil' }: { note: KnowledgeNote; 
       if (match) return match;
     }
   }, [note.attachments, note.body]);
+  if (cover) return <span className="qd-note-thumbnail has-picture" aria-hidden="true"><img src={cover} alt="" decoding="async"/></span>;
   return picture ? <LocalCover key={note.id + ':' + picture.id} noteId={note.id} file={picture} icon={icon}/>
     : <span className="qd-note-thumbnail" aria-hidden="true"><Icon name={icon} size={16}/></span>;
 }

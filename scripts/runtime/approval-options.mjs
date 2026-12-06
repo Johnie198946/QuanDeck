@@ -52,6 +52,18 @@ function permissionDetails(profile) {
 }
 
 export function approvalChoices(tool, method, params = {}) {
+  if (tool === 'hermes' && method === 'session/request_permission') {
+    const options = Array.isArray(params.options) ? params.options : [];
+    const supported = [
+      { kind: 'allow_once', optionId: 'allow_once', scope: 'once', label: '允许本次', description: '只批准这次操作。' },
+      { kind: 'reject_once', optionId: 'deny', scope: 'deny', label: '拒绝', description: '拒绝这次操作。' },
+    ];
+    return [
+      ...supported.filter(choice => options.some(option => option?.kind === choice.kind && option.optionId === choice.optionId))
+        .map(({optionId, scope, label, description}) => ({id: optionId, scope, label, description, response: {outcome: {outcome: 'selected', optionId}}})),
+      {id: 'cancel', scope: 'cancel', label: '取消请求', description: '取消这次授权请求。', response: {outcome: {outcome: 'cancelled'}}},
+    ];
+  }
   if (tool === 'codex' && method === 'item/permissions/requestApproval') {
     const profile = params.permissions;
     const deny = { id: 'deny', label: '拒绝', scope: 'deny', description: '不授予这次申请的额外权限。', response: { permissions: {}, scope: 'turn' } };

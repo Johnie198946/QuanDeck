@@ -9,7 +9,12 @@ try {
   await page.clock.setFixedTime(new Date('2026-12-01T08:00:00+08:00'));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   const schedule = page.getByRole('region',{name:'日程',exact:true});
-  const title = name => schedule.getByRole('button',{name:'编辑日程「'+name+'」',exact:true});
+  const title = name => schedule.getByRole('button',{name:'查看日程 '+name,exact:true});
+  const detail = name => page.getByRole('dialog',{name,exact:true});
+  async function edit(name) {
+    if (!(await detail(name).isVisible())) await title(name).click();
+    await detail(name).getByRole('button',{name:'编辑日程「'+name+'」',exact:true}).click();
+  }
   const choose = day => schedule.getByRole('group',{name:'选择日程日期'}).getByRole('button',{name:new RegExp('^'+day)});
   const editor = page.getByRole('dialog',{name:'编辑日程',exact:true});
 
@@ -33,7 +38,7 @@ try {
   assert.equal(await title('一、项目背景').count(),0);
   await choose('2026-12-02').click();
 
-  await title('一、项目背景').click();
+  await edit('一、项目背景');
   assert.equal(await editor.getByLabel('日程标题').inputValue(),'一、项目背景');
   await editor.getByLabel('日程标题').fill('整理背景材料');
   await editor.getByRole('button',{name:/选择待办日期/}).click();
@@ -46,25 +51,29 @@ try {
   await clock.getByRole('spinbutton',{name:'分钟'}).fill('25');
   await clock.getByRole('button',{name:'确定'}).click();
   await editor.getByRole('button',{name:'保存',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  if (await detail('整理背景材料').isVisible()) await detail('整理背景材料').getByRole('button',{name:'关闭详情'}).click();
   await title('整理背景材料').waitFor();
   assert.equal(await choose('2026-12-03').getAttribute('aria-pressed'),'true');
   await page.reload();
   await choose('2026-12-03').click();
-  const noteRow = schedule.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「整理背景材料」',exact:true})});
+  await title('整理背景材料').click();
+  const noteRow = detail('整理背景材料');
   assert.equal(await noteRow.locator('.qh-entry-time time').innerText(),'09:25');
   assert.equal(await noteRow.getByTitle(/^打开笔记/).count(),1);
+  await noteRow.getByRole('button',{name:'关闭详情'}).click();
   const note = await page.evaluate(async id => (await (await import('/src/data/knowledgeStore.ts')).readKnowledge()).notes.find(note=>note.id===id),noteId);
   assert(note.body.includes('一、项目背景'));
   assert.equal(note.todos[0].dueAt,'2026-12-03T01:25:00.000Z');
 
   await choose('2026-12-02').click();
-  await title('设计讨论').click();
+  await edit('设计讨论');
   await editor.getByLabel('日程标题').fill('不会保存');
   await editor.getByRole('button',{name:'取消'}).click();
-  await title('设计讨论').click();
+  await edit('设计讨论');
   await editor.getByLabel('日程标题').fill('复盘设计方案');
   await editor.getByRole('button',{name:'保存',exact:true}).click();
-  await title('复盘设计方案').waitFor();
+  await editor.waitFor({state:'hidden'});
   await page.reload();
   await choose('2026-12-02').click();
   await title('复盘设计方案').waitFor();

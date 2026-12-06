@@ -34,8 +34,8 @@ try {
     if(!agentTask.ok) throw Error(agentTask.message);
     await api.switchProject(projectId);
     await api.setTaskOwner(agentTask.taskId,'agent');
-    const titles=['联系京都向导','确认温泉旅馆','汇总行程预算'];
-    const dates=['2026-11-25T09:00:00+08:00','2026-11-23T13:30:00+08:00','2026-11-26T16:15:00+08:00'];
+    const titles=['联系京都向导','确认温泉旅馆','汇总行程预算','明天14点核对报价'];
+    const dates=['2026-11-25T09:00:00+08:00','2026-11-23T13:30:00+08:00','2026-11-26T16:15:00+08:00','2026-11-28T14:00:00+08:00'];
     const createdAt='2026-11-20T10:00:00+08:00';
     const progress=[{id:'seed',text:longProgress,at:'2026-11-25T15:40:00+08:00'}];
     const todos=titles.map((text,lineIndex)=>({id:'t-'+lineIndex,text,lineIndex,dueAt:dates[lineIndex],createdAt,...(lineIndex===1?{progress}:{})}));
@@ -45,53 +45,63 @@ try {
   await page.reload();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
   const items=schedule.getByRole('list',{name:'日程事项',exact:true}).locator(':scope > li');
-  const row=title=>items.filter({has:page.locator('.qh-entry-copy > button > strong').and(page.getByText(title,{exact:true}))});
-  await row('汇总行程预算').waitFor().catch(async error=>{console.error(errors,(await page.locator('body').innerText()).slice(0,2400));throw error;});
-  assert.deepEqual(await items.locator('.qh-entry-time time').allTextContents(),['09:00','10:30','13:30','16:15']);
-  assert.equal(await row('联系京都向导').locator('.qh-delay-orange').textContent(),'逾期 1 天');
-  assert.equal(await row('确认温泉旅馆').locator('.qh-delay-red').textContent(),'逾期 3 天');
-  assert.match(await row('校对路线图').locator('.qh-entry-time time').getAttribute('datetime'),/^2026-11-26T02:30/);
+  const row = title => schedule.getByRole('button',{name:'查看日程 '+title,exact:true});
+  const detail = title => page.getByRole('dialog',{name:title,exact:true});
+  const close = async () => {
+    const current = page.locator('dialog.qh-agenda-dialog:modal');
+    if (await current.isVisible()) await current.getByRole('button',{name:'关闭详情'}).click();
+  };
+  async function open(title) {
+    if (!(await detail(title).isVisible())) {
+      await close();
+      await row(title).click();
+    }
+    await detail(title).waitFor();
+    return detail(title);
+  }
+  await row('汇总行程预算').waitFor();
+  assert.deepEqual(await items.locator('time').allTextContents(),['09:00','10:30','13:30','16:15']);
+  assert.equal(await items.filter({hasText:'联系京都向导'}).getAttribute('data-delay'),'orange');
+  assert.equal(await items.filter({hasText:'确认温泉旅馆'}).getAttribute('data-delay'),'red');
+  assert.match(await row('校对路线图').locator('time').getAttribute('datetime'),/^2026-11-26T02:30/);
   const personal=schedule.getByRole('list',{name:'日程事项',exact:true});
   const ai=schedule.getByRole('list',{name:'AI 日程事项',exact:true});
-  const latest=row('确认温泉旅馆').getByText(longProgress,{exact:true});
   for (const width of [2560,900,390]) {
     await page.setViewportSize({width,height:width===2560?1380:900});
-    await ai.waitFor();
-    const [left,right,agenda]=await Promise.all([personal.boundingBox(),ai.boundingBox(),schedule.boundingBox()]);
-    if (width===2560) {
-      assert.ok(right.x>=left.x+left.width-1 && Math.abs(right.y-left.y)<28,'wide agenda uses both groups side by side');
-      assert.ok(left.x-agenda.x<50 && agenda.x+agenda.width-right.x-right.width<50,'groups use the available panel width');
-    } else {
-      assert.ok(right.y>=left.y+left.height-1,'narrow agenda stacks its groups');
-    }
+    const [first,second]=await Promise.all([personal.boundingBox(),ai.boundingBox()]);
+    assert.ok(second.y>=first.y+first.height-1,'both groups form a single list of records');
+    await open('确认温泉旅馆');
+    const latest=detail('确认温泉旅馆').getByText(longProgress,{exact:true});
     assert.ok(await latest.evaluate(element=>{
       const range=document.createRange();
       range.selectNodeContents(element);
       const text=range.getBoundingClientRect(),box=element.getBoundingClientRect();
       return text.left>=box.left-1 && text.right<=box.right+1 && text.bottom<=box.bottom+1;
-    }),'the complete progress note stays inside its text box');
+    }),'progress note is readable in the modal');
+    await close();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no page-wide horizontal scroll');
   }
   await page.setViewportSize({width:1440,height:1000});
   for (const [title,text] of [['确认温泉旅馆','已确认双床房，等前台回复入住时间'],['校对路线图','已核对京都站的换乘站台']]) {
-    await row(title).getByRole('button',{name:'写进展'}).click();
-    await row(title).getByRole('textbox').fill(text);
-    await row(title).getByRole('button',{name:'保存进展'}).click();
-    await row(title).getByText(text,{exact:true}).waitFor();
+    const record=await open(title);
+    await record.getByRole('button',{name:'写进展'}).click();
+    await record.getByRole('textbox').fill(text);
+    await record.getByRole('button',{name:'保存进展'}).click();
+    await record.getByText(text,{exact:true}).waitFor();
   }
   await page.reload();
-  await row('校对路线图').getByText('已核对京都站的换乘站台').waitFor();
-  const inn=row('确认温泉旅馆');
+  await (await open('校对路线图')).getByText('已核对京都站的换乘站台').waitFor();
+  const inn=await open('确认温泉旅馆');
   await inn.getByRole('button',{name:'全部 2 条'}).click();
   assert.deepEqual(await inn.getByRole('list',{name:'进展记录'}).locator('p').allTextContents(),['已确认双床房，等前台回复入住时间',longProgress]);
-  await schedule.screenshot({path:path.join(out,'schedule-progress.png')});
+  await page.screenshot({path:path.join(out,'schedule-progress.png')});
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await inn.getByRole('button',{name:'写进展'}).click();
   await inn.getByRole('textbox').fill('前台来电确认可提前寄存行李');
   await inn.getByRole('button',{name:'保存进展'}).click();
   await inn.getByRole('button',{name:'全部 3 条'}).waitFor();
-  await schedule.screenshot({path:path.join(out,'schedule-progress-mobile.png')});
+  await page.screenshot({path:path.join(out,'schedule-progress-mobile.png')});
   await inn.getByRole('checkbox',{name:'完成「确认温泉旅馆」'}).click();
   const outcome=page.getByRole('dialog',{name:'记录结果'});
   await outcome.getByLabel('结果说明').fill('旅馆接受提前寄存。');
@@ -100,6 +110,7 @@ try {
   await outcome.getByRole('button',{name:'移除 京都凭证.txt'}).waitFor();
   await outcome.getByRole('button',{name:'取消'}).click();
   await page.reload();
+  await open('确认温泉旅馆');
   await inn.getByRole('checkbox',{name:'完成「确认温泉旅馆」'}).click();
   const resumed=page.getByRole('dialog',{name:'记录结果'});
   assert.equal(await resumed.getByLabel('结果说明').inputValue(),'旅馆接受提前寄存。');
@@ -110,80 +121,61 @@ try {
   await page.clock.setFixedTime(new Date('2026-11-27T09:30:00+08:00'));
   await page.reload();
   await row('汇总行程预算').getByText('逾期 1 天').waitFor();
-  assert.equal(await inn.count(),0,'completed item stops carrying forward');
-  assert.match(await row('汇总行程预算').locator('.qh-entry-time time').getAttribute('datetime'),/^2026-11-27T08:15/);
+  assert.equal(await row('确认温泉旅馆').count(),0,'completed item stops carrying forward');
+  assert.match(await row('汇总行程预算').locator('time').getAttribute('datetime'),/^2026-11-27T08:15/);
   await schedule.getByRole('button',{name:/^2026-11-26/}).click();
+  await open('确认温泉旅馆');
   assert(await inn.getByRole('checkbox').isChecked());
   await inn.getByText('前台来电确认可提前寄存行李').waitFor();
   await page.setViewportSize({width:1440,height:1000});
-  // A written report may start a new todo. Both rows survive reload with their own times and sources.
+  // Progress remains a record even when it mentions a later time.
   await page.clock.setFixedTime(new Date('2026-11-27T09:30:00+08:00'));
   await page.reload();
-  const contact = row('联系京都向导');
+  const contact = await open('联系京都向导');
   await contact.getByRole('button',{name:'写进展'}).click();
   const text = '已跟进黄映乾要材料，11点再确认一遍';
   await contact.getByRole('textbox').fill(text);
   const nav = page.getByRole('navigation',{name:'主导航'});
+  await close();
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   await nav.getByRole('button',{name:'首页',exact:true}).click();
+  await open('联系京都向导');
   assert.equal(await contact.getByRole('textbox').inputValue(),text);
   await page.reload();
+  await open('联系京都向导');
   assert.equal(await contact.getByRole('textbox').inputValue(),text);
-  await contact.getByRole('button',{name:'待跟进',exact:true}).click();
-  assert.equal(await contact.getByLabel('下次跟进时间').inputValue(),'2026-11-27T11:00');
-  assert.equal(await contact.locator('.qh-entry-time time').innerText(),'09:00');
-  await contact.getByRole('button',{name:'创建跟进'}).click();
-  const child = row('11点再确认一遍');
-  await child.getByRole('button',{name:'原事项 · 联系京都向导'}).waitFor();
-  assert.equal(await contact.locator('.qh-entry-time time').innerText(),'12:00');
-  assert.equal(await child.locator('.qh-entry-time time').innerText(),'11:00');
-  await contact.getByRole('button',{name:'查看跟进',exact:true}).click();
-  await page.waitForFunction(() => document.activeElement?.dataset.agendaKey &&
-    document.activeElement.querySelector('.qh-entry-copy strong')?.textContent === '11点再确认一遍');
-  await child.getByRole('button',{name:'写进展'}).click();
-  await child.getByRole('textbox').fill('12点向同事发清单');
-  await child.getByRole('button',{name:'保存进展'}).click();
-  await child.getByRole('button',{name:'待跟进',exact:true}).click();
-  await child.getByRole('button',{name:'创建跟进'}).click();
-  await row('12点向同事发清单').getByRole('button',{name:'原事项 · 11点再确认一遍'}).waitFor();
-  assert.equal(await child.locator('.qh-entry-time time').innerText(),'13:00');
-  await child.getByRole('button',{name:'写进展'}).click();
-  await child.getByRole('textbox').fill('收到了材料，已经核过');
-  await child.getByRole('button',{name:'保存进展'}).click();
-  await child.getByText('收到了材料，已经核过',{exact:true}).waitFor();
-  await child.getByRole('checkbox',{name:'完成「11点再确认一遍」'}).click();
-  await outcome.getByLabel('结果说明').fill('材料已收齐');
-  await outcome.screenshot({path:path.join(out,'write-result.png')});
-  await outcome.getByRole('button',{name:'保存并完成日程'}).click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos.find(t => t.text === '11点再确认一遍')?.completedAt);
-  assert.equal(await contact.getByRole('checkbox').isChecked(),false);
+  assert.equal(await contact.getByRole('button',{name:'待跟进',exact:true}).count(),0);
+  await contact.getByRole('button',{name:'保存进展'}).click();
+  await contact.getByRole('textbox').waitFor({state:'hidden'});
   await page.reload();
-  await contact.getByRole('button',{name:'跟进已完成'}).waitFor();
-  assert.equal(await contact.getByRole('textbox').count(),0);
-  await schedule.screenshot({path:path.join(out,'linked-schedule.png')});
+  await open('联系京都向导');
+  await contact.getByText(text,{exact:true}).waitFor();
+  await close();
+  assert.equal(await row('联系京都向导').locator('time').innerText(),'09:00');
+  assert.equal(await row('11点再确认一遍').count(),0);
   // A future-day draft can be reached from today's view after leaving the homepage.
-  await row('汇总行程预算').getByRole('button',{name:'写进展'}).click();
-  await row('汇总行程预算').getByRole('textbox').fill('明天14点核对报价');
-  await row('汇总行程预算').getByRole('button',{name:'待跟进',exact:true}).click();
-  await row('汇总行程预算').getByRole('button',{name:'创建跟进'}).click();
   await schedule.getByRole('button',{name:/^2026-11-28/}).click();
-  const future = row('明天14点核对报价');
+  const future = await open('明天14点核对报价');
   await future.getByRole('button',{name:'写进展'}).click();
   await future.getByRole('textbox').fill('已查到一半，回来继续写');
+  await close();
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   await nav.getByRole('button',{name:'首页',exact:true}).click();
   await schedule.getByRole('button',{name:'续写草稿 · 明天14点核对报价'}).click();
   assert.equal(await future.getByRole('textbox').inputValue(),'已查到一半，回来继续写');
   await future.getByRole('button',{name:'保存进展'}).click();
   await future.getByText('已查到一半，回来继续写').waitFor();
+  await close();
+  await close();
   await schedule.getByRole('button',{name:'回到今天'}).click();
-  const moving = row('联系京都向导');
+  const moving = await open('联系京都向导');
   await moving.getByRole('button',{name:'写进展'}).click();
   await moving.getByRole('textbox',{name:'进展内容'}).fill('改期到周一下班前');
   assert.equal(await moving.getByLabel('调整后的截止时间').inputValue(),'2026-11-30T18:00');
-  await schedule.screenshot({path:path.join(out,'reschedule-preview.png')});
+  await page.screenshot({path:path.join(out,'reschedule-preview.png')});
   await moving.getByRole('button',{name:'保存进展并改期'}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos[0].dueAt==='2026-11-30T10:00:00.000Z');
+  await close();
   await schedule.getByRole('button',{name:/成果库/}).click();
   await schedule.getByRole('list',{name:'成果标题'}).getByRole('button',{name:/京都凭证/}).click();
   await schedule.getByText('旅馆接受提前寄存。',{exact:true}).first().waitFor();
@@ -211,7 +203,7 @@ try {
   await projects.screenshot({path:path.join(out,'project-gantt.png')});
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'chart and result panel must not widen mobile viewport');
-  // Two real upgrade scenarios: the old app stored the move as prose and scheduled a late follow-up by default.
+  // Two real upgrade scenarios: recover a move stored as prose and preserve an ordinary progress record.
   await page.clock.setFixedTime(new Date('2026-11-27T16:58:00+08:00'));
   await page.evaluate(() => {
     const key='quandeck.personal-knowledge.v1', lib=JSON.parse(localStorage.getItem(key));
@@ -223,33 +215,25 @@ try {
     localStorage.setItem(key,JSON.stringify(lib));
   });
   await page.reload();
-  const legacy=row('整理材料'),chase=row('追台卡');
+  const legacy=await open('整理材料');
   await legacy.getByRole('button',{name:'应用改期'}).click();
   assert.equal(await legacy.getByLabel('新的截止时间').inputValue(),'2026-11-30T18:00');
   await legacy.getByRole('button',{name:'确认改期',exact:true}).click();
+  await schedule.getByRole('button',{name:'回到今天'}).waitFor();
+  await open('整理材料');
   await legacy.getByText(/已改至/).waitFor();
   assert.equal(await legacy.locator('.qh-entry-time time').innerText(),'18:00');
+  await close();
   await schedule.getByRole('button',{name:'回到今天'}).click();
+  const chase=await open('追台卡');
   await chase.getByRole('button',{name:'写进展'}).click();
   await chase.getByLabel('进展内容').fill('已追台卡，等回复');
-  await chase.getByRole('button',{name:'待跟进'}).click();
-  assert.equal(await chase.getByLabel('下次跟进时间').inputValue(),'2026-11-27T17:00');
-  await chase.getByRole('button',{name:'取消',exact:true}).click();
+  assert.equal(await chase.getByRole('button',{name:'待跟进'}).count(),0);
+  await chase.getByRole('button',{name:'保存进展'}).click();
+  await chase.getByText('已追台卡，等回复',{exact:true}).waitFor();
   assert.equal(await chase.locator('.qh-entry-time time').innerText(),'18:00');
-  await chase.getByRole('button',{name:'待跟进'}).click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos.some(row=>row.follows)),false);
   await page.setViewportSize({width:1440,height:980});
-  const field=await chase.getByLabel('下次跟进时间').boundingBox();
-  assert(field.width>160 && field.height>=24,'editable appointment must expose date and time');
-  await chase.screenshot({path:path.join(out,'followup-time-preview.png')});
-  await chase.getByRole('button',{name:'创建跟进'}).click();
-  await chase.getByRole('button',{name:'调整跟进'}).click();
-  await chase.getByLabel('下次跟进时间').fill('2026-11-27T17:30');
-  await chase.getByRole('button',{name:'保存跟进时间'}).click();
-  await page.waitForFunction(()=>{
-    const list=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos;
-    const linked=list.filter(t=>t.follows?.parentId==='chase');
-    return linked.length===1 && linked[0].dueAt==='2026-11-27T09:30:00.000Z' && list.find(t=>t.id==='chase').dueAt==='2026-11-27T10:30:00.000Z';
-  });
   // Real-world wording at the 12-hour boundary, including a saved row from the old parser.
   await page.clock.setFixedTime(new Date('2026-11-28T00:11:00+08:00'));
   const wording = '改到星期一早上12点';
@@ -265,7 +249,7 @@ try {
     localStorage.setItem(key, JSON.stringify(lib));
   }, wording);
   await page.reload();
-  const fresh = row('准备材料样稿'), stored = row('核对材料样稿');
+  const fresh = await open('准备材料样稿'), stored=detail('核对材料样稿');
   await fresh.getByRole('button',{name:'写进展'}).click();
   await fresh.getByLabel('进展内容').fill(wording);
   assert(await fresh.getByRole('button',{name:'请选择时间'}).isDisabled());
@@ -276,11 +260,15 @@ try {
   assert.equal(await fresh.getByLabel('调整后的截止时间').inputValue(),'2026-11-30T12:00');
   await fresh.screenshot({path:path.join(out,'choose-noon.png')});
   await page.reload();
+  await open('准备材料样稿');
   assert.equal(await fresh.getByLabel('进展内容').inputValue(),wording);
   assert.equal(await fresh.getByLabel('调整后的截止时间').inputValue(),'2026-11-30T12:00');
   await fresh.getByRole('button',{name:'保存进展并改期'}).click();
+  await schedule.getByRole('button',{name:'回到今天'}).waitFor();
+  await open('准备材料样稿');
   await fresh.getByText(/已改至/).waitFor();
   assert.equal(await fresh.locator('.qh-entry-time time').innerText(),'12:00');
+  await open('核对材料样稿');
   assert.equal(await stored.locator('.qh-entry-time time').innerText(),'00:00');
   await stored.getByRole('button',{name:'纠正时间'}).click();
   const correction = stored.getByRole('form',{name:'纠正已保存时间'});
@@ -297,11 +285,12 @@ try {
   await page.reload();
   await schedule.getByRole('button',{name:'下一周'}).click();
   await schedule.getByRole('button',{name:/^2026-11-30/}).click();
-  assert.equal(await stored.locator('.qh-entry-time time').innerText(),'12:00');
-  assert.equal(await fresh.locator('.qh-entry-time time').innerText(),'12:00');
+  assert.equal(await row('核对材料样稿').locator('time').innerText(),'12:00');
+  assert.equal(await row('准备材料样稿').locator('time').innerText(),'12:00');
+  await open('核对材料样稿');
   await stored.getByRole('button',{name:'全部 2 条'}).click();
   assert.equal(await stored.getByRole('button',{name:'纠正时间'}).count(),1);
   await stored.screenshot({path:path.join(out,'corrected-history.png')});
   assert.deepEqual(errors,[]);
-  console.log('Passed desktop and mobile schedule: note and project progress + history persisted; daily carry, original-clock ordering, week navigation, orange/red thresholds, completion, material follow-up and result, project Gantt.');
+  console.log('Passed desktop and mobile schedule: note and project progress + history persisted; daily carry, original-clock ordering, week navigation, orange/red thresholds, completion, progress without follow-ups and saved result, project Gantt.');
 } finally {await browser.close();}

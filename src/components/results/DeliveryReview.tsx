@@ -1,3 +1,6 @@
+import {plainDeliveryIssue, publicResearchStatus} from '../../data/publicResearch';
+import { Icon } from "../ui/Icon";
+import { ResultReviewEntry } from '../../../ui/workbench/ResultReviewEntry';
 import { reviewDrafts } from '../../../ui/workbench/reviewDrafts';
 import {useContext} from 'react';
 import {ReviewNotesContext,mergeMonitorFeedback,feedbackOverflow} from '../../../ui/workbench/monitorAnnotations';
@@ -17,29 +20,36 @@ import { assessCriterionEvidence } from '../../data/evidencePreflight';
 import { resultReplyTarget } from '../../data/resultReply';
 import { taskResultEntries } from '../../data/resultPresentation';
 import { automaticReceiptRepair } from '../../data/automaticReceiptRepair';
-import { deliveryReview, deliveryReviewCommand, directAcceptanceBlocker, directAcceptanceCommand } from "../../data/deliveryReview";
+import { isApprovalReply, deliveryReview, deliveryReviewCommand, directAcceptanceBlocker, directAcceptanceCommand } from "../../data/deliveryReview";
 import { useWorkdeck } from "../../state/WorkdeckContext";
 import "./delivery-map.css";
 import { reviewChecklist } from "../outputs/reviewChecklist";
 
-export function DeliveryReview({ artifactId, newLessonOnly }: { artifactId?: string; newLessonOnly?: boolean }) {
-  const { snap } = useWorkdeck();
+export function DeliveryReview({ artifactId, newLessonOnly, snapshot }: { artifactId?: string; newLessonOnly?: boolean; snapshot?:Snapshot }) {
+  const { snap:activeSnapshot } = useWorkdeck();
+  const snap=snapshot ?? activeSnapshot;
+  const monitor = useContext(MonitorDecisionContext);
   const view = deliveryReview(snap, artifactId);
   const [fileError,setFileError] = useState('');
   if (!view) return null;
   const pastReviews = snap.collaboration!.reviews.filter(review => review.attachments?.length && snap.collaboration!.submissions.some(s => s.id === review.submissionId && s.artifactId === artifactId));
   const evidence = pastReviews.length > 0 && <div>{pastReviews.map(review => <details key={review.id}><summary>验收截图 · {review.attachments!.length} 张</summary>{review.attachments!.map(file => <button key={file.id} className="qd-link" type="button" onClick={() => void downloadOutputFile(snap.project.id,file).catch(error => setFileError(error.message))}>{file.name} · 下载</button>)}</details>)}{fileError && <p role="alert">{fileError}</p>}</div>;
+  if (monitor && (snap.tasks[view.task.taskId]?.manualClosure || view.accepted)) return null;
   if (snap.tasks[view.task.taskId]?.manualClosure) return evidence || null;
   if (view.accepted) return <>{evidence}{ view.fresh && view.current && !view.task.archived && !view.task.requiresRevalidation ? (newLessonOnly ? <NewLesson key={view.artifact.id} artifactId={view.artifact.id}/> : <AcceptedReflection key={view.artifact.id} artifactId={view.artifact.id}/>) : null}</>;
+  if (!monitor && document.documentElement.dataset.workbench==='desktop' && view.reviewable) {
+    return <>{evidence}<ResultReviewEntry snapshot={snap} taskId={view.task.taskId}
+      itemId={view.task.workItemId} artifactId={view.artifact.id}>去验收</ResultReviewEntry></>;
+  }
   return (
-    <>{evidence}<ReviewForm
+    <>{monitor?(monitor.infoHost&&createPortal(evidence,monitor.infoHost)):evidence}<ReviewForm
       key={`${snap.project.id}:${artifactId}:${view.submission?.id}:${view.task.specRevision}:${currentDeliverySlots(
         snap,
         view.task.key,
       )
         .map((slot) => `${slot.id}:${slot.contract?.revision}`)
         .join(",")}`}
-      artifactId={artifactId!}
+      artifactId={artifactId!} receiptSnapshot={snapshot}
     /></>
   );
 }
@@ -60,6 +70,11 @@ export function ReceiptAcceptance({ snapshot, artifactId, actionHost, headingTit
         rows={spec.criteria.map((text,index)=>({text,taskIndexes:[index],itemIndexes:[]}))} taskPanel={actionHost!==undefined} headingTitle={headingTitle} sharedDocument={sharedDocument}/>}
     </details>;
   }
+  if (document.documentElement.dataset.workbench==='desktop') {
+    const button=<ResultReviewEntry snapshot={snapshot} taskId={view.task.taskId} itemId={view.task.workItemId}
+      artifactId={view.artifact.id}>去验收</ResultReviewEntry>;
+    return actionHost ? createPortal(button,actionHost) : button;
+  }
   const key = JSON.stringify([snapshot.project.id, view.artifact.id, view.submission?.id, view.task.specRevision,
     currentDeliverySlots(snapshot, view.task.key).map(slot => [slot.id, slot.contract?.revision])]);
   return <ReviewForm key={key} artifactId={view.artifact.id} receiptSnapshot={snapshot} confirmResult={confirmResult} actionHost={actionHost} headingTitle={headingTitle} sharedDocument={sharedDocument}/>;
@@ -70,7 +85,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
   const snap = receiptSnapshot ?? activeSnapshot;
   const view = deliveryReview(snap, artifactId);
   const monitor=useContext(MonitorDecisionContext);
-  const [confirming,setConfirming]=useState(false);
+
   const [reviewOpened,setReviewOpened]=useState(false);
   const draftKey=monitor?'quandeck.preview.review-reply.'+JSON.stringify([snap.project.id,artifactId,view?.artifact.hash]):'';
   const monitorNotes=useContext(ReviewNotesContext);
@@ -89,12 +104,15 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
   const revision = useRef<{text:string;id:string} | null>(null);
   if (!view) return null;
   const repair = automaticReceiptRepair(snap, artifactId);
-  if (repair && repair.state !== 'needs_help') return null;
+  if (repair && !view.reviewable && repair.state !== 'needs_help') return <p role="status">正在补交：{plainDeliveryIssue(repair.reason)}</p>;
   if (monitor && !view.reviewable && snap.collaboration?.reviews.some(review=>review.key===view.task.key &&
       snap.collaboration?.submissions.some(sub=>sub.id===review.submissionId && sub.artifactId===artifactId))) return null;
-  if (!view.reviewable || !view.spec) return <p className="qd-receipt-acceptance">{view.reason}</p>;
+  if (!view.reviewable || !view.spec) return <p className="qd-receipt-acceptance">{plainDeliveryIssue(view.reason)}</p>;
   const { artifact, task, spec } = view;
-  const blocker = directAcceptanceBlocker(snap, artifactId) || evidenceFailure;
+  const remaining = view.submission?.unresolved ?? [];
+  const acceptLabel = remaining.length ? '按现状验收' : '验收通过';
+  const approveReply = isApprovalReply(note) && !screenshots.length && !monitorNotes;
+  const blocker = plainDeliveryIssue(directAcceptanceBlocker(snap, artifactId, true) || evidenceFailure);
   const managed = !!(artifact.runId && snap.collaboration?.runs[artifact.runId]?.sessionId);
   const entry = managed && taskResultEntries(snap, task.taskId, task.workItemId ?? null).find(item => item.artifactId === artifactId);
   const agent = entry ? resultReplyTarget(snap, task.taskId, entry) : undefined;
@@ -109,7 +127,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
       const limit=monitor&&feedbackOverflow(reviewNote);
       if(limit)throw Error(limit);
       const files = await saveScreenshots();
-      const command = verdict === 'accepted' ? directAcceptanceCommand(snap, artifactId, reviewNote, files)
+      const command = verdict === 'accepted' ? directAcceptanceCommand(snap, artifactId, reviewNote, files, true)
         : deliveryReviewCommand(snap, artifactId, verdict, spec!.criteria.map(() => false), reviewNote, files);
       const result = await api.collaborate(command);
       if (!result.ok) {
@@ -128,7 +146,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
       toast(verdict === 'accepted' ? '已验收通过' : '成果已退回修改');
       void refreshProjects().catch(() => {});
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = plainDeliveryIssue(error instanceof Error ? error.message : String(error));
       setMessage(detail);
       toast(detail, 'error');
     } finally {
@@ -171,7 +189,7 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
       toast('补交要求已送达原会话');
       void refreshProjects().catch(() => {});
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '发送失败，请重试。';
+      const detail = plainDeliveryIssue(error instanceof Error ? error.message : '发送失败，请重试。');
       setMessage(detail);
       toast(detail, 'error');
     } finally {
@@ -182,29 +200,30 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
 
   if (submitted) return receiptSnapshot ? null : <p className="qd-receipt-acceptance" role="status">{submitted === 'accepted' ? '已验收通过' : '已退回修改'}</p>;
   const reason = blocker && (blocker.length > 160
-    ? <details className="qi-review-blocker" id={reasonId}><summary>待补齐 · 查看原因</summary><p>{blocker}</p></details>
-    : <p className="qi-review-blocker" role="status" id={reasonId}><strong>待补齐</strong>　{blocker}</p>);
+    ? <details className="qi-review-blocker" id={reasonId}><summary>查看验收前要解决的问题</summary><p>{blocker}</p></details>
+    : <p className="qi-review-blocker" role="status" id={reasonId}><strong>暂时无法验收</strong>　{blocker}</p>);
   const cannotRequest = managed && !agent?.target;
   const sendReason = agent?.reason || '当前交付找不到原执行会话。';
   const decisionWire=mergeMonitorFeedback(note,monitorNotes);
   const decisionLimit=monitor&&feedbackOverflow(decisionWire);
-  const action = blocker
+  const action = monitor ? <button type="button" className="qmr-approve-icon" aria-label={acceptLabel}
+    title={blocker || acceptLabel} data-activity-control="action.accept" disabled={!!blocker || busy || monitor.sending || !!decisionLimit}
+    onClick={()=>void submit('accepted')}><Icon name="check" size={18}/></button> : blocker
     ? <button type="button" className="qd-btn primary" disabled={busy || cannotRequest} aria-describedby={reasonId}
         title={cannotRequest ? sendReason : undefined}
         onClick={() => void askForEvidence('请补齐本版交付后重新提交。' + blocker)}>
         {busy ? '正在提交…' : managed ? '让 Agent 补齐' : '退回补齐'}</button>
-    : monitor ? <div className="qmr-accept-control">
-        {confirming ? <><span>确认通过 v{monitor.version}？</span><button type="button" className="qd-btn"
-          data-activity-control="action.accept" disabled={busy||monitor.sending||!!decisionLimit} onClick={()=>{setConfirming(false);void submit('accepted');}}>确认验收</button>
-          <button type="button" className="qd-link" disabled={busy} onClick={()=>setConfirming(false)}>取消</button></> :
-          <button type="button" className="qd-btn" disabled={busy||monitor.sending||!!decisionLimit} onClick={()=>setConfirming(true)}>验收通过</button>}
-        </div>
-    : <button type="button" className="qd-btn primary" data-activity-control="action.accept" disabled={busy} onClick={() => void submit('accepted')}>
-        {busy ? '正在提交…' : '验收通过'}</button>;
+    : <button type="button" className="qd-btn primary qmr-accept-label" data-activity-control="action.accept" disabled={busy} onClick={() => void submit('accepted')}>
+        {busy ? '正在提交…' : acceptLabel}</button>;
   const feedbackFields=<>
 <label className="qd-delivery-review-note">
-          <span>{monitor && !monitor.agentComposer?'回复这版':'验收说明（选填）'}</span>
-          <textarea maxLength={5000} rows={2} value={note} onChange={event => setNote(event.target.value)}
+          {!monitor && <span>验收说明（选填）</span>}
+          <textarea aria-label={monitor?'回复成果':undefined} maxLength={5000} rows={monitor ? 1 : 2} value={note} onChange={event => setNote(event.target.value)}
+            onKeyDown={event=>{
+              if(monitor && !monitor.agentComposer && event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode!==229) {
+                event.preventDefault(); if(!event.repeat&&!decisionLimit&&(note.trim()||monitorNotes||screenshots.length))void submit(approveReply?'accepted':'needs_changes');
+              }
+            }}
             placeholder={monitor && !monitor.agentComposer?'希望这一版怎么改？可粘贴截图。':'可粘贴截图'} onPaste={event => {
               const files = taskInputClipboardFiles(event.clipboardData);
               if (!files.length) return;
@@ -225,8 +244,34 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
           if (stored) { void removeOutputFile(snap.project.id,stored.id).catch(() => {}); saved.current.delete(file); }
           setScreenshots(current => current.filter((_,n) => n !== i));
         }}>移除</button></li>)}</ul>}
-    {monitor&&<MonitorFeedbackMeter text={decisionWire}/>}
+    {monitor&&decisionLimit&&<MonitorFeedbackMeter text={decisionWire}/>}
 </>;
+  if (monitor) return <>
+    {monitor.acceptanceHost && createPortal(action,monitor.acceptanceHost)}
+    {monitor.infoHost && createPortal(<>
+      {!!remaining.length && <details className="qi-review-remaining"><summary>待完善事项 · {remaining.length}</summary>
+        <ul>{remaining.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul></details>}
+      {reason}
+    </>,monitor.infoHost)}
+    {!monitor.agentComposer && <div className="qmr-reply-composer" title={monitor.hint}>
+      {feedbackFields}
+      <div className="qmr-submit-reply">
+        <label className="qmr-add-image" title="添加截图"><Icon name="plus" size={18}/>
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple aria-label="添加截图" disabled={busy}
+            onChange={event=>{
+              const selected=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';
+              if (selected.some(file=>!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)||file.size>MAX_ATTACHMENT_BYTES) || screenshots.length+selected.length>MAX_TASK_ATTACHMENTS){
+                setMessage('可添加 PNG、JPEG、GIF 或 WebP 截图，每张最多 25 MB，最多 20 张。');return;
+              }
+              setScreenshots(current=>[...current,...selected]);setMessage('');
+            }}/></label>
+        <button type="button" className="qmr-send-icon" title="发送" aria-label={approveReply?acceptLabel:'发送修改意见'}
+          disabled={busy || !!decisionLimit || !(note.trim()||monitorNotes||screenshots.length)} data-activity-control="action.revision"
+          onClick={()=>void submit(approveReply?'accepted':'needs_changes')}><Icon name="send" size={16}/></button>
+      </div>
+    </div>}
+    {message && <p className="qd-review-error" role="alert">{message}</p>}
+  </>;
   const inventory = currentDeliverySlots(snap, task.key).filter(slot => slot.contract);
   const items = inventory.filter(slot => slot.contract!.required || receiptForSlot(artifact, slot));
   const checklist = reviewChecklist(spec.criteria, inventory.map(slot => ({
@@ -242,16 +287,12 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
     {reviewOpened && blocker && <p className="qi-review-blocker" role="status">暂不能标为验收通过。{blocker}</p>}
   </> : <>{reason}{blocker && cannotRequest && <small className="qi-review-status">{sendReason}</small>}{action}</>;
   return <section className={'qd-delivery-review' + (receiptSnapshot ? ' qd-receipt-acceptance' : '') + (taskPanel ? ' qi-inline-review' : '')} aria-label="成果验收">
-    {monitor && !monitor.agentComposer && <div className="qmr-reply-composer">
-      {feedbackFields}
-      <div className="qmr-submit-reply"><small>{monitor.hint}</small>{!blocker && action}
-        <button type="button" className="qmr-primary" disabled={busy || !!decisionLimit || !(note.trim() || monitorNotes || screenshots.length)}
-          data-activity-control="action.revision" onClick={()=>void submit('needs_changes')}>{busy?'正在提交…':'发送修改意见'}</button></div>
-    </div>}
-        {monitor ? <>
-      {monitor.agentComposer && !blocker && monitor.acceptanceHost && createPortal(action,monitor.acceptanceHost)}
-      {blocker && <div className="qmr-review-requirement">{reason}{cannotRequest && <small>{sendReason}</small>}{action}</div>}
-    </> : taskPanel ? actionHost && createPortal(actions, actionHost) : <div className="qd-direct-review-actions">{actions}</div>}
+    {remaining.length > 0 && <details className="qi-review-remaining" open>
+      <summary>这版还缺什么 · {remaining.length}</summary>
+      <ul>{remaining.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul>
+      {publicResearchStatus(snap,view.submission) && <p>{publicResearchStatus(snap,view.submission)}</p>}
+    </details>}
+    {taskPanel ? actionHost && createPortal(actions, actionHost) : <div className="qd-direct-review-actions">{actions}</div>}
     {message && <p className="qd-review-error" role="alert">{message}</p>}
     {!monitor && <details className="qd-review-options" onToggle={event => {if (event.target === event.currentTarget) setOpen(event.currentTarget.open);}}>
       <summary>验收详情</summary>

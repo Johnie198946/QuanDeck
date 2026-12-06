@@ -161,7 +161,7 @@ export function ExecutionRail() {
                   ? "Agents"
                   : entries.find((e) => e.key === railPanel)?.label}
               </h2>
-              <button
+              <button data-qd-dismiss
                 type="button"
                 className="qd-icon-btn"
                 onClick={() => setRailPanel(null)}

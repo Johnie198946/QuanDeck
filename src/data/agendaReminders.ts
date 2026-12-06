@@ -23,7 +23,7 @@ export function agendaReminders(entries: AgendaEntry[], previous: ReminderLedger
     ['08:00', '18:00'].map(time => Date.parse(instant(time, day, zone))));
   const notes = new Map(entries.filter(entry => 'noteId' in entry).map(entry => [entry.key, entry]));
   for (const entry of entries) {
-    if (entry.done || entry.cancelled) continue;
+    if (entry.done || entry.cancelled || entry.followup || (entry.timing === 'immediate' && entry.remindAt === undefined)) continue;
     const due = reminderTime(entry);
     // The note and its dispatched task share a reminder only while both use the same deadline.
     const original = entry.reminderSourceKey && notes.get(entry.reminderSourceKey);

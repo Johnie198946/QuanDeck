@@ -4,7 +4,9 @@ import { Icon } from '../ui/Icon';
 
 type Cell = HTMLTableCellElement;
 function currentCell(target: EventTarget | Node | null, root: HTMLElement) {
-  const cell = (target instanceof Element ? target : target instanceof Node ? target.parentElement : null)?.closest('th,td');
+  const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  if (element?.closest('[data-note-result-tray]')) return null;
+  const cell = element?.closest('th,td');
   return cell instanceof HTMLTableCellElement && root.contains(cell) ? cell : null;
 }
 function edge(event: PointerEvent, cell: Cell) {

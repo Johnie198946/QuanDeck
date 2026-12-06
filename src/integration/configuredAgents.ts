@@ -5,7 +5,7 @@ import type { ConnectionInput, ConnectionTest, ToolId } from "./contracts";
 import type { RuntimeCommands, RuntimeConnectionBinding } from "../data/runtimeContracts";
 import { desktopHost } from "./desktop";
 import { TOOL_LABELS } from "./contracts";
-import { applicationAgentProfileLabel, reusableAgentProfiles } from './agentProfiles';
+import { applicationAgentProfileLabel, canAttemptAgentDispatch, reusableAgentProfiles } from './agentProfiles';
 import { getTestedConnections, removeTestedConnection } from "./gateway";
 
 export interface ConfiguredAgent extends ConnectionInput {
@@ -48,8 +48,9 @@ export async function persistAgentConfiguration(api: Pick<WorkdeckDataSource, "r
   }
   if (JSON.stringify(input.dshModelSource ?? null) !== JSON.stringify(tested.dshModelSource ?? null)) throw new Error("模型来源已变化，请重新测试后保存");
   if (tested.status === "ready" && tested.capabilities.dispatch && !options?.applicationDefault && !api.bindRuntimeConnection) throw new Error("请使用桌面版连接本地执行服务");
-  const first = input.tool !== "workbuddy" && !getConfiguredAgents().some(entry => entry.tool !== "workbuddy");
-  const result = await api.registerAgent({ ...configuredAgentIdentity(input.tool, input), ...(input.tool === "workbuddy" ? { makeDefault: false } : first ? { makeDefault: true } : {}) });
+  const dispatchable = tested.status === "ready" && tested.capabilities.dispatch;
+  const first = dispatchable && !getConfiguredAgents().some(entry => canAttemptAgentDispatch(entry));
+  const result = await api.registerAgent({ ...configuredAgentIdentity(input.tool, input), ...(!dispatchable ? { makeDefault: false } : first ? { makeDefault: true } : {}) });
   if (!result.ok) throw new Error(result.message ?? "Agent 身份登记失败，配置尚未保存");
   if (tested.status === "ready" && tested.capabilities.dispatch && !options?.applicationDefault) {
     const bound = await api.bindRuntimeConnection!(agentId, {connectionId:tested.connectionId,tool:tested.tool,projectPath:tested.projectPath,capabilities:tested.capabilities,provider:tested.provider,model:tested.model});

@@ -13,7 +13,7 @@ export function ConfirmDialog({ title, text, confirmLabel, onConfirm, onClose, b
       if(event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom)onClose();
     }}>
     {deletion && <span className="qd-delete-emblem" aria-hidden="true"><Icon name="trash" size={20}/></span>}
-    <header>{(outcome || deletion) && <button type="button" className={deletion?"qd-delete-dialog-close":"qr-outcome-close"} aria-label={deletion?"关闭删除确认":"关闭结果窗口"} disabled={busy} onClick={onClose}><Icon name="close" size={17}/></button>}<h2 id={titleId}>{title}</h2></header>
+    <header>{(outcome || deletion) && <button data-qd-dismiss type="button" className={deletion?"qd-delete-dialog-close":"qr-outcome-close"} aria-label={deletion?"关闭删除确认":"关闭结果窗口"} disabled={busy} onClick={onClose}><Icon name="close" size={17}/></button>}<h2 id={titleId}>{title}</h2></header>
     {subject && <p className="qd-delete-subject">{subject}</p>}
     {text && <p className="qd-dialog-description" id={detailId}>{text}</p>}
     {children}

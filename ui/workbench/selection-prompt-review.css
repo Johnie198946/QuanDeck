@@ -63,7 +63,7 @@
 .qr-answer-panel .qr-drawer-compose .qd-passage-question {
   display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent;
 }
-.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question > input, textarea[aria-label="追问"]) {
+.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question > textarea, textarea[aria-label="追问"]) {
   min-width: 0; flex: 1; min-height: 36px; padding: 5px; border: 0; outline: none;
   color: #252723; background: transparent; font: inherit;
 }
@@ -83,3 +83,6 @@
   .qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger { min-width: 36px; min-height: 32px; }
   .qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button) { width: 40px; height: 40px; }
 }
+
+.qr-answer-panel .qr-chat-turn + .qr-chat-turn { margin-block-start: 24px; }
+.qr-answer-panel .qr-chat-turn h3 { margin: 0 0 12px auto; max-width: 92%; width: fit-content; padding: 8px 12px; border-radius: 12px; background: var(--qr-selected, #f2f2ef); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }

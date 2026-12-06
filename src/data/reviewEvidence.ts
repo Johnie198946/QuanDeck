@@ -1,5 +1,6 @@
 import type { CollaborationContext } from './collaboration';
-import { isCollaborationArtifactFresh } from './collaboration';
+import { isCollaborationArtifactFresh, taskDependencyReady, taskKey } from './collaboration';
+import { canRetryDispatch } from './dispatchRecovery';
 import { hashText } from './contentHash';
 import { readRuntimeSubmission, sameSubmissionBinding } from './runtimeSubmission';
 import type { Session, Snapshot } from './types';
@@ -27,6 +28,26 @@ export function reviewCandidate(snapshot: Snapshot, artifactId: string) {
       c.reviews.some(review => review.submissionId === submission.id && review.verdict === 'needs_changes') ||
       !isCollaborationArtifactFresh(snapshot, artifact.id) || hashText(artifact.body) !== artifact.hash) return;
   return artifact;
+}
+
+/** A stopped failed attempt can continue from the exact unreviewed delivery chosen by the user. */
+export function pendingHandoffSubmission(snapshot: Snapshot, session?: Session): string | undefined {
+  const rt = session?.runtime, binding = rt?.collaboration;
+  if (!session || !rt || !binding || session.origin !== 'dispatch' || session.linkedAsHistory ||
+      session.status !== 'failed' || !canRetryDispatch(session) || rt.stoppedConfirmed !== true ||
+      rt.controlPending || rt.purpose !== 'execution' || rt.projectId !== snapshot.project.id) return;
+  const c = snapshot.collaboration, key = taskKey(rt.taskId, rt.workItemId);
+  const task = snapshot.tasks[rt.taskId], unit = c?.tasks[key];
+  if (!c || !unit || !task || task.manualClosure || task.completion || unit.archived ||
+      unit.status !== 'in_review' || unit.activeRunId || unit.specRevision !== binding.specRevision ||
+      c.runs[binding.runId]?.key !== key || c.runs[binding.runId]?.sessionId !== session.id ||
+      unit.dependencies.some(dependency => !taskDependencyReady(snapshot, key, dependency))) return;
+  const successor = rt.handedOffTo && snapshot.sessions[rt.handedOffTo];
+  if (successor && successor.dispatchPhase !== 'rejected') return;
+  const candidate = c.submissions.find(row => row.id === unit.latestSubmissionId);
+  if (candidate && candidate.key === key && candidate.artifactId !== unit.acceptedArtifactId &&
+      !c.reviews.some(review => review.submissionId === candidate.id) && reviewCandidate(snapshot, candidate.artifactId))
+    return candidate.id;
 }
 
 /** Called by the dispatcher only after it resolves the selected input or a verified peer wait. */

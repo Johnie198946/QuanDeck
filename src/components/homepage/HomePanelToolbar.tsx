@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react';
+import './home-panel-toolbar.css';
+
+interface ToolbarView<Value extends string> {
+  value: Value;
+  label: string;
+  compactLabel?: string;
+  count?: number;
+}
+
+export function HomePanelToolbar<Value extends string>({ heading, views, label, value, select, add, expand }: {
+  heading?: ReactNode;
+  views: readonly ToolbarView<Value>[];
+  label: string;
+  value: Value;
+  select: (value: Value) => void;
+  add?: ReactNode;
+  expand?: ReactNode;
+}) {
+  return <header className="qh-home-toolbar">
+    <div className="qh-home-heading-row">
+      {heading}
+      <div className="qh-home-controls">
+        <div className="qh-home-view-switch" role="group" aria-label={label} data-segment-control="">
+          {views.map(view => <button key={view.value} type="button" aria-pressed={value === view.value}
+            aria-label={view.count ? view.label + ' ' + view.count : view.label}
+            title={view.label} onClick={() => select(view.value)}>
+            {view.compactLabel ? <><span className="qh-view-full">{view.label}</span><span className="qh-view-short">{view.compactLabel}</span></> : view.label}
+            {!!view.count && <small>{view.count}</small>}
+          </button>)}
+        </div>
+        {add}
+        {expand}
+      </div>
+    </div>
+  </header>;
+}

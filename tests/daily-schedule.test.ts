@@ -66,22 +66,12 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getIte
   {
     const zone = running.project.timeZone;
     assert.ok(zone, 'new projects record the local time zone');
-    const followRequest = {id:'progress-linked',text:'已问过同事，明天11点再确认',title:'明天11点再确认',dueAt:instant('11:00','2026-11-18',zone)};
-    const child = await source.followPlanProgress(plan.id,followRequest,a);
-    assert.equal(await source.followPlanProgress(plan.id,followRequest,a),child);
-    const linkedPlans = (await source.listProjects()).find(s=>s.project.id===a)!.plans;
-    const parent = linkedPlans.find(p=>p.id===plan.id)!, chase=linkedPlans.find(p=>p.id===child)!;
-    assert.equal(linkedPlans.filter(p=>p.follows?.parentId===plan.id).length,1);
-    assert.deepEqual([parent.date,parent.start,chase.date,chase.start],['2026-11-18','12:00','2026-11-18','11:00']);
-    assert.equal(parent.progress?.filter(p=>p.id===followRequest.id).length,1);
-    await assert.rejects(source.followPlanProgress(plan.id,{...followRequest,text:'不同内容'},a));
-    await source.completePlanFollowup(child,true,a);
-    assert((await source.listProjects()).find(s=>s.project.id===a)!.plans.find(p=>p.id===child)!.completedAt);
-    assert(!(await source.listProjects()).find(s=>s.project.id===a)!.tasks[taskId].completion);
-    const third = await source.followPlanProgress(child,{...followRequest,id:'midnight',dueAt:instant('23:30','2026-11-19',zone)},a);
-    const afterMidnight=(await new LocalWorkdeckDataSource().listProjects()).find(s=>s.project.id===a)!;
-    assert.deepEqual([afterMidnight.plans.find(p=>p.id===child)?.date,afterMidnight.plans.find(p=>p.id===child)?.start],['2026-11-20','00:30']);
-    assert(afterMidnight.plans.find(p=>p.id===third));
+    const parent = running.plans.find(p=>p.id===plan.id)!;
+    // Imported child records stay readable and follow the original when it is explicitly removed.
+    source.mutateRuntimeProject(a, draft => {
+      draft.plans.push({id:'archived-child', title:'历史记录', follows:{parentId:plan.id,progressId:'p2'},
+        date:'2026-11-18',start:'11:00',minutes:15,kind:'flexible',actual:[]});
+    });
     const finalDue = instant('18:00',dateInZone(Date.now()+7*86400_000,zone),zone);
     await source.addPlanProgress(plan.id,'changed','改到下周下班前',a,{dueAt:finalDue,expectedAt:Date.parse(instant(parent.start,parent.date!,zone))});
     const moved = (await source.listProjects()).find(s=>s.project.id===a)!.plans.find(p=>p.id===plan.id)!;

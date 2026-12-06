@@ -25,7 +25,11 @@ export function scheduleOccurrence(entry: AgendaEntry, date: string, today: stri
   const finished = Date.parse(entry.completedAt ?? '');
   if (!overlaps && entry.done && finished >= start && finished < end)
     return {entry, at:finished, until:undefined};
-  const carry = !overlaps && (entry.at < start || fromPreviousDay) && !entry.done && !entry.cancelled && date === today;
+  // An immediate dispatch is visible on the day it was created even when its explicit deadline is tomorrow.
+  if (!overlaps && entry.createdAt !== undefined && entry.createdAt >= start && entry.createdAt < end && entry.at >= end)
+    return {entry, at:entry.createdAt, until:undefined, created:true as const};
+  const creationOnly = entry.timing === 'immediate' && entry.remindAt === undefined;
+  const carry = !creationOnly && !entry.followup && !overlaps && (entry.at < start || fromPreviousDay) && !entry.done && !entry.cancelled && date === today;
   if (!overlaps && !carry) return;
   const at = carry ? carriedScheduleAt(entry.at, date, zone) : Math.max(start, entry.at);
   const until = hasDuration && carry ? at + entry.end! - entry.at : entry.end;

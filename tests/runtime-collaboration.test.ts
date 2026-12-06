@@ -1,5 +1,8 @@
+import {researchableGaps,plainDeliveryIssue} from '../src/data/publicResearch';
+import {directAcceptanceCommand} from '../src/data/deliveryReview';
 import assert from 'node:assert/strict';
 import { readContextEvidence } from '../src/data/contextEvidence';
+import { noteReferenceOutputs } from '../src/data/noteReferenceOutputs';
 import { findResultContinuation, listResultContinuations, continuationPrompt } from '../src/data/resultContinuation';
 import { matchesNoteTaskSource, noteAnswerTaskSource, noteSelectionTaskKey, noteTaskKey } from '../src/data/noteTaskSource';
 import type { KnowledgeNote, NoteExpansion } from '../src/data/knowledgeNotes';
@@ -208,6 +211,8 @@ async function main() {
   assert((await source.dispatch(partialTask,'codex')).ok);
   const partialRun=transport.records.at(-1)!;
   const partialSessionId=(await source.load()).tasks[partialTask].sessionIds[0];
+  // A pre-upgrade run retains its existing partial-continuation contract.
+  base.mutateRuntimeProject(projectId,d=>{delete d.sessions[partialSessionId].runtime!.directReply;});
   const progress='部分交付：已实现目录筛选，剩余工作：补齐重启恢复。';
   let continuations=0;
   const normalControl=transport.control.bind(transport);
@@ -253,6 +258,7 @@ async function main() {
   assert((await source.dispatch(lostTask,'codex')).ok);
   const lostRun=transport.records.at(-1)!;
   const lostSessionId=(await source.load()).tasks[lostTask].sessionIds[0];
+  base.mutateRuntimeProject(projectId,d=>{delete d.sessions[lostSessionId].runtime!.directReply;});
   let callsWithoutAck=0;
   transport.control=async () => { callsWithoutAck++; throw Error('source acknowledgement missing'); };
   transport.emit(lostRun,{reply:{id:'blocked-partial',text:progress+'权限不足，无法继续。'},status:'waiting_reply',turnCompleted:true});
@@ -267,6 +273,23 @@ async function main() {
   assert.equal(callsWithoutAck,1);
   transport.control=normalControl;
 
+  const directTask = (await create('整理问答笔记')).taskId;
+  assert((await source.dispatch(directTask,'codex')).ok);
+  const direct = transport.records.at(-1)!;
+  const ownSession = (await source.load()).tasks[directTask].sessionIds[0];
+  assert.equal((await source.load()).sessions[ownSession].runtime!.directReply,true);
+  assert.doesNotMatch(transport.calls.at(-1)!.prompt,/<quandeck-submission>|QuanDeck 交付格式补齐/);
+  transport.emit(direct,{reply:{id:'reports-progress',text:progress},status:'waiting_reply',turnCompleted:true});
+  await source.flushRuntime();
+  assert.equal((await source.load()).sessions[ownSession].runtime!.partialContinuation,undefined);
+  assert((await source.controlSession(ownSession,'reply',{prompt:'保留这份问答的原格式'})).ok);
+  assert.equal(direct.events!.at(-1)?.sessionId,direct.sessionId);
+  assert.equal(direct.events!.at(-1)?.status,'running');
+  assert.match(String(transport.controlPayload?.prompt),/保留这份问答的原格式/);
+  assert.doesNotMatch(String(transport.controlPayload?.prompt),/<quandeck-submission>|idempotencyKey/);
+  transport.emit(direct,{reply:{id:'native-final',text:'常见问题：如何前往？\n答：可步行前往。'},status:'waiting_reply',turnCompleted:true});
+  await source.flushRuntime();
+  assert((await source.load()).collaboration!.tasks[directTask].latestSubmissionId);
   const questionTask=(await create('Do not collect a follow-up question')).taskId;
   assert((await source.dispatch(questionTask,'codex')).ok);const questionRun=transport.records.at(-1)!;
   transport.emit(questionRun,{reply:{id:'needs-input',text:'请提供酒店名称，是否可以继续？'},status:'waiting_reply',turnCompleted:true});await source.flushRuntime();
@@ -307,6 +330,7 @@ async function main() {
   assert.notEqual(planning.taskId, idea.taskId); assert.equal(planning.runtime!.purpose, 'discussion'); assert(snapshot.collaboration!.tasks[planning.taskId!]); assert.equal(snapshot.tasks[idea.taskId].sessionIds.length, 0);
   assert.equal(readRuntimeSubmission('example: <quandeck-submission>{}</quandeck-submission>'), null);
   assert.equal(readRuntimeSubmission('ordinary completion claim'), null);
+  assert('error' in readRuntimeSubmission('已经整理好。\n\n<quandeck-submission>{invalid}</quandeck-submission>')!, 'standalone malformed block receives an explicit format error');
   assert('error' in readRuntimeSubmission('<quandeck-submission>{}</quandeck-submission>')!);
   const persistedPrompt = snapshot.collaboration!.contextPackages.find(value => value.id === planning.runtime!.collaboration!.contextPackageId)!.prompt;
   transport.records.find(value => value.runId === planning.runtime!.runId)!.status = 'paused';
@@ -342,6 +366,7 @@ async function main() {
   await selectedResultDispatch();
   await selectedAnswerDispatch();
   await projectDispatchIndex();
+  await independentLookupDelivery();
   console.log('runtime collaboration contract passed');
 }
 async function criterionPreflightRuntime() {
@@ -577,15 +602,10 @@ async function boundedContextDispatch() {
   assert((await source.updateProject(projectId, { description: 'Small project' })).ok);
   const finalTask = await create('Final transport budget fence');
   assert((await source.addTaskInput(projectId, finalTask, '本任务额外要求。'.repeat(2000), 'large-task-input')).ok);
-  const beforeFinal = await source.load();
-  const finalRejected = await source.dispatch(finalTask, 'codex');
-  assert.equal(finalRejected.ok, false);
-  assert.match(finalRejected.message!, /资料容量/);
-  snapshot = await source.load();
-  assert.equal(transport.calls.length, 1, 'over-limit final payload never reaches the driver');
-  assert.deepEqual(snapshot.tasks[finalTask].sessionIds, []);
-  assert.equal(snapshot.collaboration!.contextPackages.length, beforeFinal.collaboration!.contextPackages.length);
-  assert.equal(snapshot.collaboration!.tasks[finalTask].claimEpoch, beforeFinal.collaboration!.tasks[finalTask].claimEpoch);
+  const forwarded = await source.dispatch(finalTask, 'codex');
+  assert.ok(forwarded.ok,forwarded.message);
+  assert.equal(transport.calls.length,2);
+  assert.ok(transport.calls.at(-1)!.prompt.includes('本任务额外要求。'.repeat(2000)));
   source.dispose();
 }
 
@@ -845,6 +865,29 @@ async function selectedResultDispatch() {
   oldArtifact.body='[未固定的图](old/prototype.html)';
   oldArtifact.hash=hashText(oldArtifact.body);
   assert(!findResultContinuation(current,oldArtifact.id),'a mutable historical file must not be silently reused');
+  const noteAt='2026-12-04T10:20:00Z';
+  const answer: NoteExpansion = {id:'just-finished',at:noteAt,selection:{quote:text,offset:0,before:'',after:''},
+    question:'十天怎样衔接？',answer:'## 换乘\n\n京都站换乘，在金泽留出半天。',sourceIds:[]};
+  const note: KnowledgeNote = {id:'design-note',title:'本笔记',createdAt:noteAt,updatedAt:noteAt,revision:1,
+    body:text,expansions:[answer],attachments:[],history:[]};
+  const one = (await runtime.load());
+  const session = Object.values(one.sessions).find(row => row.runtime?.purpose === 'execution')!;
+  session.rounds = [{id:'early',at:noteAt,reply:'上午的调查结果。'},{id:'later',at:noteAt,reply:'下午的进一步说明。'}];
+  const options=noteReferenceOutputs([note,{...note,id:'unrelated'}],note.id,one,[]);
+  assert.equal(options.filter(choice=>choice.kind==='note').length,1);
+  assert(options.some(choice=>choice.body==='上午的调查结果。') && options.some(choice=>choice.body==='下午的进一步说明。'));
+  const quote=options.find(choice=>choice.kind==='note')!;
+  const references={sources:[],textSources:[quote],requirement:'写一段换乘提示'};
+  assert(!((await runtime.createTaskWithAttachments(text,[],projectId,
+    {...origin,continuation:{...references,textSources:[{...quote,body:'错误替换'}]}})).ok));
+  const transfer = await sendNoteDispatch(runtime,{text,projectId,origin:{...origin,continuation:references}});
+  assert(transfer.ok,transfer.message);
+  const sentPrompt=driver.calls.at(-1)!.prompt;
+  assert(sentPrompt.includes(answer.answer) && sentPrompt.includes(references.requirement));
+  const currentSources=await runtime.load();
+  const refreshed=listResultContinuations(currentSources)[0];
+  const merged=continuationPrompt(currentSources,{...references,sources:[{...refreshed.pin,fileIds:[]}]});
+  assert(merged.includes(answer.answer) && merged.includes(refreshed.body));
   runtime.dispose();
 }
 
@@ -919,5 +962,57 @@ async function projectDispatchIndex() {
   await api.flushRuntime();
   const finished = (await api.listProjects()).find(project => project.project.id === a)!;
   assert(!finished.collaboration!.projectIndexes, 'completed runs leave no full derived index behind');
+  api.dispose();
+}
+
+
+async function independentLookupDelivery() {
+  memory.clear();
+  const driver=new Transport();
+  const api=createRuntimeDataSource(new LocalWorkdeckDataSource(),driver);
+  const project=(await api.createProject({name:'测试补查'})).projectId!;
+  await api.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+  await api.bindRuntimeConnection('codex',{tool:'codex',connectionId:'research',projectPath:'/fixtures/research'});
+  const cases=[
+    ['规划行程','20 个地点照片暂缺，保留占位。',true],
+    ['查询航班','大阪航班与 task-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa 重叠，等对方交回。',false],
+  ] as const;
+  for (const [title,gap,acceptFirst] of cases) {
+    const taskId=(await api.createTaskWithAttachments(title,[],project)).taskId!;
+    assert((await api.dispatchProjectTask(project,taskId,'codex')).ok);
+    const run=driver.records.at(-1)!, binding=driver.calls.at(-1)!.collaboration!;
+    const delivery=async(key:string,unresolved:string[])=>{
+      driver.emit(run,{status:'waiting_reply',turnCompleted:true,reply:{id:key,text:'<quandeck-submission>'+JSON.stringify({
+        schemaVersion:RUNTIME_SUBMISSION_VERSION,binding,idempotencyKey:key,kind:'result',
+        payload:{title,body:'查到的内容和出处',sourceIds:[],unresolved,nextSteps:[]}})+'</quandeck-submission>'}});
+      await api.flushRuntime();
+    };
+    const decision='用户需要确认返程机场';
+    await delivery('v1',[gap,decision]);
+    let s=(await api.listProjects()).find(p=>p.project.id===project)!;
+    const first=s.collaboration!.submissions.at(-1)!;
+    assert.equal(first.publicResearch?.state,'sent',JSON.stringify(first));
+    assert.match(String(driver.controlPayload?.prompt),/ego-browser skill/);
+    assert.match(String(driver.controlPayload?.prompt),/其他任务也在查同一条信息时，直接查证/);
+    assert.equal(driver.controlPayload?.sourceSessionId,run.sessionId);
+    assert(!String(driver.controlPayload?.prompt).includes(decision),'only send the public lookup items');
+    assert.equal(s.collaboration!.tasks[taskId].status,'in_review');
+    assert(!plainDeliveryIssue(gap).includes('task-'));
+    if (acceptFirst) {
+      const accepted=await api.collaborate(directAcceptanceCommand(s,first.artifactId,'好的',[],true));
+      assert(accepted.ok,accepted.message);
+    }
+    await delivery('v2',[gap]);
+    s=(await api.listProjects()).find(p=>p.project.id===project)!;
+    assert.equal(s.collaboration!.submissions.filter(row=>row.key===taskId).length,acceptFirst?1:2);
+    if (!acceptFirst) {
+      assert.equal(s.collaboration!.submissions.at(-1)!.publicResearch?.state,'exhausted');
+      assert(s.collaboration!.submissions.at(-1)!.unresolved.includes(decision),'a lookup cannot decide the return airport');
+    }
+    else assert.equal(s.collaboration!.tasks[taskId].status,'done','late work must not reopen an accepted result');
+  }
+  assert.deepEqual(researchableGaps('规划旅行',['地点照片缺少用户授权']),[]);
+  assert.deepEqual(researchableGaps('整理本地档案，不要联网',['地点照片暂缺']),[]);
+  assert.deepEqual(researchableGaps('查询航班',['需要用户决定航班时间']),[]);
   api.dispose();
 }

@@ -1,3 +1,6 @@
+import { sendProjectSpaceTaskInput } from '../ui/workbench/projectSpaceTaskSend';
+import { taskInputDeliveryState } from '../ui/workbench/projectSpaceTaskActivity';
+import { canRetryDispatch } from '../src/data/dispatchRecovery';
 import { automaticReceiptRepair, currentReceiptRepair } from '../src/data/automaticReceiptRepair';
 import { applyCollaboration } from '../src/data/collaboration';
 import assert from 'node:assert/strict';
@@ -50,7 +53,39 @@ class Transport implements RuntimeDriver {
   listRuns=() => this.records;
   scan=async () => [];
 }
+async function testSubmittedTaskInput() {
+  const base=new LocalWorkdeckDataSource(),driver=new Transport(),api=createRuntimeDataSource(base,driver);
+  try {
+    const project=(await api.createProject({name:'已交付后的补充'})).projectId!;
+    await api.registerAgent({id:'writer',name:'Codex',short:'Codex',color:'#123456'});
+    await api.bindRuntimeConnection('writer',{tool:'codex',connectionId:'writer-test',projectPath:'/tmp/result-reply'});
+    const task=(await api.createTaskWithAttachments('查路线',[],project)).taskId!;
+    const first=await api.dispatchProjectTask(project,task,'writer');
+    assert(first.ok,first.message);
+    const original=driver.records[0];
+    driver.emit(original,{reply:{id:'delivery',text:'这是第一版可核对的完整路线。'},status:'waiting_reply',turnCompleted:true});
+    driver.emit(original,{status:'paused',stoppedConfirmed:true});
+    await api.flushRuntime();
+    const before=(await base.getProjectSnapshot(project))!;
+    assert.equal(before.collaboration!.tasks[task].status,'in_review');
+    assert.equal(canRetryDispatch(before.sessions[first.sessionId!]),false);
+    const incidentSession=structuredClone(before.sessions[first.sessionId!]);
+    incidentSession.runtime!.incident={id:'err',code:'model',kind:'failure',status:'open',title:'模型不可用',message:'模型不可用',action:'检查模型',detectedAt:new Date().toISOString()};
+    assert.equal(canRetryDispatch(incidentSession),true);
+    incidentSession.runtime!.stoppedConfirmed=false;
+    assert.equal(canRetryDispatch(incidentSession),false);
+    const inputId='qps-send-check';
+    assert((await base.addTaskInput(project,task,'请使用指定浏览器补充核验。',inputId,[])).ok);
+    await sendProjectSpaceTaskInput(api,project,task,undefined,inputId);
+    await sendProjectSpaceTaskInput(api,project,task,undefined,inputId);
+    assert.equal(driver.records.length,2);
+    assert.equal(driver.records[1].sourceSessionId,original.sessionId);
+    assert.match(driver.records[1].prompt,/请使用指定浏览器补充核验/);
+    assert.equal(taskInputDeliveryState((await base.getProjectSnapshot(project))!,task,undefined,inputId),'accepted');
+  } finally {api.dispose();memory.clear();}
+}
 async function exercise() {
+  await testSubmittedTaskInput();
   const base = new LocalWorkdeckDataSource(), driver=new Transport(), api=createRuntimeDataSource(base,driver);
   try {
     const projectId=(await api.createProject({name:'原项目'})).projectId!;
@@ -110,6 +145,11 @@ async function exercise() {
     base.mutateRuntimeProject(projectId,d=>{assert(applyCollaboration(d,{type:'review',projectId,taskId,expectedVersion:scope.collaboration!.tasks[taskId].version,
       idempotencyKey:'result-reply:'+input.messageId,payload:{submissionId:scope.collaboration!.tasks[taskId].latestSubmissionId,
         verdict:'needs_changes',checks:[],note:input.text,resultReply:true}},{kind:'human',name:'用户回复成果'}).ok);});
+    // Production can have five prior runs before the user's saved revision was admitted.
+    base.mutateRuntimeProject(projectId,d=>{
+      const c=d.collaboration!,originalRun=Object.values(c.runs).find(run=>run.key===taskId)!;
+      for(let i=1;i<5;i++) c.runs['older-'+i]={...originalRun,id:'older-'+i,status:'succeeded'};
+    });
     assert.deepEqual(rejectedResultReply((await base.getProjectSnapshot(projectId))!,target),input);
     driver.stopConfirmed=false;
     assert(!(await api.replyToResult(input)).ok);
@@ -154,6 +194,15 @@ async function exercise() {
     assert(!(await api.replyToResult({...input,messageId:'obsolete'})).ok);
     const newest=taskResultEntries(state,taskId,null).find(e=>e.artifactId===state.collaboration!.artifacts.at(-1)!.id)!;
     const next={target:resultReplyTarget(state,taskId,newest).target!,text:'改到上午十点',messageId:'revision-2'};
+    const beforeCustom=(await base.getProjectSnapshot(projectId))!.collaboration!.policy;
+    assert((await api.collaborate({projectId,type:'set_policy',idempotencyKey:'cap-five',payload:{maxAttempts:5}})).ok);
+    const count=driver.records.length;
+    const blocked=await api.replyToResult(next);
+    assert(!blocked.ok && blocked.message?.includes('负责人调整上限'),blocked.message);
+    const protectedState=(await base.getProjectSnapshot(projectId))!;
+    assert.equal(protectedState.collaboration!.tasks[taskId].status,'in_review','hard caps must leave the candidate reviewable');
+    assert.equal(driver.records.length,count);
+    base.mutateRuntimeProject(projectId,d=>{d.collaboration!.policy=beforeCustom;}); // Resume the default-policy fixture below.
     driver.ackLost=true;
     assert(!(await api.replyToResult(next)).ok);
     assert.equal(rejectedResultReply((await base.getProjectSnapshot(projectId))!,next.target),undefined);

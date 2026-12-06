@@ -1,4 +1,4 @@
-/* The dashboard takes the remaining space below any desktop connection or navigation bar. */
+/* Keep the app rail still while the dashboard and expanded panels scroll. */
 html[data-workbench="desktop"] .qd-product-shell.qd-home-shell {
   height: 100dvh;
   min-height: 0;
@@ -13,60 +13,67 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
   flex: 1;
   min-height: 0;
 }
-.qh-workspace[data-dashboard] { gap: var(--qr-page-gutter); }
-.qh-workspace[data-dashboard] > .qh-modules:not([hidden]) {
-  --panel-gap: var(--qr-page-gutter);
-  --agenda-height: calc((100% - var(--panel-gap)) * .48);
-  --tasks-top: calc(var(--agenda-height) + var(--panel-gap));
-  --fly-out: 180ms cubic-bezier(.5,.05,.85,.48);
-  --settle: 320ms cubic-bezier(.16,.76,.24,1);
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: clip;
+.qh-workspace[data-dashboard] {
+  container: dashboard / inline-size;
+  overflow: auto;
 }
-.qh-workspace[data-dashboard] > .qh-modules[hidden] { display: none; }
-.qh-workspace[data-dashboard] > .qh-panel-insights { flex: none; max-height: 100%; overflow-y: auto; }
-.qh-workspace[data-dashboard] > .qh-panel-insights .qh-panel-heading { margin-bottom: 0; }
-.qh-workspace[data-dashboard] > .qh-panel-insights:has(.qhd-discoveries) { flex: 1; }
-html[data-workbench="desktop"] .qd-product-home .qh-modules[data-panel-focus] > .qh-panel {
-  position: absolute;
-  inset-inline: 0;
-  box-sizing: border-box;
-  min-height: 0;
-  padding-bottom: 3px;
+.qh-workspace[data-dashboard] > .qh-modules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+.qh-modules[data-panel-focus] > .qh-panel {
   display: flex;
   flex-direction: column;
-  overflow: clip;
+  min-height: 0;
+  min-width: 0;
 }
-.qh-modules[data-panel-focus] > .qr-agenda {
-  top: 0;
-  height: var(--agenda-height);
+.qh-modules[data-panel-focus="split"] > :is(.qr-agenda, .qh-panel-projects) {
+  max-height: max(360px, 57dvh);
 }
-.qh-modules[data-panel-focus] > .qh-panel-projects {
-  top: var(--tasks-top);
-  height: calc(100% - var(--tasks-top));
+.qh-modules[data-panel-focus="split"] > .qh-panel-insights .qh-panel-heading { margin: 0; }
+.qh-modules[data-panel-focus]:not([data-panel-focus="split"]) {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  > .qh-daily-recap, > .qh-panel[inert] { display: none; }
+  > .qh-panel-insights { overflow-y: auto; }
 }
-.qh-modules[data-panel-focus="schedule"] > .qh-panel-projects {
-  top: calc(100% + var(--panel-gap));
-  transition: top var(--fly-out);
+
+/* On a wide desk, give the agenda a tall reading column and the kanban more width.
+   On an empty day the recap fits below the calendar, freeing the full column for tasks. */
+@container dashboard (min-width: 860px) {
+  .qh-workspace[data-dashboard] > .qh-modules[data-panel-focus="split"] {
+    min-height: 100%;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas: "agenda projects" "agenda recap";
+    grid-template-rows: minmax(368px, 1fr) auto;
+    &:has(> .qh-panel-insights) {
+      grid-template-areas: "agenda projects" "agenda recap" "related related";
+      grid-template-rows: minmax(368px, 1fr) auto auto;
+    }
+    &:has(> .qr-agenda[data-empty]) {
+      grid-template-areas: "agenda projects" "recap projects";
+      grid-template-rows: auto minmax(140px, 1fr);
+    }
+    &:has(> .qr-agenda[data-empty]):has(> .qh-panel-insights) {
+      grid-template-areas: "agenda projects" "recap projects" "related related";
+      grid-template-rows: auto minmax(140px, 1fr) auto;
+    }
+    &:has(> .qr-agenda[data-empty]) > .qh-daily-recap { align-self: start; }
+    &:has(> .qr-agenda[data-empty]):has(.qhb-board[data-empty-board]) {
+      min-height: auto;
+      grid-template-rows: auto auto;
+    }
+    > .qr-agenda { grid-area: agenda; }
+    > .qh-panel-projects { grid-area: projects; }
+    > .qh-daily-recap { grid-area: recap; }
+    > .qh-panel-insights { grid-area: related; }
+    > :is(.qr-agenda, .qh-panel-projects) { max-height: none; }
+  }
 }
-.qh-modules[data-panel-focus="schedule"] > .qr-agenda {
-  height: 100%;
-  transition: height var(--settle) 180ms;
-}
-.qh-modules[data-panel-focus="projects"] > .qr-agenda {
-  top: calc(0% - var(--tasks-top));
-  transition: top var(--fly-out);
-}
-.qh-modules[data-panel-focus="projects"] > .qh-panel-projects {
-  top: 0;
-  height: 100%;
-  transition: top 170ms cubic-bezier(.15,.72,.23,1) 180ms, height var(--settle) 350ms;
-}
-.qh-modules[data-panel-focus="split"] > .qh-panel {
-  transition: top var(--settle), height var(--settle);
-}
+
 .qh-panel-scroll { display: contents; }
 .qh-modules[data-panel-focus] .qh-panel-scroll {
   display: block;
@@ -74,7 +81,6 @@ html[data-workbench="desktop"] .qd-product-home .qh-modules[data-panel-focus] > 
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .qh-modules[data-panel-focus] .qhp-projects {
@@ -84,38 +90,24 @@ html[data-workbench="desktop"] .qd-product-home .qh-modules[data-panel-focus] > 
   flex-direction: column;
 }
 .qh-modules[data-panel-focus] :is(.qh-schedule-heading, .qh-panel-heading, .qhp-controls) { flex: none; }
-.qh-modules[data-panel-focus] .qh-schedule-views { align-self: flex-start; }
 .qh-modules[data-panel-focus] .qh-panel-scroll:has(.qhb-lanes),
 .qh-modules[data-panel-focus] .qh-panel-scroll:has(.qhb-lanes) .qhb-board {
   display: flex;
   flex-direction: column;
 }
-.qh-modules[data-panel-focus] .qh-panel-scroll:has(.qhb-lanes) :is(.qhb-board,.qhb-lanes) { flex: 1 0 auto; }
-.qh-modules[data-panel-focus] > .qh-panel > .qh-panel-toggle {
-  align-self: center;
-  display: grid;
-  place-items: center;
-  flex: 0 0 24px;
-  width: 42px;
-  margin: 3px 0 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--qr-muted);
-  cursor: pointer;
-}
-.qh-modules[data-panel-focus] > .qh-panel > .qh-panel-toggle:hover {
-  background: rgb(40 44 42 / 7%);
-  color: var(--qr-ink);
-}
-.qh-panel-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
-.qh-panel-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-@media (prefers-reduced-motion: reduce) {
-  .qh-workspace .qh-modules[data-panel-focus] > .qh-panel { transition: none; }
-}
-html[data-motion="reduced"] .qh-workspace .qh-modules[data-panel-focus] > .qh-panel { transition: none; }
+.qh-modules[data-panel-focus] .qh-panel-scroll:has(.qhb-lanes) :is(.qhb-board, .qhb-lanes) { flex: 1 0 auto; }
 
-.qh-workspace[data-dashboard] > .qh-modules[data-panel-focus="split"]:has(> .qr-agenda[data-empty]) {
-  --agenda-height: min(100%, 234px);
+.qh-panel-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--qr-line);
+  border-radius: 50%;
+  color: var(--qr-muted);
+  background: var(--qr-surface);
 }
+.qh-panel-heading .qh-panel-toggle { margin-inline-start: auto; }
+.qh-panel-toggle:hover { color: var(--qr-ink); background: var(--qr-hover); }
+.qh-panel-toggle:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: -2px; }

@@ -1,6 +1,9 @@
+import {TaskCardConfirmation} from '../../src/components/ui/TaskCardConfirmation';
+import {DeleteWorkButton} from '../../src/components/projects/DeleteWorkButton';
 import { TaskPriorityPill } from '../../src/components/ui/TaskPriorityPill';
 import {useMemo, useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
+import {executionStage} from '../../src/data/executionProgress';
 import {ActiveProgress} from '../../src/components/ui/ActiveProgress';
 import type {ProjectBranch} from './projectBranches';
 import {projectSpaceExecutionState, ProjectSpaceTaskOwner} from './ProjectSpaceTasks';
@@ -34,7 +37,7 @@ function TaskCard({branch,open,reminders=0}:{branch:ProjectBranch;open:()=>void;
     <strong>{branch.title}{reminders>0&&<span className="qspace-count" aria-label={reminders+' 项待处理'}>{reminders}</span>}</strong>
     {detail && detail!==branch.title && detail!==label && <span className="qsb-description">{detail}</span>}
     <span className="qsb-card-meta"><ProjectSpaceTaskOwner branch={branch}/></span>
-    {running && <ActiveProgress name={branch.title} value={branch.percent} total={100}/>}
+    {running && <ActiveProgress name={branch.title} value={branch.percent} total={100} text={branch.percent == null ? executionStage(branch.row.session?.step?.label) : undefined}/>}
     {(plan.priority||plan.milestone||plan.end) && <span className="qsb-card-plan">
       <TaskPriorityPill priority={plan.priority}/>
       {plan.milestone&&<span>里程碑</span>}
@@ -91,6 +94,8 @@ export function ProjectSpaceBoard({branches,reminders,onOpen,onCreate}:{branches
           <h3><i aria-hidden="true"/>{label}<small>{rows.length}</small></h3>
           {rows.length ? rows.map(b=><div key={b.key} className="qsb-card-wrap"><TaskCard branch={b} open={()=>onOpen(b.key)}
             reminders={reminders.filter(r=>r.taskId===b.taskId && r.itemId===b.itemId).length}/>
+            <TaskCardConfirmation snapshot={b.row.snapshot} taskId={b.taskId} itemId={b.itemId}/>
+            <DeleteWorkButton projectId={b.projectId} taskId={b.taskId} workItemId={b.itemId} title={b.title} className="qsb-delete"/>
             <button type="button" className="qsb-plan-toggle" aria-label={'编辑排期：'+b.title} title="编辑排期与优先级" onClick={()=>setPlanKey(b.key)}><Icon name="sliders" size={13}/></button>
           </div>) : <p className="qsb-lane-empty">暂无任务</p>}
         </section>;

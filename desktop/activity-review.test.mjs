@@ -11,12 +11,12 @@ const noteAt = '2026-12-31T14:00:00.000Z';
 
 test('midnight catch-up matches existing agenda, creates unmatched entries, and closes the previous month once', async () => {
   let stored, time = Date.parse('2026-12-31T15:59:55Z'), available = false;
-  let published = 0;
+  let published = 0, libraryReads = 0;
   const calls = [];
   const options = {
     now: () => time, zone: () => 'Asia/Shanghai', dateInZone: localDate, nextDate: shift, dayBounds: bounds,
     store: { read: (_, fallback) => stored ? structuredClone(stored) : fallback, write: (_, value) => { stored = structuredClone(value); } },
-    readLibrary: () => ({ notes: [{ id: 'a', title: '项目稿', body: '改完第一部分', updatedAt: noteAt }] }),
+    readLibrary: () => { libraryReads++; return { notes: [{ id: 'a', title: '项目稿', body: '改完第一部分', updatedAt: noteAt }] }; },
     boards: library => library.boards ?? [],
     projects: async () => [{ project: { id: 'p', name: '项目稿', createdAt: noteAt }, tasks: {} }],
     entries: () => [{key: 'plan:p:s', title: '项目稿', done: true, at: Date.parse(noteAt)}],
@@ -63,7 +63,9 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
     assert.equal(scan.published().reports['2026-12'].completed, 1);
     assert.equal(scan.published().reports['2026-12'].metrics.find(row => row.module === 'notes').seconds, 25);
     assert.ok(published >= 3);
+    const previousReads = libraryReads;
     await scan.check();
+    assert.equal(libraryReads, previousReads);
     assert.equal(calls.length, 2);
 
     const scrubbed = JSON.parse(stripActivitySources(JSON.stringify(stored), ['plan:p', 'project:p']));
@@ -84,4 +86,67 @@ test('validates source coverage and measures depth by active days and durable ac
   };
   const [result] = monthlyMetrics(usage, { '2026-12-01': { evidence: { notes: 1 } } }, '2026-12');
   assert.deepEqual([result.deep, result.medium, result.shallow, result.clicks], [1, 1, 1, 3]);
+});
+
+test('a first open on the DST spring boundary summarizes the preceding calendar date from durable records only', async () => {
+  const zone = 'America/New_York';
+  const dateInZone = (ms, zone) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(ms);
+  // The preceding local day is 23 hours long.
+  const midnights = { '2027-03-14': '2027-03-14T05:00:00Z', '2027-03-15': '2027-03-15T04:00:00Z' };
+  const time = Date.parse('2027-03-15T04:00:00Z');
+  const before = new Date(time - 1000).toISOString(), after = new Date(time).toISOString();
+  let stored, available = false, tick = time;
+  const prompts = [];
+  const scan = createActivityReview({
+    zone: () => zone, dateInZone, now: () => tick, dayBounds: date => [Date.parse(midnights[date])], nextDate: shift,
+    store: { read: (_, fallback) => structuredClone(stored ?? fallback), write: (_, state) => { stored = structuredClone(state); } },
+    readLibrary: () => ({notes:[]}), projects: async () => [{project:{id:'A'}, tasks:{}, plans:[{
+      id:'B', title:'核对索引', progress:[{id:'1',at:before,text:'昨日校对原文。'},{id:'2',at:after,text:'今日跟进。'}],
+    }]}],
+    entries: () => [], scheduleDate: () => '', boards: () => [], changed: () => {}, enabled: () => true,
+    connection: () => available ? {connectionId:'fixture',tool:'codex'} : undefined,
+    assist: async request => {
+      prompts.push(request.prompt);
+      return {...request, sourceSessionId:'fixture',contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',
+        output:{groups:[{title:'核对索引',progress:'昨日校对原文。',target:-1,facts:[0]}]}};
+    },
+  });
+  try {
+    await scan.check();
+    assert.equal(scan.published().start,'2027-03-14');
+    assert.equal(scan.published().retryDay,'2027-03-14');
+    assert.match(scan.published().retryReason,/等待连接/);
+    assert.deepEqual(scan.published().days,{});
+    tick += 300_000;
+    available = true;
+    await scan.check();
+    assert.deepEqual(Object.keys(scan.published().days),['2027-03-14']);
+    assert.match(prompts[0],/昨日校对原文/);
+    assert.doesNotMatch(prompts[0],/今日跟进/);
+    const source = scan.published().days['2027-03-14'].rows[0].sources[0];
+    assert.equal(source.at,before);
+    assert.equal(source.ref,'plan:A:B:progress:1');
+    assert.equal(source.detail,'昨日校对原文。');
+  } finally { scan.stop(); }
+});
+
+test('wake-up publishes yesterday before retrying an older monthly report; completed archives are preserved', async () => {
+  let stored = {start:'2026-12-31',days:{'2026-12-31':{date:'2026-12-31',rows:[],agenda:[],evidence:{}}},
+    reports:{},canvas:{},usage:{'2026-12-31':{home:{clicks:1,seconds:5}}}};
+  const scan = createActivityReview({
+    zone: () => 'Asia/Shanghai', dateInZone: localDate, now: () => Date.parse('2027-01-02T16:01:00Z'),
+    dayBounds: bounds, nextDate: shift, enabled: () => true, changed: () => {}, projects: async () => [],
+    store: {read: () => structuredClone(stored),write: (_,value) => { stored = structuredClone(value); }},
+    readLibrary: () => ({notes:[]}), entries: () => [], boards: () => [], connection: () => undefined,
+  });
+  try {
+    await scan.check();
+    assert.deepEqual(scan.published().days['2027-01-02'].rows,[]);
+    assert.deepEqual(scan.published().days['2027-01-01'].rows,[]);
+    assert.equal(scan.published().days['2027-01-03'],undefined);
+    assert.equal(scan.published().reports['2026-12'],undefined);
+    assert.deepEqual(scan.published().days['2026-12-31'].rows,[]);
+  } finally { scan.stop(); }
 });

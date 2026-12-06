@@ -28,7 +28,7 @@ export function BriefLibrary({records, briefs, active, query, scope, setScope, o
   const [limit,setLimit] = useState(12);
   return <section className="qpb-library" aria-label="资料检索结果">
     <header><div><h3>{query.trim() ? '找到的相关记录' : '项目资料'}</h3><span>{records.length} 条</span></div>
-      <button className="qpb-close" type="button" aria-label="返回项目简报" onClick={onClose}><Icon name="close" size={17}/></button></header>
+      <button data-qd-dismiss className="qpb-close" type="button" aria-label="返回项目简报" onClick={onClose}><Icon name="close" size={17}/></button></header>
     <div className="qpb-search-scope" role="group" aria-label="资料范围">
       <button type="button" aria-pressed={scope === ''} onClick={() => setScope('')}>全部资料</button>
       {active && <button type="button" aria-pressed={scope === active.id} onClick={() => setScope(active.id)}>{active.name}</button>}

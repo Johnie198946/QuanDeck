@@ -55,7 +55,7 @@ export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, 
         <span className="qd-account-more" aria-hidden="true">···</span>
       </button>
       {workbench && <div id="qd-account-menu" className="qd-account-menu" popover="auto" aria-label="工作台设置">
-        {([['profile','user','个人资料'],['agents','box','Agent 管理'],['notifications','bell','提醒'],['data','folder','数据管理']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={e=>{e.currentTarget.parentElement?.hidePopover();onSettings(id);}}><Icon name={icon} size={15}/>{label}</button>)}
+        {([['profile','user','个人资料'],['agents','box','Agent 管理'],['permissions','lock','工具授权'],['maps','map','地图服务'],['notifications','bell','提醒'],['data','folder','数据管理']] as const).map(([id,icon,label])=><button type="button" key={id} onClick={e=>{e.currentTarget.parentElement?.hidePopover();onSettings(id);}}><Icon name={icon} size={15}/>{label}</button>)}
       </div>}
     </div>
   </aside>;

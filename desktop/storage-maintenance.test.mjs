@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalStore } from './app/local-store.mjs';
-import { createDurableOutbox, recoverWorkspaceMaintenance, projectionAdapter, storageDigest, createCoalescedDrain } from './app/storage-maintenance.mjs';
+import { createDurableOutbox, recoverWorkspaceMaintenance, preparedProjectionAdapter, prepareProjectionFiles, projectionAdapter, storageDigest, createCoalescedDrain } from './app/storage-maintenance.mjs';
 const key = 'quandeck.projects.v1';
 const snapshot = (id = 'private') => ({ project: { id, name: 'Private research' }, tasks: { t: { title: 'private task' } }, sessions: {}, collaboration: { specs: [], decisions: [], artifacts: [{ id: id + '-artifact', body: 'private body' }], submissions: [], reviews: [], checkpoints: [], events: [], contextPackages: [], receipts: {} } });
 const library = () => ({ schema: 1, projects: { private: snapshot() }, agents: [], activeProjectId: 'private' });
@@ -256,6 +256,20 @@ test('source changes while export is prepared fail closed before writing a gener
     return { memory: old, ledger: old, blackboard: 'ready', json: '{}' };
   });
   assert.throws(() => adapter.execute(item, { fence() {} }), /来源已变化/);
+  assert.equal(existsSync(path.join(store.directory, 'projections/private')), false);
+}));
+
+test('prepared project memory is discarded when its source changes or disappears', () => fixture(async (_root, open) => {
+  const store = open(), data = library();
+  store.write(key, data);
+  const item = store.outbox.pending('project.projection')[0];
+  const prepared = prepareProjectionFiles({memory:'summary', ledger:'ledger', blackboard:'board', json:'{}'});
+  const revision = store.projectRevision(item.project);
+  const adapter = preparedProjectionAdapter(store, item, {revision, hash:item.payload.hash, prepared});
+  assert.equal(adapter.query(item, {fence(){}}).state, 'not_found');
+  data.projects.private.tasks.t.title = 'updated';
+  store.write(key, data);
+  assert.deepEqual(adapter.execute(item, {fence(){}}), {superseded:true});
   assert.equal(existsSync(path.join(store.directory, 'projections/private')), false);
 }));
 

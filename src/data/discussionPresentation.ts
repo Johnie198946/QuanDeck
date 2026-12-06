@@ -50,7 +50,7 @@ export function parseDiscussionResponse(raw: string): PresentedReply {
       if (kind === 'plan_proposal' && Array.isArray(payload.tasks)) content = payload.tasks.filter(record).map(v => typeof v.title === 'string' ? `- **${v.title}**${typeof v.goal === 'string' ? `：${v.goal}` : ''}` : '').filter(Boolean).join('\n');
       if (content) return { raw, content, submission: { title, kind }, malformed: false };
     }
-    return { raw, content: '', malformed: true };
+    return { raw, content: submitted ? raw.replace(submitted[0], '').trim() : '', malformed: true };
   }
   if (/<\/?quandeck-submission>/i.test(raw)) return { raw, content: '', malformed: true };
   const tags = /<quandeck-conclusion>\s*([\s\S]*?)\s*<\/quandeck-conclusion>/i;

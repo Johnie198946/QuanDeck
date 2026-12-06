@@ -1,12 +1,10 @@
 .qr-reading-layout {
   display: grid;
-  grid-template-columns: minmax(0,1fr) 0%;
+  grid-template-columns: minmax(0,1fr);
   grid-template-rows: auto 1fr;
   min-height: 100dvh;
   width: 100%; min-width: 0; align-items: start;
-  transition: grid-template-columns 460ms cubic-bezier(.48,.02,.24,1);
 }
-.qr-reading-layout[data-open] { grid-template-columns: minmax(0,1fr) 50%; }
 .qr-reading-main {
   min-width: 0; container: note-column / inline-size;
   align-self: stretch; display: flex; flex-direction: column;
@@ -18,7 +16,10 @@
 .qd-notes-shell .qr-reading-main > .qd-note-edit { min-height: 0; }
 .qr-reading-main .qd-writer-content { flex: 1 0 auto; }
 .qr-reading-main .qd-note-expansions:empty { display: none; }
-.qr-reading-aside-slot { min-width: 0; position: sticky; top: var(--qd-note-header-height,0px); align-self: start; overflow: clip; }
+.qr-reading-aside-slot {
+  position: fixed; inset: 0 0 0 auto; z-index: 24;
+  width: min(var(--qr-drawer-width, clamp(360px, 38vw, 560px)), calc(100vw - 48px));
+}
 .qr-reading-aside {
   position: relative; box-sizing: border-box; height: calc(100dvh - var(--qd-note-header-height,0px)); max-height: calc(100dvh - var(--qd-note-header-height,0px)); display: flex; flex-direction: column;
   min-width: 0; background: white; border-inline-start: 1px solid var(--qr-line); color: var(--qr-ink);
@@ -141,8 +142,6 @@
 .qr-change-pins button:hover span,.qr-change-pins button[aria-expanded=true] span { background: var(--qr-ink); }
 .qr-change-pins button:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
 @media (max-width: 760px) {
-  .qr-reading-layout[data-open] { grid-template-columns: minmax(0,1fr) 0%; }
-  .qr-reading-layout[data-open] > .qr-reading-aside-slot { position: fixed; inset: var(--qd-note-header-height,0px) 0 0 max(var(--qr-note-left,48px),calc(100% - 420px)); z-index: 15; overflow: visible; }
   .qr-reading-aside { height: calc(100dvh - var(--qd-note-header-height,0px)); max-height: calc(100dvh - var(--qd-note-header-height,0px)); animation: qr-mobile-reading-drawer 230ms cubic-bezier(.15,.69,.23,1) both; border-inline-start: 1px solid var(--qr-line); box-shadow: -5px 0 22px #20242019; }
   @keyframes qr-mobile-reading-drawer { from { opacity: 0; transform: translateX(12%); } to { opacity: 1; transform: translateX(0); } }
   .qr-detail-controls { padding-inline: 8px; }
@@ -160,9 +159,6 @@ html[data-motion=reduced] :is(.qr-reading-layout,.qr-reading-aside,.qr-local-map
 .qd-notes-shell .qr-reading-main .qd-writer-content h2 { font-size: 1.25rem; }
 .qd-notes-shell .qr-reading-main .qd-writer-content h3 { font-size: 1.125rem; }
 
-@media (min-width: 1050px) {
-  .qr-reading-layout[data-open] { grid-template-columns: minmax(0, 1fr) minmax(360px, 38%); }
-}
 .qr-reading-aside {
   background: var(--qr-canvas);
 }
@@ -253,9 +249,7 @@ html[data-motion=reduced] :is(.qr-reading-layout,.qr-reading-aside,.qr-local-map
 .qr-note-history h3 {margin:0 0 10px;font-size:16px;}
 .qr-note-history>div {display:flex;align-items:center;gap:9px;padding:12px 0;border-bottom:1px solid #eaeae6;font-size:13px;}
 .qr-note-history time {margin-left:auto;font-size:12px;color:#6a6d66;}
-.qr-reading-layout[data-open]>.qr-reading-aside-slot {z-index:24;top:0;overflow:visible;}
 @media(min-width:761px){
-  .qr-reading-layout[data-open]>.qr-reading-aside-slot {grid-column:2;grid-row:1/3;}
   .qr-reading-page-head {grid-row:1;}
   .qr-reading-main {grid-column:1;grid-row:2;}
 }
@@ -273,3 +267,44 @@ html[data-motion=reduced] :is(.qr-reading-layout,.qr-reading-aside,.qr-local-map
 .qr-reading-aside .qr-reading-updates .qnr-record-head {padding:12px 14px;gap:6px;box-shadow:none}
 .qr-reading-aside .qr-reading-updates .qnr-record-head>strong {font-size:15px;font-weight:650}
 .qr-reading-aside .qr-reading-updates .qnr-meta {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:11px}
+
+.qr-reading-aside .qnr-record[data-kind="提醒"][data-expanded=true] { border:1px solid #e2e5e0; border-radius:12px; overflow:hidden; }
+.qr-reading-aside .qnr-record[data-kind="提醒"][data-expanded=true] .qnr-record-head { padding:12px 15px; }
+.qr-reading-aside .qnr-record[data-kind="提醒"] .qnr-record-body { padding:14px 15px; }
+.qnr-record[data-kind="提醒"] .qnr-footer { margin:12px 0 0; padding:0; }
+.qnr-record[data-kind="提醒"] .qnr-source-link { display:inline-flex; align-items:center; gap:5px; border:1px solid #dce1dc; border-radius:999px; min-height:32px; padding:0 12px; color:#252b25; }
+
+.qr-update-copy > .qnr-answer-card { margin-top:6px; }
+.qr-update-document { min-width:0; margin-top:8px; color:var(--qr-ink); font-size:14px; font-weight:400; line-height:1.65; overflow-wrap:anywhere; }
+.qr-update-document .qd-answer-content { min-width:0; }
+.qr-update-document :is(.qd-answer-table,.qd-table-scroll,pre) { max-width:100%; overflow-x:auto; }
+.qr-update-document .qd-answer-content > :first-child { margin-top:0; }
+.qr-update-document :is(th,td) { vertical-align:top; }
+
+.qnr-record-body .qnr-answer-insert {display:inline-flex;align-items:center;gap:5px;margin-top:12px;padding:6px 12px;border:0;border-radius:999px;background:#232520;color:white;font-size:12px;font-weight:600;cursor:pointer;}
+.qnr-record-body .qnr-answer-insert:disabled {background:#f2f3f1;color:#666b63;cursor:default;}
+
+/* Align the question and its answer to the same inset in both card states. */
+.qr-reading-aside .qr-reading-updates .qnr-record[data-kind="成果"] > .qnr-record-head {
+  padding: 14px 17px;
+}
+.qr-reading-aside .qr-reading-updates .qnr-record[data-kind="成果"] > .qnr-record-body {
+  margin: 0 17px;
+  border-top: 0;
+}
+
+/* Use the same reading size on all three surfaces, even inside the editable sheet. */
+.qd-notes-shell .qr-reading-layout .qd-answer-reading > .qd-answer-content {
+  font-size: 15px;
+  line-height: 1.65;
+}
+.qd-notes-shell .qr-reading-layout .qd-answer-reading > .qd-answer-content > :is(h1,h2,h3,h4) {
+  font-size: 1.06em;
+  line-height: 1.45;
+  font-weight: 680;
+  letter-spacing: normal;
+  margin: 1.1em 0 0;
+}
+.qd-notes-shell .qr-reading-layout .qd-answer-reading > .qd-answer-content > :is(h1,h2,h3,h4):first-child {
+  margin-top: 0;
+}

@@ -10,14 +10,13 @@ import type { Snapshot } from '../../data/types';
 import { materialTargetKey, type MaterialTarget } from '../../data/materialUse';
 import { outcomeUrl, type NoteTodo } from '../../data/noteTodos';
 import { outcomeShelf } from './outcomeShelf';
-import type { OutcomeMode } from './ScheduleOutcomeDialog';
 import { MaterialFiles } from './MaterialActions';
 import { MaterialFileBody, downloadMaterialFile } from '../../../ui/workbench/MaterialPreview';
 import { ResultContent } from '../results/ResultDocument';
 import { Icon } from '../ui/Icon';
 import './outcome-library.css';
 
-export type OutcomeAction = (noteId:string,todo:NoteTodo,mode:OutcomeMode)=>void;
+export type OutcomeAction = (noteId:string,todo:NoteTodo)=>void;
 type Filter = 'all'|'material'|'used'|'empty';
 interface Props {
   groups:AgendaEntry[][]; notes:KnowledgeNote[]; projects:Snapshot[]; zone:string;
@@ -44,7 +43,6 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
   const renderOutcome = (row:(typeof data)[number])=>{ const {entry,todo,outcome,resultText,delivered,uses,at,projectName,hasMaterial,latest,trail}=row;
       const documentView=reviewLayout ? outcomeDocument(row) : undefined;
       const title=resultText || outcome?.files?.[0]?.name || delivered[0]?.title || entry.title;
-      const waiting=!!todo?.followup && !todo.followup.receivedAt;
       const url=outcome?.url && outcomeUrl(outcome.url);
       return <li key={entry.key} className="qh-shelf-item">
         <span className="qh-shelf-marker" data-material={hasMaterial}><Icon name={hasMaterial?'box':'check-square'} size={18}/></span>
@@ -79,13 +77,13 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
                 </>}
 {'projectId' in part.entry && part.entry.taskId && part.delivered.map(d=><button type="button" key={d.id}
                   onClick={()=>'projectId' in part.entry && onOpenResult(part.entry.projectId,part.entry.taskId!,d.itemId,d.id)}>{d.title} ↗</button>)}
-                {part.todo && 'noteId' in part.entry && part.entry.done && <OutcomeEditButton type="button" onClick={()=>'noteId' in part.entry && onRecord(part.entry.noteId,part.todo!,'record')}>编辑这条结果</OutcomeEditButton>}
+                {part.todo && 'noteId' in part.entry && part.entry.done && <OutcomeEditButton type="button" onClick={()=>'noteId' in part.entry && onRecord(part.entry.noteId,part.todo!)}>编辑这条结果</OutcomeEditButton>}
               </>}
             </li>)}</ol>
           </details>}
         </div>
         {todo && 'noteId' in entry && <OutcomeEditButton type="button" className="qh-shelf-edit"
-          onClick={()=>onRecord(entry.noteId,todo,waiting?'receive':'record')}>{waiting?'记下收到的材料':hasMaterial?'编辑结果':'记录结果'}</OutcomeEditButton>}
+          onClick={()=>onRecord(entry.noteId,todo)}>{hasMaterial?'编辑结果':'记录结果'}</OutcomeEditButton>}
       </li>;};
   const filterControls = <div role="group" aria-label="结果筛选">
       {tabs.map(([key,label,count])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setLimit(10);}}>

@@ -9,7 +9,7 @@ const patchAt=process.argv.indexOf('--patch');
 const patch=patchAt<0?null:JSON.parse(readFileSync(process.argv[patchAt+1],'utf8'));
 const composed=base.map(row=>({...row,...patch?.find(entry=>entry.id===row.id)}));
 if(process.argv.includes('--dump-config')) {console.log(JSON.stringify(composed));process.exit(0);}
-const projectChat=composed.some(row=>row.name==='@deepseek-ai/dsh-system-prompt' && row.config?.personaPrefix?.includes('按用户要求的深度和格式作答'));
+const projectChat=composed.some(row=>row.name==='@deepseek-ai/dsh-system-prompt' && row.config?.personaPrefix?.includes('按用户要求的深度和格式作答')) || process.cwd().includes('quandeck-note-selection-');
 if(projectChat && !composed.some(row=>row.name==='@deepseek-ai/dsh-session-persistence-jsonl' && !row.disabled))process.exit(4);
 if(!patch || composed.filter(row=>!row.disabled).some(row=>/bash|instructions|custom|first-prompt|hmr|settings|config-editor/.test(row.name) || !projectChat && /persistence/.test(row.name))) process.exit(3);
 let resumedSession;

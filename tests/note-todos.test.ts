@@ -1,4 +1,4 @@
-import { followupRequest, progressReschedule } from '../src/data/scheduleProgress';
+import { progressReschedule } from '../src/data/scheduleProgress';
 import { createMaterialRecall } from '../src/data/materialRecall';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
@@ -88,11 +88,6 @@ assert.equal(progressReschedule('今天可能没时间，改到下周一下午�
 for (const report of ['已跟进，11点再确认','别改到下周一','能否改到下周一？','可能改到明天下午','如果改到明天会迟','改到明天或后天','原计划改到周二，但按原时间执行','改到未定日期','昨天改到周一，今天改到周三','对方说改到周三','考虑延期到下周一']) {
   assert.equal(progressReschedule(report,morning),undefined,report);
 }
-const follow = followupRequest('p', '9点已发消息，11点再确认一遍', morning);
-assert.equal(follow.title, '11点再确认一遍');
-assert.equal(follow.dueAt, local(2026,11,27,11,0));
-assert.equal(followupRequest('p', '今天上午已发，明天，11点，再确认', morning).dueAt, local(2026,11,28,11,0));
-assert.equal(followupRequest('p', '再找同事确认', morning).dueAt, local(2026,11,27,10,0));
 const friday = new Date(2026,10,27,16,58);
 const oldDeadline = +new Date(2026,10,27,18);
 for (const wording of ['改期到周一下班前','延期至下周一18:00','挪到礼拜一傍晚','改期周一下班之前','调整为周一18:00']) {
@@ -104,12 +99,6 @@ assert.equal(progressReschedule('不改期到周一了',friday), undefined);
 assert.equal(progressReschedule('延期两天',friday,oldDeadline),local(2026,11,29,18,0));
 assert.equal(progressReschedule('提前半小时',friday,oldDeadline),local(2026,11,27,17,30));
 assert.equal(progressReschedule('改期到周一收工前',friday,oldDeadline),local(2026,11,30,18,0));
-assert.equal(followupRequest('f','已追台卡，等回复',friday,oldDeadline).dueAt,local(2026,11,27,17,0));
-assert.equal(followupRequest('f','明天凌晨一点再问',friday,oldDeadline).dueAt,local(2026,11,28,1,0));
-assert.equal(followupRequest('f','追台卡，明天再问',friday,oldDeadline).dueAt,local(2026,11,28,9,0));
-assert.equal(followupRequest('f','3点已发，等回复',new Date(2026,10,27,21,30),oldDeadline).dueAt,local(2026,11,28,9,0));
-
-
 const time = now.toISOString();
 const body = ['先写笔记','', '三点前交稿','背景','三点前交稿','尾行'].join('\n');
 const todo: NoteTodo = { id:'todo', lineIndex:4, text:'三点前交稿', dueAt:resolveNoteTodoDue('三点前交稿',now), createdAt:time, completedAt:time };
@@ -314,19 +303,19 @@ async function concurrentUpdates() {
   assert.equal(recorded.todos![0].progress,undefined);
   assert.deepEqual(updateNote(recorded,{title:recorded.title,body:'补充\n'+recorded.body},edit).todos![1].progress,recorded.todos![1].progress);
   const move = {dueAt:new Date(Date.now()+8*3600_000).toISOString(),expectedAt:Date.parse(added.dueAt)};
-  await addNoteTodoProgress(note.id,added.id,'delay','改期',false,move);
-  await addNoteTodoProgress(note.id,added.id,'delay','改期',false,move);
+  await addNoteTodoProgress(note.id,added.id,'delay','改期',move);
+  await addNoteTodoProgress(note.id,added.id,'delay','改期',move);
   assert.equal(parseKnowledge(data).notes[0].todos![1].dueAt,move.dueAt);
-  await assert.rejects(addNoteTodoProgress(note.id,added.id,'stale','另一个窗口改期',false,move),/更新/);
+  await assert.rejects(addNoteTodoProgress(note.id,added.id,'stale','另一个窗口改期',move),/更新/);
   const correction = {correctsProgressId:'delay', expectedAt:Date.parse(move.dueAt), dueAt:new Date(Date.parse(move.dueAt)+12*3600_000).toISOString()};
-  await addNoteTodoProgress(note.id,added.id,'correct-noon','更正为中午',false,correction);
-  await addNoteTodoProgress(note.id,added.id,'correct-noon','更正为中午',false,correction);
+  await addNoteTodoProgress(note.id,added.id,'correct-noon','更正为中午',correction);
+  await addNoteTodoProgress(note.id,added.id,'correct-noon','更正为中午',correction);
   const corrected = parseKnowledge(data).notes[0].todos![1];
   assert.equal(corrected.dueAt,correction.dueAt);
   assert.deepEqual(corrected.progress!.slice(-2).map(p=>[p.id,p.scheduledFor]),[['delay',move.dueAt],['correct-noon',correction.dueAt]]);
   assert.equal(corrected.progress!.at(-1)!.correctsProgressId,'delay');
   await addNoteTodoProgress(note.id,added.id,'comment','已记录');
-  await assert.rejects(addNoteTodoProgress(note.id,added.id,'based-on-old','更正为中午',false,{
+  await assert.rejects(addNoteTodoProgress(note.id,added.id,'based-on-old','更正为中午',{
     ...correction,correctsProgressId:'correct-noon',expectedAt:Date.parse(correction.dueAt)
   }), /新进展/);
   assert(!parseKnowledge(data).notes[0].todos![1].progress!.some(p=>p.id==='based-on-old'));

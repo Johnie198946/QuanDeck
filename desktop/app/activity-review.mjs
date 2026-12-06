@@ -63,6 +63,12 @@ export function dailyFacts(day, library, projects, canvasChanges, date) {
       add(ref + ':complete', 'projects', task.completion?.at, task.title, '记录完成');
       for (const input of task.inputs ?? []) add(ref + ':input:' + input.id, 'projects', input.at, task.title, input.text);
     }
+    for (const plan of project.plans ?? []) {
+      const ref = 'plan:' + p + ':' + plan.id;
+      const title = plan.scheduleTitle || plan.title;
+      for (const point of plan.progress ?? []) add(ref + ':progress:' + point.id, 'projects', point.at, title, point.text);
+      add(ref + ':complete', 'projects', plan.completedAt, title, plan.outcomeText || '日程记录完成');
+    }
     const ledger = project.collaboration;
     for (const point of ledger?.checkpoints ?? [])
       add('checkpoint:' + p + ':' + point.id, 'projects', point.at, ledger.tasks[point.key]?.title ?? project.project.name,
@@ -156,16 +162,21 @@ export function projectActivityPrefixes(ids) {
 export function createActivityReview({ store, readLibrary, boards, projects, entries, dateInZone, nextDate, dayBounds, scheduleDate,
   connection, assist, enabled, changed, now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone }) {
   const dayAt = value => dateInZone(value, zone());
-  const initial = dayAt(now());
+  const yesterdayOf = day => dayAt(dayBounds(day, zone())[0] - 1);
+  const initial = yesterdayOf(dayAt(now()));
   let running, stopped = false;
   const read = () => store.read(activityReviewKey, { start: initial, days: {}, reports: {}, usage: {}, canvas: {} });
   // Initialize the cursor even when there has been no click before the first midnight.
-  store.write(activityReviewKey, read());
+  const existing = read();
+  // Older installs may have initialized the cursor today before their first review.
+  if (existing.start > initial) existing.start = initial;
+  store.write(activityReviewKey, existing);
   let retryAt = 0;
   let retryReason = '';
+  let retryDay;
   const published = () => {
     const saved = read();
-    return { days: Object.fromEntries(Object.entries(saved.days).map(([date, day]) => [date, {date, rows: day.rows}])),
+    return { start: saved.start, retryDay, days: Object.fromEntries(Object.entries(saved.days).map(([date, day]) => [date, {date, rows: day.rows}])),
       usage: saved.usage, reports: Object.fromEntries(Object.entries(saved.reports).map(([month, {agendaKeys, ...report}]) => [month, report])), retryReason };
   };
   function record(module, seconds, control) {
@@ -256,7 +267,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
         const progress = clean(group.progress, 750);
         if (!row.details.includes(progress)) row.details.push(progress);
         row.at = row.at > at ? row.at : at;
-        row.sources.push(...sources.map(({ref, title, module}) => ({ ref, title, module })));
+        row.sources.push(...sources);
         rows.set(id, row);
         if (!target) targets.push({ key: id, title, origin: progress });
       }
@@ -276,7 +287,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   }
   async function finishMonth(month, day, state, library, snapshots) {
     const metrics = monthlyMetrics(state.usage, state.days, month);
-    const covered = Object.values(state.days).filter(item => item.date.startsWith(month + '-'));
+    const covered = Object.values(state.days).filter(item => item.date.startsWith(month + '-')).sort((a,b) => a.date.localeCompare(b.date));
     const agenda = new Map(covered.flatMap(item => item.agenda).map(row => [row.key, row]));
     for (const row of entries(library.notes, snapshots)) if (!row.cancelled &&
         (scheduleDate(row, zone()).startsWith(month + '-') || row.completedAt && dayAt(Date.parse(row.completedAt)).startsWith(month + '-')))
@@ -319,7 +330,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     }
     if (stopped || !enabled()) return;
     const fresh = read();
-    if (digest(covered) !== digest(Object.values(fresh.days).filter(item => item.date.startsWith(month + '-'))))
+    if (digest(covered) !== digest(Object.values(fresh.days).filter(item => item.date.startsWith(month + '-')).sort((a,b) => a.date.localeCompare(b.date))))
       throw Error('月报资料已更新');
     fresh.reports[month] = report;
     store.write(activityReviewKey, fresh);
@@ -327,17 +338,32 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   }
   async function run() {
     const moment = now(), today = dayAt(moment);
-    if (!enabled() || moment - dayBounds(today, zone())[0] < 30_000 || moment < retryAt) return;
+    if (!enabled() || (moment < retryAt && dayAt(retryAt - 5 * 60_000) === today)) return;
     let state = read();
-    const library = readLibrary(), snapshots = await projects();
-    for (let day = state.start; day < today && !stopped && enabled(); day = nextDate(day)) {
-      if (!state.days[day]) await reviewDay(day, today, library, snapshots, state);
+    const yesterday = yesterdayOf(today);
+    let library, snapshots;
+    async function archive(day) {
+      if (state.days[day] || stopped || !enabled()) return;
+      retryDay = day;
+      library ??= readLibrary();
+      snapshots ??= await projects();
+      await reviewDay(day, today, library, snapshots, state);
       state = read();
+    }
+    // The day shown on Home has priority over missed days and monthly reports.
+    if (yesterday >= state.start) await archive(yesterday);
+    const monthEnds = [];
+    for (let day = state.start; day <= yesterday && !stopped && enabled(); day = nextDate(day)) {
+      await archive(day);
       const month = day.slice(0, 7);
-      if (state.days[day] && nextDate(day).slice(0, 7) !== month && !state.reports[month]) {
-        await finishMonth(month, day, state, library, snapshots);
-        state = read();
-      }
+      if (state.days[day] && nextDate(day).slice(0, 7) !== month && !state.reports[month]) monthEnds.push(day);
+    }
+    retryDay = undefined;
+    for (const day of monthEnds) {
+      if (stopped || !enabled()) return;
+      library ??= readLibrary();
+      snapshots ??= await projects();
+      await finishMonth(day.slice(0, 7), day, read(), library, snapshots);
     }
     if (retryReason) { retryReason = ''; changed(); }
   }

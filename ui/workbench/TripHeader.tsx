@@ -29,7 +29,7 @@ export function TripHeader({title,days,stops,ideas,view,mapOpen,busy,panelId,onC
   }
   return <>
     <div className="qtrip-topbar">
-      <button type="button" className="qtrip-plain-icon" onClick={onClose} aria-label="关闭收藏抽屉" title="关闭收藏抽屉"><Icon name="close" size={20}/></button>
+      <button data-qd-dismiss type="button" className="qtrip-plain-icon" onClick={onClose} aria-label="关闭收藏抽屉" title="关闭收藏抽屉"><Icon name="close" size={20}/></button>
       <button type="button" className="qtrip-plain-icon" onClick={onBack} aria-label="返回项目收藏" title="返回项目收藏"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5v14m5-7h13m-7-6-6 6 6 6"/></svg></button>
       <div className="qtrip-top-actions">
         <button type="button" className="qtrip-sub" onClick={onCollect} disabled={busy}><Icon name="bookmark" size={15}/>从收藏添加</button>

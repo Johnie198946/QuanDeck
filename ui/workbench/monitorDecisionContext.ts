@@ -7,7 +7,7 @@ export const MonitorDecisionContext = createContext<{
   agentComposer: boolean;
   hint: string;
   sending: boolean;
-  setAcceptanceHost: (target: HTMLDivElement | null) => void;
+  infoHost: HTMLDivElement | null;
   acceptanceHost: HTMLDivElement | null;
   setSending: (value: boolean) => void;
 } | null>(null);

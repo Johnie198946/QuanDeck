@@ -7,6 +7,8 @@ const send = value => process.stdout.write(JSON.stringify({ jsonrpc:'2.0', ...va
 readline.createInterface({input:process.stdin}).on('line', line => {
   const m=JSON.parse(line),p=m.params??{};
   if(m.method==='initialize')send({id:m.id,result:{userAgent:'quandeck-isolated-peer'}});
+  else if(m.method==='account/read')send({id:m.id,result:{account:{type:'chatgpt'}}});
+  else if(m.method==='model/list')send({id:m.id,result:{data:[]}});
   else if(m.method==='config/read')send({id:m.id,result:{config:{mcp_servers:{foreign:{command:'must-never-run'}}}}});
   else if(m.method==='configRequirements/read')send({id:m.id,result:{requirements:null}});
   else if(m.method==='thread/start'||m.method==='thread/resume'){
@@ -16,7 +18,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     noteSystemPrompt=p.baseInstructions;
     const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search==='disabled'&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
     if(!valid){send({id:m.id,error:{code:-32602,message:'isolation options missing'}});return;}
-    session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});
+    session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},model:sessionModel,sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});
   }else if(m.method==='mcpServerStatus/list')send({id:m.id,result:{data:[],nextCursor:null}});
   else if(m.method==='turn/interrupt' && p.threadId===session && p.turnId==='system-turn'){
     send({id:m.id,result:{}});
@@ -61,7 +63,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
     }
     if (prompt === '翻译\n\nNOTE_PLAIN_TEXT') {
-      if ('outputSchema' in p || noteRoute?.wire_api !== 'responses' || noteRoute.supports_websockets !== false || !noteRoute.requires_openai_auth || /JSON/.test(noteSystemPrompt) || !['日常话','两三点','用户指定格式','翻译只给译文'].every(term => noteSystemPrompt.includes(term))) {
+      if ('outputSchema' in p || noteRoute?.wire_api !== 'responses' || noteRoute.supports_websockets !== false || !noteRoute.requires_openai_auth || /JSON/.test(noteSystemPrompt) || !['问题','用户指定的详略和格式','仅返回答案正文'].every(term => noteSystemPrompt.includes(term))) {
         send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}}); return;
       }
       const delta = '一行翻译。';
@@ -80,7 +82,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       return;
     }
     if (prompt === 'CHECK_QUICK_STRUCTURED_STREAM') {
-      if (noteRoute?.supports_websockets !== false || !noteRoute.requires_openai_auth || sessionModel !== 'configured-model' ||
+      if (noteRoute?.supports_websockets !== false || !noteRoute.requires_openai_auth || sessionModel !== 'configured-model' || p.model !== sessionModel ||
           p.effort !== 'low' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy.networkAccess !== false ||
           p.approvalPolicy !== 'never' || !p.outputSchema || !noteSystemPrompt.includes('JSON')) {
         send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}});return;

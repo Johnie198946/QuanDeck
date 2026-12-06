@@ -1,3 +1,5 @@
+import { createFlightBooking } from './flight-booking.mjs';
+import { createPriorityWorker } from './task-priority.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -15,6 +17,11 @@ import { createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTa
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
 import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { createAssistantRequests, relayNoteQuestion } from './knowledge-source.mjs';
+import { lookupNoteMapDirections, lookupNoteMapPlaces } from './note-map-directions.mjs';
+import { createMapKeyFile } from './map-key-file.mjs';
+import { createTransitPlanner } from './google-transit-planner.mjs';
+import { createGoogleMapsPilot } from './google-maps-pilot.mjs';
+import { createPlaceGuide } from './note-place-guide.mjs';
 import { createNotePlaceSearch } from './note-place-search.mjs';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 import { readHotelPlatformPage } from './canvas-hotel-check.mjs';
@@ -22,11 +29,12 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt, createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectUnderstanding } from './project-understanding.mjs';
 import { createTaskBriefReader } from './task-brief-agent.mjs';
 import { createProjectBriefDistiller } from './project-brief-agent.mjs';
+import { createResultCoverService } from './note-result-cover.mjs';
 import { createNotePictureAnalyzer } from './note-picture-analysis.mjs';
 import { createProjectMaterialDistiller } from './project-material-insight.mjs';
 import { createTaskCompare } from './task-compare.mjs';
@@ -37,20 +45,22 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { readFile, writeFile, readdir, realpath, stat, unlink, link, mkdtemp, rm } from 'node:fs/promises';
-import { createBridgeServer, createBridgeService } from './agent-bridge.mjs';
+import { createBridgeServer, createBridgeService, findBinary, connectWorkBuddy } from './agent-bridge.mjs';
 import { createLocalStore } from './local-store.mjs';
 import { decodeApplePhoto, previewOwnedAttachment, knowledgeAttachment, previewKnowledgeAttachment, createAttachmentPreview, previewTaskAttachment, previewOutputAttachment, previewDiscussionAttachment, PREVIEW_EXTENSIONS } from './attachment-preview.mjs';
 import { prepareTaskFiles, prepareContextFiles } from './task-attachments.mjs';
-import { projectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
-import { codexApprovalPolicy } from './runtime/codex-approval-mode.mjs';
+import { createProjectionPreparer } from './projection-worker.mjs';
+import { preparedProjectionAdapter, storageDigest, createCoalescedDrain } from './storage-maintenance.mjs';
+import { createAgentApprovalSettings } from './runtime/agent-approval-settings.mjs';
 import { createContextAccess } from './runtime/context-access.mjs';
 import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const directory = path.dirname(fileURLToPath(import.meta.url));
-let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, projectionExport, specAttachmentImport, resultFiles;
+let priorityWorker;
+let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
-let knowledgeReviews;
+let knowledgeReviews, googleMapsPilot;
 const graphShutdown = new AbortController();
 let maintenanceActive = false, quitting = false, projectionDrain, projectionTimer;
 let createProjectSnapshotSync, traySync, agendaNotifier, activityReview;
@@ -63,16 +73,19 @@ function scheduleProjections() {
 }
 async function flushProjections() {
   clearTimeout(projectionTimer);
-  if (!projectionExport || maintenanceActive || quitting) return;
+  if (!prepareProjection || maintenanceActive || quitting) return;
   projectionDrain = drainProjectionBatches();
   return projectionDrain;
 }
 const drainProjectionBatches = createCoalescedDrain(async () => {
     if (quitting || maintenanceActive) return;
-    const adapter = projectionAdapter(store.directory, id => store.readProject(id), projectionExport);
     for (const item of store.outbox.pending('project.projection')) {
       if (quitting || maintenanceActive) break;
       if (!store.outbox.read(item.id)) continue; // a newer queued projection superseded this view
+      if (item.state === 'delivering' && item.lease_until > Date.now()) continue;
+      const prepared = await prepareProjection(item.project, item.payload.hash);
+      if (quitting || maintenanceActive || !store.outbox.read(item.id)) continue;
+      const adapter = preparedProjectionAdapter(store, item, prepared);
       const result = await store.outbox.deliver(item.id, adapter);
       if (result.state === 'unknown') broadcast('storage-error', '后台台帐导出等待重试：' + result.error);
       // Each export uses current canonical data. Yield between historical items
@@ -104,6 +117,31 @@ function prepareWindow(options) {
   const w = new BrowserWindow({ backgroundColor: '#ffffff', show: false, ...options,
     webPreferences: { ...(smokeTest && { disableHtmlFullscreenWindowResize: true }), preload: path.join(directory, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   windows.add(w); w.on('closed', () => windows.delete(w));
+  let lastRecovery = 0, hangStarted = 0;
+  const recordIncident = (kind, details = {}) => {
+    try { store?.write('runtime.last-renderer-' + kind, {at:new Date().toISOString(), version:app.getVersion(), ...details}); }
+    catch (error) { console.warn('窗口诊断未能保存', error.message); }
+  };
+  w.on('unresponsive', () => {
+    if (quitting || hangStarted) return;
+    hangStarted = Date.now();
+    recordIncident('hang', {startedAt:hangStarted});
+  });
+  w.on('responsive', () => {
+    if (!hangStarted) return;
+    recordIncident('hang', {startedAt:hangStarted, durationMs:Date.now()-hangStarted});
+    hangStarted = 0;
+  });
+  w.webContents.on('render-process-gone', (_event, {reason, exitCode}) => {
+    if (quitting || w.isDestroyed() || reason === 'clean-exit') return;
+    recordIncident('exit', {reason, exitCode});
+    // The renderer is already gone. Give the existing window one recovery
+    // attempt while the main process continues to own its tasks and storage.
+    if (!['crashed','oom','abnormal-exit','killed'].includes(reason) || Date.now()-lastRecovery < 60_000) return;
+    lastRecovery = Date.now();
+    hangStarted = 0;
+    w.webContents.reload();
+  });
   const publishWindowState = () => { if (!w.isDestroyed()) w.webContents.send('window-state', { maximized: w.isMaximized(), fullscreen: w.isFullScreen() }); };
   for (const name of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(name, publishWindowState);
   w.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
@@ -158,7 +196,7 @@ async function ensureCore() {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
   if (!corePromise) corePromise = (async () => {
     globalThis.localStorage = store.storage;
-    const module = await import('./workdeck-core.mjs'); projectionExport = module.exportCollaboration;
+    const module = await import('./workdeck-core.mjs'); prepareProjection = createProjectionPreparer(store.file);
     contextAccess = await createContextAccess({ read: async request => {
       if (maintenanceActive || deletingProjects.has(request.projectId)) throw new Error('该项目正在维护，暂不可读取');
       const snapshot = await core.getProjectSnapshot(request.projectId);
@@ -169,6 +207,18 @@ async function ensureCore() {
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
     const driver = Object.assign(Object.create(service.runtime), { verifyDeliveryFiles,
+      verifyReviewScreenshots:async(projectId,files)=>{
+        if(files.length>20)throw Error('最多可随验收发送 20 张截图。');
+        for(const file of files){
+          if(!file || !/^delivery-[a-f0-9]{64}$/.test(file.id) ||
+              !['image/png','image/jpeg','image/webp','image/gif'].includes(file.type) ||
+              !Number.isSafeInteger(file.size) || file.size<1 || file.size>25*1024*1024 ||
+              !/^[a-f0-9]{64}$/.test(file.sha256))throw Error('验收截图信息无效。');
+          const bytes=await store.attachment(projectId,file.id);
+          if(bytes.length!==file.size || createHash('sha256').update(bytes).digest('hex')!==file.sha256 ||
+              nativeImage.createFromBuffer(bytes).isEmpty())throw Error('验收截图内容与保存的文件不一致。');
+        }
+      },
       readTaskBrief: (snapshot,taskId,itemId,required) => module.readWorkbenchTaskBrief(snapshot,store.read('quandeck.personal-knowledge.v1',{schema:1,notes:[],decisions:[]}),taskId,itemId,required),
       prepareBriefFiles: async (input,files) => {
         const snapshot=await core.getProjectSnapshot(input.projectId);
@@ -218,7 +268,7 @@ async function ensureCore() {
       const context=module.buildContextPackage(structuredClone(snapshot),module.taskKey(input.taskId,input.workItemId),{reviewSubmissionId:input.reviewSubmissionId});
       return prepareContextFiles(store,snapshot,binding,input,context);
     } });
-    core = module.createRuntimeDataSource(new module.LocalWorkdeckDataSource({readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})}), driver);
+    core = module.createRuntimeDataSource(new module.LocalWorkdeckDataSource({priorityPending:id=>priorityWorker?.notify(id),readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})}), driver);
     resultFiles = createResultContinuationFiles({
       snapshot: id => core.getProjectSnapshot(id),
       findSource: module.findResultContinuation,
@@ -232,6 +282,14 @@ async function ensureCore() {
       mutate: (id, operation) => { if (maintenanceActive || deletingProjects.has(id)) throw new Error("该项目正在维护，请稍后重试"); return core.mutateRuntimeProject(id, operation); },
     });
     if (!smokeTest) {
+      priorityWorker=createPriorityWorker({
+        read:id=>core.getProjectSnapshot(id),mutate:(id,fn)=>core.mutateRuntimeProject(id,fn),
+        context:module.taskPriorityContext,canStart:module.priorityStartAction,
+        connection:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
+        assist:input=>service.runtime.assist(input),
+        enabled:id=>!quitting&&!maintenanceActive&&!deletingProjects.has(id),
+        onError:e=>console.warn('Priority update deferred',e.message),
+      });
       const key = 'quandeck.agenda-reminders.v1';
       agendaNotifier = createAgendaNotifier({
         projectEntries: module.scheduleEntries, evaluate: module.agendaReminders,
@@ -264,6 +322,11 @@ async function ensureCore() {
     const notes = store.read('quandeck.personal-knowledge.v1', {notes: []}).notes;
     for (const snapshot of await core.listProjects()) {
       if (snapshot.project.deletedAt) continue;
+      if (priorityWorker) {
+        if (module.registerTaskPriorities(structuredClone(snapshot),snapshot))
+          core.mutateRuntimeProject(snapshot.project.id,draft=>module.registerTaskPriorities(draft,snapshot));
+        priorityWorker.notify(snapshot.project.id);
+      }
       syncNotebookMemory(snapshot, notes, module.projectDiscussionRecords, (id, change) => core.mutateRuntimeProject(id, change));
       syncProjectLocation(await core.getProjectSnapshot(snapshot.project.id));
     }
@@ -334,24 +397,63 @@ if (ownsInstance) app.whenReady().then(async () => {
   store = createLocalStore(path.join(app.getPath('userData'), 'workspace'));
   for (const key of store.read('runtime.notifiedIncidents', [])) notified.add(key);
   const token = randomBytes(32).toString('hex');
-  const getCodexApprovalMode = () => store.read('runtime.codexApprovalMode', 'manual');
-  service = createBridgeService({ getCodexApprovalMode, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
+  const approvalSettings = createAgentApprovalSettings(store);
+  const getCodexApprovalMode = () => approvalSettings.get('codex');
+  const getCodexBrowserMode = () => store.read('runtime.codexBrowserMode', 'auto');
+  service = createBridgeService({ getCodexBrowserMode, onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   bridge = createBridgeServer({ token, origins: ['quandeck://app'], service });
   await new Promise((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, '127.0.0.1', resolve); });
   connection = { baseUrl: `http://127.0.0.1:${bridge.address().port}`, token };
   const handle = (name, fn) => ipcMain.handle(name, (event, ...args) => { requireTrusted(event); return fn(...args); });
   ipcMain.handle('window-state', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); return { maximized: target.isMaximized(), fullscreen: target.isFullScreen() }; });
   ipcMain.handle('window-fullscreen', event => { requireTrusted(event); const target = BrowserWindow.fromWebContents(event.sender); target.setFullScreen(!target.isFullScreen()); });
+  handle('codex-browser-read', getCodexBrowserMode);
+  handle('codex-browser-save', async mode => {
+    if (!['auto', 'ego-lite'].includes(mode)) throw new Error('无效的浏览器设置');
+    if (mode === 'ego-lite' && !await findBinary('ego-browser')) throw new Error('未找到 ego-browser，请先安装 ego-lite。');
+    store.write('runtime.codexBrowserMode', mode);
+  });
   handle('codex-approval-read', getCodexApprovalMode);
-  handle('codex-approval-save', mode => {
-    codexApprovalPolicy(mode);
-    store.write('runtime.codexApprovalMode', mode);
+  handle('codex-approval-save', mode => approvalSettings.set('codex', mode));
+  handle('agent-approval-read', approvalSettings.list);
+  handle('permission-runs-pending', () => service.runtime.listPendingPermissionRuns());
+  handle('agent-approval-save', approvalSettings.set);
+  handle('permission-settings-open', runId => {
+    const run = service.runtime.read(runId);
+    return showMain({ view: 'permissions', runId: run.runId, projectId: run.projectId });
   });
   handle('connection', () => connection);
-  const notePlaces = createNotePlaceSearch(app.getPath('userData'), electron.safeStorage);
+  const mapsKey = createMapKeyFile(path.join(app.getPath('userData'), 'google-maps-browser.key'), electron.safeStorage);
+  googleMapsPilot = createGoogleMapsPilot({ openExternal: url => shell.openExternal(url) });
+  handle('google-maps-status', () => ({ configured: mapsKey.exists() }));
+  handle('google-maps-save', async key => {
+    await mapsKey.save(key);
+    await googleMapsPilot.close();
+    return { configured: true };
+  });
+  handle('google-maps-clear', async () => {
+    mapsKey.clear();
+    await googleMapsPilot.close();
+    return { configured: false };
+  });
+  const openTransitPlanner = createTransitPlanner(BrowserWindow);
+  ipcMain.handle('google-transit-planner', (event, input) => {
+    requireTrusted(event);
+    return openTransitPlanner(BrowserWindow.fromWebContents(event.sender), input);
+  });
+  handle('google-maps-pilot', async legs => {
+    const key = await mapsKey.read();
+    if (!key) throw Error('请先在地图服务设置中保存 Google Maps API Key。');
+    return googleMapsPilot.open(key, legs);
+  });
+  handle('google-note-map-frame', async input => googleMapsPilot.frame(await mapsKey.read() || await notePlaces.googleLegacyKey(), input));
+  const notePlaces = createNotePlaceSearch(app.getPath('userData'), electron.safeStorage, fetch, mapsKey);
   handle('note-place-status', () => notePlaces.configured());
   handle('note-place-configure', (provider,key) => notePlaces.configure(provider,key));
+  const placeGuide=createPlaceGuide((url,options)=>electron.net.fetch(String(url),options), async()=>await mapsKey.read() || await notePlaces.googleLegacyKey());
+  handle('note-place-guide',placeGuide);
   handle('note-place-search', (provider,query) => notePlaces.search(provider,query));
+  handle('note-place-ego-search', query => lookupNoteMapPlaces(query, {findBrowser:()=>findBinary('ego-browser')}));
   let recoveredIntake=false;
   const startIntake = (project,task) => { void intakeAnalyzer(project,task).catch(e=>broadcast('storage-error',e.message)); };
   handle('bootstrap', async values => { store.migrate(values); await ensureCore();
@@ -413,6 +515,32 @@ if (ownsInstance) app.whenReady().then(async () => {
     if ((store.storage.getItem(key) ?? '[]') !== expected) return false;
     if (!Array.isArray(JSON.parse(value))) throw new Error('配置项无效');
     store.storage.setItem(key, value); return true;
+  });
+  let workBuddySetup;
+  ipcMain.handle('workbuddy-connect', async event => {
+    requireTrusted(event);
+    if (workBuddySetup) throw new Error('WorkBuddy 正在连接');
+    const controller = new AbortController();
+    const sender = event.sender;
+    const abort = () => controller.abort();
+    workBuddySetup = { sender, abort };
+    sender.once('destroyed', abort);
+    try {
+      const directory = path.join(app.getPath('userData'), 'agent-setup');
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      return await connectWorkBuddy(service, directory, {
+        signal: AbortSignal.any([controller.signal, graphShutdown.signal]),
+        openURL: url => shell.openExternal(url),
+        onStage: stage => { if (!sender.isDestroyed()) sender.send('workbuddy-connect-stage', stage); },
+      });
+    } finally {
+      sender.removeListener('destroyed', abort);
+      workBuddySetup = undefined;
+    }
+  });
+  ipcMain.handle('workbuddy-connect-cancel', event => {
+    requireTrusted(event);
+    if (workBuddySetup?.sender === event.sender) workBuddySetup.abort();
   });
   handle('agent-setup-directory', () => { const directory=path.join(app.getPath('userData'),'agent-setup'); mkdirSync(directory,{recursive:true}); return directory; });
   handle('discussion-source-directory', async (projectId, action) => {
@@ -725,6 +853,35 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (!item) throw Error('这份资料已移出项目。');
     return {model,library,item,fingerprint:model.materialFingerprint(projectId,item),cached:model.cachedMaterialInsight(library,projectId,item)};
   }
+  handle('note-result:cover', createResultCoverService({
+    lookup:async(noteId,scope)=>{
+      if (quitting || maintenanceActive) return;
+      const library=readKnowledge(), note=library.notes.find(row=>row.id===noteId && !row.archivedAt);
+      if (!note || library.deletedNoteIds?.includes(noteId)) return;
+      if (scope.kind==='answer' && !scope.projectId) {
+        const answer=note.expansions.find(row=>row.id===scope.id);
+        return answer && {title:answer.question,body:answer.answer,covers:note.resultCovers};
+      }
+      const project=scope.projectId && store.readProject(scope.projectId);
+      if (!project || deletingProjects.has(scope.projectId)) return;
+      const {projectNoteReceipts}=await import('./workdeck-core.mjs');
+      const anchors=projectNoteReceipts([project],library.notes).get(noteId)??[];
+      const receipt=anchors.flatMap(anchor=>anchor.receipts).find(row=>row.id===scope.id && row.kind==='成果');
+      return receipt && {title:receipt.title,body:receipt.text,covers:note.resultCovers};
+    },
+    save:(noteId,key,drawing)=>{
+      const library=readKnowledge(),note=library.notes.find(row=>row.id===noteId && !row.archivedAt);
+      if (!note || quitting || maintenanceActive) throw Error('笔记已关闭或移除。');
+      note.resultCovers??={};
+      note.resultCovers[key]=drawing;
+      const raw=JSON.stringify(library);
+      if(Buffer.byteLength(raw)>25*1024*1024)throw Error('笔记空间不足以保存封面。');
+      store.storage.setItem(knowledgeKey,raw);
+      broadcast('knowledge-changed',null);
+    },
+    selected:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
+    assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal}),
+  }));
   handle('note-pictures:analyze', createNotePictureAnalyzer({
     readLibrary:()=>{
       if (maintenanceActive || quitting) throw Error('正在维护笔记库，请稍后重试。');
@@ -828,19 +985,56 @@ if (ownsInstance) app.whenReady().then(async () => {
       progress, signal,
     }));
   });
-  ipcMain.handle('search-flights', async (event, query) => {
+  const flightKey = createMapKeyFile(path.join(app.getPath('userData'), 'flight-prices.key'), electron.safeStorage);
+  const hasFlightEnvKey = () => !!process.env.SERPAPI_API_KEY?.trim();
+  const flightKeyStatus = () => ({ configured: hasFlightEnvKey() || flightKey.exists(), stored: flightKey.exists() });
+  handle('flight-service-status', flightKeyStatus);
+  handle('flight-service-save', async key => {
+    try { await flightKey.save(key); }
+    catch { throw Error('无法保存票价服务密钥，请检查格式和系统钥匙串。'); }
+    return flightKeyStatus();
+  });
+  handle('flight-service-clear', () => { flightKey.clear(); return flightKeyStatus(); });
+  const flightBooking = createFlightBooking({
+    getKey: async () => {
+      try { return await flightKey.read() || process.env.SERPAPI_API_KEY?.trim(); }
+      catch { throw Error('无法解锁票价服务密钥，请检查系统钥匙串或重新保存。'); }
+    },
+    open: async ({ url, post }) => {
+      if (!post) { await shell.openExternal(url); return; }
+      const checkout = new BrowserWindow({
+        width: 1100, height: 850, title: '核对机票预订',
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'flight-checkout' },
+      });
+      checkout.webContents.setWindowOpenHandler(({ url: next }) => {
+        if (/^https:\/\//i.test(next)) openExternal(next);
+        return { action: 'deny' };
+      });
+      for (const name of ['will-navigate','will-redirect']) checkout.webContents.on(name, (event, next) => {
+        if (!/^https:\/\//i.test(next)) event.preventDefault();
+      });
+      try {
+        await checkout.loadURL(url, {
+          postData: [{ type: 'rawData', bytes: Buffer.from(post) }],
+          extraHeaders: 'Content-Type: application/x-www-form-urlencoded',
+        });
+      } catch {
+        if (!checkout.isDestroyed()) checkout.close();
+        throw Error('订票页面暂时无法打开，请刷新报价后重试。');
+      }
+    },
+  });
+  ipcMain.handle('search-flights', (event, query) => {
     requireTrusted(event);
-    if (!query || !/^[A-Z]{3}$/.test(query.from) || !/^[A-Z]{3}$/.test(query.to) || query.from===query.to || !/^\d{4}-\d{2}-\d{2}$/.test(query.date)) throw Error('请检查机场与日期。');
-    const key=process.env.SERPAPI_API_KEY;
-    if(!key)throw Error('桌面端尚未配置机票数据服务（SERPAPI_API_KEY）。');
-    const params=new URLSearchParams({engine:'google_flights',type:'2',departure_id:query.from,arrival_id:query.to,outbound_date:query.date,currency:'CNY',hl:'zh-cn',api_key:key});
-    const response=await fetch('https://serpapi.com/search.json?'+params,{signal:AbortSignal.timeout(35000)});
-    if(!response.ok)throw Error('票价服务暂时无法查询，请稍后重试。');
-    const data=await response.json();
-    if(data.error)throw Error('票价服务未能完成查询，请检查机场和日期。');
-    return [...(data.best_flights||[]),...(data.other_flights||[])].filter(o=>o.flights?.length && Number.isFinite(o.price)).map(o=>({
-      airline:o.flights[0].airline,number:o.flights.map(s=>s.flight_number).join(' / '),departure:o.flights[0].departure_airport.time,arrival:o.flights.at(-1).arrival_airport.time,minutes:o.total_duration,stops:o.flights.length-1,price:o.price
-    }));
+    return flightBooking.search(query);
+  });
+  ipcMain.handle('flight-booking-fares', (event, query) => {
+    requireTrusted(event);
+    return flightBooking.fares(query);
+  });
+  ipcMain.handle('flight-booking-proceed', (event, id) => {
+    requireTrusted(event);
+    return flightBooking.proceed(id);
   });
   ipcMain.handle('knowledge-expand', async (event, input) => {
     requireTrusted(event);
@@ -851,6 +1045,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
     const answer = signal => relayNoteQuestion(input, {
+      lookupDirections: request => lookupNoteMapDirections(request, { findBrowser: () => findBinary('ego-browser'), signal }),
+      selectionOnly:true,
       connection:findConnection(configured[0]?.connectionId), findConnection, projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
         .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
@@ -863,12 +1059,11 @@ if (ownsInstance) app.whenReady().then(async () => {
       },
       readLibrary:readKnowledge, readAttachment:id=>store.attachment(knowledgeFiles,id),
       assist: request => {
-        const projectFiles = projectFilesForResearch(request);
         return service.runtime.assist(request, progress => {
           if (!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress', {
             ...progress, noteId: input.noteId, requestId: request.requestId,
           });
-        }, {projectFiles, signal});
+        }, {signal});
       },
     });
     return input.cancellable ? assistantRequests.run(event.sender.id, input.requestId, answer) : answer();
@@ -918,6 +1113,51 @@ if (ownsInstance) app.whenReady().then(async () => {
       const {projectKnowledgeCandidates} = await import('./workdeck-core.mjs');
       return projectKnowledgeCandidates(readKnowledge(), await (await ensureCore()).listProjects(), query);
     },
+  });
+  handle('task-priority-answer',async input=>{
+    await ensureCore();
+    if (!priorityWorker) throw Error('后台优先级评估暂不可用');
+    const id=input?.retryInputId ?? priorityWorker.answer(input);
+    if (!id) return {ok:true,message:'已保存回答。'};
+    if (maintenanceActive || deletingProjects.has(input.projectId)) throw Error('项目正在维护，请稍后再试。');
+    const {startConfirmedTask}=await import('./workdeck-core.mjs');
+    return startConfirmedTask(core,input.projectId,input.taskId,input.itemId,id);
+  });
+  ipcMain.handle('workbench-brief-draft', async (event, input) => {
+    requireTrusted(event);
+    if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');
+    const {requestId, projectId, taskId, itemId, basis} = input ?? {};
+    if (![projectId, taskId, basis].every(value => typeof value === 'string' && value.length>0 && value.length<=200) ||
+      (itemId !== undefined && (typeof itemId !== 'string' || !itemId || itemId.length>200))) throw Error('任务标识无效。');
+    return assistantRequests.run(event.sender.id, requestId, async signal => {
+      const snapshot = await (await ensureCore()).getProjectSnapshot(projectId);
+      if (!snapshot || snapshot.project.deletedAt) throw Error('项目已不存在。');
+      const {readWorkbenchTaskBrief} = await import('./workdeck-core.mjs');
+      const brief = readWorkbenchTaskBrief(snapshot, readKnowledge(), taskId, itemId, true);
+      const fieldsNeeded=brief.missing.filter(field=>field!=='plan');
+      if (brief.basis !== basis || !fieldsNeeded.length) throw Error('任务字段已变化，请关闭后重试。');
+      const connection = configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections());
+      if (!connection) throw Error('请连接支持拟稿的 Codex、Claude 或 DSH。也可以跳过草案。');
+      const limits = {background:1600, plan:2000, deliverable:8000};
+      const request = {
+        requestId, projectId, connectionId:connection.connectionId, tool:connection.tool, kind:'task-start-brief', timeoutMs:60000,
+        outputSchema:{type:'object', additionalProperties:false, required:fieldsNeeded,
+          properties:Object.fromEntries(fieldsNeeded.map(field=>[field,{type:'string'}]))},
+        prompt:'为任务的缺项拟稿，background 是背景，deliverable 是输出物。只写缺项，不执行任务。资料如下。\n'+JSON.stringify({
+          project:snapshot.project.name,title:brief.context.title,missing:fieldsNeeded,
+          existing:brief.context.sections.map(section=>({name:section.section,text:section.text.slice(0,3000)})),
+        }),
+      };
+      const receipt=await service.runtime.assist(request, undefined, {signal});
+      if (!isAnalysisReceipt(receipt, request)) throw Error('AI 草案来源与本次请求不一致，请重试。');
+      const fields={};
+      for (const field of fieldsNeeded) {
+        const text=receipt.output?.[field];
+        if (typeof text !== 'string' || !text.trim() || text.length>limits[field]) throw Error('AI 返回的草案不完整或过长，请重试。');
+        fields[field]=text.trim();
+      }
+      return {basis,fields};
+    });
   });
   ipcMain.handle('project-analysis', async (event, input) => {
     requireTrusted(event);
@@ -1069,10 +1309,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     return store.backup(path.join(result.filePaths[0], `QuanDeck-backup-${stamp}`));
   });
   handle('project-export', async projectId => {
-    await ensureCore(); await flushProjections(); const snapshot = store.readProject(projectId);
-    if (!snapshot || snapshot.project?.deletedAt) throw new Error('项目不存在');
-    const hash = storageDigest(snapshot), adapter = projectionAdapter(store.directory, id => store.readProject(id), projectionExport);
+    await ensureCore();
+    await flushProjections();
+    const prepared = await prepareProjection(projectId);
+    if (!prepared || store.projectRevision(projectId) !== prepared.revision) throw new Error('项目不存在或已更新，请重新导出');
+    const {hash} = prepared;
     let item = store.outbox.enqueue({ id: 'projection-' + storageDigest({ projectId, hash }), projectId, kind: 'project.projection', payload: { hash } });
+    const adapter = preparedProjectionAdapter(store, item, prepared);
     if (item.state === 'done' && (await adapter.query(item, { fence() {} })).state !== 'done') item = store.outbox.enqueue({ id: 'projection-repair-' + randomUUID(), projectId, kind: 'project.projection', payload: { hash } });
     const result = await store.outbox.deliver(item.id, adapter);
     if (result.state !== 'done' || result.receipt?.superseded) throw new Error('导出尚未完成，请重试');
@@ -1204,7 +1447,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (initialProjects || initialAgents) throw new Error(`Fresh installation must have no sample projects or agents (projects: ${initialProjects}, agents: ${initialAgents})`);
     let emptyOverview = false;
     for (let attempt = 0; attempt < 100; attempt++) {
-      emptyOverview = await window.webContents.executeJavaScript('document.querySelectorAll(".qr-agenda .qh-week-day").length === 7 && !!document.querySelector(".qr-agenda .qr-schedule-add") && !document.querySelector(".qr-agenda .qh-schedule-list, .qr-agenda .qh-schedule-empty, .qr-agenda .qh-upcoming-note, .qr-agenda [role=status]") && Array.from(document.querySelectorAll(".qd-product-navigation nav button"), button => button.textContent.trim()).join("/") === "首页/帮你记/帮你想/帮你管"');
+      emptyOverview = await window.webContents.executeJavaScript('document.querySelectorAll(".qr-agenda .qh-week-day").length === 7 && !!document.querySelector(".qr-agenda .qr-schedule-add") && !document.querySelector(".qr-agenda .qh-agenda-records, .qr-agenda .qh-schedule-empty, .qr-agenda .qh-upcoming-note, .qr-agenda [role=status]") && Array.from(document.querySelectorAll(".qd-product-navigation nav button"), button => button.textContent.trim()).join("/") === "首页/帮你记/帮你想/帮你管"');
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -1297,6 +1540,7 @@ app.on('before-quit', event => {
   })().catch(error => dialog.showErrorBox('退出前保存失败', String(error.message || error))).finally(async () => {
     try {
       core?.dispose?.();
+      await googleMapsPilot?.close();
       await contextAccess?.close();
       bridge?.close(); tray?.destroy(); store?.close();
     } catch (error) {

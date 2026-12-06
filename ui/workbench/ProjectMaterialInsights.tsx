@@ -1,3 +1,4 @@
+import {previewTitle} from './previewText';
 import { useMemo, useState } from 'react';
 import type { KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import { cachedMaterialInsight, materialFingerprint, type ProjectMaterialInsight } from '../../src/data/materialInsight';
@@ -6,7 +7,7 @@ import { desktopHost } from '../../src/integration/desktop';
 import { Icon } from '../../src/components/ui/Icon';
 import { collectionFile, type ProjectCollectionItem } from './projectSpaceCollectionData';
 import { ProjectCollectionFileSample } from './ProjectCollectionFileSample';
-import { FormatGlyph, formatsFor } from './collectionPresentation';
+import { FormatGlyph, materialFormat, formatsFor } from './collectionPresentation';
 import { projectMaterialUsage } from './projectMaterialUsage';
 import './project-material-insights.css';
 
@@ -18,6 +19,14 @@ interface Props {
 export function ProjectMaterialInsightLabel({library,projectId,item}:{library:KnowledgeLibrary;projectId:string;item:ProjectCollectionItem}) {
   const summary=cachedMaterialInsight(library,projectId,item);
   return summary?.category ? <span className="qmi-tag">{summary.category}</span> : null;
+}
+
+const materialDate = new Intl.DateTimeFormat('zh-CN', {month:'long',day:'numeric'});
+
+function KeyPoint({text}:{text:string}) {
+  // Keep a short leading clause with its qualifier; long prose stays readable.
+  const lead = /^[^，。；：,;:\n]{2,24}(?=[，。；：,;:\n]|$)/u.exec(text)?.[0];
+  return <p>{lead ? <><mark className="qmi-point-label">{lead}</mark>{text.slice(lead.length)}</> : text}</p>;
 }
 
 function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string}) {
@@ -35,50 +44,53 @@ function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string
   const excerpt=raw && (raw.length>160 ? raw.slice(0,160)+'…' : raw);
   const image=item.files?.find(file=>file.type.startsWith('image/'));
   const sourceLabel=cached?.provider==='示例解读'?'示例解读':cached ? 'AI 整理 · '+cached.provider : undefined;
-  const description=cached?.points[0]?.text || cached?.uses[0] || excerpt;
-  return <section className="qmi-panel" aria-label="资料解读">
-    <div className="qmi-feature">
+  const date = Number.isFinite(Date.parse(item.at)) ? materialDate.format(new Date(item.at)) : undefined;
+  return <section className="qmi-panel" aria-label="资料解读" aria-busy={pending}>
+    <header className="qmi-feature">
       <div className="qmi-feature-image" aria-hidden="true">
         <FormatGlyph format={formatsFor(item)[0]}/>
         {image && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,image)}/>}
       </div>
-      <header className="qmi-heading">
-        <div className="qmi-feature-tags"><span className="qmi-tag"><Icon name="ask-ai" size={12}/>资料解读</span>
-          {sourceLabel && <span className="qmi-tag">{sourceLabel}</span>}
-          {cached?.category && <span className="qmi-tag qmi-category">{cached.category}</span>}</div>
-        <h4>{item.title}</h4>
-        {description && <p>{description}</p>}
-      </header>
-    </div>
-    <details className="qmi-expand" open={!cached}>
-      <summary><span>{cached?'查看解读详情':'整理资料'}</span><Icon name="chevron-down" size={15}/></summary>
-    {cached ? <>
-      <div className="qmi-sections">
-        {cached.points.length ? <section aria-label="要点">
-          <h5><Icon name="list-bullets" size={15}/>要点</h5>
-          <ul className="qmi-points">{cached.points.map((point,i)=><li key={i}>
-            <p>{point.text}</p>
+      <div className="qmi-heading">
+        <h4 title={item.title}>{previewTitle(item.title)}</h4>
+        <div className="qmi-feature-meta">
+          <span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span>
+          {date && <time dateTime={item.at}>{date}</time>}
+        </div>
+        {cached?.category && <span className="qmi-tag qmi-category">{cached.category}</span>}
+      </div>
+    </header>
+    <div className="qmi-sections">
+      {cached ? <>
+        <section aria-label="要点">
+          <div className="qmi-section-title">
+            <h5>要点</h5>
+            {sourceLabel && <small><Icon name="ask-ai" size={13}/>{sourceLabel}</small>}
+          </div>
+          {cached.points.length ? <ul className="qmi-points">{cached.points.map((point,i)=><li key={i}>
+            <KeyPoint text={point.text}/>
             <details><summary>原文依据</summary><blockquote>{point.quote}<cite>{point.source}</cite></blockquote></details>
-          </li>)}</ul>
-        </section> : <p className="qmi-muted">现有内容不足以提炼要点。</p>}
+          </li>)}</ul> : <p className="qmi-muted">现有内容不足以提炼要点。</p>}
+        </section>
         {!!cached.uses.length && <section className="qmi-applications" aria-label="建议用途">
-          <h5><Icon name="bulb" size={15}/>建议用途</h5>
+          <h5><Icon name="bulb" size={16}/>建议用途</h5>
           <ul>{cached.uses.map((use,i)=><li key={i}>{use}</li>)}</ul>
         </section>}
-      </div>
-      {!!cached.coverage.length && <p className="qmi-muted">{cached.coverage.join(' ')}</p>}
-      {cached.retryableFiles && host?.distillProjectMaterial && <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}>
-        {pending?'正在读取…':'重试读取附件'}</button>}
-    </> : <>
-      {excerpt && <><h5><Icon name="pencil" size={15}/>原文摘录</h5><blockquote>{excerpt}</blockquote></>}
-      {host?.distillProjectMaterial ? <>
-        <p className="qmi-muted">使用本条资料的正文和可读取的附件文字生成分类、要点及建议用途。</p>
-        <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}><Icon name="ask-ai" size={14}/>
-          {pending?'正在整理…':error?'重试整理':'AI 整理'}</button>
-      </> : <p className="qmi-muted">在桌面端连接 Agent 后，可整理这条资料。</p>}
-    </>}
-    {error && <p role="alert" className="qmi-error">{error}</p>}
-    </details>
+        {!!cached.coverage.length && <p className="qmi-muted">{cached.coverage.join(' ')}</p>}
+        {cached.retryableFiles && host?.distillProjectMaterial && <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}>
+          {pending?'正在读取…':'重试读取附件'}</button>}
+      </> : <>
+        {excerpt && <section aria-label="原文摘录"><h5>原文摘录</h5><blockquote>{excerpt}</blockquote></section>}
+        <div className="qmi-generate">
+          {host?.distillProjectMaterial ? <>
+            <p className="qmi-muted">根据正文和附件文字提取要点与建议用途。</p>
+            <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}><Icon name="ask-ai" size={14}/>
+              {pending?'正在整理…':error?'重试整理':'AI 整理'}</button>
+          </> : <p className="qmi-muted">在桌面端连接 Agent 后，可整理这条资料。</p>}
+        </div>
+      </>}
+      {error && <p role="alert" className="qmi-error">{error}</p>}
+    </div>
   </section>;
 }
 

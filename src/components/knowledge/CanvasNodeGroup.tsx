@@ -16,7 +16,7 @@ export function CanvasNodeGroup({add,close}:{add:(kind:NodeCapability,title?:str
   }
   return <dialog className="qd-method-dialog qd-node-palette" ref={dialog} aria-label="添加节点"
     onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h3>添加节点</h3><button type="button" aria-label="关闭窗口" onClick={close}><Icon name="close" size={17}/></button></header>
+    <header><h3>添加节点</h3><button data-qd-dismiss type="button" aria-label="关闭窗口" onClick={close}><Icon name="close" size={17}/></button></header>
     <div className="qd-node-presets">{NODE_CAPABILITIES.filter(kind => kind!=='custom').map(kind =>
       <button type="button" key={kind} onClick={() => choose(kind)}><Icon name={capabilityIcons[kind]} size={17}/>{NODE_CAPABILITY_LABELS[kind]}</button>
     )}</div>

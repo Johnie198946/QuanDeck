@@ -41,6 +41,7 @@ export { projectDiscussionRecords, projectIntakeMemory } from './projectRelayMem
 export { canvasWorkflowPlan, saveCanvasWorkflowResults } from './canvasWorkflow';
 
 export {readWorkbenchTaskBrief,findWorkbenchFile,pruneTaskWorkbenchLinks} from './workbenchTaskBrief';
+export { projectNoteReceipts } from './noteReceipts';
 export { noteTaskIntake, recordNoteTaskIntake } from './noteTaskIntake';
 
 export { projectNoteActivity } from './noteReceipts';
@@ -48,3 +49,7 @@ export { taskResultEntries } from './resultPresentation';
 
 export { dateInZone, dayBounds, nextDate } from './timeline';
 export { scheduleDate } from './scheduleOccurrence';
+
+export { registerTaskPriorities, taskPriorityContext } from './taskPriority';
+
+export {priorityStartAction,startConfirmedTask} from './taskConfirmation';

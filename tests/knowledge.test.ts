@@ -8,7 +8,7 @@ import { scheduleEntries } from '../src/data/agendaSchedule';
 import { directPlace, manualPlace, searchOnline } from '../ui/workbench/placeSuggestions';
 import { itineraryLink, itineraryUrl, notePlaces, preferredReadingLocation, setNoteItinerary } from '../ui/workbench/readingPlace';
 import { exploreNoteLayers } from '../src/data/personalNoteGraph';
-import { createScheduleTodo, readKnowledge, saveNoteCover, saveNoteGraphLinks } from '../src/data/knowledgeStore';
+import { collectNoteSelection, fileNoteQuote, createScheduleTodo, readKnowledge, saveNoteCover, saveNoteGraphLinks } from '../src/data/knowledgeStore';
 import { eraseKnowledgeNote } from '../src/data/deleteKnowledgeNote';
 import { createEmptySnapshot } from '../src/data/projectStorage';
 
@@ -301,6 +301,21 @@ async function desktopNoteFlows() {
     },
   };
   Object.defineProperty(globalThis, 'window', {configurable:true, value:Object.assign(new EventTarget(), {quandeckDesktop:host})});
+  const passage = makeSelection('正文',0,2);
+  const projectA = {id:'collection-a', name:'项目甲'}, projectB = {id:'collection-b', name:'项目乙'};
+  await collectNoteSelection([projectA,projectB,projectA], 'a', passage, '正文');
+  const savedBatch = raw;
+  await collectNoteSelection([projectB,projectA], 'a', passage, '正文');
+  assert.equal(raw,savedBatch,'saving the same selection again preserves both records and timestamps');
+  const favorites = (await readKnowledge()).notes[0].records!;
+  assert.deepEqual(favorites.map(row=>[row.project?.id,row.body]).sort(), [['collection-a','正文'],['collection-b','正文']]);
+  await assert.rejects(collectNoteSelection([projectA,projectB], 'a', makeSelection('旧内容',0,3),'旧内容'), /原文刚有变化/);
+  assert.equal(raw,savedBatch,'a stale selection must leave all destination collections intact');
+  const legacy = {id:'previous-collection',name:'旧收藏项目'};
+  await fileNoteQuote(legacy.id,'a',0,'正文');
+  const oldCollection = raw;
+  await collectNoteSelection(legacy,'a',passage,'正文');
+  assert.equal(raw,oldCollection,'an existing filed passage is not added as a second record');
   const choice = {id:'local-'+'a'.repeat(64), url:'data:image/webp;base64,UklGRg=='};
   await saveNoteCover('a', undefined, choice);
   await saveNoteCover('b', undefined, choice);

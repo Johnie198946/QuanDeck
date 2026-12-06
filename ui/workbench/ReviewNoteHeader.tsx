@@ -23,7 +23,8 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'nu
 
 export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:string; prepare:()=>Promise<unknown> }) {
   const ctx = useReadingDetail();
-  const place = ctx?.place?.label ?? '未记录地点';
+  const place = ctx?.headerPlace;
+  const label = place?.label ?? '未记录地点';
   const date = new Date(note.noteDate || at);
   const [editing,setEditing]=useState(false);
   const [value,setValue]=useState('');
@@ -39,15 +40,18 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
     finally{setBusy(false);}
   }
   return <div className="qr-note-when" role="group" aria-label="地点与更新时间">
-    <button type="button" className="qr-note-place" aria-label={'配置地点 · '+place} aria-haspopup="dialog" title="搜索或编辑地点" onClick={e=>ctx?.configurePlace(e.currentTarget)}>
+    <button type="button" className="qr-note-place" aria-label={(place?'查看地点或路线 · ':'配置地点 · ')+label} aria-haspopup={place?undefined:'dialog'}
+      title={place?label:'添加笔记地点'} onClick={e=>place ? place.open(e.currentTarget) : ctx?.configurePlace(e.currentTarget)}>
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
         <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>
       </svg>
-      <span>{place}</span>
+      <span>{label}</span>
     </button>
+    {place && <button type="button" aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}
+      aria-haspopup="dialog" onClick={e=>ctx?.configurePlace(e.currentTarget)}><Icon name={place.editable?'pencil':'plus'} size={13}/></button>}
     <button type="button" aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onClick={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={date.toISOString()}>{dateFormat.format(date)}</time>{!!ctx?.updates && <span className="qr-update-count">{ctx.updates}</span>}</button>
     {editing && <dialog ref={dialog} className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间" onCancel={e=>{e.preventDefault();if(!busy)setEditing(false);}}>
-      <header><strong>笔记日期时间</strong><button type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
+      <header><strong>笔记日期时间</strong><button data-qd-dismiss type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
     </dialog>}

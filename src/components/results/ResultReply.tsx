@@ -1,3 +1,4 @@
+import { deliveryReview, directAcceptanceCommand, isApprovalReply } from '../../data/deliveryReview';
 import { reviewDrafts } from '../../../ui/workbench/reviewDrafts';
 import {useOfflineReportDraft} from '../../../ui/workbench/reportDraftMode';
 import {useContext} from 'react';
@@ -7,13 +8,16 @@ import {mergeMonitorFeedback,feedbackOverflow} from '../../../ui/workbench/monit
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { PresentedResult } from '../../data/resultPresentation';
 import { rejectedResultReply, resultReplyTarget, type ResultReplyTarget } from '../../data/resultReply';
-import type { Snapshot } from '../../data/types';
+import { saveOutputFile } from '../../data/outputFiles';
+import { taskInputClipboardFiles } from '../../data/taskInput';
+import { MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS } from '../../data/taskAttachments';
+import type { OutputAttachment, Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
 import './result-reply.css';
 
 interface Props { snapshot: Snapshot; taskId: string; entry: PresentedResult; compact?: boolean; quietReceipt?: boolean; onDraftChange?: (text:string)=>void }
-interface Draft { wireText?: string; text: string; messageId: string; target?: ResultReplyTarget }
+interface Draft { wireText?: string; text: string; messageId: string; target?: ResultReplyTarget; attachments?:OutputAttachment[] }
 
 function readDraft(key: string): Draft {
   try {
@@ -66,6 +70,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   });
   const [composerOpen, setComposerOpen] = useState<boolean | null>(null);
   const busy = useRef(false);
+  const [screenshots,setScreenshots]=useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const { target, reason } = resultReplyTarget(snapshot, taskId, entry);
@@ -81,7 +86,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const revision = session?.runtime?.resultRevision;
   const received = !!(review && session?.dispatchPhase === 'acknowledged' && revision?.sourceSessionId === session.id &&
     session.runtime?.resumeFromRunId && revision.reviewId === review.id);
-  const priorNote = compact ? '' : lastResultReply(snapshot, entry);
+  const priorNote = compact || monitor ? '' : lastResultReply(snapshot, entry);
   const priorComment = priorNote ? <div className="qd-result-reply-previous">
     <strong>我的修改意见</strong><p>{priorNote}</p>
   </div> : null;
@@ -100,26 +105,56 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   useEffect(()=>{notifySending?.(sending);return ()=>notifySending?.(false);},[sending,notifySending]);
   const frozenWire=draft.messageId && (draft.wireText || draft.messageId===recovered?.messageId && draft.text);
   const wireText=frozenWire || mergeMonitorFeedback(draft.text.trim(),monitor?.marks??'').trim();
-  const hasFeedback=!!wireText && (!monitor || !feedbackOverflow(wireText));
+  const hasFeedback=!!(wireText || screenshots.length || draft.attachments?.length) && (!monitor || !feedbackOverflow(wireText));
+
+  const approving = !!entry.artifactId && !draft.messageId && !screenshots.length && !draft.attachments?.length &&
+    !monitor?.marks && !!deliveryReview(snapshot,entry.artifactId)?.reviewable && isApprovalReply(draft.text);
+  const approvalLabel = approving && deliveryReview(snapshot,entry.artifactId)?.submission?.unresolved.length ? '按现状验收' : '验收通过';
 
   function edit(text: string) {
-    const value = { text, messageId: '' };
+    const value = { text, messageId: '', attachments:draft.attachments };
     setDraft(value);
     storeDraft(draftKey, value);
     setFeedback(null);
   }
 
+  function addScreenshots(files:File[]) {
+    if (busy.current || draft.messageId) return;
+    if (files.length+screenshots.length+(draft.attachments?.length??0)>MAX_TASK_ATTACHMENTS ||
+        files.some(file=>!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)||file.size>MAX_ATTACHMENT_BYTES)) {
+      setFeedback({error:true,text:'截图仅支持 PNG、JPEG、WebP、GIF，每张最多 25 MB。'});return;
+    }
+    setScreenshots(current=>[...current,...files]);setFeedback(null);
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || !recipient || !hasFeedback) return;
+    if (busy.current || (!recipient && !approving) || !hasFeedback) return;
     busy.current = true;
     setSending(true);
     setFeedback(null);
-    const pending = { ...draft, ...(monitor?{wireText}:{}), text:draft.text||wireText, target: recipient, messageId: draft.messageId || crypto.randomUUID() };
-    setDraft(pending);
-    storeDraft(draftKey, pending);
     try {
-      const reply = await api.replyToResult({ target: recipient, text: monitor ? wireText : pending.text.trim(), messageId: pending.messageId });
+      if (approving && entry.artifactId) {
+        const result=await api.collaborate(directAcceptanceCommand(snapshot,entry.artifactId,draft.text,[],true));
+        if (!result.ok) throw Error(result.message || '未能保存验收决定。');
+        storeDraft(draftKey,{text:'',messageId:''});
+        setDraft({text:'',messageId:''});
+        setFeedback({text:'已验收通过'});
+        monitor?.onSubmitted();
+        toast('已验收通过');
+        void refreshProjects().catch(()=>{});
+        return;
+      }
+      if (!recipient) return;
+      const saved=await Promise.all(screenshots.map(file=>saveOutputFile(snapshot.project.id,file,true)));
+      const attachments=[...(draft.attachments??[]),...saved].filter((file,index,all)=>all.findIndex(other=>other.id===file.id)===index);
+      const text=wireText || '请查看附上的验收截图。';
+      const pending = { ...draft, ...(monitor?{wireText:text}:{}), text:draft.text||text, target: recipient, messageId: draft.messageId || crypto.randomUUID(),
+        ...(attachments.length && {attachments}) };
+      setScreenshots([]);
+      setDraft(pending);
+      storeDraft(draftKey,pending);
+      const reply = await api.replyToResult({target:recipient,text:monitor?text:pending.text.trim(),messageId:pending.messageId,attachments:pending.attachments});
       if (!reply.ok) throw new Error(reply.message || '发送失败，请重试。');
       // A second viewer may have edited its own draft while this request was in flight.
       if (readDraft(draftKey).messageId === pending.messageId) storeDraft(draftKey, { text: '', messageId: '' });
@@ -133,7 +168,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
       void refreshProjects().catch(() => {});
     } catch (error) {
       const detail = error instanceof Error ? error.message : '请重试。';
-      const explanation = '未确认送达原会话。' + detail;
+      const explanation = approving ? detail : '未确认送达原会话。' + detail;
       setFeedback({ text: explanation, error: true });
       if (!formRef.current) toast(explanation, 'error');
     } finally {
@@ -142,36 +177,48 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     }
   }
 
-  if (!draft.text && (received || feedback && !feedback.error)) {
+  if (!monitor && !draft.text && (received || feedback && !feedback.error)) {
     if (quietReceipt) return null;
     return <>{priorComment}<p role="status" className="qd-result-sent"><Icon name="check-circle" size={15}/>{feedback && !feedback.error ? feedback.text : delivered}</p></>;
   }
-  if (!target && !sending && !feedback && !draft.text) {
+  if (!monitor && !target && !sending && !feedback && !draft.text) {
     if (compact) return null;
     return <>{priorComment}{reason && <p className="qd-result-reply-note">{reason}</p>}</>;
   }
   if(offlineDraft)return <section className="qr-offline-reply" aria-label="修改草稿">
-      <label htmlFor={inputId}>修改草稿</label><textarea id={inputId} rows={2} maxLength={5000} value={draft.text} placeholder="希望哪里改一下？" onChange={event=>edit(event.target.value)}/>
+      <label htmlFor={inputId}>修改草稿</label><textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} value={draft.text} placeholder="希望哪里改一下？" onChange={event=>edit(event.target.value)}/>
       <small>连接原 Agent 后可发送修改意见。</small>{!!draft.text&&<small role="status">{readDraft(draftKey).text===draft.text?'草稿已保存在此设备':'草稿仅保留在当前窗口'}</small>}
     </section>;
   const form = <form ref={formRef} className="qd-result-reply" aria-label="回复成果" onSubmit={send}>
     {priorComment}
-    <label htmlFor={inputId}><Icon name="reply" size={16} />{monitor?'回复这版，让 AI 修改':'回复 ' + agent}</label>
+    {!monitor&&<label htmlFor={inputId}><Icon name="reply" size={16} />回复 {agent}</label>}
     <div className="qd-result-reply-field">
-      <textarea id={inputId} rows={2} maxLength={5000} placeholder="希望哪里改一下？" value={draft.text}
+      <textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
+        onPaste={event=>{
+          if(!monitor || !recipient?.artifactId || draft.messageId)return;
+          const files=taskInputClipboardFiles(event.clipboardData);
+          if(files.length){event.preventDefault();addScreenshots(files);}
+        }}
         readOnly={sending} onChange={event => edit(event.target.value)} onKeyDown={event => {
-          if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+          if (!event.nativeEvent.isComposing && event.keyCode!==229 && !event.repeat && (event.metaKey || event.ctrlKey || (approving || !!monitor) && !event.shiftKey) && event.key === 'Enter') {
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }
         }} />
-      {monitor && <div className="qmr-acceptance-host" ref={monitor.setAcceptanceHost}/>}
-      <button type="submit" disabled={sending || !recipient || !hasFeedback}>
-        <Icon name="send" size={14} />{sending ? '正在发送…' : retrying ? '重试发送' : monitor?'发送修改意见':'继续修改'}
+      {monitor && recipient?.artifactId && <label className="qmr-add-image" title="添加截图"><Icon name="plus" size={18}/>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple aria-label="添加截图" disabled={sending||!!draft.messageId}
+          onChange={event=>{addScreenshots(Array.from(event.currentTarget.files??[]));event.currentTarget.value='';}}/></label>}
+      <button type="submit" aria-label={monitor?(approving?approvalLabel:retrying?'重试发送':'发送修改意见'):undefined} title={monitor?'发送':undefined} disabled={sending || (!recipient && !approving) || !hasFeedback}>
+        <Icon name="send" size={14} />{!monitor && (sending ? '正在发送…' : approving ? approvalLabel : retrying ? '重试发送' : '继续修改')}
       </button>
     </div>
-    {monitor&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
-    <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : ''}>
+    {monitor && !!(draft.attachments?.length || screenshots.length) && <div className="qmr-reply-screenshots">
+      {draft.attachments?.map(file=><span key={file.id}>{file.name}</span>)}
+      {screenshots.map((file,index)=><button type="button" key={index} disabled={sending} aria-label={'移除截图 '+file.name}
+        onClick={()=>setScreenshots(current=>current.filter((_,i)=>i!==index))}>{file.name} ×</button>)}
+    </div>}
+    {monitor&&feedbackOverflow(wireText)&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
+    <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : monitor ? 'qd-visually-hidden' : ''}>
       {sending ? '正在把修改意见发给 ' + agent + ' 的原会话…' :
         feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见已保存，等待发送到原会话。' : !target ? reason : '')}
     </div>

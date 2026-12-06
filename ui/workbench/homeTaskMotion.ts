@@ -18,7 +18,7 @@ export function useTaskDrawer(dialog: RefObject<HTMLDialogElement | null>, origi
   useLayoutEffect(() => () => {
     ghost.current?.remove();
     entering.current?.cancel();
-    const opener=origin?.querySelector<HTMLElement>('.qr-tile-open,.qr-work-row');
+    const opener=origin?.matches('button') ? origin : origin?.querySelector<HTMLElement>('.qr-tile-open,.qr-work-row');
     if (opener) requestAnimationFrame(()=>{
       if (opener.isConnected && opener.getClientRects().length && document.activeElement===document.body && !document.querySelector('dialog:modal')) {
         opener.focus({preventScroll:true});

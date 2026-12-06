@@ -1,17 +1,14 @@
+import { noteMarkdownSections } from './noteMarkdownSections';
 import { noteLinks } from '../../src/data/knowledgeNotes';
 
-export interface ReadingPlace { label: string; address?: string; lat?: number; lon?: number; url?: string; example?: boolean }
-export interface ReadingStop extends ReadingPlace { days?: number; kind?: 'stay' | 'via' }
+export interface ReadingPlace { photo?:import('../../src/data/travelRoute').TravelPhoto; label: string; address?: string; lat?: number; lon?: number; url?: string; placeId?:string; example?: boolean }
+export interface ReadingStop extends ReadingPlace { travelMode?:'walking'|'driving'|'transit'|'bicycling'; days?: number; kind?: 'stay' | 'via' }
 export interface ReadingItinerary { stops: ReadingStop[]; roadTrip: boolean }
 export interface SavedItinerary extends ReadingItinerary { id: string }
 const fragment = '#qd-itinerary-v1=';
 
 export function mapQuery(place: ReadingPlace) {
-  const url = new URL('https://maps.apple.com/');
-  url.searchParams.set('q', place.label);
-  if (place.address) url.searchParams.set('address', place.address);
-  if (place.lat !== undefined && place.lon !== undefined) url.searchParams.set('ll', place.lat + ',' + place.lon);
-  return url.href;
+  return providerMapUrl('google',place);
 }
 export function providerMapUrl(provider: 'google'|'amap', place: ReadingPlace): string {
   if (place.url) {
@@ -72,8 +69,10 @@ export function linkedPlace(raw: string, label?: string): ReadingPlace | undefin
       if (at) point = coords(at[1], at[2]);
     }
   }
-  const title = label && label !== raw ? label : '笔记地图链接';
-  return { label: title, address: query.get('address') || undefined, url: url.href, ...point };
+  const term=query.get('query') || query.get('q');
+  const title = label && label !== raw ? label : term && !point ? term : '笔记地图链接';
+  const placeId=query.get('query_place_id') || '';
+  return { label: title, address: query.get('address') || undefined, placeId:/^[\w-]{1,256}$/.test(placeId)?placeId:undefined, url: url.href, ...point };
 }
 
 function cleanStop(value: unknown): ReadingStop | undefined {
@@ -87,7 +86,9 @@ function cleanStop(value: unknown): ReadingStop | undefined {
     Number.isFinite(stop.lon) && Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180) {
     place.lat = stop.lat; place.lon = stop.lon;
   }
+  if (typeof stop.placeId==='string' && /^[\w-]{1,256}$/.test(stop.placeId)) place.placeId=stop.placeId;
   if (typeof stop.url === 'string' && supportedMap(stop.url)) place.url = stop.url;
+  if (stop.travelMode && ['walking','driving','transit','bicycling'].includes(stop.travelMode)) place.travelMode=stop.travelMode;
   if (stop.kind === 'via' || stop.kind === 'stay') place.kind = stop.kind;
   if (stop.kind !== 'via' && typeof stop.days === 'number' && Number.isFinite(stop.days) && stop.days >= 0) place.days = stop.days;
   if (stop.example && place.lat === 31.23529 && place.lon === 121.47696) place.example = true;
@@ -106,7 +107,7 @@ export function itineraryUrl(itinerary: ReadingItinerary, id: string) {
 }
 export function parseItinerary(raw: string): SavedItinerary | undefined {
   const url = supportedMap(raw);
-  if (url?.hostname !== 'maps.apple.com' || !url.hash.startsWith(fragment)) return;
+  if (!url || !['maps.apple.com','www.google.com','google.com','maps.google.com'].includes(url.hostname) || !url.hash.startsWith(fragment)) return;
   try {
     const token = url.hash.slice(fragment.length);
     const bytes = Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
@@ -146,7 +147,7 @@ export function setNoteItinerary(body:string, previous:ReadingLocation, next:Sav
   }
   throw Error('原地点已变化，请重新打开地点搜索。');
 }
-function bodyMapLinks(body: string) {
+export function bodyMapLinks(body: string) {
   // Keep the title of an existing Markdown map link when re-opening its drawer.
   // Bare URLs and old preview cards still go through the product URL extractor.
   const labels = new Map<string, string>();
@@ -181,7 +182,8 @@ export function preferredReadingLocation(noteId: string, body: string): ReadingL
   let recent: {id?:string;stop?:string;url?:string} | undefined;
   try { recent = JSON.parse(sessionStorage.getItem(recentPlacePrefix+noteId) ?? 'null'); } catch { /* Start at the first place. */ }
   let first: ReadingLocation | undefined;
-  for (const {url:raw,label} of bodyMapLinks(body)) {
+  const prose=body.includes('quandeck-route') ? Array.from(noteMarkdownSections(body)).filter(section=>section.kind==='text').map(section=>section.text).join('\n') : body;
+  for (const {url:raw,label} of bodyMapLinks(prose)) {
     const itinerary = parseItinerary(raw);
     if (itinerary) {
       first ??= {place:itinerary.stops[0],itinerary,stopIndex:0};

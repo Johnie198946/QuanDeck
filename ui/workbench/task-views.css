@@ -1,7 +1,7 @@
 @import './task-detail.css';
 
-/* Both home panels use one view switch, including its active, hover and focus states. */
-html[data-workbench="desktop"] :is(.qh-panel-projects .qhp-view-mode,.qh-panel-projects .qht-scales,.qr-agenda .qh-schedule-views) {
+/* The primary home toolbars and the time scale share the same segmented control skin. */
+html[data-workbench="desktop"] :is(.qh-home-view-switch,.qh-panel-projects .qht-scales) {
   display: inline-flex;
   align-items: center;
   gap: 2px;

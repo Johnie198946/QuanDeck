@@ -226,7 +226,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack}:{
         },'日期已移除');if(ok)setRename(undefined);return ok;}
       })}>移除这一天</button>}<button className="qtrip-sub" type="button" disabled={busy} onClick={()=>setRename(undefined)}>取消</button><button className="qtrip-primary" disabled={busy || (rename.key==='title'&&!rename.value.trim())}>保存名称</button></footer></form>:
     <>
-    {sourceId!==undefined&&<section className="qtrip-import" aria-label="从收藏添加"><header><strong>从收藏添加</strong><button className="qtrip-icon" type="button" aria-label="关闭素材选择" onClick={()=>setSourceId(undefined)}><Icon name="close" size={15}/></button></header>
+    {sourceId!==undefined&&<section className="qtrip-import" aria-label="从收藏添加"><header><strong>从收藏添加</strong><button data-qd-dismiss className="qtrip-icon" type="button" aria-label="关闭素材选择" onClick={()=>setSourceId(undefined)}><Icon name="close" size={15}/></button></header>
       {sources.length>0?<><label>素材<select aria-label="选择收藏素材" value={source?.id??''} onChange={e=>{setSourceId(e.target.value);const next=sources.find(s=>s.id===e.target.value);setTarget(next&&hasTripDays(next.text)?'days':'ideas');}}>{!source&&<option value="">选择素材</option>}{sources.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
       {source&&<><details><summary>预览{source.images.length?' · '+source.images.length+' 张图片':''}</summary><div className="qtrip-preview">{source.text||source.title}</div></details>
         <div className="qtrip-import-actions"><label>安排到<select aria-label="安排到" value={target} onChange={e=>setTarget(e.target.value)}><option value="ideas">待安排</option>
@@ -242,7 +242,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack}:{
     <button type="button" className="qtrip-addday" disabled={busy} onClick={async()=>{const day=newTripDay();if(await persist(p=>({...p,days:[...p.days,day]}),'已添加一天'))openDestination(day.id);}}><Icon name="plus" size={15}/>添加一天</button></>}</>}
     {note&&<p role="status" className="qtrip-feedback">{note}</p>}</>}
     </div></div>
-    {mapScope==='all'&&<aside className="qtrip-overview-map" aria-label="全程地图"><TripMap items={allItems} onCloseOverview={()=>setMapScope(undefined)}/></aside>}
+    {mapScope==='all'&&<aside className="qtrip-overview-map" aria-label="全程地图"><TripMap items={allItems} routeItems={plan.days.flatMap(day=>day.items)} onCloseOverview={()=>setMapScope(undefined)}/></aside>}
     {confirm&&<ConfirmDialog destructive title={confirm.title} text={confirm.text} confirmLabel={confirm.label} busy={busy} onClose={()=>setConfirm(undefined)} error={error} onConfirm={()=>void confirm.save().then(ok=>{if(ok)setConfirm(undefined);})}/>}
   </div>;
 }

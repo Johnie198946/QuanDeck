@@ -36,7 +36,7 @@ export function PlanOutlineEditor({ plan, onClose }: { plan: IdeaPlan; onClose: 
     finally { setBusy(false); }
   };
   return createPortal(<dialog ref={dialog} className="qd-outline-editor" aria-labelledby="direction-editor-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><div><h2 id="direction-editor-title">编辑方向大纲与正文</h2><p>基于 v{version.current} · 空行分段，保留 Markdown 格式</p></div><button type="button" className="qd-icon-btn" aria-label="关闭编辑" disabled={busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
+    <header><div><h2 id="direction-editor-title">编辑方向大纲与正文</h2><p>基于 v{version.current} · 空行分段，保留 Markdown 格式</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭编辑" disabled={busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-outline-editor-sections">{sections.map((section, index) => <section key={section.id}>
       <div><span>{String(index + 1).padStart(2, '0')}</span><input aria-label={`第 ${index + 1} 节标题`} value={section.title} disabled={busy} onChange={event => patch(section.id, { title: event.target.value })} /><button type="button" className="qd-icon-btn" aria-label={`删除章节 ${section.title || index + 1}`} disabled={busy} onClick={() => setSections(rows => rows.filter(row => row.id !== section.id))}><Icon name="close" size={14} /></button></div>
       <textarea aria-label={`${section.title || `第 ${index + 1} 节`}正文`} rows={Math.min(8, Math.max(3, section.body.split('\n').length))} value={section.body} disabled={busy} placeholder="写下方向、执行逻辑或需要保留的约束…" onChange={event => patch(section.id, { body: event.target.value })} />

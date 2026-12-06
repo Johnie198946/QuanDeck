@@ -206,7 +206,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
     const slotVisible = a !== undefined && b !== undefined && a < last && (b>first || a===b && b===first);
     const time = (t:number) => slot?.dayEnd && t===at ? '24:00' : timeInZone(t,zone);
     const stamp = (t: number) => dateInZone(slot?.dayEnd && t===at ? t-1 : t,zone).slice(5).replace('-','/')+' '+time(t);
-    const pointLabel=appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':'截止';
+    const pointLabel=appointment?.timing==='immediate' && !appointment.timeSource?'创建':appointment?.timeSource==='manual'?'提醒':appointment?.timing==='scheduled'?'开始':'截止';
     const slotLabel = at === undefined ? '' : hasSpan
       ? timeInZone(at,zone)+' – '+timeInZone(slotEnd!,zone) : (slot?.closed ? '完成 ' : pointLabel+' ')+time(at);
     return <span className="qhg-track qgt-period" data-stack={planVisible && slotVisible || undefined}>
@@ -277,7 +277,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                     <small><span data-state={row.state}>{boardStates[row.state]}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
-                </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timeSource==='default'?'默认跟进':appointment?.timeSource==='manual'?'跟进':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
+                </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timing==='immediate' && !appointment.timeSource?'创建':appointment?.timeSource==='manual'?'提醒':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}
                   availableAt={appointment && availableSince.get(appointment.key)}
                   dateOnly={!appointment && (row.planned.first !== undefined || row.planned.last !== undefined) ? (row.planned.milestone ? '里程碑' : row.planned.first === undefined ? '截止日' : row.planned.last === undefined ? '开始日' : '日期计划')+' · 未定时' : undefined}
                   originalAt={!row.estimate && appointment ? at !== appointment.at && appointment.at < dayAxis.start && !appointment.end ? appointment.at : undefined : undefined}

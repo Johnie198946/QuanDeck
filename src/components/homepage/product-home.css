@@ -101,3 +101,8 @@
   .qh-entry-copy { padding-left:8px; }
   .qh-log-history li { flex-direction:column; gap:1px; }
 }
+
+/* Keep dashboard typography regular across shared controls and record lists. */
+.qd-product-home .qh-workspace :where(*):not(:where(svg, svg *, dialog, dialog *)) {
+  font-weight: 400 !important;
+}

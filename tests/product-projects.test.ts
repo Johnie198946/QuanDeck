@@ -98,6 +98,8 @@ async function run() {
     assert.match(buildContextPackage(legacy,key).prompt, /编号来自标签/);
     assert.doesNotMatch(buildContextPackage(legacy,key).prompt, /AI 需求理解/);
   }
+  assert.equal(planningTask(current,taskId).priority,'P0');
+  assert.equal(current.projectPlanning?.priorityAssessments?.[key]?.status,'queued');
   const specRevision=current.collaboration!.tasks[key].specRevision;
   assert.ok((await source.updateProjectPlanning(current.project.id,{kind:'task',taskId,itemId,
     fields:{start:'2026-12-01',end:'2026-12-04',priority:'P1',information:'编号来自标签',conclusion:'逐件核对',deliverable:'编号表',researchSourceId:'example-only'},

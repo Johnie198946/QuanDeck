@@ -1,3 +1,4 @@
+import {isDefaultAcceptanceCriterion} from '../../src/data/taskBriefFields';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { taskKey } from '../../src/data/collaboration';
 import { criteriaEditReason } from './taskBriefData';
@@ -119,20 +120,20 @@ function EditableCard({section,sectionLabel,taskTitle,snapshot,owner,base,taskId
   const begin=()=>{setError('');setDraft({text,files,refs,uploads:[],expected:part.version});};
   const background=section==='background';
   return <TaskDetailCard label={name} icon={background?'check-square':section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
-    action={<button className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
+    action={<button data-qd-dismiss={!!draft || undefined} className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
       title={(draft?'取消编辑':'编辑')+name} disabled={!ready||saving} onClick={draft?finish:begin}><Icon name={draft?'close':'pencil'} size={14}/></button>}>
     {background&&text.trim()===taskTitle.trim()&&<h4 className="qbg-title">{taskTitle}</h4>}
     {draft?<TaskBriefEditor label={name} draft={draft} setDraft={setDraft} candidates={candidates} sources={sources}
       saving={saving} error={error} onCancel={finish} onSubmit={save}/>:<>
       {text.trim()&&(!background||text.trim()!==taskTitle.trim())&&(text.length>460||text.split('\n').length>8?<details><summary>查看完整{name}</summary><BriefText text={text}/></details>:<BriefText text={text}/>)}
-      {!text.trim()&&!files.length&&!refs.length&&<p className="qbc-empty">尚未记录{name}。</p>}
+      {!text.trim()&&!files.length&&!refs.length&&<p className="qbc-empty">{section==='plan'?'执行时由 AI 选择核对步骤。':'尚未记录'+name+'。'}</p>}
       {(files.length>0||refs.length>0)&&<BriefBindings label={name} files={files} refs={refs} sources={sources} snapshot={snapshot}/>}
     </>}
   </TaskDetailCard>;
 }
 
-function CriteriaCard({snapshot,task,item,criteria,children}:{
-  snapshot:Snapshot;task:Task;item?:WorkItem;criteria:string[];children?:ReactNode;
+function CriteriaCard({snapshot,task,item,criteria,children,renderList}:{
+  snapshot:Snapshot;task:Task;item?:WorkItem;criteria:string[];children?:ReactNode;renderList?:(criteria:string[])=>ReactNode;
 }) {
   const {api,refreshProjects}=useWorkdeck();
   const unit=snapshot.collaboration?.tasks[taskKey(task.id,item?.id)];
@@ -152,8 +153,8 @@ function CriteriaCard({snapshot,task,item,criteria,children}:{
     if(!draft || blocked || savingLock.current)return;
     if(draft.text===criteria.join('\n')){close();return;}
     const lines=draft.text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-    if(!lines.length || lines.length>50 || lines.some(line=>line.length>2000)){
-      setError('请输入 1 至 50 条验收标准，每条最多 2000 字。');return;
+    if(lines.length>50 || lines.some(line=>line.length>2000)){
+      setError('最多可设置 50 条验收标准，每条最多 2000 字。');return;
     }
     savingLock.current=true;setSaving(true);setError('');
     try {
@@ -169,13 +170,13 @@ function CriteriaCard({snapshot,task,item,criteria,children}:{
     finally{savingLock.current=false;setSaving(false);}
   }
   return <TaskDetailCard label="验收标准" icon="check-circle" className="qbc-card qbg-card" data-brief-section="criteria"
-    action={<button ref={editButton} className="qbc-edit" type="button" aria-label={draft?'取消编辑验收标准':'编辑验收标准'}
+    action={<button data-qd-dismiss={!!draft || undefined} ref={editButton} className="qbc-edit" type="button" aria-label={draft?'取消编辑验收标准':'编辑验收标准'}
       title={blocked&&!draft?'当前任务状态无法修改验收标准':'编辑验收标准'} disabled={saving||blocked&&!draft}
       onClick={()=>draft?close():unit&&spec&&setDraft({text:criteria.join('\n'),version:unit.version,goal:spec.goal})}>
       <Icon name={draft?'close':'pencil'} size={14}/>
     </button>}>
     {draft?<form className="qbc-criteria-editor" onSubmit={event=>{event.preventDefault();void save();}}>
-      <label htmlFor={inputId}>每行一条验收标准</label>
+      <label htmlFor={inputId}>每行一条验收标准，留空由 AI 判断</label>
       <textarea id={inputId} rows={6} autoFocus value={draft.text} disabled={saving}
         onChange={event=>setDraft({...draft,text:event.target.value})}/>
       {error&&<p role="alert">{error}</p>}
@@ -185,16 +186,16 @@ function CriteriaCard({snapshot,task,item,criteria,children}:{
         <button type="submit" data-activity-control="action.brief" className="qd-btn primary" disabled={saving||blocked}>{saving?'保存中…':'保存'}</button>
       </div>
     </form>:<div className="qdc-body qbc-acceptance">
-      {criteria.length?<ul className="qbc-criteria">{criteria.map((value,index)=><li key={index}><BriefText text={value}/></li>)}</ul>
-        :<p className="qbc-empty">尚未记录验收标准。</p>}
+      {criteria.length?(renderList ? renderList(criteria) : <ul className="qbc-criteria">{criteria.map((value,index)=><li key={index}><BriefText text={value}/></li>)}</ul>)
+        :<p className="qbc-empty">AI 会根据任务目标制定标准，并在成果中说明核对结果。</p>}
       {children}
     </div>}
   </TaskDetailCard>;
 }
 
 type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;
-  runs?:Readonly<Record<string,AnalysisTaskRun>>;children?:ReactNode};
-export function TaskBriefCards({snapshot,task,item,row,run,runs,children}:Props) {
+  runs?:Readonly<Record<string,AnalysisTaskRun>>;renderCriteria?:(criteria:string[])=>ReactNode;children?:ReactNode};
+export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderCriteria}:Props) {
   const project=snapshot.project.id,owner=briefKey(task.id,item?.id);
   const {library,ready,error:readError}=useKnowledgeLibrary();
   const book=useMemo(()=>briefBook(library,project),[library,project]);
@@ -203,11 +204,14 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children}:Props)
   const all=useMemo(()=>briefSources(snapshot,runs),[snapshot,runs]);
   const sources=useMemo(()=>all.filter(s=>briefKey(s.ref.task,s.ref.item)!==owner),[all,owner]);
   const candidates=useMemo(()=>availableBriefFiles(snapshot,book,all),[snapshot,book,all]);
+  const criteriaCard=<CriteriaCard key={owner} snapshot={snapshot} task={task} item={item}
+    criteria={original.criteria.filter(text=>!isDefaultAcceptanceCriterion(text))} renderList={renderCriteria}>{children}</CriteriaCard>;
   return <div className="qat-info-cards qbc-cards">
     {readError&&<p role="alert">{readError}</p>}
+    {renderCriteria && criteriaCard}
     {(['background','plan','deliverable'] as const).map(section=><EditableCard key={JSON.stringify([project,owner,section])} section={section} taskTitle={(item??task).title} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
       ready={ready&&!readError} base={original[section]} inherited={section==='background'?original.files:[]}
       candidates={candidates} sources={sources} part={book[owner]?.[section]??blankPart}/>)}
-    <CriteriaCard key={owner} snapshot={snapshot} task={task} item={item} criteria={original.criteria}>{children}</CriteriaCard>
+    {!renderCriteria && criteriaCard}
   </div>;
 }

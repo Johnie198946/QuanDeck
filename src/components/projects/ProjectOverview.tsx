@@ -97,7 +97,7 @@ function SummaryTaskInspector({row,noteCount,close,open,onOpenNote,onAttention,r
   },[node.key]);
   const dismiss=()=>{close();trigger.current?.focus({preventScroll:true});};
   return <aside ref={panel} className="qp-panel qm-task-inspector" aria-label="任务详情" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();dismiss();}}}>
-    <header><h3>任务详情</h3><button type="button" className="qp-icon" aria-label="关闭任务详情" onClick={dismiss}><Icon name="close" size={17}/></button></header>
+    <header><h3>任务详情</h3><button data-qd-dismiss type="button" className="qp-icon" aria-label="关闭任务详情" onClick={dismiss}><Icon name="close" size={17}/></button></header>
     <h4 ref={title} tabIndex={-1}>{node.title}</h4><span className={'qp-state-badge '+node.bucket}>{node.state}</span>
     <nav className="qm-inspector-nav" aria-label="任务详情分栏">
       <button type="button" aria-pressed={section==='detail'} onClick={()=>setSection('detail')}>详情</button>

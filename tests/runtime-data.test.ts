@@ -1,4 +1,5 @@
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
+import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
 import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
@@ -499,6 +500,7 @@ async function main() {
   assert.equal((await reopened.load()).runtimeConnections!.codex.projectPath, '/b');
   reopened.dispose();
   await reliability();
+  await pendingDeliveryHandoff();
   await managedHealthIntegration();
   await stopAcknowledgement();
   await startupReplayCursor();
@@ -815,6 +817,100 @@ async function reliability() {
   assert.equal(driver.calls.length, callCount, 'handoff cannot silently reopen a candidate awaiting review');
   source.dispose();
 }
+async function pendingDeliveryHandoff() {
+  memory.clear();
+  const base = new LocalWorkdeckDataSource(), driver = new Driver(), api = createRuntimeDataSource(base,driver);
+  const projectId = (await api.createProject({name:'候选交接'})).projectId!;
+  for (const id of ['primary','backup']) {
+    await api.registerAgent({id,name:id,short:id,color:'#123456'});
+    await api.bindRuntimeConnection(id,{tool:id==='primary'?'codex':'claude',connectionId:id,projectPath:'/project'});
+  }
+  const {taskId} = await api.createIdea('继续已失败任务中的人工成果');
+  const started = await api.dispatch(taskId,'primary');
+  assert(started.ok);
+  const startSnapshot = await api.load();
+  const original = startSnapshot.sessions[startSnapshot.tasks[taskId].sessionIds[0]];
+  driver.emit(original.runtime!.runId!,{status:'done',submission:{schemaVersion:RUNTIME_SUBMISSION_VERSION,
+    idempotencyKey:'initial-result',binding:original.runtime!.collaboration!,kind:'result',
+    payload:{title:'初版',body:'交付的第一版',sourceIds:[]}}});
+  await api.flushRuntime();
+  const first = (await api.load()).collaboration!.tasks[taskId];
+  assert.equal(first.status,'in_review');
+  const reopen = await api.collaborate({projectId,taskId,type:'reopen',expectedVersion:first.version,
+    idempotencyKey:'continue-editing',payload:{reason:'继续修订原成果'}});
+  assert(reopen.ok);
+  driver.rejectNext = true;
+  const failure = await api.dispatch(taskId,'primary');
+  assert(!failure.ok);
+  // listRuns reports the first turn’s durable stop separately from the failed resumed turn.
+  driver.records[0].stoppedConfirmed=true;
+  assert.equal((await api.load()).tasks[taskId].sessionIds.at(-1),original.id);
+  const saved = await api.saveTaskOutput({taskId,title:'人工补充版',body:'这份待审核的人工版本包含后续安排',status:'published'});
+  assert(saved.ok,saved.message);
+  const snapshot = await api.load();
+  const id = pendingHandoffSubmission(snapshot,snapshot.sessions[original.id]);
+  assert(id && id===snapshot.collaboration!.tasks[taskId].latestSubmissionId,'failed attempt with newer human candidate can hand off');
+  assert.equal(snapshot.collaboration!.artifacts.at(-1)!.version,2);
+  assert.equal(snapshot.collaboration!.submissions.at(-1)!.actor,'human');
+  const history = {artifacts:snapshot.collaboration!.artifacts,submissions:snapshot.collaboration!.submissions,reviews:snapshot.collaboration!.reviews};
+  const controls = driver.controls.length, calls = driver.calls.length;
+  for (const pin of [undefined,first.latestSubmissionId]) assert(!(await api.handoffSession(original.id,'backup',pin)).ok);
+  assert(!(await api.handoffSession(original.id,'unconfigured',id)).ok);
+  const record = driver.records.at(-1)!;
+  record.stoppedConfirmed=false;
+  assert(!(await api.handoffSession(original.id,'backup',id)).ok);
+  record.stoppedConfirmed=true;
+  const competing = {...record,runId:'another-writer',dispatchId:'unresolved-admission',acceptance:'unknown' as const,stoppedConfirmed:false};
+  driver.records.push(competing);
+  assert(!(await api.handoffSession(original.id,'backup',id)).ok);
+  driver.records.pop();
+  const guarded = structuredClone(snapshot);
+  guarded.collaboration!.tasks[taskId].archived=true;
+  assert.equal(pendingHandoffSubmission(guarded,guarded.sessions[original.id]),undefined);
+  guarded.collaboration!.tasks[taskId].archived=false;
+  guarded.collaboration!.tasks[taskId].status='done';
+  assert.equal(pendingHandoffSubmission(guarded,guarded.sessions[original.id]),undefined);
+  assert.equal(driver.calls.length,calls);
+  assert.equal(driver.controls.length,controls,'invalid handoffs do not stop any original run');
+  driver.rejectNext=true;
+  assert(!(await api.handoffSession(original.id,'backup',id)).ok);
+  assert.equal((await api.load()).collaboration!.tasks[taskId].status,'in_review','a rejected successor leaves the candidate reviewable');
+  const [sent, duplicate] = await Promise.all([api.handoffSession(original.id,'backup',id),api.handoffSession(original.id,'backup',id)]);
+  assert(sent.ok,sent.message);
+  assert.equal(duplicate.sessionId,sent.sessionId);
+  assert.equal(driver.calls.length,calls+2,'one rejected attempt and one accepted attempt');
+  const final = await api.load();
+  assert.deepEqual({artifacts:final.collaboration!.artifacts,submissions:final.collaboration!.submissions,reviews:final.collaboration!.reviews},history);
+  assert.equal(final.sessions[sent.sessionId!].agentId,'backup');
+  assert.equal(final.collaboration!.tasks[taskId].status,'running');
+  assert(driver.calls.at(-1)!.prompt.includes(id) && driver.calls.at(-1)!.prompt.includes('这份待审核的人工版本包含后续安排'));
+  assert.equal(driver.calls.at(-1)!.sourceSessionId,undefined,'new executor gets its own source session');
+  const {taskId:changedTask} = await api.createIdea('交接准备期间收到新版');
+  driver.rejectNext=true;
+  await api.dispatch(changedTask,'primary');
+  const firstCandidate = await api.saveTaskOutput({taskId:changedTask,title:'第一份',body:'待接手',status:'published'});
+  assert(firstCandidate.ok);
+  const beforeChange=await api.load(), changedSession=beforeChange.tasks[changedTask].sessionIds[0];
+  const beforePin=pendingHandoffSubmission(beforeChange,beforeChange.sessions[changedSession]);
+  assert(beforePin);
+  const originalList=driver.listRuns;
+  const replaceBeforeAdmission = async () => {
+    driver.listRuns=originalList;
+    const replaced=await api.saveTaskOutput({id:firstCandidate.outputId,taskId:changedTask,title:'新版',body:'更新的候选',status:'published'});
+    assert(replaced.ok,replaced.message);
+    return driver.records;
+  };
+  // RuntimeDriver allows a Promise for listRuns. All other fixture operations are synchronous.
+  Object.assign(driver,{listRuns:replaceBeforeAdmission});
+  const callsBeforeRace=driver.calls.length;
+  assert(!(await api.handoffSession(changedSession,'backup',beforePin)).ok);
+  assert.equal(driver.calls.length,callsBeforeRace);
+  const afterChange=await api.load();
+  assert.equal(afterChange.collaboration!.tasks[changedTask].status,'in_review');
+  assert.notEqual(afterChange.collaboration!.tasks[changedTask].latestSubmissionId,beforePin);
+  api.dispose();
+}
+
 async function managedHealthIntegration() {
   memory.clear();
   const base = new LocalWorkdeckDataSource(), driver = new Driver(), source = createRuntimeDataSource(base, driver);

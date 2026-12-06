@@ -48,7 +48,7 @@ macOS 运行 `curl -fsSL https://opencode.ai/v2/install | bash`。Windows 从官
 
 ### WorkBuddy
 
-从 WorkBuddy 官方渠道下载安装包，打开客户端并完成浏览器登录。macOS：将 WorkBuddy 放在“应用程序”中。在 QuanDeck 的“配置本地 Agent”中选 WorkBuddy，选择项目目录并测试、保存。任务讨论里选择 WorkBuddy，点击“复制指令并打开 WorkBuddy”；在客户端选择对应项目并粘贴指令。讨论结束后回到 QuanDeck 记录结论。Windows 目前请手动打开客户端。[macOS 安装](https://www.workbuddy.ai/docs/workbuddy/From-Beginner-to-Expert-Guide/Installation-Mac-Guide) · [Windows 安装](https://www.workbuddy.ai/docs/workbuddy/From-Beginner-to-Expert-Guide/Installation-Win-Guide)
+打开 QuanDeck 的「设置 → Agent」，点击「连接 WorkBuddy」。首次连接时，QuanDeck 自动准备腾讯官方组件并打开授权页。在浏览器扫码后，QuanDeck 自动验证模型并保存配置。已登录时直接验证。配置对本机所有项目生效。[腾讯登录说明](https://www.codebuddy.cn/docs/cli/quickstart)
 
 ### DeepSeek Harness / DSH
 

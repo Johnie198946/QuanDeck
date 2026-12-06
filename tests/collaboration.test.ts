@@ -269,6 +269,19 @@ assert.deepEqual(
   "CJK bigram/trigram ranking retrieves four Thai artifacts and excludes Japan",
 );
 
+// An AI task needs a goal, and can derive its acceptance criteria when the user leaves them blank.
+{
+  const snapshot = project();
+  const created = command(snapshot, "create_task", {title:"查询开馆时间",owner:"agent"});
+  assert.ok(created.ok, created.message);
+  const key = created.resourceId!;
+  assert.match(buildContextPackage(snapshot, key).prompt, /拟定可核验的标准/);
+  assert.ok(command(snapshot, "revise_task", {goal:"核实实际开馆时间",criteria:["必须核对预约网站"],reason:"用户补充"}, key).ok);
+  assert.match(buildContextPackage(snapshot, key).prompt, /必须核对预约网站/);
+  assert.ok(command(snapshot, "revise_task", {goal:"核实实际开馆时间",criteria:[],reason:"交给 AI 判断"}, key).ok);
+  assert.match(buildContextPackage(snapshot, key).prompt, /拟定可核验的标准/);
+}
+
 // CAS, replay and rollback do not duplicate tasks or partially publish state.
 const p = project();
 const made: CollaborationCommand = {

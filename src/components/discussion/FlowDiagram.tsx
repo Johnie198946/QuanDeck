@@ -1,9 +1,10 @@
+import { Icon } from '../ui/Icon';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { flowLines, type FlowDiagram as FlowData } from '../../data/flowDiagram';
 import './flow-diagram.css';
 
-interface Props { graph: FlowData; title: string; alwaysDiagram?: boolean; states?: Record<string, string>; onNode?: (id: string) => void }
+interface Props { graph: FlowData; title: string; states?: Record<string, string>; onNode?: (id: string) => void }
 const FlowSvg = memo(function FlowSvg({ graph, title, states, onNode }: Props) {
   const marker = `flow-arrow-${useId().replace(/:/g, '')}`;
   const nodeData = new Map(graph.nodes.map(n => [n.id, n]));
@@ -50,16 +51,23 @@ function FlowViewport(props: Props) {
 
 function ExpandedFlow(props: Props & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const previous = document.activeElement; dialog.current?.showModal(); return () => { dialog.current?.close(); if (previous instanceof HTMLElement) previous.focus(); }; }, []);
-  return createPortal(<dialog className="qd-flow-dialog" ref={dialog} aria-label={`${props.title} · 放大流程图`} onCancel={event => { event.preventDefault(); props.onClose(); }}>
-    <header><h2>{props.title}</h2><button autoFocus type="button" className="qd-btn ghost small" onClick={props.onClose}>关闭</button></header>
-    <FlowViewport {...props} /><FlowText {...props} />
+  useEffect(() => {
+    const previous = document.activeElement;
+    const element = dialog.current;
+    element?.showModal();
+    return () => { element?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
+  return createPortal(<dialog className="qd-flow-dialog" ref={dialog} aria-label={`${props.title} · 放大流程图`} onCancel={event => { event.preventDefault(); event.stopPropagation(); props.onClose(); }}>
+    <header><h2>{props.title}</h2><button data-qd-dismiss aria-label="关闭" autoFocus type="button" className="qd-btn ghost small" onClick={props.onClose}><Icon name="close" size={18}/></button></header>
+    <FlowViewport {...props} />
+    {props.graph.layout.edges.some(edge => edge.returnEdge) && <p className="qd-flow-legend">虚线箭头表示返回步骤。</p>}
+    <FlowText {...props} />
   </dialog>, document.body);
 }
 
 /** Use the compact route only when it expresses every node and edge of the source. */
-function shortRoute(graph: FlowData) {
-  if (graph.nodes.length < 2 || graph.nodes.length > 4 || graph.edges.length !== graph.nodes.length - 1 || graph.edges.some(edge => edge.label) || graph.nodes.some(node => node.kind === 'decision')) return;
+function linearSteps(graph: FlowData) {
+  if (graph.edges.length !== graph.nodes.length - 1 || graph.edges.some(edge => edge.label) || graph.nodes.some(node => node.kind === 'decision')) return;
   const first = graph.nodes.find(node => graph.edges.every(edge => edge.to !== node.id));
   if (!first) return;
   const steps = [first];
@@ -72,20 +80,59 @@ function shortRoute(graph: FlowData) {
   return steps;
 }
 
-/** Rendering is declarative; no remote fonts, scripts, arbitrary HTML or model-generated SVG. */
-export const FlowDiagram = memo(function FlowDiagram(props: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const steps = !props.alwaysDiagram && !props.onNode && !props.states ? shortRoute(props.graph) : undefined;
-  if (steps) return <div className="qd-flow is-route" data-flow-diagram="1">
-    <ol className="qd-flow-route" aria-label={props.title}>{steps.map((node, index) => <li key={node.id}>
-      <span aria-hidden="true" className="qd-route-dot">{index + 1}</span>
-      <strong>{node.label}</strong>{node.detail && <p>{node.detail}</p>}
-    </li>)}</ol>
+/** Small silhouette of the actual graph, including disconnected nodes and return paths. */
+function FlowMap({ graph }: { graph: FlowData }) {
+  return <svg className="qd-flow-map" viewBox={`0 0 ${graph.layout.width} ${graph.layout.height}`} aria-hidden="true">
+    {graph.layout.edges.map(edge => <path key={edge.index} d={edge.path} className={edge.returnEdge ? 'is-return' : undefined} />)}
+    {graph.layout.nodes.map(node => <rect key={node.id} x={node.x} y={node.y} width={node.width} height={node.height} rx={18}/>)}
+  </svg>;
+}
+
+function NodeName({ node, states, onNode }: Pick<Props, 'states' | 'onNode'> & { node: FlowData['nodes'][number] }) {
+  const label = <><span className="qd-flow-name">{node.label}</span>{states?.[node.id] && <small>{states[node.id]}</small>}</>;
+  const title = [node.label, node.detail, states?.[node.id]].filter(Boolean).join(' · ');
+  return onNode
+    ? <button type="button" className="qd-flow-stop" title={title} onClick={() => onNode(node.id)}>{label}</button>
+    : <span className="qd-flow-stop" title={title}>{label}</span>;
+}
+
+function BranchPreview({ graph, onNode, states }: Props) {
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const outgoing = new Map(graph.nodes.map(node => [node.id, [] as FlowData['edges']]));
+  graph.edges.forEach(edge => outgoing.get(edge.from)?.push(edge));
+  const source = graph.layout.nodes.find(node => outgoing.get(node.id)!.length > 1)?.id ?? graph.edges[0]?.from;
+  return <div className="qd-flow-overview">
+    <FlowMap graph={graph}/>
+    {source ? <div className="qd-flow-junction">
+      <NodeName node={nodes.get(source)!} states={states} onNode={onNode}/>
+      <div className="qd-flow-exits" role="list" aria-label="后续步骤">
+        {outgoing.get(source)!.slice(0, 3).map(({ to, label }, index) => <div className="qd-flow-exit" role="listitem" key={index}>
+          {label && <span className="qd-flow-condition" title={label}>{label}</span>}
+          <NodeName node={nodes.get(to)!} states={states} onNode={onNode}/>
+        </div>)}
+      </div>
+    </div> : <div className="qd-flow-islands">{graph.nodes.slice(0, 3).map(node => <NodeName key={node.id} node={node} states={states} onNode={onNode}/>)}</div>}
   </div>;
-  return <div className="qd-flow" data-flow-diagram="1">
-    <div className="qd-flow-toolbar"><span>{props.graph.nodes.length} 个步骤</span><button type="button" className="qd-btn ghost small" onClick={() => setExpanded(true)}>放大流程图</button></div>
-    <FlowViewport {...props} />
-    {props.graph.layout.edges.some(edge => edge.returnEdge) && <p className="qd-flow-legend">虚线箭头指向需要返回的步骤。</p>}
-    <FlowText {...props} />{expanded && <ExpandedFlow {...props} onClose={() => setExpanded(false)} />}
+}
+
+export const FlowDiagram = memo(function FlowDiagram({ graph, title, states, onNode }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const open = () => setExpanded(true);
+  const steps = linearSteps(graph);
+  const visibleSteps = steps && (steps.length > 4 ? [steps[0], steps[1], undefined, steps.at(-1)!] : steps);
+  return <div className="qd-flow" data-flow-diagram="1" role="group" aria-label={title}>
+    <div className="qd-flow-toolbar">
+      <span><Icon name="merge" size={15}/>{graph.nodes.length} 个步骤{!steps && ` · ${graph.edges.length} 条连线`}</span>
+      <button type="button" aria-haspopup="dialog" className="qd-flow-expand" aria-label="放大流程图" onClick={open}><Icon name="expand" size={13}/>展开</button>
+    </div>
+    {visibleSteps ? <div className="qd-flow-track" role="list" aria-label="流程顺序">
+      {visibleSteps.map((node, index) => <div role="listitem" key={node ? 'step-' + node.id : 'omitted'} className="qd-flow-station">
+        {index > 0 && <Icon name="arrow-right" size={13}/>}
+        {node ? <NodeName node={node} states={states} onNode={onNode}/> :
+          <button type="button" className="qd-flow-omitted" onClick={open} aria-label={`查看中间 ${graph.nodes.length - 3} 个步骤`}>＋{graph.nodes.length - 3} 步</button>}
+      </div>)}
+    </div> : <BranchPreview title={title} graph={graph} states={states} onNode={onNode}/>}
+    {expanded && <ExpandedFlow graph={graph} title={title} states={states} onClose={() => setExpanded(false)}
+      onNode={onNode && (id => { setExpanded(false); onNode(id); })}/>}
   </div>;
 });

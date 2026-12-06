@@ -87,10 +87,10 @@ export function ArchivedProjectsDialog({ onClose }: { onClose: () => void }) {
     finally { setBusy(null); }
   };
   return createPortal(<dialog ref={ref} className="qd-discussion-dialog qd-archived-projects" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2 id={titleId}>已归档项目</h2><button type="button" className="qd-icon-btn" aria-label="关闭归档列表" disabled={!!busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
+    <header><h2 id={titleId}>已归档项目</h2><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭归档列表" disabled={!!busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
     <p className="qd-dialog-description">归档只收起项目。恢复后不会自动开始执行。</p>
     {loading ? <p role="status">正在读取归档项目…</p> : !projects.length && !error ? <p className="qd-archive-empty">没有归档项目</p> : <ul>{projects.map(({ project }) => <li key={project.id}><strong>{project.name}</strong><div><button type="button" className="qd-btn" disabled={!!busy} onClick={() => void restore(project.id)}>{busy === project.id ? '恢复中…' : '恢复项目'}</button><DeleteProjectButton projectId={project.id} title={project.name} className="qd-archive-delete" onDeleted={() => setProjects(values => values.filter(value => value.project.id !== project.id))} /></div></li>)}</ul>}
     {error && <p role="alert" className="qd-delete-error">{error}</p>}
-    <footer><button type="button" className="qd-btn ghost" disabled={!!busy} onClick={onClose}>关闭</button></footer>
+    <footer><button data-qd-dismiss type="button" className="qd-btn ghost" disabled={!!busy} onClick={onClose}>关闭</button></footer>
   </dialog>, document.body);
 }

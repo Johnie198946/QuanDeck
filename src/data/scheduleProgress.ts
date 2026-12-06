@@ -1,49 +1,6 @@
 import { normalizeTimeText, noteTodoTime } from './noteTodoDue';
 
 export type FollowupSource = { parentId: string; progressId: string; legacy?: true };
-export type FollowupRequest = { id: string; text: string; dueAt: string; title: string; expectedAt?: number; existing?: {id:string; expectedAt:number} };
-
-/** A follow-up without a stated time is proposed inside a daytime window and always previewed. */
-function suggestedFollowup(now: Date, deadline?: number) {
-  const next = new Date(now);
-  next.setSeconds(0, 0);
-  next.setMinutes(Math.ceil((next.getMinutes() + 30) / 15) * 15);
-  const beforeDue = (deadline ?? 0) - 3_600_000;
-  if (beforeDue > +now && beforeDue < +next) next.setTime(beforeDue);
-  if (next.getHours() >= 18) next.setDate(next.getDate() + 1);
-  if (next.getHours() < 9 || next.getHours() >= 18) next.setHours(9, 0, 0, 0);
-  return next.toISOString();
-}
-
-export function followupRequest(id: string, text: string, now: Date, deadline?: number, writtenAt = now): FollowupRequest {
-  const clauses = text.trim().split(/[，,。；;！!？?\n]+/).map(s => s.trim()).filter(Boolean);
-  let title = text.trim();
-  let dueAt = suggestedFollowup(now, deadline);
-  // “10点已发，等回复” describes a past action. Only parse a clock belonging to a future action.
-  for (let i = clauses.length - 1; i >= 0; i--) {
-    if (/(?:已经|已于|已在|已(?:发|跟|催|问|收|拿|联系|处理)|刚刚|刚才|昨天|昨日|前天|过了|发过|问过)/.test(clauses[i])) continue;
-    const parsed = noteTodoTime(clauses[i], writtenAt);
-    if (!parsed.cue) continue;
-    let start = i;
-    if (i > 0 && noteTodoTime(clauses[i - 1], writtenAt).cue === clauses[i - 1]) start--;
-    title = clauses.slice(start).join('，');
-    const found = noteTodoTime(title, writtenAt);
-    const target = new Date(found.dueAt);
-    if (found.dateOnly) target.setHours(9, 0, 0, 0);
-    if (+target > +now) dueAt = target.toISOString();
-    break;
-  }
-  return {id, text: text.trim(), dueAt, title, ...(deadline !== undefined && {expectedAt:deadline})};
-}
-
-export function checkFollowupRequest(request: FollowupRequest) {
-  if (!request || typeof request.id !== 'string' || !request.id.trim() || request.id.length > 100 ||
-      typeof request.text !== 'string' || !request.text.trim() || request.text.length > 2000 ||
-      typeof request.title !== 'string' || !request.title.trim() || request.title.length > 2000 ||
-      !Number.isFinite(Date.parse(request.dueAt)) || !Number.isFinite(new Date(Date.parse(request.dueAt) + 3600000).getTime()))
-    throw Error('请确认跟进时间和内容');
-}
-
 /** Follow every descendant once, including after import changes the stored row order. */
 export function relatedScheduleIds(rows: {id: string; follows?: FollowupSource}[], roots: Iterable<string>) {
   const ids = new Set(roots);
@@ -274,21 +231,6 @@ export function checkProgressMove(move: ProgressMove, originalAt: number) {
     throw Error('请选择未来的时间');
   if (move.expectedAt !== originalAt) throw Error('这条日程的时间刚有更新，请核对后再保存。');
 }
-
-export function checkExistingFollowup(request: FollowupRequest, id: string, at: number, completed: boolean) {
-  if (!request.existing || request.existing.id !== id || request.existing.expectedAt !== at || request.expectedAt === undefined)
-    throw Error('跟进时间已变化，请重新打开');
-  if (completed) throw Error('这条跟进已完成');
-}
-
-export function checkFollowupTarget(request: FollowupRequest, originalAt: number, completed: boolean) {
-  if (request.expectedAt !== undefined) {
-    if (completed) throw Error('这条日程已完成');
-    if (request.expectedAt !== originalAt) throw Error('原事项时间已变化，请重新选择跟进时间');
-    if (Date.parse(request.dueAt) <= Date.now()) throw Error('请选择未来的跟进时间');
-  }
-}
-
 
 export function checkProgressCorrection(history: ScheduleProgress[] | undefined, move: ProgressMove, currentDeadline: number, id: string) {
   if (move.correctsProgressId === undefined) return;

@@ -54,7 +54,18 @@ test('native user questions retain IDs and answer object; never auto answer',asy
 });
 test('subagent source identity and result are preserved',async()=>{const d=make(),e=[];d.subscribe(x=>e.push(x));try{await d.run({...input,prompt:'children'});await wait(()=>e.filter(x=>x.child).length===2);assert.equal(e.find(x=>x.child).child.sessionId,'child-1');assert.equal(e.filter(x=>x.child)[1].child.status,'done');}finally{await d.close();}});
 test('pause kills only run process and resume reuses persisted source session',async()=>{const d=make();try{const r=await d.run(input);await d.control(r.runId,'stop');assert.equal(d.read(r.runId).status,'paused');const before=d.read(r.runId).sequence;await d.control(r.runId,'resume',{prompt:'hello again'});await wait(()=>d.read(r.runId).sequence>before+1);assert.equal(d.read(r.runId).sessionId,r.sessionId);await d.control(r.runId,'archive');assert.equal(d.read(r.runId).status,'done');}finally{await d.close();}});
-test('recovery does not launch or resend previous prompt',async()=>{const d=make({initialRuns:[{...input,runId:'stored',sessionId:'saved',status:'running',sequence:4,events:[]}]});assert.equal(d.read('stored').status,'paused');assert.equal(d.read('stored').sequence,4);await d.close();});
+test('restarting keeps a failed execution and its last source error without adding pause events',async()=>{
+  const incident={id:'incident',code:'unknown',status:'open',kind:'failure'};
+  const event={id:'event',sequence:1,status:'failed',incident,diagnostic:'WorkBuddy 已退出，未交回完整成果'};
+  const record={...input,runId:'failed',sessionId:'original',status:'failed',sequence:1,health:{incident},events:[event]};
+  const driver=make({initialRuns:[record]});
+  assert.equal(driver.read('failed').status,'failed');
+  assert.equal(driver.read('failed').health.incident.code,'process');
+  await driver.close();
+  assert.equal(driver.read('failed').events.length,1);
+});
+
+test('recovery does not launch or resend previous prompt',async()=>{const d=make({initialRuns:[{...input,runId:'stored',sessionId:'saved',model:'source-confirmed-model',status:'running',sequence:4,events:[]}]});assert.equal(d.read('stored').status,'paused');assert.equal(d.read('stored').sequence,4);assert.equal(d.read('stored').model,'source-confirmed-model');await d.close();});
 test('recovered and adopted sources without a live process cannot be archived or cancelled as stopped', async () => {
  for (const adopted of [false, true]) {
   const d = make({ initialRuns: [{ ...input, adopted, runId: 'uncertain', sessionId: 'external', status: 'running', sequence: 1, events: [] }] });
@@ -500,4 +511,35 @@ test('Codex receives selected picture bytes on the initial turn without retainin
     await wait(()=>read().events.some(event=>event.sequence>sequence && event.turnCompleted));
     assert.equal(read().lastReply,'["text"]');
   } finally { await d.close(); }
+});
+
+test('Codex browser choice reaches the initial turn and a reply without changing approval mode', async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'qd-browser-choice-'));
+  const trace = path.join(folder, 'rpc.jsonl');
+  const invocations = [];
+  const driver = make({
+    connection: { tool: 'codex' },
+    getCodexBrowserMode: () => 'ego-lite',
+    findEgoBrowser: async () => '/test path/ego-browser',
+    spawnProcess(binary, args, options) {
+      invocations.push(args);
+      return spawn(binary, args, {...options, env: {...options.env, QUANDECK_TEST_RPC_TRACE: trace}});
+    },
+  });
+  try {
+    const run = await driver.run({...input, agentId: 'codex'});
+    await wait(() => driver.read(run.runId).events.some(event => event.turnCompleted));
+    await driver.control(run.runId, 'reply', {prompt: 'Check the second page'});
+    const frames = (await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    assert.ok(invocations[0].includes('web_search="disabled"'));
+    assert.equal(frames.find(e => e.method === 'thread/start').params.sandbox, 'workspace-write');
+    const turns = frames.filter(e => e.method === 'turn/start').map(e => e.params.input[0].text);
+    assert.equal(turns.length, 2);
+    assert.ok(turns.every(text => text.includes('/test path/ego-browser') && text.includes('nodejs')));
+    assert.ok(turns[0].endsWith(input.prompt));
+    assert.ok(turns[1].endsWith('Check the second page'));
+  } finally {
+    await driver.close();
+    await rm(folder, {recursive: true, force: true});
+  }
 });

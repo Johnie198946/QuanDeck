@@ -24,7 +24,7 @@
 .qspace-nav button[aria-current] {border-color:currentColor;color:var(--qr-ink);font-weight:680;}
 .qspace-nav small {font-size:11px;background:#f1f2ef;border-radius:6px;padding:1px 5px;color:#61655d;}
 .qspace-columns {display:grid;gap:32px;}
-.qspace-side {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,46px);border-top:1px solid var(--qr-line);padding-top:24px;}
+.qspace-side {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:clamp(18px,3vw,46px);border-top:1px solid var(--qr-line);padding-top:24px;}
 .qspace-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px;}
 .qspace-section-heading h2 {font-size:19px;font-weight:670;line-height:1.4;letter-spacing:-.035em;margin:0;}
 .qspace-section-heading button {font-size:12px;color:#62645e;padding:3px;}

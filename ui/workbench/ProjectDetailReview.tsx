@@ -93,7 +93,7 @@ function MobileProjectFacts({close,children}:{close:()=>void;children:ReactNode}
   useEffect(()=>{const d=element.current;d?.showModal();return()=>{d?.close();};},[]);
   return <dialog ref={element} className="qr-pd-mobile-facts" aria-label="项目资料" onCancel={e=>{e.preventDefault();close();}}
     onClick={event=>{if(event.target!==event.currentTarget)return;const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}}>
-    <div className="qr-pd-mobile-head"><strong>项目资料</strong><button className="qr-pd-info-trigger" aria-label="关闭项目资料" type="button" onClick={close}><Icon name="close" size={15}/></button></div>
+    <div className="qr-pd-mobile-head"><strong>项目资料</strong><button data-qd-dismiss className="qr-pd-info-trigger" aria-label="关闭项目资料" type="button" onClick={close}><Icon name="close" size={15}/></button></div>
     <div className="qr-pd-facts">{children}</div></dialog>;
 }
 type Props={snapshot:Snapshot;rows:ProjectTreeRow[];header:ReactNode;tab:ProjectDetailTab;

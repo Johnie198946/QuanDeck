@@ -1,3 +1,4 @@
+import {lookupInstructions} from './publicResearch';
 import { criterionEvidenceRequirements } from './evidencePreflight';
 import { plainTaskWriting, visualTaskWriting } from './responseStyle';
 import { parseHandoffContent } from './taskHandoff';
@@ -28,7 +29,9 @@ function bounded(value: unknown, depth = 0): boolean {
 export function readRuntimeSubmission(text: string): RuntimeSubmissionRead {
   const openingTag = '<quandeck-submission>';
   const trimmed = text.trim();
-  if (!trimmed.startsWith(openingTag)) return null;
+  if (!trimmed.startsWith(openingTag)) {
+    return /(?:^|\r?\n)\s*<quandeck-submission>/.test(trimmed) ? { error: incompleteSubmission } : null;
+  }
   if (new TextEncoder().encode(text).byteLength > 131072) return { error: 'PAYLOAD_TOO_LARGE：结构化提交超过 128 KiB' };
   const match = /^\s*<quandeck-submission>\s*([\s\S]*?)\s*<\/quandeck-submission>\s*$/.exec(text);
   const incomplete = { error: incompleteSubmission };
@@ -72,8 +75,9 @@ export function submissionInstructions(binding: RuntimeSubmissionBinding, spec?:
     `固定绑定（必须原样回显）：${JSON.stringify(binding)}`,
     '<quandeck-submission>{"schemaVersion":"quandeck.runtime.v1","idempotencyKey":"为这次逻辑提交选择唯一 ASCII 键，重试沿用","binding":上述固定绑定,"kind":"result","payload":{"title":"成果标题","body":"完整候选成果正文","sourceIds":[],"unresolved":[],"nextSteps":[]}}</quandeck-submission>',
     'kind=checkpoint 时 payload 为 {"completed":[],"remaining":[],"note":"恢复提示"}，执行笔记任务时如发现重叠，可以附加本次分工说明中的 overlap 字段。剩余工作依赖对方交回成果时，设置 overlap.waitForResult=true，系统会关联成果并唤醒本会话；kind=blocker 时为 {"reason":"说明缺少的文件、资料或权限，以及继续需要什么"}；kind=plan_proposal 时为 {"tasks":[{"key":"建议内唯一局部键","title":"标题","goal":"目标","criteria":["验收项"],"owner":"me 或 agent","dependsOn":[]}]}。',
-    '阻塞原因直接给用户看。第一句说明卡在哪里，第二句说明补什么可以继续。用日常用语，避免重复任务背景。',
-    '可随 result 添加 handoff:{"summary":"简要结论","completed":[],"decisions":[],"remaining":[],"nextSteps":[]}。查到的现状和依据放 completed，采取的设计或建议放 decisions（保留建议身份）。remaining 写本任务缺口，nextSteps 写后续交接。若有交付文件，可在 handoff.files 逐件填写 {reference,category,purpose,description,handoff}，reference 须用本次成果附件 ID 或文件链接地址。只记录实际发生的事实，用户习惯与要求以用户原话为据。系统登记交接及验收状态。',
+    ...(spec && /航班|机票|票价|地点|行程|景点|路线|旅行|导览|照片/.test([spec.goal,...spec.criteria].join(' ')) ? [lookupInstructions] : []),
+    '缺项和阻塞说明用日常用语写具体哪一部分还不能用、你查过什么、下一步由谁做。用户需要操作时写明点击什么；不要将任务编号、协议字段、报错堆栈写进这些说明。',
+    '交接说明写在 result 的 payload.handoff 内，顶层只允许 schemaVersion、idempotencyKey、binding、kind 和 payload。payload.handoff 示例：{"summary":"简要结论","completed":[],"decisions":[],"remaining":[],"nextSteps":[]}。查到的现状和依据放 completed，采取的设计或建议放 decisions（保留建议身份）。remaining 写本任务缺口，nextSteps 写后续交接。若有交付文件，可在 handoff.files 逐件填写 {reference,category,purpose,description,handoff}，reference 须用本次成果附件 ID 或文件链接地址。只记录实际发生的事实，用户习惯与要求以用户原话为据。系统登记交接及验收状态。',
     '当前是任务执行阶段：按已确认范围直接完成当前这项任务，不输出 quandeck-conclusion 或重复确认表。如果任务已有子任务，只处理本次分配的部分；仅在本次上下文明示可引用的子成果齐备后汇总（可以是此自动计划内获准引用的候选成果；候选不代表人工验收）。公开进展用简短 checkpoint 列出已完成与剩余工作。',
     ...(installRequired ? ['用户要求更新本机 QuanDeck 客户端。请实际构建和安装，在任务目录的 .quandeck/client-build 保存同一次构建的独立 Resources/app 内容，含 package.json、main.mjs、preload.cjs、workdeck-core.mjs、dist/ 和 runtime/。使用构建输出，避免复制已安装应用或将其链接到此目录。桌面端会回读已安装应用并逐文件核对构建，两者一致后再提交。需要本机权限时使用原有授权流程。'] : []),
     ...(required.length ? [
@@ -82,6 +86,7 @@ export function submissionInstructions(binding: RuntimeSubmissionBinding, spec?:
     ] : []),
     plainTaskWriting,
     visualTaskWriting,
+    '涉及实际地点与路线规划时，在正文附 quandeck-route 围栏代码块，内容为 JSON：{"version":1,"title":"路线","stops":[{"id":"a","label":"城市＋具体起点","kind":"station"},{"id":"b","label":"城市＋具体终点","kind":"place"}],"legs":[{"from":"a","to":"b","mode":"walking"}]}。将示例替换为本次实际地点和交通方式 walking/driving/transit/bicycling。能核实才提供 lat、lon 或 placeId，否则只给带城市的地点名称。QuanDeck 会在 Google 地图中查询并展示实际路线，未查证时不要声称已查到耗时、营业时间或具体道路。有可核对的运营方班次时，在对应 leg 追加 timetable 数组，每次乘车写 line、board、alight、departure、arrival（含当地日期与时区的 ISO 时间）和该班次的 https 来源。只有来源明确适用于出行日期才填写。',
     'result 的 title 是短成果名，body 第一段是一句结论，然后就地放视觉证据。实际截图用 Markdown ![用户要看的变化](<项目内实际图片路径>)，原文件另用普通链接。数值比较可用 quandeck-chart 代码块（JSON 对象含 title、type: bar 或 line、labels、series:[{label,values}]）；步骤示意可用 quandeck-flow 代码块（JSON 对象含 version:1、nodes:[{id,label,kind:"step"}]、edges:[{from,to}]}）。一张能说清即可；纯问答或授权回执可以只给一句话。',
     '交付实际文件时，在 body 正文中为每份文件提供 Markdown 本地链接：[文件名](项目内相对路径)，带空格的路径用 <路径> 包围。先确认文件已写入当前项目目录，再声明对应交付槽完成；不能只列文件名或以不存在的路径代替交付。正文同时说明用途和核对结果，便于在成果地图预览、读取规范正文和追溯来源。',
     '当上下文给出交付槽时，result payload 添加 deliverySlotIds:[实际完成的槽ID]；带 contract 的交付件必须逐件提供 deliveryItems:[{slotId,contractRevision,body}]（text）或 {slotId,contractRevision,path,name?}（file；path 为已经写入的实际项目文件路径；已有登记附件也可用 attachmentId 代替 path）。每件有独立正文或已登记附件，不能自行填 hash、verified、验收状态；附件字节由系统核验；未完成的槽保留空位，不宣称验收。unresolved 仅记录阻止本次交付或后续依赖执行的实际缺口；可选改进放 nextSteps，候选仍待人工核对本身不是缺口。交付槽未补齐或 unresolved 非空时只保存部分进展，不会启动后续依赖。sourceIds 只可引用本次上下文中已登记的资料 ID。所有成果、下一步和规划都只是候选；不允许提交 status、accepted、reviewer、用户确认、实际用量或权限字段。源 Agent 报告额度不足或中断时保留 checkpoint；QuanDeck 不设置 Token 上限。',

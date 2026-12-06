@@ -1,3 +1,4 @@
+import {previewTitle} from './previewText';
 import { FormatGlyph, formatsFor, materialFormat } from './collectionPresentation';
 import { cachedMaterialInsight } from '../../src/data/materialInsight';
 import { resultExcerpt } from '../../src/data/resultExcerpt';
@@ -14,7 +15,8 @@ import {directorySummary} from './projectDirectorySummary';
 import {buildProjectBranches} from './projectBranches';
 import {ProjectSpaceTaskDrawer, isProjectSpaceTaskRunning} from './ProjectSpaceTasks';
 import {ProjectSpaceGuide, projectGuideSummary} from './ProjectSpaceGuide';
-import {ProjectSpaceCollection} from './ProjectSpaceCollection';
+import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
+import {ProjectSpaceCollection, type OpenCollectionNote} from './ProjectSpaceCollection';
 import {getProjectSpaceCollection, projectCollectionIndex} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import {ProjectSpaceBoard} from './ProjectSpaceBoard';
@@ -33,7 +35,7 @@ type Props = {
   reminders:ProductAttention[];
   onHandleReminder:(id:string)=>void;
   onBack:()=>void;
-  onOpenNote:(id:string)=>void;
+  onOpenNote:OpenCollectionNote;
   onOpenWorkflow:(taskId:string,itemId?:string)=>void;
 };
 
@@ -42,6 +44,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
   const [view,setView]=useState<View>('overview');
   const [creating,setCreating]=useState(false);
   const [itemId,setItemId]=useState<string>();
+  const [recentPreview,setRecentPreview]=useState<CollectionPreviewMode>();
   const [sourceKey,setSourceKey]=useState<string>();
   const container=useRef<HTMLElement>(null);
   const {library,ready,error}=useKnowledgeLibrary();
@@ -63,7 +66,8 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
     ...items.flatMap(item=>index.itemTags[item.id]??[])]);
   const headerTags=index.tags.filter(tag=>activeTagIds.has(tag.id)).slice(0,3);
   const purposes=headerTags.length ? headerTags.map(tag=>tag.name) : activeFolders.slice(0,2).map(folder=>folder.name);
-  function choose(next:View,selected?:string) {
+  function choose(next:View,selected?:string,fromRecent?:CollectionPreviewMode) {
+    setRecentPreview(fromRecent);
     setSourceKey(undefined);
     setItemId(selected);
     setView(next);
@@ -74,19 +78,18 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
     if(branch) setSourceKey(branch.key);
     else onOpenWorkflow(taskId,childId);
   }
-  return <main className="qspace" ref={container} aria-label="项目空间">
-    <div className="qspace-top qd-detail-titlebar">
+  return <main className="qspace" data-project-view={view} ref={container} aria-label="项目空间">
+    {view!=='collection' && <div className="qspace-top qd-detail-titlebar">
       <button type="button" className="qspace-parent" onClick={onBack} aria-label="返回项目空间目录" title="返回项目空间目录"><Icon name="chevron-left" size={17}/></button>
       <span className="qspace-top-project">{cover && <img src={cover} alt=""/>}<strong>{project.name}</strong></span>
       <div className="qspace-top-facts qd-meta-segments" aria-label="项目概况">
         {project.deadline && <span><Icon name="calendar" size={13}/>{project.deadline.slice(0,10)} 截止</span>}
         {project.ownerName && <span><Icon name="user" size={13}/>{project.ownerName}</span>}
         {view==='overview' && <span><Icon name="check-square" size={13}/>{done}/{tasks.length} 项完成</span>}
-        {view==='collection' && <span><Icon name="folder" size={13}/>{items.length} 份资料</span>}
         {view==='guide' && <span><Icon name="bookmark" size={13}/>{guide.published?'已发布':'成果笔记'}{guide.chapterCount>0&&' · '+guide.chapterCount+' 章'}</span>}
         {purposes.map(name=><span key={name} title="项目资料用途"><Icon name="bookmark" size={12}/>{name}</span>)}
       </div>
-    </div>
+    </div>}
     <div className="qspace-inner">
       {view==='overview' ? <header className="qspace-cover">
         {cover && <img alt="" src={cover}/>}
@@ -95,14 +98,14 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
           <h1>{project.name}</h1>
           {summary && <p>{summary}</p>}
         </div>
-      </header> : <header className="qspace-short"><h1>{project.name}</h1><span>{status}</span></header>}
-      <nav className="qspace-nav" aria-label="项目空间页面">
+      </header> : view==='guide' && <header className="qspace-short"><h1>{project.name}</h1><span>{status}</span></header>}
+      {view!=='collection' && <nav className="qspace-nav" aria-label="项目空间页面">
         {views.map(tab=><button key={tab.id} data-view={tab.id} type="button" aria-current={view===tab.id?'page':undefined} onClick={()=>choose(tab.id)}>
           <Icon name={tab.icon} size={15}/>{tab.label}
           {tab.id==='overview' && reminders.length>0 && <span className="qspace-count" aria-label={reminders.length+' 项待处理'}>{reminders.length}</span>}
           {tab.id==='collection'&&ready&&<small>{items.length}</small>}
         </button>)}
-      </nav>
+      </nav>}
       {view==='overview' && <div className="qspace-columns">
         <ProjectSpaceAttention snapshot={snapshot} reminders={reminders} onHandle={onHandleReminder} onOpenTask={openTask}/>
         <ProjectSpaceBoard branches={branches} reminders={reminders} onOpen={setSourceKey} onCreate={()=>setCreating(true)}/>
@@ -123,16 +126,18 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
               </span>
             </button>
           </section>
-          <section>
-            <div className="qspace-section-heading"><h2>最近收藏</h2><button onClick={()=>choose('collection')}>查看全部<Icon name="arrow-right" size={14}/></button></div>
+          <section className="qspace-recent-section">
+            <CollectionPreviewHeader section title="最近收藏" onPreview={mode=>choose('collection',undefined,mode)}>
+              <button className="qsc-header-action" type="button" onClick={()=>choose('collection',undefined,'cards')}>查看全部</button>
+            </CollectionPreviewHeader>
             {error?<p role="alert">{error}</p>:!ready?<p role="status">正在加载收藏…</p>:items.length?<ul className="qspace-recent">{
               items.slice(0,3).map(item=>{
                 const insight=cachedMaterialInsight(library,project.id,item);
                 const excerpt=insight?.points[0]?.text || resultExcerpt(item.text,150) || [materialFormat(item),item.noteTitle].filter(Boolean).join(' · ');
                 return <li key={item.id}>
-                  <button type="button" onClick={()=>choose('collection',item.id)} aria-label={item.title}>
+                  <button type="button" onClick={()=>choose('collection',item.id,'notes')} aria-label={item.title}>
                     <span className="qspace-recent-icon"><FormatGlyph format={formatsFor(item)[0]}/></span>
-                    <span className="qspace-recent-copy"><strong>{item.title}</strong>{excerpt && <small>{excerpt}</small>}</span>
+                    <span className="qspace-recent-copy"><strong title={item.title}>{previewTitle(item.title)}</strong>{excerpt && <small>{excerpt}</small>}</span>
                     <Icon name="chevron-right" size={14}/>
                   </button>
                 </li>;
@@ -141,7 +146,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
           </section>
         </div>
       </div>}
-      {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} onOpenNote={onOpenNote} onOpenTask={openTask}/>}
+      {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} onBackToProject={()=>choose('overview')} initialItemId={itemId} initialMode={recentPreview} title={recentPreview ? '最近收藏' : '资料收藏'} onOpenNote={onOpenNote} onOpenTask={openTask}/>}
       {view==='guide'&&<ProjectSpaceGuide snapshot={snapshot} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>}
       {creating && <HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onClose={()=>setCreating(false)}/>}
       {sourceBranch && <ProjectSpaceTaskDrawer cover={cover} snapshot={snapshot} branch={sourceBranch}

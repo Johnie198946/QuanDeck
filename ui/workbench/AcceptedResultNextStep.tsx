@@ -57,7 +57,7 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
   return createPortal(<dialog ref={dialog} className="qmr-next-dialog" aria-labelledby={heading}
     onCancel={event=>{event.preventDefault();event.stopPropagation();if(!pending.current)close();}}>
     <header><h2 id={heading} tabIndex={-1} ref={savedTitle}>{step==='saved'?(result?.replayed?'已找到这项下一步任务':'下一步任务已创建'):step==='preview'?'确认下一步任务':'用这版继续下一步'}</h2>
-      <button type="button" className="qmr-next-close" aria-label="关闭下一步" disabled={busy} onClick={close}><Icon name="close" size={17}/></button></header>
+      <button data-qd-dismiss type="button" className="qmr-next-close" aria-label="关闭下一步" disabled={busy} onClick={close}><Icon name="close" size={17}/></button></header>
     {step==='saved'? <><p className="qmr-next-title">{title}</p><p className="qmr-next-muted">已存入「{source.projectName}」，待分派。</p>
       <footer><button type="button" onClick={close}>完成</button>{openTask&&savedInProject&&result&&<button type="button" className="primary" onClick={()=>{close();openTask(source.projectId,result.id);}}>打开新任务</button>}</footer></> :
       <form onSubmit={event=>{event.preventDefault();if(!valid||!title||pending.current)return;if(step==='goal')setStep('preview');else void confirm();}}>

@@ -44,7 +44,7 @@ export function CalendarEventDialog({slot,zone,onClose,onSave}:{
     }}
     onCancel={event=>{event.preventDefault();if(!saving)onClose();}}>
     <header><h2 id={heading}>新增日历事件</h2>
-      <button type="button" aria-label="关闭新增事件" disabled={saving} onClick={onClose}><Icon name="close" size={18}/></button></header>
+      <button data-qd-dismiss type="button" aria-label="关闭新增事件" disabled={saving} onClick={onClose}><Icon name="close" size={18}/></button></header>
     <form onSubmit={submit}>
       <div className="qpa-collection-tabs" role="group" aria-label="事件来源">
         <button type="button" aria-pressed={mode==='search'} onClick={()=>{setMode('search');setSearching(false);}}>搜索地点</button>

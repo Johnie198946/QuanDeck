@@ -131,7 +131,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
         </div>
       </main>
       {evidence && <aside className="qr-report-source" aria-label="证据详情">
-        <header><button className="qr-report-back" ref={closeSource} type="button" aria-label="关闭证据" onClick={dismissSource}><Icon name="chevron-left" size={18}/></button><span>证据详情</span></header>
+        <header><button data-qd-dismiss className="qr-report-back" ref={closeSource} type="button" aria-label="关闭证据" onClick={dismissSource}><Icon name="close" size={18}/></button><span>证据详情</span></header>
         <div className="qr-report-source-content">
           <h2>{evidence.title}</h2>
           <p className="qr-report-tags">{[kindLabels[evidence.kind], evidence.date, evidence.projectName, evidence.version && 'v' + evidence.version].filter(Boolean).map((item, index) => <span key={index}>{item}</span>)}</p>

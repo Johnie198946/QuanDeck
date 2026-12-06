@@ -7,12 +7,15 @@ interface MarkdownNode {
   properties?: Record<string, unknown>;
   position?: { start: { offset?: number; line?: number }; end: { offset?: number } };
 }
-export function markNoteSource() {
+export function markNoteSource(options?:{isCardCode:(value:string,classes:unknown)=>boolean}) {
   return (root: MarkdownNode) => {
     function visit(parent: MarkdownNode) {
       if (parent.type === 'element' && parent.position?.start.line) {
         parent.properties = { ...parent.properties, 'data-note-line': parent.position.start.line - 1 };
       }
+      // Structured code nodes are hydrated as non-editable cards in the live writer.
+      // Their JSON must not shift later text offsets in the hidden Markdown index.
+      if (parent.tagName==='code' && options?.isCardCode(parent.children?.[0]?.value ?? '',parent.properties?.className)) return;
       if (!parent.children) return;
       parent.children = parent.children.map(child => {
         if (child.type !== 'text') { visit(child); return child; }
@@ -25,6 +28,10 @@ export function markNoteSource() {
       });
     }
     visit(root);
+    for (const block of root.children ?? []) {
+      if (block.type === 'element' && block.position?.end.offset !== undefined)
+        block.properties = {...block.properties,'data-note-block-end':block.position.end.offset};
+    }
   };
 }
 
@@ -80,6 +87,7 @@ function sourceGlyphs(seed: HTMLElement, body: string) {
 // Chromium can put the endpoints of Select All inside the first and last
 // editable blocks, leaving empty wrappers or a trailing <br> outside the range.
 function hasNoteContent(fragment: DocumentFragment) {
+  fragment.querySelectorAll('[data-note-result-tray]').forEach(tray=>tray.remove());
   return !!fragment.textContent?.trim() ||
     !!fragment.querySelector('img,hr,input,[data-note-file],[data-note-link],[data-note-remote-image]');
 }
@@ -144,4 +152,36 @@ export function resolveNoteRange(editor: HTMLElement, seed: HTMLElement, body: s
       index++;
     }
   }
+}
+
+// Resolve a live caret into the Markdown backing the editor. Keep the side of
+// an inline mark that Chromium chose and verify the glyphs before the drop.
+export function noteCaretOffset(editor: HTMLElement, seed: HTMLElement, body:string, point:Range) {
+  if (!editor.contains(point.startContainer)) return;
+  if (!body) return 0;
+  const text = point.startContainer;
+  if (text === editor && point.startOffset === editor.childNodes.length) return body.length;
+  if (text === editor && point.startOffset === 0) return 0;
+  const prefix = document.createRange();
+  prefix.selectNodeContents(editor);
+  prefix.setEnd(text, point.startOffset);
+  const fragment=prefix.cloneContents();
+  fragment.querySelectorAll('[contenteditable=false]').forEach(el=>el.remove());
+  const chars=significant(fragment.textContent ?? '');
+  const glyphs=sourceGlyphs(seed,body);
+  if (chars.length > glyphs.length || !chars.endsWith(glyphs.slice(Math.max(0,chars.length-16),chars.length).map(g=>g.char).join(''))) return;
+  const prev=glyphs[chars.length-1], next=glyphs[chars.length];
+  if (text instanceof Text) {
+    const left=text.data.slice(0,point.startOffset);
+    const right=text.data.slice(point.startOffset);
+    if (next && significant(right) && significant(right)[0]===next.char) {
+      const ws=right.length-right.trimStart().length;
+      if (!ws || body.slice(next.start-ws,next.start)===right.slice(0,ws)) return next.start-ws;
+    }
+    if (prev && significant(left) && significant(left).at(-1)===prev.char) {
+      const ws=left.length-left.trimEnd().length;
+      if (!ws || body.slice(prev.end,prev.end+ws)===left.slice(-ws)) return prev.end+ws;
+    }
+  }
+  return next?.start ?? prev?.end;
 }

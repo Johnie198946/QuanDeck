@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { SettingsDialog } from '../src/components/settings/SettingsDialog';
 import { createRoot } from 'react-dom/client';
 import { ExecutionRail } from '../src/components/deck/ExecutionRail';
 import { ProjectActivityRow } from '../src/components/deck/ProjectActivityRow';
@@ -36,7 +37,9 @@ Object.assign(source,{controlSession:async (id:string,action:string,payload:{req
   return {ok:true};
 }});
 function Surface(){
-  const {snap}=useWorkdeck();
-  return <><section aria-label="任务紧凑待办">{deriveProjectActivity(snap).entries.filter(needsAttention).map(entry=><ProjectActivityRow key={entry.id} entry={entry} compact/>)}</section><ExecutionRail/></>;
+  const {snap,permissionSettingsTarget}=useWorkdeck();
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{ if(permissionSettingsTarget)setOpen(true); },[permissionSettingsTarget]);
+  return <><section aria-label="任务紧凑待办">{deriveProjectActivity(snap).entries.filter(needsAttention).map(entry=><ProjectActivityRow key={entry.id} entry={entry} compact/>)}</section><ExecutionRail/>{open && <SettingsDialog initialSection="permissions" permissionRunId={permissionSettingsTarget?.runId} onClose={()=>setOpen(false)}/>}</>;
 }
 createRoot(document.querySelector('#root')!).render(<WorkdeckProvider source={source} fallback={null}><Surface/></WorkdeckProvider>);

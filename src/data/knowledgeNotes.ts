@@ -1,3 +1,4 @@
+import { hashText } from './contentHash';
 import { noteTextSplices } from './noteTextEdits';
 import {keepProjectRevisionPositions} from '../../ui/workbench/projectRevisionPositions';
 import { itineraryDisplayText } from '../../ui/workbench/itineraryText';
@@ -9,7 +10,7 @@ import type { OutputAttachment } from './types';
 
 export const KNOWLEDGE_STORAGE_KEY = 'quandeck.personal-knowledge.v1';
 export const KNOWLEDGE_FILES = 'personal-knowledge';
-export type NoteSelection = { before: string; quote: string; after: string; offset: number };
+export type NoteSelection = { before: string; quote: string; after: string; offset: number; repeated?: true; originalBodyHash?: string };
 export interface UnreadKnowledgeSource { label: string; url?: string; reason: string; checkedAt: string }
 export interface PublicKnowledgeSource {
   label?: string;
@@ -65,6 +66,8 @@ interface RelayNoteReceipt extends NoteReceiptBase {
 }
 export type NoteEvidenceReceipt = LegacyNoteReceipt | RelayNoteReceipt;
 export interface QuestionMaterials {
+  /** Explicit notebook-level project choice, including choosing no project. */
+  noteProjectChoice?: string;
   attachmentRefs?: NoteAttachmentRef[];
   discussionProjectId?: string;
   background?: string;
@@ -89,6 +92,9 @@ export interface NoteExpansion extends QuestionMaterials {
   workspace?: import('./workspaceQuestion').WorkspaceAnswer;
   additionalReads?: import('./workspaceQuestion').WorkspaceAnswer[];
   questionRequestId?:string;
+  askedAt?: string;
+  sourceIdeaId?:string;
+  insertedIntoBodyAt?:string;
   parentAnswerId?:string;
   conversationMode?:'new'|'resumed'|'replayed';
 
@@ -101,8 +107,8 @@ export interface NoteExpansion extends QuestionMaterials {
   sources?: PublicKnowledgeSource[];
   unreadSources?: UnreadKnowledgeSource[];
 }
-export function sharedNoteText(plainBody: string, expansions: ReadonlyArray<Pick<NoteExpansion, 'question' | 'answer'>>) {
-  return [plainBody, ...expansions.flatMap(item => ['', item.question, item.answer])].join('\n').trim();
+export function sharedNoteText(plainBody: string, expansions: ReadonlyArray<Pick<NoteExpansion, 'question' | 'answer' | 'insertedIntoBodyAt'>>) {
+  return [plainBody, ...expansions.flatMap(item => item.insertedIntoBodyAt ? [] : ['', item.question, item.answer])].join('\n').trim();
 }
 
 export interface NoteVersion {
@@ -144,14 +150,20 @@ export interface KnowledgeNote {
   archivedAt?: string;
   attachments: (OutputAttachment & { inline?: boolean; pictureSourceId?:string })[];
   expansions: NoteExpansion[];
+  removedFollowUps?: {answer:NoteExpansion;index:number}[];
   history: NoteVersion[];
   changes?: NoteChange[];
   todos?: NoteTodo[];
   readReceiptIds?: string[];
+  annotations?: {id:string;at:string;text:string;selection?:NoteSelection}[];
+  commentFeedback?: Record<string,'up'|'down'>;
+  commentEdits?: Record<string, NoteSelection>;
+  projectWritebacks?: string[];
   projectQuotes?: FiledNoteQuote[];
   records?: NoteRecord[];
 }
 export interface NoteRecord {
+  selection?: NoteSelection;
   origin?: 'project';
   id: string;
   title: string;
@@ -237,12 +249,20 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
         typeof note.createdAt !== 'string' || typeof note.updatedAt !== 'string' || !Number.isInteger(note.revision) ||
         !Array.isArray(note.attachments) || !Array.isArray(note.expansions) || !Array.isArray(note.history))
       throw new Error('识别不了笔记内容，已保留原文件');
+    if (note.removedFollowUps !== undefined && (!Array.isArray(note.removedFollowUps) ||
+        !note.removedFollowUps.every((entry: NonNullable<KnowledgeNote['removedFollowUps']>[number]) =>
+          entry?.answer && typeof entry.answer.id === 'string' && typeof entry.answer.question === 'string' &&
+          typeof entry.answer.parentAnswerId === 'string' && Number.isSafeInteger(entry.index) && entry.index >= 0)))
+      throw new Error('识别不了笔记中的已删除追问，已保留原文件');
     if (note.readReceiptIds !== undefined && (!Array.isArray(note.readReceiptIds) || !note.readReceiptIds.every((id: unknown) => typeof id === 'string')))
       throw new Error('识别不了笔记中的回执记录，已保留原文件');
     if (note.todos !== undefined && !validNoteTodos(note.todos, note.body)) throw new Error('识别不了笔记待办，已保留原文件');
     if (note.records !== undefined && (!Array.isArray(note.records) || !note.records.every((record: NoteRecord) =>
       record && typeof record.id === 'string' && typeof record.title === 'string' && typeof record.body === 'string' &&
       Number.isFinite(Date.parse(record.createdAt)) &&
+      (record.selection === undefined || record.selection &&
+        typeof record.selection.before === 'string' && typeof record.selection.after === 'string' &&
+        record.selection.quote === record.body && Number.isSafeInteger(record.selection.offset) && record.selection.offset >= 0) &&
       (record.attachments === undefined || Array.isArray(record.attachments) && record.attachments.every(file =>
         file && typeof file.id === 'string' && typeof file.name === 'string' &&
         typeof file.type === 'string' && Number.isSafeInteger(file.size) && file.size >= 0)) && (record.project === undefined || record.project &&
@@ -286,15 +306,28 @@ export function knowledgeAnchorText(note: KnowledgeNote, anchor: AtomAnchor) {
 }
 
 export function makeSelection(body: string, start: number, end: number): NoteSelection {
-  return { before: body.slice(Math.max(0, start - 28), start), quote: body.slice(start, end), after: body.slice(end, end + 28), offset: start };
+  const quote = body.slice(start, end);
+  const selection: NoteSelection = { before: body.slice(Math.max(0, start - 28), start), quote, after: body.slice(end, end + 28), offset: start };
+  if (quote && body.indexOf(quote) !== body.lastIndexOf(quote)) {
+    selection.repeated = true;
+    const context = selection.before + quote + selection.after;
+    if (body.indexOf(context) !== body.lastIndexOf(context)) selection.originalBodyHash = hashText(body);
+  }
+  return selection;
 }
 
 export function locateSelection(body: string, selection: NoteSelection): number | undefined {
   const { before, quote, after } = selection;
   if (!quote) return;
-  const original = before + quote + after;
+  if (selection.originalBodyHash) {
+    if (body.slice(selection.offset, selection.offset + quote.length) === quote && hashText(body) === selection.originalBodyHash)
+      return selection.offset;
+    return;
+  }
+  const original = (before ?? '') + quote + (after ?? '');
   const contextual = body.indexOf(original);
-  if (contextual >= 0 && body.indexOf(original, contextual + 1) === -1) return contextual + before.length;
+  if (contextual >= 0 && body.indexOf(original, contextual + 1) === -1) return contextual + (before?.length ?? 0);
+  if (selection.repeated) return;
   const exact = body.indexOf(quote);
   if (exact >= 0 && body.indexOf(quote, exact + 1) === -1) return exact;
 }

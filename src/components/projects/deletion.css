@@ -65,3 +65,10 @@
 .qd-delete-task-dialog > footer > .primary:hover {background:#872a22}
 .qd-discussion-dialog.qd-delete-task-dialog > footer {flex-flow:row nowrap}
 .qd-discussion-dialog.qd-delete-task-dialog > footer > .qd-btn {min-width:0;flex:0 1 116px}
+
+.qd-discussion-dialog.qd-delete-work-confirm { padding:22px 20px 20px; border-radius:15px; }
+.qd-delete-work-confirm :is(.qd-delete-emblem,.qd-delete-dialog-close) { display:none; }
+.qd-discussion-dialog.qd-delete-work-confirm > header { margin:0 0 14px; }
+.qd-delete-work-confirm :is(.qd-delete-subject,.qd-dialog-description) { text-align:start; max-width:none; }
+.qd-discussion-dialog.qd-delete-work-confirm > footer > .qd-btn { flex:1; border-radius:999px; }
+.qd-delete-work-confirm > footer > .ghost { border:1px solid #dedfdc; color:#282c28; }

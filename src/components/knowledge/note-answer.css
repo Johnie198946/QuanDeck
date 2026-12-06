@@ -132,3 +132,31 @@
 .qn-reader-answer .qd-answer-copy { margin-top: 8px; }
 
 .qd-answer-clipboard { position: fixed; left: -100000px; width: 70ch; pointer-events: none; }
+
+.qd-answer-content strong[data-answer-highlight] {
+  padding: .06em .42em;
+  border-radius: .7em;
+  background: #e2f1e9;
+  color: #20533d;
+  font-weight: 650;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.qd-answer-content strong[data-answer-highlight="blue"] { background: #e6eef9; color: #224d78; }
+.qd-answer-content strong[data-answer-highlight="amber"] { background: #faf0d5; color: #694b16; }
+.qd-answer-reading .qd-answer-content blockquote { margin-inline: 0; padding-inline-start: .8em; border-inline-start: 3px solid #cddbd3; }
+.qd-answer-reading .qd-answer-content :not(pre) > code { padding: .09em .3em; border-radius: .25em; background: #f1f2f0; }
+
+.qd-answer-reading > .qd-answer-content > .qd-answer-table > table { margin: 0; table-layout: auto; }
+.qd-answer-reading .qd-answer-table table :is(th, td) {
+  height: auto;
+  padding: 8px 11px;
+  border: 0;
+  border-block-end: 1px solid #e2e4e2;
+  vertical-align: top;
+}
+.qd-answer-reading .qd-answer-table table :is(th,td) + :is(th,td) { border-inline-start: 1px solid #e5e6e4; }
+.qd-answer-reading .qd-answer-table table tr:last-child td { border-block-end: 0; }
+.qd-answer-reading .qd-answer-table table th { background: #eff1ef; }
+.qd-writer-content [data-note-figure] { display:block; max-width:100%; white-space:normal; }
+.qd-answer-reading .qd-answer-content > p { font-size: inherit; line-height: inherit; }

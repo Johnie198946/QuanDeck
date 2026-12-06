@@ -34,6 +34,7 @@ export function automaticReceiptRepair(snapshot: Snapshot, artifactId?: string):
   const ledger = snapshot.collaboration;
   if (!ledger || !artifactId || snapshot.project.deletedAt) return;
   const submission = ledger.submissions.find(row => row.artifactId === artifactId);
+  if (submission?.publicResearch) return; // Public lookups keep the current candidate open for review.
   const saved = submission?.automaticRepair;
   if (saved?.state === 'sent') {
     const task = ledger.tasks[submission!.key];

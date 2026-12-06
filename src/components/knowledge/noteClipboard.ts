@@ -251,3 +251,87 @@ export async function copyNoteImage(image: HTMLImageElement) {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": clipboardPng(image) })]);
   }
 }
+
+/** Write HTML for rich editors and a standalone PNG for attachment-only destinations. */
+export function noteSelectionFormats(selection:DocumentFragment, load:(id:string,src:string)=>Promise<Blob>) {
+  selection.querySelectorAll('[data-note-result-tray]').forEach(tray=>tray.remove());
+  const images=Array.from(selection.querySelectorAll<HTMLImageElement>('img[data-note-image]'));
+  const blobs=Promise.all(images.map(image=>load(image.dataset.noteImage!,image.getAttribute('src')??'')));
+  const html=blobs.then(async values=>{
+    await Promise.all(values.map(async (blob,index)=>{
+      images[index].src=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result));
+        reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }));
+    const wrapper=document.createElement('div');
+    wrapper.append(selection);
+    return new Blob([wrapper.innerHTML],{type:'text/html'});
+  });
+  const png=blobs.then(values=>clipboardImage(values));
+  return {html,png};
+}
+
+async function clipboardImage(values:Blob[]) {
+  if (values.length===1 && values[0].type==='image/png') return values[0];
+  const canvas=document.createElement('canvas');
+  const context=canvas.getContext('2d');
+  if (!context) throw Error('无法生成剪贴板图片。');
+  const pictures:ImageBitmap[]=[];
+  try {
+    for (const blob of values) pictures.push(await createImageBitmap(blob));
+    const sizes=pictures.map(bitmap=>{
+      const scale=Math.min(1,1500/Math.max(bitmap.width,bitmap.height));
+      return {width:Math.max(1,Math.round(bitmap.width*scale)),height:Math.max(1,Math.round(bitmap.height*scale))};
+    });
+    const scale=Math.min(1,6000/sizes.reduce((sum,size)=>sum+size.height,0));
+    canvas.width=Math.max(...sizes.map(size=>Math.max(1,Math.floor(size.width*scale))));
+    const heights=sizes.map(size=>Math.max(1,Math.floor(size.height*scale)));
+    canvas.height=heights.reduce((sum,height)=>sum+height,0);
+    let top=0;
+    pictures.forEach((bitmap,index)=>{
+      context.drawImage(bitmap,0,top,Math.max(1,Math.floor(sizes[index].width*scale)),heights[index]);
+      top+=heights[index];
+    });
+    return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('无法生成剪贴板图片。')),'image/png'));
+  } finally {pictures.forEach(bitmap=>bitmap.close());}
+}
+
+const richTags = new Set('P DIV SPAN BR HR B STRONG EM I S STRIKE DEL BLOCKQUOTE OL UL LI H1 H2 H3 H4 H5 H6 PRE CODE A TABLE THEAD TBODY TR TD TH'.split(' '));
+
+export function clipboardPictures(html: string) {
+  if (!html || !/data:image\//i.test(html)) return;
+  const input = new DOMParser().parseFromString(html, 'text/html');
+  const files: File[] = [];
+  const markers: HTMLElement[] = [];
+  const output = document.createElement('div');
+  function append(node: Node, parent: HTMLElement) {
+    if (node.nodeType === Node.TEXT_NODE) { parent.append(node.textContent ?? ''); return; }
+    if (!(node instanceof HTMLElement) || ['SCRIPT','STYLE','IFRAME','OBJECT','TEMPLATE'].includes(node.tagName)) return;
+    if (node instanceof HTMLImageElement) {
+      const match = /^data:(image\/(png|jpeg|webp|gif));base64,([\w+/=]+)$/i.exec(node.getAttribute('src') ?? '');
+      if (!match) { if (node.alt) parent.append(node.alt); return; }
+      const bytes = Uint8Array.from(atob(match[3]), value => value.charCodeAt(0));
+      files.push(new File([bytes],node.alt || '图片.'+match[2],{type:match[1]}));
+      const marker = document.createElement('span');
+      markers.push(marker);
+      parent.append(marker);
+      return;
+    }
+    const clean = richTags.has(node.tagName) ? document.createElement(node.tagName.toLowerCase()) : parent;
+    if (node.tagName === 'A') {
+      const url = safeNoteUrl(node.getAttribute('href') ?? '');
+      if (url) clean.setAttribute('href',url);
+    }
+    if (clean !== parent) parent.append(clean);
+    for (const child of node.childNodes) append(child,clean);
+  }
+  for (const child of input.body.childNodes) append(child,output);
+  if (!files.length) return;
+  return {files, render(images: string[]) {
+    markers.forEach((marker,index)=>{marker.outerHTML=images[index];});
+    return output.innerHTML;
+  }};
+}

@@ -1,0 +1,25 @@
+.qn-drop-orb,.qn-drop-hint,.qn-drop-fold,.qn-drop-caret,.qn-drop-ripple,.qn-drop-landing,.qn-drop-letter,.qn-drop-rewrite { position:fixed; z-index:10000; pointer-events:none; user-select:none; }
+.qn-drop-orb {
+  width:32px; height:32px; border-radius:50%; transform:translate(-50%,-50%);
+  background:radial-gradient(circle,rgba(255,253,235,.98) 0%,rgba(242,229,172,.88) 19%,rgba(218,196,128,.62) 40%,rgba(216,197,141,.28) 62%,rgba(216,197,141,0) 77%);
+}
+.qn-drop-orb[data-replace]::after { content:''; position:absolute; inset:-5px -2px 5px 12px; border-radius:50%; background:inherit; }
+.qn-drop-landing {
+  width:18px; height:24px; border-radius:55% 55% 62% 62% / 74% 74% 38% 38%; transform-origin:center bottom;
+  background:radial-gradient(ellipse at 41% 31%,#fffbe6e8 0%,#e5d5a1d6 42%,#bdab76bd 78%,#b4a06c80);
+  border:1px solid #b6a16b96; box-shadow:0 2px 8px #9c87472b;
+}
+.qn-drop-hint,.qn-drop-fold { color:#4d4530; background:#fffbed; }
+.qn-drop-hint { padding:5px 9px; border:1px solid #ded3b1; border-radius:8px; font:500 12px/1.45 system-ui,sans-serif; white-space:nowrap; }
+.qn-drop-fold { white-space:pre-wrap; transform-origin:top left; overflow:hidden; border-radius:3px; background:#f4e8bac9; }
+.qn-drop-caret { height:1em; width:2px; background:#8c7633; box-shadow:0 0 0 2px #d6c48754; }
+.qn-drop-ripple { width:42px; height:26px; border:2px solid #b7a368; border-radius:50%; box-shadow:0 0 5px #d8c98c80; }
+.qn-drop-rewrite { background:linear-gradient(103deg,transparent 12%,#e9dfa344 36%,#fff8d9bf 50%,#e6d7ab66 63%,transparent 80%); background-size:260% 100%; border-radius:4px; }
+.qd-notes-shell .qd-writer-content[data-drop-selection]::selection,
+.qd-notes-shell .qd-writer-content[data-drop-selection] ::selection { background-color:#f0e0a5; color:#383325; }
+::highlight(qn-drop-replace) { background-color:#eee2b4; color:#30291b; }
+.qr-reading-layout[data-text-drop] { cursor:copy; }
+
+@media (max-width:760px) {
+  .qr-reading-layout[data-text-drop] > .qr-reading-aside-slot { transform:translateX(101%); pointer-events:none; }
+}

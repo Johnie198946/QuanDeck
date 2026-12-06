@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { desktopHost, type RuntimeAttachment, type RuntimeAttachmentPreview } from '../../integration/desktop';
@@ -59,7 +60,7 @@ export function InlineAttachmentPreview({ runId, attachment, featured = false }:
       <span>{attachment.name}</span>
     </button>
     {open && createPortal(<dialog ref={dialog} id={id} className="qd-inline-attachment-dialog" aria-label={`附件：${attachment.name}`} onCancel={event => { event.preventDefault(); setOpen(false); }} onClose={() => setOpen(false)}>
-      <header><strong>{data?.name || attachment.name}</strong><button type="button" onClick={() => setOpen(false)} autoFocus>关闭预览</button></header>
+      <header><strong>{data?.name || attachment.name}</strong><button data-qd-dismiss aria-label="关闭预览" type="button" onClick={() => setOpen(false)} autoFocus><Icon name="close" size={18}/></button></header>
       <div className="qd-inline-attachment-body">{loading && <p role="status">正在读取本地附件…</p>}{error && <p className="qd-attachment-error" role="alert">{error}</p>}{data && <PreviewBody data={data} />}</div>
       <footer>{data?.truncated && <span>预览已截取部分内容，完整内容请查看原文件。</span>}{data?.note && <span>{data.note}</span>}{desktopHost()?.revealRunAttachment && <button type="button" onClick={() => void reveal()}>在文件夹中查看</button>}</footer>
     </dialog>, document.body)}

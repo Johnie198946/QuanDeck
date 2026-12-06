@@ -140,7 +140,7 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
   return <article className="qp-task" ref={details}>
     <header className="qp-task-head">
       <div className="qp-task-heading"><span className="qp-title-icon"><Icon name="check-square" size={21}/></span><h2>{node.title}</h2><span className={'qp-task-state '+node.bucket}>{node.state}</span></div>
-      {datesOnly? <button type="button" className="qp-icon" aria-label="关闭排期编辑" onClick={close}><Icon name="close" size={16}/></button>:
+      {datesOnly? <button data-qd-dismiss type="button" className="qp-icon" aria-label="关闭排期编辑" onClick={close}><Icon name="close" size={16}/></button>:
         <div className="qp-actions">
           {attention && !(readingResearch && (attention.kind==="review" || attention.kind==="question" && requestedChoices(snap,taskId,node.itemId).length>0)) && !edit && <button className="qp-btn primary" type="button" onClick={openAction}>{attention.action}<Icon name="arrow-right" size={14}/></button>}
           {(!sourceTask || showResearch || edit) && <button className={attention && !edit ? "qp-btn" : "qp-btn primary"} type="button" disabled={busy} onClick={()=>void research()}><Icon name="play" size={14}/>{busy?'请稍候…':'开始研究'}</button>}
@@ -178,7 +178,7 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
         {asking?<form onSubmit={event=>{event.preventDefault();if(question.trim())void research(true);}}>
           <q>{quote}</q><input aria-label="询问选中文字" autoFocus value={question} maxLength={1200} onChange={event=>setQuestion(event.target.value)} placeholder="想了解什么？"/>
           <button type="submit" aria-label="发送提问" className="qp-btn primary" disabled={busy||!question.trim()}><Icon name="plane" size={16}/></button>
-          <button type="button" className="qp-icon" aria-label="关闭提问" onClick={hideQuestion}><Icon name="close" size={15}/></button></form>
+          <button data-qd-dismiss type="button" className="qp-icon" aria-label="关闭提问" onClick={hideQuestion}><Icon name="close" size={15}/></button></form>
           :<button type="button" className="qp-btn" onClick={()=>setAsking(true)}><Icon name="message" size={15}/>讨论这段</button>}
       </div>}
       {analysis && <section className="qp-panel qp-research-review"><h3>研究建议 · 待确认</h3>{quote&&<q>{quote}</q>}<p>{analysis.summary}</p>

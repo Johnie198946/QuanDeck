@@ -1,3 +1,4 @@
+import {plainDeliveryIssue} from './publicResearch';
 import { partialDeliveryPresentation } from './sessionDelivery';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
 import { blockedTaskSession } from './blockedTask';
@@ -119,7 +120,7 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
       const pending = session?.runtime?.requests ?? (session?.runtime?.request ? { [session.runtime.request.id]:session.runtime.request } : {});
       const kind = entry.state === 'waiting_permission' ? 'permission' : entry.state === 'waiting_reply' ? 'question' : 'blocked';
       const signal = Object.keys(pending).sort().join(',') || session?.runtime?.finalReplyId || session?.lastActivity || entry.attemptId || '';
-      add({id:`${entry.id}:${kind}:${signal}`, title:entry.title, detail:kind === 'permission' ? '执行者需要你的授权。' : kind === 'question' ? entry.detail || '打开原会话查看问题。' : '这项任务遇到了问题。', kind, taskId:entry.taskId, itemId:entry.itemId, entry});
+      add({id:`${entry.id}:${kind}:${signal}`, title:entry.title, detail:kind === 'permission' ? '执行者需要你的授权。' : kind === 'question' ? entry.detail || '打开原会话查看问题。' : entry.detail ? plainDeliveryIssue(entry.detail) : '这项任务遇到了问题。', kind, taskId:entry.taskId, itemId:entry.itemId, entry});
     }
     const closeouts = taskCloseouts(snapshot);
     for (const task of businessTasks(snapshot)) {
@@ -130,11 +131,11 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
         const common = {taskId:task.id, itemId:scope.itemId, title:scope.title};
         const repair = automaticReceiptRepair(snapshot, scope.artifactId);
         if (repair) {
-          if (repair.state === 'needs_help') add({...common,id:'repair:'+scope.artifactId,kind:'blocked',label:'补齐受阻',detail:repair.reason});
+          if (repair.state === 'needs_help') add({...common,id:'repair:'+scope.artifactId,kind:'blocked',label:'补齐受阻',detail:plainDeliveryIssue(repair.reason)});
           continue;
         }
-        if (scope.pending || scope.needsUpdate) add({...common,id:`review:${scope.key}:${ledger?.latestSubmissionId ?? ledger?.specRevision ?? ''}:${scope.needsUpdate}`,kind:'review',...(scope.needsUpdate ? {label:'需复核',action:'去复核'} : {}),detail:scope.needsUpdate ? '任务要求或依据已经变化，请重新核对。' : '成果已交付，等你验收。'});
-        if (ledger?.blockReason || scope.returned) add({...common,id:`blocked:${scope.key}:${ledger?.version ?? ''}`,kind:'blocked',...(scope.returned ? {label:'待修改'} : {}),detail:scope.returned ? '成果已退回，等修好后重新提交。' : '缺少继续工作的条件。'});
+        if (scope.pending || scope.needsUpdate) add({...common,id:`review:${scope.key}:${ledger?.latestSubmissionId ?? ledger?.specRevision ?? ''}:${scope.needsUpdate}`,kind:'review',...(scope.needsUpdate ? {label:'需复核',action:'去复核'} : {}),detail:scope.needsUpdate ? '任务要求或依据已经变化，请重新核对。' : scope.remaining.length ? '本版未完成：'+scope.remaining.map(plainDeliveryIssue).join(' ') : '成果已交付，等你验收。'});
+        if (ledger?.blockReason || scope.returned) add({...common,id:`blocked:${scope.key}:${ledger?.version ?? ''}`,kind:'blocked',...(scope.returned ? {label:'待重新交付'} : {}),detail:scope.returned ? '成果已退回，等修好后重新提交。' : '缺少继续工作的条件。'});
         const plannedDue = snapshot.projectPlanning?.tasks[scope.key]?.end;
         const due = plannedDue || (!scope.itemId ? task.due?.date : undefined);
         if (due && due < today) add({...common,id:`overdue:${scope.key}:${due}`,kind:'overdue',detail:`截止日期 ${due}，任务仍未完成。`});

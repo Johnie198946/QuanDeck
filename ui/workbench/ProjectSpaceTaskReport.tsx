@@ -1,3 +1,5 @@
+import { insertProjectRouteInNote } from './projectNoteWriteback';
+import { TaskResultRouteMap } from './TaskResultRouteMap';
 import { FormatGlyph, attachmentFormat } from './collectionPresentation';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +12,7 @@ import { isVisualDocument, OutputPreview } from '../../src/components/results/Ou
 import { ResultContent } from '../../src/components/results/ResultDocument';
 import { ResultReviewEntry } from './ResultReviewEntry';
 import type { ProjectBranch } from './projectBranches';
-import { projectSpaceTaskReports } from './projectSpaceTaskReports';
+import { projectSpaceTaskReports, selectedTaskReport } from './projectSpaceTaskReports';
 import './project-space-task-report.css';
 
 function ReportBody({text,pictures}:{text:string;pictures?:OutputPictureScope}) {
@@ -32,12 +34,12 @@ function ReportBody({text,pictures}:{text:string;pictures?:OutputPictureScope}) 
 
 interface Props {
   branch:ProjectBranch; reportId?:string; select:(id:string)=>void;
-  expanded:boolean; toggle:()=>void; openRecord:(id:string)=>void;
+  expanded:boolean; toggle?:()=>void; openRecord:(id:string)=>void;
 }
 export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,openRecord}:Props) {
   const {taskId,itemId,projectId}=branch,snapshot=branch.row.snapshot;
   const reports=useMemo(()=>projectSpaceTaskReports(snapshot,taskId,itemId),[snapshot,taskId,itemId]);
-  const report=reports.find(({delivery,record})=>reportId && [delivery.id,record.id,record.outputId,record.artifactId].includes(reportId)) ?? reports[0];
+  const report=selectedTaskReport(reports,reportId);
   if(!report)return <section className="qps-report-empty"><Icon name="box" size={25}/>
     <h3>尚无任务成果</h3><p>提交的交付物会出现在这里。可在进展记录中查看本轮回复。</p></section>;
   const {delivery,record,author,agentId,state,sourceTitles,version}=report;
@@ -57,7 +59,7 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
     <div className="qps-report-tools">
       {reports.length>1 && <label>交付记录<select aria-label="选择任务交付" value={delivery.id} onChange={e=>select(e.target.value)}>{reports.map(row=>
         <option key={row.delivery.id} value={row.delivery.id}>{row.record.title} · {row.state}{row.version?' · v'+row.version:''}</option>)}</select></label>}
-      <button type="button" onClick={toggle} aria-pressed={expanded}><Icon name={expanded?'contract':'expand'} size={14}/>{expanded?'收起阅读':'展开阅读'}</button>
+      {toggle && <button type="button" onClick={toggle} aria-pressed={expanded}><Icon name={expanded?'contract':'expand'} size={14}/>{expanded?'收起阅读':'展开阅读'}</button>}
     </div>
     <article key={delivery.id} className="qps-report" aria-label={'任务成果报告 · '+record.title}>
       <div className="qps-report-front" data-illustrated={displayPictures.length>0}><header className="qps-report-mast">
@@ -68,6 +70,8 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
         <span className="qps-report-author">{agent && <AgentLogo agent={agent} tool={agentId} size={18}/>} {author}</span>
       </header>{displayPictures[0] && figure(displayPictures[0])}</div>
       {displayPictures.slice(1).map(figure)}
+      <TaskResultRouteMap key={delivery.id} text={record.text} links={record.links}
+        onInsert={routes=>insertProjectRouteInNote(snapshot,taskId,itemId,routes)}/>
       {record.text && <ReportBody text={taskOutputMarkdown(record.text)} pictures={pictureScope}/>}
       {!!files.length && <section className="qps-report-resources qps-report-files"><h4><Icon name="attachment" size={15}/>交付附件 <small>{files.length}</small></h4>
         {!!downloads.length && <OutputAssets projectId={projectId} fileIcon={file=><FormatGlyph format={attachmentFormat(file)}/>} report={{...record,links:[],attachments:downloads}}/>}

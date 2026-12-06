@@ -340,7 +340,7 @@ export function OutputDialog({
           </p>
           <h2 id={`${fieldId}-heading`}>{revision ? "修改交付" : output ? "编辑成果" : "提交候选成果"}</h2>
         </div>
-        <button
+        <button data-qd-dismiss
           type="button"
           className="qd-icon-btn"
           aria-label="关闭成果编辑"

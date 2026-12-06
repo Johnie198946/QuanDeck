@@ -33,10 +33,10 @@ export function AgentTargets({ entries }: { entries: ProjectActivityEntry[] }) {
       const configs = configured.filter(config => (config.agentId || config.tool) === agent.id);
       const binding = snap.runtimeConnections?.[agent.id];
       const canDispatch = api.mode === 'live' && (!desktopHost() || !!configs[0]) && canAttemptAgentDispatch(configs[0],binding,configs[0] && testForConfig(configs[0],tested));
-      const discussionOnly = configs.some(config => config.tool==='workbuddy' || testForConfig(config, tested)?.discussionOpen);
+      const discussionOnly = configs.some(config => testForConfig(config, tested)?.discussionOpen);
       const current = entries.find(entry => entry.agentId === agent.id);
       const progress = current && executionProgress(current.state, current.step, current.percent);
-      const status = progress?.label ?? (canDispatch || binding ? '空闲' : discussionOnly ? '可在客户端讨论' : '请配置应用 Agent');
+      const status = progress?.label ?? (canDispatch ? '空闲' : discussionOnly ? '可在客户端讨论' : '请配置应用 Agent');
       return <li key={agent.id} className={`qd-agent-target ${canDispatch ? 'can-dispatch' : 'is-unavailable'} ${over === agent.id && dragged ? 'is-over' : ''}`} data-agent-target={agent.id}
         onDragOver={event => { if (!dragged) return; event.preventDefault(); event.dataTransfer.dropEffect = canDispatch ? 'copy' : 'none'; setOver(agent.id); }}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}

@@ -42,7 +42,7 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
     <header>
       <div className="qpa-collection-heading">
         <div className="qpa-collection-controls">
-          <button type="button" aria-label="关闭收藏抽屉" title="关闭收藏抽屉" onClick={onClose}><Icon name="close" size={20}/></button>
+          <button data-qd-dismiss type="button" aria-label="关闭收藏抽屉" title="关闭收藏抽屉" onClick={onClose}><Icon name="close" size={20}/></button>
           {onRemove && <button type="button" aria-label="移除此收藏" title="移除此收藏"
             onClick={()=>{setError('');setRemoving(true);}}><Icon name="trash" size={16}/></button>}
         </div>

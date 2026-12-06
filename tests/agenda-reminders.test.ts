@@ -1,3 +1,5 @@
+import { SampleWorkdeckDataSource } from '../src/data/repository';
+import { projectAgendaQuestions, questionOnDay } from '../src/data/agendaQuestions';
 import assert from 'node:assert/strict';
 import { agendaReminders, type ReminderLedger } from '../src/data/agendaReminders';
 import { carriedScheduleAt, overdueScheduleDays, scheduleEntries, type AgendaEntry } from '../src/data/agendaSchedule';
@@ -64,18 +66,16 @@ assert.equal(overdueScheduleDays(untilGap,Date.parse('2026-03-10T00:01:00-04:00'
 console.log('日程截止、提醒时点、重复启动、延后唤醒、完成及取消、跨日与夏令时通过');
 
 const waitingNote = {id:'wait',title:'材料记录',todos:[{id:'t',text:'问同事要材料',dueAt:new Date(due).toISOString(),
-  completedAt:new Date(due).toISOString(),followup:{dueAt:'2026-11-27T10:00:00+08:00'}}]} as import('../src/data/knowledgeNotes').KnowledgeNote;
+  completedAt:new Date(due).toISOString(),followup:{dueAt:'2026-11-27T10:00:00+08:00',note:'已联系',progress:[{id:'p',text:'收到初稿',at:'2026-11-27T09:20:00+08:00'}]}}]} as import('../src/data/knowledgeNotes').KnowledgeNote;
 const recorded = scheduleEntries([waitingNote], []);
-const followup = recorded.find(row=>row.followup);
-assert.equal(recorded.filter(row=>row.done).length,1,'asking remains completed while waiting for the material');
-assert.equal(followup?.key,'followup:wait:t');
-assert.deepEqual(agendaReminders(recorded,{},at('2026-11-27T09:00'),zone).alerts.map(row=>row.entry.key),['followup:wait:t']);
-waitingNote.todos![0].followup!.receivedAt='2026-11-27T09:20:00+08:00';
-assert.equal(scheduleEntries([waitingNote],[]).length,1,'receiving the material cancels the follow-up reminder');
+assert.equal(recorded.length,1,'the embedded legacy follow-up does not schedule a new row');
+assert.equal(recorded[0].done,true);
+assert.deepEqual(recorded[0].progress?.map(row=>row.text),['已联系','收到初稿']);
+assert.equal(agendaReminders(recorded,{},at('2026-11-27T09:00'),zone).alerts.length,0);
 
 const automatic: AgendaEntry = {
   key:'plan:p:task', projectId:'p', planId:'task', title:'整理资料', source:'资料',
-  at:due - 8 * 3600000, remindAt:due, timing:'immediate', done:false,
+  at:due, remindAt:due, timeSource:'manual', timing:'immediate', done:false,
   taskUpdate:{status:'进行中',text:''},
 };
 const soon = agendaReminders([automatic],{},due - 3600000,zone);
@@ -123,4 +123,59 @@ assert.deepEqual(agendaReminders([{...linked,remindAt:due+7200000},entry],shared
   plan.reminder.sourceKey = key;
   todo.dayEnd = false;
   assert.equal(ai().dayEnd,undefined,'a true 00:00 due remains on the new day');
+}
+
+// A linked question is already executed by the note Agent. Reading the agenda should
+// show its actual reply without registering a second execution or a human acceptance.
+{
+  const projectId = 'linked-project', answerId = 'answer';
+  const sent = at('2026-12-03T22:55'), answered = at('2026-12-04T00:05');
+  const question = {id:answerId, discussionProjectId:projectId, question:'去京都站怎么走', answer:'向南步行', askedAt:new Date(sent).toISOString(), at:new Date(answered).toISOString()};
+  const note = {id:'n', expansions:[question,{...question,id:'private',discussionProjectId:undefined}]} as KnowledgeNote;
+  const live = {noteId:note.id, answerId, projectId, question:question.question, askedAt:sent};
+  const projects = [{project:{id:projectId}} as Snapshot];
+  assert.equal(projectAgendaQuestions([],projects,[live])[0].answeredAt,undefined);
+  const rows = projectAgendaQuestions([note],projects,[live]);
+  assert.equal(rows.length,1);
+  assert.equal(questionOnDay(rows[0],'2026-12-03',zone),sent);
+  assert.equal(questionOnDay(rows[0],'2026-12-04',zone),answered);
+  assert.equal(questionOnDay(rows[0],'2026-12-05',zone),undefined);
+  assert.deepEqual(projectAgendaQuestions([{...note, archivedAt:new Date().toISOString()}],projects,[]),[]);
+  assert.deepEqual(projectAgendaQuestions([note],[],[]),[]);
+  const historic = projectAgendaQuestions([{...note,expansions:[{...note.expansions[0],askedAt:undefined}]}],projects,[]);
+  assert.equal(historic[0].askedAt,answered);
+  const reminder = {...entry, at:answered, remindAt:answered, createdAt:sent, timing:'immediate' as const};
+  assert.equal(scheduleOccurrence(reminder,'2026-12-03','2026-12-03',zone)?.at,sent);
+  assert.equal(scheduleOccurrence(reminder,'2026-12-04','2026-12-03',zone)?.at,reminder.at);
+  assert.equal(scheduleOccurrence({...reminder,createdAt:undefined},'2026-12-03','2026-12-03',zone),undefined);
+}
+
+
+// Loading a snapshot directly also ignores old automatic times before storage migration.
+{
+  const created=at('2026-12-03T22:55');
+  const task={id:'t',title:'核对交通接驳',createdAt:new Date(created).toISOString(),owner:'agent',schedulePlanId:'p',sessionIds:[]};
+  const plan={id:'p',title:task.title,taskId:task.id,start:'22:55',date:'2026-12-03',minutes:0,timing:'immediate',
+    reminder:{source:'default',at:new Date(created+8*3600000).toISOString()}};
+  const snapshot={project:{id:'project',name:'交通',timeZone:zone},date:'2026-12-03',tasks:{t:task},plans:[plan]} as unknown as Snapshot;
+  const [createdOnly]=scheduleEntries([],[snapshot]);
+  assert.equal(createdOnly.at,created);
+  assert.equal(createdOnly.timeSource,undefined);
+  assert.equal(scheduleOccurrence(createdOnly,'2026-12-03','2026-12-04',zone)?.at,created);
+  assert.equal(scheduleOccurrence(createdOnly,'2026-12-04','2026-12-04',zone),undefined);
+  const oldLedger={[createdOnly.key]:{due:created+8*3600000,sent:created}};
+  const muted=agendaReminders([createdOnly],oldLedger,created+24*3600000,zone);
+  assert.equal(muted.alerts.length,0);
+  assert.equal(muted.nextAt,Infinity);
+  assert.deepEqual(Object.keys(muted.ledger),[]);
+  const migrated=structuredClone(snapshot);
+  assert.equal(SampleWorkdeckDataSource.fillAgentSchedules(migrated),true);
+  assert.equal(migrated.plans[0].reminder,undefined);
+  assert.equal(SampleWorkdeckDataSource.fillAgentSchedules(migrated),false);
+  assert.equal(scheduleEntries([],[migrated])[0].at,created);
+  snapshot.tasks.t.due={date:'2026-12-04',time:'17:00',precision:'time',rawText:'明天下午五点'};
+  const [scheduled]=scheduleEntries([],[snapshot]);
+  assert.equal(scheduled.timeSource,'deadline');
+  assert.equal(scheduled.at,at('2026-12-04T17:00'));
+  assert.deepEqual(agendaReminders([scheduled],{},scheduled.at,zone).alerts.map(alert=>alert.phase),['due']);
 }

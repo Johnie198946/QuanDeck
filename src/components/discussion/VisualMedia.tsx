@@ -28,7 +28,7 @@ export function VisualPhoto({ url: value, localUrl, alt, caption, sourceUrl }: {
 function PhotoDialog({ url, alt, caption, source, onClose }: { url: string; alt: string; caption?: string; source?: string; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const element = dialog.current; element?.showModal(); return () => { element?.close(); previous?.focus(); }; }, []);
-  return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}><header><h2 id={titleId}>{alt}</h2><button type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header><img src={url} alt={alt} referrerPolicy="no-referrer" />{(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
+  return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}><header><h2 id={titleId}>{alt}</h2><button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header><img src={url} alt={alt} referrerPolicy="no-referrer" />{(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
 }
 export function VisualMap({ url: value, embedUrl, label }: { url: string; embedUrl?: string; label: string }) {
   const url = safeVisualUrl(value), embed = safeMapEmbed(embedUrl);

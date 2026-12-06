@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
-import { useCoverAlbum } from './coverStore';
+import {readGuidePhoto} from './projectGuideEdits';
+import { useCoverAlbum, type CoverChoice } from './coverStore';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { saveNoteCover } from '../../src/data/knowledgeStore';
 import './note-cover.css';
@@ -18,18 +19,24 @@ export function NoteCoverPicker({header, cover, ...props}: CoverPickerProps & {h
   </button>;
   return <>
     {header ? button : <span className="qr-cover-trigger-area">{button}</span>}
-    {open && <PickerDialog key={props.noteId} {...props} onClose={() => {
+    {open && <CoverDialog key={props.noteId} title={props.title} original={props.original} onSave={async choice=>{
+      const seed=await props.prepare?.();
+      await saveNoteCover(props.noteId,props.original,choice,seed);
+    }} onClose={() => {
       setOpen(false); trigger.current?.focus({preventScroll:true});
     }}/>}
   </>;
 }
 
-function PickerDialog({ noteId, title, original:initialCover, prepare, onClose }: CoverPickerProps & {onClose:()=>void}) {
+export function CoverDialog({title, original:initialCover, onSave, onClose}: {title:string;original?:string;onSave:(choice?:CoverChoice)=>Promise<void>;onClose:()=>void}) {
   const [original] = useState(initialCover);
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const heading = useId();
-  const noteCoverChoices = useCoverAlbum();
+  const album = useCoverAlbum();
+  const input = useRef<HTMLInputElement>(null);
+  const [upload,setUpload] = useState<CoverChoice>();
+  const noteCoverChoices = upload ? [upload,...album] : album;
   const [saving,setSaving] = useState(false);
   const [draft,setDraft] = useState(original);
   const [error,setError] = useState('');
@@ -47,18 +54,17 @@ function PickerDialog({ noteId, title, original:initialCover, prepare, onClose }
   async function apply() {
     setSaving(true);
     try {
-      const seed = await prepare?.();
-      await saveNoteCover(noteId, original, noteCoverChoices.find(choice => choice.id === draft), seed);
+      await onSave(noteCoverChoices.find(choice => choice.id === draft));
       dismiss();
     }
     catch (cause) {setError(cause instanceof Error ? cause.message : '封面未保存，请重试。');setSaving(false);}
   }
   function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const columns = getComputedStyle(grid.current!).gridTemplateColumns.split(' ').length;
-    const offsets: Record<string,number> = { ArrowRight:1, ArrowLeft:-1, ArrowDown:columns, ArrowUp:-columns, Home:-index, End:noteCoverChoices.length-1-index };
+    const offsets: Record<string,number> = { ArrowRight:1, ArrowLeft:-1, ArrowDown:columns, ArrowUp:-columns, Home:-index, End:noteCoverChoices.length-index };
     if (!(event.key in offsets)) return;
     event.preventDefault();
-    const next=Math.max(0,Math.min(noteCoverChoices.length-1,index+offsets[event.key]));
+    const next=Math.max(0,Math.min(noteCoverChoices.length,index+offsets[event.key]));
     grid.current?.querySelectorAll('button')[next]?.focus();
   }
   return createPortal(<dialog ref={dialog} className="qr-cover-dialog" aria-labelledby={heading}
@@ -68,15 +74,31 @@ function PickerDialog({ noteId, title, original:initialCover, prepare, onClose }
       const rect = dialog.current.getBoundingClientRect();
       if (event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) dismiss();
     }}>
-    <header><button type="button" aria-label="关闭封面选择" disabled={saving} onClick={dismiss}><Icon name="close" size={17}/></button>
+    <header><button data-qd-dismiss type="button" aria-label="关闭封面选择" disabled={saving} onClick={dismiss}><Icon name="close" size={17}/></button>
       <h2 id={heading}>选择封面<span className="qr-cover-sr">，{title}</span></h2></header>
-    <div className="qr-cover-scroll"><div className="qr-cover-grid" ref={grid} role="group" aria-label="封面照片">
+    <div className="qr-cover-scroll">
+      <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={async event=>{
+        const file=event.currentTarget.files?.[0];
+        event.currentTarget.value='';
+        if (!file) return;
+        setSaving(true);
+        setError('');
+        try {
+          const choice={id:'local-'+crypto.randomUUID(),url:await readGuidePhoto(file)};
+          setUpload(choice);
+          setDraft(choice.id);
+        } catch (cause) {setError(cause instanceof Error ? cause.message : '图片读取失败。');}
+        finally {setSaving(false);}
+      }}/>
+      <div className="qr-cover-grid" ref={grid} role="group" aria-label="封面照片">
       {noteCoverChoices.map(({id,url},i)=><button type="button" className="qr-cover-choice" key={id} disabled={saving}
         aria-label={'封面照片 '+(i+1)} aria-pressed={draft===id} onKeyDown={event=>arrow(event,i)}
         onClick={()=>{setDraft(id);setError('');}}>
         <img alt="" src={url} loading="lazy" decoding="async"/>
         {draft===id && <span className="qr-cover-check"><Icon name="check" size={13}/></span>}
       </button>)}
+      <button type="button" className="qr-cover-choice qr-upload-cover" aria-label="上传图片" title="上传图片"
+        disabled={saving} onKeyDown={event=>arrow(event,noteCoverChoices.length)} onClick={()=>input.current?.click()}><Icon name="plus" size={24}/></button>
     </div></div>
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={saving || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>

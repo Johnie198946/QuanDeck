@@ -67,7 +67,7 @@ export function ReviewTimePicker({ anchor, value, allowClear=true, onApply, onCl
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
     }}>
-    <header><button type="button" aria-label="关闭时间选择" onClick={onClose}><Icon name="close" size={16}/></button><h2 id={title}>选择时间</h2></header>
+    <header><button data-qd-dismiss type="button" aria-label="关闭时间选择" onClick={onClose}><Icon name="close" size={16}/></button><h2 id={title}>选择时间</h2></header>
     <div className="qr-time-parts" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
         event.preventDefault(); confirm();

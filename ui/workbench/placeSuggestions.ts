@@ -24,14 +24,14 @@ export function describePlace(p: ReadingPlace) {
   if (p.lat !== undefined && p.lon !== undefined) return `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
   return p.url ? '地图链接' : '手动地址 · 未定位';
 }
-export function localChoices(query:string, places:ReadingPlace[] = []):PlaceChoice[] {
+export function localChoices(query:string, places:ReadingPlace[] = [],includeNearby=true):PlaceChoice[] {
   const search = normalize(query);
   const terms = search.split(/\s+/).filter(Boolean);
   const known = places.map(place=>({
     choice:{place,detail:describePlace(place),origin:'local'} as PlaceChoice,
     search:normalize([place.label,place.address].filter(Boolean).join(' ')),
   }));
-  const matches = [...known,...nearby].filter(item=>terms.every(term=>item.search.includes(term)));
+  const matches = (includeNearby ? [...known,...nearby] : known).filter(item=>terms.every(term=>item.search.includes(term)));
   if (search) matches.sort((a,b)=>Number(normalize(b.choice.place.label)===search)-Number(normalize(a.choice.place.label)===search)
     || Number(normalize(b.choice.place.label).startsWith(search))-Number(normalize(a.choice.place.label).startsWith(search)));
   return uniqueChoices(matches.map(i=>i.choice)).slice(0,7);

@@ -11,7 +11,7 @@ import './reading-pictures.css';
 
 type Picture = { id: string; name: string; file?: OutputAttachment; url?: string };
 
-function pictureGroups(body: string, files: OutputAttachment[], urls: ReadonlyMap<string,string>) {
+export function pictureGroups(body: string, files: KnowledgeNote['attachments'], urls: ReadonlyMap<string,string>) {
   const saved = new Map(files.filter(isPreviewableNotePicture).map(file => [file.id,file]));
   const seen = new Set<string>();
   const groups: Picture[][] = [];
@@ -24,15 +24,18 @@ function pictureGroups(body: string, files: OutputAttachment[], urls: ReadonlyMa
       links.every(([,image,,id])=>saved.has(id)||image&&urls.has(id));
     if(!onlyPictures)finish();
     for (const [,image,alt,id] of links) {
-      const file = saved.get(id), url = image ? urls.get(id) : undefined;
-      if (seen.has(id) || (!file && !url)) continue;
-      seen.add(id);
-      current.push({id,name:alt || file?.name || '正文图片',file,url});
+      const originalId = saved.get(id)?.pictureSourceId ?? id;
+      const file = saved.get(originalId);
+      // Only unsaved paste placeholders may be shown before attachment ownership is recorded.
+      const url = image && (file || originalId.startsWith('pending-')) ? urls.get(originalId) : undefined;
+      if (seen.has(originalId) || (!file && !url)) continue;
+      seen.add(originalId);
+      current.push({id:originalId,name:alt || file?.name || '正文图片',file,url});
     }
     if(!onlyPictures)finish();
   }
   finish();
-  for (const file of saved.values()) if (!seen.has(file.id)) current.push({id:file.id,name:file.name,file,url:urls.get(file.id)});
+  for (const file of saved.values()) if (!file.inline && !file.pictureSourceId && !seen.has(file.id)) current.push({id:file.id,name:file.name,file,url:urls.get(file.id)});
   finish();
   return groups;
 }
@@ -71,7 +74,7 @@ function PictureDetail({onClose,children,portrait}:{onClose:()=>void;children:Re
   useEffect(()=>{const el=dialog.current,opener=document.activeElement;el?.showModal();return()=>{el?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};},[]);
   return <dialog ref={dialog} className="qpg-lightbox" data-portrait={portrait} aria-label="图片介绍" onKeyDown={e=>e.stopPropagation()}
     onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===dialog.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
-    <button type="button" className="qpg-lightbox-close" aria-label="关闭图片介绍" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
+    <button data-qd-dismiss type="button" className="qpg-lightbox-close" aria-label="关闭图片介绍" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
     <div className="qpg-lightbox-grid">{children}</div>
   </dialog>;
 }
@@ -82,10 +85,7 @@ export function ReadingPictures({note,body,files,urls,selectedId,select,onUpload
 }) {
   const picker=useRef<HTMLInputElement>(null),gallery=useRef<HTMLDivElement>(null);
   const [editing,setEditing]=useState(false),[portrait,setPortrait]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState('');
-  const base=useMemo(()=>{
-    const refs=new Set(files.filter(f=>f.pictureSourceId).map(f=>f.id));
-    return pictureGroups(body,files.filter(f=>!refs.has(f.id)),new Map([...urls].filter(([id])=>!refs.has(id))));
-  },[body,files,urls]);
+  const base=useMemo(()=>pictureGroups(body,files,urls),[body,files,urls]);
   const all=base.flat(),meta=note.pictureGallery,alias=files.find(file=>file.id===selectedId)?.pictureSourceId;
   const selected=all.find(p=>p.id===(alias??selectedId)),info=selected&&meta?.pictures[selected.id];
   async function work(run:()=>Promise<void>){

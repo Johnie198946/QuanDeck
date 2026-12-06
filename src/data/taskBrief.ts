@@ -51,10 +51,10 @@ export function taskBriefInput(card: BoardCard, notes: KnowledgeNote[], snapshot
       if (linked && todo?.follows) {
         add('原待办', linked.text);
         const origin = (todo.follows.legacy ? linked.followup?.progress : linked.progress)?.find(row => row.id === todo.follows!.progressId);
-        if (origin) add('跟进缘由', origin.text, origin.at);
+        if (origin) add('原事项进展', origin.text, origin.at);
       }
       for (const child of todos.filter(item => item.follows?.parentId === entry.todoId).slice(-2)) {
-        add(child.completedAt ? '已完成的跟进' : '待跟进', child.text, child.dueAt);
+        add(child.completedAt ? '已完成的关联日程' : '关联日程', child.text, child.dueAt);
       }
       if (todo?.outcome && !entry.followup) {
         add('收到的材料', [todo.outcome.url, ...todo.outcome.files?.map(file => file.name) ?? []].filter(Boolean).join(' · '), todo.outcome.at);
@@ -65,7 +65,7 @@ export function taskBriefInput(card: BoardCard, notes: KnowledgeNote[], snapshot
         const parent = snapshot.plans.find(row => row.id === plan.follows!.parentId);
         add('原日程', parent?.title);
         const origin = parent?.progress?.find(row => row.id === plan.follows!.progressId);
-        if (origin) add('跟进缘由', origin.text, origin.at);
+        if (origin) add('原事项进展', origin.text, origin.at);
       }
       if (plan?.outcomeText) add('日程成果', plan.outcomeText, plan.completedAt);
     }

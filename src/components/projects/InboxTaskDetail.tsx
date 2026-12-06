@@ -15,6 +15,8 @@ import { WORK_LABEL } from '../../data/orchestration';
 import { currentChangeRequestFor, deliveryReview } from '../../data/deliveryReview';
 import { updateProductReminder } from '../../data/productAttention';
 import { useWorkdeck } from '../../state/WorkdeckContext';
+import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { ProjectSpaceTaskComposer } from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import { NoteDelivery } from '../knowledge/NoteReceiptDetails';
 import { Icon } from '../ui/Icon';
 import { NoteDispatchTrail, type OpenNoteSource } from './NoteDispatchTrail';
@@ -69,6 +71,10 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     !!session?.runtime?.resultRevision && session.dispatchPhase === 'rejected';
   const reviewOutside = !row.partial && attention && !referenceIssue && !correcting && !permission && !blocked && !question && !resend && !paused?.available && (gate || !current || attention.label !== '待修改');
   const ledger=row.snapshot.collaboration;
+  const feedbackBranch = useMemo(() => !current && !closure && !gate && !blocked && !question &&
+    row.task.inputs?.some(input => input.noteSource) ?
+      buildProjectBranches(row.snapshot).find(branch => branch.taskId === row.task.id && branch.itemId === itemId) :
+      undefined, [current,closure,gate,blocked,question,row.snapshot,row.task,itemId]);
   const versionLabels=useMemo(()=>{
     const reviews=new Map(ledger?.reviews.map(review=>[review.submissionId,review.verdict]));
     const verdicts=new Map(ledger?.submissions.map(submission=>[submission.artifactId,reviews.get(submission.id)]));
@@ -221,6 +227,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     {!current && row.handledBlocker && recovery}
     {!current && version && <p className="qi-muted" role="status">这版成果已不可用。{versions.length>0 && <button type="button" className="qi-link" onClick={()=>setVersion(undefined)}>查看最新成果</button>}</p>}
     {!current && !version && !row.automaticReview && !row.problem && !row.partial && !paused && <p className="qi-muted">{row.group==='running'?'结果会显示在这里。':'暂未收到成果。'}</p>}
+    {feedbackBranch && <ProjectSpaceTaskComposer key={feedbackBranch.key} branch={feedbackBranch}/>}
     {showHistory && <InboxTaskHistory row={row} onOpenNote={onOpenNote}/>}
     {actionFooter ? createPortal(decisions,actionFooter) : decisions}
   </section>;

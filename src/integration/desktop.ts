@@ -1,3 +1,4 @@
+export type WorkBuddyConnectionStage = 'installing' | 'checking' | 'authorizing' | 'waiting';
 import type { ActivityModule, ActivityReview } from '../data/activityReview';
 import type { Snapshot, OutputAttachment } from '../data/types';
 import type { GatewaySettings, AgentIncident } from './contracts';
@@ -20,17 +21,46 @@ export type RuntimeAttachmentPreview = RuntimeAttachment & { truncated?: boolean
   { kind: 'html'; html: string }
 );
 export type CodexApprovalMode = 'manual' | 'ai' | 'full';
+export interface AgentApprovalSetting { tool: string; mode: CodexApprovalMode; supportedModes: CodexApprovalMode[] }
 export interface TaskAgentComparisonInput {
   projectId: string; taskId: string; itemId?: string; specId: string; expectedSpecRevision: number; agentIds: string[];
 }
 export type TaskAgentAlternative = { agentId: string; error: string } |
   { agentId: string; title: string; summary: string; body: string; sourceSessionId: string };
-export type FlightOffer={airline:string;number:string;departure:string;arrival:string;minutes:number;stops:number;price:number};
+export type FlightServiceStatus = { configured: boolean; stored: boolean };
+export type FlightQuery = { from: string; to: string; date: string; returnDate?: string; adults?: number; cabin?: number };
+export type FlightSegment = { from: string; to: string; airline: string; number: string; departure: string; arrival: string };
+export type FlightOffer = { id: string; airline: string; number: string; departure: string; arrival: string; minutes: number; stops: number; price: number;
+  currency: string; segments: FlightSegment[]; departureToken?: string; bookingToken?: string };
+export type FlightFare = { id: string; provider: string; name: string; price: number; currency: string;
+  billingCurrencies: string[]; baggage: string[]; canBook: boolean; phone?: string };
+type GoogleMapsStop = { label: string; lat: number; lon: number };
+export type GoogleMapsLeg = { from: GoogleMapsStop; to: GoogleMapsStop; departure?: string };
+export type GoogleNotePoint = {label:string;address?:string;lat?:number;lon?:number;placeId?:string;photoUrl?:string;kind?:string;photo?:{url:string;source:string;credit:string}};
+export type GoogleNoteMode = 'walking'|'driving'|'transit'|'bicycling';
+export type GoogleNoteLeg = {from:number;to:number;mode:GoogleNoteMode;departure?:string;label?:string};
+export type GoogleNoteRoute = {from:GoogleNotePoint;to?:GoogleNotePoint;stops?:GoogleNotePoint[];legs?:GoogleNoteLeg[];lookup?:boolean;visual?:boolean;nativeJourneys?:boolean;mode:GoogleNoteMode};
+export interface PlaceGuide {
+  title:string; lat?:number; lon?:number; category?:string; address?:string; summary?:string; summarySource?:string; summaryProvider:string;
+  photos:{url:string;credit:string;source?:string}[]; items:{heading?:string;text:string;source:string;provider:string}[];
+  hours?:string[]; official?:string; map?:string; access?:string; accessSource?:string; rating?:number; reviews?:number;
+}
 export interface DesktopHost {
-  searchFlights?(query:{from:string;to:string;date:string}):Promise<FlightOffer[]>;
+  notePlaceGuide?(place:GoogleNotePoint):Promise<PlaceGuide>;
+  openGoogleTransitPlanner?(input:{from:GoogleNotePoint;to:GoogleNotePoint;mode?:GoogleNoteMode}):Promise<void>;
+  noteRouteChoices?(input:import('../data/noteTimetable').JourneyQuery):Promise<import('../data/noteTimetable').JourneyReply>;
+  googleNoteMapFrame?(input:GoogleNoteRoute):Promise<string>;
+  searchEgoNotePlaces?(query:string):Promise<(GoogleNotePoint & {url:string})[]>;
+  flightServiceStatus?(): Promise<FlightServiceStatus>;
+  saveFlightServiceKey?(key: string): Promise<FlightServiceStatus>;
+  clearFlightServiceKey?(): Promise<FlightServiceStatus>;
+  searchFlights?(query: FlightQuery & {departureToken?: string}): Promise<FlightOffer[]>;
+  flightBookingFares?(query: FlightQuery & {bookingToken: string}): Promise<FlightFare[]>;
+  proceedFlightBooking?(id: string): Promise<void>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
   recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;
+  noteResultCover?(noteId:string, scope:{kind:'answer'|'receipt';id:string;projectId?:string}):Promise<string>;
   analyzeNotePictures?(noteId:string,fileIds:string[]):Promise<import('../data/pictureAI').NotePictureAnalysis[]>;
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
@@ -42,9 +72,13 @@ export interface DesktopHost {
   onKnowledgeChange?(listener: () => void): () => void;
   previewKnowledgeAttachment?(noteId: string, fileId: string): Promise<RuntimeAttachmentPreview>;
   importNoteDispatchFile?(project: string, file: File): Promise<import('../data/types').OutputAttachment>;
+  googleMapsStatus?(): Promise<{configured: boolean}>;
+  saveGoogleMapsKey?(key: string): Promise<{configured: boolean}>;
+  clearGoogleMapsKey?(): Promise<{configured: boolean}>;
+  openGoogleMapsPilot?(legs?: GoogleMapsLeg[]): Promise<void>;
   notePlaceStatus?():Promise<Record<'google'|'amap', boolean>>;
   configureNotePlace?(provider:'google'|'amap',key:string):Promise<void>;
-  searchNotePlace?(provider:'google'|'amap',query:string):Promise<{label:string;address?:string;url:string}[]>;
+  searchNotePlace?(provider:'google'|'amap',query:string):Promise<(GoogleNotePoint & {url:string})[]>;
   copyCanvasFile?(ownerId: string, fileId: string, projectId: string): Promise<import('../data/types').OutputAttachment>;
   readKnowledgePicturePreview?(noteId:string,fileId:string,enlarged:boolean):Promise<Uint8Array>;
   readKnowledgeImage?(noteId: string, fileId: string): Promise<Uint8Array>;
@@ -62,13 +96,20 @@ export interface DesktopHost {
   summarizeMethod?(input:import('../data/methodImport').MethodSummaryInput): Promise<string>;
   extractInspirations?(noteIds: string[]): Promise<import('../data/inspirationCanvas').IdeaCard[]>;
   generateKnowledgeGraph?(): Promise<{ count: number; noteCount: number; reused?: boolean }>;
+  onTaskReplyPreview?(callback:(event:{runId:string;projectId:string;taskId:string;itemId?:string;messageId?:string;delta:string})=>void):()=>void;
   onNoteAnswerProgress?(callback: (event: { requestId: string; noteId: string; stage: 'accepted' | 'responding' | 'reconnecting'; text?: string }) => void): () => void;
   stopAssistant?(requestId: string): Promise<{requestId:string; stopped:boolean}>;
   retryNoteTaskAnalysis?(projectId:string,taskId:string):Promise<void>;
   answerProjectChat?(input: { requestId:string; projectId:string; edit:boolean }): Promise<{ requestId:string; projectId:string; sourceSessionId:string; sourceConnectionId:string; restoredSession?:boolean; answer:string }>;
   onTaskIntakeProgress?(listener:(event:{projectId:string;taskId:string;attempt:string;text:string})=>void):()=>void;
   onProjectChatProgress?(listener: (event: { requestId:string; projectId:string; stage:'reading'|'loaded'|'accepted'|'responding'|'reconnecting'|'restoring'; ledgerCount?:number; blackboardCount?:number; text?:string }) => void): () => void;
-  expandKnowledge?(input: { cancellable?: boolean; workspaceEvidence?: import('../data/workspaceQuestion').WorkspaceEvidence } & import('../data/knowledgeNotes').QuestionMaterials & { parentAnswerId?:string; requestId: string; noteId: string; revision?: number; selection: { quote: string; offset: number }; question: string; usePublicSources?: boolean; publicLinks?: string[] }): Promise<{ evidenceReceipt?: import('../data/knowledgeNotes').NoteEvidenceReceipt; discussionProjectId?: string; discussionProjectName?: string; agentConnectionId?:string; conversationMode?:'new'|'resumed'|'replayed'; answer: string; sourceIds: string[]; sources?: import('../data/knowledgeNotes').PublicKnowledgeSource[]; unreadSources?: import('../data/knowledgeNotes').UnreadKnowledgeSource[]; note?: string }>;
+  expandKnowledge?(input: { cancellable?: boolean; workspaceEvidence?: import('../data/workspaceQuestion').WorkspaceEvidence } & import('../data/knowledgeNotes').QuestionMaterials & { ideaContext?: {idea:string;noteTitle?:string;noteBody:string}; parentAnswerId?:string; requestId: string; noteId: string; revision?: number; selection: { quote: string; offset: number }; question: string; usePublicSources?: boolean; publicLinks?: string[] }): Promise<{ evidenceReceipt?: import('../data/knowledgeNotes').NoteEvidenceReceipt; discussionProjectId?: string; discussionProjectName?: string; agentConnectionId?:string; conversationMode?:'new'|'resumed'|'replayed'; answer: string; sourceIds: string[]; sources?: import('../data/knowledgeNotes').PublicKnowledgeSource[]; unreadSources?: import('../data/knowledgeNotes').UnreadKnowledgeSource[]; note?: string }>;
+  getCodexBrowserMode?(): Promise<'auto' | 'ego-lite'>;
+  setCodexBrowserMode?(mode: 'auto' | 'ego-lite'): Promise<void>;
+  listPendingPermissionRuns?(): Promise<RuntimeRunView[]>;
+  getAgentApprovalSettings?(): Promise<AgentApprovalSetting[]>;
+  setAgentApprovalMode?(tool: string, mode: CodexApprovalMode): Promise<void>;
+  openPermissionSettings?(runId: string): Promise<void>;
   getCodexApprovalMode?(): Promise<CodexApprovalMode>;
   setCodexApprovalMode?(mode: CodexApprovalMode): Promise<void>;
   previewResultFiles?(projectId: string, artifactId: string, artifactHash: string): Promise<ResultFilePreview>;
@@ -94,17 +135,23 @@ export interface DesktopHost {
   platform: string;
   getConnection(): Promise<GatewaySettings>;
   agentSetupDirectory?(): Promise<string>;
+  connectWorkBuddy?(): Promise<import("./contracts").ConnectionTest>;
+  cancelWorkBuddyConnection?(): Promise<void>;
+  onWorkBuddyConnectionStage?(callback: (stage: WorkBuddyConnectionStage) => void): () => void;
   discussionDirectory?(projectId: string, action: 'read'|'choose'|'clear'): Promise<string | null>;
   chooseDirectory(): Promise<string | null>;
   chooseExecutable(): Promise<string | null>;
   bootstrap(values: Record<string, string | null>): Promise<Record<string, string | null>>;
+  answerTaskPriority?(input:{projectId:string;taskId:string;itemId?:string;question:string;answer:string;start?:boolean;retryInputId?:string}):Promise<{ok:boolean;message?:string}|void>;
+  draftWorkbenchBrief?(input:{requestId:string;projectId:string;taskId:string;itemId?:string;basis:string}):
+    Promise<import('../data/workbenchTaskBrief').WorkbenchBriefProposal>;
   analyzeProject?(input: import('../data/projectAnalysis').ProjectAnalysisInput): Promise<import('../data/projectAnalysis').ProjectAnalysis>;
   compareTaskAgents?(input: TaskAgentComparisonInput): Promise<{ alternatives: TaskAgentAlternative[] }>;
   command(name: string, args: unknown[]): Promise<unknown>;
   onStorageError(listener: (message: string) => void): () => void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
-  onNavigate(listener: (target: { projectId: string; planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string; view?: "plan" | "tasks" | "results" }) => void): () => void;
+  onNavigate(listener: (target: ({projectId: string; view?: "plan" | "tasks" | "results"} | {projectId?: string; view: "permissions"}) & { planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string }) => void): () => void;
   savePreference(key: string, value: string): Promise<void>;
   pasteKnowledgePictures?(): Promise<OutputAttachment[]>;
   importNoteFile?(file: File): Promise<OutputAttachment | null>;
@@ -119,6 +166,7 @@ export interface DesktopHost {
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }
 export interface RuntimeRunView {
+  pendingPermissions?: RuntimeRequest[];
   taskWorkspace?: import("../data/runtimeContracts").TaskWorkspaceReceipt;
   discussionIdle?: boolean;
   delivery?: import("../data/sessionDelivery").SessionDelivery;

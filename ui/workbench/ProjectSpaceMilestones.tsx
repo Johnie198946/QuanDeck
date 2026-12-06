@@ -35,7 +35,7 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
   const deliverable=plan.deliverable || (!branch.item && branch.task.brief?.deliverable);
   return createPortal(<dialog ref={dialog} className="qsm-dialog" aria-label={branch.title} onCancel={event=>{event.preventDefault();onClose();}}
     onClick={event=>{if(event.target===event.currentTarget){const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)onClose();}}}>
-    <button type="button" className="qsm-close qd-icon-btn" aria-label="关闭里程碑" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
+    <button data-qd-dismiss type="button" className="qsm-close qd-icon-btn" aria-label="关闭里程碑" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
     <div className="qsm-dialog-image"><MilestonePicture snapshot={snapshot} branch={branch} cover={cover}/></div>
     <div className="qsm-dialog-copy">
       <h2>{branch.title}</h2>

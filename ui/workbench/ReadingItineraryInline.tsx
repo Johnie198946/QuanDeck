@@ -24,10 +24,15 @@ export function itineraryNode(href: string, route: SavedItinerary) {
     }
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.readingStop = String(index);
-    button.setAttribute('aria-label','编辑地点 · ' + stop.label);
+    button.setAttribute('aria-label','查看地点攻略 · ' + stop.label);
     appendGlyph(button);
     const label=document.createElement('span'); label.textContent=stop.label; button.append(label); group.append(button);
   });
+  if (route.stops.length>1) {
+    const target=document.createElement('span');
+    target.dataset.noteTimetable=href;
+    group.append(target);
+  }
   return group;
 }
 

@@ -1,0 +1,72 @@
+html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-agenda .qh-agenda-groups {
+  grid-template-columns: minmax(0, 1fr);
+}
+.qh-agenda-records {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qh-agenda-records > li { min-width: 0; }
+.qh-agenda-records > li + li { border-top: 1px solid var(--qr-line); }
+.qh-agenda-records .qh-record-row time { width: 3.7em; flex-shrink: 0; }
+.qh-agenda-records .qh-entry-status { align-self: center; }
+.qh-agenda-records > li[data-located] > button { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
+.qh-agenda-records > li[data-delay=red] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-danger); }
+.qh-agenda-records > li[data-delay=orange] .qh-record-status[data-tone=neutral] { --state-color: var(--qr-warning); }
+
+.qh-agenda-detail { display: grid; min-width: 0; gap: 12px; }
+.qh-agenda-detail .qh-agenda-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.qh-agenda-facts .qh-entry-status { align-self: center; }
+.qh-agenda-facts time, .qh-agenda-facts > span, .qh-agenda-detail .qh-entry-origin { color: var(--qr-muted); font-size: 13px; }
+.qh-agenda-detail .qh-entry-origin > button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-align: start;
+  font-size: 13px;
+}
+.qh-agenda-detail .qh-entry-origin svg { flex: none; }
+html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-agenda .qh-agenda-detail .qh-entry-time :is(time, small) { font-size: 13px; }
+.qh-agenda-detail .qh-detail-action {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--qr-line);
+  border-radius: 999px;
+  background: var(--qr-surface);
+  color: var(--qr-ink);
+  font-size: 12px;
+}
+.qh-agenda-facts > .qh-detail-action { margin-inline-start: auto; }
+.qh-agenda-detail .qh-detail-action:hover { background: var(--qr-hover); }
+.qh-agenda-detail .qh-entry-detail, .qh-agenda-detail blockquote { margin: 0; }
+.qh-agenda-detail blockquote {
+  border-inline-start: 2px solid var(--qr-line);
+  padding-inline-start: 10px;
+  color: var(--qr-muted);
+  white-space: pre-wrap;
+}
+.qh-agenda-detail .qh-pending-review { justify-self: start; }
+.qh-agenda-detail .qh-entry-completion { border-top: 1px solid var(--qr-line); width: 100%; padding-top: 10px; }
+
+.qh-agenda-question-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  padding: 22px clamp(16px, 4vw, 54px) 30px;
+}
+.qh-agenda-source-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--qr-ink);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.qh-agenda-source-link svg { flex: none; align-self: center; }

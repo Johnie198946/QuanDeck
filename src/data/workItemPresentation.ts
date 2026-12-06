@@ -1,3 +1,4 @@
+import {plainDeliveryIssue} from './publicResearch';
 import { sessionView } from './derive';
 import { deriveProjectActivity, type ProjectActivityEntry } from './projectActivity';
 import { executionProgress, executionStage } from './executionProgress';
@@ -23,7 +24,7 @@ export function workItemPresentation(snapshot: Snapshot, orchestration: Orchestr
   const awaitingCompletion=partial&&!priority;
   const label=awaitingCompletion?'待补齐':idle && state==='paused'?'本轮已结束':WORK_LABEL[state];
   const progress=entry?executionProgress(entry.state,entry.step,entry.percent):awaitingCompletion?executionProgress('paused'):null;
-  const detail = delivery ? delivery.accepted ? '成果已认可。' : '完整候选成果已保存，等待验收。' : awaitingCompletion?redactRuntimeText(readiness.reason??'交付内容尚未补齐'):entry?.detail??item.waiting?.question??item.statusReason;
+  const detail = delivery ? delivery.accepted ? '成果已认可。' : '完整候选成果已保存，等待验收。' : awaitingCompletion?plainDeliveryIssue(redactRuntimeText(readiness.reason??'这版还有内容没完成。')):entry?.detail??item.waiting?.question??item.statusReason;
   const activityLabel = delivery || awaitingCompletion ? detail : entry?.detail ?? activityText(orchestration, { ...item, status: state });
   const attention = ['waiting_permission', 'waiting_reply', 'failed'].includes(state);
   return {

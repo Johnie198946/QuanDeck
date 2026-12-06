@@ -157,7 +157,8 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         ?? (state==='running' && signals[0].state==='pending' ? signals[0].attention : undefined);
       const reason = attention?.label ?? matching.find(signal=>signal.reason)?.reason;
       const attentionItem = attention?.itemId ? snapshot.orchestrations?.[task.id]?.items[attention.itemId] : undefined;
-      const attentionOwner = attention?.entry?.agentId ? 'agent' : attentionItem?.owner ??
+      const actionNeedsUser = state === 'review' || attention?.kind === 'permission' || attention?.kind === 'question' || attention?.kind === 'decision';
+      const attentionOwner = actionNeedsUser ? 'me' : attention?.entry?.agentId ? 'agent' : attentionItem?.owner ??
         (attentionItem?.executorId ? 'agent' : attention?.itemId ? undefined : task.owner);
       const owners = new Set<BoardOwner>();
       if (task.owner) owners.add(task.owner);
@@ -221,16 +222,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
     const parent = 'noteId' in entry ? byNoteTodo.get(noteKey(entry.noteId, entry.todoId))
       : entry.taskId ? byTask.get(JSON.stringify([entry.projectId, entry.taskId]))
       : byKey.get(JSON.stringify([entry.projectId, 'plan', entry.planId]));
-    // Older follow-ups lived inside the completed to-do. New follow-ups are regular
-    // calendar records, already represented by a card of their own.
-    if (entry.followup && !entry.linkedId) {
-      cards.push({ key:entry.key, projectId:parent?.projectId, project:parent?.project ?? entry.source,
-        title:entry.title, state:entry.done ? 'done' : entry.progress?.length ? 'running' : 'pending',
-        owners:['me'], ownerName:'我', at:entry.completedAt ?? entry.progress?.at(-1)?.at ?? new Date(entry.at).toISOString(),
-        due:new Date(entry.at).toISOString(), schedule:[entry], progress:entry.progress ?? [], results:[], steps:[],
-        sources:[{at:new Date(entry.at).toISOString(), title:entry.source, text:entry.title,
-          ...('noteId' in entry ? {noteId:entry.noteId, todoId:entry.todoId} : {})}] });
-    } else if (parent) {
+    if (parent) {
       (parent.schedule ??= []).push(entry);
     }
   }
@@ -261,7 +253,6 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
 }
 
 export function cardSource(card: BoardCard) {
-  if (card.schedule?.[0]?.followup) return { kind:'follow', label:'跟进' };
   if (card.owners.includes('agent')) return { kind:'agent', label:'AI 任务' };
   if (!card.taskId) return { kind:'agenda', label:'日程待办' };
   return { kind:'project', label:'项目任务' };
@@ -270,7 +261,7 @@ export function cardSource(card: BoardCard) {
 // The calendar carries overdue work to today's local clock. Keep the stored due date
 // for overdue calculations while using the displayed occurrence for navigation.
 export function agendaDisplayAt(entry: AgendaEntry, today: string, zone: string) {
-  if (!entry.done && dateInZone(entry.at, zone) < today) return carriedScheduleAt(entry.at, today, zone);
+  if (!entry.followup && !(entry.timing === 'immediate' && entry.remindAt === undefined) && !entry.done && dateInZone(entry.at, zone) < today) return carriedScheduleAt(entry.at, today, zone);
   return entry.at;
 }
 

@@ -176,5 +176,5 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     event.retryable=submittedId(id) && state==='unsent';
   }
   const time=(at:string)=>/^\d\d?:\d\d/.test(at) ? Date.parse(snapshot.date+'T'+at.padStart(5,'0')) || 0 : Date.parse(at)||0;
-  return events.sort((a,b)=>time(b.at)-time(a.at));
+  return events.sort((a,b)=>time(a.at)-time(b.at));
 }

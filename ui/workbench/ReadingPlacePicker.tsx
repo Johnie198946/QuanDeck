@@ -94,7 +94,7 @@ export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) 
       const rect=dialog.current.getBoundingClientRect();
       if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom) onClose();
     }}>
-    <header><button type="button" className="qr-place-icon qr-place-close" aria-label="取消选择地点" disabled={saving} onClick={onClose}><Icon name="close" size={17}/></button>
+    <header><button data-qd-dismiss type="button" className="qr-place-icon qr-place-close" aria-label="取消选择地点" disabled={saving} onClick={onClose}><Icon name="close" size={17}/></button>
       <h2 id={heading}>选择地点</h2></header>
     <form onSubmit={e=>{e.preventDefault();void save();}}>
       <fieldset disabled={saving}>

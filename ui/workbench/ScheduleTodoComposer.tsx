@@ -39,7 +39,7 @@ export function ScheduleTodoComposer({ date, initial, allowAllDay = true, close,
       if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)close();
     }}>
     <form onSubmit={e=>{e.preventDefault(); void save();}}>
-      <header><h2>{heading}</h2><button aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
+      <header><h2>{heading}</h2><button data-qd-dismiss aria-label={'关闭'+heading} type="button" disabled={saving} onClick={close}><Icon name="close" size={17}/></button></header>
       <label>{initial ? '日程标题' : '待办内容'}<input autoFocus required value={title} placeholder="需要做什么？" onChange={e=>setTitle(e.target.value)}/></label>
       <div>
         <div className="qr-todo-picker"><span>日期</span>
@@ -71,8 +71,8 @@ export function NewScheduleTodo({ date, zone, onSaved }: {
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
-      <Icon name="plus" size={16}/>添加日程
+    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+      <Icon name="plus" size={16}/><span>添加日程</span>
     </button>
     {open && <ScheduleTodoComposer date={date} close={close} onSave={async (title,day,time)=>{
       await createScheduleTodo(title,day,time,zone); close(); onSaved(day);

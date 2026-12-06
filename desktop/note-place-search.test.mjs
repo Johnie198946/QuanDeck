@@ -8,7 +8,7 @@ import { createNotePlaceSearch } from './app/note-place-search.mjs';
 test('map provider configuration survives restart, submits only explicit queries, and keeps provider coordinate systems',async t=>{
   const directory=await mkdtemp(path.join(tmpdir(),'quandeck-places-'));
   t.after(()=>rm(directory,{recursive:true,force:true}));
-  const vault={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from(value).reverse(),decryptString:bytes=>Buffer.from(bytes).reverse().toString()};
+  const vault={isAsyncEncryptionAvailable:async()=>true,encryptStringAsync:async value=>Buffer.from(value).reverse(),decryptStringAsync:async bytes=>({result:Buffer.from(bytes).reverse().toString()})};
   const calls=[];
   const fetcher=async (resource,options)=>{
     const url=new URL(resource);
@@ -21,8 +21,8 @@ test('map provider configuration survives restart, submits only explicit queries
   assert.deepEqual(maps.configured(),{google:false,amap:false});
   await assert.rejects(maps.search('amap','测试站'),/Key/);
   assert.throws(()=>maps.configure('other','bad'),/未知/);
-  maps.configure('google','google-sample-key');
-  maps.configure('amap','amap-sample-key');
+  await maps.configure('google','google-sample-key');
+  await maps.configure('amap','amap-sample-key');
   assert.equal((await readFile(path.join(directory,'note-map-google.key'))).includes('google-sample-key'),false);
   maps=createNotePlaceSearch(directory,vault,fetcher);
   assert.deepEqual(maps.configured(),{google:true,amap:true});
@@ -43,6 +43,6 @@ test('map provider configuration survives restart, submits only explicit queries
   assert.equal(JSON.stringify([google,amap]).includes('sample-key'),false);
   const denied=createNotePlaceSearch(directory,vault,async()=>({ok:true,json:async()=>({status:'0',info:'INVALID_USER_KEY'})}));
   await assert.rejects(denied.search('amap','测试站'),/Web 服务 Key/);
-  maps.configure('amap','');
+  await maps.configure('amap','');
   assert.deepEqual(maps.configured(),{google:true,amap:false});
 });

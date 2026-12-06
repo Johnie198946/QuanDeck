@@ -3,16 +3,16 @@ import remarkGfm from 'remark-gfm';
 type MarkdownNode = {type:string; tagName?:string; children?:MarkdownNode[]; value?:string;
   position?:{start:{line:number;column:number}};properties?:Record<string,unknown>};
 import { FigureCode } from '../../src/components/runtime/FigureCode';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { PreviewBody } from '../../src/components/runtime/AttachmentPreview';
 import { htmlText, isReviewSourceFile } from './monitorFile';
 import type { Anchor, ReviewMark, Segment } from './monitorAnnotations';
 
 type Props={markdown?:boolean;data:RuntimeAttachmentPreview;file:string;page:number;onPage:(page:number)=>void;mode:'layout'|'text';onMode:(m:'layout'|'text')=>void;
-  marks:ReviewMark[];draft?:Anchor;onDraft:(anchor:Anchor)=>void;onPick:(id:string)=>void;current?:string;canAnnotate?:boolean};
+  marks:ReviewMark[];draft?:Anchor; selecting?:boolean;onDraft:(anchor:Anchor)=>void;onPick:(id:string)=>void;current?:string;canAnnotate?:boolean};
 type Rect=NonNullable<Anchor['rect']>;
-export function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMode,marks,draft,onDraft,onPick,current,canAnnotate=true}:Props) {
+export const MonitorReviewDocument = memo(function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMode,marks,draft,selecting,onDraft,onPick,current,canAnnotate=true}:Props) {
   const paper=useRef<HTMLDivElement>(null), picture=useRef<HTMLDivElement>(null);
   const start=useRef<[number,number]|null>(null),[box,setBox]=useState<Rect>(),[pos,setPos]=useState<[number,number]>([.5,.5]);
   const [url,setUrl]=useState(''),[imageError,setImageError]=useState(false);
@@ -20,14 +20,30 @@ export function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMod
   const html=useMemo(()=>data.kind==='html'&&mode==='text'?htmlText(data.html):[],[data,mode]);
   const here=marks.filter(m=>m.anchor.file===file&&m.anchor.page===page);
   function block(part:string,value:string,label:string,base=0,key=part) {
-    const marksAt=here.flatMap(note=>(note.anchor.segments??[]).filter(s=>s.part===part && s.end>base && s.start<base+value.length).map(s=>({start:Math.max(0,s.start-base),end:Math.min(value.length,s.end-base),id:note.id})));
-    const points=Array.from(new Set([0,value.length,...marksAt.flatMap(m=>[m.start,m.end])])).sort((a,b)=>a-b);
-    return <span className="qmr-selectable" data-part={part} data-part-label={label} data-part-offset={base||undefined} key={key}>{points.slice(0,-1).map((n,i)=>{
-      const end=points[i+1],mark=marksAt.find(m=>m.start<=n && m.end>=end),text=value.slice(n,end);
-      return mark?<mark key={n} data-picked={mark.id===current||undefined} onClick={()=>{if(!window.getSelection()?.toString())onPick(mark.id);}}>{text}</mark>:text;
-    })}</span>;
+    const fragments = here.map(mark => ({id:mark.id, anchor:mark.anchor, number:marks.indexOf(mark)+1}));
+    if(draft?.file===file && draft.page===page) fragments.push({id:'draft',anchor:draft,number:0});
+    const intervals = fragments.flatMap(fragment => {
+      const segments=fragment.anchor.segments ?? [];
+      return segments.filter(segment=>segment.part===part && segment.end>base && segment.start<base+value.length)
+        .map(segment=>({...fragment, from:Math.max(0,segment.start-base), to:Math.min(value.length,segment.end-base),
+          pin:segment===segments.at(-1) && segment.end<=base+value.length}));
+    });
+    const points=[...new Set([0,value.length,...intervals.flatMap(interval=>[interval.from,interval.to])])].sort((a,b)=>a-b);
+    return <span className="qmr-selectable" data-part={part} data-part-label={label} data-part-offset={base||undefined} key={key}>
+      {points.slice(0,-1).map((start,index)=>{
+        const end=points[index+1], covering=intervals.filter(interval=>interval.from<=start && interval.to>=end);
+        const text=value.slice(start,end);
+        if(!covering.length)return text;
+        return <span key={start}><mark data-picked={covering.some(item=>item.id===current || item.id==='draft')||undefined}>{text}</mark>
+          {covering.filter(item=>item.pin && item.to===end).map(item=>item.id==='draft'
+            ? <i key="draft" data-review-anchor="draft" className={'qmr-draft-pin'+(selecting?' is-selecting':'')} aria-hidden="true"/>
+            : <button type="button" className="qmr-text-pin" key={item.id} data-review-anchor={item.id} data-number={item.number}
+                aria-label={'查看第 '+item.number+' 条注释'} onClick={()=>onPick(item.id)}/>)}</span>;
+      })}
+    </span>;
   }
-  function capture() {
+  function capture(event:React.SyntheticEvent) {
+    if ((event.target as Element).closest('button, input, select, textarea')) return;
     if (!canAnnotate) return;
     const sel=window.getSelection();
     if(!sel||sel.isCollapsed||!sel.rangeCount||!paper.current)return;
@@ -80,7 +96,7 @@ export function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMod
     {data.kind==='html'&&mode==='text'&&<div className="qmr-page">{html.length?html.map((s,i)=><p key={i}>{block('html'+i,s,'第 '+(i+1)+' 段')}</p>):<p>网页没有可选择的文字。</p>}</div>}
     {data.kind==='text'&&markdown&&<article className="qmr-page qmr-prose">
       <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[anchorMarkdown]} components={{
-        pre:({children})=><FigureCode alwaysDiagram>{children}</FigureCode>,
+        pre:FigureCode,
         span:({node,children})=>{
           const line=Number(node?.properties.dataSourceLine ?? 0);
           const offset=Number(node?.properties.dataSourceOffset ?? 0);
@@ -106,8 +122,8 @@ export function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMod
       onKeyDown={e=>{if(!canAnnotate||e.target!==e.currentTarget)return;const d:Record<string,[number,number]>={ArrowUp:[0,-.05],ArrowDown:[0,.05],ArrowLeft:[-.05,0],ArrowRight:[.05,0]};if(d[e.key]){e.preventDefault();setPos([Math.max(0,Math.min(1,pos[0]+d[e.key][0])),Math.max(0,Math.min(1,pos[1]+d[e.key][1]))]);}else if(e.key==='Enter'){e.preventDefault();useArea([pos[0],pos[1],0,0]);}}}>
       {url&&<img src={url} alt={data.name} draggable={false} onError={()=>setImageError(true)}/>}
       <span className="qmr-cursor" style={{left:pos[0]*100+'%',top:pos[1]*100+'%'}}/>
-      {here.filter(m=>m.anchor.rect).map(m=><button className="qmr-pin" key={m.id} style={style(m.anchor.rect!)} aria-label={'定位批注 '+(marks.indexOf(m)+1)} onClick={()=>onPick(m.id)}><b>{marks.indexOf(m)+1}</b></button>)}
-      {(box||draft?.file===file&&draft.rect)&&<span className="qmr-rect" style={style((box||draft!.rect)!)}/>}</div>
+      {here.filter(m=>m.anchor.rect).map(m=><button className="qmr-pin" data-review-anchor={m.id} key={m.id} style={style(m.anchor.rect!)} aria-label={'定位批注 '+(marks.indexOf(m)+1)} onClick={()=>onPick(m.id)}><b>{marks.indexOf(m)+1}</b></button>)}
+      {(box||draft?.file===file&&draft.rect)&&<span className="qmr-rect" data-review-anchor={box?undefined:"draft"} style={style((box||draft!.rect)!)}/>}</div>
       {canAnnotate&&<p id="qmr-image-help">点选或拖选图片区域。键盘可用方向键定位，Enter 选择。</p>}</div>}
     {imageError&&<p role="alert">图片无法读取，请下载原文件查看。</p>}
     {pages>0&&<div className="qmr-pagination">{sheet&&data.kind==='spreadsheet'?<label>工作表 <select aria-label="工作表" value={page} onChange={e=>onPage(Number(e.target.value))}>{data.sheets.map((s,i)=><option value={i} key={i}>{s.name}</option>)}</select></label>
@@ -119,4 +135,4 @@ export function MonitorReviewDocument({markdown,data,file,page,onPage,mode,onMod
     {(data.kind==='video'||data.kind==='pdf')&&<PreviewBody data={data}/>}
     {data.note&&<p className="qmr-file-note">{data.note}</p>}{data.truncated&&<p className="qmr-file-note">预览已截取部分内容，完整内容可下载原文件。</p>}
   </div>;
-}
+});

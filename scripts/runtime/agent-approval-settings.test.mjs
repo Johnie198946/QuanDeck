@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAgentApprovalSettings, verifyNativeMode } from './agent-approval-settings.mjs';
+
+test('legacy Codex grant is preserved only for Codex; settings are written per supported Agent', () => {
+  const rows = new Map([['runtime.codexApprovalMode','full']]);
+  const settings = createAgentApprovalSettings({read:(key, fallback) => rows.get(key) ?? fallback, write:(key,value) => rows.set(key,value)});
+  assert.deepEqual(settings.list().map(row => [row.tool, row.mode]), [
+    ['codex','full'],['workbuddy','manual'],['claude','manual'],['hermes','manual'],['dsh','manual'],
+  ]);
+  assert.equal(rows.size, 1);
+  settings.set('workbuddy','ai');
+  assert.equal(settings.get('codex'), 'full');
+  assert.equal(settings.get('claude'), 'manual');
+  assert.equal(settings.get('workbuddy'), 'ai');
+  for (const tool of ['hermes','dsh','custom','__proto__']) assert.throws(() => settings.set(tool,'full'), /不支持/);
+  assert.throws(() => settings.set('workbuddy','yes'), /不支持/);
+  rows.set('runtime.workbuddyApprovalMode', 'bad');
+  assert.equal(settings.get('workbuddy'), 'manual');
+});
+
+test('advanced modes require the selected source permission mode; older manual clients stay compatible', () => {
+  for (const [mode,source] of [['ai','auto'],['full','bypassPermissions'],['manual','default'],['manual',undefined]])
+    assert.doesNotThrow(() => verifyNativeMode('WorkBuddy',mode,source));
+  for (const [mode,source] of [['ai',undefined],['ai','default'],['manual','bypassPermissions'],['full','auto']])
+    assert.throws(() => verifyNativeMode('WorkBuddy',mode,source), /授权方式/);
+});

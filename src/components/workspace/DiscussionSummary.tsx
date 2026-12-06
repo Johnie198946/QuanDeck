@@ -235,7 +235,7 @@ function ConclusionDetails({ result, runId, context, onClose }: { result: NonNul
   const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const node = dialog.current; node?.showModal(); return () => { node?.close(); if (previous?.isConnected) previous.focus(); }; }, []);
   return createPortal(<dialog ref={dialog} className="qd-conclusion-reader" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><h2 id={titleId}>方案详情</h2><button type="button" className="qd-icon-btn" aria-label="关闭方案详情" onClick={onClose}><Icon name="close" size={18} /></button></header>
+    <header><h2 id={titleId}>方案详情</h2><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭方案详情" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div><MarkdownMessage text={result.summary} runId={runId} />{result.visualBlocks && <DiscussionCanvas blocks={result.visualBlocks} context={context} />}{result.charts?.map((chart,i) => <DiscussionChart key={i} chart={chart} />)}{result.attachments?.map((attachment,i) => <ReplyAttachment key={i} attachment={attachment} runId={runId} />)}{result.confirmed.length > 0 && <section className="qd-answer-section"><h3>已记录要点</h3><MarkdownMessage text={result.confirmed.map(t => `- ${t}`).join('\n')} runId={runId} /></section>}{result.open.length > 0 && <section className="qd-answer-section"><h3>{result.adopted ? '原讨论中的补充项' : '可补充的信息'}</h3><MarkdownMessage text={result.open.map(t => `- ${t}`).join('\n')} runId={runId} /></section>}</div>
   </dialog>, document.body);
 }

@@ -1,42 +1,50 @@
-import { useState } from 'react';
+import type { GoogleNoteRoute } from '../../src/integration/desktop';
 import { Icon } from '../../src/components/ui/Icon';
-import { PlaceMapLinks } from './PlaceMapLinks';
 import { useReadingDetail } from './ReadingDetailContext';
 import { providerMapUrl, type ReadingPlace, type SavedItinerary } from './readingPlace';
-import { PlaceMap, hasPoint, isOnLocalMap } from './map/PlaceMap';
+import { GoogleNoteMap } from './map/GoogleNoteMap';
+
+import { PlaceGuidePanel } from './PlaceGuidePanel';
 
 const noStops: SavedItinerary['stops'] = [];
-export function ReadingPlacePanel({place, itinerary, stopIndex=0}: {
-  place?:ReadingPlace; itinerary?:SavedItinerary; stopIndex?:number;
+export function ReadingPlacePanel({place, itinerary, mapRoute, stopIndex=0, presentation='guide', readOnly=false}: {
+  place?:ReadingPlace; itinerary?:SavedItinerary; mapRoute?:GoogleNoteRoute; stopIndex?:number; presentation?:'guide'|'map'; readOnly?:boolean;
 }) {
-  const [loadedKey,setLoadedKey] = useState('');
   const context = useReadingDetail();
   if (!place) return <p className="qr-reading-empty">这篇笔记尚未记录地点。</p>;
-  const stops = itinerary?.stops ?? noStops;
-  const selected = stops[stopIndex];
-  const point = hasPoint(place) ? place : undefined;
-  const local = !!point && isOnLocalMap(point);
-  const key = point ? point.lat+','+point.lon : '';
-  const ready = point && (local || loadedKey===key);
+  const noteStops = itinerary?.stops ?? noStops;
+  const selected = noteStops[stopIndex];
+  const defaultMode = itinerary?.roadTrip ? 'driving' : 'walking';
+  const route:GoogleNoteRoute = mapRoute ?? {
+    from:noteStops[0] ?? place, stops:noteStops, mode:defaultMode,
+    legs:noteStops.slice(1).map((_,i)=>({from:i,to:i+1,mode:noteStops[i].travelMode ?? defaultMode})),
+  };
+  const stops = route.stops ?? [];
+  const legs = route.legs ?? [];
+  const leg = legs.find(row=>row.from===stopIndex) ?? legs.find(row=>row.to===stopIndex);
+  const from = leg && stops[leg.from];
+  const to = leg && stops[leg.to];
+  const mode = leg?.mode ?? route.mode;
+  const directions = new URL('https://www.google.com/maps/dir/');
+  const query = (p:ReadingPlace) => p.lat!==undefined && p.lon!==undefined ? p.lat+','+p.lon : [p.label,p.address].filter(Boolean).join(' ');
+  if(from && to) directions.search=new URLSearchParams({api:'1',origin:query(from),destination:query(to),
+    travelmode:mode}).toString();
   function select(index:number) {
-    if (index!==stopIndex && stops[index]) context?.open({kind:'place',place:stops[index],itinerary,stopIndex:index});
+    const point=stops[index] ?? place;
+    if (point)context?.open({kind:'place',place:point,itinerary,mapRoute,stopIndex:index,readOnly,presentation:'guide'});
   }
-  return <section className="qr-place-view" aria-label="地点地图与详情">
-    {ready ? <div className={'qr-place-panel '+(local?'qr-local-map':'qr-linked-map')}>
-      <PlaceMap selected={point} stops={stops} local={local} stopIndex={stopIndex} onSelect={select}/>
-      <div className="qr-map-source">
-        {local && <><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> · </>}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
-      </div>
-    </div> : <div className="qr-place-prompt">
-      <Icon name="pin" size={28}/>
-      {point ? <button type="button" className="qr-primary-action" onClick={()=>setLoadedKey(key)}>载入此坐标的地图</button> : <p>此地点尚无地图坐标</p>}
-    </div>}
+  if(presentation==='guide')return <PlaceGuidePanel key={JSON.stringify([place.label,place.address,place.lat,place.lon,place.placeId])} place={place}
+    onMap={()=>context?.open({kind:'place',place,itinerary,mapRoute,stopIndex,readOnly,presentation:'map'})}
+    onEdit={readOnly?undefined:el=>context?.configurePlace(el)} hasRoute={legs.length>0}/>;
+  return <section className="qr-place-view"  data-route={legs.length?true:undefined} aria-label="地点地图与详情">
+    <div className="qr-place-panel">
+      <GoogleNoteMap route={route} selected={stopIndex} onSelect={select}/>
+    </div>
     <div className="qr-place-inspector">
       <div className="qr-place-inspector-head">
         <div aria-live="polite" aria-atomic="true">
           {stops.length>1 && <small>第 {stopIndex+1} 站 · 共 {stops.length} 站</small>}
-          <h3>{place.label}</h3>
+
         </div>
         {stops.length>1 && <div className="qr-place-step" role="group" aria-label="切换地点">
           <button type="button" aria-label="上一个地点" title="上一个地点" disabled={stopIndex===0} onClick={()=>select(stopIndex-1)}><Icon name="chevron-left" size={16}/></button>
@@ -44,9 +52,13 @@ export function ReadingPlacePanel({place, itinerary, stopIndex=0}: {
         </div>}
       </div>
       {(place.address || selected?.kind==='via' || !!selected?.days) && <p>{[place.address, selected?.kind==='via'?'经停':selected?.days?'停留 '+selected.days+' 天':''].filter(Boolean).join(' · ')}</p>}
-      <PlaceMapLinks place={place}/>
-      {place.url && !point && ![providerMapUrl('google',place),providerMapUrl('amap',place)].includes(place.url) &&
-        <a href={place.url} target="_blank" rel="noreferrer">打开原始地图链接</a>}
+      <div className="qr-place-map-links">
+        <button className="qr-map-edit" type="button" onClick={()=>select(stopIndex)}>地点攻略</button>
+        {!readOnly && <button className="qr-map-edit" type="button" onClick={e=>context?.configurePlace(e.currentTarget)}>编辑地点</button>}
+        <a href={providerMapUrl('google',place)} target="_blank" rel="noreferrer">Google 地图<Icon name="external" size={12}/></a>
+        {from && to && <a href={directions.href} target="_blank" rel="noreferrer" title={from.label+' → '+to.label}>{{driving:'驾车路线',walking:'步行路线',transit:'公共交通路线',bicycling:'骑行路线'}[mode]}<Icon name="external" size={12}/></a>}
+      </div>
+
     </div>
   </section>;
 }

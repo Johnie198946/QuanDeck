@@ -26,7 +26,7 @@ export function RunningRailActivity({projects,onOpen}:{projects:Snapshot[];onOpe
       </span>
       <span className="qd-rail-run-task">{entry.title}</span>
       <ActiveProgress name={entry.title} value={progress?.value} total={progress?.total}
-        text={progress?.mode==='steps' ? progress.value+'/'+progress.total+' 步' : undefined}/>
+        text={progress?.mode==='steps' ? progress.value+'/'+progress.total+' 步' : progress?.mode==='unknown' ? progress.stage : undefined}/>
     </span>)}
     {running.length>2 && <span className="qd-rail-more">另有 {running.length-2} 项</span>}
   </button>;

@@ -1,0 +1,104 @@
+html[data-workbench=desktop] .qd-product-home .qh-record-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  gap: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--qr-ink);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html[data-workbench=desktop] .qd-product-home .qh-record-row:hover { background: var(--qr-hover); }
+html[data-workbench=desktop] .qd-product-home .qh-task-record + .qh-task-record { box-shadow: inset 0 1px var(--qr-line); }
+html[data-workbench=desktop] .qd-product-home .qh-record-row:focus-visible {
+  outline: 2px solid var(--qr-accent);
+  outline-offset: -2px;
+}
+.qh-record-row .qh-record-title {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--qr-ink);
+}
+.qh-record-row .qh-record-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--qr-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.qh-record-row :is(.qh-record-status, .qh-record-chevron) { flex: none; }
+.qh-record-row .qh-record-chevron { color: var(--qr-muted); }
+.qh-record-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(80dvh, 740px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--qr-line);
+  border-radius: 16px;
+  background: var(--qr-surface);
+  color: var(--qr-ink);
+  box-shadow: 0 16px 64px rgb(0 0 0 / 14%);
+  overflow: hidden;
+}
+.qh-record-dialog[open] { display: flex; flex-direction: column; }
+.qh-record-dialog::backdrop { background: rgb(0 0 0 / 30%); }
+.qh-record-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: none;
+  gap: 16px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--qr-line);
+}
+.qh-record-dialog-head h2 {
+  align-self: center;
+  min-width: 0;
+  max-height: 22dvh;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.qh-record-dialog-head button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--qr-muted);
+}
+.qh-record-dialog-head button:hover { color: var(--qr-ink); background: var(--qr-hover); }
+.qh-record-dialog-body {
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+@media (max-width: 520px) {
+  html[data-workbench=desktop] .qd-product-home .qh-record-row { gap: 6px; padding-inline: 4px; }
+  .qh-record-dialog-head { padding: 14px; }
+  .qh-record-dialog-body { padding: 12px 14px 16px; }
+}

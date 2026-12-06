@@ -1,6 +1,7 @@
 /** Official Claude Agent SDK adapter. Uses the user's explicitly selected CLI and existing login. */
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { nativeCliPermissionMode, verifyNativeMode } from './agent-approval-settings.mjs';
 export async function loadClaudeSdk() {
   try { return await import('@anthropic-ai/claude-agent-sdk'); }
   catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error; return import(new URL('../../desktop/app/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs', import.meta.url).href); }
@@ -16,7 +17,7 @@ function inputStream() {
   const queued = []; let waiter, ended = false;
   return { push(value) { if (ended) throw new Error('Claude 输入流已关闭'); if (waiter) { waiter({ value, done: false }); waiter = null; } else queued.push(value); }, end() { ended = true; waiter?.({ done: true }); waiter = null; }, [Symbol.asyncIterator]() { return this; }, next() { if (queued.length) return Promise.resolve({ value: queued.shift(), done: false }); if (ended) return Promise.resolve({ done: true }); return new Promise(resolve => { waiter = resolve; }); } };
 }
-export async function createClaudeRuntime(connection, { onNotification = () => {}, onRequest = () => {}, onExit = () => {}, sdk: provided } = {}) {
+export async function createClaudeRuntime(connection, { onNotification = () => {}, onRequest = () => {}, onExit = () => {}, sdk: provided, approvalMode = 'manual' } = {}) {
   const sdk = provided || await loadClaudeSdk();
   let query, sessionId, closed = false, stream, turnId, readTask, nativeChild, nativeExit;
   const pending = new Map(), questions = new Map();
@@ -43,13 +44,17 @@ export async function createClaudeRuntime(connection, { onNotification = () => {
         nativeExit = new Promise(resolve => { nativeChild.once('exit', resolve); nativeChild.once('close', resolve); });
         return nativeChild;
       }, ...(resume ? { resume: sessionId } : { sessionId }),
-      permissionMode: 'default', canUseTool, settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
+      permissionMode: nativeCliPermissionMode(approvalMode), ...(approvalMode === 'full' && {allowDangerouslySkipPermissions: true}),
+      canUseTool, settingSources: ['user', 'project', 'local'], forwardSubagentText: true,
       extraArgs: { 'replay-user-messages': null }, ...(connection.model ? { model: connection.model } : {}), stderr: () => {} } });
     readTask = (async () => {
       try {
         for await (const message of query) {
           if (message.type === 'user' && message.isReplay && message.uuid && pending.has(message.uuid)) { sourceStarted(message.uuid); const p = pending.get(message.uuid); clearTimeout(p.timer); pending.delete(message.uuid); p.resolve({ turn: { id: message.uuid } }); }
-          if (message.type === 'system' && message.subtype === 'init' && message.session_id) sessionId = message.session_id;
+          if (message.type === 'system' && message.subtype === 'init') {
+            verifyNativeMode('Claude', approvalMode, message.permissionMode);
+            if (message.session_id) sessionId = message.session_id;
+          }
           if (message.type === 'assistant') {
             sourceStarted();
             const text = blocksText(message.message?.content);
@@ -71,9 +76,11 @@ export async function createClaudeRuntime(connection, { onNotification = () => {
           if (message.type === 'system' && message.subtype === 'session_writes_lost') emit({ error: 'Claude 报告源会话保存失败，请检查磁盘空间', status: 'failed' });
         }
         if (!closed) { closed = true; rejectAdmissions(new Error('Claude 源端已关闭')); onExit(new Error('Claude 源端已关闭')); }
-      } catch (error) { rejectAdmissions(error); if (!closed) { closed = true; onExit(error); } }
+      } catch (error) { rejectAdmissions(error); if (!closed) { closed = true; stream.end(); query.close(); onExit(error); } }
     })();
     await query.initializationResult();
+    // Ask the source to enter (or confirm) this mode before sending any work.
+    if (approvalMode !== 'manual') await query.setPermissionMode(nativeCliPermissionMode(approvalMode));
     return { thread: { id: sessionId } };
   };
   return {

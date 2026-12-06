@@ -1,4 +1,3 @@
-.qps-task-drawer.is-reading-report{width:min(900px,100%);}
 .qps-report-page{container-type:inline-size;max-width:730px;margin:auto;padding-bottom:12px;}
 .qps-report-tools,.qps-report-tools button,.qps-report-byline,.qps-report-provenance,.qps-report-provenance button{display:flex;align-items:center;}
 .qps-report-tools{gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:14px;}

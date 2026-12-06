@@ -7,6 +7,10 @@ export interface TaskReport {
   state:string; version?:number; sourceTitles:string[];
 }
 
+export function selectedTaskReport(reports:TaskReport[], id?:string) {
+  return reports.find(({delivery,record})=>id && [delivery.id,record.id,record.outputId,record.artifactId].includes(id)) ?? reports[0];
+}
+
 /** Conversation turns remain in the activity feed. A report needs its own registered output or submission. */
 export function projectSpaceTaskReports(snapshot:Snapshot,taskId:string,itemId?:string):TaskReport[] {
   const ledger=snapshot.collaboration;

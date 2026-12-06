@@ -2,7 +2,7 @@ import type { OutputAttachment } from './types';
 
 export type OutcomeDraft = {
   revision?: string; text: string; url: string; projectId: string; purpose: string;
-  date: string; time: string; files: OutputAttachment[]; expectedAt: string | null;
+  files: OutputAttachment[]; expectedAt: string | null;
 };
 
 const prefix = 'quandeck.agenda-outcome-draft.v1.';
@@ -12,7 +12,7 @@ export function outcomeDraftKey(entry: string, mode = 'record') {
 export function readOutcomeDraft(key: string): OutcomeDraft | undefined {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (value && ['text','url','projectId','purpose','date','time'].every(k => typeof value[k] === 'string') &&
+    if (value && ['text','url','projectId','purpose'].every(k => typeof value[k] === 'string') &&
         Array.isArray(value.files)) return value;
   } catch { /* The editor can still open when the local cache is unavailable. */ }
 }

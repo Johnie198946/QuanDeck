@@ -1,5 +1,16 @@
+import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
+import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
+import { locateRevisionQuote } from '../../data/noteRevision';
+import { NoteCommentTrack } from './NoteCommentTrack';
+import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
+import type { NoteRevisionTarget } from './NoteRevisionActions';
+import { type KnowledgeLibrary, type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
+import { writerLines } from './noteEditorLines';
+import { placeTrayAfterLine, removeTrayHost } from './noteTrayPlacement';
+import { NoteResultTray } from './NoteResultTray';
 import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Snapshot } from '../../data/types';
 import { NoteReceiptDetails } from './NoteReceiptDetails';
 import { createPortal } from 'react-dom';
@@ -16,64 +27,154 @@ interface Props {
   body: string;
   indexed: boolean;
   noteId: string;
-  anchors: ReceiptAnchor[];
+  anchors?: ReceiptAnchor[];
+  answers:NoteExpansion[];
+  library:KnowledgeLibrary;
+  imageUrls:ReadonlyMap<string,string>;
+  revisionEdit:ReturnType<typeof useNoteRevisionEdit>;
+  onOpenAnswer:(id:string)=>void;
   read?: string[];
   onOpen: OpenNoteReceipt;
 }
-interface Pin { x:number; y: number; anchors: ReceiptAnchor[] }
+interface AnswerAnchor { answer:NoteExpansion; selection:NoteSelection }
+interface LineEntries { anchors:ReceiptAnchor[]; answers:AnswerAnchor[] }
+interface Tray extends LineEntries { host:HTMLElement; key:string }
+const noAnchors:ReceiptAnchor[]=[];
+interface Pin { x:number; y:number; anchors:ReceiptAnchor[]; result?:boolean }
 
 function uniqueReceipts(anchors: ReceiptAnchor[]) {
   return Array.from(new Map(anchors.flatMap(anchor => anchor.receipts.map(row => [row.id,row] as const))).values())
     .sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
-export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,read,onOpen}:Props) {
+export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,read,onOpen}:Props) {
   const reading = useReadingDetail();
+  const hasCommentDrawer=!!reading;
+  const applyRevision:NoteRevisionTarget['apply']=revisionEdit.apply;
   const [pins,setPins]=useState<Pin[]>([]);
+  const [trays,setTrays]=useState<Tray[]>([]);
   const [detached,setDetached]=useState<ReceiptAnchor[]>([]);
   const [opened,setOpened]=useState<string[]>();
+  const [result,setResult]=useState<NoteReceipt>();
   const [selectedId,setSelectedId]=useState<string | null>(null);
   const [error,setError]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
+  const trayHosts=useRef(new Map<string,HTMLElement>());
+  useLayoutEffect(()=>{
+    const hosts=trayHosts.current;
+    return ()=>{
+      for(const host of hosts.values())removeTrayHost(host);
+      hosts.clear();
+    };
+  },[noteId]);
   useEffect(()=>{
-    if (!indexed) {setPins([]);setDetached([]);return;}
+    // Keep the current cards mounted while the parser catches up to typing.
+    if (!indexed) return;
     const root=sheet.current, editor=root?.querySelector<HTMLElement>('.qd-writer-content'), seed=root?.querySelector<HTMLElement>('[data-note-source]');
     if (!root || !editor || !seed) return;
     let frame=0;
     const tone='qd-returned-passage';
+    const emphasized=new Set<HTMLElement>();
+    const hosts=trayHosts.current;
+    function clearEmphasis(){for(const node of emphasized) delete node.dataset.receiptAcknowledged;emphasized.clear();}
     function position() {
+      clearEmphasis();
       const layer=root!.getBoundingClientRect(), scale=layer.height / root!.offsetHeight || 1;
       const ranges:Range[]=[], points:Pin[]=[], lost:ReceiptAnchor[]=[];
+      const grouped=new Map<number,LineEntries>();
+      function entries(line:number) {
+        const group=grouped.get(line);
+        if(group) return group;
+        const next:LineEntries={anchors:[],answers:[]};
+        grouped.set(line,next);
+        return next;
+      }
+      const lines=new Map(writerLines(editor!,seed!,body).map(line=>[line.lineIndex,line]));
+      function endingLine(selection:NoteSelection | undefined) {
+        const at=selection && locateRevisionQuote(body,selection);
+        if(at===undefined || !selection)return;
+        const last=body.slice(0,at+selection.quote.trimEnd().length).split('\n').length-1;
+        const first=last-selection.quote.trimEnd().split('\n').length+1;
+        // A selection can include a fenced block's closing delimiter or a table divider.
+        for(let line=last;line>=first;line--)if(lines.has(line))return lines.get(line);
+      }
+      for(const answer of hasCommentDrawer ? [] : answers) {
+        if(answer.sourceIdeaId || !answer.answer.trim()) continue;
+        const selection=previewAnswerSelection(body, answer);
+        const line=endingLine(selection);
+        if(!selection || !line) continue;
+        entries(line.lineIndex).answers.push({answer,selection});
+        const range=resolveNoteRange(editor!,seed!,body,selection);
+        if(range)ranges.push(range);
+      }
       for (const anchor of anchors) {
         const selection=receiptSelection(anchor,body);
-        const range=selection && resolveNoteRange(editor!,seed!,body,selection);
+        const lineAnchor=endingLine(selection);
+        const range=selection && (resolveNoteRange(editor!,seed!,body,selection) ?? lineAnchor?.range);
+        if(!hasCommentDrawer && lineAnchor && anchor.receipts.some(row=>row.kind==='成果' && row.entry)) {
+          entries(lineAnchor.lineIndex).anchors.push(anchor);
+        }
+        if (range && anchor.acknowledged) {
+          for(const edge of [range.startContainer,range.endContainer]) {
+            const line=edge.parentElement?.closest<HTMLElement>('p,li,h1,h2,h3,blockquote');
+            if(line && editor!.contains(line)) {line.dataset.receiptAcknowledged='true';emphasized.add(line);}
+          }
+        }
+        const resultPin=!!anchor.selection && anchor.receipts.some(row=>row.kind==='成果' && row.entry);
+        if(!resultPin && hasCommentDrawer && anchor.receipts.some(row=>row.kind==='成果' && row.entry))continue;
         const rect=range && Array.from(range.getClientRects()).filter(box=>box.height && box.width).at(-1);
         if (!range || !rect) {lost.push(anchor);continue;}
         ranges.push(range);
         const y=((rect.top+rect.bottom)/2-layer.top)/scale-root!.clientTop;
+        if(resultPin) {
+          const x=Math.min(root!.clientWidth-22,(rect.right-layer.left)/scale+2);
+          const existing=points.find(point=>point.result && Math.abs(point.y-y)<4 && Math.abs(point.x-x)<4);
+          if(existing)existing.anchors.push(anchor);
+          else points.push({x,y,anchors:[anchor],result:true});
+          continue;
+        }
         const line=range.cloneRange();
         const paragraph=range.endContainer.parentElement?.closest('p,li,h1,h2,h3,div');
         if(paragraph)line.selectNodeContents(paragraph);
         const right=Array.from(line.getClientRects()).reduce((edge,box)=>
           box.top<rect.bottom && box.bottom>rect.top ? Math.max(edge,box.right) : edge,rect.right);
-        const x=Math.min(root!.clientWidth-52,(right-layer.left)/scale+5);
+        const x=Math.min(root!.clientWidth-88,(right-layer.left)/scale+5);
         // Two selections can finish on the same screen row. One capsule opens both.
-        const existing=points.find(point=>Math.abs(point.y-y)<19);
+        const existing=points.find(point=>!point.result && Math.abs(point.y-y)<19);
         if(existing){existing.anchors.push(anchor);existing.x=Math.max(existing.x,x);}
         else points.push({x,y,anchors:[anchor]});
       }
       if(typeof Highlight==='function') CSS.highlights.set(tone,new Highlight(...ranges));
-      setPins(points);setDetached(lost);
+      const nextTrays:Tray[]=[];
+      for(const [line,group] of grouped) {
+        const key=group.anchors[0]?.key ?? 'answer:'+group.answers[0].answer.id;
+        let host=hosts.get(key);
+        if(!host) {
+          host=document.createElement('span');
+          host.dataset.noteResultTray='';
+          host.contentEditable='false';
+          hosts.set(key,host);
+        }
+        placeTrayAfterLine(lines.get(line)!.range,editor!,host);
+        nextTrays.push({host,...group,key});
+      }
+      const activeKeys=new Set(nextTrays.map(tray=>tray.key));
+      for(const [key,host] of hosts) {
+        if(!activeKeys.has(key)){removeTrayHost(host);hosts.delete(key);}
+      }
+      setPins(points);setDetached(lost);setTrays(nextTrays);
     }
     function queue() { cancelAnimationFrame(frame);frame=requestAnimationFrame(position); }
     position();
     const resize=new ResizeObserver(queue);
     resize.observe(root);resize.observe(editor);
-    const mutation=new MutationObserver(queue);
+    const mutation=new MutationObserver(records=>{
+      if(records.some(record=>!((record.target instanceof Element ? record.target : record.target.parentElement)?.closest('[data-note-result-tray]'))))queue();
+    });
     mutation.observe(editor,{childList:true,characterData:true,subtree:true,attributeFilter:['style','src']});
     root.addEventListener('load',queue,true);
-    return ()=>{cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);globalThis.CSS?.highlights?.delete(tone);};
-  },[anchors,body,indexed,sheet]);
+    return ()=>{clearEmphasis();cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);globalThis.CSS?.highlights?.delete(tone);};
+  },[anchors,answers,body,indexed,noteId,sheet,hasCommentDrawer]);
 
   useEffect(()=>{
     if(!opened) return;
@@ -83,10 +184,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
 
   const isUnread=(row:NoteReceipt)=>!row.silent && !read?.includes(row.id);
 
-  function reveal(group:ReceiptAnchor[]) {
+  function reveal(group:ReceiptAnchor[], selected?:NoteReceipt) {
     setOpened(group.map(anchor=>anchor.key));
     const rows=uniqueReceipts(group);
-    setSelectedId((rows.find(isUnread) ?? rows[0]).id);
+    setSelectedId((selected ?? rows.find(row=>row.kind==='成果' && isUnread(row)) ?? rows.find(row=>row.kind==='成果') ?? rows.find(isUnread) ?? rows[0]).id);
     setError('');
     const unread=rows.filter(isUnread);
     if(unread.length) void acknowledge(unread.map(row=>row.id));
@@ -102,28 +203,81 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors,rea
     }catch{setError('已读标记未保存。');}
   }
 
+  const resultProject = result && projects.find(project=>project.project.id===result.projectId && !project.project.deletedAt);
+  const resultBranch = resultProject && buildProjectBranches(resultProject)
+    .find(branch=>branch.taskId===result.taskId && branch.itemId===result.itemId);
+  const showResultButton = ({anchors, x, y}:Pin) => {
+    const results=uniqueReceipts(anchors).filter(row=>row.kind==='成果' && row.entry);
+    const unread=results.filter(isUnread);
+    const next=unread[0] ?? results[0];
+    return <button type="button" className="qnr-pill qnr-selection-result" style={{left:x, top:y}}
+      aria-label={unread.length ? '查看任务成果，'+unread.length+'条未读' : '查看任务成果'}
+      data-unread={!!unread.length} onClick={()=>{
+        const project=projects.find(item=>item.project.id===next.projectId && !item.project.deletedAt);
+        if(!project || !buildProjectBranches(project).some(branch=>branch.taskId===next.taskId && branch.itemId===next.itemId)) {
+          reveal(anchors,next);
+          return;
+        }
+        setResult(next);
+        if(isUnread(next))void acknowledge([next.id]);
+      }}>
+      {unread.length || <Icon name="box" size={11}/>}
+    </button>;
+  };
+
   const showButton=(group:ReceiptAnchor[],y?:number,x?:number)=>{
     const records=uniqueReceipts(group);
     const count=unreadReceiptCount(group,read);
-    const label=(records.find(isUnread) ?? records[0]).kind;
+    const ack=group.find(anchor=>anchor.acknowledged)?.acknowledged;
+    const first=records.find(row=>row.kind==='成果' && isUnread(row)) ?? records.find(row=>row.kind==='成果') ?? records.find(isUnread) ?? records[0];
+    const label=records.length ? first.kind : '已受理';
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
-      aria-label={(y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'')} onClick={e=>{
+      aria-label={records.length ? (y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : 'Agent 已受理，查看任务'} onClick={e=>{
+      if(!records.length){if(ack)onOpen(ack);return;}
       if(!reading){reveal(group);return;}
       const unread=records.filter(isUnread);
       if(unread.length)void acknowledge(unread.map(r=>r.id));
-      reading.open({kind:'messages',receiptIds:records.map(r=>r.id)},e.currentTarget);
+      reading.open({kind:'messages',receiptIds:[first,...records.filter(row=>row!==first)].map(r=>r.id)},e.currentTarget);
     }}>
-      <Icon name={label==='成果'?'box':'message'} size={11}/>{label}{records.length>1 && <span>{records.length}</span>}
+      {ack && <span className="qnr-ack-icon" title="Agent 已受理"><Icon name="check" size={12}/></span>}
+      {label!=='已受理' && <><Icon name={label==='成果'?'box':'message'} size={11}/>{label}</>}{records.length>1 && <span>{records.length}</span>}
     </button>;
   };
   const group=opened ? anchors.filter(anchor=>opened.includes(anchor.key)) : [];
   const rows=uniqueReceipts(group);
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
-    <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>
+    {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
+      onOpenAnswer={onOpenAnswer} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
+    {trays.map(({host,anchors:group,answers:questions,key})=>{
+      const records=uniqueReceipts(group);
+      return createPortal(<>
+        {questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
+          library={library} imageUrls={imageUrls} files={library.notes.find(n=>n.id===noteId)?.attachments}
+          revision={{selection,apply:applyRevision}} open={()=>onOpenAnswer(answer.id)}/>)}
+        {group.map(anchor=>{
+          const selection=receiptSelection(anchor,body);
+          const latest=new Map<string,NoteReceipt>();
+          for(const row of anchor.receipts) {
+            if(row.kind!=='成果' || !row.entry)continue;
+            const id=JSON.stringify([row.projectId,row.taskId,row.itemId]);
+            if(!latest.has(id))latest.set(id,row);
+          }
+          return [...latest.values()].map(row=><NoteResultTray key={anchor.key+row.id} noteId={noteId} row={row}
+            revision={selection && {selection,apply:applyRevision}} open={trigger=>{
+            if(!reading){reveal(group,row);return;}
+            if(isUnread(row))void acknowledge([row.id]);
+            reading.open({kind:'messages',receiptIds:[row,...records.filter(record=>record!==row)].map(record=>record.id)},trigger);
+          }}/>);
+        })}
+      </>,host,key);
+    })}
+    {!!anchors.length && <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{pin.result ? showResultButton(pin) : showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>}
     {!!detached.length && <div className="qnr-detached"><span>原文位置已变化</span>{showButton(detached)}</div>}
+    {result && resultProject && resultBranch && <ProjectSpaceTaskDrawer snapshot={resultProject} branch={resultBranch}
+      initialTab={1} initialReportId={result.entry?.artifactId ?? result.entry?.record.id ?? result.resultId} onClose={()=>setResult(undefined)}/>}
     {opened && createPortal(<dialog ref={dialog} className="qnr-dialog" aria-label="笔记任务回执" onCancel={()=>setOpened(undefined)}>
-      <header className="qnr-dialog-head"><h2><Icon name="inbox" size={19}/>任务回执</h2><button autoFocus type="button" className="qd-icon-btn" aria-label="关闭回执" onClick={()=>setOpened(undefined)}><Icon name="close" size={16}/></button></header>
+      <header className="qnr-dialog-head"><h2><Icon name="inbox" size={19}/>任务回执</h2><button data-qd-dismiss autoFocus type="button" className="qd-icon-btn" aria-label="关闭回执" onClick={()=>setOpened(undefined)}><Icon name="close" size={16}/></button></header>
       <details className="qnr-origin" open={group.some(anchor=>detached.includes(anchor)) || undefined}>
         <summary><Icon name="pencil" size={14}/>查看发出的原文</summary>
         {group.map(anchor=><blockquote key={anchor.key}>{anchor.quote}</blockquote>)}

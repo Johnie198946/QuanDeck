@@ -40,15 +40,16 @@ interface DispatchProjectForm {
   backRef: RefObject<HTMLButtonElement | null>;
   onReturn: (draft: SavedProjectDraft) => void;
 }
-export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
+export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}: {
   onCancel:()=>void;
   onCreated:(projectId:string,projectName:string,retained?:SavedProjectDraft)=>void;
   dispatch?: DispatchProjectForm;
+  collectionNoteId?: string;
 }) {
   const {api,refreshProjects,switchProject,toast} = useWorkdeck();
   const [draft,setDraft] = useState<CreationDraft>(()=>dispatch?.initial ?? emptyProjectDraft());
   const guided = !dispatch && document.documentElement.dataset.workbench === 'desktop';
-  const draftKey = dispatch?.draftKey ?? (guided ? 'guided-project' : 'current');
+  const draftKey = dispatch?.draftKey ?? (collectionNoteId ? 'note-favorite-' + collectionNoteId : guided ? 'guided-project' : 'current');
   const initialDraft = dispatch?.initial;
   const backRef = dispatch?.backRef;
   const [ready,setReady] = useState(false);
@@ -204,7 +205,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
       if (!receipt.ok || !receipt.projectId) throw Error(receipt.message || '项目未能创建');
       created.current = true;
       await clearProjectDraft(draftKey).catch(()=>{});
-      if (dispatch) {
+      if (dispatch || collectionNoteId) {
         await refreshProjects().catch(()=>toast('项目列表暂未刷新。','error'));
       } else {
         await refreshProjects();
@@ -221,13 +222,13 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
     const retained={...draft,id:crypto.randomUUID(),step,furthest,selected,analysis,needsUpdate,omitted,workspacePath:dispatch?.workspacePath};
     try {
       await storeProjectDraft(draftKey,retained);
-      if (!dispatch && !await switchProject(creationConflict.id)) throw Error('项目无法打开，本次填写已保存为草稿。');
+      if (!dispatch && !collectionNoteId && !await switchProject(creationConflict.id)) throw Error('项目无法打开，本次填写已保存为草稿。');
       created.current=true;
       onCreated(creationConflict.id,creationConflict.name,retained);
     } catch(cause) { setError(cause instanceof Error ? cause.message : '本次填写未能保存为草稿，请重试。'); }
     finally { lock.current=false;setBusy(false); }
   };
-  const backLabel = dispatch ? '返回笔记派工' : '返回帮你管';
+  const backLabel = dispatch ? '返回笔记派工' : collectionNoteId ? '返回收藏项目选择' : '返回帮你管';
   const back = () => {
     if (dispatch) dispatch.onReturn({...draft,step,furthest,selected,analysis,needsUpdate,omitted});
     else onCancel();
@@ -241,7 +242,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch}: {
     ] as const;
     const question = questions[step - 1];
     return <main className="qp-guided">
-      <header><button type="button" onClick={back} disabled={isBusy} aria-label={backLabel}><Icon name="close" size={17}/></button><strong>新建项目</strong></header>
+      <header><button data-qd-dismiss type="button" onClick={back} disabled={isBusy} aria-label={backLabel}><Icon name="close" size={17}/></button><strong>新建项目</strong></header>
       <div className="qp-question-layout"><form onSubmit={event=>{event.preventDefault();if(step===3)void create();else showStep(step===1?2:3);}}>
         <div className="qp-question-progress" aria-label={'第 '+step+' 步，共 3 步'}>{questions.map((q,i)=><span key={q.field} data-filled={i<step}/>)}</div>
         <label key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>

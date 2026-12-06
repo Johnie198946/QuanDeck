@@ -88,7 +88,7 @@ export function MethodImportDialog({notes,close,apply}:{notes:KnowledgeNote[];cl
     close={close} committing={applying.current} back={()=>{setResults(undefined);setError('');}}
     proceed={()=>void(results?commit():analyze())}/>;
   return <dialog ref={dialog} className="qd-method-import-dialog" aria-labelledby="qd-method-title" onCancel={e=>{e.preventDefault();if(!applying.current)close();}}>
-    <header><div><h3 id="qd-method-title">{results?'画布预览':'灵感识别'}</h3><p>{results?'核对需求、方法与结果，再加入当前画布。':'从文件、网页或笔记生成可运行的画布。'}</p></div><button aria-label="关闭导入" disabled={applying.current} onClick={close}><Icon name="close" size={17}/></button></header>
+    <header><div><h3 id="qd-method-title">{results?'画布预览':'灵感识别'}</h3><p>{results?'核对需求、方法与结果，再加入当前画布。':'从文件、网页或笔记生成可运行的画布。'}</p></div><button data-qd-dismiss aria-label="关闭导入" disabled={applying.current} onClick={close}><Icon name="close" size={17}/></button></header>
     <div className="qd-method-body">
     {results ? results.map(({item,preview,error:fail})=><article key={item.key} className="qd-method-preview">
       <label><input type="checkbox" disabled={!!busy||!preview?.steps.length} checked={chosen.includes(item.key)} onChange={()=>choose(toggle(chosen,item.key))}/>

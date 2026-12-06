@@ -56,8 +56,43 @@ test("connection probes expose implemented App Server adapter without dispatchin
   assert.equal(result.capabilities.sourceOpen, true);
   assert.equal(result.capabilities.observe, true);
   assert.equal(result.capabilities.dispatch, true);
-  assert.deepEqual(calls.map(([method]) => method), ["account/read"]);
+  assert.equal(result.cliVersion, "0.161.0");
+  assert.deepEqual(calls.map(([method]) => method), ["account/read", "config/read"]);
   assert.equal(opened.length, 0);
+});
+test('Codex connection uses the account catalog before saving an explicit model, and keeps an inherited selection automatic', async () => {
+  const {service}=fixture({rpc:async (_binary,_cwd,inspect)=>inspect(async method=>{
+    if (method==='account/read') return {account:{type:'chatgpt'}};
+    if (method==='config/read') return {config:{model:'unlisted'}};
+    assert.equal(method,'model/list');
+    return {data:[{model:'available',isDefault:true}]};
+  })});
+  const base={tool:'codex',projectPath:'/project'};
+  await assert.rejects(service.test({...base,model:'unknown'}),{code:'MODEL_NOT_IN_CATALOG'});
+  assert.equal(service.listConnections().connections.length,0);
+  const automatic=await service.test(base);
+  assert.equal(automatic.status,'ready');
+  assert.equal(automatic.model,undefined);
+  assert.match(automatic.note,/available/);
+  assert.equal((await service.test({...base,model:'available'})).model,'available');
+});
+test('Codex retries only one transient metadata handshake and never dispatches during connection checks', async () => {
+  for (const [cause, expected] of [['workspace routing discovery timed out', 2], ['credentials expired', 1]]) {
+    let count=0;
+    const {service}=fixture({rpc:async()=>{count++; throw Error(cause);}});
+    await assert.rejects(service.test({tool:'codex',projectPath:'/project'}),new RegExp(cause));
+    assert.equal(count,expected);
+    assert.deepEqual(service.runtime.listRuns(),[]);
+    assert.deepEqual(service.listConnections().connections,[]);
+  }
+  let count=0;
+  const {service}=fixture({rpc:async (_binary,_cwd,inspect)=>{
+    if (++count===1) throw Error('workspace routing discovery timed out');
+    return inspect(async()=>({account:{type:'apiKey'}}));
+  }});
+  assert.equal((await service.test({tool:'codex',projectPath:'/project'})).status,'ready');
+  assert.equal(count,2);
+  assert.deepEqual(service.runtime.listRuns(),[]);
 });
 test("sample IDs never reach source tool", async () => {
   const { service, opened } = fixture();
@@ -73,7 +108,7 @@ test("exact child session is validated then opened, request identity preserved",
   const c = await service.test({ tool: "codex", projectPath: "/project" });
   const r = await service.open({ mode: "live", tool: "codex", connectionId: c.connectionId, sessionId: MAIN, childSessionId: CHILD, parentSessionId: MAIN, requestId: "approval-4" });
   assert.equal(r.status, "opened"); assert.equal(r.targetSessionId, CHILD); assert.equal(r.requestId, "approval-4");
-  assert.equal(opened[0][2], CHILD); assert.equal(calls[1][0], "thread/read");
+  assert.equal(opened[0][2], CHILD); assert.equal(calls.at(-1)[0], "thread/read");
 });
 test("non-resumable child explicitly falls back to parent, no pretend anchor navigation", async () => {
   const { service, opened } = fixture({ rpc: async (_b, _p, action) => action(async (method, params) => {
@@ -99,7 +134,7 @@ test("bad session IDs are not interpolated into a terminal command", async () =>
   await assert.rejects(validDirectory("/project\nexec bad"));
 });
 test("sign-in failure never creates a connection", async () => {
-  const { service } = fixture({ rpc: async () => ({ account: null, requiresOpenaiAuth: true }) });
+  const { service } = fixture({ rpc: async (_bin, _cwd, action) => action(async () => ({ account: null, requiresOpenaiAuth: true })) });
   const r = await service.test({ tool: "codex", projectPath: "/project" });
   assert.equal(r.status, "needs_login"); assert.equal(r.connectionId, undefined);
 });

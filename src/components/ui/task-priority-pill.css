@@ -5,3 +5,7 @@
 .qd-priority-pill[data-priority=P0]{color:#9b3036;background:#fbe9ea;}
 .qd-priority-pill[data-priority=P1]{color:#87521a;background:#fbefd8;}
 .qd-priority-pill[data-priority=P2]{color:#265988;background:#e9f1fb;}
+.qd-priority-pending {color:var(--qr-muted,#606460);font:500 var(--qd-type-meta,12px)/1.4 var(--font-sans,system-ui);}
+button.qd-priority-question {max-width:100%;padding:3px 9px;border:0;border-radius:12px;color:#674b17;background:#f6edda;white-space:normal;text-align:start;font:550 var(--qd-type-meta,12px)/1.4 var(--font-sans,system-ui);}
+button.qd-priority-question:hover {background:#eee1c6;}
+.qd-priority-answer {box-sizing:border-box;width:100%;resize:vertical;border:1px solid var(--qr-line,#d7dad6);border-radius:10px;padding:10px 12px;font:inherit;}

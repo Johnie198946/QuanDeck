@@ -1,3 +1,4 @@
+import {HomeCardQuestions} from './HomeCardQuestions';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { TaskStatusList } from '../../../ui/workbench/TaskStatusList';
 import { useState } from 'react';
@@ -24,7 +25,7 @@ function dateLabel(value?: string) {
 
 export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,openStep,createProject}:Props) {
   const [closed,setClosed] = useState<string[]>([]);
-  if (document.documentElement.dataset.workbench === 'desktop' && cards.length) return <TaskStatusList cards={cards} openCard={openCard} openProject={openProject} openStep={openStep} dateLabel={dateLabel}/>;
+  if (document.documentElement.dataset.workbench === 'desktop' && cards.length) return <TaskStatusList cards={cards} openCard={openCard}/>;
   const byProject = new Map<string,BoardCard[]>();
   for (const card of cards) {
     const id = card.projectId ?? '';
@@ -57,6 +58,7 @@ export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,open
               <span className="qhw-state"><i className={'qhb-dot '+card.state}/>{boardStates[card.state]}</span>
               <span>{card.ownerName}</span><span>{dateLabel(card.due)}</span>
             </button>
+            <HomeCardQuestions card={card} projects={projects}/>
             {card.steps.length>0 && card.projectId && card.taskId && <details className="qhw-steps">
               <summary>{card.steps.length} 项子任务</summary>
               {card.steps.map(step=><button key={step.id} type="button" onClick={()=>openStep(card.projectId!,card.taskId!,step.id)}>

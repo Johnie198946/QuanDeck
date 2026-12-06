@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { makeSelection } from '../src/data/knowledgeNotes';
+import { locateRevisionQuote, planNoteRevision } from '../src/data/noteRevision';
+
+const original = '第一天：查车次。\n\n第二天：查车次。';
+const start = original.lastIndexOf('查车次');
+const anchor = makeSelection(original,start,start + 3);
+const prefixed = '旅行备忘\n\n' + original;
+const change = planNoteRevision(prefixed,anchor,'乘 **八点** 的车');
+assert.equal(change.ok && change.body,'旅行备忘\n\n第一天：查车次。\n\n第二天：乘 **八点** 的车。');
+assert.equal(locateRevisionQuote('第一天：查车次。',anchor),undefined);
+const linesBefore = '第一行\n选区一\n下一行正文\n\n- 第一项';
+const isolated = makeSelection(linesBefore, 4, 7);
+assert.equal(locateRevisionQuote('第xy一行\n选区一\n下一行正文\n\n**建议**', isolated), 6);
+const repeated = '重复的内容。'.repeat(60);
+const identical = makeSelection(repeated, 120, 125);
+assert.equal(locateRevisionQuote(repeated, identical),120);
+assert.equal(locateRevisionQuote('新增' + repeated, identical),undefined);
+const table = '| 日期 | 交通 | 住宿 |\n| --- | --- | --- |\n| 周四 | 核对车次 | 京都 |';
+const cell = makeSelection(table,table.indexOf('核对'),table.indexOf('核对')+4);
+const excerpt = planNoteRevision(table,cell,'**换乘** A | B\n再步行');
+assert.equal(excerpt.ok && excerpt.body,table.replace('核对车次','**换乘** A \\| B\u2028再步行'));
+const list = '- 交通\n- 住宿', li = makeSelection(list,2,4);
+const lines = planNoteRevision(list,li,'先坐车\n\n再步行');
+assert.equal(lines.ok && lines.body,'- 先坐车\n\n  再步行\n- 住宿');
+assert.equal(planNoteRevision('已经修改',li,'正文').ok,false);
+console.log('Note revisions: original range, ambiguous duplicates, edited text, table neighbours and list continuation passed');

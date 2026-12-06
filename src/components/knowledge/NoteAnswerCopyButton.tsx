@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Icon } from '../ui/Icon';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { answerEmphasis } from './NoteAnswerBody';
+import { answerEmphasis } from './answerEmphasis';
 import { includeNoteLinkAddresses } from './noteClipboard';
 
 // Use the rendered paragraphs for plain-text targets and keep real cells for rich paste.
 function clipboardText(content: HTMLElement) {
   const copy = content.cloneNode(true) as HTMLElement;
-  content.after(copy);
+  // The editor preserves soft breaks, while the message drawer uses normal
+  // prose spacing. Measure clipboard text in the same context for both.
+  content.ownerDocument.body.append(copy);
   try {
     includeNoteLinkAddresses(copy);
     for (const table of copy.querySelectorAll('table')) {
@@ -32,7 +35,7 @@ function clipboardText(content: HTMLElement) {
   }
 }
 
-export function NoteAnswerCopyButton({ answer }: { answer: string }) {
+export function NoteAnswerCopyButton({ answer, iconOnly = false }: { answer: string; iconOnly?: boolean }) {
   const [feedback, setFeedback] = useState('');
   const [preparing, setPreparing] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -71,9 +74,10 @@ export function NoteAnswerCopyButton({ answer }: { answer: string }) {
   }
 
   return <>
-    <button type="button" className="qd-link qd-answer-copy" title="复制完整回答"
+    <button type="button" className={iconOnly ? "qn-comment-tool" : "qd-link qd-answer-copy"} title={feedback || "复制完整回答"}
       disabled={!answer.trim()} onClick={copyAnswer}>
-      <span aria-live="polite">{feedback || '复制回答'}</span>
+      {iconOnly && <Icon name={feedback ? (feedback === '已复制' ? 'check' : 'alert') : 'copy'} size={16}/>}
+      <span className={iconOnly ? 'qd-visually-hidden' : undefined} aria-live="polite">{feedback || '复制回答'}</span>
     </button>
     {preparing && <div ref={content} className="qd-answer-clipboard" aria-hidden="true" inert>
       <ReactMarkdown skipHtml remarkPlugins={[remarkGfm, answerEmphasis]} components={{

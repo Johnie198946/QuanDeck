@@ -91,7 +91,7 @@ export function DeliveryPublicationReader({
             ))}
           </select>
         </label>
-        <button type="button" aria-label="关闭已发布成果" onClick={onClose}>
+        <button data-qd-dismiss type="button" aria-label="关闭已发布成果" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </header>

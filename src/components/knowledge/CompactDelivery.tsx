@@ -36,10 +36,11 @@ interface CompactProps {
   hasEvidence: boolean;
   actions: ReactNode;
   showReply: boolean;
+  fullReview?: ReactNode;
   children: ReactNode;
 }
 
-export function CompactDelivery({ project, entry, taskId, body, hasEvidence, actions, showReply, children }: CompactProps) {
+export function CompactDelivery({ project, entry, taskId, body, hasEvidence, actions, fullReview, showReply, children }: CompactProps) {
   const [seen, setSeen] = useState(false);
   const { record } = entry;
   const brief = briefText(body, record.title);
@@ -56,12 +57,12 @@ export function CompactDelivery({ project, entry, taskId, body, hasEvidence, act
     {brief && <p className="qi-delivery-summary">{brief}</p>}
     {priorNote && <details className="qi-previous-long"><summary>上次要求</summary><p>{priorNote}</p></details>}
     <div className="qi-brief-actions">{actions}</div>
-    {hasDetails && <details className="qi-full-delivery" onToggle={event => { if (event.currentTarget.open) setSeen(true); }}>
+    {fullReview ?? (hasDetails && <details className="qi-full-delivery" onToggle={event => { if (event.currentTarget.open) setSeen(true); }}>
       <summary><Icon name="chevron-right" size={14}/><span>查看完整成果</span>{assetCounts && <small>{assetCounts}</small>}</summary>
       {seen && <div className="qi-full-document">
         {children}
         {reason && <p className="qd-result-reply-note">{reason}</p>}
       </div>}
-    </details>}
+    </details>)}
   </div>;
 }

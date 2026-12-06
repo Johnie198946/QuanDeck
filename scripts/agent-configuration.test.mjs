@@ -11,7 +11,8 @@ execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), 'src/inte
 mkdirSync(path.join(dir, 'node_modules'));
 symlinkSync(path.dirname(require.resolve('react/package.json')), path.join(dir, 'node_modules/react'));
 const { applicationAgentEntries, persistAgentConfiguration, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, CONFIGURED_AGENTS_KEY } = require(path.join(dir, 'src/integration/configuredAgents.js'));
-const { getTestedConnections, saveTestedConnection } = require(path.join(dir, 'src/integration/gateway.js'));
+const { refreshWorkBuddyReceipt } = require(path.join(dir, 'src/integration/agentConnectionReplacement.js'));
+const { getTestedConnections, requireModelReply, saveTestedConnection } = require(path.join(dir, 'src/integration/gateway.js'));
 process.on('exit', () => rmSync(dir, {recursive:true, force:true}));
 const store = () => { const data=new Map(); return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key),clear:()=>data.clear()}; };
 globalThis.localStorage=store();globalThis.sessionStorage=store();globalThis.window=new EventTarget();
@@ -304,4 +305,53 @@ test('one application entry per identity retains migration history until removal
  assert.deepEqual(app.capabilities,caps);
  await removeConfiguredAgent(app.id);assert.equal(getConfiguredAgents().length,0,'removing application identity removes old selectable defaults too');
  assert.equal(JSON.parse(saved.at(-1)).some(item=>item.id===old.id),false);
+});
+
+test('Codex catalog errors are attributed to model availability even during handshake', () => {
+  const detail = diagnoseConnection('handshake', new Error('当前 Codex 账户的可用模型清单中没有「unavailable」'), 'codex');
+  assert.equal(detail.code, 'MODEL_UNAVAILABLE');
+  assert.equal(detail.stage, 'reply');
+  assert.match(detail.next, /清空模型/);
+});
+
+test('Codex workspace discovery and an acknowledged model timeout keep their own stages', () => {
+  const discovery = diagnoseConnection('handshake', new Error('workspace routing discovery timed out'), 'codex');
+  assert.equal(discovery.code, 'CODEX_WORKSPACE_TIMEOUT');
+  assert.equal(discovery.stage, 'handshake');
+  const waiting = diagnoseConnection('reply', 'Codex 已受理，等待模型回复超时（60.0 秒）', 'codex');
+  assert.equal(waiting.code, 'MODEL_REPLY_TIMEOUT');
+  assert.equal(waiting.stage, 'reply');
+});
+
+test('WorkBuddy migration updates the tested profile without changing other preferences or dispatching a task',async()=>{
+  localStorage.clear();sessionStorage.clear();
+  const legacy={id:'desktop-profile',tool:'workbuddy',scope:'application',projectPath:'/setup',connectionId:'desktop',capabilities:{...caps,dispatch:false}};
+  const other={id:'different',tool:'codex',projectPath:'/setup',connectionId:'other'};
+  localStorage.setItem(CONFIGURED_AGENTS_KEY,JSON.stringify([other,legacy]));
+  const calls=[];
+  window.quandeckDesktop={comparePreference:async(key,expected,value)=>{calls.push(key);return expected===localStorage.getItem(key)}};
+  const receipt={...ready,tool:'workbuddy',projectPath:'/setup',binary:'/workbuddy/cli',connectionId:'cli',capabilities:caps};
+  await refreshWorkBuddyReceipt(legacy,{...receipt,projectPath:'/mismatch'});
+  assert.equal(calls.length,0);
+  await refreshWorkBuddyReceipt(legacy,receipt);
+  assert.equal(calls.length,1);
+  assert.deepEqual(getConfiguredAgents()[0],other);
+  const upgraded=getConfiguredAgents()[1];
+  assert.equal(upgraded.id,legacy.id);assert.equal(upgraded.scope,'application');assert.equal(upgraded.capabilities.dispatch,true);
+  assert.equal(upgraded.binary,receipt.binary);assert.equal(upgraded.connectionId,receipt.connectionId);
+  await assert.rejects(refreshWorkBuddyReceipt(legacy,receipt),/已被修改/);
+  await refreshWorkBuddyReceipt(upgraded,{...receipt,status:'needs_login',capabilities:{...caps,dispatch:false}});
+  assert.equal(getTestedConnections().find(item=>item.connectionId==='cli').status,'needs_login');
+  assert.equal(calls.length,1,'a login prompt does not discard the saved CLI');
+});
+
+test('WorkBuddy authentication failure removes the stale dispatch affordance until the model replies',()=>{
+  sessionStorage.clear();
+  const receipt={...ready,tool:'workbuddy',connectionId:'reply-check'};
+  assert.throws(()=>requireModelReply(receipt,{status:'failed',checkedAt:ready.checkedAt,message:'请先登录 WorkBuddy'}),/登录 WorkBuddy/);
+  assert.equal(getTestedConnections().find(item=>item.connectionId==='reply-check').capabilities.dispatch,false);
+  assert.equal(getTestedConnections().find(item=>item.connectionId==='reply-check').login,'signed_out');
+  requireModelReply(receipt,{status:'connected',checkedAt:ready.checkedAt,message:'已收到回复'});
+  saveTestedConnection(receipt);
+  assert.equal(getTestedConnections().find(item=>item.connectionId==='reply-check').capabilities.dispatch,true);
 });

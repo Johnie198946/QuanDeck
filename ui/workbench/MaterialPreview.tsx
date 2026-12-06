@@ -61,7 +61,7 @@ export function MaterialPreview({item,onClose,openSource,edit}:{item:Material;on
     onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===dialog.current){const box=dialog.current.getBoundingClientRect();
       if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)onClose();}}}>
     <div className="qmat-surface">
-      <header className="qmat-top"><button type="button" className="qmat-close" aria-label="关闭材料预览" autoFocus onClick={onClose}><Icon name="close" size={18}/></button><strong>材料详情</strong></header>
+      <header className="qmat-top"><button data-qd-dismiss type="button" className="qmat-close" aria-label="关闭材料预览" autoFocus onClick={onClose}><Icon name="close" size={18}/></button><strong>材料详情</strong></header>
       <div className="qmat-canvas" role="region" aria-label="材料内容">
         {item.file ? <MaterialFileBody key={item.id} source={item.file}/> : item.href && !recursive ?
           <iframe title={'网页预览：'+item.name} sandbox="allow-scripts" referrerPolicy="no-referrer" src={item.href}/> :

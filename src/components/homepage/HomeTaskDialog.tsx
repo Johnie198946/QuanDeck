@@ -49,7 +49,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
   return <dialog className="qh-task-dialog" ref={dialog} aria-labelledby="qh-new-task-title" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <form data-fixed-project={projectLocked || undefined} onSubmit={event=>{event.preventDefault();if(step===1){if(canContinue)setStep(2);}else void submit();}}>
       <header><div><h2 id="qh-new-task-title">新建任务</h2><p>{step===1?'选择任务所属项目':chosen?.project.name || projectName}</p></div>
-        <button type="button" className="qh-task-close" aria-label="关闭" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+        <button data-qd-dismiss type="button" className="qh-task-close" aria-label="关闭" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
       {!projectLocked && <ol className="qh-task-steps" aria-label="创建步骤"><li aria-current={step===1?'step':undefined}>关联项目</li><li aria-current={step===2?'step':undefined}>填写任务</li></ol>}
       {step===1 ? <div className="qh-task-fields">
         <label>项目<select ref={projectFocus} value={project} disabled={!!created} onChange={event=>setProject(event.currentTarget.value)} required>

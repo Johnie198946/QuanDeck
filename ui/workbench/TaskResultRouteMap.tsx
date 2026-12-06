@@ -1,0 +1,76 @@
+import { ReviewDialogFrame } from './ReviewDialogFrame';
+import { Icon } from '../../src/components/ui/Icon';
+import { useRef, useState } from 'react';
+import { taskRouteEmbed, taskResultRoutes, type ResultRoute, type ResultRouteMode } from '../../src/data/taskResultRoutes';
+import type { GoogleNotePoint, GoogleNoteRoute } from '../../src/integration/desktop';
+import { useReadingDetail } from './ReadingDetailContext';
+import { GoogleNoteMap } from './map/GoogleNoteMap';
+
+const modeName: Record<ResultRouteMode, string> = {
+  driving:'驾车', transit:'公共交通', walking:'步行', bicycling:'骑行',
+};
+
+export function TaskResultRouteMap({text, links, onInsert}: {text:string; links?:{url:string}[]; onInsert?:(routes:readonly ResultRoute[])=>Promise<void>}) {
+  return <RouteMap routes={taskResultRoutes(text,links)} onInsert={onInsert}/>;
+}
+
+export function RouteMap({routes,onInsert}: {routes:ResultRoute[];onInsert?:(routes:readonly ResultRoute[])=>Promise<void>}) {
+  const [index, setIndex] = useState(0);
+  const [stop, setStop] = useState(0);
+  const [point,setPoint]=useState<GoogleNotePoint>();
+  const reading=useReadingDetail();
+  const [expanded, setExpanded] = useState(false);
+  const [insertState,setInsertState]=useState<'idle'|'saving'|'saved'>('idle');
+  const [insertIssue,setInsertIssue]=useState('');
+  const inserting=useRef(false);
+  async function insert() {
+    if(!onInsert || inserting.current || insertState==='saved')return;
+    inserting.current=true;
+    setInsertState('saving');
+    setInsertIssue('');
+    try { await onInsert(routes); setInsertState('saved'); }
+    catch(error) { setInsertState('idle'); setInsertIssue(error instanceof Error ? error.message : '插入失败，请重试。'); }
+    finally { inserting.current=false; }
+  }
+  const selected = routes[index] ?? routes[0];
+  if (!selected) return null;
+  const stops = selected.stops.map(label => ({label}));
+  const route: GoogleNoteRoute = {
+    from:stops[0], mode:selected.mode, stops,
+    legs:stops.slice(1).map((_, i) => ({from:i, to:i+1, mode:selected.mode})),
+  };
+  const routeTools = (expand?: () => void) => <div className="qps-result-route-tools">
+      {routes.length > 1 && <div role="group" aria-label="路线方案">{routes.map((option, i) =>
+        <button type="button" key={option.source} aria-pressed={option===selected}
+          aria-label={modeName[option.mode] + ' · ' + option.stops[0] + '到' + option.stops.at(-1)}
+          onClick={()=>{setIndex(i);setStop(0);setPoint(undefined);}}>{modeName[option.mode]}</button>)}</div>}
+      <a href={selected.source} target="_blank" rel="noreferrer">在 Google Maps 打开</a>
+      {point && reading && <button type="button" onClick={()=>{
+        setExpanded(false);
+        reading.open({kind:'place',place:point,mapRoute:route,stopIndex:stop,presentation:'guide',readOnly:true});
+      }}>查看地点详情</button>}
+      {expand && <button type="button" aria-haspopup="dialog" className="qps-expand-route" onClick={expand}>
+        <Icon name="expand" size={15}/>放大地图
+      </button>}
+      {expand && onInsert && <button type="button" disabled={insertState!=='idle'} className="qps-insert-route" onClick={()=>void insert()}>
+        <Icon name={insertState==='saved'?'check':'plus'} size={15}/>
+        {insertState==='saved'?'已插入正文':insertState==='saving'?'正在插入…':'插入正文'}
+      </button>}
+    </div>;
+  const map = <GoogleNoteMap route={route} publicDirections={taskRouteEmbed(selected)}
+    selected={Math.min(stop, stops.length-1)} onSelect={(index,location)=>{setStop(index);setPoint(location??stops[index]);}}/>;
+  return <section className="qps-result-route" aria-label={onInsert?'任务路线地图':'路线地图'}>
+    {routeTools(()=>setExpanded(true))}
+    {insertIssue && <p role="alert">{insertIssue}</p>}
+    {map}
+    <small>地图按打开时的路况和班次更新。</small>
+    {expanded && <ReviewDialogFrame title="路线地图" caption={selected.stops[0]+' → '+selected.stops.at(-1)}
+      large className="qps-route-map-dialog" close={()=>setExpanded(false)}>
+      <div className="qps-route-map-detail">
+        {routeTools()}
+        <div className="qps-route-map-canvas">{map}</div>
+        <small>地图按打开时的路况和班次更新。</small>
+      </div>
+    </ReviewDialogFrame>}
+  </section>;
+}

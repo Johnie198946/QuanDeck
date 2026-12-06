@@ -42,6 +42,10 @@ export function incidentMetadata(error) {
 export function classifyIncident(error, forcedCode) {
   const metadata = incidentMetadata(error);
   const raw = String(error?.message || error || '');
+  if (!forcedCode && /^WorkBuddy 已退出，未交回完整成果/.test(raw))
+    return { code:'process', title:'WorkBuddy 已退出', message:'WorkBuddy 在交回结果前退出了。点任务标题右边的继续按钮，可以接着上次做。', action:'继续原会话' };
+  if (!forcedCode && /thread [\w-]+ already has an active writer/i.test(raw))
+    return { code:'process', title:'原会话正在使用', message:'原 Codex 会话已有执行者。等它结束后，可从任务抽屉继续同一会话。', action:'查看原会话' };
   const code = forcedCode || ([401, 403].includes(metadata.status) || metadata.code ? 'login'
     : /Agent 连接准备超时/.test(raw) ? 'connection_timeout'
     : /受理.*未知|unknown.*accept/i.test(raw) ? 'unknown_acceptance'

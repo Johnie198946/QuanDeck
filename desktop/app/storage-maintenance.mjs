@@ -405,29 +405,41 @@ export function createDurableOutbox(db, { clock = Date.now } = {}) {
   };
 }
 
+export function prepareProjectionFiles(exported) {
+  const json = JSON.parse(exported.json);
+  // The business memory hash already excludes diagnostic sequence numbers.
+  // Do the same for exported bytes: otherwise every heartbeat creates a file.
+  if (json.schema === 'quandeck.project-memory.v1') {
+    delete json.sourceSequence; delete json.source_seq;
+    delete json.generatedAt; delete json.generated_at;
+  }
+  const files = { 'project-memory.md': exported.memory ?? exported.ledger, 'ledger.md': exported.ledger,
+    'blackboard.md': exported.blackboard, 'project-memory.json': JSON.stringify(json, null, 2) };
+  if (Object.values(files).some(body => typeof body !== 'string')) throw new Error('项目记忆投影内容无效');
+  return { files, contentHash: hash(files) };
+}
+
 export function projectionAdapter(directory, readSnapshot, exportSnapshot) {
-  const defaultFiles = ['project-memory.md', 'ledger.md', 'blackboard.md', 'project-memory.json'];
-  const paths = item => {
-    if (!safe(item.project) || !/^[a-f0-9]{64}$/.test(item.payload.hash)) throw new Error('投影标识无效');
-    return { root: path.join(directory, 'projections', item.project) };
-  };
   const current = item => {
     const snapshot = readSnapshot(item.project);
     return snapshot && !snapshot.project?.deletedAt && hash(snapshot) === item.payload.hash ? snapshot : undefined;
   };
-  const prepare = snapshot => {
-    const exported = exportSnapshot(snapshot);
-    const json = JSON.parse(exported.json);
-    // The business memory hash already excludes diagnostic sequence numbers.
-    // Do the same for exported bytes: otherwise every heartbeat creates a file.
-    if (json.schema === 'quandeck.project-memory.v1') {
-      delete json.sourceSequence; delete json.source_seq;
-      delete json.generatedAt; delete json.generated_at;
-    }
-    const files = { 'project-memory.md': exported.memory ?? exported.ledger, 'ledger.md': exported.ledger,
-      'blackboard.md': exported.blackboard, 'project-memory.json': JSON.stringify(json, null, 2) };
-    if (Object.values(files).some(body => typeof body !== 'string')) throw new Error('项目记忆投影内容无效');
-    return { files, contentHash: hash(files) };
+  return projectionPublisher(directory, current, snapshot => prepareProjectionFiles(exportSnapshot(snapshot)));
+}
+
+// The worker prepared these bytes from one SQLite row. Recheck the row revision
+// at each publication fence without copying the whole project on the main thread.
+export function preparedProjectionAdapter(store, item, result) {
+  const current = candidate => result && candidate.project === item.project && candidate.payload.hash === result.hash &&
+    store.projectRevision(candidate.project) === result.revision;
+  return projectionPublisher(store.directory, current, () => result.prepared);
+}
+
+function projectionPublisher(directory, current, prepare) {
+  const defaultFiles = ['project-memory.md', 'ledger.md', 'blackboard.md', 'project-memory.json'];
+  const paths = item => {
+    if (!safe(item.project) || !/^[a-f0-9]{64}$/.test(item.payload.hash)) throw new Error('投影标识无效');
+    return { root: path.join(directory, 'projections', item.project) };
   };
   const validReceipt = (generation, contentHash, files) => {
     try {

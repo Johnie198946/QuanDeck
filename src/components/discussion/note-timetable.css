@@ -1,0 +1,38 @@
+.qn-timetable {display:grid;gap:8px;min-width:0;max-width:100%;margin-block:12px;white-space:normal;text-align:start;color:#1d2423;font:400 13px/1.5 var(--font-sans,system-ui,sans-serif)}
+.qn-timetable .qn-timing-card {display:grid;align-content:start;min-width:0;gap:7px;padding:14px 16px;border:1px solid #dedfda;border-radius:12px;background:#fff;overflow-wrap:anywhere}
+.qn-timing-card header,.qn-timing-metrics,.qn-timing-lines {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.qn-timing-card header {justify-content:space-between}
+.qn-timing-mode,.qn-timing-card a,.qn-timing-lines span {display:inline-flex;gap:5px;align-items:center}
+.qn-timetable .qn-timing-card h5 {margin:0;font:650 15px/1.45 var(--font-sans,system-ui,sans-serif)}
+.qn-timing-card h5 span {color:#757c77}
+.qn-timetable .qn-timing-card small,.qn-timing-card header {margin:0;color:#5e6864;font-size:12px}
+.qn-timing-card a {color:#345a4c;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.qn-timing-card .qn-timing-plan {display:grid;gap:6px}
+.qn-timing-metrics {justify-content:space-between;font-variant-numeric:tabular-nums}
+.qn-timing-metrics strong {font-size:18px;font-weight:650;line-height:1.4}
+.qn-timing-metrics b {font-size:13px}
+.qn-timing-lines {gap:4px}
+.qn-timing-lines span {background:#f0f3ed;border-radius:6px;padding:2px 7px;font-size:12px}
+.qn-timing-lines i {width:7px;height:7px;border-radius:100%;background:#496759}
+.qn-timetable .qn-timing-card details {margin:0;font-size:12px}
+.qn-timing-card summary {cursor:pointer;color:#42524a}
+.qn-timing-card .qn-timing-alternatives {border-top:1px solid #e6e8e3;padding-block-start:6px}
+.qn-timing-alternatives .qn-timing-plan {padding-block:8px}
+.qn-timing-card ol {display:grid;gap:6px;list-style:none;margin:8px 0 0;padding:0}
+.qn-timing-card .qn-ride {display:grid;gap:2px;border-inline-start:3px solid #859b8e;padding-inline-start:9px}
+.qn-timing-card small button {border:0;background:none;text-decoration:underline;margin-inline-start:6px;color:inherit;cursor:pointer}
+
+.qn-operator-times {display:grid;gap:4px;margin-block:3px;padding:10px 12px;background:#f5f7f4;border-radius:8px}
+.qn-operator-times>div:first-child {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.qn-departures {display:flex;flex-wrap:wrap;gap:4px 12px;font-variant-numeric:tabular-nums}
+.qn-operator-times>.qn-departures time {font-size:16px;font-weight:650}
+.qn-operator-times details .qn-departures {margin-block-start:6px}
+
+/* On a narrow split view a route card can use the space reserved beside prose
+   for single-line comments. Keep the surrounding text and pins in place. */
+@media (max-width: 1000px) {
+  .qd-notes-shell .qr-reading-layout[data-open] .qd-writer-content :is([data-note-timetable], [data-note-figure]:has(.qd-travel-route)) {
+    display:block;
+    margin-inline-end:clamp(-72px, calc(var(--reading-gutter, 16px) - 96px), 0px);
+  }
+}

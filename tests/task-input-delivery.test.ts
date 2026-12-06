@@ -1,3 +1,5 @@
+import {priorityStartAction,startConfirmedTask,taskQuestionSession} from '../src/data/taskConfirmation';
+import {executionQuestion} from '../src/data/derive';
 import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } from '../ui/workbench/taskChatContinuation';
 import { workbenchCoverage } from '../src/data/workbenchDeliveryChecks';
 import assert from 'node:assert/strict';
@@ -67,9 +69,14 @@ async function testWorkbenchTaskDispatch() {
     await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'brief-agent',projectPath:'/verified/project'});
     assert.deepEqual(snapshot.tasks[task].sessionIds,[],'creation is manual and must never dispatch');
     const start=()=>runtime.dispatchProjectTask(project,task,'codex',undefined,true);
-    assert.match((await start()).message!,/任务背景/);
+    const incomplete = readWorkbenchTaskBrief(snapshot,lib,task,undefined,true)!;
+    assert(incomplete.missing.includes('background'));
+    assert.match(incomplete.prompt,/部分任务字段尚未填写/);
     parts.background!.extra=[{storage:project,file}];
-    assert.match((await start()).message!,/验收方案/);
+    const needsPlan = readWorkbenchTaskBrief(snapshot,lib,task,undefined,true)!;
+    assert(needsPlan.missing.includes('plan'));
+    assert.match(needsPlan.prompt,/验收方案由你拟定/);
+    assert(!needsPlan.missing.includes('background'));
     parts.plan!.refs=[{...ref.ref,signature:'stale'}];
     assert.match((await start()).message!,/版本已变化/);
     parts.plan!.refs=[ref.ref];
@@ -158,13 +165,13 @@ async function testWorkbenchTaskDispatch() {
 
   }finally{runtime.dispose();}
 }
-async function testFreshWorkbenchSubtasks() {
+async function testFreshWorkbenchSubtasks(agent: 'codex'|'workbuddy') {
   values.clear();
   const base = new LocalWorkdeckDataSource();
   const other = (await base.createProject({name:'其他项目'})).projectId!;
   await base.createTaskWithAttachments('外部项目专用记录', [], other);
   const project = (await base.createProject({name:'本地子任务验收'})).projectId!;
-  await base.registerAgent({id:'codex',name:'Codex',short:'C',color:'#222222'});
+  await base.registerAgent({id:agent,name:agent,short:'C',color:'#222222'});
   const root = (await base.createTaskWithAttachments('准备采访', [], project)).taskId!;
   const left = (await base.addManualSubtask(root,root,'整理提纲')).itemId!;
   const right = (await base.addManualSubtask(root,root,'整理名册')).itemId!;
@@ -181,18 +188,18 @@ async function testFreshWorkbenchSubtasks() {
     readTaskBrief:(s,t,i,required)=>readWorkbenchTaskBrief(s,lib,t,i,required),
     run:async input=>{
       calls.push(input);
-      return {runId:'attempt-'+calls.length,sessionId:'source-'+calls.length,connectionId:input.connectionId,acceptedAt:new Date().toISOString()};
+      return {runId:'attempt-'+calls.length,sessionId:input.sourceSessionId ?? 'source-'+calls.length,connectionId:input.connectionId,acceptedAt:new Date().toISOString()};
     },
   });
   try {
-    await runtime.bindRuntimeConnection('codex',{tool:'codex',connectionId:'subtask-agent',projectPath:'/verified/subtasks'});
-    const first = await runtime.dispatchProjectTask(project,root,'codex',left,true);
+    await runtime.bindRuntimeConnection(agent,{tool:agent,connectionId:'subtask-agent',projectPath:'/verified/subtasks'});
+    const first = await runtime.dispatchProjectTask(project,root,agent,left,true);
     assert.ok(first.ok,first.message);
     assert.match(calls[0].prompt,/协作黑板/);
     assert.ok(calls[0].prompt.includes('编辑背景'+left));
     assert.equal(calls[0].sourceSessionId,undefined);
     const newTask = (await base.createTaskWithAttachments('后来登记的回访',[],project)).taskId!;
-    const second = await runtime.dispatchProjectTask(project,root,'codex',right,true);
+    const second = await runtime.dispatchProjectTask(project,root,agent,right,true);
     assert.ok(second.ok,second.message);
     const boardFor = (call:RuntimeRunInput) => call.prompt.split('协作黑板（当前待办，按标识查阅台账）\n').at(-1)!;
     assert.ok(boardFor(calls[1]).includes(newTask));
@@ -206,8 +213,8 @@ async function testFreshWorkbenchSubtasks() {
     const retried = await runtime.retryDispatch(first.sessionId!,true,'继续整理提纲，补充来源');
     assert.ok(retried.ok,retried.message);
     assert.equal(calls.length,3);
-    assert.equal(calls[2].resumeFromRunId,undefined);
-    assert.equal(calls[2].sourceSessionId,undefined);
+    assert.equal(calls[2].resumeFromRunId,agent==='workbuddy'?'attempt-1':undefined);
+    assert.equal(calls[2].sourceSessionId,agent==='workbuddy'?'source-1':undefined);
     assert.ok(boardFor(calls[2]).includes(newTask));
     assert.match(calls[2].prompt,/后来登记的回访/);
     assert.match(calls[2].prompt,/修订后的采访方案/);
@@ -217,7 +224,11 @@ async function testFreshWorkbenchSubtasks() {
     assert.equal(snapshot.sessions[first.sessionId!].source?.sessionId,'source-1');
     assert.equal(snapshot.sessions[second.sessionId!].source?.sessionId,'source-2');
     const successor=snapshot.sessions[first.sessionId!].runtime?.handedOffTo;
-    assert.ok(successor && snapshot.sessions[successor].source?.sessionId==='source-3');
+    if (agent==='workbuddy') {
+      assert.equal(snapshot.sessions[first.sessionId!].runtime?.runId,'attempt-3');
+      assert.equal(snapshot.sessions[first.sessionId!].previousTurns?.at(-1)?.runtime.runId,'attempt-1');
+      assert.equal(successor,undefined);
+    } else assert.ok(successor && snapshot.sessions[successor].source?.sessionId==='source-3');
   } finally {runtime.dispose();}
 }
 async function testMaterialRecallOnStart() {
@@ -295,13 +306,14 @@ async function testMaterialRecallOnStart() {
     const fallback = await runtime.dispatchProjectTask(projectId,unrelated,'codex');
     assert(fallback.ok,fallback.message);
     assert.doesNotMatch(calls.at(-1)!.prompt,/example.com/);
-    for (const [text, reply] of [['添加夜间模式', false], ['翻译这段日语', true]] as const) {
+    for (const text of ['添加夜间模式','翻译这段日语']) {
       const fromNote = {title:'旧笔记',key:noteTaskKey('legacy',0,text),noteSource:{noteId:'legacy',lineIndex:0},dispatch:{agentId:'codex',logic:[]}};
       const {taskId} = await base.createTaskWithAttachments(text,[],projectId,fromNote);
       base.mutateRuntimeProject(projectId,d=>{delete d.projectPlanning!.tasks[taskId!];});
       const result = await runtime.dispatchProjectTask(projectId,taskId!,'codex');
       assert.ok(result.ok,result.message);
-      assert.equal(calls.at(-1)?.prompt.includes('直接在最终回复给出结果'),reply,'legacy input: '+text);
+      assert.match(calls.at(-1)!.prompt,/按用户要求执行，在最终回复中给出结果/);
+      assert.doesNotMatch(calls.at(-1)!.prompt,/<quandeck-submission>/);
     }
 
     const longOutcome = '已签收当日事项。'.repeat(100)+'蒸汽锅炉的阀门在例检前必须手动回位。';
@@ -392,6 +404,83 @@ async function testSourceDirectoryClaims() {
     assert.equal(runs.length,3,'the effective default and the same explicit directory share one owner and protect the same files');
   } finally { runtime.dispose(); }
 }
+async function testConfirmAndStart() {
+  values.clear();
+  const base=new LocalWorkdeckDataSource();
+  const project=(await base.createProject({name:'日程确认测试'})).projectId!;
+  await base.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#222222'});
+  const task=(await base.createTaskWithAttachments('行程首日安排',[],project)).taskId!;
+  const question='行程第一天是哪一天？', answer='2027年2月4日', inputId='confirmed-schedule-date';
+  const runs:RuntimeRunInput[]=[], replies:{id:string;prompt:unknown}[]=[];
+  let onEvent=(_event:RuntimeEvent)=>{};
+  const source=createRuntimeDataSource(base,{
+    subscribe:f=>{onEvent=f;return()=>{};},listRuns:()=>[],scan:async()=>({sessions:[]}),
+    readTaskBrief:(s,t,i,r)=>readWorkbenchTaskBrief(s,{schema:1,decisions:[],notes:[]},t,i,r),
+    run:async input=>{runs.push(input);return {runId:'agenda-run',sessionId:'agenda-session',connectionId:input.connectionId,acceptedAt:new Date().toISOString()};},
+    control:async(id,_action,payload)=>{replies.push({id,prompt:payload?.prompt});return {};},
+  });
+  try {
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'agenda-agent',projectPath:'/verified/project'});
+    base.mutateRuntimeProject(project,d=>{
+      d.tasks[task].owner='agent';
+      d.tasks[task].noteWork={request:'first-day',agentId:'codex',logicKey:'',units:['行程首日安排'],shared:[],waitsFor:[]};
+      d.tasks[task].schedulePlanId='due-schedule';
+      d.tasks[task].scheduleDispatch={agentId:'codex'};
+      d.plans.push({id:'due-schedule',title:'行程首日安排',kind:'flexible',date:'2020-01-01',start:'08:00',minutes:30,actual:[],taskId:task});
+      d.projectPlanning={revision:0,tasks:{},priorityAssessments:{[task]:{status:'question',taskId:task,question}}};
+    });
+    await source.syncRuntime();
+    assert.equal(runs.length,0,'overdue schedule still waits for a pending confirmation');
+    base.mutateRuntimeProject(project,d=>{
+      d.projectPlanning!.priorityAssessments![task]={status:'queued',taskId:task,executionInputId:inputId};
+      d.tasks[task].inputs=[{id:inputId,at:new Date().toISOString(),text:question+'\n'+answer}];
+    });
+    const initial=(await base.getProjectSnapshot(project))!;
+    assert.equal(priorityStartAction(initial,task)?.id,'codex');
+    for (const status of ['paused','in_review','done','blocked','cancelled'] as const) {
+      const protectedTask=structuredClone(initial);
+      protectedTask.collaboration!.tasks[task].status=status;
+      assert.equal(priorityStartAction(protectedTask,task),undefined);
+    }
+    await assert.rejects(()=>startConfirmedTask(source,project,task,undefined,'obsolete'),/任务已经更新/);
+    const start=()=>startConfirmedTask(source,project,task,undefined,inputId);
+    const results=await Promise.all([start(),start(),source.syncRuntime()]);
+    assert.ok(results.every(result=>result.ok),JSON.stringify(results));
+    assert.match(runs[0].prompt,/行程第一天是哪一天？\n2027年2月4日/);
+    assert.ok((await start()).ok);
+    assert.equal(runs.length,1,'two cards and a later retry delivered one run');
+    onEvent({id:'museum-question',sequence:1,sessionId:'agenda-session',runId:'agenda-run',at:new Date().toISOString(),
+      reply:{id:'museum-turn',text:'下午想去博物馆，还是逛街？'},status:'waiting_reply'});
+    await source.flushRuntime();
+    let snapshot=(await base.getProjectSnapshot(project))!;
+    const session=Object.values(snapshot.sessions).find(s=>s.runtime?.runId==='agenda-run')!;
+    const asked=executionQuestion(session,snapshot);
+    assert.equal(asked,'下午想去博物馆，还是逛街？');
+    assert.equal(taskQuestionSession(snapshot,task)?.id,session.id);
+    const expected={runId:'agenda-run',roundId:session.rounds.at(-1)?.id,question:asked};
+    assert.equal((await source.controlSession(session.id,'reply',{prompt:'逛街',expectedTaskQuestion:{...expected,roundId:'old'}})).ok,false);
+    const payload={prompt:'逛街',expectedTaskQuestion:expected};
+    assert.ok((await source.controlSession(session.id,'reply',payload)).ok);
+    assert.ok((await source.controlSession(session.id,'reply',payload)).ok);
+    assert.equal(taskQuestionSession((await base.getProjectSnapshot(project))!,task),undefined,'both cards reflect the accepted answer before the next progress event');
+    const blocked=structuredClone(snapshot), original=blocked.sessions[session.id], meta=original.runtime!;
+    meta.submissionIssue={messageId:'blocked-turn',at:new Date().toISOString(),code:'AGENT_BLOCKED',message:'请确认到达日期？'};
+    meta.submissionReceipts=[{messageId:'blocked-turn',kind:'blocker',ok:true,at:new Date().toISOString(),converter:'adapter-structured-v1'}];
+    assert.equal(taskQuestionSession(blocked,task)?.id,session.id,'a validated blocker asking for a decision can be answered');
+    const failure=structuredClone(blocked);
+    failure.sessions[session.id].runtime!.submissionIssue!.message='网络连接超时';
+    assert.equal(taskQuestionSession(failure,task),undefined,'a technical failure is not a question');
+    assert.equal(replies.length,1);
+    assert.equal(replies[0].id,'agenda-run');
+    assert.match(String(replies[0].prompt),/逛街/);
+    assert.equal(runs.length,1);
+    for(const status of ['waiting_permission','failed'] as const) {
+      snapshot=structuredClone(snapshot);
+      snapshot.sessions[session.id].status=status;
+      assert.equal(taskQuestionSession(snapshot,task),undefined);
+    }
+  } finally {source.dispose();}
+}
 async function main(){
  const base=new LocalWorkdeckDataSource(), projectId=(await base.createProject({name:'附件续谈'})).projectId!;
  await base.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#111111'});
@@ -422,6 +511,6 @@ async function main(){
  duringPrepare=()=>base.mutateRuntimeProject(projectId,d=>{d.collaboration!.tasks[taskId].claimEpoch++;});
  assert.equal((await runtime.controlSession(sessionId,'reply',{prompt:'核对图片',inputId:'input-race',attachmentIds:[file.id]})).ok,false,'claim changes during asynchronous export fence the old reply');
  assert.equal(sent.length,2);
- runtime.dispose();await testWorkbenchTaskDispatch();await testFreshWorkbenchSubtasks();await testMaterialRecallOnStart();await testSourceDirectoryClaims();console.log('task input attachment delivery and project material recall tests passed');
+ runtime.dispose();await testConfirmAndStart();await testWorkbenchTaskDispatch();await testFreshWorkbenchSubtasks('codex');await testFreshWorkbenchSubtasks('workbuddy');await testMaterialRecallOnStart();await testSourceDirectoryClaims();console.log('task input attachment delivery and project material recall tests passed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

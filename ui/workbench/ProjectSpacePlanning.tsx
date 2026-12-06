@@ -40,7 +40,7 @@ export function ProjectSpacePlanning({branch,onClose}:{branch:ProjectBranch;onCl
   }
   return <dialog ref={dialog} className="qh-task-dialog qsb-plan" aria-label="任务排期" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <form data-fixed-project onSubmit={e=>{e.preventDefault();void save();}}>
-      <header><div><h2>任务排期</h2><p>{branch.title}</p></div><button type="button" aria-label="关闭排期" className="qh-task-close" onClick={onClose} disabled={busy}><Icon name="close" size={16}/></button></header>
+      <header><div><h2>任务排期</h2><p>{branch.title}</p></div><button data-qd-dismiss type="button" aria-label="关闭排期" className="qh-task-close" onClick={onClose} disabled={busy}><Icon name="close" size={16}/></button></header>
       <div className="qh-task-fields"><div className="qsb-plan-dates">
         {(['start','end'] as const).map(field=>{
           const label=field==='start'?'开始日期':'结束日期';
@@ -82,7 +82,7 @@ function PlanPriority({value,onApply,onClose}:{
     return ()=>{el?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};
   },[]);
   return <dialog className="qsp-priority" ref={dialog} aria-label="任务优先级" onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}}>
-    <header><button type="button" aria-label="关闭优先级选择" onClick={onClose}><Icon name="close" size={16}/></button><h2>任务优先级</h2></header>
+    <header><button data-qd-dismiss type="button" aria-label="关闭优先级选择" onClick={onClose}><Icon name="close" size={16}/></button><h2>任务优先级</h2></header>
     <fieldset><legend className="qr-calendar-sr">选择优先级</legend>
       {([undefined,...priorityLevels]).map(priority=><label key={priority || 'none'}>
         <input type="radio" name="qsp-priority" checked={selected===priority} onChange={()=>setSelected(priority)}/>{priority || '未设置'}

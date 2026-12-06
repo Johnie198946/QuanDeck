@@ -84,7 +84,7 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
       if(e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom)onClose();
     }}>
     <header className="qr-date-heading">
-      <button type="button" aria-label="关闭日期选择" disabled={busy} onClick={onClose}><Icon name="close" size={15}/></button>
+      <button data-qd-dismiss type="button" aria-label="关闭日期选择" disabled={busy} onClick={onClose}><Icon name="close" size={15}/></button>
       <h2 id={titleId}>选择日期<span className="qr-calendar-sr">，{title}</span></h2>
       <p aria-live="polite">{selectedLabel}</p>
     </header>

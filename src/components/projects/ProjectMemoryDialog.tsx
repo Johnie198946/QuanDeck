@@ -47,7 +47,7 @@ function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClos
     setMessage(exportTask ? '已导出所选任务的完整交接' : '已导出当前项目记忆');
   };
   return createPortal(<dialog ref={ref} className="qd-discussion-dialog qd-project-memory" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><button type="button" className="qd-icon-btn" aria-label="关闭项目记忆" onClick={onClose}><Icon name="close" size={18} /></button></header>
+    <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭项目记忆" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <p className="qd-dialog-description">台账保存项目资料和交付记录，黑板显示当前分工和下一步。</p>
     <div className="qd-memory-views" role="group" aria-label="记忆内容">{([['brief', '项目简报'], ['tasks', '任务交接'], ['sources', '方向与规范'], ['reflection', '复盘经验']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>
     {view === 'reflection' && <ProjectReflection snapshot={snapshot} />}
@@ -60,6 +60,6 @@ function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClos
     </section>}
     {view !== 'reflection' && <div className="qd-memory-document"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt || '资料图片'}</span> }}>{view === 'brief' ? text : view === 'sources' ? references : detail}</ReactMarkdown></div>}
     <p role="status" className="qd-memory-feedback">{message}</p>
-    <footer><button type="button" className="qd-btn ghost" onClick={onClose}>关闭</button><button type="button" className="qd-btn primary" onClick={download}>{exportTask ? '导出这项交接' : '导出项目简报'}</button></footer>
+    <footer><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button><button type="button" className="qd-btn primary" onClick={download}>{exportTask ? '导出这项交接' : '导出项目简报'}</button></footer>
   </dialog>, document.body);
 }

@@ -39,5 +39,13 @@
 .qmr-acceptance-host {align-self:end}
 .qmr-submit-reply small {margin-right:auto}
 .qmr-submit-reply .qmr-accept-control {margin-inline-start:auto}
-.qmr-review-requirement {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .qmr-decision .qd-result-reply-field .qmr-acceptance-host:empty {display:none}
+.qmr-reply-screenshots {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;}
+.qmr-reply-screenshots label {position:relative;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:99px;background:#f1f2ef;cursor:pointer;}
+.qmr-reply-screenshots label:focus-within {outline:2px solid #255cba;}
+.qmr-reply-screenshots input {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;}
+.qmr-reply-screenshots button,.qmr-reply-screenshots span {padding:3px 7px;border:1px solid #dddfd9;border-radius:99px;}
+
+.qi-review-remaining { min-width:0; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.qi-review-remaining summary { cursor:pointer; font-weight:600; }
+.qi-review-remaining ul { list-style:disc; margin:4px 0 8px; padding-left:1.4em; }

@@ -62,7 +62,11 @@
 .qn-reader-copy a { color: #2357a2; text-decoration: underline; }
 .qn-reader-copy .qn-link-card { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; padding: .45em .7em; font-size: .8em; line-height: 1.45; }
 .qn-reader-copy .qn-file-card { margin-block: .8em; max-width: 100%; }
-.qn-reader-answer { border-top: 1px solid #d5dce4; margin-top: 1.25em; }
+.qn-reader-answer { margin-block: .55em .8em; min-width: 0; font: 400 clamp(16px,1.5vw,24px)/1.65 system-ui,sans-serif; }
+.qn-reader-answer .qnr-tray-visual img { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+.qn-reader-detached { margin-top: 1em; }
+.qn-reader-detached > small { font-size: max(.55em,14px); color: #536154; }
+.qn-reader-component { font: inherit; color: #355e50; }
 
 .qn-reader-copy .qn-file-card { width: min(100%, 32em); font-size: max(.65em, 17px); }
 .qn-reader-copy .qn-file-card :is(.qn-file-excerpt, .qn-file-status, table) { font-size: .9em; }

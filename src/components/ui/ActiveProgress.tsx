@@ -6,7 +6,7 @@ export function ActiveProgress({value, total, name, text}:{
 }) {
   const known = value !== undefined && total !== undefined && Number.isFinite(value) && Number.isFinite(total)
     && total > 0 && value >= 0 && value <= total;
-  const label = known ? (text || Math.round(value / total * 100) + '%') : '进度待回报';
+  const label = text || (known ? Math.round(value / total * 100) + '%' : '已开始执行');
   return <span className="qd-active-progress" data-known={known} data-moving={!known || value < total}>
     <span className="qd-active-track" role="progressbar" aria-label={name+'的执行进度'} aria-valuetext={label}
       aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? total : undefined} aria-valuenow={known ? value : undefined}>

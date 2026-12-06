@@ -21,6 +21,9 @@ async function harness() {
         const message = JSON.parse(chunk.toString());
         writes.push(message);
         if (message.method === 'initialize') send({ id: message.id, result: {} });
+        if (message.method === 'config/read') send({ id: message.id, result: { config: {} } });
+        if (message.method === 'account/read') send({ id: message.id, result: { account: {type:'chatgpt'} } });
+        if (message.method === 'model/list') send({ id: message.id, result: { data: [{model:'fixture-model', isDefault:true}] } });
         if (message.method === 'thread/start') send({ id: message.id, result: { thread: { id: 'thread' } } });
         if (message.method === 'turn/start') {
           send({ id: message.id, result: { turn: { id: 'turn' } } });

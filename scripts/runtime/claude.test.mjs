@@ -15,3 +15,27 @@ test('full driver Claude bridge returns acknowledged receipt and preserves sourc
 test('Claude does not announce running before the actual SDK source acknowledges a turn',async()=>{
  const events=[];const c=await createClaudeRuntime(connection,{onNotification:(method,params)=>events.push({method,params})});try{await c.call('thread/start');const receipt=c.call('turn/start',{input:[{text:'delayed'}]});await new Promise(resolve=>setTimeout(resolve,30));assert.equal(events.some(e=>e.method==='turn/started'),false);await receipt;await until(()=>events.some(e=>e.method==='turn/completed'));assert.equal(events.filter(e=>e.method==='turn/started').length,1);}finally{await c.close();}
 });
+
+test('Claude passes only the selected native mode to its SDK and verifies it before admitting a prompt', async () => {
+  for (const [mode,native] of [['manual','default'],['ai','auto'],['full','bypassPermissions']]) {
+    const switches = [];
+    let options, finish;
+    const sdk = { query: (params) => {
+      options = params.options;
+      return {
+        async *[Symbol.asyncIterator]() { await new Promise(resolve => {finish=resolve;}); },
+        initializationResult: async () => ({}),
+        setPermissionMode: async selected => { switches.push(selected); },
+        close: () => finish(),
+      };
+    }};
+    const runtime = await createClaudeRuntime(connection, {sdk, approvalMode:mode});
+    try {
+      await runtime.call('thread/start');
+      assert.equal(options.permissionMode, native);
+      assert.equal(options.allowDangerouslySkipPermissions, mode === 'full' ? true : undefined);
+      assert.deepEqual(switches, mode === 'manual' ? [] : [native]);
+      assert.equal(typeof options.canUseTool, 'function');
+    } finally { await runtime.close(); }
+  }
+});

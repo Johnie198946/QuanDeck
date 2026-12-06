@@ -1,3 +1,5 @@
+import {pendingReviewSubmission} from './deliveryReview';
+import {taskKey} from './collaboration';
 import { pendingSessionStatus } from './derive';
 import { reviewDependencyState } from './reviewDependency';
 import type { Session, Snapshot } from './types';
@@ -5,6 +7,7 @@ import type { Session, Snapshot } from './types';
 /** A peer result is a machine dependency. User attention begins only if automatic recovery fails. */
 export function reviewWaitPresentation(snapshot: Snapshot, session?: Session) {
   if (!session || pendingSessionStatus(session)) return;
+  if (session.status==='paused' && session.taskId && pendingReviewSubmission(snapshot,taskKey(session.taskId,session.runtime?.workItemId))) return;
   const dependency = reviewDependencyState(snapshot, session);
   if (!dependency) return;
   const dispatch = session.runtime?.reviewDispatch;

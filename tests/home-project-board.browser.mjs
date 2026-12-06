@@ -67,7 +67,7 @@ try {
   await worklist.getByRole('region',{name:'个人日程'}).getByRole('button',{name:'查看任务 询问无障碍入口'}).waitFor();
   await worklist.getByRole('region',{name:'秋季展览'}).getByRole('button',{name:'查看任务 整理展签文案'}).getByText('AI 任务',{exact:true}).waitFor();
   assert.equal(await tile('整理展签文案').count(),1);
-  await worklist.getByRole('button',{name:'查看任务 11点再确认展签材料'}).getByText('跟进',{exact:true}).waitFor();
+  await worklist.getByRole('button',{name:'查看任务 11点再确认展签材料'}).getByText('日程待办',{exact:true}).waitFor();
   await worklist.getByRole('button',{name:'打开项目 周末出行'}).waitFor();
   await board.screenshot({path:path.join(output,'task-list.png')});
   await tile('确认摄影授权').click();
@@ -162,8 +162,8 @@ try {
   await chart.getByRole('region',{name:'个人日程'}).getByText('询问无障碍入口',{exact:true}).waitFor();
   assert.equal(await chart.locator('.qhg-task').filter({hasText:'整理展签文案'}).count(),1,'delegated task is a single chart row');
   await chart.locator('.qhg-task').filter({hasText:'整理展签文案'}).getByText('AI 任务',{exact:true}).waitFor();
-  await chart.locator('.qhg-task').filter({hasText:'11点再确认展签材料'}).getByText('跟进',{exact:true}).waitFor();
-  await chart.getByRole('region',{name:'周末出行'}).getByRole('button',{name:/跟进.*11点再确认展签材料/}).waitFor();
+  await chart.locator('.qhg-task').filter({hasText:'11点再确认展签材料'}).getByText('日程待办',{exact:true}).waitFor();
+  await chart.getByRole('region',{name:'周末出行'}).getByRole('button',{name:/日程待办.*11点再确认展签材料/}).waitFor();
   assert.equal(await chart.locator('.qhg-task').filter({hasText:'11点再确认展签材料'}).count(),1);
   await board.getByRole('button',{name:'六周',exact:true}).click();
   assert.equal(await chart.locator('.qhg-head time').count(),6);

@@ -1,10 +1,11 @@
+import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
 import type { KnowledgeLibrary } from './knowledgeNotes';
 import type { OutputAttachment, Snapshot } from './types';
 import { createJapanTravelWorkflow } from './japanTravelWorkflow';
 import { taskResultEntries } from './resultPresentation';
 import { hashText } from './contentHash';
-import { activeBriefRefs, type BriefBook, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from '../../ui/workbench/taskBriefData';
+import { activeBriefRefs, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from '../../ui/workbench/taskBriefData';
 import { workflows, linkedWorkflows, workflowTaskKey } from '../../ui/workbench/taskMethodLinks';
 
 export type WorkbenchFileOwner =
@@ -81,6 +82,9 @@ export function findWorkbenchFile(snapshot:Snapshot,library:KnowledgeLibrary,own
   if(owner.kind==='brief')return briefBook(library,project)[briefKey(owner.taskId,owner.itemId)]?.[owner.section]?.extra.find(source=>source.storage===project && source.file.id===fileId)?.file;
 }
 
+export const workbenchBriefLabels = {background:'任务背景',plan:'验收方案',deliverable:'输出物'} as const;
+export type WorkbenchBriefProposal = { fields: Partial<Record<BriefSection,string>>; basis: string };
+
 let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;
 
 /** Resolve the saved cards from the same versions and owners the drawer displays. */
@@ -95,8 +99,9 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
   const base=inheritedBrief(snapshot,task,undefined,undefined,item,intake?.report);
   const refs=Object.values(book).some(part=>part.refs.length) ? briefSources(snapshot) : [];
   const files=new Map<string,OutputAttachment>();
-  const sections=(['background','plan','deliverable'] as const).map(section=>{
-    const name={background:'任务背景',plan:'验收方案',deliverable:'输出物'}[section],part=book[section]??blankPart;
+  const missing:BriefSection[]=[];
+  const sections=(['background','plan','deliverable'] as const).flatMap(section=>{
+    const name=workbenchBriefLabels[section],part=book[section]??blankPart;
     const text=(part.text??base[section]).trim();
     const inherited=section==='background'?base.files.filter(file=>!part.hidden.includes(fileKey(file))):[];
     const attached=scopedFiles(project,[...inherited,...part.extra]);
@@ -106,7 +111,7 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
       if(!source.body.trim() && !source.files.length && !source.links.length)throw Error(name+'中引用的成果没有可用内容。');
       return source;
     });
-    if(!text && !attached.length && !references.length)throw Error('请先填写'+name+'：添加文字、附件或成果引用后即可开始。');
+    if (!text && !attached.length && !references.length) { missing.push(section); return []; }
     for(const source of [...attached,...references.flatMap(ref=>ref.files)]) {
       if(source.storage!==project)throw Error('资料不属于当前项目。');
       const file=source.published?{...source.file,sha256:source.published.contentHash}:source.file;
@@ -114,8 +119,8 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
       if(old && (old.size!==file.size || old.name!==file.name || old.sha256 && file.sha256 && old.sha256!==file.sha256))throw Error('同一附件的版本不一致，请重新选择。');
       if(!old?.sha256)files.set(file.id,file);
     }
-    return {section:name,version:part.version,text,files:attached.map(x=>({id:x.file.id,name:x.file.name})),
-      references:references.map(source=>({ref:source.ref,body:source.body,links:source.links,files:source.files.map(x=>({id:x.file.id,name:x.file.name}))}))};
+    return [{section:name,version:part.version,text,files:attached.map(x=>({id:x.file.id,name:x.file.name})),
+      references:references.map(source=>({ref:source.ref,body:source.body,links:source.links,files:source.files.map(x=>({id:x.file.id,name:x.file.name}))}))}];
   });
   if(linked.explicit && !linked.picked)throw Error('原关联工作流已删除，请更换或解除关联后再开始。');
   const methods=linked.items.map(flow=>{
@@ -126,5 +131,12 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
         configuration:node.configuration,expected:node.resultCard?.expectation})),
       connections:board.links};
   });
-  return {prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria}),files:[...files.values()]};
+  const basis=hashText(JSON.stringify([project,taskId,itemId,task.title,item?.title,base.criteria,sections,
+    missing.map(section=>[section,book[section]?.version??0]),snapshot.project.description]));
+  const instruction=[
+    missing.length && '部分任务字段尚未填写。依据用户原始指令执行，在成果中记录影响交付的假设和实际核对结果。',
+    missing.includes('plan') && '验收方案由你拟定。执行时选择核对步骤并记录证据，不要求用户补写。',
+    !base.criteria.some(text=>!isDefaultAcceptanceCriterion(text)) && '验收标准由你根据当前任务目标、项目背景和预期交付物制定。将可核验的具体标准及逐项结果写入成果。',
+  ].filter(Boolean).join('\n');
+  return {basis,missing,context:{title:item?.title??task.title,sections,criteria:base.criteria},prompt:'以用户原始指令为准，结合项目背景和验收方案，交付“输出物”中列明的每项产物，并逐项核对验收标准。项目台账和黑板用于了解上下文，附件原件按执行输入中的路径读取。\n'+JSON.stringify({sections,workflows:methods,验收标准:base.criteria})+(instruction?'\n'+instruction:''),files:[...files.values()]};
 }

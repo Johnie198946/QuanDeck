@@ -1,0 +1,25 @@
+.qr-guide {overflow:auto; min-height:0; flex:1; container-type:inline-size; padding:22px 20px 30px; color:var(--qr-ink,#222); background:#fff; overflow-wrap:anywhere;}
+.qr-guide-head {display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:18px;}
+.qr-guide-head h2 {width:100%; font-size:clamp(23px,6cqw,32px); font-weight:700; line-height:1.16; letter-spacing:-.025em; margin:0 0 2px;}
+.qr-guide-meta,.qr-guide-meta span,.qr-guide-map,.qr-guide a {display:inline-flex; align-items:center; gap:5px;}
+.qr-guide-meta {flex-wrap:wrap; gap:5px 11px; color:#626460; font-size:13px;}
+.qr-guide-map {margin-left:auto; padding:6px 12px; border:1px solid #dcded8; border-radius:16px; font-size:12px; white-space:nowrap; background:#fff;}
+.qr-guide-gallery {display:grid; grid-template-columns:2fr 1fr; gap:4px; overflow:hidden; border-radius:12px;}
+.qr-guide-gallery:has(figure:only-child) {grid-template-columns:1fr;}
+.qr-guide-gallery figure {margin:0; min-width:0; position:relative;}
+.qr-guide-gallery img {display:block; width:100%; height:clamp(145px,45cqw,270px); object-fit:cover;}
+.qr-guide-gallery figcaption {position:absolute; bottom:0; left:0; right:0; padding:14px 6px 4px; font-size:10px; background:linear-gradient(transparent,#000a); color:#fff;}
+.qr-guide a {color:inherit; text-underline-offset:3px;}
+.qr-guide-jump {display:flex; gap:18px; border-bottom:1px solid #e2e3e1; position:sticky; top:-22px; z-index:1; background:#fff;}
+.qr-guide-jump button {font-weight:600; border:0; background:transparent; padding:14px 0 10px; font-size:13px;}
+.qr-guide-section {padding:16px 0 14px; border-bottom:1px solid #e7e8e6; scroll-margin-top:46px; line-height:1.6; font-size:14px;}
+.qr-guide-section:last-child {border-bottom:0;}
+.qr-guide-section h3 {font-size:17px; font-weight:700; margin:0 0 8px;}
+.qr-guide-section p {margin:4px 0; color:#363934;}
+.qr-guide-section small,.qr-guide-status {color:#666a62;}
+.qr-guide-section ul {padding:0 0 0 17px; margin:0; list-style:disc;}
+.qr-guide-section li+li {margin-top:10px;}
+.qr-guide-section details {margin:10px 0;}
+.qr-guide-links {display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin-top:8px; font-size:13px;}
+.qr-guide-links button,.qr-guide-status button {text-decoration:underline; text-underline-offset:3px; background:none; border:0;}
+.qr-guide :is(button,a,summary):focus-visible {outline:2px solid currentColor; outline-offset:2px;}

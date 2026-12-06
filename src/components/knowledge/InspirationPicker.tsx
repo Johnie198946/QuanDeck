@@ -94,7 +94,7 @@ export function InspirationPicker({
           <h3 id="idea-picker-title">
             {manual ? "新建灵感" : ideas ? "选取灵感" : "从笔记提炼灵感"}
           </h3>
-          <button aria-label="关闭" onClick={close}>
+          <button data-qd-dismiss aria-label="关闭" onClick={close}>
             <Icon name="close" size={17} />
           </button>
         </header>

@@ -27,7 +27,7 @@ export function OverviewDetails({ node, snapshot, compact, open, onClose, onOpen
   const agent = snapshot.agents.find(agent => agent.id === node.agentId);
   const dependencies = overviewDependencies(snapshot, node);
   const content = <>
-    <header className="qd-overview-detail-head"><span>{node.kind === 'project' ? '项目概况' : node.kind === 'work' ? '子任务详情' : '任务详情'}</span>{compact && <button type="button" className="qd-icon-btn" aria-label="关闭详情" onClick={onClose}><Icon name="close" size={17} /></button>}</header>
+    <header className="qd-overview-detail-head"><span>{node.kind === 'project' ? '项目概况' : node.kind === 'work' ? '子任务详情' : '任务详情'}</span>{compact && <button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭详情" onClick={onClose}><Icon name="close" size={17} /></button>}</header>
     <h2>{node.title}</h2>
     <div className="qd-overview-detail-meta"><span className={`qd-outline-state state-${node.bucket}`}><i aria-hidden="true" />{node.state}</span>{node.kind !== 'project' && node.phase && <span>{node.phase}</span>}{agent ? <span className="qd-overview-detail-agent"><AgentLogo agent={agent} size={18} />{agent.name}</span> : node.owner && <span>{node.owner}</span>}</div>
     {node.description && node.description !== node.title && <p className="qd-overview-goal">{resultExcerpt(node.description, 240)}</p>}

@@ -43,9 +43,11 @@ export function projectDiscussionConnections(input: {
 /** A verified global profile can be preflighted in any project, including old receipts without cached capabilities. */
 export function canAttemptAgentDispatch(profile:AgentProfileRecord|undefined, binding?:import('../data/runtimeContracts').RuntimeConnectionBinding, tested?:import('./contracts').ConnectionTest) {
   if(profile) {
-    if(profile.tool==='workbuddy')return false;
-    const capability=(profile.capabilities ?? tested?.capabilities)?.dispatch;
-    return !!profile.connectionId && capability!==false;
+    if (!profile.connectionId || (tested && tested.status !== 'ready')) return false;
+    const capability = tested?.capabilities?.dispatch ?? profile.capabilities?.dispatch;
+    if (capability !== undefined) return capability;
+    // Older WorkBuddy profiles were issued solely for opening the desktop client.
+    return profile.tool === 'workbuddy' ? binding?.capabilities?.dispatch === true : true;
   }
   return binding?.capabilities?.dispatch===true;
 }

@@ -32,7 +32,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
     document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');
-    const tools = await wait(() => document.querySelector('.qh-panel-projects .qhb-new'), 'Home task-management entry');
+    const tools = await wait(() => document.querySelector('[aria-label="任务管理"] button[aria-label="新建任务"]'), 'Home task-management entry');
     tools.click();
     const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
     if (!taskDialog.querySelector('select[required]')) throw Error('Task creation requires a project');

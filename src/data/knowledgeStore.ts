@@ -2,7 +2,7 @@ import { applyNoteAction } from './noteActions';
 import { outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraft';
 import type { OutputAttachment } from './types';
 import { validateTaskAttachments } from './taskAttachments';
-import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds, checkExistingFollowup, checkFollowupTarget, checkFollowupRequest, type FollowupRequest } from './scheduleProgress';
+import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
 import { matchesDayEnd, resolveNoteTodoDue } from './noteTodoDue';
 import { outcomeUrl, todoLineText, type NoteTodo } from './noteTodos';
 import { checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
@@ -37,18 +37,25 @@ export async function fileNoteQuote(projectId: string, noteId: string, lineIndex
   },noteId);
 }
 
-export async function collectNoteSelection(project: { id:string; name:string }, noteId:string, selection:NoteSelection, label:string) {
-  const id=crypto.randomUUID(), createdAt=new Date().toISOString();
-  return mutateKnowledge(library=>{
-    const note=library.notes.find(item=>item.id===noteId && !item.archivedAt);
-    if (!note || !selection.quote.trim() || locateSelection(note.body,selection)===undefined)
+type CollectionProject = { id: string; name: string };
+
+export async function collectNoteSelection(target: CollectionProject | CollectionProject[], noteId:string, selection:NoteSelection, label:string) {
+  const projects = [...new Map((Array.isArray(target) ? target : [target]).map(project => [project.id, project])).values()];
+  if (!projects.length || projects.some(project => !project.id)) throw Error('请选择有效的项目。');
+  const createdAt = new Date().toISOString();
+  const entries = projects.map(project => ({id:crypto.randomUUID(), project:{id:project.id, name:project.name}}));
+  return mutateKnowledge(library => {
+    const note = library.notes.find(item => item.id === noteId && !item.archivedAt);
+    if (!note || !selection.quote.trim() || locateSelection(note.body,selection) === undefined)
       throw Error('这段原文刚有变化，请重新选择。');
-    const title=label.trim().split('\n')[0].slice(0,100);
-    const records=note.records??=[];
-    if (records.some(record=>record.project?.id===project.id && record.title===title && record.body===selection.quote)) return;
-    const fileIds=new Set([...selection.quote.matchAll(/!?\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu)].map(match=>match[1]));
-    const attachments=note.attachments.filter(file=>fileIds.has(file.id));
-    records.unshift({id,createdAt,title,body:selection.quote,project:{id:project.id,name:project.name},...(attachments.length && {attachments})});
+    const title = label.trim().split('\n')[0].slice(0,100);
+    const fileIds = new Set([...selection.quote.matchAll(/!?\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu)].map(match => match[1]));
+    const attachments = note.attachments.filter(file => fileIds.has(file.id));
+    for (const entry of entries) {
+      const existingQuote = note.projectQuotes?.some(quote => quote.projectId === entry.project.id && (quote.markdown || quote.text) === selection.quote);
+      if (existingQuote || note.records?.some(record => record.project?.id === entry.project.id && record.body === selection.quote && record.title === title)) continue;
+      (note.records ??= []).unshift({...entry, createdAt, title, body:selection.quote, selection, ...(attachments.length && {attachments})});
+    }
   },noteId);
 }
 
@@ -156,70 +163,37 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
   return library.notes.find(item => item.id === noteId)!.todos!.find(todo => todo.lineIndex === lineIndex)!;
 }
 
-export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit, legacyFollowup = false) {
+export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit) {
   await mutateKnowledge(library => {
     const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
     if (!todo) throw Error('原笔记中的这条待办已移除');
-    const target = legacyFollowup ? todo.followup : todo;
-    if (!target || (legacyFollowup && (!todo.completedAt || todo.followup?.receivedAt))) throw Error('这条跟进已结束或移除');
-    const originalTitle = legacyFollowup ? '跟进 · '+todo.text : todo.text;
-    checkScheduleEdit(edit, target.scheduleTitle ?? originalTitle, Date.parse(target.dueAt));
-    if (edit.title === originalTitle) delete target.scheduleTitle;
-    else target.scheduleTitle = edit.title;
+    const originalTitle = todo.text;
+    checkScheduleEdit(edit, todo.scheduleTitle ?? originalTitle, Date.parse(todo.dueAt));
+    if (edit.title === originalTitle) delete todo.scheduleTitle;
+    else todo.scheduleTitle = edit.title;
     if (edit.timeChanged) {
-      target.dueAt = new Date(edit.at).toISOString();
-      target.dayEnd = edit.dayEnd;
+      todo.dueAt = new Date(edit.at).toISOString();
+      todo.dayEnd = edit.dayEnd;
     }
   }, noteId);
 }
 
-export async function addNoteTodoProgress(noteId: string, todoId: string, id: string, text: string, legacy = false, move?: ProgressMove): Promise<void> {
+export async function addNoteTodoProgress(noteId: string, todoId: string, id: string, text: string, move?: ProgressMove): Promise<void> {
   await mutateKnowledge(library => {
     const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
     if (!todo) throw new Error('原笔记中的这条待办已移除');
-    const target = legacy ? todo.followup : todo;
-    if (!target) throw Error('这条跟进不存在');
-    if (move?.correctsProgressId !== undefined) checkProgressCorrection(target.progress, move, Date.parse(target.dueAt), id);
-    const previous = target.progress?.find(p => p.id === id);
-    const record = appendScheduleProgress(target, id, text);
+    if (move?.correctsProgressId !== undefined) checkProgressCorrection(todo.progress, move, Date.parse(todo.dueAt), id);
+    const previous = todo.progress?.find(p => p.id === id);
+    const record = appendScheduleProgress(todo, id, text);
     if (move && (!previous || (move.fromSaved && !record.scheduledFor && !record.keptTime))) {
-      if (legacy ? todo.followup?.receivedAt : todo.completedAt) throw Error('这条日程已完成');
-      if (move.fromSaved && target.progress?.at(-1)?.id !== id) throw Error('已有更新的进展，请核对后改期');
-      checkProgressMove(move, Date.parse(target.dueAt));
-      target.dueAt = record.scheduledFor = move.dueAt;
-      target.dayEnd = matchesDayEnd(record.text,record.at,move.dueAt);
+      if (todo.completedAt) throw Error('这条日程已完成');
+      if (move.fromSaved && todo.progress?.at(-1)?.id !== id) throw Error('已有更新的进展，请核对后改期');
+      checkProgressMove(move, Date.parse(todo.dueAt));
+      todo.dueAt = record.scheduledFor = move.dueAt;
+      todo.dayEnd = matchesDayEnd(record.text,record.at,move.dueAt);
       if (move.correctsProgressId) record.correctsProgressId = move.correctsProgressId;
     } else if (!move && !previous) record.keptTime = true;
   },noteId);
-}
-
-export async function followNoteProgress(noteId: string, todoId: string, request: FollowupRequest, legacy = false) {
-  checkFollowupRequest(request);
-  const childId = crypto.randomUUID(), createdAt = new Date().toISOString();
-  const library = await mutateKnowledge(library => {
-    const todos = library.notes.find(note => note.id === noteId)?.todos;
-    const todo = todos?.find(item => item.id === todoId);
-    const target = legacy ? todo?.followup : todo;
-    if (!todos || !target || !todo) throw Error('日程已移除');
-    appendScheduleProgress(target, request.id, request.text);
-    const existing = todos.find(t => t.follows?.parentId === todoId && t.follows.progressId === request.id && !!t.follows.legacy === legacy);
-    if (existing && !request.existing) return;
-    checkFollowupTarget(request, Date.parse(target.dueAt), !!(legacy ? todo.followup?.receivedAt : todo.completedAt));
-    if (request.existing) {
-      if (!existing) throw Error('这条跟进已移除');
-      checkExistingFollowup(request, existing.id, Date.parse(existing.dueAt), !!existing.completedAt);
-      existing.dueAt = request.dueAt;
-      existing.dayEnd = matchesDayEnd(request.text,createdAt,request.dueAt);
-    } else {
-      const follows = {parentId: todoId, progressId: request.id, ...(legacy && {legacy: true as const})};
-      todos.push({id: childId, lineIndex: todo.lineIndex, text: request.title, dueAt: request.dueAt, createdAt, follows, dayEnd:matchesDayEnd(request.text,createdAt,request.dueAt)});
-    }
-    target.dueAt = new Date(Date.parse(request.dueAt) + 3600000).toISOString();
-    target.dayEnd = false;
-  },noteId);
-  const child = library.notes.find(n => n.id === noteId)!.todos!.find(t =>
-    t.follows?.parentId === todoId && t.follows.progressId === request.id && !!t.follows.legacy === legacy)!;
-  return child.id;
 }
 
 export async function removeNoteTodo(noteId: string, todoId: string): Promise<void> {
@@ -236,34 +210,30 @@ export async function removeNoteTodo(noteId: string, todoId: string): Promise<vo
   draftKeys.forEach(key=>localStorage.removeItem(key));
 }
 
-type TodoOutcomeEdit = { progress?: ClosingProgress; appendFiles?: OutputAttachment[]; expectedAt?: string | null; text: string; url: string; projectId?: string; purpose?: string; dueAt?: string; received?: boolean; finish?: boolean };
+type TodoOutcomeEdit = { progress?: ClosingProgress; appendFiles?: OutputAttachment[]; expectedAt?: string | null; text: string; url: string; projectId?: string; purpose?: string; finish?: boolean };
 
 export async function saveNoteTodoOutcome(noteId: string, todoId: string, edit: TodoOutcomeEdit) {
   const at = new Date().toISOString();
   const text = edit.text.trim(), url = edit.url.trim() ? outcomeUrl(edit.url.trim()) : undefined;
   if (text.length > 2000 || edit.url.length > 2048 || (edit.url.trim() && !url)) throw Error('请检查结果和网页链接');
   if ((edit.projectId?.length ?? 0) > 256 || (edit.purpose?.length ?? 0) > 240) throw Error('项目或用途太长');
-  if (edit.dueAt !== undefined && !Number.isFinite(Date.parse(edit.dueAt))) throw Error('请选择下次跟进时间');
-  if (edit.received && !text && !url && !edit.appendFiles?.length) throw Error('请补一句收到的内容，或贴上材料链接');
   await mutateKnowledge(library => {
     const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
     if (!todo) throw Error('原笔记中的这条待办已移除');
-    if (edit.received && !todo.followup) throw Error('这条待办没有待跟进的材料');
     if (edit.expectedAt !== undefined && (todo.outcome?.at ?? null) !== edit.expectedAt)
       throw Error('这份结果刚有更新，请重新打开');
     const files = validateTaskAttachments([...(todo.outcome?.files ?? []), ...(edit.appendFiles ?? [])]);
-    if ((!edit.dueAt || url) && (text || url || files.length)) {
+    if (text || url || files.length) {
       const projectId = (edit.projectId ?? todo.outcome?.projectId)?.trim();
       const purpose = (edit.purpose ?? todo.outcome?.purpose)?.trim();
       if (todo.outcome?.usedBy?.some(target => 'projectId' in target && target.projectId !== projectId))
         throw Error('请先从原项目任务中取消引用，再调整归属');
-      todo.outcome = { at, ...(files.length && {files}), ...(todo.outcome?.usedBy && {usedBy:todo.outcome.usedBy}), text: edit.dueAt ? (todo.outcome?.text ?? '') : text,
+      if (todo.followup && !todo.followup.receivedAt) todo.followup.receivedAt = at;
+      todo.outcome = { at, ...(files.length && {files}), ...(todo.outcome?.usedBy && {usedBy:todo.outcome.usedBy}), text,
         ...(url && {url}), ...(projectId && {projectId}), ...(purpose && {purpose}) };
     }
-    if (edit.progress) appendScheduleProgress(edit.received ? todo.followup! : todo, edit.progress.id, edit.progress.text);
-    if (edit.finish || edit.dueAt || todo.outcome) todo.completedAt ??= at;
-    if (edit.dueAt) todo.followup = {dueAt:edit.dueAt, ...(text && {note:text})};
-    if (edit.received) todo.followup!.receivedAt ??= at;
+    if (edit.progress) appendScheduleProgress(todo, edit.progress.id, edit.progress.text);
+    if (edit.finish || todo.outcome) todo.completedAt ??= at;
   },noteId);
 }
 

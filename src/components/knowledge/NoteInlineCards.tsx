@@ -80,7 +80,7 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
       <button type="button" aria-label={'下载 '+name} onClick={() => void download()}>下载原件</button></div>}
     {downloadError && <p role="alert">{downloadError}</p>}
     {open && preview && createPortal(<dialog ref={dialog} className="qd-inline-attachment-dialog" aria-label={name+' 预览'} onClose={() => setOpen(false)}>
-      <header><h2>{name}</h2><button type="button" aria-label="关闭预览" onClick={() => dialog.current?.close()}><Icon name="close" size={18}/></button></header>
+      <header><h2>{name}</h2><button data-qd-dismiss type="button" aria-label="关闭预览" onClick={() => dialog.current?.close()}><Icon name="close" size={18}/></button></header>
       <div className="qd-inline-attachment-body"><PreviewBody data={preview}/></div></dialog>,document.body)}
   </div>;
 }

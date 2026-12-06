@@ -25,12 +25,12 @@ try {
       lib.methodTemplates = [{id:'roster',title:'校验模板',createdAt:now,summary:'核对步骤',board:emptyInspirationBoard()}];
     });
   });
-  await page.getByRole('button',{name:'编辑日程「测试待办 31」',exact:true}).waitFor();
+  await page.getByRole('button',{name:'查看日程 测试待办 31',exact:true}).waitFor();
   assert.equal(await page.locator('.qd-product-navigation').getByRole('button',{name:/帮你盯|帮你找/}).count(),0);
   assert.equal(await page.locator('.qhb-brief').count(),0);
   const panels = [
-    ['#home-schedule-content','.qh-schedule-heading','.qh-schedule-views','日程'],
-    ['#home-projects-content','.qh-panel-projects .qh-panel-heading','.qhp-controls','任务管理'],
+    ['#home-schedule-content','.qr-agenda .qh-home-heading-row','.qr-agenda .qh-home-view-switch','日程'],
+    ['#home-projects-content','.qh-panel-projects .qh-home-heading-row','.qh-panel-projects .qh-home-view-switch','任务管理'],
   ];
   async function scrollAndCheck(scroller,heading,views) {
     const before = await Promise.all([heading.boundingBox(),views.boundingBox()]);

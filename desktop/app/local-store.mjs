@@ -352,11 +352,17 @@ export function createLocalStore(directory) {
     },
     hasLiveProject: id => !!db.prepare("SELECT 1 FROM project_documents WHERE project=? AND json_extract(value,'$.project.deletedAt') IS NULL").get(id),
     projectIds: () => db.prepare('SELECT project FROM project_documents').all().map(row => row.project),
+    projectRevision: id => db.prepare('SELECT revision FROM project_documents WHERE project=?').get(id)?.revision,
     readProject: projectId => readStoredProject(db,projectId),
     prepareRestore: source => maintenance.prepareRestore(source),
     close() { db.close(); },
     read(key, fallback) { const value = storage.getItem(key); return value === null ? fallback : JSON.parse(value); },
-    write(key, value) { storage.setItem(key, JSON.stringify(value)); },
+    write(key, value) {
+      if (key === 'runtime.runs') {
+        const erased = maintenance.erasedIds();
+        commit([[key, JSON.stringify(value.filter(run => !erased.has(run.projectId)))]]);
+      } else storage.setItem(key, JSON.stringify(value));
+    },
     migrate(values) {
       const entries = [];
       for (const key of [PROJECTS, 'quandeck.configured-agents.v1', 'quandeck.preferences.v1']) {

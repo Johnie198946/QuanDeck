@@ -1,3 +1,4 @@
+import {previewTitle} from './previewText';
 import { useState, type FormEvent } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import { collectionIcons, tagColors, type CollectionFolder, type CollectionTag, type ProjectCollectionIndex } from '../../src/data/projectCollectionIndex';
@@ -31,14 +32,14 @@ export function CollectionFolderCard({folder,tags,projectId,onOpen,onEdit}:{fold
       {samples.length?samples.map(item=>{
         const file=item.files?.[0],format=formatsFor(item)[0];
         return <div className="qcf-mosaic-tile" key={item.id}>
-          <div className="qcf-tile-heading"><FormatGlyph format={format}/><strong>{item.title}</strong></div>
+          <div className="qcf-tile-heading"><FormatGlyph format={format}/><strong title={item.title}>{previewTitle(item.title)}</strong></div>
           {file?<ProjectCollectionFileSample source={collectionFile(projectId,item,file)}/>:<CollectionTextPreview text={item.text} quote={!!item.quoteId} title={item.title} sample/>}
         </div>;
       }):<CollectionGlyph name={folder.icon} size={32}/>}
     </div>
     <div className="qcf-folder-copy">
       <button type="button" className="qcf-folder-open" onClick={onOpen} aria-label={'打开收藏夹 '+folder.name}>
-        <CollectionGlyph name={folder.icon} size={18}/><strong>{folder.name}</strong></button>
+        <CollectionGlyph name={folder.icon} size={18}/><strong title={folder.name}>{previewTitle(folder.name)}</strong></button>
       <div className="qcf-folder-meta"><span>{folder.items.length} 份资料</span>{tags.slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}{tags.length>2 && <small>+{tags.length-2}</small>}</div>
     </div>
     {onEdit && <button type="button" className="qcf-folder-edit" aria-label={'编辑收藏夹 '+folder.name} title="编辑收藏夹" onClick={onEdit}><Icon name="pencil" size={14}/></button>}

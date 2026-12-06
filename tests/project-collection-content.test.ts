@@ -1,7 +1,12 @@
+import {previewTitle} from '../ui/workbench/previewText';
 import assert from 'node:assert/strict';
 import {collectionTextFormat,formatDraft,gridRows} from '../ui/workbench/collectionText';
 import {collectionPlace} from '../ui/workbench/collectionPlace';
 
+const family = '👨‍👩‍👧‍👦';
+assert.equal(previewTitle('甲'.repeat(18)+family+'乙'), '甲'.repeat(18)+family+'乙');
+assert.equal(previewTitle('甲'.repeat(18)+family+'乙丙'), '甲'.repeat(18)+family+'…');
+assert.equal(previewTitle('  项目\n笔记  '), '项目 笔记');
 assert.equal(collectionTextFormat('京都市东山区清水 1-294'),'笔记');
 assert.equal(collectionPlace('京都市东山区清水 1-294'),undefined);
 assert.equal(collectionPlace('https://example.com/maps/place/京都塔'),undefined);

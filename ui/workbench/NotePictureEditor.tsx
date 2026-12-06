@@ -11,7 +11,7 @@ export function PictureDialog({title,onClose,busy,children,wide=false}:{title:st
   useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close();},[]);
   return createPortal(<dialog ref={ref} className={'qpg-dialog'+(wide?' qpg-wide':'')} aria-label={title}
     onCancel={e=>{e.preventDefault();if(!busy)onClose();}} onKeyDown={e=>e.stopPropagation()}>
-    <header><h2>{title}</h2><button type="button" aria-label={'关闭'+title} disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+    <header><h2>{title}</h2><button data-qd-dismiss type="button" aria-label={'关闭'+title} disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
     {children}</dialog>,document.body);
 }
 export function usePictureSource(noteId:string,file:OutputAttachment|undefined,enabled:boolean) {

@@ -1,0 +1,167 @@
+.qnb-booking .qd-flight-dialog.qnb-dialog {
+  width:min(960px,calc(100vw - 24px));
+  max-height:calc(100dvh - 36px);
+  padding:0;
+  overflow:auto;
+  border-radius:18px;
+}
+.qnb-booking .qd-flight-dialog > header {
+  position:sticky; top:0; z-index:2; margin:0; padding:12px clamp(12px,2vw,24px);
+  justify-content:space-between; background:var(--qd-surface,#fff); border-bottom:1px solid var(--qd-line);
+}
+.qnb-booking .qd-flight-dialog > header > strong { display:inline-flex; gap:7px; align-items:center; }
+.qnb-booking .qd-flight-dialog > .qd-flight { padding:14px clamp(10px,2vw,24px); }
+.qnb-booking .qd-flight-dialog :is(h3,h4) { margin:0; }
+.qnb-booking .qd-flight-dialog .qd-flight :is(p,dl) { margin:0; }
+.qnb-booking .qd-flight-dialog .qd-fare-benefits { margin:0; padding:0; list-style:none; }
+.qnb-booking .qd-flight-dialog .qd-flight { line-height:1.5; }
+.qd-flight { padding:20px clamp(16px,3vw,32px) 0; }
+.qd-flight {
+  --flight-edge:var(--qd-line,#dededa); --flight-muted:var(--qd-muted,#626660);
+  --flight-accent:var(--qd-brand,#275b47); --flight-soft:var(--qd-brand-soft,#edf3ef);
+  display:grid; gap:16px; min-width:0; color:var(--qd-text,#191a17); font-size:14px;
+  container-type:inline-size;
+}
+.qd-flight-progress {
+  display:flex; flex-wrap:wrap; gap:8px 14px; margin:0; padding:0; list-style:none; color:var(--flight-muted);
+  font-size:12px;
+}
+.qd-flight-progress li { padding:5px 10px; border-radius:8px; }
+.qd-flight-progress [aria-current] { color:var(--flight-accent); background:var(--flight-soft); }
+.qd-flight .qd-flight-form fieldset {
+  display:flex; flex-wrap:wrap; align-items:end; gap:10px; min-width:0; margin:0; padding:12px;
+  border:1px solid var(--flight-edge); border-radius:14px;
+}
+.qd-flight label:not(.qd-flight-fare,.qd-flight-check) {
+  display:grid; gap:4px; font-size:12px; color:var(--flight-muted); min-width:0;
+}
+.qd-flight-form label:has(input[list]) { flex:1 1 120px; }
+.qd-flight-form label:has(input[type=date]) { flex:1 0 140px; }
+.qd-flight input:not([type=radio],[type=checkbox]), .qd-flight select {
+  min-width:0; min-height:33px; width:100%; border:1px solid var(--flight-edge); padding:5px 8px;
+  border-radius:8px; background:var(--qd-surface,#fff); color:var(--qd-text,#191a17); font-size:14px;
+}
+.qd-flight input[type=number] { width:84px; }
+.qd-flight input:focus-visible,.qd-flight select:focus-visible,.qd-flight button:focus-visible,
+.qd-flight a:focus-visible,.qd-flight summary:focus-visible {
+  outline:2px solid var(--flight-accent); outline-offset:2px;
+}
+.qd-flight .qd-flight-swap { height:34px; min-width:34px; border-radius:8px; border:1px solid var(--flight-edge); }
+.qd-flight-actions { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+.qd-flight-form .qd-flight-actions { flex:1 0 100%; }
+.qd-flight button,.qd-flight summary { cursor:pointer; }
+.qd-flight button:disabled { opacity:.65; cursor:wait; }
+.qd-flight .qd-flight-link,.qd-flight a:not(.qd-flight-primary) { color:var(--flight-accent); text-underline-offset:3px; text-decoration:underline; }
+.qd-flight .qd-flight-primary {
+  display:inline-flex; align-items:center; justify-content:center; min-height:34px; padding:6px 13px;
+  border-radius:8px; background:var(--flight-accent); color:#fff; text-decoration:none; white-space:nowrap;
+}
+.qd-flight-notice,.qd-flight-error {
+  padding:8px 12px; border-radius:8px; background:var(--flight-soft); color:var(--flight-accent);
+}
+.qd-flight-error { background:#f9e9e4; color:#823928; }
+.qd-flight-section { display:flex; gap:14px; justify-content:space-between; align-items:center; margin:10px 0; }
+.qd-flight-section h3 { font-size:18px; font-weight:500; line-height:1.3; }
+.qd-flight-section h3 small { font-size:12px; margin-inline-start:10px; }
+.qd-flight small,.qd-flight-section p { color:var(--flight-muted); }
+.qd-flight-filter { display:flex; align-items:end; gap:10px 16px; flex-wrap:wrap; margin-bottom:12px; }
+.qd-flight-filter .qd-flight-check { align-self:center; display:flex; align-items:center; gap:5px; }
+.qd-flight-results { display:grid; gap:8px; }
+.qd-flight-row {
+  display:flex; align-items:start; border:1px solid var(--flight-edge); border-radius:13px; padding:12px 14px;
+  gap:16px; background:var(--qd-surface,#fff); min-width:0;
+}
+.qd-flight-row details { flex:1; min-width:0; }
+.qd-flight-row summary { display:grid; grid-template-columns:minmax(95px,1.2fr) minmax(85px,1fr) minmax(85px,.8fr) 16px; gap:10px; align-items:center; list-style:none; }
+.qd-flight-row summary::-webkit-details-marker { display:none; }
+.qd-flight-row details[open] .qd-flight-chevron { transform:rotate(180deg); }
+.qd-flight-carrier { display:flex; align-items:center; gap:8px; }
+.qd-flight-carrier i {
+  display:grid; place-items:center; width:34px; height:34px; flex:none; border-radius:10px;
+  background:var(--flight-soft); color:var(--flight-accent);
+}
+.qd-flight-row :is(strong,small) { display:block; overflow-wrap:anywhere; }
+.qd-flight-row strong { font-weight:500; }
+.qd-flight-time { font-variant-numeric:tabular-nums; }
+.qd-flight-time span { color:var(--flight-muted); }
+.qd-flight-segments { margin:10px 0 0 14px; padding:0 0 0 16px; border-left:2px solid var(--flight-edge); }
+.qd-flight-segments li { padding:6px 0; }
+.qd-flight-row-price { display:flex; align-items:center; gap:10px; font-variant-numeric:tabular-nums; }
+.qd-flight-row-price > span { display:grid; align-content:center; text-align:right; min-width:76px; }
+.qd-flight-row-price > span > small:first-child { color:var(--flight-accent); }
+.qd-flight .qd-fare-options { display:grid; gap:16px; }
+.qd-flight .qd-flight-section { margin:0; }
+.qd-fare-provider { display:grid; gap:9px; }
+.qd-flight .qd-fare-provider > header { gap:10px; margin:0; }
+.qd-fare-provider-icon { display:grid; place-items:center; width:34px; height:34px; background:var(--flight-soft); color:var(--flight-accent); border-radius:10px; }
+.qd-fare-provider h4,.qd-fare-dock-row h4,.qd-flight-review h3 { margin:0; font-size:16px; font-weight:530; }
+.qd-fare-provider p,.qd-fare-dock-row span { color:var(--flight-muted); font-size:12px; }
+.qd-flight-fares { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(178px,100%),1fr)); gap:10px; }
+.qd-flight-fare {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 8px; align-content:start;
+  color:var(--qd-text); background:var(--qd-surface,#fff);
+  border:1px solid var(--flight-edge); border-radius:14px; padding:13px; cursor:pointer;
+}
+.qd-flight-fare[data-selected=true] { border-color:var(--flight-accent); box-shadow:inset 0 3px var(--flight-accent); }
+.qd-flight-fare:focus-within { outline:2px solid var(--flight-accent); outline-offset:2px; }
+.qnb-booking .qd-flight input:is([type=radio],[type=checkbox]) { width:auto; padding:0; accent-color:var(--flight-accent); }
+.qd-flight-fare > input { grid-row:2; grid-column:2; align-self:start; }
+.qd-fare-card-meta { grid-column:1/-1; display:flex; justify-content:space-between; gap:8px; color:var(--flight-muted); font-size:12px; }
+.qd-fare-card-name { display:grid; }
+.qd-fare-card-name strong { font-size:16px; font-weight:550; }
+.qd-fare-benefits { grid-column:1/-1; list-style:none; margin:0; padding:0; }
+.qd-fare-benefits li { display:flex; align-items:flex-start; gap:6px; margin:3px 0; }
+.qd-fare-benefits svg,.qd-fare-currency svg { flex:none; margin-top:3px; color:var(--flight-accent); }
+.qd-fare-card-total { grid-column:1/-1; border-top:1px solid var(--flight-edge); padding-top:7px; font-variant-numeric:tabular-nums; }
+.qd-flight .qd-flight-dock {
+  position:sticky; bottom:0; z-index:1; display:grid; justify-content:stretch; gap:8px;
+  padding:12px; background:var(--qd-surface,#fff); border:1px solid var(--flight-edge); border-radius:14px;
+  box-shadow:0 -4px 14px #1818150a;
+}
+.qd-fare-dock-row { display:flex; gap:8px 14px; justify-content:space-between; align-items:center; }
+.qd-fare-dock-row strong,.qd-fare-due strong { font-size:20px; font-weight:550; font-variant-numeric:tabular-nums; }
+.qd-fare-breakdown { color:var(--flight-muted); width:min(100%,240px); }
+.qd-flight .qd-flight-secondary { border:1px solid var(--flight-edge); min-height:34px; padding:5px 10px; border-radius:8px; }
+.qnb-booking .qd-flight .qd-flight-primary { border-radius:8px; min-height:34px; padding:6px 13px; }
+.qd-fare-currency {
+  display:flex; gap:6px; margin:0; padding:7px 9px; border-radius:7px;
+  background:var(--flight-soft); color:var(--flight-muted); font-size:12px;
+}
+.qd-flight-review { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(200px,1fr); align-items:start; gap:10px; }
+.qd-flight-itinerary,.qd-flight-cost { min-width:0; border:1px solid var(--flight-edge); border-radius:14px; padding:12px; }
+.qd-flight-itinerary { display:grid; gap:9px; }
+.qd-flight .qd-flight-itinerary-row { display:grid; padding:9px 0; border:none; border-bottom:1px solid var(--flight-edge); border-radius:0; }
+.qd-itinerary-leg-head { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+.qd-flight .qd-flight-itinerary-row summary {
+  grid-template-columns:minmax(36px,.85fr) minmax(0,1fr) 17px minmax(0,1fr) minmax(30px,.65fr) 14px; gap:6px;
+}
+.qd-itinerary-airport strong { font-size:16px; }
+.qd-itinerary-airport > span { display:block; }
+.qd-itinerary-stops small + small { color:var(--flight-accent); }
+.qd-fare-rules dl { margin:6px 0 0; }
+.qd-fare-rules dl div { padding:4px 0; }
+.qd-fare-rules dt { font-weight:550; }
+.qd-fare-rules dd,.qd-fare-price-details dt { color:var(--flight-muted); }
+.qd-fare-price-details { font-size:12px; }
+.qd-fare-price-details div,.qd-fare-due { display:flex; justify-content:space-between; gap:8px; }
+.qd-fare-price-details div + div { margin-top:4px; }
+.qd-fare-price-details dd { text-align:right; }
+.qd-flight-cost { display:grid; gap:8px; box-shadow:0 2px 12px #1818150a; }
+.qd-fare-channel { display:grid; border-block-start:1px solid var(--flight-edge); padding-top:6px; }
+.qd-fare-due { align-items:center; border-top:1px solid var(--flight-edge); padding-top:6px; }
+@container (max-width:600px) {
+  .qd-flight-row { display:grid; gap:9px; }
+  .qd-flight-row-price { justify-content:space-between; border-top:1px solid var(--flight-edge); padding-top:8px; }
+  .qd-flight-row-price > span { text-align:left; }
+  .qd-flight-review { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width:390px) {
+  .qd-fare-dock-actions { align-items:flex-start; flex-direction:column; }
+  .qd-flight-carrier i,.qd-itinerary-airline { display:none; }
+  .qd-flight-row summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 14px; gap:6px; font-size:12px; }
+  .qd-flight .qd-flight-itinerary-row summary { grid-template-columns:minmax(0,1fr) 15px minmax(0,1fr) minmax(30px,.6fr) 14px; }
+}
+.qd-flight-service { padding:8px 12px; border:1px solid var(--flight-edge); border-radius:10px; }
+.qd-flight-service form { margin-top:8px; align-items:end; }
+.qnb-flight-saved-links { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; }
+.qnb-flight-saved-links a { color:var(--qd-text); text-underline-offset:3px; }

@@ -15,12 +15,35 @@ export interface PlannedTask {
   researchSourceId?: string;
   milestone?: boolean;
 }
+export interface PriorityAssessment {
+  taskId:string;
+  itemId?:string;
+  status:'queued'|'question'|'retry'|'ranked';
+  executionInputId?:string;
+  question?:string;
+  answer?:string;
+  reason?:string;
+  history?:{question:string;answer:string}[];
+  backfill?:boolean;
+  attempts?:number;
+  retryAt?:number;
+}
+
 export interface ProjectPlanning {
+  priorityAssessments?:Record<string,PriorityAssessment>;
   revision: number;
   tasks: Record<string, PlannedTask>;
   order?: string[];
   changes?: {eventId:string;key:string;fields:PlannedTask;previous?:PlannedTask}[];
 }
+// The explicit confirmation owns dispatch once the user has answered. The
+// schedule scanner must not race it or send an unanswered task on recovery.
+export function taskConfirmationHoldsSchedule(snapshot:Snapshot,taskId:string) {
+  const plan=snapshot.projectPlanning, assessment=plan?.priorityAssessments?.[taskId];
+  if (assessment?.executionInputId && snapshot.tasks[taskId]?.noteWork?.recoveredStartInputId===assessment.executionInputId) return false;
+  return !!assessment && (!!assessment.executionInputId || assessment.status==='question' && !plan?.tasks[taskId]?.priority);
+}
+
 export type PlanningEdit =
   | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; expectedSpecRevision?: number; criteria?: string[]; deadline?: { expected: TaskDue | null; time?: string } }
   | { kind: 'appointment'; planId: string; date: string; time?: string; expectedRevision: number;
@@ -80,7 +103,7 @@ export function rescheduleAppointment(snapshot: Snapshot, edit: Extract<Planning
   if (plan.timing === 'immediate') {
     if (time === '') delete plan.reminder;
     else if (time !== undefined) plan.reminder = {source:'manual', at:instant(time, date, zone)};
-    else if (plan.reminder) {
+    else if (plan.reminder && plan.reminder.source !== 'default') {
       const original = Date.parse(plan.reminder.at);
       const minute = Date.parse(instant(timeInZone(original, zone), date, zone));
       const at = new Date(minute + ((original % 60000) + 60000) % 60000).toISOString();

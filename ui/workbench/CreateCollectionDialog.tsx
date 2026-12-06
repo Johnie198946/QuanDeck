@@ -42,7 +42,7 @@ export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,init
       if(event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom)onClose();
     }}>
     <header><h2 id={titleId}>收藏到项目</h2>
-      <button type="button" aria-label="关闭创建收藏" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button>
+      <button data-qd-dismiss type="button" aria-label="关闭创建收藏" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button>
     </header>
     <form onSubmit={submit}>
       <label htmlFor={inputId}>收藏名称</label>

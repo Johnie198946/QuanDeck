@@ -52,13 +52,13 @@ function readPreference(key:string): SendPreference | undefined {
   } catch { /* Storage can be unavailable in private browsing. */ }
 }
 
-export interface NoteSendReceipt { projectId:string; taskId:string; message:string }
+export interface NoteSendReceipt { projectId:string; taskId:string; message:string; acknowledged?:boolean }
 const lastDestinationKey = 'quandeck.note-dispatch.last-destination.v1';
 
 export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { source: NoteTaskSource; onDispatched?: (receipt:NoteSendReceipt) => void; onOpenTask: (task: { projectId:string; taskId:string }) => void; onClose: () => void }) {
   const { api, snap, projectSnapshots, refreshProjects, toast } = useWorkdeck();
-  const projects = [snap,...projectSnapshots.filter(row => row.project.id !== snap.project.id)]
-    .filter(row => row.project.id && !row.project.deletedAt);
+  const projects = useMemo(() => [snap,...projectSnapshots.filter(row => row.project.id !== snap.project.id)]
+    .filter(row => row.project.id && !row.project.deletedAt),[snap,projectSnapshots]);
   const brief = useMemo(() => noteRequirement(source.text, !!source.answerRef), [source.text,source.answerRef]);
   const additionalCriteria = brief.criteria.filter(value=>!source.text.split(/\r?\n/u).some(line=>line.trim().replace(/^[-*•]\s+/u,'')===value.trim().replace(/^[-*•]\s+/u,'')));
   const preferenceKey = 'quandeck.note-dispatch.destination.v1.' + source.noteId;
@@ -111,7 +111,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const [scheduleTime,setScheduleTime]=useState('');
   const [duration,setDuration]=useState('');
   const chosenDate=scheduleDate || target?.date || snap.date || new Date().toLocaleDateString('en-CA');
-  const continuation = useNoteContinuation(target,source.continueFrom ? '' : source.text,source.continueFrom?.artifactId);
+  const continuation = useNoteContinuation(target,library.notes,source.noteId,projects,source.continueFrom ? '' : source.text,source.continueFrom?.artifactId);
+  const assignment = continuation.requirement === source.text ? '' : continuation.requirement;
+  useEffect(() => { if (continuation.enabled) void refreshProjects().catch(() => {}); }, [continuation.enabled, refreshProjects]);
   const continuing = !!projectId && continuation.enabled;
   const materialContext = creating ? [goal,background].filter(Boolean).join('\n') : target && projectMaterialContext(target);
   const findMaterial = useMemo(() => optionsOpen ? createMaterialRecall(library.notes) : undefined, [library.notes,optionsOpen]);
@@ -299,8 +301,11 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       const scopes = chosen.flatMap(group => group.canvasScope ? [group.canvasScope] : []);
       const canvasFiles = latestLibrary ? await deliverCanvasMaterials(id,latestLibrary,scopes) : [];
       const materialHint = canvasFiles.length ? ['读取附件「画布输入.json」及其关联的原文件。依照连线的方向，从来源节点取出指定信息交给目标节点。引用资料包含原文和已有结果，核对来源与时间。'] : [];
-      const instructions = [...new Set([...chosen.flatMap(group=>group.instructions??[]), ...materialHint, ...includedTags])];
-      const fixed = continuing ? await continuation.freeze() : undefined;
+      const independent = !!agentId && !!source.selected;
+      const feedback = !continuing && !independent ? assignment.trim() : '';
+      if (feedback.length > 1000) throw Error('请将这条 AI 消息缩短到 1000 字以内。');
+      const instructions = [...new Set([...chosen.flatMap(group=>group.instructions??[]), ...materialHint, ...includedTags, ...(feedback ? [feedback] : [])])];
+      const fixed = continuing ? await continuation.freeze(() => api.listProjects()) : undefined;
       const gallery=library.notes.find(row=>row.id===noteId)?.pictureGallery;
       const noteFileKey = JSON.stringify(selectedNoteFiles.map(file=>[file.id,gallery?.pictures[file.id]?.revision]));
       if (!savedNoteFiles.current || savedNoteFiles.current.projectId!==id || savedNoteFiles.current.selection!==noteFileKey) {
@@ -313,8 +318,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       const attachments = [...new Map([...noteFiles,...canvasFiles,...(fixed?.files ?? [])].map(file=>[file.id,file])).values()];
       const inlineIds = inlineNoteImages(noteFiles).map(file=>file.id);
       const ordinaryFileIds = noteFiles.filter(file=>!inlineIds.includes(file.id)).map(file=>file.id);
-      const analyzeOnArrival = !!host?.retryNoteTaskAnalysis && !continuing;
-      const origin = {key,analyzeOnArrival,title:source.noteTitle,noteSource,logic,customTags:instructions,
+      const analyzeOnArrival = !!host?.retryNoteTaskAnalysis && !continuing && !independent;
+      const requirement = fixed?.origin.requirement || assignment.trim() || includedTags.join('\n');
+      const origin = {key,analyzeOnArrival,...(independent && {assignment:{requirement}}),title:source.noteTitle,noteSource,logic,customTags:instructions,
         ...(source.todoId && source.sourceDueAt && {sourceDueAt:source.sourceDueAt}),
         ...(scheduleLater && {schedule:{date:chosenDate,start:scheduleTime,...(duration && {minutes:Number(duration)})}}),
         ...(fixed && {continuation:fixed.origin}), ...(canvasFiles.length && {canvasFileIds:[...new Set(canvasFiles.map(file=>file.id))]}),
@@ -334,7 +340,13 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         let acknowledgement = agentId ? agentLabel + ' 已受理，结果会回到这条笔记。' : '仅保存任务，尚未派发。';
         if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
         if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，项目分析会出现在帮你管。';
-        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement});
+        let acknowledged = false;
+        if (agentId && !analyzeOnArrival && !result.deferred && 'sessionId' in result && typeof result.sessionId === 'string') {
+          const projects = await api.listProjects().catch(() => []);
+          const session = projects.find(project=>project.project.id===id)?.sessions[result.sessionId];
+          acknowledged = session?.taskId===result.taskId && session.dispatchPhase==='acknowledged';
+        }
+        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement,acknowledged});
         else { toast(acknowledgement); onClose(); }
       } else {
         setSent({projectId:id,taskId:result.taskId,title:result.ok ? '需要确认分工' : '派发需要处理',
@@ -384,7 +396,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form onSubmit={event => void send(event)} aria-busy={busy}>
       <header><h2 id="note-task-title">{sent?.title || '发送到帮你管'}</h2>
-        <button type="button" className="qd-icon-btn" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
+        <button data-qd-dismiss type="button" className="qd-icon-btn" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
       <div className="qd-handoff-source"><small>{source.noteTitle || '未命名笔记'}{source.localDraft && ' · 本机草稿'}</small><strong>{brief.title}</strong>
         {!sent && brief.title !== source.text.trim() && <details className="qd-note-send-quote"><summary>{source.answerRef ? '查看任务内容' : '查看选段全文'}</summary><p>{source.text}</p></details>}
       </div>
@@ -408,6 +420,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             {Array.from(available,([id,label]) => <option key={id} value={id}>{label}</option>)}<option value="">{missingAgent ? '暂无可用 Agent' : '仅保存任务，稍后派发'}</option>
           </select></span></label>
         </div>
+        {!continuing && <label className="qd-handoff-field qd-note-agent-message">给 AI 的消息
+          <textarea rows={3} maxLength={agentId && source.selected ? 8000 : 1000} disabled={busy} value={assignment}
+            onChange={event=>continuation.setRequirement(event.target.value)} placeholder="告诉 AI 要做什么、怎么做，或指出需要修改的地方…"/>
+        </label>}
         {!creating && <NoteResultContinuation model={continuation} busy={busy}/>}
         {source.pictures && (source.pictures.options.length > 0 || source.pictures.needsChoice) &&
           <fieldset className="qd-send-pictures"><legend>{source.pictures.options.some(file=>!isNoteImage(file)) ? '随任务发送的原文附件' : '随任务发送的原文图片'}</legend>

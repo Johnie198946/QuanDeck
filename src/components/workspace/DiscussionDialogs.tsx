@@ -43,7 +43,7 @@ function Dialog({
     >
       <header>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="qd-icon-btn" aria-label="关闭" onClick={onClose}>
+        <button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </header>
@@ -99,7 +99,6 @@ export function DiscussionHandoff({
     if (!canStart || busy) return;
     setBusy(true); setError(""); setOpened("");
     try {
-      if (workBuddy && !await copy()) return;
       const selection = await api.setDiscussionAgent(plan.id, agent.id);
       if (!selection.ok) throw new Error(selection.message ?? "讨论目标未保存");
       let launchConnection=selected;
@@ -108,7 +107,7 @@ export function DiscussionHandoff({
         if(!resolved.ok || !resolved.binding)throw new Error(resolved.message || '应用 Agent 暂不可用');
         launchConnection=resolved.binding;
       }
-      if (!workBuddy && desktopHost() && launchConnection?.capabilities?.dispatch) {
+      if (desktopHost() && launchConnection?.capabilities?.dispatch) {
         const runtime = api as typeof api & RuntimeCommands;
         const started = await runtime.startDiscussion(plan.id, agent.id, scope, snap.project.id);
         if (!started.ok) throw new Error(started.message || '无法启动分析');
@@ -126,6 +125,7 @@ export function DiscussionHandoff({
         return;
       }
       if (!launchConnection?.connectionId) throw new Error('请先连接 Agent');
+      if (workBuddy && !await copy()) return;
       if (launchConnection.tool === "opencode") await copy();
       const result = await gateway.openDiscussion({connectionId:launchConnection.connectionId, ...(workBuddy ? {} : {prompt:text})});
       if (result.needsPaste && !workBuddy) await copy();
@@ -155,13 +155,13 @@ export function DiscussionHandoff({
       {opened && <p className="qd-dialog-feedback" role="status">{opened}</p>}
       {connecting && <AgentConnectionSetup initialTool={tool} onClose={() => setConnecting(false)} />}
       <footer>
-        <button type="button" className="qd-btn ghost" onClick={onClose}>
+        <button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>
           关闭
         </button>
         <button type="button" className={`qd-btn ${canStart ? "ghost" : "primary"}`} onClick={copy}>
           {copied ? "再次复制" : "复制讨论指令"}
         </button>
-        {canStart && <button type="button" className="qd-btn primary" disabled={busy} onClick={launch}>{busy ? "正在打开…" : workBuddy ? "复制指令并打开 WorkBuddy" : "开始讨论方向"}</button>}
+        {canStart && <button type="button" className="qd-btn primary" disabled={busy} onClick={launch}>{busy ? "正在打开…" : "开始讨论方向"}</button>}
       </footer>
     </Dialog>
   );

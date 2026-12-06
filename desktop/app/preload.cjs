@@ -19,6 +19,46 @@ function bufferedChannel(name) {
 }
 const onNavigate = bufferedChannel('navigate');
 const onAgendaReminderClick = bufferedChannel('agenda-reminder-clicked');
+// Google website-restricted credentials are used only inside the app's actual
+// loopback origin. Route cards and map layers share one in-flight request.
+const routeRequests = new Map();
+function noteRouteChoices(input) {
+  const point = p => ({label:p.label, address:p.address, placeId:p.placeId, lat:p.lat, lon:p.lon});
+  const from = point(input.from), to = point(input.to);
+  const key = JSON.stringify([from,to,input.mode,input.departure]);
+  const now = Date.now();
+  for (const [id, item] of routeRequests) if (item.until <= now) routeRequests.delete(id);
+  const existing = routeRequests.get(key);
+  if (existing) return existing.result;
+  const query = {from,to,stops:[from,to],mode:input.mode,routeOnly:true,
+    legs:[{from:0,to:1,mode:input.mode,departure:input.departure}]};
+  const result = ipcRenderer.invoke('google-note-map-frame',query).then(url=>new Promise((resolve,reject)=>{
+    const frame = document.createElement('iframe');
+    const origin = new URL(url).origin;
+    frame.hidden = true;
+    frame.title = '查询本段交通方案';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+    const close = () => {
+      clearTimeout(timer);
+      window.removeEventListener('message',receive);
+      frame.remove();
+    };
+    function receive(event) {
+      if (event.source !== frame.contentWindow || event.origin !== origin || !Array.isArray(event.data?.journey?.routes)) return;
+      close();
+      resolve(event.data.journey);
+    }
+    const timer = setTimeout(()=>{close();reject(Error('本段路线查询超时，请稍后再试。'));},41000);
+    frame.onerror = ()=>{close();reject(Error('无法连接地图服务。'));};
+    window.addEventListener('message',receive);
+    frame.src = url;
+    document.body.append(frame);
+  }));
+  routeRequests.set(key,{result,until:now+120000});
+  const discard=()=>{if(routeRequests.get(key)?.result===result)routeRequests.delete(key);};
+  void result.then(journey=>{if(!journey.routes.length)discard();},discard);
+  return result;
+}
 contextBridge.exposeInMainWorld('quandeckDesktop', {
   resolveNoteTodoDue: text => ipcRenderer.invoke('knowledge-todo-due', text),
   readCoverAlbum: () => ipcRenderer.invoke('workbench-cover-album'),
@@ -31,8 +71,17 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onKnowledgeChange: callback => on('knowledge-changed', callback),
   previewKnowledgeAttachment: (noteId, fileId) => ipcRenderer.invoke('knowledge-attachment-preview', noteId, fileId),
   importNoteDispatchFile: (project, file) => ipcRenderer.invoke('note-send-import-file', project, webUtils.getPathForFile(file), file.size, file.type),
+  openGoogleTransitPlanner: input => ipcRenderer.invoke('google-transit-planner', input),
+  noteRouteChoices,
+  googleNoteMapFrame: input => ipcRenderer.invoke('google-note-map-frame',input),
+  searchEgoNotePlaces: query => ipcRenderer.invoke('note-place-ego-search',query),
+  googleMapsStatus: () => ipcRenderer.invoke('google-maps-status'),
+  saveGoogleMapsKey: key => ipcRenderer.invoke('google-maps-save', key),
+  clearGoogleMapsKey: () => ipcRenderer.invoke('google-maps-clear'),
+  openGoogleMapsPilot: legs => ipcRenderer.invoke('google-maps-pilot', legs),
   notePlaceStatus: () => ipcRenderer.invoke('note-place-status'),
   configureNotePlace: (provider, key) => ipcRenderer.invoke('note-place-configure',provider,key),
+  notePlaceGuide: place => ipcRenderer.invoke('note-place-guide',place),
   searchNotePlace: (provider, query) => ipcRenderer.invoke('note-place-search',provider,query),
   copyCanvasFile: (ownerId, fileId, project) => ipcRenderer.invoke('knowledge-copy-canvas-file', ownerId, fileId, project),
   readKnowledgePicturePreview: (noteId, fileId, enlarged) => ipcRenderer.invoke('knowledge-picture-preview', noteId, fileId, enlarged),
@@ -50,14 +99,26 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   summarizeMethod: input => ipcRenderer.invoke('method-summarize', input),
   extractInspirations: noteIds => ipcRenderer.invoke('knowledge-extract-inspirations', noteIds),
   generateKnowledgeGraph: () => ipcRenderer.invoke('knowledge-generate-graph'),
+  onTaskReplyPreview: callback => on('task-reply-preview', callback),
   onNoteAnswerProgress: callback => on('knowledge-answer-progress', callback),
   stopAssistant: requestId => ipcRenderer.invoke('assistant-stop', requestId),
   retryNoteTaskAnalysis: (projectId,taskId) => ipcRenderer.invoke('note-task:analyze',projectId,taskId),
   answerProjectChat: input => ipcRenderer.invoke('project-chat:ask', input),
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
+  flightServiceStatus: () => ipcRenderer.invoke('flight-service-status'),
+  saveFlightServiceKey: key => ipcRenderer.invoke('flight-service-save', key),
+  clearFlightServiceKey: () => ipcRenderer.invoke('flight-service-clear'),
   searchFlights: query => ipcRenderer.invoke('search-flights', query),
+  flightBookingFares: query => ipcRenderer.invoke('flight-booking-fares', query),
+  proceedFlightBooking: id => ipcRenderer.invoke('flight-booking-proceed', id),
   expandKnowledge: input => ipcRenderer.invoke('knowledge-expand', input),
+  getCodexBrowserMode: () => ipcRenderer.invoke('codex-browser-read'),
+  setCodexBrowserMode: mode => ipcRenderer.invoke('codex-browser-save', mode),
+  listPendingPermissionRuns: () => ipcRenderer.invoke('permission-runs-pending'),
+  getAgentApprovalSettings: () => ipcRenderer.invoke('agent-approval-read'),
+  setAgentApprovalMode: (tool, mode) => ipcRenderer.invoke('agent-approval-save', tool, mode),
+  openPermissionSettings: runId => ipcRenderer.invoke('permission-settings-open', runId),
   getCodexApprovalMode: () => ipcRenderer.invoke('codex-approval-read'),
   setCodexApprovalMode: mode => ipcRenderer.invoke('codex-approval-save', mode),
   comparePreference: (key, expected, value) => ipcRenderer.invoke('preference-compare', key, expected, value),
@@ -69,13 +130,19 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   bootstrap: values => ipcRenderer.invoke('bootstrap', values),
   distillTaskBrief: (cardKey, projectId, revision) => ipcRenderer.invoke('task-brief:read', cardKey, projectId, revision),
   distillProjectBrief: (projectId, evidenceKey) => ipcRenderer.invoke('project-brief:distill', projectId, evidenceKey),
+  noteResultCover: (noteId, scope) => ipcRenderer.invoke('note-result:cover', noteId, scope),
   analyzeNotePictures: (noteId,fileIds) => ipcRenderer.invoke('note-pictures:analyze',noteId,fileIds),
   distillProjectMaterial: (projectId, itemId, fingerprint) => ipcRenderer.invoke('project-material:distill', projectId, itemId, fingerprint),
+  answerTaskPriority: input => ipcRenderer.invoke('task-priority-answer',input),
+  draftWorkbenchBrief: input => ipcRenderer.invoke('workbench-brief-draft', input),
   analyzeProject: input => ipcRenderer.invoke('project-analysis', input),
   compareTaskAgents: input => ipcRenderer.invoke('task-compare:run', input),
   command: (name, args) => ipcRenderer.invoke('command', name, args),
   onProjectChanges: callback => on('snapshot-invalidated', callback),
   onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate,
+  connectWorkBuddy: () => ipcRenderer.invoke('workbuddy-connect'),
+  cancelWorkBuddyConnection: () => ipcRenderer.invoke('workbuddy-connect-cancel'),
+  onWorkBuddyConnectionStage: callback => on('workbuddy-connect-stage', callback),
   agentSetupDirectory: () => ipcRenderer.invoke('agent-setup-directory'),
   discussionDirectory: (projectId, action) => ipcRenderer.invoke('discussion-source-directory', projectId, action),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),

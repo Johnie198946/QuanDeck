@@ -72,7 +72,7 @@ export function MethodLibraryDialog({action,current,library,write,createTravel,c
     onConfirm={()=>{if(entry)void apply(lib=>deleteMethodBoard(lib,entry.id,boardLinks),true);}}/>;
   const removingTemplate=templates.find(template=>template.id===removing);
   return <dialog className="qd-method-dialog" ref={dialog} aria-label={headings[action]} onCancel={e=>{e.preventDefault();if(!pending)close();}}>
-    <header><h3>{headings[action]}</h3><button type="button" aria-label="关闭窗口" disabled={pending} onClick={close}><Icon name="close" size={17}/></button></header>
+    <header><h3>{headings[action]}</h3><button data-qd-dismiss type="button" aria-label="关闭窗口" disabled={pending} onClick={close}><Icon name="close" size={17}/></button></header>
     {action==='templates'? <div className="qd-method-shelf">
       {templates.map(template=><article key={template.id} data-template={template.id} data-target={initialTemplateId===template.id} tabIndex={-1}>
         <div><strong>{template.title}</strong><small>{template.board.nodes.length} 张卡片 · {template.board.links.length} 条连线</small></div>

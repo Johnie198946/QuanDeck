@@ -15,7 +15,7 @@ interface Props {
 
 export function CompletedScheduleAction({ entry, todo, plan, record, openPlan, openResult }: Props) {
   if ('noteId' in entry) return todo && <OutcomeEditButton type="button" className="qr-result-action"
-    onClick={() => record(entry.noteId, todo, 'record')}>编辑结果</OutcomeEditButton>;
+    onClick={() => record(entry.noteId, todo)}>编辑结果</OutcomeEditButton>;
   if (entry.taskUpdate && entry.taskId) {
     const taskId = entry.taskId, artifactId = entry.taskUpdate.artifactId;
     return <button type="button" className="qr-result-action" onClick={() => openResult(entry.projectId, taskId, undefined, artifactId)}>

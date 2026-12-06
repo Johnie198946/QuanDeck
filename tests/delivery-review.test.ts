@@ -1,3 +1,5 @@
+import {applyCollaboration} from '../src/data/collaboration';
+import {isApprovalReply} from '../src/data/deliveryReview';
 import assert from "node:assert/strict";
 import { createDeliveryFixture } from "./delivery-map.fixture";
 import { LocalWorkdeckDataSource } from "../src/data/repository";
@@ -177,6 +179,19 @@ async function main() {
   incomplete.collaboration!.submissions.find(s => s.id === view.submission!.id)!.unresolved.push('本机客户端尚未更新');
   assert.match(directAcceptanceBlocker(incomplete, artifactId), /本机客户端尚未更新/);
   assert.throws(() => directAcceptanceCommand(incomplete, artifactId), /本机客户端尚未更新/);
+  assert.throws(()=>directAcceptanceCommand(incomplete,artifactId,'OK',[],true),/尚未交付/);
+  incomplete.collaboration!.artifacts.find(row=>row.id===artifactId)!.deliverySlotIds=[slot.id];
+  const withRemaining = directAcceptanceCommand(incomplete,artifactId,'OK',[],true);
+  assert.deepEqual(withRemaining.payload!.acknowledgedRemaining,['本机客户端尚未更新']);
+  const changed = structuredClone(incomplete);
+  changed.collaboration!.submissions.find(s=>s.id===view.submission!.id)!.unresolved.push('新的未完成事项');
+  assert.equal(applyCollaboration(changed,withRemaining,{kind:'human'}).code,'INCOMPLETE_DELIVERY');
+  assert.equal(applyCollaboration(incomplete,withRemaining,{kind:'human'}).ok,true);
+  assert.equal(incomplete.collaboration!.tasks[slot.taskKey].status,'done');
+  assert.deepEqual(incomplete.collaboration!.reviews.at(-1)?.acknowledgedRemaining,['本机客户端尚未更新']);
+  assert.equal(applyCollaboration(incomplete,withRemaining,{kind:'human'}).replayed,true);
+  for(const text of ['OK','好的。','我同意！','按现状验收']) assert(isApprovalReply(text));
+  for(const text of ['不OK','好的，但请再改一下','我同意？','“OK”是什么意思']) assert(!isApprovalReply(text));
   assert.equal(directAcceptanceBlocker(snapshot, artifactId), '');
   const command = directAcceptanceCommand(snapshot, artifactId);
   assert.deepEqual(command, directAcceptanceCommand(snapshot, artifactId));

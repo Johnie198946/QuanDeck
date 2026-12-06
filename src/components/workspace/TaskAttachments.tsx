@@ -66,7 +66,7 @@ export function TaskAttachmentsPanel({ taskId, workItemId }: { taskId: string; w
 function TaskAttachmentsDialog({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () => { dialog.current?.close(); previous?.focus(); }; }, []);
-  return createPortal(<dialog ref={dialog} className="qd-task-attachments-dialog" aria-label="任务附件" onCancel={event => { event.preventDefault(); onClose(); }}><header><h2>任务资料</h2><button type="button" className="qd-icon-btn" aria-label="关闭任务附件" onClick={onClose}><Icon name="close" size={16} /></button></header><TaskAttachmentsPanel taskId={taskId} /></dialog>, document.body);
+  return createPortal(<dialog ref={dialog} className="qd-task-attachments-dialog" aria-label="任务附件" onCancel={event => { event.preventDefault(); onClose(); }}><header><h2>任务资料</h2><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭任务附件" onClick={onClose}><Icon name="close" size={16} /></button></header><TaskAttachmentsPanel taskId={taskId} /></dialog>, document.body);
 }
 export function TaskAttachmentsButton({ taskId }: { taskId: string }) {
   const { snap } = useWorkdeck(); const [open, setOpen] = useState(false); const count = snap.tasks[taskId]?.attachments?.length ?? 0;

@@ -5,7 +5,9 @@ import "./index.css";
 import "./quiet.css";
 import "./components/layout/workbench-display.css";
 import { desktopHost } from './integration/desktop';
-import { saveGatewaySettings } from './integration/gateway';
+import { getConfiguredAgents } from './integration/configuredAgents';
+import { refreshWorkBuddyReceipt } from './integration/agentConnectionReplacement';
+import { gateway, saveGatewaySettings } from './integration/gateway';
 import { RuntimeConsole } from './components/runtime/RuntimeConsole';
 import { installPressMotion } from './components/ui/pressMotion';
 import { installSegmentMotion } from './components/ui/segmentMotion';
@@ -34,6 +36,19 @@ async function start() {
     host.onStorageError(message => window.dispatchEvent(new CustomEvent('quandeck:storage-error', { detail: message })));
   }
   const run = new URLSearchParams(location.search).get('run');
+  if (host && !run) {
+    // Older desktop-only connections have an identity but no task capabilities. Recheck
+    // once on startup without sending a prompt; unavailable clients can retry in Settings.
+    void (async () => {
+      for (const config of getConfiguredAgents().filter(item => item.tool === 'workbuddy' && item.connectionId && !item.capabilities?.dispatch)) {
+        try {
+          const receipt = await gateway.testConnection({tool:config.tool,agentId:config.agentId,projectPath:config.projectPath,
+            binary:config.binary,nodePath:config.nodePath,displayName:config.displayName});
+          await refreshWorkBuddyReceipt(config, receipt);
+        } catch { /* Keep the existing preference when detection fails or the profile was edited. */ }
+      }
+    })();
+  }
   const disposePress = installPressMotion();
   const disposeSegments = installSegmentMotion();
   import.meta.hot?.dispose(() => { disposePress(); disposeSegments(); });

@@ -40,7 +40,7 @@ export function NoteGraphPicker(props: Props) {
   return <dialog className="qd-personal-picker" ref={dialog} aria-labelledby="personal-picker-title"
     onCancel={event => {event.preventDefault();if (!saving.current) onClose();}}>
     <header><h2 id="personal-picker-title">{root ? '关联其他图谱' : '选择中心笔记'}</h2>
-      <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><Icon name="close" size={17}/></button></header>
+      <button data-qd-dismiss type="button" aria-label="关闭" disabled={busy} onClick={onClose}><Icon name="close" size={17}/></button></header>
     {root && <p>为《{root.title}》勾选直接关联的笔记。更新后，两篇笔记都能看到这条连线。</p>}
     <input type="search" autoFocus aria-label="搜索笔记" placeholder="搜索笔记标题" value={search} onChange={e => setSearch(e.target.value)}/>
     <div className="qd-personal-choices">

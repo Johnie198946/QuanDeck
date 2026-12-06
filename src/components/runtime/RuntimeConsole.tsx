@@ -176,7 +176,11 @@ export function RuntimeConsole({ runId }: { runId: string }) {
     <div className={`qd-runtime-layout ${hasConfirmation ? 'has-confirmation' : ''}`}>
       <div className="qd-runtime-conversation">
         {!childView && run?.prompt && <details className="qd-runtime-brief"><summary><Icon name="box" size={14} />查看任务背景与原始指令</summary><pre>{redactRuntimeText(run.prompt)}</pre></details>}
-        <div id="runtime-requests"><RuntimeRequests requests={requests.filter(request => !childView || request.targetSessionId === targetSessionId)} runId={runId} tool={run?.tool} busy={busy} onControl={control} /></div>
+        <div id="runtime-requests"><RuntimeRequests requests={requests.filter(request => !childView || request.targetSessionId === targetSessionId)} runId={runId} tool={run?.tool} busy={busy} onControl={control}
+          onOpenPermissions={() => {
+            if (!host.openPermissionSettings) throw Error('当前版本无法打开权限设置');
+            return host.openPermissionSettings(runId);
+          }} /></div>
         <section className="qd-runtime-transcript" aria-label="讨论记录">
           {childView && latestChild?.reply && !messages.length && <RichMessage text={latestChild.reply} runId={runId} />}
           {childView && <p className="qd-runtime-empty">这里展示子 Agent 的进度与回复。补充要求请回到主会话。</p>}
@@ -195,7 +199,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
         </section>}
         {canReply && <form className="qd-runtime-composer" onSubmit={event => { event.preventDefault(); if (!disabled) void sendDraft(); }}>
           {!!files.length && <div className="qd-composer-files">{files.map(file => <div key={file.path}><AttachmentPreview runId={runId} attachment={file} /><button type="button" disabled={busy} aria-label={`移除附件 ${file.name}`} onClick={() => setFiles(old => old.filter(item => item.path !== file.path))}><Icon name="close" size={14} /></button></div>)}</div>}
-          {!!requests.length && <p className="qd-runtime-feedback" role="status">{requests.some(request => request.kind === 'permission') ? 'Agent 正在等待操作授权，请在上方授权卡中选择。这里的草稿会保留，授权处理后可发送。' : '请先回答上方 Agent 提问，补充内容会保留在这里。'}<a href="#runtime-requests">查看待处理事项</a></p>}
+          {!!requests.length && <p className="qd-runtime-feedback" role="status">{requests.some(request => request.kind === 'permission') ? 'Agent 正在等待操作授权，请前往权限设置处理。这里的草稿会保留，授权处理后可发送。' : '请先回答上方 Agent 提问，补充内容会保留在这里。'}<a href="#runtime-requests">查看待处理事项</a></p>}
           <label htmlFor="runtime-reply">{discussing ? '补充信息或继续讨论' : waitingForDetails ? '补充 Agent 需要的信息' : '补充任务要求'}</label><textarea id="runtime-reply" disabled={busy} placeholder={waitingForDetails ? '输入补充说明，或点击下方添加资料' : '直接输入你的偏好、要求或不同意见…'} value={prompt} rows={3} onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (!disabled) void sendDraft(); } }} />
           <div className="qd-composer-actions"><button type="button" disabled={busy} onClick={() => void chooseFiles()}><Icon name="folder" size={16} />添加资料</button><span>支持图片、视频、PDF、Excel、Word</span><button type="submit" className="primary" disabled={disabled || !hasDiscussionText(prompt) && !files.length}>发送<Icon name="send" size={15} /></button></div>
           {draftError && <small role="status">草稿暂未保存，关闭前请复制或发送。</small>}

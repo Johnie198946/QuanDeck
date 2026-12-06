@@ -1,4 +1,5 @@
 import { deriveLedger, isCollaborationArtifactFresh, type CollaborationArtifact, type LedgerRow } from './collaboration';
+import { frozenTextReferences, textReferencePrompt, type NoteReferenceOutput } from './noteReferenceOutputs';
 import { hashText } from './contentHash';
 import { buildProjectMemory, memoryTaskScope } from './projectMemory';
 import { applicableSharedDecisions } from './sharedDecisions';
@@ -24,6 +25,7 @@ export interface ResultContinuationSource extends ResultContinuationPin {
 export type ResultContinuationInput = ResultContinuation | {
   requirement: string;
   sources: ResultContinuationSource[];
+  textSources?: NoteReferenceOutput[];
 };
 
 export interface ResultContinuationChoice {
@@ -31,6 +33,7 @@ export interface ResultContinuationChoice {
   title: string;
   taskTitle: string;
   version: number;
+  at: string;
   status: 'candidate' | 'accepted';
   returned: boolean;
   historical: boolean;
@@ -83,14 +86,14 @@ function continuationChoice(snapshot: Snapshot, artifact: CollaborationArtifact,
   const status = review?.verdict === 'accepted' && (historical || task.acceptedArtifactId === artifact.id) ? 'accepted' : 'candidate';
   return {pin:{projectId:snapshot.project.id,artifactId:artifact.id,hash:artifact.hash,
     memoryHash:hashText(JSON.stringify([status,returned,historical,blackboard,ledger]))},
-    title:artifact.title,taskTitle:task.title,version:artifact.version,status,returned,historical,body:artifact.body,blackboard,ledger};
+    title:artifact.title,at:artifact.createdAt,taskTitle:task.title,version:artifact.version,status,returned,historical,body:artifact.body,blackboard,ledger};
 }
 
 export function listResultContinuations(snapshot: Snapshot): ResultContinuationChoice[] {
   if (!snapshot.collaboration || snapshot.project.deletedAt) return [];
   const rows = deriveLedger(snapshot);
   return snapshot.collaboration.artifacts.flatMap(artifact=>continuationChoice(snapshot,artifact,rows) ?? [])
-    .sort((a,b)=>b.version-a.version);
+    .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at) || b.version-a.version);
 }
 
 export function findResultContinuation(snapshot: Snapshot, artifactId: string) {
@@ -107,7 +110,7 @@ function checkedSources(snapshot: Snapshot, selection: ResultContinuationInput) 
     throw Error('请选择本项目的成果，并填写 1 至 8000 字的续做要求。');
   const multiple = 'sources' in selection;
   const sources = multiple ? selection.sources : [selection];
-  if (!Array.isArray(sources) || sources.length === 0) throw Error('请选择至少一份来源成果。');
+  if (!Array.isArray(sources) || (!sources.length && !(multiple && selection.textSources?.length))) throw Error('请选择至少一份来源成果。');
   const seen = new Set<string>();
   return sources.map(source => {
     if (!source || source.projectId !== snapshot.project.id || seen.has(source.artifactId))
@@ -139,7 +142,8 @@ export function normalizeResultContinuation(snapshot: Snapshot, selection: Resul
   // Checkbox order has no meaning. Retry the same selection in any order as one task.
   const sources = checked.map(({choice,fileIds}) => ({...choice.pin, fileIds}))
     .sort((a,b) => a.artifactId.localeCompare(b.artifactId));
-  return {requirement, sources};
+  const textSources = frozenTextReferences(selection.textSources);
+  return {requirement, sources, ...(textSources.length && {textSources})};
 }
 
 export function continuationPrompt(snapshot: Snapshot, selection: ResultContinuationInput, prepared: readonly {id:string; path:string}[] = []) {
@@ -161,5 +165,6 @@ export function continuationPrompt(snapshot: Snapshot, selection: ResultContinua
     }
     blocks.push('相关黑板：\n'+choice.blackboard, '相关台账：\n'+choice.ledger);
   }
+  if ('sources' in selection && selection.textSources?.length) blocks.push(textReferencePrompt(selection.textSources));
   return blocks.join('\n\n');
 }

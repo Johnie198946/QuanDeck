@@ -1,5 +1,5 @@
 import { readingTextChanges, isReadingTextEdit } from '../../src/data/noteTextEdits';
-import type { KnowledgeNote, NoteChange } from '../../src/data/knowledgeNotes';
+import type { KnowledgeNote, NoteChange, NoteExpansion } from '../../src/data/knowledgeNotes';
 import { locateSelection } from '../../src/data/knowledgeNotes';
 import { receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../src/data/noteReceipts';
 import type { ScheduleProgress } from '../../src/data/scheduleProgress';
@@ -7,7 +7,7 @@ import type { ProgressRow } from '../../src/components/knowledge/noteProgressRow
 
 import { readingChangeRanges, type ChangedRange } from './readingChangeRanges';
 
-export type ReadingUpdate={id:string; at:string; label:string; text:string; before?:string; ranges?:ChangedRange[]; line?:number; receipt?:NoteReceipt};
+export type ReadingUpdate={id:string; at:string; label:string; text:string; before?:string; ranges?:ChangedRange[]; line?:number; receipt?:NoteReceipt; answer?:NoteExpansion};
 export function readingTextUpdates(note: KnowledgeNote, changes: NoteChange[]): ReadingUpdate[] {
   const edits = readingTextChanges(changes);
   const ranges = readingChangeRanges(note, note.body, edits, isReadingTextEdit);
@@ -34,7 +34,7 @@ export function readingUpdates(note:KnowledgeNote,body:string,edits:ReadingUpdat
     if(!answer.answer.trim())continue;
     const offset=locateSelection(body,answer.selection);
     const line=offset===undefined?undefined:body.slice(0,offset).split('\n').length-1;
-    result.push({id:'answer-'+answer.id,at:answer.at,label:'选段补充',text:answer.question+'\n'+answer.answer,
+    result.push({id:'answer-'+answer.id,at:answer.at,label:'选段补充',text:answer.question,answer,
       line,ranges:offset!==undefined && line!==undefined?[{start:offset,end:offset+answer.selection.quote.length,line}]:undefined});
   }
   const reported=new Set<string>();

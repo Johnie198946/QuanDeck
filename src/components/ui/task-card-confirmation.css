@@ -1,0 +1,24 @@
+.qd-card-confirm { position:relative; z-index:2; width:fit-content; min-width:0; max-width:100%; text-align:start; }
+.qd-card-confirm .qd-card-question {
+  display:inline-flex; align-items:center; gap:4px; max-width:100%; min-height:26px; padding:3px 9px;
+  border:0; border-radius:999px; background:#fff1ce; color:#695018; cursor:pointer;
+  font:600 12px/1.5 var(--font-sans,system-ui,sans-serif); text-align:start;
+}
+.qd-card-question span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.qd-card-question svg { flex:none; }
+.qd-card-confirm .qd-card-question:hover { background:#f9e6b2; }
+.qd-card-confirm [role=alert],.qd-question-dialog [role=alert] { display:block; margin:6px 0 0; color:#963c33; font-size:13px; }
+.qd-question-dialog .qd-question-fields { padding:20px clamp(16px,4vw,24px); }
+.qd-question-dialog .qd-question-prompt { display:block; margin:0; font-size:17px; line-height:1.5; font-weight:600; overflow-wrap:anywhere; }
+.qd-question-dialog :is(.qd-question-fields,.qd-activity-reply) textarea {
+  display:block; box-sizing:border-box; width:100%; min-height:86px; margin:12px 0 0;
+  padding:10px 13px; border:1px solid #c9cbc9; border-radius:10px; background:white;
+  color:#20221f; font:400 14px/1.55 var(--font-sans,system-ui,sans-serif); resize:vertical;
+}
+.qd-question-dialog textarea:focus-visible { outline:2px solid #575a53; outline-offset:2px; }
+.qd-question-dialog .qmr-actions { margin:0; padding:12px clamp(16px,4vw,24px); border-top:1px solid var(--qr-line,#e5e5e2); }
+.qd-question-dialog .qd-activity-reply .qsa-reply-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:6px; }
+.qd-question-dialog .qd-activity-reply button.primary { justify-self:end; min-height:36px; padding:6px 14px; border:0; border-radius:999px; background:#20231f; color:white; }
+.qd-question-dialog .qd-activity-reply .qsa-suggestions { display:flex; flex-wrap:wrap; gap:6px; }
+.qd-question-dialog .qsa-suggestions button { border:1px solid #dedfdb; border-radius:999px; padding:5px 10px; font-size:13px; }
+.qd-question-dialog .qsa-suggestions button[aria-pressed=true] { border-color:#272925; background:#f3f4f0; }

@@ -35,3 +35,6 @@ html[data-workbench=desktop] .qr-cover-dialog[open] { display: flex; flex-direct
   .qr-cover-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
   .qr-cover-dialog footer { padding: 8px 12px; }
 }
+
+.qr-cover-grid .qr-upload-cover { display:grid; place-items:center; border:1px dashed #c6cbc6; background:#f6f7f5; color:#49524b; }
+.qr-cover-grid .qr-upload-cover:hover:enabled { background:#e9eee9; border-color:#66786a; }

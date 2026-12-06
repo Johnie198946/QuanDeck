@@ -60,15 +60,13 @@ export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, ap
   if (card.noteId && card.todoId || entry && 'noteId' in entry) {
     const noteId = card.noteId ?? (entry && 'noteId' in entry ? entry.noteId : '');
     const todoId = card.todoId ?? (entry && 'noteId' in entry ? entry.todoId : '');
-    const legacy = !!entry?.followup && !entry.linkedId;
     const original = Date.parse(card.due!);
     const zone = localZone();
     const time=entry?.dayEnd ? '' : timeInZone(original,zone);
     return { value, time, async save(date, newTime) {
       await mutateKnowledge(library => {
         const note = library.notes.find(row => row.id === noteId && !row.archivedAt);
-        const todo = note?.todos?.find(row => row.id === todoId);
-        const target = legacy ? todo?.followup : todo;
+        const target = note?.todos?.find(row => row.id === todoId);
         if (!target || Date.parse(target.dueAt) !== original || target.dayEnd!==undefined && target.dayEnd!==!!entry?.dayEnd) throw Error(changed);
         const dayEnd = newTime===undefined ? !!entry?.dayEnd : !newTime;
         target.dueAt = dayEnd ? instant('24:00', date, zone) : newTime!==undefined ? instant(newTime,date,zone) : sameTimeOn(original,date,zone);
@@ -82,7 +80,7 @@ export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, ap
   if (!project || !plan) return;
   const zone=project.project.timeZone ?? 'Asia/Shanghai';
   const immediate=plan.timing==='immediate';
-  const time=immediate ? (plan.reminder ? timeInZone(Date.parse(plan.reminder.at),zone) : '') : plan.start;
+  const time=immediate ? (plan.reminder && plan.reminder.source !== 'default' ? timeInZone(Date.parse(plan.reminder.at),zone) : '') : plan.start;
   return { value, time, timeRequired:!immediate, async save(date,newTime) {
     if (!api.updateProjectPlanning) throw Error('日程暂不可编辑');
     const saved = await api.updateProjectPlanning(project.project.id, {

@@ -72,6 +72,45 @@ test('new and unsaved notes relay only the exact question and selected text; raw
   assert.deepEqual(result, { answer: raw, agentConnectionId:connection.connectionId, sourceIds: ['new-note'] });
 });
 
+test('desktop selection IPC drops old context fields before reading anything and forwards only the selected project memory',async()=>{
+  const canary = 'PRIVATE-SURROUNDING-OR-WHOLE-NOTE';
+  const stale = {...request,question:'解释截图路线和 https://example.org',
+    ideaContext:{idea:'x',noteBody:canary},surrounding:{before:canary,after:canary,title:canary},
+    background:canary,attachmentRefs:[{noteId:canary}],memoryRefs:[{noteId:canary}],workspaceEvidence:{text:canary},usePublicSources:true,publicLinks:[canary]};
+  const discussion = {id:'linked',name:'项目',ledger:{project:{id:'linked'},tasks:[{title:'台账条目'}]},blackboard:{tasks:[{title:'黑板条目'}]}};
+  for(const linked of [false,true]) {
+    await relayNoteQuestion({...stale,...(linked && {discussionProjectId:'linked'})},{
+      projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail(),readSource:()=>assert.fail(),
+      readAttachment:()=>assert.fail(),readDiscussionProject:id=>{assert.equal(id,'linked');assert.ok(linked);return discussion;},
+      assist:input=>{
+        assert.equal(input.noteThread.selectionSession,true);
+        assert.doesNotMatch(input.prompt,/PRIVATE-SURROUNDING/);
+        if (linked) {assert.match(input.prompt,/台账条目/);assert.match(input.prompt,/黑板条目/);}
+        else assert.equal(input.prompt,stale.question+'\n\n'+stale.selection.quote);
+        return {...receipt,projectId:input.projectId,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
+      }
+    });
+  }
+});
+
+test('an idea card sends its instruction, complete current note and idea through the ordinary question relay', async () => {
+  const ideaContext={
+    idea:'第三步应等到两个负责人的反馈。',
+    noteTitle:'交接讨论',
+    noteBody:'这里是笔记开头。\n'+ '后续记录。'.repeat(2000) +'\n这里是最后一行。',
+  };
+  const question='评估这个想法';
+  const result=await relayNoteQuestion({...request,question,selection:{offset:0,quote:ideaContext.idea},ideaContext},{
+    projectId,connection,assist:input=>{
+      assert.equal(input.kind,'note-question');
+      assert.ok(input.prompt.startsWith(question));
+      assert.ok(input.prompt.includes(JSON.stringify(ideaContext)));
+      return receipt;
+    }
+  });
+  assert.equal(result.answer,raw);
+});
+
 test('only explicitly attached public sources enter the forwarded question', async () => {
   const url = 'https://example.org/a';
   const text = '公共资料';

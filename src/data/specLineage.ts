@@ -43,7 +43,7 @@ export function acceptedBeforeInitialProjectSpec(snapshot: Snapshot, artifactId:
   const submission = c.submissions.find(s => s.id === task.latestSubmissionId && s.artifactId === artifactId && s.key === task.key);
   const review = submission && [...c.reviews].reverse().find(r => r.submissionId === submission.id && r.key === task.key);
   const spec = c.specs.find(s => s.key === task.key && s.revision === task.specRevision);
-  if (!submission || submission.specRevision !== task.specRevision || submission.unresolved.length || !review || review.verdict !== 'accepted' || !spec) return false;
+  if (!submission || submission.specRevision !== task.specRevision || (submission.unresolved.length && !review?.acknowledgedRemaining?.length) || !review || review.verdict !== 'accepted' || !spec) return false;
   const acceptedAt = Date.parse(review.at), submittedAt = Date.parse(submission.at);
   if (!Number.isFinite(acceptedAt) || !Number.isFinite(submittedAt) || submittedAt > acceptedAt || acceptedAt > cutoff || review.criteria.length !== spec.criteria.length || review.criteria.some((criterion, index) => !criterion.passed || criterion.text !== spec.criteria[index])) return false;
   for (const slot of currentDeliverySlots(snapshot, task.key).filter(s => s.contract)) {

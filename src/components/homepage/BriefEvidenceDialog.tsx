@@ -19,7 +19,7 @@ export function BriefEvidenceDialog({entry, onClose, onLocate}: {
   return createPortal(<dialog ref={ref} className="qhb-dialog" aria-labelledby="qpb-evidence-title" onCancel={onClose}>
     <header><div><span className="qhb-context">{entry.projectName || '帮你记'} · {evidenceLabels[entry.kind]}</span>
       <h2 id="qpb-evidence-title">{entry.title}</h2><p>{briefDate(entry.at)}</p></div>
-      <button type="button" className="qd-icon-btn" aria-label="关闭记录" onClick={onClose} autoFocus><Icon name="close" size={16}/></button></header>
+      <button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭记录" onClick={onClose} autoFocus><Icon name="close" size={16}/></button></header>
     <div className="qhb-detail-body"><blockquote><p>{entry.text}</p></blockquote></div>
     <footer className="qhb-detail-actions"><button type="button" className="qp-btn" onClick={onLocate}>{destination}<Icon name="arrow-right" size={13}/></button></footer>
   </dialog>, document.body);

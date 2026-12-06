@@ -6,7 +6,7 @@ export interface DailyActivityRow {
   title: string;
   at: string;
   details: string[];
-  sources: { ref: string; title: string; module: ActivityModule }[];
+  sources: { ref: string; title: string; module: ActivityModule; at?: string; detail?: string }[];
 }
 
 export interface MonthlyActivityReport {
@@ -38,5 +38,7 @@ export interface ActivityReview {
   usage?: ActivityUsage;
   days: Record<string, { date: string; rows: DailyActivityRow[] }>;
   reports: Record<string, MonthlyActivityReport>;
+  start?: string;
+  retryDay?: string;
   retryReason: string;
 }

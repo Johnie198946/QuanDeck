@@ -545,8 +545,8 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
       <header className="qd-node-expanded-head">
         <Icon name={selectedNode.dataset ? "table" : selectedNode.methodCall ? "flask" : "sliders"} size={16}/>
         <h3>{selectedNode.resultCard ? "结果卡" : selectedNode.dataset ? "编辑数据集" : selectedNode.methodCall ? "编辑方法" : "节点设置"}</h3>
-        <button type="button" title="收起卡片" aria-label={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? '收起方法编辑器' : '关闭说明'}
-        onClick={closeEditor}><Icon name={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? 'close' : 'contract'} size={15}/></button>
+        <button data-qd-dismiss type="button" title="收起卡片" aria-label={selectedNode.methodCall && document.documentElement.dataset.workbench === 'desktop' ? '收起方法编辑器' : '关闭说明'}
+        onClick={closeEditor}><Icon name="close" size={15}/></button>
       </header>
       {selectedNode.dataset && <CanvasDatasetEditor key={selectedNode.noteId} nodeId={selectedNode.noteId} dataset={selectedNode.dataset} notes={library.notes} save={writeDataset}/>}
       {selectedNode.methodCall && <CanvasMethodEditor key={"method:"+selectedNode.noteId} nodeId={selectedNode.noteId} method={selectedNode.methodCall} board={board} notes={library.notes} save={writeMethod}
@@ -622,7 +622,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
     <div className="qd-node-expanded-content" key={edge.id + ":" + edge.from}>
       <header className="qd-node-expanded-head">
         <Icon name="link" size={16}/><h3>连线说明</h3>
-        <button type="button" title="收起连线" aria-label="关闭说明" onClick={closeEditor}><Icon name="contract" size={15}/></button>
+        <button data-qd-dismiss type="button" title="收起连线" aria-label="关闭说明" onClick={closeEditor}><Icon name="close" size={15}/></button>
       </header>
       <div className="qd-logic-route">
         <b>{notes.get(edge.from)?.title || "原笔记已移除"}</b>
@@ -719,7 +719,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
             </>}
           </div>
         </header>
-        {error && <p className="qd-method-error" role="alert">{error}<button aria-label="关闭提示" onClick={()=>setError("")}><Icon name="close" size={14}/></button></p>}
+        {error && <p className="qd-method-error" role="alert">{error}<button data-qd-dismiss aria-label="关闭提示" onClick={()=>setError("")}><Icon name="close" size={14}/></button></p>}
         {current ? <>
         <nav aria-label="画布工具" className="qd-method-rail" data-expanded={expanded}>
           <button aria-label={expanded?"折叠工具栏":"展开工具栏"} aria-expanded={expanded} title={expanded?"折叠工具栏":"展开工具栏"} onClick={()=>setExpanded(!expanded)}><Icon name={expanded?"chevron-left":"chevron-right"} size={16}/><span>画布工具</span></button>
@@ -777,7 +777,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
         <header>
           <Icon name="help-circle" size={17} />
           <h3>画布说明</h3>
-          <button aria-label="关闭说明" onClick={closeEditor}><Icon name="close" size={17}/></button>
+          <button data-qd-dismiss aria-label="关闭说明" onClick={closeEditor}><Icon name="close" size={17}/></button>
         </header>
 
           <div className="qd-logic-instructions">

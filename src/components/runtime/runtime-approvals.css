@@ -8,3 +8,5 @@
 @media(max-width:600px){.qd-approval-choice>button small{font-size:12px}.qd-runtime-request .qd-runtime-actions{flex-wrap:wrap}}
 
 .qd-delegate-approval{display:grid;justify-items:start;gap:6px;margin:12px 0}.qd-delegate-approval small{max-width:52ch;line-height:1.6;color:var(--rt-muted,var(--qd-muted))}
+.qd-permission-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0; font-size: var(--qd-type-meta, 13px); }
+.qd-permission-link .qd-btn { min-height: 32px; }

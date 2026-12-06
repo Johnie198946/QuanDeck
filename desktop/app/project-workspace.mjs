@@ -45,11 +45,15 @@ export function createProjectWorkspacePreparer({ records, profiles, testConnecti
         for (const key of ['agentId', 'displayName', 'binary', 'nodePath', 'provider', 'model', 'dshModelSource']) if (record[key] !== undefined) input[key] = record[key];
         const profileRevision = createHash('sha256').update(JSON.stringify(input)).digest('hex');
         // A project binding is only a transport cache. Every new operation resolves the current app profile.
-        if (bindings[id] && (!resolveAgentId || bindings[id].profileRevision === profileRevision)) continue;
+        const cached = bindings[id];
+        if (cached && cached.profileRevision === profileRevision && (record.tool !== 'workbuddy' || cached.capabilities?.dispatch)) continue;
         const receipt = await testConnection({...input,projectId});
         if (resolveAgentId && JSON.stringify(profiles(records()).profiles.find(value => (value.agentId || value.tool) === id)) !== JSON.stringify(record)) throw new Error('应用 Agent 配置已改变，请重试本次操作');
         if (receipt.tool !== input.tool || (receipt.agentId || receipt.tool) !== id || typeof receipt.projectPath !== 'string' || normalize(receipt.projectPath) !== normalize(canonical) || typeof receipt.connectionId !== 'string' || !receipt.connectionId) throw new Error('连接返回的身份或目录不匹配');
-        for (const key of ['binary', 'nodePath', 'provider', 'model']) if (input[key] && receipt[key] !== undefined && receipt[key] !== input[key]) throw new Error('连接参数与应用配置不匹配');
+        // WorkBuddy auto-detects its vendor CLI. Signing in may upgrade a bundled
+        // desktop launcher to the verified standalone executable.
+        const checkedFields = input.tool === 'workbuddy' ? ['nodePath', 'provider', 'model'] : ['binary', 'nodePath', 'provider', 'model'];
+        for (const key of checkedFields) if (input[key] && receipt[key] !== undefined && receipt[key] !== input[key]) throw new Error('连接参数与应用配置不匹配');
         if (JSON.stringify(input.dshModelSource ?? null) !== JSON.stringify(receipt.dshModelSource ?? null)) throw new Error('模型来源与应用配置不匹配');
         if (!receipt.capabilities || Object.values(receipt.capabilities).some(value => typeof value !== 'boolean')) throw new Error('连接能力回执无效');
         if (receipt.status !== 'ready' && !receipt.discussionOpen) throw new Error(receipt.note || '连接未就绪');

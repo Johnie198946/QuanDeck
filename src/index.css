@@ -5296,3 +5296,21 @@
     align-items: flex-start;
   }
 }
+
+/* Dismiss controls retain the hit area supplied by their dialog, drawer, or toast. */
+button[data-qd-dismiss] {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+button[data-qd-dismiss]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+/* Keep the glyph legible where the control overlays a photo or a map tile. */
+:is(.qpg-lightbox-close, .qtrip-map-close)[data-qd-dismiss] svg {
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 2px white);
+}

@@ -24,11 +24,10 @@ function changeMonth(day: string, delta: number) {
   return target.toISOString().slice(0,10);
 }
 const eventIcons = {
-  task:'check-square', place:'pin', event:'calendar', 'all-day':'calendar', followup:'reply'
+  task:'check-square', place:'pin', event:'calendar', 'all-day':'calendar'
 } as const satisfies Record<string,IconName>;
 function eventKind(entry: AgendaEntry) {
   if (entry.dayEnd) return 'all-day';
-  if (entry.followup) return 'followup';
   if (entry.calendarEvent?.place) return 'place';
   return entry.calendarEvent ? 'event' : 'task';
 }

@@ -21,8 +21,19 @@ export function currentChangeRequestFor(snapshot: Snapshot, key: string) {
   return currentChangeRequest(task, submission, review);
 }
 
-/** Exact artifact identity, current submission and spec; no new review state. */
-export function deliveryReview(snapshot: Snapshot, artifactId?: string) {
+export function isApprovalReply(text: string) {
+  return /^(?:ok(?:ay)?|好(?:的)?|我同意|同意(?:验收)?|确认验收|验收通过|按现状验收)[。.!！]*$/iu.test(text.trim());
+}
+
+/** An execution can pause after submitting a current revision for human review. */
+export function pendingReviewSubmission(snapshot: Snapshot, key: string) {
+  const ledger = snapshot.collaboration;
+  const task = ledger?.tasks[key];
+  if (!ledger || task?.status !== 'in_review' || task.archived || snapshot.tasks[task.taskId]?.manualClosure) return;
+  return ledger.submissions.find(row => row.id===task.latestSubmissionId && row.key===key && row.specRevision===task.specRevision);
+}
+
+export function deliveryReview(snapshot: Snapshot, artifactId?: string, acknowledgeRemaining = false) {
   const c = snapshot.collaboration, artifact = c?.artifacts.find(item => item.id === artifactId);
   const task = artifact && c?.tasks[artifact.key];
   if (!c || !artifact || !task) return null;
@@ -34,7 +45,7 @@ export function deliveryReview(snapshot: Snapshot, artifactId?: string) {
   const readiness = goalDeliveryReadiness(snapshot, task.key);
   const unfinishedChildren = unfinishedReviewChildren(snapshot, task);
   const acceptanceReason = unfinishedChildren.length ? `还有 ${unfinishedChildren.length} 项子任务未结束，请先完成并核对各子任务；当前只能查看候选或要求修改。` :
-    readiness.unresolved.length || readiness.partial ? readiness.reason || readiness.unresolved.join('；') :
+    readiness.missingSlots.length || (!acknowledgeRemaining && readiness.unresolved.length) ? readiness.reason || readiness.unresolved.join('；') :
     readiness.applicable && !readiness.current ? '方向或交付要求已变化，请更新候选后再验收。' :
     task.requiresRevalidation || !fresh ? '成果或引用来源已失效，请要求更新后再认可。' :
     task.dependencies.some(key => { const dep = c.tasks[key]; return !dep || dep.status !== 'done' || dep.requiresRevalidation || dep.legacyCompletion || !dep.acceptedArtifactId || !isCollaborationArtifactFresh(snapshot, dep.acceptedArtifactId); }) ? '依赖任务尚未验收，请先核对前置成果。' : '';
@@ -46,8 +57,8 @@ export function deliveryReview(snapshot: Snapshot, artifactId?: string) {
     reviewable: !!spec && current && !task.archived && task.status === 'in_review' };
 }
 
-export function deliveryReviewCommand(snapshot: Snapshot, artifactId: string, verdict: 'accepted' | 'needs_changes', checks: boolean[], note: string, attachments: OutputAttachment[] = []): CollaborationCommand {
-  const view = deliveryReview(snapshot, artifactId);
+export function deliveryReviewCommand(snapshot: Snapshot, artifactId: string, verdict: 'accepted' | 'needs_changes', checks: boolean[], note: string, attachments: OutputAttachment[] = [], acknowledgeRemaining = false): CollaborationCommand {
+  const view = deliveryReview(snapshot, artifactId, acknowledgeRemaining);
   if (!view?.reviewable || !view.submission || !view.spec) throw Error(view?.reason || '候选或验收条件已变化，请重新核对');
   if (verdict === 'accepted' && !view.canAccept) throw Error(view.acceptanceReason || view.reason);
   if (checks.length !== view.spec.criteria.length || checks.some(value => typeof value !== 'boolean')) throw Error('请逐条核对验收条件');
@@ -59,8 +70,8 @@ export function deliveryReviewCommand(snapshot: Snapshot, artifactId: string, ve
 }
 
 /** Only facts known before clicking. The repository rechecks versions and reads the actual evidence on submit. */
-export function directAcceptanceBlocker(snapshot: Snapshot, artifactId: string): string {
-  const view = deliveryReview(snapshot, artifactId);
+export function directAcceptanceBlocker(snapshot: Snapshot, artifactId: string, acknowledgeRemaining = false): string {
+  const view = deliveryReview(snapshot, artifactId, acknowledgeRemaining);
   if (!view) return '找不到这份成果。';
   if (snapshot.tasks[view.task.taskId]?.manualClosure) return '任务已结束。';
   if (!view.canAccept) return view.reason || '当前成果还不能验收。';
@@ -73,11 +84,12 @@ export function directAcceptanceBlocker(snapshot: Snapshot, artifactId: string):
 }
 
 /** A single human verdict covers this revision and its delivered items. Evidence is supplied by the delivery. */
-export function directAcceptanceCommand(snapshot: Snapshot, artifactId: string, note = '', attachments: OutputAttachment[] = []): CollaborationCommand {
-  const reason = directAcceptanceBlocker(snapshot, artifactId);
+export function directAcceptanceCommand(snapshot: Snapshot, artifactId: string, note = '', attachments: OutputAttachment[] = [], acknowledgeRemaining = false): CollaborationCommand {
+  const reason = directAcceptanceBlocker(snapshot, artifactId, acknowledgeRemaining);
   if (reason) throw Error(reason);
   const view = deliveryReview(snapshot, artifactId)!;
-  const command = deliveryReviewCommand(snapshot, artifactId, 'accepted', view.spec!.criteria.map(() => true), note, attachments);
+  const command = deliveryReviewCommand(snapshot, artifactId, 'accepted', view.spec!.criteria.map(() => true), note, attachments, acknowledgeRemaining);
+  if (acknowledgeRemaining && view.submission!.unresolved.length) command.payload!.acknowledgedRemaining = [...view.submission!.unresolved];
   const slots = currentDeliverySlots(snapshot, view.task.key).filter(slot =>
     slot.contract && (slot.contract.required || receiptForSlot(view.artifact, slot)));
   command.payload!.approvalScope = 'submission';

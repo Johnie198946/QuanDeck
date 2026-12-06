@@ -224,7 +224,7 @@ export function DeliveryChangeDialog({
           </span>
           <h2 id={heading}>{plan ? "调整交付件" : "定义交付件"}</h2>
         </div>
-        <button type="button" aria-label="关闭交付清单" disabled={busy} onClick={onClose}>
+        <button data-qd-dismiss type="button" aria-label="关闭交付清单" disabled={busy} onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </header>

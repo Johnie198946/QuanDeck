@@ -17,6 +17,11 @@ assert.deepEqual(projectDiscussionConnections({...scoped,tested:[{...scoped.test
 assert(canAttemptAgentDispatch({...records[0],scope:'application',connectionId:'app-validation'}), 'an existing verified global profile is usable in a new project before any project transport exists');
 assert.equal(canAttemptAgentDispatch({...records[0],connectionId:'manual',capabilities:{dispatch:false}}),false);
 assert.equal(canAttemptAgentDispatch({...records[0],tool:'workbuddy',connectionId:'client'}),false);
+const legacyWorkBuddy = {tool:'workbuddy' as const,projectPath:'/work',connectionId:'client',capabilities:{dispatch:false}};
+const verifiedWorkBuddy = {...scoped.tested[0],tool:'workbuddy',status:'ready',connectionId:'client',capabilities:{dispatch:true}};
+assert.equal(canAttemptAgentDispatch(legacyWorkBuddy,undefined,verifiedWorkBuddy),true,'a fresh CLI handshake supersedes the old desktop-only capability');
+assert.equal(canAttemptAgentDispatch({...legacyWorkBuddy,capabilities:{dispatch:true}}),true,'verified WorkBuddy can start tasks in a new project');
+assert.equal(canAttemptAgentDispatch({...legacyWorkBuddy,capabilities:{dispatch:true}},undefined,{...verifiedWorkBuddy,status:'needs_login'}),false,'a signed-out WorkBuddy cannot accept tasks');
 const legacyHermes={tool:'hermes' as const,projectPath:'/old-project',connectionId:'verified',binary:'/bin/hermes'};
 assert.equal(applicationAgentProfileLabel('hermes',[legacyHermes]),'所有项目共享 · 已兼容旧配置','one verified legacy Hermes record already works app-wide without another save');
 assert.equal(applicationAgentProfileLabel('hermes',[legacyHermes,{...legacyHermes,projectPath:'/another-project'}]),'所有项目共享 · 已兼容旧配置','different historical project folders do not make otherwise identical application settings conflict');

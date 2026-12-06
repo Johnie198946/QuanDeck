@@ -57,7 +57,7 @@ export function AnalysisOutput({text,onCancel,onSkip,error,onUse,onLocal,engine,
   const actions = <div className="qpa-process-actions">
     {!error && phase === 'received' && engine !== 'browser' &&
       <button type="button" className="qpa-process-skip" aria-label="跳过逐字显示" onClick={onSkip}>跳过</button>}
-    <button type="button" className="qpa-process-stop" aria-label={error?'关闭分析稿':'停止生成'} disabled={phase==='stopping' || phase==='saving'} onClick={onCancel}>
+    <button data-qd-dismiss={!!error || undefined} type="button" className="qpa-process-stop" aria-label={error?'关闭分析稿':'停止生成'} disabled={phase==='stopping' || phase==='saving'} onClick={onCancel}>
       {error ? <Icon name="close" size={14}/> : <span/>}
     </button>
   </div>;

@@ -71,7 +71,7 @@ html[data-motion=reduced] *, html[data-motion=reduced] *::before, html[data-moti
   .qd-settings.is-embedded { height: calc(100% - 64px); }
   .qd-settings-sidebar { flex: 0 0 auto; padding: 12px; border-right: 0; border-bottom: 1px solid var(--qd-line-soft); }
   .qd-settings-version { display: none; }
-  .qd-settings-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .qd-settings-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   .qd-settings-tabs button { justify-content: center; gap: 6px; padding: 8px 4px; font-size: var(--qd-type-caption, 12px); white-space: nowrap; }
   .qd-settings-tabs button > svg { display: none; }
   .qd-settings-panel { flex: 1; padding: 24px 20px; }
@@ -123,3 +123,25 @@ dialog.qd-settings-dialog {--qd-brand:#121212;--qd-brand-soft:#efefed;border-rad
 .qd-settings-dialog .qd-settings-sidebar {background:#fafaf9;padding:14px 10px;}
 .qd-settings-dialog .qd-settings-tabs button {min-height:36px;font-size:13px;border-radius:9px;}
 .qd-settings-dialog .qd-settings-panel h2 {font-size:19px;}
+
+.qd-map-service > summary {
+  display: flex; align-items: center; gap: 8px; padding: 8px 0 14px;
+  border-bottom: 1px solid var(--qd-line-soft); cursor: pointer; list-style: none;
+}
+.qd-map-service > summary::-webkit-details-marker { display: none; }
+.qd-map-service > summary strong { flex: 1; font-size: var(--qd-type-label, 14px); font-weight: 600; }
+.qd-map-service > summary small { color: var(--qd-muted); font-size: var(--qd-type-caption, 12px); }
+.qd-map-service[open] > summary svg { transform: rotate(90deg); }
+.qd-map-service .qd-profile-form { padding: 20px 0; gap: 6px; }
+.qd-map-service .qd-setting-row { flex-wrap: wrap; border-top: 1px solid var(--qd-line-soft); }
+.qd-map-service .qd-setting-row > div { flex: 1 1 200px; }
+.qd-map-service .qd-setting-feedback:empty { display: none; }
+.qd-map-service code { user-select: all; overflow-wrap: anywhere; color: var(--qd-text); }
+.qd-map-service .qd-saved-dsh-help a { color: var(--qd-brand); text-decoration: underline; text-underline-offset: 2px; }
+.qd-pending-permissions { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--qd-line-soft); }
+.qd-pending-permissions h3, .qd-pending-permissions + section h3 { font-size: var(--qd-type-label, 14px); font-weight: 650; margin: 0 0 10px; }
+.qd-permission-group { padding: 14px; margin: 10px 0; border: 1px solid var(--qd-line); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.qd-permission-group:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 2px; }
+.qd-permission-group > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; }
+.qd-permission-group > header small { color: var(--qd-muted); }
+.qd-permission-group .qd-runtime-request h2 { margin: 8px 0; font-size: var(--qd-type-meta, 13px); }

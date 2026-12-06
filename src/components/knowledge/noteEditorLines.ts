@@ -32,7 +32,7 @@ function visibleLines(root: HTMLElement): VisibleLine[] {
       }
       return;
     }
-    if (!(node instanceof HTMLElement) || node.hasAttribute('data-todo-indent')) return;
+    if (!(node instanceof HTMLElement) || (node.hasAttribute('data-todo-indent') || node.hasAttribute('data-note-result-tray') || node.hasAttribute('data-note-figure') || node.hasAttribute('data-note-timetable'))) return;
     if (node.tagName === 'BR' || node.tagName === 'HR') { end(); return; }
     if (node.tagName === 'IMG' || node.dataset.noteRemoteImage || node.dataset.noteFile || node.dataset.noteLink) {
       const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);

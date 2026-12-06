@@ -16,6 +16,7 @@ const menus:MenuSpec[]=[
   {panel:'.qi-menu-panel',anchor:'summary',mode:'details',label:'项目菜单'},
   {panel:'.qd-note-other-tasks > ul',anchor:'summary',mode:'details',label:'其他关联任务'},
   {panel:'.qr-focus-tools > div',anchor:'summary',mode:'details',plain:true,label:'成果操作'},
+  {panel:'.qps-agent-options',anchor:'.qps-agent-trigger',mode:'controlled',label:'执行 Agent 选项'},
   {panel:'.qd-runtime-menu > div',anchor:'summary',mode:'details',plain:true,label:'会话选项'},
   {panel:'.qd-monitor-reminder-options > div',anchor:'summary',mode:'details',plain:true,label:'提醒选项'},
   {panel:'.qr-workspace-menu-body',anchor:'summary',mode:'details',label:'项目更多操作'},
@@ -138,14 +139,14 @@ export function installCustomDropdowns() {
       event.preventDefault();pendingKey={trigger:anchor,end:event.key==='ArrowUp'};anchor.click();return;
     }
     if(entry.spec.mode==='suggest' || nativeSelectOpen(entry.panel))return;
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(entry,true);return;}
     const items=rows(entry.panel);if(!items.length)return;
     const index=items.indexOf(target);
-    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(entry,true);return;}
     const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(index+1)%items.length:event.key==='ArrowUp'?(index<=0?items.length-1:index-1):-1;
     if(next>=0){event.preventDefault();event.stopPropagation();items[next].focus({preventScroll:true});items[next].scrollIntoView({block:'nearest'});}
   };
   function isClosedTrigger(el:HTMLElement) {
-    return el.matches('.qn-insert-button,.qd-note-time,.qd-board-menu > button,[aria-label="更多项目操作"],[aria-label="更多任务操作"],.qm-submit > button,.qd-mode,.qd-project-trigger,.qd-note-other-tasks > summary,.qi-menu > summary,.qd-runtime-menu > summary,.qr-focus-tools > summary,.qd-project-options > summary') ||
+    return el.matches('.qn-insert-button,.qd-note-time,.qd-board-menu > button,[aria-label="更多项目操作"],[aria-label="更多任务操作"],.qm-submit > button,.qd-mode,.qd-project-trigger,.qd-note-other-tasks > summary,.qi-menu > summary,.qps-agent-trigger:not(:disabled),.qd-runtime-menu > summary,.qr-focus-tools > summary,.qd-project-options > summary') ||
       el.matches('.qd-monitor-reminder-options:has(>div) > summary') ||
       el.matches('button[aria-expanded]') && ['选择委派目标','关联会话','合并到待办'].some(label=>(el.getAttribute('aria-label')||el.textContent||'').includes(label));
   }

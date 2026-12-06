@@ -1,3 +1,4 @@
+import {plainDeliveryIssue} from '../../data/publicResearch';
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../../data/overviewTree';
 import { selectProductAttention, type ProductAttention } from '../../data/productAttention';
 import { currentReceiptRepair } from '../../data/automaticReceiptRepair';
@@ -38,7 +39,7 @@ export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRe
     const repair = node.taskId && currentReceiptRepair(snapshot, node.taskId, node.itemId);
     if (repair && repair.state !== 'needs_help' && !children.some(child => child.bucket === 'attention')) {
       const bucket = source.bucket === 'running' ? 'running' : 'pending';
-      return {...node, receiptRepair:repair, state: repair.state === 'pending' ? '待补齐' : '补齐中', workBucket:bucket, bucket, awaitingReview:false, children};
+      return {...node, receiptRepair:repair, detail:plainDeliveryIssue(repair.reason), state: repair.state === 'pending' ? '待补齐' : '补齐中', workBucket:bucket, bucket, awaitingReview:false, children};
     }
     if (children.some(child => child.bucket === 'attention') && node.bucket !== 'attention') {
       return { ...node, workBucket:source.bucket, bucket:'attention', state:node.kind === 'project' ? '待处理' : '子任务待处理', children };

@@ -1,0 +1,130 @@
+import {useLayoutEffect, useRef, useState} from 'react';
+import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
+import type {JourneyReply} from '../../../src/data/noteTimetable';
+import {Icon} from '../../../src/components/ui/Icon';
+
+type Point = [number,number];
+type Geometry = {geoJsonLinestring?:{coordinates?:Point[]}};
+type Route = {polyline?:Geometry;routeLabels?:string[];legs?:{steps?:{geometryPaths?:Point[][];polyline?:Geometry;travelMode?:string}[]}[]};
+const valid=(p?:Point):p is Point=>!!p && Number.isFinite(p[0]) && Math.abs(p[0])<=180 && Number.isFinite(p[1]) && Math.abs(p[1])<=90;
+function parts(route?:Route) {
+  if (route?.polyline) return [{points:route.polyline.geoJsonLinestring?.coordinates}];
+  return (route?.legs??[]).flatMap(leg=>(leg.steps??[]).flatMap(step=>(step.geometryPaths??[step.polyline?.geoJsonLinestring?.coordinates])
+    .map(points=>({points,walk:step.travelMode==='WALK'}))));
+}
+
+function project(point:Point, start:number):Point {
+  // Unwrap at the first waypoint so a route crossing the date line stays local.
+  const lon=start+((point[0]-start+540)%360)-180;
+  const lat=Math.max(-85,Math.min(85,point[1]))*Math.PI/180;
+  return [lon,-Math.log(Math.tan(Math.PI/4+lat/2))*180/Math.PI];
+}
+
+// Place each capsule as near its coordinate as the available space allows. The
+// dot and short leader still identify the real position when labels are crowded.
+function positionLabels(pins:(Point|undefined)[],names:string[],width:number,height:number) {
+  const occupied:{x:number;y:number;w:number}[]=[];
+  const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
+  const h=28;
+  return pins.map((pin,index)=>{
+    if(!pin || width<50 || height<h+4)return;
+    // Photo, icon, two gaps, horizontal padding and borders occupy 55 CSS pixels.
+    // Reserve another pixel for rounding so an entire final CJK glyph fits.
+    const w=Math.min(width-4,150,56+Array.from(names[index]).length*12);
+    const firstX=clamp(pin[0],w/2+2,width-w/2-2),firstY=clamp(pin[1]-h/2,h/2+2,height-h/2-2);
+    let best:{x:number;y:number;w:number}|undefined,score=Infinity;
+    for(let row=0;row<=Math.ceil(height/(h+4));row++) {
+      if((row-1)*(h+4)>score)break;
+      for(const dy of row?[row,-row]:[0]) {
+        const y=clamp(firstY+dy*(h+4),h/2+2,height-h/2-2);
+        for(let col=-Math.ceil(width/(w+4));col<=Math.ceil(width/(w+4));col++) {
+          const x=clamp(firstX+col*(w+4),w/2+2,width-w/2-2);
+          const d=Math.hypot(x-firstX,y-firstY);
+          if(d>=score || occupied.some(p=>Math.abs(p.x-x)<(w+p.w)/2+3 && Math.abs(p.y-y)<h+3))continue;
+          score=d;best={x,y,w};
+        }
+      }
+      if(score===0)break;
+    }
+    if(best)occupied.push(best);
+    return best;
+  });
+}
+
+export function RouteOutline({route,journeys,guides,notice,selected,onSelect,onRetry}:{
+  route:GoogleNoteRoute;journeys?:JourneyReply[];guides:Record<number,PlaceGuide>;notice:string;selected:number;
+  onSelect?:(i:number)=>void;onRetry?:()=>void;
+}) {
+  const area=useRef<HTMLDivElement>(null);
+  const [size,setSize]=useState({width:400,height:300});
+  useLayoutEffect(()=>{
+    if(!area.current)return;
+    const observer=new ResizeObserver(([entry])=>setSize({width:entry.contentRect.width,height:entry.contentRect.height}));
+    observer.observe(area.current);return ()=>observer.disconnect();
+  },[journeys,guides]);
+  const stops=route.stops?.length?route.stops:route.to?[route.from,route.to]:[route.from];
+  const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
+  const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
+  const legs=route.legs ?? (route.to?[{from:0,to:1}]:[]);
+  const tracks:{points:Point[];walk:boolean}[]=[];
+  for(const [i,j] of (journeys??[]).entries()){
+    const leg=legs[i];if(!leg)continue;
+    const routes=j.routes as Route[];
+    const sections=parts(routes.find(s=>s.routeLabels?.includes('DEFAULT_ROUTE'))??routes[0]);
+    const from=sections[0]?.points?.[0], to=sections.at(-1)?.points?.at(-1);
+    if(valid(from))pins[leg.from]??=from;
+    if(valid(to))pins[leg.to]??=to;
+    const usable=sections.filter(s=>s.points && s.points.length>=2 && s.points.every(valid));
+    for(const section of usable)tracks.push({points:section.points!,walk:('walk' in section && section.walk===true) || ('mode' in leg && leg.mode==='walking') || (!route.legs && route.mode==='walking')});
+  }
+  const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
+  const origin=points[0]?.[0]??0;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const p of points){const [x,y]=project(p,origin);left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+  const {width,height}=size;
+  const insetX=Math.min(92,width*.24),insetY=Math.min(52,height*.2);
+  const scale=Math.min((width-2*insetX)/Math.max(right-left,1e-7),(height-2*insetY)/Math.max(bottom-top,1e-7));
+  const screen=(p:Point):Point=>{const [x,y]=project(p,origin);return [width/2+(x-(left+right)/2)*scale,height/2+(y-(top+bottom)/2)*scale];};
+  const anchors=pins.map(p=>valid(p)?screen(p):undefined);
+  const labels=positionLabels(anchors,stops.map(s=>s.label),width,height);
+  const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
+  const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
+  const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
+  return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label="无底图路线预览">
+    <header><small role="status">{notice} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small></header>
+    {points.length>0 && <div className="qd-route-outline-area" ref={area}>
+      <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
+        points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke="var(--qr-accent)" strokeDasharray={t.walk?'5 4':undefined}
+        strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>)}
+        {anchors.map((p,i)=>{
+          if(!p)return null;
+          const label=labels[i];
+          return <g key={i} aria-hidden="true">{label && Math.hypot(label.x-p[0],label.y+14-p[1])>3 &&
+            <line x1={p[0]} y1={p[1]} x2={label.x} y2={label.y} stroke="var(--qr-muted)" strokeDasharray="2 3"/>}
+            <circle cx={p[0]} cy={p[1]} r="2.5" fill="var(--qr-ink)"/></g>;
+        })}</svg>
+      {stops.map((s,i)=>{
+        const label=labels[i];if(!label)return null;
+        const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
+        return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
+          style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i)}>
+          {photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
+          <Icon name={s.kind==='station'?'train':'pin'} size={12}/><span>{s.label}</span>
+        </button>;
+      })}
+    </div>}
+    <footer>
+      {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
+        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name="pin" size={12}/>{stop.label}</button>)}
+      </div></details>}
+      {missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
+        <small>尚未定位的地点</small>
+        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name="pin" size={12}/>{stop.label}</button>)}
+      </div>}
+      <small>{journeys?.some(j=>j.source==='Google Maps') && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>
+      {stops.some((s,i)=>s.photo || guides[i]?.photos.length) && <details><summary>照片来源</summary>{stops.map((s,i)=>{
+        const p=s.photo ?? guides[i]?.photos[0];return p?.source && <a key={i} href={p.source} target="_blank" rel="noreferrer">{s.label} · {p.credit}</a>;
+      })}</details>}
+    </footer>
+  </section>;
+}

@@ -70,3 +70,13 @@
 .qd-note-recipient > span + select { padding-inline-start:40px; }
 
 .qd-note-schedule-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px; }
+
+.qd-note-ack { display:inline-grid; place-items:center; margin-inline-start:7px; vertical-align:middle; width:20px; height:20px; border-radius:50%; background:#23794f; color:white; }
+.qd-note-send-receipt [data-acknowledged] {font-size:var(--qd-type-body,15px);font-weight:650;}
+
+.qd-note-send .qd-note-agent-message textarea {
+  border-radius: 14px;
+  resize: vertical;
+  max-height: 160px;
+  font: inherit;
+}

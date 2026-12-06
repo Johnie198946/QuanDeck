@@ -78,12 +78,13 @@ export interface RuntimeDriver {
   captureClientBaseline?(projectId:string,taskKey:string):Promise<unknown>;
   verifyClientInstall?(input:{runId:string;projectId:string;taskId:string;workItemId?:string}):Promise<import('./clientInstallEvidence').ClientInstallReceipt>;
   /** Native adapter reads and freezes actual file bytes. Never exposed as a renderer command. */
+  verifyReviewScreenshots?(projectId:string, files:import('./types').OutputAttachment[]):Promise<void>;
   verifyDeliveryFiles?(input: { runId: string; projectId: string; taskId: string; workItemId?: string; items: unknown[]; evidencePaths?: string[] }): Promise<import('./collaboration').VerifiedDeliveryFile[]>;
   reviewCriterionEvidence?(input: {runId:string; projectId:string; taskId:string; workItemId?:string; criteria:string[];
     evidence:import('./evidencePreflight').CriterionEvidenceReceipt[]; files:import('./collaboration').VerifiedDeliveryFile[]}):
     Promise<import('./evidencePreflight').CriterionVisualReview|void>;
   contextAccess?(binding: RuntimeSubmissionBinding, grants?: {sourceProjectId:string;token:string;artifactIds:string[]}[]): string;
-  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): ReturnType<typeof import('./workbenchTaskBrief').readWorkbenchTaskBrief>;
+  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): {prompt:string;files:import('./types').OutputAttachment[]} | undefined;
   prepareBriefFiles?(input:{projectId:string;taskId:string;workItemId?:string;connectionId:string},files:import('./types').OutputAttachment[]):Promise<{id:string;name:string;path:string;sha256:string}[]>;
   prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[]; reviewInput?:import('./blockedTask').ReviewAttachmentScope }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
   prepareReceiptFiles?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string }[]>;
@@ -137,6 +138,7 @@ export interface RuntimeExecutionMeta {
   submissionRepair?: { messageId: string; at: string; state: 'reserved' | 'sent' | 'failed' | 'unknown'; planId: string; authorizationVersion: number; planVersion: number; draftVersion: number; error?: string };
   context: { taskTitle: string; prompt: string; planVersion?: number; capturedAt: string };
   finalReplyId?: string | null;
+  directReply?: boolean;
   sequence: number; eventIds: string[]; request?: RuntimeEvent['request'];
   requests?: Record<string, NonNullable<RuntimeEvent['request']>>;
   controlDeliveries?: Record<string,{ fingerprint:string; resultRoundId?:string; status:'sending'|'sent'|'failed'|'unknown'; at:string; sentAt?:string; error?:string; memoryLessons?: CollaborationContext['memoryLessons']; taskAnnotationPins?: CollaborationContext['taskAnnotationPins'] }>;
@@ -145,6 +147,7 @@ export interface RuntimeExecutionMeta {
   stoppedConfirmed?: boolean;
   /** A new execution carries a frozen handoff brief; it never reuses the predecessor's source ID. */
   predecessorSessionId?: string; handedOffTo?: string;
+  pendingHandoffSubmissionId?: string;
   fallback?: RuntimeFallbackReceipt & { fromAgentId: string; toAgentId: string };
   incident?: AgentIncident;
   usageSamples?: { at: string; tokens: number; delta: number | null }[];
@@ -163,7 +166,7 @@ export interface RuntimeCommands {
   correctResultReferences(sessionId:string):Promise<{ok:boolean;message?:string}>;
   inspectContextRestart(sessionId: string): Promise<import('./runtimeContextRestart').ContextRestart | undefined>;
   restartFreshContext(sessionId: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
-  handoffSession(sessionId: string, targetAgentId: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
+  handoffSession(sessionId: string, targetAgentId: string, pendingSubmissionId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   syncRuntime(): Promise<{ ok: boolean; message?: string }>;
   prepareSourceSession(sessionId: string): Promise<{ ok: boolean; message?: string; runId?: string }>;
 }

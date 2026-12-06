@@ -79,6 +79,8 @@ interface ToastItem {
 }
 
 interface WorkdeckContextValue {
+  permissionSettingsTarget?: { runId?: string; revision: number };
+  openPermissionSettings: (runId?: string) => void;
   snap: Snapshot;
   projectSnapshots: Snapshot[];
   refreshProjects: () => Promise<void>;
@@ -141,6 +143,10 @@ export function WorkdeckProvider({
   fallback: ReactNode;
 }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [permissionSettingsTarget, setPermissionSettingsTarget] = useState<{ runId?: string; revision: number }>();
+  const openPermissionSettings = useCallback((runId?: string) => {
+    setPermissionSettingsTarget(previous => ({ runId, revision: (previous?.revision ?? 0) + 1 }));
+  }, []);
   const [projectSnapshots, setProjectSnapshots] = useState<Snapshot[]>([]);
   const projectSync = useRef<ReturnType<typeof subscribeWorkbenchSnapshots> | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -389,6 +395,7 @@ export function WorkdeckProvider({
     } catch (error) { toast(error instanceof Error ? error.message : '暂时无法打开任务方向', 'error'); }
   }, [source, openWorkspace, toast]);
   useEffect(() => desktopHost()?.onNavigate(target => {
+    if (target.view === 'permissions') { openPermissionSettings(target.runId); return; }
     void switchProject(target.projectId).then(ok => {
       if (!ok) return;
       if (target.planId && !target.taskId) { void openProjectDirection(target.projectId); return; }
@@ -397,7 +404,7 @@ export function WorkdeckProvider({
       locateTask(target.taskId);
       if (target.view) openWorkspace(target.taskId, { view: target.view, planId: target.planId, projectId: target.projectId, itemId: target.itemId ?? null, selected: target.itemId ?? null, pane: 'main' });
     });
-  }), [switchProject, locateTask, openWorkspace, openProjectDirection, openTaskDirection]);
+  }), [switchProject, locateTask, openWorkspace, openProjectDirection, openTaskDirection, openPermissionSettings]);
   const patchWorkspace = useCallback(
     (patch: Partial<WorkspaceState>) => setWorkspace((w) => (w ? { ...w, ...patch } : w)),
     [],
@@ -426,7 +433,7 @@ export function WorkdeckProvider({
   const value = useMemo<WorkdeckContextValue | null>(() => {
     if (!snap) return null;
     return {
-      snap, projectSnapshots, refreshProjects, switchProject,
+      snap, projectSnapshots, refreshProjects, switchProject, permissionSettingsTarget, openPermissionSettings,
       api: source,
       agentOf: (id) => snap.agents.find((a) => a.id === id) ?? { id, name: id ? "未配置的 Agent" : "选择 Agent", short: "Agent", color: "#7b8681", connection: "offline", connectionNote: "尚未配置", tracked: false, starred: false, pinned: false, today: { minutes: null, tokens: null, sessions: null }, daily14: [], scan: { state: "idle", lastAt: null } },
       toast,
@@ -482,7 +489,7 @@ export function WorkdeckProvider({
       },
     };
   }, [
-    snap, projectSnapshots, refreshProjects, switchProject,
+    snap, projectSnapshots, refreshProjects, switchProject, permissionSettingsTarget, openPermissionSettings,
     source,
     toast,
     toasts,

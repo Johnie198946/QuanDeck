@@ -1,5 +1,5 @@
 import type { PresentedResult } from './resultPresentation';
-import type { Snapshot } from './types';
+import type { OutputAttachment, Snapshot } from './types';
 import { hashText, stableContent } from './contentHash';
 import { taskKey } from './collaboration';
 import { rejectedAdmissionStopped } from './dispatchRecovery';
@@ -14,11 +14,11 @@ export interface ResultReplyTarget {
   roundId?: string;
   hash: string;
 }
-export interface ResultReplyInput { target: ResultReplyTarget; text: string; messageId: string }
+export interface ResultReplyInput { target: ResultReplyTarget; text: string; messageId: string; attachments?:OutputAttachment[] }
 export interface ResultRevision { messageId: string; fingerprint: string; reviewId: string; sourceSessionId: string }
 
-export function resultReplyFingerprint(target: ResultReplyTarget, text: string) {
-  return hashText(stableContent({target, text}));
+export function resultReplyFingerprint(target: ResultReplyTarget, text: string, attachments?:OutputAttachment[]) {
+  return hashText(stableContent({target,text,...(attachments?.length && {attachments})}));
 }
 
 /** A saved review can predate any attempt to send it, including after upgrading. */
@@ -37,12 +37,12 @@ export function rejectedResultReply(snapshot: Snapshot, target?: ResultReplyTarg
   if (last?.runtime?.resultRevision) {
     const revision = last.runtime.resultRevision;
     if (attempts.some(session=>!rejectedAdmissionStopped(session)) ||
-        revision.fingerprint !== resultReplyFingerprint(target,review.note)) return;
-    return {text:review.note,messageId:revision.messageId,target};
+        revision.fingerprint !== resultReplyFingerprint(target,review.note,review.attachments)) return;
+    return {text:review.note,messageId:revision.messageId,target,...(review.attachments?.length && {attachments:review.attachments})};
   }
   const saved = Object.entries(ledger.receipts).find(([key,value])=>
     key.startsWith('result-reply:') && value.result.resourceId === review.id);
-  if (saved) return {text:review.note,messageId:saved[0].slice('result-reply:'.length),target};
+  if (saved) return {text:review.note,messageId:saved[0].slice('result-reply:'.length),target,...(review.attachments?.length && {attachments:review.attachments})};
 }
 
 /** Recheck the immutable delivery, its executor and the exact scope, also at the IPC boundary. */

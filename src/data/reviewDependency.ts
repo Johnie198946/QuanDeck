@@ -1,3 +1,4 @@
+import {independentFlightLookup} from './noteWorkSharing';
 import type { BlockedTaskInput } from './blockedTask';
 import { isCollaborationArtifactFresh, type CollaborationCheckpoint } from './collaboration';
 import { waitingQuestion } from './derive';
@@ -31,7 +32,8 @@ function checkpointPeer(checkpoint:CollaborationCheckpoint, session:Session, mes
   const envelope = recordedEnvelope(session,messageId);
   if (envelope?.kind !== 'checkpoint' || envelope.binding.runId !== checkpoint.runId ||
       envelope.binding.taskId !== checkpoint.key || envelope.binding.projectId !== session.runtime?.projectId) return;
-  const overlap = envelope.payload.overlap as {taskId?:unknown;waitForResult?:unknown} | undefined;
+  const overlap = envelope.payload.overlap as {taskId?:unknown;mine?:unknown;waitForResult?:unknown} | undefined;
+  if (typeof overlap?.mine==='string' && independentFlightLookup(overlap.mine)) return;
   return typeof overlap?.taskId === 'string' && overlap.waitForResult !== false ? overlap.taskId : undefined;
 }
 
@@ -135,7 +137,7 @@ export function reviewDependencyState(snapshot:Snapshot, session?:Session): Revi
   const submission = c.submissions.find(s => s.id === peer.latestSubmissionId && s.key === peerTaskId);
   const artifact = submission && c.artifacts.find(a => a.id === submission.artifactId && a.key === peerTaskId);
   const review = submission && c.reviews.filter(r=>r.submissionId===submission.id && r.key===peerTaskId).at(-1);
-  if (!submission || !artifact || submission.specRevision !== peer.specRevision || submission.unresolved.length ||
+  if (!submission || !artifact || submission.specRevision !== peer.specRevision || (submission.unresolved.length && !review?.acknowledgedRemaining?.length) ||
       peer.requiresRevalidation || review?.verdict === 'needs_changes' || !isCollaborationArtifactFresh(snapshot,artifact.id)) return waiting;
   const readiness = goalDeliveryReadiness(snapshot,peerTaskId,artifact,submission);
   if (!readiness.complete || readiness.applicable && !readiness.current ||

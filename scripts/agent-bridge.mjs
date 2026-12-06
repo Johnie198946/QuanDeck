@@ -3,24 +3,29 @@
 import http from "node:http";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { access, open, realpath, stat, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { access, open, realpath, stat, mkdtemp, readFile, writeFile, rm, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { randomBytes, timingSafeEqual, createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { prepareTaskWorktree, sameGitPath } from "./runtime/task-worktree.mjs";
-import { createRuntimeDriver, initializeRuntime, runtimeInvocation } from "./runtime/driver.mjs";
+import { createRpcProcess, createRuntimeDriver, initializeRuntime, runtimeInvocation } from "./runtime/driver.mjs";
+import { codexAccountModel, optionalCodexMetadata } from './runtime/codex-model.mjs';
 import { probeDshVersion } from "./runtime/dshVersion.mjs";
 import { classifyIncident, redactDiagnostic, defaultFallbackPolicy } from "./runtime/health.mjs";
 import { resolveDshDesktopCommand } from "./runtime/dshDesktop.mjs";
 import { createDshModelSources } from "./runtime/dsh-model-source.mjs";
 import { openCodexDesktop } from './runtime/codex-source.mjs';
-import { detectWorkBuddy, openWorkBuddy } from "./runtime/workbuddy.mjs";
+import { detectWorkBuddy, openWorkBuddy, probeWorkBuddy, workBuddyInvocation } from "./runtime/workbuddy.mjs";
 const exec = promisify(execFile);
 const TOOLS = { codex: ["codex"], claude: ["claude"], cursor: ["agent", "cursor-agent"], opencode: ["opencode"], dsh: ["dsh", "deepseek-harness"], hermes: ["hermes"], workbuddy: [] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const noCapabilities = () => ({ observe: false, dispatch: false, resume: false, usage: false, subAgents: false, sourceOpen: false, permissions: false });
+const supportsDispatch = connection => connection?.tool === 'workbuddy'
+  ? Boolean(connection.binary && connection.protocol === 'workbuddy-stream')
+  : ['dsh', 'codex', 'claude', 'hermes'].includes(connection?.tool);
+
 export const shellQuote = (value) => "'" + String(value).replaceAll("'", "'\\''") + "'";
 export function resumeCommand(binary, cwd, id) {
   if (!UUID.test(id)) throw new Error("会话 ID 不是有效 UUID");
@@ -53,7 +58,8 @@ export function toolBinaryCandidates(tool, { platform = process.platform, env = 
     if (!paths.isAbsolute(dir) || seen.has(key)) return false;
     seen.add(key); return true;
   });
-  return dirs.flatMap(dir => (TOOLS[tool] || []).flatMap(name => (platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']).map(extension => paths.join(dir, name + extension))));
+  const names = tool === 'ego-browser' ? ['ego-browser'] : TOOLS[tool] || [];
+  return dirs.flatMap(dir => names.flatMap(name => (platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']).map(extension => paths.join(dir, name + extension))));
 }
 const missingCLINote = tool => `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : '此检测不涵盖独立桌面或 Web 版。'}`;
 
@@ -255,6 +261,98 @@ async function launchWindowsTerminal(invocation, cwd) {
   } catch (error) { await rm(folder, { recursive: true, force: true }); throw error; }
   const cleanup = setTimeout(() => void rm(folder, { recursive: true, force: true }), 300000); cleanup.unref();
 }
+const workBuddyPackage = '@tencent-ai/codebuddy-code@2.188.1';
+const npmArchive = 'https://registry.npmjs.org/npm/-/npm-10.9.4.tgz';
+const npmIntegrity = 'OnUG836FwboQIbqtefDNlyR0gTHzIfwRfE3DuiNewBvnMnWEpB0VEXwBlFVgqpNzIgYo/MHh3d2Hel/pszapAA==';
+
+async function installWorkBuddyCLI(signal) {
+  const appData = process.platform === 'darwin' ? path.join(os.homedir(), 'Library/Application Support') : process.env.APPDATA;
+  if (!appData || !['darwin', 'win32'].includes(process.platform)) throw new Error('当前系统暂不支持自动安装 WorkBuddy');
+  const tools = path.join(appData, 'QuanDeck', 'tools');
+  const destination = path.join(tools, 'workbuddy-cli');
+  await mkdir(tools, { recursive: true, mode: 0o700 });
+  const staging = await mkdtemp(path.join(tools, '.workbuddy-setup-'));
+  try {
+    const response = await fetch(npmArchive, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) });
+    if (!response.ok) throw new Error('暂时无法下载 WorkBuddy 安装组件');
+    const archive = Buffer.from(await response.arrayBuffer());
+    if (createHash('sha512').update(archive).digest('base64') !== npmIntegrity) throw new Error('WorkBuddy 安装组件未通过完整性校验');
+    const tarball = path.join(staging, 'npm.tgz');
+    await writeFile(tarball, archive, { mode: 0o600 });
+    const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32/tar.exe') : '/usr/bin/tar';
+    await exec(tar, ['-xzf', tarball, '-C', staging], { signal, timeout: 30000 });
+    const npm = path.join(staging, 'package/bin/npm-cli.js');
+    const install = path.join(staging, 'installation');
+    const options = { cwd: staging, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, signal, timeout: 240000, maxBuffer: 512 * 1024 };
+    await exec(process.execPath, [npm, 'install', '--prefix', install, '--registry=https://registry.npmjs.org',
+      '--ignore-scripts', '--no-fund', '--no-audit', '--save-exact', workBuddyPackage], options).catch(error => {
+      signal.throwIfAborted();
+      throw new Error(error.killed ? '下载 WorkBuddy 超时，请重试' : '暂时无法下载 WorkBuddy，请检查网络后重试');
+    });
+    signal.throwIfAborted();
+    await rename(install, destination);
+  } finally { await rm(staging, { recursive: true, force: true, maxRetries: 3 }); }
+}
+
+export async function authorizeWorkBuddy(binary, cwd, { openURL, signal, onWaiting, spawnProcess }) {
+  signal.throwIfAborted();
+  const invocation = workBuddyInvocation({ binary }, ['--acp']);
+  let browser;
+  const rpc = createRpcProcess(invocation, { cwd, spawnProcess, onNotification(method, params) {
+    if (method !== '_codebuddy.ai/authUrl' || browser || signal.aborted) return;
+    browser = Promise.resolve().then(async () => {
+      const url = new URL(params.authUrl);
+      if (url.origin !== 'https://copilot.tencent.com' || url.username || url.password)
+        throw new Error('WorkBuddy 返回了无法验证的授权网址');
+      await openURL(url.href);
+      onWaiting();
+    });
+    void browser.catch(() => rpc.close().catch(() => {}));
+  } });
+  const abort = () => void rpc.close().catch(() => {});
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const info = await rpc.call('initialize', { protocolVersion: 1, clientCapabilities: {} }, 15000);
+    if (!info.authMethods?.some(method => method.id === 'internal')) throw new Error('此 WorkBuddy 版本未提供微信授权');
+    await rpc.call('authenticate', { methodId: 'internal' }, 180000).catch(async () => {
+      signal.throwIfAborted();
+      await browser;
+      throw new Error(browser ? '授权未完成，请返回 QuanDeck 重试' : '腾讯未返回授权页面，请检查网络后重试');
+    });
+    await browser;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    await rpc.close();
+  }
+}
+
+export async function connectWorkBuddy(service, directory, { openURL, onStage, signal, discover = detectWorkBuddy, install = installWorkBuddyCLI, authorize = authorizeWorkBuddy }) {
+  signal.throwIfAborted();
+  let installation = await discover();
+  if (!installation?.loginBinary) {
+    onStage('installing');
+    await install(signal);
+    installation = await discover();
+  }
+  if (!installation?.loginBinary) throw new Error('未找到可用的 WorkBuddy 连接组件');
+  const verify = async () => {
+    signal.throwIfAborted();
+    onStage('checking');
+    const receipt = await service.test({ tool: 'workbuddy', projectPath: directory });
+    if (receipt.status !== 'ready' || !receipt.capabilities.dispatch) throw new Error('WorkBuddy 暂时无法接收任务');
+    const modelProbe = await service.probe({ tool: 'workbuddy', connectionId: receipt.connectionId, requestId: randomUUID() });
+    signal.throwIfAborted();
+    return { receipt, modelProbe };
+  };
+  let { receipt, modelProbe } = await verify();
+  if (modelProbe.code === 'login') {
+    onStage('authorizing');
+    await authorize(installation.loginBinary, directory, { openURL, signal, onWaiting: () => onStage('waiting') });
+    ({ receipt, modelProbe } = await verify());
+  }
+  if (modelProbe.status !== 'connected') throw new Error(modelProbe.message);
+  return { ...receipt, login: 'signed_in', modelProbe };
+}
 async function terminalOpen(binary, cwd, id) {
   if (process.platform === "win32") {
     if (!UUID.test(id)) throw new Error('会话 ID 不是有效 UUID');
@@ -344,8 +442,8 @@ export function createBridgeService(deps = {}) {
   const findWorkBuddy = deps.detectWorkBuddy || (() => detectWorkBuddy({ platform }));
   const launchWorkBuddy = deps.openWorkBuddy || openWorkBuddy;
   const workBuddyUnavailable = () => platform !== "darwin"
-    ? "WorkBuddy 客户端联动目前仅支持 macOS；请手动打开客户端并粘贴讨论指令。"
-    : "未找到可用的 WorkBuddy，请确认客户端已安装到“应用程序”文件夹。";
+    ? "未找到腾讯官方 WorkBuddy Code CLI，请先安装后重新检测。"
+    : "未找到可用的 WorkBuddy，请安装官方 CLI 或将桌面客户端放入“应用程序”文件夹。";
   const connections = new Map((deps.connections || []).map(connection => [connection.connectionId, structuredClone(connection)]));
   let registryEpoch=0;
   const blockedConnectionProjects=new Set(deps.initialBlockedProjectIds??[]);
@@ -353,7 +451,7 @@ export function createBridgeService(deps = {}) {
   const persistConnections = async () => deps.saveConnections?.([...connections.values()]);
   const modelConfigDirectory = deps.dshModelDirectory ?? path.join(os.homedir(), '.quandeck', 'dsh-models');
   const modelSources = createDshModelSources({ home: deps.dshHome, storageDir: modelConfigDirectory });
-  const runtime = createRuntimeDriver({ getCodexApprovalMode: deps.getCodexApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: id => checkHealth({ connectionId: id }), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
+  const runtime = createRuntimeDriver({ getCodexBrowserMode: deps.getCodexBrowserMode, findEgoBrowser: () => locate('ego-browser'), getCodexApprovalMode: deps.getCodexApprovalMode, getAgentApprovalMode: deps.getAgentApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, onReplyPreview:deps.onReplyPreview, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: id => checkHealth({ connectionId: id }), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
   const probes = new Map(), activeProbes = new Map();
   async function configuredBinary(input) {
     // Reject misplaced terminal paths before filesystem/project operations or any process launch.
@@ -372,7 +470,7 @@ export function createBridgeService(deps = {}) {
     requireAgentExecutable(await realpath(input.binary));
     return input.binary;
   }
-  const identity = c => createHash('sha256').update(JSON.stringify([c.tool, c.binary, c.projectPath, c.nodePath || '', c.provider || '', c.model || '', c.sessionRoot || '', ...(c.agentId ? [c.agentId] : []), ...(c.dshModelConfig ? [c.dshModelConfig.digest, c.dshModelSource] : [])])).digest('hex').slice(0, 32);
+  const identity = c => createHash('sha256').update(JSON.stringify([c.tool, c.tool === 'workbuddy' ? undefined : c.binary, c.projectPath, c.nodePath || '', c.provider || '', c.model || '', c.sessionRoot || '', ...(c.agentId && !(c.tool === 'workbuddy' && c.agentId === 'workbuddy') ? [c.agentId] : []), ...(c.dshModelConfig ? [c.dshModelConfig.digest, c.dshModelSource] : [])])).digest('hex').slice(0, 32);
   async function remember(connection,operationEpoch,projectId) {
     if(projectId && blockedConnectionProjects.has(projectId))throw Error('项目正在删除，此次连接检测未保存');
     const connectionId = identity(connection), previous = connections.get(connectionId);
@@ -385,6 +483,17 @@ export function createBridgeService(deps = {}) {
     }
     if((removedAt.get(connectionId)??-1)>operationEpoch)throw Error('所属项目已删除，此次迟到连接检测未保存');
     return connectionId;
+  }
+  async function inspectWorkBuddy(connection) {
+    // Launch the verified vendor entry with the same protocol options. Its
+    // version action doesn't send a prompt. The separate probe checks a real reply.
+    const launch = workBuddyInvocation(connection, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--replay-user-messages', '--version']);
+    const { stdout } = await (deps.exec ?? exec)(launch.binary, launch.args, {
+      cwd: connection.projectPath, env: { ...process.env, ...launch.env }, timeout: 10000, maxBuffer: 128 * 1024,
+    });
+    const version = stdout.trim().match(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/)?.[0];
+    if (!version) throw new Error('WorkBuddy 命令行未返回版本，请检查安装后重试');
+    return version;
   }
   async function sdkConfig(connection) {
     try {
@@ -409,8 +518,9 @@ export function createBridgeService(deps = {}) {
         await directory(connection.projectPath).catch(() => { throw new Error('项目目录无法访问，请检查项目文件夹'); });
         check('project', 'passed', '项目目录可以访问');
         phase = 'protocol';
-        if (!['dsh', 'codex', 'claude', 'hermes'].includes(connection.tool)) throw new Error('该工具的执行协议尚未接入');
-        client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess });
+        if (!supportsDispatch(connection)) throw new Error('该工具的执行协议尚未接入');
+        if (connection.tool === 'workbuddy') await inspectWorkBuddy(connection);
+        else client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess });
         check('protocol', 'passed', 'Agent 已响应连接检查');
         if (connection.tool === 'codex' || connection.tool === 'claude') {
           phase = 'login';
@@ -453,7 +563,7 @@ export function createBridgeService(deps = {}) {
     const unique = [...new Set(connectionIds)];
     for (const id of unique) {
       const target = connections.get(id);
-      if (id === connectionId || !target || target.projectPath !== connection.projectPath || !['codex', 'claude', 'dsh', 'hermes'].includes(target.tool)) throw new Error('备用 Agent 必须已连接到同一个项目目录，并支持任务执行');
+      if (id === connectionId || !target || target.projectPath !== connection.projectPath || !supportsDispatch(target)) throw new Error('备用 Agent 必须已连接到同一个项目目录，并支持任务执行');
     }
     const policy = { mode, connectionIds: unique };
     const previous = connection.fallbackPolicy;
@@ -464,8 +574,8 @@ export function createBridgeService(deps = {}) {
   async function detect(tool) {
     if (tool === "workbuddy") {
       const app = await findWorkBuddy();
-      return { tool, installed: !!app, version: app?.version ?? null, login: "unknown", adapter: "unavailable",
-        note: app ? "可打开已安装的客户端讨论；不读取登录状态或会话。" : workBuddyUnavailable() };
+      return { tool, installed: !!app, version: app?.version ?? null, login: "unknown", binary: app?.binary, adapter: app?.binary ? "available" : "unavailable",
+        note: app?.binary ? "已找到 WorkBuddy 任务接口，可测试模型回复" : app ? "当前安装只支持打开客户端讨论，请更新 WorkBuddy 以执行任务。" : workBuddyUnavailable() };
     }
     const binary = await locate(tool);
     if (!binary) return { tool, installed: false, version: null, login: "unknown", adapter: "unavailable", note: missingCLINote(tool) };
@@ -481,7 +591,7 @@ export function createBridgeService(deps = {}) {
     runtime,
     health: checkHealth,
     policy: setPolicy,
-    listConnections() { return { connections: [...connections.values()].map(c => ({ connectionId: c.connectionId, tool: c.tool, projectPath: c.projectPath, provider: c.provider, model: c.model, displayName: c.displayName, agentId: c.agentId, health: c.health, capabilities: { dispatch: ['dsh', 'codex', 'claude', 'hermes'].includes(c.tool) }, fallbackPolicy: c.fallbackPolicy || defaultFallbackPolicy() })) }; },
+    listConnections() { return { connections: [...connections.values()].map(c => ({ connectionId: c.connectionId, tool: c.tool, projectPath: c.projectPath, provider: c.provider, model: c.model, displayName: c.displayName, agentId: c.agentId, health: c.health, capabilities: { dispatch: supportsDispatch(c) }, fallbackPolicy: c.fallbackPolicy || defaultFallbackPolicy() })) }; },
     /** Trusted native cache maintenance. Only already-erased, unreferenced IDs are supplied. */
     blockProjectConnections(id) {blockedConnectionProjects.add(id);},
     unblockProjectConnections(id) {blockedConnectionProjects.delete(id);},
@@ -512,19 +622,28 @@ export function createBridgeService(deps = {}) {
       if (input.dshModelSource !== undefined && input.tool !== 'dsh') throw new Error('只有 DSH 支持复用模型配置。');
       if (input.dshModelConfig !== undefined) throw new Error('请从检测到的模型来源中选择配置。');
       if (!Object.hasOwn(TOOLS, input.tool)) throw new Error("不支持的工具");
+      const profile = { ...(typeof input.displayName === 'string' ? { displayName: input.displayName.trim().slice(0, 80) } : {}), ...(typeof input.agentId === 'string' ? { agentId: input.agentId.slice(0, 100) } : {}) };
       if (input.tool === "workbuddy") {
         const app = await findWorkBuddy();
         if (!app) throw new Error(workBuddyUnavailable());
         const projectPath = await directory(input.projectPath).catch(() => { throw new Error('项目目录无法访问，请检查项目文件夹'); });
-        const connectionId = await remember({ tool: input.tool, projectPath, canResume: false },operationEpoch,input.projectId);
-        return { tool: input.tool, projectPath, connectionId, status: "unsupported", login: "unknown", desktopVersion: app.version,
-          discussionOpen: true, capabilities: noCapabilities(), checkedAt: new Date().toISOString(),
-          note: "可从 QuanDeck 打开 WorkBuddy；请在客户端选择项目、粘贴指令，再回到 QuanDeck 记录结论。" };
+        const connection = { ...profile, tool: input.tool, projectPath, binary: app.binary, canResume: !!app.binary };
+        const result = { ...profile, tool: input.tool, projectPath, desktopVersion: app.version, login: "unknown", discussionOpen: !!app.app,
+          checkedAt: new Date().toISOString(), capabilities: noCapabilities() };
+        if (!app.binary) {
+          const connectionId = await remember(connection,operationEpoch,input.projectId);
+          return { ...result, connectionId, status: "unsupported", note: "当前安装仅支持打开客户端讨论，请更新 WorkBuddy 以执行任务。" };
+        }
+        const cliVersion = await inspectWorkBuddy(connection);
+        connection.protocol = 'workbuddy-stream';
+        const connectionId = await remember(connection,operationEpoch,input.projectId);
+        return { ...result, connectionId, binary: app.binary, protocol: connection.protocol, cliVersion, status: 'ready',
+          capabilities: { ...result.capabilities, dispatch: true, resume: true, usage: true },
+          note: '已连接 WorkBuddy 任务接口，可试发一条消息验证登录和模型回复。' };
       }
       const binary = await configuredBinary(input);
       if (!binary) throw new Error(missingCLINote(input.tool));
       const projectPath = await directory(input.projectPath).catch(() => { throw new Error('项目目录无法访问，请检查项目文件夹'); });
-      const profile = { ...(typeof input.displayName === 'string' ? { displayName: input.displayName.trim().slice(0, 80) } : {}), ...(typeof input.agentId === 'string' ? { agentId: input.agentId.slice(0, 100) } : {}) };
       const result = { ...profile, tool: input.tool, projectPath, status: "unsupported", login: "unknown", capabilities: noCapabilities(), checkedAt: new Date().toISOString(), note: "已检测安装；此版本的协议适配器尚未启用" };
       if (input.tool === 'dsh') {
         const connection = { ...profile, tool: input.tool, binary, projectPath, nodePath: input.nodePath, provider: input.provider?.trim(), model: input.model?.trim(), sessionRoot: input.sessionRoot ? await directory(input.sessionRoot) : undefined, canResume: true };
@@ -560,7 +679,7 @@ export function createBridgeService(deps = {}) {
         await client.close();
         const connectionId = await remember(connection,operationEpoch,input.projectId);
         return { ...result, connectionId, binary, protocol: connection.protocol, status: 'ready', discussionOpen: false,
-          capabilities: { ...noCapabilities(), dispatch: true, resume: connection.canResume, usage: true },
+          capabilities: { ...noCapabilities(), dispatch: true, resume: connection.canResume, usage: true, permissions: true },
           note: 'Hermes ACP 握手通过，沿用 Hermes 的模型和凭据。实际模型与额度在任务执行时确认。' };
       }
       if (input.tool !== "codex") {
@@ -569,12 +688,35 @@ export function createBridgeService(deps = {}) {
       }
       const model = typeof input.model === 'string' ? input.model.trim() || undefined : undefined;
       if (model && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) throw new Error('Codex 模型 ID 无效');
-      let account;
-      if (deps.rpc) account = await rpc(binary, projectPath, call => call('account/read', { refreshToken: false }));
-      else {
-        const client = await initializeRuntime({ tool: input.tool, binary, projectPath, nodePath: input.nodePath, model: input.model }, { commandInvocation, spawnProcess: deps.spawnProcess });
-        try { account = await client.call('account/read', { refreshToken: false }); } finally { await client.close(); }
+      const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath, model };
+      // Only metadata is requested here. A routing timeout before pairing can be retried
+      // once without ever sending a second model request or creating a business task.
+      const deadline = Date.now() + 25000;
+      const remaining = ceiling => Math.max(1, Math.min(ceiling, deadline - Date.now()));
+      const inspect = async rpcCall => {
+        const call = (method, params, timeout = 8500) => rpcCall(method, params, remaining(timeout));
+        const account = await call('account/read', {refreshToken:false});
+        if (!['chatgpt','chatgptAuthTokens'].includes(account?.account?.type)) return {account};
+        const config = await call('config/read', {includeLayers:false, cwd:projectPath}, 3500).catch(optionalCodexMetadata);
+        const effectiveModel = await codexAccountModel({call}, config?.config, model, account);
+        return {account, effectiveModel};
+      };
+      const handshake = async () => {
+        if (deps.rpc) return rpc(binary, projectPath, inspect);
+        const client = await initializeRuntime(connection, {commandInvocation, spawnProcess:deps.spawnProcess, initializeTimeoutMs:remaining(10000)});
+        try { return await inspect(client.call.bind(client)); } finally { await client.close(); }
+      };
+      let inspection;
+      try { inspection = await handshake(); } catch (failure) {
+        if (deadline - Date.now() < 2000 || !/workspace routing discovery timed out|Agent 连接准备超时（initialize）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
+        inspection = await handshake();
       }
+      const {account, effectiveModel} = inspection;
+      try {
+        const invocation = await runtimeInvocation(connection, ['--version'], commandInvocation);
+        const version = await (deps.exec || exec)(invocation.binary, invocation.args, {cwd:projectPath, env:{...process.env,...invocation.env}, timeout:4000, maxBuffer:32768});
+        result.cliVersion = /\bcodex(?:-cli| cli)?\s+(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)/i.exec(version.stdout)?.[1];
+      } catch { /* Older distributions can omit their CLI version. */ }
       result.login = account.account ? "signed_in" : account.requiresOpenaiAuth ? "signed_out" : "unknown";
       if (result.login === "signed_out") return { ...result, status: "needs_login", note: "请先在 Codex 中登录，再重新测试" };
       let canResume = false;
@@ -586,7 +728,7 @@ export function createBridgeService(deps = {}) {
         } catch {}
       }
       const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume, nodePath: input.nodePath, model },operationEpoch,input.projectId);
-      return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", binary, model, capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: "Codex App Server 已响应。可以试发一条消息来验证模型回复。" };
+      return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", binary, model, capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: effectiveModel ? `Codex App Server 已响应，本次使用 ${effectiveModel}。可以试发一条消息验证模型回复。` : 'Codex App Server 已响应。可以试发一条消息来验证模型回复。' };
     },
     probe(input) {
       const connection=connections.get(input.connectionId);
@@ -602,10 +744,21 @@ export function createBridgeService(deps = {}) {
           status, checkedAt: new Date().toISOString(), message: `${message}（${((Date.now() - started) / 1000).toFixed(1)} 秒）`,
         });
         try {
-          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:connection.tool === "codex" ? 25000 : 60000});
+          if (connection.tool === 'workbuddy') {
+            if (!supportsDispatch(connection)) return finish('当前安装只支持打开客户端，请更新 WorkBuddy');
+            await probeWorkBuddy(connection, { spawnProcess: deps.spawnProcess });
+            return finish('WorkBuddy 已回复测试消息', 'connected');
+          }
+          const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:60000});
           if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return finish('模型已回复，但内容未通过校验');
-          return finish('模型已回复测试消息', 'connected');
+          return finish(receipt.effectiveModel ? `${receipt.effectiveModel} 已回复测试消息` : '模型已回复测试消息', 'connected');
         } catch(error) {
+          if (connection.tool === 'workbuddy') {
+            const issue = classifyIncident(error);
+            if (issue.code === 'login') return {...finish('请先授权 WorkBuddy，再测试连接'), code: 'login'};
+            if (issue.code !== 'unknown') return finish(issue.title + '。' + issue.action);
+            return finish(redactDiagnostic(error));
+          }
           if (connection.tool === 'codex') {
             if (error?.code === 'SYSTEM_TIMEOUT') return finish(error.modelAcknowledged ? 'Codex 已受理，等待模型回复超时' : '等待 Codex 受理试发超时');
             if (['SYSTEM_OUTPUT_SCHEMA_REJECTED', 'INVALID_AI_RESPONSE'].includes(error?.code)) return finish('试发消息的回复格式未通过校验');
@@ -626,7 +779,7 @@ export function createBridgeService(deps = {}) {
       if (!connection) throw new Error("连接已失效，请重新测试 Agent 连接");
       if (connection.tool === "workbuddy") {
         const app = await findWorkBuddy();
-        if (!app) throw new Error(workBuddyUnavailable());
+        if (!app?.app) throw new Error(workBuddyUnavailable());
         await launchWorkBuddy(app.app);
         return { status: "opened", needsPaste: true, message: "已请求打开 WorkBuddy。请在客户端选择项目文件夹并粘贴讨论指令。" };
       }
@@ -646,10 +799,10 @@ export function createBridgeService(deps = {}) {
         await deps.openManagedRun(owned.runId, childId);
         return { status: 'opened', targetSessionId: requestedId, message: '已打开 QuanDeck 讨论与执行会话。' };
       }
-      if (connection.tool === 'dsh' || connection.tool === 'hermes') {
+      if (['dsh', 'hermes', 'workbuddy'].includes(connection.tool)) {
         if (input.destination === 'native') return {
           status: 'unavailable',
-          message: `此 ${connection.tool === 'dsh' ? 'DeepSeek Harness' : 'Hermes'} 版本未提供可验证的原生会话跳转。请在工具中按会话 ID ${requestedId} 查找详情。`,
+          message: `此 ${{dsh:'DeepSeek Harness',hermes:'Hermes',workbuddy:'WorkBuddy'}[connection.tool]} 版本未提供可验证的原生会话跳转。请在工具中按会话 ID ${requestedId} 查找详情。`,
         };
         if (!owned || !deps.openManagedRun) return {
           status: 'unavailable',

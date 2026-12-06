@@ -1,3 +1,5 @@
+import {gapStatements,needsUserDecision} from './publicResearch';
+import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
 import { buildProjectRelayMemory, renderProjectRelayMemory } from './projectRelayMemory';
@@ -125,6 +127,7 @@ export interface CollaborationArtifact {
   legacy?: boolean;
 }
 export interface CollaborationSubmission {
+  publicResearch?: import("./publicResearch").PublicResearch;
   automaticRepair?: import('./automaticReceiptRepair').ReceiptRepair;
   acceptanceEvidenceError?: string;
   reflectionContextId?: string;
@@ -139,6 +142,7 @@ export interface CollaborationSubmission {
   nextSteps: string[];
 }
 export interface CollaborationReview {
+  acknowledgedRemaining?: string[];
   approvalScope?: 'submission';
   attachments?: TaskOutput["attachments"];
   deliveryChecks?: {slotId:string;contractRevision:number;criteria:{text:string;passed:boolean}[]}[];
@@ -197,6 +201,7 @@ export interface CollaborationPolicy {
   projectTokens: number;
   maxParallel: number;
   maxAttempts: number;
+  maxAttemptsExplicit?: boolean;
   autoAdopt: boolean;
 }
 export interface CollaborationContext {
@@ -382,6 +387,8 @@ export interface CollaborationActor {
   criterionVisualReview?: CriterionVisualReview;
   clientInstallReceipt?: ClientInstallReceipt;
   verifiedDeliveryFiles?: VerifiedDeliveryFile[];
+  /** A user-sent revision, pinned to its saved review and original source session by the dispatcher. */
+  userResultRevision?: {messageId:string; reviewId:string};
   /** Trusted transport identity, never populated from an Agent payload. */
   principalId?: string;
   kind: "human" | "runtime" | "service";
@@ -987,7 +994,9 @@ export function buildContextPackage(
     listTitle ? "任务：" + t.title : "",
     noteWork ? renderNoteWorkBoundary(snapshot,t.taskId) : "",
     showGoal ? "目标：" + spec.goal : "",
-    !criteriaToShow.length || (noteWork && criteriaToShow.length === 1 && criteriaToShow[0] === "交付内容满足任务目标，并由负责人核对。") ? "" : "验收：" + criteriaToShow.join("\n"),
+    !options.discussionTopic && !options.reviewSubmissionId && (!spec.criteria.length || spec.criteria.every(isDefaultAcceptanceCriterion))
+      ? automaticAcceptanceCriterion
+      : criteriaToShow.length ? "验收：" + criteriaToShow.join("\n") : "",
     reworkReview ? '请按本版记录的修改要求补齐交付，再次提交验收。\n' + JSON.stringify(reworkReview) : '',
     returned && reworkEvidence ? [
       '上次提交的原稿（已退回，仅供本任务修改） ' + returned.title,
@@ -1239,7 +1248,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
     "expiresAt",
     "handoff",
   ],
-  review: ["resultReply","deliveryChecks","submissionId", "verdict", "note", "checks", "attachments", "approvalScope"],
+  review: ["resultReply","deliveryChecks","submissionId", "verdict", "note", "checks", "attachments", "approvalScope", "acknowledgedRemaining"],
   continue_partial: ["submissionId", "runId", "requestId"],
   claim: [
     "runId",
@@ -1369,6 +1378,20 @@ function assertDag(tasks: Record<string, { dependencies: string[] }>) {
   };
   Object.keys(tasks).forEach(visit);
 }
+export function hasExplicitTaskRunLimit(policy:CollaborationPolicy) {
+  // Older edited policies do not record which field was set. Preserve their limit.
+  return policy.maxAttempts!==5 || (policy.maxAttemptsExplicit ?? policy.version!==1);
+}
+
+export function revisionAttemptLimit(snapshot:Snapshot, key:string, userRevision:boolean) {
+  const c=snapshot.collaboration;
+  if (!c || !hasExplicitTaskRunLimit(c.policy) && userRevision ||
+      Object.values(c.runs).filter(run=>run.key===key).length<c.policy.maxAttempts) return;
+  return hasExplicitTaskRunLimit(c.policy)
+    ? '这个项目给每项任务设置了 '+c.policy.maxAttempts+' 次运行上限，已用完。请项目负责人调整上限后再发送。'
+    : '这项任务已用完默认的 '+c.policy.maxAttempts+' 次运行。可以打开已有成果，把修改意见发给原 Agent。';
+}
+
 function assertBound(
   c: CollaborationState,
   t: CollaborationTask,
@@ -1451,8 +1474,8 @@ export function releaseReviewClaim(s:Snapshot, sessionId:string, reference:strin
 function createTask(s: Snapshot, c: CollaborationState, p: Record<string, unknown>, actor = "human") {
   const title = text(p.title, "任务标题", 200),
     goal = text(p.goal ?? title, "任务目标");
-  const criteria = list(p.criteria, "验收条件");
-  if (!criteria.length) fail("SCHEMA_INVALID", "请至少填写一个验收条件");
+  const criteria = list(p.criteria ?? [], "验收条件");
+  if (!criteria.length) criteria.push(automaticAcceptanceCriterion);
   if (p.owner !== "me" && p.owner !== "agent") fail("SCHEMA_INVALID", "负责人无效");
   const taskId = id("task"),
     dependencies = p.dependencies === undefined ? [] : list(p.dependencies, "依赖任务");
@@ -1656,7 +1679,7 @@ function execute(
     case "revise_task": {
       const goal = text(p.goal, "任务目标"),
         criteria = list(p.criteria, "验收条件");
-      if (!criteria.length) fail("SCHEMA_INVALID", "验收条件不能为空");
+      if (!criteria.length) criteria.push(automaticAcceptanceCriterion);
       const reason = text(p.reason, "变更原因", 2000);
       if (p.owner !== undefined && p.owner !== "me" && p.owner !== "agent")
         fail("SCHEMA_INVALID", "负责人无效");
@@ -1769,8 +1792,14 @@ function execute(
         fail("INVALID_STATE", "结束的任务需要先重新打开");
       const transfers = fixedHandoffTransfers(s, t!);
       let run: CollaborationRun | undefined;
+      let pendingDecisions:string[]=[];
       if (actor.kind === "runtime") {
-        if (t!.status === "in_review") fail("ALREADY_SUBMITTED", "本次候选已提交，请等待验收");
+        if (t!.status === "in_review") {
+          const current = c.submissions.find(sub => sub.id === t!.latestSubmissionId);
+          if (!current || current.runId !== actor.runId || !['sending','sent'].includes(current.publicResearch?.state ?? ''))
+            fail("ALREADY_SUBMITTED", "本次候选已提交，请等待验收");
+          pendingDecisions=gapStatements(current.unresolved).filter(needsUserDecision);
+        }
         run = assertBound(c, t!, actor);
         const work = s.tasks[t!.taskId]?.noteWork;
         if (run.purpose === "execution" && work && !work.units.length) fail("NOTE_WORK_OVERLAP", "本任务已让出所有事项，结果请交回负责的原任务。");
@@ -1904,7 +1933,7 @@ function execute(
         specRevision: t!.specRevision,
         at: time(),
         actor: label,
-        unresolved: p.unresolved === undefined ? [] : list(p.unresolved, "未解决事项"),
+        unresolved: [...new Set([...(p.unresolved === undefined ? [] : list(p.unresolved, "未解决事项")), ...pendingDecisions])],
         nextSteps: p.nextSteps === undefined ? [] : list(p.nextSteps, "建议下一步"),
       };
       if (previous && previous.id !== t!.acceptedArtifactId)
@@ -1979,6 +2008,13 @@ function execute(
         fail("SCHEMA_INVALID", "验收结论无效");
       if (p.approvalScope !== undefined && (p.approvalScope !== 'submission' || p.verdict !== 'accepted'))
         fail("SCHEMA_INVALID", "整份验收仅适用于通过当前交付");
+      // Only an explicit human decision on these exact outstanding items can acknowledge them.
+      const acknowledged = p.acknowledgedRemaining !== undefined;
+      if (acknowledged && (actor.kind !== 'human' || p.verdict !== 'accepted' || p.approvalScope !== 'submission' ||
+          !submission.unresolved.length || !Array.isArray(p.acknowledgedRemaining) ||
+          p.acknowledgedRemaining.length !== submission.unresolved.length ||
+          !p.acknowledgedRemaining.every((item,index) => item === submission.unresolved[index])))
+        fail("INCOMPLETE_DELIVERY","未完成事项已变化，请核对本版列出的事项后再验收。");
       const spec = latestSpec(c, t!),
         checks = p.checks;
       if (
@@ -1994,7 +2030,7 @@ function execute(
         if (evidence.some(file => !actor.readableEvidence?.some(read => read.attachmentId === file.attachmentId && read.sha256 === file.sha256)))
           fail('EVIDENCE_REQUIRED','验收前需要回读本版截图并核对图片内容。');
         validateDeliveryAcceptance(s,t!.key,artifact,p.deliveryChecks);
-        if(submission.unresolved.length || goalDeliveryReadiness(s,t!.key).partial)fail("INCOMPLETE_DELIVERY","交付槽或未解决事项尚未补齐，不能验收完成");
+        if((submission.unresolved.length && !acknowledged) || goalDeliveryReadiness(s,t!.key).missingSlots.length)fail("INCOMPLETE_DELIVERY","交付槽或未解决事项尚未补齐，不能验收完成");
         if (checks.some((x) => !x)) fail("CRITERIA_NOT_MET", "所有验收条件通过后才能完成");
         if (
           !isCollaborationArtifactFresh(s, artifact.id)
@@ -2023,6 +2059,7 @@ function execute(
         at: time(),
         reviewer: label,
         ...(p.approvalScope === 'submission' ? { approvalScope: 'submission' as const } : {}),
+        ...(acknowledged ? {acknowledgedRemaining:[...submission.unresolved]} : {}),
         note: reviewNote,
         ...(reviewFiles.length ? { attachments: reviewFiles } : {}),
         criteria: resultReply ? [] : spec.criteria.map((criteria, i) => ({ text: criteria, passed: checks[i] })),
@@ -2071,9 +2108,18 @@ function execute(
         )
       )
         fail("EXTERNAL_STATE_UNKNOWN", "外部副作用待对账，禁止自动重试");
-      const runs = Object.values(c.runs);
-      if (runs.filter((r) => r.key === t!.key).length >= c.policy.maxAttempts)
-        fail("ATTEMPT_LIMIT", "达到任务运行次数上限");
+      // The factory cap limits unattended re-runs. Continuing an already reviewed
+      // delivery is a separately authorized turn, bound to its human review receipt.
+      const revision=actor.kind==='service' && actor.name==='runtime-dispatch' && p.purpose==='execution'
+        ? actor.userResultRevision : undefined;
+      const review=revision && c.reviews.find(row=>row.id===revision.reviewId && row.key===t!.key &&
+        row.submissionId===t!.latestSubmissionId && row.reviewer==='用户回复成果' && row.verdict==='needs_changes');
+      const submission=review && c.submissions.find(row=>row.id===review.submissionId);
+      const original=submission?.runId && c.runs[submission.runId];
+      const userRevision=!!(original && revision && original.sessionId===p.sessionId && original.executor===p.executor &&
+        submission?.specRevision===t!.specRevision && c.receipts['result-reply:'+revision.messageId]?.result.resourceId===review!.id);
+      const limit=revisionAttemptLimit(s,t!.key,userRevision);
+      if (limit) fail("ATTEMPT_LIMIT",limit);
       // Concurrency is owned by the configured Agent; a waiting request must not block other tasks.
       const reserve = 0;
       const runId = p.runId === undefined ? id("run") : text(p.runId, "运行 ID", 200);
@@ -2221,7 +2267,14 @@ function execute(
         task.claimEpoch === run.claimEpoch &&
         task.specRevision === run.specRevision;
       if (ownsClaim && task.status !== "in_review" && task.status !== "done") {
-        if (effective === "failed" || effective === "lost") task.status = "failed";
+        const session = run.sessionId && s.sessions[run.sessionId];
+        const candidate = session && session.runtime?.pendingHandoffSubmissionId;
+        if (state === 'failed' && candidate && candidate === task.latestSubmissionId &&
+            session.dispatchPhase === 'rejected' && session.runtime?.stoppedConfirmed === true) {
+          // A rejected handoff never supersedes the delivery available for human review.
+          fenceRun(c,task,'接手请求未受理，保留原成果待验收');
+          task.status = 'in_review';
+        } else if (effective === "failed" || effective === "lost") task.status = "failed";
         else if (effective === "cancelled") task.status = "paused";
         else if (
           effective === "paused" ||
@@ -2269,6 +2322,7 @@ function execute(
           fail("APPROVAL_REQUIRED", "请先明确授权自动推进的任务范围和数量上限");
         next.autoAdopt = p.autoAdopt;
       }
+      next.maxAttemptsExplicit=p.maxAttempts!==undefined || hasExplicitTaskRunLimit(c.policy);
       next.version++;
       c.policy = next;
       event(c, "policy_changed", undefined, label, JSON.stringify(next));

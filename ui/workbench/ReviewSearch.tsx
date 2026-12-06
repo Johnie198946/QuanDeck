@@ -134,7 +134,7 @@ export function ReviewSearch({title,inputLabel,placeholder,noMatches,empty,query
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close();
       }}>
       <header className="qr-search-heading">
-        <button type="button" aria-label="关闭搜索" onClick={close}><Icon name="close" size={18}/></button>
+        <button data-qd-dismiss type="button" aria-label="关闭搜索" onClick={close}><Icon name="close" size={18}/></button>
         <h2 id={dialogId + '-title'}>{title}</h2>
       </header>
       <div className="qr-search-input">

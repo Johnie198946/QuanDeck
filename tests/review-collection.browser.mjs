@@ -161,15 +161,16 @@ try{
   assert.equal(await collected.getByRole('button',{name:'已收藏',exact:true}).getAttribute('aria-pressed'),'true');
   await chat.locator('.qpc-delivery').getByRole('button',{name:'查看成果'}).click();
   const review=page.getByRole('dialog',{name:'验收成果'});
-  await review.getByRole('heading',{name:/验收成果.*交付体验项目.*核对使用流程/}).waitFor();
+  await review.getByRole('heading',{name:'验收成果',exact:true}).waitFor();
   await review.getByRole('heading',{name:'使用流程示意'}).waitFor();
   await review.locator('strong').filter({hasText:'核对来源'}).waitFor();
-  await review.locator('svg').filter({hasText:'核对资料'}).waitFor();
+  const flow = review.getByRole('group', {name:'步骤示意'});
+  await flow.getByRole('list', {name:'流程顺序'}).getByText('核对资料').waitFor();
   assert.equal(await review.getByText('验收详情',{exact:true}).count(),0);
   assert.equal(await review.getByText('不重复的版本标题',{exact:true}).count(),0);
   const approve=await review.getByRole('button',{name:'验收通过',exact:true}).boundingBox();
   const send=await review.getByRole('button',{name:'发送修改意见',exact:true}).boundingBox();
-  assert.ok(approve && send && approve.x<send.x && Math.abs(approve.y-send.y)<12);
+  assert.ok(approve && send && approve.y+approve.height<send.y);
   await page.screenshot({path:path.join(out,'delivery-review.png'),animations:'disabled'});
   await review.getByRole('button',{name:'附件预览',exact:true}).click();
   await review.getByText('附件中的实际内容').waitFor();
@@ -183,8 +184,11 @@ try{
     selection.addRange(range);
     node.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
   });
+  await review.getByRole('button',{name:'写批注',exact:true}).click();
   await review.getByLabel('批注内容',{exact:true}).fill('保留强调格式');
-  await review.getByRole('button',{name:'保存批注',exact:true}).click();
+  await review.getByLabel('批注内容',{exact:true}).press('Enter');
+  await review.getByRole('button',{name:'查看第 1 条注释',exact:true}).waitFor();
+  await review.getByRole('button',{name:'1 条注释',exact:true}).waitFor();
   await review.locator('strong mark').filter({hasText:'核对来源'}).waitFor();
   await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');

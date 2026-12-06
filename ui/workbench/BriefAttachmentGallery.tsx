@@ -76,7 +76,7 @@ export function BriefAttachmentGallery({files,renderFile}:{files:MaterialFile[];
       onCancel={event=>{event.preventDefault();setActive(undefined);}}
       onClick={event=>{if(event.target===event.currentTarget)setActive(undefined);}}>
       <div className="qbc-image-view">
-        <header><h2 id={label}>{active.file.name}</h2><button type="button" aria-label="关闭图片预览" onClick={()=>setActive(undefined)}><Icon name="close" size={18}/></button></header>
+        <header><h2 id={label}>{active.file.name}</h2><button data-qd-dismiss type="button" aria-label="关闭图片预览" onClick={()=>setActive(undefined)}><Icon name="close" size={18}/></button></header>
         {renderFile(active)}
       </div>
     </dialog>,document.body)}

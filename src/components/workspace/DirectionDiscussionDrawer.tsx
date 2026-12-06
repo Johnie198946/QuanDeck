@@ -1,3 +1,4 @@
+import { Icon } from '../ui/Icon';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -31,7 +32,7 @@ export function DirectionDiscussionDrawer({ open, onClose, trigger, children }: 
       const box = event.currentTarget.getBoundingClientRect();
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
     }}>
-    <header className="qd-direction-drawer-head"><strong>讨论与版本</strong><button type="button" className="qd-btn ghost small" onClick={onClose} autoFocus>关闭讨论</button></header>
+    <header className="qd-direction-drawer-head"><strong>讨论与版本</strong><button data-qd-dismiss aria-label="关闭讨论" type="button" className="qd-btn ghost small" onClick={onClose} autoFocus><Icon name="close" size={18}/></button></header>
     {children}
   </dialog>, document.body);
 }

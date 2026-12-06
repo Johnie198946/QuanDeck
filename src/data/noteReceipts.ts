@@ -14,7 +14,7 @@ export interface NoteReceipt {
   projectId: string; projectName: string; taskId: string; entry?: PresentedResult; itemId?: string; resultId?: string; attentionId?: string; blockedSessionId?: string;
 }
 export interface ReceiptAnchor {
-  key: string; noteId: string; lineIndex: number; quote: string; selection?: NoteSelection; receipts: NoteReceipt[];
+  key: string; noteId: string; lineIndex: number; quote: string; selection?: NoteSelection; receipts: NoteReceipt[]; acknowledged?: {projectId:string;taskId:string};
 }
 
 export interface NoteTaskLink {
@@ -55,6 +55,16 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
           anchor = { key, noteId:ref.noteId, lineIndex:ref.lineIndex, selection:ref.selection, quote, receipts:[] };
           byAnchor.set(key, anchor);
         }
+        const acknowledged = task.sessionIds.some(id=>{
+          const session=snapshot.sessions[id];
+          return session && [...(session.previousTurns??[]),session].some(turn=>{
+            const run=turn.runtime;
+            return run?.purpose==='execution' && run.projectId===projectId && run.taskId===task.id && !run.workItemId &&
+              (turn.dispatchPhase==='acknowledged' && run.taskInputIds?.includes(input.id) ||
+                run.controlDeliveries?.['input:'+input.id]?.status==='sent');
+          });
+        });
+        if(acknowledged) anchor.acknowledged={projectId,taskId:task.id};
         const list = sources.get(task.id) ?? [];
         if (!list.includes(anchor)) list.push(anchor);
         sources.set(task.id,list);
@@ -106,7 +116,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         at:change.at, projectId,projectName,taskId:change.taskId});
     }
     for (const anchor of byAnchor.values()) {
-      if (!anchor.receipts.length) continue;
+      if (!anchor.receipts.length && !anchor.acknowledged) continue;
       anchor.receipts.sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
       const list=byNote.get(anchor.noteId) ?? [];
       list.push(anchor);byNote.set(anchor.noteId,list);

@@ -84,10 +84,10 @@ export function useHomeKnowledge() {
   return { notes: library.notes, discoveries, error, ready };
 }
 
-export function NotesPage({ onOpenWorkspaceSource, noteId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
+export function NotesPage({ onOpenWorkspaceSource, noteId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
   const { library, error, ready } = useKnowledgeLibrary();
   return <main className="qd-knowledge-page">{ready
-    ? <NotesWorkspace onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
+    ? <NotesWorkspace onOpenWorkspaceSource={onOpenWorkspaceSource} library={library} target={noteId} answerId={answerId} todoId={todoId} lineIndex={lineIndex} quote={quote} selection={selection} initialDraft={initialDraft} error={error} projects={projects} onOpenReceipt={onOpenReceipt} />
     : <p className="qd-knowledge-message" role="status">正在读取笔记…</p>}</main>;
 }
 

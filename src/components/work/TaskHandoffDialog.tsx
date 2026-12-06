@@ -55,7 +55,7 @@ export function TaskHandoffDialog({ sourceTaskKey, sourceTitle, onClose }: { sou
   };
   return createPortal(<dialog ref={dialog} className="qd-handoff-dialog" aria-labelledby="handoff-dialog-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form onSubmit={event => void submit(event)} aria-busy={busy}>
-      <header><div><p>使用已验收的任务记忆</p><h2 id="handoff-dialog-title">{targetTaskKey ? '交接给任务' : '交给新任务'}</h2></div><button type="button" className="qd-icon-btn" aria-label="关闭交接" disabled={busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
+      <header><div><p>使用已验收的任务记忆</p><h2 id="handoff-dialog-title">{targetTaskKey ? '交接给任务' : '交给新任务'}</h2></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭交接" disabled={busy} onClick={onClose}><Icon name="close" size={18} /></button></header>
       <div className="qd-handoff-source"><strong>{sourceTitle}</strong><span>{usable ? `已验收 · 任务要求 v${source.record.specRevision}` : '来源已变化，请先重新核对'}</span><p>{source?.record.content.summary || '这项任务还没有可交接的总结。'}</p></div>
       <label className="qd-handoff-field">交接到<select aria-label="交接到" value={targetTaskKey} disabled={busy} onChange={event => setTargetTaskKey(event.target.value)}><option value="">新建任务</option><optgroup label="已有未开始任务">{targets.map(task => <option key={task.key} value={task.key}>{task.title}</option>)}</optgroup></select></label>
       {target ? <div className="qd-handoff-target"><strong>{target.title}</strong><p>{targetSpec?.goal || '沿用该任务已有目标。'}</p><small>将保留已有目标，加入这次来源和依赖。</small></div> : !targetTaskKey ? <>

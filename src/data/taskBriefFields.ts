@@ -1,3 +1,10 @@
+export const automaticAcceptanceCriterion = '根据任务目标拟定可核验的标准，逐项核对成果并说明依据。';
+
+export function isDefaultAcceptanceCriterion(text: string) {
+  return text === automaticAcceptanceCriterion || text === '交付内容满足任务目标，并由负责人核对。' ||
+    text === '完成本任务目标，并给出可核对的成果与交接说明';
+}
+
 export interface TaskBriefFields {
   background: string;
   plan: string;

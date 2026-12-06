@@ -47,6 +47,24 @@ async function saveReplacement(config: ConfiguredAgent, next: ConfiguredAgent) {
   window.dispatchEvent(new Event('quandeck:agent-configured'));
 }
 
+/** Upgrade the existing WorkBuddy preference only if it still belongs to the tested profile.
+ * Active sessions keep their original transport. New tasks resolve the verified CLI in their project. */
+export async function refreshWorkBuddyReceipt(config: ConfiguredAgent, receipt: ConnectionTest) {
+  if (config.tool !== 'workbuddy' || receipt.tool !== 'workbuddy' || (config.agentId ?? config.tool) !== (receipt.agentId ?? receipt.tool)
+    || receipt.projectPath !== config.projectPath || !config.connectionId) return;
+  currentConfig(config);
+  if (receipt.status === 'ready' && receipt.capabilities.dispatch && receipt.connectionId) {
+    const next = { ...config, connectionId: receipt.connectionId, binary: receipt.binary ?? config.binary,
+      nodePath: receipt.nodePath ?? config.nodePath, capabilities: receipt.capabilities };
+    if (JSON.stringify(next) !== JSON.stringify(config)) await saveReplacement(config, next);
+    saveTestedConnection(receipt);
+    return next;
+  } else if (!receipt.connectionId || receipt.connectionId === config.connectionId) {
+    saveTestedConnection({ ...receipt, connectionId: config.connectionId });
+    return config;
+  }
+}
+
 async function ownerOf(api: ReplacementApi, config: ConfiguredAgent) {
   currentConfig(config);
   if (!api.bindRuntimeConnection || !config.connectionId) throw new Error('请在桌面版中为原项目保存 Agent 连接后重试');

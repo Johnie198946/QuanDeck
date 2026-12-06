@@ -136,7 +136,12 @@ try {
   );
   await page.getByRole("button", { name: "全屏阅读", exact: true }).click();
   const reader = page.getByRole("dialog", { name: "笔记全屏阅读" });
-  await reader.getByRole("img", { name: "两次排练" }).waitFor();
+  const readerCard = reader.locator('[data-answer-card-id="e1"]');
+  const openAnswer = readerCard.getByRole("button", { name: /打开选段回答/ });
+  assert.equal(await openAnswer.getAttribute("aria-expanded"), "false");
+  assert.equal(await readerCard.getByRole("img", { name: "两次排练" }).count(), 0);
+  await openAnswer.click();
+  await readerCard.getByRole("img", { name: "两次排练" }).waitFor();
   await reader.getByRole("combobox", { name: "图表样式" }).selectOption("line");
   await reader.getByRole("button", { name: "退出全屏阅读" }).click();
   assert.deepEqual(errors, []);

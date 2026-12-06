@@ -21,6 +21,9 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  if(process.env.QUANDECK_TEST_RPC_TRACE && m.method)appendFileSync(process.env.QUANDECK_TEST_RPC_TRACE,JSON.stringify({method:m.method,params:p})+'\n');
  if(m.method==='initialize') { if(p.model==='invalid'){send({id:m.id,error:{code:-32602,message:'Unknown model'}});return;} send({id:m.id,result: tool==='dsh'?{serverInfo:{name:'deepseek-harness-sdk-runtime',version:'test-contract'}}:{userAgent:'test'}}); }
  else if(m.method==='shutdown'){send({id:m.id,result:{}});setTimeout(()=>process.exit(0),5);}
+ else if(m.method==='config/read')send({id:m.id,result:{config:{}}});
+ else if(m.method==='model/list')send({id:m.id,result:{data:[]}});
+ else if(m.method==='configRequirements/read')send({id:m.id,result:{requirements:null}});
  else if(m.method==='account/read')send({id:m.id,result:{account:{type:'chatgpt'}}});
  else if(m.method==='thread/read') {
   const busy = p.threadId === 'busy-thread';
