@@ -182,7 +182,9 @@ export function ProjectSpaceCollection({snapshot,initialItemId,onOpenNote,onOpen
   const matchingIds=new Set(matched.map(item=>item.id));
   const shownCards=cards.filter(card=>!filtered || card.items.some(item=>matchingIds.has(item.id)) ||
     !source&&!format&&!category&&(!tag||card.tagIds.includes(tag))&&terms.every(term=>card.name.toLocaleLowerCase().includes(term)));
+  const shownFolders=shownCards.filter(card=>card.id!==allMaterials);
   function choose(item:ProjectCollectionItem) {
+    if(!folderId)setFolderId(allMaterials);
     setSelected(item.id);setReading(true);
     requestAnimationFrame(()=>{const back=section.current?.querySelector<HTMLButtonElement>('.qsc-reader-back');if(back?.offsetParent)back.focus();});
   }
@@ -222,13 +224,13 @@ export function ProjectSpaceCollection({snapshot,initialItemId,onOpenNote,onOpen
       {formats.length>0 && <nav className="qcl-format-tabs" aria-label="资料格式">
         {['',...formats].map(value=><button type="button" key={value} aria-pressed={format===value} onClick={()=>{setFacets({...facets,format:value});setLimit(30);}}>{value?<FormatGlyph format={value}/>:<Icon name="list-bullets" size={13}/>} {value||'全部'}</button>)}
       </nav>}
-      {!folderId && shownCards.length>0?<ul className="qcf-folders" aria-label="收藏夹">{shownCards.map(card=><CollectionFolderCard key={card.id} folder={card} projectId={snapshot.project.id}
+      {!folderId && shownFolders.length>0?<ul className="qcf-folders" aria-label="收藏夹">{shownFolders.map(card=><CollectionFolderCard key={card.id} folder={card} projectId={snapshot.project.id}
         tags={index.tags.filter(tag=>card.tagIds.includes(tag.id))} onOpen={()=>go(card.id,filtered && card.items.some(item=>matchingIds.has(item.id)))} onEdit={card.builtin?undefined:()=>setPanel({mode:'folder',entry:card})}/>)}</ul>:null}
-      {folderId && visible.length>0?<div className="qsc-split">
-        <div className="qsc-browser"><ul className="qsc-list" aria-label="资料列表">{visible.slice(0,limit).map(item=>{
+      {visible.length>0?<div className={folderId?'qsc-split':'qsc-card-preview'}>
+        <div className={folderId?'qsc-browser':undefined}><ul className="qsc-list" aria-label={folderId?'资料列表':'资料卡片'}>{visible.slice(0,limit).map(item=>{
           const file=item.files?.[0];
-          return <li key={item.id} data-selected={item.id===active?.id}>
-            <button type="button" className="qsc-item" onClick={()=>choose(item)} aria-current={item.id===active?.id || undefined}>
+          return <li key={item.id} data-selected={!!folderId && item.id===active?.id}>
+            <button type="button" className="qsc-item" onClick={()=>choose(item)} aria-current={(!!folderId && item.id===active?.id) || undefined}>
               <span className="qsc-card-meta"><span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span><time dateTime={item.at}>{formatDate(item.at)}</time></span>
               <strong>{item.title}</strong>{!file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
             </button>
@@ -237,17 +239,14 @@ export function ProjectSpaceCollection({snapshot,initialItemId,onOpenNote,onOpen
               {itemTags(item.id).slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}</div>
           </li>;
         })}</ul>{visible.length>limit && <button type="button" className="qsc-more" onClick={()=>setLimit(n=>n+30)}>加载更多 · 还有 {visible.length-limit} 份</button>}</div>
-        {active && <CollectionReader key={JSON.stringify([active.id,format])} format={format} item={active} library={library} snapshot={snapshot} onOpenNote={onOpenNote} onOpenTask={onOpenTask}
+        {folderId && active && <CollectionReader key={JSON.stringify([active.id,format])} format={format} item={active} library={library} snapshot={snapshot} onOpenNote={onOpenNote} onOpenTask={onOpenTask}
           onOrganize={()=>setPanel({mode:'file',item:active})} onRemove={()=>{setRemoveError('');setRemoval({kind:'item',item:active});}} onBack={()=>{setReading(false);requestAnimationFrame(()=>heading.current?.focus());}}/>}
       </div>:null}
-      {(!folderId&&!shownCards.length || folderId&&!visible.length) && <div className="qsc-empty"><p>{filtered?'没有匹配的资料或收藏夹':'收藏夹中还没有资料'}</p>
+      {(!visible.length && (folderId || !shownFolders.length)) && <div className="qsc-empty"><p>{filtered?'没有匹配的资料或收藏夹':folderId?'收藏夹中还没有资料':'项目中还没有资料'}</p>
         {filtered?<button type="button" onClick={reset}>清除搜索和筛选</button>:folder&&items.length>0?<button type="button" onClick={()=>setPanel({mode:'items',folder})}>从项目资料中选择</button>:<button type="button" onClick={()=>newMaterials()}>添加资料</button>}</div>}
-      {!folderId && filtered && matched.length>0 && <section className="qcf-results"><h3>匹配的资料 <small>{matched.length}</small></h3><ul>{matched.slice(0,limit).map(item=><li key={item.id}>
-        <button type="button" onClick={()=>{setFolderId(allMaterials);choose(item);}}><FormatGlyph format={formatsFor(item)[0]}/><span>{item.title}</span><Icon name="chevron-right" size={13}/></button>
-      </li>)}</ul>{matched.length>limit && <button type="button" className="qsc-more" onClick={()=>setLimit(limit+30)}>加载更多</button>}</section>}
     </>}
     {message && <p className="qsc-feedback" role="status">{message}</p>}
-    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={()=>{go(folder?.id??allMaterials);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
+    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={()=>{go(folderId);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
     {removal && createPortal(<ConfirmDialog className="qcl-confirm" destructive title={removal.kind==='folder'?'删除收藏夹？':'移出项目收藏？'} subject={removal.kind==='folder'?removal.folder.name:removal.item.title}
       text={removal.kind==='folder'?'夹内资料仍可在「全部资料」中查看。':'仅移除这份资料在本项目中的收藏，来源内容会保留。'} confirmLabel={removal.kind==='folder'?'确认删除':'确认移除'}
       error={removeError} busy={removing} onClose={()=>setRemoval(undefined)} onConfirm={()=>void remove()}/>,document.body)}

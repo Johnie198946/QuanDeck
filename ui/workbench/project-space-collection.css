@@ -259,3 +259,6 @@
 .qsc-collection .qcl-format-tabs>button {display:inline-flex;align-items:center;gap:5px;border:1px solid #e3e4e6;padding:6px 10px;color:#4a4d53;background:white;}
 .qsc-collection .qcl-format-tabs>button[aria-pressed=true] {border-color:var(--qr-ink,#000);background:var(--qr-ink,#000);color:white;}
 .qsc-collection .qcl-format-tabs>button[aria-pressed=true] svg {color:inherit;}
+
+.qsc-card-preview .qsc-list {grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:15px;}
+.qcf-folders + .qsc-card-preview {margin-top:15px;}
