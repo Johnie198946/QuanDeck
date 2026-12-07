@@ -35,6 +35,15 @@ export async function verifySelectionReply(page, origin) {
   for (const width of [1440, 720]) {
     await page.setViewportSize({width,height:900});
     await details.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>{
+      const workspace=document.querySelector('.qr-editor-workspace');
+      const columns=workspace?.querySelector('.qr-editor-columns');
+      if(!workspace || !columns) return false;
+      const available=workspace.clientWidth-(parseFloat(getComputedStyle(columns).columnGap)||0);
+      const min=Math.min(235,Math.round(available*.43));
+      const max=Math.max(min,Math.min(Math.round(available*.72),available-260));
+      return workspace.style.getPropertyValue('--qr-context-width')===Math.round(Math.max(min,Math.min(max,available*.5)))+'px';
+    });
     const before = await columns();
     await page.getByRole('button',{name:'展开右侧分栏',exact:true}).click();
     await details.waitFor();
@@ -147,6 +156,21 @@ export async function verifySelectionReply(page, origin) {
   const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
   assert.equal(persisted.length,2);
   assert.equal(persisted[1].parentAnswerId,persisted[0].id);
+  const cdp=await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Network.overrideNetworkState',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    const offline=page.getByRole('status').filter({hasText:'当前离线，仍可在本机编辑和保存笔记、灵感及任务。'});
+    await offline.waitFor();
+    await page.locator('.qn-comment-connector').waitFor({state:'attached'});
+    for (const name of ['帮你想','帮你管','帮你记']) {
+      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
+      assert.equal(await page.getByText('笔记暂时无法显示。',{exact:true}).count(),0);
+      await offline.waitFor();
+    }
+  } finally {
+    await cdp.send('Network.overrideNetworkState',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    await cdp.detach();
+  }
   return {overlay:true,selectionSend:true,streamVisible:true,saveRetry:true,followUp:true,reopened:true};
 }
 

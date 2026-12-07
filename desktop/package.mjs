@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { auditRepository, auditApplication, requireClean, POLICY_VERSION, isApplicationPathAllowed } from '../scripts/clean-release.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -57,14 +57,14 @@ for (const [platform, arch] of targets) {
   // Sign outside Documents/iCloud so Finder metadata cannot invalidate the bundle.
   let signingDirectory;
   let prepackaged = unpacked;
-  if (platform === 'darwin') {
-    signingDirectory = await mkdtemp(path.join(os.tmpdir(), 'quandeck-installer-'));
-    prepackaged = path.join(signingDirectory, 'QuanDeck.app');
-    execFileSync('ditto', ['--noextattr', '--norsrc', path.join(unpacked, 'QuanDeck.app'), prepackaged]);
-    execFileSync('codesign', ['--force', '--deep', '--sign', '-', prepackaged], { stdio: 'inherit' });
-    execFileSync('codesign', ['--verify', '--deep', '--strict', prepackaged], { stdio: 'inherit' });
-  }
   try {
+    if (platform === 'darwin') {
+      signingDirectory = await mkdtemp(path.join(os.tmpdir(), 'quandeck-installer-'));
+      prepackaged = path.join(signingDirectory, 'QuanDeck.app');
+      execFileSync('ditto', ['--noextattr', '--norsrc', path.join(unpacked, 'QuanDeck.app'), prepackaged]);
+      execFileSync('codesign', ['--force', '--deep', '--sign', '-', prepackaged], { stdio: 'inherit' });
+      execFileSync('codesign', ['--verify', '--deep', '--strict', prepackaged], { stdio: 'inherit' });
+    }
     const result = await build({
       projectDir: here, prepackaged, publish: 'never',
       targets: (platform === 'darwin' ? Platform.MAC : Platform.WINDOWS).createTarget(platform === 'darwin' ? 'dmg' : 'nsis', Arch[arch]),
@@ -84,7 +84,9 @@ for (const [platform, arch] of targets) {
     });
     for (const artifact of result) {
       if (!/\.(dmg|exe)$/.test(artifact)) continue;
-      artifacts.push({ file: path.basename(artifact), sha256: createHash('sha256').update(await readFile(artifact)).digest('hex'), platform, arch, version: appMetadata.version });
+      const hash = createHash('sha256');
+      for await (const chunk of createReadStream(artifact)) hash.update(chunk);
+      artifacts.push({ file: path.basename(artifact), sha256: hash.digest('hex'), platform, arch, version: appMetadata.version });
     }
   } finally {
     if (signingDirectory) await rm(signingDirectory, { recursive: true, force: true });

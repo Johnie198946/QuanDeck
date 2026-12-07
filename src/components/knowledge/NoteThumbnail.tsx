@@ -90,7 +90,7 @@ export function DeferredNoteImage({ noteId, file, alt, className, thumbnail }: {
 }
 
 function LocalCover({ noteId, file, icon }: { noteId: string; file: OutputAttachment; icon: IconName }) {
-  const { element, src, clear } = useVisiblePicture(noteId, file, false);
+  const { element, src, clear } = useVisiblePicture(noteId, file, false, true);
   return <span className="qd-note-thumbnail has-picture" ref={element} aria-hidden="true">
     {src ? <img src={src} alt="" decoding="async" onError={clear}/> : <Icon name={icon} size={16}/>}
   </span>;
@@ -100,7 +100,7 @@ export function NoteThumbnail({ note, icon = 'pencil' }: { note: KnowledgeNote; 
   const cover = useNoteCover(note.coverId);
   const picture = useMemo(() => {
     if (!note.attachments.length) return;
-    const files = new Map(note.attachments.filter(isNotePicture).map(file => [file.id, file]));
+    const files = new Map(note.attachments.filter(isPreviewableNotePicture).map(file => [file.id, file]));
     for (const reference of note.body.matchAll(/!\[[^\]\n]*\]\(attachment:([\w-]+)\)/g)) {
       const match = files.get(reference[1]);
       if (match) return match;

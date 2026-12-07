@@ -18,7 +18,7 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
     let active=true;
     let origin='';
     let timer:number|undefined;
-    let opened=false;
+    let opened=false, visible=false;
     let requestId=0;
     function clear() {if(active)setView({key:pointKey});}
     function receive(event:MessageEvent) {
@@ -37,7 +37,7 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
       }
     }
     function open() {
-      if(opened || !navigator.onLine)return;
+      if(opened || !visible || document.hidden || !navigator.onLine)return;
       opened=true;
       const id=++requestId;
       const makeFrame=()=>host!.googleNoteMapFrame!({from:{label,address,lat,lon,placeId},mode:'walking',visual:true});
@@ -49,25 +49,33 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
         if(active && id===requestId){origin=new URL(url).origin;setView({key:pointKey,url});}
       }).catch(()=>{if(id===requestId){window.clearTimeout(timer);clear();}});
     }
-    function offline() {
+    function park() {
+      if(!opened)return;
+      opened=false;
       clear();
       requestId++;
       origin='';
       window.clearTimeout(timer);
     }
-    function online() {active=true;opened=false;open();}
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(item=>item.isIntersecting)){observer.disconnect();open();}
-    });
+    function refresh() {
+      if (visible && !document.hidden && navigator.onLine) open();
+      else park();
+    }
+    const observer=new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      refresh();
+    },{rootMargin:'100px'});
     if(shell.current)observer.observe(shell.current);
     window.addEventListener('message',receive);
-    window.addEventListener('online',online);
-    window.addEventListener('offline',offline);
+    window.addEventListener('online',refresh);
+    window.addEventListener('offline',refresh);
+    document.addEventListener('visibilitychange',refresh);
     return ()=>{
       active=false;window.clearTimeout(timer);observer.disconnect();
       window.removeEventListener('message',receive);
-      window.removeEventListener('online',online);
-      window.removeEventListener('offline',offline);
+      window.removeEventListener('online',refresh);
+      window.removeEventListener('offline',refresh);
+      document.removeEventListener('visibilitychange',refresh);
     };
   },[label,address,lat,lon,placeId,pointKey,resolve]);
   return <span ref={shell} className={'qr-place-visual'+(large?' qr-place-visual-large':'')}

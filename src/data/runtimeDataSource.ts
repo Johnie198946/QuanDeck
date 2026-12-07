@@ -2517,34 +2517,53 @@ class RuntimeSource {
     return { ok: true, message: '已恢复本地记录；中断执行未重放，请按源端能力继续或新建执行' };
   }
   async syncTrackedSources() {
-    for (const {agentId, projectId} of this.base.trackedProjectAgents()) await this.scanAgent(agentId, projectId);
+    for (const {agentId, projectId} of this.base.trackedProjectAgents()) await this.scanAgent(agentId, projectId, true);
   }
-  async scanAgent(agentId: string, projectId?: string): Promise<CommandResult> {
+  async scanAgent(agentId: string, projectId?: string, background = false): Promise<CommandResult> {
     const snapshot = projectId ? await this.base.getProjectSnapshot(projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     const key = `${snapshot.project.id}:${agentId}`;
     if (this.scanning.has(key)) return this.scanning.get(key)!;
-    const pending = this.scanProjectAgent(snapshot, agentId); this.scanning.set(key, pending);
+    const pending = this.scanProjectAgent(snapshot, agentId, background); this.scanning.set(key, pending);
     try { return await pending; } finally { this.scanning.delete(key); }
   }
-  private async scanProjectAgent(snapshot: Snapshot, agentId: string): Promise<CommandResult> {
+  private async scanProjectAgent(snapshot: Snapshot, agentId: string, background: boolean): Promise<CommandResult> {
     const agent = snapshot.agents.find(a => a.id === agentId), connection = snapshot.runtimeConnections?.[agentId];
     if (!agent || !connection || !agent.tracked) return { ok: false, message: '请连接并跟踪这个 Agent' };
-    this.base.mutateRuntimeProject(snapshot.project.id, d => { d.agents.find(a => a.id === agentId)!.scan.state = 'scanning'; });
+    if (!background) this.base.mutateRuntimeProject(snapshot.project.id, d => { d.agents.find(a => a.id === agentId)!.scan.state = 'scanning'; });
     try {
       const result = await this.driver.scan(connection.connectionId), sessions = Array.isArray(result) ? result : result.sessions;
+      const coverage = Array.isArray(result) ? undefined : result.coverage;
+      if (background && agent.scan.state === 'idle' && agent.scan.lastAt && agent.scan.note === coverage) {
+        const known = new Map(Object.values(snapshot.sessions)
+          .filter(session=>session.source?.connectionId===connection.connectionId)
+          .map(session=>[session.source!.sessionId,session]));
+        const changed = sessions.some(observed=>{
+          if (observed.connectionId!==connection.connectionId || !observed.sessionId || !iso(observed.updatedAt)) return false;
+          const previous = known.get(observed.sessionId);
+          if (!previous) return true;
+          if (previous.runtime || Date.parse(observed.updatedAt)<Date.parse(previous.lastActivity ?? '')) return false;
+          return previous.lastActivity!==observed.updatedAt || previous.title!==observed.title ||
+            (observed.status && previous.status!==observed.status) ||
+            (observed.tokens!=null && Number.isFinite(observed.tokens) && observed.tokens>=0 && previous.tokens!==observed.tokens) ||
+            observed.replies?.some(reply=>iso(reply.at) && !previous.rounds.some(round=>round.id===reply.id));
+        });
+        if (!changed) return {ok:true,message:'来源会话没有变化'};
+      }
       this.base.mutateRuntimeProject(snapshot.project.id, d => {
         const currentAgent = d.agents.find(a => a.id === agentId);
         if (!currentAgent || d.runtimeConnections?.[agentId]?.connectionId !== connection.connectionId) return;
         if (!currentAgent.tracked) { currentAgent.scan.state = 'idle'; return; }
         for (const observed of sessions) this.observe(d, agent, connection, observed);
-        d.agents.find(a => a.id === agentId)!.scan = { state: 'idle', lastAt: new Date().toISOString(), note: Array.isArray(result) ? undefined : result.coverage };
+        d.agents.find(a => a.id === agentId)!.scan = { state: 'idle', lastAt: new Date().toISOString(), note: coverage };
         usage(d);
       });
       return { ok: true, message: `已同步 ${sessions.length} 条真实会话` };
     } catch (error) {
-      this.base.mutateRuntimeProject(snapshot.project.id, d => { const currentAgent = d.agents.find(a => a.id === agentId); if (currentAgent && d.runtimeConnections?.[agentId]?.connectionId === connection.connectionId) currentAgent.scan = { state: currentAgent.tracked ? 'failed' : 'idle', lastAt: agent.scan.lastAt, note: message(error) }; });
-      return { ok: false, message: message(error) };
+      const detail=message(error);
+      if (!background || agent.scan.state!=='failed' || agent.scan.note!==detail)
+        this.base.mutateRuntimeProject(snapshot.project.id, d => { const currentAgent = d.agents.find(a => a.id === agentId); if (currentAgent && d.runtimeConnections?.[agentId]?.connectionId === connection.connectionId) currentAgent.scan = { state: currentAgent.tracked ? 'failed' : 'idle', lastAt: agent.scan.lastAt, note: detail }; });
+      return { ok: false, message: detail };
     }
   }
   private observe(d: Snapshot, agent: Agent, connection: RuntimeConnectionBinding, observed: ObservedRuntimeSession) {

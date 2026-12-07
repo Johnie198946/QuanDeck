@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   openRun: (id, target) => ipcRenderer.invoke('run-open', id, target), getRun: id => ipcRenderer.invoke('run-read', id),
   controlRun: (id, action, payload) => ipcRenderer.invoke('run-control', id, action, payload),
   onRunEvent: callback => on('run-event', callback), cleanInstallers: () => ipcRenderer.invoke('installers-clean'),
+  storageFootprint: () => ipcRenderer.invoke('storage-footprint'),
+  clearHttpCache: () => ipcRenderer.invoke('storage-clear-http-cache'),
   exportProject: project => ipcRenderer.invoke('project-export', project),
   previewProjectDeletion: projectId => ipcRenderer.invoke('project-delete-preview', projectId),
   deleteProjectPermanently: (projectId, confirmationToken) => ipcRenderer.invoke('project-delete-permanently', projectId, confirmationToken),

@@ -1,4 +1,5 @@
 import {useEffect, useId, useState} from 'react';
+import {useOnline} from '../../src/components/layout/useOnline';
 import {Icon} from '../../src/components/ui/Icon';
 import {desktopHost, type PlaceGuide} from '../../src/integration/desktop';
 import {providerMapUrl,type ReadingPlace} from './readingPlace';
@@ -17,14 +18,16 @@ export function PlaceGuidePanel({place,onMap,onEdit,hasRoute}:{place:ReadingPlac
   const [guide,setGuide]=useState<PlaceGuide>();
   const [error,setError]=useState(false),[retry,setRetry]=useState(0);
   const id=useId();
+  const online=useOnline();
   useEffect(()=>{
+    if(!online)return;
     let active=true;
     setError(false);
     const host=desktopHost();
     if(!host?.notePlaceGuide){setError(true);return;}
     void host.notePlaceGuide(place).then(result=>{if(active)setGuide(result);},()=>{if(active)setError(true);});
     return ()=>{active=false;};
-  },[place.label,place.address,place.placeId,place.lat,place.lon,retry]);
+  },[place.label,place.address,place.placeId,place.lat,place.lon,retry,online]);
   const address=guide?.address||place.address;
   const visualPlace={...place,lat:place.lat ?? guide?.lat,lon:place.lon ?? guide?.lon};
   const photos=(guide?.photos?.length?guide.photos:place.photo?[place.photo]:[])
@@ -38,12 +41,12 @@ export function PlaceGuidePanel({place,onMap,onEdit,hasRoute}:{place:ReadingPlac
       <button className="qr-guide-map" type="button" onClick={onMap}><Icon name="map" size={14}/>{hasRoute?'查看行程地图':'查看地图'}</button>
     </div>
     <PlaceVisual place={visualPlace} large/>
-    {photos.length>0 && <div className="qr-guide-gallery">{photos.map(photo=><GuidePhoto key={photo.url} photo={photo}/>)}</div>}
+    {online && photos.length>0 && <div className="qr-guide-gallery">{photos.map(photo=><GuidePhoto key={photo.url} photo={photo}/>)}</div>}
     {guide && <nav className="qr-guide-jump" aria-label="攻略目录">
       {[...(guide.summary?[['overview','概览']]:[]),...(guide.items.length?[['highlights','怎么玩']]:[]),['visit','到访信息']].map(([anchor,label])=>
         <button key={anchor} type="button" onClick={()=>document.getElementById(id+anchor)?.scrollIntoView({block:'start'})}>{label}</button>)}
     </nav>}
-    {!guide && <p className="qr-guide-status" role="status">{error?'暂未找到这个地点的攻略。':'正在查找地点攻略…'} {error && <button type="button" onClick={()=>setRetry(n=>n+1)}>重新查找</button>}</p>}
+    {!guide && <p className="qr-guide-status" role="status">{!online?'当前离线，正在显示已保存的地点信息。':error?'暂未找到这个地点的攻略。':'正在查找地点攻略…'} {online && error && <button type="button" onClick={()=>setRetry(n=>n+1)}>重新查找</button>}</p>}
     {guide?.summary && <section id={id+'overview'} className="qr-guide-section"><h3>概览</h3><p>{guide.summary}</p><small><Source href={guide.summarySource}>{guide.summaryProvider}</Source></small></section>}
     {!!guide?.items.length && <section id={id+'highlights'} className="qr-guide-section"><h3>怎么玩</h3><ul>{guide.items.map((item,i)=>
       <li key={i}>{item.heading && <strong>{item.heading}</strong>}<p>{item.text}</p><small><Source href={item.source}>{item.provider}</Source></small></li>)}</ul></section>}

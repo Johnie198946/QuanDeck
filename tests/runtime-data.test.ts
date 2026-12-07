@@ -432,6 +432,15 @@ async function main() {
   await source.switchProject(b);
   assert.equal((await source.bindRuntimeConnection('codex', { tool: 'codex', connectionId: 'collision', projectPath: '/a' })).ok, false, 'same working directory cannot silently feed two projects');
   await source.syncTrackedSources(); assert.equal((await source.load()).project.id, b, 'periodic scans never switch the visible project');
+  const unchangedVersion = (await base.getProjectSnapshot(a))!.version;
+  await source.syncTrackedSources();
+  assert.equal((await base.getProjectSnapshot(a))!.version, unchangedVersion, 'unchanged background results do not write or invalidate the project');
+  driver.observed.push({sessionId:'background-new',connectionId:'connection-a',title:'New background session',
+    updatedAt:new Date(driver.clock + 5000).toISOString(),status:'paused'});
+  await source.syncTrackedSources();
+  assert.ok(Object.values((await base.getProjectSnapshot(a))!.sessions)
+    .some(session=>session.source?.sessionId==='background-new'), 'background scans still persist changed records');
+
   await source.switchProject(a);
 
   // A managed source cannot be reassigned to execute a different task with the old context.

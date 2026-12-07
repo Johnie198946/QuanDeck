@@ -35,6 +35,7 @@ import type { OpenNoteReceipt } from './components/knowledge/NoteReceiptMarks';
 import type { HomeTaskFocus } from './components/homepage/HomeBoard';
 import { ProjectHub, ProjectCreatePage, type ProjectBoardEntry } from './components/projects/ProductProjects';
 import { ProductMonitor, ProductDispatchDock, useProductAttention } from './components/deck/ProductExecution';
+import { useOnline } from './components/layout/useOnline';
 import { PageRenderBoundary } from './components/layout/PageRenderBoundary';
 import { ProductHome } from './components/homepage/ProductHome';
 import { deriveProjectActivity, needsAttention } from './data/projectActivity';
@@ -93,6 +94,7 @@ function Workbench() {
   }, [permissionSettingsTarget]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [runtimeOffline, setRuntimeOffline] = useState(false);
+  const online = useOnline();
   const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
   const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
@@ -424,7 +426,8 @@ function Workbench() {
         {activePage === 'projects' && (projectView === 'create' ? '新建项目' : projectView === 'hub' && !workspace && (!boardEntry || boardEntry.inbox) ? null : snap.project.name || null)}
       </TopBar>}
       <div id="qd-page-content" tabIndex={-1}>
-        {runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
+        {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
+          : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
         {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {workspace ? <Workspace /> : <>

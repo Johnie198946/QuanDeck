@@ -1,5 +1,6 @@
 import './place-map.css';
 import {useEffect, useRef, useState} from 'react';
+import {useOnline} from '../../../src/components/layout/useOnline';
 import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide} from '../../../src/integration/desktop';
 import {RouteOutline} from './RouteOutline';
 import {mapRequest} from './documentMapRoutes';
@@ -20,18 +21,40 @@ type Props={route:GoogleNoteRoute;selected?:number;onSelect?:(index:number,point
 
 export function GoogleNoteMap({route,selected=0,onSelect,publicDirections}:Props) {
   const request=mapRequest(route);
-  const placeholder=useRef<HTMLDivElement>(null);
+  const container=useRef<HTMLDivElement>(null);
   const [visible,setVisible]=useState(false);
+  const [documentVisible,setDocumentVisible]=useState(()=>!document.hidden);
+  const online=useOnline();
   useEffect(()=>{
-    if(!placeholder.current)return;
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}
-    });
-    observer.observe(placeholder.current);
-    return ()=>observer.disconnect();
-  },[]);
-  if(!visible)return <div ref={placeholder} className="qr-place-prompt" role="status">正在打开行程地图…</div>;
-  return <MapContents key={request} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>;
+    const node=container.current;
+    if(!node || !online)return;
+    let park:number | undefined;
+    const observer=new IntersectionObserver(([entry])=>{
+      if (entry.isIntersecting) {
+        window.clearTimeout(park);
+        park=undefined;
+        setVisible(true);
+      } else if (park===undefined) {
+        // A short scroll or a visit to place details should reuse the current map.
+        park=window.setTimeout(()=>{park=undefined;setVisible(false);},12_000);
+      }
+    },{rootMargin:'140px'});
+    const update=()=>setDocumentVisible(!document.hidden);
+    document.addEventListener('visibilitychange',update);
+    update();
+    observer.observe(node);
+    return ()=>{
+      observer.disconnect();
+      window.clearTimeout(park);
+      document.removeEventListener('visibilitychange',update);
+      setVisible(false);
+    };
+  },[online]);
+  return <div ref={container} className="qd-note-map-viewport">
+    {!online ? <RouteOutline showPhotos={false} route={route} selected={selected} onSelect={onSelect} notice="当前离线，可以查看已保存的地点和路线顺序。"/>
+      : visible && documentVisible ? <MapContents key={request} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
+      : <div className="qr-place-prompt" role="status">正在打开行程地图…</div>}
+  </div>;
 }
 
 function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'route'|'selected'> & {request:string;selected:number}) {
@@ -50,7 +73,6 @@ function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'ro
     const fail=(text:string,retryable=true)=>{
       if(active)setState({fallback:'unavailable',error:text,retryable});
     };
-    if(navigator.onLine===false){fail('当前离线。',false);return;}
     if(!host?.googleNoteMapFrame){fail('请在 QuanDeck 客户端查看 Google 地图。',false);return;}
     let origin='',started=false;
     let timer:number|undefined;
@@ -128,8 +150,6 @@ function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'ro
       }
       void locateStops();void locateStops();
     }
-    const offline=()=>{active=false;clearTimeout(timer);setState({fallback:'unavailable',error:'当前离线。',retryable:false});};
-    window.addEventListener('offline',offline);
     window.addEventListener('message',message);
     // Let a cancelled mount finish before asking Electron for a single-use session.
     void Promise.resolve().then(async()=>{
@@ -157,7 +177,7 @@ function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'ro
         fail(reason,!isUnconfigured && !keyUnreadable);
       }
     });
-    return ()=>{active=false;clearTimeout(timer);window.removeEventListener('offline',offline);window.removeEventListener('message',message);};
+    return ()=>{active=false;clearTimeout(timer);window.removeEventListener('message',message);};
   },[request,attempt,publicDirections]);
   useEffect(()=>{
     if(state.url)frame.current?.contentWindow?.postMessage({focusStop:selected},new URL(state.url).origin);
@@ -177,8 +197,9 @@ function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'ro
   if(publicDirections) {
     const showStyledMap=!!state.url && !!state.routeReady && !state.fallback;
     return <div className="qd-route-map-swap">
-      {!showStyledMap && <iframe className="qd-google-note-frame qd-public-route-map" title="Google Maps 备用路线"
+      {state.fallback && <iframe className="qd-google-note-frame qd-public-route-map" title="Google Maps 备用路线"
         src={publicDirections} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}
+      {!showStyledMap && !state.fallback && <div className="qr-place-prompt" aria-hidden="true"/>}
       {!showStyledMap && <span className="qd-route-layer-status" role="status">
         {state.fallback?'Google 备用路线':'正在绘制黑色路线…'}
       </span>}
@@ -191,7 +212,7 @@ function MapContents({request,selected,onSelect,publicDirections}:Omit<Props,'ro
         src={state.url} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}
     </div>;
   }
-  if(state.fallback || state.url)return <>{state.url && <iframe ref={frame} hidden={!!state.fallback} className="qd-google-note-frame" title="Google 地图" src={state.url}
+  if(state.fallback || state.url)return <>{state.url && !state.fallback && <iframe ref={frame} className="qd-google-note-frame" title="Google 地图" src={state.url}
     sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}
     {state.fallback && <RouteOutline route={JSON.parse(request)} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}
       notice={fallbackReason}

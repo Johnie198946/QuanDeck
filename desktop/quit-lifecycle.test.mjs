@@ -15,7 +15,7 @@ for (const lineEnding of ['LF', 'CRLF']) for (const cleanupFails of [false, true
     .replace(/^import .*;\r?\n/gm, '')
     .replaceAll('import.meta.url', JSON.stringify(new URL('./app/main.mjs', import.meta.url).href));
   const handlers = new Map(), created = [], order = [], load = deferred(), goals = deferred(), runtime = deferred(), projection = deferred(), evidence = deferred();
-  const app = { setName() {}, requestSingleInstanceLock: () => true, whenReady: () => new Promise(() => {}), on: (event, handler) => handlers.set(event, handler), exit: code => order.push(`exit:${code}`), quit: () => { throw Error('must not re-enter cancellable quit'); } };
+  const app = { setName() {}, commandLine: { appendSwitch() {} }, requestSingleInstanceLock: () => true, whenReady: () => new Promise(() => {}), on: (event, handler) => handlers.set(event, handler), exit: code => order.push(`exit:${code}`), quit: () => { throw Error('must not re-enter cancellable quit'); } };
   class Window {
     constructor() { this.handlers = new Map(); created.push(this); this.webContents = { setWindowOpenHandler() {}, on() {}, send() {} }; }
     on(event, handler) { this.handlers.set(event, handler); }

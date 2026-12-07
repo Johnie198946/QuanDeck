@@ -190,6 +190,20 @@ export function createLocalStore(directory) {
   let maintenance = createStorageMaintenance(directory, db, library, factsOf), outbox = createDurableOutbox(db);
   // Per-project memoization never requires another project's snapshot or history.
   const indexedProjects = new Map();
+  const memoByteLimit = 16 * 1024 * 1024;
+  function updateFactMemos(pending) {
+    for (const [id, memo] of pending) {
+      indexedProjects.delete(id);
+      if (memo) indexedProjects.set(id, memo);
+    }
+    let bytes = 0;
+    for (const memo of indexedProjects.values()) bytes += memo.bytes;
+    for (const [id, memo] of indexedProjects) {
+      if (bytes <= memoByteLimit && indexedProjects.size <= 8) break;
+      indexedProjects.delete(id);
+      bytes -= memo.bytes;
+    }
+  }
   function indexFacts(value, projects, memo) {
     const next = factsOf(value, { projects, memo });
     const rows = [...projects].flatMap(id => db.prepare('SELECT project,collection,id,payload FROM immutable_facts WHERE project=?').all(id));
@@ -223,7 +237,16 @@ export function createLocalStore(directory) {
       const facts=indexFacts({schema:1,agents:[],projects:{[id]:snapshot}},new Set([id]),memo);
       db.prepare('INSERT INTO project_documents(project,value) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET value=excluded.value,revision=project_documents.revision+1').run(id,raw);
       const hash=storageDigest(snapshot);outbox.enqueue({id:'projection-'+storageDigest({projectId:id,hash}),projectId:id,kind:'project.projection',payload:{hash}});
-      pendingMemo.set(id,{revision:(prior?.revision??0)+1,dataVersion,facts});changed=true;
+      // Include both strings retained by each fact, plus keys and map overhead.
+      let bytes = 0;
+      for (const [key, fact] of facts) {
+        bytes += 2 * (key.length + fact.payload.length + fact.raw.length) + 256;
+        if (bytes > memoByteLimit) break;
+      }
+      pendingMemo.set(id, bytes <= memoByteLimit ? {
+        revision: (prior?.revision ?? 0) + 1, dataVersion, facts, bytes,
+      } : undefined);
+      changed = true;
     }
     for(const id of removed) {
       if(projectIds.includes(id))throw Error('项目删除列表与目录冲突');
@@ -252,7 +275,7 @@ export function createLocalStore(directory) {
         if(canonical(before)!==canonical(after))throw Error('迁移前后项目数量或历史映射计数不一致，未采用迁移');
         const reports=JSON.parse(get.get(MIGRATIONS)?.value??'[]');reports.push({id:randomUUID(),completedAt:new Date().toISOString(),source:migration.source,fromSchema:migration.fromSchema,toSchema:3,before,after,countsVerified:true,backup:migration.backup??null,historicalUnknownsPreserved:true});upsert.run(MIGRATIONS,JSON.stringify(reports));
       }
-      db.exec('COMMIT');for(const [id,memo]of pendingMemo)memo?indexedProjects.set(id,memo):indexedProjects.delete(id);
+      db.exec('COMMIT');updateFactMemos(pendingMemo);
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
   // A single transaction changes the directory, copies every snapshot and bumps
@@ -288,7 +311,7 @@ export function createLocalStore(directory) {
   const storage = {
     getItem: key => {if(key!==PROJECTS)return get.get(key)?.value??null;const value=readStoredProjectLibrary(db);return value===undefined?null:JSON.stringify(value);},
     readProjectLibrary: () => { db.exec('BEGIN');try { const result={library:library(),revision:db.prepare('SELECT revision FROM documents WHERE key=?').get(PROJECTS)?.revision??0};db.exec('COMMIT');return result; }catch(error){db.exec('ROLLBACK');throw error;} },
-    writeProjectLibraryChanges: input => {db.exec('BEGIN IMMEDIATE');const pending=new Map();try{const revision=writeProjectChanges(input,pending);db.exec('COMMIT');for(const [id,memo]of pending)memo?indexedProjects.set(id,memo):indexedProjects.delete(id);return revision;}catch(error){db.exec('ROLLBACK');throw error;}},
+    writeProjectLibraryChanges: input => {db.exec('BEGIN IMMEDIATE');const pending=new Map();try{const revision=writeProjectChanges(input,pending);db.exec('COMMIT');updateFactMemos(pending);return revision;}catch(error){db.exec('ROLLBACK');throw error;}},
     setItem: (key, value) => { if (key === MIGRATIONS) throw new Error('迁移报告仅由系统追加'); if(key==='runtime.runs'){ const erased=maintenance.erasedIds();value=JSON.stringify(JSON.parse(value).filter(run=>!erased.has(run.projectId))); } commit([[key, String(value)]]); },
     removeItem: key => {
       if (key === MIGRATIONS) throw new Error('迁移报告仅由系统追加');

@@ -231,6 +231,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
       tail = next;
     }
   }
+  const connectorHost = reading.commentHost?.closest('.qr-editor-workspace') ?? sheet.current;
   const pending = conversation?.pending?.parentAnswerId === tail?.id ? conversation?.pending : undefined;
   const setMapRoutes=reading.setCommentRoutes;
   useLayoutEffect(()=>{
@@ -250,9 +251,9 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
         {item.acknowledged && <span className="qn-comment-ack" title="Agent 已受理"><Icon name="check" size={9}/></span>}
       </button>;
     })}</div>
-    {open && connector && createPortal(<svg className="qn-comment-connector" aria-hidden="true">
+    {open && connector && connectorHost && createPortal(<svg className="qn-comment-connector" aria-hidden="true">
       <path d={connector.path}/><circle cx={connector.startX} cy={connector.startY} r={3}/><circle cx={connector.x} cy={connector.y} r={3.5}/>
-    </svg>,reading.commentHost?.closest('.qr-editor-workspace') ?? sheet.current!)}
+    </svg>,connectorHost)}
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
       {reading.commentFilter==='mine'?'我的批注':reading.commentFilter==='ai'?'AI 与任务':'全部批注'} <small>{filtered.length}</small>
     </header>

@@ -164,6 +164,15 @@ export interface DesktopHost {
   getRun(runId: string): Promise<RuntimeRunView>;
   controlRun(runId: string, action: string, payload?: unknown): Promise<{ ok?: boolean; message?: string }>;
   onRunEvent(listener: (event: { runId: string }) => void): () => void;
+  storageFootprint(): Promise<{
+    applicationBytes: number | null;
+    localBytes: number;
+    cacheBytes: number;
+    toolBytes: number;
+    availableBytes: number;
+    residentBytes: number | null;
+  }>;
+  clearHttpCache(): Promise<void>;
   cleanInstallers(): Promise<{ removed: string[]; freedBytes: number }>;
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }

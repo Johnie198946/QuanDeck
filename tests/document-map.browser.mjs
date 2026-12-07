@@ -32,10 +32,10 @@ try {
     await page.getByRole('button',{name:'帮你记',exact:true}).click();
     await page.getByRole('button',{name:title,exact:true}).waitFor();
     await page.evaluate(offline=>{
-      window.mapCalls={frame:0,legs:0,guides:[]};
+      window.mapCalls={frame:0,visual:0,legs:0,guides:[]};
       if(offline) Object.defineProperty(navigator,'onLine',{get:()=>false});
       window.quandeckDesktop={...window.quandeckDesktop,
-        googleNoteMapFrame:async()=>{window.mapCalls.frame++;return location.origin+'/map-regression-frame';},
+        googleNoteMapFrame:async route=>{window.mapCalls[route.visual?'visual':'frame']++;return location.origin+'/map-regression-frame';},
         noteRouteChoices:async({from})=>{
           window.mapCalls.legs++;
           return from.label==='测试站 1'?{source:'Google Maps',routes:[{polyline:{geoJsonLinestring:{coordinates:[[135,34],[135.025,34.005],[135.03,34.02]]}}}]}:{routes:[],issue:'未取得线路'};
@@ -84,7 +84,9 @@ try {
     await map.getByRole('heading',{name:'测试站 2'}).waitFor();
     await page.getByRole('button',{name:'返回地图',exact:true}).click();
     await outline.getByRole('button',{name:'测试站 2',pressed:true}).waitFor();
-    assert.equal((await page.evaluate(()=>window.mapCalls)).frame,offline?0:1);
+    const afterGuide=await page.evaluate(()=>window.mapCalls);
+    assert.equal(afterGuide.frame,offline?0:1,'returning from a short visit to the guide reuses the route map');
+    if(offline) assert.deepEqual([afterGuide.visual,afterGuide.guides.length],[0,0],'the offline guide only shows saved place information');
     const chooser=map.getByRole('combobox');
     assert.deepEqual(await chooser.locator('option').allTextContents(),['1. 沿河行程','2. 轮渡时刻表']);
     await chooser.selectOption({label:'2. 轮渡时刻表'});

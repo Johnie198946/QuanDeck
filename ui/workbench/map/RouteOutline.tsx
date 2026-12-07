@@ -51,8 +51,10 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
   });
 }
 
-export function RouteOutline({route,journeys,guides,notice,selected,onSelect,onRetry}:{
-  route:GoogleNoteRoute;journeys?:JourneyReply[];guides:Record<number,PlaceGuide>;notice:string;selected:number;
+const noGuides:Record<number,PlaceGuide> = {};
+
+export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onSelect,onRetry,showPhotos=true}:{
+  route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;notice:string;selected:number;
   onSelect?:(i:number)=>void;onRetry?:()=>void;
 }) {
   const area=useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export function RouteOutline({route,journeys,guides,notice,selected,onSelect,onR
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
         return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
           style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i)}>
-          {photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
+          {showPhotos && photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
           <Icon name={s.kind==='station'?'train':'pin'} size={12}/><span>{s.label}</span>
         </button>;
       })}

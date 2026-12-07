@@ -20,6 +20,7 @@ import { CodexBrowserSetting } from './CodexBrowserSetting';
 import { GoogleMapsSettings } from './GoogleMapsSettings';
 import { AgentApprovalSettings } from './AgentApprovalSettings';
 import { PendingPermissions } from './PendingPermissions';
+import { StorageFootprint } from './StorageFootprint';
 import { ProjectDataControls } from './ProjectDataControls';
 import { ProjectGovernanceControls } from './ProjectGovernanceControls';
 import { version as appVersion } from '../../../package.json';
@@ -267,6 +268,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
       {section === 'data' && <>
         {snap.project.id && <details><summary>项目历史设置</summary><ProjectGovernanceControls key={`governance:${snap.project.id}`}/></details>}
         <ProjectDataControls key={snap.project.id}/>
+        {desktopHost()?.storageFootprint && <StorageFootprint host={desktopHost()!}/>}
         <div className="qd-setting-row"><div><strong>导出项目和个人笔记</strong><p>保存记录和附件清单，附件原件可单独下载</p></div><button className="qd-btn ghost" onClick={exportData}>导出 JSON</button></div>
         {desktopHost() && <div className="qd-setting-row"><div><strong>备份整个工作区</strong><p>保存本地数据库、项目与笔记附件和文件校验清单</p></div><button type="button" className="qd-btn ghost" disabled={backupBusy} onClick={() => void backupWorkspace()}>{backupBusy ? '备份中…' : '选择备份位置'}</button></div>}
         {desktopHost() && <div className="qd-setting-row"><div><strong>清理旧安装包</strong><p>仅删除下载目录中旧版 QuanDeck 安装包</p></div><button className="qd-btn ghost" onClick={() => { void desktopHost()!.cleanInstallers().then(result => setMessage(`已清理 ${result.removed.length} 个安装包，释放 ${(result.freedBytes / 1024 / 1024).toFixed(1)} MB`)).catch(error => setMessage(error.message)); }}>清理</button></div>}

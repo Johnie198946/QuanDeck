@@ -584,13 +584,15 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
   }
 
   async function loadClipboardPicture(id:string,src:string) {
-      const file = [...files,...incoming].find(item=>item.id===id);
-      if (src.startsWith('blob:')) {
-        try { return await (await fetch(src)).blob(); } catch { /* Load the saved attachment below. */ }
-      }
-      if (!file) throw Error('请等图片保存后再复制。');
-      const handle = acquireNotePicture(noteId,file);
+    const saved = files.find(file => file.id === id);
+    if (saved) {
+      const handle = acquireNotePicture(noteId, saved);
       try { return await (await fetch(await handle.url)).blob(); } finally { handle.release(); }
+    }
+    if (src.startsWith('blob:')) {
+      try { return await (await fetch(src)).blob(); } catch { /* Draft preview is no longer available. */ }
+    }
+    throw Error('请等图片保存后再复制。');
   }
 
   function copySelection(event: ClipboardEvent<HTMLDivElement>) {

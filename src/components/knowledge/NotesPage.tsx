@@ -91,7 +91,9 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
         const id=noteImage||blockImage;
         const file=id && pictures.get(id);
         if (!file || handles.has(file.id)) continue;
-        const handle=acquireNotePicture(noteId,file);
+        // Large static pictures use a bounded preview. Downloads and clipboard still use the original.
+        const size = file.size > 2 * 1024 * 1024 && ['image/jpeg', 'image/png'].includes(file.type) ? 'enlarged' : undefined;
+        const handle = acquireNotePicture(noteId, file, size);
         handles.set(file.id,handle);
         void handle.url.then(url=>{
           if (!active) return;

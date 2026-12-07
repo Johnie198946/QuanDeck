@@ -1,3 +1,4 @@
+import { measureStorage } from './storage-footprint.mjs';
 import { createFlightBooking } from './flight-booking.mjs';
 import { createPriorityWorker } from './task-priority.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
@@ -63,6 +64,14 @@ const deletingProjects=new Set();
 let knowledgeReviews, googleMapsPilot;
 const graphShutdown = new AbortController();
 let maintenanceActive = false, quitting = false, projectionDrain, projectionTimer;
+let sourceScan, lastSourceScan = 0;
+function scanActiveSources() {
+  if (!core || quitting || maintenanceActive || sourceScan || Date.now() - lastSourceScan < 60_000 ||
+      !BrowserWindow.getFocusedWindow()?.isVisible() || electron.powerMonitor.getSystemIdleState(120) !== 'active') return;
+  lastSourceScan = Date.now();
+  sourceScan = core.syncTrackedSources().catch(error => broadcast('storage-error', String(error.message || error)))
+    .finally(() => { sourceScan = undefined; });
+}
 let createProjectSnapshotSync, traySync, agendaNotifier, activityReview;
 const trayActivity = new WeakMap();
 function scheduleProjections() {
@@ -97,6 +106,7 @@ const sources = new Map(), windows = new Set(), notified = new Set();
 const preferenceKeys = ['quandeck.configured-agents.v1', 'quandeck.preferences.v1'];
 const migrationKeys = ['quandeck.projects.v1', ...preferenceKeys];
 app.setName('QuanDeck');
+app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 const smokeTest = process.argv.includes('--smoke-test');
 if (smokeTest || process.env.QUANDECK_TEST_DATA) {
   const smokeData = process.env.QUANDECK_TEST_DATA || process.env.QUANDECK_SMOKE_DATA || mkdtempSync(path.join(os.tmpdir(), 'quandeck-smoke-data-'));
@@ -117,6 +127,7 @@ function prepareWindow(options) {
   const w = new BrowserWindow({ backgroundColor: '#ffffff', show: false, ...options,
     webPreferences: { ...(smokeTest && { disableHtmlFullscreenWindowResize: true }), preload: path.join(directory, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   windows.add(w); w.on('closed', () => windows.delete(w));
+  if (!smokeTest) w.on('focus', scanActiveSources);
   let lastRecovery = 0, hangStarted = 0;
   const recordIncident = (kind, details = {}) => {
     try { store?.write('runtime.last-renderer-' + kind, {at:new Date().toISOString(), version:app.getVersion(), ...details}); }
@@ -331,8 +342,12 @@ async function ensureCore() {
       syncProjectLocation(await core.getProjectSnapshot(snapshot.project.id));
     }
     await core.syncRuntime(); await updateTray(); scheduleProjections();
-    void core.syncTrackedSources?.().catch(error => broadcast('storage-error', String(error.message || error)));
-    scanTimer = setInterval(() => { void flushProjections().catch(error => broadcast('storage-error', error.message)); void core.syncTrackedSources?.().catch(error => broadcast('storage-error', String(error.message || error))); }, 60000); scanTimer.unref();
+    if (!smokeTest) scanActiveSources();
+    scanTimer = setInterval(() => {
+      void flushProjections().catch(error => broadcast('storage-error', error.message));
+      if (!smokeTest) scanActiveSources();
+    }, 60_000);
+    scanTimer.unref();
     return core;
   })();
   return corePromise;
@@ -752,7 +767,9 @@ if (ownsInstance) app.whenReady().then(async () => {
     const extension = /\.hei[cf]$/i.exec(file?.name ?? '')?.[0].toLowerCase();
     const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
       'image/heic': '.heic', 'image/heif': '.heif' }[file?.type] ?? extension;
-    if (typeof ext !== 'string' || process.platform !== 'darwin') throw Error('此图片格式需要下载原件查看。');
+    const applePhoto = ext === '.heic' || ext === '.heif';
+    if (typeof ext !== 'string' || (process.platform !== 'darwin' && (process.platform !== 'win32' || applePhoto)))
+      throw Error('此图片格式需要下载原件查看。');
     const source = store.attachmentFilePath(knowledgeFiles, fileId);
     if ((await stat(source)).size !== file.size) throw Error('图片内容与记录不一致。');
     const work = await mkdtemp(path.join(store.directory, '.picture-preview-'));
@@ -760,7 +777,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const typed = path.join(work, 'picture' + ext);
       await link(source, typed);
       const size = enlarged === true ? 2048 : 560;
-      if (ext === '.heic' || ext === '.heif') {
+      if (applePhoto) {
         const decoded = path.join(work, 'picture.jpg');
         const jpeg=await decodeApplePhoto(typed, decoded, size);
         if (nativeImage.createFromBuffer(jpeg).isEmpty()) throw Error('系统无法读取照片预览，可以下载原件。');
@@ -769,13 +786,12 @@ if (ownsInstance) app.whenReady().then(async () => {
       const picture = await nativeImage.createThumbnailFromPath(typed, {width:size,height:size});
       if (picture.isEmpty()) throw Error('系统无法读取图片，可以下载原件。');
       // Quick Look can return a HiDPI representation larger than the request.
-      const jpeg = picture.toJPEG(88);
-      const pixels = nativeImage.createFromBuffer(jpeg);
-      const {width,height} = pixels.getSize();
+      const {width,height} = picture.getSize();
       const ratio = size / Math.max(width,height);
-      return Uint8Array.from(ratio >= 1 ? jpeg : pixels.resize({
+      const preview = ratio >= 1 ? picture : picture.resize({
         width:Math.max(1,Math.round(width*ratio)),height:Math.max(1,Math.round(height*ratio)),quality:'best',
-      }).toJPEG(88));
+      });
+      return Uint8Array.from(preview.toJPEG(88));
     } finally { await rm(work, {recursive:true,force:true}); }
   });
   handle('knowledge-image', async (noteId, fileId) => {
@@ -1330,6 +1346,17 @@ if (ownsInstance) app.whenReady().then(async () => {
   });
   handle('run-open', openRun); handle('run-read', async id => (await workflowHost()).read(id)); handle('run-control', controlRun);
   handle('installers-clean', cleanInstallers);
+  let storageScan;
+  handle('storage-footprint', () => {
+    const executableDirectory = path.dirname(process.execPath);
+    const application = app.isPackaged
+      ? process.platform === 'darwin' ? path.resolve(executableDirectory, '../..') : executableDirectory
+      : undefined;
+    storageScan ??= measureStorage({ userData: app.getPath('userData'), application, metrics: app.getAppMetrics() })
+      .finally(() => { storageScan = undefined; });
+    return storageScan;
+  });
+  handle('storage-clear-http-cache', () => electron.session.defaultSession.clearCache());
   handle('workspace-backup', async () => {
     await service.runtime.flush?.(); await core?.flushRuntime?.();
     const result = await dialog.showOpenDialog(window, { properties: ['openDirectory', 'createDirectory'], title: '选择工作台备份位置' });

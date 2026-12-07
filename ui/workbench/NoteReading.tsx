@@ -355,12 +355,12 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
             <button className="qr-context-back" type="button" onClick={returnToMap}><Icon name="chevron-left" size={14}/>返回地图</button>}
         </div>
         <div role="tabpanel" tabIndex={0} className="qr-context-map" id={id+'-map-panel'} aria-labelledby={id+'-tab-map'} hidden={tab!=='map'}>
-          {showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
-          <div className="qr-context-map-frame" hidden={showingGuide}>
+          {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
+          {tab==='map' && <div className="qr-context-map-frame" hidden={showingGuide}>
             <DocumentMap key={mapVisit} routes={sidebarRoutes} focusRoute={focusRoute} focusStop={mapView?.stopIndex}
               onPlace={(place,mapRoute,stopIndex,location)=>open({kind:'place',place,mapRoute,stopIndex,presentation:'guide',
                 itinerary:location?.itinerary,readOnly:!location})}/>
-          </div>
+          </div>}
         </div>
         <div ref={setCommentHost} className="qn-comments-scroll" role="tabpanel" tabIndex={0} id={id+'-comments-panel'}
           aria-labelledby={id+'-tab-comments'} hidden={tab!=='comments'}>
