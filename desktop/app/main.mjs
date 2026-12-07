@@ -777,21 +777,25 @@ if (ownsInstance) app.whenReady().then(async () => {
       const typed = path.join(work, 'picture' + ext);
       await link(source, typed);
       const size = enlarged === true ? 2048 : 560;
-      if (applePhoto) {
+      const fullPhotoPreview = enlarged === true && ext === '.jpg';
+      if (applePhoto || (fullPhotoPreview && process.platform === 'darwin')) {
         const decoded = path.join(work, 'picture.jpg');
         const jpeg=await decodeApplePhoto(typed, decoded, size);
         if (nativeImage.createFromBuffer(jpeg).isEmpty()) throw Error('系统无法读取照片预览，可以下载原件。');
         return Uint8Array.from(jpeg);
       }
-      const picture = await nativeImage.createThumbnailFromPath(typed, {width:size,height:size});
+      const picture = fullPhotoPreview ? nativeImage.createFromPath(typed)
+        : await nativeImage.createThumbnailFromPath(typed, {width:size,height:size});
       if (picture.isEmpty()) throw Error('系统无法读取图片，可以下载原件。');
       // Quick Look can return a HiDPI representation larger than the request.
-      const {width,height} = picture.getSize();
+      const jpeg = fullPhotoPreview ? undefined : picture.toJPEG(88);
+      const pixels = jpeg ? nativeImage.createFromBuffer(jpeg) : picture;
+      const {width,height} = pixels.getSize();
       const ratio = size / Math.max(width,height);
-      const preview = ratio >= 1 ? picture : picture.resize({
+      if (ratio >= 1) return Uint8Array.from(jpeg ?? pixels.toJPEG(88));
+      return Uint8Array.from(pixels.resize({
         width:Math.max(1,Math.round(width*ratio)),height:Math.max(1,Math.round(height*ratio)),quality:'best',
-      });
-      return Uint8Array.from(preview.toJPEG(88));
+      }).toJPEG(88));
     } finally { await rm(work, {recursive:true,force:true}); }
   });
   handle('knowledge-image', async (noteId, fileId) => {
