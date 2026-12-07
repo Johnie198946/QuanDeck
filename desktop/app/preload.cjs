@@ -145,6 +145,10 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onWorkBuddyConnectionStage: callback => on('workbuddy-connect-stage', callback),
   agentSetupDirectory: () => ipcRenderer.invoke('agent-setup-directory'),
   discussionDirectory: (projectId, action) => ipcRenderer.invoke('discussion-source-directory', projectId, action),
+  ...(process.platform === 'darwin' && {
+    browseNoteCovers: parts => ipcRenderer.invoke('note-cover:browse',parts),
+    readNoteCover: parts => ipcRenderer.invoke('note-cover:read',parts),
+  }),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),
   savePreference: (key, value) => ipcRenderer.invoke('preference', key, value),
   chooseRunAttachments: id => ipcRenderer.invoke('run-attachment-choose', id),

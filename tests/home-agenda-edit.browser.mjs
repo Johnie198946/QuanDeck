@@ -19,6 +19,23 @@ try {
   const editor = page.getByRole('dialog',{name:'编辑日程',exact:true});
 
   await schedule.waitFor();
+  const composer = page.getByRole('dialog',{name:'新建待办',exact:true});
+  const add = schedule.getByRole('button',{name:'添加日程',exact:true});
+  await add.click();
+  await composer.getByRole('button',{name:'选择待办日期，2026-12-01',exact:true}).waitFor();
+  await composer.getByRole('button',{name:'选择待办时间，08:00',exact:true}).waitFor();
+  await composer.getByRole('button',{name:'取消',exact:true}).click();
+
+  await choose('2026-12-02').click();
+  await page.clock.setFixedTime(new Date('2026-12-01T08:27:00+08:00'));
+  await add.click();
+  await composer.getByRole('button',{name:'选择待办日期，2026-12-02',exact:true}).waitFor();
+  await composer.getByRole('button',{name:'选择待办时间，08:27',exact:true}).click();
+  await page.getByRole('dialog',{name:'选择时间'}).getByRole('button',{name:'清除时间'}).click();
+  await composer.getByRole('button',{name:'选择待办时间，全天',exact:true}).waitFor();
+  await composer.getByRole('button',{name:'取消',exact:true}).click();
+  await choose('2026-12-01').click();
+
   const {noteId,projectId,planId} = await page.evaluate(async () => {
     const {createScheduleTodo,readKnowledge} = await import('/src/data/knowledgeStore.ts');
     const {localDataSource:api} = await import('/src/data/repository.ts');
@@ -40,6 +57,7 @@ try {
 
   await edit('一、项目背景');
   assert.equal(await editor.getByLabel('日程标题').inputValue(),'一、项目背景');
+  await editor.getByRole('button',{name:'选择待办时间，07:56',exact:true}).waitFor();
   await editor.getByLabel('日程标题').fill('整理背景材料');
   await editor.getByRole('button',{name:/选择待办日期/}).click();
   const calendar = page.getByRole('dialog',{name:/选择日期/});

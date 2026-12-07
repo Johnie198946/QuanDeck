@@ -3,6 +3,7 @@ import '../../../ui/workbench/selection-todo.css';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { getConfiguredAgents } from '../../integration/configuredAgents';
 import { TOOL_LABELS } from '../../integration/contracts';
+import { ChatComposer, ChatSendButton } from '../../../ui/workbench/ChatComposer';
 import { Icon } from '../ui/Icon';
 import type { SelectedPassage } from './noteSelectionRange';
 
@@ -36,7 +37,7 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
   const tooLong = passage.label.length > 6000;
   const selectedQuestion = /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(passage.label.trim()) && passage.label.trim().length <= 1200
     ? passage.label.trim() : '';
-  const prompt = question.trim() || selectedQuestion || (projectId ? '结合项目现状，和我讨论这段话的可行方案。' : '');
+  const prompt = question.trim() || selectedQuestion || (projectId ? (passage.pictures ? '结合项目现状，分析所选图片。' : '结合项目现状，和我讨论这段话的可行方案。') : '');
 
   useLayoutEffect(() => {
     if (!open || typeof Highlight !== 'function') return;
@@ -188,13 +189,29 @@ export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer,bu
   useEffect(()=>{if(previewComposer)return; const dialog=ref.current; dialog?.showModal();return ()=>dialog?.close()},[]);
   const projectId = answer.discussionProjectId;
   const projectName = projects.find(project => project.id === projectId)?.name ?? answer.discussionProjectName;
-  const form = <form onSubmit={e=>{e.preventDefault();if(!busy && question.trim()){onAsk(question.trim(),{...(projectId && {discussionProjectId:projectId})});setQuestion('');}}}>
-      {!previewComposer && <><strong>追问这个回答</strong><small>{answer.question}</small></>}
-      {projectId && <p className="qd-discussion-project">
-        <Icon name="folder" size={14}/><span>项目背景</span><strong>{projectName || '原项目'}</strong>
-      </p>}
-      <textarea autoFocus={!previewComposer} rows={2} aria-label="追问" placeholder="还想问什么？" value={question} maxLength={1200} onChange={e=>setQuestion(e.target.value)} onKeyDown={sendOnEnter}/>
-      <footer>{!previewComposer && <button type="button" onClick={onDismiss}>取消</button>}<button aria-label="发送追问" disabled={busy||!question.trim()}>{previewComposer ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg> : "发送追问"}</button></footer>
-    </form>;
-  return previewComposer ? <div className="qr-drawer-compose qr-drawer-followup">{form}</div> : <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>{form}</dialog>;
+  function send() {
+    if (busy || !question.trim()) return;
+    onAsk(question.trim(),{...(projectId && {discussionProjectId:projectId})});
+    setQuestion('');
+  }
+  const project = projectId && <p className="qd-discussion-project">
+    <Icon name="folder" size={14}/><span>项目背景</span><strong>{projectName || '原项目'}</strong>
+  </p>;
+  const field = {
+    'aria-label':'追问', placeholder:'还想问什么？', value:question,
+    onChange:(event:React.ChangeEvent<HTMLTextAreaElement>)=>setQuestion(event.target.value),
+  };
+  if (previewComposer) return <div className="qpc-chat qr-note-chat-composer">
+    <ChatComposer onSend={send} field={field} actions={project}
+      send={<ChatSendButton aria-label="发送追问" disabled={busy || !question.trim()}/>}/>
+  </div>;
+  return <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>
+    <form onSubmit={event=>{event.preventDefault();send();}}>
+      <strong>追问这个回答</strong><small>{answer.question}</small>
+      {project}
+      <textarea {...field} autoFocus rows={2} maxLength={1200} onKeyDown={sendOnEnter}/>
+      <footer><button type="button" onClick={onDismiss}>取消</button>
+        <button aria-label="发送追问" disabled={busy || !question.trim()}>发送追问</button></footer>
+    </form>
+  </dialog>;
 }

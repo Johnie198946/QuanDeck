@@ -37,7 +37,7 @@ import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type Projec
 import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
 import type { ChatMaterial } from './chatMaterials';
 import './project-analysis-chat.css';
-import './chat-composer.css';
+import { ChatComposer, ChatSendButton } from './ChatComposer';
 
 export interface ProjectAnalysisChatProps {
   snapshot: Snapshot;
@@ -472,29 +472,30 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     {awayFromLatest && <div className="qpc-jump-anchor"><button type="button" title="回到最新消息" aria-label="回到最新消息"
       onClick={()=>{follow.current=true;if(thread.current)thread.current.scrollTop=thread.current.scrollHeight;setAwayFromLatest(false);}}>
       <Icon name="arrow-right" size={16}/></button></div>}
-    <form className="qpc-composer" onSubmit={e=>{e.preventDefault();void send();}}>
+    <ChatComposer onSend={()=>void send()} before={<>
       {quote && <ChatQuoteBlock quote={quote} onRemove={()=>{changeQuote();input.current?.focus();}}/>}
       {currentBranch && <div className="qpc-scope"><span>{currentBranch.title}</span><button type="button" aria-label="移除任务范围" onClick={()=>clearDraftScope()}><Icon name="close" size={11}/></button></div>}
       <ChatMaterialList items={materials.items} project={id} remove={materials.remove} disabled={busy}/>
-      <textarea aria-label="项目消息" ref={input} rows={1} value={draft} maxLength={1200} disabled={!ready||!!generation}
-        placeholder={travelOpen ? "一起规划这次旅行…" : "询问这个项目…"} onChange={e=>changeDraft(e.target.value)}
-        onKeyDown={e=>{
-          if(e.nativeEvent.isComposing || e.nativeEvent.keyCode===229)return;
-          if(e.key==='Escape' && quote){e.preventDefault();changeQuote();return;}
-          if(e.key==='Enter' && !e.shiftKey){e.preventDefault();void send();}
-        }}/>
-      <div className="qpc-composer-actions">
-        <ComposerAddMenu project={id} disabled={!ready||busy} add={materials.add} setLoading={setUploading} onIssue={setError}/>
-        <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
-          const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;
-          const next=draft.slice(0,start)+words+draft.slice(end);
-          if(next.length>1200){setError('输入已达字数上限，请缩短后再继续听写。');return;}
-          changeDraft(next);field?.focus();
-          requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
-        }}/>
-      {(live || generation && onStopGeneration) ? <button type="button" className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}><i/></button> :
-        <button type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}><Icon name={draft.trim()||materials.items.length ? "arrow-right" : "plane"} size={18}/></button>}</div>
-    </form>
+    </>} field={{
+      'aria-label':'项目消息',ref:input,value:draft,disabled:!ready||!!generation,
+      placeholder:travelOpen ? "一起规划这次旅行…" : "询问这个项目…",
+      onChange:event=>changeDraft(event.target.value),
+      onKeyDown:event=>{
+        if (event.key==='Escape' && quote) {event.preventDefault();changeQuote();}
+      },
+    }} actions={<>
+      <ComposerAddMenu project={id} disabled={!ready||busy} add={materials.add} setLoading={setUploading} onIssue={setError}/>
+      <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
+        const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;
+        const next=draft.slice(0,start)+words+draft.slice(end);
+        if(next.length>1200){setError('输入已达字数上限，请缩短后再继续听写。');return;}
+        changeDraft(next);field?.focus();
+        requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
+      }}/>
+    </>} send={(live || generation && onStopGeneration) ?
+      <button type="button" className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}><i/></button> :
+      <ChatSendButton data-activity-control="action.chat" aria-label="发送消息" idle={!draft.trim()&&!materials.items.length} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
+    }/>
     <small className="qcm-footnote"><span aria-hidden="true">ⓘ</span> AI 回复可能有误，请核对重要信息。</small>
   </section>;
 }

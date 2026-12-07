@@ -5298,15 +5298,15 @@
 }
 
 /* Dismiss controls retain the hit area supplied by their dialog, drawer, or toast. */
-button[data-qd-dismiss] {
+button:is([data-qd-dismiss], :has(> svg[data-qd-close-glyph]:only-child)) {
   min-inline-size: 24px;
   min-block-size: 24px;
   background: transparent !important;
   border-color: transparent !important;
-  border-radius: 3px !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
 }
-button[data-qd-dismiss]:focus-visible {
+button:is([data-qd-dismiss], :has(> svg[data-qd-close-glyph]:only-child)):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 1px;
 }

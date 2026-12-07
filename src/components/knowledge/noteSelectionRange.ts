@@ -92,7 +92,16 @@ function hasNoteContent(fragment: DocumentFragment) {
     !!fragment.querySelector('img,hr,input,[data-note-file],[data-note-link],[data-note-remote-image]');
 }
 
-export interface SelectedPassage { selection: NoteSelection; range: Range; label: string }
+const noteImages = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLImageElement>('img[data-note-image]'))
+  .filter(image=>!image.closest('[data-note-result-tray]'));
+
+function indexedImages(editor: HTMLElement, seed: HTMLElement) {
+  const images = noteImages(editor), indexed = noteImages(seed);
+  if (images.length !== indexed.length || images.some((image,i)=>image.dataset.noteImage !== indexed[i].dataset.noteImage)) return [];
+  return images.map((image,i)=>({image,start:Number(indexed[i].dataset.noteImageStart),end:Number(indexed[i].dataset.noteImageEnd)}));
+}
+
+export interface SelectedPassage { selection: NoteSelection; range: Range; label: string; pictures?: true }
 export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string, range: Range): SelectedPassage | undefined {
   const fragment = range.cloneContents();
   const controls = fragment.querySelectorAll('[contenteditable="false"]');
@@ -106,7 +115,17 @@ export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string
     label = editor.ownerDocument.getSelection()?.toString() ?? range.toString();
   }
   const selected = significant(label);
-  if (!selected) return;
+  const chosen = noteImages(fragment);
+  const pictures = chosen.length ? indexedImages(editor,seed).filter(({image})=>range.intersectsNode(image)) : [];
+  if (pictures.length !== chosen.length || pictures.some(({image,start,end},i)=>
+    image.dataset.noteImage !== chosen[i].dataset.noteImage || !Number.isInteger(start) ||
+    !Number.isInteger(end) || !body.slice(start,end).endsWith('(attachment:'+image.dataset.noteImage+')'))) return;
+  if (!selected) {
+    if (!pictures.length) return;
+    const start = pictures[0].start, end = pictures.at(-1)!.end;
+    if (body.slice(start,end).replace(/!\[[^\]\n]*\]\(attachment:[\w-]+\)/gu,'').trim()) return;
+    return { selection: makeSelection(body,start,end), range: range.cloneRange(), label: pictures.length === 1 ? '图片 · '+(chosen[0].alt || '笔记插图') : pictures.length+' 张图片', pictures:true };
+  }
   const prefix = document.createRange();
   prefix.selectNodeContents(editor); prefix.setEnd(range.startContainer, range.startOffset);
   const before = prefix.cloneContents();
@@ -130,12 +149,24 @@ export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string
     if (start < 0 || body.indexOf(label,start+1) >= 0) return;
     end = start + label.length;
   }
+  if (pictures.length) {
+    start = Math.min(start,pictures[0].start);
+    end = Math.max(end,pictures.at(-1)!.end);
+  }
   return { selection: makeSelection(body,start,end), range: range.cloneRange(), label };
 }
 
 export function resolveNoteRange(editor: HTMLElement, seed: HTMLElement, body: string, selection: NoteSelection): Range | undefined {
   const offset = locateSelection(body, selection);
   if (offset === undefined) return;
+  if (selection.quote.startsWith('![') && !selection.quote.replace(/!\[[^\]\n]*\]\(attachment:[\w-]+\)/gu,'').trim()) {
+    const pictures = indexedImages(editor,seed).filter(({start,end})=>start>=offset && end<=offset+selection.quote.length);
+    if (!pictures.length) return;
+    const range = document.createRange();
+    range.setStartBefore(pictures[0].image);
+    range.setEndAfter(pictures.at(-1)!.image);
+    return range;
+  }
   const glyphs = sourceGlyphs(seed, body);
   const start = glyphs.findIndex(glyph => glyph.end > offset);
   const after = glyphs.findIndex(glyph => glyph.start >= offset + selection.quote.length);

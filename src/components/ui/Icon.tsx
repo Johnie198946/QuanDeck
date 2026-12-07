@@ -314,6 +314,7 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-qd-close-glyph={name === 'close' || undefined}
       className={className}
     >
       {PATHS[name]}

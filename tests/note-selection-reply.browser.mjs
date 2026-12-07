@@ -97,7 +97,13 @@ export async function verifySelectionReply(page, origin) {
   await page.evaluate(() => window.selectionReply.releaseFailedSave());
 
   await chat.getByRole('button',{name:'重试保存'}).click();
-  await chat.getByRole('textbox',{name:'追问'}).waitFor();
+  await chat.getByRole('button',{name:'在批注中继续'}).waitFor();
+  assert.equal(await chat.getByRole('textbox',{name:'追问'}).count(),0);
+  const closeStyle = await chat.getByRole('button',{name:'关闭回答面板'}).evaluate(button=>{
+    const style = getComputedStyle(button);
+    return {background:style.backgroundColor,radius:style.borderRadius,shadow:style.boxShadow};
+  });
+  assert.deepEqual(closeStyle,{background:'rgba(0, 0, 0, 0)',radius:'0px',shadow:'none'});
   await chat.getByText('南出口',{exact:true}).waitFor();
   const saved = await page.evaluate(key => ({
     requestCount:window.selectionReply.requests.length,writeAttempts:window.selectionReply.writeAttempts,
@@ -109,7 +115,18 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(saved.note.expansions[0].answer,answer);
   assert.equal(saved.note.body.includes('南出口'),false);
 
-  const follow = chat.getByRole('textbox',{name:'追问'});
+  await chat.getByRole('button',{name:'在批注中继续'}).click();
+  await chat.waitFor({state:'hidden'});
+  const card = page.locator('.qn-comment-card[data-active=true]');
+  const thread = card.getByRole('region',{name:'批注对话'});
+  const follow = thread.locator('.qpc-composer').getByRole('textbox',{name:'追问'});
+  await follow.click();
+  assert.deepEqual(await follow.evaluate(field=>{
+    const input = getComputedStyle(field);
+    const form = getComputedStyle(field.form);
+    return {focused:document.activeElement===field, outline:input.outlineStyle, inputShadow:input.boxShadow,
+      formShadow:form.boxShadow, blackBorder:form.borderColor==='rgb(0, 0, 0)'};
+  }),{focused:true,outline:'none',inputShadow:'none',formShadow:'none',blackBorder:false});
   await follow.fill('请补上第二个路口的地标。');
   await follow.press('Shift+Enter');
   await follow.press('End');
@@ -119,12 +136,13 @@ export async function verifySelectionReply(page, origin) {
   const next = await page.evaluate(() => window.selectionReply.requests[1]);
   assert.equal(next.parentAnswerId,saved.note.expansions[0].id);
   assert.match(next.question,/地标。\n顺便说明/);
-  await chat.getByText('南出口',{exact:true}).waitFor();
+  await card.getByText('南出口',{exact:true}).waitFor();
+  await thread.getByText('等待回答',{exact:false}).waitFor();
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
-  await chat.getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
-  await chat.getByRole('textbox',{name:'追问'}).waitFor();
-  assert.equal(await chat.locator('.qr-chat-turn').count(),2);
-  await chat.getByRole('button',{name:'关闭回答面板'}).click();
+  await thread.getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
+  await follow.waitFor();
+  assert.equal(await thread.locator('.qn-comment-turn').count(),1);
+  assert.equal(await chat.count(),0);
   await reopen();
   const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
   assert.equal(persisted.length,2);

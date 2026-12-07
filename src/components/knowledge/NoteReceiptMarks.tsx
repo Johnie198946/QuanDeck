@@ -2,7 +2,7 @@ import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks'
 import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
 import { locateRevisionQuote } from '../../data/noteRevision';
-import { NoteCommentTrack } from './NoteCommentTrack';
+import { NoteCommentTrack, type CommentConversation } from './NoteCommentTrack';
 import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
 import type { NoteRevisionTarget } from './NoteRevisionActions';
 import { type KnowledgeLibrary, type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
@@ -33,6 +33,7 @@ interface Props {
   imageUrls:ReadonlyMap<string,string>;
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>;
   onOpenAnswer:(id:string)=>void;
+  conversation?:CommentConversation;
   read?: string[];
   onOpen: OpenNoteReceipt;
 }
@@ -47,7 +48,7 @@ function uniqueReceipts(anchors: ReceiptAnchor[]) {
     .sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
-export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,read,onOpen}:Props) {
+export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen}:Props) {
   const reading = useReadingDetail();
   const hasCommentDrawer=!!reading;
   const applyRevision:NoteRevisionTarget['apply']=revisionEdit.apply;
@@ -248,7 +249,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
-      onOpenAnswer={onOpenAnswer} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
+      onOpenAnswer={onOpenAnswer} conversation={conversation} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
     {trays.map(({host,anchors:group,answers:questions,key})=>{
       const records=uniqueReceipts(group);
       return createPortal(<>

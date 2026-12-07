@@ -364,7 +364,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
       add={document.documentElement.dataset.workbench === 'desktop'
-        ? <NewScheduleTodo date={date} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/>
+        ? <NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/>
         : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
       expand={expandControl}/>
     <div className="qh-panel-scroll" id="home-schedule-content">

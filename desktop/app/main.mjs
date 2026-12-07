@@ -585,6 +585,35 @@ if (ownsInstance) app.whenReady().then(async () => {
     const selected = result.canceled ? null : result.filePaths[0];
     return selected;
   });
+  if (process.platform === 'darwin') {
+    const coverTypes = new Map(Object.entries({
+      jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', avif:'image/avif',
+    }));
+    const coverType = name => coverTypes.get(path.extname(name).slice(1).toLowerCase());
+    const coverPath = async parts => {
+      if (!Array.isArray(parts) || parts.length > 32 || parts.some(part => typeof part !== 'string' ||
+        !part || part.length > 255 || part.startsWith('.') || /[/\\\0]/.test(part))) throw Error('文件夹路径无效。');
+      const home = await realpath(app.getPath('home'));
+      const target = await realpath(path.join(home,...parts));
+      const relative = path.relative(home,target);
+      if (relative.split(path.sep).some(part=>part.startsWith('.')) || path.isAbsolute(relative))
+        throw Error('无法从这里访问这个文件夹。');
+      return target;
+    };
+    handle('note-cover:browse', async parts => {
+      const entries = await readdir(await coverPath(parts),{withFileTypes:true});
+      return entries.flatMap(entry=>entry.name.startsWith('.') ? [] : entry.isDirectory() ? [{name:entry.name,folder:true}] :
+        entry.isFile() && coverType(entry.name) ? [{name:entry.name,folder:false}] : []);
+    });
+    handle('note-cover:read', async parts => {
+      const file = await coverPath(parts);
+      const type = coverType(file);
+      const info = await stat(file);
+      if (!type || !info.isFile() || info.size < 1 || info.size > 25 * 1024 * 1024)
+        throw Error('请选择 25 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片。');
+      return {name:path.basename(file), type, bytes:new Uint8Array(await readFile(file))};
+    });
+  }
   handle('executable', async () => { const result = await dialog.showOpenDialog(window, { properties: ['openFile'], title: '选择 Agent CLI 或 JavaScript 入口' }); return result.canceled ? null : result.filePaths[0]; });
   const knowledgeKey = 'quandeck.personal-knowledge.v1';
   const knowledgeFiles = 'personal-knowledge';

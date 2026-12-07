@@ -1,11 +1,19 @@
 import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createKnowledgeFileReader } from "./knowledge-attachment-text.mjs";
+import { decodeApplePhoto } from "./attachment-preview.mjs";
 
 const imageRef = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
 const maxBytes = 8 * 1024 * 1024;
 const maxAttachments = 4;
 const numbers = /^\s*(?:~~)?(\d+)[.)、．）]\s*/u;
 const bullet = /^\s*[-*+]\s+/u;
+
+export function hasSelectedNotePictures(quote) {
+  return typeof quote === "string" && Array.from(quote.matchAll(imageRef)).length > 0;
+}
 
 export function requestsNoteImages(question) {
   if (
@@ -73,7 +81,8 @@ export function imageType(bytes) {
 // Resolve inferred images from the saved selection, requested numbered item,
 // and explicitly selected reference passages against the stored note and exact revision.
 function implicitImageFiles(input, library) {
-  if (!requestsNoteImages(input.question)) return [];
+  const selectedPictures = hasSelectedNotePictures(input.selection?.quote);
+  if (!selectedPictures && !requestsNoteImages(input.question)) return [];
   const active =
     library?.notes.filter((n) => !n.archivedAt && !library.deletedNoteIds?.includes(n.id)) ?? [];
   const current = active.find((n) => n.id === input.noteId);
@@ -104,6 +113,11 @@ function implicitImageFiles(input, library) {
       start: input.selection.offset,
       end: input.selection.offset + input.selection.quote.length,
     };
+  }
+  if (selectedPictures) {
+    if (!current || !selected) throw Error("图片选区或笔记版本已变化，请保存后重新选择。");
+    collect(current, current.body.slice(selected.start, selected.end));
+    return [...files.values()];
   }
   const referencesOnly = /(?:仅|只)(?:看|读|识别|分析|描述|比较)?(?:所选)?(?:参考|引用)/u.test(
     input.question,
@@ -183,10 +197,14 @@ export async function readNoteQuestionAttachments(input, library, readAttachment
   const textReader = createKnowledgeFileReader({ readBytes: readAttachment });
   let total = 0;
   for (const { file, noteId, title } of files) {
-    total += file.size;
-    if (!Number.isSafeInteger(file.size) || file.size <= 0 || total > maxBytes)
+    const apple = /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+    const convert = apple && process.platform === "darwin";
+    if (convert && file.size > 25 * 1024 * 1024) throw Error("「" + file.name + "」超过 25 MB，请先缩小原图。");
+    if (!Number.isSafeInteger(file.size) || file.size <= 0 ||
+      (!convert && total+file.size > maxBytes))
       throw Error("本轮所选附件合计最多支持 8 MB，请缩小选择范围。");
-    if (explicit && !file.type?.startsWith("image/")) {
+    if (!convert) total += file.size;
+    if (explicit && !apple && !file.type?.startsWith("image/")) {
       const result = await textReader.read(file);
       if (!result.text?.trim()) {
         const reason = result.status === "unsupported" ? "当前客户端无法读取这种文件" :
@@ -206,8 +224,20 @@ export async function readNoteQuestionAttachments(input, library, readAttachment
     if (bytes.length !== file.size || (file.sha256 &&
       createHash("sha256").update(bytes).digest("hex") !== file.sha256.toLowerCase()))
       throw Error("「" + file.name + "」的图片内容与已保存的版本不一致，请重新选择。");
+    if (convert) {
+      const folder = await mkdtemp(join(tmpdir(),"quandeck-note-question-"));
+      try {
+        const source = join(folder, /heif/i.test(file.type+' '+file.name) ? "picture.heif" : "picture.heic");
+        await writeFile(source,bytes,{mode:0o600});
+        bytes = await decodeApplePhoto(source,join(folder,"picture.jpg"),2048);
+      } finally {
+        await rm(folder,{recursive:true,force:true});
+      }
+      total += bytes.length;
+      if (total > maxBytes) throw Error("本轮所选附件合计最多支持 8 MB，请缩小选择范围。");
+    }
     const type = imageType(bytes);
-    if (!type || type !== file.type) throw Error("「" + file.name + "」不是可读取的 PNG、JPEG、GIF 或 WebP 图片。");
+    if (!type || type !== (convert ? "image/jpeg" : file.type)) throw Error("「" + file.name + "」不是可读取的 PNG、JPEG、GIF 或 WebP 图片。");
     images.push({ noteId, id: file.id, name: file.name, title, url: "data:" + type + ";base64," + bytes.toString("base64") });
     attachments.push({ name: file.name, kind: "image", bytes: bytes.length });
   }

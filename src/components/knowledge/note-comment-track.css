@@ -82,3 +82,18 @@
 .qn-removed-follow-ups li { display: flex; justify-content: space-between; gap: 8px; }
 .qn-removed-follow-ups li span { min-width: 0; overflow-wrap: anywhere; }
 .qn-removed-follow-ups button { flex: none; text-decoration: underline; }
+
+.qn-comment-chat { margin-block-start:14px; padding-block-start:12px; border-top:1px solid var(--qr-line,#dddeda); }
+.qn-comment-chat .qr-note-chat-composer { display:block; padding:0; }
+.qn-comment-chat .qpc-composer { margin:0; }
+html[data-workbench=desktop] .qd-product-shell .qn-comment-chat .qpc-chat .qpc-composer:focus-within {
+  border-color:color-mix(in srgb,var(--qr-line) 78%,var(--qr-muted));
+  box-shadow:none;
+}
+.qn-comment-chat .qpc-composer textarea:focus {
+  outline:none;
+  box-shadow:none;
+}
+.qn-comment-turn { margin-block-end:14px; }
+.qn-comment-turn h3 { width:fit-content; max-width:92%; margin:0 0 8px auto; padding:7px 10px; border-radius:8px; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--qr-hover,#f0f1ed); }
+.qn-continue-in-comment { margin-block-start:16px; }

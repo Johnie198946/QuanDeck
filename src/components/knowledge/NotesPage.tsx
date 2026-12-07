@@ -481,7 +481,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   function ask(question: string, materials:QuestionMaterials) {
     const selected = drawerPassage ?? passage;
     if (!selected || !question.trim() || asking) return;
-    askNoteQuestion(session, selected.selection, selected.label, question, materials);
+    askNoteQuestion(session, selected.selection, selected.pictures ? selected.selection.quote : selected.label, question, materials);
     showQuestion();
     setDrawerPassage(undefined);
     dismissPassage();
@@ -503,7 +503,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     writer.current?.insertText('\n' + text);
   });
 
-  const todoTarget = useMemo(() => passage && document.documentElement.dataset.workbench === 'desktop'
+  const todoTarget = useMemo(() => passage && !passage.pictures && document.documentElement.dataset.workbench === 'desktop'
     ? selectedTodoLine(passage, view.body) : undefined, [passage, view.body]);
   const existingTodo = inlineTodos.find(item => item.lineIndex === todoTarget?.lineIndex);
   const todoAction = todoTarget && {
@@ -609,6 +609,14 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     </NoteWriter>
     {(!!receiptAnchors?.length || !!expansions.length || !!note.removedFollowUps?.length) && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}
       answers={expansions} library={library} imageUrls={imageUrls} revisionEdit={revisionEdit}
+      conversation={readingLayout ? {
+        compose:answer=><NoteFollowUp previewComposer busy={asking} answer={answer} projects={discussionProjects}
+          onDismiss={()=>{}} onAsk={(question,materials)=>{
+            askNoteQuestion(session,answer.selection,answer.selection.quote,question,materials,answer);
+          }}/>,
+        pending:questionAnchor?.parentAnswerId ? {parentAnswerId:questionAnchor.parentAnswerId,question:questionAnchor.question,
+          status:<NoteAnswerStatus session={session} imageUrls={imageUrls} noteId={note.id} files={currentFiles}/>} : undefined,
+      } : undefined}
       onOpenAnswer={id=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id});}}/>}
     {revisionEdit.active && (!readingLayout || !revisionEdit.commentId) && <div className="qn-revision-feedback" role="status">
       <span>{revisionEdit.issue || (revisionEdit.insertion ? (revisionEdit.undone ? '已撤销插入' : '已插入所选文字') : (revisionEdit.undone ? '已恢复原选段' : '已替换原选段'))}</span>
@@ -643,6 +651,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         <NoteAnswerStatus session={session} imageUrls={imageUrls} noteId={note.id} files={currentFiles}/>
       </section>}
       {reviewAnswers ? <ReviewAnswers pendingAnswerId={pendingAnswer?.id} onInsert={insertAnswer} openRequest={ideaRequest} openAnswer={ideaAnswer}
+        renderQuote={quote=>!quote || !/!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(quote) ? quote :
+          <NoteAnswerBody text={quote} noteId={note.id} files={currentFiles} imageUrls={imageUrls} full/>}
         renderFollowUp={answer=><NoteFollowUp key={answer.id} previewComposer busy={asking} answer={answer}
           projects={discussionProjects} onDismiss={()=>{}} onAsk={(question,materials)=>{
             askNoteQuestion(session,answer.selection,answer.selection.quote,question,materials,answer);

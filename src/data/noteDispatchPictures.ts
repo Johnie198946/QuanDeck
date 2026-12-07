@@ -9,6 +9,7 @@ import type { OutputAttachment } from './types';
 
 const inlineImage = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
 export const isNoteImage = (file:Pick<OutputAttachment,"type">) => /^image\/(png|jpeg|gif|webp)$/i.test(file.type);
+const isApplePhoto = (file:OutputAttachment) => /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
 
 const above = /上(?:面|方|一张)?的?(?:截图|图片|图)|(?:image|screenshot|figure) above/iu;
 const below = /下(?:面|方|一张)?的?(?:截图|图片|图)|(?:image|screenshot|figure) below/iu;
@@ -39,6 +40,7 @@ export function noteDispatchPictureChoices(note: KnowledgeNote, selection: NoteS
   const items = noteListItems(note);
   const owners = items.filter(item => start < item.blockEnd && end > item.start);
   const selectedIds = idsIn(selection.quote);
+  if (selectedIds.length && !selection.quote.replace(inlineImage,'').trim()) return accepted(selectedIds);
   if (owners.length || selectedIds.length) {
     const direct = accepted([...selectedIds,...owners.flatMap(item => item.images.map(image => image.id))]);
     if (selectedIds.length || direct.suggested.length) return direct;
@@ -97,6 +99,11 @@ export function noteDispatchFileChoices(note: KnowledgeNote, selection: NoteSele
   const end = selection.offset + selection.quote.length;
   const photos = noteDispatchPictureChoices(note, selection);
   if (!selection.quote || selection.offset < 0 || note.body.slice(selection.offset, end) !== selection.quote) return photos;
+  if (!selection.quote.replace(inlineImage,'').trim()) {
+    const ids = new Set(Array.from(selection.quote.matchAll(inlineImage), match=>match[1]));
+    const picked = note.attachments.filter(file=>ids.has(file.id) && (isNoteImage(file) || isApplePhoto(file)));
+    return {options:picked,suggested:picked,needsChoice:false};
+  }
   const pictureIds = new Set(photos.options.map(file => file.id));
   const documents = note.attachments.filter(file => !isNoteImage(file) || (file.size > normalFileLimit && !pictureIds.has(file.id)));
   if (!documents.length) return photos;
@@ -126,6 +133,13 @@ export async function copyNoteDispatchFiles(projectId: string, noteId: string, f
     if(info && !draftUrl?.startsWith('blob:')){
       const rendered=await renderPictureReference(noteId,file,info);
       const saved=await saveOutputFile(projectId,rendered,true,true);
+      copied.set(saved.id,saved);
+      continue;
+    }
+    if (isApplePhoto(file) && host?.platform==='darwin' && host.readKnowledgePicturePreview && !draftUrl?.startsWith('blob:')) {
+      const bytes = Uint8Array.from(await host.readKnowledgePicturePreview(noteId,file.id,true));
+      const name = file.name.replace(/\.hei[cf]$/i,'')+'.jpg';
+      const saved = await saveOutputFile(projectId,new File([bytes],name,{type:'image/jpeg'}),true,true);
       copied.set(saved.id,saved);
       continue;
     }

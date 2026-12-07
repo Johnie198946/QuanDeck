@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { commentMapRoutes } from '../../../ui/workbench/map/documentMapRoutes';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
@@ -15,10 +15,16 @@ import { resolveNoteRange } from './noteSelectionRange';
 import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
 import './note-comment-track.css';
 
+export type CommentConversation = {
+  compose: (answer:NoteExpansion)=>ReactNode;
+  pending?: {parentAnswerId:string; question:string; status:ReactNode};
+};
+
 type Props = {
   sheet:RefObject<HTMLElement|null>; body:string; indexed:boolean; noteId:string; answers:NoteExpansion[];
   anchors:ReceiptAnchor[]; library:KnowledgeLibrary; imageUrls:ReadonlyMap<string,string>;
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>; reading:NonNullable<ReturnType<typeof useReadingDetail>>;
+  conversation?:CommentConversation;
   onOpenAnswer:(id:string)=>void; onRead:(id:string)=>void;
 };
 interface Comment {
@@ -27,7 +33,7 @@ interface Comment {
 }
 interface Pin { id:string; x:number; y:number; count:number }
 
-export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,library,imageUrls,revisionEdit,reading,onOpenAnswer,onRead}:Props) {
+export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead}:Props) {
   const note=library.notes.find(n=>n.id===noteId);
   const comments=useMemo(()=>{
     const rows:Comment[]=(note?.annotations ?? []).map(item=>({id:'manual:'+item.id,title:'我的批注',manual:true,
@@ -213,6 +219,19 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
 
   const content=useRef<HTMLDivElement>(null);
   const active=comments.find(item=>item.id===activeId);
+  const replies: NoteExpansion[] = [];
+  let tail = active?.answer;
+  if (tail) {
+    const seen = new Set([tail.id]);
+    for (;;) {
+      const next = comments.find(item=>item.answer?.parentAnswerId === tail?.id && !seen.has(item.answer!.id))?.answer;
+      if (!next) break;
+      seen.add(next.id);
+      replies.push(next);
+      tail = next;
+    }
+  }
+  const pending = conversation?.pending?.parentAnswerId === tail?.id ? conversation?.pending : undefined;
   const setMapRoutes=reading.setCommentRoutes;
   useLayoutEffect(()=>{
     if(open)setMapRoutes(active ? commentMapRoutes(active.text,body,active.selection) : []);
@@ -288,6 +307,16 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
           </div>}
           {!item.manual && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
             target={{selection:item.selection!,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:item.id})}}/>}
+          {item.answer && tail && conversation && <section className="qn-comment-chat" aria-label="批注对话"
+            onSubmitCapture={()=>reading.open({kind:'comments',id:item.id})}>
+            {replies.map(reply=><section key={reply.id} className="qn-comment-turn">
+              <h3>{reply.question}</h3>
+              <NoteAnswerBody full text={reply.answer} noteId={noteId} files={note?.attachments}
+                expansion={reply} library={library} imageUrls={imageUrls}/>
+            </section>)}
+            {pending && <section className="qn-comment-turn"><h3>{pending.question}</h3>{pending.status}</section>}
+            {conversation.compose(tail)}
+          </section>}
         </>}
       </article>;
     })}</>,reading.commentHost)}

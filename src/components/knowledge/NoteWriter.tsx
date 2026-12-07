@@ -188,7 +188,8 @@ const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }
         }, img: ({ src, alt, node }) => {
           const source = typeof src === 'string' ? src : '';
           const id = inlineId(source);
-          if (id) return <img decoding="async" data-note-line={(node?.position?.start.line ?? 1) - 1} data-note-image={id} alt={alt ?? '图片'} />;
+          if (id) return <img decoding="async" data-note-line={(node?.position?.start.line ?? 1) - 1} data-note-image={id}
+            data-note-image-start={node?.position?.start.offset} data-note-image-end={node?.position?.end.offset} alt={alt ?? '图片'} />;
           if (source) return <span data-note-line={(node?.position?.start.line ?? 1) - 1} contentEditable={false} className="qd-writer-remote-picture" data-note-remote-image={source} data-alt={alt}>外部图片 · {alt || '图片'}</span>;
           return <span>{alt}</span>;
         } }}>
@@ -730,13 +731,20 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
         if (!id || id.startsWith('pending-')) return;
         event.preventDefault();
         event.stopPropagation();
-        readingDetail.open({kind:'image',id},event.target);
+        if (disabled || event.detail > 1) readingDetail.open({kind:'image',id},event.target);
+        else {
+          const range = document.createRange();
+          range.selectNode(event.target);
+          setRange(range);
+        }
       }}
       onKeyDownCapture={event => {
         if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLImageElement &&
             event.target.dataset.noteImage) {
           event.preventDefault();
-          event.target.click();
+          if (event.key === 'Enter' && readingDetail) {
+            readingDetail.open({kind:'image',id:event.target.dataset.noteImage},event.target);
+          } else event.target.click();
         }
       }}
       onKeyUp={event => {

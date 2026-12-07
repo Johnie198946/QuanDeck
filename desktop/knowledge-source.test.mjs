@@ -93,6 +93,39 @@ test('desktop selection IPC drops old context fields before reading anything and
   }
 });
 
+test('desktop follow-up forwards the chosen answer chain with a fresh Agent session', async () => {
+  const parent = {id:'chosen', question:'第一轮问题', answer:'选中的上一轮回答', selection:request.selection};
+  const note = {id:request.noteId, expansions:[parent,{...parent,id:'other',answer:'NEIGHBOR-ANSWER'}]};
+  await relayNoteQuestion({...request,parentAnswerId:parent.id}, {
+    projectId,connection,selectionOnly:true,readLibrary:()=>({notes:[note]}),
+    assist: input => {
+      assert.match(input.prompt,/第一轮问题/);
+      assert.match(input.prompt,/选中的上一轮回答/);
+      assert.doesNotMatch(input.prompt,/NEIGHBOR-ANSWER/);
+      return receipt;
+    },
+  });
+});
+
+test('desktop image selections send the selected bytes without inferring adjacent images', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOVz+xkAAAAASUVORK5CYII=', 'base64');
+  const quote = '对照正文\n  ![正面](attachment:front)';
+  const body = '![背面](attachment:back)\n\n'+quote;
+  const payload = {...request,revision:5,question:'这是什么意思？',selection:{offset:body.indexOf(quote),quote}};
+  const note = {id:request.noteId,title:'相册',revision:5,body,attachments:['front','back'].map(id=>({id,name:id+'.png',type:'image/png',size:png.length}))};
+  const options = {
+    projectId,connection,selectionOnly:true,
+    readLibrary:()=>({notes:[note]}),
+    readAttachment:id=>{assert.equal(id,'front');return png;},
+    assist:input=>{
+      assert.deepEqual(input.noteImages,['data:image/png;base64,'+png.toString('base64')]);
+      return {...receipt,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
+    },
+  };
+  await relayNoteQuestion(payload,options);
+  await assert.rejects(relayNoteQuestion({...payload,revision:4},options),/图片选区或笔记版本已变化/);
+});
+
 test('an idea card sends its instruction, complete current note and idea through the ordinary question relay', async () => {
   const ideaContext={
     idea:'第三步应等到两个负责人的反馈。',

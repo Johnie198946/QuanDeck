@@ -140,6 +140,8 @@ export interface DesktopHost {
   onWorkBuddyConnectionStage?(callback: (stage: WorkBuddyConnectionStage) => void): () => void;
   discussionDirectory?(projectId: string, action: 'read'|'choose'|'clear'): Promise<string | null>;
   chooseDirectory(): Promise<string | null>;
+  browseNoteCovers?(parts:string[]): Promise<{name:string; folder:boolean}[]>;
+  readNoteCover?(parts:string[]): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>}>;
   chooseExecutable(): Promise<string | null>;
   bootstrap(values: Record<string, string | null>): Promise<Record<string, string | null>>;
   answerTaskPriority?(input:{projectId:string;taskId:string;itemId?:string;question:string;answer:string;start?:boolean;retryInputId?:string}):Promise<{ok:boolean;message?:string}|void>;

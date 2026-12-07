@@ -3,10 +3,11 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
 import { Icon } from '../../src/components/ui/Icon';
 import { previewAnswerSelection } from './answerAnchor';
+import { useReadingDetail } from './ReadingDetailContext';
 
-function AnswerPanel({ label, title, quote, composer, tools, children, onClose }: {
-  label: string; title: string; quote: string; composer?: ReactNode; tools?: ReactNode;
-  children?: ReactNode; onClose: () => void;
+function AnswerPanel({ label, title, quote, composer, tools, children, onClose, turnId }: {
+  label: string; title: string; quote: ReactNode; composer?: ReactNode; tools?: ReactNode;
+  children?: ReactNode; turnId?: string; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -20,6 +21,12 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose }
     const field = label === '就这段提问' ? 'textarea[aria-label="补充问题"]' : label === '追问这个回答' ? 'textarea[aria-label="追问"]' : 'h2';
     dialog?.querySelector<HTMLElement>(field)?.focus({ preventScroll: true });
   }, [label]);
+  useLayoutEffect(() => {
+    if (!turnId) return;
+    const scroll = ref.current?.querySelector('.qr-answer-panel-scroll');
+    const lastTurn = scroll?.querySelectorAll('.qr-chat-turn');
+    if (lastTurn?.length && lastTurn.length > 1) lastTurn[lastTurn.length-1].scrollIntoView({block:'start'});
+  }, [turnId]);
   return <dialog ref={ref} className="qr-answer-panel" aria-label={label} onCancel={event => {
     event.preventDefault(); onClose();
   }}>
@@ -36,11 +43,13 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose }
   </dialog>;
 }
 
-export function ReviewAnswers({ onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
+export function ReviewAnswers({ renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
+  renderQuote:(quote:string)=>ReactNode;
   onInsert:(id:string)=>Promise<void>; pendingAnswerId?:string; items: NoteExpansion[]; body: string; renderAnswer: (item: NoteExpansion) => ReactNode;
   renderFollowUp: (item:NoteExpansion)=>ReactNode; openRequest?:{answerId:string; question:string; quote:string; parentAnswerId?:string}; requestStatus?:ReactNode; openAnswer?:{id:string};
   composer?: ReactNode; composerTitle: string; composerQuote: string; sourceSelection?: NoteSelection; onDismissComposer: () => void;
 }) {
+  const reading = useReadingDetail();
   const [historyId,setHistoryId]=useState<string>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -50,6 +59,7 @@ export function ReviewAnswers({ onInsert, pendingAnswerId, items, body, renderAn
   const request = composing ? undefined : openRequest;
   const chosen = composing ? undefined : items.find(item => item.id === (request?.answerId ?? historyId));
   const waiting = request && !chosen;
+  const parent = request?.parentAnswerId && items.find(item => item.id === request.parentAnswerId);
   const turns: NoteExpansion[] = [];
   const byId = new Map(items.map(item => [item.id, item]));
   const visited = new Set<string>();
@@ -65,6 +75,8 @@ export function ReviewAnswers({ onInsert, pendingAnswerId, items, body, renderAn
     return at !== undefined && at < sourceSelection.offset + sourceSelection.quote.length &&
       at + item.selection.quote.length > sourceSelection.offset;
   }) : [];
+  const chatTarget = chosen || parent;
+  const followInComment = !!reading && !!chosen && !chosen.sourceIdeaId;
   const eligible = chosen && previewAnswerSelection(body, chosen) !== undefined;
   const placed = !!chosen?.insertedIntoBodyAt;
   useLayoutEffect(()=>{if(openAnswer){setError('');setHistoryId(openAnswer.id);}},[openAnswer]);
@@ -96,9 +108,9 @@ export function ReviewAnswers({ onInsert, pendingAnswerId, items, body, renderAn
   if (!composing && !chosen && !request) return null;
   return <div ref={region} className="qr-answers">
     <AnswerPanel label={composing ? composerTitle : '选段回答'}
-      title={composing ? composerTitle : '选段问答'}
-      quote={composing ? composerQuote : readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '')}
-      composer={composer ?? (chosen && renderFollowUp(chosen))} onClose={closeDrawer}
+      title={composing ? composerTitle : '选段问答'} turnId={chosen?.id ?? request?.answerId}
+      quote={composing ? composerQuote : renderQuote(readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? ''))}
+      composer={composer ?? (!followInComment && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
       tools={chosen && <button type="button" className="qr-answer-add" disabled={placed || busy || chosen.id===pendingAnswerId} onClick={() => void insertAnswer(chosen)}>
         <Icon name={placed ? 'check' : 'plus'} size={15}/>{placed ? '已加入正文' : '加入正文'}
       </button>}>
@@ -114,6 +126,11 @@ export function ReviewAnswers({ onInsert, pendingAnswerId, items, body, renderAn
       {waiting && <section className="qr-chat-turn"><h3>{request.question}</h3>{requestStatus}</section>}
       {chosen && chosen.id===pendingAnswerId && requestStatus}
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
+      {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>{
+        closeDrawer();
+        reading.open({kind:'comments',id:'answer:'+chosen.id});
+        requestAnimationFrame(()=>reading.commentHost?.querySelector<HTMLTextAreaElement>('.qn-comment-card[data-active=true] textarea[aria-label="追问"]')?.focus());
+      }}>在批注中继续</button>}
       {error && <p className="qr-answer-notice" role="alert">{error}</p>}
     </AnswerPanel>
   </div>;

@@ -2,7 +2,7 @@ import { setAgendaQuestion } from '../../data/agendaQuestions';
 import { findIdeaPassage, readableBlocks } from '../../../ui/workbench/NoteBlocks';
 import { capturePreviewAnchor } from '../../../ui/workbench/answerAnchor';
 import { methodBoards } from '../../data/methodBoards';
-import type { NoteExpansion, NoteSelection, QuestionMaterials } from '../../data/knowledgeNotes';
+import { locateSelection, type NoteExpansion, type NoteSelection, type QuestionMaterials } from '../../data/knowledgeNotes';
 import { removeDeletedReferences } from '../../data/deleteKnowledgeNote';
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import { desktopHost } from '../../integration/desktop';
@@ -15,7 +15,7 @@ type QuestionState =
   | { status: 'answered'; answerId: string; sourceIdeaId?:string; notice?: string };
 
 // A note can be closed and reopened while its Agent is answering.
-const active = new WeakMap<DraftSession, {id:string; answerId:string; selection:NoteSelection; quote:string; question:string; ideaId?:string}>();
+const active = new WeakMap<DraftSession, {id:string; answerId:string; selection:NoteSelection; quote:string; question:string; ideaId?:string; parentAnswerId?:string}>();
 export const activeNoteQuestion = (session:DraftSession) => active.get(session);
 const questions = new WeakMap<DraftSession, QuestionState>();
 export const noteQuestionState = (session: DraftSession) => questions.get(session);
@@ -47,6 +47,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   const answerId = crypto.randomUUID();
   const askedAt = Date.now();
   const agenda = discussionProjectId ? {noteId:session.noteId, answerId, projectId:discussionProjectId, question, askedAt} : undefined;
+  const usesPictures = /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
   const input = {
     noteId: session.noteId, question, ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
@@ -79,7 +80,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   async function send() {
     if (session.discarded || noteQuestionBusy(session)) return;
     const requestId: string = crypto.randomUUID();
-    active.set(session,{id:requestId,answerId,selection,quote,question,ideaId:ideaContext?.blockId});
+    active.set(session,{id:requestId,answerId,selection,quote,question,ideaId:ideaContext?.blockId,parentAnswerId});
     const since = Date.now();
     if (agenda) setAgendaQuestion(agenda,true);
     publish(session, { status: 'waiting', since });
@@ -93,7 +94,15 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
           publish(session, { status: 'waiting', since, stage: progress.stage, text: progress.text });
         }
       });
-      const result = await host.expandKnowledge({...input, requestId});
+      let pictureSelection;
+      if (usesPictures) {
+        const savedNote = await flushDraft(session,true);
+        if (session.discarded) return;
+        const offset = savedNote && locateSelection(savedNote.body, selection);
+        if (!savedNote || offset === undefined) throw new Error('图片选区已变化，请重新选择。');
+        pictureSelection = { selection: {quote:selection.quote, offset}, revision:savedNote.revision };
+      }
+      const result = await host.expandKnowledge({...input, ...pictureSelection, requestId});
       if(session.discarded) return;
       if (discussionProjectId && (result.discussionProjectId !== discussionProjectId || !result.discussionProjectName)) {
         throw new Error('未收到所选项目的背景，请重试提问');
@@ -102,7 +111,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
         answer: result.answer, sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
     } catch (error) {
       if (agenda) setAgendaQuestion(agenda,false);
-      publish(session, { status: 'failed', message: error instanceof Error ? error.message : '提问未完成', retry: () => void send() });
+      publish(session, { status: 'failed', message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '') : '提问未完成', retry: () => void send() });
     } finally { unsubscribe?.(); }
   }
   void send();

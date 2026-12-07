@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { createScheduleTodo } from '../../src/data/knowledgeStore';
+import { dateInZone, timeInZone } from '../../src/data/timeline';
 import { Icon } from '../../src/components/ui/Icon';
 import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string;
   initial?: {title: string; time: string};
+  defaultTime?: string;
   allowAllDay?: boolean;
   close: () => void;
   onSave: (title: string, date: string, time: string) => Promise<void>;
@@ -16,7 +18,7 @@ export function ScheduleTodoComposer({ date, initial, allowAllDay = true, close,
   const dialog = useRef<HTMLDialogElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
-  const [title,setTitle] = useState(initial?.title ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? '');
+  const [title,setTitle] = useState(initial?.title ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
   useEffect(() => {
@@ -62,19 +64,23 @@ export function ScheduleTodoComposer({ date, initial, allowAllDay = true, close,
 }
 
 export function NewScheduleTodo({ date, zone, onSaved }: {
-  date: string; zone: string; onSaved: (day: string) => void;
+  date?: string; zone: string; onSaved: (day: string) => void;
 }) {
-  const [open,setOpen] = useState(false);
+  const [draft,setDraft] = useState<{date:string;time:string}>();
   const trigger = useRef<HTMLButtonElement>(null);
+  function open() {
+    const now = Date.now();
+    setDraft({date:date ?? dateInZone(now,zone),time:timeInZone(now,zone)});
+  }
   function close() {
-    setOpen(false);
+    setDraft(undefined);
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
       <Icon name="plus" size={16}/><span>添加日程</span>
     </button>
-    {open && <ScheduleTodoComposer date={date} close={close} onSave={async (title,day,time)=>{
+    {draft && <ScheduleTodoComposer date={draft.date} defaultTime={draft.time} close={close} onSave={async (title,day,time)=>{
       await createScheduleTodo(title,day,time,zone); close(); onSaved(day);
     }}/>}
   </>;
