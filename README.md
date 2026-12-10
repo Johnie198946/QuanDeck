@@ -4,14 +4,14 @@
 
 ![QuanDeck 首页，左侧是日程，右侧是任务管理](docs/images/workbench-current.png)
 
-## 下载 v0.34.124
+## 下载 v0.34.125
 
 | 平台 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| macOS Apple Silicon | [下载 DMG](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.124/QuanDeck-0.34.124-mac-arm64.dmg) | 打开 DMG，将 QuanDeck 拖到「应用程序」。 |
-| Windows x64 | [下载安装向导](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.124/QuanDeck-0.34.124-win-x64-Setup.exe) | 运行 Setup，按向导选择安装范围与目录。安装目录内提供卸载程序。 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.125/QuanDeck-0.34.125-mac-arm64.dmg) | 打开 DMG，将 QuanDeck 拖到「应用程序」。 |
+| Windows x64 | [下载安装向导](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.125/QuanDeck-0.34.125-win-x64-Setup.exe) | 运行 Setup，按向导选择安装范围与目录。安装目录内提供卸载程序。 |
 
-[版本说明和 SHA-256 校验值](https://github.com/Johnie198946/QuanDeck/releases/tag/v0.34.124) · [安装与卸载说明](desktop/README.md) · [历史版本](https://github.com/Johnie198946/QuanDeck/releases)
+[版本说明和 SHA-256 校验值](https://github.com/Johnie198946/QuanDeck/releases/tag/v0.34.125) · [安装与卸载说明](desktop/README.md) · [历史版本](https://github.com/Johnie198946/QuanDeck/releases)
 
 macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode 签名。
 

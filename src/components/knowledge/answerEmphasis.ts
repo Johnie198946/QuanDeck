@@ -1,9 +1,11 @@
+type SourcePoint = { line: number; column: number; offset?: number };
+
 type AnswerNode = {
   type: string;
   value?: string;
   children?: AnswerNode[];
   data?: { hProperties?: Record<string, unknown> };
-  position?: { start: { offset?: number }; end: { offset?: number } };
+  position?: { start: SourcePoint; end: SourcePoint };
 };
 
 const text = (value: string): AnswerNode => ({ type: 'text', value });
@@ -27,17 +29,28 @@ function repair(node: AnswerNode, source: string): AnswerNode[] {
     }
   }
   if (node.type !== 'text' || !node.value?.includes('**')) return [node];
-  const raw = source.slice(node.position.start.offset, node.position.end.offset);
+  const {line, column, offset} = node.position.start;
+  if (offset === undefined) return [node];
+  const raw = source.slice(offset, node.position.end.offset);
   if (raw.includes('\\*')) return [node];
+
+  // Markdown-to-HTML conversion drops points that lack a line and column.
+  const pointAt = (index: number): SourcePoint => {
+    const lines = raw.slice(0, index).split(/\r\n|\r|\n/u);
+    return {
+      line: line + lines.length - 1,
+      column: lines.length === 1 ? column + index : lines.at(-1)!.length + 1,
+      offset: offset + index,
+    };
+  };
   const parts: AnswerNode[] = [];
   let cursor = 0;
   let rawCursor = 0;
   const segment = (value:string) => {
     const start = raw.indexOf(value, rawCursor);
-    if (start<0 || node.position?.start.offset===undefined) return text(value);
+    if (start<0) return text(value);
     rawCursor = start + value.length;
-    const base=node.position.start.offset;
-    return {...text(value),position:{start:{offset:base+start},end:{offset:base+rawCursor}}};
+    return {...text(value),position:{start:pointAt(start),end:pointAt(rawCursor)}};
   };
   for (const hit of node.value.matchAll(/(?<!\*)\*\*([^*\n]+?)\*\*(?!\*)/gu)) {
     const label = hit[1].trimEnd(), end = hit.index! + hit[0].length;

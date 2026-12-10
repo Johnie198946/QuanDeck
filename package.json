@@ -1,6 +1,6 @@
 {
   "name": "quandeck",
-  "version": "0.34.124",
+  "version": "0.34.125",
   "private": true,
   "type": "module",
   "scripts": {
