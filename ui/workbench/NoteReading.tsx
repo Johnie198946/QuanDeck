@@ -20,6 +20,7 @@ import type { PictureInfo } from '../../src/data/notePictureGallery';
 import { DeferredNoteImage } from '../../src/components/knowledge/NoteThumbnail';
 import { pictureGroups, ReadingPictures } from './ReadingPictures';
 import { ReadingDetailContext, type ReadingView } from './ReadingDetailContext';
+import { ExperienceHint } from './ExperienceHint';
 import { ReadingUpdateMarks } from './ReadingUpdateMarks';
 import { ReadingAnswerMessage, ReadingUpdateEntry } from './ReadingUpdateEntry';
 import { ReadingPlacePicker } from './ReadingPlacePicker';
@@ -324,6 +325,7 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
         openMap:(route,index)=>open({kind:'place',presentation:'map',readOnly:true,mapRoute:route,stopIndex:index,place:route.stops?.[index] ?? route.from}),
         openPlace:(place,mapRoute,index)=>open({kind:'place',presentation:'guide',readOnly:true,place,mapRoute,stopIndex:index})
       }}>{children}</SplitRouteContext.Provider></div>
+      <ExperienceHint host={main} selector=".qd-writer-content" titleSelector=".qd-note-title" text={body} title={title} sourceId={note.id} disabled={isOpen && compact}/>
       {indexed && <ReadingUpdateMarks host={main} body={body} updates={inlineEdits} openKey={isOpen && view.kind==='updates'?view.pin:undefined} open={(pin,el)=>open({kind:'updates',line:pin.line,pin:pin.key,updateIds:pin.ids},el)}/>}
       <aside ref={contextPane} className="qr-note-context" data-context={tab} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记地图与批注" inert={compact && isOpen}>
         <ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>

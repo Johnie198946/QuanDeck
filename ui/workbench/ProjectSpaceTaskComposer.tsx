@@ -1,3 +1,6 @@
+import {captureSpokenExperience} from '../../src/data/experienceEvidence';
+import {ExperienceHint} from './ExperienceHint';
+import {ExperienceSavedNotice} from './ExperienceSavedNotice';
 import {taskKey} from '../../src/data/collaboration';
 import {deliveryReview,directAcceptanceCommand,isApprovalReply} from '../../src/data/deliveryReview';
 import {readKnowledge} from '../../src/data/knowledgeStore';
@@ -31,7 +34,16 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
   const [draft,setDraft]=useState(()=>readTaskInputDraft(localStorage,storageKey));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const fileInput=useRef<HTMLInputElement>(null),locked=useRef(false),alive=useRef(true);
-  const latest=useRef(draft);
+  const latest=useRef(draft),field=useRef<HTMLTextAreaElement>(null);
+  const [experience,setExperience]=useState<{id:string;label:string}>();
+  async function rememberInput(id:string,text:string) {
+    try {
+      const result=await captureSpokenExperience({text,mode:'instruction',source:{
+        id,kind:'task',projectId,taskId,title:branch.title,quote:text},context:{title:branch.title,previous:(itemId?display.orchestrations?.[taskId]?.items[itemId]?.inputs:branch.task.inputs)?.at(-1)?.text}});
+      if(alive.current && result.receiptId)setExperience({id:result.receiptId,label:result.action==='save'?'已记住':'经验已更新'});
+      if(alive.current && result.action==='unresolved')setError('请在经验目录选中要修改的经验。');
+    } catch {if(alive.current)setError('任务记录已保存，经验保存失败。');}
+  }
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   function update(next:TaskInputDraft) {
     latest.current=next;
@@ -102,6 +114,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       const result=await api.addTaskInput(projectId,taskId,submitted.text,inputId,submitted.attachments,{itemId,personal:!send});
       if(!result.ok)throw Error(result.message || '记录保存失败。');
       saved=true;
+      if(submitted.text.trim())void rememberInput(inputId,submitted.text);
       if(send)await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId);
       if(alive.current)setNotice(send?'已收到执行回执。':'个人记录已保存。');
     }catch(cause){
@@ -127,7 +140,8 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
   const canSend=(approving || writebackRequest || !closed && !pendingAgentChange) && !busy && hasTaskInput(draft);
   return <form className="qps-task-composer" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
-    <textarea rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
+    <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
+    <textarea ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
       onChange={e=>update(newTaskInputDraft(e.target.value,draft.attachments))}
       onKeyDown={event=>{
         if (event.key!=='Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.keyCode===229) return;
@@ -147,6 +161,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
       <button type="button" className="qps-send" aria-label={approving?'确认验收':'提交给 AI'} title={approving?'确认验收':pendingAgentChange && !writebackRequest ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}><Icon name="send" size={15}/></button>
     </div>
+    {experience && <ExperienceSavedNotice key={experience.id} receiptId={experience.id} label={experience.label} dismiss={()=>setExperience(undefined)}/>}
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </form>;
 }

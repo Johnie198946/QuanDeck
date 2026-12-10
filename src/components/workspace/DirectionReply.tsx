@@ -1,3 +1,4 @@
+import {captureSpokenExperience} from '../../data/experienceEvidence';
 import { useId, useRef, useState } from 'react';
 import type { IdeaPlan } from '../../data/types';
 import type { RuntimeCommands } from '../../data/runtimeContracts';
@@ -80,6 +81,9 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
       const result = await runtime.sendDirectionMessage({projectId:snap.project.id, planId:plan.id, scope, agentId:agent.id,
         draftVersion:plan.draftVersion, conclusionId:latest?.id, messageId:draft.messageId, text:latestText});
       if (!result.ok) { setSource(result.sessionId ?? ''); setRecovery(result.recovery); throw Error(result.message || '意见暂未发送，请重试'); }
+      void captureSpokenExperience({text:latestText,mode:'instruction',
+        source:{id:draft.messageId,kind:'task',title:plan.title,projectId:snap.project.id,taskId:plan.taskId,quote:latestText},
+        context:{title:plan.title}},plan.taskId ?? plan.id).catch(()=>setError('意见已发送，经验保存失败。'));
       setSent('已发送'); setSentQuestion({ text:latestText, previousReply:latest?.id });
       setDraft(emptyDraft());
       try { sessionStorage.removeItem(key); } catch { /* Sent receipt remains visible. */ }

@@ -308,6 +308,42 @@ export function createLocalStore(directory) {
       maintenance = createStorageMaintenance(directory, db, library, factsOf); outbox = createDurableOutbox(db);
     } catch (error) { try { db.close(); } catch {} rmSync(openingFile, { force: true }); throw error; }
   }
+  const experiencePrefix = 'quandeck.experience.v1:';
+  function experienceKey(part) {
+    if (part !== 'device' && !(typeof part === 'string' && /^[ps]:[^\u0000-\u001f]{1,320}$/u.test(part))) throw Error('经验范围无效');
+    return experiencePrefix + part;
+  }
+  function readExperiencePart(part) {
+    const row = db.prepare('SELECT value,revision FROM documents WHERE key=?').get(experienceKey(part));
+    return {version:row?.revision ?? 0, raw:row?.value ?? null};
+  }
+  function compareExperiencePart(part, expected, raw, sourceVersion) {
+    const key = experienceKey(part);
+    if (!Number.isSafeInteger(expected) || expected < 0 || typeof raw !== 'string' || Buffer.byteLength(raw) > 24 * 1024 * 1024)
+      throw Error('经验写入数据无效');
+    const doc = JSON.parse(raw);
+    if (doc?.schema !== 1 || (part.startsWith('s:') ? !Array.isArray(doc.rows) || doc.sourceVersion !== sourceVersion :
+        !Array.isArray(doc.events) || !Array.isArray(doc.outcomes))) throw Error('经验内容格式无效');
+    // The project fence, source revision and destination revision must be checked under
+    // the same SQLite writer lock, including when another process has opened the store.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const projectId = part !== 'device' && part.slice(2);
+      if (projectId && (maintenance.erasedIds().has(projectId) || !db.prepare('SELECT 1 FROM project_documents WHERE project=?').get(projectId))) throw Error('经验所属项目已不可用');
+      const revision = k => db.prepare('SELECT revision FROM documents WHERE key=?').get(k)?.revision ?? 0;
+      const matches = revision(key) === expected && (!part.startsWith('s:') || revision(experiencePrefix + 'p:' + projectId) === sourceVersion);
+      if (matches) upsert.run(key,raw);
+      db.exec('COMMIT');
+      return matches;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  function experienceVersions() {
+    const rows = db.prepare('SELECT key,revision FROM documents WHERE key GLOB ?').all(experiencePrefix+'*');
+    return Object.fromEntries(rows.map(row => [row.key.slice(experiencePrefix.length), row.revision]));
+  }
   const storage = {
     getItem: key => {if(key!==PROJECTS)return get.get(key)?.value??null;const value=readStoredProjectLibrary(db);return value===undefined?null:JSON.stringify(value);},
     readProjectLibrary: () => { db.exec('BEGIN');try { const result={library:library(),revision:db.prepare('SELECT revision FROM documents WHERE key=?').get(PROJECTS)?.revision??0};db.exec('COMMIT');return result; }catch(error){db.exec('ROLLBACK');throw error;} },
@@ -367,6 +403,7 @@ export function createLocalStore(directory) {
     erasedProjectIds: () => [...maintenance.erasedIds()],
     isProjectErased: id => maintenance.erasedIds().has(id),
     validateEraseProject: request => maintenance.validateErase(request),
+    experienceVersions, readExperiencePart, compareExperiencePart,
     eraseProject: request => { indexedProjects.clear(); return maintenance.erase(request); },
     discussionSourceDirectory: projectId => db.prepare('SELECT directory FROM discussion_source_directories WHERE project=?').get(projectId)?.directory,
     setDiscussionSourceDirectory(projectId, directory) {

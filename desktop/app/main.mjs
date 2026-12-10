@@ -697,6 +697,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     return result;
   });
+  handle('experience-versions', () => store.experienceVersions());
+  handle('experience-read', part => store.readExperiencePart(part));
+  handle('experience-compare', (part, expected, raw, sourceVersion) => {
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试');
+    const written = store.compareExperiencePart(part, expected, raw, sourceVersion);
+    if (written) broadcast('experiences-changed', null);
+    return written;
+  });
   handle('knowledge-read', () => store.storage.getItem(knowledgeKey));
   handle('knowledge-todo-due', async text => {
     if (typeof text !== 'string') throw new Error('请先选择一行笔记');

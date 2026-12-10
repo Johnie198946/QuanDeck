@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { getConfiguredAgents } from '../../integration/configuredAgents';
 import { TOOL_LABELS } from '../../integration/contracts';
 import { ChatComposer, ChatSendButton } from '../../../ui/workbench/ChatComposer';
+import { ExperienceSaveAction } from './ExperienceSaveAction';
 import { Icon } from '../ui/Icon';
 import type { SelectedPassage } from './noteSelectionRange';
 
@@ -18,11 +19,11 @@ type Props = {
   todoAction?: { line: number; text: string; exists: boolean; toggle: () => void };
   projects: DiscussionProject[]; defaultProjectId?: string;
   passage: SelectedPassage; busy: boolean; error: string;
-  onCollect?: () => void;
+  onCollect?: () => void; onSaveExperience?: () => void;
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, materials:QuestionMaterials) => void;
 };
 
-export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, todoAction}: Props) {
+export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
   const review = document.documentElement.dataset.workbench === 'desktop';
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -138,6 +139,7 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
         aria-haspopup="dialog" title="收藏到项目" disabled={busy} onMouseDown={event=>event.preventDefault()} onClick={onCollect}>
         <Icon name="bookmark" size={14}/><span>收藏</span>
       </button>}
+      {onSaveExperience && <ExperienceSaveAction className="qd-passage-trigger" disabled={busy} onClick={onSaveExperience}/>}
       {todoAction && <button type="button" className="qd-passage-trigger qr-selection-todo"
         aria-label={(todoAction.exists ? '取消待办 · 第 ' : 'to do · 设为待办 · 第 ') + todoAction.line + ' 行'}
         title={(todoAction.exists ? '取消待办并保留原文 · ' : '将此行加入日程 · ') + todoAction.text}

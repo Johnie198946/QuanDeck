@@ -58,6 +58,8 @@ function copyTree(from, to) {
   else copyFileSync(from, to);
 }
 const knowledgeKey = 'quandeck.personal-knowledge.v1';
+const experienceKey = (area,id) => 'quandeck.experience.v1:'+area+':'+id;
+const ownedExperienceKeys = ids => ids.flatMap(id => [experienceKey('p',id),experienceKey('s',id)]);
 const threadsKey = 'runtime.note-thread-bindings';
 function removeProjectThreads(value, ids) {
   if (!value) return value;
@@ -110,10 +112,12 @@ function eraseDatabase(db, ids, records=[]) {
   const profiles=db.prepare("SELECT value FROM documents WHERE key='quandeck.configured-agents.v1'").get();
   const removeConnections=new Set(removableProjectConnections({library:readStoredProjectLibrary(db),runs:runRow?JSON.parse(runRow.value):[],profiles:profiles?JSON.parse(profiles.value):[],connections:connectionRow?JSON.parse(connectionRow.value):[],projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
   const filteredConnections=connectionRow?JSON.parse(connectionRow.value).filter(connection=>!removeConnections.has(connection.connectionId)):[];
-  if (activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
+  const experienceKeys = ownedExperienceKeys(ids);
+  if (!experienceKeys.some(key=>db.prepare('SELECT 1 FROM documents WHERE key=?').get(key)) && activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
   db.exec('PRAGMA secure_delete=ON; BEGIN IMMEDIATE');
   try {
     db.exec('DROP TRIGGER IF EXISTS immutable_facts_delete');
+    for (const key of experienceKeys) db.prepare('DELETE FROM documents WHERE key=?').run(key);
     for (const id of ids) db.prepare('DELETE FROM immutable_facts WHERE project=?').run(id);
     if (activity !== retainedActivity) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedActivity,activityReviewKey);
     if (threads !== retainedThreads) db.prepare('UPDATE documents SET value=?,revision=revision+1 WHERE key=?').run(retainedThreads,threadsKey);
@@ -155,6 +159,7 @@ function scrubMigrationCopies(directory, ids, records=[]) {
       const documents=readJSON(file,{}), raw=documents[PROJECTS_KEY];
       if (raw) { const library=JSON.parse(raw);
         if(documents['runtime.connections']){const remove=new Set(removableProjectConnections({library,runs:JSON.parse(documents['runtime.runs']??'[]'),profiles:JSON.parse(documents['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(documents['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));documents['runtime.connections']=JSON.stringify(JSON.parse(documents['runtime.connections']).filter(connection=>!remove.has(connection.connectionId)));} for(const id of ids)delete library.projects?.[id]; if(ids.includes(library.activeProjectId))library.activeProjectId=Object.keys(library.projects??{})[0]??null; documents[PROJECTS_KEY]=JSON.stringify(library); }
+      for(const key of ownedExperienceKeys(ids))delete documents[key];
       if(documents[threadsKey]) documents[threadsKey] = removeProjectThreads(documents[threadsKey],ids);
       if(documents[knowledgeKey])documents[knowledgeKey]=removeProjectWorkbenchData(documents[knowledgeKey],ids);
       if(documents['runtime.runs'])documents['runtime.runs']=JSON.stringify(JSON.parse(documents['runtime.runs']).filter(run=>!ids.includes(run.projectId)));
@@ -180,7 +185,8 @@ function backupWitness(directory, ids, records=[]) {
     const library=readStoredProjectLibrary(check), projects=Object.fromEntries(Object.entries(library?.projects??{}).filter(([id])=>!ids.includes(id)));
     const rawDocuments=check.prepare('SELECT key,value FROM documents ORDER BY key').all(),raw=Object.fromEntries(rawDocuments.map(row=>[row.key,row.value]));
     const remove=new Set(removableProjectConnections({library,runs:JSON.parse(raw['runtime.runs']??'[]'),profiles:JSON.parse(raw['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(raw['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
-    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY).map(row=>row.key===activityReviewKey ? {...row,value:stripActivitySources(row.value,projectActivityPrefixes(ids))} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:removeProjectWorkbenchData(row.value,ids)} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
+    const removedExperienceKeys=new Set(ownedExperienceKeys(ids));
+    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY && !removedExperienceKeys.has(row.key)).map(row=>row.key===activityReviewKey ? {...row,value:stripActivitySources(row.value,projectActivityPrefixes(ids))} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:removeProjectWorkbenchData(row.value,ids)} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
     const facts=check.prepare('SELECT project,collection,id,payload,sha256 FROM immutable_facts ORDER BY project,collection,id').all().filter(row=>!ids.includes(row.project));
     return hash({library:library?{...library,projects,activeProjectId:null}:null,documents,facts});
   } finally {check.close();}

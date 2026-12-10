@@ -45,7 +45,8 @@ function LibraryCard({entry,badge,onOpen,onDelete}:{
   </li>;
 }
 
-export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, returnId }: {
+export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
+  mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: ReactNode;
   entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
   onDelete: (note: KnowledgeNote) => void; badge: (note: KnowledgeNote) => ReactNode; returnId?: string;
 }) {
@@ -56,16 +57,20 @@ export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, retu
     .filter(section => section.cards.length);
   useLayoutEffect(() => {
     const id = restoreId.current;
-    if (!id) return;
+    if (!id || mode !== 'notes') return;
     restoreId.current = undefined;
     const card = index.current?.querySelector<HTMLButtonElement>('[data-library-id="' + CSS.escape(id) + '"]');
     (card ?? index.current?.querySelector<HTMLButtonElement>('.qr-new-note'))?.focus({ preventScroll: true });
     card?.scrollIntoView({ block: 'nearest' });
-  }, [entries]);
+  }, [entries, mode]);
 
   const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   return <section className="qr-library-page" aria-labelledby="qr-library-title" ref={index}>
-    <DirectoryHeader title="笔记库" icon="pencil" id="qr-library-title">{createButton}</DirectoryHeader>
+    <DirectoryHeader title="笔记库" icon="pencil" id="qr-library-title" center={<div className="qd-library-mode" role="group" aria-label="笔记库视图">
+      <button type="button" aria-pressed={mode === 'notes'} onClick={() => onMode('notes')}>笔记</button>
+      <button type="button" aria-pressed={mode === 'experience'} onClick={() => onMode('experience')}>经验</button>
+    </div>}>{createButton}</DirectoryHeader>
+    {mode === 'experience' ? experience :
     <div className="qr-library-collection" aria-label="全部笔记">
       {groups.map(({name, cards}) => <section className="qr-library-section" key={name}
         aria-label={name + '的笔记'}>
@@ -78,6 +83,6 @@ export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, retu
         <h2>写下第一篇笔记</h2>
         <p>在这里收集文字、图片和附件。</p>
       </section>}
-    </div>
+    </div>}
   </section>;
 }

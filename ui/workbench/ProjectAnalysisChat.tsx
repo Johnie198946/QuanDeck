@@ -1,3 +1,6 @@
+import {captureSpokenExperience} from '../../src/data/experienceEvidence';
+import {ExperienceSavedNotice} from './ExperienceSavedNotice';
+import {ExperienceHint} from './ExperienceHint';
 import { sessionView } from '../../src/data/derive';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
@@ -79,6 +82,14 @@ function Assistant({children,sourceId,revision}:{children:ReactNode;sourceId?:st
 
 export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting }:ProjectAnalysisChatProps) {
   const {api,refreshProjects}=useWorkdeck();
+  const [experienceReceipt,setExperienceReceipt]=useState<{id:string;label:string}>();
+  async function remember(input:Parameters<typeof captureSpokenExperience>[0]){
+    try {
+      const result=await captureSpokenExperience(input,input.source.taskId ?? input.source.id);
+      if(result.action==='unresolved')setError('有几条经验可能符合。请在经验目录选中要改的那条。');
+      if(result.receiptId) setExperienceReceipt({id:result.receiptId,label:result.action==='save' || !result.action?'已记住':'经验已更新'});
+    } catch {setError('经验未能保存，可选中原句后重试。');}
+  }
   const [choosingTask,setChoosingTask]=useState<{options:ProjectBranch[];previous?:ProjectChatTurn}>();
   const [chosenTask,setChosenTask]=useState('');
   const executionTime=useMemo(()=>new Intl.DateTimeFormat('zh-CN',{
@@ -233,6 +244,14 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     let started=false;
     try {
       await beginChatTurn(id,turn,previous);started=true;
+      if(!previous && !choice) {
+        const prior=history.at(-1);
+        const adopted=/(?:我(?:也)?(?:采纳|采用)|(?:照|按)(?:这个|这条|刚才|上面)(?:办法|建议)?(?:做|办|用|来)|下回也用)/u.test(question);
+        const aiPassage=adopted && (messageQuote ? messageQuote.source!=='user' && messageQuote.text : prior?.reply?.text);
+        void remember({text:question,mode:'instruction',
+          source:{kind:aiPassage?'ai':'task',id:turn.id,title:snapshot.project.name,projectId:id,taskId:turn.scope?.taskId,quote:aiPassage || question},
+          context:{title:currentBranch?.title ?? snapshot.project.name,previous:messageQuote?.text ?? prior?.reply?.text ?? prior?.question}});
+      }
       controller.signal.throwIfAborted();
       if(!previous && !choice){changeDraft('');clearDraftScope();changeQuote(undefined);}
       let reply:ChatReply;
@@ -397,6 +416,8 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
         {turn.status==='failed' && !turn.execution && <button type="button" disabled={busy} onClick={()=>void send(turn,true)}>查看本地项目资料</button>}</div></>}
     </Assistant>;
   }
+  const lastTurn=history.at(-1);
+  const recentText=lastTurn?[lastTurn.question,lastTurn.reply?.text].filter(Boolean).join('\n'):'';
   return <section className="qpc-chat" aria-label="项目对话消息">
     {choosingTask&&<ConfirmDialog title="继续哪个任务？" text="选择本条消息要交给的任务。" confirmLabel="继续执行"
       confirmDisabled={!chosenTask} onClose={()=>setChoosingTask(undefined)} onConfirm={()=>{
@@ -465,7 +486,14 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       </Assistant></div>)}
       {generation}
     </div>
-    <ChatPassageAsk thread={thread} disabled={!ready||busy} onIssue={setError} onAsk={next=>{
+    {draft.trim() ? <ExperienceHint host={input} text={draft} projectId={id}/>
+      : lastTurn && <ExperienceHint host={thread} selector={'[data-quote-id="'+CSS.escape(lastTurn.id)+'"] [data-qpc-passage]'}
+          text={recentText} projectId={id} sourceId={lastTurn.id}/>}
+    <ChatPassageAsk onSave={selection=>{
+      void remember({text:selection.text,mode:'selection',source:{kind:selection.source==='user'?'task':'ai',...(selection.source==='user' && {author:'user' as const}),
+        id:[selection.sourceId,selection.source,selection.revision ?? '',selection.offset,hashText(selection.text)].join('/'),
+        title:snapshot.project.name,projectId:id,taskId:history.find(turn=>turn.id===selection.sourceId)?.scope?.taskId,quote:selection.text}});
+    }} thread={thread} disabled={!ready||busy} onIssue={setError} onAsk={next=>{
       changeQuote(next);setError('');input.current?.focus({preventScroll:true});
     }}/>
     {(error || libraryError) && <p role="alert" className="qpc-error">{error||libraryError}</p>}
@@ -473,6 +501,8 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       onClick={()=>{follow.current=true;if(thread.current)thread.current.scrollTop=thread.current.scrollHeight;setAwayFromLatest(false);}}>
       <Icon name="arrow-right" size={16}/></button></div>}
     <ChatComposer onSend={()=>void send()} before={<>
+      {experienceReceipt && <ExperienceSavedNotice key={experienceReceipt.id} receiptId={experienceReceipt.id}
+        label={experienceReceipt.label} dismiss={()=>setExperienceReceipt(undefined)}/>}
       {quote && <ChatQuoteBlock quote={quote} onRemove={()=>{changeQuote();input.current?.focus();}}/>}
       {currentBranch && <div className="qpc-scope"><span>{currentBranch.title}</span><button type="button" aria-label="移除任务范围" onClick={()=>clearDraftScope()}><Icon name="close" size={11}/></button></div>}
       <ChatMaterialList items={materials.items} project={id} remove={materials.remove} disabled={busy}/>

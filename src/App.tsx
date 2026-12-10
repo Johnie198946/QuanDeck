@@ -1,3 +1,4 @@
+import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
 import { taskKey } from './data/collaboration';
 import { selectTaskResultReview, SelectedResultDialog, type ResultReviewSelection } from '../ui/workbench/ResultReviewEntry';
@@ -107,6 +108,7 @@ function Workbench() {
     const list = projectSnapshots.filter(project => project.project.id !== snap.project.id && !project.project.deletedAt);
     return snap.project.id && !snap.project.deletedAt ? [snap, ...list] : list;
   }, [projectSnapshots, snap]);
+  useExperienceLearning(projects);
   const seenDivision = useRef(new Map<string, string|null>());
   useEffect(() => {
     const announcements:string[]=[];

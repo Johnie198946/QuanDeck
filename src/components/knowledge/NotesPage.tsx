@@ -2,7 +2,7 @@ import { useNoteTextDrop } from './useNoteTextDrop';
 import { useNoteRevisionEdit } from './useNoteRevisionEdit';
 import { useNoteTabPosition } from './useNoteTabPosition';
 import { AnalysisHeaderPortal } from '../../../ui/workbench/AnalysisHeaderPortal';
-import { isAnalysisNoteId } from '../../../ui/workbench/projectAnalysisNotes';
+import { analysisNoteId, isAnalysisNoteId } from '../../../ui/workbench/projectAnalysisNotes';
 import { isProjectWorkingNote } from '../../../ui/workbench/projectWorkingNotes';
 import { setNoteItinerary } from '../../../ui/workbench/readingPlace';
 import { insertGalleryReference,uploadGalleryPictures } from '../../../ui/workbench/GalleryUpload';
@@ -14,6 +14,10 @@ import { ReviewAnswers } from "../../../ui/workbench/ReviewAnswers";
 import { previewAnswerSelection } from "../../../ui/workbench/answerAnchor";
 import { cleanPreviewAnswer } from "../../../ui/workbench/previewReply";
 import { ReviewNoteLead, ReviewNoteWhen } from "../../../ui/workbench/ReviewNoteHeader";
+import { ExperienceDirectory, initialDirectory } from '../../../ui/workbench/ExperienceDirectory';
+import { AnswerExperienceSelection } from './AnswerExperienceSelection';
+import { captureExperience, type ExperienceSource } from '../../data/experienceStore';
+import { hashText } from '../../data/contentHash';
 import { LibraryReview } from "../../../ui/workbench/libraryReview";
 import { selectedTodoLine } from '../../../ui/workbench/selectedTodoLine';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
@@ -121,10 +125,10 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
   return urls;
 }
 
-function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, projects, isSaved, initialDraft, onSaved, initialAnswerId, targetTodo, targetLine, quote, selection, receiptAnchors, linkedTasks, onOpenReceipt }: {
+function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, projects, isSaved, initialDraft, onSaved, initialAnswerId, answerPassage, targetTodo, targetLine, quote, selection, receiptAnchors, linkedTasks, onOpenReceipt }: {
   embedded?: boolean; library:KnowledgeLibrary; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void;
   selection?: NoteSelection; receiptAnchors?: ReceiptAnchor[]; linkedTasks?: NoteTaskLink[]; onOpenReceipt: OpenNoteReceipt;
-  note: KnowledgeNote; projects: Snapshot[]; isSaved: boolean; initialDraft?: NoteDraft; initialAnswerId?: string; targetTodo?: string; targetLine?: number; quote?: string; onSaved?: (note: KnowledgeNote) => void;
+  note: KnowledgeNote; projects: Snapshot[]; isSaved: boolean; initialDraft?: NoteDraft; initialAnswerId?: string; answerPassage?: {answerId: string; selection: NoteSelection}; targetTodo?: string; targetLine?: number; quote?: string; onSaved?: (note: KnowledgeNote) => void;
 }) {
   const session = useMemo(() => noteDraftSession(note, isSaved, initialDraft?.text), [note.id]);
   const beganVisit = useRef(false);
@@ -364,6 +368,35 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     finally { pending.current = false; setBusy(false); }
   }
 
+  async function saveExperience(selection: NoteSelection, label: string, answerId?: string) {
+    const current = await flushDraft(session, true);
+    if (!current || session.discarded) throw Error('来源笔记已关闭，请重新选择。');
+    const answer = answerId ? current.expansions.find(item => item.id === answerId) : undefined;
+    if (answerId && !answer) throw Error('来源回答已变化，请重新选择。');
+    if (!answer && locateSelection(current.body, selection) === undefined) throw Error('原文位置已变，请重新选择。');
+    const projectIds = new Set<string>();
+    if (isProjectWorkingNote(current)) projectIds.add(current.specProjectId);
+    if (isAnalysisNoteId(current.id)) {
+      const match = projects.find(project => analysisNoteId(project.project.id) === current.id);
+      if (!match) throw Error('项目已不可用，请返回原项目查看。');
+      projectIds.add(match.project.id);
+    }
+    if (answer?.discussionProjectId) projectIds.add(answer.discussionProjectId);
+    for (const read of [answer?.workspace, ...(answer?.additionalReads ?? [])]) {
+      for (const row of read?.rows ?? []) if (row.target.page === 'projects') projectIds.add(row.target.id);
+    }
+    if (projectIds.size > 1) throw Error('这段内容关联多个项目，请在对应项目中选取原话。');
+    const [projectId] = projectIds;
+    const id = hashText(JSON.stringify([current.id, answerId, selection.offset, selection.quote]));
+    const result = await captureExperience({text:label, mode:'selection', source:{
+      id, kind:answer ? 'ai' : 'note', title:noteDisplayTitle(current.title, current.body), noteId:current.id, projectId, answerId,
+      quote:label, selection
+    }});
+    setAgendaReceipt({text:result.changed ? '已记为经验' : '已在经验中'});
+    dismissPassage();
+    window.getSelection()?.removeAllRanges();
+  }
+
   function finalizedAttachments(value: string) {
     // Uploads change the Markdown references and the offsets of any text that follows.
     return value.replace(/\(attachment:(pending-[0-9a-f-]+)\)/gi, (ref, id: string) =>
@@ -578,6 +611,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || shell.current?.contains(event.relatedTarget) || (readingLayout && event.relatedTarget instanceof Element && event.relatedTarget.closest('.qr-reading-page-head'))) return;
       record();
     }}>
+    <AnswerExperienceSelection noteId={note.id} answers={stored ?? []} target={answerPassage}
+      onSave={(id, anchor) => void action(() => saveExperience(anchor, anchor.quote, id))}/>
     {fileNotice && <p className="qd-writer-brush-hint" role="status">{fileNotice}</p>}
     <NoteWriter revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
       busy:asking,
@@ -648,6 +683,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       onClose={()=>setFavoritePassage(undefined)} onSave={collectSelection}/>}
     {passage && !asking && !drawerPassage && !favoritePassage && <NoteSelectionPrompt openBlocks={writer.current?.openBlocks} onPreviewOpen={reviewAnswers ? () => {setDrawerPassage(passage);dismissPassage();} : undefined} key={JSON.stringify([passage.selection.offset,passage.selection.quote])} passage={passage}
       projects={discussionProjects} defaultProjectId={defaultQuestionProject} busy={busy} error={message}
+      onSaveExperience={passage.pictures ? undefined : () => void action(() => saveExperience(passage.selection, passage.label))}
       onCollect={()=>{setFavoritePassage({selection:passage.selection,label:passage.label});dismissPassage();}} todoAction={todoAction} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>}
     {(reviewAnswers || expansions.length>0 || questionAnchor) && <div className="qd-note-expansions" aria-label="选段补充">
       {!reviewAnswers && questionAnchor && <section className="qd-note-expansion" data-answer-id={questionAnchor.id}>
@@ -776,6 +812,10 @@ function ReceiptBadge({count}:{count:number}) {
 
 export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
+  const [libraryMode, setLibraryMode] = useState<'notes'|'experience'>('notes');
+  const [directory, setDirectory] = useState(initialDirectory);
+  const [sourceNote, setSourceNote] = useState<ExperienceSource>();
+  const answerPassage = useMemo(() => sourceNote?.answerId && sourceNote.selection ? {answerId:sourceNote.answerId, selection:sourceNote.selection} : undefined, [sourceNote]);
   const [staged, setStaged] = useState<{ note: KnowledgeNote; draft?: NoteDraft }>();
   const [latest, setLatest] = useState<KnowledgeNote>();
   const [firstSheet,setFirstSheet] = useState(blankNote);
@@ -836,6 +876,8 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
   const visible = [...saved.values(), ...unpublishedNotes(new Set([...saved.keys(),...deletionIds]))].sort((a, b) => (unsavedEditTime(b.id) ?? b.updatedAt).localeCompare(unsavedEditTime(a.id) ?? a.updatedAt));
   const chosen = visible.find(note => note.id === selected) ?? (staged && !deletionIds.has(staged.note.id) && selected === staged.note.id ? staged.note : visible[0]) ?? firstSheet;
   const create = () => {
+    setLibraryMode('notes');
+    setSourceNote(undefined);
     setFilter('');
     const note = blankNote();
     setSelected(note.id);
@@ -863,7 +905,24 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
     window.addEventListener('quandeck:workbench-open-library', showLibrary);
     return () => window.removeEventListener('quandeck:workbench-open-library', showLibrary);
   }, [reviewLayout, showLibrary]);
-  function openFromLibrary(id: string) {
+  function sourceLink(source: ExperienceSource) {
+    if (source.aggregated) return;
+    const project = source.projectId && projects.find(s => s.project.id === source.projectId && !s.project.deletedAt);
+    if (source.projectId && !project) return;
+    if (source.noteId) {
+      const original = saved.get(source.noteId);
+      if (!original || original.archivedAt || (source.answerId && !original.expansions.some(a => a.id === source.answerId))) return;
+      return source.answerId ? '打开原回答' : '打开原笔记';
+    }
+    if (project && source.taskId && project.tasks[source.taskId] && !project.collaboration?.tasks[source.taskId]?.archived) return '打开原任务';
+  }
+  function openSource(source: ExperienceSource) {
+    if (!sourceLink(source)) return;
+    if (source.noteId) openFromLibrary(source.noteId, source);
+    else if (source.projectId && source.taskId) onOpenWorkspaceSource({page:'projects',id:source.projectId, taskId:source.taskId});
+  }
+  function openFromLibrary(id: string, source?: ExperienceSource) {
+    setSourceNote(source);
     returnId.current = id;
     setSelected(id);
     setFilter('');
@@ -877,7 +936,9 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
       text="这篇笔记、待办提醒、关联的灵感与笔记附件将一起删除。已发到项目的独立任务和其他笔记共用的附件会保留。"
       confirmLabel="删除笔记" onConfirm={()=>void confirmDelete()} onClose={()=>{if(!deleteBusy)setDeleting(undefined);}} busy={deleteBusy} error={deleteError}/>}
     {reviewLayout && !inEditor ? <LibraryReview
-      entries={allEntries} returnId={returnId.current} onOpen={openFromLibrary}
+      mode={libraryMode} onMode={setLibraryMode} experience={<ExperienceDirectory state={directory} onChange={setDirectory}
+        projects={projects.filter(p => !p.project.deletedAt).map(p => p.project)} openSource={openSource} linkFor={sourceLink}/>}
+      entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
       onDelete={note => { setDeleteError(''); setDeleting(note); }}
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
@@ -909,7 +970,7 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
           </div>
         </li>)}</ul> : <p className="qd-knowledge-list-empty">{query ? '没有匹配的笔记' : '写下第一篇笔记，就会出现在这里。'}</p>}
       </aside>}
-      <NoteEditor initialAnswerId={chosen.id === target ? answerId : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
+      <NoteEditor initialAnswerId={sourceNote?.noteId === chosen.id ? sourceNote.answerId : chosen.id === target ? answerId : undefined} answerPassage={sourceNote?.noteId === chosen.id ? answerPassage : undefined} library={library} onOpenWorkspaceSource={onOpenWorkspaceSource} projects={projects} key={chosen.id} linkedTasks={tasksByNote.get(chosen.id)} receiptAnchors={receipts.get(chosen.id)} onOpenReceipt={onOpenReceipt} selection={sourceNote?.noteId === chosen.id && !sourceNote.answerId ? sourceNote.selection : chosen.id === target ? selection : undefined} targetTodo={chosen.id === target ? todoId : undefined} targetLine={chosen.id === target ? lineIndex : undefined} quote={chosen.id === target ? quote : undefined} note={chosen} isSaved={saved.has(chosen.id)}
         initialDraft={staged?.note.id === chosen.id ? staged.draft : undefined} onSaved={setLatest} />
     </div>}
   </>;

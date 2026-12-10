@@ -10,9 +10,10 @@ export function DirectoryTitle({ icon, children, id, tabIndex }: {
   </h1>;
 }
 
-export function DirectoryHeader({title,icon,id,children}:{title:string;icon:IconName;id?:string;children:ReactNode}) {
+export function DirectoryHeader({title,icon,id,children,center}:{title:string;icon:IconName;id?:string;children:ReactNode;center?:ReactNode}) {
   return <header className="qd-directory-toolbar qd-directory-header">
     <DirectoryTitle icon={icon} id={id} tabIndex={-1}>{title}</DirectoryTitle>
+    {center}
     <div className="qd-directory-actions">{children}</div>
   </header>;
 }

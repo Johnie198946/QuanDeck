@@ -98,7 +98,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
       : undefined;
   return (
     <div className="qd-answer-reading">
-      <div className="qd-answer-content">
+      <div className="qd-answer-content" data-experience-note={expansion ? noteId : undefined} data-experience-answer={expansion?.id}>
         <FigureExpansion.Provider value={expansion}><ReactMarkdown
           skipHtml
           remarkPlugins={[remarkGfm, answerEmphasis]}

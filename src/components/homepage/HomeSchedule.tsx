@@ -290,7 +290,8 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     const reviewArtifactId = 'projectId' in entry && entry.taskId ? entry.taskUpdate?.artifactId : undefined;
     const opensResult = !!reviewArtifactId && !entry.cancelled && 'projectId' in entry && !!entry.taskId;
     const titleAction = opensResult ? '查看成果' : '编辑日程';
-    return <HomeRecordDialog key={entry.key} title={entry.title} onClose={() => setDetailKey(undefined)} className="qh-agenda-dialog">
+    return <HomeRecordDialog key={entry.key} title={entry.title} experience={entry.cancelled || entry.done?undefined:{projectId,sourceId:'noteId' in entry?entry.noteId:undefined,
+      text:entry.progress?.at(-1)?.text ?? entry.taskUpdate?.text ?? ''}} onClose={() => setDetailKey(undefined)} className="qh-agenda-dialog">
       <div className="qh-agenda-detail">
         <div className="qh-agenda-facts">
           {(sourceNote || picture) && <div className="qh-entry-emblem" aria-hidden="true">
@@ -342,6 +343,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
                 projects={projects} inline onClose={close} onSaved={finish}/>
             : 'planId' in entry ? <ScheduleOutcomeDialog title={entry.title} entryKey={entry.key} currentResult={plan?.outcomeText ?? ""} completed={entry.done}
                 projects={projects} inline onClose={close} onSaved={finish} submitPlan={savePlanResult(entry)}/> : null}
+          experienceSource={{title:entry.title,projectId,...('noteId' in entry?{noteId:entry.noteId}:{projectId:entry.projectId,taskId:entry.taskId})}}
           entryKey={entry.key} date={date} records={entry.progress}
           submit={async (id, text, move) => {
             if ('noteId' in entry) await addNoteTodoProgress(entry.noteId, entry.todoId, id, text, move);

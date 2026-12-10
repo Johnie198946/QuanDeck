@@ -128,6 +128,10 @@ export interface DesktopHost {
   previewEraseProject?(projectId:string):Promise<ErasePreview>;
   eraseProject?(input:{token:string;confirmation:string}):Promise<{erasedProjectIds:string[];restartRequired:boolean;externalCopies:unknown}|null>;
   restoreWorkspace?():Promise<{restartRequired:boolean;rollbackPoint:string;files:number;replayedErasureCount:number}|null>;
+  experienceVersions?(): Promise<Record<string, number>>;
+  readExperiencePart?(partition: string): Promise<{version:number; raw:string|null}>;
+  compareExperiencePart?(partition: string, expected:number, raw:string, sourceVersion?:number): Promise<boolean>;
+  onExperiencesChanged?(listener:()=>void): ()=>void;
   comparePreference?(key: string, expected: string, value: string): Promise<boolean>;
   getWindowState?(): Promise<DesktopWindowState>;
   toggleFullscreen?(): Promise<void>;

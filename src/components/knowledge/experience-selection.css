@@ -1,0 +1,6 @@
+.qd-exp-save {position:relative;display:inline-grid;flex:none;place-items:center;min-width:28px;min-height:28px;padding:4px;border:0;border-radius:6px;background:transparent;color:var(--qr-ink,#242424);cursor:pointer}
+.qd-exp-save:hover,.qd-exp-save:focus-visible {background:var(--qr-hover,#efefed)}
+.qd-exp-save:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+.qd-exp-save:focus-visible::after {content:attr(aria-label);position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#252525;color:#fff;padding:4px 7px;border-radius:5px;font:500 11px/1.4 var(--font-sans,system-ui);pointer-events:none;z-index:2}
+.qd-exp-answer-action {position:fixed;z-index:1000;display:flex;align-items:center;padding:3px;background:#fff;border:1px solid var(--qd-header-rule,#dededc);border-radius:8px;box-shadow:0 2px 8px #0002}
+::highlight(qd-experience-source) {background:#eee6cb}

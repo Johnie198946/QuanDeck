@@ -1,3 +1,6 @@
+import {captureSpokenExperience} from '../../data/experienceEvidence';
+import {classifyExperienceIntent} from '../../data/experienceIntent';
+import {ExperienceSavedNotice} from '../../../ui/workbench/ExperienceSavedNotice';
 import { useProgressDismiss } from '../../../ui/workbench/useProgressDismiss';
 import type { AgendaProgress } from '../../data/agentScheduleProgress';
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -35,7 +38,8 @@ export function clearProgressDraft(key: string, id: string) {
   if (progressDraft(key)?.id === id) localStorage.removeItem(draftKey(key));
 }
 
-export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+export function ScheduleProgressLog({ entryKey, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+  experienceSource: {title:string; projectId?:string; noteId?:string; taskId?:string};
   entryKey: string; date: string; records?: AgendaProgress[];
   dueAt: number; deadline?: number; done: boolean;
   completedAction?: ReactNode;
@@ -51,6 +55,21 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
   const requestId = useRef(initial?.id);
   const [editing, setEditing] = useState(!!initial && !(review && done)), [history, setHistory] = useState(false);
   const [text, setText] = useState(initial?.text ?? ''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [receipt,setReceipt]=useState<{id:string;label:string}>();
+  const [retry,setRetry]=useState<{id:string;text:string}>();
+  async function remember(id:string,value:string){
+    try {
+      const index=records.findIndex(record=>record.id===id);
+      const previous=(index<0?records:records.slice(0,index)).filter(record=>!record.source).at(-1)?.text;
+      const result=await captureSpokenExperience({text:value,mode:'instruction',source:{...experienceSource,
+        id:entryKey+':'+id,kind:'todo',quote:value},context:{title:experienceSource.title,previous}},experienceSource.taskId ?? entryKey);
+      if(result.action==='unresolved')setError('进展已保存。请在经验目录选中要改的那条。');
+      setRetry(undefined);
+      if(result.receiptId) setReceipt({id:result.receiptId,label:result.action==='save' || !result.action?'已记住':'经验已更新'});
+    } catch {setRetry({id,text:value});}
+  }
+  const currentInstruction=(value:string)=>classifyExperienceIntent(value,{title:experienceSource.title})
+    .filter(part=>part.kind==='once').map(part=>part.text).join('。');
   const locked = useRef(false);
   const latest = records.at(-1);
   const lastManual = records.filter(row => !row.source).at(-1);
@@ -58,7 +77,7 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
   const [changedAt,setChangedAt] = useState(() => new Date(initial?.writtenAt ?? Date.now()));
   const [override,setOverride] = useState<string | undefined>(initial?.override);
   const [planning,setPlanning] = useState<{request:{id:string; dueAt:string; expectedAt:number}; previous:ScheduleProgress; kind:'move'|'correct'; clarification?: Clarification}>();
-  const intent = done ? {kind:'none' as const} : progressTimeIntent(text, changedAt, deadline);
+  const intent = done ? {kind:'none' as const} : progressTimeIntent(currentInstruction(text), changedAt, deadline);
   const proposed = intent.kind === 'move' ? intent.dueAt : undefined;
   const unclear = intent.kind === 'clarify';
   const needsChoice = unclear && !override;
@@ -103,6 +122,7 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
       await submit(id, value, target ? {dueAt:target,expectedAt:preview?.request.expectedAt ?? dueAt,...(correcting ? {correctsProgressId:previous!.id} : previous && {fromSaved:true})} : undefined);
       setPlanning(undefined);
       if (!previous) {
+        void remember(id,value);
         if (progressDraft(entryKey)?.id === id) localStorage.removeItem(draftKey(entryKey));
         setText(''); setEditing(false); requestId.current = undefined; trigger.current?.focus();
       }
@@ -116,7 +136,7 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
       <span className="qh-progress-applied">已改至 {stamp.format(new Date(record.scheduledFor))}</span>
       {!done && lastManual?.id === record.id && Date.parse(record.scheduledFor) === deadline &&
         <button type="button" className="qh-progress-link" disabled={busy} onClick={()=>{
-          const original = progressTimeIntent(value, new Date(record.at), deadline);
+          const original = progressTimeIntent(currentInstruction(value), new Date(record.at), deadline);
           const clarification = original.kind === 'clarify' ? original : undefined;
           const request = {id:crypto.randomUUID(),expectedAt:dueAt,dueAt:clarification ? '' : record.scheduledFor!};
           setError(''); setPlanning({kind:'correct',request,previous:record,clarification});
@@ -124,7 +144,7 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
     </>;
     if (done) return null;
     if (record.keptTime || record.id !== lastManual?.id) return null;
-    const intent = progressTimeIntent(value, new Date(record.at), deadline);
+    const intent = progressTimeIntent(currentInstruction(value), new Date(record.at), deadline);
     if (intent.kind === 'none') return null;
     const dueAtISO = intent.kind === 'move' ? intent.dueAt : '';
     if (dueAtISO && (Date.parse(dueAtISO) <= Date.now() || Date.parse(dueAtISO) === deadline)) return null;
@@ -144,6 +164,8 @@ export function ScheduleProgressLog({ entryKey, date, records = [], submit, dueA
       {review && done ? completedAction : <button type="button" className={review ? "qr-write-progress" : undefined} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); setEditing(!editing); if (!review && !editing && completionDraft) setClosing(true); }}>
         <Icon name="pencil" size={12}/>{!review && completionDraft && !editing ? '继续写结果' : '写进展'}
       </button>}
+      {receipt && <ExperienceSavedNotice key={receipt.id} receiptId={receipt.id} label={receipt.label} dismiss={()=>setReceipt(undefined)}/>}
+      {retry && <button type="button" onClick={()=>void remember(retry.id,retry.text)}>进展已保存 · 重试记录经验</button>}
       <div className="qh-log-more">
         {latest && !history && rescheduleAction(latest)}
         {markComplete}

@@ -1,3 +1,4 @@
+import {ExperienceSaveAction} from '../../src/components/knowledge/ExperienceSaveAction';
 import { useEffect,useRef,useState,type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
@@ -39,16 +40,17 @@ function pickedRange(thread:HTMLElement):Picked|undefined {
     y:first.top-bounds.top>38 ? first.top-36 : Math.min(first.bottom+5,bounds.bottom-32)};
 }
 
-export function ChatPassageAsk({thread,disabled,onAsk,onIssue}:{thread:RefObject<HTMLDivElement|null>;disabled:boolean;onAsk:(q:ProjectChatQuote)=>void;onIssue:(message:string)=>void}){
+export function ChatPassageAsk({thread,disabled,onAsk,onSave,onIssue}:{thread:RefObject<HTMLDivElement|null>;disabled:boolean;onAsk:(q:ProjectChatQuote)=>void;onSave:(q:ProjectChatQuote)=>void;onIssue:(message:string)=>void}){
   const [picked,setPicked]=useState<Picked>();
   const pick=useRef<Picked|undefined>(undefined),button=useRef<HTMLButtonElement>(null);
+  const toolbar=useRef<HTMLDivElement>(null);
   const lastHidden=useRef<Range|undefined>(undefined);
   useEffect(()=>{
     if(disabled){setPicked(undefined);pick.current=undefined;return;}
     let frame=0;
     function update(){
       const selection=window.getSelection(),range=selection?.rangeCount?selection.getRangeAt(0):undefined;
-      if(document.activeElement===button.current && pick.current)return;
+      if(toolbar.current?.contains(document.activeElement) && pick.current)return;
       const hidden=lastHidden.current;
       if(hidden && range && hidden.startContainer===range.startContainer && hidden.startOffset===range.startOffset &&
         hidden.endContainer===range.endContainer && hidden.endOffset===range.endOffset)return;
@@ -63,16 +65,16 @@ export function ChatPassageAsk({thread,disabled,onAsk,onIssue}:{thread:RefObject
     }
     function outside(event:PointerEvent){
       const target=event.target;
-      if(pick.current && target instanceof Node && !button.current?.contains(target))clear();
+      if(pick.current && target instanceof Node && !toolbar.current?.contains(target))clear();
     }
     function key(e:KeyboardEvent){
       if(!pick.current)return;
       if(e.key==='Escape'){
         e.preventDefault();
-        if(document.activeElement===button.current)thread.current?.focus({preventScroll:true});
+        if(toolbar.current?.contains(document.activeElement))thread.current?.focus({preventScroll:true});
         clear();return;
       }
-      if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey||e.key==='Tab'&&!e.shiftKey) && document.activeElement!==button.current){
+      if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey||e.key==='Tab'&&!e.shiftKey) && !toolbar.current?.contains(document.activeElement)){
         e.preventDefault();button.current?.focus({preventScroll:true});
       }
     }
@@ -86,18 +88,24 @@ export function ChatPassageAsk({thread,disabled,onAsk,onIssue}:{thread:RefObject
       window.removeEventListener('resize',queue);window.visualViewport?.removeEventListener('resize',queue);document.removeEventListener('keydown',key);};
   },[thread,disabled]);
   if(!picked || disabled)return null;
-  return createPortal(<button ref={button} type="button" className="qpc-ask-selection" style={{left:picked.x,top:picked.y}}
-    aria-label="引用所选文字提问" onPointerDown={e=>e.preventDefault()} onBlur={()=>{
-      const s=window.getSelection();
-      lastHidden.current=s?.rangeCount?s.getRangeAt(0).cloneRange():undefined;
+  function apply(action:(quote:ProjectChatQuote)=>void){
+    if(!picked)return;
+    if(picked.quote.text.length>quoteLimit){onIssue('选区最多 6000 字，请缩短后重试。');return;}
+    action(picked.quote);window.getSelection()?.removeAllRanges();pick.current=undefined;setPicked(undefined);
+  }
+  return createPortal(<div ref={toolbar} role="group" aria-label="选中文字操作" className="qpc-ask-selection qpc-experience-selection"
+    style={{left:Math.min(innerWidth-53,Math.max(53,picked.x)),top:picked.y}} onBlur={event=>{
+      if(event.currentTarget.contains(event.relatedTarget))return;
+      const selection=window.getSelection();
+      lastHidden.current=selection?.rangeCount?selection.getRangeAt(0).cloneRange():undefined;
       pick.current=undefined;setPicked(undefined);
-    }} onClick={()=>{
-      if(picked.quote.text.length>quoteLimit){onIssue('一次可引用最多 6000 字，请缩短选区。');return;}
-      onAsk(picked.quote);window.getSelection()?.removeAllRanges();pick.current=undefined;setPicked(undefined);
-    }}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none">
-      <path d="M10 2.25a7.75 7.75 0 1 1 .03 15.5H2.25l1.22-3.65A7.75 7.75 0 0 1 10 2.25Z"
-        stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
-    </svg>提问</button>,document.body);
+    }}>
+    <button ref={button} type="button" aria-label="引用所选文字提问" onPointerDown={e=>e.preventDefault()} onClick={()=>apply(onAsk)}>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none">
+        <path d="M10 2.25a7.75 7.75 0 1 1 .03 15.5H2.25l1.22-3.65A7.75 7.75 0 0 1 10 2.25Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
+      </svg>提问</button>
+    <ExperienceSaveAction onClick={()=>apply(onSave)}/>
+  </div>,document.body);
 }
 
 export function ChatQuoteBlock({quote,onRemove}:{quote:ProjectChatQuote;onRemove?:()=>void}){

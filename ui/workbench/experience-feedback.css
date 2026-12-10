@@ -1,0 +1,120 @@
+.qr-experience-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--qr-muted, #666b64);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.qr-experience-saved button {
+  border: 0;
+  padding: 2px 3px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.qr-experience-saved button:focus-visible {
+  outline: 2px solid var(--qr-accent);
+  outline-offset: 2px;
+}
+.qr-experience-paper {
+  --paper-ink: #3f6e59;
+  --paper-wash: #a5ceaa39;
+}
+.qr-experience-paper[data-tone="reservation"] {
+  --paper-ink: #79618c;
+  --paper-wash: #c5a8e03d;
+}
+.qr-experience-paper[data-tone="time"] {
+  --paper-ink: #866638;
+  --paper-wash: #dec39340;
+}
+.qr-experience-ink,
+.qr-experience-sup,
+.qr-experience-tooltip {
+  position: fixed;
+  z-index: 12;
+}
+.qr-experience-ink {
+  pointer-events: none;
+  background: var(--paper-wash);
+  border-radius: 2px;
+  border-bottom: 1px dotted var(--paper-ink);
+}
+.qr-experience-sup {
+  background: var(--qr-surface, white);
+  border: 0;
+  border-radius: 4px;
+  color: var(--paper-ink);
+  font: 650 10px/15px var(--font-sans, sans-serif);
+  min-width: 15px;
+  padding: 0 2px;
+  cursor: help;
+}
+.qr-experience-sup:focus-visible {
+  outline: 2px solid var(--paper-ink);
+}
+.qr-experience-tooltip {
+  z-index: 35;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 11px 14px;
+  border: 1px solid var(--qr-line, #deded8);
+  border-radius: 10px;
+  background: var(--qr-surface, white);
+  box-shadow: 0 3px 14px #1e272016;
+  color: var(--qr-ink, #252823);
+  font: 500 13px/1.5 var(--font-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+.qr-experience-tooltip small {
+  display: block;
+  font-size: 11px;
+  color: var(--qr-muted, #676c66);
+  margin-top: 4px;
+}
+.qpc-experience-selection.qpc-ask-selection {
+  padding: 2px 4px;
+  gap: 1px;
+  cursor: default;
+  background: var(--qr-surface, white);
+}
+.qpc-experience-selection > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  border: 0;
+  border-radius: 12px;
+  padding: 0 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.qpc-experience-selection > button:hover {
+  background: var(--qr-hover, #f3f3f0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qr-experience-saved {
+    animation: qr-experience-fade 4s linear both;
+  }
+  .qr-experience-saved:is(:hover, :focus-within) {
+    animation-play-state: paused;
+  }
+  @keyframes qr-experience-fade {
+    0%,
+    92% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+.qr-experience-saved[data-pending] {
+  animation: none;
+}
