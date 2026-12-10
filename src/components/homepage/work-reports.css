@@ -130,3 +130,14 @@
   .qr-report-source { flex: 1; border: 0; }
 }
 .qh-schedule-views button[data-home-report] { display: inline-flex; align-items: center; gap: 5px; }
+
+.qr-report-evidence-list { list-style: none; padding: 0; margin: 14px 0 0; }
+.qr-report-evidence-back { margin-bottom: 10px; }
+.qr-report-evidence-change { display: grid; gap: 6px; margin: 18px 0; }
+.qr-report-evidence-change dt { color: var(--report-muted); font-size: 13px; font-weight: 550; }
+.qr-report-evidence-change dd {
+  margin: 0 0 6px; padding: 10px 12px; background: var(--report-hover);
+  border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px;
+}
+.qr-report-week-through { margin: 0 0 10px; color: var(--report-muted); font-size: 13px; }
+.qr-report-week-notes { margin-top: 24px; }
