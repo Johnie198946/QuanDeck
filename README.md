@@ -1,17 +1,39 @@
 # QuanDeck
 
-把想法整理成方法，把方法拆成任务，让执行过程与成果留在同一个地方。
+把笔记、灵感画布、任务和成果放在同一个桌面工作台。笔记、画布和任务支持离线编辑与保存，Agent 和网页查询使用相应的网络连接。
 
-![项目总览](docs/images/project-overview.png)
+![QuanDeck 首页，左侧是日程，右侧是任务管理](docs/images/workbench-current.png)
 
-## 安装
+## 下载 v0.34.122
 
-从 [Releases](https://github.com/Johnie198946/QuanDeck/releases) 下载对应版本：
+| 平台 | 安装包 | 安装方式 |
+| --- | --- | --- |
+| macOS Apple Silicon | [下载 DMG](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.122/QuanDeck-0.34.122-mac-arm64.dmg) | 打开 DMG，将 QuanDeck 拖到「应用程序」。 |
+| Windows x64 | [下载安装向导](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.122/QuanDeck-0.34.122-win-x64-Setup.exe) | 运行 Setup，按向导选择安装范围与目录。安装目录内提供卸载程序。 |
 
-- **macOS Apple Silicon**：打开 `.dmg`，将 QuanDeck 拖到 Applications。
-- **Windows x64**：运行 `Setup.exe`，按向导安装；支持开始菜单入口与卸载。
+[版本说明和 SHA-256 校验值](https://github.com/Johnie198946/QuanDeck/releases/tag/v0.34.122) · [安装与卸载说明](desktop/README.md) · [历史版本](https://github.com/Johnie198946/QuanDeck/releases)
 
-当前安装包未使用商业代码签名证书；macOS 使用 ad-hoc 签名。下载后可通过 Release 中的 SHA256 文件核对完整性。
+macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode 签名。
+
+## 界面预览
+
+| 帮你记 · 选段问答 | 帮你想 · 画布与模板 |
+| --- | --- |
+| 给 Agent 附上资料链接，在原选段下继续讨论。 | 把想法拆成可以连线、复用的步骤。 |
+| [![选段问答和源码来源](docs/images/note-link-question-current.png)](docs/images/note-link-question-current.png) | [![灵感画布和内置模板](docs/images/ideas-current.png)](docs/images/ideas-current.png) |
+
+| 帮你管 · 项目总览 |
+| --- |
+| 跟踪项目进度、拆分任务、验收成果和交接。 |
+| [![项目总览和任务计划](docs/images/manage-current.png)](docs/images/manage-current.png) |
+
+截图取自新版界面，使用演示数据。
+
+## 本版更新
+
+- 「帮你记」的选词提问会把问题和所附链接交给当前 Agent。Codex、Claude 可以用各自的网页工具读取公开资料，GitHub 源码问题可以追问具体文件。DSH 仍会收到链接，当前这条问答通道缺少 DSH 网页读取能力。
+- macOS 菜单栏提供「快速记一笔」，优先显示待授权、待回复任务。macOS 和 Windows 的封面上传使用系统文件选择器。
+- Windows 安装向导包含 QuanDeck 标识、产品说明和独立卸载入口。卸载保留本机工作台数据。
 
 ## 使用
 

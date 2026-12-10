@@ -86,8 +86,10 @@ test('desktop selection IPC drops old context fields before reading anything and
         assert.equal(input.noteThread.selectionSession,true);
         assert.doesNotMatch(input.prompt,/PRIVATE-SURROUNDING/);
         if (linked) {assert.match(input.prompt,/台账条目/);assert.match(input.prompt,/黑板条目/);}
-        else assert.equal(input.prompt,stale.question+'\n\n'+stale.selection.quote);
-        return {...receipt,projectId:input.projectId,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
+        else assert.ok(input.prompt.startsWith(stale.question+'\n\n'+stale.selection.quote));
+        assert.deepEqual(input.noteLinks,['https://example.org']);
+        assert.match(input.prompt,/用自己的网页工具打开/);
+        return {...receipt,toolPolicy:'native-web-search',projectId:input.projectId,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
       }
     });
   }
@@ -105,6 +107,31 @@ test('desktop follow-up forwards the chosen answer chain with a fresh Agent sess
       return receipt;
     },
   });
+});
+
+test('selected links reach the bound Agent without fetching or marking them as verified', async () => {
+  const repo = 'https://github.com/octocat/Hello-World/tree/demo?tab=readme-ov-file#readme';
+  const unrelated = 'https://example.net/neighbor';
+  const parent = {id:'previous', question:'参考 '+repo, answer:'尝试访问 '+unrelated, selection:request.selection, agentConnectionId:'bound'};
+  const note = {id:request.noteId, expansions:[parent]};
+  const connection = {connectionId:'bound', tool:'claude'};
+  const result = await relayNoteQuestion({...request, question:'继续读这个仓库的源代码。', parentAnswerId:parent.id}, {
+    projectId, selectionOnly:true, readLibrary:()=>({notes:[note]}), findConnection:id=>{
+      assert.equal(id,'bound'); return connection;
+    },
+    readSource:()=>assert.fail('QuanDeck must not fetch the link'),
+    lookupDirections:()=>assert.fail('A delegated link must not start a local lookup'),
+    assist:input=>{
+      assert.equal(input.connectionId,'bound');
+      assert.deepEqual(input.noteLinks,[repo]);
+      assert.match(input.prompt,/打开相关文件正文/);
+      assert.ok(input.prompt.includes(repo));
+      return {...receipt, tool:'claude', connectionId:'bound', toolPolicy:'native-web-fetch'};
+    },
+  });
+  assert.equal(result.sources,undefined);
+  assert.equal(result.unreadSources,undefined);
+  assert.deepEqual(result.sourceIds,[request.noteId]);
 });
 
 test('desktop image selections send the selected bytes without inferring adjacent images', async () => {

@@ -2,7 +2,7 @@
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-let session, unsafe = false, noteRoute, noteSystemPrompt, sessionModel;
+let session, unsafe = false, noteRoute, noteSystemPrompt, sessionModel, liveWeb;
 const send = value => process.stdout.write(JSON.stringify({ jsonrpc:'2.0', ...value })+'\n');
 readline.createInterface({input:process.stdin}).on('line', line => {
   const m=JSON.parse(line),p=m.params??{};
@@ -16,7 +16,8 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     unsafe=p.model==='unsafe';
     noteRoute=p.modelProvider && p.config?.['model_providers.' + p.modelProvider];
     noteSystemPrompt=p.baseInstructions;
-    const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search==='disabled'&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
+    liveWeb=noteSystemPrompt.includes('源 Agent 的只读网页工具');
+    const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search===(liveWeb?'live':'disabled')&&p.config?.['features.code_mode_host']===liveWeb&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
     if(!valid){send({id:m.id,error:{code:-32602,message:'isolation options missing'}});return;}
     session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},model:sessionModel,sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});
   }else if(m.method==='mcpServerStatus/list')send({id:m.id,result:{data:[],nextCursor:null}});
@@ -35,6 +36,16 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'item/agentMessage/delta',params:{threadId:session,itemId:'r',delta:reply}});
       send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:reply}}});
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+    }
+    if (prompt.startsWith('CHECK_NOTE_LINK')) {
+      const ok = liveWeb && p.sandboxPolicy?.type === 'readOnly' && !p.sandboxPolicy.networkAccess;
+      send({method:'item/started',params:{threadId:session,item:{id:'read',type:prompt.endsWith('COMMAND')?'commandExecution':'webSearch'}}});
+      if (ok) {
+        send({method:'item/completed',params:{threadId:session,item:{id:'read',type:'webSearch'}}});
+        send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'a',text:'native tool reply'}}});
+      }
+      send({method:'turn/completed',params:{threadId:session,turn:{status:ok?'completed':'failed'}}});
+      return;
     }
     if (p.outputSchema?.properties?.pictures) {
       // Only this known PNG may produce the fixture answer. A name, digest, or text-only prompt cannot pass.

@@ -9,9 +9,12 @@ export function configuredAnalysisConnection(profiles, connections) {
   return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool && Object.hasOwn(policies,row.tool));
 }
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
+  const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
+  const expectedPolicy = request.kind === 'note-question' && request.noteThread?.selectionSession && request.noteLinks?.length
+    ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
-    receipt.contextPolicy===contextPolicy && Object.hasOwn(policies,request.tool) && receipt.toolPolicy===policies[request.tool];
+    receipt.contextPolicy===contextPolicy && Object.hasOwn(policies,request.tool) && receipt.toolPolicy===expectedPolicy;
 }
 
 const DAY=86400000;

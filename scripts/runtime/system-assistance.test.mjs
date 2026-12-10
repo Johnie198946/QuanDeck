@@ -46,6 +46,45 @@ test('Claude system requests explicitly disable tools, settings, MCP and history
  try{const receipt=await driver.assist({...input,tool:'claude'});assert.deepEqual(options.tools,[]);assert.deepEqual(options.settingSources,[]);assert.deepEqual(options.skills,[]);assert.deepEqual(options.plugins,[]);assert.deepEqual(options.mcpServers,{});assert.equal(options.strictMcpConfig,true);assert.equal(options.persistSession,false);assert.equal(options.maxBudgetUsd,undefined);assert.equal(options.taskBudget,undefined);assert.equal(options.resume,undefined);assert.notEqual(options.cwd,connection.projectPath);assert.equal(receipt.actualTokens,null);assert.equal(receipt.sourceSessionId,'real-claude-system');assert.deepEqual(driver.listRuns(),[]);}finally{await driver.close();}
 });
 
+test('Codex selected link allows native browsing but blocks command execution in that same mode', async () => {
+  const driver = createRuntimeDriver({getConnection:()=>connection});
+  const question = {...input, kind:'note-question', prompt:'CHECK_NOTE_LINK',
+    noteThread:{noteId:'note-with-link',selectionSession:true}, noteLinks:['https://github.com/octocat/Hello-World']};
+  try {
+    const answer = await driver.assist(question);
+    assert.equal(answer.toolPolicy, 'native-web-search');
+    assert.equal(answer.output.answer, 'native tool reply');
+    await assert.rejects(driver.assist({...question, requestId:'forbidden-command', prompt:'CHECK_NOTE_LINK COMMAND'}), error=>error.code==='SYSTEM_TOOL_POLICY');
+    await assert.rejects(driver.assist({...question, requestId:'plain-note', noteLinks:undefined}), error=>error.code==='SYSTEM_TOOL_POLICY');
+    assert.deepEqual(driver.listRuns(), []);
+  } finally { await driver.close(); }
+});
+
+test('Claude selected link exposes only WebFetch and scopes permission to the referenced repository', async () => {
+  const repo = 'https://github.com/octocat/Hello-World';
+  const sdk = {query:({options})=>({close(){},async *[Symbol.asyncIterator](){
+    assert.deepEqual(options.tools,['WebFetch']);
+    assert.equal(options.strictMcpConfig,true);
+    for (const [name,url,behavior] of [
+      ['WebFetch',repo,'allow'],
+      ['WebFetch','https://raw.githubusercontent.com/octocat/Hello-World/master/README','allow'],
+      ['WebFetch','https://github.com/octocat/other/blob/main/README','deny'],
+      ['WebFetch','http://127.0.0.1/','deny'],
+      ['Bash',repo,'deny'],
+    ]) assert.equal((await options.canUseTool(name,{url})).behavior,behavior);
+    yield {type:'system',subtype:'init',session_id:'claude-note-link',tools:['WebFetch']};
+    yield {type:'assistant',session_id:'claude-note-link',message:{content:[{type:'tool_use',name:'WebFetch'}]}};
+    yield {type:'result',subtype:'success',session_id:'claude-note-link',is_error:false,result:'reference answer'};
+  }})};
+  const driver = createRuntimeDriver({getConnection:()=>({...connection,tool:'claude'}),systemSdk:sdk});
+  try {
+    const receipt = await driver.assist({...input,kind:'note-question',tool:'claude',
+      noteThread:{noteId:'note-with-link',selectionSession:true},noteLinks:[repo]});
+    assert.equal(receipt.toolPolicy,'native-web-fetch');
+    assert.equal(receipt.output.answer,'reference answer');
+  } finally { await driver.close(); }
+});
+
 test('Claude system analysis resolves verified Windows npm wrappers to Node without a shell', async () => {
  const folder = String.raw`C:\Users\test & Work\AppData\Roaming\npm`;
  const entry = folder + String.raw`\node_modules\@anthropic-ai\claude-code\cli.js`;

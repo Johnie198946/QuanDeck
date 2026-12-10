@@ -225,6 +225,26 @@
       "path": "public/QuanDeckTrayTemplate@2x.png",
       "sha256": "f84aa4f80e925d3357d84040f23a9489cca8d3981d316f85f657ee05e91ab6d8",
       "category": "product-brand"
+    },
+    {
+      "path": "docs/images/workbench-current.png",
+      "sha256": "63c887859225c14ca7006bad78bb5c63a15cb9e4272da13695808d02d582c214",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/ideas-current.png",
+      "sha256": "c002f73374f3ef7ba8e3ecb1511adf342146fcef8c16b2ba3b8ee2e3d454c10c",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/manage-current.png",
+      "sha256": "4c3f757dd2dbeb44f4eac4645e89c98a00123f695821a6882934dd90dcb18a2a",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/note-link-question-current.png",
+      "sha256": "f4d2efac5ea37191fb5021f8bb859cf445e5813ce9be26b7b8c8a16be7112152",
+      "category": "product-tutorial"
     }
   ]
 }
