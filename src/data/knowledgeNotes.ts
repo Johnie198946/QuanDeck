@@ -93,6 +93,8 @@ export interface NoteExpansion extends QuestionMaterials {
   additionalReads?: import('./workspaceQuestion').WorkspaceAnswer[];
   questionRequestId?:string;
   askedAt?: string;
+  /** Elapsed time of the successful request, excluding earlier attempts and persistence. */
+  generationDurationMs?: number;
   sourceIdeaId?:string;
   insertedIntoBodyAt?:string;
   parentAnswerId?:string;

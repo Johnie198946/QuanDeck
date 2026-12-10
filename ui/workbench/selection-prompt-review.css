@@ -84,7 +84,7 @@
 }
 
 .qr-answer-panel .qr-chat-turn + .qr-chat-turn { margin-block-start: 24px; }
-.qr-answer-panel .qr-chat-turn h3 { margin: 0 0 12px auto; max-width: 92%; width: fit-content; padding: 8px 12px; border-radius: 12px; background: var(--qr-selected, #f2f2ef); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qr-answer-panel .qr-chat-turn > h3 { margin: 0 0 16px auto; max-width: 92%; width: fit-content; padding: 8px 12px; border-radius: 12px; background: var(--qr-selected, #f2f2ef); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 
 .qr-answer-panel .qr-note-chat-composer {

@@ -90,9 +90,12 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
       const host = desktopHost();
       if (!host?.expandKnowledge) throw new Error('请在桌面版连接 Agent 后提问');
       unsubscribe = host.onNoteAnswerProgress?.(progress => {
-        if (progress.requestId === requestId && progress.noteId === session.noteId) {
-          publish(session, { status: 'waiting', since, stage: progress.stage, text: progress.text });
-        }
+        if (progress.requestId !== requestId || progress.noteId !== session.noteId || active.get(session)?.id !== requestId) return;
+        const current = questions.get(session);
+        if (current?.status !== 'waiting') return;
+        // Text events carry the entire public answer so far. Connection and activity events carry no body.
+        const text = progress.text?.trim() ? progress.text : current.text;
+        publish(session, { status: 'waiting', since, stage: progress.stage, text });
       });
       let pictureSelection;
       if (usesPictures) {
@@ -107,7 +110,8 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
       if (discussionProjectId && (result.discussionProjectId !== discussionProjectId || !result.discussionProjectName)) {
         throw new Error('未收到所选项目的背景，请重试提问');
       }
-      void save({ id: answerId, askedAt:new Date(askedAt).toISOString(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, ...(ideaContext && {sourceIdeaId:ideaContext.blockId}), conversationMode:result.conversationMode, at: new Date().toISOString(), selection, question,
+      const answeredAt = Date.now();
+      void save({ id: answerId, generationDurationMs: Math.max(0, answeredAt - since), askedAt:new Date(askedAt).toISOString(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, ...(ideaContext && {sourceIdeaId:ideaContext.blockId}), conversationMode:result.conversationMode, at: new Date(answeredAt).toISOString(), selection, question,
         answer: result.answer, sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
     } catch (error) {
       if (agenda) setAgendaQuestion(agenda,false);

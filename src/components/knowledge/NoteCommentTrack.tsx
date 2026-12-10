@@ -9,6 +9,7 @@ import { locateRevisionQuote } from '../../data/noteRevision';
 import type { KnowledgeLibrary, NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { Icon } from '../ui/Icon';
 import { NoteAnswerBody } from './NoteAnswerBody';
+import { SavedAnswerStatus } from './NoteAnswerStatus';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { NoteRevisionActions } from './NoteRevisionActions';
 import { resolveNoteRange } from './noteSelectionRange';
@@ -17,7 +18,7 @@ import './note-comment-track.css';
 
 export type CommentConversation = {
   compose: (answer:NoteExpansion)=>ReactNode;
-  pending?: {parentAnswerId:string; question:string; status:ReactNode};
+  pending?: {answerId:string; parentAnswerId:string; question:string; status:ReactNode};
 };
 
 type Props = {
@@ -312,6 +313,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
             onSubmitCapture={()=>reading.open({kind:'comments',id:item.id})}>
             {replies.map(reply=><section key={reply.id} className="qn-comment-turn">
               <h3>{reply.question}</h3>
+              {conversation.pending?.answerId === reply.id ? conversation.pending.status : <SavedAnswerStatus durationMs={reply.generationDurationMs}/>}
               <NoteAnswerBody full text={reply.answer} noteId={noteId} files={note?.attachments}
                 expansion={reply} library={library} imageUrls={imageUrls}/>
             </section>)}

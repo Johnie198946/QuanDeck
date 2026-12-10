@@ -5,8 +5,8 @@ export async function verifySelectionReply(page, origin) {
   const storageKey = 'quandeck.personal-knowledge.v1';
   const noteTitle = '选词回答状态验收';
   const quote = '哪条路适合步行？';
-  const question = '从南出口出发要怎么走？';
-  const streamed = '这段流式内容只能在主动展开后读到';
+  const question = '从南出口出发要怎么走？参见 https://example.org/route';
+  const streamed = '先走到南出口。';
   const answer = '先走到**南出口**，沿人行道向东，在第二个路口转弯。';
   const editor = page.getByRole('textbox', {name:'笔记正文'});
 
@@ -55,11 +55,15 @@ export async function verifySelectionReply(page, origin) {
   await page.setViewportSize({width:1440,height:900});
   await page.evaluate(storageKey => {
     const fixture = window.selectionReply = {requests:[],writeAttempts:0};
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async text => {fixture.copiedText=text;}
+    }});
     window.quandeckDesktop = {
       platform:'darwin',
       readKnowledge:async () => localStorage.getItem(storageKey),
       compareKnowledge:async (before,after) => {
         if (JSON.parse(after).notes[0].expansions.length && ++fixture.writeAttempts===1) {
+          fixture.initialDuration=JSON.parse(after).notes[0].expansions[0].generationDurationMs;
           await new Promise(resolve => {fixture.releaseFailedSave=resolve;});
           throw Error('写盘暂不可用');
         }
@@ -98,14 +102,37 @@ export async function verifySelectionReply(page, origin) {
   const request = await page.evaluate(() => window.selectionReply.requests[0]);
   assert.equal(request.selection.quote,quote);
   assert.equal(request.question,question);
-  await page.evaluate(streamed => window.selectionReply.emitProgress('responding',streamed),streamed);
+  const emit = (stage,text) => page.evaluate(({stage,text}) => window.selectionReply.emitProgress(stage,text),{stage,text});
+  await emit('responding');
+  await chat.getByText('思考中',{exact:true}).waitFor();
+  const inputs=chat.locator('details').filter({has:page.getByText('查看本轮输入',{exact:true})});
+  await inputs.locator('summary').press('Enter');
+  assert.ok(await inputs.evaluate(node=>node.open));
+  assert.match(await inputs.innerText(),/example\.org/);
+  await emit('responding',streamed);
+  await chat.getByText('正在回答',{exact:true}).waitFor();
   await chat.getByText(streamed,{exact:true}).waitFor();
+  await emit('reconnecting');
+  await chat.getByText('正在重新连接',{exact:false}).waitFor();
+  assert.ok(await chat.getByText(streamed,{exact:true}).isVisible(),'reconnect retains the last snapshot');
+  await emit('responding');
+  await chat.getByText('正在回答',{exact:true}).waitFor();
+  assert.ok(await chat.getByText(streamed,{exact:true}).isVisible(),'activity without text retains the last snapshot');
+  const nextSnapshot=streamed+' 再向东走。';
+  await emit('responding',nextSnapshot);
+  await chat.getByText(nextSnapshot,{exact:true}).waitFor();
+  assert.equal(await chat.getByText(streamed,{exact:true}).count(),0);
+  assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0);
   await page.evaluate(answer => window.selectionReply.answer(answer),answer);
   await chat.getByText('正在保存回答…',{exact:true}).waitFor();
+  assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0,'copy waits for durable storage');
   await page.waitForFunction(() => !!window.selectionReply.releaseFailedSave);
   await page.evaluate(() => window.selectionReply.releaseFailedSave());
 
-  await chat.getByRole('button',{name:'重试保存'}).click();
+  const retrySave=chat.getByRole('button',{name:'重试保存'});
+  await retrySave.waitFor();
+  assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0,'failed saves do not expose copy');
+  await retrySave.click();
   await chat.getByRole('button',{name:'在批注中继续'}).waitFor();
   assert.equal(await chat.getByRole('textbox',{name:'追问'}).count(),0);
   const closeStyle = await chat.getByRole('button',{name:'关闭回答面板'}).evaluate(button=>{
@@ -114,7 +141,11 @@ export async function verifySelectionReply(page, origin) {
   });
   assert.deepEqual(closeStyle,{background:'rgba(0, 0, 0, 0)',radius:'0px',shadow:'none'});
   await chat.getByText('南出口',{exact:true}).waitFor();
+  await chat.getByText('回答完成',{exact:true}).waitFor();
+  await chat.getByRole('button',{name:'复制回答',exact:true}).click();
+  await chat.getByRole('button',{name:'已复制',exact:true}).waitFor();
   const saved = await page.evaluate(key => ({
+    copied:window.selectionReply.copiedText,initialDuration:window.selectionReply.initialDuration,
     requestCount:window.selectionReply.requests.length,writeAttempts:window.selectionReply.writeAttempts,
     note:JSON.parse(localStorage.getItem(key)).notes[0]
   }),storageKey);
@@ -122,6 +153,9 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(saved.writeAttempts,2);
   assert.equal(saved.note.expansions.length,1);
   assert.equal(saved.note.expansions[0].answer,answer);
+  assert.equal(saved.copied,'先走到南出口，沿人行道向东，在第二个路口转弯。');
+  assert.ok(Number.isFinite(saved.initialDuration) && saved.initialDuration>=0);
+  assert.equal(saved.note.expansions[0].generationDurationMs,saved.initialDuration,'retrying a save preserves generation time');
   assert.equal(saved.note.body.includes('南出口'),false);
 
   await chat.getByRole('button',{name:'在批注中继续'}).click();
@@ -147,6 +181,9 @@ export async function verifySelectionReply(page, origin) {
   assert.match(next.question,/地标。\n顺便说明/);
   await card.getByText('南出口',{exact:true}).waitFor();
   await thread.getByText('等待回答',{exact:false}).waitFor();
+  await emit('responding','经过蓝色招牌。');
+  await thread.getByText('经过蓝色招牌。',{exact:true}).waitFor();
+  assert.equal(await thread.getByText('思考中',{exact:true}).count(),0);
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
   await thread.getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
   await follow.waitFor();
@@ -171,7 +208,7 @@ export async function verifySelectionReply(page, origin) {
     await cdp.send('Network.overrideNetworkState',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await cdp.detach();
   }
-  return {overlay:true,selectionSend:true,streamVisible:true,saveRetry:true,followUp:true,reopened:true};
+  return {overlay:true,selectionSend:true,inputDisclosure:true,streamVisible:true,reconnect:true,copyAnswer:true,saveRetry:true,followUp:true,reopened:true};
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {

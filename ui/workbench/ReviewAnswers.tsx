@@ -124,7 +124,6 @@ export function ReviewAnswers({ renderQuote, onInsert, pendingAnswerId, items, b
         <div className="qr-answer-rich">{renderAnswer(item)}</div>
       </section>)}
       {waiting && <section className="qr-chat-turn"><h3>{request.question}</h3>{requestStatus}</section>}
-      {chosen && chosen.id===pendingAnswerId && requestStatus}
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
       {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>{
         closeDrawer();
