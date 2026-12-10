@@ -122,12 +122,16 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
       const signal = Object.keys(pending).sort().join(',') || session?.runtime?.finalReplyId || session?.lastActivity || entry.attemptId || '';
       add({id:`${entry.id}:${kind}:${signal}`, title:entry.title, detail:kind === 'permission' ? '执行者需要你的授权。' : kind === 'question' ? entry.detail || '打开原会话查看问题。' : entry.detail ? plainDeliveryIssue(entry.detail) : '这项任务遇到了问题。', kind, taskId:entry.taskId, itemId:entry.itemId, entry});
     }
+    const relayScopes = new Set(Object.values(snapshot.sessions).flatMap(session => {
+      const runtime=session.runtime;
+      return runtime?.relay && !session.linkedAsHistory ? [taskKey(runtime.taskId,runtime.workItemId)] : [];
+    }));
     const closeouts = taskCloseouts(snapshot);
     for (const task of businessTasks(snapshot)) {
       const closeout = closeouts.get(task.id);
       for (const scope of closeout ? [closeout.root,...closeout.children] : []) {
         const ledger = snapshot.collaboration?.tasks[scope.key];
-        if (machineWaits.has(scope.key) || ledger?.archived || ledger?.status === 'cancelled' || scope.settled) continue;
+        if (relayScopes.has(scope.key) || machineWaits.has(scope.key) || ledger?.archived || ledger?.status === 'cancelled' || scope.settled) continue;
         const common = {taskId:task.id, itemId:scope.itemId, title:scope.title};
         const repair = automaticReceiptRepair(snapshot, scope.artifactId);
         if (repair) {

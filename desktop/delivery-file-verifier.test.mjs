@@ -74,3 +74,17 @@ test('criterion images require decoded pixels under the owned run, and freeze on
   await writeFile(path.join(s.root,'oversize.png'),huge);
   await assert.rejects(s.verify({...request,evidencePaths:['oversize.png']}),/像素/); assert.equal(calls,2);
 });
+
+test('freezes an ordinary task’s prototype and checklist without a goal-plan slot', async t => {
+  const s = await setup(t);
+  s.project.collaboration.goalPlans = {};
+  await writeFile(path.join(s.root,'preview.html'),'<!doctype html><html><body>Prototype</body></html>');
+  await writeFile(path.join(s.root,'checklist.md'),'# 核对记录');
+  const input = {...s.input,items:[],prototypePaths:['preview.html','checklist.md']};
+  const files = await s.verify(input);
+  assert.deepEqual(files.map(file=>[file.path,file.mimeType,file.prototypeFile]),[
+    ['preview.html','text/html',true], ['checklist.md','text/markdown',true],
+  ]);
+  await assert.rejects(s.verify({...input,prototypePaths:['missing.html']}),/ENOENT/);
+  await assert.rejects(s.verify({...input,prototypePaths:['../outside.html']}),/相对路径/);
+});

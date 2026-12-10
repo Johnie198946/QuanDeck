@@ -11,6 +11,7 @@ export interface RuntimeConnectionBinding {
   capabilities?: Record<string, boolean>; model?: string; provider?: string; protocol?: string;
 }
 export interface RuntimeRunInput {
+  relay?: boolean;
   dispatchId: string; projectId: string; taskId: string; workItemId?: string;
   agentId: string; connectionId: string; prompt: string; title?: string;
   purpose: 'execution' | 'discussion' | 'review'; sourceSessionId?: string;
@@ -40,6 +41,7 @@ export interface RuntimeReceipt {
   protocol?: string; controls?: { canResume: boolean; canReply: boolean; reason?: string };
 }
 export interface RuntimeEvent {
+  targetSessionId?: string;
   id: string; sequence: number; at: string; runId: string; sessionId: string;
   status?: 'queued' | 'running' | 'waiting_reply' | 'waiting_permission' | 'paused' | 'done' | 'failed' | 'cancelled';
   reply?: { id: string; text: string }; step?: Step | null; tokens?: number | null;
@@ -73,18 +75,20 @@ export interface RuntimeAssistReceipt {
   contextPolicy: 'new-isolated-session'; toolPolicy: 'sdk-tools-disabled'|'read-only-isolated'|'isolated-no-tool-plugins';
 }
 export interface RuntimeDriver {
+  relayTasks?: boolean;
+  readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[]};
   onReviewError?(message:string):void;
   verifyTaskWorkspace?(runId:string):Promise<void>;
   captureClientBaseline?(projectId:string,taskKey:string):Promise<unknown>;
   verifyClientInstall?(input:{runId:string;projectId:string;taskId:string;workItemId?:string}):Promise<import('./clientInstallEvidence').ClientInstallReceipt>;
   /** Native adapter reads and freezes actual file bytes. Never exposed as a renderer command. */
   verifyReviewScreenshots?(projectId:string, files:import('./types').OutputAttachment[]):Promise<void>;
-  verifyDeliveryFiles?(input: { runId: string; projectId: string; taskId: string; workItemId?: string; items: unknown[]; evidencePaths?: string[] }): Promise<import('./collaboration').VerifiedDeliveryFile[]>;
+  verifyDeliveryFiles?(input: { runId: string; projectId: string; taskId: string; workItemId?: string; items: unknown[]; evidencePaths?: string[]; prototypePaths?: string[] }): Promise<import('./collaboration').VerifiedDeliveryFile[]>;
   reviewCriterionEvidence?(input: {runId:string; projectId:string; taskId:string; workItemId?:string; criteria:string[];
     evidence:import('./evidencePreflight').CriterionEvidenceReceipt[]; files:import('./collaboration').VerifiedDeliveryFile[]}):
     Promise<import('./evidencePreflight').CriterionVisualReview|void>;
   contextAccess?(binding: RuntimeSubmissionBinding, grants?: {sourceProjectId:string;token:string;artifactIds:string[]}[]): string;
-  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): {prompt:string;files:import('./types').OutputAttachment[]} | undefined;
+  readTaskBrief?(snapshot:Snapshot,taskId:string,itemId?:string,required?:boolean): {prompt:string;files:import('./types').OutputAttachment[];context?:{sections:{section:string;version:number;text:string}[]}} | undefined;
   prepareBriefFiles?(input:{projectId:string;taskId:string;workItemId?:string;connectionId:string},files:import('./types').OutputAttachment[]):Promise<{id:string;name:string;path:string;sha256:string}[]>;
   prepareAttachments?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[]; imageIds?: string[]; reviewInput?:import('./blockedTask').ReviewAttachmentScope }): Promise<{ id: string; name: string; path: string; sha256?: string; imageUrl?: string }[]>;
   prepareReceiptFiles?(input: { projectId: string; taskId: string; workItemId?: string; connectionId: string; ids: string[] }): Promise<{ id: string; name: string; path: string; sha256?: string }[]>;
@@ -105,6 +109,7 @@ export interface DirectionMessage {
   draftVersion: number; conclusionId?: string; messageId: string; text: string;
 }
 export interface RuntimeExecutionMeta {
+  relay?: boolean;
   workbenchBrief?:boolean;
   workbenchContract?:import('./workbenchDeliveryChecks').WorkbenchDeliveryContract;
   timelineSequenceBase?: number;

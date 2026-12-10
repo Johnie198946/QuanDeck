@@ -33,6 +33,7 @@ export function blockedResultPrompt(snapshot:Snapshot, versionId:string, automat
 }
 
 export function blockedTaskSession(snapshot:Snapshot, session?:Session) {
+  if (session?.runtime?.relay) return;
   const rt = session?.runtime, binding = rt?.collaboration;
   if (!session || !rt || snapshot.tasks[rt.taskId]?.manualClosure || !binding || rt.purpose !== 'execution' || rt.submissionIssue?.code !== 'AGENT_BLOCKED' ||
       session.origin !== 'dispatch' || session.dispatchPhase !== 'acknowledged' || !session.source?.sessionId) return false;

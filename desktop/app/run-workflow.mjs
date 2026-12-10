@@ -11,6 +11,7 @@ export function isExecutionIntent(value) {
 export function locateRunWorkflow(projects, runId, isDirectionRetrospective) {
   for (const project of projects) for (const session of Object.values(project.sessions)) {
     if (session.runtime?.runId !== runId) continue;
+    if (session.runtime.relay) return { project, session };
     const plan = project.ideaPlans?.[session.runtime.planId];
     if (!plan) return { project, session };
     const scoped = [...(plan.discussion?.conclusions ?? [])].reverse().filter(value => value.scopeId === (session.runtime.scope || 'root'));
@@ -69,6 +70,7 @@ export function createRunWorkflow({ source, readRun, openRun, showMain, discussi
   return {
     async read(runId) {
       const run = readRun(runId), located = await locate(runId);
+      if (located?.session.runtime?.relay) return { ...run, relay:true };
       const delivery = located && await source.getSessionDelivery?.(located.session.id);
       const contextRestart = located && await source.inspectContextRestart?.(located.session.id);
       const submissionIssue = located?.session.runtime?.submissionIssue;
@@ -82,6 +84,7 @@ export function createRunWorkflow({ source, readRun, openRun, showMain, discussi
     async control(runId, action, payload) {
       const located = await locate(runId);
       if (!located) throw new Error('此执行尚未关联到任务，请返回任务页面同步');
+      if (located.session.runtime?.relay) return source.controlSession(located.session.id, action, payload);
       if (action === 'open_delivery' || action === 'open_revision') {
         const delivery = await source.getSessionDelivery?.(located.session.id);
         if (!delivery) return { ok: false, message: '成果或任务要求已更新，请刷新后查看当前任务' };

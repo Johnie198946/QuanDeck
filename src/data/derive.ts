@@ -166,6 +166,7 @@ export function executionQuestion(session:Session,snapshot:Snapshot):string|null
   const rt=session.runtime, pending=pendingSessionStatus(session);
   if (!rt || rt.purpose!=='execution' || session.linkedAsHistory || pending==='waiting_permission' ||
       session.status==='waiting_permission' || ['failed','archived','cancelled'].includes(session.status)) return null;
+  if (rt.relay) return session.waitingQuestion ?? null;
   const binding=rt.collaboration;
   if (binding) {
     const unit=snapshot.collaboration?.tasks[binding.workItemId?binding.taskId+'::'+binding.workItemId:binding.taskId];
@@ -186,7 +187,7 @@ export function waitingQuestion(session: Session, snapshot?: Snapshot): string |
   const pending = Object.values(session.runtime?.requests ?? (session.runtime?.request ? { [session.runtime.request.id]: session.runtime.request } : {}));
   const request = pending.find(value => value.kind === 'permission') ?? pending.at(-1);
   if (request) return request.questions?.map(q => q.question || q.title || q.header).filter(Boolean).join('\n') || request.prompt;
-  if (session.status !== 'waiting_reply' && session.status !== 'waiting_permission') return null;
+  if (session.runtime?.relay || session.status !== 'waiting_reply' && session.status !== 'waiting_permission') return null;
   const planned = snapshot && pendingDirectionAction(snapshot,session);
   if (planned?.question) return planned.question;
   const explicit = session.waitingQuestion?.trim();

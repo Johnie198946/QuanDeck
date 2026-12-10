@@ -14,7 +14,7 @@ export function reportsPartialDelivery(text: string): boolean {
 export function partialDeliveryRound(session?: Session) {
   const rt = session?.runtime;
   const issue = rt?.submissionIssue;
-  if (!session || !rt || !issue || rt.purpose !== 'execution' || !rt.collaboration ||
+  if (!session || !rt || rt.relay || !issue || rt.purpose !== 'execution' || !rt.collaboration ||
       session.linkedAsHistory || rt.handedOffTo || !['waiting_reply', 'paused'].includes(session.status) ||
       rt.request || Object.keys(rt.requests ?? {}).length || issue.requiresStructuredResult ||
       rt.incident?.status === 'open' || !['RESULT_REQUIRED','PARTIAL_DELIVERY'].includes(issue.code)) return;

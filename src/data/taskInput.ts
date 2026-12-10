@@ -52,7 +52,7 @@ export function canReplyToTask(snapshot: Snapshot, session: Session): boolean {
   if (runtime.handedOffTo && snapshot.sessions[runtime.handedOffTo]?.dispatchPhase !== 'rejected') return false;
   if (Object.keys(runtime.requests ?? (runtime.request ? { [runtime.request.id]: runtime.request } : {})).length) return false;
   const binding = runtime.collaboration;
-  if (!binding) return true;
+  if (runtime.relay || !binding) return true;
   const task = snapshot.collaboration?.tasks[taskKey(binding.taskId, binding.workItemId)];
   const run = snapshot.collaboration?.runs[binding.runId];
   const readiness=goalDeliveryReadiness(snapshot,taskKey(binding.taskId,binding.workItemId));

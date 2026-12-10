@@ -19,7 +19,7 @@ export function allowedResultSourceIds(snapshot: Snapshot, context: Collaboratio
 
 export function referenceCorrectionRunning(session?: Session) {
   const rt = session?.runtime, saved = rt?.referenceRepair;
-  return !!session && !!saved && saved.state === 'sent' &&
+  return !!session && !rt?.relay && !!saved && saved.state === 'sent' &&
     saved.messageId === rt?.submissionIssue?.messageId && !rt.stoppedConfirmed &&
     ['running','queued','waiting_reply'].includes(session.status) && (session.status !== 'waiting_reply' || rt.finalReplyId === saved.messageId) &&
     !rt.request && !Object.keys(rt.requests ?? {}).length && !waitingQuestion(session);
@@ -27,7 +27,7 @@ export function referenceCorrectionRunning(session?: Session) {
 
 export function currentReferenceFailure(snapshot: Snapshot, session?: Session) {
   const rt = session?.runtime, b = rt?.collaboration, ledger = snapshot.collaboration, issue = rt?.submissionIssue;
-  if (!session || !rt || !b || !ledger || issue?.code !== 'REFERENCE_INVALID' || rt.finalReplyId !== issue.messageId ||
+  if (!session || !rt || rt.relay || !b || !ledger || issue?.code !== 'REFERENCE_INVALID' || rt.finalReplyId !== issue.messageId ||
       session.origin !== 'dispatch' || session.dispatchPhase !== 'acknowledged' || !session.source?.sessionId ||
       !rt.runId || rt.purpose !== 'execution' || session.linkedAsHistory || rt.handedOffTo ||
       rt.request || Object.keys(rt.requests ?? {}).length || waitingQuestion(session) || rt.controlPending ||

@@ -48,11 +48,39 @@ test('inserting an answer after other bold text retains its original highlights'
 test('repaired emphasis records the source offsets used by original-position actions', () => {
   const markdown = '早上**换乘：**先到**换乘：**再走。';
   const tree = {children:[{type:'paragraph',children:[{type:'text',value:markdown,
-    position:{start:{offset:0},end:{offset:markdown.length}}}]}]};
+    position:{start:{line:1,column:1,offset:0},end:{line:1,column:markdown.length+1,offset:markdown.length}}}]}]};
   answerEmphasis()(tree,{toString:()=>markdown});
   const words = tree.children[0].children.map(node=>node.children?.[0] ?? node);
   for (const word of words) {
     assert.equal(markdown.slice(word.position.start.offset,word.position.end.offset),word.value);
   }
   assert.ok(words[3].position.start.offset > words[1].position.start.offset);
+});
+
+test('repaired emphasis retains source positions through the Markdown renderer', () => {
+  const markdown = '导语\n**方案：**先出发。\n然后换乘。\n\n| 站点 | 时间 |\n| --- | --- |\n| 京都 | 八点 |';
+  const positions = new Map();
+  function readPositions() {
+    return function visit(node) {
+      if (node.type === 'text') positions.set(node.value, node.position);
+      node.children?.forEach(visit);
+    };
+  }
+
+  renderToStaticMarkup(createElement(ReactMarkdown, {
+    remarkPlugins:[remarkGfm, answerEmphasis],
+    rehypePlugins:[readPositions],
+  }, markdown));
+
+  for (const [value, line, column, endLine, endColumn] of [
+    ['导语\n', 1, 1, 2, 1],
+    ['方案：', 2, 3, 2, 6],
+    ['先出发。\n然后换乘。', 2, 8, 3, 6],
+  ]) {
+    const start = markdown.indexOf(value);
+    assert.deepEqual(positions.get(value), {
+      start:{line, column, offset:start},
+      end:{line:endLine, column:endColumn, offset:start+value.length},
+    });
+  }
 });

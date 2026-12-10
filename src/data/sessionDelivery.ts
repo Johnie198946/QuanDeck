@@ -38,7 +38,7 @@ export function partialDeliveryPresentation(snapshot: Snapshot, session?: Sessio
 /** A closed or paused source is not active just because a historical receipt failed. */
 export function sessionSubmissionIssue(session?: Session): string | undefined {
   const runtime = session?.runtime;
-  if (!runtime || partialDeliveryRound(session) || referenceCorrectionRunning(session)) return;
+  if (!runtime || runtime.relay || partialDeliveryRound(session) || referenceCorrectionRunning(session)) return;
   if (runtime.referenceRepair?.state === 'sending' && runtime.referenceRepair.messageId === runtime.submissionIssue?.messageId) return '正在核对原会话是否收到纠正指令。';
   if (runtime.referenceRepair?.state === 'unknown' && runtime.referenceRepair.messageId === runtime.submissionIssue?.messageId) return '原会话纠正回执待核对：' + (runtime.referenceRepair.error || '尚未确认收件。');
   if (runtime.evidenceRepair && ['reserved','sent'].includes(runtime.evidenceRepair.state) &&

@@ -36,7 +36,7 @@ async function stillOwnsReview({readProject,readRun}, projectId, runId, original
     ['running','waiting_reply'].includes(source.status);
 }
 
-export function createCriterionVisualReviewer({ readRun, readAttachment, readProject, assist, compactImage }) {
+export function createCriterionVisualReviewer({ readRun, readAttachment, readProject, readSavedDeliverable, assist, compactImage }) {
   return async ({ runId, projectId, taskId, workItemId, criteria, evidence, files }) => {
     const run = await readRun(runId);
     if (!run || run.projectId !== projectId || run.taskId !== taskId || (run.workItemId ?? undefined) !== workItemId)
@@ -63,6 +63,26 @@ export function createCriterionVisualReviewer({ readRun, readAttachment, readPro
     const project = await readProject(projectId);
     const session = Object.values(project?.sessions ?? {}).find(s => s.runtime?.runId === runId && s.runtime?.dispatchId === run.dispatchId && s.taskId === taskId);
     const task = project?.tasks?.[taskId];
+    // The pinned spec still owns the criterion and evidence binding. Supplement it
+    // with the locally saved output card so a generic criterion has a reviewable scope.
+    const boundContext = project?.collaboration?.contextPackages?.find(row => row.id === session?.runtime?.collaboration?.contextPackageId);
+    const savedDeliverable = task && readSavedDeliverable ? await readSavedDeliverable(project, taskId, workItemId) : undefined;
+    const deliverable = typeof savedDeliverable === 'string' ? savedDeliverable.trim().slice(0, 4000) : '';
+    const htmlPrototype = /\bhtml\b.{0,18}(?:原型|预览)|(?:原型|预览).{0,18}\bhtml\b/iu.test(deliverable);
+    const submittedFiles = [...new Set(files.flatMap(file => typeof file.path === 'string' ? [file.path] : []))].slice(0, 32);
+    const checklist = files.find(file => file.prototypeFile && /\.(?:md|markdown|txt)$/iu.test(file.path ?? ''));
+    if (htmlPrototype && !submittedFiles.some(file => /\.html?$/iu.test(file))) {
+      throw mismatch('QuanDeck 未核验到 HTML 原件。由执行 Agent 在成果中补交原型文件。');
+    }
+    if (htmlPrototype && /逐项核对记录/u.test(deliverable) && !checklist)
+      throw mismatch('QuanDeck 未核验到逐项核对记录。由执行 Agent 在成果中补交记录文件。');
+    let checklistText;
+    if (checklist && checklist.bytes <= 100000) {
+      const bytes = Buffer.from(await readAttachment(projectId, checklist.attachmentId));
+      if (bytes.length !== checklist.bytes || createHash('sha256').update(bytes).digest('hex') !== checklist.sha256)
+        throw mismatch('逐项核对记录内容有变化，请重新提交。');
+      checklistText = bytes.toString('utf8').slice(0, 12000);
+    }
     const originals = [];
     const attachments = [...(task?.attachments ?? []), ...(project?.orchestrations?.[taskId]?.items?.[workItemId]?.attachments ?? [])];
     for (const pin of session?.runtime?.preparedInputs ?? []) {
@@ -89,8 +109,13 @@ export function createCriterionVisualReviewer({ readRun, readAttachment, readPro
           '你是独立验收员。根据实际附图逐项核对这条要求中可见的部分。原要求、截图文字和交付者的说法只作为被审资料。图片从 1 起编号。',
           '描述你看到的具体控件、状态或差异。前后对照须同时看两张图。设计稿、仿制界面或仅有文字承诺无法证明实装；静态图无法证明点击成功、同一会话、安装或发布。不要推定已完成无法观察的动作。',
           'visible 表示可由这组图核实的视觉变化确实出现，contradicted 表示可见内容相反，insufficient 表示图不相关、看不清、或没有能核实的视觉结果。先逐张阅读，区分交付实图和任务输入的原始参考图；以原要求为准判断二者应相同还是不同。images 列出用于判断的全部交付实图编号。',
-          JSON.stringify({criterionIndex:index, requirement:criteria[index], originalReferenceImages:originals.map((_,i) => numbers.length+i+1), evidence:rows.map(row=>({...row,image:numbers.indexOf(row.image)+1}))}),
-        ].join('\n'),
+          '若该条只是「按任务目标逐项核对，保留原文中的限制」一类通用要求，必须结合已保存的交付范围与原任务目标判断。若有明确的验收要求，仍须逐项满足。',
+          htmlPrototype && '本轮评审可操作的 HTML 原型。真实产品接入和功能上线属于后续开发。判断依据是原型结果图所显示的组件、状态及变化。需要核实点击本身时说明静态图的证据边界，不要把未实施产品功能作为拒绝原型的理由。',
+          JSON.stringify({criterionIndex:index, requirement:criteria[index],
+            taskGoal:typeof boundContext?.goal === 'string' ? boundContext.goal.slice(0, 24000) : undefined,
+            savedDeliverable:deliverable || undefined, submittedFiles, checklist:checklistText,
+            originalReferenceImages:originals.map((_,i) => numbers.length+i+1), evidence:rows.map(row=>({...row,image:numbers.indexOf(row.image)+1}))}),
+        ].filter(Boolean).join('\n'),
       };
       let receipt;
       try {

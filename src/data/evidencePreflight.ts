@@ -149,7 +149,7 @@ function reviewedIndexes(review: CriterionVisualReview | undefined, criteriaCoun
 export function criterionReviewHash(projectId: string, artifact: CollaborationArtifact, spec: Spec & Partial<Pick<CollaborationSpec,'id'|'revision'>>) {
   return hashText(stableContent({
     projectId, id: artifact.id, key: artifact.key, run: artifact.runId, spec: spec.id, revision: spec.revision, bodyHash: artifact.hash,
-    goal: spec.goal, criteria: spec.criteria, install: artifact.clientInstallReceipt, evidence: artifact.criterionEvidence, review: artifact.criterionVisualReview,
+    goal: spec.goal, criteria: spec.criteria, ...(artifact.prototypeUserReview && {prototypeUserReview:true}), install: artifact.clientInstallReceipt, evidence: artifact.criterionEvidence, review: artifact.criterionVisualReview,
   }));
 }
 
@@ -190,7 +190,7 @@ export function assessCriterionEvidence(snapshot: Snapshot, artifact: Collaborat
   const reviewBound = !!spec && !!artifact.criterionReviewHash && artifact.hash === hashText(artifact.body) &&
     artifact.criterionReviewHash === criterionReviewHash(snapshot.project.id, artifact, spec);
   const rows = requirements.map(row => {
-    const requiresImage = applicable && row.roles.length > 0;
+    const requiresImage = applicable && !artifact.prototypeUserReview && row.roles.length > 0;
     const requiresInstall = applicable && installIndex === row.index;
     const required = requiresImage || requiresInstall;
     const evidence = verified.filter(receipt => receipt.criterionIndex === row.index);

@@ -86,7 +86,7 @@ export function completedResults(snap: Snapshot, taskId: string, itemId: string 
   // child calls may share the main session, whose final report remains independent.
   const childSessions = new Set(Object.values(orchestration?.attempts ?? {}).map(attempt => attempt.sessionId).filter(id => id && id !== orchestration?.mainSessionId));
   const sessions = [...new Set(snap.tasks[taskId]?.sessionIds ?? [])].flatMap(id => {
-    if (childSessions.has(id) || snap.sessions[id]?.runtime?.collaboration) return [];
+    if (childSessions.has(id) || snap.sessions[id]?.runtime?.relay || snap.sessions[id]?.runtime?.collaboration) return [];
     const session = snap.sessions[id];
     const round = session?.rounds.at(-1);
     if (!session || session.status !== "archived" || !round) return [];
@@ -103,7 +103,7 @@ export function executionDrafts(snap: Snapshot, taskId: string, itemId: string |
   const drafts: ResultRecord[] = [];
   for (const session of Object.values(snap.sessions)) {
     const runtime = session.runtime;
-    if (runtime?.purpose !== 'execution' || runtime.taskId !== taskId || runtime.projectId !== snap.project.id ||
+    if (runtime?.relay || runtime?.purpose !== 'execution' || runtime.taskId !== taskId || runtime.projectId !== snap.project.id ||
         session.taskId !== taskId || session.linkedAsHistory ||
         (itemId && (!runtime.workItemId || !branch.has(runtime.workItemId)))) continue;
     const last = session.rounds.at(-1);

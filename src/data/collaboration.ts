@@ -16,7 +16,7 @@ import { projectFilePath } from './projectFilePath';
 import { recordAnnotationJudgment, type AnnotationJudgment } from './annotationEvolution';
 import { currentChangeRequest } from './deliveryReview';
 export type { VerifiedDeliveryFile } from './deliveryContract';
-import { validateDeliveryItems, validateDeliveryAcceptance, currentDeliverySlots, type DeliveryReceipt, type VerifiedDeliveryFile } from './deliveryContract';
+import { validateDeliveryItems, validateDeliveryAcceptance, currentDeliverySlots, hasVerifiedPrototypeFiles, type DeliveryReceipt, type VerifiedDeliveryFile } from './deliveryContract';
 import { currentTaskRework, createTaskHandoff, deriveTaskHandoffs, renderTaskHandoff, type TaskHandoff, type TaskHandoffView, type TaskHandoffTransfer } from "./taskHandoff";
 import { hashText } from "./contentHash";
 import { buildScopedProjectMemory, memoryTaskScope, buildProjectBrief, renderProjectBriefDocument, type ProjectMemory } from "./projectMemory";
@@ -105,6 +105,7 @@ export interface CollaborationArtifact {
   deliveryReceipts?: DeliveryReceipt[];
   criterionEvidence?: CriterionEvidenceReceipt[];
   criterionVisualReview?: CriterionVisualReview;
+  prototypeUserReview?: true;
   clientInstallReceipt?: ClientInstallReceipt;
   criterionReviewHash?: string;
   deliverySlotIds?: string[];
@@ -1858,8 +1859,13 @@ function execute(
       const installRequired = t!.owner === 'agent' && boundClientInstallRequired(s, context || spec);
       if (installRequired && (actor.kind !== 'runtime' || !validClientInstallReceipt(actor.clientInstallReceipt)))
         fail('CLIENT_INSTALL_REQUIRED', '本轮要求更新本机客户端，尚未核实安装内容与本次构建一致。');
-      const evidence = t!.owner === 'agent' ? verifyCriterionEvidence(spec, p.criterionEvidence, actor.verifiedDeliveryFiles) : [];
+      const prototypeUserReview = actor.kind === 'runtime' && hasVerifiedPrototypeFiles(actor.verifiedDeliveryFiles);
+      const evidence = t!.owner === 'agent' && (!prototypeUserReview || p.criterionEvidence !== undefined)
+        ? verifyCriterionEvidence(spec, p.criterionEvidence, actor.verifiedDeliveryFiles) : [];
       const attachedIds = new Set([...deliveryReceipts, ...evidence].map(receipt => receipt.attachmentId));
+      for (const file of actor.verifiedDeliveryFiles ?? []) {
+        if (actor.kind === 'runtime' && file.prototypeFile) attachedIds.add(file.attachmentId);
+      }
       const previous = [...c.artifacts].reverse().find((a) => a.key === t!.key),
         outputId = typeof p.outputId === "string" ? p.outputId : id("output");
       const existing = s.outputs?.[outputId];
@@ -1884,6 +1890,7 @@ function execute(
         deliverySlotIds: deliveryReceipts.length ? [...new Set([...(deliverySlotIds??[]),...deliveryReceipts.map(r=>r.slotId)])] : deliverySlotIds,
         ...(deliveryReceipts.length ? {deliveryReceipts} : {}),
         ...(evidence.length ? {criterionEvidence: evidence} : {}),
+        ...(prototypeUserReview ? {prototypeUserReview:true as const} : {}),
         ...(installRequired ? {clientInstallReceipt: structuredClone(actor.clientInstallReceipt!)} : {}),
         ...(evidence.length && actor.kind === 'runtime' && actor.criterionVisualReview ?
           {criterionVisualReview: structuredClone(actor.criterionVisualReview)} : {}),
@@ -1900,7 +1907,7 @@ function execute(
         hash: hashText(body),
       };
       if (artifact.criterionVisualReview || artifact.clientInstallReceipt) artifact.criterionReviewHash = criterionReviewHash(s.project.id, artifact, spec);
-      if (t!.owner === 'agent' && criterionEvidenceRequirements(spec).some(row => row.roles.length)) {
+      if (t!.owner === 'agent' && !prototypeUserReview && criterionEvidenceRequirements(spec).some(row => row.roles.length)) {
         if (!artifact.criterionVisualReview)
           fail('DELIVERY_REVIEW_UNAVAILABLE', '图片已读取，独立预验收尚未返回结论。');
         assertCriterionEvidenceReady(s, artifact);

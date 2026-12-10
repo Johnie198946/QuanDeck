@@ -21,7 +21,7 @@ const pendingRequestStatus = run => [...run.requests.values()].some(permissionRe
 const canResolveRequest = run => !run.stopping && run.rpc && !run.rpc.closed && !run.turnEnded && ['running', 'waiting_permission', 'waiting_reply'].includes(run.status);
 const textBlocks = blocks => Array.isArray(blocks) ? blocks.filter(b => b.type === 'text').map(b => b.text || '').join('') : '';
 const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' : value && typeof value === 'object' ? '{' + Object.keys(value).filter(key => value[key] !== undefined).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const dispatchIdentity = input => canonical(Object.fromEntries(['dispatchId','connectionId','projectId','taskId','workItemId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
+const dispatchIdentity = input => canonical(Object.fromEntries(['relay','dispatchId','connectionId','projectId','taskId','workItemId','agentId','prompt','title','purpose','sourceSessionId','resumeFromRunId','collaboration','noteImageIds'].filter(key => input[key] !== undefined).map(key => [key,input[key]])));
 const taskIdentity = input => canonical([input.projectId ?? '', input.taskId ?? '', input.workItemId ?? '']);
 const ownershipError = message => Object.assign(new Error(message), { rejected: true });
 const RC2_RESTART_REASON = '此 DSH 版本不能恢复已关闭的会话。记录已保留，请新建执行或在 DSH 原界面继续。';
@@ -317,7 +317,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         if (event.type === 'assistant/message') {
           const text = textBlocks(data.message?.content);
           if (!isRoot && text) emit(run, { targetSessionId: params.sessionId, message: { id: String(event.id ?? event.seq ?? randomUUID()), role: 'assistant', text } });
-          if (isRoot && text) { run.pendingReply = { id: String(event.id ?? event.seq ?? randomUUID()), text }; emit(run, { message: run.pendingReply }); }
+          if (isRoot && text) publishAssistantMessage(run, {id:String(event.id ?? event.seq ?? randomUUID()),text});
           const usage = data.usage;
           if (usage && !isRoot) { const total = reportedTokens(usage); if (total !== null) { const childTokens = (run.childUsage.get(params.sessionId) || 0) + total; run.childUsage.set(params.sessionId, childTokens); emit(run, { targetSessionId: params.sessionId, childTokens }); } }
           // SDK TokenUsage: inputTokens/outputTokens/totalTokens. No estimated counters.
@@ -380,7 +380,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       const error = turn?.error ? safeError(turn.error) : status === 'failed' ? '源端报告本轮执行失败' : undefined;
       emit(run, { status, ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error } : {}) });
     }
-    if (method === 'item/completed' && params.item?.type === 'agentMessage') { run.pendingReply = { id: params.item.id, text: params.item.text || '' }; emit(run, { message: run.pendingReply }); }
+    if (method === 'item/completed' && params.item?.type === 'agentMessage') publishAssistantMessage(run, {id:params.item.id,text:params.item.text || ''});
     if (method === 'item/started' && ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall'].includes(params.item?.type)) emit(run, { status: 'running', step: { label: params.item.command || params.item.tool || ({ fileChange: '更新文件', collabAgentToolCall: '协调子任务' })[params.item.type] || '执行工具' } });
     if (method === 'item/completed' && params.item?.type === 'commandExecution') emit(run, { log: { kind: 'command', label: params.item.command || '运行命令', detail: String(params.item.aggregatedOutput || '').slice(0, 8000), ...(typeof params.item.exitCode === 'number' ? { exitCode: params.item.exitCode } : {}) } });
     if (method === 'item/completed' && params.item?.type === 'fileChange') emit(run, { log: { kind: 'file', label: '文件变更', detail: (params.item.changes || []).map(change => change.path).filter(Boolean).join('\n').slice(0, 8000) } });
@@ -448,6 +448,10 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     run.requests.set(id, { token, wireId: message.id, method: message.method, params: p, approvals, request });
     emit(run, { targetSessionId, status: pendingRequestStatus(run), request });
   };
+  function publishAssistantMessage(run, reply) {
+    if (run.input.relay) emit(run, {message:reply,reply});
+    else { run.pendingReply = reply; emit(run, {message:reply}); }
+  }
   const attach = async (run, resume, expectedApprovalMode) => {
     assertSourceOwner(run);
     if (run.taskWorkspace) {
@@ -465,7 +469,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     if (resume && !admissions.has(run.input.dispatchId) && beforeStart) { const report = await beforeStart(run.connection.connectionId); if (!report.canStart) throw new Error(report.issue?.message || 'Agent 暂时不可用，请检查连接'); }
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
-    run.browserMode = run.connection.tool === 'codex' ? getCodexBrowserMode() : 'auto';
+    run.browserMode = run.connection.tool === 'codex' && !run.input.relay ? getCodexBrowserMode() : 'auto';
     const browserConfig = run.browserMode === 'ego-lite'
       ? {web_search: 'disabled', 'features.browser_use': false, 'features.browser_use_external': false}
       : undefined;
@@ -542,8 +546,8 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     // Managed project turns include the complete ledger and board. Preserve the
     // ordinary direct-message limit and reject oversized packets without truncating.
     const maxChars = run.input.collaboration ? 4 * 1024 * 1024 : 100000;
-    if (message.length > maxChars) throw new Error('任务及完整项目记忆超过本次传输容量，未发送');
-    if (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && run.browserMode !== getCodexBrowserMode())) {
+    if (message.length > maxChars) throw new Error(run.input.relay ? '消息超过当前 Agent 连接的传输容量' : '任务及完整项目记忆超过本次传输容量，未发送');
+    if (run.agentApprovalMode !== approvalModeFor(run.connection.tool) || (run.connection.tool === 'codex' && !run.input.relay && run.browserMode !== getCodexBrowserMode())) {
       if (!run.turnEnded || run.requests.size) throw new Error('工具设置已更新，本轮结束后继续即可使用新设置。');
       await stopProcess(run);
       await attach(run, true);
@@ -574,7 +578,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         void rpc.call('session/prompt', { sessionId: run.sessionId, prompt: [{ type: 'text', text: message }] }, 180000).then(result => {
           if (run.stopping || run.rpc !== rpc) throw new Error('Hermes 执行已停止');
           if (result?.stopReason === 'cancelled') throw new Error('Hermes 已取消本轮');
-          if (/^Error:/i.test(turn.text.trim())) throw new Error(turn.text.trim());
+          if (!run.input.relay && /^Error:/i.test(turn.text.trim())) throw new Error(turn.text.trim());
           if (result?.stopReason !== 'end_turn' || !turn.text.trim()) throw new Error('Hermes 未返回有效结果，请检查模型配置或原会话');
           turn.acknowledge();
           const total = result.usage?.totalTokens;
@@ -821,7 +825,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
           }
           const predecessor = previous ?? (input.purpose === 'execution' && [...runs.values()].find(prior => prior !== run && prior.taskWorkspace && sameGitPath(prior.taskWorkspace.source,run.connection.projectPath) && taskIdentity(prior.input) === taskIdentity(input)));
           // Resuming a task originally started without a managed worktree must keep that same cwd.
-          if (!previous || previous.taskWorkspace)
+          if (!input.relay && (!previous || previous.taskWorkspace))
             run.taskWorkspace = await prepareTaskWorktree(run.connection.projectPath,input,predecessor?.taskWorkspace);
           if (run.taskWorkspace) persist();
           await attach(run, !!previous);

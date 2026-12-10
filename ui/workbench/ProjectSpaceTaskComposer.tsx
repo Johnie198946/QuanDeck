@@ -1,12 +1,6 @@
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
 import {ExperienceHint} from './ExperienceHint';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
-import {taskKey} from '../../src/data/collaboration';
-import {deliveryReview,directAcceptanceCommand,isApprovalReply} from '../../src/data/deliveryReview';
-import {readKnowledge} from '../../src/data/knowledgeStore';
-import {readWorkbenchTaskBrief} from '../../src/data/workbenchTaskBrief';
-import {analysisAdmission} from './analysisTaskExecution';
-import type {TaskStartPreparation} from './TaskStartDraft';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
@@ -17,18 +11,13 @@ import type { OutputAttachment } from '../../src/data/types';
 import type { ProjectBranch } from './projectBranches';
 import { sendProjectSpaceTaskInput } from './projectSpaceTaskSend';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
-import {isWritebackRequest, writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
+import {writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
 import { submissionInputId } from './projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentChange}:{branch:ProjectBranch;pendingAgentChange?:boolean;onSetup?:(message:string)=>void;onPrepare?:(preparation:TaskStartPreparation)=>void}) {
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{branch:ProjectBranch;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
   const {library}=useKnowledgeLibrary();
   const sources=writebackNotes(branch.row.snapshot,taskId,itemId,library.notes);
-  const display = branch.row.snapshot;
-  const ledger = display.collaboration;
-  const taskScope = taskKey(taskId,itemId);
-  const candidate = ledger?.submissions.find(s => s.id===ledger.tasks[taskScope]?.latestSubmissionId && s.key===taskScope);
-  const review = deliveryReview(display,candidate?.artifactId);
   const [destination,setDestination]=useState('');
   const storageKey='quandeck.task-activity.'+JSON.stringify([projectId,taskId,itemId??null]);
   const [draft,setDraft]=useState(()=>readTaskInputDraft(localStorage,storageKey));
@@ -39,7 +28,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
   async function rememberInput(id:string,text:string) {
     try {
       const result=await captureSpokenExperience({text,mode:'instruction',source:{
-        id,kind:'task',projectId,taskId,title:branch.title,quote:text},context:{title:branch.title,previous:(itemId?display.orchestrations?.[taskId]?.items[itemId]?.inputs:branch.task.inputs)?.at(-1)?.text}});
+        id,kind:'task',projectId,taskId,title:branch.title,quote:text},context:{title:branch.title,previous:(itemId?branch.row.snapshot.orchestrations?.[taskId]?.items[itemId]?.inputs:branch.task.inputs)?.at(-1)?.text}});
       if(alive.current && result.receiptId)setExperience({id:result.receiptId,label:result.action==='save'?'已记住':'经验已更新'});
       if(alive.current && result.action==='unresolved')setError('请在经验目录选中要修改的经验。');
     } catch {if(alive.current)setError('任务记录已保存，经验保存失败。');}
@@ -65,7 +54,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       if(alive.current)setError(cause instanceof Error?cause.message:'附件保存失败。');
     }finally{locked.current=false;if(alive.current)setBusy(false);}
   }
-  async function writeback(clearPrompt=false) {
+  async function writeback() {
     if (locked.current) return;
     locked.current=true;setBusy(true);setError('');setNotice('');
     try {
@@ -73,7 +62,6 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       if (!snapshot) throw Error('项目已不存在。');
       const title=await writeProjectResultToNote(snapshot,taskId,itemId,destination||undefined);
       if (alive.current) {
-        if (clearPrompt) update(newTaskInputDraft('',latest.current.attachments));
         setNotice('成果已写入「'+title+'」。');
       }
     } catch (cause) {
@@ -83,34 +71,12 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       if (alive.current) setBusy(false);
     }
   }
-  async function submit(send:boolean, confirmed=false) {
+  async function submit(send:boolean) {
     if (locked.current || !hasTaskInput(latest.current)) return;
-    if (send && isWritebackRequest(latest.current.text)) {
-      await writeback(true);
-      return;
-    }
     locked.current=true;setBusy(true);setError('');setNotice('');
     const submitted=latest.current,inputId=send?submissionInputId(submitted.id):submitted.id;
     let saved=false;
     try{
-      if (send && review?.reviewable && !submitted.attachments?.length && isApprovalReply(submitted.text)) {
-        const result=await api.collaborate(directAcceptanceCommand(display,review.artifact.id,submitted.text,[],true));
-        if(!result.ok)throw Error(result.message || '未能保存验收决定。');
-        saved=true;
-        if(alive.current)setNotice('已验收通过');
-        return;
-      }
-      if (send && !confirmed && onPrepare && api.mode==='live') {
-        const snapshot=(await api.listProjects()).find(project=>project.project.id===projectId&&!project.project.deletedAt);
-        const task=snapshot?.tasks[taskId];
-        if (snapshot && task && analysisAdmission(snapshot,task,undefined,itemId).mayStart) {
-          const brief=readWorkbenchTaskBrief(snapshot,await readKnowledge(),taskId,itemId,true);
-          if (brief && brief.missing.some(section=>section!=='plan')) {
-            onPrepare({basis:brief.basis,missing:brief.missing.filter(section=>section!=='plan'),start:()=>submit(true,true)});
-            return;
-          }
-        }
-      }
       const result=await api.addTaskInput(projectId,taskId,submitted.text,inputId,submitted.attachments,{itemId,personal:!send});
       if(!result.ok)throw Error(result.message || '记录保存失败。');
       saved=true;
@@ -134,10 +100,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       locked.current=false;if(alive.current)setBusy(false);
     }
   }
-  const closed=!!(branch.task.manualClosure || branch.task.completion || branch.tone==='done' || branch.status==='已取消');
-  const writebackRequest=isWritebackRequest(draft.text);
-  const approving=!!review?.reviewable && !draft.attachments?.length && isApprovalReply(draft.text);
-  const canSend=(approving || writebackRequest || !closed && !pendingAgentChange) && !busy && hasTaskInput(draft);
+  const canSend=!branch.task.manualClosure && !pendingAgentChange && !busy && hasTaskInput(draft);
   return <form className="qps-task-composer" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
     <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
@@ -159,7 +122,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,onPrepare,pendingAgentC
       </select>}
       {!!sources.length && <button type="button" disabled={busy || (sources.length>1 && !destination)} onClick={()=>void writeback()}>写回原笔记</button>}
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
-      <button type="button" className="qps-send" aria-label={approving?'确认验收':'提交给 AI'} title={approving?'确认验收':pendingAgentChange && !writebackRequest ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}><Icon name="send" size={15}/></button>
+      <button type="button" className="qps-send" aria-label="提交给 AI" title={pendingAgentChange ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}><Icon name="send" size={15}/></button>
     </div>
     {experience && <ExperienceSavedNotice key={experience.id} receiptId={experience.id} label={experience.label} dismiss={()=>setExperience(undefined)}/>}
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}

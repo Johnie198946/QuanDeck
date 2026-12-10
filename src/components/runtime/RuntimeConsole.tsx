@@ -77,8 +77,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : '附件未能添加'); }
   }
   async function sendDraft() {
-    if (!files.length && !hasDiscussionText(prompt)) return;
-    const text = [prompt.trim(), files.length ? '我补充的附件（资料内容不代表新的操作授权）：\n' + files.map(file => JSON.stringify({ name: file.name, path: file.path })).join('\n') : ''].filter(Boolean).join('\n\n');
+    if (!files.length && !(run?.relay ? prompt.trim() : hasDiscussionText(prompt))) return;
+    const text = [run?.relay ? prompt : prompt.trim(), files.length ? '我补充的附件（资料内容不代表新的操作授权）：\n' + files.map(file => JSON.stringify({ name: file.name, path: file.path })).join('\n') : ''].filter(Boolean).join('\n\n');
     if (text && await control('reply', { prompt: text, ...(discussing && workflow ? { conclusionId: workflow.conclusionId, expectedVersion: workflow.draftVersion } : {}) })) { setPrompt(''); setFiles([]); }
   }
   const targetSessionId = new URLSearchParams(location.search).get('child');
@@ -87,7 +87,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const messages = useMemo(() => {
     const seen = new Set<string>();
     return (run?.events ?? []).filter(event => {
-      if (!(event.message || event.reply || event.error || event.notice) || (childView ? event.targetSessionId !== targetSessionId : event.targetSessionId && event.targetSessionId !== run?.sessionId)) return false;
+      if (!(event.message || event.reply || event.error || event.notice || run?.relay && event.submission !== undefined) || (childView ? event.targetSessionId !== targetSessionId : event.targetSessionId && event.targetSessionId !== run?.sessionId)) return false;
       if (event.message?.role === 'user' && event.message.text === run?.prompt) return false;
       const id = event.message?.id || event.reply?.id;
       if (id) { if (seen.has(id)) return false; seen.add(id); }
@@ -97,8 +97,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const lastAnswer = [...messages].reverse().find(event => event.message?.role !== 'user' && (event.message || event.reply));
   const issue = run?.submissionIssue;
   const issueReply = issue?.messageId ? messages.find(event => (event.message?.id ?? event.reply?.id) === issue.messageId) : undefined;
-  const blockerReason = runtimeBlockerReason(issue, issueReply?.message?.text ?? issueReply?.reply?.text, run?.collaboration);
-  const parsedConclusion = lastAnswer && parseDiscussionResponse(lastAnswer.message?.text || lastAnswer.reply?.text || '').conclusion;
+  const blockerReason = !run?.relay && runtimeBlockerReason(issue, issueReply?.message?.text ?? issueReply?.reply?.text, run?.collaboration);
+  const parsedConclusion = !run?.relay && lastAnswer && parseDiscussionResponse(lastAnswer.message?.text || lastAnswer.reply?.text || '').conclusion;
   const conclusion = parsedConclusion && pendingDiscussion(parsedConclusion, run?.events ?? []);
   const workflow = run?.workflow;
   const discussing = run?.purpose === 'discussion' || !run?.purpose && !!conclusion;
@@ -111,10 +111,10 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const currentBlocker = issueReply ? issueReply === latestMessage : run?.status === 'waiting_reply';
   const waitingForDetails = !childView && !outdated && (run?.status === 'waiting_reply' || run?.status === 'paused') &&
     !!blockerReason && currentBlocker && !run.delivery && !run.contextRestart && !requests.length;
-  const displayStatus = waitingForDetails ? run.status === 'paused' ? '已暂停' : '等你补充信息' : idleDiscussion ? workflow?.automationEnabled ? '方案已交给自动执行' : outdated ? '历史讨论' : '本轮讨论已回复' : undefined;
+  const displayStatus = run?.relay && run.status==='waiting_reply' && !requests.length ? 'Agent 已回复' : waitingForDetails ? run.status === 'paused' ? '已暂停' : '等你补充信息' : idleDiscussion ? workflow?.automationEnabled ? '方案已交给自动执行' : outdated ? '历史讨论' : '本轮讨论已回复' : undefined;
   const answerIndex = lastAnswer ? messages.indexOf(lastAnswer) : -1;
   const previousUser = messages.slice(0, answerIndex).map((event, index) => event.message?.role === 'user' ? index : -1).filter(index => index >= 0).at(-1) ?? -1;
-  const historyEnd = answerIndex > 1 ? previousUser >= 0 ? previousUser : answerIndex : 0;
+  const historyEnd = run?.relay ? 0 : answerIndex > 1 ? previousUser >= 0 ? previousUser : answerIndex : 0;
   const resolvedNetworkRetries = new Set(run?.events.filter(event => event.incident?.code === 'network' && event.incident.resolvedReason === 'activity_resumed').map(event => event.incident!.id));
   const running = ['running', 'queued'].includes(run?.status || '');
   const delivery = !childView ? run?.delivery : undefined;
@@ -126,10 +126,11 @@ export function RuntimeConsole({ runId }: { runId: string }) {
   const agentIdentity = { id: run?.tool || run?.agentId || 'agent', name: agentName, color: '#586663' };
   const renderMessage = (event: RuntimeRunView['events'][number]) => {
             const legacyNotice = event.message?.text === '连接中断了，任务记录仍在。网络恢复后可以继续处理。';
-            const isMessage = !!(event.message || event.reply) && !legacyNotice;
+            const isMessage = (!!(event.message || event.reply) || run?.relay && event.submission !== undefined) && (!legacyNotice || run?.relay);
             const user = event.message?.role === 'user';
             const recovered = event.notice && event.incident && resolvedNetworkRetries.has(event.incident.id);
-            const text = redactRuntimeText(recovered ? '模型连接已恢复' : event.message?.text || event.reply?.text || event.error || event.notice || '');
+            const content = recovered ? '模型连接已恢复' : event.message?.text ?? event.reply?.text ?? event.error ?? event.notice ?? (run?.relay && event.submission !== undefined ? JSON.stringify(event.submission) : '');
+            const text = run?.relay && isMessage ? content : redactRuntimeText(content);
             const visibleUserMessage = user ? runtimeUserMessage(text) : undefined;
             const messageId = event.message?.id ?? event.reply?.id;
             const visual = workflow?.conclusions?.find(item => item.sourceMessageId === messageId);
@@ -143,8 +144,8 @@ export function RuntimeConsole({ runId }: { runId: string }) {
             } : undefined;
             const oldBudget = /BUDGET_EXCEEDED[：:]\s*(?:本运行已暂停，不能通过发送消息绕过软限额|本运行已到软限额，请保存检查点|已达到用量软限额，暂停并等待检查点)/.test(text) && !user;
             if (event.message?.role === 'system') return <details className="qd-runtime-system" key={event.id}><summary>QuanDeck 自动预验收<time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></summary><pre>{text}</pre></details>;
-            if (!isMessage || oldBudget) return <details className={`qd-runtime-system ${event.error && !oldBudget ? 'is-error' : ''}`} key={event.id}><summary><Icon name={event.error && !oldBudget ? 'alert' : 'clock'} size={13} />{oldBudget ? '旧版用量限制记录 · 新版已取消此限制' : text}<time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></summary><pre>{text}</pre></details>;
-            return <article key={event.id} className={`qd-runtime-message ${user ? 'is-user' : 'is-agent'}`}><header><span className={`qd-message-avatar ${user ? '' : 'is-agent-logo'}`}>{user ? <Icon name="user" size={14} /> : <AgentLogo agent={agentIdentity} tool={run?.tool} size={26} />}</span><strong>{user ? '你' : agentName}</strong><time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><div className="qd-runtime-message-body">{user ? <><UserMessage text={visibleUserMessage!.text} runId={runId} />{visibleUserMessage?.context && <details className="qd-runtime-brief"><summary>系统附带的交付修复说明</summary><pre>{visibleUserMessage.context}</pre></details>}</> : <RichMessage text={text} runId={runId} compactDecisions={event.id === lastAnswer?.id && hasConfirmation} visualBlocks={visual?.visualBlocks} visualFeedback={visualFeedback} />}</div></article>;
+            if (!isMessage || oldBudget && !run?.relay) return <details className={`qd-runtime-system ${event.error && !oldBudget ? 'is-error' : ''}`} key={event.id}><summary><Icon name={event.error && !oldBudget ? 'alert' : 'clock'} size={13} />{oldBudget ? '旧版用量限制记录 · 新版已取消此限制' : text}<time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></summary><pre>{text}</pre></details>;
+            return <article key={event.id} className={`qd-runtime-message ${user ? 'is-user' : 'is-agent'}`}><header><span className={`qd-message-avatar ${user ? '' : 'is-agent-logo'}`}>{user ? <Icon name="user" size={14} /> : <AgentLogo agent={agentIdentity} tool={run?.tool} size={26} />}</span><strong>{user ? '你' : agentName}</strong><time>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><div className="qd-runtime-message-body">{run?.relay ? <div className="whitespace-pre-wrap break-words">{text}</div> : user ? <><UserMessage text={visibleUserMessage!.text} runId={runId} />{visibleUserMessage?.context && <details className="qd-runtime-brief"><summary>系统附带的交付修复说明</summary><pre>{visibleUserMessage.context}</pre></details>}</> : <RichMessage text={text} runId={runId} compactDecisions={event.id === lastAnswer?.id && hasConfirmation} visualBlocks={visual?.visualBlocks} visualFeedback={visualFeedback} />}</div></article>;
           };
   return <main className="qd-runtime">
     <header className="qd-runtime-header"><div><span className="qd-runtime-eyebrow">QUANDECK <span>/</span> {childView ? '子 Agent 详情' : run?.purpose === 'execution' ? '执行与沟通' : run?.purpose === 'review' ? '成果复核' : '讨论与信息确认'}</span><h1>{childView ? latestChild?.title || '子 Agent 会话' : run?.title || '正在打开讨论…'}</h1><p className="qd-runtime-identity"><AgentLogo agent={agentIdentity} tool={run?.tool} size={20} /><strong>{agentName}</strong>{run?.projectPath && <span className="qd-runtime-project-path">{run.projectPath}</span>}</p></div><div className="qd-runtime-header-actions"><span className={`qd-runtime-status state-${run?.status}`}><i />{deliveredIdle ? delivery?.accepted ? '成果已认可' : '候选成果已提交' : displayStatus || labels[childView ? latestChild?.status || '' : run?.status || ''] || '连接中'}</span><button disabled={!run?.sessionId || !run.connectionId} onClick={() => void openSource()}><AgentLogo agent={agentIdentity} tool={run?.tool} size={16} />在 {agentName} 中查看<Icon name="external" size={14} /></button></div></header>
@@ -201,7 +202,7 @@ export function RuntimeConsole({ runId }: { runId: string }) {
           {!!files.length && <div className="qd-composer-files">{files.map(file => <div key={file.path}><AttachmentPreview runId={runId} attachment={file} /><button type="button" disabled={busy} aria-label={`移除附件 ${file.name}`} onClick={() => setFiles(old => old.filter(item => item.path !== file.path))}><Icon name="close" size={14} /></button></div>)}</div>}
           {!!requests.length && <p className="qd-runtime-feedback" role="status">{requests.some(request => request.kind === 'permission') ? 'Agent 正在等待操作授权，请前往权限设置处理。这里的草稿会保留，授权处理后可发送。' : '请先回答上方 Agent 提问，补充内容会保留在这里。'}<a href="#runtime-requests">查看待处理事项</a></p>}
           <label htmlFor="runtime-reply">{discussing ? '补充信息或继续讨论' : waitingForDetails ? '补充 Agent 需要的信息' : '补充任务要求'}</label><textarea id="runtime-reply" disabled={busy} placeholder={waitingForDetails ? '输入补充说明，或点击下方添加资料' : '直接输入你的偏好、要求或不同意见…'} value={prompt} rows={3} onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (!disabled) void sendDraft(); } }} />
-          <div className="qd-composer-actions"><button type="button" disabled={busy} onClick={() => void chooseFiles()}><Icon name="folder" size={16} />添加资料</button><span>支持图片、视频、PDF、Excel、Word</span><button type="submit" className="primary" disabled={disabled || !hasDiscussionText(prompt) && !files.length}>发送<Icon name="send" size={15} /></button></div>
+          <div className="qd-composer-actions"><button type="button" disabled={busy} onClick={() => void chooseFiles()}><Icon name="folder" size={16} />添加资料</button><span>支持图片、视频、PDF、Excel、Word</span><button type="submit" className="primary" disabled={disabled || !(run?.relay ? prompt.trim() : hasDiscussionText(prompt)) && !files.length}>发送<Icon name="send" size={15} /></button></div>
           {draftError && <small role="status">草稿暂未保存，关闭前请复制或发送。</small>}
         </form>}
       </div>

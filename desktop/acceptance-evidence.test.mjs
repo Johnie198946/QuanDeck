@@ -95,3 +95,31 @@ test('input image preview accepts the owning task and denies a file in its sibli
   await assert.rejects(previewTaskAttachment(host,'p','other','image'),/未登记/);
   await assert.rejects(previewTaskAttachment(host,'different','own','image'),/找不到/);
 });
+
+test('a saved HTML prototype brief grounds generic visual criteria while requiring the real HTML file', async () => {
+  const scope = '可操作的 HTML 原型＋逐项核对记录。产品开发在用户确认原型后开始。';
+  const criteria = ['按任务目标逐项核对，保留原文中的限制。'];
+  const reference = {path:'result.png',attachmentId:'image',bytes:png.length,sha256,mimeType:'image/png'};
+  const run = {projectId:'p',taskId:'t',connectionId:'c',tool:'codex',sessionId:'producer',dispatchId:'d'};
+  const review = createCriterionVisualReviewer({
+    readRun:()=>run,
+    readProject:()=>({tasks:{t:{}},sessions:{s:{taskId:'t',runtime:{runId:'run',dispatchId:'d',collaboration:{contextPackageId:'ctx'}}}},
+      collaboration:{contextPackages:[{id:'ctx',goal:'设计四个工作汇报模块。'}]}}),
+    readSavedDeliverable:(_project,taskId)=>{assert.equal(taskId,'t');return scope;},
+    readAttachment:()=>png,compactImage:({bytes})=>'data:image/png;base64,'+bytes.toString('base64'),
+    assist:async request=>{
+      const payload = JSON.parse(request.prompt.split('\n').at(-1));
+      assert.equal(payload.requirement,criteria[0]);
+      assert.equal(payload.savedDeliverable,scope);
+      assert.equal(payload.taskGoal,'设计四个工作汇报模块。');
+      assert.ok(payload.submittedFiles.includes('preview.html'));
+      assert.match(request.prompt,/后续开发/);
+      return {...request,contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',sourceSessionId:'independent',
+        output:{checks:[{criterionIndex:0,images:[1],observation:'截图显示原型中的区域。',verdict:'visible'}]}};
+    },
+  });
+  const input = {projectId:'p',taskId:'t',runId:'run',criteria,files:[reference],
+    evidence:[{criterionIndex:0,path:'result.png',role:'result',observation:'原型的实际界面'}]};
+  await assert.rejects(review(input), /HTML 原件/);
+  assert.deepEqual((await review({...input,files:[reference,{path:'preview.html'},{path:'核对记录.md',prototypeFile:true,attachmentId:'checklist',bytes:png.length,sha256}]})).criterionIndexes,[0]);
+});

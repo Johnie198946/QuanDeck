@@ -1,3 +1,6 @@
+import { projectSpaceTaskActivity, taskInputReceipt } from '../ui/workbench/projectSpaceTaskActivity';
+import { sendProjectSpaceTaskInput } from '../ui/workbench/projectSpaceTaskSend';
+import { sessionSubmissionIssue } from '../src/data/sessionDelivery';
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
 import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
 import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
@@ -1013,4 +1016,58 @@ async function managedHealthIntegration() {
   assert.equal(driver.calls.length, beforeContext + 1, 'legacy context limits do not block handoff');
   source.dispose();
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+async function testTaskRelay() {
+  memory.clear();
+  const base = new LocalWorkdeckDataSource();
+  const driver = Object.assign(new Driver(), { relayTasks:true, verifyDeliveryFiles: async () => {throw Error('unexpected evidence verifier');} });
+  const source = createRuntimeDataSource(base,driver);
+  try {
+    const project = (await source.createProject({name:'Agent relay'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'relay',projectPath:'/project'});
+    const task = (await source.createTaskWithAttachments('设计 HTML 原型',[],project)).taskId!;
+    const request = '  交付原型与逐项核对记录。\n\n请用原文回复。  ';
+    assert((await source.addTaskInput(project,task,request,'first-message')).ok);
+    const [first,duplicate] = await Promise.all([source.dispatchProjectTask(project,task,'codex',undefined,true),source.dispatchProjectTask(project,task,'codex')]);
+    assert(first.ok && duplicate.ok);
+    assert.equal(driver.calls.length,1);
+    assert.equal(driver.calls[0].prompt,'设计 HTML 原型\n\n'+request);
+    assert.equal(driver.calls[0].collaboration,undefined);
+    assert.equal(driver.calls[0].relay,true);
+    const sessionId=first.sessionId!, runId=driver.records[0].runId;
+    base.mutateRuntimeProject(project,d=>{
+      delete d.sessions[sessionId].runtime!.relay;
+      d.sessions[sessionId].runtime!.submissionIssue={code:'EVIDENCE_REQUIRED',messageId:'historic',at:new Date().toISOString(),message:'请附 HTML 原件'};
+    });
+    await source.syncRuntime();
+    const raw='  部分交付。\n\n<quandeck-submission>原文</quandeck-submission>\n  想继续聊吗？  ';
+    const secondRaw='原型位于 prototype.html\n核对记录位于 checks.md';
+    driver.emit(runId,{reply:{id:'raw-1',text:raw}});
+    driver.emit(runId,{reply:{id:'raw-2',text:secondRaw},status:'waiting_reply',turnCompleted:true});
+    await source.flushRuntime();
+    await source.syncReviewDependencies();
+    let snapshot=(await base.getProjectSnapshot(project))!;
+    assert.equal(snapshot.sessions[sessionId].runtime!.relay,true);
+    assert.equal(snapshot.sessions[sessionId].runtime!.submissionIssue?.code,'EVIDENCE_REQUIRED','old issue remains in historical state');
+    assert.equal(sessionSubmissionIssue(snapshot.sessions[sessionId]),undefined);
+    assert.deepEqual(snapshot.sessions[sessionId].rounds.map(round=>round.reply),[raw,secondRaw]);
+    assert.deepEqual(projectSpaceTaskActivity(snapshot,task).filter(row=>row.relay).map(row=>row.body),[raw,secondRaw]);
+    assert.equal(snapshot.collaboration?.submissions.length,0);
+    assert.equal(projectTaskReminders(snapshot,[]).length,0);
+    assert.equal(driver.controls.length,0,'no automated repair or completion');
+    const reply='  确认验收。写回原笔记前，先给我原型地址。  ';
+    assert((await source.addTaskInput(project,task,reply,'qps-send-followup')).ok);
+    await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-followup');
+    await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-followup');
+    assert.equal(driver.calls.length,1);
+    assert.deepEqual(driver.controls,[{runId,action:'reply',payload:{prompt:reply,displayPrompt:reply}}]);
+    snapshot=(await base.getProjectSnapshot(project))!;
+    assert(taskInputReceipt(snapshot,task,undefined,'qps-send-followup'));
+    const approval = {id:'native-approval',kind:'permission' as const,prompt:'允许打开原型文件？'};
+    driver.emit(runId,{request:approval,status:'waiting_permission'});
+    await source.flushRuntime();
+    snapshot=(await base.getProjectSnapshot(project))!;
+    assert.equal(projectTaskReminders(snapshot,[])[0]?.reason,approval.prompt);
+  } finally { source.dispose(); }
+}
+main().then(testTaskRelay).catch(error => { console.error(error); process.exitCode = 1; });

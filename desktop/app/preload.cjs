@@ -138,7 +138,6 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   noteResultCover: (noteId, scope) => ipcRenderer.invoke('note-result:cover', noteId, scope),
   analyzeNotePictures: (noteId,fileIds) => ipcRenderer.invoke('note-pictures:analyze',noteId,fileIds),
   distillProjectMaterial: (projectId, itemId, fingerprint) => ipcRenderer.invoke('project-material:distill', projectId, itemId, fingerprint),
-  answerTaskPriority: input => ipcRenderer.invoke('task-priority-answer',input),
   draftWorkbenchBrief: input => ipcRenderer.invoke('workbench-brief-draft', input),
   analyzeProject: input => ipcRenderer.invoke('project-analysis', input),
   compareTaskAgents: input => ipcRenderer.invoke('task-compare:run', input),

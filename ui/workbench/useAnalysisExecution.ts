@@ -32,7 +32,7 @@ export function useAnalysisExecution(projectId:string,api:TaskApi) {
     const item=itemId?project.orchestrations?.[taskId]?.items[itemId]:undefined;
     const agent=retrySession?.agentId || item?.suggestedAgentId || task.noteWork?.agentId || project.defaultAgent;
     if(!api.dispatchProjectTask || !agent)throw Error('请在桌面端为项目连接执行 Agent。');
-    const receipt=retrySession?await api.retryDispatch(retrySession.id,true):await api.dispatchProjectTask(projectId,taskId,agent,itemId,true);
+    const receipt=retrySession?await api.retryDispatch(retrySession.id):await api.dispatchProjectTask(projectId,taskId,agent,itemId);
     if(!receipt.ok)throw Error(receipt.message || '执行请求未受理。');
   }
   return {runs,execute,starting};
