@@ -4,8 +4,14 @@
 
 ## 安装
 
-- **Mac Apple Silicon**：打开 `QuanDeck-0.19.0-mac-arm64.dmg`，把 QuanDeck 拖到 Applications，再从应用程序目录启动。
-- **Windows x64**：运行 `QuanDeck-0.19.0-win-x64-Setup.exe`，选择用户范围和安装目录，按向导完成安装。卸载入口位于 Windows「设置 → 应用」；卸载保留用户数据。
+- **Mac Apple Silicon**。打开发布页里的 arm64 DMG，把 QuanDeck 拖到「应用程序」。
+- **Windows x64**。运行发布页里的 `QuanDeck-<版本>-win-x64-Setup.exe`。向导显示 QuanDeck 标识和产品说明，可选择当前用户或所有用户以及安装位置。所有用户安装可能要求管理员权限。
+
+QuanDeck 把笔记、规划和任务交付放在一个本地工作台里。「帮你记」整理笔记和附件，「帮你想」用画布拆解想法和方法，「帮你管」跟踪任务、交付和验收。笔记、画布和任务支持离线编辑，联网查询和 Agent 执行需要连接相应服务。
+
+### Windows 卸载
+
+安装目录内包含 `Uninstall QuanDeck.exe`。双击它并按向导操作，也可从 Windows「设置 → 应用 → 已安装的应用 → QuanDeck」进入。卸载会移除程序及其快捷方式，并保留本机笔记、任务、项目和附件。重新安装后可继续使用原有数据。
 
 首次启动显示“先建一个项目”，没有预置项目、任务或 Agent。新建项目后即可记录任务、拆分子任务、保存方法和人工成果；使用 Agent 时再到右上角头像中的设置添加配置。
 

@@ -1,8 +1,8 @@
 {
   "name": "quandeck",
   "productName": "QuanDeck",
-  "version": "0.34.119",
-  "description": "任务、方法与执行结果工作台",
+  "version": "0.34.120",
+  "description": "QuanDeck workspace for notes, planning, and tasks",
   "main": "main.mjs",
   "type": "module",
   "author": "QuanDeck",

@@ -56,7 +56,7 @@ def check_tag(repo, tag, source_sha, must_exist=False):
 
 
 # Public release evidence is a small projection, never a raw diagnostic upload.
-PUBLIC_CHECK_KEYS = set("ok installer launch rendered version platform arch renderer bridge authorized unauthorized cleanStartup dmgVerified applicationsLink copiedInstallation signatureVerified removedApplication installed uninstalled userDataPreserved collaboration storage humanTask reviewRequired contextPreserved immutableHistory sharedDecision intelligence rawInputPreserved manualBypassesAI noFakeTaskSession originalNavigation taskAttachments ipcUpload persisted reopenedBytes projectIsolation agentReadable detachPreservesBytes integration versionedMerge sourcePreserved casProtected taskLookup maintenance ipcExport ipcRepair ipcErasePreview ipcInvalidEraseRejected isolatedErasure restoredErasureReplay nativeConfirmationBypassed usesUserData goalDelivery projectDirection outlinePersisted partialAssembly candidateNotAccepted strictContract partialAcceptanceRejected contributionTasks assemblyTasks noSyntheticTask explicitEmptyPreserved partialTaskIncomplete declaredSlots dshDesktopLauncher".split())
+PUBLIC_CHECK_KEYS = set("ok installer launch rendered version platform arch renderer bridge authorized unauthorized cleanStartup dmgVerified applicationsLink copiedInstallation signatureVerified removedApplication installed uninstalled userDataPreserved installerBranding uninstallRegistration productDescription collaboration storage humanTask reviewRequired contextPreserved immutableHistory sharedDecision intelligence rawInputPreserved manualBypassesAI noFakeTaskSession originalNavigation taskAttachments ipcUpload persisted reopenedBytes projectIsolation agentReadable detachPreservesBytes integration versionedMerge sourcePreserved casProtected taskLookup maintenance ipcExport ipcRepair ipcErasePreview ipcInvalidEraseRejected isolatedErasure restoredErasureReplay nativeConfirmationBypassed usesUserData goalDelivery projectDirection outlinePersisted partialAssembly candidateNotAccepted strictContract partialAcceptanceRejected contributionTasks assemblyTasks noSyntheticTask explicitEmptyPreserved partialTaskIncomplete declaredSlots dshDesktopLauncher".split())
 PUBLIC_IDENTITY_KEYS = set("installer version platform arch renderer storage".split())
 
 def public_checks(value):
@@ -99,6 +99,7 @@ def main():
     requires_clean_release = tuple(map(int, version.split('-')[0].split('.'))) >= (0, 17, 0)
     requires_clean_startup = tuple(map(int, version.split('-')[0].split('.'))) >= (0, 4, 0)
     requires_dsh_launcher = tuple(map(int, version.split('-')[0].split('.'))) >= (0, 6, 1)
+    requires_windows_branding = tuple(map(int, version.split('-')[0].split('.'))) >= (0, 34, 120)
     run = gh("api", f"repos/{repo}/actions/runs/{run_id}", json_result=True)
     require(run["status"] == "completed" and run["conclusion"] == "success", "Build run did not complete successfully")
     require(run["head_sha"] == source_sha, "Build run belongs to a different source SHA")
@@ -151,6 +152,8 @@ def main():
                 dsh_check = load_json(unique_file(directory, "dsh-launcher-install-check.json"))
                 require(dsh_check.get("ok") is True and len(dsh_check.get("checks", [])) >= 2, "Windows DSH launcher validation failed")
                 check["dshDesktopLauncher"] = dsh_check
+            if requires_windows_branding and label == "win":
+                require(all(check.get(key) is True for key in ["installerBranding", "uninstallRegistration", "productDescription"]), "Windows branding or uninstall registration verification failed")
             require(check["ok"] is True and check["installer"] == name, f"Installation check mismatch for {name}")
             required_checks = ["dmgVerified", "applicationsLink", "copiedInstallation", "signatureVerified", "removedApplication"] if label == "mac" else ["installed", "uninstalled", "userDataPreserved"]
             require(all(check.get(key) is True for key in required_checks), f"Incomplete native validation for {name}")

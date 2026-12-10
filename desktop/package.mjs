@@ -11,6 +11,7 @@ import { auditRepository, auditApplication, requireClean, POLICY_VERSION, isAppl
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
 const output = path.join(root, 'output');
+const windowsIcon = path.join(here, 'icons/QuanDeck.ico');
 const repositoryClean = requireClean(await auditRepository(root), 'repository');
 const cachedRuntime = process.env.QUANDECK_ELECTRON_CACHE || path.join(output, 'electron-runtime');
 const appMetadata = JSON.parse(await readFile(path.join(here, 'app/package.json'), 'utf8'));
@@ -44,18 +45,19 @@ for (const [platform, arch] of targets) {
   if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('Build macOS installers on a Mac.');
   const [unpacked] = await packager({ dir: path.join(here, 'app'), name: 'QuanDeck', appBundleId: 'app.quandeck.desktop',
     appVersion: appMetadata.version, electronVersion, platform, arch,
-    icon: path.join(here, 'icons', platform === 'darwin' ? 'QuanDeck.icns' : 'QuanDeck.ico'),
+    icon: platform === 'darwin' ? path.join(here, 'icons/QuanDeck.icns') : windowsIcon,
     electronZipDir: existsSync(path.join(cachedRuntime, `electron-v${electronVersion}-${platform}-${arch}.zip`)) ? cachedRuntime : undefined,
     out: path.join(output, 'desktop'), overwrite: true, asar: false, prune: true,
     // First-party runtime allowlist; vendor SDK dependencies remain intact.
     ignore: relative => !isApplicationPathAllowed(relative),
-    executableName: 'QuanDeck', win32metadata: { CompanyName: 'QuanDeck', FileDescription: 'QuanDeck', ProductName: 'QuanDeck' } });
+    executableName: 'QuanDeck', win32metadata: { CompanyName: 'QuanDeck', FileDescription: appMetadata.description, ProductName: 'QuanDeck' } });
   const packagedApp = platform === 'darwin' ? path.join(unpacked, 'QuanDeck.app/Contents/Resources/app') : path.join(unpacked, 'resources/app');
   requireClean(await auditApplication(root, packagedApp), 'packaged application');
   console.log(`Unpacked application: ${unpacked}`);
   if (process.argv.includes('--unpacked')) continue;
   // Sign outside Documents/iCloud so Finder metadata cannot invalidate the bundle.
   let signingDirectory;
+  let brandingDirectory;
   let prepackaged = unpacked;
   try {
     if (platform === 'darwin') {
@@ -64,6 +66,12 @@ for (const [platform, arch] of targets) {
       execFileSync('ditto', ['--noextattr', '--norsrc', path.join(unpacked, 'QuanDeck.app'), prepackaged]);
       execFileSync('codesign', ['--force', '--deep', '--sign', '-', prepackaged], { stdio: 'inherit' });
       execFileSync('codesign', ['--verify', '--deep', '--strict', prepackaged], { stdio: 'inherit' });
+    } else if (process.platform === 'win32') {
+      brandingDirectory = await mkdtemp(path.join(os.tmpdir(), 'quandeck-installer-branding-'));
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', path.join(here, 'windows-installer-branding.ps1'),
+        '-Logo', path.join(here, 'icons/QuanDeck.iconset/icon_128x128.png'),
+        '-Output', path.join(brandingDirectory, 'QuanDeck-sidebar.bmp')], { stdio: 'inherit' });
     }
     const result = await build({
       projectDir: here, prepackaged, publish: 'never',
@@ -75,8 +83,11 @@ for (const [platform, arch] of targets) {
         mac: { icon: path.join(here, 'icons/QuanDeck.icns'), category: 'public.app-category.productivity', identity: null },
         dmg: { sign: false, icon: path.join(here, 'icons/QuanDeck.icns'), iconSize: 76, title: `QuanDeck ${appMetadata.version}`, backgroundColor: '#f8f7f5', window: { width: 540, height: 360 },
           contents: [{ x: 150, y: 160, type: 'file' }, { x: 390, y: 160, type: 'link', path: '/Applications' }] },
-        win: { icon: path.join(here, 'icons/QuanDeck.ico'), signAndEditExecutable: false },
+        win: { icon: windowsIcon, signAndEditExecutable: false },
         nsis: { artifactName: 'QuanDeck-${version}-win-${arch}-Setup.${ext}', oneClick: false, perMachine: false, selectPerMachineByDefault: false,
+          include: path.join(here, 'windows-installer.nsh'),
+          installerIcon: windowsIcon, uninstallerIcon: windowsIcon,
+          ...(brandingDirectory && { installerSidebar: path.join(brandingDirectory, 'QuanDeck-sidebar.bmp') }),
           allowToChangeInstallationDirectory: true, createDesktopShortcut: true, createStartMenuShortcut: true,
           shortcutName: 'QuanDeck', uninstallDisplayName: 'QuanDeck', deleteAppDataOnUninstall: false,
           installerLanguages: ['zh_CN', 'en_US'], displayLanguageSelector: false, runAfterFinish: true },
@@ -90,6 +101,7 @@ for (const [platform, arch] of targets) {
     }
   } finally {
     if (signingDirectory) await rm(signingDirectory, { recursive: true, force: true });
+    if (brandingDirectory) await rm(brandingDirectory, { recursive: true, force: true });
   }
 }
 if (artifacts.length) {
