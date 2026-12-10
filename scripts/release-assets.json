@@ -215,6 +215,16 @@
       "path": "ui/workbench/covers/mist-6.webp",
       "sha256": "595625e3c39b669dc5893badbd45737bb6c70ce78d898cc2cf4cc2190f79499f",
       "category": "product-artwork"
+    },
+    {
+      "path": "public/QuanDeckTrayTemplate.png",
+      "sha256": "82ea81440fa867ece95deefdb8fceecf21514cbe481cc441d1615f5c953dc8b7",
+      "category": "product-brand"
+    },
+    {
+      "path": "public/QuanDeckTrayTemplate@2x.png",
+      "sha256": "f84aa4f80e925d3357d84040f23a9489cca8d3981d316f85f657ee05e91ab6d8",
+      "category": "product-brand"
     }
   ]
 }

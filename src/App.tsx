@@ -81,6 +81,8 @@ function Workbench() {
   const [boardEntry, setBoardEntry] = useState<ProjectBoardEntry>();
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
+  const [taskListRequested, setTaskListRequested] = useState(false);
+  const taskListOpened = useCallback(() => setTaskListRequested(false), []);
   const [projectView, setProjectView] = useState<ProjectView>('hub');
   const [editingProject, setEditingProject] = useState<string>();
   const [settingsSection,setSettingsSection]=useState("profile");
@@ -295,11 +297,18 @@ function Workbench() {
     });
     return ()=>cancelAnimationFrame(frame);
   }, [activePage, projectView]);
-  const writeNote = () => {
+  const writeNote = useCallback(() => {
     setSelectedNote(undefined);
     setNoteDraft({ text: '', files: [] });
     navigate('notes');
-  };
+  }, [navigate]);
+  useEffect(() => host?.onTrayAction?.(action => {
+    if (action === 'quick-note') writeNote();
+    if (action === 'all-tasks') {
+      navigate('home');
+      setTaskListRequested(true);
+    }
+  }), [host, navigate, writeNote]);
   const openPage = (next: MainPage) => {
     if (next === 'search') return openSearch('');
     if (next === 'monitor') return openMonitor();
@@ -434,7 +443,7 @@ function Workbench() {
           {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
-          }} taskFocus={homeTask} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
+          }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
 
           {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
           {keep('search') && <Activity mode={mode('search')}><SearchPage key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}

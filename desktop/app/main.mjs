@@ -1,3 +1,4 @@
+import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { createFlightBooking } from './flight-booking.mjs';
 import { createPriorityWorker } from './task-priority.mjs';
@@ -164,12 +165,12 @@ async function createWindow() {
   window = prepareWindow({ width: 1440, height: 960, minWidth: 680, minHeight: 560, title: 'QuanDeck' });
   await window.loadURL('quandeck://app/'); return window;
 }
-async function showMain(target) {
+async function showMain(target, channel = 'navigate') {
   if (quitting) return;
   if (!window || window.isDestroyed()) await createWindow();
   if (quitting || !window || window.isDestroyed()) return;
   if (window.isMinimized()) window.restore(); window.show(); window.focus();
-  if (target) window.webContents.send('navigate', target);
+  if (target) window.webContents.send(channel, target);
 }
 async function openRun(runId, targetSessionId) {
   if (quitting) return;
@@ -357,6 +358,17 @@ async function updateTray() {
   traySync ??= createProjectSnapshotSync(core, renderTray);
   await traySync.refresh();
 }
+function updateMacTray(active) {
+  const menu = macTrayMenu(active, {
+    open: () => void showMain(),
+    quickNote: () => void showMain('quick-note', 'tray-action'),
+    openTasks: () => void showMain('all-tasks', 'tray-action'),
+    openTask: target => void showMain(target),
+    quit: () => app.quit(),
+  });
+  tray.setTitle(menu.title);
+  tray.setContextMenu(Menu.buildFromTemplate(menu.items));
+}
 function renderTray(projects) {
   agendaNotifier?.setProjects(projects);
   if (!tray || tray.isDestroyed() || quitting) return;
@@ -365,9 +377,9 @@ function renderTray(projects) {
     if (!entries) { entries = deriveActivity(project).entries.filter(entry => entry.state !== 'failed').map(entry => ({ ...entry, project: project.project })); trayActivity.set(project, entries); }
     return entries;
   });
+  if (process.platform === 'darwin') { updateMacTray(active); return; }
   const running = active.filter(s => s.state === 'running').length, waiting = active.filter(s => s.state.startsWith('waiting')).length;
   tray.setToolTip(`QuanDeck · ${running} 运行 · ${waiting} 等我`);
-  if (process.platform === 'darwin') tray.setTitle(waiting ? ` ${waiting} 等我` : running ? ` ${running}` : '');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开 QuanDeck', click: () => void showMain() }, { type: 'separator' },
     ...active.slice(0, 20).map(s => ({ label: `${s.state.startsWith('waiting') ? '● 等我' : s.state === 'queued' ? '排队' : '运行'} · ${s.project.name} / ${s.title}`, click: () => void showMain({ projectId: s.project.id, taskId: s.taskId }) })),
@@ -600,35 +612,27 @@ if (ownsInstance) app.whenReady().then(async () => {
     const selected = result.canceled ? null : result.filePaths[0];
     return selected;
   });
-  if (process.platform === 'darwin') {
-    const coverTypes = new Map(Object.entries({
-      jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', avif:'image/avif',
-    }));
-    const coverType = name => coverTypes.get(path.extname(name).slice(1).toLowerCase());
-    const coverPath = async parts => {
-      if (!Array.isArray(parts) || parts.length > 32 || parts.some(part => typeof part !== 'string' ||
-        !part || part.length > 255 || part.startsWith('.') || /[/\\\0]/.test(part))) throw Error('文件夹路径无效。');
-      const home = await realpath(app.getPath('home'));
-      const target = await realpath(path.join(home,...parts));
-      const relative = path.relative(home,target);
-      if (relative.split(path.sep).some(part=>part.startsWith('.')) || path.isAbsolute(relative))
-        throw Error('无法从这里访问这个文件夹。');
-      return target;
-    };
-    handle('note-cover:browse', async parts => {
-      const entries = await readdir(await coverPath(parts),{withFileTypes:true});
-      return entries.flatMap(entry=>entry.name.startsWith('.') ? [] : entry.isDirectory() ? [{name:entry.name,folder:true}] :
-        entry.isFile() && coverType(entry.name) ? [{name:entry.name,folder:false}] : []);
+  const coverTypes = new Map(Object.entries({
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  }));
+  ipcMain.handle('note-cover:choose', async event => {
+    requireTrusted(event);
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      properties: ['openFile'],
+      title: '选择封面图片',
+      filters: [{ name: '封面图片', extensions: [...coverTypes.keys()] }],
     });
-    handle('note-cover:read', async parts => {
-      const file = await coverPath(parts);
-      const type = coverType(file);
-      const info = await stat(file);
-      if (!type || !info.isFile() || info.size < 1 || info.size > 25 * 1024 * 1024)
-        throw Error('请选择 25 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片。');
-      return {name:path.basename(file), type, bytes:new Uint8Array(await readFile(file))};
-    });
-  }
+    if (canceled || !filePaths.length) return null;
+    const [file] = filePaths;
+    const type = coverTypes.get(path.extname(file).slice(1).toLowerCase());
+    const info = await stat(file);
+    if (!type || !info.isFile() || info.size < 1 || info.size > 25 * 1024 * 1024) {
+      throw Error('请选择 25 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片。');
+    }
+    return { name: path.basename(file), type, bytes: new Uint8Array(await readFile(file)) };
+  });
   handle('executable', async () => { const result = await dialog.showOpenDialog(window, { properties: ['openFile'], title: '选择 Agent CLI 或 JavaScript 入口' }); return result.canceled ? null : result.filePaths[0]; });
   const knowledgeKey = 'quandeck.personal-knowledge.v1';
   const knowledgeFiles = 'personal-knowledge';
@@ -1484,9 +1488,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
   });
   if (!smokeTest) {
-    const icon = nativeImage.createFromPath(path.join(directory, 'dist/favicon.png')).resize({ width: 18, height: 18 });
-    if (process.platform === 'darwin') icon.setTemplateImage(true);
-    tray = new Tray(icon); tray.on('click', () => void showMain());
+    const isMac = process.platform === 'darwin';
+    const icon = isMac
+      ? nativeImage.createFromPath(path.join(directory, 'dist/QuanDeckTrayTemplate.png'))
+      : nativeImage.createFromPath(path.join(directory, 'dist/favicon.png')).resize({ width: 18, height: 18 });
+    if (isMac) icon.setTemplateImage(true);
+    tray = new Tray(icon);
+    if (isMac) { tray.setToolTip('QuanDeck'); updateMacTray([]); }
+    else tray.on('click', () => void showMain());
   }
   await createWindow();
   window.webContents.session.setPermissionRequestHandler((contents, permission, reply, details) => {

@@ -41,26 +41,6 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
   const [saving,setSaving] = useState(false);
   const [draft,setDraft] = useState(original);
   const [error,setError] = useState('');
-  const [folder,setFolder] = useState<string[]>();
-  const [entries,setEntries] = useState<{name:string;folder:boolean}[]>();
-  const host = desktopHost();
-  useEffect(()=>{
-    if (!folder || !host?.browseNoteCovers) return;
-    let active = true;
-    setEntries(undefined);
-    setError('');
-    const timer = window.setTimeout(()=>{
-      if (active) setError('读取文件夹超时，可以返回或选择其他文件夹。');
-    },5000);
-    void host.browseNoteCovers(folder).then(items=>{
-      if(!active) return;
-      setEntries(items.sort((a,b)=>Number(b.folder)-Number(a.folder) || a.name.localeCompare(b.name,undefined,{numeric:true})));
-      setError('');
-    }).catch(()=>{
-      if (active) {setEntries([]);setError('无法读取这个文件夹，可以返回或选择其他文件夹。');}
-    }).finally(()=>window.clearTimeout(timer));
-    return ()=>{active=false;window.clearTimeout(timer);};
-  },[folder,host]);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -89,7 +69,6 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
       const choice = {id:'local-'+crypto.randomUUID(), url:await readGuidePhoto(file)};
       setUpload(choice);
       setDraft(choice.id);
-      setFolder(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : '图片读取失败。');
     } finally {
@@ -97,20 +76,14 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     }
   }
   function chooseUpload() {
-    if (host?.browseNoteCovers && host.readNoteCover) setFolder([]);
-    else input.current?.click();
-  }
-  function chooseFile(name:string) {
-    const readPhoto = host?.readNoteCover;
-    if (!folder || !readPhoto) return;
-    void loadCover(async ()=>{
-      let timer: number | undefined;
-      try {
-        const photo = await Promise.race([readPhoto([...folder,name]), new Promise<never>((_,reject)=>{
-          timer = window.setTimeout(()=>reject(Error('读取图片超时，请重试或拖入已下载的图片。')),8000);
-        })]);
-        return new File([photo.bytes],photo.name,{type:photo.type});
-      } finally { window.clearTimeout(timer); }
+    const chooseNoteCover = desktopHost()?.chooseNoteCover;
+    if (!chooseNoteCover) {
+      input.current?.click();
+      return;
+    }
+    void loadCover(async () => {
+      const photo = await chooseNoteCover();
+      return photo ? new File([photo.bytes], photo.name, { type: photo.type }) : undefined;
     });
   }
   function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -122,7 +95,7 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     grid.current?.querySelectorAll('button')[next]?.focus();
   }
   return createPortal(<dialog ref={dialog} className="qr-cover-dialog" aria-labelledby={heading}
-    onCancel={event=>{event.preventDefault();if(!saving){if(folder) {setFolder(undefined);setError('');} else dismiss();}}}
+    onCancel={event=>{event.preventDefault();if(!saving)dismiss();}}
     onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>{
       const file=event.dataTransfer.files[0];
@@ -143,21 +116,7 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
         event.currentTarget.value = '';
         if (file) void loadCover(async () => file);
       }}/>
-      {folder ? <section className="qr-cover-files" aria-label="本机封面图片">
-        <nav aria-label="封面文件夹">
-          <button type="button" disabled={saving} onClick={()=>{setFolder(undefined);setError('');}}>返回封面</button>
-          <button type="button" aria-label="上一级文件夹" disabled={saving || !folder.length}
-            onClick={()=>setFolder(folder.slice(0,-1))}>上一级</button>
-          <strong>{folder.at(-1) ?? '个人文件夹'}</strong>
-        </nav>
-        {!entries && !error && <p role="status">正在读取文件夹…</p>}
-        {entries?.length === 0 && !error && <p>这个文件夹没有图片。</p>}
-        {entries && <ul>{entries.map(entry=><li key={entry.name}>
-          <button type="button" disabled={saving} onClick={()=>entry.folder ? setFolder([...folder,entry.name]) : chooseFile(entry.name)}>
-            <Icon name={entry.folder?'folder':'picture'} size={16}/><span>{entry.name}</span>
-          </button>
-        </li>)}</ul>}
-      </section> : <div className="qr-cover-grid" ref={grid} role="group" aria-label="封面照片">
+      <div className="qr-cover-grid" ref={grid} role="group" aria-label="封面照片">
       {noteCoverChoices.map(({id,url},i)=><button type="button" className="qr-cover-choice" key={id} disabled={saving}
         aria-label={'封面照片 '+(i+1)} aria-pressed={draft===id} onKeyDown={event=>arrow(event,i)}
         onClick={()=>{setDraft(id);setError('');}}>
@@ -166,11 +125,11 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
       </button>)}
       <button type="button" className="qr-cover-choice qr-upload-cover" aria-label="上传图片" title="上传图片"
         disabled={saving} onKeyDown={event=>arrow(event,noteCoverChoices.length)} onClick={chooseUpload}><Icon name="plus" size={24}/></button>
-    </div>}</div>
+    </div></div>
     {error && <p role="alert">{error}</p>}
-    <footer><button type="button" disabled={saving || !!folder || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>
+    <footer><button type="button" disabled={saving || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>
       <button type="button" disabled={saving} onClick={dismiss}>取消</button>
-      <button type="button" className="qr-cover-apply" onClick={apply} disabled={saving || !!folder || draft===original}>保存</button>
+      <button type="button" className="qr-cover-apply" onClick={apply} disabled={saving || draft===original}>保存</button>
     </footer>
   </dialog>,document.body);
 }

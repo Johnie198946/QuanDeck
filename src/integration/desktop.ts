@@ -140,8 +140,7 @@ export interface DesktopHost {
   onWorkBuddyConnectionStage?(callback: (stage: WorkBuddyConnectionStage) => void): () => void;
   discussionDirectory?(projectId: string, action: 'read'|'choose'|'clear'): Promise<string | null>;
   chooseDirectory(): Promise<string | null>;
-  browseNoteCovers?(parts:string[]): Promise<{name:string; folder:boolean}[]>;
-  readNoteCover?(parts:string[]): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>}>;
+  chooseNoteCover?(): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>} | null>;
   chooseExecutable(): Promise<string | null>;
   bootstrap(values: Record<string, string | null>): Promise<Record<string, string | null>>;
   answerTaskPriority?(input:{projectId:string;taskId:string;itemId?:string;question:string;answer:string;start?:boolean;retryInputId?:string}):Promise<{ok:boolean;message?:string}|void>;
@@ -153,6 +152,7 @@ export interface DesktopHost {
   onStorageError(listener: (message: string) => void): () => void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
+  onTrayAction?(listener: (action: 'quick-note' | 'all-tasks') => void): () => void;
   onNavigate(listener: (target: ({projectId: string; view?: "plan" | "tasks" | "results"} | {projectId?: string; view: "permissions"}) & { planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string }) => void): () => void;
   savePreference(key: string, value: string): Promise<void>;
   pasteKnowledgePictures?(): Promise<OutputAttachment[]>;

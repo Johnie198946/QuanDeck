@@ -22,6 +22,8 @@ interface Props {
   reportOpen: boolean;
   onCloseReport: () => void;
   taskFocus?:HomeTaskFocus;
+  taskListRequested: boolean;
+  onTaskListOpened: () => void;
   initialSchedule?:{key:string;at:number;nonce:number};
   projects: Snapshot[];
   onOpenProject: (id: string) => void;
@@ -37,10 +39,11 @@ interface Props {
 type Section = 'insights' | 'projects' | 'schedule';
 type Panel = { id: Section; label: string; icon: IconName; meta?: string; body: ReactNode };
 
-export function ProductHome({ reportOpen, onCloseReport, taskFocus, initialSchedule, projects, onOpenProject, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [taskDialog,setTaskDialog]=useState<{project?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
+  const [taskListRevision, setTaskListRevision] = useState(0);
   const [showResults, changeResults] = useState(false);
   function setShowResults(show: boolean) {
     changeResults(show);
@@ -73,12 +76,19 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, initialSched
       setSelection('projects');
     }
   }, [taskFocus]);
+  useEffect(() => {
+    if (!taskListRequested) return;
+    setFocusAgenda(undefined);
+    setSelection('projects');
+    setTaskListRevision(revision => revision + 1);
+    onTaskListOpened();
+  }, [taskListRequested, onTaskListOpened]);
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [expanded]);
 
   const panels: Panel[] = [
     { id: 'projects', label: '任务管理', icon: 'check-square',
-      body: <HomeProjects
+      body: <HomeProjects key={taskListRevision} initialView={taskListRevision ? 'list' : 'board'}
         heading={desktop && <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
           <Icon name="check-square" size={20}/>任务管理
         </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}

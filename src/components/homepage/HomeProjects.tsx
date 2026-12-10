@@ -14,9 +14,9 @@ const views = [
 ] as const;
 type View = typeof views[number]['value'];
 
-export function HomeProjects({ heading, expandControl, ...props }: BoardProps & { heading?: ReactNode; expandControl?: ReactNode }) {
+export function HomeProjects({ heading, expandControl, initialView = 'board', ...props }: BoardProps & { heading?: ReactNode; expandControl?: ReactNode; initialView?: View }) {
   const { projects, notes, legacyNoteSources, today, focusAgenda, taskFocus } = props;
-  const [mode, setMode] = useState<View>('board');
+  const [mode, setMode] = useState<View>(initialView);
   useEffect(() => { if (focusAgenda || taskFocus) setMode('board'); }, [focusAgenda,taskFocus]);
   const cards = useMemo(() => homeBoardCards(projects, notes, legacyNoteSources, Date.now()), [projects, notes, legacyNoteSources, today]);
   return <div className="qhp-projects">

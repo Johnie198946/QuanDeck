@@ -18,6 +18,7 @@ function bufferedChannel(name) {
   };
 }
 const onNavigate = bufferedChannel('navigate');
+const onTrayAction = bufferedChannel('tray-action');
 const onAgendaReminderClick = bufferedChannel('agenda-reminder-clicked');
 // Google website-restricted credentials are used only inside the app's actual
 // loopback origin. Route cards and map layers share one in-flight request.
@@ -139,16 +140,13 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   compareTaskAgents: input => ipcRenderer.invoke('task-compare:run', input),
   command: (name, args) => ipcRenderer.invoke('command', name, args),
   onProjectChanges: callback => on('snapshot-invalidated', callback),
-  onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate,
+  onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate, onTrayAction,
   connectWorkBuddy: () => ipcRenderer.invoke('workbuddy-connect'),
   cancelWorkBuddyConnection: () => ipcRenderer.invoke('workbuddy-connect-cancel'),
   onWorkBuddyConnectionStage: callback => on('workbuddy-connect-stage', callback),
   agentSetupDirectory: () => ipcRenderer.invoke('agent-setup-directory'),
   discussionDirectory: (projectId, action) => ipcRenderer.invoke('discussion-source-directory', projectId, action),
-  ...(process.platform === 'darwin' && {
-    browseNoteCovers: parts => ipcRenderer.invoke('note-cover:browse',parts),
-    readNoteCover: parts => ipcRenderer.invoke('note-cover:read',parts),
-  }),
+  chooseNoteCover: () => ipcRenderer.invoke('note-cover:choose'),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),
   savePreference: (key, value) => ipcRenderer.invoke('preference', key, value),
   chooseRunAttachments: id => ipcRenderer.invoke('run-attachment-choose', id),

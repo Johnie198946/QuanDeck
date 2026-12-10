@@ -38,13 +38,3 @@ html[data-workbench=desktop] .qr-cover-dialog[open] { display: flex; flex-direct
 
 .qr-cover-grid .qr-upload-cover { display:grid; place-items:center; border:1px dashed #c6cbc6; background:#f6f7f5; color:#49524b; }
 .qr-cover-grid .qr-upload-cover:hover:enabled { background:#e9eee9; border-color:#66786a; }
-
-.qr-cover-files { min-height:200px; }
-.qr-cover-files nav { display:flex; align-items:center; gap:8px; padding-bottom:10px; border-bottom:1px solid var(--qr-line,#dedfdb); }
-.qr-cover-files nav button { display:inline-flex; align-items:center; min-height:32px; padding:4px 10px; border-radius:6px; }
-.qr-cover-files ul { margin:8px 0 0; padding:0; list-style:none; }
-.qr-cover-files li button { display:flex; align-items:center; width:100%; min-height:34px; gap:8px; text-align:left; padding:5px 10px; border-radius:6px; overflow-wrap:anywhere; }
-.qr-cover-files svg { flex:none; }
-.qr-cover-files button:hover:enabled { background:var(--qr-hover,#f0f1ed); }
-.qr-cover-files button:disabled { opacity:.45; cursor:default; }
-.qr-cover-files p { margin-top:12px; color:var(--qr-muted,#62675e); }
