@@ -1,8 +1,8 @@
+import { taskKey } from '../../src/data/collaboration';
+import { hashText } from '../../src/data/contentHash';
 import { analysisAdmission } from './analysisTaskExecution';
 import { taskInputDeliveryState,taskInputReceipt } from './projectSpaceTaskActivity';
 import { canReplyToTask } from '../../src/data/taskInput';
-import { taskKey } from '../../src/data/collaboration';
-import { hashText } from '../../src/data/contentHash';
 import { sourceOwner } from '../../src/data/taskSourceDirectory';
 import type { WorkdeckDataSource } from '../../src/data/repository';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
@@ -24,19 +24,18 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   if(delivery==='accepted')return;
   if(delivery==='unconfirmed')throw Error('这次提交的回执尚待核对。');
   if(api.mode!=='live')throw Error('输入已保存在任务中。请在已连接 Agent 的桌面端发送。');
-  const key=taskKey(taskId,itemId),unit=snapshot.collaboration?.tasks[key];
-  if(task.manualClosure || task.completion || unit?.archived || ['done','cancelled'].includes(unit?.status??'') || 'status' in owner && ['done','cancelled'].includes(owner.status))
-    throw Error('任务已结束，可继续写个人记录。');
+  if(task.manualClosure) throw Error('任务已手动结束');
   const scoped = Object.values(snapshot.sessions).filter(s=>!s.linkedAsHistory && s.taskId===taskId && s.runtime?.purpose==='execution' &&
     s.runtime.projectId===projectId && s.runtime.taskId===taskId && s.runtime.workItemId===itemId);
   const mostRecent = scoped.sort((a,b)=>(b.runtime?.context.capturedAt||b.lastActivity).localeCompare(a.runtime?.context.capturedAt||a.lastActivity))[0];
-  const session = scoped.find(s=>unit?.activeRunId && s.runtime?.collaboration?.runId===unit.activeRunId) ?? mostRecent;
+  const session = mostRecent;
+  const key=taskKey(taskId,itemId),unit=snapshot.collaboration?.tasks[key];
   const admission=analysisAdmission(snapshot,task,undefined,itemId);
   let result:{ok:boolean;message?:string};
   if(session && canReplyToTask(snapshot,session) && api.controlSession) {
     result=await api.controlSession(session.id,'reply',{inputId,...(itemId && {inputItemId:itemId}),prompt:input.text || '请查看我补充的附件。',
       attachmentIds:(input.attachments??[]).map(file=>file.id)});
-  } else if(unit?.latestSubmissionId && session && ['in_review','ready'].includes(unit.status)) {
+  } else if(!session?.runtime?.relay && unit?.latestSubmissionId && session && ['in_review','ready'].includes(unit.status)) {
     // A submitted candidate has closed its claim. Start the next turn on the
     // owned source thread through the versioned feedback route. Task inputs
     // (including their verified task files) are already packed by dispatch.
@@ -49,11 +48,11 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
       artifactId:artifact.id,hash:artifact.hash}, text:text && text.length<=5000 ? text : '请根据本次补充的任务输入继续，并交回结果。',
       messageId:'task-input-'+hashText(JSON.stringify([projectId,taskId,itemId,inputId]))});
   } else if(admission.retrySession) {
-    result=await api.retryDispatch(admission.retrySession.id,true);
+    result=await api.retryDispatch(admission.retrySession.id);
   } else if(admission.mayStart && api.dispatchProjectTask) {
     const agentId=assignedAgent(snapshot,taskId,itemId);
     if(!agentId)throw Error('请先为任务配置执行 Agent。');
-    result=await api.dispatchProjectTask(projectId,taskId,agentId,itemId,true);
+    result=await api.dispatchProjectTask(projectId,taskId,agentId,itemId);
   } else {
     throw Error('输入已保存。当前执行暂时无法接收补充，可在会话可用时重试。');
   }

@@ -143,7 +143,6 @@ export interface DesktopHost {
   chooseNoteCover?(): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>} | null>;
   chooseExecutable(): Promise<string | null>;
   bootstrap(values: Record<string, string | null>): Promise<Record<string, string | null>>;
-  answerTaskPriority?(input:{projectId:string;taskId:string;itemId?:string;question:string;answer:string;start?:boolean;retryInputId?:string}):Promise<{ok:boolean;message?:string}|void>;
   draftWorkbenchBrief?(input:{requestId:string;projectId:string;taskId:string;itemId?:string;basis:string}):
     Promise<import('../data/workbenchTaskBrief').WorkbenchBriefProposal>;
   analyzeProject?(input: import('../data/projectAnalysis').ProjectAnalysisInput): Promise<import('../data/projectAnalysis').ProjectAnalysis>;
@@ -177,6 +176,7 @@ export interface DesktopHost {
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }
 export interface RuntimeRunView {
+  relay?: boolean;
   pendingPermissions?: RuntimeRequest[];
   taskWorkspace?: import("../data/runtimeContracts").TaskWorkspaceReceipt;
   discussionIdle?: boolean;
@@ -194,7 +194,7 @@ export interface RuntimeRunView {
   prompt?: string; tokens?: number; purpose?: 'discussion' | 'execution' | 'review';
   protocol?: string;
   controls?: { canResume: boolean; canReply: boolean; reason?: string };
-  events: { id: string; at: string; targetSessionId?: string; status?: string; message?: { id: string; text: string; role?: string }; reply?: { id: string; text: string }; error?: string; notice?: string; incident?: AgentIncident; requestResolved?: string; childMessage?: { sessionId: string; text: string }; child?: { id: string; sessionId?: string; title: string; status: string; reply?: string }; step?: { label?: string }; tokens?: number; request?: RuntimeRequest }[];
+  events: { id: string; at: string; targetSessionId?: string; status?: string; submission?: unknown; message?: { id: string; text: string; role?: string }; reply?: { id: string; text: string }; error?: string; notice?: string; incident?: AgentIncident; requestResolved?: string; childMessage?: { sessionId: string; text: string }; child?: { id: string; sessionId?: string; title: string; status: string; reply?: string }; step?: { label?: string }; tokens?: number; request?: RuntimeRequest }[];
   request?: RuntimeRequest;
 }
 export interface RuntimePermissionOption { id: string; label: string; scope: 'once'|'turn'|'session'|'rule'|'deny'|'cancel'; description: string; rule?: string; detailLabel?: string }

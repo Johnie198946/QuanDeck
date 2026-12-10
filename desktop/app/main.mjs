@@ -1,7 +1,6 @@
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { createFlightBooking } from './flight-booking.mjs';
-import { createPriorityWorker } from './task-priority.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -59,7 +58,6 @@ import { projectConnectionForRun } from './project-connection.mjs';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 const directory = path.dirname(fileURLToPath(import.meta.url));
-let priorityWorker;
 let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
 let knowledgeReviews, googleMapsPilot;
@@ -218,7 +216,7 @@ async function ensureCore() {
     commandNames = new Set(module.BUSINESS_COMMANDS); deriveActivity = module.deriveProjectActivity; createProjectSnapshotSync = module.createProjectSnapshotSync;
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
-    const driver = Object.assign(Object.create(service.runtime), { verifyDeliveryFiles,
+    const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
       verifyReviewScreenshots:async(projectId,files)=>{
         if(files.length>20)throw Error('最多可随验收发送 20 张截图。');
         for(const file of files){
@@ -231,6 +229,7 @@ async function ensureCore() {
               nativeImage.createFromBuffer(bytes).isEmpty())throw Error('验收截图内容与保存的文件不一致。');
         }
       },
+      readRelayBrief: (snapshot,taskId,itemId) => module.readTaskRelayBrief(snapshot,store.read("quandeck.personal-knowledge.v1",{schema:1,notes:[],decisions:[]}),taskId,itemId),
       readTaskBrief: (snapshot,taskId,itemId,required) => module.readWorkbenchTaskBrief(snapshot,store.read('quandeck.personal-knowledge.v1',{schema:1,notes:[],decisions:[]}),taskId,itemId,required),
       prepareBriefFiles: async (input,files) => {
         const snapshot=await core.getProjectSnapshot(input.projectId);
@@ -239,6 +238,9 @@ async function ensureCore() {
       },
       ...createClientInstallEvidence({ installedPath: app.isPackaged ? app.getAppPath() : undefined, readRun: id => service.runtime.read(id), store }),
       reviewCriterionEvidence: createCriterionVisualReviewer({
+        readSavedDeliverable: (snapshot, taskId, itemId) => module.readWorkbenchTaskBrief(snapshot,
+          store.read('quandeck.personal-knowledge.v1', {schema:1,notes:[],decisions:[]}), taskId, itemId)
+          ?.context.sections.find(section => section.section === '输出物' && section.version > 0)?.text,
         readProject: id => store.readProject(id), readRun: id => service.runtime.read(id), readAttachment: (project, id) => store.attachment(project, id),
         assist: input => service.runtime.assist(input),
         compactImage: ({bytes, mime}) => {
@@ -280,7 +282,7 @@ async function ensureCore() {
       const context=module.buildContextPackage(structuredClone(snapshot),module.taskKey(input.taskId,input.workItemId),{reviewSubmissionId:input.reviewSubmissionId});
       return prepareContextFiles(store,snapshot,binding,input,context);
     } });
-    core = module.createRuntimeDataSource(new module.LocalWorkdeckDataSource({priorityPending:id=>priorityWorker?.notify(id),readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})}), driver);
+    core = module.createRuntimeDataSource(new module.LocalWorkdeckDataSource({readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})}), driver);
     resultFiles = createResultContinuationFiles({
       snapshot: id => core.getProjectSnapshot(id),
       findSource: module.findResultContinuation,
@@ -294,14 +296,6 @@ async function ensureCore() {
       mutate: (id, operation) => { if (maintenanceActive || deletingProjects.has(id)) throw new Error("该项目正在维护，请稍后重试"); return core.mutateRuntimeProject(id, operation); },
     });
     if (!smokeTest) {
-      priorityWorker=createPriorityWorker({
-        read:id=>core.getProjectSnapshot(id),mutate:(id,fn)=>core.mutateRuntimeProject(id,fn),
-        context:module.taskPriorityContext,canStart:module.priorityStartAction,
-        connection:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
-        assist:input=>service.runtime.assist(input),
-        enabled:id=>!quitting&&!maintenanceActive&&!deletingProjects.has(id),
-        onError:e=>console.warn('Priority update deferred',e.message),
-      });
       const key = 'quandeck.agenda-reminders.v1';
       agendaNotifier = createAgendaNotifier({
         projectEntries: module.scheduleEntries, evaluate: module.agendaReminders,
@@ -334,11 +328,6 @@ async function ensureCore() {
     const notes = store.read('quandeck.personal-knowledge.v1', {notes: []}).notes;
     for (const snapshot of await core.listProjects()) {
       if (snapshot.project.deletedAt) continue;
-      if (priorityWorker) {
-        if (module.registerTaskPriorities(structuredClone(snapshot),snapshot))
-          core.mutateRuntimeProject(snapshot.project.id,draft=>module.registerTaskPriorities(draft,snapshot));
-        priorityWorker.notify(snapshot.project.id);
-      }
       syncNotebookMemory(snapshot, notes, module.projectDiscussionRecords, (id, change) => core.mutateRuntimeProject(id, change));
       syncProjectLocation(await core.getProjectSnapshot(snapshot.project.id));
     }
@@ -1166,15 +1155,6 @@ if (ownsInstance) app.whenReady().then(async () => {
       const {projectKnowledgeCandidates} = await import('./workdeck-core.mjs');
       return projectKnowledgeCandidates(readKnowledge(), await (await ensureCore()).listProjects(), query);
     },
-  });
-  handle('task-priority-answer',async input=>{
-    await ensureCore();
-    if (!priorityWorker) throw Error('后台优先级评估暂不可用');
-    const id=input?.retryInputId ?? priorityWorker.answer(input);
-    if (!id) return {ok:true,message:'已保存回答。'};
-    if (maintenanceActive || deletingProjects.has(input.projectId)) throw Error('项目正在维护，请稍后再试。');
-    const {startConfirmedTask}=await import('./workdeck-core.mjs');
-    return startConfirmedTask(core,input.projectId,input.taskId,input.itemId,id);
   });
   ipcMain.handle('workbench-brief-draft', async (event, input) => {
     requireTrusted(event);

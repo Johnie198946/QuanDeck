@@ -67,6 +67,11 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const ledger=snapshot.collaboration?.tasks[taskKey(task.id,item?.id)],state=ledger?.status;
     const session=row.session,phase=session?.status;
     const source=session && sessionProgress(session);
+    if (session?.runtime?.relay) {
+      const failed=phase==='failed'||phase==='cancelled'||session.dispatchPhase==='rejected';
+      const status=task.manualClosure?'已结束':phase==='waiting_reply'&&!session.runtime.request?'Agent 已回复':inboxRowStatus(row);
+      return {...base,tone:task.manualClosure?'done':failed?'interrupted':'neutral',status,detail:session.failure || session.waitingReason || source?.stage,started:true};
+    }
     const native=source || node.execution;
     const latest=item && latestAttempt(snapshot.orchestrations![task.id],item);
     const done=(item?item.status==='done':!!task.completion) || state==='done' || row.results.some(r=>r.status==='已确认') || (!session && run?.phase==='completed');

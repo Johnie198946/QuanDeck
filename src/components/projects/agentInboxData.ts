@@ -57,7 +57,7 @@ export function inboxPausedExecution(row: InboxRow): { available: boolean; reaso
       session.linkedAsHistory || pendingSessionStatus(session)) return;
   const rt = session.runtime;
   if (rt?.handedOffTo && snapshot.sessions[rt.handedOffTo]?.dispatchPhase !== 'rejected') return;
-  if (rt?.collaboration) {
+  if (rt?.collaboration && !rt.relay) {
     const binding = rt.collaboration;
     const owner = snapshot.collaboration?.tasks[taskKey(binding.taskId,binding.workItemId)];
     const run = snapshot.collaboration?.runs[binding.runId];
@@ -75,6 +75,7 @@ export function inboxPausedExecution(row: InboxRow): { available: boolean; reaso
 
 export function inboxRowStatus(row: InboxRow) {
   if (row.task.manualClosure) return '已结束';
+  if (row.session?.runtime?.relay && row.session.status==='waiting_reply' && !pendingSessionStatus(row.session)) return 'Agent 已回复';
   const latest = row.results[0];
   if (!latest || row.partial || row.automaticReview || row.receiptRepair || row.attention?.kind === 'permission' || row.attention?.kind === 'decision' || row.attention?.kind === 'question') return row.status;
   if (row.group !== 'running' && !row.handledBlocker && !row.attention?.blockedSessionId) {
@@ -212,7 +213,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
       const session = ordered.find(s=>s.id===attentionSessionId) ?? activeSession;
       const automaticReview = reviewWaitPresentation(snapshot,session);
       const partial = (!attention || attention.kind === 'partial') ? partialDeliveryPresentation(snapshot,session) : undefined;
-      const receiptRepair = currentReceiptRepair(snapshot, task.id, itemId);
+      const receiptRepair = session?.runtime?.relay ? undefined : currentReceiptRepair(snapshot, task.id, itemId);
       const guard = !itemId && !ordered.length && task.noteWork ? noteWorkGuard(snapshot,task.id) : undefined;
       const agentId = session?.agentId ?? (itemId ? undefined : task.noteWork?.agentId) ?? results[0]?.record.agentId;
       const agent = snapshot.agents.find(a=>a.id===agentId)?.name || agentId || 'Agent';
@@ -226,6 +227,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
         : partial ? {status:partial.label, group:partial.action === 'waiting' ? 'all' as const : 'attention' as const}
         : automaticReview && !automaticReview.needsHelp && !attention
           ? {status:automaticReview.label, group:'all' as const}
+        : !attention && session?.runtime?.relay && session.status==='waiting_reply' ? {status:'Agent 已回复',group:'returned' as const}
         : statusOf(session,attention,results.length>0,completed,guard);
       rows.push({item, partial, automaticReview, receiptRepair, reminderGone:!!focus?.attentionId && !currentAttention, key:JSON.stringify([snapshot.project.id,task.id]), snapshot, task, at, agent, results, session, attention, handledBlocker,
         ...state, canDispatch:!task.manualClosure && !itemId && !!task.noteWork && !guard && !session && !results.length && !task.completion});

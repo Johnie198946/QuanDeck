@@ -1139,7 +1139,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       merged = validateTaskAttachments([...existing, ...files.filter(file => !existing.some(old => old.id === file.id))]);
     } catch (error) { return { ok:false,message:error instanceof Error ? error.message : String(error) }; }
     if (typeof text !== 'string' || !text.trim() && !files.length || typeof inputId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(inputId)) return { ok:false,message:'请输入内容或添加附件' };
-    const content = text.trim();
+    const content = options.personal ? text.trim() : text;
     const previous = (options.personal ? owner.personalRecords : owner.inputs)?.find(input => input.id === inputId);
     if (previous) {
       const same = previous.text === content && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);

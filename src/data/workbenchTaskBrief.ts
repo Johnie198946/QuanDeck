@@ -85,6 +85,20 @@ export function findWorkbenchFile(snapshot:Snapshot,library:KnowledgeLibrary,own
 export const workbenchBriefLabels = {background:'任务背景',plan:'验收方案',deliverable:'输出物'} as const;
 export type WorkbenchBriefProposal = { fields: Partial<Record<BriefSection,string>>; basis: string };
 
+/** User-entered card fields for direct Agent delivery. */
+export function readTaskRelayBrief(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string) {
+  const projectId=snapshot.project.id;
+  const stored=briefBook(library,projectId)[briefKey(taskId,itemId)] ?? {};
+  const task=snapshot.tasks[taskId];
+  const fields=Object.values(stored);
+  const text=[
+    ...(['background','plan','deliverable'] as const).map(section=>stored[section]?.text ?? (!itemId ? task?.brief?.[section] : undefined)),
+    ...(!itemId ? task?.brief?.criteria.filter(criterion=>!isDefaultAcceptanceCriterion(criterion)) ?? [] : []),
+  ].filter((value):value is string=>typeof value==='string' && !!value.trim());
+  const files=scopedFiles(projectId,fields.flatMap(field=>field.extra)).filter(file=>file.storage===projectId).map(({file})=>file);
+  return {text,files};
+}
+
 let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;
 
 /** Resolve the saved cards from the same versions and owners the drawer displays. */

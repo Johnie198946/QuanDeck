@@ -7,6 +7,7 @@ import { taskDeliveries, legacyDeliveryAgent, type TaskDelivery } from './projec
 type Actor = 'user' | 'agent' | 'system';
 export type TaskActivityKind = 'submission' | 'material' | 'record' | 'reply' | 'delivery' | 'progress' | 'receipt' | 'question' | 'failure' | 'completion';
 export interface TaskActivity {
+  relay?:boolean;
   id:string; at:string; actor:Actor; title:string; kind:TaskActivityKind;
   body?:string; files?:OutputAttachment[]; agentId?:string; tool?:string; status?:string;
   delivery?:TaskDelivery; inputId?:string; receiptDetails?:{at:string; agentId:string; status:string}[]; retryable?:boolean;
@@ -91,8 +92,8 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     }
   };
   const roundKey=(source:string,id:string)=>JSON.stringify([source,id]);
-  const historicalRound=(sessionId:string,round:{id:string;at:string;reply:string},agentId?:string,tool?:string,attemptId?:string,historical=false)=>{
-    if(!round.reply.trim() || /<quandeck[-_]/i.test(round.reply))return;
+  const historicalRound=(sessionId:string,round:{id:string;at:string;reply:string},agentId?:string,tool?:string,attemptId?:string,historical=false,relay=false)=>{
+    if(!round.reply || !relay && (!round.reply.trim() || /<quandeck[-_]/i.test(round.reply)))return;
     const key=roundKey(sessionId||'attempt:'+attemptId,round.id);
     if(seenRound.has(key))return;
     seenRound.add(key);
@@ -101,7 +102,7 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
       return record && ((sessionId && (d.result?.sessionId || record.sessionId)===sessionId) || (attemptId && record.attemptId===attemptId)) &&
         (record.replyRoundId===round.id || record.at===round.at && record.text===round.reply);
     });
-    if(!delivered)events.push({id:'reply:'+key,at:round.at,actor:'agent',kind:'reply',title:historical?'历史会话回复':'返回了一条回复',agentId,tool,body:round.reply});
+    if(relay || !delivered)events.push({relay,id:'reply:'+key,at:round.at,actor:'agent',kind:'reply',title:historical?'历史会话回复':'返回了一条回复',agentId,tool,body:round.reply});
   };
   for (const session of sessions) {
     const agentId=session.agentId;
@@ -133,7 +134,7 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     if(!session.runtime && session.dispatchPhase==='acknowledged' && session.origin==='dispatch'){
       events.push({id:'legacy-receipt:'+session.id,at:session.startedAt || '',kind:'receipt',title:'已受理任务',actor:'agent',agentId});
     }
-    for(const round of session.rounds)historicalRound(session.id,round,agentId,session.runtime?.connection.tool,undefined,session.linkedAsHistory);
+    for(const round of session.rounds)historicalRound(session.id,round,agentId,session.runtime?.connection.tool,undefined,session.linkedAsHistory,session.runtime?.relay);
     if(session.waitingQuestion)events.push({id:'question:'+session.id,at:session.lastActivity,kind:'question',title:'需要你答复',actor:'agent',agentId,body:session.waitingQuestion});
     if(session.failure)events.push({id:'failed:'+session.id,at:session.lastActivity,kind:'failure',title:'执行遇到问题',actor:'system',body:session.failure});
     for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});

@@ -154,6 +154,21 @@ export function createDeliveryFileVerifier({ snapshot, readRun, store, decodeIma
       if (!saved) saved = await store.saveAttachment(input.projectId, { name, type: mimeType, bytes, contentAddressed:true });
       result.push({ attachmentId: saved.id, name, bytes: bytes.length, sha256, mimeType, verifiedAt: new Date().toISOString(), ...(["md", "txt", "json"].includes(extension) && bytes.length <= 300000 && bytes.toString("utf8").length <= 100000 ? { textBody: bytes.toString("utf8") } : {}), ...(relative ? { path: item.path, storagePath: relative } : {}) });
     }
+    if (input.prototypePaths !== undefined) {
+      const paths = input.prototypePaths;
+      if (!Array.isArray(paths) || paths.length > 8 ||
+          paths.some(value => typeof value !== 'string' || /[:?#\x00-\x1f\x7f]/u.test(value) ||
+            path.isAbsolute(value) || value.split(/[\\/]/).some(part => !part || part === '..' || part === '.') ||
+            !/\.(?:html|md|markdown|txt)$/iu.test(value))) throw Error('原型交付件须使用当前任务目录内的相对路径');
+      for (const value of new Set(paths)) {
+        const {bytes, name, relative} = await readDeliveryFile(root, value);
+        const extension = path.extname(name).slice(1).toLowerCase();
+        const mimeType = validateDeliveryBytes(bytes, extension);
+        const saved = await store.saveAttachment(input.projectId, {name,type:mimeType,bytes,contentAddressed:true});
+        result.push({attachmentId:saved.id,name,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),
+          mimeType,verifiedAt:new Date().toISOString(),path:value,storagePath:relative,prototypeFile:true});
+      }
+    }
     if (input.evidencePaths !== undefined) result.push(...await freezeCriterionImages(root, input.evidencePaths, input.projectId, store, decodeImageSize));
     return result;
   };

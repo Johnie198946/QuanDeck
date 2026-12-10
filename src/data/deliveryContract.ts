@@ -37,7 +37,14 @@ export interface VerifiedDeliveryFile {
   /** Dimensions returned after the native image decoder read the stored bytes. */
   imageSize?: {width: number; height: number};
   textBody?: string;
+  prototypeFile?: true;
 }
+/** The normal file reader is the only source of this task-bound evidence. */
+export function hasVerifiedPrototypeFiles(files: readonly VerifiedDeliveryFile[] = []) {
+  return files.some(file => file.prototypeFile && file.mimeType === 'text/html') &&
+    files.some(file => file.prototypeFile && ['text/markdown','text/plain'].includes(file.mimeType ?? ''));
+}
+
 export interface DeliveryReceipt extends DeliveryItemInput {
   kind: "text" | "file";
   format: string;

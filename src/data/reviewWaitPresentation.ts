@@ -6,7 +6,7 @@ import type { Session, Snapshot } from './types';
 
 /** A peer result is a machine dependency. User attention begins only if automatic recovery fails. */
 export function reviewWaitPresentation(snapshot: Snapshot, session?: Session) {
-  if (!session || pendingSessionStatus(session)) return;
+  if (!session || session.runtime?.relay || pendingSessionStatus(session)) return;
   if (session.status==='paused' && session.taskId && pendingReviewSubmission(snapshot,taskKey(session.taskId,session.runtime?.workItemId))) return;
   const dependency = reviewDependencyState(snapshot, session);
   if (!dependency) return;

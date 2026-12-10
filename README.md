@@ -4,14 +4,14 @@
 
 ![QuanDeck 首页，左侧是日程，右侧是任务管理](docs/images/workbench-current.png)
 
-## 下载 v0.34.123
+## 下载 v0.34.124
 
 | 平台 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| macOS Apple Silicon | [下载 DMG](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.123/QuanDeck-0.34.123-mac-arm64.dmg) | 打开 DMG，将 QuanDeck 拖到「应用程序」。 |
-| Windows x64 | [下载安装向导](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.123/QuanDeck-0.34.123-win-x64-Setup.exe) | 运行 Setup，按向导选择安装范围与目录。安装目录内提供卸载程序。 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.124/QuanDeck-0.34.124-mac-arm64.dmg) | 打开 DMG，将 QuanDeck 拖到「应用程序」。 |
+| Windows x64 | [下载安装向导](https://github.com/Johnie198946/QuanDeck/releases/download/v0.34.124/QuanDeck-0.34.124-win-x64-Setup.exe) | 运行 Setup，按向导选择安装范围与目录。安装目录内提供卸载程序。 |
 
-[版本说明和 SHA-256 校验值](https://github.com/Johnie198946/QuanDeck/releases/tag/v0.34.123) · [安装与卸载说明](desktop/README.md) · [历史版本](https://github.com/Johnie198946/QuanDeck/releases)
+[版本说明和 SHA-256 校验值](https://github.com/Johnie198946/QuanDeck/releases/tag/v0.34.124) · [安装与卸载说明](desktop/README.md) · [历史版本](https://github.com/Johnie198946/QuanDeck/releases)
 
 macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode 签名。
 
@@ -31,6 +31,8 @@ macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode
 
 ## 本版更新
 
+- 「帮你管」把你发送的任务要求与附件交给选定的 Agent，原样显示回复，追问沿用原会话。Agent 的提问和授权仍会显示，由你决定如何处理交付。
+
 - 「帮你记」的选词提问会把问题和所附链接交给当前 Agent。Codex、Claude 可以用各自的网页工具读取公开资料，GitHub 源码问题可以追问具体文件。DSH 仍会收到链接，当前这条问答通道缺少 DSH 网页读取能力。
 - macOS 菜单栏提供「快速记一笔」，优先显示待授权、待回复任务。macOS 和 Windows 的封面上传使用系统文件选择器。
 - Windows 安装向导包含 QuanDeck 标识、产品说明和独立卸载入口。卸载保留本机工作台数据。
@@ -39,9 +41,9 @@ macOS 安装包使用 ad-hoc 签名，Windows 安装包尚未使用 Authenticode
 
 1. 新建项目，在项目中记录任务。首次安装没有示例项目、任务或 Agent。
 2. 普通任务可以直接执行；复杂项目先打开“项目方向”，确定目标、执行逻辑、任务拆分和最终交付清单。任务也有自己的方向方案。
-3. 确认方向并开启自动推进后，后端按依赖执行任务与子任务，逐件接收候选成果并自动整合；缺少内容的位置保持空白。
+3. 在任务里向选定 Agent 发送要求和附件。在进展记录中阅读原回复并继续追问。
 4. 项目成果地图展示最终交付，任务及子任务的成果地图展示各自贡献。候选、已验收和正式发布分别记录，最终发布前核对每件内容及来源。
-5. 项目管理中的“项目记忆”提供背景、已定结论、任务总结与下一步；新任务自动获得本项目的规范和必要交接，不读取执行流水作为业务记忆。
+5. 项目管理中的“项目记忆”提供背景、已定结论、任务总结与下一步。需要的资料可以随任务发送。
 
 “删除项目”会在一次原生确认后清除该项目的本机数据。“归档项目”是独立可选项，可从项目列表的“已归档项目”恢复。共享 Agent 配置、其他项目和用户工作目录原文件不随目标项目删除。详见[项目管理与记忆规则](docs/project-lifecycle-memory-v0.17.md)。
 
