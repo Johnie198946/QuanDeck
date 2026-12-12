@@ -119,10 +119,8 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
   }}>
     <div className="qr-report-layout" data-evidence={!!evidence}>
       <main className="qr-report-reading">
-        <header className="qr-report-top"><button type="button" className="qr-report-back" aria-label="返回首页" onClick={onBack}><Icon name="chevron-left" size={18}/></button></header>
-        <div className="qr-report-page">
-          <h1>工作汇报</h1>
-          <div className="qr-report-tabs" role="tablist" data-segment-motion="off" aria-label="报告周期" ref={tabs}>
+        <header className="qr-report-top qd-centered-header"><button type="button" className="qr-report-back qd-header-start" aria-label="返回首页" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
+          <div className="qr-report-tabs qd-header-controls qd-header-center" role="tablist" data-segment-motion="off" aria-label="报告周期" ref={tabs}>
             {periods.map((item, index) => <button key={item} id={'qr-tab-' + item} type="button"
               role="tab" aria-controls="qr-report-panel" aria-selected={item === period} tabIndex={item === period ? 0 : -1}
               onClick={() => changePeriod(item)} onKeyDown={event => {
@@ -134,6 +132,9 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
                 tabs.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[target]?.focus();
               }}>{periodNames[item]}</button>)}
           </div>
+        </header>
+        <div className="qr-report-page">
+          <h1>工作汇报</h1>
           <div className="qr-report-date">
             <button type="button" aria-label="上一期" onClick={() => { shift(-1); showEvidence(undefined); }}><Icon name="chevron-left" size={18}/></button>
             <label className="qr-report-date-picker"><span>{displayDate(start, end, period)}</span>

@@ -1,7 +1,8 @@
+import type {PlaceSearchResult} from '../../src/data/noteMap';
 import catalog from './shanghaiPlaces.json';
-import {isAmapHost, type ReadingPlace} from './readingPlace';
+import {isAmapHost, type ReadingPlace} from '../../src/data/maps/readingPlace';
 
-export interface PlaceChoice { place: ReadingPlace; detail: string; origin: 'local'|'direct'|'online'|'manual' }
+export interface PlaceChoice { place: ReadingPlace; photo?:PlaceSearchResult['thumbnail']; detail: string; origin: 'local'|'direct'|'online'|'manual' }
 const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase();
 const categories: Record<string,string> = {
   road:'道路', library:'图书馆', museum:'博物馆', cafe:'咖啡馆', park:'公园', shop:'商店',

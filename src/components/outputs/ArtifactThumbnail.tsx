@@ -7,7 +7,7 @@ import { VisualPhoto } from '../discussion/VisualMedia';
 import './artifact-thumbnail.css';
 
 export function artifactCover(artifact?: CollaborationArtifact) {
-  const pictures = artifact?.attachments?.filter(file => /\.(png|jpe?g|webp|gif)$/i.test(file.name)) ?? [];
+  const pictures = artifact?.attachments?.filter(file => /\.(svg|png|jpe?g|webp|gif)$/i.test(file.name)) ?? [];
   return pictures.find(file => /(?:封面|总览|桌面|1440|1920|cover|desktop|overview)/i.test(file.name)) ?? pictures[0];
 }
 
@@ -24,7 +24,7 @@ export function outputPicture(scope: OutputPictureScope | undefined, src: string
   if (!scope || !src) return undefined;
   try {
     const ref = decodeURIComponent(src);
-    const files = scope.files.filter(file => /\.(png|jpe?g|gif|webp)$/i.test(file.name));
+    const files = scope.files.filter(file => /\.(svg|png|jpe?g|gif|webp)$/i.test(file.name));
     if (ref.startsWith('attachment:')) return files.find(file => file.id === ref.slice(11));
     const name = projectFilePath(ref);
     if (!name) return undefined;

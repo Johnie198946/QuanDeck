@@ -1,5 +1,5 @@
 import './delivery-presentation.test';
-import { inboxRows, inboxResultVersions } from '../src/components/projects/agentInboxData';
+import { inboxRows, inboxResultVersions } from '../src/data/projections/agentInboxData';
 import assert from 'node:assert/strict';
 import { applyCollaboration } from '../src/data/collaboration';
 import { createEmptySnapshot } from '../src/data/projectStorage';

@@ -1,6 +1,6 @@
 import type { Snapshot } from '../../src/data/types';
-import type { ProjectBranch } from './projectBranches';
-import { methodEvidence, progressEvidence } from './analysisTaskEvidence';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
+import { methodEvidence, progressEvidence } from '../../src/data/projections/analysisTaskEvidence';
 
 import type { ChatScope } from '../../src/data/projectChatRecords';
 export type { ChatScope } from '../../src/data/projectChatRecords';

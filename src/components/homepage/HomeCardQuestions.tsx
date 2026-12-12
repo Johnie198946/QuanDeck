@@ -1,5 +1,5 @@
 import type {Snapshot} from '../../data/types';
-import type {BoardCard} from './homeBoardData';
+import type {BoardCard} from '../../data/projections/homeBoardData';
 import {TaskCardConfirmation} from '../ui/TaskCardConfirmation';
 
 export function HomeCardQuestions({card,projects}:{card:BoardCard;projects:Snapshot[]}) {

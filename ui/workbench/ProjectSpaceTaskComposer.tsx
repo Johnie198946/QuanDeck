@@ -1,4 +1,6 @@
+import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../../src/components/runtime/HtmlAnnotationContext';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
+import {ChatComposer,ChatSendButton} from './ChatComposer';
 import {ExperienceHint} from './ExperienceHint';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
 import { useEffect, useRef, useState } from 'react';
@@ -8,13 +10,15 @@ import { clearTaskInputDraft, hasTaskInput, newTaskInputDraft, readTaskInputDraf
 import { saveOutputFile, removeOutputFile } from '../../src/data/outputFiles';
 import { validateTaskAttachments } from '../../src/data/taskAttachments';
 import type { OutputAttachment } from '../../src/data/types';
-import type { ProjectBranch } from './projectBranches';
-import { sendProjectSpaceTaskInput } from './projectSpaceTaskSend';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
+import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import {writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
-import { submissionInputId } from './projectSpaceTaskActivity';
+import { submissionInputId } from '../../src/data/projections/projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{branch:ProjectBranch;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false}:{branch:ProjectBranch;comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
+  const annotations=useHtmlAnnotations();
+  const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
   const {library}=useKnowledgeLibrary();
   const sources=writebackNotes(branch.row.snapshot,taskId,itemId,library.notes);
@@ -31,7 +35,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
         id,kind:'task',projectId,taskId,title:branch.title,quote:text},context:{title:branch.title,previous:(itemId?branch.row.snapshot.orchestrations?.[taskId]?.items[itemId]?.inputs:branch.task.inputs)?.at(-1)?.text}});
       if(alive.current && result.receiptId)setExperience({id:result.receiptId,label:result.action==='save'?'已记住':'经验已更新'});
       if(alive.current && result.action==='unresolved')setError('请在经验目录选中要修改的经验。');
-    } catch {if(alive.current)setError('任务记录已保存，经验保存失败。');}
+    } catch {if(alive.current)setError(previous=>previous || '任务记录已保存，经验保存失败。');}
   }
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   function update(next:TaskInputDraft) {
@@ -72,16 +76,22 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
     }
   }
   async function submit(send:boolean) {
-    if (locked.current || !hasTaskInput(latest.current)) return;
+    if (locked.current || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
     locked.current=true;setBusy(true);setError('');setNotice('');
     const submitted=latest.current,inputId=send?submissionInputId(submitted.id):submitted.id;
-    let saved=false;
+    let saved=false,delivered=false;
     try{
-      const result=await api.addTaskInput(projectId,taskId,submitted.text,inputId,submitted.attachments,{itemId,personal:!send});
+      const text=send && annotationText ? [submitted.text.trim(),annotationText].filter(Boolean).join('\n\n') : submitted.text;
+      if(send && annotationText && text.length>5000)throw Error('回复和所选批注共超过 5000 个字符，请缩短回复或移除部分批注。');
+      const result=await api.addTaskInput(projectId,taskId,text,inputId,submitted.attachments,{itemId,personal:!send,...(send && annotationText && annotations?.source && {annotationSource:annotations.source})});
       if(!result.ok)throw Error(result.message || '记录保存失败。');
       saved=true;
       if(submitted.text.trim())void rememberInput(inputId,submitted.text);
-      if(send)await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId);
+      if(send){
+        await sendProjectSpaceTaskInput(api,projectId,taskId,itemId,inputId);
+        delivered=true;
+        for(const mark of annotations?.marks ?? [])annotations?.remove(mark.id);
+      }
       if(alive.current)setNotice(send?'已收到执行回执。':'个人记录已保存。');
     }catch(cause){
       if(alive.current){
@@ -91,7 +101,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
       }
     }
     finally{
-      if(saved){
+      if(saved && (!annotationText || delivered)){
         // A failed dispatch is retryable from its saved timeline entry, using the same input ID.
         try{clearTaskInputDraft(localStorage,storageKey,submitted);}catch{ /* A repeated save uses the same ID. */ }
         if(alive.current){const blank=newTaskInputDraft();latest.current=blank;setDraft(blank);}
@@ -100,9 +110,25 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
       locked.current=false;if(alive.current)setBusy(false);
     }
   }
-  const canSend=!branch.task.manualClosure && !pendingAgentChange && !busy && hasTaskInput(draft);
+  const canSend=!branch.task.manualClosure && !pendingAgentChange && !busy && (hasTaskInput(draft) || !!annotationText);
+  const attachments=!!draft.attachments?.length && <ul className="qps-draft-files">{draft.attachments.map(file=><li key={file.id}>{file.name}
+      <button type="button" aria-label={'移除 '+file.name} disabled={busy} onClick={()=>update(newTaskInputDraft(draft.text,draft.attachments?.filter(f=>f.id!==file.id)))}><Icon name="close" size={12}/></button></li>)}</ul>;
+  const feedback=<>
+    {experience && <ExperienceSavedNotice key={experience.id} receiptId={experience.id} label={experience.label} dismiss={()=>setExperience(undefined)}/>}
+    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  </>;
+  if(comment) return <div className="qpc-chat qr-note-chat-composer">
+    <ChatComposer onSend={()=>{if(canSend)void submit(true);}}
+      field={{ref:field,'aria-label':'追问',placeholder:'还想问什么？',value:draft.text,disabled:busy,
+        onChange:e=>update(newTaskInputDraft(e.target.value,draft.attachments))}}
+      before={<><HtmlAnnotationChips disabled={busy}/>{attachments}</>}
+      actions={<p className="qd-discussion-project"><Icon name="folder" size={14}/><span>原任务</span><strong>{branch.title}</strong></p>}
+      send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
+    {feedback}
+  </div>;
   return <form className="qps-task-composer" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
+    <HtmlAnnotationChips disabled={busy}/>
     <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
     <textarea ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
       onChange={e=>update(newTaskInputDraft(e.target.value,draft.attachments))}
@@ -113,8 +139,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
         if (event.ctrlKey || event.metaKey) void submit(false);
         else if (canSend) void submit(true);
       }}/>
-    {!!draft.attachments?.length && <ul className="qps-draft-files">{draft.attachments.map(file=><li key={file.id}>{file.name}
-      <button type="button" aria-label={'移除 '+file.name} disabled={busy} onClick={()=>update(newTaskInputDraft(draft.text,draft.attachments?.filter(f=>f.id!==file.id)))}><Icon name="close" size={12}/></button></li>)}</ul>}
+    {attachments}
     <div className="qps-task-compose-actions"><input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
       <button type="button" aria-label="添加附件" title="添加附件" disabled={busy} onClick={()=>fileInput.current?.click()}><Icon name="attachment" size={16}/></button>
       {sources.length>1 && <select aria-label="写回目标笔记" value={destination} onChange={e=>setDestination(e.target.value)} disabled={busy}>
@@ -124,7 +149,6 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange}:{br
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
       <button type="button" className="qps-send" aria-label="提交给 AI" title={pendingAgentChange ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}><Icon name="send" size={15}/></button>
     </div>
-    {experience && <ExperienceSavedNotice key={experience.id} receiptId={experience.id} label={experience.label} dismiss={()=>setExperience(undefined)}/>}
-    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {feedback}
   </form>;
 }

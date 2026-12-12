@@ -1,3 +1,5 @@
+import {readableHtmlFeedback} from '../../data/htmlAnnotationFeedback';
+import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
 import { deliveryReview, directAcceptanceCommand, isApprovalReply } from '../../data/deliveryReview';
 import { reviewDrafts } from '../../../ui/workbench/reviewDrafts';
 import {useOfflineReportDraft} from '../../../ui/workbench/reportDraftMode';
@@ -49,7 +51,7 @@ export function lastResultReply(snapshot: Snapshot, entry: PresentedResult) {
   // Older clients attributed the preset supplement button to the user.
   const unresolved = submission?.unresolved?.join('；');
   if (unresolved && review.note === '请补齐本版交付后重新提交。' + unresolved) return '';
-  return review.note;
+  return readableHtmlFeedback(review.note);
 }
 
 export function ResultReply(props: Props) {
@@ -62,6 +64,8 @@ export function ResultReply(props: Props) {
 function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, onDraftChange }: Props & { draftKey: string }) {
   const { api, refreshProjects, toast } = useWorkdeck();
   const monitor=useContext(MonitorDecisionContext);
+  const annotations=useHtmlAnnotations();
+  const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const offlineDraft=useOfflineReportDraft();
   const inputId = useId();
   const [edited, setDraft] = useState<Draft | null>(() => {
@@ -75,7 +79,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const { target, reason } = resultReplyTarget(snapshot, taskId, entry);
   const recovered = rejectedResultReply(snapshot, target);
-  const draft:Draft = edited ?? recovered ?? {text:'',messageId:''};
+  const draft:Draft = edited ?? (recovered && {...recovered,wireText:recovered.text,text:readableHtmlFeedback(recovered.text)}) ?? {text:'',messageId:''};
   useEffect(()=>{
     onDraftChange?.(draft.text);
     return ()=>onDraftChange?.('');
@@ -104,11 +108,11 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const notifySending=monitor?.setSending;
   useEffect(()=>{notifySending?.(sending);return ()=>notifySending?.(false);},[sending,notifySending]);
   const frozenWire=draft.messageId && (draft.wireText || draft.messageId===recovered?.messageId && draft.text);
-  const wireText=frozenWire || mergeMonitorFeedback(draft.text.trim(),monitor?.marks??'').trim();
-  const hasFeedback=!!(wireText || screenshots.length || draft.attachments?.length) && (!monitor || !feedbackOverflow(wireText));
+  const wireText=frozenWire || [mergeMonitorFeedback(draft.text.trim(),monitor?.marks??'').trim(),annotationText].filter(Boolean).join('\n\n');
+  const hasFeedback=!!(wireText || screenshots.length || draft.attachments?.length) && (!(monitor || annotationText) || !feedbackOverflow(wireText));
 
   const approving = !!entry.artifactId && !draft.messageId && !screenshots.length && !draft.attachments?.length &&
-    !monitor?.marks && !!deliveryReview(snapshot,entry.artifactId)?.reviewable && isApprovalReply(draft.text);
+    !monitor?.marks && !annotationText && !!deliveryReview(snapshot,entry.artifactId)?.reviewable && isApprovalReply(draft.text);
   const approvalLabel = approving && deliveryReview(snapshot,entry.artifactId)?.submission?.unresolved.length ? '按现状验收' : '验收通过';
 
   function edit(text: string) {
@@ -149,13 +153,14 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
       const saved=await Promise.all(screenshots.map(file=>saveOutputFile(snapshot.project.id,file,true)));
       const attachments=[...(draft.attachments??[]),...saved].filter((file,index,all)=>all.findIndex(other=>other.id===file.id)===index);
       const text=wireText || '请查看附上的验收截图。';
-      const pending = { ...draft, ...(monitor?{wireText:text}:{}), text:draft.text||text, target: recipient, messageId: draft.messageId || crypto.randomUUID(),
+      const pending = { ...draft, ...((monitor || annotationText)?{wireText:text}:{}), text:draft.text||text, target: recipient, messageId: draft.messageId || crypto.randomUUID(),
         ...(attachments.length && {attachments}) };
       setScreenshots([]);
       setDraft(pending);
       storeDraft(draftKey,pending);
-      const reply = await api.replyToResult({target:recipient,text:monitor?text:pending.text.trim(),messageId:pending.messageId,attachments:pending.attachments});
+      const reply = await api.replyToResult({target:recipient,text:pending.wireText || pending.text.trim(),messageId:pending.messageId,attachments:pending.attachments});
       if (!reply.ok) throw new Error(reply.message || '发送失败，请重试。');
+      for(const mark of annotations?.marks??[])annotations?.remove(mark.id);
       // A second viewer may have edited its own draft while this request was in flight.
       if (readDraft(draftKey).messageId === pending.messageId) storeDraft(draftKey, { text: '', messageId: '' });
       monitor?.onSubmitted();
@@ -177,7 +182,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     }
   }
 
-  if (!monitor && !draft.text && (received || feedback && !feedback.error)) {
+  if (!monitor && !annotationText && !draft.text && (received || feedback && !feedback.error)) {
     if (quietReceipt) return null;
     return <>{priorComment}<p role="status" className="qd-result-sent"><Icon name="check-circle" size={15}/>{feedback && !feedback.error ? feedback.text : delivered}</p></>;
   }
@@ -191,6 +196,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     </section>;
   const form = <form ref={formRef} className="qd-result-reply" aria-label="回复成果" onSubmit={send}>
     {priorComment}
+    <HtmlAnnotationChips disabled={sending || !!frozenWire}/>
     {!monitor&&<label htmlFor={inputId}><Icon name="reply" size={16} />回复 {agent}</label>}
     <div className="qd-result-reply-field">
       <textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
@@ -217,14 +223,14 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
       {screenshots.map((file,index)=><button type="button" key={index} disabled={sending} aria-label={'移除截图 '+file.name}
         onClick={()=>setScreenshots(current=>current.filter((_,i)=>i!==index))}>{file.name} ×</button>)}
     </div>}
-    {monitor&&feedbackOverflow(wireText)&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
+    {(monitor || annotationText)&&feedbackOverflow(wireText)&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
     <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : monitor ? 'qd-visually-hidden' : ''}>
       {sending ? '正在把修改意见发给 ' + agent + ' 的原会话…' :
         feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见已保存，等待发送到原会话。' : !target ? reason : '')}
     </div>
   </form>;
   if (!compact) return form;
-  return <details className="qi-reply-editor" open={composerOpen ?? !!draft.text}
+  return <details className="qi-reply-editor" open={composerOpen ?? (!!draft.text || !!annotationText)}
     onToggle={event => setComposerOpen(event.currentTarget.open)}>
     <summary><Icon name="reply" size={14}/>提修改意见</summary>
     {form}

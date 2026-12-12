@@ -1,10 +1,10 @@
 import '../../../ui/workbench/idea-workflow.css';
 import type { WorkspaceTarget } from '../../data/workspaceQuestion';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import {
-  buildKnowledgeIndex, buildNoteGraph, knowledgeKindLabels, knowledgeRelations, searchKnowledge,
+  buildKnowledgeIndex, knowledgeKindLabels, searchKnowledge,
   type KnowledgeSource,
 } from '../../data/knowledgeIndex';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
@@ -30,58 +30,6 @@ function useKnowledgeIndex() {
     return buildKnowledgeIndex(state.library, [...projects.values()]);
   }, [state.library, snap, projectSnapshots]);
   return { ...state, index };
-}
-
-export interface HomeDiscovery {
-  id: string;
-  title: string;
-  noteId: string;
-  noteTitle: string;
-  sourceTitle: string;
-  sourceKind: string;
-  kind: '冲突' | '同源' | '补充' | '复用' | '创新';
-  explanation?: string;
-  evidence: string[];
-}
-
-export function useHomeKnowledge() {
-  const { library, index, error, ready } = useKnowledgeIndex();
-  const discoveries = useMemo(() => {
-    const active = [...library.notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 15);
-    const acknowledged = new Set(library.decisions.map(item => item.evidence));
-    const unique = new Map<string, HomeDiscovery>();
-    const hasReasoning = library.agentGraph?.reasoning?.version === 2;
-    if (hasReasoning) {
-      const graph = buildNoteGraph(library);
-      for (const {from, members, relation} of graph.edges) {
-        const finding = relation.agent;
-        if (!finding?.category || acknowledged.has(relation.evidenceKey)) continue;
-        unique.set(relation.evidenceKey, {
-          id: relation.evidenceKey, noteId: from, noteTitle: graph.sources.get(from)!.title,
-          title: finding.label, sourceTitle: members.length === 1 ? '本篇笔记' : members.slice(1).map(id => graph.sources.get(id)!.title).join('、'), sourceKind: '笔记',
-          kind: finding.category === '矛盾' ? '冲突' : finding.category,
-          explanation: finding.consequence || finding.explanation, evidence: relation.evidence,
-        });
-      }
-    }
-    const projectSources = hasReasoning ? index.filter(source => !source.noteId) : index;
-    for (const note of active) {
-      for (const relation of knowledgeRelations(note, projectSources, library)) {
-        if (acknowledged.has(relation.evidenceKey) || relation.kind !== '冲突' && relation.kind !== '同源') continue;
-        const source = relation.source;
-        const key = JSON.stringify(['note:' + note.id, source.id].sort());
-        if (unique.has(key)) continue;
-        unique.set(key, {
-          id: relation.evidenceKey, noteId: note.id, noteTitle: note.title,
-          sourceKind: knowledgeKindLabels[source.kind], sourceTitle: source.title,
-          kind: relation.kind, evidence: relation.evidence,
-          title: relation.kind === '冲突' ? note.title + ' · ' + relation.title : note.title + ' · 和「' + source.title + '」引用同一链接',
-        });
-      }
-    }
-    return [...unique.values()].sort((a, b) => Number(b.kind === '冲突') - Number(a.kind === '冲突'));
-  }, [library, index]);
-  return { notes: library.notes, discoveries, error, ready };
 }
 
 export function NotesPage({ onOpenWorkspaceSource, noteId, answerId, todoId, lineIndex, quote, selection, initialDraft, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; selection?: NoteSelection; answerId?: string; noteId?: string | null; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft }) {
@@ -150,9 +98,6 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
   const [value, setValue] = useState(initialQuery ?? '');
   const [query, setQuery] = useState(initialQuery?.trim() ?? '');
   const [max, setMax] = useState(24);
-  useEffect(() => {
-    if (initialQuery !== undefined) { setValue(initialQuery); setQuery(initialQuery.trim()); setMax(24); }
-  }, [initialQuery]);
 
   const hits = useMemo(() => searchKnowledge(index, query, max + 1), [index, query, max]);
   const submit = (event: FormEvent) => { event.preventDefault(); setQuery(value.trim()); setMax(24); };

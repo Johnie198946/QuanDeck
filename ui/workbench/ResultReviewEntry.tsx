@@ -8,11 +8,12 @@ import { isCurrentPublishedOutput, taskResultEntries, type PresentedResult } fro
 import { resultReplyTarget } from '../../src/data/resultReply';
 import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
-import { MonitorReviewDialog, ReviewDialogFrame } from './MonitorReviewDialog';
+import { MonitorReviewDialog } from './MonitorReviewDialog';
+import { ReviewDialogFrame } from './ReviewDialogFrame';
 import { desktopHost } from '../../src/integration/desktop';
 import { OfflineReportDraft } from './reportDraftMode';
 import { markKey, type ReviewTarget } from './monitorAnnotations';
-import { reportRound, reportState } from './projectTaskDeliveries';
+import { reportRound, reportState } from '../../src/data/projections/projectTaskDeliveries';
 import './task-review-panel.css';
 
 type OpenRelated=(projectId:string,taskId:string)=>void;

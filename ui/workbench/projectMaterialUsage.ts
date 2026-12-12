@@ -3,7 +3,7 @@ import type { ChatNote } from '../../src/data/projectChatRecords';
 import type { Snapshot, Task } from '../../src/data/types';
 import { taskResultEntries } from '../../src/data/resultPresentation';
 import { analysisNoteId } from './projectAnalysisNotes';
-import type { ProjectCollectionItem } from './projectSpaceCollectionData';
+import { collectionTripSourceId, type ProjectCollectionItem } from './projectSpaceCollectionData';
 
 export type MaterialUse = {kind:'task'|'note'|'guide';id:string;title:string;detail:string;itemId?:string};
 
@@ -64,8 +64,8 @@ export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapsho
   }
   const owner=library.notes.find(note=>!note.archivedAt && note.id===analysisNoteId(snapshot.project.id)) as ChatNote|undefined;
   const plan=owner?.projectTripPlan;
-  if (plan && item.id.startsWith('saved:')) {
-    const sourceId=item.id.slice('saved:'.length);
+  if (plan) {
+    const sourceId=collectionTripSourceId(item.id);
     if ([...plan.ideas,...plan.days.flatMap(day=>day.items)].some(entry=>entry.sourceId===sourceId)) {
       used.set('plan',{kind:'guide',id:owner!.id,title:plan.title||snapshot.project.name,detail:'攻略笔记引用'});
     }

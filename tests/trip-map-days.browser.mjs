@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try {
+  const page=await browser.newPage({viewport:{width:1440,height:760}});
+  page.setDefaultTimeout(7000);
+  let frameLoads=0;
+  await page.route('**/trip-map-reopen-frame/*',route=>{
+    frameLoads++;
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><script>parent.postMessage({mapReady:true},location.origin)</script><p>地图已加载</p>'});
+  });
+  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  const nav=page.getByRole('navigation',{name:'主导航'});
+  await nav.waitFor();
+  const name='海岸行程联动测试';
+  await page.evaluate(async name=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {saveTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
+    const {emptyTripPlan,newTripDay,newTripItem}=await import('/src/data/tripPlan.ts');
+    if(window.quandeckDesktop || (await api.listProjects()).length)throw Error('Requires an empty browser profile');
+    const {projectId}=await api.createProject({name,outcomeNoteTemplate:'travel'});
+    const trip=emptyTripPlan(name);
+    const makePoint=(label,lat,lon)=>({label,lat,lon});
+    const park=makePoint('海岸公园',10,20),cafe=makePoint('海边咖啡馆',10.05,20.03);
+    const hotel=makePoint('海湾酒店',11,21),museum=makePoint('海湾博物馆',11.02,21.01);
+    const longDescription=Array(24).fill('沿海岸步行后在此休息。').join('\n\n');
+    trip.days[0].items=[{...newTripItem(park.label),place:park,body:longDescription},{...newTripItem(cafe.label),place:cafe}];
+    trip.days.push({...newTripDay(),items:[{...newTripItem(hotel.label+' → '+museum.label),body:longDescription,
+      map:{from:hotel,to:museum,mode:'walking'}}]},newTripDay());
+    await saveTripPlan(projectId,name,trip);
+  },name);
+  await page.reload();
+  await nav.getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
+  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('button',{name:'地图',exact:true}).click();
+  const editor=page.getByLabel('旅行攻略编辑器',{exact:true});
+  const strip=editor.getByRole('navigation',{name:'成果目录'});
+  const labels=editor.getByLabel('地图地点',{exact:true});
+  const options=()=>labels.locator('option').allTextContents();
+  await labels.waitFor();
+  assert.deepEqual(await options(),['1. 海岸公园','2. 海边咖啡馆']);
+  assert.deepEqual(await strip.getByRole('button').allTextContents(),['Day 1','Day 2','Day 3']);
+  const start=await strip.boundingBox();
+  const left=editor.locator('.qtrip-scroll');
+  await left.evaluate(el=>el.scrollTo(0,el.scrollHeight));
+  assert.ok(await left.evaluate(el=>el.scrollTop>100));
+  assert.ok(Math.abs((await strip.boundingBox()).y-start.y)<1);
+  await strip.getByRole('button',{name:'Day 2',exact:true}).click();
+  assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
+  const places=editor.locator('.qsg-visits h4');
+  const museum=places.getByRole('button',{name:'海湾博物馆'});
+  await museum.click();
+  assert.equal(await labels.locator('option:checked').textContent(),'2. 海湾博物馆');
+  const preview=editor.getByRole('region',{name:'无底图路线预览'});
+  await preview.getByRole('button',{name:'海湾博物馆',exact:true}).waitFor();
+  const centerOffset=()=>preview.locator('.qd-route-outline-area').evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    const circles=el.querySelectorAll('circle');
+    return Math.min(...Array.from(circles,c=>Math.hypot(+c.getAttribute('cx')-box.width/2,+c.getAttribute('cy')-box.height/2)));
+  });
+  assert.ok(await centerOffset()<1,'the selected pin is centered on the fallback map');
+  await places.getByRole('button',{name:'海湾酒店'}).click();
+  assert.match(await labels.locator('option:checked').textContent(),/海湾酒店/);
+  await strip.getByRole('button',{name:'Day 3',exact:true}).click();
+  assert.equal(await labels.count(),0);
+  await editor.locator('.qtrip-map-empty').waitFor();
+  await strip.getByRole('button',{name:'Day 2',exact:true}).click();
+  assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
+  // Start with a fresh reader so its first map uses the delayed desktop response.
+  await page.getByRole('button',{name:'总览',exact:true}).click();
+  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.evaluate(()=>{
+    window.tripMapRequests=0;
+    window.quandeckDesktop={googleNoteMapFrame:()=>new Promise(resolve=>{
+      const url=location.origin+'/trip-map-reopen-frame/'+(++window.tripMapRequests);
+      window.finishTripMap=()=>resolve(url);
+    })};
+  });
+  const toggle=page.getByRole('button',{name:'地图',exact:true});
+  await toggle.click();
+  const map=editor.locator('iframe[data-note-map-frame]');
+  await page.waitForFunction(()=>window.tripMapRequests===1);
+  await toggle.click();
+  await toggle.click();
+  assert.equal(await page.evaluate(()=>window.tripMapRequests),1,'reopening during initialization reuses the pending request');
+  await page.evaluate(()=>window.finishTripMap());
+  await map.contentFrame().getByText('地图已加载').waitFor();
+  await map.contentFrame().locator('body').evaluate(el=>{el.dataset.viewport='manual-zoom';});
+  const selectedDay=await strip.getByRole('button',{pressed:true}).textContent();
+  const requestsBefore=await page.evaluate(()=>window.tripMapRequests);
+  const loadsBefore=frameLoads;
+  for (const close of [editor.getByRole('button',{name:'返回行程',exact:true}),toggle]) {
+    await close.click();
+    await map.waitFor({state:'hidden'});
+    await toggle.click();
+    await map.contentFrame().getByText('地图已加载').waitFor();
+    assert.equal(await map.contentFrame().locator('body').getAttribute('data-viewport'),'manual-zoom');
+    assert.equal(await page.evaluate(()=>window.tripMapRequests),requestsBefore);
+    assert.equal(frameLoads,loadsBefore);
+    assert.equal(await strip.getByRole('button',{pressed:true}).textContent(),selectedDay);
+  }
+  console.log('PASS day scope, sticky navigation, route endpoint focus, empty day, restoring the day overview, and retaining both pending and loaded maps');
+} finally {await browser.close();}

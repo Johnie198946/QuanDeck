@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import type { Snapshot } from '../../src/data/types';
 import { useCoverAlbum } from './coverStore';
@@ -19,10 +20,9 @@ export function ProjectGuideCoverDialog({project,coverId,coverUrl,settings,onClo
   const [loaded,setLoaded]=useState<{url:string;image:HTMLImageElement}>();
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const initial=useRef(coverId);
-  const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),file=useRef<HTMLInputElement>(null);
+  const canvas=useRef<HTMLCanvasElement>(null),file=useRef<HTMLInputElement>(null);
   const heading=useId(),image=loaded?.url===url?loaded?.image:undefined;
   const drag=useRef<{px:number;py:number;crop:GuideCrop}|undefined>(undefined);
-  useEffect(()=>{const node=dialog.current!;node.showModal();return ()=>node.close();},[]);
   useEffect(()=>{
     if (!url) return;
     let active=true;
@@ -55,8 +55,8 @@ export function ProjectGuideCoverDialog({project,coverId,coverUrl,settings,onClo
       onClose();
     } catch (e) {setError(e instanceof Error?e.message:'封面保存失败。');setBusy(false);}
   }
-  return createPortal(<dialog className="qsg-crop-dialog" aria-labelledby={heading} ref={dialog} onCancel={e=>{e.preventDefault();if (!busy) onClose();}}>
-    <header><h2 id={heading}>调整封面</h2><button data-qd-dismiss aria-label="关闭封面编辑" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+  return createPortal(<ModalDialog className="qsg-crop-dialog" aria-labelledby={heading} onDismiss={onClose} busy={busy}>
+    <header><h2 id={heading}>调整封面</h2><DialogCloseButton label="关闭封面编辑" disabled={busy} onClick={onClose}/></header>
     <canvas ref={canvas} width={1440} height={600} role="img" aria-label="封面裁切预览" onPointerDown={e=>{
       if(!image||busy)return;e.currentTarget.setPointerCapture(e.pointerId);drag.current={px:e.clientX,py:e.clientY,crop};
     }} onPointerMove={e=>{
@@ -80,5 +80,5 @@ export function ProjectGuideCoverDialog({project,coverId,coverUrl,settings,onClo
     {error && <p role="alert">{error}</p>}
     <footer><button disabled={busy} onClick={onClose}>取消</button><button className="qsg-primary" disabled={busy||!image}
       onClick={()=>void save()}>{busy?'处理中…':'保存封面'}</button></footer>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

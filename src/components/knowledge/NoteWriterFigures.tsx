@@ -2,9 +2,9 @@ import { useContext, useLayoutEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import { NoteTimetable } from '../discussion/NoteTimetable';
-import { parseItinerary } from '../../../ui/workbench/readingPlace';
+import { parseItinerary } from '../../data/maps/readingPlace';
 import { SplitRouteContext } from '../../../ui/workbench/map/SplitRouteContext';
-import { mapForLocation } from '../../../ui/workbench/map/documentMapRoutes';
+import { mapForLocation } from '../../data/maps/documentMapRoutes';
 import { NoteAnswerFigure } from './NoteAnswerBody';
 
 export function isAnswerFigure(classes: unknown) {

@@ -107,3 +107,5 @@
   .qh-recap-strip { height: 14px; }
   .qh-recap-legend { margin-top: 2px; }
 }
+
+.qh-recap-overview [data-module=mixed] { --recap-color: var(--qr-success); }

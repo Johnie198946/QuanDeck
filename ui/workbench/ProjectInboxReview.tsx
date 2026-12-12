@@ -10,6 +10,7 @@ import type { Snapshot } from '../../src/data/types';
 import { analysisNoteId } from './projectAnalysisNotes';
 import { directorySummary } from './projectDirectorySummary';
 
+import { DirectoryCard } from './DirectoryCard';
 import { DirectoryHeader } from './DirectoryTitle';
 import './project-inbox-review.css';
 
@@ -60,12 +61,11 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
         {pinError && <p role="alert">{pinError}</p>}
         <ul className="qr-project-table qdir-cards" aria-label="项目空间列表">
           {visible.map(({project,summary,coverId,alerts,taskCount})=><li key={project.id}>
-            <button type="button" className="qr-project-open qdir-open qd-directory-card" data-project-id={project.id} aria-label={'打开项目：'+project.name} onClick={()=>onOpen(project.id)}>
-              <span className="qdir-picture"><DirectoryCover coverId={coverId} project={project}/></span>
-              <strong className="qr-project-name">{project.name}</strong>
-              <span className="qdir-summary">{summary.text || project.description || (!ready ? '…' : error ? '项目分析暂时无法读取' : summary.pending ? '等待分析完成' : '暂无项目概述')}</span>
-              <span className="qdir-meta"><span>{taskCount} 项任务</span>{alerts.length>0 && <span className="qdir-alert">等我处理 <span className="qspace-count">{alerts.length}</span></span>}</span>
-            </button>
+            <DirectoryCard className="qr-project-open" data-project-id={project.id} aria-label={'打开项目：'+project.name}
+              heading={project.name} picture={<DirectoryCover coverId={coverId} project={project}/>} onClick={()=>onOpen(project.id)}
+              summary={summary.text || (!ready ? '…' : error ? '项目分析暂时无法读取' : summary.pending ? '等待分析完成' : '暂无项目概述')}
+              metadata={<><span>{taskCount} 项任务</span>{alerts.length>0 && <span className="qdir-alert">等我处理 <span className="qspace-count">{alerts.length}</span></span>}</>}
+            />
             <div className="qdir-actions"><button type="button" aria-pressed={pins.includes(project.id)} aria-label={(pins.includes(project.id)?'取消固定':'固定')+project.name} title="固定空间" onClick={()=>togglePin(project.id)}><Icon name="pin" size={14}/></button>
               <DeleteProjectButton projectId={project.id} title={project.name}/>
             </div>

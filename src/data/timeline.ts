@@ -1,3 +1,4 @@
+import { noteQueryOutcome } from './relayReply';
 import type { Snapshot, PlanItem, Step } from './types';
 
 export type ExecutionState = 'running' | 'queued' | 'waiting_reply' | 'waiting_permission' | 'done' | 'failed' | 'paused' | 'cancelled';
@@ -285,7 +286,10 @@ export function planFinished(plan: PlanItem,s: Snapshot) {
   if (plan.completedAt) return true;
   if (plan.follows) return false;
   if (plan.taskId && plan.workItemId) return s.orchestrations?.[plan.taskId]?.items[plan.workItemId]?.status === 'done';
-  if(plan.taskId && s.tasks[plan.taskId]) return !!s.tasks[plan.taskId].completion;
+  if (plan.taskId && s.tasks[plan.taskId]) {
+    const task = s.tasks[plan.taskId];
+    return !!task.completion || (task.schedulePlanId === plan.id && !!noteQueryOutcome(s,task.id)?.confirmed);
+  }
   return plan.actual.length>0;
 }
 export function timelinePlanTotals(s: Snapshot) {

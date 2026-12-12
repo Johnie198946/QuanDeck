@@ -3,10 +3,10 @@ import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledge
 import { desktopHost } from '../../src/integration/desktop';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
-import { formatInboxTime, type InboxRow } from '../../src/components/projects/agentInboxData';
+import { formatInboxTime, type InboxRow } from '../../src/data/projections/agentInboxData';
 import type { Snapshot, Task, WorkItem } from '../../src/data/types';
-import { progressEvidence } from './analysisTaskEvidence';
-import type { AnalysisTaskRun } from './analysisTaskExecution';
+import { progressEvidence } from '../../src/data/projections/analysisTaskEvidence';
+import type { AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 
 import { deliveryPresentation, deliverySlotEntry } from '../../src/data/deliveryPresentation';
 import { selectResultReview, SelectedResultDialog } from './ResultReviewEntry';

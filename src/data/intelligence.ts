@@ -1,14 +1,12 @@
 import type { CommandResult, Snapshot, Task } from "./types";
 import {
   applyCollaboration,
-  deriveBlackboard,
   deriveLedger,
   ensureCollaboration,
   hashText,
   estimateTokens,
   isCollaborationArtifactFresh,
   contextSearchTerms,
-  taskKey,
 } from "./collaboration";
 import type { ProjectMemory } from "./projectMemory";
 import { projectSpecPin, type ProjectSpecPin } from "./specLineage";

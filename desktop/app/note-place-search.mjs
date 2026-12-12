@@ -14,17 +14,17 @@ export function createNotePlaceSearch(directory, vault, fetcher = fetch, googleK
     return files.get(provider);
   }
   return {
-    googleLegacyKey() { return keyFile('google').read(); },
+    googleLegacyKey(options) { return keyFile('google').read(options); },
     configured() { return Object.fromEntries(providers.map(id => [id, keyFile(id).exists()])); },
     configure(provider, value) {
       const file = keyFile(provider);
       if (typeof value === 'string' && value.length <= 256 && !/[\r\n\x00]/.test(value) && !value.trim()) file.clear();
       else return file.save(value);
     },
-    async search(provider, text) {
+    async search(provider, text, options) {
       checkProvider(provider);
       if (typeof text !== 'string' || !text.trim() || text.length > 200) throw Error('请输入不超过 200 字的地点或地址。');
-      const secret = await keyFile(provider).read() || (provider==='google' && await googleKey?.read());
+      const secret = (provider==='google' && await googleKey?.read(options)) || await keyFile(provider).read(options);
       if (!secret) throw Error('请先配置此地图服务的 API Key。');
       const signal = AbortSignal.timeout(8500);
       const query = text.trim();

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { isAnalysisReceipt } from './assistant-protocol.mjs';
 
 const sections = ['origin', 'current', 'next'];
 const outputSchema = { type:'object', additionalProperties:false, required:['points'], properties:{ points:{

@@ -26,13 +26,13 @@ const routeRequests = new Map();
 function noteRouteChoices(input) {
   const point = p => ({label:p.label, address:p.address, placeId:p.placeId, lat:p.lat, lon:p.lon});
   const from = point(input.from), to = point(input.to);
-  const key = JSON.stringify([from,to,input.mode,input.departure]);
+  const key = JSON.stringify([from,to,input.mode,input.departure,input.googleOnly,input.transitMode]);
   const now = Date.now();
   for (const [id, item] of routeRequests) if (item.until <= now) routeRequests.delete(id);
   const existing = routeRequests.get(key);
   if (existing) return existing.result;
-  const query = {from,to,stops:[from,to],mode:input.mode,routeOnly:true,
-    legs:[{from:0,to:1,mode:input.mode,departure:input.departure}]};
+  const query = {from,to,stops:[from,to],mode:input.mode,purpose:'directions',googleOnly:input.googleOnly===true,
+    legs:[{from:0,to:1,mode:input.mode,departure:input.departure,transitMode:input.transitMode}]};
   const result = ipcRenderer.invoke('google-note-map-frame',query).then(url=>new Promise((resolve,reject)=>{
     const frame = document.createElement('iframe');
     const origin = new URL(url).origin;
@@ -61,6 +61,7 @@ function noteRouteChoices(input) {
   return result;
 }
 contextBridge.exposeInMainWorld('quandeckDesktop', {
+  ...(process.platform === 'darwin' && {noteDeviceLocation: () => ipcRenderer.invoke('note-device-location')}),
   resolveNoteTodoDue: text => ipcRenderer.invoke('knowledge-todo-due', text),
   readCoverAlbum: () => ipcRenderer.invoke('workbench-cover-album'),
   readKnowledge: () => ipcRenderer.invoke('knowledge-read'),
@@ -72,11 +73,21 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onKnowledgeChange: callback => on('knowledge-changed', callback),
   previewKnowledgeAttachment: (noteId, fileId) => ipcRenderer.invoke('knowledge-attachment-preview', noteId, fileId),
   importNoteDispatchFile: (project, file) => ipcRenderer.invoke('note-send-import-file', project, webUtils.getPathForFile(file), file.size, file.type),
+  openTaskWebPreview: url => ipcRenderer.invoke('task-web-preview', url),
   openGoogleTransitPlanner: input => ipcRenderer.invoke('google-transit-planner', input),
   noteRouteChoices,
-  googleNoteMapFrame: input => ipcRenderer.invoke('google-note-map-frame',input),
+  readGoogleAtlasSummary: input => ipcRenderer.invoke('note-atlas-web-directions',input),
+  googleNoteMapFrame: input => ipcRenderer.invoke('google-note-map-frame', input),
   searchEgoNotePlaces: query => ipcRenderer.invoke('note-place-ego-search',query),
+  atlasArtGuides: query => ipcRenderer.invoke('route-art-guides',query),
+  atlasArtTile: bounds => ipcRenderer.invoke('route-art-tile',bounds),
+  atlasArtPlace: term => ipcRenderer.invoke('route-art-place',term),
+  atlasArtTrack: leg => ipcRenderer.invoke('route-art-track',leg),
+  atlasArtImage: input => ipcRenderer.invoke('route-art-image',input),
+  atlasArtStatus: () => ipcRenderer.invoke('route-art-status'),
+  configureAtlasArt: key => ipcRenderer.invoke('route-art-configure',key),
   googleMapsStatus: () => ipcRenderer.invoke('google-maps-status'),
+  authorizeGoogleMaps: () => ipcRenderer.invoke('google-maps-authorize'),
   saveGoogleMapsKey: key => ipcRenderer.invoke('google-maps-save', key),
   clearGoogleMapsKey: () => ipcRenderer.invoke('google-maps-clear'),
   openGoogleMapsPilot: legs => ipcRenderer.invoke('google-maps-pilot', legs),
@@ -110,6 +121,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   flightServiceStatus: () => ipcRenderer.invoke('flight-service-status'),
   saveFlightServiceKey: key => ipcRenderer.invoke('flight-service-save', key),
   clearFlightServiceKey: () => ipcRenderer.invoke('flight-service-clear'),
+  lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
   searchFlights: query => ipcRenderer.invoke('search-flights', query),
   flightBookingFares: query => ipcRenderer.invoke('flight-booking-fares', query),
   proceedFlightBooking: id => ipcRenderer.invoke('flight-booking-proceed', id),
@@ -149,6 +161,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onWorkBuddyConnectionStage: callback => on('workbuddy-connect-stage', callback),
   agentSetupDirectory: () => ipcRenderer.invoke('agent-setup-directory'),
   discussionDirectory: (projectId, action) => ipcRenderer.invoke('discussion-source-directory', projectId, action),
+  ...(process.platform === 'darwin' && { cancelNoteCover: () => ipcRenderer.invoke('note-cover:cancel') }),
   chooseNoteCover: () => ipcRenderer.invoke('note-cover:choose'),
   chooseDirectory: () => ipcRenderer.invoke('directory'), chooseExecutable: () => ipcRenderer.invoke('executable'),
   savePreference: (key, value) => ipcRenderer.invoke('preference', key, value),

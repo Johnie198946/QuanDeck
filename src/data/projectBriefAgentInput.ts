@@ -1,5 +1,5 @@
-import { homeBoardCards } from '../components/homepage/homeBoardData';
-import { buildProjectBriefs } from '../components/homepage/projectBriefs';
+import { homeBoardCards } from './projections/homeBoardData';
+import { buildProjectBriefs } from './projections/projectBriefs';
 import type { KnowledgeNote } from './knowledgeNotes';
 import { buildProjectRelayMemory, projectDiscussionRecords } from './projectRelayMemory';
 import { legacyNoteSources } from './noteTaskSource';

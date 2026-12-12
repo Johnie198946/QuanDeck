@@ -1,0 +1,126 @@
+{
+  "style": "geographic-gouache/3",
+  "parameters": {
+    "frame": {
+      "projection": "Web Mercator, bearing fixed by viewport.angle in radians",
+      "viewport": {
+        "west": 0.8768687130066412,
+        "north": 0.3957312152250839,
+        "sizeX": 0.0005636589097934776,
+        "sizeY": 0.000307450314432806,
+        "angle": 1.6466731549805358
+      },
+      "safeBox": [
+        0,
+        0.09090909090909094,
+        1,
+        0.8181818181818181
+      ],
+      "regions": [
+        "Kyoto, Japan"
+      ]
+    },
+    "geography": [
+      "Hanase Pass",
+      "Momoi Pass",
+      "Seryo Pass",
+      "Mt. Kurama",
+      "Ebumi Pass",
+      "Mt. Kumotori",
+      "Kumotori Pass",
+      "Jizo Sugi-yama",
+      "Kumotori North Peak",
+      "Mount Sajikigatake",
+      "滝谷山",
+      "Tera-yama",
+      "Terayama Pass",
+      "飯森山",
+      "天ヶ岳",
+      "Old Hanase Pass",
+      "Mt. Kibune",
+      "半国高山",
+      "翠黛山",
+      "Mt. Konpira",
+      "Hyotankuzure-yama",
+      "竜王岳",
+      "Mt. Jusangoku",
+      "Minoura-ga-take",
+      "Mount Mukai",
+      "滝谷峠",
+      "周山",
+      "中川",
+      "杉阪",
+      "灰屋",
+      "水野",
+      "上農"
+    ],
+    "stops": [
+      {
+        "name": "Rinnホテル 祇園花とうろ",
+        "anchor": [
+          0.13999999999998397,
+          0.4577001083934939
+        ]
+      },
+      {
+        "name": "祇園四条",
+        "anchor": [
+          0.14368238357239616,
+          0.44242562939330554
+        ]
+      },
+      {
+        "name": "出町柳",
+        "anchor": [
+          0.3055984824880881,
+          0.4673393491931075
+        ]
+      },
+      {
+        "name": "出町柳站",
+        "anchor": [
+          0.306746868757977,
+          0.4708805181719062
+        ]
+      },
+      {
+        "name": "贵船口",
+        "anchor": [
+          0.76348740716522,
+          0.4544637315097212
+        ]
+      },
+      {
+        "name": "叡電貴船口駅前",
+        "anchor": [
+          0.7635168120607541,
+          0.450426722783154
+        ]
+      },
+      {
+        "name": "贵船巴士站",
+        "anchor": [
+          0.8411705336191613,
+          0.45140875483902276
+        ]
+      },
+      {
+        "name": "贵船神社",
+        "anchor": [
+          0.8599760607958301,
+          0.45805322689325495
+        ]
+      }
+    ],
+    "modes": [
+      "walking",
+      "rail",
+      "walking",
+      "rail",
+      "walking",
+      "bus",
+      "walking"
+    ],
+    "season": "local natural colors"
+  }
+}

@@ -18,10 +18,11 @@ try{
     const {projectId}=await api.createProject({name:'交付体验项目'});
     const task=await api.createTaskWithAttachments('核对使用流程',[],projectId,undefined,'manual');
     const file=await saveOutputFile(projectId,new File(['附件中的实际内容'],'验证附件.txt',{type:'text/plain'}));
+    const report=await saveOutputFile(projectId,new File(['<h2>第一节</h2><p>相同的结论</p><h2>第二节</h2><p>相同的结论</p>'],'月度汇报.html',{type:'text/html'}));
     const graph={version:1,nodes:[{id:'check',label:'核对资料',kind:'step'},{id:'deliver',label:'交付结果',kind:'step'}],edges:[{from:'check',to:'deliver'}]};
     const fence=String.fromCharCode(96).repeat(3);
     const body=['## 使用流程示意','先**核对来源**，再提交。',fence+'quandeck-flow\n'+JSON.stringify(graph)+'\n'+fence,'1. 核对日期\n2. 确认交付', ...Array.from({length:24},(_,i)=>'验证段落 '+(i+1))].join('\n\n');
-    const result=await api.saveTaskOutput({taskId:task.taskId,title:'不重复的版本标题',body,attachments:[file],status:'published'},projectId);
+    const result=await api.saveTaskOutput({taskId:task.taskId,title:'不重复的版本标题',body,attachments:[file,report],status:'published'},projectId);
     if(!result.ok)throw Error(result.message);
   });
 
@@ -81,10 +82,30 @@ try{
   await review.getByLabel('批注内容',{exact:true}).dispatchEvent('keydown',{key:'Enter',isComposing:true});
   assert.equal(await review.getByLabel('批注内容',{exact:true}).count(),1);
   await review.getByLabel('批注内容',{exact:true}).press('Enter');
-  await review.getByRole('button',{name:'1 条注释',exact:true}).waitFor();
+  await review.getByRole('button',{name:'1 条批注',exact:true}).waitFor();
   await review.getByRole('button',{name:'查看第 1 条注释'}).click();
   await review.getByText('保留强调格式',{exact:true}).waitFor();
-  await review.getByRole('button',{name:'1 条注释',exact:true}).click();
+  await page.keyboard.press('Escape');
+  await review.getByText('保留强调格式',{exact:true}).waitFor({state:'hidden'});
+  await review.getByRole('button',{name:'附件预览',exact:true}).click();
+  await review.getByRole('combobox',{name:'选择附件'}).selectOption({label:'月度汇报.html'});
+  const frame=review.frameLocator('iframe.qd-html-document');
+  await frame.locator('p').last().evaluate(node=>{
+    const range=document.createRange();range.selectNodeContents(node);
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+  });
+  await review.getByRole('button',{name:'标记选段'}).click();
+  await review.getByRole('textbox',{name:'选段注释'}).fill('核对第二节的数据');
+  await review.getByRole('button',{name:'加入回复'}).click();
+  const count=floatingChat.getByRole('button',{name:'2 条批注',exact:true});
+  await count.waitFor();
+  assert.equal(await floatingChat.getByRole('button',{name:/条批注$/}).count(),1);
+  const details=floatingChat.getByRole('region',{name:'批注',exact:true});
+  assert.equal(await details.isVisible(),false);
+  await count.hover();
+  await details.getByText('核对第二节的数据').waitFor();
+  await details.getByRole('checkbox',{name:'随本次提交第 2 条批注'}).uncheck();
+  await details.getByRole('checkbox',{name:'随本次提交第 2 条批注'}).check();
   await page.screenshot({path:out+'/acceptance-preview.png'});
   await page.setViewportSize({width:480,height:750});
   const modal=await review.boundingBox(), narrow=await send.boundingBox();assert.ok(narrow && narrow.x>=modal.x && narrow.x+narrow.width<=modal.x+modal.width);
@@ -99,5 +120,14 @@ try{
     return snap.collaboration.reviews.at(-1).note;
   });
   assert.ok(latest.includes('这次只修改交通建议') && latest.includes('保留强调格式') && latest.includes('核对来源'));
+  const payload=JSON.parse(latest.split('\n').find(line=>line.startsWith('[{')));
+  assert.equal(payload[0].section,'第二节');
+  assert.equal(payload[0].quote,'相同的结论');
+  assert.equal(payload[0].comment,'核对第二节的数据');
+  assert.equal(payload[0].startOffset,'第一节相同的结论第二节'.length);
+  assert.equal(payload[0].endOffset,payload[0].startOffset+payload[0].quote.length);
+  assert.equal(payload[0].document.name,'月度汇报.html');
+  assert.ok(payload[0].document.artifactId);
+  assert.match(payload[0].document.version,/^[a-f0-9]{64}$/);
   console.log('PASS compact composer, scroll idle delay, focus and draft, narrow viewport, comment and submission.');
 } finally {await browser.close();}

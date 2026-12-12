@@ -1,0 +1,88 @@
+.qdr-card {
+  box-sizing:border-box; container-type:inline-size; isolation:isolate;
+  width:100%; max-width:660px; min-width:0; margin-block:12px; overflow:hidden;
+  border:1px solid var(--qs-line,#d3dad7); border-radius:var(--qs-radius,14px);
+  background:var(--qs-surface,white); color:var(--qs-ink,#192521); font-family:var(--font-sans);
+  --qs-line:#dedede; --qs-radius:14px; --qs-surface:#fff;
+  --qs-ink:#161616; --qs-muted:#666;
+  --qdr-action:#111; --qdr-action-hover:#333; --qdr-route:#316baf;
+}
+.qdr-pan {width:100%; overflow-x:auto; overscroll-behavior-x:contain;}
+.qdr-atlas {position:relative; width:100%; overflow:hidden; background:#f1efe2; isolation:isolate;}
+.qdr-plot {position:relative; width:100%; aspect-ratio:1942 / 809; overflow:hidden;}
+.qdr-atlas[data-schematic] .qdr-plot {height:clamp(178px,41cqi,275px); aspect-ratio:auto;}
+.qdr-card .qdr-atlas-image,.qdr-paper,.qdr-overlay {
+  position:absolute; inset:0; display:block; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; border-radius:0; pointer-events:none;
+}
+.qdr-card .qdr-atlas-image {object-fit:contain;}
+.qdr-overlay {fill:none; stroke-linejoin:round; stroke-linecap:round;}
+.qdr-route-halo {stroke:#fffbed; stroke-width:6.2;}
+.qdr-route-trace {stroke:var(--qdr-route); stroke-width:3.2;}
+.qdr-route-trace[data-schematic] {stroke-dasharray:5 4;}
+.qdr-leader {stroke:#40483f; stroke-width:1; opacity:.85;}
+.qdr-node-hit {pointer-events:all; fill:transparent; cursor:pointer;}
+.qdr-route-node {stroke:#fff; stroke-width:1.8; fill:var(--qdr-route);}
+.qdr-route-node[data-role="origin"] {fill:#28654b;}
+.qdr-route-node[data-role="destination"] {fill:#9c452b;}
+.qdr-card .qdr-atlas-caption,.qdr-card .qdr-expand {
+  position:absolute; top:9px; display:inline-flex; align-items:center; justify-content:center;
+  border:1px solid var(--qs-line); box-shadow:0 1px 4px #00000012;
+  color:var(--qs-ink); background:#fffffff5; font:600 12px/1.15 var(--font-sans);
+}
+.qdr-card .qdr-atlas-caption {left:9px; gap:6px; padding:6px 9px; border-radius:8px; pointer-events:none;}
+.qdr-region {padding-inline-start:6px; border-inline-start:1px solid #abb2a6; font-weight:500;}
+.qdr-card .qdr-expand {right:9px; width:28px; height:28px; padding:0; border-radius:7px; cursor:pointer;}
+.qdr-card .qdr-stage {
+  position:absolute; box-sizing:border-box; transform:translate(-50%,-50%); display:inline-flex;
+  align-items:center; justify-content:flex-start; gap:4px; width:max-content; max-width:35%; min-height:23px;
+  margin:0; padding:3px 7px 3px 4px; border:1px solid #d0d0d0; border-radius:8px;
+  color:var(--qs-ink); background:#fffffff5; box-shadow:0 1px 3px #182e1c30; cursor:pointer;
+  font:600 clamp(10px,2.5cqi,12px)/1.18 var(--font-sans); text-align:left;
+}
+.qdr-card .qdr-stage[data-role="via"] {background:#fffffff5; font-weight:500;}
+.qdr-card .qdr-stage:hover,.qdr-card .qdr-stage[data-active] {border-color:var(--qs-ink); background:white; z-index:2;}
+.qdr-card .qdr-stage:hover .qdr-step-name {text-decoration:underline; text-underline-offset:2px;}
+.qdr-card .qdr-role {
+  display:grid; place-items:center; flex:none; width:16px; height:16px;
+  border-radius:50%; background:#f1f1f1; color:#444; font:650 10px/1 var(--font-sans);
+}
+.qdr-card .qdr-stage[data-role="origin"] .qdr-role {background:#28654b; color:white;}
+.qdr-card .qdr-stage[data-role="destination"] .qdr-role {background:#9c452b; color:white;}
+.qdr-step-name {display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere;}
+.qdr-card .qdr-credit {
+  position:absolute; right:0; bottom:0; padding:1px 5px; border-radius:3px 0 0;
+  background:#fffff2e5; color:#4c564f; font:500 9px/1.3 var(--font-sans);
+}
+.qdr-card .qdr-credit a {display:inline; padding:0; margin:0; background:none; border:0; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:1px;}
+.qdr-card .qdr-step-detail {display:flex; align-items:baseline; gap:9px; padding:7px 14px; background:#f5f6ed; color:#34493b; font:500 12px/1.5 var(--font-sans);}
+.qdr-step-detail>span {flex:none; font-size:10px; font-weight:650;}
+.qdr-step-detail>div {overflow-wrap:anywhere;}
+.qdr-card .qdr-step-detail strong,.qdr-card .qdr-step-name strong {color:inherit; font-family:inherit; font-size:inherit; font-weight:750;}
+.qdr-details {padding:10px 14px; border-top:1px solid var(--qs-line,#d3dad7);}
+.qdr-summary {display:flex; justify-content:space-between; align-items:center; gap:8px;}
+.qdr-metrics {display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 9px; font-variant-numeric:tabular-nums; color:var(--qs-ink,#192521);}
+.qdr-card .qdr-metrics strong {color:inherit; font:650 18px/1.3 var(--font-sans);}
+.qdr-card .qdr-metric-toggle {padding:0;border:0;background:transparent;text-align:start;cursor:pointer;}
+.qdr-card .qdr-metric-toggle[aria-expanded="true"] svg {transform:rotate(180deg);}
+.qdr-metrics span {font:550 13px/1.4 var(--font-sans);}
+.qdr-metrics strong+span {padding-inline-start:9px; border-inline-start:1px solid var(--qs-line,#d3dad7);}
+.qdr-card a.qdr-navigation {
+  flex:none; display:inline-flex; align-items:center; gap:7px; min-height:36px; margin:0; padding:6px 14px;
+  border:0; border-radius:999px; background:var(--qdr-action); color:white;
+  font:600 13px/1.3 var(--font-sans); text-decoration:none; white-space:nowrap;
+}
+.qdr-card a.qdr-navigation:hover {background:var(--qdr-action-hover); color:white; text-decoration:none;}
+.qdr-description {margin-top:7px; overflow-wrap:anywhere;}
+.qdr-card .qdr-description .qd-result-prose {max-width:none; margin-block:0; font:400 13px/1.65 var(--font-sans); color:var(--qs-muted,#53635a);}
+.qdr-card :is(a,button):focus-visible {outline:2px solid var(--qr-info,#315e99); outline-offset:2px;}
+@container (max-width:370px) {
+  .qdr-card .qdr-atlas-caption {left:5px; top:5px; padding:3px 5px; gap:4px; font-size:10px;}
+  .qdr-card .qdr-expand {right:5px; top:5px; width:24px; height:24px;}
+  .qdr-card .qdr-stage {gap:3px; padding:2px 5px 2px 3px;}
+  .qdr-card .qdr-details {padding:8px;}
+}
+
+.qdr-via-stops {display:flex; gap:5px; flex-wrap:wrap; align-items:center; padding:7px 12px; border-top:1px dashed #bbc2ae; background:#f3f0e5; color:#4a584b; font:550 11px/1.4 var(--font-sans);}
+.qdr-via-stops button {display:inline-flex; align-items:center; gap:4px; padding:3px 7px; border-radius:999px; background:white; border:1px solid #d3d7c6; font:inherit; color:inherit; cursor:pointer;}
+.qdr-card .qdr-estimate-caption {color:var(--qs-muted,#5c695e); font:500 10px/1.4 var(--font-sans);}

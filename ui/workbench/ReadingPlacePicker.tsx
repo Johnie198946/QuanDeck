@@ -4,7 +4,7 @@ import { Icon } from '../../src/components/ui/Icon';
 import { ReadingPlaceSearch, PlaceThumb } from './ReadingPlaceSearch';
 import { PlaceMapLinks } from './PlaceMapLinks';
 import { describePlace } from './placeSuggestions';
-import { notePlaces, type ReadingItinerary, type ReadingPlace, type ReadingStop } from './readingPlace';
+import { notePlaces, type ReadingItinerary, type ReadingPlace, type ReadingStop } from '../../src/data/maps/readingPlace';
 import { readKnowledge } from '../../src/data/knowledgeStore';
 import './reading-place-picker.css';
 

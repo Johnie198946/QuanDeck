@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -6,6 +6,7 @@ import type { Snapshot } from '../../data/types';
 import { buildProjectMemory, renderProjectMemory, renderTaskMemoryDetail } from '../../data/projectMemory';
 import { buildTaskMemoryIndex, queryTaskMemory } from '../../data/taskMemory';
 import { ProjectReflection } from './ProjectReflection';
+import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { Icon } from '../ui/Icon';
 import './projects.css';
 
@@ -15,7 +16,7 @@ export function ProjectMemoryButton({ snapshot }: { snapshot: Snapshot }) {
 }
 
 function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
+  const titleId = useId();
   const text = useMemo(() => renderProjectMemory(snapshot), [snapshot]);
   const [view, setView] = useState<'brief' | 'tasks' | 'sources' | 'reflection'>('brief');
   const [query, setQuery] = useState('');
@@ -39,15 +40,14 @@ function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClos
       '## 正式规范', ...(memory.projectSpec ? [`v${memory.projectSpec.version} · ${memory.projectSpec.versionId}`, ...memory.projectSpec.sections.map(section => `### ${section.title}\n${section.body}`)] : ['尚未发布正式规范。'])].join('\n\n');
   }, [snapshot, view]);
   const [message, setMessage] = useState('');
-  useEffect(() => { const trigger = document.activeElement as HTMLElement | null, node = ref.current; node?.showModal(); return () => { node?.close(); if (trigger?.isConnected) trigger.focus(); }; }, []);
   const exportTask = view === 'tasks' && selected && snapshot.collaboration?.tasks[selected];
   const download = () => {
     const url = URL.createObjectURL(new Blob([exportTask ? '# ' + snapshot.project.name + ' · 任务交接\n\n' + detail : text], { type: 'text/markdown;charset=utf-8' })), link = document.createElement('a');
     link.href = url; link.download = `${snapshot.project.name.replace(/[\\/:*?"<>|]/g, '-') || '项目'}-${exportTask ? exportTask.title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) + '-交接' : '项目记忆'}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage(exportTask ? '已导出所选任务的完整交接' : '已导出当前项目记忆');
   };
-  return createPortal(<dialog ref={ref} className="qd-discussion-dialog qd-project-memory" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭项目记忆" onClick={onClose}><Icon name="close" size={18} /></button></header>
+  return createPortal(<ModalDialog className="qd-discussion-dialog qd-project-memory" aria-labelledby={titleId} onDismiss={onClose}>
+    <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><DialogCloseButton className="qd-icon-btn" label="关闭项目记忆" onClick={onClose}/></header>
     <p className="qd-dialog-description">台账保存项目资料和交付记录，黑板显示当前分工和下一步。</p>
     <div className="qd-memory-views" role="group" aria-label="记忆内容">{([['brief', '项目简报'], ['tasks', '任务交接'], ['sources', '方向与规范'], ['reflection', '复盘经验']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>
     {view === 'reflection' && <ProjectReflection snapshot={snapshot} />}
@@ -61,5 +61,5 @@ function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClos
     {view !== 'reflection' && <div className="qd-memory-document"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt || '资料图片'}</span> }}>{view === 'brief' ? text : view === 'sources' ? references : detail}</ReactMarkdown></div>}
     <p role="status" className="qd-memory-feedback">{message}</p>
     <footer><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button><button type="button" className="qd-btn primary" onClick={download}>{exportTask ? '导出这项交接' : '导出项目简报'}</button></footer>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

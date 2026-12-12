@@ -43,7 +43,6 @@
 .qn-comment-author { display:inline-flex; align-items:center; gap:6px; color:var(--context-accent); font-size:13px; }
 .qn-comment-author i { display:grid; place-items:center; border-radius:50%; width:24px; height:24px; background:#9daaf8; color:white; font-style:normal; }
 [data-author=mine] .qn-comment-author { color:var(--qr-ink); }
-.qn-comment-context { color:var(--qr-muted); font-size:12px; }
 .qr-note-context .qn-comment-meta time { font-size:12px; }
 .qr-note-context .qn-comment-card h3 { font-size:16px; margin-top:9px; }
 .qr-note-context .qn-comment-quote { border:0; padding:0; margin-top:5px; }

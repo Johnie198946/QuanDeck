@@ -1,12 +1,13 @@
+import {saveBriefPart} from '../../src/data/taskWorkspaceEditing';
 import {isDefaultAcceptanceCriterion} from '../../src/data/taskBriefFields';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { taskKey } from '../../src/data/collaboration';
-import { criteriaEditReason } from './taskBriefData';
+import { criteriaEditReason } from '../../src/data/projections/taskBriefData';
 import { BriefAttachmentGallery, isBriefImage } from './BriefAttachmentGallery';
 import { formatBriefLists } from './formatBriefLists';
 import { noteTaskIntake } from '../../src/data/noteTaskIntake';
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { InboxRow } from '../../src/components/projects/agentInboxData';
+import type { InboxRow } from '../../src/data/projections/agentInboxData';
 import { Icon } from '../../src/components/ui/Icon';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { outcomeUrl } from '../../src/data/noteTodos';
@@ -15,14 +16,14 @@ import type { Snapshot, Task, WorkItem } from '../../src/data/types';
 import ReactMarkdown from 'react-markdown';
 import { TaskDetailCard } from './TaskDetailCard';
 import { TaskBriefEditor, type BriefDraft } from './TaskBriefEditor';
-import type { AnalysisTaskRun } from './analysisTaskExecution';
+import type { AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import { downloadMaterialFile, MaterialFileBody } from './MaterialPreview';
-import { fileType, type MaterialFile } from './outcomeMaterials';
+import { fileType, type MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import { ResultReviewEntry } from './ResultReviewEntry';
 import {
-  activeBriefRefs, availableBriefFiles, blankPart, briefBook, briefKey, briefSources, fileKey, inheritedBrief, refKey, saveBriefPart, scopedFiles,
+  activeBriefRefs, availableBriefFiles, blankPart, briefBook, briefKey, briefSources, fileKey, inheritedBrief, refKey, scopedFiles,
   type BriefPart, type BriefRef, type BriefSection, type BriefSource,
-} from './taskBriefData';
+} from '../../src/data/projections/taskBriefData';
 import './task-brief-cards.css';
 
 const names={background:'任务背景',plan:'验收方案',deliverable:'输出物'};

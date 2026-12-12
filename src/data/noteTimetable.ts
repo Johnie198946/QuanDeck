@@ -1,17 +1,19 @@
 import type { GoogleNoteMode, GoogleNotePoint } from '../integration/desktop';
 import type { PublishedRide } from './travelRoute';
 
-export type JourneyQuery = {from:GoogleNotePoint; to:GoogleNotePoint; mode:GoogleNoteMode; departure?:string};
+export type JourneyQuery = {from:GoogleNotePoint; to:GoogleNotePoint; mode:GoogleNoteMode; departure?:string; googleOnly?:boolean; transitMode?:'RAIL'|'BUS'};
 type LocalTime = {time?:{text?:string};timeZone?:string};
 type TransitStep = {
   stopDetails?:{departureStop?:{name?:string};arrivalStop?:{name?:string};departureTime?:string;arrivalTime?:string};
   localizedValues?:{departureTime?:LocalTime;arrivalTime?:LocalTime};
-  transitLine?:{name?:string;nameShort?:string;color?:string;agencies?:{name?:string;uri?:string}[]};
+  transitLine?:{vehicle?:{type?:string};name?:string;nameShort?:string;color?:string;agencies?:{name?:string;uri?:string}[]};
 };
-type RouteOption = {duration?:string;distanceMeters?:number;routeLabels?:string[];
+type RoutePolyline = {geoJsonLinestring?:{coordinates?:number[][]}};
+type RouteOption = {polyline?:RoutePolyline;duration?:string;distanceMeters?:number;routeLabels?:string[];
   localizedValues?:{transitFare?:{text?:string}};
-  legs?:{steps?:{travelMode?:string;transitDetails?:TransitStep;staticDuration?:string}[]}[]};
-export type JourneyReply = {routes:RouteOption[];source?:string;issue?:string;referenceId?:string};
+  legs?:{steps?:{polyline?:RoutePolyline;navigationInstruction?:{instructions?:string};travelMode?:string;transitDetails?:TransitStep;staticDuration?:string}[]}[]};
+type GeocodedEndpoint = {placeId?:string;partialMatch?:boolean;geocoderStatus?:{code?:number}};
+export type JourneyReply = {geocodingResults?:{origin?:GeocodedEndpoint;destination?:GeocodedEndpoint};routes:RouteOption[];source?:string;issue?:string;referenceId?:string};
 export type TimedStop = {clock:string;date:string;zone?:string;timestamp?:number};
 export type Ride = {line:string;board?:string;alight?:string;start?:TimedStop;end?:TimedStop;color?:string;source?:string;agencyUrl?:string};
 export type JourneyPlan = {rides:Ride[];duration?:number;distance?:number;fare?:string;walking?:number; walkAfter?:number};

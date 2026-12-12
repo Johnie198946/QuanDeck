@@ -1,0 +1,58 @@
+.qh-record-dialog.qh-agenda-dialog {width: min(640px, calc(100vw - 32px)); border-radius: 16px}
+.qh-agenda-dialog > .qh-record-dialog-head {padding: 16px 24px; align-items: center}
+.qh-agenda-dialog > .qh-record-dialog-head h2 {font: 650 18px/1.3 var(--font-sans, system-ui)}
+.qh-agenda-dialog > .qh-record-dialog-body {padding: 0}
+.qh-agenda-dialog .qh-agenda-detail {
+  display: flex; flex-direction: column; gap: 0; min-width: 0;
+  color: var(--qr-ink); font: 400 14px/1.55 var(--font-sans, system-ui);
+}
+.qh-agenda-dialog .qh-reading-main {display: grid; align-content: start; gap: 12px; padding: 16px 24px; min-width: 0}
+.qh-agenda-dialog .qh-reading-main > * {min-width: 0}
+.qh-agenda-dialog .qh-agenda-facts {display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center}
+.qh-agenda-dialog .qh-agenda-facts .qh-entry-time {
+  display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 4px;
+  color: var(--qr-muted); font: 400 12px/1.4 var(--font-sans, system-ui);
+}
+.qh-agenda-dialog .qh-agenda-facts .qh-entry-time :is(time, small) {font: inherit}
+.qh-agenda-dialog .qh-agenda-facts .qh-detail-action {padding: 4px 12px; font-size: 13px}
+.qh-reading-replies, .qh-reading-past {display: grid; gap: 8px; min-width: 0}
+.qh-reading-replies > * {min-width: 0}
+.qh-reading-caption {display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px}
+.qh-reading-caption strong {font-size: 13px; font-weight: 600}
+.qh-reading-caption time, :is(.qh-reading-disclosure, .qnr-inline-original) small {font-size: 12px; line-height: 1.4; color: var(--qr-muted); font-variant-numeric: tabular-nums}
+:is(.qh-reading-disclosure, .qnr-inline-original) {min-width: 0; border-top: 1px solid var(--qr-line)}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 0;
+  color: var(--qr-muted); font-size: 13px; font-weight: 550; cursor: pointer; list-style: none;
+}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary::-webkit-details-marker {display: none}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary > span {flex: 1; min-width: 0; overflow-wrap: anywhere}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary svg {flex: none}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary:hover {color: var(--qr-ink)}
+:is(.qh-reading-disclosure, .qnr-inline-original)[open] > summary svg:last-child {transform: rotate(180deg)}
+:is(.qh-reading-disclosure, .qnr-inline-original) > summary:focus-visible {outline: 2px solid var(--qr-ink); outline-offset: 2px; border-radius: 4px}
+.qh-agenda-dialog :is(.qh-reading-disclosure, .qnr-inline-original) > blockquote {margin: 4px 0 12px; padding: 4px 12px; line-height: 1.55; color: var(--qr-ink)}
+.qh-reading-past {margin: 8px 0 16px}
+.qh-agenda-dialog .qh-reading-tools {padding: 12px 24px; border-top: 1px solid var(--qr-line); background: var(--qr-surface); min-width: 0}
+.qh-reading-tools:empty {display: none}
+.qh-agenda-dialog .qh-reading-tools:has(.qh-log-actions):not(:has(.qh-log-latest,form,.qh-log-history,.qr-saved-plan-result,.qh-entry-completion)) {position: sticky; z-index: 1; bottom: 0}
+.qh-agenda-dialog .qh-reading-tools .qh-log {margin: 0}
+.qh-reading-project {display: flex; align-items: center; gap: 6px; color: var(--qr-muted); font-size: 12px}
+.qh-agenda-dialog .qh-reading-nav {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.qh-reading-commands {display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto}
+.qh-reading-commands:empty {display: none}
+.qh-reading-board {display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--qr-muted)}
+.qh-reading-board:hover {background: var(--qr-hover); color: var(--qr-ink)}
+.qh-agenda-dialog .qfc-inline-preview {margin: 0}
+.qh-agenda-dialog .qfc-inline-preview > header time {display: inline; margin-inline-start: auto; color: var(--qr-muted); font-size: 12px}
+.qh-agenda-dialog .qnr-inline-original {margin: 0; padding: 0}
+.qh-agenda-dialog .qnr-inline-original > summary {display: flex; width: 100%; color: var(--qr-muted)}
+html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-agenda-dialog .qh-reading-tools .qh-log-actions > .qr-write-progress {
+  border-radius: 999px; border-color: var(--qr-ink); background: var(--qr-ink); color: var(--qr-surface); padding: 4px 12px;
+}
+
+@media (max-width: 520px) {
+  .qh-record-dialog.qh-agenda-dialog {width: calc(100vw - 24px); max-height: 88dvh}
+  .qh-agenda-dialog > .qh-record-dialog-head, .qh-agenda-dialog .qh-reading-main {padding: 12px 16px}
+  .qh-agenda-dialog .qh-reading-tools {padding: 8px 16px}
+}

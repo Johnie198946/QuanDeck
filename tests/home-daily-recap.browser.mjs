@@ -38,20 +38,20 @@ try {
   const noteFilter=legend.getByRole('button',{name:/帮你记/});
   assert.match(await recap.locator('.qh-recap-count').innerText(),/4\s*项工作/);
   assert.match(await recap.locator('.qh-recap-chart-label').innerText(),/4\s*条/);
-  assert.match(await noteFilter.innerText(),/帮你记\s*2/,'one note cited twice counts once');
+  assert.match(await noteFilter.innerText(),/帮你记\s*2/,'counts work items assigned exclusively to notes');
   assert.equal(await legend.getByRole('button').count(),3);
   const segments=await recap.locator('.qh-recap-strip i').evaluateAll(nodes=>Object.fromEntries(nodes.map(node=>[node.dataset.module, Number(getComputedStyle(node).flexGrow)])));
-  assert.deepEqual(segments,{notes:2,ideas:1,projects:1});
+  assert.deepEqual(segments,{notes:2,mixed:1,projects:1});
   await noteFilter.click();
   assert.equal(await noteFilter.getAttribute('aria-pressed'),'true');
   assert.equal(await recap.getByText('整理住宿对照表',{exact:true}).count(),0);
   await recap.getByText('记录行李递送点',{exact:true}).waitFor();
   await noteFilter.press('Enter');
   assert.equal(await noteFilter.getAttribute('aria-pressed'),'false');
-  const ideaFilter=legend.getByRole('button',{name:/帮你想/});
+  const ideaFilter=legend.getByRole('button',{name:/跨模块/});
   await ideaFilter.click();
   await recap.getByText('补充参观说明',{exact:true}).waitFor();
-  assert.equal(await recap.getByRole('article').count(),1,'mixed-source work is included in each relevant filter');
+  assert.equal(await recap.getByRole('article').count(),1,'mixed-source work is counted once in its own category');
   await recap.getByRole('button',{name:'显示全部'}).click();
   assert.equal(await date.inputValue(),'2026-12-31');
   assert.equal(await date.getAttribute('max'),'2026-12-31');
@@ -92,6 +92,13 @@ try {
   if (output) await mkdir(output,{recursive:true});
   for (const width of [1440,1320,760,390,320]) {
     await page.setViewportSize({width,height:900});
+    const oneRow = await agenda.locator('.qh-home-heading-row').evaluate(row => {
+      const controls = [row.querySelector('h1'), ...row.querySelectorAll('.qd-header-center button, .qh-home-controls > button')];
+      const boxes = controls.map(control => control.getBoundingClientRect());
+      const centers = boxes.map(box => box.y + box.height / 2);
+      return Math.max(...centers) - Math.min(...centers) <= 2 && boxes.every((box, i) => !i || boxes[i - 1].right <= box.x + 1);
+    });
+    assert(oneRow, 'schedule title, tabs and actions on one row at ' + width);
     assert(await recap.evaluate(el => el.scrollWidth <= el.clientWidth + 1),'card overflows at '+width);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),'page overflows at '+width);
     const [summary, schedule, tasks] = await Promise.all([
@@ -138,5 +145,5 @@ try {
   assert.match(await fallback.innerText(),/1\s*条(?:工作)?记录/);
   await local.close();
   assert.deepEqual(errors,[]);
-  console.log('PASS work total, deduplicated source proportions, keyboard filters, mixed-source records, offline and pending archives, empty day, cross-year history, raw note navigation and web fallback at 5 responsive widths');
+  console.log('PASS work total, exclusive work categories and raw-record totals, keyboard filters, mixed-source records, offline and pending archives, empty day, cross-year history, raw note navigation and web fallback at 5 responsive widths');
 } finally { await browser.close(); }

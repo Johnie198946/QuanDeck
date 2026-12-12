@@ -1,0 +1,31 @@
+import {useMemo} from 'react';
+import {ProjectSpaceTaskComposer} from '../../../ui/workbench/ProjectSpaceTaskComposer';
+import {buildProjectBranches} from '../../data/projections/projectBranches';
+import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
+import type {confirmableNoteReply,NoteReceipt} from '../../data/noteReceipts';
+import type {Snapshot} from '../../data/types';
+import {ResultContent} from '../results/ResultDocument';
+import {TravelReceiptContent} from './TravelReceiptContent';
+import {ReplyConfirmation} from './NoteReceiptDetails';
+
+export function TaskCommentConversation({project,row,reply}:{project:Snapshot;row:NoteReceipt;reply:ReturnType<typeof confirmableNoteReply>}) {
+  const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
+    [project,row.taskId,row.itemId]);
+  const turns=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
+    event.at>row.at && (event.kind==='submission' || event.kind==='reply' || event.kind==='delivery')),
+    [project,row.taskId,row.itemId,row.at]);
+  return <section className="qn-comment-chat" aria-label="批注对话">
+    {reply && <ReplyConfirmation project={project} row={row} reply={reply}/>}
+    {turns.map(turn=><section className="qn-comment-turn" key={turn.id}>
+      <h3>{turn.actor==='user'?'我':turn.title}</h3>
+      {turn.kind==='reply' || turn.kind==='delivery'
+        ? <TravelReceiptContent reply={{...turn,title:row.title}} body={turn.body ?? ''}>
+            {turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
+          </TravelReceiptContent>
+        : turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
+      {!!turn.files?.length && <p>{turn.files.map(file=>file.name).join('、')}</p>}
+      {turn.status && <small>{turn.status}</small>}
+    </section>)}
+    {branch && !branch.task.manualClosure && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment/>}
+  </section>;
+}

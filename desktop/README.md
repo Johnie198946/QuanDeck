@@ -21,7 +21,9 @@ QuanDeck 把笔记、规划和任务交付放在一个本地工作台里。「�
 
 右上角头像 → 数据 → 导出全部项目，可下载项目 JSON。附件需从任务或成果中分别下载，JSON 不包含附件文件内容。数据设置中的工作台备份会保存 SQLite、附件和 SHA-256 清单，详见[协作实现说明](../docs/collaboration-design/implementation.md)。应用升级继续使用已有本机数据；首次启动检查专门使用全新的临时用户目录，不会清空正常使用的数据。
 
-当前构建没有 Developer ID 公证或 Windows Authenticode 证书。Mac 包使用本地 ad-hoc 签名保持包内完整性，Windows 安装程序未签名；首次打开时操作系统可能要求额外确认。正式商用分发需要发布者自己的签名证书及公证凭据。
+当前构建没有 Developer ID 公证或 Windows Authenticode 证书。本机 Mac 构建会选用已有的 Apple Development 或 Developer ID 签名，Windows 安装程序未签名；首次打开时操作系统可能要求额外确认。正式商用分发需要发布者自己的签名证书及公证凭据。
+
+本机替换请直接安装 `node desktop/package.mjs --mac --arch=arm64 --unpacked` 已签名的应用，安装时保留该签名。已有多个签名身份时可用 `QUANDECK_MAC_SIGNING_IDENTITY` 指定证书。构建会核对新包是否满足已安装版本的持久签名要求。CI 可显式指定发布身份，缺少证书的 CI 产物使用 ad-hoc 签名。
 
 ## 连接本地 Agent
 

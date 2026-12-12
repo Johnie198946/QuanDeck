@@ -210,6 +210,65 @@ html[data-workbench="desktop"] .qh-panel-projects {
   }
 }
 
+/* Project boards have the width to show cards and their latest update together. */
+html[data-workbench="desktop"] .qspace .qh-panel-projects {
+  padding: 0;
+  font-family: inherit;
+  .qh-home-toolbar { padding-bottom: var(--qd-s3); margin-bottom: 0; }
+  .qhb-filters { margin: var(--qd-s3) 0; align-items: center; }
+  .qhb-search { margin-inline-end: auto; }
+  .qhb-filters select { width: auto; max-width: 100%; }
+  .qhb-first-task { display: grid; justify-items: center; gap: var(--qd-s2); padding: var(--qd-s6); color: var(--qr-muted); }
+  .qhb-lanes {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    align-items: start;
+    overflow: visible;
+    padding: 0;
+  }
+  .qhb-lane {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-content: start;
+    gap: var(--qd-s2);
+    min-height: 0;
+    padding: var(--qd-s3);
+    border-radius: var(--qs-radius);
+    background: var(--qr-canvas);
+    border: 1px solid var(--qr-line);
+  }
+  .qhb-lane > :is(h3,.qhb-more) { grid-column: 1 / -1; }
+  .qhb-lane h3 { padding: 0 2px 3px; color: var(--qr-ink); font-size: var(--qd-type-meta); }
+  .qhb-lane h3 small { font-variant-numeric: tabular-nums; color: var(--qr-muted); }
+  .qhb-tile {
+    min-width: 0;
+    gap: var(--qd-s2);
+    margin: 0;
+    padding: var(--qd-s3);
+    border-radius: var(--qd-r);
+    background: var(--qr-surface);
+  }
+  .qhb-tile > strong { font-size: var(--qd-type-label); text-decoration: none; }
+  .qhb-context { gap: var(--qd-s2); color: var(--qr-muted); }
+  .qhb-context .qd-priority-pill { margin-inline-start: auto; }
+  .qhb-update {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    font-size: var(--qd-type-caption);
+    line-height: 1.5;
+  }
+  .qhb-tile-meta { margin-block-start: auto; padding-block-start: 2px; }
+  .qhb-tile-meta > :is(span,small) { padding: 0; border: 0; background: transparent; }
+  .qhb-tile:focus-within { border-color: var(--qr-muted); }
+  @container (max-width: 540px) {
+    .qhb-filters { display: flex; flex-wrap: wrap; }
+    .qhb-search { flex: 1 0 100%; }
+    .qhb-filters select { flex: 1 1 6rem; }
+  }
+}
+
 @media (max-width: 450px) {
   html[data-workbench="desktop"] .qh-panel-projects .qhp-view-mode button { padding-inline: 7px; font-size: 11px; }
   html[data-workbench="desktop"] .qh-panel-projects .qhp-controls .qhb-new { padding-inline: 6px; font-size: 11px; }

@@ -1,4 +1,9 @@
+import {publishedSlotFile} from '../../src/data/projections/publishedMaterial';
+import { currentRelayReply, noteBriefingReply } from '../../src/data/relayReply';
+import type { RuntimeAttachment } from '../../src/integration/desktop';
+import { projectOutcomeTemplate, type OutcomeNoteTemplate } from '../../src/data/outcomeNoteTemplate';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
+import type {ChatNote} from '../../src/data/projectChatRecords';
 import { chapterView } from './projectGuideEdits';
 import { businessTasks } from '../../src/data/businessTasks';
 import { taskKey } from '../../src/data/collaboration';
@@ -8,9 +13,15 @@ import { resultExcerpt } from '../../src/data/resultExcerpt';
 import type { ResultRecord } from '../../src/data/results';
 import type { Snapshot } from '../../src/data/types';
 
+export function workspaceNoteTemplate(snapshot: Snapshot, collection: readonly {text:string}[], hasPlan:boolean) {
+  const tasks = businessTasks(snapshot).filter(task => !snapshot.collaboration?.tasks[task.id]?.archived);
+  return projectOutcomeTemplate(snapshot.project,tasks,collection,hasPlan);
+}
+
 type SourceTask = {key: string; id: string; itemId?: string; title: string; archived: boolean};
 export interface GuideChapter extends ResultRecord {
   tasks: SourceTask[];
+  confirmedBriefing?: {runId:string; files:RuntimeAttachment[]};
   publishedAttachment?: PublishedAttachmentPreview;
 }
 
@@ -40,23 +51,35 @@ function publishedChapters(snapshot: Snapshot, version: IntegrationVersion): Gui
       tasks.set(pin.taskKey, sourceTask(snapshot,pin.taskId,pin.taskKey,pin.taskTitle));
     }
     const item = version.deliveryPublication?.items.find(item => item.slotId === section.id);
-    const receipt = item?.receipt;
     const artifact = item?.artifactId ? artifacts.get(item.artifactId) : undefined;
     const chapter: GuideChapter = {
       id:section.id,title:section.title,text:section.body,at:version.at,tasks:[...tasks.values()],
     };
-    if (receipt?.kind === 'file' && receipt.attachmentId && receipt.fileName && artifact?.outputId) {
-      chapter.outputId = artifact.outputId;
-      chapter.attachments = [{id:receipt.attachmentId,name:receipt.fileName,size:receipt.bytes,
-        type:artifact.attachments?.find(file => file.id === receipt.attachmentId)?.type ?? 'application/octet-stream'}];
-      chapter.publishedAttachment = {reference:{versionId:version.id,artifactId:artifact.id,slotId:section.id},contentHash:receipt.contentHash};
+    const file = publishedSlotFile(version,item,artifact);
+    if (file) {
+      chapter.outputId=file.outputId;
+      chapter.attachments=[file.file];
+      chapter.publishedAttachment=file.preview;
     }
     return chapter;
   });
 }
 
-/** Only reviewed, current artifacts or an immutable published version enter the report. */
-export function projectGuideData(snapshot: Snapshot, versionId?: string) {
+function confirmedBriefing(snapshot:Snapshot,task:Snapshot['tasks'][string]):GuideChapter|undefined {
+  const reply = currentRelayReply(snapshot,task.id);
+  if (!reply) return;
+  const briefing = noteBriefingReply(snapshot,task,reply);
+  if (!briefing?.confirmedAt) return;
+  const {runId, files} = briefing;
+  const origin = sourceTask(snapshot,task.id,task.id,task.title);
+  if (origin.archived) return;
+  const identity=[snapshot.project.id,task.id,reply.session.id,runId,reply.round.id];
+  return {id:'confirmed-briefing:'+JSON.stringify(identity),title:task.title,text:reply.round.reply,at:reply.round.at,
+    sessionId:reply.session.id,replyRoundId:reply.round.id,tasks:[origin],confirmedBriefing:{runId,files}};
+}
+
+/** Confirmed briefing replies belong to the working notebook. Published versions contain only their pinned chapters. */
+export function projectGuideData(snapshot: Snapshot, versionId?: string, template?:OutcomeNoteTemplate) {
   const publications = projectPublications(snapshot);
   const version = publications.find(version => version.id === versionId) ?? publications[0];
   const tasks = new Map(businessTasks(snapshot).map(task => [task.id,task]));
@@ -96,12 +119,28 @@ export function projectGuideData(snapshot: Snapshot, versionId?: string) {
     pending.push({id:output.id,outputId:output.id,title:output.title,text:output.body,at:output.updatedAt,
       links:output.links,attachments:output.attachments,tasks:[origin],status:output.status === 'draft' ? '草稿' : '已提交'});
   }
+  if(!version && (template ?? workspaceNoteTemplate(snapshot,[],false))==='briefing'){
+    const covered=new Set([...chapters,...pending].flatMap(chapter=>chapter.tasks.map(task=>task.key)));
+    for(const task of tasks.values()){
+      if(covered.has(task.id))continue;
+      const chapter=confirmedBriefing(snapshot,task);
+      if(chapter)chapters.push(chapter);
+    }
+  }
   return {publications,version,chapters,pending};
 }
 
-export function projectGuideSummary(snapshot:Snapshot,note?:KnowledgeNote) {
-  const {version,chapters,pending} = projectGuideData(snapshot);
+export function projectTripSummary(note?:KnowledgeNote) {
+  const plan=(note as ChatNote|undefined)?.projectTripPlan;
+  if(!plan)return;
+  const items=[...plan.days.flatMap(day=>day.items),...plan.ideas];
+  return {title:plan.title,count:items.length,excerpt:items.slice(0,4).map(item=>item.title).join('、'),
+    destination:plan.days.find(day=>day.items.length)?.id ?? 'ideas'};
+}
+
+export function projectGuideSummary(snapshot:Snapshot,note?:KnowledgeNote,template?:OutcomeNoteTemplate) {
+  const {version,chapters,pending} = projectGuideData(snapshot,undefined,template);
   const first=chapters[0] && chapterView(note,version?.id,chapters[0]);
   return {title:version?.title || snapshot.project.name,chapterCount:chapters.length,pendingCount:pending.length,
-    published:!!version,firstChapter:first?.title,excerpt:first ? resultExcerpt(first.text) : ''};
+    confirmedBriefingCount:chapters.filter(row=>row.confirmedBriefing).length,published:!!version,firstChapter:first?.title,excerpt:first ? resultExcerpt(first.text) : ''};
 }

@@ -1,5 +1,5 @@
 import { Icon } from '../../src/components/ui/Icon';
-import type { ProjectBranch } from './projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 
 export function BranchRelated({branch,branches,onSelect}:{
   branch:ProjectBranch; branches:ProjectBranch[]; onSelect:(key:string)=>void;

@@ -1,0 +1,35 @@
+.qnb-card.qnb-route {width:100%;max-width:640px;padding:0;overflow:hidden;border-radius:var(--qs-radius);font-family:inherit;}
+.qnr-editor {padding:16px;color:var(--qr-ink);background:var(--qr-surface);}
+.qnr-editor header {font-size:16px;font-weight:650;margin:0 0 14px;}
+.qnr-empty {height:88px;border-radius:10px;display:grid;place-items:center;background:var(--qr-canvas);color:var(--qr-muted);}
+.qnr-editor fieldset {border:0;padding:0;margin:14px 0;}
+.qnr-editor ol {list-style:none;margin:0;padding:0;display:grid;gap:8px;}
+.qnr-editor ol>li {padding:0;list-style:none;}
+.qnr-location {display:flex;align-items:center;border:1px solid var(--qr-line);background:var(--qr-surface);border-radius:8px;overflow:hidden;}
+.qnr-place {display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px;text-align:left;}
+.qnr-place strong,.qnr-place small {display:block;overflow-wrap:anywhere;}
+.qnr-place small {color:var(--qr-muted);font-size:12px;}
+.qnr-place .qr-place-visual,.qnr-icon {flex:none;height:36px;width:36px;border-radius:6px;display:grid;place-items:center;background:var(--qr-hover);}
+.qnr-place[aria-expanded=true] {background:var(--qr-selected);}
+.qnr-row-actions,.qnr-tools {display:flex;align-items:center;gap:4px;}
+.qnr-row-actions {padding-right:6px;}
+.qnr-tools {justify-content:flex-end;padding:6px 12px;}
+.qnr-row-actions button,.qnr-tools button {display:inline-flex;align-items:center;gap:4px;padding:6px;border-radius:6px;}
+.qnr-row-actions button:hover,.qnr-tools button:hover {background:var(--qr-hover);}
+.qnb-route .qnr-editor select.qnr-mode {width:auto;max-width:100%;font-size:12px;background:var(--qr-hover);border:0;border-radius:50px;margin:0 0 8px 8px;padding:3px 8px;}
+.qnr-editor .qr-place-search {margin:6px 0;}
+.qnr-editor .qr-place-search .qr-place-query {display:flex;align-items:center;background:var(--qr-hover);border-radius:24px;}
+.qnr-editor .qr-place-search input {background:var(--qr-hover);border:0;border-radius:24px;padding:9px 12px;}
+.qnr-editor button.qnr-add,.qnr-editor .qnr-cancel,.qnr-editor .qnr-save {display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:24px;padding:7px 14px;}
+.qnr-add {margin-top:10px;background:var(--qr-hover);}
+.qnr-editor footer {border-top:1px solid var(--qr-line);padding-top:12px;margin:0;display:flex;gap:8px;}
+.qnr-editor .qnr-cancel {background:transparent;}
+.qnr-editor .qnr-save {flex:1;}
+.qnr-editor .qnr-save:disabled {cursor:default;}
+.qnr-editor p[role] {margin:8px 0;font-size:12px;}
+.qnr-editor p[role=alert] {color:var(--qr-danger);}
+
+.qnr-receipt-route-status {padding:16px; font:inherit;}
+.qnr-receipt-route-status strong {display:flex;align-items:center;gap:8px;}
+.qnr-receipt-route-status small {color:var(--qr-muted,#686868);}
+.qnb-route .qnr-service-name{display:inline-block;width:min(220px,62%);font:inherit;color:inherit;padding:4px 8px;border:1px solid var(--qr-line,#ddd);border-radius:8px;background:white;}

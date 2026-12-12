@@ -80,7 +80,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   .qh-week-day i { width: 4px; height: 4px; }
   .qh-schedule-summary { color: var(--qr-muted); margin-top: 6px; }
   .qr-agenda[data-empty] .qh-schedule-summary:not(:has(button)) { display: none; }
-  .qh-agenda-group-title { margin-top: 5px; }
   .qh-schedule-list > li {
     grid-template-columns: 58px 18px minmax(0, 1fr);
     align-items: start;
@@ -185,7 +184,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
   --tile-padding: clamp(16px, 1.5vw, 26px);
   --home-section-title: clamp(20px, 1.6vw, 26px);
 
-  > :is(.qr-agenda, .qh-panel-projects, .qh-daily-recap, .qh-panel-insights) {
+  > :is(.qr-agenda, .qh-panel-projects, .qh-daily-recap) {
     padding: var(--tile-padding);
     border: 1px solid var(--qr-line);
     border-radius: 18px;
@@ -240,9 +239,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
   .qh-empty-day { padding: 16px 0 8px; color: var(--qr-muted); font-size: 13px; }
   .qh-daily-recap { min-height: 0; gap: 8px; }
   .qh-recap-header { gap: 4px 10px; }
-  .qh-recap-heading h2, .qh-panel-insights .qh-panel-heading h2 { font-size: 16px; font-weight: 620; }
-
-  .qh-panel-insights .qh-panel-heading { min-height: 26px; }
+  .qh-recap-heading h2 { font-size: 16px; font-weight: 620; }
 }
 @media (max-width: 650px) {
   html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-panel-focus] {

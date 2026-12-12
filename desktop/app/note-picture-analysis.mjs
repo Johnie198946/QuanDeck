@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isAnalysisReceipt, profileKey } from './knowledge-graph-agent.mjs';
+import { isAnalysisReceipt, profileKey } from './assistant-protocol.mjs';
 import { readNoteQuestionAttachments } from './note-question-images.mjs';
 
 const limit=8*1024*1024;

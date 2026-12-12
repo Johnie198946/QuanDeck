@@ -1,15 +1,16 @@
+import {setWorkflow} from '../../src/data/taskWorkspaceEditing';
 import { noteTaskIntake } from '../../src/data/noteTaskIntake';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { Icon } from '../../src/components/ui/Icon';
-import type { InboxRow } from '../../src/components/projects/agentInboxData';
+import type { InboxRow } from '../../src/data/projections/agentInboxData';
 import { methodFor } from '../../src/data/results';
 import type { Snapshot, Task, WorkItem } from '../../src/data/types';
-import type { AnalysisTaskRun } from './analysisTaskExecution';
-import { methodEvidence } from './analysisTaskEvidence';
+import type { AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
+import { methodEvidence } from '../../src/data/projections/analysisTaskEvidence';
 import { TaskDetailCard } from './TaskDetailCard';
 import { TaskWorkflowThumbnail, workflowBoard } from './TaskWorkflowThumbnail';
-import { linkedWorkflows, setWorkflow, workflowKey, workflows, workflowTaskKey, type Workflow } from './taskMethodLinks';
+import { linkedWorkflows, workflowKey, workflows, workflowTaskKey, type Workflow } from '../../src/data/projections/taskMethodLinks';
 import './task-method-progress.css';
 
 type Props={snapshot:Snapshot;task:Task;item?:WorkItem;row?:InboxRow;run?:AnalysisTaskRun;onOpenWorkflow?:(boardId:string)=>void};

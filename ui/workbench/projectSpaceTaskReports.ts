@@ -1,6 +1,6 @@
 import type { Snapshot } from '../../src/data/types';
 import type { ResultRecord } from '../../src/data/results';
-import { taskDeliveries, legacyDeliveryAgent, type TaskDelivery } from './projectTaskDeliveries';
+import { taskDeliveries, legacyDeliveryAgent, type TaskDelivery } from '../../src/data/projections/projectTaskDeliveries';
 
 export interface TaskReport {
   delivery:TaskDelivery; record:ResultRecord; author:string; agentId?:string;

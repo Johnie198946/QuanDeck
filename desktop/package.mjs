@@ -1,3 +1,4 @@
+import { signMacBundle } from './mac-signing.mjs';
 import { packager } from '@electron/packager';
 import { build, Platform, Arch } from 'electron-builder';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { auditRepository, auditApplication, requireClean, POLICY_VERSION, isApplicationPathAllowed } from '../scripts/clean-release.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -45,16 +46,32 @@ for (const [platform, arch] of targets) {
   if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('Build macOS installers on a Mac.');
   const [unpacked] = await packager({ dir: path.join(here, 'app'), name: 'QuanDeck', appBundleId: 'app.quandeck.desktop',
     appVersion: appMetadata.version, electronVersion, platform, arch,
+    ...(platform === 'darwin' && {extendInfo: {
+      NSLocationUsageDescription: '在没有地点的笔记中，用当前位置显示地图。',
+      NSLocationWhenInUseUsageDescription: '在没有地点的笔记中，用当前位置显示地图。',
+    }}),
     icon: platform === 'darwin' ? path.join(here, 'icons/QuanDeck.icns') : windowsIcon,
     electronZipDir: existsSync(path.join(cachedRuntime, `electron-v${electronVersion}-${platform}-${arch}.zip`)) ? cachedRuntime : undefined,
     out: path.join(output, 'desktop'), overwrite: true, asar: false, prune: true,
     // First-party runtime allowlist; vendor SDK dependencies remain intact.
     ignore: relative => !isApplicationPathAllowed(relative),
     executableName: 'QuanDeck', win32metadata: { CompanyName: 'QuanDeck', FileDescription: appMetadata.description, ProductName: 'QuanDeck' } });
+  if (platform === 'darwin') {
+    execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
+      path.join(here, 'note-location.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckLocation')], {stdio: 'inherit'});
+    const nodeHeaders = path.resolve(path.dirname(realpathSync(process.execPath)), '../include/node');
+    execFileSync('xcrun', ['clang++', '-arch', 'arm64', '-mmacosx-version-min=12.0', '-bundle',
+      '-fobjc-arc', '-Wno-deprecated-declarations', '-undefined', 'dynamic_lookup', '-I', nodeHeaders,
+      '-framework', 'Foundation', '-framework', 'Security', '-framework', 'LocalAuthentication',
+      path.join(here, 'map-keychain.mm'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/Resources/QuanDeckMapKey.node')], {stdio:'inherit'});
+  }
   const packagedApp = platform === 'darwin' ? path.join(unpacked, 'QuanDeck.app/Contents/Resources/app') : path.join(unpacked, 'resources/app');
   requireClean(await auditApplication(root, packagedApp), 'packaged application');
   console.log(`Unpacked application: ${unpacked}`);
-  if (process.argv.includes('--unpacked')) continue;
+  if (process.argv.includes('--unpacked')) {
+    if (platform === 'darwin') signMacBundle(path.join(unpacked,'QuanDeck.app'));
+    continue;
+  }
   // Sign outside Documents/iCloud so Finder metadata cannot invalidate the bundle.
   let signingDirectory;
   let brandingDirectory;
@@ -64,8 +81,7 @@ for (const [platform, arch] of targets) {
       signingDirectory = await mkdtemp(path.join(os.tmpdir(), 'quandeck-installer-'));
       prepackaged = path.join(signingDirectory, 'QuanDeck.app');
       execFileSync('ditto', ['--noextattr', '--norsrc', path.join(unpacked, 'QuanDeck.app'), prepackaged]);
-      execFileSync('codesign', ['--force', '--deep', '--sign', '-', prepackaged], { stdio: 'inherit' });
-      execFileSync('codesign', ['--verify', '--deep', '--strict', prepackaged], { stdio: 'inherit' });
+      signMacBundle(prepackaged);
     } else if (process.platform === 'win32') {
       brandingDirectory = await mkdtemp(path.join(os.tmpdir(), 'quandeck-installer-branding-'));
       execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',

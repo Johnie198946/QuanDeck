@@ -1,12 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import { desktopHost } from '../../src/integration/desktop';
 import { downloadOutputFile, fileSize } from '../../src/data/outputFiles';
 import { PreviewBody } from '../../src/components/runtime/AttachmentPreview';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { checkedMaterialBlob,readMaterialFile } from './readMaterialFile';
-import { type Material, type MaterialFile } from './outcomeMaterials';
+import { type Material, type MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import './material-shelf.css';
 
 export async function downloadMaterialFile(source:MaterialFile) {
@@ -43,13 +44,8 @@ export function MaterialIcon({item}:{item:Material}) {
 }
 
 export function MaterialPreview({item,onClose,openSource,edit}:{item:Material;onClose:()=>void;openSource?:()=>void;edit?:()=>void}) {
-  const dialog=useRef<HTMLDialogElement>(null),title=useId();
+  const title=useId();
   const [error,setError]=useState('');
-  useLayoutEffect(()=>{
-    const before=document.activeElement,el=dialog.current;
-    el?.showModal();
-    return ()=>{el?.close();if(before instanceof HTMLElement&&before.isConnected)before.focus({preventScroll:true});};
-  },[]);
   const source=item.part;
   const recursive = item.href && new URL(item.href).origin===location.origin && new URL(item.href).pathname===location.pathname;
   async function download(){
@@ -57,11 +53,9 @@ export function MaterialPreview({item,onClose,openSource,edit}:{item:Material;on
     try{setError('');await downloadMaterialFile(item.file);}
     catch(e){setError(e instanceof Error?e.message:'原件暂时无法下载。');}
   }
-  return createPortal(<dialog className="qmat-dialog" ref={dialog} aria-label="材料预览" aria-describedby={title}
-    onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===dialog.current){const box=dialog.current.getBoundingClientRect();
-      if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)onClose();}}}>
+  return createPortal(<ModalDialog className="qmat-dialog" aria-label="材料预览" aria-describedby={title} onDismiss={onClose} dismissOnBackdrop>
     <div className="qmat-surface">
-      <header className="qmat-top"><button data-qd-dismiss type="button" className="qmat-close" aria-label="关闭材料预览" autoFocus onClick={onClose}><Icon name="close" size={18}/></button><strong>材料详情</strong></header>
+      <header className="qmat-top"><DialogCloseButton className="qmat-close" label="关闭材料预览" onClick={onClose} autoFocus/><strong>材料详情</strong></header>
       <div className="qmat-canvas" role="region" aria-label="材料内容">
         {item.file ? <MaterialFileBody key={item.id} source={item.file}/> : item.href && !recursive ?
           <iframe title={'网页预览：'+item.name} sandbox="allow-scripts" referrerPolicy="no-referrer" src={item.href}/> :
@@ -87,5 +81,5 @@ export function MaterialPreview({item,onClose,openSource,edit}:{item:Material;on
         {error&&<p role="alert">{error}</p>}
       </aside>
     </div>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }

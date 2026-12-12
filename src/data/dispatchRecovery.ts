@@ -1,6 +1,11 @@
 import { hashText } from './contentHash';
-import type { Session } from './types';
+import type { Session, Snapshot } from './types';
 import type { RuntimeRunRecord } from './runtimeContracts';
+
+export function latestRootExecution(project: Snapshot, taskId: string) {
+  return project.tasks[taskId]?.sessionIds.slice().reverse().map(id => project.sessions[id])
+    .find(session => session?.runtime?.purpose === 'execution' && !session.runtime.workItemId);
+}
 
 /** A runtime container ID is not an admitted provider session ID. */
 export function ownedAdmissionRecord(session: Session, record: RuntimeRunRecord): boolean {

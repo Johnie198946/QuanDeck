@@ -3,7 +3,7 @@ import {
   configuredAnalysisConnection,
   isAnalysisReceipt,
   profileKey,
-} from "./knowledge-graph-agent.mjs";
+} from "./assistant-protocol.mjs";
 import { digest } from "./knowledge-reasoning.mjs";
 
 const perNote = 6;

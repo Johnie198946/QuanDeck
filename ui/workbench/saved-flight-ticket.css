@@ -1,0 +1,132 @@
+/* The note block supplies the mount point. The saved ticket owns its border and spacing. */
+.qnb-card:has(> .qfc-confirmed) {
+  width: min(100%, 640px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.qfc-ticket.qfc-confirmed {
+  --ticket-gutter: 18px;
+  width: 100%;
+  max-width: 640px;
+  border: 1px solid var(--qr-line, #dedede);
+  border-radius: 14px;
+  background: var(--qr-surface, white);
+  color: var(--qr-ink, #181818);
+  white-space: normal;
+  font-family: var(--font-sans, system-ui);
+}
+.qft-bound + .qft-bound {border-top: 1px solid var(--qr-line, #dedede)}
+.qft-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px var(--ticket-gutter) 0;
+}
+.qft-brand > .qfc-airline-logos {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 32%;
+}
+.qfc-confirmed .qfc-airline-logos > .qfc-airline-logo {
+  display: block;
+  float: none;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  object-fit: contain;
+}
+.qft-identity {min-width: 0; flex: 1}
+.qft-carrier, .qft-date {display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 7px}
+.qft-carrier {font-size: 15px; line-height: 1.35; overflow-wrap: anywhere}
+.qft-carrier strong {font-weight: 650}
+.qft-carrier > span, .qft-date, .qft-status {color: var(--flight-muted); font-size: 12px}
+.qft-date {align-items: center; margin-top: 2px; line-height: 1.4}
+.qft-date i {width: 2px; height: 2px; border-radius: 50%; background: currentColor}
+.qfc-confirmed .qft-edit {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--qr-line, #dedede);
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.qft-edit:hover {background: var(--qr-hover, #f2f2f2)}
+.qft-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(76px, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 16px var(--ticket-gutter) 15px;
+}
+.qft-endpoint {display: grid; align-content: start; gap: 3px; min-width: 0}
+.qft-endpoint:last-child {text-align: right}
+.qft-endpoint > time {
+  color: inherit;
+  font-size: clamp(22px, 6.6cqi, 30px);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.qft-endpoint sup {position: static; vertical-align: top; margin-left: 2px; font-size: 11px; line-height: 1.5; letter-spacing: 0}
+.qft-airport {display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; font-size: 12px; overflow-wrap: anywhere}
+.qft-airport b {font-weight: 650; white-space: nowrap}
+.qft-airport span {color: var(--flight-muted)}
+.qft-endpoint:last-child .qft-airport {justify-content: flex-end}
+.qft-crossing {min-width: 0; align-self: center; display: grid; justify-items: center; gap: 4px}
+.qft-path {display: flex; align-items: center; gap: 6px; width: 100%; color: #414542}
+.qft-path i {position: relative; flex: 1; height: 1px; background: #c9ccca}
+.qft-path i::before {content: ''; position: absolute; top: -2px; height: 5px; width: 5px; background: #a9afab; border-radius: 50%}
+.qft-path i:last-child::before {right: 0}
+.qft-path svg {flex: none; transform: rotate(52deg)}
+.qft-status {line-height: 1.35; text-align: center; text-wrap: balance}
+.qft-details {border-top: 1px solid var(--qr-line, #dedede)}
+.qft-details > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px var(--ticket-gutter);
+  border-radius: 0 0 13px 13px;
+  background: var(--qr-canvas, #fafafa);
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+}
+.qft-details > summary::-webkit-details-marker {display: none}
+.qft-details > summary > span {color: var(--flight-muted)}
+.qft-details > summary > b {display: inline-flex; align-items: center; gap: 4px; font-weight: 550; white-space: nowrap}
+.qft-details[open] > summary, .qft-bound:not(:last-child) summary {border-radius: 0}
+.qft-details > summary:hover {background: var(--qr-hover, #f2f2f2)}
+.qft-details[open] > summary svg {transform: rotate(180deg)}
+.qft-details .qd-flight-segments {margin: 10px var(--ticket-gutter) 14px; padding-inline-start: 12px; list-style: none}
+.qft-details .qd-flight-segments li {display: grid; gap: 2px; font-size: 12px; overflow-wrap: anywhere}
+.qft-details .qfc-segment-airline {display: flex; align-items: center; flex-wrap: wrap; color: var(--flight-muted)}
+.qft-details .qfc-segment-airline .qfc-airline-logo {width: 16px; height: 16px}
+.qfc-confirmed > :is(.qfc-fare-line, .qfc-archive-date, .qd-flight-notice) {
+  margin: 0; padding: 9px var(--ticket-gutter); font-size: 12px;
+}
+.qfc-confirmed > .qfc-fare-line {display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; border-top: 1px solid var(--qr-line, #dedede)}
+.qfc-fare-line > span {flex: 1; min-width: min(140px, 100%); color: var(--flight-muted)}
+.qfc-fare-line strong {white-space: nowrap}
+.qfc-fare-line a {flex-basis: 100%; color: inherit; text-decoration: underline}
+@container (max-width: 340px) {
+  .qfc-confirmed .qft-bound {--ticket-gutter: 12px}
+  .qft-route {grid-template-columns: minmax(0, 1fr) minmax(52px, .9fr) minmax(0, 1fr); gap: 6px}
+  .qft-path {gap: 3px}
+}

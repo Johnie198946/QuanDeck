@@ -40,7 +40,11 @@
 .qr-context-map,.qr-context-map-frame {
   display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: auto;
 }
-.qr-note-context > [hidden],.qr-context-map-frame[hidden] { display: none; }
+.qr-context-map-frame[data-with-guide] { flex: 0 0 min(31%, 230px); overflow: hidden; }
+.qr-note-context[data-guide] .qr-document-route { top: 8px; }
+.qr-note-context[data-guide] .qr-document-map[data-public-route] { padding-top: 4px; }
+.qr-note-context[data-guide] .qr-document-map[data-public-route]:has(.qr-document-route) { padding-top: 46px; }
+.qr-note-context > [hidden] { display: none; }
 .qr-context-map-frame > .qr-reading-empty { margin: 0; padding: 24px 18px; color: var(--qr-muted); font-size: 13px; }
 .qr-context-empty { margin: 0; padding: 10px 4px; color: var(--qr-muted); font-size: 13px; }
 .qr-reading-layout > .qr-reading-page-head { grid-column: 1; grid-row: 1; }
@@ -143,3 +147,19 @@
 .qr-annotation-form textarea { display:block; min-height:60px; width:100%; resize:vertical; }
 .qr-annotation-form > div { display:flex; justify-content:flex-end; gap:8px; }
 .qr-annotation-form button { border:1px solid var(--qr-line); border-radius:999px; padding:4px 10px; }
+
+.qr-location-status button {margin-inline-start: 8px; text-decoration: underline; text-underline-offset: 3px;}
+.qr-device-map {position: relative; flex: 1; min-height: 180px; overflow: hidden; background: #dcecf1; color: #525b56;}
+.qr-device-map > svg {position: absolute; inset: 0;}
+.qr-device-map .qr-device-land {fill: #f4f4ed; stroke: #acbab3; stroke-width: 1px; fill-rule: evenodd;}
+.qr-device-map svg text {fill: #353e3a; font: 12px system-ui,sans-serif; paint-order: stroke; stroke: #fafbf8; stroke-width: 3px;}
+.qr-device-map .qr-device-tools {position: absolute; right: 12px; bottom: 35px; display: grid; border: 1px solid var(--qr-line); border-radius: 8px; overflow: hidden; background: white;}
+.qr-device-tools button {min-height: 30px; padding: 3px 8px;}
+.qr-device-tools button + button {border-top: 1px solid var(--qr-line);}
+.qr-device-tools button:disabled {color: var(--qr-muted); opacity: .6;}
+.qr-device-scale {position: absolute; inset-inline-start: 8px; bottom: 6px; padding: 2px 5px; border-radius: 3px; background: #fffffff0; color: #414941; font-size: 11px;}
+
+.qr-device-online {position: absolute; bottom: 35px; left: 12px; max-width: calc(100% - 106px); padding: 6px 10px; border: 1px solid var(--qr-line); border-radius: 8px; background: white; font-size: 12px;}
+.qr-device-online summary {cursor: pointer;}
+.qr-device-online p {margin: 7px 0;}
+.qr-device-online button {text-decoration: underline;}

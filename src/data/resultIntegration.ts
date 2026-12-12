@@ -1,3 +1,4 @@
+import { declaredOutcomeTemplate, type OutcomeNoteTemplate } from './outcomeNoteTemplate';
 import type { CommandResult, Snapshot } from "./types";
 import { hashText, isCollaborationArtifactFresh } from "./collaboration";
 import { validateSpecAttachmentPins, type SpecAttachmentPin, type SpecAttachmentImport } from "./specAttachments";
@@ -48,6 +49,7 @@ export interface IntegrationRevision extends IntegrationContent {
   reason: string;
 }
 export interface IntegrationVersion extends IntegrationContent {
+  outcomeNoteTemplate?: OutcomeNoteTemplate;
   deliveryPublication?: {scopeKey:string;contentFingerprint:string;items:{slotId:string;title:string;contract:import('./deliveryContract').DeliveryContract;artifactId?:string;receipt?:import('./deliveryContract').DeliveryReceipt}[]};
   purpose?: "project_spec";
   id: string;
@@ -957,7 +959,9 @@ export function applyIntegration(
           failure("INTEGRATION_BLOCKED", "请先处理来源、基线或结构冲突", {
             issues: inspection.issues,
           });
+        const template = bundle.purpose ? undefined : declaredOutcomeTemplate(snapshot.project, current.sourcePins.map(pin => snapshot.tasks[pin.taskId]));
         const content = {
+          ...(template && {outcomeNoteTemplate:template}),
           title: current.title,
           sourcePins: structuredClone(current.sourcePins),
           sections: structuredClone(current.sections),

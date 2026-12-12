@@ -1,12 +1,11 @@
 import { blankNote, flushDraft, syncSavedNote, type DraftSession } from '../../src/components/knowledge/noteDraft';
-import { hashText } from '../../src/data/contentHash';
+import { analysisNoteId } from '../../src/data/projectAnalysisIdentity';
 import { attachAnalysisRecord, type GenerationEvidence } from './analysisRecord';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { updateNote, type KnowledgeNote } from '../../src/data/knowledgeNotes';
 import type { Snapshot } from '../../src/data/types';
 
-export const analysisNoteId = (projectId: string) => 'project-analysis-' + hashText(projectId);
-export const isAnalysisNoteId = (noteId: string) => /^project-analysis-[a-f0-9]{64}$/.test(noteId);
+export { analysisNoteId, isAnalysisNoteId } from '../../src/data/projectAnalysisIdentity';
 
 export function analysisTaskIds(s: Snapshot): string[] {
   const id = analysisNoteId(s.project.id);

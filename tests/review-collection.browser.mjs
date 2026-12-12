@@ -8,6 +8,8 @@ await mkdir(out,{recursive:true});
 try{
   const page=await browser.newPage({viewport:{width:1380,height:900},timezoneId:'Asia/Shanghai'});
   page.setDefaultTimeout(9000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-12-01T08:00:00+08:00'));
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394');
   const nav=page.getByRole('navigation',{name:'主导航'});
@@ -31,8 +33,20 @@ try{
     }
     const visual=await api.createTaskWithAttachments('核对九张图例',photos,projectId,undefined,'manual');
     const visualBoard=JSON.stringify([visual.taskId,null]);
-    const waiting=await api.createTaskWithAttachments('正在分析的笔记任务',[],projectId,undefined,'manual');
-    api.mutateRuntimeProject(projectId,s=>{s.tasks[waiting.taskId].noteIntakeRequested=true;});
+    const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
+    const quote='从纸飞机带来的原文片段';
+    const noteSource={noteId:'source-passage',lineIndex:0,selection:{quote,offset:0,before:'',after:''}};
+    const waiting=await api.createTaskWithAttachments(quote,[],projectId,{
+      key:noteSelectionTaskKey(noteSource,quote),title:'来源笔记',noteSource,analyzeOnArrival:true
+    });
+    if(!waiting.ok)throw Error(waiting.message);
+    await api.updateTaskTitle(waiting.taskId,'正在分析的笔记任务');
+    const {directorySummary}=await import('/ui/workbench/projectDirectorySummary.ts');
+    const snapshot=await api.getProjectSnapshot(projectId);
+    snapshot.project.description='手工填写的项目介绍';
+    if(directorySummary(snapshot).text!==snapshot.project.description)throw Error('Waiting task hid a manually written description');
+    snapshot.project.understanding={summary:'已生成的独立项目摘要'};
+    if(directorySummary(snapshot).text!==snapshot.project.understanding.summary)throw Error('Waiting task hid a finished summary');
     const file=await saveOutputFile(projectId,new File(['附件中的实际内容'],'验证附件.txt',{type:'text/plain'}));
     const graph={version:1,nodes:[{id:'check',label:'核对资料',kind:'step'},{id:'deliver',label:'交付结果',kind:'step'}],edges:[{from:'check',to:'deliver'}]};
     const fence=String.fromCharCode(96).repeat(3);
@@ -50,7 +64,16 @@ try{
   await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.locator('.qr-project-table').getByText('等待分析完成',{exact:true}).waitFor();
   assert.equal(await page.locator('.qr-project-table').getByText('从纸飞机带来的原文片段',{exact:true}).count(),0);
-  await page.locator('.qr-project-open').filter({hasText:'交付体验项目'}).click();
+  // The directory opens the project overview; the search result opens project analysis.
+  async function openAnalysis(){
+    await page.keyboard.press('Meta+k');
+    const query=page.getByRole('textbox',{name:'搜索项目、笔记、任务或成果'});
+    await query.fill('交付体验项目');
+    await query.press('Enter');
+    await page.getByRole('list',{name:'查找结果'}).getByRole('button')
+      .filter({has:page.getByText('交付体验项目',{exact:true})}).click();
+  }
+  await openAnalysis();
   const chat=page.getByRole('region',{name:'项目对话消息'});
   await chat.getByText('先检查正文，再检查附件。').waitFor();
   assert.equal(await page.locator('.qd-nav-badge').innerText(),'1');
@@ -111,20 +134,22 @@ try{
   await taskRow.waitFor();
   await page.getByRole('button',{name:'打开项目收藏'}).click();
   const collection=page.locator('.qpa-task-display[data-collection]');
-  await collection.getByText('暂无收藏内容').waitFor();
+  await collection.getByRole('tab',{name:'对话',exact:true}).click();
+  await collection.getByText('还没有收藏的对话。',{exact:true}).waitFor();
   assert.equal(await collection.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
   assert.ok(await collection.evaluate(el=>getComputedStyle(el).boxShadow!=='none' && parseFloat(getComputedStyle(el).borderRadius)>0));
   await page.screenshot({path:path.join(out,'empty-drawer.png'),animations:'disabled'});
   await collection.getByRole('button',{name:'关闭收藏抽屉'}).click();
   await collection.waitFor({state:'hidden'});
   await collected.getByRole('button',{name:'收藏',exact:true}).click();
-  const modal=page.getByRole('dialog',{name:'创建收藏'});
+  const modal=page.getByRole('dialog',{name:'收藏到项目'});
   await modal.waitFor();
   assert.equal(await collection.count(),0);
-  assert.ok(await modal.getByRole('button',{name:'创建',exact:true}).isDisabled());
+  await modal.getByLabel('收藏名称').fill('');
+  assert.ok(await modal.getByRole('button',{name:'收藏',exact:true}).isDisabled());
   await modal.getByLabel('收藏名称').fill('核对资料收藏');
   await page.screenshot({path:path.join(out,'create-collection.png'),animations:'disabled'});
-  await modal.getByRole('button',{name:'创建',exact:true}).click();
+  await modal.getByRole('button',{name:'收藏',exact:true}).click();
   await collection.getByRole('heading',{name:'核对资料收藏',exact:true}).waitFor();
   await collection.getByRole('tab',{name:'日历',exact:true}).click();
   assert.equal(await collection.getByRole('button',{name:/查看当天/}).count(),7);
@@ -149,7 +174,7 @@ try{
   await event.getByRole('button',{name:'添加事件',exact:true}).click();
   await collection.getByLabel('时段日程').getByText('午间简报',{exact:true}).waitFor();
   await collection.getByRole('button',{name:'下一周'}).click();
-  await collection.getByText('所选日期暂无项目日程。').waitFor();
+  await collection.getByText('所选日期暂无日程。').waitFor();
   await collection.getByLabel('日历视图').selectOption('day');
   assert.equal(await collection.getByRole('button',{name:/查看当天/}).count(),1);
   await collection.getByRole('tab',{name:'内容',exact:true}).click();
@@ -188,7 +213,7 @@ try{
   await review.getByLabel('批注内容',{exact:true}).fill('保留强调格式');
   await review.getByLabel('批注内容',{exact:true}).press('Enter');
   await review.getByRole('button',{name:'查看第 1 条注释',exact:true}).waitFor();
-  await review.getByRole('button',{name:'1 条注释',exact:true}).waitFor();
+  await review.getByRole('button',{name:'1 条批注',exact:true}).waitFor();
   await review.locator('strong mark').filter({hasText:'核对来源'}).waitFor();
   await page.evaluate(async()=>{
     const {localDataSource}=await import('/src/data/repository.ts');
@@ -206,7 +231,7 @@ try{
   await nav.getByRole('button',{name:'帮你管',exact:true}).click();
   await page.locator('.qr-project-table').getByText('已分析的项目概述。',{exact:true}).waitFor();
   await page.screenshot({path:path.join(out,'overview-filled.png'),animations:'disabled'});
-  await page.locator('.qr-project-open').filter({hasText:'交付体验项目'}).click();
+  await openAnalysis();
   assert.equal(await collected.getByRole('button',{name:'已收藏',exact:true}).getAttribute('aria-pressed'),'true');
   await collected.getByRole('button',{name:'已收藏',exact:true}).click();
   assert.equal(await modal.getByLabel('收藏名称').inputValue(),'核对资料收藏');
@@ -225,7 +250,9 @@ try{
     localDataSource.mutateRuntimeProject(board.project.id,s=>{
       s.sessions['fixture-live']={id:'fixture-live',agentId:'fixture',taskId:task.id,title:task.title,status:'running',origin:'dispatch',
         dispatchPhase:'acknowledged',startedAt:at,lastActivity:at,rounds:[],subAgents:[],tokens:null,step:{label:'读取图例',completed:0,total:2},
-        runtime:{projectId:board.project.id,taskId:task.id,purpose:'execution',context:{capturedAt:at},progressUpdates:[
+        runtime:{projectId:board.project.id,taskId:task.id,purpose:'execution',dispatchId:'fixture-dispatch',
+          connection:{tool:'codex',connectionId:'fixture',projectPath:'/isolated/review'},sequence:1,eventIds:['read'],
+          context:{capturedAt:at,taskTitle:task.title,prompt:'核对九张图例'},progressUpdates:[
           {id:'read',at,label:'正在执行',stage:'读取图例',amount:'本轮已完成 0/2 步'},
         ]}};
     });
@@ -253,11 +280,10 @@ try{
     };
     localDataSource.mutateRuntimeProject(board.project.id,s=>{
       const run=s.sessions['fixture-live'];
-      run.status='paused';run.source={sessionId:'owned-fixture'};run.runtime.runId='owned-fixture-run';
-      run.runtime.connection={tool:'codex',connectionId:'fixture'};
+      run.status='paused';run.source={tool:'codex',connectionId:'fixture',sessionId:'owned-fixture'};run.runtime.runId='owned-fixture-run';
       const other=Object.values(s.tasks).find(task=>task.title==='正在分析的笔记任务');
       s.sessions['fixture-other']={...structuredClone(run),id:'fixture-other',title:other.title,taskId:other.id,
-        source:{sessionId:'other-fixture'},runtime:{...run.runtime,runId:'other-fixture-run',taskId:other.id}};
+        source:{...run.source,sessionId:'other-fixture'},runtime:{...run.runtime,runId:'other-fixture-run',taskId:other.id}};
     });
   });
   await execution.waitFor({state:'detached'});
@@ -288,6 +314,7 @@ try{
     {id:'fixture-other',action:'resume',prompt:'继续「正在分析的笔记任务」，保留原始资料'},
   ]);
   assert.equal(await chooser.count(),0);
+  assert.deepEqual(errors,[]);
   console.log('PASS · attachment gallery, inline list paragraphs, criteria edit, live project progress, shared delete dialog, calendar, collection and review regression.');
 
 }finally{await browser.close();}

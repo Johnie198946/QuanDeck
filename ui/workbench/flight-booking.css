@@ -28,16 +28,10 @@
 }
 .qd-flight-progress li { padding:5px 10px; border-radius:8px; }
 .qd-flight-progress [aria-current] { color:var(--flight-accent); background:var(--flight-soft); }
-.qd-flight .qd-flight-form fieldset {
-  display:flex; flex-wrap:wrap; align-items:end; gap:10px; min-width:0; margin:0; padding:12px;
-  border:1px solid var(--flight-edge); border-radius:14px;
-}
-.qd-flight label:not(.qd-flight-fare,.qd-flight-check) {
+.qd-flight :is(.qfc-filter-panel,.qd-flight-service) label:not(.qd-flight-check) {
   display:grid; gap:4px; font-size:12px; color:var(--flight-muted); min-width:0;
 }
-.qd-flight-form label:has(input[list]) { flex:1 1 120px; }
-.qd-flight-form label:has(input[type=date]) { flex:1 0 140px; }
-.qd-flight input:not([type=radio],[type=checkbox]), .qd-flight select {
+.qd-flight :is(.qfc-filter-panel,.qd-flight-service) :is(input:not([type=radio],[type=checkbox]),select) {
   min-width:0; min-height:33px; width:100%; border:1px solid var(--flight-edge); padding:5px 8px;
   border-radius:8px; background:var(--qd-surface,#fff); color:var(--qd-text,#191a17); font-size:14px;
 }
@@ -46,9 +40,7 @@
 .qd-flight a:focus-visible,.qd-flight summary:focus-visible {
   outline:2px solid var(--flight-accent); outline-offset:2px;
 }
-.qd-flight .qd-flight-swap { height:34px; min-width:34px; border-radius:8px; border:1px solid var(--flight-edge); }
 .qd-flight-actions { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
-.qd-flight-form .qd-flight-actions { flex:1 0 100%; }
 .qd-flight button,.qd-flight summary { cursor:pointer; }
 .qd-flight button:disabled { opacity:.65; cursor:wait; }
 .qd-flight .qd-flight-link,.qd-flight a:not(.qd-flight-primary) { color:var(--flight-accent); text-underline-offset:3px; text-decoration:underline; }
@@ -165,3 +157,93 @@
 .qd-flight-service form { margin-top:8px; align-items:end; }
 .qnb-flight-saved-links { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; }
 .qnb-flight-saved-links a { color:var(--qd-text); text-underline-offset:3px; }
+
+/* Flight search, selection, and checkout share Mindtrip's neutral travel controls. */
+.qd-flight {--flight-edge:#e0e0e2;--flight-muted:#656568;--flight-accent:#111;--flight-soft:#f6f6f6;color:#121212;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+.qfc-filter-pills {display:flex;align-items:center;gap:8px}
+.qd-flight-section select {width:auto;min-height:28px;border:0;background:transparent;padding:3px 0;font-weight:500}
+.qd-flight .qd-flight-primary,.qnb-booking .qd-flight .qd-flight-primary {border:0;background:#101010;color:white;border-radius:999px;min-height:36px;padding:8px 16px;font:inherit;font-size:14px;font-weight:550}
+.qd-flight .qd-flight-secondary,.qfc-filter-pills button {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 13px;border:1px solid #ddd;border-radius:999px;background:#fff;color:#161616;min-height:32px;font-size:13px;font-weight:500}
+.qfc-search-helpers {gap:15px}
+.qd-flight .qfc-search-helpers,.qfc-options {font-size:12px}
+.qfc-options {display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;color:#686868}
+.qfc-options .qd-flight-service {padding:0;border:none}
+.qfc-options summary {cursor:pointer}
+.qfc-filter-pills {flex-wrap:wrap;gap:6px}
+.qd-flight-filter {display:grid;gap:8px}
+.qfc-filter-panel {display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid #ddd;border-radius:12px}
+.qfc-filter-panel label {max-width:170px}
+.qd-flight .qd-flight-section {margin:18px 0 14px}
+.qd-flight-section h3,.qd-flight-itinerary h3,.qd-flight-cost h3,.qd-fare-options>h3 {font-size:22px;font-weight:650;color:#101010}
+.qd-flight .qd-flight-section select {max-width:140px}
+.qd-flight-results {gap:14px}
+.qd-flight-row {position:relative;display:block;padding:15px 16px;border-color:#e0e0e2;border-radius:13px}
+.qd-flight-row summary {cursor:pointer;grid-template-columns:minmax(90px,1fr) minmax(108px,1.22fr) minmax(64px,.75fr) minmax(62px,.7fr) auto 15px;gap:12px}
+.qd-flight-row summary:not(:has(.qfc-offer-price)) {grid-template-columns:minmax(90px,1fr) minmax(108px,1.22fr) minmax(64px,.75fr) minmax(62px,.7fr) 15px}
+.qd-flight-row summary strong {font-size:14px;font-weight:580}
+.qd-flight-row summary small {display:block;font-size:12px;color:#646467}
+.qd-flight-row summary sup {font-size:10px;top:-.25em}
+.qd-flight-carrier {display:flex;align-items:center;gap:10px}
+.qd-flight-carrier img,.qd-itinerary-airline img {max-width:24px;max-height:24px;object-fit:contain}
+.qfc-tag {position:absolute;top:0;left:15px;transform:translateY(-50%);padding:1px 7px;border-radius:999px;background:#097490;color:white!important;font-size:10px!important;font-weight:600}
+.qfc-tag[data-cheap] {background:#298765}
+.qfc-offer-price {text-align:right}
+.qfc-offer-price[data-cheap] strong {color:#177753}
+.qd-flight-row details>.qd-flight-primary {display:flex;margin:9px 0 0 auto}
+.qfc-more {display:flex;margin:12px 0 0 auto}
+.qd-flight .qd-flight-itinerary-row,.qfc-ticket .qd-flight-itinerary-row {border:0;border-bottom:1px solid #d9d9db;border-radius:0}
+.qd-flight .qd-flight-itinerary-row summary,.qfc-ticket .qd-flight-itinerary-row summary {display:grid;grid-template-columns:minmax(50px,.8fr) minmax(70px,1fr) 20px minmax(70px,1fr) minmax(48px,.68fr) 15px;align-items:center;list-style:none;gap:8px}
+.qd-itinerary-leg-head strong {display:inline-flex;align-items:center;gap:6px}
+.qd-itinerary-airline {text-align:center}
+.qd-itinerary-airport>strong,.qd-flight .qd-itinerary-airport>strong {font-size:18px;font-weight:650}
+.qd-itinerary-stops small+small {color:#89651d;background:#fff8e8}
+.qd-flight-itinerary,.qd-flight-cost {background:#fff;padding:19px 21px;border:1px solid #d7d7d8;border-radius:13px}
+.qd-flight-review {grid-template-columns:minmax(0,2.05fr) minmax(200px,1fr);gap:18px}
+.qd-flight-cost {border-color:#ececee;align-self:start;box-shadow:0 3px 16px #0000000c}
+.qd-fare-card-total {color:#101010}
+.qd-flight-fare[data-selected=true] {border-color:#121212;box-shadow:inset 0 0 0 1px #121212}
+.qd-flight .qd-fare-currency {color:#745f27;background:#fffbea;border:1px solid #f1df93}
+.qd-flight .qd-fare-currency svg {color:#ba8b17}
+.qd-flight .qd-flight-dock {box-shadow:0 0 14px #00000014;border-radius:15px;margin-top:14px}
+.qd-flight .qd-flight-notice {background:#f3f3f3;color:#4f4f50;margin:0}
+@container(max-width:690px) {
+ .qd-flight .qd-flight-review {grid-template-columns:1fr}
+ .qd-flight-row summary,.qd-flight-row summary:not(:has(.qfc-offer-price)) {gap:7px;grid-template-columns:minmax(58px,.9fr) minmax(86px,1.1fr) minmax(48px,.75fr) minmax(48px,.6fr) auto 12px}
+ .qd-flight-row summary:not(:has(.qfc-offer-price)) {grid-template-columns:minmax(58px,.9fr) minmax(86px,1.1fr) minmax(48px,.75fr) minmax(48px,.6fr) 12px}
+ .qd-flight-carrier {gap:5px}
+}
+@container(max-width:455px) {
+ .qd-flight-row {padding:10px}
+ .qd-flight-row summary,.qd-flight-row summary:not(:has(.qfc-offer-price)) {grid-template-columns:minmax(87px,1.1fr) minmax(42px,.6fr) minmax(40px,.6fr) auto 10px;gap:5px}
+ .qd-flight-row summary:not(:has(.qfc-offer-price)) {grid-template-columns:minmax(80px,1.1fr) minmax(40px,.65fr) minmax(44px,.65fr) 12px}
+ .qd-flight-carrier {display:none}
+ .qd-flight-row summary strong {font-size:12px}
+ .qd-flight-row summary small {font-size:10px}
+ .qd-flight-itinerary,.qd-flight-cost {padding:12px}
+ .qfc-ticket .qd-flight-itinerary-row summary,.qd-flight .qd-flight-itinerary-row summary {grid-template-columns:minmax(49px,1fr) 16px minmax(49px,1fr) auto 12px;gap:5px}
+ .qd-itinerary-airline {display:none}
+}
+
+.qfc-selection-heading {display:grid;gap:8px;align-items:start}
+.qfc-selection-heading>.qd-flight-link {justify-self:start;display:inline-flex;align-items:center;gap:2px;font-size:12px}
+.qfc-selection-heading>div {display:flex;align-items:start;justify-content:space-between;gap:10px}
+.qfc-selection-heading h3,.qfc-selection-heading>div>strong {margin:0;font-size:24px;font-weight:650}
+.qfc-selection-heading>p {margin:0;font-size:13px;color:var(--flight-muted)}
+.qd-flight .qd-fare-provider>header {display:flex;align-items:center;gap:9px}
+.qd-flight .qd-fare-provider h4,.qd-flight .qd-fare-provider p {margin:0}
+.qd-flight .qd-flight-fares {grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+.qd-flight-fare input[type=radio] {accent-color:#141414}
+.qd-flight>section>.qd-flight-section:first-child,.qd-flight .qd-fare-options>.qd-flight-section {margin:4px 0}
+.qd-flight .qd-fare-options>h3,.qd-flight .qd-fare-provider h4 {margin:0}
+.qd-flight .qd-flight-fare[data-selected=true] {border-color:#101010}
+.qd-flight button:disabled {opacity:.48;cursor:default}
+
+.qfc-airline-logos {display:inline-flex;align-items:center;gap:2px;flex-wrap:wrap;vertical-align:middle}
+.qfc-airline-logo {display:block;object-fit:contain;width:24px;height:24px}
+.qfc-segment-airline .qfc-airline-logos {margin-right:5px}
+.qfc-segment-airline .qfc-airline-logo,.qfc-segment-airline svg {width:16px;height:16px}
+.qfc-mobile-logo,.qd-itinerary-airport .qfc-mobile-logo,.qfc-ticket .qd-itinerary-airport .qfc-mobile-logo {display:none}
+@container(max-width:455px) {
+  .qfc-mobile-logo,.qd-itinerary-airport .qfc-mobile-logo,.qfc-ticket .qd-itinerary-airport .qfc-mobile-logo {display:inline-flex;margin-right:4px;vertical-align:middle}
+  .qfc-mobile-logo :is(img,svg) {width:16px;height:16px}
+}

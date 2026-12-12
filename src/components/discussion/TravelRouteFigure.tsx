@@ -2,22 +2,19 @@ import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useContext, useState } from 'react';
 import { GoogleNoteMap } from '../../../ui/workbench/map/GoogleNoteMap';
 import { SplitRouteContext } from '../../../ui/workbench/map/SplitRouteContext';
-import { mapForTravelRoute } from '../../../ui/workbench/map/documentMapRoutes';
+import { mapForTravelRoute } from '../../data/maps/documentMapRoutes';
 import { travelMapsUrl, type TravelRoute, type TravelStop } from '../../data/travelRoute';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
+import { TravelStopLabel } from '../ui/TravelStopLabel';
 import { NoteTimetable } from './NoteTimetable';
 import './travel-route.css';
-
-const icons:Record<TravelStop['kind'],IconName>={
-  place:'pin',restaurant:'fork-knife',hotel:'bed',cafe:'coffee',airport:'plane',station:'train',attraction:'star',
-};
 
 function Capsule({stop}:{stop:TravelStop}) {
   const [failed,setFailed]=useState(false);
   return <span className="qd-travel-capsule">
     <span className="qd-travel-photo">{stop.photo && !failed && <img alt="" src={stop.photo.url} loading="lazy"
       referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>}</span>
-    <Icon name={icons[stop.kind]} size={13}/><span>{stop.label}</span>
+    <TravelStopLabel label={stop.label} stops={[stop]} size={13}/>
   </span>;
 }
 

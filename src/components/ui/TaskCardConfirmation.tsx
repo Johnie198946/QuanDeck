@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ReviewDialogFrame} from '../../../ui/workbench/MonitorReviewDialog';
+import {ReviewDialogFrame} from '../../../ui/workbench/ReviewDialogFrame';
 import {Icon} from './Icon';
 import {taskKey} from '../../data/collaboration';
 import {executionQuestion} from '../../data/derive';

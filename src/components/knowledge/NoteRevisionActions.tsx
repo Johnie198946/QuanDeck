@@ -7,7 +7,7 @@ export interface NoteRevisionTarget {
   apply: (selection: NoteSelection, replacement: string) => Promise<void>;
 }
 
-export function selectedMarkdown(root: HTMLElement) {
+export function selectedMarkdown(root: HTMLElement, options?:{includeReplyPhotos:boolean}) {
   const selection = root.ownerDocument.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return '';
   const range = selection.getRangeAt(0);
@@ -25,6 +25,18 @@ export function selectedMarkdown(root: HTMLElement) {
   }
   const wrapper = document.createElement('div');
   wrapper.append(fragment);
+  if (options?.includeReplyPhotos) {
+    // The rendered image is a zoom button. Freeze its source before discarding UI controls,
+    // including a failed thumbnail whose retry button still represents that same photo.
+    for (const photo of wrapper.querySelectorAll<HTMLElement>('.qd-reply-photo[data-clip-photo]')) {
+      const url=photo.dataset.clipPhoto;
+      if (!url?.startsWith('https://')) continue;
+      const image=document.createElement('span');
+      image.dataset.noteRemoteImage=url;
+      image.dataset.alt=photo.dataset.clipAlt;
+      photo.replaceWith(image);
+    }
+  }
   wrapper.querySelectorAll('button,iframe,[aria-hidden=true]').forEach(node => node.remove());
   if (!wrapper.textContent?.trim()) return '';
   // When a selection spans cells but not the whole table, Range returns bare

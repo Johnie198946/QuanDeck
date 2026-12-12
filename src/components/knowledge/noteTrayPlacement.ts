@@ -6,17 +6,18 @@ export function placeTrayAfterLine(range:Range, editor:HTMLElement, host:HTMLEle
   if (!element || !editor.contains(element)) return;
   const cell=element.closest('td,th');
   const row=cell?.parentElement;
+  const previousRow=host.closest<HTMLTableRowElement>('tr[data-note-result-tray]');
   if (row?.tagName==='TR') {
-    let wrapper=host.closest('tr[data-note-result-tray]') ?? undefined;
+    let wrapper=previousRow;
     if (!wrapper) {
       wrapper=document.createElement('tr');
       wrapper.setAttribute('data-note-result-tray','');
       wrapper.setAttribute('contenteditable','false');
       const cell=document.createElement('td');
-      cell.colSpan=row.children.length;
       cell.append(host);
       wrapper.append(cell);
     }
+    wrapper.cells[0].colSpan=row.children.length;
     if(row.nextElementSibling!==wrapper)row.after(wrapper);
     return;
   }
@@ -33,6 +34,7 @@ export function placeTrayAfterLine(range:Range, editor:HTMLElement, host:HTMLEle
   while(after.parentElement && after.parentElement!==editor && after.parentElement.tagName!=='LI' &&
     (!after.nextSibling || after.nextSibling===host && !host.nextSibling))after=after.parentElement;
   if(after.nextSibling!==host)after.parentNode?.insertBefore(host,after.nextSibling);
+  previousRow?.remove();
 }
 
 export function removeTrayHost(host:HTMLElement) {

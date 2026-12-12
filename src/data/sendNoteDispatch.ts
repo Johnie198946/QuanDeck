@@ -1,8 +1,8 @@
 import type { WorkdeckDataSource, NoteTaskOrigin } from './repository';
 import type { RuntimeCommands } from './runtimeContracts';
 import type { NoteDispatchSettings } from './noteDispatchLogic';
-import type { OutputAttachment, Snapshot } from './types';
-import { canRetryDispatch } from './dispatchRecovery';
+import type { OutputAttachment } from './types';
+import { canRetryDispatch, latestRootExecution } from './dispatchRecovery';
 import { instant } from './timeline';
 
 type Source = Pick<WorkdeckDataSource, 'createTaskWithAttachments' | 'listProjects'> & Partial<Pick<RuntimeCommands, 'dispatchProjectTask' | 'setTaskSourceDirectory'> & Pick<WorkdeckDataSource,'retryDispatch'>>;
@@ -13,11 +13,6 @@ interface Input {
   projectId: string;
   text: string;
   origin: NoteTaskOrigin & {dispatch: NoteDispatchSettings};
-}
-
-function latestExecution(project: Snapshot | undefined, taskId: string) {
-  return project?.tasks[taskId]?.sessionIds.slice().reverse().map(id => project.sessions[id])
-    .find(session => session?.runtime?.purpose === 'execution' && !session.runtime.workItemId);
 }
 
 /** Persist the source and claim before invoking the same project-scoped agent command used in 帮你管. */
@@ -31,7 +26,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     const snapshot = (await api.listProjects()).find(s => s.project.id === projectId);
     if (!snapshot?.tasks[taskId]) return {...claimed, ok:false, message:'任务已保存，项目资料已变化，请在帮你管核对。'};
     if (snapshot.tasks[taskId].manualClosure) return {...claimed, ok:false, message:'这项任务已结束。'};
-    const prior = latestExecution(snapshot, taskId);
+    const prior = latestRootExecution(snapshot, taskId);
     const plan = snapshot.plans.find(row => row.id === snapshot.tasks[taskId].schedulePlanId && row.taskId===taskId);
     if (!prior && plan?.cancelled) return {...claimed,ok:false,message:'任务安排已取消，请在原任务重新安排。'};
     if (!prior && plan && !plan.cancelled && Date.parse(instant(plan.start,plan.date ?? snapshot.date,snapshot.project.timeZone)) > Date.now())
@@ -39,7 +34,7 @@ export async function sendNoteDispatch(api: Source, {projectId, text, origin, re
     const mayRetry = async () => {
       const latest = (await api.listProjects()).find(project => project.project.id === projectId);
       if (!latest?.tasks[taskId] || latest.tasks[taskId].manualClosure) return false;
-      const session = latestExecution(latest, taskId);
+      const session = latestRootExecution(latest, taskId);
       return !session || canRetryDispatch(session);
     };
     if (prior) {

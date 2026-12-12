@@ -1,6 +1,7 @@
+import { receiptPassage } from './receiptPassage';
 import { answerEmphasis } from './answerEmphasis';
 import { NoteWriterFigures, isAnswerFigure } from './NoteWriterFigures';
-import { legacyAnswerRoutes, itineraryKey } from '../../../ui/workbench/noteRoutePins';
+import { legacyAnswerRoutes, itineraryKey } from '../../data/maps/noteRoutePins';
 import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,isCardCode,NoteBlocks,type BlockKind,type IdeaCardActions} from '../../../ui/workbench/NoteBlocks';
 import { removeOutputFile } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
@@ -10,7 +11,7 @@ import { useDoubleEnter } from '../../../ui/workbench/useDoubleEnter';
 import { useReadingDetail, ReadingCover } from '../../../ui/workbench/ReadingDetailContext';
 import { usePlaceWriter } from '../../../ui/workbench/usePlaceWriter';
 import { itineraryMarkdown, ReadingItineraryInline } from '../../../ui/workbench/ReadingItineraryInline';
-import { parseItinerary } from '../../../ui/workbench/readingPlace';
+import { parseItinerary } from '../../data/maps/readingPlace';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { documentTableSizes, restoreTableSizes } from './noteTableLayout';
 import { NoteTableTools } from './NoteTableTools';
@@ -51,7 +52,7 @@ type WriterOptions = NoteLineActionProps & {
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
 };
 export interface WriterHandle {
-  openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string)=>void;
+  openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string, receiptAction?:(kind:BlockKind)=>void)=>void;
   insertFiles: (files: {file:File;url:string;id:string}[],range?:Range,layout?:PictureLayout)=>void;
   replaceFile: (from: string, to: string) => boolean;
   insertText: (text: string) => void;
@@ -240,19 +241,24 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
   const blockMenu=useRef<HTMLDivElement>(null);
   const blockRange=useRef<Range|undefined>(undefined);
   const blockText=useRef<string|undefined>(undefined);
-  function showBlocks(range:Range|undefined,source:HTMLElement,selectedText?:string){
+  const receiptBlockAction=useRef<((kind:BlockKind)=>void) | undefined>(undefined);
+  function showBlocks(range:Range|undefined,source:HTMLElement,selectedText?:string,receiptAction?:(kind:BlockKind)=>void){
+    receiptBlockAction.current=receiptAction;
     const menu=blockMenu.current;if(!menu)return;
     blockRange.current=range?.cloneRange();
     blockText.current=selectedText;
     const rect=source.getBoundingClientRect();
     menu.style.left=Math.max(8,Math.min(innerWidth-166,rect.left))+'px';
-    menu.style.top=Math.max(8,Math.min(innerHeight-224,rect.bottom+4))+'px';
     menu.showPopover();
+    menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,rect.bottom+4))+'px';
     menu.querySelector('button')?.focus();
   }
   function addBlock(kind:BlockKind){
     blockMenu.current?.hidePopover();
     if(disabled || !content.current)return;
+    if (receiptBlockAction.current) {
+      const apply=receiptBlockAction.current; receiptBlockAction.current=undefined; apply(kind); return;
+    }
     const editor=content.current;
     const saved=blockRange.current;
     const selectedText=blockText.current;
@@ -280,6 +286,33 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     if(enclosing)range.setStartAfter(enclosing);
     range.collapse(true);
     const node=blockNode(kind);
+    // A fenced route belongs between Markdown blocks. Split the surrounding paragraph
+    // at the caret, preserving strong/emphasis, links and the text on both sides.
+    if ((kind==='route' || kind==='flight') && range.startContainer!==editor) {
+      let parent:Node=range.startContainer;
+      while(parent.parentNode && parent.parentNode!==editor)parent=parent.parentNode;
+      if(parent instanceof HTMLElement && parent.parentNode===editor){
+        if(parent.matches('p,div,h1,h2,h3,h4,h5,h6,blockquote,ol,ul') && parent.contentEditable!=='false') {
+          const tail=range.cloneRange();
+          tail.setEnd(parent,parent.childNodes.length);
+          const suffix=parent.cloneNode(false) as HTMLElement;
+          suffix.append(tail.extractContents());
+          parent.after(node);
+          const meaningful=(block:HTMLElement)=>Boolean(block.textContent?.replace(/\u200b/g,'').trim() || block.querySelector('img,hr,[contenteditable=false]'));
+          if(!meaningful(parent))parent.remove();
+          const after=meaningful(suffix)?suffix:document.createElement('p');
+          if(!after.hasChildNodes())after.append(document.createElement('br'));
+          node.after(after);
+          range.selectNodeContents(after);
+          range.collapse(true);
+          setRange(range);
+          capture();
+          return;
+        }
+        // Tables and verbatim blocks stay intact.
+        range.setStartAfter(parent);range.collapse(true);
+      }
+    }
     const after=document.createElement('p');
     after.append(document.createElement('br'));
     const fragment=document.createDocumentFragment();
@@ -481,11 +514,19 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
   });
 
   useEffect(() => {
+    let selectingReceipt=false;
+    const down=(event:PointerEvent)=>{
+      selectingReceipt=event.target instanceof Element && !!event.target.closest('[data-clip-receipt]');
+    };
+    const up=()=>{if(selectingReceipt){selectingReceipt=false;inspect();}};
     const inspect = () => {
+      if(selectingReceipt) return;
       const selection = window.getSelection(), node = content.current;
       if (document.activeElement?.closest('[data-note-prompt]')) return;
       if (!selection?.rangeCount || !node || node.dataset.formatBrush === 'true') { onSelection(undefined); return; }
       const range = selection.getRangeAt(0);
+      const receipt=receiptPassage(noteId,range);
+      if (receipt) { onSelection(receipt); return; }
       const endpoint=(edge:Node)=>edge instanceof Element ? edge : edge.parentElement;
       if (endpoint(range.startContainer)?.closest('[data-note-result-tray]') || endpoint(range.endContainer)?.closest('[data-note-result-tray]')) { onSelection(undefined); return; }
       if (!node.contains(range.commonAncestorContainer)) { onSelection(undefined); return; }
@@ -497,9 +538,17 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
       refreshIndex();
       onSelection(notePassage(node, seed.current, text, range));
     };
+    document.addEventListener('pointerdown',down,true);
+    document.addEventListener('pointerup',up,true);
+    document.addEventListener('pointercancel',up,true);
     document.addEventListener('selectionchange', inspect);
-    return () => document.removeEventListener('selectionchange', inspect);
-  }, [text, onSelection, refreshIndex]);
+    return () => {
+      document.removeEventListener('selectionchange',inspect);
+      document.removeEventListener('pointerdown',down,true);
+      document.removeEventListener('pointerup',up,true);
+      document.removeEventListener('pointercancel',up,true);
+    };
+  }, [noteId, text, onSelection, refreshIndex]);
 
   function format(command: string, value?: string) {
     if (disabled) return;
@@ -600,11 +649,28 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     if (!selection?.rangeCount || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
     if (!content.current?.contains(range.commonAncestorContainer)) return;
+    // A selection made inside a reply is ordinary copyable content. A selection
+    // across the writer instead owns only the user's note, excluding linked receipts.
+    const common = range.commonAncestorContainer;
+    const element = common instanceof Element ? common : common.parentElement;
+    if (element?.closest('[data-note-result-tray]')) return;
     const fragment = range.cloneContents();
+    const trays = fragment.querySelectorAll('[data-note-result-tray]');
+    trays.forEach(tray => tray.remove());
+    const clean = document.createElement('div');
+    if (trays.length) clean.append(fragment.cloneNode(true));
+    const text = trays.length ? plainNoteBody(writerBody(clean)) : range.toString();
     const images = fragment.querySelectorAll('img[data-note-image]');
-    if (!images.length || (images.length===1 && !range.toString().trim()) || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
+    if (!images.length || (images.length===1 && !text.trim()) || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      if (trays.length) {
+        event.preventDefault();
+        event.clipboardData.setData('text/plain',text);
+        event.clipboardData.setData('text/html',clean.innerHTML);
+      }
+      return;
+    }
     event.preventDefault();
-    const plain = new Blob([range.toString()],{type:'text/plain'});
+    const plain = new Blob([text],{type:'text/plain'});
     const {html,png} = noteSelectionFormats(fragment,loadClipboardPicture);
     void navigator.clipboard.write([new ClipboardItem({'text/plain':plain,'text/html':html,'image/png':png})])
       .catch(()=>setClipboardMessage('图文未复制。请等图片加载完成后重试。'));
@@ -762,7 +828,7 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
       />
         {readingDetail && <button className="qnb-sheet-insert" type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}><Icon name="box" size={15}/></button>}
     {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div>
-      <NoteBlocks root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/></>}
+      <NoteBlocks noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/></>}
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteWriterFigures content={content}/>

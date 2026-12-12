@@ -1,0 +1,130 @@
+import { KNOWLEDGE_FILES, type KnowledgeLibrary } from '../knowledgeNotes';
+import type { GoogleNotePoint, GoogleNoteRoute } from '../noteMap';
+import { projectNoteReceipts } from '../noteReceipts';
+import { analysisNoteId } from '../projectAnalysisIdentity';
+import type { ChatNote } from '../projectChatRecords';
+import { receiptNarrative } from '../receiptNarrative';
+import { taskResultEntries } from '../resultPresentation';
+import { referencedImageIds, tripSourceFromTurn, urlImages, type TripSource } from '../tripPlan';
+import type { OutputAttachment, Snapshot } from '../types';
+import { notePlaces } from '../maps/readingPlace';
+import { clipMap, clipMapPictures, routeClipPictures } from '../maps/tripClipGeography';
+
+export function projectTripNote(library:KnowledgeLibrary, projectId:string) {
+  const id=analysisNoteId(projectId);
+  return library.notes.find(note=>note.id===id && !note.archivedAt) as ChatNote | undefined;
+}
+
+export interface CollectedProjectSource extends TripSource {
+  kind: 'chat' | 'result' | 'note';
+  at: string;
+  sourceNoteId?: string;
+  quoteId?: string;
+  taskId?: string;
+  itemId?: string;
+  outputId?: string;
+  sourceId: string;
+  files?: OutputAttachment[];
+}
+
+export function collectTripSources(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):CollectedProjectSource[] {
+  const note=projectTripNote(library,projectId);
+  const ids=new Set(note?.projectCollectedReplies ?? []);
+  const sources=new Map<string,CollectedProjectSource>();
+  for (const turn of note?.projectAnalysisChat ?? []) {
+    if (ids.has(turn.id) && turn.reply) sources.set(turn.id,{
+      ...tripSourceFromTurn(turn,note?.projectCollectionNames?.[turn.id]),kind:'chat',at:turn.at,sourceId:turn.id,
+      files:turn.materials?.flatMap(material=>material.kind==='link'?[]:[material.file]),
+    });
+  }
+  if (snapshot?.project.id===projectId && [...ids].some(id=>id.startsWith('result:'))) {
+    for (const task of Object.values(snapshot.tasks)) {
+      for (const {record} of taskResultEntries(snapshot,task.id,null)) {
+        const id='result:'+record.id;
+        if (ids.has(id)) sources.set(id,{id,title:note?.projectCollectionNames?.[id] || record.title,text:record.text,
+          kind:'result',at:record.at,files:record.attachments,sourceId:record.id,taskId:task.id,itemId:record.itemId,outputId:record.outputId,
+          images:(record.attachments ?? []).filter(file=>file.type.startsWith('image/')).map(file=>({name:file.name,file}))});
+      }
+    }
+  }
+  const collected=[...ids].reverse().flatMap(id=>sources.get(id) ?? []);
+  for (const sourceNote of library.notes) {
+    if (sourceNote.archivedAt) continue;
+    for (const quote of sourceNote.projectQuotes ?? []) {
+      if (quote.projectId!==projectId) continue;
+      const text=quote.markdown || quote.text;
+      const referenced=referencedImageIds(text);
+      const files=sourceNote.attachments.filter(file=>referenced.has(file.id));
+      collected.push({id:'note:'+JSON.stringify([sourceNote.id,quote.id]),title:sourceNote.title || '笔记片段',text,
+        kind:'note',at:quote.at,sourceNoteId:sourceNote.id,sourceId:quote.id,quoteId:quote.id,files,
+        images:[...urlImages(text),...files.filter(file=>file.type.startsWith('image/')).map(file=>({name:file.name,file,storageId:KNOWLEDGE_FILES,noteId:sourceNote.id}))]});
+    }
+  }
+  return collected;
+}
+
+export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
+export interface ProjectCollectionItem {
+  tripMap?:GoogleNoteRoute;
+  tripPictures?:TripSource['images'];
+  id: string;
+  title: string;
+  text: string;
+  at: string;
+  source: CollectionSource;
+  noteId?: string;
+  noteTitle?: string;
+  files?: OutputAttachment[];
+  sourceId: string;
+  recordId?: string;
+  quoteId?: string;
+  taskId?: string;
+  itemId?: string;
+  outputId?: string;
+}
+
+export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
+  const ownerId=analysisNoteId(projectId);
+  const items:ProjectCollectionItem[]=collectTripSources(library,projectId,snapshot).map(source=>({
+    id:'saved:'+source.id, sourceId:source.sourceId, quoteId:source.quoteId, taskId:source.taskId, itemId:source.itemId, outputId:source.outputId, title:source.title, text:source.text, at:source.at, source:source.kind,
+    noteId:source.sourceNoteId, noteTitle:source.kind==='note'?source.title:undefined, files:source.files,
+  }));
+  let receipts:ReturnType<typeof projectNoteReceipts>|undefined;
+  for (const note of library.notes) {
+    const sights:GoogleNotePoint[]=[];
+    const routeClips:ProjectCollectionItem[]=[];
+    if (note.archivedAt) continue;
+    for (const record of note.records??[]) {
+      if (record.project?.id!==projectId) continue;
+      const direct=record.origin==='project' && note.id===ownerId;
+      const clip=record.receiptSource;
+      let map=record.tripMap;
+      if(clip && !map){
+        let original:string|undefined;
+        if(snapshot && clip.projectId===projectId){
+          receipts??=projectNoteReceipts([snapshot],library.notes);
+          const receipt=receipts.get(note.id)?.flatMap(anchor=>anchor.receipts)
+            .find(row=>row.id===clip.receiptId && row.taskId===clip.taskId && row.projectId===clip.projectId);
+          if(receipt)original=note.receiptEdits?.[receipt.id] ?? receiptNarrative(receipt.text).body;
+        }
+        const locations=notePlaces(note.body);
+        const city=locations.length===1 ? locations[0].label : undefined;
+        map=clipMap(record.body,clip,original,city);
+      }
+      const item:ProjectCollectionItem={
+        id:'record:'+JSON.stringify([note.id,record.id]), sourceId:record.id, recordId:record.id,
+        title:record.title.trim() || record.body.trim().split('\n')[0]?.slice(0,100) || record.attachments?.[0]?.name || '未命名记录',
+        text:record.body, at:record.createdAt, source:direct?'project':'note',
+        noteId:note.id, noteTitle:direct?undefined:note.title, files:record.attachments,
+        ...(map && {tripMap:map,tripPictures:clipMapPictures(map)}),
+      };
+      items.push(item);
+      if(map?.legs?.length)routeClips.push(item);
+      else if(map?.stops?.length===1)sights.push(map.stops[0]);
+    }
+    for(const item of routeClips) {
+      if(!item.tripPictures?.length)item.tripPictures=routeClipPictures(item.text,sights);
+    }
+  }
+  return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at) || a.id.localeCompare(b.id));
+}

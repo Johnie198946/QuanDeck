@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { briefHandoff, buildProjectBriefs, PERSONAL_BRIEF_ID, searchBriefEvidence } from '../src/components/homepage/projectBriefs';
-import { homeBoardCards, type BoardCard } from '../src/components/homepage/homeBoardData';
+import { briefHandoff, buildProjectBriefs, PERSONAL_BRIEF_ID, searchBriefEvidence } from '../src/data/projections/projectBriefs';
+import { homeBoardCards, type BoardCard } from '../src/data/projections/homeBoardData';
 import { applyCollaboration, ensureCollaboration } from '../src/data/collaboration';
 import { emptyKnowledge, KNOWLEDGE_STORAGE_KEY, type KnowledgeNote } from '../src/data/knowledgeNotes';
 import { fileNoteQuote, mutateKnowledge, readKnowledge, unfileNoteQuote } from '../src/data/knowledgeStore';

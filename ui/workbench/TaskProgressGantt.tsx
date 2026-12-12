@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { HomeProjectGantt } from '../../src/components/homepage/HomeProjectGantt';
-import { homeBoardCards } from '../../src/components/homepage/homeBoardData';
+import { homeBoardCards } from '../../src/data/projections/homeBoardData';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { taskKey } from '../../src/data/collaboration';
 import { legacyNoteSources } from '../../src/data/noteTaskSource';
 import { planningTask } from '../../src/data/projectPlanning';
 import { dateInZone, timeInZone } from '../../src/data/timeline';
 import type { Snapshot,Task,WorkItem } from '../../src/data/types';
-import { buildProjectBranches } from './projectBranches';
+import { buildProjectBranches } from '../../src/data/projections/projectBranches';
 import { TaskProgressScope } from './taskProgressScope';
 import './task-method-progress.css';
 

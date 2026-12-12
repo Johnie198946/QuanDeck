@@ -1,5 +1,9 @@
+import {TravelReceiptContent} from './TravelReceiptContent';
+import {NoteResultCard,ContinueInComments} from './NoteResultCard';
+import { CaptureReceiptSections, ReceiptNote } from '../results/receiptMarkdownSections';
 import { InlineResultReview, ResultReviewEntry, selectResultReview } from '../../../ui/workbench/ResultReviewEntry';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, useContext, type ReactNode } from 'react';
+import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { CompactDelivery } from './CompactDelivery';
 import { TaskEndAction } from '../projects/TaskEndAction';
 import { taskEndIssue } from '../../data/taskClosure';
@@ -7,7 +11,12 @@ import { selectProductAttention } from '../../data/productAttention';
 import { automaticReceiptRepair } from '../../data/automaticReceiptRepair';
 import { deliveryReview } from '../../data/deliveryReview';
 import { blockedTaskSession } from '../../data/blockedTask';
-import type { NoteReceipt } from '../../data/noteReceipts';
+import { confirmableNoteReply, noteReplyStatus, type NoteReceipt } from '../../data/noteReceipts';
+import { confirmRelayReplyCommand } from '../../data/collaboration';
+import { executionQuestion, pendingSessionStatus } from '../../data/derive';
+import { useWorkdeck } from '../../state/WorkdeckContext';
+import { ActivityReply } from '../deck/ActivityReply';
+import { ReceiptTextEdit } from './ReceiptTextEdit';
 import { receiptNarrative } from '../../data/receiptNarrative';
 import { resultExcerpt, type PresentedResult } from '../../data/resultPresentation';
 import type { Snapshot } from '../../data/types';
@@ -33,39 +42,43 @@ interface DeliveryProps {
   entry: PresentedResult;
   taskId: string;
   showReply?: boolean;
+  workingBody?:string;
   compact?: boolean;
   confirmResult?: boolean;
   message?: boolean;
   compactAction?: ReactNode;
   reviewActionHost?: HTMLElement | null;
   headingTitle?: string;
+  receipt?:NoteReceipt;
   onDraftChange?: (text:string)=>void;
   onOpenTask?: OpenNoteReceipt;
 }
 
-export function NoteDelivery({ project, entry, taskId, showReply = true, compact, message, confirmResult, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
+export function NoteDelivery({ project, entry, taskId, workingBody, receipt, showReply = true, compact, message, confirmResult, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
   const lastDraft = useRef('');
   const [ending, setEnding] = useState(false);
   const [wholeMessage, setWholeMessage] = useState(false);
   const { record } = entry;
   const outputId = record.outputId;
   const files = record.attachments ?? [];
-  const { body, evidence } = receiptNarrative(record.text);
+  const original=receiptNarrative(record.text);
+  const body=workingBody ?? original.body, evidence=original.evidence;
   const pictureScope = outputId ? { projectId: project.project.id, outputId, files: entry.inlineAttachments ?? files } : undefined;
   const bodyRunId = entry.inlineAttachments?.length ? undefined : entry.runId;
   const embedded = new Set(Array.from(body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g), match => outputPicture(pictureScope, match[1])?.id));
   const previews = outputId ? files.filter(file => isVisualDocument(file) && (compact || bodyRunId || !embedded.has(file.id))) : [];
   const others = files.filter(file => !previews.includes(file));
+  const prose=<div className="qnr-content"><ResultContent text={body} runId={bodyRunId}/></div>;
   const document = <>
     <OutputPictures.Provider value={pictureScope}>
-      {body && <div className="qnr-content"><ResultContent text={body} runId={bodyRunId}/></div>}
+      {receipt ? <TravelReceiptContent reply={receipt} body={body} edited={workingBody!==undefined && workingBody!==original.body}>{prose}</TravelReceiptContent> : body && prose}
     </OutputPictures.Provider>
     {outputId && previews.map(file => <OutputPreview key={file.id} projectId={project.project.id} outputId={outputId} file={file} initialOpen={!compact && !message}/>)}
     {(!!others.length || !!record.links?.length) && <OutputAssets projectId={project.project.id} report={{ ...record, attachments: others }}/>}
     <ReceiptEvidence text={evidence}/>
   </>;
   const artifact = entry.artifactId && project.collaboration?.artifacts.find(candidate=>candidate.id===entry.artifactId);
-  const sharedDocument = !!artifact && receiptNarrative(artifact.body).body.trim()===body.trim() &&
+  const sharedDocument = !!artifact && receiptNarrative(artifact.body).body.trim()===original.body.trim() &&
     (!artifact.attachments?.length || (artifact.outputId===outputId && artifact.attachments.every(file=>files.some(item=>item.id===file.id)))) &&
     (artifact.links ?? []).every(link=>record.links?.some(item=>item.url===link.url && item.label===link.label));
   const closure = project.tasks[taskId]?.manualClosure;
@@ -77,7 +90,9 @@ export function NoteDelivery({ project, entry, taskId, showReply = true, compact
     const long = body.length > 420 || body.split('\n').length > 12;
     const selection = selectResultReview({snapshot:project,taskId,itemId:record.itemId,result:entry});
     return <div className="qr-delivery-message">
-      {long && !wholeMessage ? <p className="qd-result-prose qr-message-opening">{resultExcerpt(body,180)}</p> : document}
+      {long && !wholeMessage ? (receipt
+        ? <TravelReceiptContent reply={receipt} body={body} edited={workingBody!==undefined && workingBody!==original.body}><p className="qd-result-prose qr-message-opening">{resultExcerpt(body,180)}</p></TravelReceiptContent>
+        : <p className="qd-result-prose qr-message-opening">{resultExcerpt(body,180)}</p>) : document}
       {long && <button type="button" className="qr-message-more" aria-expanded={wholeMessage} onClick={()=>setWholeMessage(!wholeMessage)}>
         {wholeMessage?'收起正文':'展开完整内容'}<Icon name="chevron-down" size={14}/></button>}
       <div className="qr-delivery-message-actions">
@@ -132,8 +147,9 @@ interface Props {
   onOpen: OpenNoteReceipt;
 }
 
-function ReceiptMessage({ row, project }: Pick<Props, 'row' | 'project'>) {
-  const { body, evidence } = receiptNarrative(row.text);
+function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' | 'project'> & {workingBody?:string}) {
+  const original=receiptNarrative(row.text);
+  const body=workingBody ?? original.body, evidence=original.evidence;
   const session = row.blockedSessionId && project?.sessions[row.blockedSessionId];
   const canContinue = !!(session && project && !project.tasks[row.taskId]?.manualClosure && blockedTaskSession(project, session));
   // For a blocked run the first paragraph is its request. Keep the agent's
@@ -141,7 +157,11 @@ function ReceiptMessage({ row, project }: Pick<Props, 'row' | 'project'>) {
   const paragraphs = canContinue ? body.split(/\n\s*\n/) : [body];
   const [reason, ...context] = paragraphs;
   return <>
-    {reason && <div className="qnr-content"><ResultContent text={reason}/></div>}
+    {row.kind==='回复'
+      ? <TravelReceiptContent reply={row} body={reason ?? ''} edited={workingBody!==undefined && workingBody!==original.body}>
+          <div className="qnr-content"><ResultContent text={reason ?? ''} runId={row.replyTurn?.runId}/></div>
+        </TravelReceiptContent>
+      : reason && <div className="qnr-content"><ResultContent text={reason} runId={row.replyTurn?.runId}/></div>}
     {canContinue && <details className="qnr-recover">
       <summary><Icon name="reply" size={15}/>补充材料并继续原任务</summary>
       <BlockedTaskMaterials key={session.id} snapshot={project} session={session}/>
@@ -150,6 +170,37 @@ function ReceiptMessage({ row, project }: Pick<Props, 'row' | 'project'>) {
       <div className="qnr-content"><ResultContent text={context.join('\n\n')}/></div>
     </details>}
     <ReceiptEvidence text={evidence}/>
+  </>;
+}
+
+export function ReplyConfirmation({project,row,reply}:{project:Snapshot;row:NoteReceipt;reply:NonNullable<ReturnType<typeof confirmableNoteReply>>}) {
+  const {api,refreshProjects,toast} = useWorkdeck();
+  const pending = useRef(false);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  async function confirm() {
+    if (pending.current || reply.confirmed) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.collaborate(confirmRelayReplyCommand(project,row.taskId,row.itemId,reply));
+      if (!result.ok) throw Error(result.message || '结果确认未保存，请重试。');
+      toast('已确认这次回复');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '结果确认未保存，请重试。');
+    } finally {
+      await refreshProjects().catch(() => toast('任务状态暂未刷新。','error'));
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  if (noteReplyStatus(row,reply)==='已确认') return null;
+  return <>
+    <button type="button" className="qd-btn primary" disabled={busy} aria-busy={busy || undefined} onClick={()=>void confirm()}>
+      {busy ? '确认中…' : '确认这次回复'}
+    </button>
+    {error && <p role="alert">{error}</p>}
   </>;
 }
 
@@ -174,35 +225,42 @@ function resultState(project: Snapshot, row: NoteReceipt) {
 }
 
 export function NoteReceiptDetails({ row, expanded, unread, project, message, onSelect, onOpen, onComment }: Props) {
-  const panel = useId();
+  const note=useContext(ReceiptNote);
+  const noteId=note?.id;
+  const workingBody=note?.receiptEdits?.[row.id];
+  const originalBody=receiptNarrative(row.entry?.record.text ?? row.text).body;
+  const collectible=!!noteId && (row.kind==='回复' || row.kind==='成果');
   const date = row.at && new Date(row.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const alertPrefix = row.kind === '提醒' ? /^([^·]+?) · (.+)$/s.exec(row.title) : null;
-  const status = row.entry && project ? resultState(project, row) : row.blockedSessionId ? '等待补充' : alertPrefix?.[1] || row.kind;
+  const reply = row.replyTurn && project ? confirmableNoteReply(project,row) : undefined;
+  const status = row.entry && project ? resultState(project, row) :
+    noteReplyStatus(row,reply) ?? (row.blockedSessionId ? '等待补充' : alertPrefix?.[1] || row.kind);
+  const requestSession = row.requestSessionId && project?.sessions[row.requestSessionId];
+  const canRespond = requestSession && project && requestSession.taskId === row.taskId && !requestSession.linkedAsHistory &&
+    requestSession.runtime?.projectId === row.projectId && requestSession.runtime.workItemId === row.itemId &&
+    !project.tasks[row.taskId]?.manualClosure && (pendingSessionStatus(requestSession) || executionQuestion(requestSession,project));
   const version = row.entry?.artifactId && project?.collaboration?.artifacts.find(artifact => artifact.id === row.entry!.artifactId)?.version;
   const selection=!message && project && row.entry && document.documentElement.dataset.workbench==='desktop' &&
     selectResultReview({snapshot:project,taskId:row.taskId,itemId:row.entry.record.itemId,result:row.entry});
-  const excerpt = !expanded && row.kind === '成果' && !version ? resultExcerpt(receiptNarrative(row.text).body, 72) : '';
-  const icon = row.kind === '成果' ? 'inbox' : row.kind === '分工' ? 'merge' : 'alert';
-  return <li className="qnr-record" data-expanded={expanded} data-kind={row.kind}>
-    <button type="button" className="qnr-record-head" onClick={onSelect} aria-expanded={expanded} aria-controls={expanded ? panel : undefined}>
-      <span className="qnr-meta">
-        <span className="qnr-kind"><Icon name={icon} size={13}/>{row.kind}{version ? ' · v' + version : ''}</span>
-        <span className="qnr-project">{row.projectName}</span>
-        {date && <time dateTime={row.at}>{date}</time>}{unread && <i aria-label="未读"/>}
-      </span>
-      <span className="qnr-badge-state" data-state={status}>{status}</span>
-      <strong>{alertPrefix?.[2] || row.title}</strong>
-      {excerpt && <span className="qnr-excerpt">{excerpt}</span>}
-      <Icon name="chevron-down" size={16}/>
-    </button>
-    {expanded && <div id={panel} className="qnr-record-body">
-      {onComment && <button type="button" className="qr-message-comment" onClick={e=>onComment(e.currentTarget)}><Icon name="message" size={14}/>查看原文批注</button>}
-      {row.entry && project ? selection && 'target' in selection ? <InlineResultReview snapshot={project} entry={row.entry} taskId={row.taskId}/> : <NoteDelivery project={project} taskId={row.taskId} entry={row.entry} message={message} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project}/>}
+  const excerpt = !expanded && (row.kind === '成果' || row.kind === '回复') ? resultExcerpt(workingBody ?? originalBody, 72) : '';
+  const icon = row.kind === '成果' ? 'inbox' : row.kind === '分工' ? 'merge' : row.kind === '回复' ? 'message' : 'alert';
+  return <NoteResultCard resultKind="task" data-kind={row.kind} icon={icon}
+    label={row.kind+(version ? ' · v'+version : '')} title={alertPrefix?.[2] || row.title}
+    metadata={<><span className="qnr-project">{row.projectName}</span>{date && <time dateTime={row.at}>{date}</time>}{unread && <i aria-label="未读"/>}</>}
+    status={<span className="qnr-badge-state" data-state={status}>{status}</span>} excerpt={excerpt}
+    expanded={expanded} onSelect={onSelect} data-clip-note={collectible?noteId:undefined} data-clip-receipt={collectible?row.id:undefined}
+    data-clip-project={collectible?row.projectId:undefined} data-clip-task={collectible?row.taskId:undefined}>
+      {(row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} includeImageSources/>}
+      {collectible && noteId && <ReceiptTextEdit noteId={noteId} receiptId={row.id} original={originalBody} working={workingBody}/>}
+      {onComment && <ContinueInComments onOpen={onComment}/>}
+      <CaptureReceiptSections.Provider value={collectible}>{row.entry && project ? selection && 'target' in selection ? <>{workingBody!==undefined && <div className="qnr-content"><ResultContent text={workingBody}/></div>}<TravelReceiptContent reply={row} body={workingBody ?? originalBody} edited={workingBody!==undefined && workingBody!==originalBody}>{null}</TravelReceiptContent><InlineResultReview snapshot={project} entry={row.entry} taskId={row.taskId}/></> : <NoteDelivery receipt={row} workingBody={workingBody} project={project} taskId={row.taskId} entry={row.entry} message={message} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project} workingBody={workingBody}/>}</CaptureReceiptSections.Provider>
+      {canRespond && <ActivityReply key={row.id} session={requestSession} snapshot={project} onOpen={()=>onOpen(row)}
+        projectDialog confirmTask sourceLabel="在帮你管中查看请求"/>}
       {row.kind !== '成果' && <footer className="qnr-footer">
+        {reply && project && <ReplyConfirmation project={project} row={row} reply={reply}/>}
         <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
           {row.blockedSessionId ? '在帮你管中查看任务' : row.kind === '提醒' ? '处理提醒' : '查看相关任务'} <Icon name="external" size={12}/>
         </button>
       </footer>}
-    </div>}
-  </li>;
+  </NoteResultCard>;
 }

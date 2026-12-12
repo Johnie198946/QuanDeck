@@ -42,6 +42,16 @@ This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin con
 
 Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascade layer overrides every layer regardless of specificity. Put global element styles, such as resets and defaults for `body`, headings, `button`, or `input`, inside `@layer base { ... }` so utility classes on those elements still apply. Tailwind's Preflight already applies `box-sizing: border-box`, removes default margins, and sets `font: inherit` on form controls, so do not repeat those rules.
 
+## 业务、接口与组件治理
+
+改功能前，沿真实入口追踪读取、操作和持久化，查清同一对象还出现在哪些页面。先读现有[客户端架构](docs/client-architecture.md)、[组件协议](docs/component-contracts.md)和[成果模板协议](docs/outcome-note-contract.md)，再决定改动归属。
+
+- **一个业务对象由一个模块写入。** 项目任务使用既有业务命令及任务投影，行程写回项目的同一份 TripPlan，笔记回执和验收各自使用所属记录。页面按项目、笔记或文件版本筛选。重试沿用原身份，保存校验当前修订号。读取历史数据应保留原有内容和顺序。
+- **同一操作共用界面和接口。** 首页和项目共用任务面板；笔记与项目从同一行程生成日历和每日章节；HTML 标记共用选段、位置及版本协议。入口只传作用域、目标和回调。领域规则放在 `src/data`，跨页面读取放在 `src/data/projections`，原生能力经 `DesktopHost` 与已注册的 IPC 进入主进程。
+- **组件有明确的使用位置。** 跨页面基础控件归 `src/components/ui`，多个业务入口共用的工作台面板归已有功能模块。页眉参数复用笔记的分段胶囊，日期选择复用 ReviewDatePicker，封面与条卡沿用组件协议中的布局和键盘操作。旅行、HTML 汇报和研究报告按模板类型选择阅读器。
+- **替换行为时清理旧实现。** 检索静态和动态入口、样式、快捷键、测试与桌面打包清单，迁移调用方后一起移除失去用途的组件、选择器与协议分支。仍在使用的旧数据字段保留兼容读取。有第二个调用场景时再提取共享能力，优先扩展已有组件。
+- **从用户入口验收。** 跨页面功能需核对两端显示、操作后的同步、保存后重开以及相同操作重复执行的结果。交互覆盖键盘和指针，并保留焦点返回。执行 `pnpm architecture:check`、类型检查、相关交互回归、完整测试和构建。架构或组件职责变动时更新对应的已有协议文档。
+
 ## 机票搜索与预订交接
 
 以 [Mindtrip Web 三步订票流程](https://mobbin.com/flows/45230f57-506b-439a-af13-52dcf3d3cd47?tab=screens) 为交互参考。QuanDeck 使用自己的组件和视觉样式。应用内从「帮你记」正文的航班预订卡进入，机票功能由笔记卡片承载。用户说「搜一下香港到迪拜的飞机」时，从搜索条件和候选航班开始；用户选中航班后进入票价方案；用户继续预订时进入行程与费用确认。

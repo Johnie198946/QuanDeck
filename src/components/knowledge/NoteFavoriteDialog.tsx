@@ -41,8 +41,9 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
       .sort((a,b)=>created(b.project)-created(a.project))
       .map(row => {
         const project = row.project, note = notes.get(analysisNoteId(project.id));
+        const summary=directorySummary(row,note);
         return {id:project.id, name:project.name, coverId:note?.coverId,
-          description:directorySummary(row,note).text || project.description || '暂无项目描述'};
+          description:summary.text || (summary.pending ? '等待分析完成' : '暂无项目描述')};
       });
   }, [projects, library.notes]);
   const term = query.trim().toLocaleLowerCase();
@@ -84,7 +85,8 @@ export function NoteFavoriteDialog({noteId, excerpt, library, projects, onSave, 
       select(choices.find(row=>row.id===id) ?? {id,name,description:'暂无项目描述'});
       setCreating(false);
     }}/> : <>
-      <header className="qnf-head"><h2 id={titleId}>收藏到项目</h2><button data-qd-dismiss aria-label="关闭收藏" type="button" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+      <header className="qnf-head"><h2 id={titleId}>收藏到项目</h2><button data-qd-dismiss aria-label="关闭收藏" type="button" disabled={busy}
+        onMouseDown={event=>event.preventDefault()} onClick={onClose}><Icon name="close" size={18}/></button></header>
       <div className="qnf-body">
         <blockquote>{excerpt}</blockquote>
         <div className="qnf-field" onBlur={event=>{

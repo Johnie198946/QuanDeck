@@ -1,0 +1,88 @@
+{
+  "style": "geographic-gouache/3",
+  "parameters": {
+    "frame": {
+      "projection": "Web Mercator, bearing fixed by viewport.angle in radians",
+      "viewport": {
+        "west": 0.770393742250925,
+        "north": 0.36686340670910167,
+        "sizeX": 0.1527402932759278,
+        "sizeY": 0.08331288724141517,
+        "angle": 0
+      },
+      "safeBox": [
+        0,
+        0.09090909090909094,
+        1,
+        0.8181818181818181
+      ],
+      "regions": [
+        "Hong Kong SAR, China",
+        "Seoul, South Korea",
+        "Osaka, Japan"
+      ]
+    },
+    "geography": [
+      "Shanghai",
+      "Beijing",
+      "Hong Kong",
+      "Kolkata",
+      "Chengdu",
+      "Seoul",
+      "Ürümqi",
+      "Kabul",
+      "Tashkent",
+      "Taipei",
+      "New Delhi",
+      "Urumqi",
+      "Dhaka",
+      "Shenzhen",
+      "Delhi",
+      "Tianjin",
+      "Guangzhou",
+      "Zhengzhou",
+      "Wuhan",
+      "Xi'an",
+      "Lahore",
+      "Chongqing",
+      "Hangzhou",
+      "Nanjing",
+      "Nanning",
+      "Shenyang",
+      "Jinan",
+      "Changchun",
+      "Fuzhou",
+      "Dongguan",
+      "Ahmedabad",
+      "Changsha"
+    ],
+    "stops": [
+      {
+        "name": "香港",
+        "anchor": [
+          0.3060433212179188,
+          0.7740909090909093
+        ]
+      },
+      {
+        "name": "首尔",
+        "anchor": [
+          0.5390095711193212,
+          0.2913636363636366
+        ]
+      },
+      {
+        "name": "大阪",
+        "anchor": [
+          0.6939566787820806,
+          0.3883125987690201
+        ]
+      }
+    ],
+    "modes": [
+      "flight",
+      "flight"
+    ],
+    "season": "local natural colors"
+  }
+}

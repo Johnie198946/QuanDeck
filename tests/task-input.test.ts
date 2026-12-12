@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { noteTaskKey, legacyNoteSources } from '../src/data/noteTaskSource';
-import { projectNoteActivity } from '../src/data/noteReceipts';
+import { confirmableNoteReply, projectNoteActivity } from '../src/data/noteReceipts';
 import type { KnowledgeNote } from '../src/data/knowledgeNotes';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
+import { applyCollaboration, confirmRelayReplyCommand } from '../src/data/collaboration';
 import { canReplyToTask } from '../src/data/taskInput';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
 
@@ -48,6 +49,9 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   assert.equal((await base.addTaskInput(projectId, taskId, '  ', 'empty')).ok, false);
   const restored = new LocalWorkdeckDataSource();
   const savedSnapshot = await restored.load();
+  const sentAnchor = projectNoteActivity([savedSnapshot],[note]).receipts.get(note.id)?.[0];
+  assert.deepEqual(sentAnchor?.sources?.map(s=>[s.taskId,s.received]), [[old.taskId,false]], 'sending creates a visible receipt before Agent acknowledgment');
+  assert.equal(sentAnchor?.receipts.length,0, 'saving a task does not fabricate a result');
   const linksBeforeResult = projectNoteActivity([savedSnapshot],[note]).tasksByNote.get(note.id);
   assert.deepEqual(linksBeforeResult?.map(row => [row.projectId,row.taskId]), [[projectId,old.taskId]], 'one persistent link even if the task has multiple source inputs');
   const otherProject = structuredClone(savedSnapshot);
@@ -97,6 +101,76 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   let snapshot = await source.load();
   assert(snapshot.collaboration!.contextPackages.some(context => context.prompt === calls[0].prompt), 'the saved audited prompt is the delivered prompt');
   const sessionId = snapshot.tasks[taskId].sessionIds[0], session = snapshot.sessions[sessionId];
+  const linked = structuredClone(snapshot);
+  const linkedTask = linked.tasks[old.taskId!], answer = linked.sessions[sessionId];
+  const inputId = linkedTask.inputs![0].id;
+  linkedTask.sessionIds = [sessionId];
+  answer.taskId = linkedTask.id;
+  const answerTime = '2026-11-26T09:10:00Z';
+  answer.rounds = [{id:'final-reply', at:answerTime, reply:'## 行程建议'}];
+  answer.dispatchPhase = 'acknowledged';
+  answer.status = 'waiting_reply';
+  const rt = answer.runtime!;
+  Object.assign(rt, {relay:true, taskId:linkedTask.id, taskInputIds:[inputId], finalReplyId:'final-reply'});
+  const first = projectNoteActivity([linked],[note]).receipts.get(note.id)?.find(anchor=>anchor.receipts.some(row=>row.kind==='回复'));
+  assert(first?.sources?.some(source=>source.taskId===linkedTask.id && source.received), 'snapshot records real input acceptance');
+  const noteRow = first.receipts.find(row=>row.kind==='回复')!;
+  const noteTurn = confirmableNoteReply(linked,noteRow);
+  assert(noteTurn && !noteTurn.confirmed);
+  assert.equal(confirmableNoteReply(linked,{...noteRow,replyTurn:{...noteRow.replyTurn!,roundId:'different-turn'}}),undefined);
+  const adjudicated = structuredClone(linked);
+  const confirm = confirmRelayReplyCommand(adjudicated,noteRow.taskId,noteRow.itemId,noteTurn);
+  assert.equal(applyCollaboration(adjudicated,confirm,{kind:'human'}).ok,true);
+  const recorded = projectNoteActivity([adjudicated],[note]).receipts.get(note.id)!.flatMap(anchor=>anchor.receipts).find(row=>row.id===noteRow.id)!;
+  assert(recorded.replyTurn?.confirmed && confirmableNoteReply(adjudicated,recorded)?.confirmed, 'refresh reads acknowledgement from the task');
+  assert.equal(adjudicated.tasks[linkedTask.id].completion,linked.tasks[linkedTask.id].completion);
+  assert.equal(adjudicated.collaboration!.reviews.length,0);
+  assert.equal(applyCollaboration(adjudicated,confirm,{kind:'human'}).replayed,true);
+  // A follow-up in the same run can replace the last final ID without creating a previousTurns entry.
+  const continued = structuredClone(adjudicated);
+  const continuedSession = continued.sessions[sessionId];
+  const currentRound = {id:'new-final',at:'2026-11-26T10:00:00Z',reply:'第二次答复'};
+  const progress = {id:'progress',at:'2026-11-26T09:55:00Z',reply:'我会先核对路线'};
+  continuedSession.rounds.push(progress,currentRound);
+  continuedSession.runtime!.finalReplyId = currentRound.id;
+  continuedSession.runtime!.confirmedReplyId = undefined;
+  const confirmation = continued.collaboration!.events.find(e=>e.type==='relay_reply_confirmed')!;
+  for (const [task,session,run] of [
+    [taskId,sessionId,rt.runId], [linkedTask.id,'other-session',rt.runId], [linkedTask.id,sessionId,'other-run'],
+  ]) continued.collaboration!.events.push({...confirmation,taskKey:task,detail:JSON.stringify([session,run,progress.id])});
+  const continuedRows = () => projectNoteActivity([continued],[note]).receipts.get(note.id)!
+    .flatMap(anchor => anchor.receipts).filter(row => row.kind === '回复');
+  const replyRows = continuedRows();
+  assert.deepEqual(replyRows.map(row=>row.text), [currentRound.reply,noteRow.text]);
+  assert.deepEqual(replyRows[1].replyTurn,{...noteRow.replyTurn,confirmed:true});
+  assert.equal(confirmableNoteReply(continued,replyRows[1]),undefined, 'a historical answer can be read but cannot be accepted as the current reply');
+  continuedSession.status='running';
+  assert.deepEqual(continuedRows().map(row=>row.text),[noteRow.text], 'an active follow-up preserves confirmed history only');
+  continuedSession.runtime!.taskInputIds=[];
+  continuedSession.runtime!.controlDeliveries={['input:'+inputId]:{fingerprint:'source',status:'sent',at:progress.at,sentAt:progress.at}};
+  assert.deepEqual(continuedRows(),[], 'later note inputs cannot inherit earlier confirmed answers');
+  const pendingQuestion = structuredClone(linked);
+  const waiting = pendingQuestion.sessions[sessionId];
+  waiting.runtime!.request = {id:'info-1',kind:'question',prompt:'哪一天出发？'};
+  assert.equal(confirmableNoteReply(pendingQuestion,noteRow),undefined);
+  assert(projectNoteActivity([pendingQuestion],[note]).receipts.get(note.id)!.flatMap(a=>a.receipts).some(row=>row.requestSessionId===sessionId && row.text.includes('哪一天出发')));
+  const receipts = (n:KnowledgeNote) => projectNoteActivity([linked],[note, otherNote]).receipts.get(n.id)
+    ?.flatMap(anchor => anchor.receipts).filter(row => row.kind === '回复').map(row => row.text) ?? [];
+  assert.deepEqual(receipts(note), ['## 行程建议']);
+  assert.deepEqual(receipts(otherNote), [], 'the same text on another note is not a source');
+  answer.status = 'running';
+  assert.deepEqual(receipts(note), [], 'active output is not a settled reply');
+  answer.status = 'waiting_reply';
+  rt.taskInputIds = [];
+  assert.deepEqual(receipts(note), [], 'an unbound turn cannot be attributed to the note');
+  rt.controlDeliveries = {['input:'+inputId]:{fingerprint:'source',status:'sent',at:'2026-11-26T09:00:00Z',sentAt:'2026-11-26T09:15:00Z'}};
+  assert.deepEqual(receipts(note), [], 'an input actually delivered after the answer cannot bind it');
+  rt.controlDeliveries['input:'+inputId].sentAt = '2026-11-26T09:05:00Z';
+  assert.deepEqual(receipts(note), ['## 行程建议']);
+  answer.previousTurns = [{runtime:structuredClone(rt),dispatchPhase:'acknowledged'}];
+  assert.deepEqual(receipts(note), ['## 行程建议'], 'a reply appears once across resumed turn metadata');
+  rt.finalReplyId = null;
+  assert.deepEqual(receipts(note), ['## 行程建议'], 'resuming retains the answer to the previous input');
   assert.equal(canReplyToTask(snapshot, session), false, 'queued executions cannot accept a second prompt');
   assert.equal((await source.controlSession(sessionId, 'reply', { prompt: 'too early' })).ok, false);
   const emit = async (values: Partial<RuntimeEvent>) => {

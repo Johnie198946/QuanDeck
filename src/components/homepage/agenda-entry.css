@@ -53,9 +53,6 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
     max-width:100%; margin:0; overflow:visible; white-space:pre-wrap; overflow-wrap:anywhere;
     text-overflow:clip; color:var(--qr-ink); font-size:13px; line-height:1.5;
   }
-  .qh-ai-schedule .qh-log-latest p {
-    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
-  }
   .qh-log p[data-progress-source=review] {
     font:500 var(--qd-type-label)/1.5 var(--font-sans,system-ui,sans-serif);
     color:var(--qr-ink); letter-spacing:normal;

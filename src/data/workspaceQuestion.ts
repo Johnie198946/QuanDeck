@@ -1,7 +1,7 @@
 import { methodBoards } from './methodBoards';
 import { noteTaskLabel } from './noteTaskLabel';
 import { scheduleOutcomeGroups } from './scheduleOutcomeGroups';
-import { outcomeShelf } from '../components/homepage/outcomeShelf';
+import { outcomeShelf } from './projections/outcomeShelf';
 import { scheduleEntries } from './agendaSchedule';
 import { occurrences, scheduleDate } from './scheduleOccurrence';
 import { buildKnowledgeIndex, searchKnowledge } from './knowledgeIndex';
@@ -9,7 +9,7 @@ import { makeSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSele
 import { noteListItems, type NoteList, type NoteListImage } from './noteListItems';
 import { selectProductAttention, productReminderHidden, readProductReminderActions } from './productAttention';
 import { dateInZone, timeInZone } from './timeline';
-import { projectRegister, type ProjectRegisterNode } from '../components/projects/projectRegister';
+import { projectRegister, type ProjectRegisterNode } from './projections/projectRegister';
 import { monitorActivity } from './monitorActivity';
 import type { Snapshot } from './types';
 

@@ -1,3 +1,6 @@
+import type {TaskInputOptions} from './types';
+import {analysisNoteId} from './projectAnalysisIdentity';
+import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
 import { checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
 import { scheduleEntries } from './agendaSchedule';
 import { briefOriginal, readTaskBriefFields, type TaskBriefFields } from "./taskBriefFields";
@@ -159,7 +162,7 @@ export interface WorkdeckDataSource {
   deleteBlock(blockId: string): Promise<void>;
   saveTaskBrief(projectId: string, taskId: string, fields: TaskBriefFields, expected?: TaskBriefFields): Promise<void>;
   updateTaskTitle(taskId: string, title: string): Promise<void>;
-  addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[], options?: {itemId?:string; personal?:boolean}): Promise<CommandResult>;
+  addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[], options?: TaskInputOptions): Promise<CommandResult>;
   createTaskWithAttachments(text: string, attachments: OutputAttachment[], projectId: string, fromNote?: NoteTaskOrigin, titleSource?: TaskTitleSource, fields?: TaskBriefFields): Promise<NoteDispatchRegistration>;
   setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult>;
   convertTextToTask(blockId: string): Promise<string>;
@@ -558,11 +561,13 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
   async switchProject(_id: string): Promise<CommandResult> { return { ok: false, message: "请使用本地项目工作区" }; }
   async updateProject(id: string, patch: Partial<ProjectInput>): Promise<CommandResult> {
     if (id !== this.state.project.id || (patch.name !== undefined && !patch.name.trim())) return { ok: false, message: "项目名称不能为空" };
+    if (patch.outcomeNoteTemplate !== undefined && !isOutcomeNoteTemplate(patch.outcomeNoteTemplate)) return {ok:false, message:'成果笔记类型无效'};
     let deadline: string | undefined;
     try { deadline = optionalDate(patch.deadline); } catch (error) { return {ok:false,message:String(error)}; }
-    const {setup: _setup, ...fields} = patch;
+    const {setup: _setup, outcomeNoteTemplate, ...fields} = patch;
     this.update(d => {
       d.project = { ...d.project, ...fields, name: fields.name?.trim() ?? d.project.name };
+      if (outcomeNoteTemplate !== undefined) d.project.outcomeNoteTemplate=outcomeNoteTemplate;
       if (patch.deadline !== undefined) d.project.deadline = deadline;
     });
     return { ok: true };
@@ -1108,7 +1113,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation}), ...(fromNote.noteImageIds && {noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
       d.tasks[taskId] = task;
       if (fromNote?.noteSource) this.registerNoteRequirement(d, task, request, fromNote.noteSource);
-      if (fromNote?.noteSource?.noteId === 'project-analysis-' + hashText(projectId)) {
+      if (fromNote?.noteSource?.noteId === analysisNoteId(projectId)) {
         task.title = request.trim();
         task.titleRevision = 1;
         ensureCollaboration(d).tasks[taskId].title = task.title;
@@ -1125,7 +1130,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     });
     return { ok: true, taskId };
   }
-  async addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments: OutputAttachment[] = [], options: {itemId?:string; personal?:boolean} = {}): Promise<CommandResult> {
+  async addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments: OutputAttachment[] = [], options: TaskInputOptions = {}): Promise<CommandResult> {
     const target = (snapshot:Snapshot) => options.itemId ? snapshot.orchestrations?.[taskId]?.items[options.itemId] : snapshot.tasks[taskId];
     const owner = target(this.state);
     if (projectId !== this.state.project.id || !this.state.tasks[taskId] || !owner ||
@@ -1140,14 +1145,22 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     } catch (error) { return { ok:false,message:error instanceof Error ? error.message : String(error) }; }
     if (typeof text !== 'string' || !text.trim() && !files.length || typeof inputId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(inputId)) return { ok:false,message:'请输入内容或添加附件' };
     const content = options.personal ? text.trim() : text;
+    const annotationSource=options.annotationSource;
+    if(annotationSource){
+      const session=this.state.sessions[annotationSource.sessionId];
+      if(options.personal || !session || session.taskId!==taskId || session.linkedAsHistory ||
+        session.runtime?.projectId!==projectId || session.runtime.workItemId!==options.itemId ||
+        annotationSource.runId && session.runtime.runId!==annotationSource.runId)return {ok:false,message:'这份 HTML 的原执行已变化，请查看最新回复。'};
+    }
     const previous = (options.personal ? owner.personalRecords : owner.inputs)?.find(input => input.id === inputId);
     if (previous) {
-      const same = previous.text === content && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);
+      const same = previous.text === content &&
+        JSON.stringify('annotationSource' in previous ? previous.annotationSource : undefined) === JSON.stringify(annotationSource) && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);
       return { ok:same, message:same ? '已保存到任务' : '这条输入已变化，请重新保存' };
     }
     this.update(d => {
       const entity = target(d)!;
-      const entry = {id:inputId,text:content,at:new Date().toISOString(),...(files.length ? {attachments:structuredClone(files)} : {})};
+      const entry = {id:inputId,text:content,at:new Date().toISOString(),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
       if (options.personal) (entity.personalRecords ??= []).push(entry);
       else {
         entity.attachments = merged;
@@ -1216,7 +1229,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       if(this.mode==='local') {
         const c=ensureCollaboration(d);
         for(const key of [taskId,...[...seen].map(item=>taskKey(taskId,item))]) {
-          const task=d.collaboration!.tasks[key];
+          const task=c.tasks[key];
           if(task&&['done','in_review'].includes(task.status)) {
             const reopened=applyCollaboration(d,{projectId:d.project.id,idempotencyKey:uid('scope-change'),type:'reopen',taskId,workItemId:task.workItemId,expectedVersion:task.version,payload:{reason:'新增子任务，重新核对交付范围'}},{kind:'human'});
             if(!reopened.ok)throw new Error(reopened.message);
@@ -2033,7 +2046,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return result;
   }
 
-  async recordPlanConfirmation(planId: string, conclusionId: string | undefined, confirmed: string[], projectId?: string): Promise<CommandResult> {
+  async recordPlanConfirmation(planId: string, conclusionId: string | undefined, confirmed: string[], _projectId?: string): Promise<CommandResult> {
     const plan = this.state.ideaPlans?.[planId];
     if (!plan || conclusionId && !plan.discussion?.conclusions.some(c => c.id === conclusionId)) return { ok: false, message: '讨论结论不存在' };
     if (!Array.isArray(confirmed) || confirmed.length > 100 || confirmed.some(text => typeof text !== 'string' || !text.trim() || text.length > 10000)) return { ok: false, message: '确认信息格式无效' };
@@ -2053,7 +2066,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok: true, message: '确认信息已保存到项目台帐' };
   }
 
-  async approvePlan(planId: string, conclusionId?: string, projectId?: string, expectedDraftVersion?: number): Promise<CommandResult & { added?: number; approvedDraftVersion?:number }> {
+  async approvePlan(planId: string, conclusionId?: string, _projectId?: string, expectedDraftVersion?: number): Promise<CommandResult & { added?: number; approvedDraftVersion?:number }> {
     const plan = this.state.ideaPlans?.[planId];
     if (!plan) return { ok: false, message: "方案不存在" };
     const conclusion = conclusionId ? plan.discussion?.conclusions.find(c => c.id === conclusionId) : undefined;
@@ -2880,7 +2893,7 @@ const CONFIG_COMMANDS = new Set(['registerAgent', 'addCustomAgent', 'updateCusto
 /** Each project has its own command engine. A pending command can never mutate the project selected later. */
 export interface LocalWorkdeckDataSource extends WorkdeckDataSource {}
 export class LocalWorkdeckDataSource {
-  async addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments: OutputAttachment[] = [], options: {itemId?:string; personal?:boolean} = {}): Promise<CommandResult> {
+  async addTaskInput(projectId: string, taskId: string, text: string, inputId: string, attachments: OutputAttachment[] = [], options: TaskInputOptions = {}): Promise<CommandResult> {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return { ok: false, message: '项目不存在' };
     return this.engine(projectId).addTaskInput(projectId, taskId, text, inputId, attachments, options);
@@ -3353,6 +3366,7 @@ export class LocalWorkdeckDataSource {
 
   async createProject(input: ProjectInput): Promise<ProjectCreateResult> {
     if (this.readError) throw this.readError;
+    if (input.outcomeNoteTemplate !== undefined && !isOutcomeNoteTemplate(input.outcomeNoteTemplate)) return {ok:false, message:'成果笔记类型无效'};
     const request = input.setup ? input.setup.requestId : input.requestId;
     if (!input.setup && request === undefined) return this.commitNewProject(input);
     if (typeof request !== 'string' || !/^[a-f0-9-]{36}$/i.test(request)) return {ok:false,message:'创建草稿已失效，请重新打开'};
@@ -3360,7 +3374,7 @@ export class LocalWorkdeckDataSource {
     const existing = this.library.projects[id];
     if (existing) {
       if (existing.project.deletedAt) return {ok:false,message:'同一草稿创建的项目已归档'};
-      if (input.setup || existing.project.creationFingerprint) {
+      if (input.setup || input.outcomeNoteTemplate || existing.project.creationFingerprint) {
         let fingerprint: string;
         try { fingerprint = await projectCreationFingerprint(input); }
         catch (cause) { return {ok:false,message:cause instanceof Error ? cause.message : '项目草稿无效'}; }
@@ -3400,10 +3414,10 @@ export class LocalWorkdeckDataSource {
       if (input.setup?.background !== undefined && (typeof input.setup.background !== 'string' || input.setup.background.length > 16000))
         throw Error('项目背景最多 16000 字，请精简或改用附件');
       if (input.setup && !input.description?.trim()) throw Error('请先填写项目目标');
-      if (input.setup) creationFingerprint = await projectCreationFingerprint(input);
+      if (input.setup || (input.requestId && input.outcomeNoteTemplate)) creationFingerprint = await projectCreationFingerprint(input);
       if (input.setup?.understanding !== undefined) understanding = readConfirmedUnderstanding(input.setup.understanding, files);
     } catch (error) { return {ok:false,message:error instanceof Error ? error.message : '项目草稿无效'}; }
-    const snapshot = createEmptySnapshot({ id: projectId, name, ...(creationFingerprint && {creationFingerprint}), ...(understanding ? {understanding} : {}), description: input.description?.trim() ?? '', color: input.color ?? '#075AF2', createdAt: new Date().toISOString(), ...(deadline ? {deadline} : {}), ...(input.ownerName?.trim() ? {ownerName:input.ownerName.trim().slice(0, 40)} : {}) });
+    const snapshot = createEmptySnapshot({ id: projectId, name, ...(input.outcomeNoteTemplate && {outcomeNoteTemplate:input.outcomeNoteTemplate}), ...(creationFingerprint && {creationFingerprint}), ...(understanding ? {understanding} : {}), description: input.description?.trim() ?? '', color: input.color ?? '#075AF2', createdAt: new Date().toISOString(), ...(deadline ? {deadline} : {}), ...(input.ownerName?.trim() ? {ownerName:input.ownerName.trim().slice(0, 40)} : {}) });
     snapshot.agents = this.library.agents.map(agent => ({
       ...structuredClone(agent),
       today: { minutes: null, tokens: null, sessions: null },
@@ -3565,6 +3579,7 @@ export class LocalWorkdeckDataSource {
   async updateProject(id: string, patch: Partial<ProjectInput>): Promise<CommandResult> {
     if (!this.library.projects[id] || this.library.projects[id].project.deletedAt) return { ok: false, message: '项目不存在或已删除' };
     if (patch.name !== undefined && (!patch.name.trim() || patch.name.trim().length > 80)) return { ok: false, message: '项目名称请填写 1–80 个字' };
+    if (patch.outcomeNoteTemplate !== undefined && !isOutcomeNoteTemplate(patch.outcomeNoteTemplate)) return {ok:false, message:'成果笔记类型无效'};
     if (patch.color !== undefined && !/^#[0-9a-f]{6}$/i.test(patch.color)) return { ok: false, message: '项目颜色无效' };
     if (patch.workspacePath !== undefined) {
       const current=this.library.projects[id];

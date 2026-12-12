@@ -1,5 +1,5 @@
 import {TaskReviewPanel} from '../../../ui/workbench/TaskReviewPanel';
-import {requestedChoices} from '../../../ui/workbench/projectTaskDeliveries';
+import {requestedChoices} from '../../data/projections/projectTaskDeliveries';
 import { useEffect, useRef, useState } from 'react';
 import { TaskWorkspaces } from '../runtime/TaskWorkspace';
 import { SharedDecisions } from './SharedDecisions';
@@ -18,7 +18,7 @@ import type { ProjectTreeRow } from './ProjectGantt';
 import { requestProductDispatch } from '../deck/ProductExecution';
 
 import { NoteDispatchTrail, TaskResultPreview, type OpenNoteSource } from './NoteDispatchTrail';
-import type { BoardResult } from '../homepage/homeBoardData';
+import type { BoardResult } from '../../data/projections/homeBoardData';
 
 export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,close,showResults,onOpenNote,results,openDecisionTask}: {row:ProjectTreeRow;readingResearch?:boolean;openDecisionTask?:(key:string)=>void;datesOnly?:boolean;close?:()=>void;showResults:(id?:string)=>void;onOpenNote:OpenNoteSource;results:BoardResult[]}) {
   const {api,snap,toast,openTaskDirection,openWorkspace,openSourceSession}=useWorkdeck();

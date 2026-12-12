@@ -1,3 +1,4 @@
+import { collectMapPhoto } from './maps/tripCoverPhotos';
 import { applyNoteAction } from './noteActions';
 import { outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraft';
 import type { OutputAttachment } from './types';
@@ -8,9 +9,9 @@ import { outcomeUrl, todoLineText, type NoteTodo } from './noteTodos';
 import { checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
 import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
-import { eraseKnowledgeNote, unreferencedNoteFiles, outcomeFileIds } from './deleteKnowledgeNote';
+import { eraseKnowledgeNote, unreferencedNoteFiles, generatedAndOutcomeFileIds } from './deleteKnowledgeNote';
 import { removeOutputFile } from './outputFiles';
-import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, locateSelection, parseKnowledge, updateNote, type NoteSelection, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
+import { emptyKnowledge, KNOWLEDGE_FILES, KNOWLEDGE_STORAGE_KEY, locateSelection, parseKnowledge, updateNote, type NoteSelection, type NoteRecord, type ReceiptClipSource, type KnowledgeNote, type KnowledgeLibrary } from './knowledgeNotes';
 
 const changed = 'quandeck:personal-knowledge';
 let mutationTail: Promise<void> = Promise.resolve();
@@ -35,6 +36,7 @@ export async function fileNoteQuote(projectId: string, noteId: string, lineIndex
     if (!quotes.some(q => q.projectId === projectId && q.lineIndex === lineIndex && q.text === expectedText))
       quotes.push({ id, projectId, lineIndex, text: expectedText, markdown: rawLine === expectedText ? undefined : rawLine, at });
   },noteId);
+  collectMapPhoto(expectedText);
 }
 
 type CollectionProject = { id: string; name: string };
@@ -44,7 +46,7 @@ export async function collectNoteSelection(target: CollectionProject | Collectio
   if (!projects.length || projects.some(project => !project.id)) throw Error('请选择有效的项目。');
   const createdAt = new Date().toISOString();
   const entries = projects.map(project => ({id:crypto.randomUUID(), project:{id:project.id, name:project.name}}));
-  return mutateKnowledge(library => {
+  const saved=await mutateKnowledge(library => {
     const note = library.notes.find(item => item.id === noteId && !item.archivedAt);
     if (!note || !selection.quote.trim() || locateSelection(note.body,selection) === undefined)
       throw Error('这段原文刚有变化，请重新选择。');
@@ -57,6 +59,29 @@ export async function collectNoteSelection(target: CollectionProject | Collectio
       (note.records ??= []).unshift({...entry, createdAt, title, body:selection.quote, selection, ...(attachments.length && {attachments})});
     }
   },noteId);
+  collectMapPhoto(selection.quote);
+  return saved;
+}
+
+/** Persist the selected public reply alongside its originating note. Reply offsets belong to the
+ * rendered receipt, never to the editable body of the note. */
+export async function collectReceiptSelection(targets:CollectionProject[], noteId:string, source:ReceiptClipSource, body:string, tripMap?:NoteRecord['tripMap']) {
+  if (!targets.length || targets.some(project=>!project.id) || !source.quote.trim() || !body.trim())
+    throw Error('请选择要收藏的内容和项目。');
+  const projects = targets.map(project=>({project:{id:project.id,name:project.name},id:crypto.randomUUID()}));
+  const createdAt=new Date().toISOString(), title=source.quote.split('\n')[0].trim().slice(0,100);
+  const saved=await mutateKnowledge(library=>{
+    const note=library.notes.find(note=>note.id===noteId && !note.archivedAt);
+    if (!note) throw Error('来源笔记已移除，请重新打开。');
+    const records=note.records??=[];
+    for (const entry of projects) {
+      if (records.some(record=>record.project?.id===entry.project.id && record.receiptSource?.receiptId===source.receiptId &&
+        record.receiptSource.offset===source.offset && record.receiptSource.quote===source.quote)) continue;
+      records.unshift({...entry, createdAt, title, body, receiptSource:source,...(tripMap && {tripMap})});
+    }
+  },noteId);
+  collectMapPhoto(body,tripMap);
+  return saved;
 }
 
 export async function unfileNoteQuote(noteId: string, filingId: string) {
@@ -89,15 +114,15 @@ export function mutateKnowledge(
     for (let attempt = 0; attempt < 4; attempt++) {
       const before = host?.readKnowledge ? await host.readKnowledge() : localStorage.getItem(KNOWLEDGE_STORAGE_KEY);
       const library = parseKnowledge(before);
-      const previousReceipts=library.notes.flatMap(outcomeFileIds);
+      const previousManagedFiles=library.notes.flatMap(generatedAndOutcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
-      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate]);
+      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate, edited.receiptEdits]);
       const previousDetails=details();
       mutate(library);
       if (edited && details()!==previousDetails) edited.updatedAt=new Date().toISOString();
-      if (previousReceipts.length) {
-        const retained=new Set(library.notes.flatMap(outcomeFileIds));
-        const removed=previousReceipts.filter(id=>!retained.has(id));
+      if (previousManagedFiles.length) {
+        const retained=new Set(library.notes.flatMap(generatedAndOutcomeFileIds));
+        const removed=previousManagedFiles.filter(id=>!retained.has(id));
         if (removed.length) library.orphanedNoteFiles=[...new Set([...(library.orphanedNoteFiles ?? []),...removed])];
       }
       const payload = JSON.stringify(library);
@@ -146,14 +171,18 @@ export function saveNoteGraphLinks(rootId: string, initialIds: readonly string[]
   }, undefined, 'manual-graph-links');
 }
 
+export async function createNoteTodo(text:string,lineIndex:number):Promise<NoteTodo> {
+  const now = new Date();
+  const dueAt = await desktopHost()?.resolveNoteTodoDue?.(text) ?? resolveNoteTodoDue(text, now);
+  const createdAt=now.toISOString();
+  return {id:crypto.randomUUID(),text,lineIndex,dueAt,createdAt,...(matchesDayEnd(text,createdAt,dueAt) && {dayEnd:true})};
+}
+
 export async function addNoteTodo(noteId: string, lineIndex: number, expectedBody: string): Promise<NoteTodo> {
   const line = expectedBody.split('\n')[lineIndex];
   const text = line === undefined ? '' : todoLineText(line);
   if (!Number.isSafeInteger(lineIndex) || !text) throw new Error('请先在这行写下待办内容');
-  const now = new Date();
-  const dueAt = await desktopHost()?.resolveNoteTodoDue?.(text) ?? resolveNoteTodoDue(text, now);
-  const createdAt = now.toISOString();
-  const candidate: NoteTodo = { id: crypto.randomUUID(), text, lineIndex, dueAt, createdAt, ...(matchesDayEnd(text,createdAt,dueAt) && {dayEnd:true}) };
+  const candidate = await createNoteTodo(text,lineIndex);
   const library = await mutateKnowledge(library => {
     const note = library.notes.find(item => item.id === noteId);
     if (!note || note.body !== expectedBody) throw new Error('笔记刚有改动，请在最新的一行添加待办');

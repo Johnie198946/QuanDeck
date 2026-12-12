@@ -11,7 +11,7 @@
 .qsa-context button svg { flex:none; }
 .qsa-card h3 { margin:6px 0 0; max-width:85ch; font-weight:640; font-size:clamp(15px,1.2vw,18px); line-height:1.5; color:var(--qs-ink,#181c21); white-space:pre-wrap; overflow-wrap:anywhere; }
 .qsa-act { min-height:33px; justify-content:center; gap:7px; padding:5px 15px; border:0; border-radius:var(--qs-pill,99px); background:var(--qr-ink,#111); color:var(--qs-on-blue,#fff); font-size:12px; font-weight:650; white-space:nowrap; }
-.qsa-act:hover,.qsb-new:hover { filter:brightness(.94); }
+.qsa-act:hover { filter:brightness(.94); }
 @media(max-width:480px) {
   .qsa-card { grid-template-columns:minmax(0,1fr); gap:9px; padding:12px; }
   .qsa-act { justify-self:start; }

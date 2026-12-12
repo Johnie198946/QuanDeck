@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import type { ActivityModule, ActivityReview } from '../../data/activityReview';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
+import { reconcileRecapRows, workCategory, type WorkCategory } from '../../data/dailyRecap';
 import { nextDate } from '../../data/timeline';
 import { kindLabels, workReport } from '../../data/workReport';
 import { desktopHost } from '../../integration/desktop';
@@ -84,37 +85,38 @@ function RecapItem({ item }: { item: Item }) {
 }
 
 function RecapOverview({ items, unit }: { items: Item[]; unit: string }) {
-  const [filter, setFilter] = useState<ActivityModule>();
+  const [filter, setFilter] = useState<WorkCategory>();
   const restId = useId();
-  const sources = new Map<string, ActivityModule>();
+  const categories = { ...activityModuleNames, mixed: '跨模块', unknown: '未归类' };
+  const sourceCount = new Set(items.flatMap(item => item.sources.map(source => source.ref))).size;
+  const counts = new Map<WorkCategory, number>();
   for (const item of items) {
-    for (const source of item.sources) sources.set(source.ref, source.module);
+    const category = workCategory(item.sources);
+    counts.set(category, (counts.get(category) ?? 0) + 1);
   }
-  const counts = new Map<ActivityModule, number>();
-  for (const module of sources.values()) counts.set(module, (counts.get(module) ?? 0) + 1);
   const distribution = Array.from(counts).sort((a, b) => b[1] - a[1]);
   const active = filter && counts.has(filter) ? filter : undefined;
-  const visible = active ? items.filter(item => item.sources.some(source => source.module === active)) : items;
+  const visible = active ? items.filter(item => workCategory(item.sources) === active) : items;
   return <div className="qh-recap-overview">
     <div className="qh-recap-figure">
       <div className="qh-recap-count"><strong>{items.length}</strong><span>{unit}</span></div>
-      {sources.size > 0 && <>
-        <div className="qh-recap-chart-label">来源分布 <span>{sources.size} 条</span></div>
+      {items.length > 0 && <>
+        <div className="qh-recap-chart-label">{unit === '项工作' ? '工作分布' : '记录分布'} {unit === '项工作' && <span>{sourceCount} 条原始记录</span>}</div>
         <div className="qh-recap-strip" aria-hidden="true">
           {distribution.map(([module, count]) => <i key={module} data-module={module} style={{flexGrow: count}}>
-            {sources.size <= 20 && Array.from({length: count}, (_, index) => <span key={index}/>)}
+            {items.length <= 20 && Array.from({length: count}, (_, index) => <span key={index}/>)}
           </i>)}
         </div>
         <div className="qh-recap-legend" role="group" aria-label="按来源筛选工作">
           {distribution.map(([module, count]) => <button key={module} type="button" data-module={module}
             aria-pressed={active === module} onClick={() => setFilter(active === module ? undefined : module)}>
-            <i aria-hidden="true"/>{activityModuleNames[module]} <b>{count}</b>
+            <i aria-hidden="true"/>{categories[module]} <b>{count}</b>
           </button>)}
         </div>
       </>}
     </div>
     <div className="qh-recap-items" key={active ?? 'all'}>
-      {active && <div className="qh-recap-filter"><span>{activityModuleNames[active]} · {visible.length} {unit}</span>
+      {active && <div className="qh-recap-filter"><span>{categories[active]} · {visible.length} {unit}</span>
         <button type="button" onClick={() => setFilter(undefined)}>显示全部</button></div>}
       {visible.slice(0, 3).map(item => <RecapItem item={item} key={item.id}/>)}
       {visible.length > 3 && <details className="qh-recap-rest"><summary aria-controls={restId}>
@@ -133,7 +135,8 @@ export function DailyRecap(props: Props) {
   const archive = review?.days[date];
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const facts = useMemo(() => archive ? [] : workReport(projects, notes, undefined, date, date, zone), [archive, projects, notes, date, zone]);
-  const items: Item[] = archive ? archive.rows.map(row => ({ ...row,
+  const rows = useMemo(() => archive ? reconcileRecapRows(archive.rows, projects) : [], [archive, projects]);
+  const items: Item[] = archive ? rows.map(row => ({ ...row,
     sources: row.sources.map(source => ({ ...source, label: activityModuleNames[source.module], open: openArchiveSource(source.ref, props) })),
   })) : facts.map(fact => ({ id: fact.id, title: fact.title, details: [fact.detail || kindLabels[fact.kind]],
     sources: [{ ref: fact.id, module: fact.note ? 'notes' : 'projects', title: fact.title, label: [kindLabels[fact.kind], fact.projectName].filter(Boolean).join(' · '),

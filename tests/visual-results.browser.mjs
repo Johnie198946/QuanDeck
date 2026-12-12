@@ -137,8 +137,7 @@ try {
   await page.getByRole('dialog').getByRole('img',{name:'子目录的图'}).waitFor();
   await page.keyboard.press('Escape');
   await doc.getByText('已失效的图片（请从来源会话查看）').waitFor();
-  assert.equal(externalReads,0,'external photos require user interaction');
-  await doc.getByRole('button',{name:'加载图片',exact:true}).click();
+  await doc.getByRole('img',{name:'来源图片',exact:true}).scrollIntoViewIfNeeded();
   await doc.getByRole('img',{name:'来源图片',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('img[alt="来源图片"]')?.naturalWidth > 100);
   assert.equal(externalReads,1,'external photo was loaded exactly once');

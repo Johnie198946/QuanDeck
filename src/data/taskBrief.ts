@@ -1,5 +1,5 @@
-import { boardStates, homeBoardCards, type BoardCard } from '../components/homepage/homeBoardData';
-import { decisionEvidence } from '../components/homepage/projectBriefs';
+import { boardStates, homeBoardCards, type BoardCard } from './projections/homeBoardData';
+import { decisionEvidence } from './projections/projectBriefs';
 import { taskKey } from './collaboration';
 import { hashText } from './contentHash';
 import type { KnowledgeNote } from './knowledgeNotes';

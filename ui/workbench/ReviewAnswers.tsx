@@ -1,3 +1,4 @@
+import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/runtime/HtmlAnnotationContext';
 import { readableBlocks } from './NoteBlocks';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
@@ -43,8 +44,8 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose, 
   </dialog>;
 }
 
-export function ReviewAnswers({ renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
-  renderQuote:(quote:string)=>ReactNode;
+export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
+  noteId:string; renderQuote:(quote:string)=>ReactNode;
   onInsert:(id:string)=>Promise<void>; pendingAnswerId?:string; items: NoteExpansion[]; body: string; renderAnswer: (item: NoteExpansion) => ReactNode;
   renderFollowUp: (item:NoteExpansion)=>ReactNode; openRequest?:{answerId:string; question:string; quote:string; parentAnswerId?:string}; requestStatus?:ReactNode; openAnswer?:{id:string};
   composer?: ReactNode; composerTitle: string; composerQuote: string; sourceSelection?: NoteSelection; onDismissComposer: () => void;
@@ -105,6 +106,11 @@ export function ReviewAnswers({ renderQuote, onInsert, pendingAnswerId, items, b
     setError('');
     requestAnimationFrame(() => writer?.focus({ preventScroll: true }));
   }
+  function openComments(id:string) {
+    closeDrawer();
+    reading?.open({kind:'comments',id:'answer:'+id});
+    requestAnimationFrame(()=>reading?.commentHost?.querySelector<HTMLTextAreaElement>('.qn-comment-card[data-active=true] textarea[aria-label="追问"]')?.focus());
+  }
   if (!composing && !chosen && !request) return null;
   return <div ref={region} className="qr-answers">
     <AnswerPanel label={composing ? composerTitle : '选段回答'}
@@ -121,15 +127,12 @@ export function ReviewAnswers({ renderQuote, onInsert, pendingAnswerId, items, b
       </ul>}
       {turns.map(item => <section className="qr-chat-turn" key={item.id}>
         <h3>{item.question}</h3>
-        <div className="qr-answer-rich">{renderAnswer(item)}</div>
+        <HtmlAnnotationScope scope={reading && !item.sourceIdeaId ? answerAnnotationScope(noteId,item.id) : undefined}
+          onAdd={()=>openComments(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>
       </section>)}
       {waiting && <section className="qr-chat-turn"><h3>{request.question}</h3>{requestStatus}</section>}
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
-      {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>{
-        closeDrawer();
-        reading.open({kind:'comments',id:'answer:'+chosen.id});
-        requestAnimationFrame(()=>reading.commentHost?.querySelector<HTMLTextAreaElement>('.qn-comment-card[data-active=true] textarea[aria-label="追问"]')?.focus());
-      }}>在批注中继续</button>}
+      {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openComments(chosen.id)}>在批注中继续</button>}
       {error && <p className="qr-answer-notice" role="alert">{error}</p>}
     </AnswerPanel>
   </div>;

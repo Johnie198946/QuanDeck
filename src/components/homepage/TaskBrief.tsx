@@ -4,7 +4,7 @@ import type { Snapshot } from '../../data/types';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
 import { Icon } from '../ui/Icon';
-import { cardTakeaway, type BoardCard } from './homeBoardData';
+import { cardTakeaway, type BoardCard } from '../../data/projections/homeBoardData';
 import './task-brief.css';
 
 const labels = {origin:'缘由',current:'进展',next:'下一步'};

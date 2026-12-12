@@ -1,12 +1,17 @@
 import {useMemo} from 'react';
 import {HtmlPreview} from '../../src/components/runtime/HtmlPreview';
 import {ResultMarkdown} from '../../src/components/results/ResultDocument';
+import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {Icon} from '../../src/components/ui/Icon';
 import {collectionPlace} from './collectionPlace';
 import {collectionTextFormat} from './collectionText';
 import {excerpt} from './collectionPresentation';
 
-export function CollectionTextPreview({text,title,quote=false,sample=false}:{text:string;title:string;quote?:boolean;sample?:boolean}) {
+type PreviewProps={text:string;title:string;quote?:boolean;sample?:boolean};
+export function CollectionTextPreview(props:PreviewProps) {
+  return <><CollectionBody {...props}/>{!props.sample && <SavedDirectionsMap text={props.text}/>}</>;
+}
+function CollectionBody({text,title,quote=false,sample=false}:PreviewProps) {
   const format=collectionTextFormat(text,quote);
   const plain=useMemo(()=>{
     if (format==='HTML' && sample) {

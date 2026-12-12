@@ -2,7 +2,7 @@ import { writerLines } from '../../src/components/knowledge/noteEditorLines';
 import { notePassage } from '../../src/components/knowledge/noteSelectionRange';
 import { todoLineText } from '../../src/data/noteTodos';
 import { makeSelection } from '../../src/data/knowledgeNotes';
-import { noteSelectionTaskKey, noteTaskKey, type NoteSourceRef } from '../../src/data/noteTaskSource';
+import { dispatchSourceKey, type NoteSourceRef } from '../../src/data/noteTaskSource';
 import type { WorkdeckDataSource } from '../../src/data/repository';
 
 interface TaskExcerpt { text: string; source: NoteSourceRef; key: string }
@@ -24,7 +24,7 @@ export function savedAnalysisTask(noteId: string, body: string, index: number, t
   const match = raw.indexOf(text);
   const from = offset + Math.max(match,0);
   const source = {noteId, lineIndex:index, selection:makeSelection(body, from, match < 0 ? offset + raw.length : from + text.length)};
-  return {text, source, key:noteTaskKey(noteId,index,text)};
+  return {text, source, key:dispatchSourceKey(source,text,'line')};
 }
 
 /** Resolve the heading against live editor lines so unsaved edits and repeated titles
@@ -53,7 +53,7 @@ export function tasksUnderHeading(root: HTMLElement, heading: HTMLElement, noteI
     const textAt = raw.indexOf(row.text);
     const from = start + Math.max(0, textAt);
     const source = {noteId, lineIndex:row.lineIndex, selection:makeSelection(body, from, textAt < 0 ? start + raw.length : from + row.text.length)};
-    tasks.push({text:row.text, source, key:noteTaskKey(noteId, row.lineIndex, row.text)});
+    tasks.push({text:row.text, source, key:dispatchSourceKey(source,row.text,'line')});
   }
   if (!tasks.length) return;
   const rect = heading.getBoundingClientRect();
@@ -86,7 +86,7 @@ export function readTaskSelection(root: HTMLElement, noteId: string, body: strin
     const source: NoteSourceRef = { noteId, lineIndex: line.lineIndex, selection: makeSelection(body, from, to) };
     // Selecting a whole row alone or inside a larger range yields one task,
     // including when the surrounding Markdown list markers differ.
-    const key = text === line.text ? noteTaskKey(noteId, line.lineIndex, text) : noteSelectionTaskKey(source, text);
+    const key = dispatchSourceKey(source,text,text === line.text ? 'line' : 'selection');
     tasks.push({ text, source, key });
   }
   if (!tasks.length) return;

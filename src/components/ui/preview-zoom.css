@@ -1,0 +1,12 @@
+.qd-preview-zoom {
+  display:flex; align-items:center; flex:none; gap:2px;
+  color:var(--qr-ink,var(--qd-text)); font-variant-numeric:tabular-nums;
+}
+.qd-preview-zoom button {
+  display:grid; place-items:center; min-width:32px; height:32px; padding:0 6px;
+  border:0; border-radius:8px; background:transparent; color:inherit; font-size:18px; cursor:pointer;
+}
+.qd-preview-zoom button:nth-child(2) {min-width:56px;font-size:13px}
+.qd-preview-zoom button:enabled:hover {background:var(--qr-hover,var(--qd-inset))}
+.qd-preview-zoom button:disabled {opacity:.35;cursor:default}
+.qd-preview-zoom button:focus-visible {outline:2px solid currentColor;outline-offset:1px}

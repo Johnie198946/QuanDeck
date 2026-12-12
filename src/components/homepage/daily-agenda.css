@@ -2,15 +2,6 @@
 html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-agenda {
   box-shadow:none;
   > .qh-panel-scroll { container: agenda-list / inline-size; }
-  .qh-agenda-groups { display:grid; gap:20px 28px; align-items:start; }
-  .qh-agenda-groups > section { min-width:0; }
-  .qh-agenda-groups h2 {
-    display:flex; align-items:center; gap:8px; min-height:32px; margin:0 0 8px;
-    color:var(--qr-ink); font-size:18px; font-weight:650;
-  }
-  .qh-agenda-groups h2 button { min-height:32px; padding:0; font:inherit; }
-  .qh-agenda-groups h2 span { color:var(--qr-muted); font-size:14px; font-weight:500; }
-
   .qh-schedule-heading {
     display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; gap:12px;
     margin-bottom:0;
@@ -87,13 +78,5 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qr-age
     .qh-agenda-week-heading .qh-week-step:last-child { grid-column:4; }
     .qh-agenda-datebar .qh-week { grid-area:1 / 3 / span 2; border-bottom:0; }
     .qh-schedule-summary { grid-area:2 / 1; align-self:start; margin:3px 0 0; }
-  }
-}
-@container agenda-list (min-width:960px) {
-  .qr-agenda .qh-agenda-groups:has(> section + section) { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
-@container agenda-list (min-width:820px) {
-  .qr-agenda .qh-agenda-groups > section:only-child > .qh-schedule-list:has(> li + li) {
-    grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; align-items:start;
   }
 }

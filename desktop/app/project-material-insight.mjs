@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isAnalysisReceipt, profileKey } from './knowledge-graph-agent.mjs';
+import { isAnalysisReceipt, profileKey } from './assistant-protocol.mjs';
 
 const text = {type:'string'};
 const object = properties => ({type:'object',additionalProperties:false,required:Object.keys(properties),properties});

@@ -1,3 +1,4 @@
+import {analysisNoteId} from './projectAnalysisIdentity';
 import { deriveLedger, taskDependencyReady, type LedgerRow } from "./collaboration";
 import { currentChangeRequestFor } from "./deliveryReview";
 import { redactRuntimeText } from "./runtimePresentation";
@@ -115,7 +116,7 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
   );
   // The saved project conversation is owned by its canonical analysis note.
   // Rows keep the stable turn id when an interrupted attempt is retried.
-  const chatNote = byId.get('project-analysis-' + hashText(projectId)) as ChatNote | undefined;
+  const chatNote = byId.get(analysisNoteId(projectId)) as ChatNote | undefined;
   const chat = (chatNote?.projectAnalysisChat ?? []).filter(row => row.status !== 'guide').map(row => ({
     noteId: chatNote!.id, id: row.id, at: row.at, question: row.question, status: row.status,
     ...(row.reply?.source && {source: row.reply.source}),

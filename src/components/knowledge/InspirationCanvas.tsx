@@ -698,8 +698,10 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
       onKeyDown={e=>{if(e.key==="Escape" && !(e.target as Element).closest("dialog")){clear(); setRegionTool(false);}}}
       onDragOver={event => { if (current && event.dataTransfer.types.some(t => ["Files","text/uri-list","text/plain"].includes(t))) event.preventDefault(); }}>
       <div className="qd-logic-board">
-        <header className="qd-method-head qd-detail-titlebar">
-          <div className="qd-method-head-start">{document.documentElement.dataset.workbench === 'desktop' && <button type="button" className="qi-workflow-back" title="返回画布列表" aria-label="返回画布列表" onClick={()=>{setAction(undefined);setDirectory(true);}}><Icon name="chevron-left" size={17}/></button>}
+        <header className="qd-method-head qd-detail-titlebar qd-centered-header">
+          <div className="qd-header-start">{document.documentElement.dataset.workbench === 'desktop' && <button type="button" className="qi-workflow-back" title="返回画布列表" aria-label="返回画布列表" onClick={()=>{setAction(undefined);setDirectory(true);}}><Icon name="chevron-left" size={17}/></button>}
+          </div>
+          <div className="qd-method-head-start qd-header-controls qd-header-center">
             {current && <label className="qd-board-switch"><Icon name="merge" size={17}/><select aria-label="切换画布" value={current.id} onChange={e=>{const id=e.target.value;void write(fresh=>switchMethodBoard(fresh,id));}}>
               {available.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
             </select><Icon name="chevron-down" size={14}/></label>}
@@ -709,7 +711,7 @@ function CanvasEditor({directory,setDirectory,initialSelection, initialTemplateI
               {menu && <div>{tool("pencil","重命名画布",()=>{setMenu(false);setAction("rename");})}{tool("trash","删除画布",()=>{setMenu(false);setAction("delete");})}</div>}
             </div>}
           </div>
-          <div className="qd-method-head-end">
+          <div className="qd-method-head-end qd-header-end">
             <button onClick={()=>setAction("templates")}><Icon name="folder" size={16}/><span>方法模板库</span></button>
             {current && <button className="qd-method-save" disabled={!board.nodes.length} onClick={()=>setAction("save")}><Icon name="inbox" size={16}/><span>存为模板</span></button>}
             {current && <>

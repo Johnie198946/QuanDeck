@@ -8,11 +8,11 @@
 }
 .qh-home-heading-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
   align-items: center;
   gap: 8px;
 }
-.qh-home-heading-row > :is(h1, h2), .qh-home-heading-row h2 > button {
+.qh-home-heading-row :is(h1, h2), .qh-home-heading-row h2 > button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -32,13 +32,12 @@
   gap: 6px;
   min-width: 0;
 }
-.qh-home-controls:only-child { grid-column: 1 / -1; }
 .qh-home-controls > :is(button, [role=group]) { flex: none; }
 .qh-home-view-switch { white-space: nowrap; }
 .qh-home-view-switch button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .qh-home-view-switch small { font-size: .9em; font-variant-numeric: tabular-nums; opacity: .82; }
 .qh-home-view-switch .qh-view-short { display: none; }
-html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules[data-panel-focus] .qh-home-controls > :is(.qr-schedule-add,.qh-home-add) {
+html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls > :is(.qr-schedule-add,.qh-home-add) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -58,7 +57,7 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules[data-pa
 }
 .qh-home-controls .qh-panel-toggle { margin: 0; }
 @container home-toolbar (max-width: 445px) {
-  html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules[data-panel-focus] .qh-home-controls > :is(.qr-schedule-add,.qh-home-add) {
+  html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls > :is(.qr-schedule-add,.qh-home-add) {
     width: 32px;
     padding: 0;
     > span { display: none; }
@@ -66,15 +65,30 @@ html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules[data-pa
   .qh-home-view-switch .qh-view-full { display: none; }
   .qh-home-view-switch .qh-view-short { display: inline; }
 }
-@container dashboard (max-width: 395px) {
-  .qh-home-heading-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .qh-home-view-switch { margin-inline-end: auto; }
-}
-@container dashboard (860px <= width <= 925px) {
-  .qh-modules[data-panel-focus=split] .qh-home-heading-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .qh-modules[data-panel-focus=split] .qh-home-view-switch { margin-inline-end: auto; }
+@container home-toolbar (max-width: 590px) {
+  .qh-home-heading-row { grid-template-columns:minmax(0,1fr) auto; }
+  .qh-home-heading-row > .qd-header-center { grid-column:1/-1;grid-row:2; }
+  .qh-home-controls {grid-column:2;grid-row:1;}
 }
 @container home-toolbar (max-width: 255px) {
   .qh-home-controls { gap: 3px; }
-  html[data-workbench=desktop] .qh-home-toolbar .qh-home-controls .qh-home-view-switch button { padding-inline: 5px; }
+  html[data-workbench=desktop] .qh-home-toolbar .qh-home-view-switch button { padding-inline: 5px; }
+}
+
+/* The schedule tile has two tabs; its available width fits them between the title and actions. */
+.qh-schedule .qh-home-heading-row { grid-template-columns: auto minmax(0,1fr) auto; }
+.qh-schedule .qh-home-heading-row > .qd-header-start { display: flex; align-items: center; }
+.qh-schedule .qh-home-heading-row > .qd-header-center { grid-column: 2; grid-row: 1; justify-self: center; }
+.qh-schedule .qh-home-controls { grid-column: 3; grid-row: 1; }
+@container home-toolbar (max-width: 365px) {
+  .qh-schedule .qh-home-heading-row { gap: 4px; }
+  .qh-schedule .qh-home-heading-row h1 { font-size: 16px; gap: 4px; }
+  .qh-schedule .qh-home-heading-row h1 > svg { display: none; }
+  html[data-workbench=desktop] .qh-schedule .qh-home-view-switch button { padding-inline: 5px; }
+}
+
+@container home-toolbar (max-width: 255px) {
+  .qh-schedule .qh-home-heading-row { grid-template-columns: minmax(0,1fr) auto auto; }
+  .qh-schedule .qh-home-heading-row h1 { min-width: 0; }
+  .qh-schedule .qh-home-heading-row h1 span { overflow: hidden; text-overflow: ellipsis; }
 }

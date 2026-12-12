@@ -41,21 +41,6 @@
   .qh-reschedule-preview input { min-width:0; max-width:100%; }
 }
 
-.qh-agenda-group-title, .qh-ai-schedule > h2 {
-  margin: 10px 0 0;
-  color: var(--qh-ink);
-  font-size: 14px;
-  font-weight: 650;
-}
-.qh-ai-schedule > h2 button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 0;
-}
-.qh-ai-schedule > h2 button span { color: var(--qh-muted); font-variant-numeric: tabular-nums; }
-.qh-schedule-list + .qh-ai-schedule { margin-top: 12px; border-top: 1px solid var(--qh-edge); }
-
 /* Give the title and the source their own pointer and keyboard targets. */
 .qh-entry-copy > .qh-entry-title { display: block; }
 .qh-entry-title:hover strong, .qh-entry-title:focus-visible strong {

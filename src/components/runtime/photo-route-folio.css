@@ -1,0 +1,85 @@
+/* The reader supplies its own width in the note, the receipt drawer and the lightbox. */
+.qd-inline-attachment.is-folio {display:block; width:100%; margin:.75rem 0;}
+.qd-inline-attachment.is-folio > button.has-picture {
+  display:block; width:100%; max-width:100%; height:auto; margin:0; padding:0;
+  border:0; border-radius:14px; overflow:hidden; text-align:inherit; background:transparent;
+  cursor:zoom-in; color:inherit;
+}
+.qr-route-folio {
+  --folio-pad:clamp(14px,3.8cqi,36px);
+  --folio-ink:#203d36;
+  --folio-muted:#5e6860;
+  display:block; width:100%; container-type:inline-size; text-align:start;
+  box-sizing:border-box; border:1px solid #d8dcd2; border-radius:14px;
+  background:#faf9f4; color:var(--folio-ink);
+  font-family:var(--font-sans,system-ui,sans-serif); font-size:14px; line-height:1.4;
+}
+.qr-folio-masthead {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:var(--folio-pad) var(--folio-pad) clamp(12px,2.3cqi,22px);
+}
+.qr-folio-heading {display:grid; gap:5px;}
+.qr-folio-subject {display:flex; align-items:center; gap:6px; color:var(--folio-muted); font-size:clamp(11px,1.4cqi,13px); font-weight:600; letter-spacing:.06em;}
+.qr-folio-title {
+  display:block; color:var(--folio-ink); font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif;
+  font-size:clamp(24px,5.8cqi,48px); font-weight:800; line-height:1.17; letter-spacing:-.025em; overflow-wrap:anywhere;
+}
+.qr-folio-expand {
+  display:grid; flex:none; place-items:center; align-self:flex-start; width:28px; height:28px;
+  border:1px solid #d2d8cd; border-radius:50%; color:var(--folio-ink); background:#ffffff78;
+}
+.qr-folio-routes {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(13px,2.8cqi,28px); padding:0 var(--folio-pad);}
+.qr-folio-route {display:block; min-width:0; --route-ink:#326857;}
+.qr-folio-route:nth-child(even) {--route-ink:#95543e;}
+.qr-folio-image {display:block; width:100%; overflow:hidden; border-radius:9px; aspect-ratio:1.95; background:#edece4;}
+.qr-route-folio .qr-folio-routes .qr-folio-image > img,
+.qd-inline-attachment.is-figure .qr-route-folio .qr-folio-image > img {
+  display:block; width:100%; max-width:100%; height:100%; max-height:none; margin:0; padding:0;
+  float:none; border:0; border-radius:0; object-fit:cover; object-position:center;
+}
+.qr-folio-route-heading {display:flex; gap:clamp(6px,1cqi,12px); align-items:center; margin:clamp(10px,1.85cqi,18px) 0 8px; font-size:clamp(15px,2.55cqi,24px); font-weight:700; line-height:1.25; overflow-wrap:anywhere;}
+.qr-folio-letter {
+  display:grid; place-items:center; flex:none; width:1.6em; height:1.6em; border-radius:50%;
+  font:italic 600 clamp(13px,1.85cqi,18px)/1 Georgia,serif; color:#fff; background:var(--route-ink);
+}
+.qr-folio-stops {display:grid; gap:0;}
+.qr-folio-stop {position:relative; display:grid; grid-template-columns:2ch 1fr; align-items:baseline; gap:9px; padding:3px 0; font-size:clamp(12px,1.8cqi,16px); font-weight:500; line-height:1.48; overflow-wrap:anywhere;}
+.qr-folio-stop-number {font:500 .8em/1.4 ui-monospace,monospace; color:var(--route-ink); font-variant-numeric:tabular-nums;}
+.qr-folio-optional {display:flex; flex-wrap:wrap; gap:5px 12px; align-items:baseline; margin:clamp(14px,2.6cqi,26px) var(--folio-pad) 0; padding-top:clamp(10px,1.65cqi,16px); border-top:1px solid #d6d9cf; font-size:clamp(11px,1.5cqi,14px); color:var(--folio-ink);}
+.qr-folio-optional-label {display:inline-flex; align-items:center; gap:4px; color:var(--folio-muted); font-weight:650;}
+.qr-folio-optional > span:nth-child(n+3)::before {content:"·"; padding-right:10px; color:#768175;}
+.qr-folio-note {display:block; color:var(--folio-muted); font-size:clamp(11px,1.4cqi,13px); line-height:1.55; margin:6px var(--folio-pad) 0;}
+.qr-route-folio > :last-child {margin-bottom:var(--folio-pad);}
+.qd-inline-attachment-dialog.is-folio {width:min(920px,calc(100vw - 24px)); background:#faf9f4;}
+.qd-inline-attachment-dialog.is-folio .qd-inline-attachment-body {padding:0;}
+.qd-inline-attachment-dialog.is-folio .qr-route-folio {border:0; border-radius:0;}
+.qd-inline-attachment-dialog.is-folio > header,
+.qd-inline-attachment-dialog.is-folio > footer {background:var(--qr-surface,#fff); color:var(--qr-ink,#202426);}
+.qd-inline-attachment-dialog.is-folio .qr-folio-actions {display:flex; align-items:center; gap:14px;}
+.qd-inline-attachment-dialog.is-folio .qr-folio-actions button {display:inline-flex; align-items:center; gap:5px; color:inherit;}
+.qd-inline-attachment-dialog.is-folio .qr-folio-actions button:first-child {padding:5px 11px; background:var(--qr-hover,#f2f2f2); border-radius:999px; font-size:12px;}
+.qd-inline-attachment-dialog.is-folio .qd-attachment-image {padding:12px;}
+@container (max-width:380px) {
+  .qr-folio-routes {gap:10px;}
+  .qr-folio-route-heading {gap:5px; font-size:14px;}
+  .qr-folio-stop {gap:5px; font-size:12px;}
+  .qr-folio-image {aspect-ratio:1.5;}
+}
+@container (max-width:270px) {
+  .qr-folio-routes {grid-template-columns:1fr;}
+}
+.qd-inline-attachment.is-folio > button.has-picture > img.qr-itinerary-diagram,
+.qd-inline-attachment-dialog .qr-itinerary-diagram {
+  display:block; width:100%; max-width:100%; height:auto; max-height:none; padding:0; margin:0;
+  background:var(--qr-surface,#fff); border:0; border-radius:0; object-fit:contain;
+}
+.qd-inline-attachment.is-folio > button.has-picture:focus-visible {outline-offset:2px;}
+.qd-inline-attachment-dialog.is-folio > header {flex-wrap:wrap; gap:8px;}
+.qd-inline-attachment-dialog.is-folio .qr-itinerary-views {
+  display:inline-flex; gap:0; padding:2px; border:1px solid var(--qd-border,#dadbd8); border-radius:999px;
+}
+.qd-inline-attachment-dialog.is-folio .qr-itinerary-views button {
+  color:var(--qr-ink,#202426); background:transparent; border-radius:999px; padding:4px 10px; font-size:12px;
+}
+.qd-inline-attachment-dialog.is-folio .qr-itinerary-views button[aria-pressed="true"] {background:var(--qr-ink,#202426); color:#fff;}
+.qd-inline-attachment-dialog.is-folio footer .qr-diagram-save {color:var(--qr-ink,#202426); text-decoration:underline; text-underline-offset:3px;}

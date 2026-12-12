@@ -4,7 +4,7 @@
 | 路径（src/ 下） | 审查方向 |
 |---|---|
 | App.tsx、components/layout/TopBar.tsx | 导航与共享搜索 |
-| components/results/Dashboard.tsx | 首页与总览 |
+| components/homepage/HomeSchedule.tsx、components/homepage/HomeBoard.tsx | 首页的日程与任务看板 |
 | components/journal/Journal.tsx、Composer.tsx | 自由记录与选词扩写 |
 | components/workspace/Workspace.tsx | 任务工作区与甘特 |
 | components/projects/ProjectDialog.tsx | 三步创建 |

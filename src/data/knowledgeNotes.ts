@@ -1,7 +1,8 @@
+import { isAnalysisNoteId } from './projectAnalysisIdentity';
 import { hashText } from './contentHash';
 import { noteTextSplices } from './noteTextEdits';
-import {keepProjectRevisionPositions} from '../../ui/workbench/projectRevisionPositions';
-import { itineraryDisplayText } from '../../ui/workbench/itineraryText';
+import {keepProjectRevisionPositions} from './projections/projectRevisionPositions';
+import { itineraryDisplayText } from './maps/itineraryText';
 import { validateMethodCollections, type MethodBoards, type MethodTemplate } from './methodBoards';
 import { sameTableSizes, type NoteTableSizes } from './noteTableSizes';
 import { isInspirationBoard, type InspirationBoard } from './inspirationCanvas';
@@ -66,8 +67,10 @@ interface RelayNoteReceipt extends NoteReceiptBase {
 }
 export type NoteEvidenceReceipt = LegacyNoteReceipt | RelayNoteReceipt;
 export interface QuestionMaterials {
+  htmlAnnotationContext?:string;
   /** Explicit notebook-level project choice, including choosing no project. */
   noteProjectChoice?: string;
+  receiptSource?: ReceiptClipSource;
   attachmentRefs?: NoteAttachmentRef[];
   discussionProjectId?: string;
   background?: string;
@@ -86,6 +89,7 @@ export function questionContext(title: string, body: string, selection: NoteSele
   };
 }
 export interface NoteExpansion extends QuestionMaterials {
+  travelCards?:import('./agentTravelCards').AgentTravelCard[];
   evidenceReceipt?: NoteEvidenceReceipt;
   discussionProjectName?: string;
   actionPlan?: import("./noteActions").NoteActionPlan;
@@ -137,7 +141,9 @@ export interface KnowledgeNote {
   pictureAnalyses?: Record<string, import('./pictureAI').NotePictureAnalysis>;
   pictureGallery?: import('./notePictureGallery').PictureGallery;
   projectCollectionIndex?: import('./projectCollectionIndex').ProjectCollectionIndex;
+  routeCards?: Record<string, import('./maps/noteRouteCards').NoteRouteVersion>;
   projectGuideFigures?: Record<string, GuideFigure>;
+  projectFlights?:{id:string;revision:string;fields:Record<string,string>}[];
   projectGuideEdits?: Record<string, GuideChapterEdit>;
   projectGuideCover?: GuideCoverSettings;
   materialInsights?: Record<string, import('./materialInsight').ProjectMaterialInsight>;
@@ -157,6 +163,8 @@ export interface KnowledgeNote {
   changes?: NoteChange[];
   todos?: NoteTodo[];
   readReceiptIds?: string[];
+  receiptEdits?: Record<string,string>;
+  receiptTodoLines?: Record<string,NoteSelection>;
   annotations?: {id:string;at:string;text:string;selection?:NoteSelection}[];
   commentFeedback?: Record<string,'up'|'down'>;
   commentEdits?: Record<string, NoteSelection>;
@@ -164,7 +172,16 @@ export interface KnowledgeNote {
   projectQuotes?: FiledNoteQuote[];
   records?: NoteRecord[];
 }
+export interface ReceiptClipSource {
+  receiptId: string;
+  projectId: string;
+  taskId: string;
+  quote: string;
+  offset: number;
+}
 export interface NoteRecord {
+  tripMap?:import('../integration/desktop').GoogleNoteRoute;
+  receiptSource?: ReceiptClipSource;
   selection?: NoteSelection;
   origin?: 'project';
   id: string;
@@ -256,12 +273,18 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
           entry?.answer && typeof entry.answer.id === 'string' && typeof entry.answer.question === 'string' &&
           typeof entry.answer.parentAnswerId === 'string' && Number.isSafeInteger(entry.index) && entry.index >= 0)))
       throw new Error('识别不了笔记中的已删除追问，已保留原文件');
+    if (note.receiptEdits !== undefined && (!note.receiptEdits || typeof note.receiptEdits!=='object' || Array.isArray(note.receiptEdits) ||
+        !Object.values(note.receiptEdits).every(body=>typeof body==='string'))) throw Error('识别不了回执编辑内容，已保留原文件');
     if (note.readReceiptIds !== undefined && (!Array.isArray(note.readReceiptIds) || !note.readReceiptIds.every((id: unknown) => typeof id === 'string')))
       throw new Error('识别不了笔记中的回执记录，已保留原文件');
     if (note.todos !== undefined && !validNoteTodos(note.todos, note.body)) throw new Error('识别不了笔记待办，已保留原文件');
     if (note.records !== undefined && (!Array.isArray(note.records) || !note.records.every((record: NoteRecord) =>
       record && typeof record.id === 'string' && typeof record.title === 'string' && typeof record.body === 'string' &&
       Number.isFinite(Date.parse(record.createdAt)) &&
+      (record.receiptSource === undefined || record.receiptSource &&
+        [record.receiptSource.receiptId,record.receiptSource.projectId,record.receiptSource.taskId,record.receiptSource.quote]
+          .every(value => typeof value === 'string' && value.length > 0) &&
+        Number.isSafeInteger(record.receiptSource.offset) && record.receiptSource.offset >= 0) &&
       (record.selection === undefined || record.selection &&
         typeof record.selection.before === 'string' && typeof record.selection.after === 'string' &&
         record.selection.quote === record.body && Number.isSafeInteger(record.selection.offset) && record.selection.offset >= 0) &&
@@ -428,4 +451,4 @@ export function publicNoteLinks(body: string): string[] {
   return [...links];
 }
 
-export function updateNote(...args: Parameters<typeof updateStoredNote>): KnowledgeNote {const next=updateStoredNote(...args); return /^project-analysis-[a-f0-9]{64}$/.test(next.id) ? keepProjectRevisionPositions(args[0],next) : next; }
+export function updateNote(...args: Parameters<typeof updateStoredNote>): KnowledgeNote {const next=updateStoredNote(...args); return isAnalysisNoteId(next.id) ? keepProjectRevisionPositions(args[0],next) : next; }

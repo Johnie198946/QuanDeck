@@ -2,7 +2,6 @@ const wiki='https://zh.wikipedia.org';
 const text=value=>typeof value==='string'?value.trim():'';
 const web=value=>{try{const u=new URL(value);return ['https:','http:'].includes(u.protocol) && !u.username && !u.password?u.href:undefined;}catch{return undefined;}};
 const article=(site,title)=>site+'/wiki/'+encodeURIComponent(title.replaceAll(' ','_'));
-const normalize=value=>text(value).toLocaleLowerCase().replace(/[\s\p{P}]/gu,'');
 const wikiParams={action:'query',format:'json',formatversion:'2'};
 function api(site, params) {
   const url=new URL('/w/api.php',site);
@@ -15,7 +14,13 @@ function titles(label) {
   // Imported itineraries sometimes append a Romanized name to a local name.
   const local=label.match(/^([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}・ー]+)\s+[A-Za-z]/u)?.[1];
   if(local)names.push(local);
-  return names;
+  // Common imported labels include the official name followed by its translation,
+  // or a comma-delimited city from a directions link.
+  const latin=label.match(/^([A-Za-z][A-Za-z.’' -]+[A-Za-z])\s+[\p{Script=Han}]/u)?.[1];
+  if(latin && latin.trim().split(/\s+/).length>=2)names.push(latin.trim());
+  const venue=label.split(/[,，]/)[0].trim();
+  if(venue!==label && venue.length>2)names.push(venue);
+  return [...new Set(names)];
 }
 
 async function wikiPage(get,place,site=wiki) {
@@ -24,7 +29,13 @@ async function wikiPage(get,place,site=wiki) {
     prop:'extracts|pageimages|pageprops|coordinates',explaintext:'1',exchars:'5000',pithumbsize:'780',pilicense:'free'}));
   const page=data.query?.pages?.find(p=>{
     if (p.missing || !p.extract || 'disambiguation' in (p.pageprops??{}))return false;
+    const parts=place.label.split(/[,，]/).map(v=>v.trim()).filter(Boolean);
     const c=p.coordinates?.[0];
+    if(parts.length>1 && !Number.isFinite(place.lat)) {
+      // An unqualified article (including a redirect) must identify the requested city.
+      const content=(p.title+' '+p.extract).toLowerCase();
+      if(!parts.slice(1).some(part=>content.includes(part.toLowerCase())))return false;
+    }
     return !c || !Number.isFinite(place.lat) || !Number.isFinite(place.lon) ||
       Math.hypot(c.lat-place.lat,(c.lon-place.lon)*Math.cos(place.lat*Math.PI/180))<0.25;
   });
@@ -61,6 +72,24 @@ async function placeMetadata(get,id) {
   return {website:web(claim('P856')),point:claim('P625'),description};
 }
 
+// Only photos explicitly tagged as depicting this Wikidata entity belong in its gallery.
+async function depictedPhotos(get,id) {
+  if(!/^Q\d+$/.test(id))return [];
+  const response=await get(api('https://commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrlimit:'6',
+    gsrsearch:'haswbstatement:P180='+id+' filetype:bitmap',prop:'imageinfo',iiprop:'url|mime|extmetadata',
+    iiurlwidth:'960',iiextmetadatafilter:'Artist|LicenseShortName'}));
+  return (response.query?.pages ?? []).sort((a,b)=>a.index-b.index).flatMap(page=>{
+    const file=page.imageinfo?.[0];
+    if(!/^image\/(jpeg|png|webp)$/.test(file?.mime) ||
+      !/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(file.thumburl) ||
+      !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(file.descriptionurl))return [];
+    const license=file.extmetadata?.LicenseShortName?.value;
+    const artist=file.extmetadata?.Artist?.value?.replace(/<[^>]*>/g,'').replaceAll('&amp;','&').trim();
+    if(!license || !artist)return [];
+    return [{url:file.thumburl,source:file.descriptionurl,credit:artist+' · '+license}];
+  });
+}
+
 function sameLocation(point,place) {
   if(!Number.isFinite(place.lat) || !Number.isFinite(place.lon))return true;
   return point && Math.hypot(point.latitude-place.lat,(point.longitude-place.lon)*Math.cos(place.lat*Math.PI/180))<0.08;
@@ -76,41 +105,128 @@ function wikiContent(page) {
     ...sections.slice(0,2).map(m=>({heading:m[2],text:m[3].trim().slice(0,360)}))].filter(v=>v.text)};
 }
 
-async function googleDetails(get,place,key) {
-  if(!key)return;
-  const fields='displayName,formattedAddress,primaryTypeDisplayName,websiteUri,googleMapsUri,regularOpeningHours.weekdayDescriptions,editorialSummary,rating,userRatingCount,location,photos';
-  let p;
-  if(place.placeId) {
-    p=await get('https://places.googleapis.com/v1/places/'+encodeURIComponent(place.placeId)+'?languageCode=zh-CN',
-      {headers:{'X-Goog-Api-Key':key,'X-Goog-FieldMask':fields}});
+// Used by both the map pin and its detail card, including in the isolated browser frame.
+export function matchGooglePlace(place, candidates) {
+  const words = value => (value || '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const parts = place.label.split(/[,，]/);
+  const label = words(place.label);
+  const anchor = words(parts[0]);
+  const aliases = parts.map((_, i) => words(parts.slice(0, i + 1).join(',')).join(' '));
+  const filler = new Set(('a an and at by de in of on the hotel hotels inn resort suites spa club grand royal city centre center ' +
+    'central new old park palace international airport station restaurant').split(' '));
+  const distinctive = new Set(anchor.filter(word => word.length > 1 && !filler.has(word) && /\p{L}/u.test(word)));
+  // Bilingual stop headings sometimes append the local name after the official one.
+  if (/\p{Script=Han}/u.test(parts[0]) && /\p{Script=Latin}/u.test(parts[0])) {
+    const latin=anchor.filter(word=>/\p{Script=Latin}/u.test(word));
+    if (latin.filter(word=>word.length>1 && !filler.has(word)).length>=2) aliases.push(latin.join(' '));
+  }
+  const address = words(place.address);
+  const known = Number.isFinite(place.lat) && Number.isFinite(place.lon);
+  function distance(candidate) {
+    if (!Number.isFinite(candidate.location?.latitude) || !Number.isFinite(candidate.location?.longitude)) return Infinity;
+    const longitude = (candidate.location.longitude - place.lon + 540) % 360 - 180;
+    return 111320 * Math.hypot(candidate.location.latitude - place.lat, longitude * Math.cos(place.lat * Math.PI / 180));
+  }
+  const matches = candidates.filter(candidate => {
+    const name = words(candidate.displayName?.text);
+    if (!name.length) return false;
+    const metres = known ? distance(candidate) : undefined;
+    if (aliases.includes(name.join(' '))) {
+      // A generic label followed by its city is not a distinctive business name.
+      return (parts.length === 1 || distinctive.size > 0) && (!known || metres < 550);
+    }
+    // Changing qualifiers after a distinctive name is common when venues rebrand.
+    // Require the whole old name prefix and only qualifiers already present in the saved label.
+    if (distinctive.size < 2 || name.length <= anchor.length ||
+        !anchor.every((word, index) => word === name[index]) ||
+        !name.slice(anchor.length).every(word => label.includes(word))) return false;
+    if (known) return metres <= 120;
+    // A city or street alone can also describe a competing establishment.
+    return address.length >= 4 && address.some(word => /\d/.test(word)) &&
+      address.join(' ') === words(candidate.formattedAddress).join(' ');
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// This function also runs inside the trusted loopback document used by browser-restricted Maps keys.
+export async function googlePlaceGuide(place, request, matchPlace = matchGooglePlace) {
+  const fields = ['id', 'displayName', 'location', 'formattedAddress', 'primaryTypeDisplayName', 'websiteUri',
+    'googleMapsUri', 'internationalPhoneNumber', 'regularOpeningHours.weekdayDescriptions', 'editorialSummary',
+    'rating', 'userRatingCount', 'photos', 'attributions'];
+  const base = 'https://places.googleapis.com/v1/';
+  const link = raw => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw.startsWith('//') ? 'https:' + raw : raw);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+    } catch { /* Optional URLs can be absent or malformed. */ }
+  };
+  let record;
+  if (place.placeId) {
+    record = await request(base + 'places/' + encodeURIComponent(place.placeId) + '?languageCode=zh-CN', fields.join(','));
   } else {
-    const exact=titles(place.label).map(normalize);
-    const response=await get('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':fields.split(',').map(f=>'places.'+f).join(',')},
-      body:JSON.stringify({textQuery:[place.label,place.address].filter(Boolean).join(' '),languageCode:'zh-CN',pageSize:3})});
-    const matches=(response.places??[]).filter(item=>exact.includes(normalize(item.displayName?.text)) &&
-      (!Number.isFinite(place.lat) || !Number.isFinite(place.lon) || (item.location && Math.hypot(item.location.latitude-place.lat,item.location.longitude-place.lon)<0.1)));
-    if(matches.length!==1)return;
-    p=matches[0];
+    const hasCoordinates = Number.isFinite(place.lat) && Number.isFinite(place.lon);
+    const body = {
+      textQuery: place.address?.toLowerCase().includes(place.label.toLowerCase()) ? place.address : [place.label, place.address].filter(Boolean).join(' '),
+      languageCode: /\p{Script=Han}/u.test(place.label) ? 'zh-CN' : 'en',
+      pageSize: 3,
+    };
+    if (hasCoordinates) body.locationBias = {circle: {center: {latitude: place.lat, longitude: place.lon}, radius: 1000}};
+    const results = await request(base + 'places:searchText', fields.map(f => 'places.' + f).join(','), body);
+    record = matchPlace(place, results.places ?? []);
   }
-  if(!p.displayName?.text)return;
-  let photo;
-  const item=p.photos?.[0];
-  if(/^places\/[\w-]+\/photos\/[\w-]+$/.test(item?.name)) {
-    const r=await get('https://places.googleapis.com/v1/'+item.name+'/media?maxWidthPx=860&skipHttpRedirect=true',{headers:{'X-Goog-Api-Key':key}}).catch(()=>undefined);
-    if(r?.photoUri && /^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(r.photoUri))photo={url:r.photoUri,credit:item.authorAttributions?.map(a=>a.displayName).filter(Boolean).join('、')||'Google Maps',source:web(item.authorAttributions?.[0]?.uri)??web(p.googleMapsUri)};
+  if (!record?.displayName?.text) return;
+  const map = link(record.googleMapsUri);
+  // Place Photos returns up to ten references per place. Resolve them independently:
+  // an expired reference does not invalidate the other pictures or the place details.
+  const references = new Map();
+  for (const photo of record.photos ?? []) {
+    if (/^places\/[\w-]+\/photos\/[\w-]+$/.test(photo?.name)) references.set(photo.name, photo);
+    if (references.size === 10) break;
   }
-  return {title:p.displayName.text,point:p.location,address:p.formattedAddress,category:p.primaryTypeDisplayName?.text,official:web(p.websiteUri),map:web(p.googleMapsUri),
-    summary:p.editorialSummary?.text,hours:p.regularOpeningHours?.weekdayDescriptions,rating:p.rating,reviews:p.userRatingCount,photo};
+  const mediaPhotos = await Promise.all(Array.from(references.values(), async photo => {
+    const media = await request(base + photo.name + '/media?maxWidthPx=1200&skipHttpRedirect=true', 'photoUri').catch(() => undefined);
+    const url = link(media?.photoUri);
+    if (!url || !/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(url)) return;
+    const authors = (photo.authorAttributions ?? []).filter(a => a.displayName).map(a => ({
+      name: a.displayName, url: link(a.uri), avatar: link(a.photoUri),
+    }));
+    return {url, authors, credit: authors.map(a => a.name).join('、') || 'Google Maps', source: link(photo.googleMapsUri) ?? map};
+  }));
+  const photos = mediaPhotos.filter(Boolean);
+  return {
+    title: record.displayName.text, lat: record.location?.latitude, lon: record.location?.longitude,
+    category: record.primaryTypeDisplayName?.text, address: record.formattedAddress ?? place.address,
+    summary: record.editorialSummary?.text, summaryProvider: 'Google Maps', summarySource: map,
+    photos, ...(references.size && !photos.length && {photosUnavailable:true}), items: [], attributions: (record.attributions ?? []).filter(a => a.provider).map(a => ({name: a.provider, url: link(a.providerUri)})),
+    hours: record.regularOpeningHours?.weekdayDescriptions, phone: record.internationalPhoneNumber,
+    official: link(record.websiteUri), map, rating: record.rating, reviews: record.userRatingCount,
+  };
 }
 
 export function createPlaceGuide(fetcher,getKey=async()=>undefined) {
   const cache=new Map();
   async function load(place) {
     const get=async(url,options={})=>{
-      const r=await fetcher(url,{...options,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
+      const headers=options.headers ?? {'User-Agent':'QuanDeck (https://github.com/Johnie198946/QuanDeck)',Accept:'application/json'};
+      const r=await fetcher(url,{...options,headers,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
       if(!r.ok)throw Error('资料源暂时不可用');
       return r.json();
     };
+    async function fetchGoogle() {
+      if (place.wikiOnly) return;
+      const key = await getKey();
+      if (!key) return;
+      return googlePlaceGuide(place, (url, mask, body) => get(url, {
+        method: body ? 'POST' : 'GET',
+        headers: {'Content-Type':'application/json', 'X-Goog-Api-Key':key, 'X-Goog-FieldMask':mask},
+        body: JSON.stringify(body),
+      }));
+    }
+    if (place.placeId) {
+      const google = await fetchGoogle().catch(() => undefined);
+      if (google) return google;
+    }
     let page=await wikiPage(get,place).catch(()=>undefined) ??
       (/^[a-z]/i.test(place.label)?await wikiPage(get,place,'https://en.wikipedia.org').catch(()=>undefined):undefined);
     const id=page?.pageprops?.wikibase_item;
@@ -118,38 +234,48 @@ export function createPlaceGuide(fetcher,getKey=async()=>undefined) {
     const c=page?.coordinates?.[0];
     const point=c?{latitude:c.lat,longitude:c.lon}:metadata?.point;
     if(page && !sameLocation(point,place))page=undefined;
-    const [google,zhListing,enListing]=await Promise.all([
-      (place.placeId || !page)?getKey().then(key=>googleDetails(get,place,key)).catch(()=>undefined):undefined,
-      page && travelListing(get,id,'zh').catch(()=>undefined),page && travelListing(get,id,'en').catch(()=>undefined)]);
+    if (!page) {
+      const google = !place.placeId && await fetchGoogle().catch(() => undefined);
+      if (google) return google;
+      throw Error('暂未找到与这个地点匹配的攻略。');
+    }
+    const [zhListing,enListing,depicted]=await Promise.all([
+      travelListing(get,id,'zh').catch(()=>undefined),travelListing(get,id,'en').catch(()=>undefined),
+      depictedPhotos(get,id).catch(()=>[]),
+    ]);
     const listing=zhListing?.text?zhListing:enListing??zhListing;
-    if(!page && !google)throw Error('暂未找到与这个地点匹配的攻略。');
-    const source=page?article(page.site,page.title):undefined;
-    const content=page?wikiContent(page):undefined;
+    const source=article(page.site,page.title);
+    const content=wikiContent(page);
     const img=page?.thumbnail?.source;
-    const photos=[google?.photo,page?.pageimage && /^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(img)?{url:img,credit:'Wikimedia Commons · 图片署名与许可',source:article('https://commons.wikimedia.org','File:'+page.pageimage)}:undefined].filter(Boolean);
+    const photos=[page?.pageimage && /^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(img)?{url:img,credit:'图片署名与许可',source:article(new URL(img).pathname.startsWith('/wikipedia/commons/')?'https://commons.wikimedia.org':page.site,'File:'+page.pageimage)}:undefined].filter(Boolean);
     if(listing?.image && listing.image!==page?.pageimage) {
       const files=await get(api('https://commons.wikimedia.org',{titles:'File:'+listing.image,prop:'imageinfo',iiprop:'url',iiurlwidth:'480'})).catch(()=>undefined);
       const photo=files?.query?.pages?.[0]?.imageinfo?.[0];
       if(photo && /^https:\/\/(?:thumb|upload)\.wikimedia\.org\//.test(photo.thumburl))photos.push({url:photo.thumburl,credit:'Wikimedia Commons · 图片署名与许可',source:article('https://commons.wikimedia.org','File:'+listing.image)});
     }
+    const photoSources=new Set(photos.map(photo=>photo.source));
+    photos.push(...depicted.filter(photo=>!photoSources.has(photo.source)));
     const items=(content?.items??[]).map(item=>({...item,source,provider:'维基百科'}));
     if(listing?.text)items.push({text:listing.text,source:listing.source,provider:'Wikivoyage'});
-    const location=google?.point ?? (page ? point : undefined);
-    return {title:google?.title??page.title,lat:location?.latitude,lon:location?.longitude,category:google?.category??(page?metadata?.description:undefined),address:google?.address??place.address,
-      summary:google?.summary??content?.summary,summarySource:google?.summary?google.map:source,summaryProvider:google?.summary?'Google Maps':'维基百科',
-      items,photos,hours:google?.hours,official:google?.official??(page?metadata?.website:undefined)??listing?.url,
-      access:listing?.access,accessSource:listing?.source,rating:google?.rating,reviews:google?.reviews,map:google?.map};
+    return {title:page.title,lat:point?.latitude,lon:point?.longitude,category:metadata?.description,address:place.address,
+      summary:content.summary,summarySource:source,summaryProvider:'维基百科',items,photos,official:metadata?.website??listing?.url,
+      access:listing?.access,accessSource:listing?.source};
   }
   return async input=>{
     const label=text(input?.label);
     if(!label || label.length>240 || label.includes('|'))throw Error('地点名称无效。');
-    const place={label,address:text(input.address).slice(0,350),placeId:/^[\w-]{1,256}$/.test(input.placeId??'')?input.placeId:undefined,
+    const place={label,wikiOnly:input.wikiOnly===true,address:text(input.address).slice(0,350),placeId:/^[\w-]{1,256}$/.test(input.placeId??'')?input.placeId:undefined,
       lat:Number.isFinite(input.lat)?input.lat:undefined,lon:Number.isFinite(input.lon)?input.lon:undefined};
     const k=JSON.stringify(place),old=cache.get(k);
     if(old && old.until>Date.now())return old.promise;
     if(cache.size>=64)cache.delete(cache.keys().next().value);
     const promise=load(place);
     cache.set(k,{promise,until:Date.now()+600000});
-    try{return await promise;}catch(e){if(cache.get(k)?.promise===promise)cache.delete(k);throw e;}
+    try {
+      const result = await promise;
+      // Share in-flight requests, then keep only the encyclopedia results for reopening.
+      if (result.summaryProvider === 'Google Maps' && cache.get(k)?.promise === promise) cache.delete(k);
+      return result;
+    } catch(e){if(cache.get(k)?.promise===promise)cache.delete(k);throw e;}
   };
 }

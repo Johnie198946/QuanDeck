@@ -5,7 +5,8 @@ import { downloadOutputFile, readOutputPreview, type PublishedAttachmentPreview 
 export type { PublishedAttachmentPreview } from '../../data/outputFiles';
 import { PreviewBody } from '../runtime/AttachmentPreview';
 
-export const isVisualDocument = (file: OutputAttachment) => /\.(html?|pdf|png|jpe?g|gif|webp|mp4|webm|mov|docx|xlsx|pptx|diff|patch)$/i.test(file.name);
+export const isHtmlDocument = (file: OutputAttachment) => /\.html?$/i.test(file.name);
+export const isVisualDocument = (file: OutputAttachment) => /\.(html?|pdf|svg|png|jpe?g|gif|webp|mp4|webm|mov|docx|xlsx|pptx|diff|patch)$/i.test(file.name);
 export function OutputPreview({ projectId, outputId, file, initialOpen = false, publishedAttachment, fileIcon }: { projectId: string; outputId: string; file: OutputAttachment; initialOpen?: boolean; fileIcon?:ReactNode; publishedAttachment?: PublishedAttachmentPreview }) {
   const [open, setOpen] = useState(initialOpen), [wide, setWide] = useState(false);
   const [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
@@ -29,7 +30,7 @@ export function OutputPreview({ projectId, outputId, file, initialOpen = false, 
       {!fileIcon && <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setWide(false); }}>{open ? '收起' : '预览'}</button>}
       <button type="button" onClick={() => void downloadOutputFile(projectId, file).catch(reason => setError(String(reason.message || reason)))}>下载</button>
     </div></header>
-    {open && <div id={id} className="qd-output-preview-content">{loading && <p role="status">正在载入图文内容…</p>}{error && <p role="alert">{error}</p>}{data && <PreviewBody data={data} />}</div>}
+    {open && <div id={id} className="qd-output-preview-content">{loading && <p role="status">正在载入图文内容…</p>}{error && <p role="alert">{error}</p>}{data && <PreviewBody data={data} artifactId={file.id} onMarked={wide ? ()=>setWide(false) : undefined} />}</div>}
   </>;
   return wide ? <dialog ref={dialog} className="qd-output-preview is-expanded" aria-label={`沉浸阅读：${file.name}`} onCancel={event => { event.preventDefault(); setWide(false); }}>{content}</dialog> : <section className="qd-output-preview" aria-label={`预览附件：${file.name}`}>{content}</section>;
 }

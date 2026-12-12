@@ -1,4 +1,4 @@
-import {isAmapHost,linkedPlace} from './readingPlace';
+import {isAmapHost,linkedPlace} from '../../src/data/maps/readingPlace';
 
 /** Only an explicit map link in the saved material may create a place card. */
 export function collectionPlace(text:string) {

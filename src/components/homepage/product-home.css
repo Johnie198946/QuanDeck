@@ -12,7 +12,6 @@
 .qh-panel-heading { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:0 0 10px; }
 .qh-panel-heading h2 { margin:0; font-size:18px; line-height:1.35; font-weight:700; letter-spacing:-.018em; }
 .qh-panel-heading h2 button, .qh-section-more, .qh-section-switch button { display:inline-flex; align-items:center; gap:8px; }
-.qh-section-meta { font-size:12px; color:var(--qh-muted); }
 .qh-section-more { font-size:12px; color:var(--qh-muted); margin-inline-start:auto; min-height:26px; }
 .qh-section-more:hover, .qh-panel-heading h2 button:hover { color:var(--qh-blue); }
 .qh-workspace.is-focused { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px; }

@@ -355,9 +355,28 @@ async function lifecycle() {
       "withdrawn",
     );
 
+    // A personal rule and its published project summary have separate ledger IDs.
+    // Deleting their single directory row must suppress both after recomputation.
+    const plate = await save("制版前，检查网点密度。", personal("personal-plate"));
+    const combinedPlate = (await own()).find((item) => item.id === plate.experienceId)!;
+    assert.ok(combinedPlate.merged);
+    assert.ok(combinedPlate.sources.some((source) => source.aggregated));
+    await reviseExperience({
+      experienceId: combinedPlate.id, change: "withdraw", expectedRevision: combinedPlate.revision,
+    });
+    const checkDeleted = async () => {
+      assert.ok(!(await own()).some((item) => item.text.includes("网点密度")));
+      assert.ok(!(await p()).some((item) => item.text.includes("网点密度")));
+      const tombstone = (await listExperiences({includeWithdrawn: true})).find((item) => item.id === combinedPlate.id);
+      assert.equal(tombstone?.status, "withdrawn");
+      assert.ok(tombstone.sources.some((source) => source.id === "personal-plate"));
+      assert.ok(tombstone.sources.some((source) => source.aggregated));
+    };
+    await checkDeleted();
     store.close();
     store = createLocalStore(root);
     openWindow();
+    await checkDeleted();
     assert.ok(
       (await own()).some((item) => item.id === id),
       "device ledger survives application restart",

@@ -18,6 +18,7 @@ import '../ui/workbench/task-views.css';
 import '../ui/workbench/dropdown-review.css';
 import './components/layout/desktop-glass.css';
 import '../ui/workbench/component-surfaces.css';
+import '../ui/workbench/header-controls.css';
 
 async function start() {
   document.documentElement.dataset.workbench = 'desktop';

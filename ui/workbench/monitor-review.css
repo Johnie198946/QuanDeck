@@ -56,7 +56,7 @@ html[data-workbench=desktop] .qmr-monitor {container-type:inline-size;width:100%
 .qmr-table-scroll table {border-collapse:collapse;min-width:100%;font-size:13px}
 .qmr-table-scroll td,.qmr-table-scroll th {border:1px solid #e0e2dd;padding:7px 10px;text-align:left;max-width:35ch;white-space:normal}
 .qmr-table-scroll th {background:#f0f1ee;color:#555b52}
-.qmr-paper .qd-html-document {width:100%;min-height:350px;background:white}
+.qmr-paper .qd-html-viewport {width:100%;min-height:350px;background:white}
 .qmr-selectable {cursor:text;user-select:text}
 .qmr-selectable mark {background:#ffe59c;color:inherit}
 .qmr-selectable mark[data-picked] {background:#ffcf58}

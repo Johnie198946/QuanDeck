@@ -1,3 +1,4 @@
+import {analysisNoteId} from './projectAnalysisIdentity';
 import { hashText } from './contentHash';
 import type { KnowledgeLibrary } from './knowledgeNotes';
 import type { OutputAttachment } from './types';
@@ -24,7 +25,7 @@ export function materialFingerprint(projectId:string,item:MaterialForInsight) {
 
 let latestProject:{id:string;ownerId:string}|undefined;
 function projectAnalysisOwner(projectId:string) {
-  if (latestProject?.id!==projectId) latestProject={id:projectId,ownerId:'project-analysis-'+hashText(projectId)};
+  if (latestProject?.id!==projectId) latestProject={id:projectId,ownerId:analysisNoteId(projectId)};
   return latestProject.ownerId;
 }
 

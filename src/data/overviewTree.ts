@@ -28,6 +28,7 @@ export interface OverviewNode {
   execution?: ExecutionProgress | null;
   detached?: boolean;
   awaitingReview?: boolean;
+  query?: ReturnType<typeof import('./relayReply').noteQueryOutcome>;
   automaticReview?: boolean;
   children: OverviewNode[];
 }
@@ -91,14 +92,15 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     const machine = reviewWaitPresentation(snapshot,executionView.primarySession);
     const otherAttention = pending && pending.sessionId !== executionView.primarySession?.id;
     const showMachine = !!machine && !otherAttention;
-    const bucket: OverviewBucket = showMachine ? (machine.needsHelp ? 'attention' : 'pending')
+    const bucket: OverviewBucket = row.query ? (row.query.confirmed ? 'done' : 'attention') : showMachine ? (machine.needsHelp ? 'attention' : 'pending')
       : attention.length || incomplete || awaitingReview ? 'attention' : ledger?.status === 'running' ? 'running' : row.bucket;
     let state: string = OVERVIEW_LABELS[bucket];
-    if (showMachine) state = machine.label;
+    if (row.query) state = row.query.label;
+    else if (showMachine) state = machine.label;
     else if (attention.length || incomplete) state = [...attention.map(item => item.label), ...(incomplete ? [`${incomplete} 项待补齐`] : [])].join(' · ');
     else if (awaitingReview) state = ledger?.requiresRevalidation ? '需复核' : reviewCount > 1 ? `${reviewCount} 项待验收` : '待验收';
     return { key: overviewNodeKey(projectId, task.id), kind: 'task' as const, projectId, taskId: task.id,
-      title: task.title, description: task.originalTitle || undefined, state, bucket, awaitingReview, automaticReview:showMachine && !machine.needsHelp,
+      query:row.query, title: task.title, description: task.originalTitle || undefined, state, bucket, awaitingReview, automaticReview:showMachine && !machine.needsHelp,
       phase: PHASES[workflow.phase], detail: (showMachine ? machine.detail : pending?.detail) ?? (awaitingReview ? '完整候选成果已保存，等待验收。' : row.waiting ? row.question : undefined),
       owner: currentAgentId ? snapshot.agents.find(agent => agent.id === currentAgentId)?.name : task.owner === 'me' ? '我' : task.owner === 'agent' ? 'Agent · 待委派' : undefined,
       agentId: currentAgentId, progress: progress(task.id), execution: current?.progress ?? (executionView.hasChildActivity || executionView.deliveries.length ? null : row.status !== 'done' && row.status !== 'cancelled' && row.session ? sessionProgress(row.session) : null), children: nested,

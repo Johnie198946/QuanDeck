@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { Icon } from '../../src/components/ui/Icon';
-import { branchLabel, type ProjectBranch } from './projectBranches';
+import { branchLabel, type ProjectBranch } from '../../src/data/projections/projectBranches';
 import './project-branches.css';
 
 function shortTitle(text:string) {

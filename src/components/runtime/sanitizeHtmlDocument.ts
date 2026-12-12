@@ -39,6 +39,6 @@ export function prepareHtmlPreview(source: string, externalImages = false) {
   meta.content = `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:${externalImages ? ' https:' : ''}; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
   doc.head.prepend(meta);
   const viewport = doc.createElement('meta'); viewport.name = 'viewport'; viewport.content = 'width=device-width,initial-scale=1'; doc.head.append(viewport);
-  const style = doc.createElement('style'); style.textContent = 'html{overflow-wrap:anywhere}img,video{max-width:100%}body{margin:0} @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}'; doc.head.append(style);
+  const style = doc.createElement('style'); style.textContent = '::highlight(qd-html-annotation){background-color:#fae19a;color:#392a09}html{overflow-wrap:anywhere}img,video{max-width:100%}body{margin:0} @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}'; doc.head.append(style);
   return { html: '<!doctype html>' + doc.documentElement.outerHTML, maps, hasExternalImages };
 }

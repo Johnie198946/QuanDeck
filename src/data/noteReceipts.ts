@@ -6,14 +6,25 @@ import { todoLineText } from './noteTodos';
 import { selectProductAttention } from './productAttention';
 import { taskDisplayTitle } from './taskDisplayTitle';
 import type { PresentedResult } from './resultPresentation';
-import type { Snapshot } from './types';
+import { currentRelayReply, relayReplyRound, replyIncludesNoteInput } from './relayReply';
+import { taskKey } from './collaboration';
+import type { Session, Snapshot } from './types';
 
-export interface NoteReceipt {
+import {noteTravelReplyFields, type NoteTravelReplyFields} from './noteTravelContext';
+
+export interface NoteReceipt extends NoteTravelReplyFields {
+  replyTurn?: {sessionId:string; runId:string; roundId:string; confirmed:boolean};
+  requestSessionId?: string;
   silent?: boolean;
-  id: string; kind: '成果' | '提醒' | '分工'; title: string; text: string; at: string;
+  id: string; kind: '成果' | '提醒' | '分工' | '回复'; title: string; text: string; at: string;
   projectId: string; projectName: string; taskId: string; entry?: PresentedResult; itemId?: string; resultId?: string; attentionId?: string; blockedSessionId?: string;
 }
+export function isCommentReceipt(row:NoteReceipt) {
+  return row.kind==='回复' || (row.kind==='成果' && !!row.entry);
+}
+
 export interface ReceiptAnchor {
+  sources?: {projectId:string; taskId:string; title:string; received:boolean}[];
   key: string; noteId: string; lineIndex: number; quote: string; selection?: NoteSelection; receipts: NoteReceipt[]; acknowledged?: {projectId:string;taskId:string};
 }
 
@@ -31,6 +42,46 @@ export function receiptSelection(anchor: ReceiptAnchor, body: string): NoteSelec
   return makeSelection(body, offset, offset + lines[index].length);
 }
 
+export function confirmableNoteReply(project:Snapshot, row:NoteReceipt) {
+  const ref = row.replyTurn;
+  if (row.projectId !== project.project.id || row.kind !== '回复' || !ref) return;
+  const unit = project.collaboration?.tasks[taskKey(row.taskId,row.itemId)];
+  if (unit?.archived || (unit && ['done','cancelled','in_review'].includes(unit.status))) return;
+  const current = currentRelayReply(project,row.taskId,row.itemId);
+  if (current?.session.id === ref.sessionId && current.session.runtime?.runId === ref.runId && current.round.id === ref.roundId) return current;
+}
+
+export function noteReplyStatus(row:NoteReceipt, current:ReturnType<typeof confirmableNoteReply>) {
+  if (!row.replyTurn) return;
+  if (current?.confirmed || row.replyTurn.confirmed) return '已确认';
+  return current ? '待确认' : '历史回复';
+}
+
+// Only project a finished public reply back onto the note input sent in that run.
+function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inputId: string, confirmations?: ReadonlySet<string>): NoteReceipt[] {
+  if (session.taskId !== taskId || session.linkedAsHistory) return [];
+  const currentFinal = relayReplyRound(session)?.id;
+  return [session, ...(session.previousTurns ?? [])].flatMap(turn => {
+    const runtime = turn.runtime;
+    if (!runtime?.relay || runtime.purpose !== 'execution' || runtime.workItemId ||
+        runtime.projectId !== snapshot.project.id || runtime.taskId !== taskId || turn.dispatchPhase !== 'acknowledged') return [];
+    const finalId = turn === session ? currentFinal : !runtime.request && runtime.finalReplyId;
+    // A resumed conversation can replace finalReplyId in the same run. Only a
+    // task confirmation proves that another round was a published answer.
+    return session.rounds.flatMap(reply => {
+      const confirmed = !!runtime.runId && !!confirmations?.has(JSON.stringify([session.id,runtime.runId,reply.id]));
+      if ((!confirmed && reply.id !== finalId) || !reply.reply.trim() || !replyIncludesNoteInput(runtime,inputId,reply.at)) return [];
+      return [{
+        ...(runtime.runId && {replyTurn:{sessionId:session.id,runId:runtime.runId,roundId:reply.id,confirmed:confirmed || runtime.confirmedReplyId===reply.id}}),
+        ...noteTravelReplyFields(snapshot.tasks[taskId],session,runtime,reply),
+        kind:'回复' as const, id:JSON.stringify([snapshot.project.id,taskId,'reply',session.id,reply.id]),
+        title:taskDisplayTitle(snapshot.tasks[taskId], []), text:reply.reply, at:reply.at,
+        projectId:snapshot.project.id, projectName:snapshot.project.name, taskId,
+      }];
+    });
+  });
+}
+
 /** Notes keep anchors and read acknowledgements. The project owns the authoritative result. */
 export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[], now = Date.now()) {
   const known = new Set(notes.map(note => note.id));
@@ -40,6 +91,13 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
   for (const snapshot of projects) {
     const projectId = snapshot.project.id, projectName = snapshot.project.name;
     if (!projectId || snapshot.project.deletedAt) continue;
+    const confirmedReplies = new Map<string, Set<string>>();
+    for (const event of snapshot.collaboration?.events ?? []) {
+      if (event.type !== 'relay_reply_confirmed' || !event.taskKey) continue;
+      const confirmations = confirmedReplies.get(event.taskKey) ?? new Set<string>();
+      confirmations.add(event.detail);
+      confirmedReplies.set(event.taskKey, confirmations);
+    }
     const sources = new Map<string, ReceiptAnchor[]>();
     const byAnchor = new Map<string, ReceiptAnchor>();
     for (const task of Object.values(snapshot.tasks)) {
@@ -57,14 +115,25 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         }
         const acknowledged = task.sessionIds.some(id=>{
           const session=snapshot.sessions[id];
-          return session && [...(session.previousTurns??[]),session].some(turn=>{
+          return session && session.taskId === task.id && !session.linkedAsHistory && [...(session.previousTurns??[]),session].some(turn=>{
             const run=turn.runtime;
             return run?.purpose==='execution' && run.projectId===projectId && run.taskId===task.id && !run.workItemId &&
               (turn.dispatchPhase==='acknowledged' && run.taskInputIds?.includes(input.id) ||
                 run.controlDeliveries?.['input:'+input.id]?.status==='sent');
           });
         });
+        for (const sessionId of task.sessionIds) {
+          const session = snapshot.sessions[sessionId];
+          if (!session) continue;
+          for (const reply of sourceReplies(snapshot, session, task.id, input.id, confirmedReplies.get(task.id))) {
+            if (!anchor.receipts.some(row => row.id === reply.id)) anchor.receipts.push(reply);
+          }
+        }
         if(acknowledged) anchor.acknowledged={projectId,taskId:task.id};
+        const sent = anchor.sources ??= [];
+        const source = sent.find(item => item.taskId === task.id);
+        if (source) source.received ||= acknowledged;
+        else sent.push({projectId,taskId:task.id,title:taskDisplayTitle(task, []),received:acknowledged});
         const list = sources.get(task.id) ?? [];
         if (!list.includes(anchor)) list.push(anchor);
         sources.set(task.id,list);
@@ -107,6 +176,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         at:(alert.blockedSessionId && snapshot.sessions[alert.blockedSessionId]?.runtime?.submissionIssue?.at) ||
           (alert.entry?.sessionId && snapshot.sessions[alert.entry.sessionId]?.lastActivity) || '',
         ...(alert.blockedSessionId && {blockedSessionId:alert.blockedSessionId}),
+        ...((alert.kind === 'permission' || alert.kind === 'question') && alert.entry?.sessionId && {requestSessionId:alert.entry.sessionId}),
         projectId,projectName,taskId:alert.taskId,itemId:alert.itemId,attentionId:alert.id });
     }
     for (const change of snapshot.noteWorkChanges ?? []) {
@@ -116,7 +186,6 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         at:change.at, projectId,projectName,taskId:change.taskId});
     }
     for (const anchor of byAnchor.values()) {
-      if (!anchor.receipts.length && !anchor.acknowledged) continue;
       anchor.receipts.sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
       const list=byNote.get(anchor.noteId) ?? [];
       list.push(anchor);byNote.set(anchor.noteId,list);

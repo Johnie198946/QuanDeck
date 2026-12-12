@@ -1,3 +1,5 @@
+import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
+import { currentRelayReply } from './relayReply';
 import {gapStatements,needsUserDecision} from './publicResearch';
 import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
@@ -14,7 +16,6 @@ import { projectUnderstandingPrompt } from './projectUnderstanding';
 import { renderNoteWorkBoundary, noteWorkGuard, checkpointOverlap, reconcileNoteCheckpoint } from './noteWorkSharing';
 import { projectFilePath } from './projectFilePath';
 import { recordAnnotationJudgment, type AnnotationJudgment } from './annotationEvolution';
-import { currentChangeRequest } from './deliveryReview';
 export type { VerifiedDeliveryFile } from './deliveryContract';
 import { validateDeliveryItems, validateDeliveryAcceptance, currentDeliverySlots, hasVerifiedPrototypeFiles, type DeliveryReceipt, type VerifiedDeliveryFile } from './deliveryContract';
 import { currentTaskRework, createTaskHandoff, deriveTaskHandoffs, renderTaskHandoff, type TaskHandoff, type TaskHandoffView, type TaskHandoffTransfer } from "./taskHandoff";
@@ -334,6 +335,7 @@ export type CollaborationCommandType =
   | "create_task"
   | "set_task_state"
   | "archive_task"
+  | "confirm_relay_reply"
   | "end_task"
   | "revise_task"
   | "shared_decision"
@@ -423,6 +425,14 @@ export interface Blackboard {
 }
 export const taskKey = (taskId: string, workItemId?: string | null) =>
   workItemId ? taskId + "::" + workItemId : taskId;
+export function confirmRelayReplyCommand(project:Snapshot, taskId:string, workItemId:string | undefined,
+  reply:NonNullable<ReturnType<typeof currentRelayReply>>):CollaborationCommand {
+  return {
+    projectId:project.project.id, type:'confirm_relay_reply', taskId, workItemId,
+    expectedVersion:project.collaboration?.tasks[taskKey(taskId,workItemId)]?.version ?? 1,
+    idempotencyKey:crypto.randomUUID(), payload:{sessionId:reply.session.id,runId:reply.session.runtime!.runId,roundId:reply.round.id},
+  };
+}
 export function continuationPins(selection: ResultContinuationInput): ResultContinuationPin[] {
   const sources = 'sources' in selection ? selection.sources : [selection];
   if (!Array.isArray(sources) || !sources.every(source => source && typeof source.artifactId === 'string')) return [];
@@ -1222,10 +1232,11 @@ const committedTokens = (run: CollaborationRun) =>
     ? run.actualTokens
     : Math.max(run.reservedTokens, run.actualTokens ?? 0);
 const payloadFields: Record<CollaborationCommandType, string[]> = {
-  create_task: ["title", "goal", "criteria", "owner", "dependencies"],
+  create_task: ["title", "goal", "criteria", "owner", "dependencies", "outcomeNoteTemplate"],
   revise_task: ["goal", "criteria", "reason", "owner"],
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
+  confirm_relay_reply: ["sessionId","runId","roundId"],
   end_task: ["note"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn"],
@@ -1289,7 +1300,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   advance_automation: [],
 };
 const humanOnly = new Set<CollaborationCommandType>([
-  "end_task", "set_member", "grant_artifacts", "revoke_grant", "configure_automation",
+  "confirm_relay_reply", "end_task", "set_member", "grant_artifacts", "revoke_grant", "configure_automation",
   "create_task",
   "revise_task",
   "set_task_state",
@@ -1307,6 +1318,7 @@ const humanOnly = new Set<CollaborationCommandType>([
   "resolve_external_action",
 ]);
 const taskCommands = new Set<CollaborationCommandType>([
+  "confirm_relay_reply",
   "end_task",
   "write_task_annotation",
   "revise_task",
@@ -1482,9 +1494,12 @@ function createTask(s: Snapshot, c: CollaborationState, p: Record<string, unknow
     dependencies = p.dependencies === undefined ? [] : list(p.dependencies, "依赖任务");
   for (const dep of dependencies)
     if (!c.tasks[dep] || c.tasks[dep].archived) fail("NOT_FOUND", "依赖任务不存在或已归档");
+  const template = p.outcomeNoteTemplate;
+  if (template !== undefined && !isOutcomeNoteTemplate(template)) fail("SCHEMA_INVALID", "成果笔记类型无效");
   s.tasks[taskId] = {
     id: taskId,
     title,
+    ...(isOutcomeNoteTemplate(template) && {outcomeNoteTemplate:template}),
     owner: p.owner,
     sessionIds: [],
     completion: null,
@@ -1581,6 +1596,19 @@ function execute(
   let result: CollaborationResult = { ok: true };
   const label = actor.name ?? actor.kind;
   switch (command.type) {
+    case 'confirm_relay_reply': {
+      const reply = currentRelayReply(s, t!.taskId, t!.workItemId);
+      if (['done','cancelled','in_review'].includes(t!.status) || !reply || reply.session.id !== p.sessionId ||
+          reply.session.runtime!.runId !== p.runId || reply.round.id !== p.roundId)
+        fail('STALE_REPLY','这次回复或任务状态已更新，请查看当前回复。');
+      if (!reply.confirmed) {
+        reply.session.runtime!.confirmedReplyId = reply.round.id;
+        t!.version++;
+        event(c, 'relay_reply_confirmed', t!.key, label, JSON.stringify([reply.session.id, p.runId, reply.round.id]));
+      }
+      result.resourceId = reply.round.id;
+      break;
+    }
     case 'write_task_annotation': {
       const author = actor.principalId ?? LOCAL_PRINCIPAL;
       const revisions = c.taskAnnotations ??= [];

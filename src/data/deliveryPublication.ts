@@ -1,3 +1,4 @@
+import { declaredOutcomeTemplate } from './outcomeNoteTemplate';
 import { applicableSharedDecisions } from './sharedDecisions';
 import type { Snapshot, CommandResult } from './types';
 import { deliveryPresentation, type DeliveryScope } from './deliveryPresentation';
@@ -17,6 +18,16 @@ function publicationMap(snapshot:Snapshot,scope:DeliveryScope) {
   const map=deliveryPresentation(snapshot,scope);
   if(!scope.taskId)map.slots=map.slots.filter(slot=>snapshot.collaboration?.goalPlans?.[slot.planId]?.at(-1)?.scope==='project');
   return map;
+}
+function publicationFingerprint(snapshot:Snapshot,scope:string,map:ReturnType<typeof publicationMap>,sources:ReturnType<typeof listIntegrationSources>) {
+  const byArtifact = new Map(sources.map(source => [source.artifactId, source]));
+  const slots = map.slots.map(slot => ({
+    id:slot.id, contract:slot.contract, contributionIds:slot.contributionIds,
+    artifactId:slot.artifact?.id, artifactHash:slot.artifact?.hash,
+    receipt:receiptForSlot(slot.artifact,slot), state:slot.state, source:slot.artifact && byArtifact.get(slot.artifact.id),
+  }));
+  const template = declaredOutcomeTemplate(snapshot.project, slots.flatMap(slot => slot.receipt && slot.source ? [snapshot.tasks[slot.source.taskId]] : []));
+  return hashText(stableContent({scope,slots,...(template && {outcomeNoteTemplate:template})}));
 }
 function scopeIssue(snapshot:Snapshot,scope:DeliveryScope) {
   if(!scope||typeof scope!=='object'||Array.isArray(scope)||Object.keys(scope).some(k=>!['taskId','workItemId'].includes(k)))return '成果范围无效';
@@ -46,7 +57,7 @@ export function previewDeliveryPublication(snapshot:Snapshot,scope:DeliveryScope
     if(slot.state!=='accepted'||!sources.find(s=>s.artifactId===slot.artifact?.id)?.eligible)blockers.push(`“${slot.title}”需要有效验收`);
   }
   if(!map.slots.some(s=>receiptForSlot(s.artifact,s)))blockers.push('至少需要一件已验证成果');
-  const contentFingerprint=hashText(stableContent({scope:key,slots:map.slots.map(slot=>({id:slot.id,contract:slot.contract,contributionIds:slot.contributionIds,artifactId:slot.artifact?.id,artifactHash:slot.artifact?.hash,receipt:receiptForSlot(slot.artifact,slot),state:slot.state,source:sources.find(s=>s.artifactId===slot.artifact?.id)}))}));
+  const contentFingerprint=publicationFingerprint(snapshot,key,map,sources);
   return {fingerprint:hashText(stableContent({contentFingerprint,bundleVersion:bundle?.version??0})),title,items,blockers:[...new Set(blockers)],canPublish:!blockers.length,
     ...(published?{publishedVersion:{id:published.id,version:published.version,at:published.at,current:published.deliveryPublication?.contentFingerprint===contentFingerprint}}:{})};
 }
@@ -79,10 +90,11 @@ export function publishDeliveryIn(snapshot:Snapshot,input:PublishDeliveryInput):
   const result=applyIntegration(copy,{projectId:copy.project.id,idempotencyKey:`delivery-publish:${input.idempotencyKey}`,type:'publish',draftId:created.draftId,expectedRevision:created.revision,payload:{reviewed:true,expectedBundleVersion:bundle?.version??0,reviewNote:'用户核对逐件交付清单、验收和来源后正式发布'}});
   if(!result.ok)return result;
   const sources=listIntegrationSources(copy);
-  const contentFingerprint=hashText(stableContent({scope:scopeKey,slots:map.slots.map(slot=>({id:slot.id,contract:slot.contract,contributionIds:slot.contributionIds,artifactId:slot.artifact?.id,artifactHash:slot.artifact?.hash,receipt:receiptForSlot(slot.artifact,slot),state:slot.state,source:sources.find(s=>s.artifactId===slot.artifact?.id)}))}));
+  const contentFingerprint=publicationFingerprint(copy,scopeKey,map,sources);
   const version=copy.integration!.versions.find(v=>v.id===result.versionId)!;
   version.deliveryPublication={scopeKey,contentFingerprint,items:map.slots.map(s=>({slotId:s.id,title:s.title,contract:structuredClone(s.contract!),artifactId:s.artifact?.id,receipt:structuredClone(receiptForSlot(s.artifact,s))}))};
-  version.hash=hashText(stableContent({title:version.title,sourcePins:version.sourcePins,sections:version.sections,deliveryPublication:version.deliveryPublication}));
+  version.hash=hashText(stableContent({title:version.title,sourcePins:version.sourcePins,sections:version.sections,deliveryPublication:version.deliveryPublication,
+    ...(version.outcomeNoteTemplate && {outcomeNoteTemplate:version.outcomeNoteTemplate})}));
   const response:PublishDeliveryResult={ok:true,versionId:result.versionId,message:`成果 v${version.version} 已正式发布`};
   (copy.integration!.deliveryPublicationReceipts??={})[input.idempotencyKey]={fingerprint:operationHash,result:response};
   snapshot.integration=copy.integration;

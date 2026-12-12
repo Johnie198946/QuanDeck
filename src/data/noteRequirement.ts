@@ -1,5 +1,6 @@
 // A note handoff uses the same goal, acceptance list and delivery field as a project task.
 // Keep all original text with the source input. Derive requirements only from the selected passage.
+export const noteDefaultDelivery = '按原文要求交回成果和核对结果。';
 export const noteReplyDelivery = '在任务中交回答复。';
 
 const fieldNames: Record<string, 'goal'|'information'|'criteria'|'deliverable'> = {
@@ -46,8 +47,8 @@ export function noteRequirement(text: string, executeAnswer = false) {
   const headline = (fields.goal[0] ?? goal).replace(/^(?:[-*•]\s+|\d+[.、）)]\s*)/u, '').trim();
   const title = [...headline].length > 64 ? [...headline].slice(0,63).join('')+'…' : headline;
   const capability = /^([^\n，。；！？:：]{1,24}?)(?:需要|应该|应当|必须|希望)(?:能(?:够)?|支持|允许|可以)([^。！？\n]+)[。！]?$/u.exec(headline);
-  const editRequest = /(?:增加|新增|添加|修复|实现|改造|重构|删除|移除|拖拽|复制到|粘贴到|下载到|导出到|支持.{1,16}(?:功能|模式|排序)|(?:修改|编辑).{0,16}(?:源码|代码|文件|界面|按钮)|\b(?:implement|refactor|install|modify|add|fix|remove)\b)/iu;
-  const replyRequest = /翻译|解释|说明|总结|归纳|对比|比较|列出|列举|回答|建议|选一条路线|算出|告诉我|是什么意思|怎么回复|如何回复|\b(?:translate|summarize|compare|explain)\b/iu;
+  const editRequest = /(?:增加|新增|添加|修复|实现|改造|重构|删除|移除|预订|订票|下单|(?:制作|生成|输出|提交|导出|交付|编写).{0,12}(?:文件|报告|原型|表格|文档|PDF|PPT|Excel|Word)|拖拽|复制到|粘贴到|下载到|导出到|支持.{1,16}(?:功能|模式|排序)|(?:修改|编辑).{0,16}(?:源码|代码|文件|界面|按钮)|\b(?:implement|refactor|install|modify|add|fix|remove)\b)/iu;
+  const replyRequest = /翻译|解释|说明|总结|归纳|对比|比较|查询|查找|查一下|推荐|要多久|怎么去|哪里好玩|列出|列举|回答|建议|选一条路线|算出|告诉我|是什么意思|怎么回复|如何回复|\b(?:translate|summarize|compare|explain|recommend|look up|how long)\b/iu;
   const intent = goal.replace(/[「“][^」”\n]*[」”]|`[^`\n]+`/gu,'');
   const explicitlyText = /^(?:请(?:帮我)?|帮我)?(?:将|把)?[^。！？\n]{0,180}翻译(?:成|为|一下)(?:英语?|中文|日语?|法语?|西班牙语|德语)?[。！？]?$/u.test(intent)
     || /^(?:请)?(?:只|仅)(?:需|要|用)?(?:用文字)?(?:回复|回答|解释|说明)/u.test(intent);
@@ -68,6 +69,6 @@ export function noteRequirement(text: string, executeAnswer = false) {
     }
   }
   const deliverable = explicitNoteDeliverable(text) || fields.deliverable.join('\n') || (textReply ? noteReplyDelivery :
-    actionRequested ? '可使用的改动，以及实际操作的验证结果。' : '按原文要求交回成果和核对结果。');
+    actionRequested ? '可使用的改动，以及实际操作的验证结果。' : noteDefaultDelivery);
   return {title,goal,criteria,information:fields.information.join('\n') || undefined,deliverable};
 }

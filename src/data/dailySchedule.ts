@@ -1,3 +1,4 @@
+import { noteQueryOutcome } from './relayReply';
 import type { Snapshot } from './types';
 import { dayBounds, instant, intervalRange, planFinished, plannedRange, planStartTime, planRanges, planIncludesInterval, rangeMinutes, timeInZone, unionRanges, visibleIntervals } from './timeline';
 
@@ -13,7 +14,7 @@ export function pendingScheduleTasks(projects: Snapshot[], date: string) {
       if (block.kind !== 'task' || seen.has(block.taskId)) return [];
       seen.add(block.taskId);
       const task = snap.tasks[block.taskId];
-      if (!task || task.completion) return [];
+      if (!task || task.completion || noteQueryOutcome(snap,task.id)?.confirmed) return [];
       const upcoming = snap.plans.filter(plan => {
         if (plan.taskId !== task.id || plan.cancelled || planFinished(plan, snap)) return false;
         const starts = planStartTime(plan,snap);

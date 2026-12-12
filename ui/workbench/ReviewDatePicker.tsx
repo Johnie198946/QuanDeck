@@ -14,9 +14,10 @@ function monthDays(date: string, step: number) {
   return month.toISOString().slice(0,10);
 }
 
-export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired, initiallyUnset, projectSpace=false, applyLabel = '确定', onClose, onApply }: {
+export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired, initiallyUnset, projectSpace=false, applyLabel = '确定', today: projectToday, onClear, onClose, onApply }: {
   anchor: HTMLButtonElement; value: string; min?: string; title: string; applyLabel?: string;
   time?:string; timeRequired?:boolean; initiallyUnset?:boolean; projectSpace?:boolean;
+  today?: string; onClear?: () => void | Promise<void>;
   onClose: () => void; onApply: (date: string, time?:string) => void | Promise<void>;
 }) {
   const dlg = useRef<HTMLDialogElement>(null);
@@ -30,7 +31,7 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const saving = useRef(false);
-  const today = dateInZone(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const today = projectToday ?? dateInZone(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
   const titleId = useId();
   const months = compact ? [month] : [month, monthDays(month,1)];
   const selectedLabel = new Date(draft+'T12:00:00Z').toLocaleDateString('zh-CN',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'});
@@ -68,11 +69,15 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
     }
     if(date) {event.preventDefault();focusDay(date);}
   }
-  async function save() {
+  async function save(clear = false) {
     if (saving.current) return;
-    if (draft === value && clock===time && !initiallyUnset) {onClose();return;}
+    if (!clear && draft === value && clock===time && !initiallyUnset) {onClose();return;}
     saving.current = true;setBusy(true);setError('');
-    try { await onApply(draft,clock); onClose(); }
+    try {
+      if (clear) await onClear?.();
+      else await onApply(draft,clock);
+      onClose();
+    }
     catch (error) {setError(error instanceof Error ? error.message : '日期未保存，请重试');}
     finally {saving.current=false;setBusy(false);}
   }
@@ -122,7 +127,7 @@ export function ReviewDatePicker({ anchor, value, min, title, time, timeRequired
         onApply={setClock} onClose={()=>setEditClock(false)}/>}
     </div>}
     {error && <p role="alert">{error}</p>}
-    <footer><button type="button" disabled={busy} onClick={onClose}>取消</button>
+    <footer>{onClear && <button type="button" disabled={busy} onClick={()=>void save(true)}>清除日期</button>}<button type="button" disabled={busy} onClick={onClose}>取消</button>
       <button type="button" className="qr-apply-date" disabled={busy} onClick={()=>void save()}>{busy ? '保存中…' : applyLabel}</button>
     </footer>
   </dialog>,document.body);

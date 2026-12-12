@@ -344,3 +344,29 @@ test('macOS decodes HEIC originals into thumbnail PNGs and verifies file ownersh
   assert.equal(Buffer.from(preview.bytes).readUInt32BE(16),420);
   await assert.rejects(previewOwnedAttachment({...file,sha256:'0'.repeat(64)},bytes,()=>assert.fail('corrupt data must not reach the decoder')),/校验失败/);
 });
+
+test('confirmed trip art belongs to its analysis note across day items and saved ideas', async () => {
+  const {previewKnowledgeAttachment,knowledgeAttachment}=await import('./app/attachment-preview.mjs');
+  const bytes=Buffer.from('89504e470d0a1a0a','hex');
+  const file={id:'delivery-abc',type:'image/png',name:'route-atlas-example.png',size:bytes.length};
+  const item={routeAtlas:{artwork:{version:1,noteId:'analysis',file}}};
+  const other={id:'other',projectTripPlan:{ideas:[item]}};
+  for (const plan of [{ideas:[item]}, {days:[{items:[item]}]}]) {
+    const library={notes:[other,{id:'analysis',projectTripPlan:plan}]};
+    const deps={readLibrary:()=>library,readBytes:async()=>bytes};
+    const preview=await previewKnowledgeAttachment(deps,'analysis',file.id);
+    assert.equal(preview.kind,'image');
+    assert.deepEqual(Buffer.from(preview.bytes),bytes);
+    await assert.rejects(previewKnowledgeAttachment({...deps,readBytes:assert.fail},'other',file.id),/未找到/);
+    assert.equal(knowledgeAttachment(library,undefined,file.id),file);
+  }
+});
+
+test('local route illustrations are decoded as passive SVG images', () => {
+  const svg = Buffer.from('<?xml version="1.0"?>\n<!-- route -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path d="M0 10h80"/></svg>');
+  const result = parseAttachment(svg, '路线示意图.svg');
+  assert.equal(result.kind, 'image');
+  assert.equal(result.mime, 'image/svg+xml');
+  assert.deepEqual(Buffer.from(result.bytes),svg);
+  assert.throws(()=>parseAttachment(Buffer.from('<html>unrelated</html>'),'路线示意图.svg'), /内容无效/);
+});

@@ -9,10 +9,10 @@ import { Icon, type IconName } from '../../src/components/ui/Icon';
 import type { Snapshot } from '../../src/data/types';
 import { ProjectCompletionMeter } from './ProjectCompletionMeter';
 import { AnalysisTaskPanels } from './AnalysisTaskPanels';
-import { branchLabel, type ProjectBranch } from './projectBranches';
+import { branchLabel, type ProjectBranch } from '../../src/data/projections/projectBranches';
 import { BranchRelated } from './BranchRelated';
 import { ResultReviewEntry } from './ResultReviewEntry';
-import { analysisAdmission, type AnalysisTaskRun } from './analysisTaskExecution';
+import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import './project-analysis-tasks.css';
 
 type Props = {

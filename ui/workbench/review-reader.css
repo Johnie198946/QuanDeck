@@ -47,9 +47,7 @@
 .qmr-floating-chat .qmr-add-image { display:inline-grid; position:relative; place-items:center; justify-self:start; height:29px; width:29px; color:#424741; background:#f4f5f3; border:0; border-radius:50%; cursor:pointer; }
 .qmr-add-image input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
 .qmr-add-image:focus-within { outline:2px solid #3071c6; }
-.qmr-floating-chat .qmr-mark-tray { align-self:start; position:relative; }
-.qmr-mark-tray .qmr-count-pill { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid #dce1e2; background:white; color:#293137; border-radius:100px; font-size:12px; box-shadow:0 2px 6px #1720330c; }
-.qmr-reader .qmr-comments { position:absolute; bottom:calc(100% + 7px); left:0; z-index:1; width:min(326px,calc(100vw - 65px)); max-height:32vh; padding:12px; overflow:auto; border:1px solid #d9e0e3; border-radius:12px; background:white; box-shadow:0 6px 17px #19232f12; }
+.qmr-reader .qd-annotation-details .qmr-comments { border:0; padding:12px; }
 .qmr-reader .qmr-comments ol { max-height:none; overflow:visible; }
 .qmr-inline .qmr-reader { height:clamp(340px,65vh,720px); }
 .qmr-reader .qmr-document-view:has(.qmr-paper) { padding-bottom:calc(var(--review-chat-height,44px) + 30px); }

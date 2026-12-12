@@ -1,3 +1,4 @@
+import { atlasFileIds } from './maps/routeAtlasTypes';
 import { methodBoards, methodFileIds } from './methodBoards';
 import type { AgentKnowledgeGraph, KnowledgeLibrary, NoteExpansion } from './knowledgeNotes';
 
@@ -40,10 +41,21 @@ export function outcomeFileIds(note:{todos?: {outcome?:{files?:{id:string}[]}}[]
   return note.todos?.flatMap(todo => todo.outcome?.files?.map(file => file.id) ?? []) ?? [];
 }
 
+export function generatedAndOutcomeFileIds(note:KnowledgeLibrary['notes'][number]) {
+  const plan = (note as import('./projectChatRecords').ChatNote).projectTripPlan;
+  const items = plan ? [...(plan.ideas ?? []), ...(plan.days ?? []).flatMap(day => day.items ?? [])] : [];
+  const artworks=[...items.map(item=>item.routeAtlas?.artwork), ...(plan?.days ?? []).map(day=>day.routeCard?.artwork)];
+  const art = artworks.flatMap(artwork => {
+    return artwork?.noteId === note.id && artwork.file?.id ? atlasFileIds(artwork) : [];
+  });
+  const manual = Object.values(note.routeCards ?? {}).flatMap(({artwork}) => artwork.noteId === note.id ? atlasFileIds(artwork) : []);
+  return [...outcomeFileIds(note), ...art, ...manual];
+}
+
 function noteOwnedFileIds(note:KnowledgeLibrary['notes'][number]) {
   return [
     ...note.attachments.map(file=>file.id),
-    ...outcomeFileIds(note),
+    ...generatedAndOutcomeFileIds(note),
     ...(note.records??[]).flatMap(record=>(record.attachments??[]).map(file=>file.id)),
   ];
 }

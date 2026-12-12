@@ -3,7 +3,7 @@ import { Icon } from '../../src/components/ui/Icon';
 import type { OutcomeAction } from '../../src/components/homepage/ScheduleOutcomes';
 import { ReviewSearch } from './ReviewSearch';
 import { MaterialIcon, MaterialPreview } from './MaterialPreview';
-import { materialsFor, type Material, type MaterialPart } from './outcomeMaterials';
+import { materialsFor, type Material, type MaterialPart } from '../../src/data/projections/outcomeMaterials';
 
 type Handlers={openEntry:(entry:MaterialPart['entry'])=>void;onRecord:OutcomeAction;
   onOpenResult:(project:string,task:string,item?:string,id?:string)=>void};

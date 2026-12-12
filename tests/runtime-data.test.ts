@@ -1,5 +1,14 @@
-import { projectSpaceTaskActivity, taskInputReceipt } from '../ui/workbench/projectSpaceTaskActivity';
-import { sendProjectSpaceTaskInput } from '../ui/workbench/projectSpaceTaskSend';
+import {projectNoteActivity} from '../src/data/noteReceipts';
+import {readAgentTravelReply} from '../src/data/agentTravelCards';
+import { projectGuideData } from '../ui/workbench/projectSpaceGuideData';
+import { homeBoardCards } from '../src/data/projections/homeBoardData';
+import { planFinished } from '../src/data/timeline';
+import { scheduleEntries } from '../src/data/agendaSchedule';
+import { taskCloseouts } from '../src/data/taskCloseout';
+import { noteQueryOutcome, currentRelayReply } from '../src/data/relayReply';
+import { buildProjectBranches } from '../src/data/projections/projectBranches';
+import { projectSpaceTaskActivity, taskInputReceipt } from '../src/data/projections/projectSpaceTaskActivity';
+import { sendProjectSpaceTaskInput } from '../src/data/projectTaskInput';
 import { sessionSubmissionIssue } from '../src/data/sessionDelivery';
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
 import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
@@ -1055,6 +1064,149 @@ async function testTaskRelay() {
     assert.equal(snapshot.collaboration?.submissions.length,0);
     assert.equal(projectTaskReminders(snapshot,[]).length,0);
     assert.equal(driver.controls.length,0,'no automated repair or completion');
+    const branch = () => buildProjectBranches(snapshot).find(row => row.taskId === task)!;
+    const finalRound = currentRelayReply(snapshot, task)!;
+    assert.equal(finalRound.round.reply, secondRaw);
+    assert.equal(branch().status, '回复待确认');
+    assert.equal(branch().tone, 'warning');
+    const paused = structuredClone(snapshot);
+    const pausedSession = paused.sessions[sessionId];
+    pausedSession.status = 'paused';
+    pausedSession.runtime!.stoppedConfirmed = true;
+    assert.equal(currentRelayReply(paused, task), undefined, 'stopping an unfinished turn is not a reply');
+    pausedSession.runtime!.reviewWaitInterrupted = true;
+    assert.equal(currentRelayReply(paused, task)?.round.id, finalRound.round.id, 'recover a stop after the final reply');
+    pausedSession.runtime!.disconnected = true;
+    assert.equal(currentRelayReply(paused, task), undefined);
+    const command = {
+      projectId:project, taskId:task, type:'confirm_relay_reply' as const,
+      expectedVersion:snapshot.collaboration!.tasks[task].version,
+      idempotencyKey:'human-confirm-final-reply', payload:{sessionId,runId,roundId:finalRound.round.id},
+    };
+    assert.equal((await source.collaborate({...command,idempotencyKey:'stale-reply',payload:{...command.payload,roundId:'old-round'}})).ok,false);
+    assert((await source.collaborate(command)).ok);
+    assert((await source.collaborate(command)).ok, 'safe retry');
+    snapshot = (await base.getProjectSnapshot(project))!;
+    assert.equal(currentRelayReply(snapshot, task)?.confirmed, true);
+    assert.equal(branch().status, '已确认回复');
+    assert.equal(noteQueryOutcome(snapshot,task),undefined,'acknowledging a prototype discussion does not complete the task');
+    const queryProject = structuredClone(snapshot);
+    const queryTask = queryProject.tasks[task];
+    queryTask.owner = 'agent';
+    queryTask.title = '查询沿途景点';
+    const input = queryTask.inputs!.find(input => input.id === 'first-message')!;
+    input.noteSource = {noteId:'source-note',lineIndex:0};
+    const specification = queryProject.collaboration!.specs.find(spec => spec.key === task)!;
+    specification.goal = queryTask.title;
+    const session = queryProject.sessions[sessionId];
+    session.runtime!.taskInputIds = [input.id];
+
+    const briefing = structuredClone(queryProject);
+    const briefingTask = briefing.tasks[task];
+    briefingTask.title = '核实官方公告并交付HTML汇报';
+    briefingTask.brief = {background:'',plan:'',criteria:[],deliverable:'能直接打开的完整 HTML 文件。'};
+    const absoluteReport = '/workspace/Agent Projects/project-id/gitex-2026-briefing.html';
+    const scopedRound = briefing.sessions[sessionId].rounds.at(-1)!;
+    scopedRound.reply = [
+      '[打开 GITEX GLOBAL 2026 中文 HTML 汇报](<'+absoluteReport+'>)',
+      '[附录](reports/appendix.htm)', '[重复](<'+absoluteReport+'>)',
+      '[远程](https://example.test/untrusted.html)', '![图片](other.html)',
+      '[上级](../other.html)', '[网络共享](//server/report.html)', '[外部协议](custom:report.html)',
+    ].join('\n');
+    const confirmedChapter = (snapshot:typeof briefing) => projectGuideData(snapshot).chapters.find(chapter=>chapter.confirmedBriefing);
+    const beforeBriefing = structuredClone(briefing);
+    const chapter = confirmedChapter(briefing)!;
+    assert(chapter && chapter.confirmedBriefing);
+    const briefingPlan = {id:'briefing-agenda',taskId:task,date:briefing.date,start:'10:00',kind:'fixed' as const,
+      title:briefingTask.title,minutes:0,actual:[],timing:'immediate' as const};
+    const onHome = structuredClone(briefing);
+    onHome.tasks[task].schedulePlanId = briefingPlan.id;
+    onHome.plans = [briefingPlan];
+    const reportCard = () => homeBoardCards([onHome],[],new Map(),Date.now()).find(card=>card.taskId===task)!;
+    const reportEntry = () => scheduleEntries([],[onHome])[0];
+    assert.equal(reportCard().state,'done');
+    assert.equal(reportEntry().taskUpdate?.status,reportCard().queryLabel);
+    assert.equal(reportEntry().done,true);
+    assert.equal(reportEntry().completedAt,onHome.collaboration!.events.find(event=>event.type==='relay_reply_confirmed')!.at);
+    assert.equal(taskCloseouts(onHome).get(task)!.root.accepted,false);
+    const reportEvents = onHome.collaboration!.events;
+    onHome.collaboration!.events = reportEvents.filter(event=>event.type!=='relay_reply_confirmed');
+    assert.equal(confirmedChapter(onHome),undefined,'missing proof of this run and round');
+    assert.notEqual(reportCard().state,'done');
+    assert.equal(reportEntry().done,false);
+    onHome.collaboration!.events = reportEvents;
+    delete onHome.sessions[sessionId].runtime!.confirmedReplyId;
+    assert.equal(reportCard().state,'review');
+    assert.equal(reportEntry().taskUpdate?.status,'回复待确认');
+    assert.equal(reportEntry().done,false);
+    onHome.sessions[sessionId].runtime!.confirmedReplyId = scopedRound.id;
+    onHome.collaboration!.tasks[task].status = 'in_review';
+    assert.equal(reportCard().state,'review','a formal review takes precedence over acknowledgement');
+    assert.equal(reportEntry().done,false);
+    assert.equal(chapter.sessionId, sessionId);
+    assert.equal(chapter.replyRoundId, scopedRound.id);
+    assert.deepEqual(chapter.confirmedBriefing,{runId,files:[{name:'gitex-2026-briefing.html',path:absoluteReport},{name:'appendix.htm',path:'reports/appendix.htm'}]});
+    assert.deepEqual(confirmedChapter(structuredClone(briefing)), chapter, 'same confirmed report is available after reopening');
+    assert.deepEqual(briefing,beforeBriefing,'reading a confirmed report leaves formal submissions, publications and acceptance untouched');
+    for(const template of ['travel','research','notebook'] as const)
+      assert.equal(projectGuideData(briefing,undefined,template).chapters.some(row=>row.confirmedBriefing),false);
+    const disqualify = (mutate:(snapshot:typeof briefing)=>void) => {
+      const other = structuredClone(briefing); mutate(other); assert.equal(confirmedChapter(other),undefined);
+    };
+    disqualify(s=>{s.sessions[sessionId].runtime!.projectId='another-project';});
+    disqualify(s=>{s.sessions[sessionId].runtime!.taskId='another-task';});
+    disqualify(s=>{s.tasks[task].sessionIds=[];});
+    disqualify(s=>{s.sessions[sessionId].runtime!.confirmedReplyId='another-round';});
+    disqualify(s=>{s.sessions[sessionId].runtime!.runId='another-run';});
+    disqualify(s=>{s.sessions[sessionId].runtime!.taskInputIds=[];});
+    disqualify(s=>{s.sessions[sessionId].rounds.at(-1)!.reply='[外部网页](https://example.test/report.html)';});
+    disqualify(s=>{s.tasks[task].title='开发 HTML 编辑器';});
+    session.status = 'paused';
+    session.runtime!.stoppedConfirmed = true;
+    session.runtime!.reviewWaitInterrupted = true;
+    const appointment = {id:'query-plan',taskId:task,date:queryProject.date,start:'10:00',kind:'fixed' as const,
+      title:queryTask.title,minutes:0,actual:[],timing:'immediate' as const};
+    queryTask.schedulePlanId = appointment.id;
+    queryProject.plans = [appointment,{...appointment,id:'query-followup',follows:{parentId:appointment.id,progressId:'log'}}];
+    const board = () => homeBoardCards([queryProject],[],new Map(),Date.now()).find(card=>card.taskId===task)!;
+    const agenda = () => scheduleEntries([],[queryProject]);
+    const slots = () => taskCloseouts(queryProject).get(task)!;
+    const confirmation = queryProject.collaboration!.events.find(event=>event.type==='relay_reply_confirmed')!;
+    assert.equal(agenda().find(e=>'planId' in e && e.planId===appointment.id)?.completedAt,confirmation.at);
+    assert.equal(agenda().filter(e=>e.done).length,1,'follow-up appointments retain their own status');
+    assert.equal(board().state,'done');
+    assert.equal(board().queryLabel,'已完成');
+    assert.equal(buildProjectBranches(queryProject).find(branch=>branch.taskId===task)?.status,'已完成');
+    assert.equal(slots().root.accepted,false,'conversational acknowledgement never writes an artifact acceptance');
+    assert.equal(slots().done,true);
+    assert.equal(planFinished(appointment,queryProject),true);
+    delete session.runtime!.confirmedReplyId;
+    assert.equal(agenda().filter(e=>e.done).length,0);
+    assert.equal(board().state,'review');
+    assert.equal(board().queryLabel,'回复待确认');
+    assert.equal(agenda().find(e=>'planId' in e && e.planId===appointment.id)?.taskUpdate?.status,'回复待确认');
+    session.runtime!.confirmedReplyId = finalRound.round.id;
+    const record = queryProject.collaboration!.tasks[task];
+    record.status = 'in_review';
+    record.latestSubmissionId = 'candidate';
+    assert.equal(noteQueryOutcome(queryProject,task),undefined,'official submission must be reviewed');
+    assert.equal(slots().root.label,'待验收');
+    assert.equal(board().state,'review');
+    record.status = 'ready';
+    delete record.latestSubmissionId;
+    specification.goal = '查询景点，制作并交付 PDF 文件';
+    assert.equal(noteQueryOutcome(queryProject,task),undefined,'an explicit file is due even if a query also returned');
+    specification.goal = queryTask.title;
+    const later = new Date(Date.parse(finalRound.round.at)+60000).toISOString();
+    queryTask.inputs!.push({id:'later-request',text:'再查附近的停车场',at:later});
+    assert.equal(noteQueryOutcome(queryProject,task),undefined,'a new instruction reopens the work');
+    queryTask.inputs!.pop();
+    queryProject.collaboration!.events.push({...confirmation,id:'reopen',type:'task_reopened',at:later});
+    assert.equal(noteQueryOutcome(queryProject,task),undefined,'reopening invalidates the previous answer for this task');
+
+    assert.equal(snapshot.collaboration!.events.filter(event => event.type === 'relay_reply_confirmed').length, 1);
+    assert.equal(snapshot.tasks[task].completion, null);
+    assert.equal(snapshot.collaboration!.submissions.length, 0);
     const reply='  确认验收。写回原笔记前，先给我原型地址。  ';
     assert((await source.addTaskInput(project,task,reply,'qps-send-followup')).ok);
     await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-followup');
@@ -1068,6 +1220,76 @@ async function testTaskRelay() {
     await source.flushRuntime();
     snapshot=(await base.getProjectSnapshot(project))!;
     assert.equal(projectTaskReminders(snapshot,[])[0]?.reason,approval.prompt);
+    assert.equal(currentRelayReply(snapshot, task), undefined);
+    assert.equal(branch().status, '待授权');
   } finally { source.dispose(); }
 }
-main().then(testTaskRelay).catch(error => { console.error(error); process.exitCode = 1; });
+async function testTravelRelayReply() {
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const freshOffer={airline:'Example Air',flightNumber:'ZZ201',stops:0,price:200,currency:'AED',sourceUrl:'https://example.com/dated'};
+  let pricedReplies=0;
+  const driver=Object.assign(new Driver(),{relayTasks:true,priceNoteTravelCards:async (cards:import('../src/data/agentTravelCards').AgentTravelCard[])=>{
+    pricedReplies++;
+    return cards.map(card=>card.kind==='flights'?{...card,offers:[freshOffer,{...freshOffer,flightNumber:'ZZ203',price:300}]}:card);
+  }});
+  const source=createRuntimeDataSource(base,driver);
+  try {
+    const project=(await source.createProject({name:'Travel card regression'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'C',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'travel',projectPath:'/project'});
+    const task=(await source.createTaskWithAttachments('查询机票',[],project)).taskId!;
+    const query='下周一从迪拜到香港，查机票';
+    await source.addTaskInput(project,task,query,'origin');
+    base.mutateRuntimeProject(project,d=>{d.tasks[task].inputs![0].noteSource={noteId:'test-travel-note',lineIndex:0};});
+    const sessionId=(await source.dispatchProjectTask(project,task,'codex')).sessionId!;
+    const runId=driver.records[0].runId;
+    assert.match(driver.calls[0].prompt,/quandeck-travel/);
+    const card={kind:'flights',from:'DXB',to:'HKG',date:'2027-01-04',offers:[{airline:'Example Air',stops:0}]};
+    const answer=(prose:string,cards:unknown[])=>prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards})+'\n```';
+    const firstAt=new Date().toISOString();
+    driver.emit(runId,{reply:{id:'first',text:answer('查到两个候选。',[card])},status:'waiting_reply',turnCompleted:true,at:firstAt});
+    await source.flushRuntime();
+    const follow='我希望直飞，列出来';
+    await source.addTaskInput(project,task,follow,'qps-send-direct');
+    await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-direct');
+    const control=driver.controls.at(-1)!.payload!;
+    assert.equal(control.displayPrompt,follow);
+    assert.match(String(control.prompt),/2027-01-04/);
+    assert.match(String(control.prompt),/quandeck-travel/);
+    const places={kind:'places',places:[{name:'海事博物馆',description:'港口历史展厅'}]};
+    driver.emit(runId,{reply:{id:'filtered',text:answer('直飞航班如下。',[{...card,directOnly:true},places])},status:'waiting_reply',turnCompleted:true});
+    await source.flushRuntime();
+    const state=(await base.getProjectSnapshot(project))!;
+    const session=state.sessions[sessionId];
+    const latest=session.rounds.at(-1)!;
+    assert.equal(latest.reply,'直飞航班如下。');
+    assert.deepEqual(latest.travelCards?.map(c=>c.kind),['flights','places']);
+    const flight=latest.travelCards?.[0];
+    assert.ok(flight?.kind==='flights');
+    assert.deepEqual(flight.offers.map(o=>[o.flightNumber,o.price]),[['ZZ201',200],['ZZ203',300]]);
+    assert.equal(pricedReplies,1);
+    const initial=state.tasks[task].inputs!.find(i=>i.id==='origin')!;
+    const added=state.tasks[task].inputs!.find(i=>i.id==='qps-send-direct')!;
+    // Deterministic old-receipt reconstruction across a date change and unrelated pending edits.
+    initial.at='2026-12-12T15:00:00Z';added.at='2026-12-13T02:00:00Z';
+    session.runtime!.context.capturedAt=initial.at;
+    session.rounds[0].at='2026-12-12T15:01:00Z';latest.at='2026-12-13T02:01:00Z';
+    session.runtime!.controlDeliveries!['input:qps-send-direct'].at=added.at;
+    state.tasks[task].inputs!.push({id:'pending',at:initial.at,text:'UNSENT'}, {id:'future',at:'2027-01-01T00:00:00Z',text:'FUTURE'});
+    session.runtime!.taskInputIds!.push('future');
+    const events=projectSpaceTaskActivity(state,task).filter(e=>e.kind==='reply' && e.relay);
+    assert.equal(events[0].travelRequest,query);
+    assert.equal(events[1].travelRequest,follow);
+    assert.equal(events[1].travelRequestedAt,initial.at);
+    assert.doesNotMatch([events[0].travelContext,events[1].travelContext].join(' '),/FUTURE|UNSENT/);
+    assert.match(events[1].travelContext! ,/DXB → HKG 2027-01-04/);
+    const notes=[{id:'test-travel-note',title:'行程',body:query,createdAt:initial.at,updatedAt:initial.at,attachments:[],history:[],expansions:[],revision:1}];
+    const row=projectNoteActivity([state],notes).receipts.get(notes[0].id)?.[0].receipts.find(r=>r.replyTurn?.roundId==='filtered');
+    assert.equal(row?.travelRequest,follow);assert.deepEqual(row?.travelCards,latest.travelCards);
+    assert.deepEqual(readAgentTravelReply('保留段落\n```quandeck-travel\n{0}\n```'),{reply:'保留段落'});
+    assert.equal(readAgentTravelReply(answer('正文',[{kind:'invalid'}])).reply,'正文');
+    assert.equal(readAgentTravelReply(answer('示例',[card])+'\n后面仍有原文').travelCards,undefined);
+  } finally {source.dispose();}
+}
+main().then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });

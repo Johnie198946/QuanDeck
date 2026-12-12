@@ -1,0 +1,24 @@
+.qsb-plan form{font-size:14px}.qsb-plan-dates{display:grid;grid-template-columns:1fr 1fr;gap:12px}.qsb-plan .qsb-milestone{display:flex;align-items:center;gap:8px;font-size:13px}.qsb-plan .qsb-milestone input{width:auto}
+.qsb-plan-field { display:grid; gap:6px; min-width:0; }
+.qsb-plan-field>span { font-weight:600; }
+.qsb-plan-date,.qsb-priority-trigger { display:flex; align-items:center; min-width:0; border:1px solid var(--qs-line,#dedfe2); border-radius:9px; background:white; color:var(--qs-ink,#171b20); }
+.qsb-plan-date button,.qsb-priority-trigger { display:flex; align-items:center; gap:7px; min-height:38px; padding:6px 10px; font:inherit; font-size:13px; }
+.qsb-plan-date button { border:0; background:transparent; color:inherit; }
+.qsb-plan-date button:first-child { flex:1; }
+.qsb-plan-date button+button { padding:6px; }
+.qsb-priority-trigger { justify-content:space-between; }
+.qsb-plan button[type=submit],.qsb-plan button[type=submit]:hover,.qsp-confirm footer .primary { background:var(--qr-ink,#111); border-color:var(--qr-ink,#111); color:var(--qs-on-blue,#fff); }
+.qr-board-calendar[data-project-space] .qr-calendar-days button[aria-pressed=true],.qr-board-calendar[data-project-space] footer .qr-apply-date,.qr-board-calendar[data-project-space] footer .qr-apply-date:hover:enabled { background:var(--qr-ink,#111); color:var(--qs-on-blue,#fff); }
+.qr-board-calendar[data-project-space] footer button:focus-visible,.qsb-plan button:focus-visible,.qsp-priority :focus-visible { outline:2px solid var(--qs-blue,#0969c7); outline-offset:-2px; }
+.qsp-confirm,.qsp-priority { box-sizing:border-box; width:min(360px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; margin:auto; padding:0; border:1px solid var(--qs-line,#dedfe2); border-radius:var(--qs-radius,12px); color:var(--qs-ink,#171b20); background:white; box-shadow:0 12px 50px #191c251a; }
+.qsp-confirm::backdrop,.qsp-priority::backdrop { background:#171b245c; }
+.qsb-plan .qsp-priority header,.qsb-plan .qsp-confirm header { display:flex; position:relative; justify-content:center; padding:19px 38px 14px; }
+.qsb-plan .qsp-priority h2,.qsb-plan .qsp-confirm h2 { margin:0; font-size:17px; line-height:1.4; }
+.qsp-priority header button { position:absolute; left:12px; top:13px; display:grid; place-items:center; width:31px; height:31px; border:0; background:transparent; color:inherit; }
+.qsp-priority fieldset { display:grid; gap:2px; border:0; margin:0; padding:8px 22px 18px; }
+.qsp-priority label { display:flex; align-items:center; gap:10px; min-height:31px; font-size:14px; cursor:pointer; }
+.qsp-priority input { width:16px; height:16px; accent-color:var(--qs-blue,#0969c7); }
+.qsb-plan .qsp-priority footer,.qsb-plan .qsp-confirm footer { padding:13px 18px; }
+.qsp-priority footer button { width:100%; color:var(--qs-on-blue,#fff); background:var(--qr-ink,#111); border:none; font-weight:600; }
+.qsp-confirm .qd-dialog-description { margin:0; padding:6px 22px 17px; font-size:14px; text-align:center; color:var(--qs-muted,#636870); }
+.qsb-plan:has(.qsp-priority[open],.qsp-confirm[open])::backdrop,body:has(.qr-board-calendar[data-project-space][open]) .qsb-plan::backdrop { background:transparent; }

@@ -3,7 +3,7 @@ import { itineraryNode } from './ReadingItineraryInline';
 import { InlinePlaceAction } from './InlinePlaceAction';
 import { ReadingPlacePicker } from './ReadingPlacePicker';
 import { useReadingDetail } from './ReadingDetailContext';
-import { itineraryUrl, parseItinerary, type ReadingItinerary, type SavedItinerary } from './readingPlace';
+import { itineraryUrl, parseItinerary, type ReadingItinerary, type SavedItinerary } from '../../src/data/maps/readingPlace';
 import './reading-itinerary.css';
 
 type PlaceRequest = { range: Range; previous?:Range; backward: boolean; focus?: HTMLElement };

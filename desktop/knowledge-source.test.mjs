@@ -95,6 +95,17 @@ test('desktop selection IPC drops old context fields before reading anything and
   }
 });
 
+test('an HTML follow-up sends the selected document version, exact range, quote and user comment to its source Agent', async () => {
+  const parent={id:'chosen',question:'生成展会汇报',answer:'已生成汇报',selection:request.selection};
+  const mark={document:{name:'展会.html',version:'9'.repeat(64)},start:{path:[2,0],offset:4},
+    end:{path:[2,0],offset:8},startOffset:19,endOffset:23,quote:'展会现场',comment:'补充来源'};
+  const htmlAnnotationContext='HTML 选段批注\n'+JSON.stringify([mark]);
+  const options={projectId,connection,selectionOnly:true,readLibrary:()=>({notes:[{id:request.noteId,expansions:[parent]}]}),
+    assist:input=>{assert.ok(input.prompt.includes(htmlAnnotationContext));return receipt;}};
+  await relayNoteQuestion({...request,parentAnswerId:parent.id,htmlAnnotationContext},options);
+  await assert.rejects(relayNoteQuestion({...request,htmlAnnotationContext},options),/HTML 批注无效/);
+});
+
 test('desktop follow-up forwards the chosen answer chain with a fresh Agent session', async () => {
   const parent = {id:'chosen', question:'第一轮问题', answer:'选中的上一轮回答', selection:request.selection};
   const note = {id:request.noteId, expansions:[parent,{...parent,id:'other',answer:'NEIGHBOR-ANSWER'}]};
@@ -413,4 +424,19 @@ test('a project discussion does not resolve a named image from an unrelated note
   await assert.rejects(relayNoteQuestion(initial,{projectId,connection,readLibrary,
     readDiscussionProject:()=>({id:'p',name:'项目甲',rows:[]}),
     readAttachment:()=>assert.fail('unrelated attachment must not be opened'),assist:()=>assert.fail()}),/读图笔记/);
+});
+
+test('selected travel answers return prose and cards from the same attested invocation', async () => {
+  const query='帮我找直飞航班，列出来';
+  const prose='查询到一项候选。';
+  const card={kind:'flights',directOnly:true,offers:[{airline:'Example Air',stops:0}]};
+  const fenced=prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards:[card]})+'\n```';
+  const result=await relayNoteQuestion({...request,question:query}, {
+    projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('new note cannot read other notes'),
+    noteTravelCardInstructions:text=>{assert.ok(text.includes(query));return 'travel-card-protocol';},
+    readAgentTravelReply:text=>{assert.equal(text,fenced);return {reply:prose,travelCards:[card]};},
+    assist:async input=>{assert.match(input.prompt,/travel-card-protocol/);return {...receipt,output:{answer:fenced}};}
+  });
+  assert.equal(result.answer,prose);assert.deepEqual(result.travelCards,[card]);
+  assert.equal(result.agentConnectionId,connection.connectionId);
 });

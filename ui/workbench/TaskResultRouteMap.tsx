@@ -2,8 +2,11 @@ import { ReviewDialogFrame } from './ReviewDialogFrame';
 import { Icon } from '../../src/components/ui/Icon';
 import { useRef, useState } from 'react';
 import { taskRouteEmbed, taskResultRoutes, type ResultRoute, type ResultRouteMode } from '../../src/data/taskResultRoutes';
-import type { GoogleNotePoint, GoogleNoteRoute } from '../../src/integration/desktop';
+import {directionsMap} from '../../src/data/maps/receiptMapData';
+import {noteMarkdownSections} from '../../src/data/maps/noteMarkdownSections';
+import type { GoogleNotePoint } from '../../src/integration/desktop';
 import { useReadingDetail } from './ReadingDetailContext';
+import {lastNoteMapView,type NoteMapView} from './map/noteMapSession';
 import { GoogleNoteMap } from './map/GoogleNoteMap';
 
 const modeName: Record<ResultRouteMode, string> = {
@@ -14,8 +17,18 @@ export function TaskResultRouteMap({text, links, onInsert}: {text:string; links?
   return <RouteMap routes={taskResultRoutes(text,links)} onInsert={onInsert}/>;
 }
 
-export function RouteMap({routes,onInsert}: {routes:ResultRoute[];onInsert?:(routes:readonly ResultRoute[])=>Promise<void>}) {
-  const [index, setIndex] = useState(0);
+// Structured route blocks have their own figures. Preview only ordinary directions links here.
+export function SavedDirectionsMap({text}:{text:string}) {
+  const prose=Array.from(noteMarkdownSections(text)).filter(s=>s.kind==='text').map(s=>s.text).join('\n');
+  return <TaskResultRouteMap text={prose}/>;
+}
+
+export function RouteMap({noteMapView,routes,onInsert,onPlace}: {noteMapView?:NoteMapView;routes:ResultRoute[];onPlace?:(index:number,point:GoogleNotePoint)=>void;onInsert?:(routes:readonly ResultRoute[])=>Promise<void>}) {
+  const [index, setIndex] = useState(()=>{
+    if(!noteMapView)return 0;
+    const last=lastNoteMapView(noteMapView.noteId);
+    return last?.routeKey===noteMapView.routeKey ? Math.max(0,routes.findIndex(route=>route.source===last.variant)) : 0;
+  });
   const [stop, setStop] = useState(0);
   const [point,setPoint]=useState<GoogleNotePoint>();
   const reading=useReadingDetail();
@@ -34,18 +47,15 @@ export function RouteMap({routes,onInsert}: {routes:ResultRoute[];onInsert?:(rou
   }
   const selected = routes[index] ?? routes[0];
   if (!selected) return null;
-  const stops = selected.stops.map(label => ({label}));
-  const route: GoogleNoteRoute = {
-    from:stops[0], mode:selected.mode, stops,
-    legs:stops.slice(1).map((_, i) => ({from:i, to:i+1, mode:selected.mode})),
-  };
+  const route=directionsMap(selected);
+  const stops=route.stops!;
   const routeTools = (expand?: () => void) => <div className="qps-result-route-tools">
       {routes.length > 1 && <div role="group" aria-label="路线方案">{routes.map((option, i) =>
         <button type="button" key={option.source} aria-pressed={option===selected}
           aria-label={modeName[option.mode] + ' · ' + option.stops[0] + '到' + option.stops.at(-1)}
           onClick={()=>{setIndex(i);setStop(0);setPoint(undefined);}}>{modeName[option.mode]}</button>)}</div>}
       <a href={selected.source} target="_blank" rel="noreferrer">在 Google Maps 打开</a>
-      {point && reading && <button type="button" onClick={()=>{
+      {point && reading && !onPlace && <button type="button" onClick={()=>{
         setExpanded(false);
         reading.open({kind:'place',place:point,mapRoute:route,stopIndex:stop,presentation:'guide',readOnly:true});
       }}>查看地点详情</button>}
@@ -57,18 +67,23 @@ export function RouteMap({routes,onInsert}: {routes:ResultRoute[];onInsert?:(rou
         {insertState==='saved'?'已插入正文':insertState==='saving'?'正在插入…':'插入正文'}
       </button>}
     </div>;
-  const map = <GoogleNoteMap route={route} publicDirections={taskRouteEmbed(selected)}
-    selected={Math.min(stop, stops.length-1)} onSelect={(index,location)=>{setStop(index);setPoint(location??stops[index]);}}/>;
+  const map = (view?:NoteMapView)=><GoogleNoteMap view={view && {...view,variant:selected.source}} route={route} publicDirections={taskRouteEmbed(selected)}
+    selected={Math.min(stop, stops.length-1)} onSelect={(index,location)=>{
+      const place=location ?? stops[index];
+      setStop(index);
+      setPoint(place);
+      if(onPlace){setExpanded(false);onPlace(index,place);}
+    }}/>;
   return <section className="qps-result-route" aria-label={onInsert?'任务路线地图':'路线地图'}>
     {routeTools(()=>setExpanded(true))}
     {insertIssue && <p role="alert">{insertIssue}</p>}
-    {map}
+    {map(noteMapView)}
     <small>地图按打开时的路况和班次更新。</small>
     {expanded && <ReviewDialogFrame title="路线地图" caption={selected.stops[0]+' → '+selected.stops.at(-1)}
       large className="qps-route-map-dialog" close={()=>setExpanded(false)}>
       <div className="qps-route-map-detail">
         {routeTools()}
-        <div className="qps-route-map-canvas">{map}</div>
+        <div className="qps-route-map-canvas">{map()}</div>
         <small>地图按打开时的路况和班次更新。</small>
       </div>
     </ReviewDialogFrame>}

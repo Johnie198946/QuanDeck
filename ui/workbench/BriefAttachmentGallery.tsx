@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
 import { readMaterialFile } from './readMaterialFile';
-import type { MaterialFile } from './outcomeMaterials';
-import { fileKey } from './taskBriefData';
+import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
+import { fileKey } from '../../src/data/projections/taskBriefData';
 
 export function isBriefImage({file}:MaterialFile) {
   return /^image\//i.test(file.type) || /\.(png|jpe?g|gif|webp|heic|heif|avif|bmp|svg|ico)$/i.test(file.name);

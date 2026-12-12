@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import { scheduleEntries } from '../src/data/agendaSchedule';
-import { homeBoardCards } from '../src/components/homepage/homeBoardData';
+import { homeBoardCards } from '../src/data/projections/homeBoardData';
 import { sendNoteDispatch } from '../src/data/sendNoteDispatch';
 import { deliveryReview, deliveryReviewCommand } from '../src/data/deliveryReview';
 import { selectProductAttention } from '../src/data/productAttention';

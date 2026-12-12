@@ -1,5 +1,5 @@
 import { hashText } from './contentHash';
-import { locateSelection, type KnowledgeNote, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
+import { locateSelection, type KnowledgeNote, type ReceiptClipSource, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
 import { noteRequirement } from './noteRequirement';
 import { todoLineText } from './noteTodos';
 import type { Snapshot } from './types';
@@ -16,6 +16,7 @@ export interface NoteSourceRef {
   todoId?: string;
   selection?: NoteSelection;
   answerRef?: AnswerSourceRef;
+  receiptSource?: ReceiptClipSource;
 }
 
 /** An answer keeps its own original quote even after the note body changes. */
@@ -48,6 +49,10 @@ export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
 
 /** Separate two equal phrases selected at different points in the same line. */
 export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
+  if (source.receiptSource) {
+    const {projectId,taskId,receiptId,offset,quote}=source.receiptSource;
+    return 'note-'+hashText(JSON.stringify(['receipt',source.noteId,projectId,taskId,receiptId,offset,quote,text]));
+  }
   if (source.answerRef) {
     const {id, scope, answerHash} = source.answerRef;
     return 'note-' + hashText(JSON.stringify(['answer',source.noteId,id,scope,answerHash,text]));
@@ -57,10 +62,20 @@ export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
   return 'note-' + hashText(JSON.stringify([source.noteId, source.lineIndex, text, before, after, offset]));
 }
 
+export function dispatchSourceKey(source: NoteSourceRef, text: string, kind: 'line' | 'selection') {
+  return kind === 'line' ? noteTaskKey(source.noteId, source.lineIndex, text) : noteSelectionTaskKey(source, text);
+}
+
 /** Plain note transfers from older clients can still carry their original row key. */
 export function matchesNoteTaskSource(source: NoteSourceRef, text: string, key: string) {
   if (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
       (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId))) return false;
+  if (source.receiptSource !== undefined) {
+    const clip=source.receiptSource;
+    return !!clip && [clip.receiptId,clip.projectId,clip.taskId,clip.quote].every(v=>typeof v==='string' && !!v.trim()) &&
+      Number.isSafeInteger(clip.offset) && clip.offset>=0 && !source.answerRef && !source.todoId &&
+      key===noteSelectionTaskKey(source,text);
+  }
   if (source.answerRef !== undefined) {
     const ref = source.answerRef;
     return !!ref && typeof ref.id === 'string' && !!ref.id && (ref.scope === 'full' || ref.scope === 'excerpt') &&

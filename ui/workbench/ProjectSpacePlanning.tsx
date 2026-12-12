@@ -1,3 +1,4 @@
+import './project-space-planning.css';
 import {useEffect,useRef,useState} from 'react';
 import {ReviewDatePicker} from './ReviewDatePicker';
 import {dateInZone} from '../../src/data/timeline';
@@ -5,7 +6,7 @@ import {ConfirmDialog} from '../../src/components/ui/ConfirmDialog';
 import {Icon} from '../../src/components/ui/Icon';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import {planningTask,priorityLevels,type PlannedTask} from '../../src/data/projectPlanning';
-import type {ProjectBranch} from './projectBranches';
+import type {ProjectBranch} from '../../src/data/projections/projectBranches';
 
 export function ProjectSpacePlanning({branch,onClose}:{branch:ProjectBranch;onClose:()=>void}) {
   const {api,refreshProjects,toast}=useWorkdeck();

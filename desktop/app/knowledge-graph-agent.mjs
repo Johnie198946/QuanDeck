@@ -3,23 +3,10 @@ import { digest, noteSources, extractKnowledgeAtoms, reasonOverGroups } from './
 
 import { retrieveCandidates } from './knowledge-candidates-worker.mjs';
 
-const policies = { codex: 'read-only-isolated', claude: 'sdk-tools-disabled', dsh: 'isolated-no-tool-plugins' };
-export function configuredAnalysisConnection(profiles, connections) {
-  const profile=profiles?.[0];
-  return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool && Object.hasOwn(policies,row.tool));
-}
-export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
-  const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
-  const expectedPolicy = request.kind === 'note-question' && request.noteThread?.selectionSession && request.noteLinks?.length
-    ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
-  return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
-    receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
-    receipt.contextPolicy===contextPolicy && Object.hasOwn(policies,request.tool) && receipt.toolPolicy===expectedPolicy;
-}
+import { configuredAnalysisConnection, isAnalysisReceipt, profileKey } from './assistant-protocol.mjs';
 
 const DAY=86400000;
 export const reviewPeriod=7*DAY;
-export const profileKey = c => c && digest(JSON.stringify([c.tool,c.connectionId,c.model??null]));
 const noteKey = notes => digest(JSON.stringify(notes.map(n=>[n.id,n.revision,n.title,n.body,n.expansions,n.attachments?.map(f=>[f.id,f.name,f.size,f.sha256])]).sort((a,b)=>a[0].localeCompare(b[0]))));
 const problems={ SYSTEM_TIMEOUT:'Agent 回复超时，请稍后重试。', SYSTEM_CONNECTION_MISSING:'请在设置里重新连接首个 Agent。',
   SYSTEM_TOOL_POLICY:'Agent 尝试操作工具，本次分析已停止。' };

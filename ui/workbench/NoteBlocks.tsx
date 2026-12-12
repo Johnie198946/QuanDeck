@@ -1,14 +1,17 @@
+import questionLimits from '../../desktop/app/question-limits.json';
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import type {OutputAttachment,Snapshot} from '../../src/data/types';
 import {planningTask} from '../../src/data/projectPlanning';
-import {FlightSearch,savedFlightSearch} from './FlightSearch';
+import {NoteRouteBlock} from './NoteRouteBlock';
+import {CheckFlightDialog,FlightItineraryCard,storedSearchResults} from './CheckFlight';
+import {useReadingDetail} from './ReadingDetailContext';
 import './note-blocks.css';
 
-export const blockTypes={idea:'想法',path:'思路',task:'任务',calendar:'日历',booking:'预订'} as const;
+export const blockTypes={idea:'想法',path:'思路',task:'任务',calendar:'日历',booking:'预订',route:'路线',flight:'航班'} as const;
 export type BlockKind=keyof typeof blockTypes;
-export const blockIcons:Record<BlockKind,IconName>={idea:'bulb',path:'merge',task:'check-square',calendar:'calendar',booking:'bookmark'};
+export const blockIcons:Record<BlockKind,IconName>={idea:'bulb',path:'merge',task:'check-square',calendar:'calendar',booking:'bookmark',route:'map',flight:'airplane'};
 type Properties=Record<string,string>;
 type Block={id:string;kind:BlockKind;fields:Properties;steps:Properties[]};
 type Upload=(files:File[])=>Promise<OutputAttachment[]>;
@@ -56,6 +59,7 @@ export function readableBlocks(value:string){
 export function blockNode(kind:BlockKind, selectedIdea?:string) {
   const node=document.createElement(selectedIdea === undefined ? 'div' : 'span');
   node.contentEditable='false';node.textContent='\u200b';
+  if(kind==='flight')node.dataset.openCheckFlight='true';
   node.dataset.qdBlock=JSON.stringify({id:crypto.randomUUID(),kind,fields:selectedIdea !== undefined ? {text:selectedIdea} : kind==='calendar'?{date:localTime()}:kind==='booking'?{category:'航班'}:{},steps:kind==='path'?[{}]:[]});
   return node;
 }
@@ -74,14 +78,38 @@ export function hydrateBlocks(root:HTMLElement){
     code.parentElement?.replaceWith(node);
   }
 }
+function fencedBlock(raw:string){
+  const fence=String.fromCharCode(96).repeat(3);
+  return fence+'quandeck\n'+raw.split(String.fromCharCode(96)).join('\\u0060')+'\n'+fence;
+}
+export function savedReceiptFlightQueries(body:string) {
+  const saved=new Map<string,NonNullable<ReturnType<typeof storedSearchResults>>>();
+  for(const match of body.matchAll(blockPattern)) {
+    const block=decode(match[1] ?? match[2]);
+    if(block?.kind!=='flight' || !/^receipt-flight:[a-f0-9]{64}$/.test(block.id) || !block.fields.flightReference)continue;
+    const query=storedSearchResults(block.fields);
+    if(query)saved.set(block.id,query);
+  }
+  return saved;
+}
+
+export function saveReceiptFlightInBody(body:string,key:string,fields:Properties) {
+  const id='receipt-flight:'+key;
+  const markdown=fencedBlock(JSON.stringify({id,kind:'flight',fields,steps:[]}));
+  for(const match of body.matchAll(blockPattern)){
+    const block=decode(match[1] ?? match[2]);
+    if(block?.kind==='flight' && block.id===id)
+      return body.slice(0,match.index)+markdown+body.slice(match.index!+match[0].length);
+  }
+  return body+(body && !body.endsWith('\n\n') ? body.endsWith('\n')?'\n':'\n\n' : '')+markdown;
+}
 export function blockMarkdown(node:HTMLElement){
   if (node.tagName === 'SPAN') {
     // Neither an embedded backtick nor a GFM table separator may terminate the code span.
     const raw=node.dataset.qdBlock!.replace(/`/g,'\\u0060').replace(/\|/g,'\\u007c');
     return '`'+inlinePrefix+raw+'`';
   }
-  const fence=String.fromCharCode(96).repeat(3);
-  return '\n\n'+fence+'quandeck\n'+node.dataset.qdBlock!.split(String.fromCharCode(96)).join('\\u0060')+'\n'+fence+'\n\n';
+  return '\n\n'+fencedBlock(node.dataset.qdBlock!)+'\n\n';
 }
 
 export function BlockMenu({choose}:{choose:(kind:BlockKind)=>void}){
@@ -112,16 +140,19 @@ export type IdeaCardActions={
   renderStatus:(id:string)=>ReactNode;
   renderAnswers:(id:string)=>ReactNode;
 };
-type CardProps={node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string)=>void;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
-function Card({node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProps){
+type CardProps={noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string)=>void;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
+function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProps){
   const [data,setData]=useState(()=>decode(node.dataset.qdBlock!)!);
-  const [open,setOpen]=useState(false),[editing,setEditing]=useState<number>(),[question,setQuestion]=useState(''),[error,setError]=useState('');
+  const [flightSeed,setFlightSeed]=useState<Record<string,string>>();
+  const [open,setOpen]=useState(()=>node.dataset.openCheckFlight==='true'),[editing,setEditing]=useState<number>(),[question,setQuestion]=useState(''),[error,setError]=useState('');
   const latest=useRef(data);
   const {kind,fields:f,steps}=data;
-  const flightLinks=kind==='booking' && f.category==='航班' ? savedFlightSearch(f) : undefined;
+  const detail=useReadingDetail();
+  const isFlight=kind==='flight' || (kind==='booking' && (!f.category || f.category==='航班'));
+  function closeFlight() {delete node.dataset.openCheckFlight;setOpen(false);}
   function write(next:Block){
     if(!node.isConnected)return;
-    if(JSON.stringify(next).length+(node.closest('.qd-writer-content')?.textContent?.length??0)>49000){setError('此组件已达到笔记长度限制。');return;}
+    if(JSON.stringify(next).length+(node.closest('.qd-writer-content')?.textContent?.length??0)>49000){if(kind==='route' || isFlight)throw Error('此组件已达到笔记长度限制。');setError('此组件已达到笔记长度限制。');return;}
     latest.current=next;node.dataset.qdBlock=JSON.stringify(next);setData(next);save();
   }
   function patch(p:Properties,index?:number){
@@ -160,6 +191,9 @@ function Card({node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProp
         else removeStep(Array.from(event.currentTarget.querySelectorAll('.qnb-step')).indexOf(target.closest('.qnb-step')!));
       }
     }}>
+    {kind==='route' && <NoteRouteBlock key={data.id} noteId={noteId} blockId={data.id} versionId={f.versionId} title={f.title}
+      onSave={(versionId,title)=>{if(!node.isConnected)throw Error('路线卡已移除。');patch({versionId,title});}}
+      onRemove={()=>replaceBlock(node)}/>}
     {kind==='idea' && <><header><Icon name="bulb"/><strong>想法</strong></header>{field('text','想法内容',true)}
       <form onSubmit={event=>{
         event.preventDefault();
@@ -169,7 +203,7 @@ function Card({node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProp
         const result=ideaActions.ask({id:latest.current.id,question:question.trim()});
         setError(result ?? '');
         if (!result) setQuestion('');
-      }}><input aria-label="向 AI 提问" maxLength={1200} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
+      }}><input aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
         onKeyDown={event=>{if(event.key==='Enter' && event.nativeEvent.isComposing)event.preventDefault();}}/>
         <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>
       {ideaActions?.renderStatus(data.id)}</>}
@@ -196,18 +230,18 @@ function Card({node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProp
         {field('title','任务名称')}{field('description','描述',true)}{field('deliverable','交付件')}{field('method','方法',true)}{field('owner','执行者')}
         <label>优先级<select aria-label="优先级" value={f.priority||'P3'} onChange={e=>patch({priority:e.target.value})}>{['P0','P1','P2','P3'].map(v=><option key={v}>{v}</option>)}</select></label>{field('date','截止日期',false,'date')}{imagePicker()}</div>}</>}
     {kind==='calendar' && <><button className="qnb-caption" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="calendar"/>{(f.date||localTime()).replace(/-/g,'/').replace('T',' ')}</button>{open&&<><MonthGrid value={f.date} onChange={date=>patch({date})}/><TimePicker value={f.date.slice(11,16)} change={time=>patch({date:f.date.slice(0,11)+time})}/></>}</>}
-    {kind==='booking' && <><button className="qnb-caption" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="bookmark"/>{f.category}预订{f.title?' · '+f.title:''}</button>
-      {!f.price&&f.category==='航班'&&f.from&&f.to&&f.date&&<div className="qnb-flight-route">
-        <strong>{f.from} {f.end?'⇄':'→'} {f.to}</strong><small>{f.date}{f.end?' · 返程 '+f.end:''} · {f.adults||1} 位成人 · 待查价</small>
-      </div>}
-      {f.price && <div className="qnb-flight-route"><strong>{f.from} → {f.to}</strong><span>{f.airline} · {f.departure?.slice(-5)}–{f.arrival?.slice(-5)}</span><small>{f.date} · {f.currency ? f.currency + ' ' : '¥'}{f.price} · {f.source}</small></div>}
-      {flightLinks&&<div className="qnb-flight-saved-links">
-        <a href={flightLinks.google} target="_blank" rel="noreferrer">继续查价 · Google Flights ↗</a>
-        <a href={flightLinks.kayak} target="_blank" rel="noreferrer">KAYAK 比价 ↗</a>
-      </div>}
-      {open && (f.category==='航班'||!f.category)?<EditorDialog title="航班预订" close={()=>setOpen(false)} wide>
-        <FlightSearch fields={f} save={values=>{patch(values);setOpen(false);}}/>
-      </EditorDialog>:open&&<div className="qnb-edit"><div className="qnb-options">{['航班','住宿','火车','租车'].map(name=><button aria-pressed={f.category===name} key={name} onClick={()=>patch({category:name})}>{name}</button>)}</div>
+    {isFlight && <>
+      <FlightItineraryCard fields={f} onEdit={seed=>{setFlightSeed(seed);setOpen(true);}}/>
+      {open && <CheckFlightDialog fields={{...f,...flightSeed}} sourceBlockId={data.id} onClose={closeFlight} onSave={async values=>{
+        if(!node.isConnected)throw Error('航班组件已移除。');
+        write({...latest.current,fields:{...values,category:'航班'}});
+        await detail?.commitPlace();
+        closeFlight();
+        return true;
+      }}/>}
+    </>}
+    {kind==='booking' && !isFlight && <><button className="qnb-caption" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="bookmark"/>{f.category}预订{f.title?' · '+f.title:''}</button>
+      {open&&<div className="qnb-edit"><div className="qnb-options">{['航班','住宿','火车','租车'].map(name=><button aria-pressed={f.category===name} key={name} onClick={()=>patch({category:name})}>{name}</button>)}</div>
         {field('title',f.category==='住宿'?'住宿名称':f.category==='航班'?'航班号':f.category==='火车'?'车次':'租车公司')}
         {field('from',f.category==='住宿'?'地址':'出发地')}{f.category!=='住宿'&&field('to','目的地')}{field('date','开始时间',false,'datetime-local')}{field('end','结束时间',false,'datetime-local')}{field('reference','预订编号')}{field('details','备注',true)}</div>}</>}
     {error&&<p role="alert">{error}</p>}

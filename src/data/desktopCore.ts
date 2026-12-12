@@ -7,6 +7,9 @@ export { BUSINESS_COMMANDS } from './commands';
 export { deriveProjectActivity } from './projectActivity';
 export { createProjectSnapshotSync } from './projectUpdates';
 export { exportCollaboration, buildContextPackage, taskKey } from './collaboration';
+export { noteTravelCardInstructions } from './noteTravelContext';
+export { flightSearchLinks } from './flightSearchLinks';
+export { readAgentTravelReply } from './agentTravelCards';
 export { readContextEvidence } from './contextEvidence';
 
 export { listSpecAttachmentCandidates, recordSpecAttachmentImport } from "./specAttachments";
@@ -21,10 +24,11 @@ export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 
 export { savedTaskBriefInput } from './taskBrief';
 export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAgentInput';
+export { reconcileRecapRows } from './dailyRecap';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';
-export { getProjectSpaceCollection } from '../../ui/workbench/projectSpaceCollectionData';
+export { getProjectSpaceCollection } from './projections/projectSpaceCollection';
 export { materialFingerprint, materialOwner, materialCacheKey, cachedMaterialInsight } from './materialInsight';
 
 export { projectMaterialPrompt, projectReceiptFiles } from './taskMaterialContext';

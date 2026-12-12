@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useWorkdeck } from '../../state/WorkdeckContext';
+import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { Icon } from '../ui/Icon';
 import './projects.css';
 import { desktopHost } from '../../integration/desktop';
@@ -26,8 +27,6 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
   const configured = reusableAgentProfiles(getConfiguredAgents());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const trigger = document.activeElement as HTMLElement | null; const node = dialog.current; node?.showModal(); return () => { node?.close(); trigger?.focus(); }; }, []);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (!name.trim() || busy) return;
     setBusy(true); setError('');
@@ -38,9 +37,9 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
       await refreshProjects(); if (result.message) toast(result.message); onSaved(!projectId); onClose();
     } catch (error) { setError(error instanceof Error ? error.message : '项目保存失败'); } finally { setBusy(false); }
   };
-  return createPortal(<dialog ref={dialog} className="qd-project-dialog" aria-labelledby="qd-project-dialog-title" onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!busy) onClose(); }}>
+  return createPortal(<ModalDialog className="qd-project-dialog" aria-labelledby="qd-project-dialog-title" busy={busy} onDismiss={onClose}>
     <form onSubmit={submit}>
-      <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭项目设置" disabled={busy} onClick={onClose}><Icon name="close" size={19} /></button></header>
+      <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
       <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={60} placeholder="例如：芭提雅旅行" value={name} onChange={event => setName(event.target.value)} required />
       <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setDescription(event.target.value)} />
       {projectId && <div><label htmlFor="qd-project-deadline">截止日期</label><input id="qd-project-deadline" type="date" value={deadline} onChange={event=>setDeadline(event.target.value)} /><label htmlFor="qd-project-owner">负责人</label><input id="qd-project-owner" value={ownerName} maxLength={40} onChange={event=>setOwnerName(event.target.value)} /></div>}
@@ -57,5 +56,5 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
       {error && <p role="alert" className="qd-project-form-error">{error}</p>}
       <footer><button type="button" className="qd-btn ghost" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="qd-btn primary" disabled={!name.trim() || busy}>{busy ? '保存中…' : projectId ? '保存修改' : '创建项目'}<Icon name="arrow-right" size={15} /></button></footer>
     </form>
-  </dialog>, document.body);
+  </ModalDialog>, document.body);
 }

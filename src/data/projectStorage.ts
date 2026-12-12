@@ -11,7 +11,7 @@ export interface ProjectSetup {
   tasks: TaskDraft[];
   files?: ProjectFileInput[];
 }
-export interface ProjectInput { name: string; requestId?: string; description?: string; color?: string; workspacePath?: string; deadline?: string; ownerName?: string; setup?: ProjectSetup }
+export interface ProjectInput { name: string; outcomeNoteTemplate?: Snapshot['project']['outcomeNoteTemplate']; requestId?: string; description?: string; color?: string; workspacePath?: string; deadline?: string; ownerName?: string; setup?: ProjectSetup }
 export interface ProjectCreateResult extends CommandResult {
   projectId?: string;
   conflictingProject?: {id: string; name: string};
@@ -32,7 +32,7 @@ export async function projectCreationFingerprint(input: ProjectInput) {
   const files = input.setup?.files ?? [];
   validateProjectFiles(files);
   const content = {
-    name: input.name.trim(), description: input.description?.trim() || '', owner: input.ownerName?.trim() || '',
+    name: input.name.trim(), outcomeNoteTemplate: input.outcomeNoteTemplate, description: input.description?.trim() || '', owner: input.ownerName?.trim() || '',
     deadline: input.deadline || '', color: input.color || '#075AF2', workspacePath: input.workspacePath || '',
     hasSetup: !!input.setup, background: input.setup?.background?.trim() || '', tasks: input.setup?.tasks ?? [], understanding: input.setup?.understanding,
     files: await Promise.all(files.map(async file=>({name:file.name,type:file.type,hash:await sha256(file.bytes)}))),

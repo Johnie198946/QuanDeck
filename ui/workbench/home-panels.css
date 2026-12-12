@@ -32,13 +32,11 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
 .qh-modules[data-panel-focus="split"] > :is(.qr-agenda, .qh-panel-projects) {
   max-height: max(360px, 57dvh);
 }
-.qh-modules[data-panel-focus="split"] > .qh-panel-insights .qh-panel-heading { margin: 0; }
 .qh-modules[data-panel-focus]:not([data-panel-focus="split"]) {
   flex: 1;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
   > .qh-daily-recap, > .qh-panel[inert] { display: none; }
-  > .qh-panel-insights { overflow-y: auto; }
 }
 
 /* On a wide desk, give the agenda a tall reading column and the kanban more width.
@@ -49,17 +47,9 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     grid-template-areas: "agenda projects" "agenda recap";
     grid-template-rows: minmax(368px, 1fr) auto;
-    &:has(> .qh-panel-insights) {
-      grid-template-areas: "agenda projects" "agenda recap" "related related";
-      grid-template-rows: minmax(368px, 1fr) auto auto;
-    }
     &:has(> .qr-agenda[data-empty]) {
       grid-template-areas: "agenda projects" "recap projects";
       grid-template-rows: auto minmax(140px, 1fr);
-    }
-    &:has(> .qr-agenda[data-empty]):has(> .qh-panel-insights) {
-      grid-template-areas: "agenda projects" "recap projects" "related related";
-      grid-template-rows: auto minmax(140px, 1fr) auto;
     }
     &:has(> .qr-agenda[data-empty]) > .qh-daily-recap { align-self: start; }
     &:has(> .qr-agenda[data-empty]):has(.qhb-board[data-empty-board]) {
@@ -69,7 +59,6 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
     > .qr-agenda { grid-area: agenda; }
     > .qh-panel-projects { grid-area: projects; }
     > .qh-daily-recap { grid-area: recap; }
-    > .qh-panel-insights { grid-area: related; }
     > :is(.qr-agenda, .qh-panel-projects) { max-height: none; }
   }
 }

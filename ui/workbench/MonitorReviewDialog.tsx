@@ -1,4 +1,6 @@
 import {plainDeliveryIssue} from '../../src/data/publicResearch';
+import { AnnotationTray, HtmlAnnotationContext } from '../../src/components/runtime/HtmlAnnotationContext';
+import type { HtmlAnnotation } from '../../src/components/runtime/htmlAnnotation';
 import { reviewDrafts } from './reviewDrafts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ReviewDialogFrame } from './ReviewDialogFrame';
@@ -21,7 +23,6 @@ import { ReviewResultLinks } from './ReviewResultLinks';
 import { markKey, readMarks, reviewMarkNote, type Anchor, type ReviewMark, type ReviewTarget } from './monitorAnnotations';
 import './review-reader.css';
 
-export { ReviewDialogFrame } from './ReviewDialogFrame';
 
 type ReviewPosition = {asset?:string; page?:number; mode?:'layout'|'text'; current?:string; draft?:Anchor; text?:string; editing?:{id:string;text:string}};
 
@@ -46,6 +47,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   const [draft,setDraft]=useState<Anchor|undefined>(restored.draft),[text,setText]=useState(restored.text??''),[current,setCurrent]=useState(restored.current??''),[error,setError]=useState('');
   const [candidate,setCandidate]=useState<Anchor>();
   const [showMarks,setShowMarks]=useState(false);
+  const markPanel=useRef<HTMLDivElement>(null);
   const [acceptanceHost,setAcceptanceHost]=useState<HTMLDivElement|null>(null);
   const [infoHost,setInfoHost]=useState<HTMLDivElement|null>(null);
   const layer=useRef<HTMLDivElement>(null), popover=useRef<HTMLDivElement>(null);
@@ -79,7 +81,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
       reviewDrafts.setItem(key,JSON.stringify(next));setMarks(next);
       reviewDrafts.removeItem(key+'.position');
     } catch {setError('验收已记录，本机批注状态未能保存。');}
-    setShowMarks(false);setCandidate(undefined);setDraft(undefined);setText('');setEditingMark(undefined);setCurrent('');
+    markPanel.current?.hidePopover();setCandidate(undefined);setDraft(undefined);setText('');setEditingMark(undefined);setCurrent('');
   }
   const [loaded,setLoaded]=useState<{id:string;data?:RuntimeAttachmentPreview;error?:string}>();
   const [attempt,setAttempt]=useState(0);
@@ -96,8 +98,8 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   const unfinishedMark = !!(draft && text.trim());
   const openMark = useCallback((m:ReviewMark)=>{
     if(unfinishedMark){input.current?.focus();return;}
-    setDraft(undefined);setCandidate(undefined);setShowMarks(true);setAsset(m.anchor.file);
-    setPage(m.anchor.page);setCurrent(m.id);if(m.anchor.segments)setMode('text');
+    setDraft(undefined);setCandidate(undefined);markPanel.current?.showPopover();setAsset(m.anchor.file);
+    setPage(m.anchor.page);setCurrent(m.id);if(m.anchor.html)setMode('layout');else if(m.anchor.segments)setMode('text');
   },[unfinishedMark]);
   const pickMark = useCallback((id:string)=>{
     const selected=marks.find(m=>m.id===id);
@@ -105,7 +107,7 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
   },[marks,openMark]);
   const proposeMark=useCallback((anchor:Anchor)=>{
     if(unfinishedMark){input.current?.focus();return;}
-    setDraft(undefined);setCandidate(anchor);setCurrent('');setShowMarks(false);
+    setDraft(undefined);setCandidate(anchor);setCurrent('');markPanel.current?.hidePopover();
   },[unfinishedMark]);
   const pageChanged=useCallback((value:number)=>{setPage(value);setCandidate(undefined);},[]);
   const modeChanged=useCallback((value:'text'|'layout')=>{setMode(value);setCandidate(undefined);},[]);
@@ -123,11 +125,19 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
       reviewDrafts.setItem(key,JSON.stringify(next));setMarks(next);setEditingMark(undefined);setError('');
     }catch{setError('批注修改未能保存，请保留输入并重试。');}
   }
-  function save(){
-    if(!draft||!text.trim()||!canAnnotate)return;
-    try{const next=[...readMarks(key),{id:crypto.randomUUID(),at:new Date().toISOString(),text:text.trim(),anchor:draft}];
-      reviewDrafts.setItem(key,JSON.stringify(next));setMarks(next);setCurrent(next[next.length-1].id);setShowMarks(false);setDraft(undefined);setText('');setError('');
+  function saveMark(anchor:Anchor,comment:string,id:string){
+    if (!canAnnotate) return;
+    try{const next=[...readMarks(key),{id,at:new Date().toISOString(),text:comment,anchor}];
+      reviewDrafts.setItem(key,JSON.stringify(next));setMarks(next);setCurrent(next[next.length-1].id);markPanel.current?.hidePopover();setDraft(undefined);setText('');setError('');
     }catch{setError('批注未能保存，请保留输入并重试。');}
+  }
+  function save(){
+    if (draft && text.trim()) saveMark(draft,text.trim(),crypto.randomUUID());
+  }
+  function addHtmlMark(mark:HtmlAnnotation){
+    if (!file) return;
+    saveMark({file:asset,name:file.name,page,part:'html-layout',label:mark.section || '网页选段',
+      quote:mark.quote,html:mark},mark.comment,mark.id);
   }
   const bodyPreview=useMemo<RuntimeAttachmentPreview|undefined>(()=>body?{kind:'text',text:body,name:'正文内容',path:'',size:body.length}:undefined,[body]);
   const data=file?(loaded?.id===asset?loaded.data:undefined):bodyPreview;
@@ -188,9 +198,12 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
         {!present?<div className="qmr-placeholder"><Icon name="box" size={28}/><strong>{target.artifact?'此版本已不可用':'尚无可验收的交付'}</strong>
           {openSource&&<button onClick={openSource}>查看原任务</button>}</div>
         :file&&loaded?.id===asset&&loaded.error?<div className="qmr-placeholder"><Icon name="attachment" size={22}/><strong>{file.name}</strong><p role="status">{loaded.error}</p><button type="button" onClick={()=>setAttempt(x=>x+1)}>重新读取</button></div>
-        :data?<MonitorReviewDocument key={asset} data={data} file={asset} markdown={!file} page={page} onPage={pageChanged} mode={mode} onMode={modeChanged}
+        :data?<HtmlAnnotationContext.Provider value={data.kind==='html' ? {
+          marks:marks.flatMap(mark=>mark.anchor.file===asset && mark.anchor.html ? [mark.anchor.html] : []),
+          add:addHtmlMark,remove:id=>includeMark(id,false),readOnly:!canAnnotate,
+        } : undefined}><MonitorReviewDocument key={asset} data={data} file={asset} markdown={!file} page={page} onPage={pageChanged} mode={mode} onMode={modeChanged}
           marks={marks} canAnnotate={canAnnotate} draft={activeAnchor||undefined} selecting={!!candidate && !draft} current={current}
-          onPick={pickMark} onDraft={proposeMark}/>
+          onPick={pickMark} onDraft={proposeMark}/></HtmlAnnotationContext.Provider>
         :<p className="qmr-placeholder" role="status">{file?'正在读取附件…':'没有交付正文。'}</p>}
         {showPopover&&<div ref={popover} className="qmr-inline-comment"
             onKeyDown={event=>{if(event.key==='Escape' && !event.nativeEvent.isComposing){event.stopPropagation();event.preventDefault();dismissEditor();}}}>
@@ -211,10 +224,8 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
     {error&&<p role="alert" className="qmr-error">{error}</p>}
     {sourceError&&<p role="alert" className="qmr-error">{sourceError}</p>}
     <div className="qmr-floating-chat" ref={chat} data-reading-scroll={readingScroll || undefined}>
-      {!!marks.length&&<div className="qmr-mark-tray">
-        <button type="button" className="qmr-count-pill" aria-expanded={showMarks} onClick={()=>setShowMarks(!showMarks)}>
-          <Icon name="message" size={14}/>{marks.length} 条注释</button>
-        {showMarks&&<section aria-label="批注" className="qmr-comments">
+      {!!marks.length&&<AnnotationTray count={marks.length} panelRef={markPanel} onOpenChange={setShowMarks}>
+        <section aria-label="批注" className="qmr-comments">
           <ol>{marks.map((m,i)=><li key={m.id}><button type="button" aria-current={current===m.id||undefined} onClick={()=>openMark(m)}>
             <small>{i+1} · {m.anchor.name} · {m.anchor.label}</small>{m.anchor.quote&&<q>{m.anchor.quote}</q>}<span>{m.text}</span></button>
             {m.submitted&&<small>已提交</small>}{canAnnotate&&art&&!m.submitted&&<label className="qmr-include-mark"><input type="checkbox" checked={!excluded.has(m.id)}
@@ -224,8 +235,8 @@ export function MonitorReviewDialog({s,target,close,openSource,openRelated,sourc
           {canAnnotate&&editingMark&&<form onSubmit={event=>{event.preventDefault();saveEditedMark();}}><label>编辑批注内容<textarea maxLength={1500}
             value={editingMark.text} onChange={event=>setEditingMark({...editingMark,text:event.target.value})}/></label>
             <div className="qmr-actions"><button type="button" onClick={()=>setEditingMark(undefined)}>取消编辑</button><button disabled={!editingMark.text.trim()}>保存修改</button></div></form>}
-        </section>}
-      </div>}
+        </section>
+      </AnnotationTray>}
       {art&&<MonitorReviewDecisions key={art.id} snapshot={s} artifactId={art.id} acceptanceHost={acceptanceHost} infoHost={infoHost}
         marks={reviewMarkNote(marks,excluded)} onSubmitted={clearSubmittedDraft}/>}
     </div>

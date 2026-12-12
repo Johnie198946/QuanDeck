@@ -1,4 +1,4 @@
-import {reportKind,reportState,reportRound} from '../../../ui/workbench/projectTaskDeliveries';
+import {reportKind,reportState,reportRound} from '../../data/projections/projectTaskDeliveries';
 import { useState } from 'react';
 import { taskKey } from '../../data/collaboration';
 import { OutputDialog } from '../outputs/OutputDialog';

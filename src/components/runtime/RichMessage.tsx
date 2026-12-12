@@ -1,3 +1,5 @@
+import { useReplyMarkdownPlugins } from '../results/receiptMarkdownSections';
+import { ReplyResourceImage, ReplyResourceLink, TaskResourcePreviews } from '../results/ReplyResourcePreview';
 import { redactRuntimeText } from '../../data/runtimePresentation';
 import { Children, isValidElement, memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -8,6 +10,8 @@ import { OutputPictures, outputPicture, StoredPicture } from '../outputs/Artifac
 import { FigureCode } from './FigureCode';
 import { AttachmentPreview, InlineAttachmentPreview } from './AttachmentPreview';
 import { DiscussionChart } from './DiscussionChart';
+import { HtmlPreview } from './HtmlPreview';
+import { standaloneHtml } from './htmlAnnotation';
 import { DiscussionCanvas } from '../discussion/DiscussionCanvas';
 import type { CanvasFeedback } from '../discussion/BlockFeedback';
 import type { DiscussionVisualBlock } from '../../data/discussionVisual';
@@ -24,29 +28,40 @@ function RemoteMedia({ url, name }: { url: string; name: string }) {
   return <figure className="qd-remote-media"><figcaption>{name}</figcaption>{!load ? <button type="button" onClick={() => setLoad(true)}>加载{video ? '视频' : '图片'}</button> : failed ? <p role="status">无法预览，可打开原始链接查看。</p> : video ? <video controls preload="metadata" src={url} onError={() => setFailed(true)} /> : <img src={url} alt={name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}<a href={url} target="_blank" rel="noreferrer">打开原始链接 ↗</a></figure>;
 }
 export function ReplyAttachment({ attachment, runId, image = false }: { attachment: DiscussionAttachment; runId: string; image?: boolean }) {
+  const previewResources=useContext(TaskResourcePreviews);
   const value = attachment.path || attachment.url || '';
   const scope = useContext(OutputPictures);
   const file = outputPicture(scope, value);
   if (scope && file) return <StoredPicture {...scope} file={file} alt={attachment.name} inline />;
   const url = external(value);
-  if (url) return image || /\.(png|jpe?g|gif|webp|avif|mp4|webm|mov)(?:[?#]|$)/i.test(url) ? <RemoteMedia key={url} url={url} name={attachment.name} /> : <a className="qd-remote-file" href={url} target="_blank" rel="noreferrer">{attachment.name} · 打开链接 ↗</a>;
-  if (localFile(value) && runId && (image || /\.(png|jpe?g|gif|webp)$/i.test(value))) return <InlineAttachmentPreview featured runId={runId} attachment={{ name: attachment.name, path: value }} />;
+  if (url && previewResources && !/\.(mp4|webm|mov)(?:[?#]|$)/i.test(url)) {
+    return image || /\.(svg|png|jpe?g|gif|webp|avif)(?:[?#]|$)/i.test(url)
+      ? <ReplyResourceImage src={url} alt={attachment.name}/>
+      : <ReplyResourceLink href={url}>{attachment.name}</ReplyResourceLink>;
+  }
+  if (url) return image || /\.(svg|png|jpe?g|gif|webp|avif|mp4|webm|mov)(?:[?#]|$)/i.test(url) ? <RemoteMedia key={url} url={url} name={attachment.name} /> : <a className="qd-remote-file" href={url} target="_blank" rel="noreferrer">{attachment.name} · 打开链接 ↗</a>;
+  if (localFile(value) && runId && (image || /\.(svg|png|jpe?g|gif|webp)$/i.test(value))) return <InlineAttachmentPreview featured runId={runId} attachment={{ name: attachment.name, path: value }} />;
   if (localFile(value) && runId) return <AttachmentPreview runId={runId} attachment={{ name: attachment.name, path: value }} />;
   return <p className="qd-runtime-muted">{attachment.name} · 附件地址不可用</p>;
 }
 export const MarkdownMessage = memo(function MarkdownMessage({ text, runId }: { text: string; runId: string }) {
   const scope = useContext(OutputPictures);
+  const previewResources=useContext(TaskResourcePreviews);
+  const plugins=useReplyMarkdownPlugins(previewResources);
   // These functions are component types. Recreating them on snapshot updates
   // remounts paragraphs and links, closing any open attachment dialog/iframe.
   const components = useMemo<Components>(() => ({
     pre: FigureCode,
-    a: ({ href, children }) => href && external(href) ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : runId && href && localFile(href) ? <InlineAttachmentPreview key={`${runId}:${href}`} runId={runId} attachment={{ path: href, name: linkName(children) || '本地附件' }} /> : <span>{children}</span>,
+    a: ({ href, children, node }) => href && external(href) ? previewResources ? <ReplyResourceLink href={href} node={node}>{children}</ReplyResourceLink> : <a href={href} target="_blank" rel="noreferrer">{children}</a> : runId && href && localFile(href) ? <InlineAttachmentPreview key={`${runId}:${href}`} runId={runId} attachment={{ path: href, name: linkName(children) || '本地附件' }} /> : <span>{children}</span>,
     img: ({ src, alt }) => typeof src === 'string' ? <ReplyAttachment image key={`${runId}:${src}`} runId={runId} attachment={{ name: alt || '图片', path: src }} /> : null,
     // Paragraphs may contain file previews, so use a flow container rather than invalid p/div nesting.
     p: ({ children }) => <div className="qd-markdown-paragraph">{children}</div>,
     table: ({ children }) => <div className="qd-table-scroll"><table>{children}</table></div>,
-  }), [runId]);
-  return <div className="qd-message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} skipHtml urlTransform={(value, key) => external(value) || (localFile(value) || key === 'src' && outputPicture(scope, value) ? value : '')} components={components}>{redactRuntimeText(text)}</ReactMarkdown></div>;
+  }), [runId,previewResources]);
+  const safeText = redactRuntimeText(text);
+  const html = standaloneHtml(safeText);
+  if (html !== undefined) return <HtmlPreview html={html} name="HTML 回复" runId={runId || undefined}/>;
+  return <div className="qd-message-markdown"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} rehypePlugins={plugins} skipHtml urlTransform={(value, key) => external(value) || (localFile(value) || key === 'src' && outputPicture(scope, value) ? value : '')} components={components}>{safeText}</ReactMarkdown></div>;
 });
 export function RichMessage({ text, runId, compactDecisions = false, visualBlocks, visualFeedback }: { text: string; runId: string; compactDecisions?: boolean; visualBlocks?: DiscussionVisualBlock[]; visualFeedback?: CanvasFeedback }) {
   const reply = parseDiscussionResponse(redactRuntimeText(text)), value = reply.conclusion;

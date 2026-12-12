@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { isAnalysisReceipt } from './assistant-protocol.mjs';
 
 const string = {type:'string'};
 const schema = {type:'object', additionalProperties:false, required:['background','layers'], properties:{

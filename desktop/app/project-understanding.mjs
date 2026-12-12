@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt } from './assistant-protocol.mjs';
 
 const maxFileSize = 25 * 1024 * 1024;
 const textWithin = (value, length) => typeof value === 'string' && value.trim() && value.length <= length;

@@ -31,7 +31,7 @@ import { mutateKnowledge } from './data/knowledgeStore';
 import type { WorkspaceTarget } from './data/workspaceQuestion';
 import type { NoteSelection } from './data/knowledgeNotes';
 import { NotesPage, IdeasPage, SearchPage } from './components/knowledge/KnowledgePages';
-import { inboxRows } from './components/projects/agentInboxData';
+import { inboxRows } from './data/projections/agentInboxData';
 import type { OpenNoteReceipt } from './components/knowledge/NoteReceiptMarks';
 import type { HomeTaskFocus } from './components/homepage/HomeBoard';
 import { ProjectHub, ProjectCreatePage, type ProjectBoardEntry } from './components/projects/ProductProjects';
@@ -72,6 +72,7 @@ function Workbench() {
 
   const navigationId=useRef(0);
   const toolsOrigin=useRef<string>(undefined);
+  const projectEnteredFromPage=useRef(false);
   const [page, setPage] = useState<MainPage>('home');
   type ReturnPoint = { page: MainPage; scroll: number; focus: HTMLElement | null };
   const [trail, setTrail] = useState<ReturnPoint[]>([]);
@@ -219,6 +220,7 @@ function Workbench() {
     if (projectId !== snap.project.id && !await switchProject(projectId)) return;
     if (request !== navigationId.current) return;
     closeWorkspace();
+    if(view==='analysis' || view==='space')projectEnteredFromPage.current=page!=='projects';
     if (view==='analysis') toolsOrigin.current=undefined;
     if (view!=='tools') setBoardEntry(undefined);
     drillInto('projects');
@@ -316,7 +318,12 @@ function Workbench() {
     if (next === 'monitor') return openMonitor();
     navigate(next);
   };
-  const returnToProjectList = () => {
+  const returnFromProject = () => {
+    if(projectEnteredFromPage.current && trail.length){
+      projectEnteredFromPage.current=false;
+      goBack();
+      return;
+    }
     navigationId.current++;
     setBoardEntry(undefined);
     setProjectView('hub');
@@ -394,6 +401,10 @@ function Workbench() {
       case 'home': navigate('home');setSourceSchedule({key:target.key,at:target.at,nonce:performance.now()});return;
     }
   };
+  const openProjectSchedule = (key:string,at:number) => {
+    openWorkspaceSource({page:'home',key,at});
+    setHomeRevision(revision=>revision+1);
+  };
   const createProject = () => {
     navigationId.current++;
     closeWorkspace();
@@ -453,19 +464,17 @@ function Workbench() {
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
             : projectView === 'space' && snap.project.id ? <ProjectSpace key={snap.project.id} snapshot={snap}
-                onBack={returnToProjectList} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
-                onOpenNote={openNote} onOpenWorkflow={(taskId,itemId)=>void openBoard(snap.project.id,taskId,itemId)}/>
+                onBack={returnFromProject} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
+                onOpenSchedule={openProjectSchedule} onOpenNote={openNote} onOpenWorkflow={(taskId,itemId,resultId)=>void openBoard(snap.project.id,taskId,itemId,resultId)}/>
             : projectView === 'analysis' && snap.project.id ? <ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
-                onBack={returnToProjectList}/>
+                onBack={returnFromProject}/>
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery onNew={() => setProjectView('hub')} />
               : projectView === 'legacy' && snap.project.id
                 ? <><div className="qd-product-legacy-bar"><button className="qd-link" type="button" onClick={() => setProjectView('hub')}>返回项目</button><button className="qd-link" type="button" onClick={() => setScheduleOpen(true)}>查看日程</button></div><LegacyJournal key={snap.project.id} /></>
-                : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={(key,at)=>{
-    openWorkspaceSource({page:'home',key,at});setHomeRevision(revision=>revision+1);
-  }} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
+                : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={openProjectSchedule} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
                     onOpenAnalysis={id=>void openProject(id,'space')} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
         </>}
       </div>

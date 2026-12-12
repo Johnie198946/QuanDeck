@@ -1,4 +1,4 @@
-import type { BoardCard } from '../../src/components/homepage/homeBoardData';
+import type { BoardCard } from '../../src/data/projections/homeBoardData';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { dateDay, planningTask } from '../../src/data/projectPlanning';
 import type { WorkdeckDataSource } from '../../src/data/repository';

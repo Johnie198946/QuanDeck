@@ -4,7 +4,7 @@ import { readNoteFilePreview } from '../../src/data/noteFilePreview';
 import { readOutputBlob, readOutputPreview } from '../../src/data/outputFiles';
 import { desktopHost, type RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { loadReviewFile } from './monitorFile';
-import type { MaterialFile } from './outcomeMaterials';
+import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
 
 const extraImage:Record<string,string>={avif:'image/avif',bmp:'image/bmp',svg:'image/svg+xml',ico:'image/x-icon'};
 const safeBrowserImage=/^image\/(?:png|jpeg|gif|webp|avif|bmp|x-ms-bmp|svg\+xml|x-icon|vnd.microsoft.icon)$/i;

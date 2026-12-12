@@ -15,7 +15,10 @@ export function markNoteSource(options?:{isCardCode:(value:string,classes:unknow
       }
       // Structured code nodes are hydrated as non-editable cards in the live writer.
       // Their JSON must not shift later text offsets in the hidden Markdown index.
-      if (parent.tagName==='code' && options?.isCardCode(parent.children?.[0]?.value ?? '',parent.properties?.className)) return;
+      if (parent.tagName==='code' && options?.isCardCode(parent.children?.[0]?.value ?? '',parent.properties?.className)) {
+        parent.properties = {...parent.properties,'data-note-card-source':true};
+        return;
+      }
       if (!parent.children) return;
       parent.children = parent.children.map(child => {
         if (child.type !== 'text') { visit(child); return child; }
@@ -101,7 +104,7 @@ function indexedImages(editor: HTMLElement, seed: HTMLElement) {
   return images.map((image,i)=>({image,start:Number(indexed[i].dataset.noteImageStart),end:Number(indexed[i].dataset.noteImageEnd)}));
 }
 
-export interface SelectedPassage { selection: NoteSelection; range: Range; label: string; pictures?: true }
+export interface SelectedPassage { receipt?: import('./receiptPassage').ReceiptPassage; selection: NoteSelection; range: Range; label: string; pictures?: true }
 export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string, range: Range): SelectedPassage | undefined {
   const fragment = range.cloneContents();
   const controls = fragment.querySelectorAll('[contenteditable="false"]');

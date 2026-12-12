@@ -45,6 +45,8 @@ pnpm bridge
 
 实现入口：[httpRepository.ts](../src/data/httpRepository.ts)，完整命令参数和返回值：[WorkdeckDataSource](../src/data/repository.ts)，领域结构：[types.ts](../src/data/types.ts)。后端应遵守这些类型，不另建与 UI 不一致的状态模型。
 
+[传输命令表](../src/data/commands.ts) 显式定义共同业务操作及各端专有操作。Electron 主进程和桌面适配器共用 IPC 白名单。HTTP 适配器只注册 HTTP 命令表中的 POST 操作。HTTP 的快照与项目列表走 GET，事件订阅走 SSE，日期跳转在发送命令前校验日期。运行事件提交 `applyExecutionEvent` 沿用 HTTP 合同，桌面由主进程负责写入。新增操作时应先确定其传输范围，并核对外部业务后端是否已实现。
+
 | 请求 | 约定 |
 |---|---|
 | `GET /v1/snapshot` | 返回 `{ revision, snapshot }`；snapshot 是完整 `Snapshot`，revision 为非负安全整数、严格递增 |

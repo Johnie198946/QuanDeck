@@ -32,6 +32,18 @@ export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefi
     text:current?.text??chapter.text,displayFigure:current?.figure===undefined?figure:current.figure??undefined};
 }
 
+export function updateProjectFlight(project:Project,id:string,revision:string|undefined,fields?:Record<string,string>) {
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    const flights=note.projectFlights??[];
+    const previous=flights.find(item=>item.id===id);
+    if(previous?.revision!==revision)throw Error('航班已在另一窗口更新，请重新打开。');
+    if(!fields){note.projectFlights=flights.filter(item=>item.id!==id);return;}
+    const next={id,revision:crypto.randomUUID(),fields};
+    note.projectFlights=previous ? flights.map(item=>item.id===id?next:item) : [...flights,next];
+  },analysisNoteId(project.id));
+}
+
 export function saveGuideChapter(project:Project,key:string,previous:string|undefined,edit:Omit<GuideChapterEdit,'revision'>) {
   if (!edit.title.trim()) throw Error('请填写章节标题。');
   const revision=crypto.randomUUID();

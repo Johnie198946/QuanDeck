@@ -1,6 +1,8 @@
+import type {GoogleNotePoint,GoogleNoteRoute} from '../integration/desktop';
 import type { ProjectChatTurn } from './projectChatRecords';
 import type { OutputAttachment } from './types';
-import { notePlaces } from '../../ui/workbench/readingPlace';
+import {tripItemMap} from './maps/tripMapData';
+import { notePlaces } from './maps/readingPlace';
 
 export interface TripImage {
   name: string;
@@ -10,18 +12,27 @@ export interface TripImage {
   noteId?: string;
 }
 export interface TripItem {
+  flight?:Record<string,string>;
+  /** Only present in an unsaved editor draft. Confirmation replaces it atomically with routeAtlas. */
+  routeDraft?:import('./maps/confirmedRoute').AtlasRouteInput;
+  routeAtlas?:{route:import('./maps/confirmedRoute').AtlasRouteInput;artwork:import('./maps/routeAtlasTypes').AtlasArtwork};
+  visitTime?:{start:string;minutes:number};
+  map?:GoogleNoteRoute;
   id: string;
   title: string;
   body: string;
   images: TripImage[];
-  place?: {label:string; lat:number; lon:number};
+  place?: GoogleNotePoint & {lat:number; lon:number};
   sourceId?: string;
   sourceTitle?: string;
+}
+export function tripCardStops(item:TripItem):GoogleNotePoint[] {
+  return tripItemMap(item)?.stops ?? [];
 }
 export function tripItemPlaces(item:TripItem):NonNullable<TripItem['place']>[] {
   const places:NonNullable<TripItem['place']>[]=[];
   const seen=new Set<string>();
-  for (const place of [item.place,...notePlaces(item.body)]) {
+  for (const place of tripCardStops(item)) {
     if (!place || typeof place.lat!=='number' || typeof place.lon!=='number' || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)
       || Math.abs(place.lat)>90 || Math.abs(place.lon)>180) continue;
     const point=place.lat+','+place.lon;
@@ -32,9 +43,21 @@ export function tripItemPlaces(item:TripItem):NonNullable<TripItem['place']>[] {
   return places;
 }
 
-export interface TripDay { id:string; title:string; items:TripItem[] }
-export interface TripPlan { revision:number; title:string; ideas:TripItem[]; days:TripDay[] }
-export interface TripSource { id:string; title:string; text:string; images:TripImage[] }
+export const MAX_TRIP_DAYS = 99;
+export interface TripDay {
+  id:string; title:string; items:TripItem[];
+  routeCard?:import('./maps/dayRoute').DayRouteCard;
+}
+export interface TripSchedule {
+  dayCount?: number;
+  startDate?: string;
+  priorityIds?: string[];
+  savedDayTitles?: {index:number; title:string; id:string}[];
+  automaticIds: string[];
+  heldIdeaIds: string[];
+}
+export interface TripPlan { schedule?:TripSchedule; hiddenSourceIds?:string[]; revision:number; title:string; ideas:TripItem[]; days:TripDay[] }
+export interface TripSource { map?:GoogleNoteRoute; originalTitle?:string; id:string; title:string; text:string; images:TripImage[] }
 export type TripTarget = 'ideas' | 'days' | 'replace-days' | {dayId:string};
 
 export function newTripItem(title=''):TripItem {
@@ -87,8 +110,7 @@ function dayHeading(line:string) {
   const match=/^(?:day\s*([0-9０-９]+)|第\s*([0-9０-９一二两三四五六七八九十]+)\s*[天日])(?=$|\s|[：:|｜·—–\-（(、，])\s*[：:|｜·—–\-、，]*\s*(.*)$/i.exec(value);
   if (!match) return;
   const number=ordinal(match[1] ?? match[2]);
-  // A typo in a heading must never allocate thousands of empty days.
-  if (number>0 && number<=366) return {number,title:match[3].trim()};
+  if (Number.isSafeInteger(number) && number>0) return {number,title:match[3].trim()};
 }
 function sections(text:string) {
   const groups:{number:number;title:string;lines:string[]}[]=[{number:0,title:'',lines:[]}];
@@ -103,7 +125,8 @@ function sections(text:string) {
   return groups;
 }
 export function hasTripDays(text:string):boolean {
-  return sections(text).length>1;
+  const headings=sections(text).slice(1);
+  return headings.length>0 && headings.every(group=>group.number<=MAX_TRIP_DAYS);
 }
 
 export function referencedImageIds(markdown:string):Set<string> {
@@ -114,9 +137,14 @@ function sourceItem(source:TripSource,key:string,title:string,body:string,images
   const imageIds=referencedImageIds(body);
   const linkedFiles=source.images.filter(image=>image.file && imageIds.has(image.file.id));
   const place=notePlaces(body).find(p=>p.lat!==undefined && p.lon!==undefined);
-  return {id:'collected:'+JSON.stringify([source.id,key]),title,body,sourceId:source.id,sourceTitle:source.title,
+  return {id:'collected:'+JSON.stringify([source.id,key]),title,body,sourceId:source.id,sourceTitle:source.originalTitle??source.title,
+    ...(source.map && body===source.text && {map:source.map}),
     images:uniqueImages([...images,...linkedFiles,...urlImages(body)]),
     ...(place && {place:{label:place.label,lat:place.lat!,lon:place.lon!}})};
+}
+
+export function tripIdeaFromSource(source:TripSource):TripItem {
+  return sourceItem(source,'idea',source.title,source.text,source.images);
 }
 
 // Keep prose, tables and caveats together. A simple, independent bullet list
@@ -147,10 +175,11 @@ export function applyTripSource(plan:TripPlan,source:TripSource,target:TripTarge
   if (target==='ideas' || typeof target==='object') {
     const index=target==='ideas' ? undefined : plan.days.findIndex(day=>day.id===target.dayId);
     if (index===-1) throw Error('选择的日期已删除，请重新选择。');
-    add(sourceItem(source,target==='ideas' ? 'idea' : target.dayId,source.title,source.text,source.images),index);
+    add(target==='ideas' ? tripIdeaFromSource(source) : sourceItem(source,target.dayId,source.title,source.text,source.images),index);
     return next;
   }
   const groups=sections(source.text);
+  if (groups.some(group=>group.number>Math.max(MAX_TRIP_DAYS,plan.days.length))) throw Error('行程最多可安排 '+MAX_TRIP_DAYS+' 天。');
   if (groups.length<2) throw Error('请先选择日期，或者导入含 Day 1、Day 2 标题的行程。');
   if (target==='replace-days') {
     if (groups.slice(1).some(group=>!group.lines.join('').trim() && !group.title)) throw Error('回复里有空白日期，请补充内容后再替换。');

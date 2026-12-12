@@ -31,36 +31,16 @@ html[data-workbench=desktop] .qr-library-page .qr-library-date-filter {
   display: grid; width: 100%; height: 100%; min-width: 0; padding: 0; border: 0; border-radius: 12px;
   background: transparent; color: var(--qr-ink); text-align: start; cursor: pointer; font-family: inherit;
 }
-html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-row .qr-card-cover {
-  position: relative; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 166px;
-  overflow: hidden; border: 1px solid var(--qr-line); border-radius: 12px;
-  color: var(--qr-ink); background: var(--qr-surface); box-shadow: none;
-}
-html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-link:hover .qr-card-cover {
-  border-color: color-mix(in srgb, var(--qr-accent) 40%, var(--qr-line));
-}
 .qr-card-media { display: block; }
 .qr-card-media > .qd-note-thumbnail:not(.has-picture) {
   display: grid; place-items: center; width: 32px; height: 32px; margin: 15px 16px 0;
   border: 0; border-radius: 8px; color: var(--qr-accent); background: var(--qr-selected);
 }
-.qr-card-media > .qr-card-photo,.qr-card-media .qd-note-thumbnail.has-picture {
+.qr-card-media .qd-note-thumbnail.has-picture {
   box-sizing: border-box; display: block; width: 100%; height: 100px; border: 0; border-radius: 0;
   background: var(--qr-hover); object-fit: cover;
 }
 .qr-card-media .qd-note-thumbnail.has-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.qr-card-copy { display: grid; grid-template-rows: auto 1fr; gap: 6px; min-width: 0; padding: 14px 16px 16px; }
-.qr-library-link .qr-card-caption { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.qr-card-caption strong {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; overflow: hidden;
-  overflow-wrap: anywhere; font-size: 17px; font-weight: 650; line-height: 1.4;
-}
-.qr-card-description { display: flex; flex-flow: column; gap: 12px; min-width: 0; }
-.qr-card-summary {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  overflow-wrap: anywhere; color: var(--qr-muted); font-size: 13px; line-height: 1.55;
-}
-.qr-card-time { margin-top: auto; color: var(--qr-muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.45; }
 .qr-library-row .qr-cover-trigger-area { inset: 9px 9px auto auto; padding: 0; width: auto; height: auto; aspect-ratio: auto; }
 .qr-library-row .qr-cover-trigger,.qr-library-row .qr-library-delete {
   display: grid; place-items: center; padding: 0; width: 32px; height: 32px;

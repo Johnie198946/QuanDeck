@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { DialogCloseButton, ModalDialog } from "../ui/ModalDialog";
 import type { ReactNode } from "react";
 import { buildDiscussionBrief } from "../../data/discussion";
 import type { Agent, IdeaPlan } from "../../data/types";
 import { useWorkdeck } from "../../state/WorkdeckContext";
-import { Icon } from "../ui/Icon";
 import { gateway } from "../../integration/gateway";
 import { AgentConnectionSetup } from "../deck/AgentConnectionSetup";
 import { toolForAgent, useConfiguredAgents } from "../../integration/configuredAgents";
@@ -21,34 +21,15 @@ function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    const trigger = document.activeElement as HTMLElement | null;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      trigger?.focus();
-    };
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="qd-discussion-dialog"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
+    <ModalDialog className="qd-discussion-dialog" aria-labelledby={titleId} onDismiss={onClose}>
       <header>
         <h2 id={titleId}>{title}</h2>
-        <button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭" onClick={onClose}>
-          <Icon name="close" size={18} />
-        </button>
+        <DialogCloseButton className="qd-icon-btn" label="关闭" onClick={onClose}/>
       </header>
       {children}
-    </dialog>
+    </ModalDialog>
   );
 }
 

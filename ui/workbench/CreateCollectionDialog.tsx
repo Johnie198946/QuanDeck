@@ -1,14 +1,13 @@
-import {useEffect, useId, useRef, useState, type FormEvent} from 'react';
+import {useId, useState, type FormEvent} from 'react';
 import {useKnowledgeLibrary} from '../../src/components/knowledge/useKnowledgeLibrary';
 import {projectCollectionIndex} from './projectSpaceCollectionData';
+import {ModalDialog, DialogCloseButton} from '../../src/components/ui/ModalDialog';
 import {CollectionTextPreview} from './CollectionTextPreview';
 import {Icon} from '../../src/components/ui/Icon';
 
 export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,initialName,onClose,onCreate,onOpenTrip}:{
   projectId:string;sourceText:string;suggestedTitle:string; initialName?:string; onOpenTrip?:(name:string)=>void; onClose:()=>void; onCreate:(name:string,folderId?:string)=>Promise<void>
 }){
-  const ref=useRef<HTMLDialogElement>(null);
-  const input=useRef<HTMLInputElement>(null);
   const titleId=useId(), inputId=useId(), countId=useId();
   const {library}=useKnowledgeLibrary();
   const folders=projectCollectionIndex(library,projectId).folders;
@@ -16,13 +15,6 @@ export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,init
   const [name,setName]=useState((initialName||suggestedTitle).slice(0,50));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  useEffect(()=>{
-    const dialog=ref.current;
-    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    dialog?.showModal();
-    input.current?.focus();
-    return ()=>{dialog?.close();previous?.focus({preventScroll:true});};
-  },[]);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(busy || !name.trim())return;
@@ -34,19 +26,14 @@ export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,init
       setBusy(false);
     }
   }
-  return <dialog ref={ref} className="qpa-new-collection qcl-chat-save" aria-labelledby={titleId}
-    onCancel={event=>{event.preventDefault();if(!busy)onClose();}}
-    onClick={event=>{
-      if(busy || event.target!==event.currentTarget)return;
-      const {left,right,top,bottom}=event.currentTarget.getBoundingClientRect();
-      if(event.clientX<left || event.clientX>right || event.clientY<top || event.clientY>bottom)onClose();
-    }}>
+  return <ModalDialog className="qpa-new-collection qcl-chat-save" aria-labelledby={titleId}
+    onDismiss={onClose} busy={busy} dismissOnBackdrop initialFocus="form input">
     <header><h2 id={titleId}>收藏到项目</h2>
-      <button data-qd-dismiss type="button" aria-label="关闭创建收藏" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button>
+      <DialogCloseButton label="关闭创建收藏" disabled={busy} onClick={onClose}/>
     </header>
     <form onSubmit={submit}>
       <label htmlFor={inputId}>收藏名称</label>
-      <input ref={input} id={inputId} value={name} onChange={event=>setName(event.target.value)} maxLength={50}
+      <input id={inputId} value={name} onChange={event=>setName(event.target.value)} maxLength={50}
         placeholder={suggestedTitle} aria-describedby={countId} required disabled={busy}/>
       <small id={countId}>{name.length} / 50</small>
       {sourceText && <div className="qcl-chat-excerpt"><CollectionTextPreview title={suggestedTitle} text={sourceText} sample/></div>}
@@ -57,5 +44,5 @@ export function CreateCollectionDialog({projectId,sourceText,suggestedTitle,init
         <button type="button" disabled={busy} onClick={onClose}>取消</button>
         <button type="submit" disabled={busy || !name.trim()}>{busy?'保存中…':initialName?'保存':'收藏'}</button></footer>
     </form>
-  </dialog>;
+  </ModalDialog>;
 }

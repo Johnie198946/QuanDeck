@@ -21,19 +21,20 @@ try {
   assert.match(sanitized.html, /data:image\/png/);
   const rejected = await page.evaluate(async () => { const { prepareHtmlPreview } = await import('/src/components/runtime/sanitizeHtmlDocument.ts'); return prepareHtmlPreview('<iframe src="https://www.google.com.evil.test/maps/embed"></iframe><iframe src="https://user:password@www.google.com/maps/embed"></iframe><iframe src="https://www.google.com/search?q=attack"></iframe><img src="file:///private/secret"><img src="data:image/svg+xml;base64,PHN2Zz4="><a href="java&#x73;cript:alert(1)">unsafe</a><div onmouseover="alert(1)">safe</div>'); });
   assert.equal(rejected.maps.length, 0); assert.doesNotMatch(rejected.html, /file:|javascript:|onmouseover|data:image\/svg|<iframe/);
-  await page.getByRole('button', { name: '新建项目', exact: true }).first().click();
-  await page.getByLabel('项目名称').fill('沉浸成果测试');
-  await page.getByLabel('想完成什么').fill('验证图文文档、地图及不同窗口尺寸');
-  await page.getByRole('button', { name: '创建项目', exact: true }).click();
-  await page.getByRole('button', { name: '新任务', exact: true }).first().click();
-  await page.getByRole('textbox',{name:'记录想法或输入任务'}).fill('双城图文旅行攻略');
-  await page.getByRole('button', { name: '创建任务', exact: true }).click();
-  await page.getByRole('button', { name: '提交候选成果', exact: true }).first().click();
-  await page.getByLabel('成果标题').fill('曼谷与芭提雅图文攻略');
-  await page.getByLabel('结果内容').fill('## 交付说明\n\n路线、每日安排和图文资料已整理，地图可按需打开。');
-  await page.locator('dialog input[type=file]').setInputFiles({ name: 'guide.html', mimeType: 'text/html', buffer: Buffer.from(html) });
-  await page.getByRole('button', { name: '提交待验收', exact: true }).click();
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '成果', exact: true }).click();
+  await page.evaluate(async source => {
+    const {localDataSource:api} = await import('/src/data/repository.ts');
+    const {saveOutputFile} = await import('/src/data/outputFiles.ts');
+    if (window.quandeckDesktop || (await api.listProjects()).length) throw Error('Requires an isolated browser profile');
+    const {projectId} = await api.createProject({ name:'沉浸成果测试' });
+    const {taskId} = await api.createTaskWithAttachments('双城图文旅行攻略',[],projectId);
+    const file = await saveOutputFile(projectId, new File([source], 'guide.html', {type:'text/html'}));
+    const saved = await api.saveTaskOutput({projectId,taskId,title:'曼谷与芭提雅图文攻略',
+      body:'路线、每日安排和图文资料已整理，地图可按需打开。',attachments:[file],status:'published'});
+    if (!saved.ok) throw Error(saved.message);
+  },html);
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('quandeck:show-results')));
   await page.locator('.qd-map-task-directory > summary').click();
   await page.locator('.qd-map-task-directory').getByRole('button',{name:'双城图文旅行攻略',exact:true}).click();
   await page.locator('.qd-html-document').waitFor();
@@ -63,16 +64,18 @@ try {
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) console.log(await page.evaluate(() => [...document.querySelectorAll('*')].filter(n => n.getBoundingClientRect().right > innerWidth + 1).map(n => ({tag:n.tagName,cls:n.className,right:n.getBoundingClientRect().right,width:n.getBoundingClientRect().width})).slice(0,20)));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `focused overflow ${width}`);
     const heading = await page.evaluate(() => {
-      const topbar = document.querySelector('.qd-topbar').getBoundingClientRect();
+      const navigation = document.querySelector('nav[aria-label="主导航"]').getBoundingClientRect();
       const title = document.querySelector('.qd-focused-head h1').getBoundingClientRect();
-      return { navigationBottom: topbar.bottom, titleTop: title.top, titleBottom: title.bottom };
+      return { beside: title.left >= navigation.right, below: title.top >= navigation.bottom, top: title.top, bottom:title.bottom };
     });
-    assert(heading.titleTop >= heading.navigationBottom && heading.titleBottom <= 1000, `result title remains below navigation at ${width}px`);
+    assert((heading.beside || heading.below) && heading.top >= 0 && heading.bottom <= 1000, `result title is visible alongside navigation at ${width}px`);
     if (width === 1920) assert(await page.locator('.qd-map-reader').evaluate(node => node.getBoundingClientRect().width) > 1000, 'large windows use the available document canvas');
     await page.screenshot({ path: path.join(output, `focused-${width}.png`) });
   }
   const iframe = page.locator('.qd-html-document');
-  assert.equal(await iframe.getAttribute('sandbox'), 'allow-popups allow-popups-to-escape-sandbox');
+  const permissions = (await iframe.getAttribute('sandbox')).split(' ').sort();
+  assert.deepEqual(permissions, ['allow-popups','allow-popups-to-escape-sandbox','allow-same-origin'],
+    'the host may read selection, the document cannot execute scripts or submit forms');
   assert.deepEqual(errors, []);
   const result = { responsive: [1920, 1440, 1024, 768, 320], htmlStoredInOutput: true, passiveSandbox: true, externalNetworkBeforeConsent: network, errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(result, null, 2));

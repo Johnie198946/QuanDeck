@@ -17,6 +17,7 @@ export interface ExperienceSource {
   projectId?: string;
   taskId?: string;
   answerId?: string;
+  receiptSource?: import('./knowledgeNotes').ReceiptClipSource;
   selection?: { quote: string; offset: number; before: string; after: string };
   mode?: CaptureMode;
   author?: "user";
@@ -206,7 +207,7 @@ function generalAction(text: string) {
 }
 
 function portableText(entry: Working) {
-  if (entry.restricted || entry.status !== "active") return undefined;
+  if (entry.restricted) return undefined;
   if (entry.summary && !privateDetails(entry.summary)) return entry.summary;
   if (privateDetails(entry.text)) return undefined;
   const raw = clean(entry.text).replace(
@@ -342,6 +343,7 @@ function sharedProjection(data: Ledger, projectId: string, version: number): Rol
   const local = materialise(data, projectId),
     rows: PublicRule[] = [];
   for (const entry of local) {
+    if (entry.status !== "active") continue;
     const text = portableText(entry);
     if (!text) continue;
     rows.push({
@@ -467,7 +469,11 @@ export async function listExperiences({
   const local = materialise(data, projectId),
     combined = [...local];
   for (const item of global) {
-    const same = local.find((e) => equal(e.text, item.text) || portableText(e) === item.text);
+    // A combined personal rule retains its original wording. Match the originating
+    // project by its published source even when the two texts differ.
+    const sharedSources = new Set(item.sources.filter(s => s.aggregated && s.traceId).map(s => s.traceId));
+    const same = local.find(e => equal(e.text, item.text) || portableText(e) === item.text ||
+      e.sources.some(s => sharedSources.has(s.traceId)));
     if (same) {
       // A device-level manual pause also applies inside its originating project.
       if (item.status !== "active") same.status = item.status;

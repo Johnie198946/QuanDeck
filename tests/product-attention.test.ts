@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
-import { homeBoardCards } from '../src/components/homepage/homeBoardData';
-import { projectRegister } from '../src/components/projects/projectRegister';
+import { homeBoardCards } from '../src/data/projections/homeBoardData';
+import { projectRegister } from '../src/data/projections/projectRegister';
 import { productReminderHidden, selectProductAttention } from '../src/data/productAttention';
 
 const values = new Map<string,string>();

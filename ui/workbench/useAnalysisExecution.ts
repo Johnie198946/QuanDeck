@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { taskKey } from '../../src/data/collaboration';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
 import type { WorkdeckDataSource } from '../../src/data/repository';
-import { analysisAdmission, type AnalysisTaskRun } from './analysisTaskExecution';
+import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 
 type TaskApi=WorkdeckDataSource & Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>;
 

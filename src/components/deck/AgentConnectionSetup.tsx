@@ -24,7 +24,7 @@ import "../../integration/connection.css";
 const CAPABILITIES: [Capability, string][] = [["sourceOpen", "回源会话"], ["resume", "恢复会话"], ["observe", "执行同步"], ["dispatch", "自动派发"], ["usage", "Token 用量"], ["subAgents", "子 Agent"], ["permissions", "权限回执"]];
 
 export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = false, initialAgent, initialTool, autoConnectWorkBuddy = false }: { onClose: () => void; initialConfig?: ConfiguredAgent; initialCustom?: boolean; initialAgent?: { id: string; name: string }; initialTool?: ToolId; autoConnectWorkBuddy?: boolean }) {
-  const { api, snap, toast } = useWorkdeck();
+  const { api, toast } = useWorkdeck();
   const dialog = useRef<HTMLDialogElement>(null);
   const [settings, setSettings] = useState(getGatewaySettings);
   const [tools, setTools] = useState<ToolDetection[]>([]);

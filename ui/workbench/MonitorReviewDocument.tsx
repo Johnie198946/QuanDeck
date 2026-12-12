@@ -92,7 +92,7 @@ export const MonitorReviewDocument = memo(function MonitorReviewDocument({markdo
   return <div className="qmr-paper" ref={paper} onPointerUp={capture} onKeyUp={capture}>
     {data.kind==='html'&&<div className="qmr-mode" role="group" aria-label="网页预览方式">
       <button aria-pressed={mode==='layout'} onClick={()=>onMode('layout')}>原始版面</button><button aria-pressed={mode==='text'} onClick={()=>onMode('text')}>选择文字</button></div>}
-    {data.kind==='html'&&mode==='layout'&&<PreviewBody data={data}/>}
+    {data.kind==='html'&&mode==='layout'&&<PreviewBody data={data} artifactId={file}/>}
     {data.kind==='html'&&mode==='text'&&<div className="qmr-page">{html.length?html.map((s,i)=><p key={i}>{block('html'+i,s,'第 '+(i+1)+' 段')}</p>):<p>网页没有可选择的文字。</p>}</div>}
     {data.kind==='text'&&markdown&&<article className="qmr-page qmr-prose">
       <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[anchorMarkdown]} components={{

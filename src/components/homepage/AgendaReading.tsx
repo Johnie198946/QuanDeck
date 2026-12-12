@@ -1,0 +1,39 @@
+import {useState} from 'react';
+import type {agendaEntryResults} from '../../data/agendaEntryResults';
+import {Icon} from '../ui/Icon';
+import {AgendaResultPreview} from './AgendaResultPreview';
+
+const replyDate = new Intl.DateTimeFormat('zh-CN', {
+  year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+});
+
+function ReplyStamp({at}: {at:string}) {
+  const date = Date.parse(at);
+  return Number.isFinite(date) ? <time dateTime={at}>{replyDate.format(date)}</time> : null;
+}
+
+export function AgendaQuote({title, quote}: {title:string; quote:string}) {
+  return <details className="qh-reading-disclosure">
+    <summary><Icon name="pencil" size={14}/><span>来自《{title || '未命名笔记'}》</span><Icon name="chevron-down" size={14}/></summary>
+    <blockquote>{quote}</blockquote>
+  </details>;
+}
+
+export function AgendaReplies({replies}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'>) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [latest, ...earlier] = replies;
+  if (!latest) return null;
+  return <section className="qh-reading-replies" aria-label="任务结果">
+    <div className="qh-reading-caption"><strong>{latest.receipt.kind === '成果' ? '成果' : '任务回复'}</strong><ReplyStamp at={latest.receipt.at}/></div>
+    <AgendaResultPreview key={latest.receipt.id} result={latest}/>
+    {earlier.length > 0 && <details className="qh-reading-disclosure" onToggle={e=>{
+      if (e.target === e.currentTarget) setHistoryOpen(e.currentTarget.open);
+    }}>
+      <summary><Icon name="clock" size={14}/><span>更早的回复</span><small>{earlier.length} 条</small><Icon name="chevron-down" size={14}/></summary>
+      {historyOpen && earlier.map(reply=><article className="qh-reading-past" key={reply.receipt.id}>
+        <div className="qh-reading-caption"><strong>{reply.receipt.kind}</strong><ReplyStamp at={reply.receipt.at}/></div>
+        <AgendaResultPreview result={reply}/>
+      </article>)}
+    </details>}
+  </section>;
+}

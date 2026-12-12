@@ -1,10 +1,14 @@
-import { useId, useState } from 'react';
+import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/runtime/HtmlAnnotationContext';
+import {NoteResultCard,ContinueInComments} from '../../src/components/knowledge/NoteResultCard';
+import {NoteAnswerCopyButton} from '../../src/components/knowledge/NoteAnswerCopyButton';
+import {resultExcerpt} from '../../src/data/resultPresentation';
+import { useState } from 'react';
 import { NoteAnswerBody } from '../../src/components/knowledge/NoteAnswerBody';
 import { NoteResultTray } from '../../src/components/knowledge/NoteResultTray';
 import { useReadingDetail } from './ReadingDetailContext';
 import { ResultMarkdown } from '../../src/components/results/ResultDocument';
 import type { OutputAttachment } from '../../src/data/types';
-import type { NoteExpansion } from '../../src/data/knowledgeNotes';
+import type { KnowledgeLibrary, NoteExpansion } from '../../src/data/knowledgeNotes';
 import { Icon } from '../../src/components/ui/Icon';
 import type { ReadingUpdate } from './readingUpdates';
 
@@ -13,13 +17,13 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 });
 
 const noImages:ReadonlyMap<string,string>=new Map();
-type NoteMedia = { noteId?:string; files?:OutputAttachment[]; imageUrls?:ReadonlyMap<string,string> };
+type NoteMedia = { noteId?:string; library?:KnowledgeLibrary; files?:OutputAttachment[]; imageUrls?:ReadonlyMap<string,string> };
 function AnswerText({answer,imageUrls=noImages,...media}:NoteMedia & {answer:NoteExpansion}) {
   return <div className="qr-update-document"><NoteAnswerBody text={answer.answer} expansion={answer} imageUrls={imageUrls} full {...media}/></div>;
 }
 
 export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,...media}:NoteMedia & {answer:NoteExpansion;expanded:boolean;onSelect:()=>void;onInsert:(id:string)=>Promise<void>}) {
-  const panel=useId(), reading=useReadingDetail();
+  const reading=useReadingDetail();
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
   async function addAnswer() {
     setSaving(true);setError('');
@@ -27,19 +31,18 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,...media
     catch(cause){setError(cause instanceof Error?cause.message:'暂时无法插入正文。');}
     finally{setSaving(false);}
   }
-  return <li className="qnr-record" data-expanded={expanded} data-kind="成果">
-    <button className="qnr-record-head" type="button" aria-expanded={expanded} aria-controls={expanded ? panel : undefined} onClick={onSelect}>
-      <span className="qnr-meta"><span className="qnr-kind"><Icon name="reply" size={13}/>{answer.sourceIdeaId ? '想法回答' : '选段回答'}</span>
-        <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></span>
-      <strong>{answer.question}</strong><Icon name="chevron-down" size={16}/>
-    </button>
-    {expanded && <div id={panel} className="qnr-record-body">
-      {reading && !answer.sourceIdeaId && <button type="button" className="qr-message-comment" onClick={e=>reading.open({kind:'comments',id:'answer:'+answer.id},e.currentTarget)}><Icon name="message" size={14}/>查看原文批注</button>}
-      <AnswerText answer={answer} {...media}/>
+  return <NoteResultCard resultKind="answer" data-kind="成果" icon="reply" expanded={expanded} onSelect={onSelect}
+    label={answer.sourceIdeaId ? '想法回答' : '选段回答'} title={answer.question} excerpt={resultExcerpt(answer.answer,72)}
+    metadata={<>{answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
+      <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></>}>
+      <NoteAnswerCopyButton answer={answer.answer}/>
+      {reading && !answer.sourceIdeaId && <ContinueInComments onOpen={trigger=>reading.open({kind:'comments',id:'answer:'+answer.id},trigger)}/>}
+      <HtmlAnnotationScope scope={reading && media.noteId && !answer.sourceIdeaId ? answerAnnotationScope(media.noteId,answer.id) : undefined}
+        onAdd={()=>reading?.open({kind:'comments',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
       <div className="qr-answer-actions"><button type="button" className="qnr-answer-insert" disabled={saving || !!answer.insertedIntoBodyAt} onClick={()=>void addAnswer()}>
         <Icon name={answer.insertedIntoBodyAt?'check':'plus'} size={14}/>{answer.insertedIntoBodyAt?'已加入正文':'加入正文'}
-      </button></div>{error && <p role="alert">{error}</p>}</div>}
-  </li>;
+      </button></div>{error && <p role="alert">{error}</p>}
+  </NoteResultCard>;
 }
 
 export function ReadingUpdateEntry({ update,...media }: NoteMedia & { update: ReadingUpdate }) {

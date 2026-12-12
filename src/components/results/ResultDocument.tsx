@@ -1,4 +1,11 @@
-import { useContext, useState } from 'react';
+import {HtmlAnnotationScope,resultAnnotationScope} from '../runtime/HtmlAnnotationContext';
+import type {OutcomeNoteTemplate} from '../../data/outcomeNoteTemplate';
+import {HtmlPreview} from '../runtime/HtmlPreview';
+import {standaloneHtml} from '../runtime/htmlAnnotation';
+import { useReplyMarkdownPlugins } from './receiptMarkdownSections';
+import { useContext, useMemo } from 'react';
+import { ItineraryMention, ItineraryPlaceContext, itineraryPlaceMentions, type ItineraryPlaces } from './itineraryPlaceMentions';
+import { ReplyResourceImage, ReplyResourceLink, safeResourceUrl, TaskResourcePreviews } from './ReplyResourcePreview';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkChineseLabels } from '../runtime/remarkChineseLabels';
@@ -16,49 +23,58 @@ import { MarkdownMessage, RichMessage } from '../runtime/RichMessage';
 import { EditOutputButton, OutputAssets } from '../outputs/OutputAssets';
 import { Icon } from '../ui/Icon';
 import './results-focus.css';
-import { OutputPreview, isVisualDocument, type PublishedAttachmentPreview } from './OutputPreview';
+import { OutputPreview, isHtmlDocument, isVisualDocument, type PublishedAttachmentPreview } from './OutputPreview';
 import { useResultResize } from './useResultResize';
 import { ResultReply } from './ResultReply';
-
-const safeExternal = (value: string) => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
-
-function ResultImage({ src, alt }: { src: string; alt: string }) {
-  const [loaded, setLoaded] = useState(false), [failed, setFailed] = useState(false);
-  return <span className="qd-result-image"><span>{alt || '参考图片'}</span>{loaded ? failed ? <span>图片未能载入，可打开来源查看。</span> : <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <button type="button" onClick={() => setLoaded(true)}>加载图片</button>}<a href={src} target="_blank" rel="noreferrer">图片来源 ↗</a></span>;
-}
 
 function ResultBodyImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const scope = useContext(OutputPictures);
   const file = typeof src === 'string' && outputPicture(scope, src);
   if (scope && file) return <StoredPicture {...scope} file={file} alt={alt} inline />;
-  return typeof src === 'string' && src ? <ResultImage key={src} src={src} alt={alt || ''} /> : <span>{alt || '图片'}（请从来源会话查看）</span>;
+  return typeof src === 'string' && src ? <ReplyResourceImage key={src} src={src} alt={alt || ''} /> : <span>{alt || '图片'}（请从来源会话查看）</span>;
 }
 
 // Keep image and dialog state intact when a new project activity snapshot arrives.
 const resultComponents: Components = {
   pre: FigureCode,
-  a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>,
+  a: ReplyResourceLink,
   p: ({ children }) => <div className="qd-markdown-paragraph">{children}</div>,
   img: ResultBodyImage,
   table: ({ children }) => <div className="qd-table-scroll" tabIndex={0} role="region" aria-label="成果表格"><table>{children}</table></div>,
 };
 
+const itineraryComponents: Components = {...resultComponents, button: ItineraryMention};
+
 export function ResultMarkdown({ text, runId }: { text: string; runId?: string }) {
   const scope = useContext(OutputPictures);
-  if (runId) return <div className="qd-result-prose"><MarkdownMessage text={text} runId={runId} /></div>;
-  return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} skipHtml
-    urlTransform={(value, key) => safeExternal(value) || (key === 'src' && outputPicture(scope, value) ? value : '')}
-    components={resultComponents}>{text}</ReactMarkdown></div>;
+  const basePlugins=useReplyMarkdownPlugins(true);
+  const stops=useContext(ItineraryPlaceContext)?.stops;
+  const plugins=useMemo(()=>stops?.length ? [...basePlugins,itineraryPlaceMentions(stops)] : basePlugins,[basePlugins,stops]);
+  if (runId) return <div className="qd-result-prose"><TaskResourcePreviews.Provider value><MarkdownMessage text={text} runId={runId} /></TaskResourcePreviews.Provider></div>;
+  return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} rehypePlugins={plugins} skipHtml
+    urlTransform={(value, key) => safeResourceUrl(value) || (key === 'src' && outputPicture(scope, value) ? value : '')}
+    components={stops?.length ? itineraryComponents : resultComponents}>{text}</ReactMarkdown></div>;
 }
 
-export function ResultContent({ text, runId }: { text: string; runId?: string }) {
+interface ResultContentProps { text: string; runId?: string; template?:OutcomeNoteTemplate; title?:string; itineraryPlaces?:ItineraryPlaces }
+export function ResultContent({itineraryPlaces,...props}:ResultContentProps) {
+  return <ItineraryPlaceContext.Provider value={itineraryPlaces}><ResultBody {...props}/></ItineraryPlaceContext.Provider>;
+}
+
+function ResultBody({ text, runId, template, title }:ResultContentProps) {
   const submission = readRuntimeSubmission(text);
-  if (submission && 'envelope' in submission && typeof submission.envelope.payload.body === 'string') return <>
-    <ResultMarkdown text={submission.envelope.payload.body} runId={runId} />
+  const body = submission && 'envelope' in submission ? submission.envelope.payload.body : undefined;
+  const content = typeof body==='string' ? body : text;
+  const htmlSource = standaloneHtml(content);
+  const html = htmlSource !== undefined
+    ? <HtmlPreview html={htmlSource} runId={runId} name={title || (template==='briefing' ? '成果笔记' : 'HTML 回复')}/> : undefined;
+  if (typeof body==='string') return <>
+    {html ?? <ResultMarkdown text={body} runId={runId}/>}
     <details className="qd-delivery-provenance"><summary>原始交付记录</summary><pre>{text}</pre></details>
   </>;
+  if (html) return html;
   const reply = parseDiscussionResponse(text);
-  if (runId) return <div className="qd-result-prose"><RichMessage text={text} runId={runId} /></div>;
+  if (runId) return <div className="qd-result-prose"><TaskResourcePreviews.Provider value><RichMessage text={text} runId={runId} /></TaskResourcePreviews.Provider></div>;
   const value = reply.conclusion;
   return <>
     {value && <>
@@ -76,22 +92,26 @@ export function ResultContent({ text, runId }: { text: string; runId?: string })
   </>;
 }
 
-export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry,projectReview,sourceAction }: { entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; projectReview?:boolean; sourceAction?:()=>void; reviewEntry?: React.ReactNode }) {
+export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit = true, publishedAttachment, reviewEntry,projectReview,sourceAction,template }: { template?:OutcomeNoteTemplate; entry: PresentedResult; taskId: string; onTask?: () => void; statusLabel?: string; allowEdit?: boolean; publishedAttachment?: PublishedAttachmentPreview; projectReview?:boolean; sourceAction?:()=>void; reviewEntry?: React.ReactNode }) {
   const resizeRef = useResultResize();
   const { snap, openSourceSession, openAttemptSource } = useWorkdeck();
   const { record, status, sessionId, runId } = entry;
   const bodyRunId = entry.inlineAttachments?.length ? undefined : runId;
   const previews = record.outputId ? (record.attachments ?? []).filter(isVisualDocument) : [];
   const supportingFiles = (record.attachments ?? []).filter(file => !previews.some(preview => preview.id === file.id));
-  const preferred = previews.find(file => /\.html?$/i.test(file.name)) ?? previews.find(file => /\.(png|jpe?g|webp|gif)$/i.test(file.name)) ?? previews[0];
-  const immersive = previews.some(file => /\.html?$/i.test(file.name));
+  const htmlFile = previews.find(isHtmlDocument);
+  const preferred = htmlFile ?? previews.find(file => /\.(png|jpe?g|webp|gif)$/i.test(file.name)) ?? previews[0];
+  const immersive = !!htmlFile && template!=='research';
+  const documents = previews.length > 0 && <div className="qd-delivery-previews">{previews.map((file) => <OutputPreview key={file.id} projectId={snap.project.id} outputId={record.outputId!} file={file} initialOpen={template!=='research' && file.id===preferred?.id} publishedAttachment={publishedAttachment} />)}</div>;
   const source = sourceAction ?? (() => sessionId ? openSourceSession(sessionId) : record.attemptId && openAttemptSource(taskId, record.attemptId));
   const download = () => {
     const url = URL.createObjectURL(new Blob([reportMarkdown(record)], { type: 'text/markdown;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = `${record.title.replace(/[\\/:*?"<>|]/g, '_')}.md`; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return <article ref={resizeRef} className={`qd-delivery-document ${immersive ? 'has-visual-document' : ''}`} aria-label={`成果：${record.title}`}>
+  const scope=taskId && !projectReview && !snap.tasks[taskId]?.manualClosure ?
+    resultAnnotationScope(snap.project.id,taskId,record.itemId,entry.artifactId ?? record.id) : undefined;
+  return <HtmlAnnotationScope scope={scope}><article ref={resizeRef} className={`qd-delivery-document ${immersive ? 'has-visual-document' : ''}`} aria-label={`成果：${record.title}`}>
     <header className="qd-delivery-head">
       <div className="qd-delivery-meta"><span className={`qd-delivery-status ${(statusLabel === '已认可' || statusLabel === '已验收') || !statusLabel && status === '已确认' ? 'is-confirmed' : status.includes('核对') ? 'is-pending' : ''}`}>{statusLabel ?? status}</span><time>{resultTime(record.at)}</time></div>
       <h2>{record.title}</h2>
@@ -104,12 +124,13 @@ export function ResultDocument({ entry, taskId, onTask, statusLabel, allowEdit =
       </div>
       {!reviewEntry && !statusLabel && status.includes('核对') && <p className="qd-delivery-notice">{status === '需重新核对' ? '任务要求或来源已变化，请重新核对这份成果。' : '这是候选交付，核对内容后再确认完成。'}</p>}
     </header>
-    {previews.length > 0 && <div className="qd-delivery-previews">{previews.map((file) => <OutputPreview key={file.id} projectId={snap.project.id} outputId={record.outputId!} file={file} initialOpen={file.id === preferred?.id} publishedAttachment={publishedAttachment} />)}</div>}
+    {template!=='research' && documents}
     <OutputPictures.Provider value={record.outputId ? { projectId: snap.project.id, outputId: record.outputId, files: entry.inlineAttachments ?? record.attachments ?? [], publishedAttachment } : undefined}>
-    {immersive ? <details className="qd-result-text-details"><summary>交付摘要与说明</summary><div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} /></div></details> : <div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} /></div>}
+    {immersive ? <details className="qd-result-text-details"><summary>交付摘要与说明</summary><div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} template={template} title={record.title} /></div></details> : <div className="qd-delivery-body"><ResultContent text={record.text} runId={bodyRunId} template={template} title={record.title} /></div>}
     </OutputPictures.Provider>
+    {template==='research' && documents}
     {!!(record.links?.length || supportingFiles.length) && <section className="qd-delivery-files"><h3>文件与参考资料</h3><OutputAssets report={{ ...record, attachments: supportingFiles }} /></section>}
     {!projectReview && taskId && <ResultReply key={record.id} snapshot={snap} taskId={taskId} entry={entry} />}
     <details className="qd-delivery-provenance"><summary>交付记录</summary><p>{record.origin === 'human' ? '人工提交' : snap.agents.find(agent => agent.id === record.agentId)?.name ?? 'Agent 提交'} · {resultTime(record.at)}</p><dl><div><dt>结果</dt><dd>{record.id}</dd></div>{sessionId && <div><dt>来源会话</dt><dd>{sessionId}</dd></div>}</dl></details>
-  </article>;
+  </article></HtmlAnnotationScope>;
 }

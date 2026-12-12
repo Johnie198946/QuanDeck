@@ -11,9 +11,9 @@ export function DirectoryTitle({ icon, children, id, tabIndex }: {
 }
 
 export function DirectoryHeader({title,icon,id,children,center}:{title:string;icon:IconName;id?:string;children:ReactNode;center?:ReactNode}) {
-  return <header className="qd-directory-toolbar qd-directory-header">
+  return <header className="qd-directory-toolbar qd-directory-header qd-centered-header">
     <DirectoryTitle icon={icon} id={id} tabIndex={-1}>{title}</DirectoryTitle>
-    {center}
-    <div className="qd-directory-actions">{children}</div>
+    {center && <div className="qd-header-center">{center}</div>}
+    <div className="qd-directory-actions qd-header-end">{children}</div>
   </header>;
 }

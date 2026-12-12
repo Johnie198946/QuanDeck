@@ -4,12 +4,12 @@ import { planningTask, type PlannedTask } from '../../data/projectPlanning';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import { NoteDispatchTrail, TaskResultPreview, type OpenNoteSource } from './NoteDispatchTrail';
-import type { BoardResult } from '../homepage/homeBoardData';
+import type { BoardResult } from '../../data/projections/homeBoardData';
 import type { NoteWorkChange } from '../../data/noteWorkSharing';
 import { AnnotationHistory } from '../journal/AnnotationHistory';
 import { TaskAttachmentsPanel } from '../workspace/TaskAttachments';
 import type { ProjectTreeRow } from './ProjectGantt';
-import type { ProjectRegisterNode } from './projectRegister';
+import type { ProjectRegisterNode } from '../../data/projections/projectRegister';
 
 function percentage(node: ProjectRegisterNode) {
   if (node.progress?.total) return Math.round(100 * node.progress.done / node.progress.total);

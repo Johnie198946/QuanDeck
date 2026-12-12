@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NoteDispatchDirectory } from './NoteDispatchDirectory';
 import { NoteResultContinuation, useNoteContinuation } from './NoteResultContinuation';
-import { noteTaskKey, noteSelectionTaskKey, type NoteSourceRef } from '../../data/noteTaskSource';
+import { dispatchSourceKey, type NoteSourceRef } from '../../data/noteTaskSource';
 import { DeferredNoteImage } from './NoteThumbnail';
 import { copyNoteDispatchFiles, isNoteImage, type DispatchPictureChoices } from '../../data/noteDispatchPictures';
 import { MAX_TASK_ATTACHMENTS, inlineNoteImages } from '../../data/taskAttachments';
@@ -65,7 +65,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const [preferred] = useState(() => readPreference(preferenceKey));
   const [lastDestination] = useState(() => readPreference(lastDestinationKey));
   const [projectId, setProjectId] = useState(() =>
-    source.continueFrom?.projectId ?? source.answerRef?.projectId ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
+    source.continueFrom?.projectId ?? source.answerRef?.projectId ?? source.receiptSource?.projectId ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
   const [intake,setIntake] = useState<ProjectIntake>(()=>({
     name:source.noteTitle.trim().slice(0,80), goal:brief.goal.slice(0,2500), context:'', owner:'', deadline:'', files:[],
   }));
@@ -96,7 +96,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const [customTags,setCustomTags] = useState<string[]>([]);
   const [tagQuery,setTagQuery] = useState('');
   const [editingTags,setEditingTags] = useState(false);
-  const sourceKey = source.selected ? noteSelectionTaskKey(source,source.text) : noteTaskKey(source.noteId,source.lineIndex,source.text);
+  const sourceKey = dispatchSourceKey(source,source.text,source.selected ? 'selection' : 'line');
   const draftKey = 'note-dispatch:' + sourceKey;
   const [methodState,setMethodState] = useState<'loading'|'ready'|'error'>('loading');
   const {library, ready:libraryReady, error:libraryError} = useKnowledgeLibrary();
@@ -277,8 +277,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             throw Error('这条 AI 回答已变更或移除，请关闭后重新选择。');
         }
       }
-      const noteSource = {noteId,lineIndex,todoId,selection,...(answerRef && {answerRef})};
-      const key = source.selected ? noteSelectionTaskKey(noteSource,source.text) : noteTaskKey(noteId,lineIndex,source.text);
+      const noteSource = {noteId,lineIndex,todoId,selection,...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
+      const key = dispatchSourceKey(noteSource,source.text,source.selected ? 'selection' : 'line');
       let id = projectId;
       if (!id) {
         const input = await projectDraftInput(draftForCreation(projectDraft.current),directory);

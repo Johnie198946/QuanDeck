@@ -1,0 +1,14 @@
+.qtrip.qtrip-receipt-places {
+  margin-block:12px;
+  padding:0 12px 4px;
+  border:1px solid var(--trip-line);
+  border-radius:14px;
+}
+.qtrip-receipt-places .qtrip-wishlist-heading {margin:12px 4px 6px;}
+.qtrip-receipt-place-actions {display:flex;align-items:center;gap:12px;padding:0 6px 8px 72px;color:var(--trip-quiet);}
+.qtrip-receipt-place-actions a {display:inline-flex;align-items:center;gap:3px;font:500 12px/1.4 var(--font-sans,sans-serif);}
+.qtrip.qtrip-receipt-places ul {list-style:none;padding-inline-start:0;margin:0;}
+.qtrip.qtrip-receipt-places .qtrip-thumb > img {
+  display:block;width:100%;height:100%;min-width:0;max-width:100%;max-height:none;
+  margin:0;padding:0;border:0;border-radius:0;object-fit:cover;
+}

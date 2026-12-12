@@ -8,3 +8,7 @@
 .qr-place-visual-large {width:100%;height:clamp(145px,45cqw,270px);margin-bottom:12px;border-radius:12px}
 .qr-place-visual-large[data-visual-kind=photo] iframe {pointer-events:auto}
 .qr-place-visual-large small {position:absolute;top:8px;left:8px;padding:3px 7px;border-radius:7px;background:white;color:#252525}
+.qr-place-visual > img {width:100%;height:100%;object-fit:cover}
+.qr-place-photo-credits {max-width:100%;font-size:11px;color:var(--qr-muted,#62645e)}
+.qr-place-photo-credits summary {cursor:pointer}
+.qr-place-photo-credits a {text-decoration:underline}

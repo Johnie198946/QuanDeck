@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {itineraryDrivingSections} from '../src/data/maps/itineraryDrivingCards';
+import {tripItemMap,tripMapData} from '../src/data/maps/tripMapData';
+import {newTripItem} from '../src/data/tripPlan';
+import {travelMapsUrl} from '../src/data/travelRoute';
+
+const start={label:'起点车站',lat:35.1,lon:135.2};
+const end={label:'终点车站',lat:35.3,lon:135.4};
+const navigation=travelMapsUrl(start,end,'driving');
+const description='驾车大致路线：车站出发 → 进入 **沿海公路** → 在出口下高速 → 抵达终点站。';
+const summary='开车约 **24 公里，路况顺畅时约 35 分钟**。建议参观预留 2 小时。';
+const body=[summary,description,'[打开 Google 地图驾车导航](<'+navigation+'>)','抵达后步行至入口。'].join('\n\n');
+const item={...newTripItem('两座车站之间'),body,map:{from:start,mode:'driving' as const,
+  stops:[start,end],legs:[{from:0,to:1,mode:'driving' as const}]}};
+const map=tripItemMap(item)!;
+assert.deepEqual(map.stops.map(point=>point.label),[start.label,end.label]);
+assert.equal(tripMapData([item])?.legs.length,1);
+const projected=itineraryDrivingSections(body,map);
+assert.equal(projected.length,3);
+assert.equal(projected[0].text.trim(),summary);
+assert.equal(projected[1].text,description);
+assert.equal(projected[2].text.trim(),'抵达后步行至入口。');
+assert.equal(projected[1].drive?.distance,'24 公里');
+assert.equal(projected[1].drive?.duration,'35 分钟');
+assert.equal(projected[1].drive?.navigationUrl,navigation);
+assert.deepEqual(projected[1].drive?.route.stops,map.stops);
+const middle={label:'中途车站',lat:35.2,lon:135.3};
+const waypoint=travelMapsUrl(start,end,'driving',[middle]);
+const oldItem={...newTripItem('旧路线链接'),body:'[路线](<'+waypoint+'>)'};
+const old=itineraryDrivingSections(oldItem.body,tripItemMap(oldItem));
+assert.equal(old.length,1);
+assert.deepEqual(old[0].drive?.route.stops?.map(p=>[p.lat,p.lon]),[[35.1,135.2],[35.2,135.3],[35.3,135.4]]);
+for(const mode of ['walking','transit','bicycling'] as const)
+  assert.deepEqual(itineraryDrivingSections(description,{from:start,to:end,mode}),[{text:description}]);
+const codeExample=['示例','```',description,'```',description].join('\n\n');
+const literal=itineraryDrivingSections(codeExample,item.map);
+assert.equal(literal.length,2);
+assert.ok(literal[0].text.includes('```\n\n'+description+'\n\n```'));
+assert.equal(literal[1].text,description);
+console.log('Driving cards preserve in-place prose, share map points, and retain the original driving route.');

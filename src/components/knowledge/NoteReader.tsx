@@ -6,6 +6,8 @@ import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { locateSelection, type KnowledgeLibrary, type NoteExpansion } from '../../data/knowledgeNotes';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
+import {FlightItineraryCard} from '../../../ui/workbench/CheckFlight';
+import {NoteRoutePreview} from '../../../ui/workbench/NoteRouteBlock';
 import { findIdeaPassage, isCardCode, readableBlocks } from '../../../ui/workbench/NoteBlocks';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -196,7 +198,21 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
   function markdown(value: string) {
     const components: ComponentProps<typeof ReactMarkdown>['components'] = {
       div: ReaderSlot,
-      pre: ({children}) => <NoteAnswerFigure>{children}</NoteAnswerFigure>,
+      pre: ({node,children}) => {
+        const code=node?.children[0];
+        if(code?.type==='element' && code.tagName==='code' && Array.isArray(code.properties.className)
+            && code.properties.className.includes('language-quandeck') && code.children[0]?.type==='text') {
+          try {
+            const block=JSON.parse(code.children[0].value);
+            if((block?.kind==='flight' || (block?.kind==='booking' && block.fields?.category==='航班')) &&
+              isCardCode(code.children[0].value,code.properties.className))return <FlightItineraryCard fields={block.fields}/>;
+            const versions=library.notes.find(note=>note.id===noteId)?.routeCards;
+            const card=block?.kind==='route' && versions?.[block.fields?.versionId];
+            if(card) return <NoteRoutePreview card={card}/>;
+          } catch { /* Other code fences render with the standard note reader. */ }
+        }
+        return <NoteAnswerFigure>{children}</NoteAnswerFigure>;
+      },
       code: ({node, children, className}) => {
         const raw = String(children).replace(/\n$/, '');
         const start = node?.position?.start.offset, end = node?.position?.end.offset;

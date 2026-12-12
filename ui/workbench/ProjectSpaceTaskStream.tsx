@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
-import { formatInboxTime } from '../../src/components/projects/agentInboxData';
-import type { ProjectBranch } from './projectBranches';
+import { formatInboxTime } from '../../src/data/projections/agentInboxData';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { projectSpaceLiveEvents } from './projectSpaceLiveEvents';
 import './project-space-task-stream.css';
 

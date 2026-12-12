@@ -2,9 +2,12 @@ import {previewTitle} from './previewText';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { CollectionFolderCard, CollectionOrganizer, TagChip, allMaterials, unfiledMaterials, type OrganizerPanel } from './ProjectCollectionOrganizer';
 import type { CollectionFolder } from '../../src/data/projectCollectionIndex';
+import {CollectionTripDialog} from './CollectionTripDialog';
+import {readTripPlan} from './tripPlanStore';
 import { CollectionDialog } from './ProjectCollectionDialog';
 import { LinkCard, safeNoteUrl } from '../../src/components/knowledge/NoteInlineCards';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
+import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {CollectionTextPreview} from './CollectionTextPreview';
 import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
 import { CollectionAddMenu } from './CollectionMenus';
@@ -73,7 +76,7 @@ function CollectionReader({item,snapshot,library,onOpenNote,onOpenTask,onBack,on
       </div>
     </header>
     <div className="qsc-reading-body">
-      {href && <LinkCard url={href} label={new URL(href).hostname}/>}
+      {href && <><LinkCard url={href} label={new URL(href).hostname}/><SavedDirectionsMap text={href}/></>}
       {body && <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>}
       {files.length>1 && <label className="qsc-file-chooser">附件<select value={fileIndex} onChange={event=>{setFileIndex(Number(event.target.value));setDownloadError('');}}>
         {files.map((file,index)=><option key={file.id} value={index}>{file.name}</option>)}</select></label>}
@@ -149,12 +152,12 @@ interface Props {
   initialItemId?:string;
   initialMode?:CollectionPreviewMode;
   title?:string;
-  onBackToProject?:()=>void;
+  onOpenTrip?:(destination:string)=>void;
   onOpenNote?:OpenCollectionNote;
   onOpenTask?:(taskId:string,itemId?:string)=>void;
 }
 
-export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title,onBackToProject,onOpenNote,onOpenTask}:Props) {
+export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title,onOpenNote,onOpenTask,onOpenTrip}:Props) {
   const {library,ready,error}=useKnowledgeLibrary();
   const items=useMemo(()=>getProjectSpaceCollection(library,snapshot.project.id,snapshot),[library,snapshot]);
   const index=useMemo(()=>projectCollectionIndex(library,snapshot.project.id),[library,snapshot.project.id]);
@@ -164,12 +167,14 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
   const [reading,setReading]=useState(!!initialItemId),[limit,setLimit]=useState(30),[message,setMessage]=useState('');
   const [removal,setRemoval]=useState<{kind:'item';item:ProjectCollectionItem}|{kind:'folder';folder:CollectionFolder}>();
   const [removing,setRemoving]=useState(false),[removeError,setRemoveError]=useState('');
+  const [composeTrip,setComposeTrip]=useState(false);
   const section=useRef<HTMLElement>(null);
   const assigned=useMemo(()=>new Set(index.folders.flatMap(folder=>folder.itemIds)),[index]);
   const itemTags=(id:string)=>index.tags.filter(tag=>index.itemTags[id]?.includes(tag.id));
   const unfiled=items.filter(item=>!assigned.has(item.id));
   const visible=folder ? items.filter(item=>folder.itemIds.includes(item.id))
     : folderId===unfiledMaterials ? unfiled : items;
+  const tripItems=visible.filter(item=>item.text.trim() || item.files?.some(file=>file.type.startsWith('image/')));
   const active=visible.find(item=>item.id===selected) ?? visible[0];
   const system=(id:string,name:string,entries:ProjectCollectionItem[])=>({id,name,icon:'folder' as const,items:entries,itemIds:entries.map(item=>item.id),tagIds:[],builtin:true});
   const cards=[...index.folders.map(folder=>({...folder,items:items.filter(item=>folder.itemIds.includes(item.id)),builtin:false})),
@@ -198,7 +203,8 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
     finally{setRemoving(false);}
   }
   return <section ref={section} className={'qsc-collection'+(reading?' is-reading':'')} aria-label="项目资料">
-    <CollectionPreviewHeader title={title} onBack={onBackToProject} mode={folderId?'notes':'cards'} onPreview={mode=>go(mode==='notes' ? allMaterials : undefined)}>
+    <CollectionPreviewHeader title={title} mode={folderId?'notes':'cards'} onPreview={mode=>go(mode==='notes' ? allMaterials : undefined)}>
+      {onOpenTrip && tripItems.length>0 && <button type="button" className="qsc-header-action" onClick={()=>setComposeTrip(true)}>合成行程攻略</button>}
       <CollectionAddMenu onAdd={newMaterials} onNewFolder={()=>setPanel({mode:'folder'})} onManageTags={()=>setPanel({mode:'tags'})}/>
     </CollectionPreviewHeader>
     <div className="qsc-preview-body">
@@ -231,6 +237,9 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       </>}
       {message && <p className="qsc-feedback" role="status">{message}</p>}
     </div>
+    {composeTrip && onOpenTrip && <CollectionTripDialog snapshot={snapshot} items={tripItems}
+      days={readTripPlan(library,snapshot.project.id,snapshot.project.name).days} onClose={()=>setComposeTrip(false)}
+      onSaved={destination=>{setComposeTrip(false);onOpenTrip(destination);}}/>}
     {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={()=>{go(folderId);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
     {removal && createPortal(<ConfirmDialog className="qcl-confirm" destructive title={removal.kind==='folder'?'删除收藏夹？':'移出项目收藏？'} subject={removal.kind==='folder'?removal.folder.name:removal.item.title}
       text={removal.kind==='folder'?'夹内资料仍可在「全部资料」中查看。':'仅移除这份资料在本项目中的收藏，来源内容会保留。'} confirmLabel={removal.kind==='folder'?'确认删除':'确认移除'}

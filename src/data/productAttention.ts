@@ -156,3 +156,5 @@ export function selectProductAttention(projects: Snapshot[], now = Date.now()): 
   }
   return rows.sort(compareProductAttention);
 }
+
+export type ReviewTarget = {row:ProductAttention; scope:string; submission?:string; artifact?:string; hash?:string; version?:number; output?:string; updated?:string};

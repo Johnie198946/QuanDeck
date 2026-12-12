@@ -9,7 +9,7 @@ import { deliveryReview } from '../../data/deliveryReview';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
 import type { OpenNoteSource } from './NoteDispatchTrail';
-import { formatInboxTime, inboxPausedExecution, inboxRows, inboxRowStatus, inboxTaskTitle, type InboxFilter, type InboxRow } from './agentInboxData';
+import { formatInboxTime, inboxPausedExecution, inboxRows, inboxRowStatus, inboxTaskTitle, type InboxFilter, type InboxRow } from '../../data/projections/agentInboxData';
 import { InboxTaskDetail } from './InboxTaskDetail';
 import { useProductAttention } from '../deck/ProductExecution';
 import type { ProjectBoardEntry } from './ProductProjects';

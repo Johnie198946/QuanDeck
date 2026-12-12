@@ -1,3 +1,16 @@
+import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
+import { ProjectSpacePlanning } from './ProjectSpacePlanning';
+import { ProjectSpaceTaskStream } from './ProjectSpaceTaskStream';
+import {assignedAgent} from '../../src/data/projections/analysisTaskExecution';
+import { rehypeReplyPhotos } from '../../src/components/results/rehypeReplyPhotos';
+import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
+import {MaterialFileBody} from './MaterialPreview';
+import type {MaterialFile} from '../../src/data/projections/outcomeMaterials';
+import { currentRelayReply } from '../../src/data/relayReply';
+import {ReplyResourceImage, ReplyResourceLink, safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
+import { ResultContent } from '../../src/components/results/ResultDocument';
+import { HtmlAnnotationScope, resultAnnotationScope } from '../../src/components/runtime/HtmlAnnotationContext';
+import { standaloneHtml } from '../../src/components/runtime/htmlAnnotation';
 import { TaskResultRouteMap } from './TaskResultRouteMap';
 import {TaskCardConfirmation} from '../../src/components/ui/TaskCardConfirmation';
 import {plainDeliveryIssue, publicResearchStatus} from '../../src/data/publicResearch';
@@ -12,7 +25,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { createPortal } from 'react-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { formatInboxTime, inboxPausedExecution } from '../../src/components/projects/agentInboxData';
+import { formatInboxTime, inboxPausedExecution } from '../../src/data/projections/agentInboxData';
 import { testForConfig, toolForAgent, useConfiguredAgents } from '../../src/integration/configuredAgents';
 import { canAttemptAgentDispatch } from '../../src/integration/agentProfiles';
 import { taskConnection } from '../../src/data/taskSourceDirectory';
@@ -21,20 +34,21 @@ import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { TaskPriorityStatus } from '../../src/components/ui/TaskPriorityStatus';
 import { planningTask } from '../../src/data/projectPlanning';
-import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
+import { confirmRelayReplyCommand, taskDependencyReady, taskKey } from '../../src/data/collaboration';
 import { sessionView } from '../../src/data/derive';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
+import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
 import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
 import { resultExcerpt } from '../../src/data/resultExcerpt';
 import { downloadOutputFile } from '../../src/data/outputFiles';
 import type { Agent, Snapshot } from '../../src/data/types';
-import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from './projectSpaceTaskActivity';
-import { assignedAgent, sendProjectSpaceTaskInput } from './projectSpaceTaskSend';
+import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from '../../src/data/projections/projectSpaceTaskActivity';
+import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
 import { ProjectSpaceTaskComposer } from './ProjectSpaceTaskComposer';
-import { analysisAdmission, type AnalysisTaskRun } from './analysisTaskExecution';
+import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
-import { buildProjectBranches } from './projectBranches';
-import type { ProjectBranch } from './projectBranches';
+import { buildProjectBranches } from '../../src/data/projections/projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { deliveryReview, directAcceptanceCommand, pendingReviewSubmission } from '../../src/data/deliveryReview';
 import { projectSpaceTaskReports, selectedTaskReport } from './projectSpaceTaskReports';
 import { ProjectSpaceTaskReport } from './ProjectSpaceTaskReport';
@@ -50,7 +64,7 @@ interface Props {
 const tabs = ['进展记录', '任务成果', '验收标准'] as const;
 export function projectSpaceExecutionState(branch: ProjectBranch) {
   const fallback = {running:false, label:branch.status};
-  if (branch.row.session?.runtime?.relay && !branch.task.manualClosure) return {running:branch.row.session.status==='running',label:branch.status};
+  if (branch.row.session?.runtime?.relay && !branch.task.manualClosure) return {running:branch.row.session.status==='running' && branch.tone==='neutral' && branch.status!=='已取消' && !branch.row.session.runtime.stoppedConfirmed,label:branch.status};
   if (branch.task.manualClosure || branch.tone === 'done' || branch.tone === 'interrupted') return fallback;
   const ledger = branch.row.snapshot.collaboration;
   const key = taskKey(branch.taskId,branch.itemId);
@@ -78,7 +92,7 @@ export function projectSpaceExecutionState(branch: ProjectBranch) {
   return {running,label:running?'执行中':branch.status};
 }
 
-export function isProjectSpaceTaskRunning(branch: ProjectBranch) {
+function isProjectSpaceTaskRunning(branch: ProjectBranch) {
   return projectSpaceExecutionState(branch).running;
 }
 
@@ -181,10 +195,9 @@ const activityMarkdown: Components = {
   pre: FigureCode,
   h1: ActivityHeading, h2: ActivityHeading, h3: ActivityHeading,
   h4: ActivityHeading, h5: ActivityHeading, h6: ActivityHeading,
-  a: ({ href, children }) => href
-    ? <a href={href} target="_blank" rel="noopener noreferrer">{children}<Icon name="external" size={12}/></a>
-    : <>{children}</>,
-  img: ({ alt }) => alt ? <span>{alt}</span> : null,
+  p: ({children}) => <div className="qd-markdown-paragraph">{children}</div>,
+  a: ReplyResourceLink,
+  img: ({src,alt}) => typeof src==='string' && src ? <ReplyResourceImage src={src} alt={alt}/> : <>{alt}</>,
   table: ({ children }) => <div className="qps-reply-table" role="region" aria-label="任务成果表格" tabIndex={0}><table>{children}</table></div>,
 };
 
@@ -196,12 +209,12 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
   const markdown = options.length > 1 && !/^```|^~~~|^#{1,6} /m.test(text)
     ? text.replace(alternatives, '\n\n### $1\n\n')
     : text;
-  return <div className="qps-reply-body"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={activityMarkdown}
-    urlTransform={url => /^https?:\/\//i.test(url) ? url : ''}>{markdown}</ReactMarkdown></div>;
+  return <div className="qps-reply-body"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeReplyPhotos]} components={activityMarkdown}
+    urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover}:{
-  snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark}:{
+  snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string;onMark:(id:string)=>void
 }) {
   const {api,refreshProjects}=useWorkdeck();
   const [busy,setBusy]=useState<string>(),[feedback,setFeedback]=useState('');
@@ -259,6 +272,9 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover}:{
       const {label,icon}=activityLabels[event.kind];
       const showDetail=['progress','receipt','failure'].includes(event.kind);
       const result=event.delivery?.result?.record;
+      const imageFiles:MaterialFile[] = files.map(file=>({file,storage:snapshot.project.id,
+        owner: result ? {kind:'result' as const,taskId:branch.taskId,itemId:branch.itemId,id:result.id}
+          : {kind:'task' as const,taskId:branch.taskId,itemId:branch.itemId}})).filter(isBriefImage);
       const resultOutput=event.delivery?.artifact?.outputId || result?.outputId;
       const resultPictures=event.delivery?.artifact?.attachments || result?.attachments;
       const resultPicture=resultPictures?.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.name));
@@ -272,7 +288,11 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover}:{
           <div className="qps-event-content">
           <div className="qps-event-text">
           {event.body && (event.kind==='reply' || event.kind==='delivery'
-            ? <>{event.relay ? <div className="qps-reply-body whitespace-pre-wrap break-words">{event.body}</div> : <ActivityReplyBody text={event.body}/>}{event.kind==='delivery' && <TaskResultRouteMap text={event.body} links={result?.links}
+            ? <><HtmlAnnotationScope scope={event.replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,branch.taskId,branch.itemId,event.replySource.roundId) : undefined}
+                source={event.replySource && {sessionId:event.replySource.sessionId,runId:event.replySource.runId}} onAdd={()=>onMark(event.id)}>
+                {event.relay || standaloneHtml(event.body)!==undefined ? <ResultContent text={event.body} runId={event.runId}/> : <ActivityReplyBody text={event.body}/>}
+                {event.relay && /<[a-z][^>]*>/i.test(event.body) && <details><summary>回复原文</summary><pre>{event.body}</pre></details>}
+              </HtmlAnnotationScope>{event.kind==='delivery' && <TaskResultRouteMap text={event.body} links={result?.links}
               onInsert={routes=>insertProjectRouteInNote(snapshot,branch.taskId,branch.itemId,routes)}/>}</>
             : event.body.length>360
               ? <details><summary>{event.body.slice(0,105)}…</summary><p>{event.body}</p></details>
@@ -285,20 +305,22 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover}:{
                 {at && <time dateTime={at}>{formatInboxTime(at)||at}</time>}</p>)}</div>
           </div>}
           </div>
+          {!!imageFiles.length && <BriefAttachmentGallery files={imageFiles} renderFile={source=><MaterialFileBody source={source}/>}/>}
           {!!files.length&&<div className="qps-task-files">{files.map(file=><button type="button" key={file.id} onClick={()=>void download(file)}>
             <Icon name="attachment" size={14}/>{file.name}</button>)}</div>}
           {event.status && event.status!=='已收到回执' && <small className="qps-event-status">{event.status}</small>}
           {event.inputId&&event.retryable&&!branch.task.manualClosure&&!branch.task.completion&&branch.tone!=='done'&&
             <button type="button" className="qps-event-action" disabled={!!busy} onClick={()=>void retry(event.inputId!)}>{busy===event.inputId?'处理中…':'重新发送'}</button>}
           {event.delivery && (event.delivery.artifact || event.delivery.result?.record.outputId || event.delivery.result?.artifactId) &&
-            <button type="button" className="qps-delivery-card" onClick={()=>openReport(event.delivery!.id)} aria-label={'查看任务成果：'+event.delivery.title}>
-              <span className="qps-delivery-thumb">{resultPicture && resultOutput ?
-                <StoredPicture projectId={snapshot.project.id} outputId={resultOutput} file={resultPicture} alt="" inline/> :
-                cover ? <img src={cover} alt=""/> : <Icon name="box" size={22}/>}</span>
+            <MediaRowButton className="qps-delivery-card" onClick={()=>openReport(event.delivery!.id)} aria-label={'查看任务成果：'+event.delivery.title}
+              thumbnail={<span className="qps-delivery-thumb">{resultPicture && resultOutput ?
+                <StoredPicture projectId={snapshot.project.id} outputId={resultOutput} file={resultPicture} alt="" thumbnailOnly/> :
+                cover ? <img src={cover} alt=""/> : <Icon name="box" size={22}/>}</span>}
+              trailing={<Icon name="chevron-right" size={15}/>}>
               <span className="qps-delivery-copy"><strong>{event.delivery.title}</strong>
                 {(event.body || resultPictures?.length) ? <small>{event.body ? resultExcerpt(taskOutputMarkdown(event.body),90) : resultPictures!.length+' 个附件'}</small> : null}
-              </span><Icon name="chevron-right" size={15}/>
-            </button>}
+              </span>
+            </MediaRowButton>}
         </div>
       </li>;
     })}</ol>:!running && <p className="qps-task-empty">暂无任务操作记录。</p>}
@@ -425,16 +447,17 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : submission?.artifactId;
   const view=deliveryReview(snapshot,artifactId);
-  const disabled=busy || !view?.reviewable || !!branch.task.manualClosure;
+  const reply = (!reportTab || !report) && !view?.reviewable && (branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
+  const disabled=busy || !!branch.task.manualClosure || (reply ? reply.confirmed : !view?.reviewable);
   async function accept() {
-    if (disabled || lock.current || !artifactId) return;
+    if (disabled || lock.current || (!artifactId && !reply)) return;
     lock.current=true;
     setBusy(true);
     onError('');
     try {
-      const result=await api.collaborate(directAcceptanceCommand(snapshot,artifactId,'',[],true));
-      if (!result.ok) throw Error(result.message || '验收未成功，请重试。');
-      toast('已验收通过');
+      const result = reply ? await api.collaborate(confirmRelayReplyCommand(snapshot,branch.taskId,branch.itemId,reply)) : await api.collaborate(directAcceptanceCommand(snapshot,artifactId!,'',[],true));
+      if (!result.ok) throw Error(result.message || '确认未成功，请重试。');
+      toast(reply ? '已确认这次回复' : '已验收通过');
     } catch(cause) {
       onError(cause instanceof Error ? cause.message : '验收未成功，请重试。');
     } finally {
@@ -444,9 +467,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
     }
   }
   return <button className="qps-task-accept" type="button" disabled={disabled} aria-busy={busy || undefined}
-    title={branch.task.manualClosure?'任务已结束':view?.reason || (view?'验收当前成果 v'+view.artifact.version:'暂无待验收成果')}
+    title={branch.task.manualClosure?'任务已结束':reply?'确认这次 Agent 回复':view?.reason || (view?'验收当前成果 v'+view.artifact.version:'暂无待验收成果')}
     data-activity-control="action.accept" onClick={()=>void accept()}>
-    <Icon name="check-circle" size={15}/>{busy?'验收中…':view?.accepted?'已验收':view?.reviewable && view.submission?.unresolved.length?'按现状验收':'验收'}
+    <Icon name="check-circle" size={15}/>{reply ? (busy ? '确认中…' : reply.confirmed ? '已确认' : '确认回复') : busy?'验收中…':view?.accepted?'已验收':view?.reviewable && view.submission?.unresolved.length?'按现状验收':'验收'}
   </button>;
 }
 
@@ -459,6 +482,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
   const [active, setActive] = useState(initialTab);
   const [setupMessage,setSetupMessage]=useState('');
   const [agentChoice,setAgentChoice]=useState('');
+  const [editingPlan,setEditingPlan]=useState(false);
   const [executing,setExecuting]=useState(false);
   const selectedAgent=agentChoice===executionAgent(snapshot,branch)?'':agentChoice;
   function setup(message:string,part?:string) {
@@ -490,6 +514,10 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const scope=taskKey(task.id,item?.id);
   const events=useMemo(()=>projectSpaceTaskActivity(snapshot,task.id,item?.id),[snapshot,task.id,item?.id]);
+
+  const [markedEvent,setMarkedEvent]=useState<string>();
+  const replySource = (events.find(event=>event.id===markedEvent && event.replySource) ?? events.filter(event=>event.replySource).at(-1))?.replySource;
+  const composerScope = replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,task.id,item?.id,replySource.roundId) : undefined;
 
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -541,13 +569,17 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} onError={setSetupMessage}/>
         <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>
       </div>
-      <div className="qps-task-facts qd-meta-segments"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
+      <div className="qps-task-facts qd-header-controls"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
         busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}/>
-        {deadline && <span><Icon name="calendar" size={13}/>{deadline} 截止</span>}
+        <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
+          <Icon name="calendar" size={13}/>{deadline ? deadline+' 截止' : '排期'}
+        </button>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
+        <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>
       </div>
     </header>
-    {recordModal && !hasRequest && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}
+    {editingPlan && <ProjectSpacePlanning branch={branch} onClose={()=>setEditingPlan(false)}/>}
+    {!hasRequest && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}
     {requestSession && <ActivityReply key={requestSession.runtime?.runId} requestsOnly projectDialog
       session={requestSession} snapshot={snapshot} onOpen={()=>openSourceSession(requestSession.id)}/>}
     {setupMessage && <p className="qps-task-issue" role="status">{plainDeliveryIssue(setupMessage)}</p>}
@@ -578,8 +610,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         }}>{label}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" id={title+'-panel'} role="tabpanel" tabIndex={0} aria-labelledby={title+'-tab-'+active}>
+      {active===0 && isProjectSpaceTaskRunning(branch) && <ProjectSpaceTaskStream branch={branch}/>}
       {recordActions}
-      {active===0 && <ActivityList key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} openReport={openReport} cover={cover}/>}
+      {active===0 && <ActivityList key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} onMark={setMarkedEvent} openReport={openReport} cover={cover}/>}
       {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.min ? ()=>sizing.setWidth(expanded?sizing.min:sizing.max) : undefined} openRecord={openRecord}/>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-front"><header className="qps-report-mast">
@@ -592,9 +625,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         </div>
       </article>}
     </div>
-    {active===0 && <ProjectSpaceTaskComposer key={branch.key} branch={branch} pendingAgentChange={!!selectedAgent || executing} onSetup={message=>{
+    {active===0 && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} pendingAgentChange={!!selectedAgent || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
-    }}/>}
+    }}/></HtmlAnnotationScope>}
   </dialog>,document.body);
 }

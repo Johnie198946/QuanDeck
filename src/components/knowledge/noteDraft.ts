@@ -1,3 +1,4 @@
+import {atlasFileIds} from '../../data/maps/routeAtlasTypes';
 import type { OutputAttachment } from '../../data/types';
 import { hashText } from '../../data/contentHash';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
@@ -25,6 +26,7 @@ export class NoteDraftConflictError extends Error {
 }
 
 type Draft = {
+  routeCards?: KnowledgeNote['routeCards'];
   editVisit?: string;
   base?: { textHash: string; tableSizes?: NoteTableSizes };
   inherited?: Record<string, string>;
@@ -85,7 +87,7 @@ function textHash(note: KnowledgeNote) {
   return hashText(JSON.stringify([note.title, note.body]));
 }
 function viewOf(note?: KnowledgeNote): DraftView {
-  return { inherited: undefined, base: undefined, title: note?.title ?? '', body: note?.body ?? '', tableSizes: note?.tableSizes, incoming: [], baseRevision: note?.revision, editedAt: note?.updatedAt ?? '', dirty: false, saving: false, saved: note };
+  return { routeCards: undefined, inherited: undefined, base: undefined, title: note?.title ?? '', body: note?.body ?? '', tableSizes: note?.tableSizes, incoming: [], baseRevision: note?.revision, editedAt: note?.updatedAt ?? '', dirty: false, saving: false, saved: note };
 }
 export function noteDraftSession(note: KnowledgeNote, saved: boolean, initialText?: string): DraftSession {
   const existing = sessions.get(note.id);
@@ -134,8 +136,8 @@ function writeScratch(session: DraftSession) {
   if (session.discarded) return;
   try {
     if (session.view.dirty) {
-      const { title, body, tableSizes, incoming, baseRevision, editedAt, base, inherited, editVisit } = session.view;
-      localStorage.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, incoming, baseRevision, editedAt, base, inherited, editVisit }));
+      const { title, body, tableSizes, routeCards, incoming, baseRevision, editedAt, base, inherited, editVisit } = session.view;
+      localStorage.setItem(session.scratchKey, JSON.stringify({ title, body: withoutPendingFiles(body), tableSizes, routeCards, incoming, baseRevision, editedAt, base, inherited, editVisit }));
     } else {
       localStorage.removeItem(session.scratchKey);
       for (const { key, draft } of scratchEntries(session.noteId)) {
@@ -164,7 +166,7 @@ export function syncSavedNote(session: DraftSession, note: KnowledgeNote) {
   if (!previous || note.revision !== previous.revision || !sameTableSizes(note.tableSizes, previous.tableSizes)) publish(session, viewOf(note));
   else publish(session, { saved: note });
 }
-export function editDraft(session: DraftSession, fields: Partial<Pick<Draft, 'title' | 'body' | 'incoming' | 'tableSizes'>>) {
+export function editDraft(session: DraftSession, fields: Partial<Pick<Draft, 'title' | 'body' | 'incoming' | 'tableSizes' | 'routeCards'>>) {
   if (session.discarded) return;
   const previous = session.view;
   const base = previous.base ?? (previous.saved && previous.baseRevision === previous.saved.revision ?
@@ -217,6 +219,7 @@ export function flushDraft(session: DraftSession, drain = false): Promise<Knowle
           publish(session,{conflict:previous});
           throw new NoteDraftConflictError(previous);
         }
+        if (captured.routeCards) committed = { ...committed, routeCards: { ...note.routeCards, ...captured.routeCards } };
         if (index < 0) library.notes.push(committed);
         else library.notes[index] = committed;
       });
@@ -231,9 +234,10 @@ export function flushDraft(session: DraftSession, drain = false): Promise<Knowle
       }
       const next = session.view;
       const remaining = next.incoming.filter(file => !saved.attachments.some(item => item.id === file.id));
-      const newer = next.title !== captured.title || next.body !== captured.body || !sameTableSizes(next.tableSizes,captured.tableSizes) || remaining.length > 0;
+      const pendingCards = Object.fromEntries(Object.entries(next.routeCards ?? {}).filter(([key]) => !saved.routeCards?.[key]));
+      const newer = Object.keys(pendingCards).length > 0 || next.title !== captured.title || next.body !== captured.body || !sameTableSizes(next.tableSizes,captured.tableSizes) || remaining.length > 0;
       publish(session, newer
-        ? { error:undefined, conflict:undefined, baseRevision: saved.revision, base: { textHash:textHash(saved), tableSizes:saved.tableSizes }, inherited:undefined, incoming: remaining, saving: false, saved }
+        ? { routeCards: pendingCards, error:undefined, conflict:undefined, baseRevision: saved.revision, base: { textHash:textHash(saved), tableSizes:saved.tableSizes }, inherited:undefined, incoming: remaining, saving: false, saved }
         : { ...viewOf(saved), error:undefined, conflict:undefined, title: captured.title });
       writeScratch(session);
       if (newer) schedule(session);
@@ -302,8 +306,10 @@ export function uploadNoteFiles(
 }
 
 export function noteDraftFiles(id:string) {
-  return [...new Set([...scratchEntries(id).flatMap(entry=>entry.draft.incoming.map(f=>f.id)),
-    ...(sessions.get(id)?.view.incoming.map(f=>f.id)??[])])];
+  const files=(draft:Draft)=>[...draft.incoming.map(file=>file.id),
+    ...Object.values(draft.routeCards ?? {}).filter(card=>card.artwork.noteId===id).flatMap(card=>atlasFileIds(card.artwork))];
+  const active=sessions.get(id);
+  return [...new Set([...scratchEntries(id).flatMap(entry=>files(entry.draft)),...(active?files(active.view):[])])];
 }
 
 export function discardNoteDraft(id:string) {

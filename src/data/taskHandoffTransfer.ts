@@ -1,4 +1,4 @@
-import { matchesAcceptedSource, type AcceptedSourcePin } from '../../ui/workbench/acceptedNextStepSource';
+import { matchesAcceptedSource, type AcceptedSourcePin } from './projections/acceptedNextStepSource';
 import { applyCollaboration, ensureCollaboration, hashText } from './collaboration';
 import { getTaskHandoff, type TaskHandoffTransfer } from './taskHandoff';
 import type { Snapshot, CommandResult } from './types';

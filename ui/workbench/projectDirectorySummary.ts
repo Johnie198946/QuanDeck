@@ -1,6 +1,7 @@
 import type {ChatNote} from '../../src/data/projectChatRecords';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {Snapshot} from '../../src/data/types';
+import {noteRequirement} from '../../src/data/noteRequirement';
 import {readAnalysisCard} from './analysisRecord';
 import {readableNoteLines} from './libraryText';
 
@@ -29,5 +30,16 @@ export function directorySummary(snapshot: Snapshot, note?: KnowledgeNote) {
     const text=readableNoteLines(latest.report.background).join(' ');
     if(text)return {text};
   }
-  return {text:'',pending:tasks.length>0 && entries.some(entry=>!entry||entry.status==='working')};
+  const pending=entries.some(entry=>!entry || entry.status==='working');
+  const description=snapshot.project.description?.trim() ?? '';
+  // Sending a passage can prefill the project goal. Keep the original quote in
+  // its source note while a summary is being prepared, and keep custom goals.
+  const quotedGoal=!!description && pending && tasks.some(task=>task.inputs?.some(input=>{
+    if(!input.noteSource && !/^note-[a-f0-9]{64}$/.test(input.id))return false;
+    const separator=input.text.indexOf('\n');
+    const passage=separator<0 ? input.text : input.text.slice(separator+1);
+    return input.noteSource?.selection?.quote.trim()===description ||
+      noteRequirement(passage,!!input.noteSource?.answerRef).goal.slice(0,2500).trim()===description;
+  }));
+  return {text:quotedGoal?'':description,pending};
 }

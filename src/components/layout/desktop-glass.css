@@ -40,7 +40,7 @@
 
   html[data-workbench="desktop"] .qd-product-shell .qh-panel,
   html[data-workbench="desktop"] .qd-product-shell :is(.qr-pd-facts, .qr-pd-attention,
-    .qp-panel, .qp-project-head, .qd-settings-panel, .qr-card-cover:not(:has(.qr-card-media img))) {
+    .qp-panel, .qp-project-head, .qd-settings-panel) {
     background: var(--glass-card);
     border: 1px solid var(--glass-edge);
     box-shadow: var(--glass-shadow);

@@ -1,6 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {createKnowledgeFileReader} from './knowledge-attachment-text.mjs';
-import {configuredAnalysisConnection, isAnalysisReceipt} from './knowledge-graph-agent.mjs';
+import {configuredAnalysisConnection, isAnalysisReceipt} from './assistant-protocol.mjs';
 import {readPublicKnowledgeSource} from './knowledge-source.mjs';
 import {checkHotelPlatforms} from './canvas-hotel-check.mjs';
 import {filteredResults} from './canvas-filters.mjs';

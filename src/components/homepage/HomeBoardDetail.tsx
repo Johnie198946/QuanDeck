@@ -1,4 +1,4 @@
-import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
 import { TaskListDateChip } from '../../../ui/workbench/TaskListDateChip';
 import { TaskCardConfirmation } from '../ui/TaskCardConfirmation';
@@ -21,13 +21,13 @@ import { MaterialFiles } from './MaterialActions';
 import { ScheduleOutcomeDialog } from './ScheduleOutcomeDialog';
 import { useProductAttention } from '../deck/ProductExecution';
 import { InboxTaskDetail, InboxTaskHistory } from '../projects/InboxTaskDetail';
-import { inboxRows, inboxRowStatus } from '../projects/agentInboxData';
+import { inboxRows, inboxRowStatus } from '../../data/projections/agentInboxData';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import { TaskBrief } from './TaskBrief';
 import { RelatedMaterials } from './RelatedMaterials';
 import { scheduleDate, showsOriginalDayEnd } from '../../data/scheduleOccurrence';
 import { dateInZone } from '../../data/timeline';
-import { agendaDisplayAt, boardStates, type BoardCard } from './homeBoardData';
+import { agendaDisplayAt, boardCardStatus, type BoardCard } from '../../data/projections/homeBoardData';
 
 export interface BoardNavigation {
   onOpenSchedule?: (key: string, at: number) => void;
@@ -172,7 +172,7 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
         </blockquote>)}</section>
 </>;
   function titleBlock(title: string, versionLabel?: string) {
-    const status = row ? inboxRowStatus(row) : boardStates[card.state];
+    const status = card.queryLabel ?? (row ? inboxRowStatus(row) : boardCardStatus(card));
     // A returned or running task also carries delivery history. Keep the current task state visible.
     const historical = versionLabel && !['已收结果','待验收','已验收'].includes(status) && !versionLabel.endsWith(status);
     return <><p className="qhb-dialog-meta"><span className="qhb-context"><Icon name={card.projectId?'folder':'check-square'} size={14}/>{card.project}</span>

@@ -60,6 +60,19 @@ test('Codex selected link allows native browsing but blocks command execution in
   } finally { await driver.close(); }
 });
 
+test('standalone flight lookup uses the public web tool without a saved notebook thread', async () => {
+  const driver = createRuntimeDriver({getConnection:()=>connection});
+  try {
+    const receipt = await driver.assist({...input, kind:'flight-lookup', prompt:'CHECK_NOTE_LINK',
+      noteLinks:['https://www.google.com/travel/flights'], projectId:'flight-search'});
+    assert.equal(receipt.toolPolicy,'native-web-search');
+    assert.equal(receipt.webLookupCompleted,true);
+    assert.equal(receipt.contextPolicy,'new-isolated-session');
+    assert.equal(receipt.noteConversation,undefined);
+    assert.deepEqual(driver.listRuns(),[]);
+  } finally { await driver.close(); }
+});
+
 test('Claude selected link exposes only WebFetch and scopes permission to the referenced repository', async () => {
   const repo = 'https://github.com/octocat/Hello-World';
   const sdk = {query:({options})=>({close(){},async *[Symbol.asyncIterator](){
@@ -514,7 +527,7 @@ test('only native project bindings admit Agent-initiated reads for the correct p
 });
 
 test('project chat stops its admitted provider process, acknowledges only the owner and preserves other requests', async () => {
-  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {createAssistantRequests}=await import('../../desktop/app/assistant-protocol.mjs');
   const {randomUUID}=await import('node:crypto');
   const requests=createAssistantRequests(),driver=createRuntimeDriver({getConnection:()=>connection});
   const id=randomUUID();
@@ -534,7 +547,7 @@ test('project chat stops its admitted provider process, acknowledges only the ow
 });
 
 test('assistant cancellation waits for a terminal acknowledgement and respects a completed reply', async () => {
-  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {createAssistantRequests}=await import('../../desktop/app/assistant-protocol.mjs');
   const {randomUUID}=await import('node:crypto');
   const registry=createAssistantRequests(), id=randomUUID();
   let finish;
@@ -547,7 +560,7 @@ test('assistant cancellation waits for a terminal acknowledgement and respects a
 });
 
 test('an immediately stopped assistant request never starts inference',async()=>{
-  const {createAssistantRequests}=await import('../../desktop/app/knowledge-source.mjs');
+  const {createAssistantRequests}=await import('../../desktop/app/assistant-protocol.mjs');
   const {randomUUID}=await import('node:crypto');
   const registry=createAssistantRequests(),id=randomUUID();
   let invoked=false;

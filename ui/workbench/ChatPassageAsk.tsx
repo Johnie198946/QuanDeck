@@ -1,8 +1,9 @@
+import questionLimits from '../../desktop/app/question-limits.json';
 import {ExperienceSaveAction} from '../../src/components/knowledge/ExperienceSaveAction';
 import { useEffect,useRef,useState,type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
-import { quoteLimit,quoteSourceLabel,type ChatQuoteSource,type ProjectChatQuote } from './projectChatQuote';
+import { quoteSourceLabel,type ChatQuoteSource,type ProjectChatQuote } from './projectChatQuote';
 import './chat-passage-ask.css';
 
 type Picked={quote:ProjectChatQuote;x:number;y:number};
@@ -90,7 +91,7 @@ export function ChatPassageAsk({thread,disabled,onAsk,onSave,onIssue}:{thread:Re
   if(!picked || disabled)return null;
   function apply(action:(quote:ProjectChatQuote)=>void){
     if(!picked)return;
-    if(picked.quote.text.length>quoteLimit){onIssue('选区最多 6000 字，请缩短后重试。');return;}
+    if(picked.quote.text.length>questionLimits.quoteChars){onIssue(`选区最多 ${questionLimits.quoteChars} 字，请缩短后重试。`);return;}
     action(picked.quote);window.getSelection()?.removeAllRanges();pick.current=undefined;setPicked(undefined);
   }
   return createPortal(<div ref={toolbar} role="group" aria-label="选中文字操作" className="qpc-ask-selection qpc-experience-selection"

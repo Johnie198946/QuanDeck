@@ -120,3 +120,29 @@ export function kyotoRailReference(from,to) {
   })) : rail;
   return {id:'kyoto-kifune-rail-walk',reverse,rows,source:'日本国土交通省·铁路数据（2024），CC BY 4.0'};
 }
+
+/** Crop a single operator's continuous published alignment to independently located platforms. */
+export function kyotoRailAlignment(from,to,service='') {
+  const routes=[
+    {path:nara,names:/JR|奈良/i},
+    {path:[...keihan,...oto.slice(1)],names:/京阪|京坂|Keihan|鴨東|鸭东/i},
+    {path:[...eizan,...kurama],names:/[叡睿]山|鞍馬|鞍马|Eizan/i},
+  ];
+  function closest(point,points) {
+    let best=Infinity,index=-1;
+    for(let i=0;i<points.length;i++){
+      const distance=Math.hypot((point[0]-points[i][0])*91000,(point[1]-points[i][1])*111000);
+      if(distance<best){best=distance;index=i;}
+    }
+    return {index,distance:best};
+  }
+  const generic=/^(?:铁路|铁道|鐵路|電車|铁路列车|rail|train)?$/i.test(service);
+  const matches=routes.flatMap(({path,names})=>{
+    if(!generic&&!names.test(service))return [];
+    const a=closest(from,path),b=closest(to,path);
+    if(a.distance>220||b.distance>220||a.index===b.index)return [];
+    const points=path.slice(Math.min(a.index,b.index),Math.max(a.index,b.index)+1);
+    return [{points:a.index<b.index?points:points.reverse(),error:a.distance+b.distance}];
+  });
+  return matches.sort((a,b)=>a.error-b.error)[0]?.points??[];
+}

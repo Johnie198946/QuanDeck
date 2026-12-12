@@ -1,0 +1,10 @@
+.qatlas-confirm-fields { display:grid; gap:8px; padding:12px 14px; border:1px solid var(--border,#dededb); border-radius:12px; }
+.qatlas-confirm-fields header, .qatlas-edit-service, .qatlas-edit-stop { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.qatlas-confirm-fields header { justify-content:space-between; padding:0; }
+.qatlas-confirm-fields ol { display:grid; gap:4px; list-style:none; margin:0; padding:0; }
+.qatlas-confirm-fields li { display:grid; gap:4px; }
+.qatlas-confirm-fields li>span { font-weight:600; }
+.qatlas-confirm-fields small { color:var(--muted,#565956); margin:2px 0; }
+.qatlas-confirm-fields .qatlas-edit-stop input, .qatlas-confirm-fields .qatlas-edit-service input { width:auto; flex:1 1 110px; min-width:0; }
+.qatlas-confirm-fields select { max-width:110px; }
+.qatlas-confirm-fields>button { justify-self:start; }

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { recommendKnowledge } from '../../data/knowledgeIndex';
 import { Icon } from '../ui/Icon';
-import type { BriefEvidence, ProjectBrief } from './projectBriefs';
+import type { BriefEvidence, ProjectBrief } from '../../data/projections/projectBriefs';
 import './related-drafts.css';
 
 interface Props {

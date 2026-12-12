@@ -1,3 +1,5 @@
+import { TaskReportAnnotationThread } from './TaskReportAnnotationThread';
+import { currentRelayReply } from '../../src/data/relayReply';
 import { insertProjectRouteInNote } from './projectNoteWriteback';
 import { TaskResultRouteMap } from './TaskResultRouteMap';
 import { FormatGlyph, attachmentFormat } from './collectionPresentation';
@@ -5,17 +7,17 @@ import { taskOutputMarkdown } from './taskOutputMarkdown';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon } from '../../src/components/ui/Icon';
-import { formatInboxTime } from '../../src/components/projects/agentInboxData';
+import { formatInboxTime } from '../../src/data/projections/agentInboxData';
 import { OutputPictures, outputPicture, StoredPicture, type OutputPictureScope } from '../../src/components/outputs/ArtifactThumbnail';
 import { OutputAssets } from '../../src/components/outputs/OutputAssets';
 import { isVisualDocument, OutputPreview } from '../../src/components/results/OutputPreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
 import { ResultReviewEntry } from './ResultReviewEntry';
-import type { ProjectBranch } from './projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { projectSpaceTaskReports, selectedTaskReport } from './projectSpaceTaskReports';
 import './project-space-task-report.css';
 
-function ReportBody({text,pictures}:{text:string;pictures?:OutputPictureScope}) {
+function ReportBody({text,pictures,runId}:{text:string;pictures?:OutputPictureScope;runId?:string}) {
   const body=useRef<HTMLDivElement>(null);
   const [headings,setHeadings]=useState<HTMLElement[]>([]);
   useLayoutEffect(()=>{
@@ -28,7 +30,7 @@ function ReportBody({text,pictures}:{text:string;pictures?:OutputPictureScope}) 
         heading.tabIndex=-1; heading.focus({preventScroll:true}); heading.scrollIntoView({block:'start'});
       }}>{heading.textContent}</button></li>)}</ol></details>}
     <div ref={body} className="qps-report-body"><OutputPictures.Provider value={pictures}>
-      <ResultContent text={text}/></OutputPictures.Provider></div>
+      <ResultContent text={text} runId={runId}/></OutputPictures.Provider></div>
   </>;
 }
 
@@ -40,6 +42,14 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
   const {taskId,itemId,projectId}=branch,snapshot=branch.row.snapshot;
   const reports=useMemo(()=>projectSpaceTaskReports(snapshot,taskId,itemId),[snapshot,taskId,itemId]);
   const report=selectedTaskReport(reports,reportId);
+  const reply=report ? undefined : currentRelayReply(snapshot,taskId,itemId);
+  if (reply) return <TaskReportAnnotationThread branch={branch} resultId={reply.round.id} source={{sessionId:reply.session.id,runId:reply.session.runtime?.runId}}>
+    <article className="qps-report" aria-label="任务回复">
+    <header className="qps-report-mast"><div className="qps-report-byline">
+      <span>{reply.confirmed?'已确认回复':'回复待确认'}</span><time dateTime={reply.round.at}>{formatInboxTime(reply.round.at)}</time>
+    </div><h3>Agent 回复</h3></header>
+    <ReportBody text={taskOutputMarkdown(reply.round.reply)} runId={reply.session.runtime?.runId}/>
+  </article></TaskReportAnnotationThread>;
   if(!report)return <section className="qps-report-empty"><Icon name="box" size={25}/>
     <h3>尚无任务成果</h3><p>提交的交付物会出现在这里。可在进展记录中查看本轮回复。</p></section>;
   const {delivery,record,author,agentId,state,sourceTitles,version}=report;
@@ -55,7 +65,8 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
     <figcaption>{file.name}</figcaption></figure>;
   const previews=record.outputId ? files.filter(file=>!pictures.includes(file)&&isVisualDocument(file)) : [];
   const downloads=files.filter(file=>!previews.includes(file));
-  return <div className="qps-report-page">
+  const source=delivery.result?.sessionId ? {sessionId:delivery.result.sessionId,runId:delivery.result.runId} : undefined;
+  return <TaskReportAnnotationThread branch={branch} resultId={delivery.artifact?.id ?? delivery.result?.artifactId ?? record.id} source={source}><div className="qps-report-page">
     <div className="qps-report-tools">
       {reports.length>1 && <label>交付记录<select aria-label="选择任务交付" value={delivery.id} onChange={e=>select(e.target.value)}>{reports.map(row=>
         <option key={row.delivery.id} value={row.delivery.id}>{row.record.title} · {row.state}{row.version?' · v'+row.version:''}</option>)}</select></label>}
@@ -72,7 +83,7 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
       {displayPictures.slice(1).map(figure)}
       <TaskResultRouteMap key={delivery.id} text={record.text} links={record.links}
         onInsert={routes=>insertProjectRouteInNote(snapshot,taskId,itemId,routes)}/>
-      {record.text && <ReportBody text={taskOutputMarkdown(record.text)} pictures={pictureScope}/>}
+      {record.text && <ReportBody text={taskOutputMarkdown(record.text)} pictures={pictureScope} runId={source?.runId}/>}
       {!!files.length && <section className="qps-report-resources qps-report-files"><h4><Icon name="attachment" size={15}/>交付附件 <small>{files.length}</small></h4>
         {!!downloads.length && <OutputAssets projectId={projectId} fileIcon={file=><FormatGlyph format={attachmentFormat(file)}/>} report={{...record,links:[],attachments:downloads}}/>}
         {previews.map(file=><OutputPreview key={file.id} projectId={projectId} outputId={record.outputId!} file={file}
@@ -87,5 +98,5 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
           查看原始交付<Icon name="arrow-right" size={14}/></ResultReviewEntry>
       </div>
     </article>
-  </div>;
+  </div></TaskReportAnnotationThread>;
 }

@@ -1,3 +1,4 @@
+import questionLimits from '../../desktop/app/question-limits.json';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
 import {ExperienceHint} from './ExperienceHint';
@@ -26,7 +27,7 @@ import remarkGfm from 'remark-gfm';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { Icon } from '../../src/components/ui/Icon';
 import { QuanDeckMark } from '../../src/components/brand/QuanDeckLogo';
-import { buildProjectBranches, type ProjectBranch } from './projectBranches';
+import { buildProjectBranches, type ProjectBranch } from '../../src/data/projections/projectBranches';
 import { questionBranch, type ChatScope } from './projectChatBranch';
 import { hashText } from '../../src/data/contentHash';
 import type { Snapshot } from '../../src/data/types';
@@ -518,7 +519,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       <ComposerDictation disabled={!ready||busy} onIssue={setError} onText={words=>{
         const field=input.current,start=field?.selectionStart??draft.length,end=field?.selectionEnd??draft.length;
         const next=draft.slice(0,start)+words+draft.slice(end);
-        if(next.length>1200){setError('输入已达字数上限，请缩短后再继续听写。');return;}
+        if(next.length>questionLimits.questionChars){setError('输入已达字数上限，请缩短后再继续听写。');return;}
         changeDraft(next);field?.focus();
         requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
       }}/>

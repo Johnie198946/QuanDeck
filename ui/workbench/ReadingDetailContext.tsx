@@ -1,16 +1,18 @@
 import { createContext, useContext } from 'react';
 import type { OutputAttachment } from '../../src/data/types';
 import type { GoogleNoteRoute, RuntimeAttachmentPreview } from '../../src/integration/desktop';
-import type { DocumentMapRoute } from './map/documentMapRoutes';
-import type { ReadingLocation } from './readingPlace';
+import type { DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
+import type { ReadingLocation } from '../../src/data/maps/readingPlace';
 
-export type ReadingView = {kind:'comments'; id?:string} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; presentation?:'guide'|'map'; readOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
-  {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
+export type ReadingView = {kind:'comments'; id?:string} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
+  {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
+  routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];
+  stageRouteCard?:(key:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;
   open:(view:ReadingView,trigger?:HTMLElement)=>void; toggle:(source:HTMLElement)=>void; panelId:string; cover?:string; title:string; setTitle:(title:string)=>void;
-  commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer?:(id:string)=>Promise<void>;
+  commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer:(id:string)=>Promise<void>;
   commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentId?:string; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
-  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
+  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:{count:number;open:(source:HTMLElement)=>void}; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);
 export const useReadingDetail=()=>useContext(ReadingDetailContext);

@@ -4,7 +4,7 @@ import { activeMethodBoard, deleteMethodBoard, deleteMethodTemplate, referencing
 import { type KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import type { InspirationBoard } from '../../src/data/inspirationCanvas';
 import { useNoteCover, useCoverAlbum } from './coverStore';
-import { workflows, workflowKey, type Workflow } from './taskMethodLinks';
+import { workflows, workflowKey, type Workflow } from '../../src/data/projections/taskMethodLinks';
 import { TaskWorkflowThumbnail, workflowBoard } from './TaskWorkflowThumbnail';
 import { DirectoryHeader } from './DirectoryTitle';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';

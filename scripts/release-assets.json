@@ -62,13 +62,33 @@
       "category": "product-brand"
     },
     {
+      "path": "docs/driving-route-atlas/style-reference.png",
+      "sha256": "aefba6e0891cd77ff59e34e03d1a0f11b86fd352fc78368af84811a5acaff1d6",
+      "category": "product-artwork"
+    },
+    {
       "path": "docs/images/clean-start.png",
       "sha256": "e7173607c8127ddc43fabfbc3bae56960c2ce3eac6108902dfcdb13daf1e249d",
       "category": "product-tutorial"
     },
     {
+      "path": "docs/images/ideas-current.png",
+      "sha256": "c002f73374f3ef7ba8e3ecb1511adf342146fcef8c16b2ba3b8ee2e3d454c10c",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/manage-current.png",
+      "sha256": "4c3f757dd2dbeb44f4eac4645e89c98a00123f695821a6882934dd90dcb18a2a",
+      "category": "product-tutorial"
+    },
+    {
       "path": "docs/images/manual-results.png",
       "sha256": "34de2fabf0e8f07b614839813288d8d4059a800e3107a83960cdbcd2ecf00c5e",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/note-link-question-current.png",
+      "sha256": "f4d2efac5ea37191fb5021f8bb859cf445e5813ce9be26b7b8c8a16be7112152",
       "category": "product-tutorial"
     },
     {
@@ -85,6 +105,21 @@
       "path": "docs/images/task-results.png",
       "sha256": "4ff4f85234a5a7743ebfee3e5f38be9ed54fd6b606b1d9f6211b61514a35fa29",
       "category": "product-tutorial"
+    },
+    {
+      "path": "docs/images/workbench-current.png",
+      "sha256": "63c887859225c14ca7006bad78bb5c63a15cb9e4272da13695808d02d582c214",
+      "category": "product-tutorial"
+    },
+    {
+      "path": "public/QuanDeckTrayTemplate.png",
+      "sha256": "82ea81440fa867ece95deefdb8fceecf21514cbe481cc441d1615f5c953dc8b7",
+      "category": "product-brand"
+    },
+    {
+      "path": "public/QuanDeckTrayTemplate@2x.png",
+      "sha256": "f84aa4f80e925d3357d84040f23a9489cca8d3981d316f85f657ee05e91ab6d8",
+      "category": "product-brand"
     },
     {
       "path": "public/favicon.png",
@@ -187,6 +222,116 @@
       "category": "product-brand"
     },
     {
+      "path": "src/assets/driving-routes/palm-mosque.webp",
+      "sha256": "e454e157f972be1e9adcd199c2fc7d42a8e46622277184f2f58b7c1e2ccfd0d0",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/driving-routes/umeda-kyoto.webp",
+      "sha256": "b5c0a05a7d20bcb3499929dc94665f748377450276b22dcd610f73fe27c4ca84",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/arashiyama.webp",
+      "sha256": "7e8baf78e20d15faf4b40dc065aaf4d421f2af3a735a755d399afc12e815b0c9",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/bus-stop.webp",
+      "sha256": "0addc94e5e78617f12f91514fecc8317a7581ba310f6e2578a6ee70036bc80d5",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/demachiyanagi.webp",
+      "sha256": "bb617a19652d72a713c0025908ad26df144d307d125af7ecac09733cb8a41fe1",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/eizan-train.webp",
+      "sha256": "4b955f9761cb1cbdb6e1c6ca4b8f2524fa536b872bb1e9fe86093ab1acb6be1b",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/gion-shijo.webp",
+      "sha256": "bd1fe2d701ad73b3ad6e062173b3f420d40e1132aec558298cc09bde6256f2d7",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/gion.webp",
+      "sha256": "db863a2341969e4d437b2f05a56cd41189ac8f32ec2a7ecc341b3e88fa7636db",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/hong-kong.webp",
+      "sha256": "17744eff5d1b25cf6bad15c12aed05b61e670db394f4cccc98ef4d2ebbbd906a",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kansai-airport.webp",
+      "sha256": "0d6c754229bb1660000f45fdd263f131b9f7198d6dd1e0e9e92a24660fd9a983",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kibune-somen.webp",
+      "sha256": "ae60e29760c5574a81b39b2bc24365fe5bafb97ab5efe41092e87bffc79012c9",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kibuneguchi.webp",
+      "sha256": "b29475c8f4ec2ae6c528b0ea589bf3f6fd0ca5a37b9ebd9b639fdad7b9ee2f77",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kifune-shrine.webp",
+      "sha256": "361ea82c6140576f90b90fa9f8c617dc1c8d9c6dec5cdd47d49d876ded0c01bd",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kiyomizu-autumn.webp",
+      "sha256": "7bae31b3356890d7173fab7ba0ceeea13f66ac587c4ddaa307eca6e9ea96eee3",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kurama.webp",
+      "sha256": "3dc2be76baad4dacc7d475af17729fc004331b6e3dc27ec6b469d03233707bf3",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/kyoto-station.webp",
+      "sha256": "71db5b0ede8b257309f5cba0b80a0d2e31b03edab20070a54782310f7235a6fc",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/machiya-inn.webp",
+      "sha256": "eb8e1678584a8fa60ff22d6514ad8a3544ee3830d8f1bc7cf9016f24c5d59572",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/osaka.webp",
+      "sha256": "4d984ac2e57c43a8ed8a375d6a19cb64f1504048c33205f89b43af41b5e70618",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landmarks/seoul.webp",
+      "sha256": "7c175782eff946062ebde3ce913929605623f8fc941d09f70b464feb0d7d2c31",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landscapes/hong-kong-seoul-osaka.webp",
+      "sha256": "0c4e151180891916abb5b0ca7bd587784e6875dca6fb6f1ebad26d222909ef5c",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landscapes/kansai-kyoto-gion.webp",
+      "sha256": "8696a826140b46aa0e85103964396bba8c1e0003ef6c0fc8ea06107b2fe9eed1",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/route-landscapes/kyoto-gion-kifune.webp",
+      "sha256": "8172979c862e40b88f2fdda53dad6b2071a45ed29e0ac4a065666819806cbbc8",
+      "category": "product-artwork"
+    },
+    {
       "path": "ui/workbench/covers/mist-1.webp",
       "sha256": "7973f43f51bd64381af08bf2775689f157983f93074b6f051290171ff09d4b97",
       "category": "product-artwork"
@@ -217,34 +362,49 @@
       "category": "product-artwork"
     },
     {
-      "path": "public/QuanDeckTrayTemplate.png",
-      "sha256": "82ea81440fa867ece95deefdb8fceecf21514cbe481cc441d1615f5c953dc8b7",
-      "category": "product-brand"
+      "path": "ui/workbench/map/abu-dhabi-mosque.webp",
+      "sha256": "fba4e596fa1dea28eb8e213c832bd9bf225868408375f2c69fbd194c6f67c6f9",
+      "category": "product-artwork"
     },
     {
-      "path": "public/QuanDeckTrayTemplate@2x.png",
-      "sha256": "f84aa4f80e925d3357d84040f23a9489cca8d3981d316f85f657ee05e91ab6d8",
-      "category": "product-brand"
+      "path": "src/assets/airline-logos/EK.png",
+      "sha256": "9c31309348c7a8883590f038eb916f91b1aad160e12261238ad87a19ccac766c",
+      "category": "product-artwork"
     },
     {
-      "path": "docs/images/workbench-current.png",
-      "sha256": "63c887859225c14ca7006bad78bb5c63a15cb9e4272da13695808d02d582c214",
-      "category": "product-tutorial"
+      "path": "src/assets/airline-logos/KE.png",
+      "sha256": "ff54edde8f6224f767355aaaf271c29f33faf4be1ef28caab62baa5b490875d2",
+      "category": "product-artwork"
     },
     {
-      "path": "docs/images/ideas-current.png",
-      "sha256": "c002f73374f3ef7ba8e3ecb1511adf342146fcef8c16b2ba3b8ee2e3d454c10c",
-      "category": "product-tutorial"
+      "path": "src/assets/airline-logos/SQ.png",
+      "sha256": "5a3176186d05281092c644d9097861507ad285d77521cbb392a1b7578649b69d",
+      "category": "product-artwork"
     },
     {
-      "path": "docs/images/manage-current.png",
-      "sha256": "4c3f757dd2dbeb44f4eac4645e89c98a00123f695821a6882934dd90dcb18a2a",
-      "category": "product-tutorial"
+      "path": "src/assets/airline-logos/WY.png",
+      "sha256": "3dab4acde8a689f540b4ef1b3a710f097d01612c450f3a91b4ad9c669b9aae0b",
+      "category": "product-artwork"
     },
     {
-      "path": "docs/images/note-link-question-current.png",
-      "sha256": "f4d2efac5ea37191fb5021f8bb859cf445e5813ce9be26b7b8c8a16be7112152",
-      "category": "product-tutorial"
+      "path": "src/assets/receipt-scenes/marina.webp",
+      "sha256": "08e2a7d8437aa00e16d1099e73c1afa8a02ff2fa7f35157315d78ddbd69176d0",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/receipt-scenes/palm.webp",
+      "sha256": "c4d704b2f4ce0c96cf1c4a1dd416bb4e780b9ebb2743d83de93287fc27c92e9a",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/receipt-scenes/palm-marina-coast.webp",
+      "sha256": "9651ff9130b45a31e804368e53293afc7d566152cd529ea29d7a3714ef1a0d26",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/receipt-scenes/gion-kifune-corridor.webp",
+      "sha256": "4ceab4e026cd163c1b3c0203088f4e5c4f3e1fffb6c94dfaa6d3801380079506",
+      "category": "product-artwork"
     }
   ]
 }

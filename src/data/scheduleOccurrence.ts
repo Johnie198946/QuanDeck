@@ -2,7 +2,7 @@ import { carriedScheduleAt, type AgendaEntry } from './agendaSchedule';
 import { dateInZone, dayBounds } from './timeline';
 
 /** The millisecond before local midnight belongs to the calendar day the author named. */
-export function scheduleDate(entry: AgendaEntry, zone: string) {
+export function scheduleDate(entry: Pick<AgendaEntry,'at'|'dayEnd'>, zone: string) {
   return dateInZone(entry.dayEnd ? entry.at - 1 : entry.at,zone);
 }
 

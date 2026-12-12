@@ -1,6 +1,10 @@
+import { registerMapService } from './map-service.mjs';
+import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
-import { createFlightBooking } from './flight-booking.mjs';
+import { createFlightBooking, lookupFlightReferences, createDirectFareLookup, priceNoteFlights } from './flight-booking.mjs';
+import { lookupGoogleDirectFares } from './google-direct-fares.mjs';
+import { lookupPublicDirectFares } from './public-direct-fares.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -17,20 +21,19 @@ import { createProjectFileAccess } from './note-project-source.mjs';
 import { createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
 import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
-import { createAssistantRequests, relayNoteQuestion } from './knowledge-source.mjs';
-import { lookupNoteMapDirections, lookupNoteMapPlaces } from './note-map-directions.mjs';
+import { relayNoteQuestion } from './knowledge-source.mjs';
+import { lookupNoteMapDirections } from './note-map-directions.mjs';
 import { createMapKeyFile } from './map-key-file.mjs';
+import { createTaskWebPreview } from './task-web-preview.mjs';
 import { createTransitPlanner } from './google-transit-planner.mjs';
-import { createGoogleMapsPilot } from './google-maps-pilot.mjs';
-import { createPlaceGuide } from './note-place-guide.mjs';
-import { createNotePlaceSearch } from './note-place-search.mjs';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 import { readHotelPlatformPage } from './canvas-hotel-check.mjs';
 import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt, createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests } from './assistant-protocol.mjs';
+import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectUnderstanding } from './project-understanding.mjs';
 import { createTaskBriefReader } from './task-brief-agent.mjs';
@@ -60,7 +63,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standa
 const directory = path.dirname(fileURLToPath(import.meta.url));
 let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
-let knowledgeReviews, googleMapsPilot;
+let knowledgeReviews, mapService;
 const graphShutdown = new AbortController();
 let maintenanceActive = false, quitting = false, projectionDrain, projectionTimer;
 let sourceScan, lastSourceScan = 0;
@@ -202,6 +205,10 @@ function syncProjectLocation(snapshot, directory = store.discussionSourceDirecto
   });
 }
 
+const directFares = createDirectFareLookup([lookupGoogleDirectFares,lookupPublicDirectFares].map(read =>
+  criteria => read(criteria,{BrowserWindow,session:electron.session})));
+const priceNoteTravelCards = cards => priceNoteFlights(cards,directFares);
+
 async function ensureCore() {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
   if (!corePromise) corePromise = (async () => {
@@ -216,7 +223,7 @@ async function ensureCore() {
     commandNames = new Set(module.BUSINESS_COMMANDS); deriveActivity = module.deriveProjectActivity; createProjectSnapshotSync = module.createProjectSnapshotSync;
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
-    const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
+    const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles, priceNoteTravelCards,
       verifyReviewScreenshots:async(projectId,files)=>{
         if(files.length>20)throw Error('最多可随验收发送 20 张截图。');
         for(const file of files){
@@ -315,6 +322,7 @@ async function ensureCore() {
       activityReview = createActivityReview({
         store, readLibrary: () => store.read('quandeck.personal-knowledge.v1', { notes: [], decisions: [] }),
         boards: module.methodBoards, projects: () => core.listProjects(), entries: module.scheduleEntries,
+        reconcileRows: module.reconcileRecapRows,
         dateInZone: module.dateInZone, dayBounds: module.dayBounds, nextDate: module.nextDate, scheduleDate: module.scheduleDate,
         connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
         assist: request => service.runtime.assist(request),
@@ -439,37 +447,34 @@ if (ownsInstance) app.whenReady().then(async () => {
     return showMain({ view: 'permissions', runId: run.runId, projectId: run.projectId });
   });
   handle('connection', () => connection);
-  const mapsKey = createMapKeyFile(path.join(app.getPath('userData'), 'google-maps-browser.key'), electron.safeStorage);
-  googleMapsPilot = createGoogleMapsPilot({ openExternal: url => shell.openExternal(url) });
-  handle('google-maps-status', () => ({ configured: mapsKey.exists() }));
-  handle('google-maps-save', async key => {
-    await mapsKey.save(key);
-    await googleMapsPilot.close();
-    return { configured: true };
+  let locating;
+  handle('note-device-location', () => {
+    if (smokeTest || process.env.QUANDECK_TEST_DATA || process.platform !== 'darwin' || !app.isPackaged) return {status: 'unavailable'};
+    const helper = path.join(path.dirname(process.execPath), 'QuanDeckLocation');
+    locating ??= promisify(execFile)(helper, [], {encoding:'utf8', timeout:22000, maxBuffer:4096})
+      .then(({stdout}) => JSON.parse(stdout))
+      .catch(() => ({status: 'unavailable'}))
+      .finally(() => { locating = undefined; });
+    return locating;
   });
-  handle('google-maps-clear', async () => {
-    mapsKey.clear();
-    await googleMapsPilot.close();
-    return { configured: false };
+  mapService = registerMapService(handle, {
+    profileDir: app.getPath('userData'), safeStorage: electron.safeStorage,
+    nativeKeyPath: app.isPackaged && process.platform === 'darwin'
+      ? path.join(process.resourcesPath, 'QuanDeckMapKey.node') : undefined,
+    openExternal: url => shell.openExternal(url),
+    fetchGuide: (url, options) => electron.net.fetch(String(url), options),
+    findBrowser: () => findBinary('ego-browser'),
+  });
+  const openTaskWebPreview = createTaskWebPreview(BrowserWindow);
+  ipcMain.handle('task-web-preview', (event, url) => {
+    requireTrusted(event);
+    return openTaskWebPreview(BrowserWindow.fromWebContents(event.sender), url);
   });
   const openTransitPlanner = createTransitPlanner(BrowserWindow);
   ipcMain.handle('google-transit-planner', (event, input) => {
     requireTrusted(event);
     return openTransitPlanner(BrowserWindow.fromWebContents(event.sender), input);
   });
-  handle('google-maps-pilot', async legs => {
-    const key = await mapsKey.read();
-    if (!key) throw Error('请先在地图服务设置中保存 Google Maps API Key。');
-    return googleMapsPilot.open(key, legs);
-  });
-  handle('google-note-map-frame', async input => googleMapsPilot.frame(await mapsKey.read() || await notePlaces.googleLegacyKey(), input));
-  const notePlaces = createNotePlaceSearch(app.getPath('userData'), electron.safeStorage, fetch, mapsKey);
-  handle('note-place-status', () => notePlaces.configured());
-  handle('note-place-configure', (provider,key) => notePlaces.configure(provider,key));
-  const placeGuide=createPlaceGuide((url,options)=>electron.net.fetch(String(url),options), async()=>await mapsKey.read() || await notePlaces.googleLegacyKey());
-  handle('note-place-guide',placeGuide);
-  handle('note-place-search', (provider,query) => notePlaces.search(provider,query));
-  handle('note-place-ego-search', query => lookupNoteMapPlaces(query, {findBrowser:()=>findBinary('ego-browser')}));
   let recoveredIntake=false;
   const startIntake = (project,task) => { void intakeAnalyzer(project,task).catch(e=>broadcast('storage-error',e.message)); };
   handle('bootstrap', async values => { store.migrate(values); await ensureCore();
@@ -604,17 +609,27 @@ if (ownsInstance) app.whenReady().then(async () => {
   const coverTypes = new Map(Object.entries({
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
   }));
+  ipcMain.handle('note-cover:cancel', event => {
+    requireTrusted(event);
+    cancelMacCover(BrowserWindow.fromWebContents(event.sender));
+  });
   ipcMain.handle('note-cover:choose', async event => {
     requireTrusted(event);
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (!owner) return null;
-    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
-      properties: ['openFile'],
-      title: '选择封面图片',
-      filters: [{ name: '封面图片', extensions: [...coverTypes.keys()] }],
-    });
-    if (canceled || !filePaths.length) return null;
-    const [file] = filePaths;
+    const extensions = [...coverTypes.keys()];
+    let file;
+    if (process.platform === 'darwin') {
+      file = await chooseMacCover(owner, extensions);
+    } else {
+      const result = await dialog.showOpenDialog(owner, {
+        properties: ['openFile'],
+        title: '选择封面图片',
+        filters: [{ name: '封面图片', extensions }],
+      });
+      if (!result.canceled) file = result.filePaths[0];
+    }
+    if (!file || owner.isDestroyed()) return null;
     const type = coverTypes.get(path.extname(file).slice(1).toLowerCase());
     const info = await stat(file);
     if (!type || !info.isFile() || info.size < 1 || info.size > 25 * 1024 * 1024) {
@@ -999,6 +1014,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
     knowledgeReviews.changed();
   }
+  async function readQuestionProject(projectId) {
+    if (maintenanceActive || deletingProjects.has(projectId)) throw Error('项目正在维护，请稍后再试。');
+    const snapshot = await (await ensureCore()).getProjectSnapshot(projectId);
+    if (snapshot?.project.id !== projectId || snapshot.project.deletedAt) return;
+    const {savedProjectDiscussion} = await import('./workdeck-core.mjs');
+    if (maintenanceActive || deletingProjects.has(projectId) || !store.hasLiveProject(projectId)) {
+      throw Error('项目已移除或正在维护。');
+    }
+    return savedProjectDiscussion(snapshot, readKnowledge().notes);
+  }
   const assistantRequests = createAssistantRequests();
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);
@@ -1017,13 +1042,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
         return readKnowledge().notes.find(note => note.id === noteId);
       },
-      readInitialMemory:async id => {
-        if (maintenanceActive || deletingProjects.has(id)) throw Error('项目正在维护，请稍后再试。');
-        const snapshot = await (await ensureCore()).getProjectSnapshot(id);
-        if (snapshot?.project.id !== id || snapshot.project.deletedAt) throw Error('项目已移除。');
-        const {savedProjectDiscussion} = await import('./workdeck-core.mjs');
-        return savedProjectDiscussion(snapshot, readKnowledge().notes);
-      },
+      readInitialMemory:readQuestionProject,
       readTravelContext: async note => {
         const {tripPlanningInstruction, savedTripOutline} = await import('./workdeck-core.mjs');
         return {instruction:tripPlanningInstruction, outline:savedTripOutline(note.projectTripPlan)};
@@ -1047,7 +1066,7 @@ if (ownsInstance) app.whenReady().then(async () => {
   handle('flight-service-clear', () => { flightKey.clear(); return flightKeyStatus(); });
   const flightBooking = createFlightBooking({
     getKey: async () => {
-      try { return await flightKey.read() || process.env.SERPAPI_API_KEY?.trim(); }
+      try { return await flightKey.read({ retry: true }) || process.env.SERPAPI_API_KEY?.trim(); }
       catch { throw Error('无法解锁票价服务密钥，请检查系统钥匙串或重新保存。'); }
     },
     open: async ({ url, post }) => {
@@ -1074,6 +1093,15 @@ if (ownsInstance) app.whenReady().then(async () => {
       }
     },
   });
+  handle('flight-reference-search', async query => {
+    if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
+    const connection = configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections());
+    const { flightSearchLinks, noteTravelCardInstructions, readAgentTravelReply } = await import('./workdeck-core.mjs');
+    return lookupFlightReferences(query, {
+      connection, flightSearchLinks, noteTravelCardInstructions, readAgentTravelReply, directFares,
+      assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal}),
+    });
+  });
   ipcMain.handle('search-flights', (event, query) => {
     requireTrusted(event);
     return flightBooking.search(query);
@@ -1094,19 +1122,15 @@ if (ownsInstance) app.whenReady().then(async () => {
     const findConnection = id => configured.some(profile => profile.connectionId === id)
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
+    const {noteTravelCardInstructions,readAgentTravelReply}=await import('./workdeck-core.mjs');
     const answer = signal => relayNoteQuestion(input, {
+      noteTravelCardInstructions,readAgentTravelReply,priceNoteTravelCards,
       lookupDirections: request => lookupNoteMapDirections(request, { findBrowser: () => findBinary('ego-browser'), signal }),
       selectionOnly:true,
       connection:findConnection(configured[0]?.connectionId), findConnection, projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
         .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
-      readDiscussionProject: async projectId => {
-        if (maintenanceActive || deletingProjects.has(projectId)) throw Error('项目正在维护，请稍后再试。');
-        const snapshot = await (await ensureCore()).getProjectSnapshot(projectId);
-        if (snapshot?.project.id !== projectId || snapshot.project.deletedAt) return;
-        const { savedProjectDiscussion } = await import('./workdeck-core.mjs');
-        return savedProjectDiscussion(snapshot, readKnowledge().notes);
-      },
+      readDiscussionProject:readQuestionProject,
       readLibrary:readKnowledge, readAttachment:id=>store.attachment(knowledgeFiles,id),
       assist: request => {
         return service.runtime.assist(request, progress => {
@@ -1485,11 +1509,12 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (isMac) { tray.setToolTip('QuanDeck'); updateMacTray([]); }
     else tray.on('click', () => void showMain());
   }
-  await createWindow();
-  window.webContents.session.setPermissionRequestHandler((contents, permission, reply, details) => {
+  electron.session.defaultSession.setPermissionRequestHandler((contents, permission, reply, details) => {
     const trusted = [...windows].some(w => w.webContents === contents) && details.requestingUrl.startsWith('quandeck://app/');
-    reply(trusted && (permission === 'clipboard-sanitized-write' || (permission === 'fullscreen' && details.isMainFrame)));
+    reply(trusted && (permission === 'clipboard-sanitized-write' ||
+      (details.isMainFrame && (permission === 'fullscreen' || (permission === 'geolocation' && process.platform !== 'darwin')))));
   });
+  await createWindow();
   if (smokeTest) {
     const deadline = Date.now() + 20000; let rendered;
     do {
@@ -1597,7 +1622,7 @@ app.on('before-quit', event => {
   })().catch(error => dialog.showErrorBox('退出前保存失败', String(error.message || error))).finally(async () => {
     try {
       core?.dispose?.();
-      await googleMapsPilot?.close();
+      await mapService?.close();
       await contextAccess?.close();
       bridge?.close(); tray?.destroy(); store?.close();
     } catch (error) {

@@ -1,3 +1,4 @@
+import {analysisNoteId} from './projectAnalysisIdentity';
 import type { KnowledgeLibrary, KnowledgeNote } from './knowledgeNotes';
 import type { ProjectChatTurn } from './projectChatRecords';
 import { hashText } from './contentHash';
@@ -17,16 +18,15 @@ interface IntakeNote extends KnowledgeNote {
   projectTaskIntakes?:Record<string,IntakeRecord>; projectAnalysisChat?:ProjectChatTurn[];
 }
 type Library=KnowledgeLibrary & {taskWorkflowLinks?:Record<string,{kind:string;id:string}>};
-const noteId=(project:string)=>'project-analysis-'+hashText(project);
 function intakeNote(library:KnowledgeLibrary, project:string) {
-  return library.notes.find(n=>n.id===noteId(project) && !n.archivedAt) as IntakeNote|undefined;
+  return library.notes.find(n=>n.id===analysisNoteId(project) && !n.archivedAt) as IntakeNote|undefined;
 }
 export function noteTaskIntake(library:KnowledgeLibrary,project:string,task:string) {
   return intakeNote(library,project)?.projectTaskIntakes?.[task];
 }
 /** One knowledge-store update writes the report, linked board and chat conclusion together. */
 export function recordNoteTaskIntake(library:Library,project:string,name:string,task:string,title:string,record:IntakeRecord,connectionId?:string) {
-  const id=noteId(project);
+  const id=analysisNoteId(project);
   let note=intakeNote(library,project);
   if(!note) {
     if(library.deletedNoteIds?.includes(id)||library.notes.some(n=>n.id===id))throw Error('原项目分析已移除。');

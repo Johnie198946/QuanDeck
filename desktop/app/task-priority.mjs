@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {isAnalysisReceipt} from './knowledge-graph-agent.mjs';
+import {isAnalysisReceipt} from './assistant-protocol.mjs';
 
 const levels=['P0','P1','P2','P3'];
 const outputSchema={type:'object',additionalProperties:false,required:['priority','reason','question'],

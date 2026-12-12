@@ -1,27 +1,18 @@
 import {previewTitle} from './previewText';
 import './list-review.css';
 import './project-inbox-review.css';
-import { useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { NoteThumbnail } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
 import { cardText, readableNoteLines } from './libraryText';
-import { useNoteCover } from './coverStore';
+import { DirectoryCard } from './DirectoryCard';
 import { NoteCoverPicker } from './NoteCoverPicker';
 import { DirectoryHeader } from './DirectoryTitle';
 
 type Row = { note: KnowledgeNote; draftAt?: string; at: string; group: string; label: string };
 
 const dateGroups = ['今天', '昨天', '更早'];
-
-function NoteCardCover({ note }: { note: KnowledgeNote }) {
-  const cover=useNoteCover(note.coverId);
-  return <span className="qr-card-media qdir-picture qd-directory-card-media" aria-hidden="true">
-    {cover
-      ? <img className="qr-card-photo" src={cover} alt="" loading="lazy" decoding="async"/>
-      : <NoteThumbnail note={note}/>}
-  </span>;
-}
 
 function LibraryCard({entry,badge,onOpen,onDelete}:{
   entry:Row;badge:ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;
@@ -32,13 +23,11 @@ function LibraryCard({entry,badge,onOpen,onDelete}:{
   const title=note.title.trim()||'未命名';
   const summary=cardText(lines.join(' '),100);
   return <li className="qr-library-row">
-    <button type="button" className="qr-library-link qdir-open qd-directory-card" data-library-id={note.id} onClick={()=>onOpen(note.id)}
-      aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'}>
-      <NoteCardCover note={note}/>
-      <strong className="qr-project-name">{previewTitle(title)}</strong>
-      <span className="qdir-summary" id={description}>{summary}</span>
-      <span className="qdir-meta"><time dateTime={at}>{draftAt && '草稿 · '}{label}</time><span id={description+'-receipts'}>{badge}</span></span>
-    </button>
+    <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
+      aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={previewTitle(title)}
+      pictureClassName="qr-card-media" picture={<NoteThumbnail note={note}/>} summaryId={description} summary={summary}
+      metadata={<><time dateTime={at}>{draftAt && '草稿 · '}{label}</time><span id={description+'-receipts'}>{badge}</span></>}
+    />
     <NoteCoverPicker noteId={note.id} title={title} original={note.coverId}/>
     <button type="button" className="qr-library-delete" aria-label={'删除笔记「'+title+'」'} title="删除笔记"
       onClick={()=>onDelete(note)}><Icon name="trash" size={15}/></button>
@@ -46,12 +35,13 @@ function LibraryCard({entry,badge,onOpen,onDelete}:{
 }
 
 export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, returnId, mode, onMode, experience }: {
-  mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: ReactNode;
+  mode: 'notes'|'experience'; onMode: (mode: 'notes'|'experience') => void; experience: (searchSlot: HTMLElement | null) => ReactNode;
   entries: Row[]; onCreate: () => void; onOpen: (id: string) => void;
   onDelete: (note: KnowledgeNote) => void; badge: (note: KnowledgeNote) => ReactNode; returnId?: string;
 }) {
   const index = useRef<HTMLElement>(null);
   const restoreId = useRef(returnId);
+  const [searchSlot, setSearchSlot] = useState<HTMLSpanElement | null>(null);
   const groups = dateGroups
     .map(name => ({ name, cards: entries.filter(entry => entry.group === name) }))
     .filter(section => section.cards.length);
@@ -66,11 +56,14 @@ export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, retu
 
   const createButton = <button type="button" className="qr-new-note qr-primary-action" onClick={onCreate}><Icon name="plus" size={16}/>新建笔记</button>;
   return <section className="qr-library-page" aria-labelledby="qr-library-title" ref={index}>
-    <DirectoryHeader title="笔记库" icon="pencil" id="qr-library-title" center={<div className="qd-library-mode" role="group" aria-label="笔记库视图">
+    <DirectoryHeader title="笔记库" icon="pencil" id="qr-library-title" center={<div className="qd-library-mode qd-header-controls" role="group" aria-label="笔记库视图">
       <button type="button" aria-pressed={mode === 'notes'} onClick={() => onMode('notes')}>笔记</button>
       <button type="button" aria-pressed={mode === 'experience'} onClick={() => onMode('experience')}>经验</button>
-    </div>}>{createButton}</DirectoryHeader>
-    {mode === 'experience' ? experience :
+    </div>}>
+      {mode === 'experience' && <span className="qr-experience-search-slot" ref={setSearchSlot}/>}
+      {createButton}
+    </DirectoryHeader>
+    {mode === 'experience' ? experience(searchSlot) :
     <div className="qr-library-collection" aria-label="全部笔记">
       {groups.map(({name, cards}) => <section className="qr-library-section" key={name}
         aria-label={name + '的笔记'}>

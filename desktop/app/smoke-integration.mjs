@@ -19,7 +19,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
       throw Error('Project directory is missing its named delete action');
     open.click();
     await wait(() => document.querySelector('.qspace'), 'project space');
-    const task = await wait(() => [...document.querySelectorAll('.qspace .qsb-card')].find(b=>b.textContent.includes(${JSON.stringify(expected.task)})), 'persisted task');
+    const task = await wait(() => [...document.querySelectorAll('.qspace .qh-task-record')].find(b=>b.textContent.includes(${JSON.stringify(expected.task)})), 'persisted task');
     task.click();
     const panels = await wait(() => {
       const buttons = [...document.querySelectorAll('dialog[open] .qps-task-tabs [role="tab"]')];

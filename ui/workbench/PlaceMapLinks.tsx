@@ -1,4 +1,4 @@
-import { providerMapUrl, type ReadingPlace } from './readingPlace';
+import { providerMapUrl, type ReadingPlace } from '../../src/data/maps/readingPlace';
 
 export function PlaceMapLinks({place}:{place:ReadingPlace}) {
   return <div className="qr-place-map-links">

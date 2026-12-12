@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { overviewNodeKey } from '../../data/overviewTree';
 import { taskKey } from '../../data/collaboration';
 import { dateDay, dayText, ganttColumns, planningTask, shiftPlannedTask, type GanttScale, type PlannedTask } from '../../data/projectPlanning';
-import type { ProjectRegisterNode } from './projectRegister';
+import type { ProjectRegisterNode } from '../../data/projections/projectRegister';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 

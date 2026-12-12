@@ -1,3 +1,4 @@
+import {routeLegs, routeStops} from '../../../src/data/noteMap';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
 import type {JourneyReply} from '../../../src/data/noteTimetable';
@@ -53,9 +54,9 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
 
 const noGuides:Record<number,PlaceGuide> = {};
 
-export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onSelect,onRetry,showPhotos=true}:{
-  route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;notice:string;selected:number;
-  onSelect?:(i:number)=>void;onRetry?:()=>void;
+export function RouteOutline({route,journeys,guides=noGuides,notice,external,selected,onSelect,onRetry,centerSelected=false,retryLabel='重试底图',showPhotos=true}:{
+  route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;centerSelected?:boolean;notice:string;external?:{url:string;label:string};selected:number;
+  onSelect?:(i:number)=>void;onRetry?:()=>void;retryLabel?:string;
 }) {
   const area=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({width:400,height:300});
@@ -64,11 +65,12 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onS
     const observer=new ResizeObserver(([entry])=>setSize({width:entry.contentRect.width,height:entry.contentRect.height}));
     observer.observe(area.current);return ()=>observer.disconnect();
   },[journeys,guides]);
-  const stops=route.stops?.length?route.stops:route.to?[route.from,route.to]:[route.from];
+  const stops=routeStops(route);
   const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
   const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
-  const legs=route.legs ?? (route.to?[{from:0,to:1}]:[]);
+  const legs=routeLegs(route);
   const tracks:{points:Point[];walk:boolean}[]=[];
+  const pendingLegs:string[]=[];
   for(const [i,j] of (journeys??[]).entries()){
     const leg=legs[i];if(!leg)continue;
     const routes=j.routes as Route[];
@@ -77,7 +79,8 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onS
     if(valid(from))pins[leg.from]??=from;
     if(valid(to))pins[leg.to]??=to;
     const usable=sections.filter(s=>s.points && s.points.length>=2 && s.points.every(valid));
-    for(const section of usable)tracks.push({points:section.points!,walk:('walk' in section && section.walk===true) || ('mode' in leg && leg.mode==='walking') || (!route.legs && route.mode==='walking')});
+    if(!usable.length && stops[leg.from] && stops[leg.to])pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label);
+    for(const section of usable)tracks.push({points:section.points!,walk:('walk' in section && section.walk===true) || leg.mode==='walking'});
   }
   const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
   const origin=points[0]?.[0]??0;
@@ -86,14 +89,20 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onS
   const {width,height}=size;
   const insetX=Math.min(92,width*.24),insetY=Math.min(52,height*.2);
   const scale=Math.min((width-2*insetX)/Math.max(right-left,1e-7),(height-2*insetY)/Math.max(bottom-top,1e-7));
-  const screen=(p:Point):Point=>{const [x,y]=project(p,origin);return [width/2+(x-(left+right)/2)*scale,height/2+(y-(top+bottom)/2)*scale];};
-  const anchors=pins.map(p=>valid(p)?screen(p):undefined);
+  const focus=centerSelected && pins[selected];
+  const center=focus ? project(focus,origin) : [(left+right)/2,(top+bottom)/2];
+  const screen=(p:Point):Point=>{const [x,y]=project(p,origin);return [width/2+(x-center[0])*scale,height/2+(y-center[1])*scale];};
+  const anchors=pins.map(p=>{
+    if(!valid(p))return;
+    const [x,y]=screen(p);
+    if(x>=0 && x<=width && y>=0 && y<=height)return [x,y] as Point;
+  });
   const labels=positionLabels(anchors,stops.map(s=>s.label),width,height);
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
   return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label="无底图路线预览">
-    <header><small role="status">{notice} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small></header>
+    <header><small role="status">{notice} {onRetry && <button type="button" onClick={onRetry}>{retryLabel}</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
       <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
         points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke="var(--qr-accent)" strokeDasharray={t.walk?'5 4':undefined}
@@ -116,6 +125,9 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,selected,onS
       })}
     </div>}
     <footer>
+      {pendingLegs.length>0 && <details><summary>{pendingLegs.length} 段路线暂无路径</summary>
+        {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
+      </details>}
       {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
         {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name="pin" size={12}/>{stop.label}</button>)}
       </div></details>}

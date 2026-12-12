@@ -1,12 +1,13 @@
+import { htmlAnnotationFeedback, type HtmlAnnotation } from '../../src/components/runtime/htmlAnnotation';
 import { reviewDrafts } from './reviewDrafts';
 import { createContext } from 'react';
 import type { Snapshot } from '../../src/data/types';
-import type { ProductAttention } from '../../src/data/productAttention';
+import type { ProductAttention, ReviewTarget } from '../../src/data/productAttention';
 import { taskKey } from '../../src/data/collaboration';
 
-export type ReviewTarget = {row:ProductAttention; scope:string; submission?:string; artifact?:string; hash?:string; version?:number; output?:string; updated?:string};
+export type { ReviewTarget } from '../../src/data/productAttention';
 export type Segment={part:string;start:number;end:number};
-export type Anchor = {file:string; name:string; page:number; part:string; label:string; segments?:Segment[]; quote?:string; rect?:[number,number,number,number]};
+export type Anchor = {file:string; name:string; page:number; part:string; label:string; segments?:Segment[]; html?:HtmlAnnotation; quote?:string; rect?:[number,number,number,number]};
 export type ReviewMark = {id:string;anchor:Anchor;text:string;at:string;submitted?:boolean};
 export const ReviewNotesContext=createContext('');
 export const feedbackLimit=5000;
@@ -33,5 +34,9 @@ export function readMarks(key:string):ReviewMark[] {
   return data as ReviewMark[];
 }
 export function reviewMarkNote(rows:ReviewMark[], excluded?:ReadonlySet<string>){
-  return rows.flatMap((r,i)=>r.submitted||excluded?.has(r.id)?[]:['['+(i+1)+'] '+r.anchor.name+' · '+r.anchor.label+(r.anchor.quote?'「'+r.anchor.quote+'」':'')+'：'+r.text]).join('\n');
+  return rows.flatMap((row,index)=>{
+    if (row.submitted || excluded?.has(row.id)) return [];
+    if (row.anchor.html) return [htmlAnnotationFeedback([{...row.anchor.html,comment:row.text}])];
+    return ['['+(index+1)+'] '+row.anchor.name+' · '+row.anchor.label+(row.anchor.quote?'「'+row.anchor.quote+'」':'')+'：'+row.text];
+  }).join('\n');
 }

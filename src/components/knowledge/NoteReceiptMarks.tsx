@@ -1,11 +1,12 @@
+import {HtmlAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
-import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
 import { locateRevisionQuote } from '../../data/noteRevision';
 import { NoteCommentTrack, type CommentConversation } from './NoteCommentTrack';
 import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
 import type { NoteRevisionTarget } from './NoteRevisionActions';
-import { type KnowledgeLibrary, type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
+import { locateSelection, type KnowledgeLibrary, type NoteExpansion, type NoteSelection } from '../../data/knowledgeNotes';
 import { writerLines } from './noteEditorLines';
 import { placeTrayAfterLine, removeTrayHost } from './noteTrayPlacement';
 import { NoteResultTray } from './NoteResultTray';
@@ -14,7 +15,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type { Snapshot } from '../../data/types';
 import { NoteReceiptDetails } from './NoteReceiptDetails';
 import { createPortal } from 'react-dom';
-import { receiptSelection, unreadReceiptCount, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
+import {ReadingAnswerMessage} from '../../../ui/workbench/ReadingUpdateEntry';
+import { isCommentReceipt, receiptSelection, unreadReceiptCount, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import { resolveNoteRange } from './noteSelectionRange';
 import { Icon } from '../ui/Icon';
@@ -48,9 +50,50 @@ function uniqueReceipts(anchors: ReceiptAnchor[]) {
     .sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
+function InlineTaskReceipts({anchors, projects, includeDeliveries, read, onRead, onOpen}:{
+  anchors:ReceiptAnchor[]; projects:Snapshot[]; includeDeliveries:boolean; read?:string[];
+  onRead:(id:string)=>void; onOpen:OpenNoteReceipt;
+}) {
+  const [expanded,setExpanded]=useState<string>();
+  const reading=useReadingDetail();
+  const records=uniqueReceipts(anchors);
+  const tasks=new Map<string,{projectId:string;taskId:string;title:string;received:boolean}>();
+  for(const anchor of anchors) {
+    for(const source of anchor.sources ?? []) {
+      const key=JSON.stringify([source.projectId,source.taskId]);
+      const prior=tasks.get(key);
+      tasks.set(key,{...source,received:source.received && (prior?.received ?? true)});
+    }
+  }
+  return <>{[...tasks].map(([key,task])=>{
+    const project=projects.find(p=>p.project.id===task.projectId);
+    const rows=records.filter(row=>row.projectId===task.projectId && row.taskId===task.taskId &&
+      (includeDeliveries || row.kind!=='成果' || !row.entry));
+    return <section key={key} className="qnr-inline-receipt" aria-label={'任务回执 · '+task.title}>
+      <header>
+        <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
+          {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>
+        <button type="button" className="qd-link qnr-source-link" aria-label={'查看任务 · '+task.title}
+          onClick={()=>onOpen(task)}>{tasks.size>1 ? task.title : '查看任务'}<Icon name="arrow-right" size={12}/></button>
+      </header>
+      {!!rows.length && <ul className="qnr-records">{rows.map(row=>
+        <HtmlAnnotationScope key={row.id} scope={reading && isCommentReceipt(row) && project && !project.tasks[row.taskId]?.manualClosure ? receiptAnnotationScope(row) : undefined}
+          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message expanded={expanded===row.id}
+          unread={!row.silent && !read?.includes(row.id)} onOpen={onOpen}
+          onComment={reading && isCommentReceipt(row) ? el=>reading.open({kind:'comments',id:'receipt:'+row.id},el) : undefined} onSelect={()=>{
+            if(expanded===row.id){setExpanded(undefined);return;}
+            setExpanded(row.id);
+            if(!row.silent && !read?.includes(row.id))onRead(row.id);
+          }}/></HtmlAnnotationScope>
+      )}</ul>}
+    </section>;
+  })}</>;
+}
+
 export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen}:Props) {
   const reading = useReadingDetail();
   const hasCommentDrawer=!!reading;
+  const [expandedAnswer,setExpandedAnswer]=useState<string>();
   const applyRevision:NoteRevisionTarget['apply']=revisionEdit.apply;
   const [pins,setPins]=useState<Pin[]>([]);
   const [trays,setTrays]=useState<Tray[]>([]);
@@ -91,16 +134,16 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         return next;
       }
       const lines=new Map(writerLines(editor!,seed!,body).map(line=>[line.lineIndex,line]));
-      function endingLine(selection:NoteSelection | undefined) {
-        const at=selection && locateRevisionQuote(body,selection);
+      function endingLine(selection:NoteSelection | undefined, locate=locateRevisionQuote) {
+        const at=selection && locate(body,selection);
         if(at===undefined || !selection)return;
         const last=body.slice(0,at+selection.quote.trimEnd().length).split('\n').length-1;
         const first=last-selection.quote.trimEnd().split('\n').length+1;
         // A selection can include a fenced block's closing delimiter or a table divider.
         for(let line=last;line>=first;line--)if(lines.has(line))return lines.get(line);
       }
-      for(const answer of hasCommentDrawer ? [] : answers) {
-        if(answer.sourceIdeaId || !answer.answer.trim()) continue;
+      for(const answer of answers) {
+        if(answer.sourceIdeaId || (hasCommentDrawer && answer.parentAnswerId) || !answer.answer.trim()) continue;
         const selection=previewAnswerSelection(body, answer);
         const line=endingLine(selection);
         if(!selection || !line) continue;
@@ -110,9 +153,9 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
       }
       for (const anchor of anchors) {
         const selection=receiptSelection(anchor,body);
-        const lineAnchor=endingLine(selection);
+        const lineAnchor=endingLine(selection,locateSelection);
         const range=selection && (resolveNoteRange(editor!,seed!,body,selection) ?? lineAnchor?.range);
-        if(!hasCommentDrawer && lineAnchor && anchor.receipts.some(row=>row.kind==='成果' && row.entry)) {
+        if(lineAnchor && (anchor.sources?.length || (!hasCommentDrawer && anchor.receipts.some(row=>row.kind==='成果' && row.entry)))) {
           entries(lineAnchor.lineIndex).anchors.push(anchor);
         }
         if (range && anchor.acknowledged) {
@@ -121,8 +164,13 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
             if(line && editor!.contains(line)) {line.dataset.receiptAcknowledged='true';emphasized.add(line);}
           }
         }
+        // The inline receipt owns the linked task. Keep existing shortcuts for formal results.
+        if(lineAnchor && anchor.sources?.length && !anchor.receipts.some(row=>row.kind==='成果' && row.entry)) {
+          if(range) ranges.push(range);
+          continue;
+        }
         const resultPin=!!anchor.selection && anchor.receipts.some(row=>row.kind==='成果' && row.entry);
-        if(!resultPin && hasCommentDrawer && anchor.receipts.some(row=>row.kind==='成果' && row.entry))continue;
+        if(lineAnchor && !resultPin && hasCommentDrawer && anchor.receipts.some(row=>row.kind==='成果' && row.entry))continue;
         const rect=range && Array.from(range.getClientRects()).filter(box=>box.height && box.width).at(-1);
         if (!range || !rect) {lost.push(anchor);continue;}
         ranges.push(range);
@@ -230,11 +278,12 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     const records=uniqueReceipts(group);
     const count=unreadReceiptCount(group,read);
     const ack=group.find(anchor=>anchor.acknowledged)?.acknowledged;
+    const source=group.find(anchor=>anchor.sources?.length)?.sources?.[0];
     const first=records.find(row=>row.kind==='成果' && isUnread(row)) ?? records.find(row=>row.kind==='成果') ?? records.find(isUnread) ?? records[0];
-    const label=records.length ? first.kind : '已受理';
+    const label=records.length ? first.kind : ack ? '已受理' : '已发送';
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
-      aria-label={records.length ? (y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : 'Agent 已受理，查看任务'} onClick={e=>{
-      if(!records.length){if(ack)onOpen(ack);return;}
+      aria-label={records.length ? (y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到帮你管')+'，查看任务'} onClick={e=>{
+      if(!records.length){const task=ack ?? source;if(task)onOpen(task);return;}
       if(!reading){reveal(group);return;}
       const unread=records.filter(isUnread);
       if(unread.length)void acknowledge(unread.map(r=>r.id));
@@ -248,15 +297,19 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const rows=uniqueReceipts(group);
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
-    {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
+    {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
       onOpenAnswer={onOpenAnswer} conversation={conversation} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
     {trays.map(({host,anchors:group,answers:questions,key})=>{
-      const records=uniqueReceipts(group);
       return createPortal(<>
-        {questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
+        {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
+          <ReadingAnswerMessage key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}
+            imageUrls={imageUrls} expanded={expandedAnswer===answer.id} onInsert={reading.insertCommentAnswer}
+            onSelect={()=>setExpandedAnswer(previous=>previous===answer.id?undefined:answer.id)}/>
+        )}</ul> : questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
           library={library} imageUrls={imageUrls} files={library.notes.find(n=>n.id===noteId)?.attachments}
           revision={{selection,apply:applyRevision}} open={()=>onOpenAnswer(answer.id)}/>)}
-        {group.map(anchor=>{
+        <InlineTaskReceipts anchors={group} projects={projects} includeDeliveries={hasCommentDrawer} read={read} onRead={id=>void acknowledge([id])} onOpen={onOpen}/>
+        {!hasCommentDrawer && group.map(anchor=>{
           const selection=receiptSelection(anchor,body);
           const latest=new Map<string,NoteReceipt>();
           for(const row of anchor.receipts) {
@@ -265,15 +318,11 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
             if(!latest.has(id))latest.set(id,row);
           }
           return [...latest.values()].map(row=><NoteResultTray key={anchor.key+row.id} noteId={noteId} row={row}
-            revision={selection && {selection,apply:applyRevision}} open={trigger=>{
-            if(!reading){reveal(group,row);return;}
-            if(isUnread(row))void acknowledge([row.id]);
-            reading.open({kind:'messages',receiptIds:[row,...records.filter(record=>record!==row)].map(record=>record.id)},trigger);
-          }}/>);
+            revision={selection && {selection,apply:applyRevision}} open={()=>reveal(group,row)}/>);
         })}
       </>,host,key);
     })}
-    {!!anchors.length && <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{pin.result ? showResultButton(pin) : showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>}
+    {!!pins.length && <div className="qnr-layer" aria-label="原文任务回执">{pins.map(pin=><span key={pin.anchors[0].key}>{pin.result ? showResultButton(pin) : showButton(pin.anchors,pin.y,pin.x)}</span>)}</div>}
     {!!detached.length && <div className="qnr-detached"><span>原文位置已变化</span>{showButton(detached)}</div>}
     {result && resultProject && resultBranch && <ProjectSpaceTaskDrawer snapshot={resultProject} branch={resultBranch}
       initialTab={1} initialReportId={result.entry?.artifactId ?? result.entry?.record.id ?? result.resultId} onClose={()=>setResult(undefined)}/>}

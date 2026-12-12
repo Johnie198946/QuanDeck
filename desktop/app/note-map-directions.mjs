@@ -64,14 +64,35 @@ export function readDirectionsSnapshot(snapshot) {
   return routes.slice(0, 3);
 }
 
-const browserScript = url => `
+// Read the same service badges and vehicle icons visible on each Google Maps alternative.
+function visibleTransitOptions() {
+  const seen=new Set();
+  const options=[];
+  for(const card of document.querySelectorAll('[data-trip-index]')) {
+    const index=card.getAttribute('data-trip-index');
+    if(seen.has(index))continue;
+    const lines=(card.innerText || '').split(/\n/).map(t=>t.trim());
+    const eta=lines.find(text=>/^(?:\d+\s*(?:小时|分钟|天|hrs?|hours?|mins?|minutes?|days?)\s*)+$/i.test(text));
+    const rides=[];
+    for(const icon of card.querySelectorAll('img[alt]')) {
+      const cls=icon.alt+' '+icon.src.split('/').pop();
+      const mode=/bus|公交|巴士/i.test(cls)?'bus':/rail|train|tram|subway|metro|鉄|電車|火车|地铁|列车|铁路/i.test(cls)?'rail':/ferry|渡轮/i.test(cls)?'ferry':'';
+      const service=icon.parentElement?.parentElement?.innerText?.trim().split(/\n/).pop()?.trim();
+      if(mode && service && service.length<=100 && !rides.some(r=>r.mode===mode && r.service===service))rides.push({mode,service});
+    }
+    if(eta && rides.length){seen.add(index);options.push({eta,rides});}
+  }
+  return options.slice(0,8);
+}
+
+const browserScript = (url, withTransitOptions) => `
 const task = await taskSpace(${JSON.stringify('QuanDeck Maps ' + randomUUID())});
 const page = task.page("p1");
 try {
   await page.goto(${JSON.stringify(url)}, {timeout: 20000});
   await page.waitForFunction(() => /(?:\\d\\s*(?:分钟|小时|公里|mins?|hours?|km|mi)|找不到路线|couldn.t find|no route)/i.test(document.body?.innerText ?? ""), undefined, {timeout: 20000}).catch(() => {});
   const snapshot = await page.snapshot({scope:"full_page"});
-  console.log("QUANDECK_MAP_RESULT " + JSON.stringify({snapshot}));
+  console.log("QUANDECK_MAP_RESULT " + JSON.stringify({snapshot,transitOptions:${withTransitOptions?'await page.evaluate('+visibleTransitOptions.toString()+')':'[]'}}));
 } finally {
   await task.finish({keep:[]});
 }
@@ -92,9 +113,11 @@ export async function lookupNoteMapDirections(request, { findBrowser, signal, ru
 
   const url = new URL('https://www.google.com/maps/dir/');
   url.search = new URLSearchParams({ api:'1', origin, destination, travelmode:mode });
+  for(const [name,id] of [['origin_place_id',request.originPlaceId],['destination_place_id',request.destinationPlaceId]])
+    if(typeof id==='string' && /^[\w-]{1,256}$/.test(id))url.searchParams.set(name,id);
   let page;
   try {
-    const { stdout, stderr } = await run(binary, ['nodejs', '-e', browserScript(url.href)], {
+    const { stdout, stderr } = await run(binary, ['nodejs', '-e', browserScript(url.href,request.structured && mode==='transit')], {
       signal, timeout: 55000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
     });
     const result = [stdout, stderr].filter(Boolean).join('\n').split(/\r?\n/).map(line => line.trim()).find(line => line.startsWith('QUANDECK_MAP_RESULT '));
@@ -121,6 +144,7 @@ export async function lookupNoteMapDirections(request, { findBrowser, signal, ru
     (mode === 'transit' && !routes[0].length ? '\n\nGoogle Maps 未显示公共交通全程距离。' : '') +
     '\n\n[在 Google Maps 打开路线](' + url.href + ')';
   return {
+    ...(request.structured===true && {summary:{options:mode==='transit' && page.transitOptions?.length ? page.transitOptions : routes,places,checkedAt,sourceUrl:url.href}}),
     answer,
     sources: [{url:url.href, title:'Google Maps · ' + places.join(' → '),
       excerpt:summaries.join('\n').replace(/\*\*/g, '').slice(0, 340), checkedAt, label:'Google Maps'}],
@@ -141,11 +165,18 @@ try {
   await page.waitForFunction(() => document.querySelector('a[aria-label][href*="/maps/place/"]') ||
     (location.pathname.includes('/maps/place/') && document.querySelector('h1')) ||
     /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""), undefined, {timeout:12000}).catch(()=>{});
+  await page.waitForFunction(()=>document.querySelector('[role="article"] img[src*="googleusercontent.com"], button[jsaction*="HeroHeaderImage"] img[src*="googleusercontent.com"], button[jsaction*="heroHeaderImage"] img[src*="googleusercontent.com"]') ||
+    /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""),undefined,{timeout:2500}).catch(()=>{});
   const result = await page.evaluate(() => {
+    const photoIn = root => [...(root?.querySelectorAll('img') ?? [])].flatMap(img=>[img.currentSrc,img.src])
+      .find(src=>{try{const url=new URL(src);return url.hostname.endsWith('.googleusercontent.com') && ['/p/','/gps-cs-s/','/grass-cs/','/places/'].some(path=>url.pathname.startsWith(path));}catch{return false;}});
     const rows = [...document.querySelectorAll('a[aria-label][href*="/maps/place/"]')].slice(0,8)
-      .map(link=>({url:link.href,label:link.getAttribute('aria-label')}));
+      .map(link=>({url:link.href,label:link.getAttribute('aria-label'),image:photoIn(link.closest('[role="article"], .Nv2PK') ?? link.parentElement)}));
     if (rows.length) return {rows};
-    if (location.pathname.includes('/maps/place/')) return {rows:[{label:document.querySelector('h1')?.textContent,url:location.href}]};
+    if (location.pathname.includes('/maps/place/')) {
+      const hero=document.querySelector('button[jsaction*="heroHeaderImage"], button[jsaction*="pane.placeHeroHeaderImage"]');
+      return {rows:[{label:document.querySelector('h1')?.textContent,url:location.href,image:photoIn(hero)}]};
+    }
     return {rows,empty:/没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? '')};
   });
   console.log("QUANDECK_PLACE_RESULT " + JSON.stringify(result));
@@ -174,7 +205,9 @@ try {
       const placeId=link.pathname.match(/!19s([\w-]+)(?:!|$)/)?.[1];
       return [{label:row.label.trim().slice(0,150),url:link.href,
         ...(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&{lat,lon}),
-        ...(placeId && {placeId})}];
+        ...(placeId && {placeId}),
+        ...(typeof row.image==='string' && /^https:\/\/[\w.-]+\.googleusercontent\.com\/(?:p|gps-cs-s|grass-cs|places)\//.test(row.image) &&
+          {thumbnail:{url:row.image,source:link.href,credit:'Google Maps'}})}];
     } catch { return []; }
   });
   if (!places.length && !payload?.empty) throw Error('Google Maps 暂时没有返回可读取的地点。');

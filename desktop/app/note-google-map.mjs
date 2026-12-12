@@ -1,3 +1,5 @@
+import {googlePlaceGuide, matchGooglePlace} from './note-place-guide.mjs';
+
 // Only normalized map inputs cross into the isolated Google Maps browser frame.
 export function noteMapRequest(input) {
   if (!input || !['walking','driving','transit','bicycling'].includes(input.mode)) throw Error('地图交通方式无效。');
@@ -22,12 +24,26 @@ export function noteMapRequest(input) {
     const valid=i=>Number.isInteger(i) && i>=0 && i<input.stops.length;
     if(!leg || !valid(leg.from) || !valid(leg.to) || leg.from===leg.to || !['walking','driving','transit','bicycling'].includes(leg.mode)) throw Error('地图路段无效。');
     if(leg.departure!==undefined && (typeof leg.departure!=='string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/.test(leg.departure) || !Number.isFinite(Date.parse(leg.departure)))) throw Error('路线出发时间无效。');
-    return {from:leg.from,to:leg.to,mode:leg.mode,...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
+    return {from:leg.from,to:leg.to,mode:leg.mode,...(leg.googleOnly===true && {googleOnly:true}),...(['RAIL','BUS'].includes(leg.transitMode) && {transitMode:leg.transitMode}),...(leg.departure && {departure:leg.departure}),...(typeof leg.label==='string' && leg.label.trim() && {label:leg.label.trim().slice(0,100)})};
   });
-  return { ...(input.routeOnly===true && {routeOnly:true}), ...(legs && {legs}), ...(input.lookup===true && {lookup:true}), ...(input.visual===true && {visual:true}), ...(input.nativeJourneys===true && {nativeJourneys:true}), ...(input.stops && {stops:input.stops.map(stop)}), from: stop(input.from), ...(input.to && { to: stop(input.to) }), mode: input.mode };
+  // Accept frames from the earlier boolean protocol at this boundary only.
+  const operations = {map: null, directions: 'routeOnly', locate: 'matchLocation', search: 'lookup', guide: 'guide', preview: 'visual'};
+  const flags = Object.values(operations).filter(flag => flag && input[flag] === true);
+  if (input.purpose !== undefined && (typeof input.purpose !== 'string' || !Object.hasOwn(operations, input.purpose)))
+    throw Error('地图请求类型无效。');
+  const operation = input.purpose === undefined ? flags[0] : operations[input.purpose];
+  if (flags.some(flag => flag !== operation)) throw Error('地图请求包含多个操作。');
+  const stops = input.stops?.map(stop);
+  const legacySegments = !legs && input.to && stops?.length > 2
+    ? stops.slice(1).map((_, i) => ({from:i, to:i + 1, mode:input.mode})) : undefined;
+  return {
+    from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
+    ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
+    ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !operation && {nativeJourneys:true}),
+  };
 }
 
-export async function runNoteMap(queryJourney, referenceJourney) {
+export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace) {
   const notice = document.getElementById('status');
   const retry = document.getElementById('retry');
   retry.onclick = () => parent.postMessage({retryMap:true},'quandeck://app');
@@ -45,11 +61,30 @@ export async function runNoteMap(queryJourney, referenceJourney) {
     sessionReady = true;
     const {from,to,mode} = noteMap;
     const request = async (url,mask,body) => {
-      const res = await fetch(url, {method:body?'POST':'GET',credentials:'omit',referrerPolicy:'strict-origin',signal:AbortSignal.timeout(15000),
+      const res = await fetch(url, {method:body?'POST':'GET',credentials:'omit',referrerPolicy:'strict-origin',signal:AbortSignal.timeout(noteMap.guide ? 7500 : 15000),
         headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':mask},body:JSON.stringify(body)});
+      if (!res.ok && noteMap.guide) {
+        if (res.status === 429) throw Error('Google 地点详情查询额度已用完，请稍后重试。');
+        if (res.status === 403) {
+          const issue = await res.json().catch(() => ({}));
+          const disabled = issue.error?.details?.some(detail => detail.reason === 'SERVICE_DISABLED');
+          throw Error(disabled ? '当前地图密钥未启用 Places API (New)。' : 'Google 未授权查询地点详情，请检查地图密钥的网站及 API 限制。');
+        }
+        if (res.status === 404) throw Error('Google Maps 没有这个地点的详情记录。');
+        throw Error('Google 地点详情暂时不可用，请稍后重试。');
+      }
       if (!res.ok) throw Error(res.status===403?'Google 拒绝查询，请检查所需 API、网站限制及配额。':'Google 地图查询失败（'+res.status+'）。');
       return res.json();
     };
+    if (noteMap.guide) {
+      try {
+        const guide = await getPlaceGuide(from, request, matchPlace);
+        parent.postMessage(guide ? {guide} : {guideError:'Google Maps 暂未匹配到这个地点。'}, 'quandeck://app');
+      } catch (error) {
+        parent.postMessage({guideError:error.name === 'TimeoutError' ? 'Google 地点详情查询超时。' : error.message}, 'quandeck://app');
+      }
+      return;
+    }
     if (noteMap.routeOnly) {
       let journey;
       try { journey=await queryJourney(noteMap,request); }
@@ -57,14 +92,41 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       if (!journey.routes.length && reference) journey=await referenceJourney(noteMap,reference,queryJourney,request);
       parent.postMessage({journey},'quandeck://app');return;
     }
+    if (noteMap.matchLocation) {
+      try {
+        const fields='id,displayName,formattedAddress,addressComponents,location';
+        const base='https://places.googleapis.com/v1/places';
+        const cityQuery=from.address?.toLowerCase().includes(from.label.toLowerCase()) ? from.address : [from.label,from.address].filter(Boolean).join(' ');
+        const languageCode=/\p{Script=Han}/u.test(from.label)?'zh-CN':'en';
+        const match=from.placeId ? await request(base+'/'+encodeURIComponent(from.placeId),fields) :
+          matchPlace(from,(await request(base+':searchText',fields.split(',').map(f=>'places.'+f).join(','),{
+            textQuery:cityQuery,languageCode,pageSize:4
+          })).places??[]);
+        const point=match?.location;
+        parent.postMessage({matchedLocation:point ? {lat:point.latitude,lon:point.longitude,placeId:match.id,address:match.formattedAddress,label:match.displayName?.text,region:match.addressComponents?.find(part=>part.types?.includes('country'))?.shortText} : null},'quandeck://app');
+      } catch {parent.postMessage({error:'暂时无法匹配地点'},'quandeck://app');}
+      return;
+    }
     if (noteMap.lookup) {
       try {
-        const data=await request('https://places.googleapis.com/v1/places:searchText','places.id,places.location,places.displayName,places.formattedAddress',{textQuery:from.label,languageCode:'zh-CN',pageSize:5});
-        const results=(data.places || []).filter(p=>p.id && p.displayName?.text && p.location).map(p=>{
+        const fields='places.id,places.location,places.displayName,places.formattedAddress'+(noteMap.textOnly?'':',places.photos');
+        const data=await request('https://places.googleapis.com/v1/places:searchText',fields,{textQuery:from.label,languageCode:'zh-CN',pageSize:5});
+        const places=(data.places || []).filter(p=>p.id && p.displayName?.text && p.location);
+        const matches=places.map(p=>{
           const url=new URL('https://www.google.com/maps/search/');
           url.search=new URLSearchParams({api:'1',query:p.displayName.text,query_place_id:p.id}).toString();
           return {label:p.displayName.text,placeId:p.id,address:p.formattedAddress,lat:p.location.latitude,lon:p.location.longitude,url:url.href};
         });
+        if(noteMap.textOnly){parent.postMessage({results:matches},'quandeck://app');return;}
+        if(places.some(p=>p.photos?.length))parent.postMessage({matches},'quandeck://app');
+        const results=await Promise.all(matches.map(async (place,i)=>{
+          const photo=places[i].photos?.[0];
+          const url=await photoUrl(photo,128).catch(()=>undefined);
+          if(!url)return place;
+          const credit=photo.authorAttributions?.map(author=>author.displayName).filter(Boolean).join('、') || 'Google Maps';
+          const source=photo.googleMapsUri?.startsWith('https://') ? photo.googleMapsUri : place.url;
+          return {...place,thumbnail:{url,credit,source}};
+        }));
         parent.postMessage({results},'quandeck://app');
       } catch(error) { parent.postMessage({error:error.message},'quandeck://app'); }
       return;
@@ -72,37 +134,61 @@ export async function runNoteMap(queryJourney, referenceJourney) {
     function photoName(photo) {
       return /^places\/[\w-]+\/photos\/[\w-]+$/.test(photo?.name) ? photo.name : undefined;
     }
-    async function photoUrl(photo) {
+    async function photoUrl(photo,maxWidth=720) {
       const name=photoName(photo);
       if(!name)return;
-      const {photoUri}=await request('https://places.googleapis.com/v1/'+name+'/media?maxWidthPx=720&skipHttpRedirect=true','*');
+      const {photoUri}=await request('https://places.googleapis.com/v1/'+name+'/media?maxWidthPx='+maxWidth+'&skipHttpRedirect=true','photoUri');
       if(/^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(photoUri || ''))return photoUri;
+    }
+    function addressQuery(place) {
+      const address=place.address?.trim();
+      return address && !address.toLowerCase().includes(place.label.toLowerCase())
+        ? place.label+' '+address : address || place.label;
+    }
+    let geocoder;
+    async function geocode(place) {
+      // Text Search and Geocoding have separate API permissions. Only accept a
+      // full address or venue match, never a city centroid for a missing sight.
+      try {
+        geocoder ??= google.maps.importLibrary('geocoding').then(({Geocoder})=>new Geocoder());
+        const request=place.placeId ? {placeId:place.placeId} : {address:addressQuery(place)};
+        const {results}=await (await geocoder).geocode(request);
+        const matches=results.filter(row=>!row.partial_match && (place.placeId
+          ? row.place_id===place.placeId
+          : row.types?.some(t=>['point_of_interest','establishment','tourist_attraction','premise','street_address','park','natural_feature'].includes(t))));
+        const match=matches.length===1 ? matches[0] : undefined;
+        const p=match?.geometry?.location;
+        if(p && Number.isFinite(p.lat()) && Number.isFinite(p.lng()))
+          return {position:{lat:p.lat(),lng:p.lng()},markerId:match.place_id};
+      } catch { /* The independent place guide can still locate this stop. */ }
     }
     async function findPlace(place) {
       const known=Number.isFinite(place.lat) ? {lat:place.lat,lng:place.lon} : undefined;
-      const fields='id,displayName,location,photos';
+      const fields='id,displayName,location,formattedAddress,photos';
       const languageCode=/[\p{Script=Han}]/u.test(place.label)?'zh-CN':'en';
       let candidates;
       try {
         if(place.placeId){
           candidates=[await request('https://places.googleapis.com/v1/places/'+encodeURIComponent(place.placeId)+'?languageCode='+languageCode,fields)];
         } else {
+          const textQuery=addressQuery(place);
           const match=await request('https://places.googleapis.com/v1/places:searchText',
             fields.split(',').map(field=>'places.'+field).join(','),
-            {textQuery:place.address || place.label,languageCode,pageSize:3});
+            {textQuery,languageCode,pageSize:3});
           candidates=match.places ?? [];
         }
-      } catch {return known && {position:known};}
-      const normalize=text=>(text || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-      const parts=place.label.split(',');
-      const names=new Set(parts.map((_,index)=>normalize(parts.slice(0,index+1).join(','))));
-      const trusted=place.placeId ? candidates[0] : candidates.find(candidate=>
-        names.has(normalize(candidate.displayName?.text)) &&
-        (!known || Math.hypot(candidate.location?.latitude-known.lat,candidate.location?.longitude-known.lng)<0.005));
-      const location=(trusted ?? candidates[0])?.location;
-      const position=known ?? (Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude)
-        ? {lat:location.latitude,lng:location.longitude}:undefined);
-      if(position)return {position,id:trusted?.id,photo:trusted?.photos?.find(photoName)};
+      } catch {candidates=[];}
+      const trusted=place.placeId ? candidates[0] : matchPlace(place,candidates);
+      const match=trusted ?? candidates[0];
+      const location=match?.location;
+      const providerPosition=Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude)
+        ? {lat:location.latitude,lng:location.longitude}:undefined;
+      const exactId=place.placeId && match?.id===place.placeId;
+      const position=exactId && providerPosition || known || providerPosition;
+      // A provider ID identifies the plotted point only when its location supplied
+      // that point, or the match also agrees with the saved coordinates.
+      if(position)return {position,markerId:(known ? trusted : match)?.id,photos:trusted?.photos?.filter(photoName)};
+      if(!noteMap.visual)return geocode(place);
     }
     function photoCredits(photo,container) {
       for(const credit of photo?.authorAttributions ?? []) {
@@ -127,6 +213,14 @@ export async function runNoteMap(queryJourney, referenceJourney) {
         img.src=url;
       });
     }
+    async function firstPlaceImage(photos) {
+      for(const photo of photos ?? []){
+        try {
+          const url=await photoUrl(photo);
+          if(url)return {img:await loadedImage(url),photo};
+        } catch { /* An expired reference should not hide the next image. */ }
+      }
+    }
     const visual=noteMap.visual;
     isVisual=visual;
     let visualPoint;
@@ -134,14 +228,14 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       const located=await findPlace(from);
       visualPoint=located?.position;
       try {
-        const url=await photoUrl(located?.photo);
-        if(url){
-          const img=await loadedImage(url);
+        const picture=await firstPlaceImage(located?.photos);
+        if(picture){
+          const {img,photo}=picture;
           document.body.classList.add('place-visual');
           document.getElementById('map').append(img);
           const credits=document.createElement('div');credits.className='visual-credit';
           const google=document.createElement('span');google.textContent='Google Maps';credits.append(google);
-          photoCredits(located.photo,credits);
+          photoCredits(photo,credits);
           document.body.append(credits);
           notice.hidden=true;parent.postMessage({visualReady:'photo'},'quandeck://app');return;
         }
@@ -221,9 +315,11 @@ export async function runNoteMap(queryJourney, referenceJourney) {
     }
     const stops=noteMap.stops?.length ? noteMap.stops : to ? [from,to] : [from];
     const legs=noteMap.legs ?? (to?[{from:0,to:1,mode}]:[]);
-    const marks=new Map(),positions=[],routePositions=[],credits=new Map();
+    const marks=new Map(),pinsById=new Map(),routePositions=[],credits=new Map();
+    const drawn=new Set(), retried=new Set();
+    let journeyReplies;
 
-    let selected=0, manual=false,received=false,located=false,fit=false,drawnLegs=0;
+    let selected=0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
     const info=document.getElementById('credits');
     function credit(name,url) {
       if(!name || credits.has(name))return;
@@ -231,13 +327,26 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       link.onclick=e=>{e.preventDefault();parent.postMessage({creditUrl:url},'quandeck://app');};
       document.getElementById('sources').append(link);credits.set(name,url);info.hidden=false;
     }
+    function updatePendingLayers() {
+      const pending=document.getElementById('pending-layers');
+      const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
+      const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
+      pending.hidden=!missing.length && !segments.length;
+      if(pending.hidden)return;
+      const counts=[missing.length && missing.length+' 处地点待定位',segments.length && segments.length+' 段路线暂无路径'].filter(Boolean);
+      document.getElementById('pending-count').textContent=counts.join(' · ');
+      document.getElementById('pending-names').textContent=[...missing,...segments].join('\n');
+    }
     function report(onPositioned) {
-      if(!located && !drawnLegs)return;
-      const points=routePositions.length ? routePositions : positions;
-      const waiting=legs.length && !received;
-      area.setAttribute('aria-description',marks.size+' 个地点，已绘制 '+drawnLegs+' 段路线');
-      if(!manual && !fit && points.length && (!waiting || marks.size===stops.length)){
-        fit=true;
+      updatePendingLayers();
+      if(!located && !marks.size && !drawnLegs)return;
+      // A route can share this view with attractions outside its path.
+      const visibleMarks=new Set(marks.values());
+      const points=[...routePositions,...Array.from(visibleMarks,slot=>slot.position)];
+      const waiting=noteMap.nativeJourneys && legs.length && !received;
+      area.setAttribute('aria-description',visibleMarks.size+' 个地点，已绘制 '+drawnLegs+' 段路线');
+      if(!manual && (!fit || fittedCount<marks.size) && points.length && (!waiting || marks.size===stops.length)){
+        fit=true;fittedCount=marks.size;
         if(onPositioned){
           const finish=google.maps.event.addListenerOnce(map,'idle',()=>{
             clearTimeout(timeout);notice.hidden=true;onPositioned(true);
@@ -254,29 +363,54 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       } else if(onPositioned) onPositioned(false);
       if(!onPositioned && !(noteMap.nativeJourneys && drawnLegs))notice.hidden=true;
     }
-    map.addListener('dragstart',()=>{manual=true;});
+    let cameraStop,centeredPosition;
+    function userMovedMap(){manual=true;cameraStop=undefined;}
+    function centerRequestedStop(){
+      const position=marks.get(cameraStop)?.position;
+      if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
+      centeredPosition=position;
+      map.setCenter(position);
+      if((map.getZoom() ?? 0)<15)map.setZoom(15);
+    }
+    map.addListener('dragstart',userMovedMap);
     const area=document.getElementById('map');
-    area.addEventListener('pointerdown',()=>{manual=true;});
-    area.addEventListener('wheel',()=>{manual=true;},{passive:true});
+    area.addEventListener('pointerdown',userMovedMap);
+    area.addEventListener('wheel',userMovedMap,{passive:true});
     function select(index){
       selected=index;
-      for(const [i,mark] of marks){mark.node.setAttribute('aria-pressed',String(i===index));mark.marker.zIndex=i===index?1000:1;}
+      const active=marks.get(index);
+      for(const mark of new Set(marks.values())){
+        mark.node.setAttribute('aria-pressed',String(mark===active));
+        mark.marker.zIndex=mark===active?1000:1;
+      }
     }
     addEventListener('message',event=>{
       if(event.origin!=='quandeck://app' || event.source!==parent)return;
-      if(Number.isInteger(event.data?.focusStop)){select(event.data.focusStop);return;}
+      if(Number.isInteger(event.data?.focusStop)){
+        const i=event.data.focusStop;
+        if(i<0 || i>=stops.length)return;
+        select(i);
+        if(event.data.camera==='stop'){
+          manual=true;cameraStop=i;centeredPosition=undefined;centerRequestedStop();
+        } else if(event.data.camera==='overview'){
+          manual=false;cameraStop=undefined;fit=false;report();
+        }
+        return;
+      }
       if(Number.isInteger(event.data?.guideStop)){
         const {guideStop:i,lat,lon}=event.data;
         if(i<0 || i>=stops.length)return;
         if(Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180)pin(i,{lat,lng:lon},2);
-        report();return;
+        report();retryLocatedLegs();return;
       }
       if(!noteMap.nativeJourneys) drawJourneys(event.data?.journeys);
     });
-    function drawJourneys(journeys) {
-      if(received || !Array.isArray(journeys) || journeys.length!==legs.length)return;
+    function drawJourneys(journeys,refined=false) {
+      if((received && !refined) || !Array.isArray(journeys) || journeys.length!==legs.length)return;
       received=true;
+      journeyReplies=journeys;
       journeys.forEach((journey,i)=>{
+        if(drawn.has(i))return;
         const route=journey.routes?.find(r=>r.routeLabels?.includes('DEFAULT_ROUTE')) ?? journey.routes?.[0];
         const pieces=route?.polyline ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
           : (route?.legs || []).flatMap(leg=>(leg.steps || []).flatMap(step=>(step.geometryPaths || [step.polyline?.geoJsonLinestring?.coordinates])
@@ -286,7 +420,7 @@ export async function runNoteMap(queryJourney, referenceJourney) {
           const coords=piece.coords;
           if(!Array.isArray(coords) || coords.length<2 || !coords.every(pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Math.abs(pair[0])<=180 && Number.isFinite(pair[1]) && Math.abs(pair[1])<=90))continue;
           const path=coords.map(([lng,lat])=>({lat,lng}));
-          routePositions.push(...path);
+          for(const point of path)routePositions.push(point);
           firstPoint ??= path[0];
           lastPoint=path.at(-1);
           const walking=piece.walking || legs[i].mode==='walking';
@@ -297,7 +431,7 @@ export async function runNoteMap(queryJourney, referenceJourney) {
           if (!labelAt || path.length>labelAt.length) labelAt=path;
         }
         if(firstPoint && lastPoint){
-          drawnLegs++;
+          drawn.add(i);drawnLegs++;
           pin(legs[i].from,firstPoint,1);
           pin(legs[i].to,lastPoint,1);
           const leg=legs[i], walking=leg.mode==='walking';
@@ -330,6 +464,27 @@ export async function runNoteMap(queryJourney, referenceJourney) {
         report();
         parent.postMessage({routeDrawn:complete,...(temporary && {routeIssue:'temporary'})},'quandeck://app');
       }
+      retryLocatedLegs();
+    }
+    function retryLocatedLegs() {
+      if(!journeyReplies)return;
+      for(const [i,leg] of legs.entries()) {
+        if(drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
+        const issue=journeyReplies[i]?.issue || '';
+        if(/额度|拒绝|未授权|403|429|日期超出/.test(issue))continue;
+        const canRefine=index=>!stops[index].placeId && !Number.isFinite(stops[index].lat);
+        if(!canRefine(leg.from) && !canRefine(leg.to))continue;
+        retried.add(i);
+        const waypoint=index=>{
+          const {position,placeId}=marks.get(index);
+          return {...stops[index],lat:position.lat,lon:position.lng,placeId:placeId || stops[index].placeId};
+        };
+        // Directions may reject a translated name even when Places resolves the
+        // exact venue. Retry just the missing leg, preserving mode and departure.
+        void queryJourney({from:waypoint(leg.from),to:waypoint(leg.to),mode:leg.mode,legs:[leg]},request)
+          .then(reply=>{if(reply.routes?.length){journeyReplies[i]=reply;drawJourneys(journeyReplies,true);}})
+          .catch(()=>{});
+      }
     }
     async function loadJourneys() {
       const journeys=new Array(legs.length);
@@ -348,26 +503,39 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       await Promise.all(Array.from({length:Math.min(3,legs.length)},next));
       drawJourneys(journeys);
     }
-    function pin(i,position,rank) {
+    function pin(i,position,rank,identity=stops[i].placeId) {
       const place=stops[i];
       let slot=marks.get(i);
+      const shared=identity && pinsById.get(identity);
+      if(shared && shared!==slot){
+        // Route geometry may have created a provisional endpoint before Places resolved its ID.
+        if(slot)slot.marker.map=null;
+        marks.set(i,shared);
+        slot=shared;select(selected);
+      }
       if(!slot){
-        positions.push(position);
-        const node=document.createElement('button');node.type='button';node.className=legs.length?'pin route-stop':'pin';
+        const node=document.createElement('button');node.type='button';node.className=stops.length>1?'pin route-stop':'pin';
         const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
         const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
         disc.append(number);
         const name=document.createElement('span');name.className='name';name.textContent=place.label;
-        node.append(disc,name);node.setAttribute('aria-label',legs.length?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
+        node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
         node.onclick=()=>{
-          select(i);
-          parent.postMessage({stop:i,coordinate:{lat:slot.position.lat,lon:slot.position.lng,placeId:slot.placeId}},'quandeck://app');
+          const index=marks.get(selected)===slot?selected:i;
+          select(index);
+          parent.postMessage({stop:index,coordinate:{lat:slot.position.lat,lon:slot.position.lng,placeId:slot.placeId}},'quandeck://app');
         };
-        const marker=new AdvancedMarkerElement({map,position,title:place.label,content:node,anchorLeft:legs.length?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+        const marker=new AdvancedMarkerElement({map,position,title:place.label,content:node,anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
         slot={node,disc,marker,rank,position};marks.set(i,slot);
       } else if(rank>slot.rank){
+        if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
         slot.marker.position=position;slot.rank=rank;slot.position=position;
       }
+      if(identity){
+        pinsById.set(identity,slot);
+        slot.placeId=identity;
+      }
+      centerRequestedStop();
       return slot;
     }
     const found=new Map();
@@ -420,25 +588,28 @@ export async function runNoteMap(queryJourney, referenceJourney) {
       slot.disc.append(img);
       slot.disc.setAttribute('data-photo','true');
     }
+    const photos=[];
     async function mark(place,i) {
-      const known=Number.isFinite(place.lat)?{lat:place.lat,lng:place.lon}:undefined;
-      const knownPhoto=legs.length && known ? commonsPhoto(place,known) : undefined;
       const id=JSON.stringify([place.label,place.address,place.placeId,place.lat,place.lon]);
       if(!found.has(id))found.set(id,findPlace(place));
       const fix=await found.get(id);
       if(!fix){
         parent.postMessage({needGuide:i},'quandeck://app');return;
       }
-      const slot=pin(i,fix.position,3);
-      slot.placeId=fix.id;
-      if(!legs.length)return;
-      const fallback=knownPhoto ?? commonsPhoto(place,fix.position);
+      const slot=pin(i,fix.position,3,place.placeId || fix.markerId);
+      report();
+      if(stops.length>1 && !slot.loadingPhoto){
+        slot.loadingPhoto=true;
+        photos.push({slot,place,fix});
+      }
+    }
+    async function loadPhoto({slot,place,fix}) {
       try {
-        const imgUrl=await photoUrl(fix.photo);
-        if(imgUrl){
-          const img=await loadedImage(imgUrl);
+        const picture=await firstPlaceImage(fix.photos);
+        if(picture){
+          const {img,photo}=picture;
           showAvatar(slot,img);
-          for(const author of fix.photo.authorAttributions ?? []){
+          for(const author of photo.authorAttributions ?? []){
             const uri=author.uri?.startsWith('//')?'https:'+author.uri:author.uri;
             if(uri?.startsWith('https://'))credit(author.displayName,uri);
             else if(author.displayName && !credits.has(author.displayName)){
@@ -450,7 +621,7 @@ export async function runNoteMap(queryJourney, referenceJourney) {
         }
       } catch { /* Try the licensed fallback if the Google photo fails. */ }
       try {
-        const photo=await fallback;
+        const photo=await commonsPhoto(place,fix.position);
         if(photo){
           showAvatar(slot,await loadedImage(photo.url));
           credit(photo.credit,photo.source);
@@ -459,10 +630,18 @@ export async function runNoteMap(queryJourney, referenceJourney) {
     }
     parent.postMessage({mapReady:true},'quandeck://app');
     if(noteMap.nativeJourneys && legs.length) void loadJourneys();
+    // Known locations can be plotted before any provider or photo request completes.
+    stops.forEach((place,i)=>{
+      if(Number.isFinite(place.lat) && Number.isFinite(place.lon))pin(i,{lat:place.lat,lng:place.lon},2);
+    });
+    report();
     let cursor=0;
     async function locateNext(){while(cursor<stops.length){const i=cursor++;await mark(stops[i],i);}}
     await Promise.all(Array.from({length:Math.min(3,stops.length)},locateNext));
-    located=true;report();
+    located=true;report();retryLocatedLegs();
+    let photoIndex=0;
+    async function nextPhoto(){while(photoIndex<photos.length)await loadPhoto(photos[photoIndex++]);}
+    await Promise.all(Array.from({length:Math.min(3,photos.length)},nextPhoto));
   } catch (error) {
     retry.hidden = false;
     if(!authFailed){
@@ -483,6 +662,7 @@ export async function queryJourney(note, request) {
   const leg=note.legs?.[0];
   const body={origin:waypoint(note.from),destination:waypoint(note.to),travelMode:modes[note.mode],languageCode:'zh-CN',
     polylineEncoding:'GEO_JSON_LINESTRING',computeAlternativeRoutes:true,polylineQuality:'HIGH_QUALITY'};
+  if(leg?.transitMode && note.mode==='transit')body.transitPreferences={allowedTravelModes:[leg.transitMode]};
   if(leg?.departure && note.mode==='transit'){
     const days=(Date.parse(leg.departure)-Date.now())/86400000;
     if(days < -7 || days>100)return {routes:[],issue:'所选日期超出 Google 的班次查询范围。'};
@@ -490,9 +670,9 @@ export async function queryJourney(note, request) {
   }
   const mask=['routes.polyline','routes.duration','routes.distanceMeters','routes.routeLabels','routes.warnings',
     'routes.localizedValues.transitFare','routes.legs.steps.travelMode','routes.legs.steps.staticDuration','routes.legs.steps.distanceMeters',
-    'routes.legs.steps.transitDetails','routes.legs.steps.navigationInstruction'].join(',');
+    'routes.legs.steps.transitDetails','routes.legs.steps.navigationInstruction',...(note.googleOnly?['routes.legs.steps.polyline','geocodingResults']:[])].join(',');
   const result=await request('https://routes.googleapis.com/directions/v2:computeRoutes',mask,body);
-  return {routes:result.routes || [],source:'Google Maps',...(!result.routes?.length && {issue:'Google 暂未提供这段'+(note.mode==='transit'?'公共交通':'')+'路线。'})};
+  return {routes:result.routes || [],source:'Google Maps',...(note.googleOnly && result.geocodingResults && {geocodingResults:result.geocodingResults}),...(!result.routes?.length && {issue:'Google 暂未提供这段'+(note.mode==='transit'?'公共交通':'')+'路线。'})};
 }
 
 // Executed inside the same origin-bound frame as the Routes API request.
@@ -575,10 +755,13 @@ export function noteMapPage(nonce) {
     #map-controls div button{font-size:18px;min-width:34px}#map-controls div button+button{border-top:1px solid #e8e8eb}
     #map-layers{position:absolute;bottom:44px;left:10px;border-radius:10px;box-shadow:0 2px 7px #18232132}
     #map-controls button[aria-pressed=true]{background:#eee}
-    #status,#retry,#credits{position:absolute;background:white;border:1px solid #ddd;border-radius:10px;padding:6px 10px;box-shadow:0 1px 5px #0002}
+    #status,#retry,#credits,#pending-layers{position:absolute;background:white;border:1px solid #ddd;border-radius:10px;padding:6px 10px;box-shadow:0 1px 5px #0002}
     #status{top:8px;left:10px;right:10px;width:fit-content;max-height:24%;overflow:auto;margin:auto}#retry{top:60px;left:45%}
+    #pending-layers{max-width:calc(100% - 20px);top:8px;right:10px;max-height:28%;overflow:auto}
+    #pending-names{white-space:pre-line;padding-top:4px}
     #credits{bottom:22px;left:8px;font-size:10px;max-width:85%;max-height:20%;overflow:auto}#sources a{display:block;color:inherit}
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
   <div id="map-controls" hidden><button id="map-layers" type="button" aria-pressed="false">◇ 图层</button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
-  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()});</script></html>`;
+  <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
+  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()});</script></html>`;
 }

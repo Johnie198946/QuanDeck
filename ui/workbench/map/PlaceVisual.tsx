@@ -40,12 +40,8 @@ export function PlaceVisual({place,large=false,resolve=false}:{place:GoogleNoteP
       if(opened || !visible || document.hidden || !navigator.onLine)return;
       opened=true;
       const id=++requestId;
-      const makeFrame=()=>host!.googleNoteMapFrame!({from:{label,address,lat,lon,placeId},mode:'walking',visual:true});
       timer=window.setTimeout(()=>{if(id===requestId){clear();requestId++;}},38000);
-      void makeFrame().catch(error=>{
-        if(active && id===requestId && String(error?.message).includes('及时解锁'))return makeFrame();
-        throw error;
-      }).then(url=>{
+      void host!.googleNoteMapFrame!({from:{label,address,lat,lon,placeId},mode:'walking',purpose:'preview'}).then(url=>{
         if(active && id===requestId){origin=new URL(url).origin;setView({key:pointKey,url});}
       }).catch(()=>{if(id===requestId){window.clearTimeout(timer);clear();}});
     }

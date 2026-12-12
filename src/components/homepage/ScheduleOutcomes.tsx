@@ -1,7 +1,7 @@
 import { OutcomeEditButton } from '../../../ui/workbench/OutcomeEditButton';
-import {materialsFor,shelfMaterials} from '../../../ui/workbench/outcomeMaterials';
+import {materialsFor,shelfMaterials} from '../../data/projections/outcomeMaterials';
 import { MaterialShelf,MaterialButtons } from '../../../ui/workbench/MaterialShelf';
-import { outcomeDocument } from '../../../ui/workbench/outcomeDocument';
+import { outcomeDocument } from '../../data/projections/outcomeDocument';
 import { ReviewOutcomeShelf } from '../../../ui/workbench/ReviewOutcomeShelf';
 import { useMemo, useState } from 'react';
 import type { AgendaEntry } from '../../data/agendaSchedule';
@@ -9,7 +9,7 @@ import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { materialTargetKey, type MaterialTarget } from '../../data/materialUse';
 import { outcomeUrl, type NoteTodo } from '../../data/noteTodos';
-import { outcomeShelf } from './outcomeShelf';
+import { outcomeShelf } from '../../data/projections/outcomeShelf';
 import { MaterialFiles } from './MaterialActions';
 import { MaterialFileBody, downloadMaterialFile } from '../../../ui/workbench/MaterialPreview';
 import { ResultContent } from '../results/ResultDocument';
@@ -29,7 +29,10 @@ interface Props {
 export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote,onOpenProject,onOpenResult}:Props) {
   const [filter,setFilter]=useState<Filter>('all'), [query,setQuery]=useState(''), [limit,setLimit]=useState(10);
   const data=useMemo(()=>outcomeShelf(groups,notes,projects),[groups,notes,projects]);
-  const tabs:[Filter,string,number][]=[['all','全部',data.length],['material','有材料',data.filter(x=>x.hasMaterial).length],
+  const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
+  const materialItems = useMemo(()=>reviewLayout ? shelfMaterials(data) : [],[reviewLayout,data]);
+  const tabs:[Filter,string,number][]=[['all',reviewLayout?'全部成果':'全部',data.length],
+    ['material',reviewLayout?'材料明细':'有材料',reviewLayout?materialItems.length:data.filter(x=>x.hasMaterial).length],
     ['used','已引用',data.filter(x=>x.uses.length).length],['empty','待补结果',data.filter(x=>!x.hasMaterial).length]];
   const visible=data.filter(x=>(filter==='all'||(filter==='used'?x.uses.length:filter==='material'?x.hasMaterial:!x.hasMaterial)) &&
     x.search.includes(query.trim().toLocaleLowerCase()));
@@ -38,8 +41,6 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
   const stamp=(at:string)=>new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:zone});
   const shortDate=(at:string)=>new Date(at).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric',timeZone:zone});
 
-  const reviewLayout = document.documentElement.dataset.workbench === 'desktop';
-  const materialItems = useMemo(()=>reviewLayout ? shelfMaterials(data) : [],[reviewLayout,data]);
   const renderOutcome = (row:(typeof data)[number])=>{ const {entry,todo,outcome,resultText,delivered,uses,at,projectName,hasMaterial,latest,trail}=row;
       const documentView=reviewLayout ? outcomeDocument(row) : undefined;
       const title=resultText || outcome?.files?.[0]?.name || delivered[0]?.title || entry.title;
@@ -87,7 +88,7 @@ export function ScheduleOutcomes({groups,notes,projects,zone,onRecord,onOpenNote
       </li>;};
   const filterControls = <div role="group" aria-label="结果筛选">
       {tabs.map(([key,label,count])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setLimit(10);}}>
-        {label}<small>{reviewLayout && key==='material' ? materialItems.length : count}</small></button>)}</div>;
+        {label}<small>{count}{reviewLayout ? (key==='material'?' 件':' 条') : ''}</small></button>)}</div>;
   if (reviewLayout && filter==='material') return <MaterialShelf items={materialItems} filters={filterControls} query={query}
     onQuery={setQuery} limit={limit} onMore={setLimit} openEntry={openEntry} onRecord={onRecord} onOpenResult={onOpenResult}/>;
   if (reviewLayout) return <ReviewOutcomeShelf rows={visible} total={data.length} query={query}

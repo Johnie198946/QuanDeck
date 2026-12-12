@@ -1,3 +1,4 @@
+import { latestRootExecution } from './dispatchRecovery';
 import { hashText } from "./contentHash";
 import { noteMethodMaterials, type NoteDispatchSettings } from "./noteDispatchLogic";
 import type { NoteTaskOrigin } from "./repository";
@@ -239,8 +240,7 @@ export function independentFlightLookup(unit:string,method='') {
 function workDirectory(s: Snapshot, task: Task) {
   const chosen = task.sourceDirectory?.path ?? task.noteWork?.sourceDirectory;
   if (chosen) return directoryKey(chosen);
-  const execution = task.sessionIds.slice().reverse().map(id => s.sessions[id])
-    .find(session => session?.runtime?.purpose === "execution" && !session.runtime.workItemId);
+  const execution = latestRootExecution(s, task.id);
   return directoryKey(execution?.runtime?.connection?.projectPath) ??
     projectDirectory(s, task.noteWork?.agentId ?? execution?.agentId ?? s.defaultAgent);
 }

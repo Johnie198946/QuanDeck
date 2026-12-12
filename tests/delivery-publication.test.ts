@@ -10,9 +10,9 @@ let serial=0;
 const invoke=(s:Snapshot,type:Parameters<typeof applyCollaboration>[1]['type'],taskId:string|undefined,payload:Record<string,unknown>)=>{
   const r=applyCollaboration(s,{projectId:s.project.id,idempotencyKey:`test-${++serial}`,type,taskId,expectedVersion:taskId?s.collaboration?.tasks[taskId]?.version:undefined,payload},{kind:'human'});assert(r.ok,r.message);return r;
 };
-function setup(purpose:'deliverable'|'project_spec'='deliverable',allSpec=false){
+function setup(purpose:'deliverable'|'project_spec'='deliverable',allSpec=false, outcomeNoteTemplate?:'travel'|'briefing'|'research'|'notebook'){
   const s=createEmptySnapshot({id:`p-${++serial}`,name:'成果清单验证'});
-  const taskId=invoke(s,'create_task',undefined,{title:'说明与清单',goal:'交付两件成果',criteria:['来源已核对'],owner:'me'}).resourceId!;
+  const taskId=invoke(s,'create_task',undefined,{title:'说明与清单',goal:'交付两件成果',...(outcomeNoteTemplate && {outcomeNoteTemplate}),criteria:['来源已核对'],owner:'me'}).resourceId!;
   const change=applyDeliveryChange(s,{planId:`delivery:${taskId}`,taskId,expectedVersion:0,idempotencyKey:`define-${++serial}`,reason:'定义逐件交付',operations:['说明','清单'].map((title,i)=>({type:'add' as const,slot:{id:`item${i}`,title,taskKey:taskId,contract:{revision:1,kind:'text' as const,format:'markdown',required:true,criteria:['内容完整'],purpose:i===0||allSpec?purpose:'deliverable'}}}))});assert(change.ok,change.message);
   return {s,taskId,slots:change.slots};
 }
@@ -88,3 +88,22 @@ function submit(s:Snapshot,taskId:string,bodies=['独立说明正文','独立清
   assert.equal(s.integration!.revisions.find(r=>r.id===s.integration!.drafts[nextDraft.id].revisionId)!.sections[0].body,'发布后新规范');assert.deepEqual(s.integration!.versions.find(v=>v.id===version.id),version);
 }
 console.log('delivery publication and specification maintenance invariants passed');
+
+{
+  const {s,taskId}=setup('deliverable',false,'research');
+  assert.equal(s.tasks[taskId].outcomeNoteTemplate,'research');
+  submit(s,taskId);
+  const request={scope:{taskId},expectedFingerprint:previewDeliveryPublication(s,{taskId}).fingerprint,reviewed:true as const,idempotencyKey:'typed-edition'};
+  const first=publishDeliveryIn(s,request);
+  assert.ok(first.ok,first.message);
+  const frozen=structuredClone(s.integration!.versions.find(row=>row.id===first.versionId)!);
+  assert.equal(frozen.outcomeNoteTemplate,'research');
+  s.project.outcomeNoteTemplate='briefing';
+  const changed=previewDeliveryPublication(s,{taskId});
+  assert.equal(changed.publishedVersion?.current,false);
+  assert.equal(publishDeliveryIn(s,{...request,idempotencyKey:'stale-template'}).code,'PUBLICATION_CHANGED');
+  const second=publishDeliveryIn(s,{...request,expectedFingerprint:changed.fingerprint,idempotencyKey:'new-template'});
+  assert.ok(second.ok,second.message);
+  assert.equal(s.integration!.versions.find(row=>row.id===second.versionId)?.outcomeNoteTemplate,'briefing');
+  assert.deepEqual(s.integration!.versions.find(row=>row.id===first.versionId),frozen);
+}

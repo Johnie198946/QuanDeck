@@ -1,5 +1,8 @@
 # QuanDeck
 
+开发入口见[客户端架构与模块协议](docs/client-architecture.md)，包含业务数据归属、桌面与 HTTP 边界、界面组件及成果笔记模板。
+
+
 把笔记、灵感画布、任务和成果放在同一个桌面工作台。笔记、画布和任务支持离线编辑与保存，Agent 和网页查询使用相应的网络连接。
 
 ![QuanDeck 首页，左侧是日程，右侧是任务管理](docs/images/workbench-current.png)

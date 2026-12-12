@@ -1,5 +1,5 @@
 import {TaskChoiceRequests} from '../../../ui/workbench/TaskReviewPanel';
-import {reportState,reportRound} from '../../../ui/workbench/projectTaskDeliveries';
+import {reportState,reportRound} from '../../data/projections/projectTaskDeliveries';
 import {ResultReviewEntry} from '../../../ui/workbench/ResultReviewEntry';
 import { useId as useProjectOutcomeId } from 'react';
 import { ProjectOutcomeEmpty, ProjectOutcomeIndex, ProjectOutcomeSearch } from '../../../ui/workbench/ProjectOutcomeReview';

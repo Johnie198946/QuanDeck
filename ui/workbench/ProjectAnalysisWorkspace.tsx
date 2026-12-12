@@ -1,3 +1,4 @@
+import {collectMapPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {flushSync} from 'react-dom';
 import {ProjectCollectionDrawer,type CollectedReply} from './ProjectCollectionDrawer';
 import type { TripSource } from '../../src/data/tripPlan';
@@ -11,7 +12,7 @@ import { AnalysisOutput, AnalysisQuestions } from './AnalysisQuestions';
 import { AnalysisHeaderTarget } from './AnalysisHeaderPortal';
 import { ProjectAnalysisChat } from './ProjectAnalysisChat';
 import { ProjectBranchSummary } from './ProjectBranchSummary';
-import { buildProjectBranches } from './projectBranches';
+import { buildProjectBranches } from '../../src/data/projections/projectBranches';
 import { providedInputs, type AnalysisEngine, type GenerationEvidence } from './analysisRecord';
 import { generateBrief, hasProjectAnalyst, readBrief, type Brief } from './analysisBrief';
 import { ProjectAnalysisEditor, type ProjectAnalysisEditorHandle, type AnalysisCapture } from './ProjectAnalysisEditor';
@@ -257,7 +258,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
   return <main className="qpa-workspace" aria-label="项目分析" data-mobile-tasks={mobileTasks||undefined}>
     <div className="qpa-columns qpa-chat-desk">
     <header className="qpa-bar qd-detail-titlebar">
-      <button type="button" className="qpa-icon" aria-label="返回项目列表" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
+      <button type="button" className="qpa-icon" aria-label="返回上一页" title="返回上一页" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
       {editingName?<form className="qpa-name-form" onSubmit={rename}><input autoFocus aria-label="项目名称" value={newName} maxLength={80}
         onFocus={e=>e.target.select()} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setEditingName(false);}}/>
         <button type="submit" aria-label="保存项目名称" disabled={!newName.trim()||savingName}><Icon name="check" size={16}/></button></form>:
@@ -274,7 +275,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
           event.preventDefault();setShowOverview(false);tasksButton.current?.focus();
         }
       }}>
-        <div role="group" aria-label="项目视图" className="qpa-view-strip">
+        <div role="group" aria-label="项目视图" className="qd-header-controls qpa-view-strip">
           <button type="button" ref={tasksButton} aria-label="项目任务总览" aria-expanded={showOverview}
             onClick={()=>setShowOverview(!showOverview)}><Icon name="list-bullets" size={16}/>任务</button>
           <button type="button" aria-pressed={!editingNote && !showOverview} onClick={()=>{
@@ -338,6 +339,7 @@ export function ProjectAnalysisWorkspace({projectId, onBack, renderEditor, onOpe
         void showDrawer(collection??null,false,source);
       }} onClose={()=>setCollectionDraft(undefined)} onCreate={async (name,folderId)=>{
         await saveReplyCollection(projectId,collectionDraft.id,true,name,folderId);
+        collectMapPhoto(collectionDraft.text,undefined,name);
         flushSync(()=>setCollectionDraft(undefined));
         await showDrawer({...collectionDraft,title:name});
       }}/>}

@@ -408,9 +408,9 @@ export function createGoogleMapsPilot({ openExternal, port = 43827 }) {
     open: (key, legs) => serialize(() => issue({key,legs:pilotLegs(legs).map(withRailway),isD4:legs===undefined},false)),
     frame: (key, input) => serialize(() => {
       const noteMap=noteMapRequest(input);
-      const railway=noteMap.routeOnly && noteMap.mode==='transit' && noteMap.to && withRailway({from:noteMap.from,to:noteMap.to}).railway;
+      const railway=!noteMap.googleOnly && noteMap.routeOnly && noteMap.mode==='transit' && noteMap.to && withRailway({from:noteMap.from,to:noteMap.to}).railway;
       const reference=railway ? {coordinates:railway.coordinates,source:'日本国土交通省·铁路数据（2024），CC BY 4.0'}
-        : noteMap.routeOnly && noteMap.mode==='transit' && noteMap.to && kyotoRailReference(noteMap.from,noteMap.to);
+        : !noteMap.googleOnly && noteMap.routeOnly && noteMap.mode==='transit' && noteMap.to && kyotoRailReference(noteMap.from,noteMap.to);
       return issue({key,noteMap,...(reference && {reference})},true);
     }),
     close: () => serialize(close),

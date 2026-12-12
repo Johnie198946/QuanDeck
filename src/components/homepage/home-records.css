@@ -1,4 +1,4 @@
-html[data-workbench=desktop] .qd-product-home .qh-record-row {
+html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row {
   display: flex;
   align-items: center;
   width: 100%;
@@ -14,9 +14,9 @@ html[data-workbench=desktop] .qd-product-home .qh-record-row {
   white-space: nowrap;
   cursor: pointer;
 }
-html[data-workbench=desktop] .qd-product-home .qh-record-row:hover { background: var(--qr-hover); }
-html[data-workbench=desktop] .qd-product-home .qh-task-record + .qh-task-record { box-shadow: inset 0 1px var(--qr-line); }
-html[data-workbench=desktop] .qd-product-home .qh-record-row:focus-visible {
+html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row:hover { background: var(--qr-hover); }
+html[data-workbench=desktop] .qh-panel-projects .qh-task-record + .qh-task-record { box-shadow: inset 0 1px var(--qr-line); }
+html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row:focus-visible {
   outline: 2px solid var(--qr-accent);
   outline-offset: -2px;
 }
@@ -98,7 +98,7 @@ html[data-workbench=desktop] .qd-product-home .qh-record-row:focus-visible {
   overscroll-behavior: contain;
 }
 @media (max-width: 520px) {
-  html[data-workbench=desktop] .qd-product-home .qh-record-row { gap: 6px; padding-inline: 4px; }
+  html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record-row { gap: 6px; padding-inline: 4px; }
   .qh-record-dialog-head { padding: 14px; }
   .qh-record-dialog-body { padding: 12px 14px 16px; }
 }

@@ -95,7 +95,9 @@ try {
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "帮你记", exact: true })
     .click();
-  const card = page.locator('[data-answer-id="e1"]');
+  await page.getByRole("button", { name: "排练清单", exact: true }).click();
+  await page.getByRole("tab", { name: "批注", exact: true }).click();
+  const card = page.locator('.qn-comment-card[data-comment-id="answer:e1"]');
   const figure = card.locator("figure.qn-answer-chart");
   await figure.scrollIntoViewIfNeeded();
   for (const type of ["bar", "line", "area", "dot", "donut"]) {
@@ -122,12 +124,14 @@ try {
   await page.waitForFunction(
     () => document.querySelector('img[alt="现场座位"]')?.naturalWidth === 1,
   );
-  assert.equal(remote, 0);
-  await card.getByRole("button", { name: /加载图片.*排练室/ }).click();
+  await card.getByRole("img", { name: "排练室", exact:true }).scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('img[alt="排练室"]')?.naturalWidth === 1);
   assert.equal(remote, 1);
-  await card.getByRole("button", { name: "确认修改笔记" }).click();
-  await card.getByText("已保存的修改").waitFor();
+  await card.getByRole("button", { name: "回答详情" }).click();
+  const detail = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "关闭回答面板" }) });
+  await detail.getByRole("button", { name: "确认修改笔记" }).click();
+  await detail.getByText("已保存的修改").waitFor();
+  await detail.getByRole("button", { name: "关闭回答面板" }).click();
   assert.equal(
     await page.evaluate(
       () => JSON.parse(localStorage.getItem("quandeck.personal-knowledge.v1")).notes[0].body,

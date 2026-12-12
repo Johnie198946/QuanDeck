@@ -1,3 +1,4 @@
+import questionLimits from '../../desktop/app/question-limits.json';
 import type { ChatQuoteSource, ProjectChatQuote } from '../../src/data/projectChatRecords';
 export type { ChatQuoteSource, ProjectChatQuote } from '../../src/data/projectChatRecords';
 
@@ -5,12 +6,10 @@ export const quoteSourceLabel:Record<ChatQuoteSource,string>={
   analysis:'项目分析', assistant:'助手回复', user:'你的消息',
 };
 
-// The desktop question receiver accepts at most 6,000 UTF-16 code units per passage.
-export const quoteLimit=6000;
 export function readQuoteDraft(key:string):ProjectChatQuote|undefined {
   try {
     const q=JSON.parse(sessionStorage.getItem(key) || 'null');
-    if(q && typeof q.text==='string' && q.text.trim() && q.text.length<=quoteLimit &&
+    if(q && typeof q.text==='string' && q.text.trim() && q.text.length<=questionLimits.quoteChars &&
        Object.prototype.hasOwnProperty.call(quoteSourceLabel,q.source) && typeof q.sourceId==='string' &&
        Number.isInteger(q.offset) && typeof q.before==='string' && typeof q.after==='string')return q;
   } catch { /* This draft has no saved quotation. */ }

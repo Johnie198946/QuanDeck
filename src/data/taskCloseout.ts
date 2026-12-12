@@ -1,3 +1,4 @@
+import { noteQueryOutcome } from './relayReply';
 import { isCollaborationArtifactFresh, taskKey, type CollaborationTask } from './collaboration';
 import { currentChangeRequest } from './deliveryReview';
 import { resultExcerpt } from './resultExcerpt';
@@ -5,6 +6,7 @@ import type { Snapshot } from './types';
 
 export interface CloseoutEntry {
   key: string; itemId?: string; title: string; label: string; summary: string; goal: string;
+  query?: ReturnType<typeof noteQueryOutcome>;
   artifactId?: string; artifactTitle?: string; reviewNote?: string; criteria: string[]; remaining: string[];
   returned: boolean; pending: boolean; accepted: boolean; needsUpdate: boolean; settled: boolean;
 }
@@ -44,11 +46,12 @@ export function taskCloseouts(s: Snapshot) {
     const accepted=!!artifact && row?.status==='done' && !needsUpdate && !row.legacyCompletion &&
       row.acceptedArtifactId===artifact.id && review?.verdict==='accepted';
     const goal=spec?.goal || task.originalTitle || task.title;
-    const recorded=row?row.status==='done':!!task.completion;
+    const query = !row?.workItemId ? noteQueryOutcome(s,taskId) : undefined;
+    const recorded = !!query?.confirmed || (row ? row.status==='done' : !!task.completion);
     const summary=handoff?.content?.summary || artifact?.body || published.get(key)?.body;
     return { key, itemId:row?.workItemId, title:row?.title??task.title,
-      label: returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进',
-      summary:resultExcerpt(summary||row?.blockReason||goal), goal, artifactId:artifact?.id, artifactTitle:artifact?.title || published.get(key)?.title,
+      query, label: query?.label ?? (returned?'待修改':needsUpdate?'需复核':accepted?'已验收':pending?'待验收':recorded?'已记录完成':row?labels[row.status]:'待推进'),
+      summary:resultExcerpt(query?.text||summary||row?.blockReason||goal), goal, artifactId:artifact?.id, artifactTitle:artifact?.title || published.get(key)?.title,
       criteria:spec?.criteria??[], reviewNote:review?.note, remaining:sub?.unresolved??[],
       returned, pending, accepted, needsUpdate, settled:recorded&&!needsUpdate&&!pending };
   }

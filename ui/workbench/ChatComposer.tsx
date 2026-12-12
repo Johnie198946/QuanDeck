@@ -1,3 +1,4 @@
+import questionLimits from '../../desktop/app/question-limits.json';
 import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import './chat-composer.css';
@@ -11,7 +12,7 @@ export function ChatComposer({ onSend, field, before, actions, send }: {
 }) {
   return <form className="qpc-composer" onSubmit={event=>{event.preventDefault();onSend();}}>
     {before}
-    <textarea rows={1} maxLength={1200} {...field} onKeyDown={event=>{
+    <textarea rows={1} maxLength={questionLimits.questionChars} {...field} onKeyDown={event=>{
       field.onKeyDown?.(event);
       if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.repeat ||
           event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;

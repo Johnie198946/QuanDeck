@@ -1,0 +1,67 @@
+import type {TravelMode, TravelPhoto} from './travelRoute';
+
+export interface GoogleNotePoint {
+  label: string;
+  address?: string;
+  lat?: number;
+  lon?: number;
+  placeId?: string;
+  kind?: string;
+  photo?: TravelPhoto;
+  photoUrl?: string;
+  receiptPhotos?: string[];
+}
+
+/** A thumbnail is a temporary provider URL for this search, never saved in the itinerary. */
+export type PlaceSearchResult = GoogleNotePoint & {
+  url:string;
+  thumbnail?:{url:string; credit:string; source:string};
+};
+
+type GoogleMapsStop = Required<Pick<GoogleNotePoint, 'label' | 'lat' | 'lon'>>;
+export type GoogleMapsLeg = {from: GoogleMapsStop; to: GoogleMapsStop; departure?: string};
+export type GoogleNoteMode = TravelMode;
+export interface GoogleNoteLeg {
+  from: number;
+  to: number;
+  mode: GoogleNoteMode;
+  departure?: string;
+  label?: string;
+  transitMode?:'BUS'|'RAIL';
+  googleOnly?:boolean;
+}
+
+export interface GoogleNoteRoute {
+  from: GoogleNotePoint;
+  to?: GoogleNotePoint;
+  stops?: GoogleNotePoint[];
+  legs?: GoogleNoteLeg[];
+  mode: GoogleNoteMode;
+}
+
+export type GoogleNoteFrameRequest = GoogleNoteRoute & (
+  | {purpose?: 'map'; nativeJourneys?: boolean}
+  | {purpose:'search';textOnly?:boolean}
+  | {purpose: 'directions' | 'locate' | 'guide' | 'preview'}
+);
+
+export interface PlaceGuide {
+  title:string; lat?:number; lon?:number; category?:string; address?:string; summary?:string; summarySource?:string; summaryProvider:string;
+  photosUnavailable?:boolean; photos:{url:string;credit:string;source?:string;authors?:{name:string;url?:string;avatar?:string}[]}[]; items:{heading?:string;text:string;source:string;provider:string}[];
+  hours?:string[]; official?:string; phone?:string; map?:string; attributions?:{name:string;url?:string}[]; access?:string; accessSource?:string; rating?:number; reviews?:number;
+}
+export type NoteDeviceLocation = {status:'ready';lat:number;lon:number;accuracy:number}
+  | {status:'denied'|'timeout'|'unavailable'};
+
+export interface MapAccessStatus { configured: boolean; automatic?: boolean }
+
+/** An explicit list of legs may be empty when a canvas only contains independent places. */
+export function routeStops(route: GoogleNoteRoute): GoogleNotePoint[] {
+  return route.stops?.length ? route.stops : route.to ? [route.from, route.to] : [route.from];
+}
+
+export function routeLegs(route: GoogleNoteRoute): GoogleNoteLeg[] {
+  if (route.legs) return route.legs;
+  if (!route.to) return [];
+  return routeStops(route).slice(1).map((_, index) => ({from: index, to: index + 1, mode: route.mode}));
+}

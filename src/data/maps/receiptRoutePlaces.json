@@ -1,0 +1,151 @@
+{
+  "Dubai": {
+    "aliases": [
+      "迪拜",
+      "杜拜",
+      "دبي"
+    ],
+    "places": [
+      {
+        "names": [
+          "Dukes The Palm",
+          "Dukes 酒店",
+          "Dukes",
+          "Dukes The Palm Dubai Hotel",
+          "Dukes The Palm, a Royal Hideaway Hotel, Dubai"
+        ],
+        "name": "Dukes The Palm Dubai Hotel",
+        "lat": 25.1120798,
+        "lon": 55.1377278,
+        "source": "https://www.openstreetmap.org/way/658699811",
+        "kind": "hotel",
+        "landmark": "棕榈岛主干西侧的海滨酒店与海湾"
+      },
+      {
+        "names": [
+          "Atlantis Hotel",
+          "亚特兰蒂斯",
+          "Atlantis The Palm Dubai",
+          "Atlantis, The Palm"
+        ],
+        "name": "Atlantis Hotel",
+        "lat": 25.1304806,
+        "lon": 55.117161,
+        "source": "https://www.openstreetmap.org/way/89790675",
+        "kind": "hotel",
+        "landmark": "棕榈岛新月堤上的粉色双翼酒店和中央尖拱"
+      },
+      {
+        "names": [
+          "The View at the Palm",
+          "The View at The Palm Dubai"
+        ],
+        "name": "The View at The Palm",
+        "lat": 25.1139697,
+        "lon": 55.1398328,
+        "source": "https://www.openstreetmap.org/node/8886830675",
+        "kind": "viewpoint",
+        "landmark": "棕榈塔顶的露天观景甲板与棕榈形岛屿"
+      },
+      {
+        "names": [
+          "Palm Jumeirah Mall",
+          "Nakheel Mall"
+        ],
+        "name": "Palm Jumeirah Mall",
+        "lat": 25.1139813,
+        "lon": 55.1383405,
+        "source": "https://www.openstreetmap.org/way/104655711",
+        "kind": "mall",
+        "landmark": "棕榈岛主干上的购物中心与棕榈塔"
+      },
+      {
+        "names": [
+          "Palm West Beach",
+          "Palm West Beach Dubai",
+          "West Beach"
+        ],
+        "name": "West Beach",
+        "lat": 25.1067845,
+        "lon": 55.1437267,
+        "source": "https://www.openstreetmap.org/way/953802171",
+        "kind": "beach",
+        "landmark": "西向沙滩、棕榈海滨步道与夕阳"
+      },
+      {
+        "names": [
+          "Souk Madinat Jumeirah",
+          "古城市集"
+        ],
+        "name": "Souk Madinat Jumeirah",
+        "lat": 25.1334241,
+        "lon": 55.1857858,
+        "source": "https://www.openstreetmap.org/way/202638341",
+        "kind": "market",
+        "landmark": "风塔、运河和传统木船沿岸的阿拉伯市集"
+      },
+      {
+        "names": [
+          "Dubai Marina",
+          "迪拜滨海"
+        ],
+        "name": "Dubai Marina",
+        "lat": 25.0786415,
+        "lon": 55.1352524,
+        "source": "https://www.openstreetmap.org/relation/11912728",
+        "kind": "district",
+        "landmark": "高层住宅围合的游艇港湾"
+      },
+      {
+        "names": [
+          "Marina Walk",
+          "Dubai Marina Walk"
+        ],
+        "name": "Marina Walk",
+        "lat": 25.0725065,
+        "lon": 55.135848,
+        "source": "https://www.openstreetmap.org/way/200911541",
+        "kind": "promenade",
+        "landmark": "沿游艇港水湾延展的人行步道和塔楼"
+      },
+      {
+        "names": [
+          "Dubai Marina Mall"
+        ],
+        "name": "Dubai Marina Mall",
+        "lat": 25.0766362,
+        "lon": 55.1402187,
+        "source": "https://www.openstreetmap.org/way/200915107",
+        "kind": "mall",
+        "landmark": "港湾水岸的商场圆顶与游艇"
+      },
+      {
+        "names": [
+          "The Beach Dubai Marina",
+          "The Beach JBR Dubai",
+          "JBR The Beach",
+          "JBR"
+        ],
+        "name": "The Beach",
+        "lat": 25.0763584,
+        "lon": 55.1315356,
+        "source": "https://www.openstreetmap.org/way/26470135",
+        "kind": "beach",
+        "landmark": "沙滩后方的高楼与海滨商业步道"
+      },
+      {
+        "names": [
+          "Bluewaters",
+          "Bluewaters Island",
+          "蓝水岛"
+        ],
+        "name": "Bluewaters",
+        "lat": 25.0776155,
+        "lon": 55.122923,
+        "source": "https://www.openstreetmap.org/way/1090798761",
+        "kind": "island",
+        "landmark": "步行桥连到人工岛、近岸的 Ain Dubai 摩天轮"
+      }
+    ]
+  }
+}

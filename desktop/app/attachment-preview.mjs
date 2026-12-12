@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { storedMethodBoards } from './workspace-evidence.mjs';
 import { parseOfficePreview } from './office-preview.mjs';
 
-export const PREVIEW_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'mov', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt', 'md', 'html', 'htm'];
-const types = { png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'], mp4: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'], pdf: ['pdf', 'application/pdf'], docx: ['document'], xlsx: ['spreadsheet'], pptx: ['slides'], csv: ['text'], txt: ['text'], md: ['text'], diff: ['text'], patch: ['text'], html: ['html'], htm: ['html'] };
+export const PREVIEW_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp4', 'webm', 'mov', 'pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt', 'md', 'html', 'htm'];
+const types = { svg: ['image', 'image/svg+xml'], png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'], mp4: ['video', 'video/mp4'], mov: ['video', 'video/quicktime'], webm: ['video', 'video/webm'], pdf: ['pdf', 'application/pdf'], docx: ['document'], xlsx: ['spreadsheet'], pptx: ['slides'], csv: ['text'], txt: ['text'], md: ['text'], diff: ['text'], patch: ['text'], html: ['html'], htm: ['html'] };
 const sourceExtension = /\.(?:c|cc|cpp|h|hpp|java|kt|swift|go|rs|py|rb|ts|tsx|js|jsx|mjs|cjs|vue|svelte|css|scss|sql|sh|json|ya?ml|toml|xml|diff|patch)$/i;
 const kindOf = file => types[path.extname(file).slice(1).toLowerCase()];
 const inside = (root, file) => file !== root && file.startsWith(root + path.sep);
@@ -18,6 +18,11 @@ const maximum = kind => kind === 'video' ? 120 * 1024 * 1024 : 20 * 1024 * 1024;
 export function parseAttachment(bytes, file) {
   const type = kindOf(file); if (!type) throw new Error('此文件格式暂不支持预览');
   if (bytes.length > maximum(type[0])) throw new Error('文件过大，无法在此预览');
+  // SVG is displayed exclusively by an img element with an image MIME, never as an active document.
+  if (type[1] === 'image/svg+xml') {
+    const head=bytes.subarray(0,4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+    if (!/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|>)/i.test(head)) throw Error('SVG 图片内容无效');
+  }
   if (type[0] === 'html') return { kind: 'html', html: bytes.toString('utf8') };
   if (['document', 'spreadsheet', 'slides'].includes(type[0])) {
     return parseOfficePreview(bytes, type[0]);
@@ -249,6 +254,17 @@ export function knowledgeAttachment(library, ownerId, fileId) {
     if (ownerId && note.id !== ownerId) continue;
     const file = note.attachments?.find(item => item.id === fileId);
     if (file) return file;
+    const routeArt = Object.values(note.routeCards ?? {}).map(card => card?.artwork);
+    const plan = note.projectTripPlan;
+    if (plan) {
+      const items = [...(plan.ideas ?? []), ...(plan.days ?? []).flatMap(day => day.items ?? [])];
+      routeArt.push(...items.map(item => item.routeAtlas?.artwork), ...(plan.days ?? []).map(day => day.routeCard?.artwork));
+    }
+    for (const art of routeArt) {
+      if (art?.version !== 1 || art.noteId !== note.id) continue;
+      const owned = [art.file, art.diagram?.file].find(file => file?.id === fileId && file.type === 'image/png');
+      if (owned) return owned;
+    }
     for (const record of note.records ?? []) {
       const attachment = record.attachments?.find(item => item.id === fileId);
       if (attachment) return attachment;

@@ -1,3 +1,10 @@
+import {noteExpansionTravelFields} from '../../data/noteTravelContext';
+import {TravelReceiptContent} from './TravelReceiptContent';
+import { HtmlPreview } from '../runtime/HtmlPreview';
+import { standaloneHtml } from '../runtime/htmlAnnotation';
+import { InlineAttachmentPreview } from '../runtime/AttachmentPreview';
+import { ReplyResourceImage } from '../results/ReplyResourcePreview';
+import {ReceiptNote,useReplyMarkdownPlugins} from '../results/receiptMarkdownSections';
 import { createContext, useContext, isValidElement, memo, useState } from "react";
 import type { KnowledgeLibrary, NoteExpansion } from "../../data/knowledgeNotes";
 import type { OutputAttachment } from "../../data/types";
@@ -8,26 +15,6 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { answerEmphasis } from "./answerEmphasis";
-
-function RemoteNoteImage({ src, alt }: { src: string; alt: string }) {
-  const [phase, setPhase] = useState<"idle" | "load" | "failed">("idle");
-  if (phase === "load")
-    return (
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setPhase("failed")}
-      />
-    );
-  return (
-    <button type="button" className="qd-link" onClick={() => setPhase("load")}>
-      {phase === "failed" ? "重新加载图片" : "加载图片"} · {alt}
-    </button>
-  );
-}
 
 export function NoteAnswerFigure({children, expansion}: {children?: React.ReactNode; expansion?: NoteExpansion}) {
   if (
@@ -70,6 +57,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   text,
   imageUrls,
   noteId,
+  runId,
   files,
   full = false,
   expansion,
@@ -77,6 +65,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
 }: {
   text: string;
   noteId?: string;
+  runId?: string;
   files?: OutputAttachment[];
   full?: boolean;
   expansion?: NoteExpansion;
@@ -84,6 +73,10 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   imageUrls: ReadonlyMap<string, string>;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const note=useContext(ReceiptNote);
+  const plugins=useReplyMarkdownPlugins(true);
+  const html = standaloneHtml(text);
+  if (html !== undefined) return <HtmlPreview html={html} name="HTML 回复" runId={runId}/>;
   // Keep the original Markdown (including tables and fenced code) intact in the full view.
   const paragraphs = text.trim().split(/\n\s*\n/);
   const first = paragraphs.find((p) => p.trim() && !/^\s*(?:[#|>\x60~]|[-*+] |\d+[.)] )/u.test(p));
@@ -96,26 +89,32 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
     paragraphs.length > 1
       ? first
       : undefined;
-  return (
+  const original=(
     <div className="qd-answer-reading">
       <div className="qd-answer-content" data-experience-note={expansion ? noteId : undefined} data-experience-answer={expansion?.id}>
         <FigureExpansion.Provider value={expansion}><ReactMarkdown
           skipHtml
           remarkPlugins={[remarkGfm, answerEmphasis]}
+          rehypePlugins={plugins}
           urlTransform={(url, key) =>
-            key === "src" && /^attachment:[a-z0-9-]+$/i.test(url) ? url : defaultUrlTransform(url)
+            (key === "src" || key === "href") && /^attachment:[a-z0-9-]+$/i.test(url) ? url :
+              key === 'href' && runId && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)
           }
           components={{
-            a: ({ href, children }) => (
-              <a href={href} target="_blank" rel="noreferrer">
-                {children}
-              </a>
-            ),
+            a: ({ href, children }) => {
+              const isHtml = (file:OutputAttachment) => /\.html?$/i.test(file.name);
+              const file = files?.find(file => isHtml(file) && href === 'attachment:' + file.id);
+              if (file && noteId) return <InlineAttachmentPreview noteFile={{noteId,file}} attachment={{name:file.name,path:href!}}/>;
+              if (href && runId && !href.startsWith('//') && /\.html?$/i.test(href) &&
+                (!/^[a-z][\w+.-]*:/i.test(href) || /^file:\/\/\//i.test(href)))
+                return <InlineAttachmentPreview runId={runId} attachment={{name:href.split('/').at(-1) || 'HTML 回复',path:href}}/>;
+              return <a href={defaultUrlTransform(href || '') || undefined} target="_blank" rel="noreferrer">{children}</a>;
+            },
             pre: AnswerCode,
             img: ({ src, alt }) => {
               const label = alt || "笔记插图";
               if (typeof src === "string" && /^https:\/\//i.test(src))
-                return <RemoteNoteImage key={src} src={src} alt={label} />;
+                return <ReplyResourceImage key={src} src={src} alt={label} />;
               const id =
                 typeof src === "string" && src.startsWith("attachment:") ? src.slice(11) : "";
               const url = imageUrls.get(id);
@@ -175,4 +174,9 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
       )}
     </div>
   );
+  if(!expansion)return original;
+  const history=library?.notes.find(n=>n.id===noteId)?.expansions ?? (note?.id===noteId ? note?.expansions : undefined);
+  return <TravelReceiptContent reply={{id:expansion.id,at:expansion.at,title:expansion.question,
+    ...noteExpansionTravelFields(expansion,history)
+  }} body={text}>{original}</TravelReceiptContent>;
 });

@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { answerEmphasis } from './answerEmphasis';
 import { includeNoteLinkAddresses } from './noteClipboard';
+import { safeNoteUrl } from './NoteInlineCards';
 
 // Use the rendered paragraphs for plain-text targets and keep real cells for rich paste.
 function clipboardText(content: HTMLElement) {
@@ -35,7 +36,9 @@ function clipboardText(content: HTMLElement) {
   }
 }
 
-export function NoteAnswerCopyButton({ answer, iconOnly = false }: { answer: string; iconOnly?: boolean }) {
+export function NoteAnswerCopyButton({ answer, iconOnly = false, includeImageSources = false }: {
+  answer: string; iconOnly?: boolean; includeImageSources?: boolean;
+}) {
   const [feedback, setFeedback] = useState('');
   const [preparing, setPreparing] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -81,7 +84,10 @@ export function NoteAnswerCopyButton({ answer, iconOnly = false }: { answer: str
     </button>
     {preparing && <div ref={content} className="qd-answer-clipboard" aria-hidden="true" inert>
       <ReactMarkdown skipHtml remarkPlugins={[remarkGfm, answerEmphasis]} components={{
-        img: ({ alt }) => <span>{alt}</span>,
+        img: ({ alt, src }) => {
+          const href = includeImageSources && typeof src === 'string' ? safeNoteUrl(src) : '';
+          return href ? <a href={href}>{alt || '图片来源'}</a> : <span>{alt}</span>;
+        },
         input: ({ checked }) => <span>{checked ? '☑ ' : '☐ '}</span>,
       }}>{answer}</ReactMarkdown>
     </div>}

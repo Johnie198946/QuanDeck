@@ -69,8 +69,10 @@ try {
       assert(await item.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'row overflows at '+width);
     }
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page overflows at '+width);
-    const groups = await Promise.all(['个人日程','AI 任务日程'].map(name=>agenda.getByRole('region',{name,exact:true}).boundingBox()));
-    assert(groups[1].y >= groups[0].y + groups[0].height - 1,'agenda groups follow reading order');
+    const rows = agenda.getByRole('list',{name:'日程事项',exact:true}).getByRole('listitem');
+    assert.equal(await rows.count(),3);
+    const boxes = await Promise.all((await rows.all()).map(row=>row.boundingBox()));
+    assert(boxes.every((box,i)=>i===0 || box.y >= boxes[i-1].y + boxes[i-1].height-1),'all items form one list');
     if(output) await agenda.screenshot({path:path.join(output,'agenda-'+width+'.png')});
   }
   await task.press('Enter');
@@ -96,8 +98,24 @@ try {
   assert.equal(await checkbox.isChecked(),false);
   await close();
   await answer.click();
-  await detail.getByRole('button',{name:'查看回答'}).press('Enter');
-  await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
+  const source = detail.locator('details').filter({has:page.locator('summary').filter({hasText:'来自'})});
+  const summary = source.locator('summary');
+  const target = source.getByText(noteTitle,{exact:true});
+  await detail.getByText('展览厅需要预约。',{exact:true}).waitFor();
+  assert.equal(await target.isVisible(),false);
+  await summary.press('Enter');
+  await target.waitFor();
+  for(const width of [1320,390]) {
+    await page.setViewportSize({width,height:900});
+    assert(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'detail overflows at '+width);
+    assert.equal(await page.locator('dialog:modal').count(),1,'source stays within the original dialog');
+  }
+  await summary.press('Enter');
+  assert.equal(await target.isVisible(),false);
+  await page.keyboard.press('Escape');
+  await detail.waitFor({state:'hidden'});
+  assert(await answer.evaluate(el=>el===document.activeElement),'closing detail restores the agenda entry');
+  assert.equal(await page.getByRole('textbox',{name:'笔记正文'}).count(),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS agenda status colors, progress history, completion/reopen, answer navigation and single-column geometry at '+widths.join('/')+' px.');
+  console.log('PASS agenda status colors, progress history, completion/reopen, in-place question/source, focus restoration and single-column geometry at '+widths.join('/')+' px.');
 } finally {await browser.close();}

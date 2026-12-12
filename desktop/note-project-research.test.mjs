@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRuntimeDriver } from '../scripts/runtime/driver.mjs';
-import { createAssistantRequests } from './app/knowledge-source.mjs';
+import { createAssistantRequests } from './app/assistant-protocol.mjs';
 import { projectResearchPrompt, projectEvidenceReceipt, relayProjectChat } from './app/note-project-research.mjs';
 
 test('note relay sends the complete recorded memory once and never inserts source excerpts', () => {

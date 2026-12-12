@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import { Icon } from '../ui/Icon';
 import { briefDate, evidenceLabels } from './BriefTaskTrail';
-import type { BriefEvidence, ProjectBrief } from './projectBriefs';
+import type { BriefEvidence, ProjectBrief } from '../../data/projections/projectBriefs';
 
 interface Props {
   records: BriefEvidence[];

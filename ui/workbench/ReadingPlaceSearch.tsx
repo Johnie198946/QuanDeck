@@ -2,9 +2,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { Icon } from '../../src/components/ui/Icon';
 import { menuOffset, menuSide, menuSpace } from './menuPosition';
 import { directPlace, keyOfPlace, localChoices, manualPlace, uniqueChoices, type PlaceChoice } from './placeSuggestions';
-import type { ReadingPlace } from './readingPlace';
+import type { ReadingPlace } from '../../src/data/maps/readingPlace';
 import { PlaceMapLinks } from './PlaceMapLinks';
+import type {PlaceSearchResult} from '../../src/data/noteMap';
 import { searchGoogleNotePlaces } from './map/searchGoogleNotePlaces';
+import { landmarkPhoto, photoKey, searchResultPhotos, type PlacePhoto } from './map/placeSearchPhotos';
 import { PlaceVisual } from './map/PlaceVisual';
 import { desktopHost } from '../../src/integration/desktop';
 
@@ -13,12 +15,25 @@ export function PlaceThumb({place,resolve=false}:{place:ReadingPlace;resolve?:bo
   return <PlaceVisual place={place} resolve={resolve}/>;
 }
 
-export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=false}:{inline?:boolean;places:ReadingPlace[];initialQuery?:string;onChoose:(p:ReadingPlace)=>void;onDirty:(yes:boolean)=>void}) {
+export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=false,placesOnly=false}:{inline?:boolean;placesOnly?:boolean;places:ReadingPlace[];initialQuery?:string;onChoose:(p:ReadingPlace,query:string)=>void;onDirty:(yes:boolean,query:string)=>void}) {
   const [query,setQuery]=useState(initialQuery??'');
   const [open,setOpen]=useState(false);
   const [active,setActive]=useState(0);
   const [remote,setRemote]=useState<PlaceChoice[]>([]);
   const host = desktopHost();
+  const [articlePhotos,setArticlePhotos]=useState(new Map<string,PlacePhoto>());
+  const [resolvedRemote,setResolvedRemote]=useState<PlaceChoice[]>();
+  const [failedPhotos,setFailedPhotos]=useState(new Set<string>());
+  useEffect(()=>{
+    if (placesOnly || !open || !remote.length) return;
+    let active=true;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),3500);
+    void searchResultPhotos(remote.filter(item=>!item.photo).map(item=>item.place),controller.signal).then(found=>{
+      if(active){setArticlePhotos(found);setResolvedRemote(remote);}
+    }).finally(()=>window.clearTimeout(timeout));
+    return ()=>{active=false;controller.abort();window.clearTimeout(timeout);};
+  },[remote,open,placesOnly]);
   const [looking,setLooking]=useState(false);
   const [message,setMessage]=useState('');
   const input=useRef<HTMLInputElement>(null);
@@ -31,7 +46,15 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=
   const local=useMemo(()=>direct.choice||direct.error ? [] : localChoices(trimmed,places,false),[trimmed,places,direct]);
   const matches=useMemo(()=>direct.choice ? [direct.choice] : uniqueChoices([...remote,...local]),[direct,remote,local]);
   const allowText=Boolean(trimmed && !direct.choice && !direct.error);
-  const options=useMemo(()=>allowText ? [...matches,manualPlace(trimmed)] : matches,[trimmed,allowText,matches]);
+  const options=useMemo(()=>allowText && !placesOnly ? [...matches,manualPlace(trimmed)] : matches,[trimmed,allowText,matches,placesOnly]);
+  const photoFor=(item:PlaceChoice)=>{
+    const photo:PlacePhoto|undefined=item.photo ? {...item.photo,caption:item.place.label} : (placesOnly ? undefined : landmarkPhoto(item.place) ?? articlePhotos.get(photoKey(item.place)));
+    return photo && !failedPhotos.has(photo.url) ? photo : undefined;
+  };
+  const displayedPhotos=[...new Map(options.flatMap(item=>{
+    const photo=photoFor(item);
+    return photo ? [[photo.source,photo] as const] : [];
+  })).values()];
   useLayoutEffect(()=>{
     input.current?.focus({preventScroll:true});
     if(initialQuery)input.current?.select();
@@ -83,9 +106,9 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=
   },[active,open,id]);
   function edit(text:string) {
     setQuery(text);
-    if(text.trim()!==trimmed) {setActive(0);setRemote([]);setMessage('');}
+    if(text.trim()!==trimmed) {setActive(0);setRemote([]);setArticlePhotos(new Map());setFailedPhotos(new Set());setMessage('');}
     setOpen(Boolean(text.trim()));
-    onDirty(Boolean(text.trim()) && text.trim()!==initialQuery);
+    onDirty(Boolean(text.trim()) && text.trim()!==initialQuery,text);
   }
   const canSearch=allowText && open && !composing;
   useEffect(()=>{
@@ -94,21 +117,30 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=
     const controller=new AbortController();
     setLooking(true);
     setMessage('');
+    let hasMatches=false;
+    function display(results:PlaceSearchResult[]) {
+      if(!active)return;
+      setRemote(results.map(({thumbnail,...place})=>({
+        place, detail:place.address || 'Google Maps', origin:'online',
+        ...(thumbnail && {photo:thumbnail}),
+      })));
+      if(results.length)hasMatches=true;
+      setLooking(false);
+    }
     const delay=window.setTimeout(async()=>{
       try {
         let results;
-        const timeout=window.setTimeout(()=>controller.abort(),6000);
+        const timeout=window.setTimeout(()=>controller.abort(),10000);
         try {
           if(!host?.googleNoteMapFrame) throw Error('Google 地点查询不可用。');
-          results=await searchGoogleNotePlaces(host.googleNoteMapFrame,trimmed,controller.signal);
+          results=await searchGoogleNotePlaces(host.googleNoteMapFrame,trimmed,controller.signal,display);
         } catch(error) {
-          if(!active)return;
+          if(!active || hasMatches)return;
           if(!host?.searchEgoNotePlaces)throw error;
           results=await host.searchEgoNotePlaces(trimmed);
         } finally {window.clearTimeout(timeout);}
         if(!active)return;
-        setRemote(results.map(place=>({place,detail:['Google Maps',place.address].filter(Boolean).join(' · '),origin:'online'})));
-        setActive(0);
+        display(results);
         if(!results.length)setMessage('未找到匹配地点。');
       } catch(error) {
         if(active)setMessage(error instanceof TypeError?'地点服务暂时无法连接。':error instanceof Error?error.message:'地点服务暂时无法连接。');
@@ -128,7 +160,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=
       else if (options.length) setActive(i=>(i+(event.key==='ArrowDown'?1:-1)+options.length)%options.length);
     } else if (event.key==='Enter') {
       event.preventDefault();event.stopPropagation();
-      if (open && options[active]) onChoose(options[active].place);
+      if (open && options[active]) onChoose(options[active].place,query.trim());
       else setOpen(true);
     }
   }
@@ -149,14 +181,22 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,inline=
     }}>
       {(direct.error || looking || message) && <p className="qr-place-hint" role="status">{direct.error || (looking?'正在搜索地点…':message)}</p>}
       <ul id={id} role="listbox" aria-label="地点搜索结果">
-        {options.map((item,i)=><li key={item.origin+keyOfPlace(item.place)} role="option" id={id+'-'+i} aria-selected={active===i}
+        {options.map((item,i)=>{
+          const photo=photoFor(item);
+          return <li key={item.origin+keyOfPlace(item.place)} role="option" id={id+'-'+i} aria-selected={active===i}
           onPointerMove={e=>{if(e.pointerType==='mouse') setActive(i);}}
-          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place)}>
-          <PlaceThumb place={item.place} resolve={item.origin==='online'}/><span><strong>{item.origin==='manual'?'记录「'+item.place.label+'」':item.place.label}</strong><small>{item.detail}</small></span>
-        </li>)}
+          onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim())}>
+          {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={item.photo?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async"
+            referrerPolicy="no-referrer" onError={()=>setFailedPhotos(previous=>new Set(previous).add(photo.url))}/></span>
+            : placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name="pin" size={19}/></span>
+            : <PlaceThumb place={item.place} resolve={item.origin==='online'}/>}<span><strong>{item.origin==='manual'?'记录「'+item.place.label+'」':item.place.label}</strong><small>{item.detail}</small></span>
+        </li>;})}
       </ul>
-      {allowText && <div className="qr-place-online">
-        <PlaceMapLinks place={{label:trimmed}}/>
+      {allowText && (!placesOnly || displayedPhotos.length>0) && <div className="qr-place-online">
+        {placesOnly ? <span>Google Maps</span> : <PlaceMapLinks place={{label:trimmed}}/>}
+        {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary>照片来源</summary>
+          {displayedPhotos.map(p=><p key={p.source}><a href={p.source} target="_blank" rel="noreferrer">{p.caption} · {p.credit}</a>
+            {p.license && <> · <a href={p.licenseUrl} target="_blank" rel="noreferrer">{p.license}</a>（缩略图）</>}</p>)}</details>}
       </div>}
 
     </div>}

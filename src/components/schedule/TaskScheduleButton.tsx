@@ -1,6 +1,7 @@
+import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { businessTasks } from '../../data/businessTasks';
 import { TaskIcon } from "../ui/TaskIcon";
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FormEvent } from 'react';
 import { pathOf } from '../../data/orchestration';
@@ -34,7 +35,7 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
   const projects = [...projectSnapshots.filter(s => s.project.id !== snap.project.id), snap];
   const [projectId,setProjectId] = useState(initialProjectId);
   const source = projects.find(s => s.project.id === projectId) ?? snap;
-  const dialog = useRef<HTMLDialogElement>(null); const titleId = useId();
+  const titleId = useId();
   const [taskId,setTaskId] = useState(initialTaskId ?? businessTasks(source)[0]?.id ?? '');
   const [itemId,setItemId] = useState(initialItemId ?? '');
   const [date,setDate] = useState(initialDate);
@@ -46,7 +47,6 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
   const [busy,setBusy] = useState(false); const [error,setError] = useState('');
   const task = source.tasks[taskId]; const orchestration = source.orchestrations?.[taskId];
   const item = itemId ? orchestration?.items[itemId] : undefined;
-  useEffect(() => { const trigger=document.activeElement as HTMLElement|null; const node=dialog.current; node?.showModal(); return () => {node?.close();trigger?.focus();}; },[]);
   const changeScope = (nextProject: string,nextTask: string,nextItem: string,nextDate=date) => {
     setProjectId(nextProject);setTaskId(nextTask);setItemId(nextItem);setDate(nextDate);setError('');
     if (bound && nextProject===projectId && nextTask===taskId && nextItem===itemId) return;
@@ -66,8 +66,8 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
     try{await api.removePlan(existing.id,projectId);await refreshProjects();toast('已取消安排，任务和实际记录保留');onClose();}
     catch(e){setError(e instanceof Error?e.message:'取消失败');setBusy(false);}
   };
-  return <dialog ref={dialog} className="qd-schedule-dialog" aria-labelledby={titleId} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-    <header><div><span className="qd-schedule-kicker">任务安排</span><h2 id={titleId}>{existing?'调整日程':'安排到日程'}</h2></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭日程安排" disabled={busy} onClick={onClose}><Icon name="close" size={18}/></button></header>
+  return <ModalDialog className="qd-schedule-dialog" aria-labelledby={titleId} onDismiss={onClose} busy={busy}>
+    <header><div><span className="qd-schedule-kicker">任务安排</span><h2 id={titleId}>{existing?'调整日程':'安排到日程'}</h2></div><DialogCloseButton className="qd-icon-btn" label="关闭日程安排" disabled={busy} onClick={onClose}/></header>
     <form onSubmit={submit}>
       <label>项目<select aria-label="日程项目" value={projectId} disabled={busy} onChange={e=>{const p=projects.find(s=>s.project.id===e.target.value)!;changeScope(p.project.id,businessTasks(p)[0]?.id??'','');}}>{projects.map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select></label>
       <label><span className="qd-task-name">{taskId && <TaskIcon snapshot={source} taskId={taskId} workItemId={itemId || undefined} size={18}/>}关联任务</span><select aria-label="关联任务" value={taskId} onChange={e=>changeScope(projectId,e.target.value,'')} disabled={busy} required><option value="" disabled>选择任务</option>{businessTasks(source).map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
@@ -79,5 +79,5 @@ function TaskScheduleDialog({ initialTaskId, initialItemId, initialProjectId, in
       {error&&<p className="qd-dialog-error" role="alert">{error}</p>}{!task&&<p role="status">先在此项目添加任务，再安排时间。</p>}
       <footer>{existing&&<button type="button" className="qd-text-btn qd-schedule-cancel" disabled={busy} onClick={()=>void cancelPlan()}>取消此安排</button>}<button type="button" className="qd-btn ghost" disabled={busy} onClick={onClose}>返回</button><button type="submit" className="qd-btn primary" disabled={busy||!task}>{busy?'保存中…':'保存安排'}</button></footer>
     </form>
-  </dialog>;
+  </ModalDialog>;
 }

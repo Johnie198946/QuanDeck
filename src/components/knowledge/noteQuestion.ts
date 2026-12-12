@@ -1,3 +1,4 @@
+import questionLimits from '../../../desktop/app/question-limits.json';
 import { setAgendaQuestion } from '../../data/agendaQuestions';
 import { findIdeaPassage, readableBlocks } from '../../../ui/workbench/NoteBlocks';
 import { capturePreviewAnchor } from '../../../ui/workbench/answerAnchor';
@@ -33,23 +34,27 @@ function publish(session: DraftSession, state: QuestionState) {
   session.listeners.forEach(listener => listener());
 }
 
-export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, parent?:NoteExpansion, ideaContext?:{blockId:string}) {
+export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, parent?:NoteExpansion, ideaContext?:{blockId:string},onSaved?:()=>void) {
   if (session.discarded || noteQuestionBusy(session)) return;
   const { body, saved } = session.view;
   const parentAnswerId=parent?.id;
+  if(parent?.receiptSource) {
+    materials={...materials,receiptSource:parent.receiptSource};
+    quote=parent.receiptSource.quote;
+  }
   if (parent?.sourceIdeaId) {
     const idea=findIdeaPassage(body,parent.sourceIdeaId)?.idea || readableBlocks(parent.selection.quote);
     ideaContext={blockId:parent.sourceIdeaId};
-    quote=idea.slice(0,6000);
+    quote=idea.slice(0,questionLimits.quoteChars);
   }
   const discussionProjectId = parent?.discussionProjectId ?? materials.discussionProjectId;
   // Project discussions use the native project snapshot. Global lookup and note-edit actions belong to ordinary questions.
   const answerId = crypto.randomUUID();
   const askedAt = Date.now();
   const agenda = discussionProjectId ? {noteId:session.noteId, answerId, projectId:discussionProjectId, question, askedAt} : undefined;
-  const usesPictures = /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
+  const usesPictures = !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
   const input = {
-    noteId: session.noteId, question, ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
+    noteId: session.noteId, question, ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
   };
   async function save(answer: NoteExpansion, notice?: string) {
@@ -70,6 +75,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
         removeDeletedReferences(answer, deleted, goneCards);
         if (!note.expansions.some(item => item.id === answer.id)) note.expansions.push(answer);
       },session.noteId);
+      onSaved?.();
       active.delete(session);
       if (agenda) setAgendaQuestion(agenda,false);
       publish(session, { status: 'answered', answerId: answer.id, sourceIdeaId:answer.sourceIdeaId, notice });
@@ -112,7 +118,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
       }
       const answeredAt = Date.now();
       void save({ id: answerId, generationDurationMs: Math.max(0, answeredAt - since), askedAt:new Date(askedAt).toISOString(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, ...(ideaContext && {sourceIdeaId:ideaContext.blockId}), conversationMode:result.conversationMode, at: new Date(answeredAt).toISOString(), selection, question,
-        answer: result.answer, sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
+        answer: result.answer, ...(result.travelCards?.length && {travelCards:result.travelCards}), sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
     } catch (error) {
       if (agenda) setAgendaQuestion(agenda,false);
       publish(session, { status: 'failed', message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '') : '提问未完成', retry: () => void send() });

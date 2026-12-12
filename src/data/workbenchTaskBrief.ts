@@ -1,3 +1,4 @@
+import {analysisNoteId} from './projectAnalysisIdentity';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
 import type { KnowledgeLibrary } from './knowledgeNotes';
@@ -5,8 +6,8 @@ import type { OutputAttachment, Snapshot } from './types';
 import { createJapanTravelWorkflow } from './japanTravelWorkflow';
 import { taskResultEntries } from './resultPresentation';
 import { hashText } from './contentHash';
-import { activeBriefRefs, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from '../../ui/workbench/taskBriefData';
-import { workflows, linkedWorkflows, workflowTaskKey } from '../../ui/workbench/taskMethodLinks';
+import { activeBriefRefs, type BriefBook, type BriefSection, briefBook, briefKey, briefSources, blankPart, fileKey, inheritedBrief, refKey, scopedFiles } from './projections/taskBriefData';
+import { workflows, linkedWorkflows, workflowTaskKey } from './projections/taskMethodLinks';
 
 export type WorkbenchFileOwner =
   | {kind:'trip';itemId:string}
@@ -21,7 +22,7 @@ export type WorkbenchFileOwner =
 import type { ChatNote } from './projectChatRecords';
 
 const noteFor = (library:KnowledgeLibrary,projectId:string) => library.notes.find(note =>
-  !note.archivedAt && note.id==='project-analysis-'+hashText(projectId)) as (ChatNote & {projectTaskBriefs?:BriefBook})|undefined;
+  !note.archivedAt && note.id===analysisNoteId(projectId)) as (ChatNote & {projectTaskBriefs?:BriefBook})|undefined;
 
 export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapshot,taskId:string,itemId?:string) {
   const project=snapshot.project.id, note=noteFor(library,project);
@@ -78,7 +79,7 @@ export function findWorkbenchFile(snapshot:Snapshot,library:KnowledgeLibrary,own
   if(owner.kind==='result')return taskResultEntries(snapshot,owner.taskId,owner.itemId??null).find(r=>r.record.id===owner.id)?.record.attachments?.find(f=>f.id===fileId);
   const task=snapshot.tasks[owner.taskId],entity=owner.itemId?snapshot.orchestrations?.[owner.taskId]?.items[owner.itemId]:task;
   if(!task || !entity)return;
-  if(owner.kind==='task')return [...(entity.attachments??[]),...(entity.inputs??[]).flatMap(input=>input.attachments??[])].find(f=>f.id===fileId);
+  if(owner.kind==='task')return [...(entity.attachments??[]),...(entity.inputs??[]).flatMap(input=>input.attachments??[]),...(entity.personalRecords??[]).flatMap(record=>record.attachments??[])].find(f=>f.id===fileId);
   if(owner.kind==='brief')return briefBook(library,project)[briefKey(owner.taskId,owner.itemId)]?.[owner.section]?.extra.find(source=>source.storage===project && source.file.id===fileId)?.file;
 }
 
@@ -105,7 +106,7 @@ let builtin:ReturnType<typeof createJapanTravelWorkflow>|undefined;
 export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrary,taskId:string,itemId?:string,required=false) {
   const project=snapshot.project.id, task=snapshot.tasks[taskId], item=itemId?snapshot.orchestrations?.[taskId]?.items[itemId]:undefined;
   if(!task || itemId && !item)throw Error('找不到任务或子任务。');
-  const isAnalysisTask=task.inputs?.some(input=>input.noteSource?.noteId==='project-analysis-'+hashText(project));
+  const isAnalysisTask=task.inputs?.some(input=>input.noteSource?.noteId===analysisNoteId(project));
   const owner=briefKey(taskId,itemId), book=briefBook(library,project)[owner]??{};
   const linked=linkedWorkflows(library,workflows(library),workflowTaskKey(project,task,item),item??task);
   const intake=!itemId ? noteTaskIntake(library,project,taskId) : undefined;

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { BoardCard } from '../../src/components/homepage/homeBoardData';
+import type { BoardCard } from '../../src/data/projections/homeBoardData';
 import { Icon } from '../../src/components/ui/Icon';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { boardDate, boardDateEdit, type BoardDateEdit } from './boardDateData';

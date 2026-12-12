@@ -16,7 +16,7 @@
 .qr-report-reading { flex: 1 1 0; container: report-reading / inline-size; }
 .qr-report-page {
   display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading actions" "tabs tabs" "date date" "panel panel";
+  grid-template-areas: "heading actions" "date date" "panel panel";
   padding: 21px var(--report-pad) 80px;
 }
 .qr-report button {
@@ -44,13 +44,8 @@
 .qr-report-actions { grid-area: actions; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; }
 .qr-report .qr-report-primary { color: #fff; background: #000; border-color: #000; }
 .qr-report .qr-report-primary:hover:not(:disabled) { background: #303030; border-color: #303030; }
-.qr-report-tabs { grid-area: tabs; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 28px; }
-.qr-report-tabs button {
-  border: 0; padding: 0 9px 9px; border-bottom: 2px solid transparent; border-radius: 0;
-  min-height: 34px; background: transparent; color: #666; font-weight: 500; font-size: 17px;
-}
-.qr-report-tabs button:hover:not(:disabled) { background: transparent; color: #111; }
-.qr-report-tabs button[aria-selected=true] { color: #111; border-bottom-color: #111; font-weight: 600; }
+.qr-report-top.qd-centered-header { display:grid; }
+.qr-report-tabs { margin-block:4px; }
 .qr-report-date { grid-area: date; display: flex; align-items: center; gap: 9px; margin: 22px 0 28px -8px; }
 .qr-report-date button:disabled { color: #aaa; }
 .qr-report-date-picker { position: relative; border-radius: 6px; padding: 3px; color: #111; font-size: 18px; line-height: 26px; font-weight: 620; }
@@ -118,11 +113,11 @@
   .qr-report-page { padding-inline: clamp(20px, 4cqi, 40px); }
 }
 @container report-reading (max-width: 600px) {
-  .qr-report-page { grid-template-columns: minmax(0,1fr); grid-template-areas: "heading" "tabs" "date" "actions" "panel"; }
+  .qr-report-page { grid-template-columns: minmax(0,1fr); grid-template-areas: "heading" "date" "actions" "panel"; }
   .qr-report-actions { justify-content: flex-start; margin-bottom: 22px; }
   .qr-report-page > h1 { font-size: 30px; }
   .qr-report-date { margin-block: 16px; }
-  .qr-report-tabs { margin-top: 18px; }
+
   .qr-report-directory button { padding: 9px; gap: 5px; }
 }
 @container report (max-width: 800px) {

@@ -1,0 +1,8 @@
+/* Callers set the media column width and may rearrange the slots at narrow widths. */
+.qd-media-row {
+  display: grid;
+  grid-template-columns: var(--qd-row-media-width) minmax(0, 1fr) var(--qd-row-action-width, auto);
+  align-items: center;
+  width: 100%;
+  text-align: start;
+}

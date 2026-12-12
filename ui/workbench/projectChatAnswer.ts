@@ -10,7 +10,7 @@ import { taskCloseouts } from '../../src/data/taskCloseout';
 import type { Snapshot } from '../../src/data/types';
 import { desktopHost } from '../../src/integration/desktop';
 import { branchFacts, branchAnswer, questionBranch, type ChatScope } from './projectChatBranch';
-import type { ProjectBranch } from './projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { streamDeviceText } from './browserAnalysisStream';
 import { quotedPassageAnswer,type ProjectChatQuote } from './projectChatQuote';
 import { materialContext,localMaterialSummary,type ChatMaterial } from './chatMaterials';

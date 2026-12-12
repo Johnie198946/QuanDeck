@@ -9,6 +9,7 @@ export const tripPlanningInstruction = [
   '先了解这次旅行最想体验什么，扩展可比较的候选并让用户收藏。每次只问一个影响选择的问题；区分感兴趣、已选、报价和真实预订。',
   '用户开始分日后，为每天写明核心体验、位置关系、往返交通与耗时、行李寄存、餐宿、预算和备用方案。任何调整都复查受影响日期、住宿、换乘和最后返程。',
   '如果提供可导入的日程，每天单独用「## Day 1 标题」这样的标题，每项活动一行；修订时只写受影响日期的完整新安排。',
+  '一条连续换乘路线可以附一个 route-atlas 的 JSON 代码块。填写 title、按行进顺序的 stops 和 legs。每个站有唯一 id、label，可填 kind、landmark、source 和经核实的 lat/lon。每段填写 from/to 站点 id、mode（flight、rail、bus、walking、driving、cycling、ferry 或 transit），可填 label、minutes、alternatives（同起终点的备选 mode 和 label）。分别保留不同站台、步行换乘和季节性特色。机场或站点尚未明确时保留用户给出的城市，勿自行指定航班、机场或时间。',
   '能核实的给出信息来源、适用日期和价格条件；没有可靠依据的坐标、价格、车次、票务、实拍图和营业时间标为待核实。用户预览后在抽屉保存，只能描述拟议变更。',
 ].join('\n');
 
@@ -35,6 +36,8 @@ export function savedTripOutline(plan?: TripPlan): string {
     }
     return true;
   }
+  if (plan.schedule?.startDate) add('出发日期 '+plan.schedule.startDate);
+  if (plan.schedule?.dayCount) add('旅行天数 '+plan.schedule.dayCount+' 天，按轻松节奏编排。');
   for (const [index, day] of plan.days.entries()) {
     if (!add('Day ' + (index + 1) + (day.title ? ' ' + day.title : '')) || !list(day.items ?? [])) {
       return lines.join('\n') + '\n（还有行程内容未列入摘要）';

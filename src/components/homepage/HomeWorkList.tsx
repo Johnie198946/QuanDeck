@@ -4,7 +4,7 @@ import { TaskStatusList } from '../../../ui/workbench/TaskStatusList';
 import { useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
-import { boardStates, cardSource, type BoardCard } from './homeBoardData';
+import { boardCardStatus, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
 
 interface Props {
   cards: BoardCard[];
@@ -55,7 +55,7 @@ export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,open
           return <div className="qhw-item" key={card.key}>
             <button className="qhw-row" type="button" aria-label={'查看任务 '+card.title} onClick={()=>openCard(card)}>
               <span className="qhw-title"><span className="qht-source" data-kind={source.kind}>{source.label}</span><strong>{card.title}</strong><TaskPriorityPill priority={card.priority}/></span>
-              <span className="qhw-state"><i className={'qhb-dot '+card.state}/>{boardStates[card.state]}</span>
+              <span className="qhw-state"><i className={'qhb-dot '+card.state}/>{boardCardStatus(card)}</span>
               <span>{card.ownerName}</span><span>{dateLabel(card.due)}</span>
             </button>
             <HomeCardQuestions card={card} projects={projects}/>

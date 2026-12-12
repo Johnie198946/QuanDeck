@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { onKnowledgeChange, readKnowledge } from '../../data/knowledgeStore';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import type { Task } from '../../data/types';
-import type { BoardResult } from '../homepage/homeBoardData';
+import type { BoardResult } from '../../data/projections/homeBoardData';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import { Icon } from '../ui/Icon';
 

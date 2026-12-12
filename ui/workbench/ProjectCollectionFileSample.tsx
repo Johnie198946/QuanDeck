@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { RuntimeAttachmentPreview } from '../../src/integration/desktop';
 import { htmlText } from './monitorFile';
-import type { MaterialFile } from './outcomeMaterials';
+import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import { readMaterialFile } from './readMaterialFile';
 
 const PdfPreview=lazy(()=>import('../../src/components/runtime/PdfPreview'));

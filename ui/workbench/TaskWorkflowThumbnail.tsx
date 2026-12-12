@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react';
 import { NODE_HEIGHT, NODE_WIDTH } from '../../src/data/inspirationCanvas';
 import type { KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import { createJapanTravelWorkflow } from '../../src/data/japanTravelWorkflow';
-import type { Workflow } from './taskMethodLinks';
+import type { Workflow } from '../../src/data/projections/taskMethodLinks';
 
 // This is the same unsaved template the ideas page imports. A preview never inserts it into a board.
 let travelTemplate:ReturnType<typeof createJapanTravelWorkflow>|undefined;

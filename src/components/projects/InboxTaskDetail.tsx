@@ -15,12 +15,12 @@ import { WORK_LABEL } from '../../data/orchestration';
 import { currentChangeRequestFor, deliveryReview } from '../../data/deliveryReview';
 import { updateProductReminder } from '../../data/productAttention';
 import { useWorkdeck } from '../../state/WorkdeckContext';
-import { buildProjectBranches } from '../../../ui/workbench/projectBranches';
+import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { ProjectSpaceTaskComposer } from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import { NoteDelivery } from '../knowledge/NoteReceiptDetails';
 import { Icon } from '../ui/Icon';
 import { NoteDispatchTrail, type OpenNoteSource } from './NoteDispatchTrail';
-import { findInboxVersion, formatInboxTime, inboxHeading, inboxPausedExecution, inboxResultVersions, inboxRowStatus, inboxTaskTitle, type InboxRow } from './agentInboxData';
+import { findInboxVersion, formatInboxTime, inboxHeading, inboxPausedExecution, inboxResultVersions, inboxRowStatus, inboxTaskTitle, type InboxRow } from '../../data/projections/agentInboxData';
 
 interface DetailProps {
   row: InboxRow;

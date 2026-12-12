@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 import { readPublicKnowledgeSource } from './knowledge-source.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt } from './assistant-protocol.mjs';
 import { recognizeCanvas } from './canvas-recognition.mjs';
 import { readRecognitionWorkbook,readRecognitionDocument } from './office-preview.mjs';
 import { digest } from './knowledge-reasoning.mjs';

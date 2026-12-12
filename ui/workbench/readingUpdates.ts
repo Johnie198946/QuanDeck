@@ -5,7 +5,7 @@ import { receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../sr
 import type { ScheduleProgress } from '../../src/data/scheduleProgress';
 import type { ProgressRow } from '../../src/components/knowledge/noteProgressRows';
 
-import { readingChangeRanges, type ChangedRange } from './readingChangeRanges';
+import { readingChangeRanges, type ChangedRange } from '../../src/data/projections/readingChangeRanges';
 
 export type ReadingUpdate={id:string; at:string; label:string; text:string; before?:string; ranges?:ChangedRange[]; line?:number; receipt?:NoteReceipt; answer?:NoteExpansion};
 export function readingTextUpdates(note: KnowledgeNote, changes: NoteChange[]): ReadingUpdate[] {

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { scanFiles, contentViolations, isApplicationPathAllowed, requireClean } from './clean-release.mjs';
+import { auditRepository, scanFiles, contentViolations, isApplicationPathAllowed, requireClean } from './clean-release.mjs';
 const digest = text => createHash('sha256').update(text).digest('hex');
 async function fixture(t, files) {
   const root = await mkdtemp(path.join(tmpdir(), 'quandeck-clean-release-'));
@@ -69,4 +70,16 @@ test('renamed project and runtime exports fail by structure without banning pack
   assert.doesNotMatch(JSON.stringify(result), /Synthetic privacy regression|run-example/);
   const packaged = await scanFiles(root, ['tests/synthetic-export.fixture.json'], [], { application: true });
   assert(packaged.violations.some(item => item.reason === 'project-or-runtime-export'), 'fixture exemption never applies to packaged data');
+});
+
+test('repository checks the current sources after an unstaged move and includes new assets', async t => {
+  const root = await fixture(t, {'old.ts':'export {};', 'scripts/release-assets.json':'{"assets":[]}'});
+  const git = (...args) => execFileSync('git', args, {cwd:root, stdio:'pipe'});
+  git('init', '--quiet');
+  git('add', 'old.ts', 'scripts/release-assets.json');
+  await rm(path.join(root, 'old.ts'));
+  await writeFile(path.join(root, 'new.ts'), 'export {};');
+  assert.deepEqual(await auditRepository(root), {ok:true, checkedFiles:2, violations:[]});
+  await writeFile(path.join(root, 'new.png'), 'synthetic unapproved asset');
+  assert.deepEqual((await auditRepository(root)).violations, [{path:'new.png', reason:'unreviewed-binary-asset'}]);
 });

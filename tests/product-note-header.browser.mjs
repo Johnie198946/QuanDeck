@@ -28,6 +28,9 @@ try {
     page.on('pageerror', error=>errors.push(error.message));
     await page.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
     await page.addInitScript(({title,body})=>{
+      Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+        getCurrentPosition(success) {success({coords:{latitude:35.6927,longitude:139.7541,accuracy:100}});}
+      }});
       const at = '2026-11-25T07:00:00Z';
       localStorage.setItem('quandeck.personal-knowledge.v1', JSON.stringify({schema:1, decisions:[], notes:[
         {id:'walk',title,body,createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]},
@@ -35,44 +38,52 @@ try {
     },{title,body});
     await page.goto(origin);
     await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记'}).click();
+    await page.getByRole('button',{name:title,exact:true}).click();
     const heading = page.getByRole('textbox',{name:'笔记标题'});
     const toolbar = page.getByRole('toolbar',{name:'笔记格式'});
     const share = page.getByRole('button',{name:'分享笔记'});
     await heading.waitFor();
     assert.equal(await heading.inputValue(), title);
+    const controls=page.getByRole('group',{name:'地点与更新时间'});
+    const offset=await controls.evaluate(group=>{
+      const r=group.getBoundingClientRect(), h=group.closest('header').getBoundingClientRect();
+      return Math.abs(r.left+r.width/2-h.left-h.width/2);
+    });
+    assert.ok(offset<=1,'the note controls align with the content header midpoint');
 
-    // A user scrolls the note with the pointer over its actual text. Scroll twice
-    // to distinguish a pinned header from one still leaving its initial position.
-    const bodyBox = await page.getByRole('textbox',{name:'笔记正文'}).boundingBox();
-    const x = bodyBox.x + bodyBox.width / 2;
-    await page.mouse.move(x, viewport.height - 45);
-    const topAfterScroll = [];
-    for (const delta of [900, 720]) {
-      const before = await page.evaluate(()=>scrollY);
-      await page.mouse.wheel(0, delta);
-      await page.waitForFunction(y=>scrollY>=y, before + delta - 2);
-      const rect = await toolbar.boundingBox();
-      const titleBounds = await heading.boundingBox();
-      assert.ok(titleBounds.y >= -1 && titleBounds.y + titleBounds.height <= rect.y + 1, 'The entire title remains above the format controls');
-      assert.ok(rect.y + rect.height < viewport.height - 100, 'There is room to read below the toolbar');
-      assert.ok(await heading.evaluate(el=>{
-        const r = el.getBoundingClientRect();
-        return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)===el;
-      }), 'The visible title remains editable');
-      topAfterScroll.push({title:titleBounds.y, tools:rect.y});
+    const editor=page.getByRole('textbox',{name:'笔记正文'});
+    const reading=page.locator('.qr-reading-main').filter({has:editor});
+    const place=page.getByRole('button',{name:'查看地点或路线 · 当前位置 · 东京附近',exact:true});
+    await place.click();
+    await page.getByRole('region',{name:'当前位置区域地图'}).waitFor();
+    const scrollPosition=()=>reading.evaluate(el=>el.scrollTop);
+    const viewportBox=await reading.boundingBox();
+    await page.mouse.move(viewportBox.x+viewportBox.width/2,viewportBox.y+viewportBox.height/2);
+    const headerPositions=[];
+    for (const delta of [900,720]) {
+      const before=await scrollPosition();
+      await page.mouse.wheel(0,delta);
+      await page.waitForFunction(({box,y})=>box.scrollTop>=y,{box:await reading.elementHandle(),y:before+delta-2});
+      const positions=[];
+      for(const control of [heading,place,share]) {
+        const y=await control.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) ? r.top : null;
+        });
+        assert.ok(y!==null && y>=0,'the note header control remains visible and reachable');
+        positions.push(y);
+      }
+      headerPositions.push(positions);
     }
-    for (const key of ['title','tools']) {
-      assert.ok(Math.abs(topAfterScroll[0][key]-topAfterScroll[1][key]) <= 1, key + ' stays in place while the body scrolls');
-    }
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), 'The page fits the viewport');
+    assert.ok(headerPositions[0].every((y,i)=>Math.abs(y-headerPositions[1][i])<=1),'title, location and share stay pinned above the scrolling note');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'the page fits the viewport');
     assert.equal((await share.innerText()).trim(),'');
     assert.ok(await share.locator('svg').isVisible());
     assert.ok(await share.evaluate(button=>{
-      const style = getComputedStyle(button);
-      const box = button.getBoundingClientRect();
-      return ['borderLeftWidth','borderRightWidth','borderTopWidth','borderBottomWidth'].every(side=>parseFloat(style[side])===0)
-        && style.boxShadow==='none' && box.width>=24 && box.height>=24 && box.width<60;
-    }),'The share control is an unframed icon with its own click target');
+      const box=button.getBoundingClientRect(),style=getComputedStyle(button);
+      return Math.min(box.width,box.height)>=24 && Math.max(box.width,box.height)<=44 &&
+        parseFloat(style.borderRadius)>=Math.max(box.width,box.height)/2 && parseFloat(style.borderTopWidth)>0;
+    }),'share uses the compact outlined circular action');
     await page.screenshot({path:path.join(output,'notes-scrolled-'+viewport.width+'.png'),animations:'disabled'});
 
     await page.evaluate(()=>{
@@ -82,7 +93,7 @@ try {
         shareKnowledgeNote:async payload=>{window.shareCalls.push(payload);return true;},
       };
     });
-    const pinnedScroll = await page.evaluate(()=>scrollY);
+    const pinnedScroll = await scrollPosition();
     const shareBox = await share.boundingBox();
     await page.mouse.click(shareBox.x+shareBox.width/2, shareBox.y+shareBox.height/2);
     await page.waitForFunction(()=>window.shareCalls.length>0);
@@ -91,29 +102,32 @@ try {
     assert.equal(shared[0].noteId,'walk');
     assert.equal(shared[0].title,title);
     assert.match(shared[0].text,/石桥上的风/);
-    const sharedScroll = await page.evaluate(()=>scrollY);
+    const sharedScroll = await scrollPosition();
     assert.ok(Math.abs(sharedScroll-pinnedScroll)<=5, 'Sharing moved the viewport from '+pinnedScroll+' to '+sharedScroll);
 
-    const selectedText = await page.getByRole('textbox',{name:'笔记正文'}).evaluate(editor=>{
-      const barBottom = document.querySelector('[role=toolbar][aria-label="笔记格式"]').getBoundingClientRect().bottom;
+    const selectedText=await editor.evaluate(editor=>{
+      const bounds=editor.closest('.qr-reading-main').getBoundingClientRect();
       editor.focus({preventScroll:true});
       for (const p of editor.querySelectorAll('p')) {
-        const r = p.getBoundingClientRect();
-        if (r.top<barBottom+8 || r.bottom>innerHeight-12 || !p.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) continue;
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
+        const r=p.getBoundingClientRect();
+        if(r.top<bounds.top+10 || r.bottom>Math.min(bounds.bottom,innerHeight)-12 ||
+           !p.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))continue;
+        const text=document.createTreeWalker(p,NodeFilter.SHOW_TEXT).nextNode();
+        if(!text || text.length<3)continue;
+        const range=document.createRange();
+        range.setStart(text,0);range.setEnd(text,3);
+        const selection=window.getSelection();
+        selection.removeAllRanges();selection.addRange(range);
         return selection.toString();
       }
       throw Error('No readable paragraph below the pinned header');
     });
+    await toolbar.waitFor();
     await toolbar.getByRole('button',{name:'加粗',exact:true}).click();
     await page.waitForFunction(text=>[...document.querySelectorAll('.qd-writer-content :is(b,strong)')].some(node=>node.textContent===text),selectedText);
     assert.ok((await heading.boundingBox()).y>=-1);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({viewport:viewport.width,scroll:pinnedScroll,positions:topAfterScroll,iconShareCalls:shared.length,formatApplied:true}));
+    console.log(JSON.stringify({viewport:viewport.width,scroll:pinnedScroll,positions:headerPositions,iconShareCalls:shared.length,formatApplied:true}));
     await page.close();
   }
 } finally {await browser.close();}

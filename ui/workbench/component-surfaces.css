@@ -39,19 +39,8 @@ html[data-workbench=desktop] .qpa-workspace .qpa-chat-desk > .qpa-task-display {
   position:absolute; z-index:5; top:14px; left:50%; transform:translateX(-50%);
   width:min(366px,calc(100% - 24px));
 }
-.qpa-view-strip {
-  display:flex; align-items:center; gap:1px; padding:4px;
-  background:#fff; border-radius:999px; box-shadow:0 2px 14px rgb(0 0 0 / 10%);
-}
-.qpa-workspace .qpa-view-strip button {
-  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px;
-  border:0; border-radius:999px; background:transparent; color:#111; padding:5px clamp(7px,.8vw,13px);
-  flex:1; font:500 13px/20px var(--font-sans); white-space:nowrap;
-}
-.qpa-workspace .qpa-view-strip button:hover { background:#f4f4f4; }
-.qpa-workspace .qpa-view-strip button:is([aria-pressed=true],[aria-label="项目任务总览"][aria-expanded=true]) { background:#000; color:#fff; }
-.qpa-workspace .qpa-view-strip button:focus-visible { outline:2px solid #111; outline-offset:2px; }
-.qpa-view-strip button:disabled { opacity:.45; }
+.qpa-view-strip { display:flex; margin-inline:auto; }
+.qpa-view-strip > button[aria-expanded=true] { background:var(--qr-selected,#efefee); font-weight:650; }
 html[data-workbench=desktop] .qpa-chat-views .qbr-summary {
   position:absolute; z-index:1; top:calc(100% + 8px); left:50%; transform:translateX(-50%);
   width:clamp(275px,32vw,480px); max-width:calc(100vw - 32px); margin:0; padding:12px 14px;

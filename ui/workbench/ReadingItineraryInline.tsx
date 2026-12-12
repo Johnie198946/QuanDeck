@@ -1,4 +1,4 @@
-import { itineraryLabel, itineraryLink, parseItinerary, type SavedItinerary } from './readingPlace';
+import { itineraryLabel, itineraryLink, parseItinerary, type SavedItinerary } from '../../src/data/maps/readingPlace';
 
 function appendGlyph(button: HTMLButtonElement) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

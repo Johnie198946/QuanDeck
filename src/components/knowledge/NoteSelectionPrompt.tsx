@@ -1,6 +1,9 @@
+import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
+import questionLimits from '../../../desktop/app/question-limits.json';
 import '../../../ui/workbench/selection-prompt-review.css';
 import '../../../ui/workbench/selection-todo.css';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { getConfiguredAgents } from '../../integration/configuredAgents';
 import { TOOL_LABELS } from '../../integration/contracts';
 import { ChatComposer, ChatSendButton } from '../../../ui/workbench/ChatComposer';
@@ -35,8 +38,8 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
   const [projectChoice, setProjectChoice] = useState<string>();
   const projectId = projectChoice ?? defaultProjectId ?? '';
   const unavailableProject = !!projectId && !projects.some(project => project.id === projectId);
-  const tooLong = passage.label.length > 6000;
-  const selectedQuestion = /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(passage.label.trim()) && passage.label.trim().length <= 1200
+  const tooLong = passage.label.length > questionLimits.quoteChars;
+  const selectedQuestion = /[？?]$|^(?:请问|如何|怎么|为什么|是否|还有多少|我还有多少)/u.test(passage.label.trim()) && passage.label.trim().length <= questionLimits.questionChars
     ? passage.label.trim() : '';
   const prompt = question.trim() || selectedQuestion || (projectId ? (passage.pictures ? '结合项目现状，分析所选图片。' : '结合项目现状，和我讨论这段话的可行方案。') : '');
 
@@ -127,8 +130,8 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
       ...(agent && {agentConnectionId:agent}),
     });
   }
-  return <div className={previewComposer ? 'qr-drawer-compose' : 'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt data-review-prompt={review || undefined}>
-    {!open ? <div className="qd-passage-actions" role="group" aria-label="选段操作"><button type="button" className="qd-passage-trigger" aria-label="就这段提问" title="就这段提问" aria-haspopup="dialog"
+  const content = <div className={previewComposer ? 'qr-drawer-compose' : 'qd-passage-popover'+(open ? ' is-open':'')} ref={panel} data-note-prompt data-review-prompt={review || undefined}>
+    {!open ? <div className="qd-passage-actions" role={passage.receipt?'toolbar':'group'} aria-label={passage.receipt?'回执选段操作':'选段操作'}><button type="button" className="qd-passage-trigger" aria-label="就这段提问" title="就这段提问" aria-haspopup="dialog"
       onMouseDown={event=>event.preventDefault()} onClick={()=>onPreviewOpen ? onPreviewOpen() : setOpen(true)}><Icon name={review ? "message" : "ask-ai"} size={16}/>{review && <span>提问</span>}</button>
       <button type="button" className="qd-passage-trigger" title="发给帮你管" aria-label="发送选段到帮你管" disabled={busy} onMouseDown={event => event.preventDefault()} onClick={async () => {
         setSendFailure(undefined);
@@ -153,7 +156,7 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
     : <form role={previewComposer ? undefined : "dialog"} aria-label="就这段提问" className="qd-passage-form" onSubmit={submit}>
       {!previewComposer && <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
         <button data-qd-dismiss type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>}
-      <div className="qd-passage-question"><textarea ref={input} rows={2} aria-label="补充问题" maxLength={1200} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
+      <div className="qd-passage-question"><textarea ref={input} rows={2} aria-label="补充问题" maxLength={questionLimits.questionChars} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
         disabled={busy} onChange={event=>setQuestion(event.target.value)} onKeyDown={sendOnEnter}/>
         <button type="submit" aria-label={review ? "发送问题" : "问 AI 并追加"} title={review ? "发送问题" : "问 AI 并追加"} disabled={!prompt || busy || tooLong || unavailableProject}>{review ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg> : <Icon name="send" size={15}/>}</button></div>
       {profiles.length > 1 && <label className="qd-discussion-project"><span>回答者</span>
@@ -171,9 +174,12 @@ export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,pa
         </select>
       </label>}
       {unavailableProject && <small role="alert">请重新选择项目背景。</small>}
-      {(busy || tooLong || error) && <small role="status">{busy?'正在回答…':tooLong?'请将选段缩短到 6000 字以内。':error}</small>}
+      {(busy || tooLong || error) && <small role="status">{busy?'正在回答…':tooLong?`请将选段缩短到 ${questionLimits.quoteChars} 字以内。`:error}</small>}
     </form>}
   </div>;
+  const parent=passage.range.startContainer.parentElement;
+  const dialog=!previewComposer && parent?.closest('dialog[open]');
+  return dialog ? createPortal(content,dialog) : content;
 }
 
 
@@ -185,15 +191,20 @@ function sendOnEnter(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
   if (send && !send.disabled) form?.requestSubmit(send);
 }
 
-export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer,busy}:{previewComposer?:boolean;answer:NoteExpansion;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials)=>void; busy?:boolean}){
+export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer,busy}:{previewComposer?:boolean;answer:NoteExpansion;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   const [question,setQuestion]=useState('');
+  const annotations=useHtmlAnnotations();
+  const marks=htmlAnnotationFeedback(annotations?.marks);
+  const overflow=marks.length>5000;
+  const canSend=!busy && !overflow && (!!question.trim() || !!marks);
   useEffect(()=>{if(previewComposer)return; const dialog=ref.current; dialog?.showModal();return ()=>dialog?.close()},[]);
   const projectId = answer.discussionProjectId;
   const projectName = projects.find(project => project.id === projectId)?.name ?? answer.discussionProjectName;
   function send() {
-    if (busy || !question.trim()) return;
-    onAsk(question.trim(),{...(projectId && {discussionProjectId:projectId})});
+    if (!canSend) return;
+    onAsk(question.trim() || '请处理这些 HTML 批注。',{...(projectId && {discussionProjectId:projectId}),...(marks && {htmlAnnotationContext:marks})},
+      ()=>{for(const mark of annotations?.marks??[])annotations?.remove(mark.id);});
     setQuestion('');
   }
   const project = projectId && <p className="qd-discussion-project">
@@ -205,15 +216,16 @@ export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer,bu
   };
   if (previewComposer) return <div className="qpc-chat qr-note-chat-composer">
     <ChatComposer onSend={send} field={field} actions={project}
-      send={<ChatSendButton aria-label="发送追问" disabled={busy || !question.trim()}/>}/>
+      before={<><HtmlAnnotationChips disabled={busy}/>{overflow && <p role="alert">所选批注超过 5000 个字符，请移除部分批注。</p>}</>}
+      send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
   </div>;
   return <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>
     <form onSubmit={event=>{event.preventDefault();send();}}>
-      <strong>追问这个回答</strong><small>{answer.question}</small>
+      <HtmlAnnotationChips disabled={busy}/><strong>追问这个回答</strong><small>{answer.question}</small>
       {project}
-      <textarea {...field} autoFocus rows={2} maxLength={1200} onKeyDown={sendOnEnter}/>
+      <textarea {...field} autoFocus rows={2} maxLength={questionLimits.questionChars} onKeyDown={sendOnEnter}/>
       <footer><button type="button" onClick={onDismiss}>取消</button>
-        <button aria-label="发送追问" disabled={busy || !question.trim()}>发送追问</button></footer>
+        <button aria-label="发送追问" disabled={!canSend}>发送追问</button></footer>
     </form>
   </dialog>;
 }

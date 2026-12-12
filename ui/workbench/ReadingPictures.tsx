@@ -6,7 +6,7 @@ import { acquireNotePicture, isPreviewableNotePicture } from '../../src/componen
 import { Icon } from '../../src/components/ui/Icon';
 import {defaultPictureInfo,type PictureInfo} from '../../src/data/notePictureGallery';
 import {pictureAnalysisForFile} from '../../src/data/pictureAI';
-import {NotePictureEditor,PictureCanvas,PictureDialog} from './NotePictureEditor';
+import {NotePictureEditor,PictureCanvas} from './NotePictureEditor';
 import './reading-pictures.css';
 
 type Picture = { id: string; name: string; file?: OutputAttachment; url?: string };

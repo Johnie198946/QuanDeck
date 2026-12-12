@@ -13,7 +13,7 @@ import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import './home-gantt.css';
 import type { BoardProps } from './HomeBoard';
-import { agendaDisplayAt, boardStates, cardSource, type BoardCard } from './homeBoardData';
+import { agendaDisplayAt, boardStates, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
 
 const shortDate = (day: number) => dayText(day).slice(5).replace('-', '/');
 type Timing = {priority?:TaskPriority; first?: number; last?: number; milestone?: boolean; startedAt?: number };
@@ -46,7 +46,7 @@ function chartSlot(entry: AgendaEntry, today: string, zone: string, occurrence?:
     dayEnd:showsOriginalDayEnd(entry,at,today,zone)};
 }
 
-function chartRows(cards: BoardCard[], project: Snapshot | undefined, zone: string) {
+function chartRows(cards: BoardCard[], project: Snapshot | undefined) {
   const itemOf = new Map(project?.plans.map(plan => [plan.id, plan.workItemId]));
   const rows: Row[] = [];
   const starts = project && taskExecutionStarts(project);
@@ -134,10 +134,10 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       const project = snapshot?.project;
       const list = grouped.get(project?.id) ?? [];
       return { key:JSON.stringify(project?.id ?? null), title:project?.name ?? '个人日程', project,
-        rows:chartRows(list,snapshot,zone).filter(row=>!taskScope || !!row.card.taskId && taskScope.has(taskKey(row.card.taskId,row.itemId))) };
+        rows:chartRows(list,snapshot).filter(row=>!taskScope || !!row.card.taskId && taskScope.has(taskKey(row.card.taskId,row.itemId))) };
     };
     return [...(grouped.has(undefined) ? [group()] : []), ...projects.filter(p=>!p.project.deletedAt).map(group)];
-  }, [cards,projects,zone,taskScope]);
+  }, [cards,projects,taskScope]);
   const visibleGroups = useMemo(() => groups.flatMap(group => {
     let rows = group.rows;
     if (daily) {
@@ -274,7 +274,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                 <div><button type="button" className="qht-row-action" onClick={openRow} title={appointment ? '打开日程 '+stamp : row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
                   <span className="qht-row-copy"><strong>{row.title}</strong>
-                    <small><span data-state={row.state}>{boardStates[row.state]}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
+                    <small><span data-state={row.state}>{!row.nested && row.card.queryLabel ? row.card.queryLabel : boardStates[row.state]}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
                 </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timing==='immediate' && !appointment.timeSource?'创建':appointment?.timeSource==='manual'?'提醒':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}

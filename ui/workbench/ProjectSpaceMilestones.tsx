@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { DialogCloseButton, ModalDialog } from '../../src/components/ui/ModalDialog';
 import { Icon } from '../../src/components/ui/Icon';
 import { TaskPriorityPill } from '../../src/components/ui/TaskPriorityPill';
 import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
 import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
 import { planningTask, type PlannedTask } from '../../src/data/projectPlanning';
 import type { Snapshot } from '../../src/data/types';
-import type { ProjectBranch } from './projectBranches';
+import type { ProjectBranch } from '../../src/data/projections/projectBranches';
 import { projectSpaceExecutionState, ProjectSpaceTaskOwner } from './ProjectSpaceTasks';
 
 function MilestonePicture({snapshot,branch,cover}:{snapshot:Snapshot;branch:ProjectBranch;cover?:string}) {
@@ -22,20 +23,13 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
   snapshot:Snapshot;branch:ProjectBranch;plan:PlannedTask;byTask:Map<string,ProjectBranch>;cover?:string;
   onOpen:(key:string)=>void;onClose:()=>void;
 }) {
-  const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{
-    const opener=document.activeElement, node=dialog.current;
-    node?.showModal();
-    return ()=>{node?.close();if(opener instanceof HTMLElement && opener.isConnected)opener.focus({preventScroll:true});};
-  },[]);
   const key=taskKey(branch.taskId,branch.itemId);
   const parents=snapshot.collaboration?.tasks[key]?.dependencies || [];
   const state=projectSpaceExecutionState(branch).label;
   const description=branch.item?.expected || branch.task.brief?.background || plan.information || branch.detail;
   const deliverable=plan.deliverable || (!branch.item && branch.task.brief?.deliverable);
-  return createPortal(<dialog ref={dialog} className="qsm-dialog" aria-label={branch.title} onCancel={event=>{event.preventDefault();onClose();}}
-    onClick={event=>{if(event.target===event.currentTarget){const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)onClose();}}}>
-    <button data-qd-dismiss type="button" className="qsm-close qd-icon-btn" aria-label="关闭里程碑" onClick={onClose} autoFocus><Icon name="close" size={18}/></button>
+  return createPortal(<ModalDialog className="qsm-dialog" aria-label={branch.title} onDismiss={onClose} dismissOnBackdrop>
+    <DialogCloseButton className="qsm-close qd-icon-btn" label="关闭里程碑" onClick={onClose} autoFocus/>
     <div className="qsm-dialog-image"><MilestonePicture snapshot={snapshot} branch={branch} cover={cover}/></div>
     <div className="qsm-dialog-copy">
       <h2>{branch.title}</h2>
@@ -54,7 +48,7 @@ function MilestoneDetails({snapshot,branch,plan,byTask,cover,onOpen,onClose}:{
       <div className="qsm-dialog-actions"><ProjectSpaceTaskOwner branch={branch}/><button type="button" className="qd-btn primary"
         onClick={()=>{onClose();onOpen(branch.key);}}>查看任务<Icon name="arrow-right" size={14}/></button></div>
     </div>
-  </dialog>,document.body);
+  </ModalDialog>,document.body);
 }
 
 export function ProjectSpaceMilestones({snapshot,branches,onOpen,cover}:{

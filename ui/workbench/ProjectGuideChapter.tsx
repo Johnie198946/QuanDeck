@@ -1,11 +1,28 @@
+import {TaskReportAnnotationThread} from './TaskReportAnnotationThread';
+import {buildProjectBranches} from '../../src/data/projections/projectBranches';
+import type {OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
+import { AttachmentPreview } from '../../src/components/runtime/AttachmentPreview';
 import { GuidePictureChoices } from './GuidePictureChoices';
 import { guideTitleFont } from './guideTitleFont';
-import { useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { OutputPictures, StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
 import { OutputAssets } from '../../src/components/outputs/OutputAssets';
-import { OutputPreview, isVisualDocument } from '../../src/components/results/OutputPreview';
+import { OutputPreview, isHtmlDocument, isVisualDocument } from '../../src/components/results/OutputPreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
 import { Icon } from '../../src/components/ui/Icon';
+import { TravelStopLabel } from '../../src/components/ui/TravelStopLabel';
+import type { GoogleNotePoint, GoogleNoteRoute } from '../../src/data/noteMap';
+import { tripItemMap } from '../../src/data/maps/tripMapData';
+import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
+import { urlImages, type TripItem } from '../../src/data/tripPlan';
+import { tripCoverPoint } from '../../src/data/maps/tripCoverPhotos';
+import { ItemPicture } from './TripItemPicture';
+import {atlasNoteMap,atlasDisplayText,inferAtlasRoute,type AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
+import {FlightItineraryCard} from './CheckFlight';
+import {ConfirmedRouteCard} from './ConfirmedRouteCard';
+import { DrivingRouteCard } from './DrivingRouteCard';
+import { drivingRouteStory } from '../../src/data/maps/drivingRouteStory';
+import { itineraryDrivingSections } from '../../src/data/maps/itineraryDrivingCards';
 import type { KnowledgeNote, KnowledgeLibrary } from '../../src/data/knowledgeNotes';
 import type { Snapshot } from '../../src/data/types';
 import { chapterView, guideSourceHash, isGuidePhoto, readGuidePhoto, saveGuideChapter, type GuideFigure } from './projectGuideEdits';
@@ -13,28 +30,55 @@ import type { GuideChapter } from './projectSpaceGuideData';
 import type { ProjectCollectionItem } from './projectSpaceCollectionData';
 
 interface ChapterProps {
-  snapshot:Snapshot;chapter:GuideChapter;onOpenWorkflow:(id:string,itemId?:string)=>void;
+  snapshot:Snapshot;chapter:GuideChapter;onOpenWorkflow?:(id:string,itemId?:string)=>void;
   material?:ProjectCollectionItem;onOpenMaterial?:(id:string)=>void;
 }
 function Sources({chapter,material,onOpenWorkflow,onOpenMaterial}:ChapterProps) {
   if (!chapter.tasks.length && !material) return null;
   return <footer className="qsg-sources"><span>来源</span>{chapter.tasks.map(task=>task.archived
     ? <span className="qsg-chip" data-kind="archive" key={task.key}><Icon name="box" size={13}/>{task.title} · 已归档</span>
+    : !onOpenWorkflow ? <span className="qsg-chip" data-kind="task" key={task.key}><Icon name="check-square" size={14}/>{task.title}</span>
     : <button className="qsg-chip" data-kind="task" type="button" key={task.key} onClick={()=>onOpenWorkflow(task.id,task.itemId)}>
       <Icon name="check-square" size={14}/>{task.title}<Icon name="chevron-right" size={12}/></button>)}
-    {material && onOpenMaterial && <button className="qsg-chip" type="button" data-kind="material" onClick={()=>onOpenMaterial(material.id)}>
-      <Icon name="bookmark" size={14}/>{material.title}<Icon name="chevron-right" size={12}/></button>}</footer>;
+    {material && (onOpenMaterial ? <button className="qsg-chip" type="button" data-kind="material" onClick={()=>onOpenMaterial(material.id)}>
+      <Icon name="bookmark" size={14}/>{material.title}<Icon name="chevron-right" size={12}/></button> :
+      <span className="qsg-chip" data-kind="material"><Icon name="bookmark" size={14}/>{material.title}</span>)}</footer>;
 }
 
-export function GuideContent({chapter,snapshot,text,omit}:Pick<ChapterProps,'chapter'|'snapshot'> & {text:string;omit?:string}) {
+type GuideContentProps=Pick<ChapterProps,'chapter'|'snapshot'> & {text:string;omit?:string;template?:OutcomeNoteTemplate};
+export function GuideContent(props: GuideContentProps) {
+  const {snapshot,chapter}=props;
+  const source=chapter.tasks.length===1 && chapter.tasks[0];
+  const html=!!chapter.confirmedBriefing || chapter.attachments?.some(isHtmlDocument) ||
+    props.template==='briefing' && /^\s*(?:<!doctype html|<html)/i.test(props.text);
+  const branch=useMemo(()=>html && source && !source.archived && !snapshot.tasks[source.id]?.manualClosure ?
+    buildProjectBranches(snapshot).find(item=>item.taskId===source.id && item.itemId===source.itemId) : undefined,
+    [html,source,snapshot]);
+  if(!branch)return <GuideContentBody {...props}/>;
+  const sourceSession=chapter.sessionId ? {sessionId:chapter.sessionId,runId:chapter.confirmedBriefing?.runId} : undefined;
+  return <TaskReportAnnotationThread branch={branch} resultId={chapter.replyRoundId ?? chapter.id} source={sourceSession}>
+    <GuideContentBody {...props}/>
+  </TaskReportAnnotationThread>;
+}
+
+function GuideContentBody({chapter,snapshot,text,omit,template}:GuideContentProps) {
   const files=chapter.attachments??[];
   const rest=files.filter(file=>file.id!==omit),previews=chapter.outputId?rest.filter(isVisualDocument):[];
   const other=rest.filter(file=>!previews.includes(file));
+  const htmlFile=template==='briefing' ? previews.find(isHtmlDocument) : undefined;
+  const preview=(file:typeof files[number])=><OutputPreview key={file.id} projectId={snapshot.project.id} outputId={chapter.outputId!} file={file}
+    initialOpen={file===htmlFile} publishedAttachment={chapter.publishedAttachment}/>;
+  if(chapter.confirmedBriefing){
+    const {files,runId}=chapter.confirmedBriefing;
+    return <>{files.map((file,index)=><AttachmentPreview key={JSON.stringify([runId,file.path])} runId={runId} attachment={file} initialOpen={index===0}/>)}
+      <details className="qd-delivery-provenance"><summary>查看回复说明</summary><ResultContent text={text}/></details></>;
+  }
   return <>
+    {htmlFile && preview(htmlFile)}
     {text && <OutputPictures.Provider value={chapter.outputId?{projectId:snapshot.project.id,outputId:chapter.outputId,files,publishedAttachment:chapter.publishedAttachment}:undefined}>
-      <ResultContent text={text}/>
+      <ResultContent text={text} template={template} title={chapter.title}/>
     </OutputPictures.Provider>}
-    {previews.map(file=><OutputPreview key={file.id} projectId={snapshot.project.id} outputId={chapter.outputId!} file={file} publishedAttachment={chapter.publishedAttachment}/>)}
+    {previews.filter(file=>file!==htmlFile).map(preview)}
     {(!!chapter.links?.length||other.length>0) && <OutputAssets projectId={snapshot.project.id} report={{...chapter,attachments:other}}/>}
   </>;
 }
@@ -84,8 +128,64 @@ function ChapterEditor({chapter,project,entry,materials,library,onDone}:EditProp
   </form>;
 }
 
-interface Props extends ChapterProps {library:KnowledgeLibrary;note?:KnowledgeNote;versionId?:string;headingId:string;index:number;materialById:Map<string,ProjectCollectionItem>}
-export function ProjectGuideChapter({library,note,versionId,headingId,index,materialById,...props}:Props) {
+interface ItineraryVisitsProps {
+  dayCard?:import('../../src/data/maps/dayRoute').DayRouteCard;
+  onFlight?:(item:TripItem,seed?:Record<string,string>)=>void;onRetryDay?:()=>Promise<void>;items:TripItem[];onConfirmRoute?:(item:TripItem,route:AtlasRouteInput)=>Promise<boolean>;onLocate?:(point:GoogleNotePoint,scope?:GoogleNoteRoute)=>void;onOverview?:(scope:GoogleNoteRoute)=>void}
+function ItineraryVisits({items,project,onFlight,onConfirmRoute,onLocate,onOverview,dayCard,onRetryDay}:ItineraryVisitsProps & {project:string}) {
+  const [confirming,setConfirming]=useState<string>();
+  if(!items.length)return <p className="qsg-empty-day">这一天还没有安排。</p>;
+  const dayScope=dayCard && atlasNoteMap(dayCard.route);
+  return <>{dayCard && dayScope && <section className="qsg-day-route" aria-label="当天路线">
+    {dayCard.status==='ready' && dayCard.artwork ? <ConfirmedRouteCard route={dayCard.route} artwork={dayCard.artwork}
+      onFocus={onLocate} onOverview={onOverview}
+      onRestore={onRetryDay && (async()=>{await onRetryDay();return true;})}/> :
+      <p role="status">{dayCard.status==='pending'?'正在查询当天路线并生成插画…':dayCard.issue}
+        {dayCard.status==='error' && onRetryDay && <button type="button" className="qtrip-sub" onClick={onRetryDay}>重试当天路线</button>}</p>}
+  </section>}
+  <ol className="qsg-visits">{items.map(item=>{
+    const editFlight=onFlight && ((seed?:Record<string,string>)=>onFlight(item,seed));
+    if(item.flight && !item.routeAtlas)return <li key={item.id}><FlightItineraryCard fields={item.flight} onEdit={editFlight}/></li>;
+    const title=itineraryDisplayText(item.title).trim();
+    const body=atlasDisplayText(itineraryDisplayText(item.body)).trim();
+    const map=tripItemMap(item);
+    const sections=itineraryDrivingSections(body===title ? '' : body,map);
+    const confirmed=item.routeAtlas;
+    const confirmedMap=confirmed && atlasNoteMap(confirmed.route);
+    const itemScope:GoogleNoteRoute|undefined=confirmedMap ?? sections.find(section=>section.drive)?.drive?.route ?? map;
+    const locate=onLocate && ((point:GoogleNotePoint)=>onLocate(point,itemScope));
+    const atlas=confirmed ? <ConfirmedRouteCard route={confirmed.route} artwork={confirmed.artwork}
+      onFocus={onLocate} onOverview={onOverview} onRestore={onConfirmRoute && (()=>onConfirmRoute(item,confirmed.route))}/> : undefined;
+    const routeSection=sections.findIndex(section=>section.drive);
+    const draft=!item.routeAtlas && onConfirmRoute && inferAtlasRoute(title,item.body,map);
+    const itineraryPlaces=locate && {stops:itemScope?.stops ?? [],onLocate:locate};
+    const image=item.images[0];
+    const embedded=image?.url && urlImages(body).some(other=>other.url===image.url);
+    return <li key={item.id}>
+      <div className="qsg-visit-copy"><h4><TravelStopLabel label={title} stops={itemScope?.stops} route={!!map?.legs?.length || !!itemScope?.to} onLocate={locate}/></h4>
+        {item.visitTime && <small><Icon name="clock" size={12}/>{item.visitTime.start} · {item.visitTime.minutes} 分钟</small>}
+        {draft && <button type="button" className="qtrip-sub" disabled={!!confirming} onClick={async()=>{
+          setConfirming(item.id);
+          try {await onConfirmRoute?.(item,draft);}finally{setConfirming(undefined);}
+        }}>{confirming===item.id?'正在生成插画…':'确认路线并生成插画'}</button>}
+        {sections.map(({text,drive},index)=>{
+          const content=text && <ResultContent key={index} text={text} itineraryPlaces={itineraryPlaces}/>;
+          if(!drive)return content;
+          if(atlas)return <Fragment key={index}>{content}{index===routeSection && atlas}</Fragment>;
+          const {story,absorbed}=drivingRouteStory(drive.route,text,body);
+          return <DrivingRouteCard key={index} {...drive} story={story} description={absorbed ? undefined : content}
+            onFocus={onLocate && (point=>onLocate(point,drive.route))} onOverview={onOverview && (()=>onOverview(drive.route))}/>;
+        })}
+        {routeSection<0 && atlas}
+        {item.flight ? <FlightItineraryCard fields={item.flight} onEdit={editFlight}/> :
+          confirmed?.route.legs.some(leg=>leg.mode==='flight') && editFlight && <button type="button" className="qsg-inline-action" onClick={()=>editFlight()}><Icon name="airplane" size={15}/>找航班</button>}
+      </div>
+      {(image || tripCoverPoint(item)) && !embedded && <figure className="qsg-visit-photo"><ItemPicture item={item} project={project}/></figure>}
+    </li>;
+  })}</ol></>;
+}
+
+interface Props extends ChapterProps {template:OutcomeNoteTemplate;library:KnowledgeLibrary;note?:KnowledgeNote;versionId?:string;headingId:string;index:number;itinerary?:ItineraryVisitsProps & {onEdit?:()=>void};materialById:Map<string,ProjectCollectionItem>}
+export function ProjectGuideChapter({template,library,note,versionId,headingId,index,itinerary,materialById,...props}:Props) {
   const {chapter,snapshot}=props;
   const entry=chapterView(note,versionId,chapter);
   const [editing,setEditing]=useState(false),[original,setOriginal]=useState(false);
@@ -97,13 +197,15 @@ export function ProjectGuideChapter({library,note,versionId,headingId,index,mate
     ? chapter.attachments?.find(file=>/^image\/(?:png|jpe?g|webp|gif)$/i.test(file.type) && !text.includes(file.id) && !text.includes(file.name)) : undefined;
   const done=()=>{setEditing(false);setOriginal(false);requestAnimationFrame(()=>editTrigger.current?.focus({preventScroll:true}));};
   return <article className={'qsg-chapter'+(index%2?' qsg-reverse':'')} aria-labelledby={headingId} data-illustrated={!!photo||!!file}>
-    <header className="qsg-chapter-head"><h3 className={guideTitleFont(title)} id={headingId} tabIndex={-1}>{title}</h3>
-      {!editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':'查看原件'}</button>}
+    {chapter.confirmedBriefing && <small className="qsg-edit-state">已确认汇报</small>}
+    <header className="qsg-chapter-head"><h3 className={itinerary ? undefined : guideTitleFont(title)} id={headingId} tabIndex={-1}>{title}</h3>
+      {itinerary ? itinerary.onEdit && <div><button type="button" className="qsg-inline-action" onClick={itinerary.onEdit}><Icon name="pencil" size={14}/>编辑行程</button></div> :
+        !editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':'查看原件'}</button>}
         <button type="button" ref={editTrigger} aria-label={'编辑章节「'+entry.title+'」'} onClick={()=>{setOriginal(false);setEditing(true);}}>
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
-    {editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
-      {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':'验收原件'):'章节编辑稿'}</small>}
-      <div className="qsg-spread"><div className="qsg-body"><GuideContent chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/></div>
+    {itinerary ? <ItineraryVisits onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
+      {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件'):'章节编辑稿'}</small>}
+      <div className="qsg-spread"><div className="qsg-body"><GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/></div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:
           <StoredPicture projectId={snapshot.project.id} outputId={chapter.outputId!} file={file!} publishedAttachment={chapter.publishedAttachment}/>}
           {(photo?.caption||file?.name) && <figcaption>{photo?.caption||file?.name}</figcaption>}</figure>}</div>

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { isAnalysisReceipt } from './assistant-protocol.mjs';
 
 const modules = ['home', 'notes', 'ideas', 'projects', 'search', 'monitor'];
 export const activityReviewKey = 'quandeck.activity-review.v1';
@@ -160,7 +160,7 @@ export function projectActivityPrefixes(ids) {
 }
 
 export function createActivityReview({ store, readLibrary, boards, projects, entries, dateInZone, nextDate, dayBounds, scheduleDate,
-  connection, assist, enabled, changed, now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone }) {
+  reconcileRows = rows => rows, connection, assist, enabled, changed, now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone }) {
   const dayAt = value => dateInZone(value, zone());
   const yesterdayOf = day => dayAt(dayBounds(day, zone())[0] - 1);
   const initial = yesterdayOf(dayAt(now()));
@@ -279,7 +279,7 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     if (digest(facts) !== digest(freshFacts)) throw Error('归纳资料已更新');
     if (stopped || !enabled()) return;
     const fresh = read();
-    fresh.days[day] = { date: day, evidence, rows: [...rows.values()],
+    fresh.days[day] = { date: day, evidence, rows: reconcileRows([...rows.values()], currentProjects),
       agenda: agenda.map(({key, title, done}) => ({ key, title: clean(title, 100), done })) };
     delete fresh.canvas[day];
     store.write(activityReviewKey, fresh);

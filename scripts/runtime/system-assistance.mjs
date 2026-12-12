@@ -145,7 +145,9 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
   const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates) => {
     userSignal?.throwIfAborted();
     const isChat = input.kind === 'project-chat';
-    const plainAnswer = isChat || input.kind === 'note-question';
+    const flightLookup = input.kind === 'flight-lookup';
+    let webLookupCompleted = false;
+    const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;
     const isVisualReview = input.kind === 'delivery-visual-review';
     const isCanvasWorkflow = input.kind === 'canvas-workflow';
     const isIntake = input.kind === 'note-task-intake';
@@ -156,7 +158,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const files = research && input.tool === 'codex' && input.projectId === projectFiles?.projectId ? projectFiles : undefined;
     const fileAccess = {available:!!files, files:[], listCalls:0};
     const fileScope = files && createHash('sha256').update(files.directory).digest('hex');
-    const noteLinks = input.kind === 'note-question' && input.noteThread?.selectionSession && Array.isArray(input.noteLinks)
+    const noteLinks = (flightLookup || (input.kind === 'note-question' && input.noteThread?.selectionSession)) && Array.isArray(input.noteLinks)
       ? input.noteLinks.slice(0, 12).map(agentWebUrl).filter(Boolean) : [];
     const codexWeb = input.tool === 'codex' && noteLinks.length > 0;
     const claudeWeb = input.tool === 'claude' && noteLinks.length > 0;
@@ -448,6 +450,8 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
               previewAnswer('claude-reply', delta);
             }
           }
+          if (flightLookup && message.type === 'user' && Array.isArray(message.message?.content) &&
+              message.message.content.some(block => block.type === 'tool_result' && !block.is_error)) webLookupCompleted = true;
           if (message.type === 'assistant') {
             const text = (message.message?.content ?? []).filter(block => block.type === 'text').map(block => block.text ?? '').join('');
             modelMessage(message.message?.id ?? 'claude-reply', text);
@@ -500,7 +504,10 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         onExit: () => { if (!closed) reject(error('SYSTEM_PROVIDER_FAILED', '系统分析源进程中断')); },
         onNotification: (method, params) => {
           if (params.threadId && threadId && params.threadId !== threadId) return;
-          if (method === 'item/completed' && codexWeb && params.item?.type === 'webSearch') modelProgress();
+          if (method === 'item/completed' && codexWeb && params.item?.type === 'webSearch') {
+            webLookupCompleted = true;
+            modelProgress();
+          }
           if (method === 'item/started' && !(codexWeb && params.item?.type === 'webSearch') && !(params.item?.type==='dynamicToolCall' && projectTool(params.item.tool,params.item.namespace)) && ['commandExecution','fileChange','mcpToolCall','dynamicToolCall','collabAgentToolCall','webSearch','imageGeneration','computerUse'].includes(params.item?.type)) { const violation=error('SYSTEM_TOOL_POLICY', '检测到系统分析的工具调用，已停止'); reject(violation); stop(violation); }
           if (['item/agentMessage/delta', 'item/reasoning/textDelta', 'item/reasoning/summaryTextDelta'].includes(method)) modelDelta(method, params);
           // Some models keep the reasoning text private but finish distinct reasoning items.
@@ -588,6 +595,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         saveBindings();
       }
       return { requestId: input.requestId, projectId: input.projectId, connectionId: input.connectionId, tool: input.tool, sourceSessionId,
+        ...(flightLookup && {webLookupCompleted}),
         ...(isChat && {projectConversation:restoredProject ? 'restored' : resumeId ? 'resumed' : 'new'}), ...(research && {projectFileAccess:fileAccess}), ...((plainAnswer || research) && {sentPromptSha256:createHash('sha256').update(sentPrompt).digest('hex'),
           instructionSha256:createHash('sha256').update(systemPrompt).digest('hex')}), ...(thread && { noteConversation: resumeId ? 'resumed' : replayed ? 'replayed' : 'new' }), acceptedAt, startedAt, finishedAt: new Date().toISOString(), actualTokens, budgetEnforcement: 'source', tokenLimit: null, budgetExceeded: false, contextPolicy: resumeId ? 'resumed-isolated-session' : 'new-isolated-session', ...result };
     } catch (failure) {

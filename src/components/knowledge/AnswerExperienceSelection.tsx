@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect } from 'react';
+import { usePassageToolbar } from './usePassageToolbar';
 import { createPortal } from 'react-dom';
 import type { NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { locateSelection, makeSelection } from '../../data/knowledgeNotes';
@@ -57,8 +58,8 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target}: {
   noteId: string; answers: readonly NoteExpansion[]; onSave: (answerId: string, selection: NoteSelection) => void;
   target?: {answerId: string; selection: NoteSelection};
 }) {
-  const [picked, setPicked] = useState<Picked>();
-  const toolbar = useRef<HTMLDivElement>(null);
+  const read=useCallback(()=>pick(noteId,answers),[noteId,answers]);
+  const {picked,setPicked,toolbar}=usePassageToolbar(read);
   useEffect(() => {
     if (!target) return;
     // The existing answer dialog opens after the editor mounts.
@@ -71,31 +72,6 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target}: {
     });
     return () => {cancelAnimationFrame(frame); if (typeof Highlight === 'function') CSS.highlights.delete('qd-experience-source');};
   }, [target, noteId]);
-  useEffect(() => {
-    let frame = 0;
-    const queue = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (!toolbar.current?.contains(document.activeElement)) setPicked(pick(noteId, answers));
-      });
-    };
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !toolbar.current?.contains(event.target)) setPicked(undefined);
-    };
-    const key = (event: KeyboardEvent) => {
-      const bar = toolbar.current;
-      if (!bar) return;
-      if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); setPicked(undefined); window.getSelection()?.removeAllRanges();}
-      if (event.key === 'Tab' && !event.shiftKey && !bar.contains(document.activeElement)) {event.preventDefault(); bar.querySelector('button')?.focus({preventScroll:true});}
-    };
-    document.addEventListener('selectionchange',queue);
-    document.addEventListener('scroll',queue,true);
-    document.addEventListener('pointerdown',outside);
-    document.addEventListener('keydown',key,true);
-    window.addEventListener('resize',queue);
-    return () => {cancelAnimationFrame(frame); document.removeEventListener('selectionchange',queue); document.removeEventListener('scroll',queue,true);
-      document.removeEventListener('pointerdown',outside); document.removeEventListener('keydown',key,true); window.removeEventListener('resize',queue);};
-  }, [noteId, answers]);
   if (!picked) return null;
   return createPortal(<div className="qd-exp-answer-action" ref={toolbar} style={{left:picked.left, top:picked.top}}>
     <ExperienceSaveAction onClick={() => {onSave(picked.answerId, picked.selection); setPicked(undefined); window.getSelection()?.removeAllRanges();}}/>

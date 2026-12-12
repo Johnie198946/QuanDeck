@@ -1,10 +1,14 @@
+import {answerAnnotationScope,HtmlAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { commentMapRoutes } from '../../../ui/workbench/map/documentMapRoutes';
+import { commentMapRoutes } from '../../data/maps/documentMapRoutes';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
 import type { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { mutateKnowledge } from '../../data/knowledgeStore';
-import { receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
+import {TravelReceiptContent} from './TravelReceiptContent';
+import {TaskCommentConversation} from './TaskCommentConversation';
+import type {Snapshot} from '../../data/types';
+import { confirmableNoteReply, isCommentReceipt, noteReplyStatus, receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
 import { locateRevisionQuote } from '../../data/noteRevision';
 import type { KnowledgeLibrary, NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { Icon } from '../ui/Icon';
@@ -23,7 +27,7 @@ export type CommentConversation = {
 
 type Props = {
   sheet:RefObject<HTMLElement|null>; body:string; indexed:boolean; noteId:string; answers:NoteExpansion[];
-  anchors:ReceiptAnchor[]; library:KnowledgeLibrary; imageUrls:ReadonlyMap<string,string>;
+  anchors:ReceiptAnchor[]; projects:Snapshot[]; library:KnowledgeLibrary; imageUrls:ReadonlyMap<string,string>;
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>; reading:NonNullable<ReturnType<typeof useReadingDetail>>;
   conversation?:CommentConversation;
   onOpenAnswer:(id:string)=>void; onRead:(id:string)=>void;
@@ -34,7 +38,7 @@ interface Comment {
 }
 interface Pin { id:string; x:number; y:number; count:number }
 
-export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead}:Props) {
+export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead}:Props) {
   const note=library.notes.find(n=>n.id===noteId);
   const comments=useMemo(()=>{
     const rows:Comment[]=(note?.annotations ?? []).map(item=>({id:'manual:'+item.id,title:'我的批注',manual:true,
@@ -45,19 +49,20 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
       rows.push({id,answer,title:answer.question,quote:answer.selection.quote,at:answer.at,text:answer.answer,
         selection:previewAnswerSelection(body,answer),adopted:note?.commentEdits?.[id]});
     }
+    const seen=new Set<string>();
     for(const anchor of anchors){
-      const seen=new Set<string>();
       for(const row of anchor.receipts){
-        if(row.kind!=='成果' || !row.entry)continue;
+        if(!isCommentReceipt(row))continue;
         const id='receipt:'+row.id;
         if(seen.has(id))continue;
         seen.add(id);
-        rows.push({id,receipt:row,title:row.title,quote:anchor.quote,at:row.at,text:row.text,acknowledged:!!anchor.acknowledged,
+        rows.push({id,receipt:row,title:row.title,quote:anchor.quote,at:row.at,text:note?.receiptEdits?.[row.id] ?? row.text,acknowledged:!!anchor.acknowledged,
           selection:receiptSelection(anchor,body),adopted:note?.commentEdits?.[id]});
       }
     }
     return rows.sort((a,b)=>b.at.localeCompare(a.at)||a.id.localeCompare(b.id));
-  },[answers,anchors,body,note?.commentEdits,note?.annotations]);
+  },[answers,anchors,body,note?.commentEdits,note?.annotations,note?.receiptEdits]);
+  const projectById=useMemo(()=>new Map(projects.map(project=>[project.project.id,project])),[projects]);
   const open=reading.commentsActive;
   const filtered=comments.filter(item=>reading.commentFilter==='mine' ? item.manual : reading.commentFilter==='ai' ? !item.manual : true);
   const activeId=open ? (filtered.some(row=>row.id===reading.commentId) ? reading.commentId : filtered[0]?.id) : undefined;
@@ -165,20 +170,21 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
     const root=sheet.current,editor=root?.querySelector<HTMLElement>('.qd-writer-content'),seed=root?.querySelector<HTMLElement>('[data-note-source]');
     if(!root || !editor || !seed)return;
     let frame=0,dirty=true;
-    const paints=['qn-comment-range','qn-comment-applied','qn-comment-active'];
+    const paints=['qn-comment-range','qn-task-range','qn-comment-applied','qn-comment-active','qn-task-active'];
     function measure(){
       if(!editor || !root || !seed || !root.offsetWidth)return;
       if(dirty){
         dirty=false;
         ranges.current.clear();
-        const colors:Range[][]=[[],[],[]];
+        const colors:Range[][]=paints.map(()=>[]);
         if(indexed)for(const item of comments){
           const selection=item.adopted ?? item.selection;
           if(!selection || locateRevisionQuote(body,selection)===undefined)continue;
           const range=resolveNoteRange(editor,seed,body,selection);
           if(!range)continue;
           ranges.current.set(item.id,range);
-          colors[item.adopted?1:item.id===activeId?2:0].push(range);
+          const paint=item.adopted ? 2 : item.id===activeId ? (item.receipt ? 4 : 3) : (item.receipt ? 1 : 0);
+          colors[paint].push(range);
         }
         if(typeof Highlight==='function')colors.forEach((list,i)=>{
           const h=new Highlight(...list);h.priority=5+i;CSS.highlights.set(paints[i],h);
@@ -245,14 +251,14 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
     <div className="qn-comment-pins" aria-label="原文批注">{pins.map(pin=>{
       const item=comments.find(c=>c.id===pin.id);
       if(!item)return null;
-      return <button key={pin.id} type="button" className="qn-comment-pin" data-comment-id={item.id} data-selected={item.id===activeId}
+      return <button key={pin.id} type="button" className="qn-comment-pin" data-comment-id={item.id} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-selected={item.id===activeId}
         aria-label={'查看批注 '+item.title} aria-expanded={item.id===activeId} aria-controls={reading.commentPanelId}
         style={{left:pin.x,top:pin.y}} onClick={e=>activate(item.id,e.currentTarget)}>
         <Icon name="message" size={13}/>{pin.count>1 && <small>{pin.count}</small>}
         {item.acknowledged && <span className="qn-comment-ack" title="Agent 已受理"><Icon name="check" size={9}/></span>}
       </button>;
     })}</div>
-    {open && connector && connectorHost && createPortal(<svg className="qn-comment-connector" aria-hidden="true">
+    {open && connector && connectorHost && createPortal(<svg className="qn-comment-connector" data-result-kind={active?.receipt?'task':active?.answer?'answer':undefined} aria-hidden="true">
       <path d={connector.path}/><circle cx={connector.startX} cy={connector.startY} r={3}/><circle cx={connector.x} cy={connector.y} r={3.5}/>
     </svg>,connectorHost)}
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
@@ -271,13 +277,17 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
       const current=item.id===activeId;
       const available=!!item.selection && locateRevisionQuote(body,item.selection)!==undefined;
       const canToggle=revisionEdit.active && revisionEdit.commentId===item.id;
+      const project=item.receipt && projectById.get(item.receipt.projectId);
+      const reply=item.receipt?.replyTurn && project ? confirmableNoteReply(project,item.receipt) : undefined;
+      const replyStatus=item.receipt && noteReplyStatus(item.receipt,reply);
       const detailLabel=item.answer?'回答详情':'查看任务详情';
-      return <article key={item.id} ref={current?activeCard:undefined} className="qn-comment-card" data-comment-id={item.id} data-active={current} data-author={item.manual?'mine':'ai'}>
+      const replyContent=<NoteAnswerBody runId={item.receipt?.replyTurn?.runId ?? item.receipt?.entry?.runId} full text={item.text} noteId={noteId} files={note?.attachments} expansion={item.answer} library={library} imageUrls={imageUrls}/>;
+      return <article key={item.id} ref={current?activeCard:undefined} className="qn-comment-card" data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-active={current} data-author={item.manual?'mine':'ai'}>
         <header className="qn-comment-meta">
-          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/>{item.answer?'AI':'Agent'}</>}</strong>
+          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/>{item.answer?'选段回答':item.receipt?.kind==='回复'?'任务回复':'任务成果'}</>}</strong>
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
           {item.adopted && <small>已采纳</small>}
-          {!item.manual && item.quote && <span className="qn-comment-context">· 基于选段</span>}
+          {replyStatus && <span className="qnr-badge-state" data-state={replyStatus}>{replyStatus==='已确认'?'已确认回复':replyStatus}</span>}
           {!item.manual && <div className="qn-comment-tools">
             {current && item.answer?.parentAnswerId && <button type="button" className="qn-comment-tool" title="删除追问" aria-label="删除追问"
               disabled={changingFollowUp} onClick={()=>void moveFollowUp(item.answer!.id)}><Icon name="trash" size={16}/></button>}
@@ -293,14 +303,18 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
             onClick={event=>activate(item.id,event.currentTarget)}>{item.quote || item.title}</button>
         </blockquote>
         {!current && item.manual && <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p>}
-        {current && <>
+        {current && <HtmlAnnotationScope scope={item.answer ? answerAnnotationScope(noteId,item.answer.id) :
+          item.receipt && project && !project.tasks[item.receipt.taskId]?.manualClosure ? receiptAnnotationScope(item.receipt) : undefined}
+          source={item.receipt?.replyTurn ?? (item.receipt?.entry?.sessionId ? {sessionId:item.receipt.entry.sessionId,runId:item.receipt.entry.runId}:undefined)}>
           {!item.manual && <hr className="qn-comment-divider"/>}
           {!item.manual && item.title!==item.quote && <h3>{item.title}</h3>}
-          <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={content}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : <NoteAnswerBody full text={item.text} noteId={noteId} files={note?.attachments} expansion={item.answer} library={library} imageUrls={imageUrls}/>}</div>
+          <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={content}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
+            ? <TravelReceiptContent reply={item.receipt} body={item.text} edited={note?.receiptEdits?.[item.receipt.id]!==undefined && item.text!==item.receipt.text}>{replyContent}</TravelReceiptContent>
+            : replyContent}</div>
           {!item.manual && !available && !item.adopted && <p className="qn-comment-status">原选段已更改</p>}
           {canToggle && <div className="qn-comment-status"><button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.undone?'重做替换':'撤销替换'}</button>{revisionEdit.issue && <span role="alert">{revisionEdit.issue}</span>}</div>}
           {!item.manual && <div className="qn-comment-footer">
-            {item.answer && !item.answer.insertedIntoBodyAt && <button type="button" onClick={()=>void reading.insertCommentAnswer?.(item.answer!.id).catch(()=>setFeedbackError('插入正文失败，请重试。'))}><Icon name="enter" size={15}/>插入到正文</button>}
+            {item.answer && !item.answer.insertedIntoBodyAt && <button type="button" onClick={()=>void reading.insertCommentAnswer(item.answer!.id).catch(()=>setFeedbackError('插入正文失败，请重试。'))}><Icon name="enter" size={15}/>插入到正文</button>}
             {item.answer && <button type="button" aria-expanded={expandedAnswer===item.id} onClick={()=>setExpandedAnswer(expandedAnswer===item.id?undefined:item.id)}><Icon name="list-bullets" size={15}/>{expandedAnswer===item.id?'收起段落':'展开为段落'}</button>}
             <div className="qn-comment-feedback">
               <button type="button" aria-label="有帮助" aria-pressed={note?.commentFeedback?.[item.id]==='up'} onClick={()=>void setFeedback(item.id,'up')}><Icon name="thumb-up" size={16}/></button>
@@ -309,6 +323,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
           </div>}
           {!item.manual && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
             target={{selection:item.selection!,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:item.id})}}/>}
+          {item.receipt && project && <TaskCommentConversation row={item.receipt} project={project} reply={reply}/>}
           {item.answer && tail && conversation && <section className="qn-comment-chat" aria-label="批注对话"
             onSubmitCapture={()=>reading.open({kind:'comments',id:item.id})}>
             {replies.map(reply=><section key={reply.id} className="qn-comment-turn">
@@ -320,7 +335,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,libr
             {pending && <section className="qn-comment-turn"><h3>{pending.question}</h3>{pending.status}</section>}
             {conversation.compose(tail)}
           </section>}
-        </>}
+        </HtmlAnnotationScope>}
       </article>;
     })}</>,reading.commentHost)}
   </>;

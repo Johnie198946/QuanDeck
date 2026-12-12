@@ -6,7 +6,7 @@ import { ProjectBackButton } from "../../../ui/workbench/ProjectInboxReview";
 import {useMonitorTaskArrival} from '../../../ui/workbench/monitorSourceTask';
 import { Activity, Fragment, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
-import { projectRegister, type ProjectRegisterNode as OverviewNode } from './projectRegister';
+import { projectRegister, type ProjectRegisterNode as OverviewNode } from '../../data/projections/projectRegister';
 import { taskKey } from '../../data/collaboration';
 import { annotationHistory } from '../../data/annotationHistory';
 import { planningTask, type PlannedTask } from '../../data/projectPlanning';
@@ -30,7 +30,7 @@ import './manage-records.css';
 import './manage-tasks.css';
 import './dispatch-inbox.css';
 import type { OpenNoteSource } from './NoteDispatchTrail';
-import { boardResults, type BoardResult } from '../homepage/homeBoardData';
+import { boardResults, type BoardResult } from '../../data/projections/homeBoardData';
 import { AgentInbox } from './AgentInbox';
 import { requestDeliveryFocus } from '../results/deliveryNavigation';
 

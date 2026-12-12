@@ -60,16 +60,14 @@ try {
     return detail(title);
   }
   await row('汇总行程预算').waitFor();
-  assert.deepEqual(await items.locator('time').allTextContents(),['09:00','10:30','13:30','16:15']);
+  assert.deepEqual(await items.locator('time').allTextContents(),['09:00','10:30','13:30','16:15','18:00']);
   assert.equal(await items.filter({hasText:'联系京都向导'}).getAttribute('data-delay'),'orange');
   assert.equal(await items.filter({hasText:'确认温泉旅馆'}).getAttribute('data-delay'),'red');
   assert.match(await row('校对路线图').locator('time').getAttribute('datetime'),/^2026-11-26T02:30/);
-  const personal=schedule.getByRole('list',{name:'日程事项',exact:true});
-  const ai=schedule.getByRole('list',{name:'AI 日程事项',exact:true});
   for (const width of [2560,900,390]) {
     await page.setViewportSize({width,height:width===2560?1380:900});
-    const [first,second]=await Promise.all([personal.boundingBox(),ai.boundingBox()]);
-    assert.ok(second.y>=first.y+first.height-1,'both groups form a single list of records');
+    const boxes = await Promise.all((await items.all()).map(item=>item.boundingBox()));
+    assert(boxes.every((box,i)=>i===0 || box.y >= boxes[i-1].y + boxes[i-1].height-1),'all items form one column');
     await open('确认温泉旅馆');
     const latest=detail('确认温泉旅馆').getByText(longProgress,{exact:true});
     assert.ok(await latest.evaluate(element=>{

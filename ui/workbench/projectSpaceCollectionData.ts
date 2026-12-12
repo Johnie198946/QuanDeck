@@ -4,52 +4,47 @@ import { KNOWLEDGE_FILES, type KnowledgeLibrary, type KnowledgeNote, type NoteRe
 import { mutateKnowledge, readKnowledge } from '../../src/data/knowledgeStore';
 import type { OutputAttachment, Snapshot } from '../../src/data/types';
 import { removeOutputFile, saveOutputFile } from '../../src/data/outputFiles';
-import type { MaterialFile } from './outcomeMaterials';
-import { analysisNoteId } from './projectAnalysisNotes';
-import { collectTripSources } from './tripPlanStore';
+import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
+import {urlImages, type TripSource} from '../../src/data/tripPlan';
+import {collectMapPhoto} from '../../src/data/maps/tripCoverPhotos';
+import {clipMapTitle} from '../../src/data/maps/tripClipGeography';
+import { analysisNoteId } from '../../src/data/projectAnalysisIdentity';
+import { getProjectSpaceCollection, type CollectionSource, type ProjectCollectionItem } from '../../src/data/projections/projectSpaceCollection';
+export { getProjectSpaceCollection, type CollectionSource, type ProjectCollectionItem } from '../../src/data/projections/projectSpaceCollection';
+import { collectTripBatch } from './tripPlanStore';
 
-export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
 export const collectionSourceLabels = {
   project:'项目内创建', note:'帮你记', chat:'项目对话', result:'任务交付',
 } satisfies Record<CollectionSource,string>;
 
-export interface ProjectCollectionItem {
-  id: string;
-  title: string;
-  text: string;
-  at: string;
-  source: CollectionSource;
-  noteId?: string;
-  noteTitle?: string;
-  files?: OutputAttachment[];
-  sourceId: string;
-  recordId?: string;
-  quoteId?: string;
-  taskId?: string;
-  itemId?: string;
-  outputId?: string;
+// Older saved quotes and replies already have a trip source ID. The collection
+// list prefixes those with "saved:"; record IDs are already unique and stable.
+export function collectionTripSourceId(id:string) {
+  return id.startsWith('saved:') ? id.slice('saved:'.length) : id;
 }
 
-export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
-  const ownerId=analysisNoteId(projectId);
-  const items:ProjectCollectionItem[]=collectTripSources(library,projectId,snapshot).map(source=>({
-    id:'saved:'+source.id, sourceId:source.sourceId, quoteId:source.quoteId, taskId:source.taskId, itemId:source.itemId, outputId:source.outputId, title:source.title, text:source.text, at:source.at, source:source.kind,
-    noteId:source.sourceNoteId, noteTitle:source.kind==='note'?source.title:undefined, files:source.files,
+export function collectionTripSource(item:ProjectCollectionItem):TripSource {
+  const images=(item.files??[]).filter(file=>file.type.startsWith('image/')).map(file=>({
+    name:file.name,file,...(item.noteId && {noteId:item.noteId,storageId:KNOWLEDGE_FILES}),
   }));
-  for (const note of library.notes) {
-    if (note.archivedAt) continue;
-    for (const record of note.records??[]) {
-      if (record.project?.id!==projectId) continue;
-      const direct=record.origin==='project' && note.id===ownerId;
-      items.push({
-        id:'record:'+JSON.stringify([note.id,record.id]), sourceId:record.id, recordId:record.id,
-        title:record.title.trim() || record.body.trim().split('\n')[0]?.slice(0,100) || record.attachments?.[0]?.name || '未命名记录',
-        text:record.body, at:record.createdAt, source:direct?'project':'note',
-        noteId:note.id, noteTitle:direct?undefined:note.title, files:record.attachments,
-      });
-    }
-  }
-  return items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at) || a.id.localeCompare(b.id));
+  const title=item.tripMap && clipMapTitle(item.tripMap);
+  return {id:collectionTripSourceId(item.id),title:title||item.title,text:item.text,
+    ...(item.tripMap && {map:item.tripMap,originalTitle:item.title}),
+    images:[...images,...urlImages(item.text),...item.tripPictures??[]]};
+
+}
+
+export async function addCollectionToTrip(snapshot:Snapshot,ids:string[],dayId?:string) {
+  const {project}=snapshot;
+  const items=getProjectSpaceCollection(await readKnowledge(),project.id,snapshot);
+  const byId=new Map(items.map(item=>[item.id,item]));
+  const sources=Array.from(new Set(ids),id=>{
+    const item=byId.get(id);
+    if(!item)throw Error('有收藏已被移除，请重新选择。');
+    return collectionTripSource(item);
+  });
+  if(!sources.length)throw Error('请先选择要加入攻略的收藏。');
+  return collectTripBatch(project.id,project.name,sources,dayId ? {dayId} : 'ideas');
 }
 
 export function collectionFile(projectId:string,item:ProjectCollectionItem,file:OutputAttachment):MaterialFile {
@@ -151,11 +146,13 @@ function newRecord(project:Snapshot['project'],title:string,body:string):NoteRec
     origin:'project',project:{id:project.id,name:project.name}};
 }
 
-export function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
+export async function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
   const text=body.trim();
   if (!text) throw Error('请填写资料内容。');
   const record=newRecord(project,title.trim() || text.split('\n')[0].slice(0,100),text);
-  return storeRecords(project,[record],folderId);
+  const saved=await storeRecords(project,[record],folderId);
+  collectMapPhoto(text,record.tripMap,record.title);
+  return saved;
 }
 
 export async function uploadProjectCollectionFiles(project:Snapshot['project'],files:File[],onProgress?:(done:number)=>void,folderId?:string) {

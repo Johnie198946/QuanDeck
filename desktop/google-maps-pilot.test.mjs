@@ -143,11 +143,11 @@ test('the map fits the chosen route and retains its camera when the same route o
   const html=noteMapPage('test');
   assert.doesNotMatch(html,/<webview|<iframe|id="plans"|www\.google\.com\/maps\/dir/i);
   const script=new Script(html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
-  const document=frameDOM(),lines=[],views=[],marks=[],events={},messages=[];
+  const document=frameDOM(),lines=[],views=[],centers=[],zooms=[],marks=[],events={},messages=[];
   const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
     fetch:async url=>{assert.equal(url,'/session');return Response.json({key:exampleKey,noteMap:{from,to,mode:'walking'}});},
     parent:{postMessage:m=>messages.push(m)},addEventListener:(k,fn)=>{events[k]=fn;},
-    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}fitBounds(b){views.push(b);}}}
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}setCenter(p){centers.push([p.lat,p.lng]);}setZoom(z){zooms.push(z);}getZoom(){return zooms.at(-1) ?? 8;}fitBounds(b){views.push(b);}}}
       :{AdvancedMarkerElement:class {constructor(options){marks.push(options);}}},
       LatLngBounds:class {extend(){}},Polyline:class {constructor(options){lines.push(options);}}}}};
   world.window=world;document.head={append(){world.readyMap();}};
@@ -168,8 +168,221 @@ test('the map fits the chosen route and retains its camera when the same route o
   assert.equal(lines[1].icons[0].repeat,'9px');
   assert.equal(JSON.stringify(lines[1].path),JSON.stringify(coords.map(([lng,lat])=>({lat,lng}))));
   assert.equal(marks[1].content['aria-pressed'],'true');
+  assert.equal(centers.length,0,'ordinary selection keeps the overview camera');
+  send({focusStop:1,camera:'stop'});send({focusStop:1,camera:'stop'});
+  assert.deepEqual(centers,[[to.lat,to.lon],[to.lat,to.lon]],'a repeated place click recenters');
+  assert.equal(zooms.at(-1),15);
+  send({focusStop:0,camera:'overview'});
+  assert.equal(views.length,fitted+1,'choosing the day again fits every stop');
   marks[1].content.onclick();assert.equal(messages.at(-1).stop,1);
   assert.equal(document.getElementById('status').hidden,true);
+});
+
+test('the right-hand map includes separate receipt attractions in the camera and draws only the supplied road geometry',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),pins=[],paths=[],bounds=[],events={},queries=[];
+  const attraction={label:'市立展馆',address:'合成市'};
+  let firstLookup;
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},parent:{postMessage(){}},
+    setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(k,fn)=>{events[k]=fn;},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}setCenter(){}setZoom(){}fitBounds(b){bounds.push(b.points);}}}:
+      {AdvancedMarkerElement:class {constructor(options){pins.push(options);}}},LatLngBounds:class {points=[];extend(p){this.points.push(p);}},
+      Polyline:class {constructor(options){paths.push(options.path);}}}},
+    fetch:async(url,opts)=>{
+      if(url==='/session')return Response.json({key:exampleKey,noteMap:{from,stops:[from,attraction,to],mode:'driving',legs:[{from:0,to:2,mode:'driving'}]}});
+      if(!String(url).includes('places:searchText'))return new Response(null,{status:404});
+      firstLookup ??= {pins:pins.map(pin=>pin.title),bounds:bounds.at(-1)};
+      const q=JSON.parse(opts.body).textQuery;queries.push(q);
+      return Response.json({places:q==='市立展馆 合成市'?[{displayName:{text:'市立展馆'},location:{latitude:72,longitude:89}}]:[]});
+    }};
+  world.window=world;document.head={append(){world.readyMap();}};
+  await script.runInNewContext(world);
+  const road=[[20,10],[28,26],[40,30]];
+  events.message({source:world.parent,origin:'quandeck://app',data:{journeys:[{routes:[{polyline:{geoJsonLinestring:{coordinates:road}}}]}]}});
+  assert.deepEqual(firstLookup.pins,[from.label,to.label],'saved coordinates are visible before the first provider response');
+  assert.equal(firstLookup.bounds.length,2,'the initial viewport already includes both saved places');
+  assert.ok(queries.includes('市立展馆 合成市'));
+  assert.deepEqual(pins.filter(p=>p.title).map(p=>p.title).sort(),[from.label,attraction.label,to.label].sort());
+  assert.ok(bounds.at(-1).some(p=>p.lat===72 && p.lng===89),'the off-route attraction is visible beside the route');
+  assert.ok(paths.length>0);
+  for(const path of paths)assert.deepEqual(Array.from(path,p=>[p.lng,p.lat]),road);
+});
+
+test('translated attraction and route endpoint share one resolved Google marker while both stop indices stay selectable',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),pins=[],paths=[],events={},messages=[];
+  const stops=[{label:'市立展馆'},{label:'馆内餐厅'},{label:'Hotel'},{label:'City Museum'}];
+  const legs=[{from:2,to:3,mode:'driving'}];
+  let releaseEndpoint,signalStart;
+  const gate=new Promise(resolve=>{releaseEndpoint=resolve;});
+  const started=new Promise(resolve=>{signalStart=resolve;});
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},parent:{postMessage:message=>messages.push(message)},
+    setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(k,fn)=>{events[k]=fn;},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}setCenter(){}setZoom(){}fitBounds(){}}}:
+      {AdvancedMarkerElement:class {constructor(opts){Object.assign(this,opts);pins.push(this);}}},LatLngBounds:class {extend(){}},
+      Polyline:class {constructor(opts){paths.push(opts.path);}}}},
+    fetch:async(url,opts)=>{
+      if(url==='/session')return Response.json({key:exampleKey,noteMap:{from:stops[0],stops,legs,mode:'driving'}});
+      if(!String(url).includes('places:searchText'))return new Response(null,{status:404});
+      const label=JSON.parse(opts.body).textQuery;
+      const id=label==='馆内餐厅'?'restaurant':label==='Hotel'?'hotel':'museum';
+      if(label==='City Museum'){signalStart();await gate;}
+      return Response.json({places:[{id,displayName:{text:id==='museum'?'Regional Museum':label},location:{latitude:id==='hotel'?24:25,longitude:55}}]});
+    }};
+  world.window=world;document.head={append(){world.readyMap();}};
+  const run=script.runInNewContext(world);
+  await started;
+  const send=data=>events.message({source:world.parent,origin:'quandeck://app',data});
+  const coordinates=[[55,24],[55.1,24.2],[55,25]];
+  send({journeys:[{routes:[{polyline:{geoJsonLinestring:{coordinates}}}]}]});
+  releaseEndpoint();await run;
+  const visible=pins.filter(pin=>pin.map && pin.title);
+  assert.equal(visible.length,3,'the independently identified restaurant survives even at the same coordinates');
+  assert.equal(document.getElementById('map')['aria-description'],'3 个地点，已绘制 1 段路线');
+  const museum=visible.find(pin=>pin.title==='市立展馆');
+  assert.ok(museum);
+  for(const index of [0,3]){
+    send({focusStop:index});assert.equal(museum.content['aria-pressed'],'true');
+    museum.content.onclick();
+    assert.equal(messages.at(-1).stop,index);
+    assert.equal(messages.at(-1).coordinate.placeId,'museum');
+  }
+  for(const path of paths)assert.deepEqual(Array.from(path,p=>[p.lng,p.lat]),coordinates);
+});
+
+test('standalone place focus follows its precise Places fix unless the user moves the map',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const frame=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  for(const userMoves of [false,true]){
+    const document=frameDOM(),centers=[],events={};
+    let finishLookup,notifyLookup;
+    const lookup=new Promise(resolve=>{notifyLookup=resolve;});
+    const response=new Promise(resolve=>{finishLookup=resolve;});
+    const place={label:'North Gallery',placeId:'gallery',lat:10,lon:20};
+    const world={document,location:{hash:'#test',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
+      addEventListener:(key,fn)=>{events[key]=fn;},parent:{postMessage(){}},
+      google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class{
+        addListener(){} setCenter(pos){centers.push([pos.lat,pos.lng]);} setZoom(){} getZoom(){return 15;}
+      }}:{AdvancedMarkerElement:class{}}}},
+      fetch:async url=>{
+        if(url==='/session')return Response.json({key:exampleKey,noteMap:{from:place,mode:'walking'}});
+        notifyLookup();await response;
+        return Response.json({id:'gallery',displayName:{text:place.label},location:{latitude:10.002,longitude:20.001}});
+      }};
+    world.window=world;document.head={append(){world.readyMap();}};
+    const run=frame.runInNewContext(world);
+    await lookup;
+    events.message({source:world.parent,origin:'quandeck://app',data:{focusStop:0,camera:'stop'}});
+    assert.deepEqual(centers.at(-1),[10,20]);
+    if(userMoves)document.getElementById('map').onwheel();
+    finishLookup();await run;
+    assert.deepEqual(centers.at(-1),userMoves?[10,20]:[10.002,20.001]);
+  }
+});
+
+test('a saved pin carries the ID of a uniquely matched renamed hotel when opening its card',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const place={label:'Alder The Grove, a Private Hotel, Westport',lat:24,lon:54};
+  const document=frameDOM(),pins=[],messages=[];
+  const world={document,location:{hash:'#ticket',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
+    addEventListener(){},parent:{postMessage:m=>messages.push(m)},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class{addListener(){}setCenter(){}setZoom(){}}}:
+      {AdvancedMarkerElement:class{constructor(opts){pins.push(opts);}}}}},
+    fetch:async url=>url==='/session'?Response.json({key:exampleKey,noteMap:{from:place,mode:'walking'}}):
+      Response.json({places:[{id:'hotel-id',displayName:{text:'Alder The Grove Westport Hotel'},location:{latitude:24.0001,longitude:54}}]})};
+  world.window=world;document.head={append(){world.readyMap();}};
+  await script.runInNewContext(world);
+  assert.equal(pins.length,1);
+  pins[0].content.onclick();
+  assert.equal(messages.at(-1).coordinate.placeId,'hotel-id');
+});
+
+test('place search publishes matches before the first photo of each place and retains places without photos', async()=>{
+  const {noteMapPage,noteMapRequest}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const noteMap=noteMapRequest({from:{label:'City galleries'},mode:'walking',purpose:'search'});
+  const requests=[],messages=[];
+  await script.runInNewContext({
+    document:frameDOM(),location:{hash:'#ticket',pathname:'/note'},history:{replaceState(){}},AbortSignal,URL,URLSearchParams,clearTimeout,
+    parent:{postMessage:(reply,origin)=>{assert.equal(origin,'quandeck://app');messages.push(reply);}},
+    async fetch(url,options){
+      if(url==='/session')return Response.json({key:exampleKey,noteMap});
+      requests.push(url);
+      if(url.includes('/media?')){
+        assert.equal(messages.length,1);
+        assert.equal(new URL(url).searchParams.get('maxWidthPx'),'128');
+        if(url.includes('/expired/media'))return Response.json({}, {status:404});
+        return Response.json({photoUri:'https://lh3.googleusercontent.com/p/gallery'});
+      }
+      assert.match(options.headers['X-Goog-FieldMask'],/places\.photos/);
+      const places=[['museum',['cover','second']],['park',[]],['garden',['expired']]].map(([id,photos])=>({
+        id,displayName:{text:id},location:{latitude:10,longitude:20},photos:photos.map(name=>({
+          name:'places/'+id+'/photos/'+name,authorAttributions:[{displayName:'Photographer'}],
+        })),
+      }));
+      return Response.json({places});
+    },
+  });
+  assert.equal(requests.length,3);
+  assert.deepEqual(Array.from(messages[0].matches,p=>p.placeId),['museum','park','garden']);
+  const [museum,park,garden]=messages[1].results;
+  assert.equal(museum.thumbnail.url,'https://lh3.googleusercontent.com/p/gallery');
+  assert.equal(museum.thumbnail.credit,'Photographer');
+  assert.equal(park.thumbnail,undefined);
+  assert.equal(garden.thumbnail,undefined);
+  assert.equal(JSON.stringify(messages).includes(exampleKey),false);
+});
+
+test('place details use the restricted browser origin, reveal public photo and visit information, and do not start the map SDK', async () => {
+  const {noteMapPage,noteMapRequest} = await import('./app/note-google-map.mjs');
+  const script = new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const query = noteMapRequest({guide:true,from:{label:'旅馆',placeId:'hotel'},mode:'walking'});
+  assert.equal(query.guide,true);
+  const requests = [];
+  const messages = [];
+  let status = 200;
+  const world = {
+    document:frameDOM(), location:{hash:'#ticket',pathname:'/note'},history:{replaceState(){}},
+    AbortSignal, URL, clearTimeout, parent:{postMessage:(data,origin)=>{assert.equal(origin,'quandeck://app');messages.push(data);}},
+    async fetch(url,options){
+      if (url === '/session') return Response.json({key:exampleKey,noteMap:query});
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.referrerPolicy,'strict-origin');
+      assert.equal(options.headers['X-Goog-Api-Key'],exampleKey);
+      requests.push(new URL(url).pathname);
+      if (status !== 200) return Response.json({error:{details:[{reason:'SERVICE_DISABLED'}]}},{status});
+      if (url.includes('/media?')) return Response.json({photoUri:'https://lh3.googleusercontent.com/fixture'});
+      assert.match(options.headers['X-Goog-FieldMask'],/formattedAddress/);
+      return Response.json({
+        id:'hotel',displayName:{text:'测试旅馆'},formattedAddress:'测试街 1 号',websiteUri:'https://example.org',
+        editorialSummary:{text:'位于海边。'},internationalPhoneNumber:'+000000',googleMapsUri:'https://maps.google.com/',
+        attributions:[{provider:'测试提供方',providerUri:'https://example.org/details'}],
+        photos:[{name:'places/hotel/photos/pic',googleMapsUri:'https://maps.google.com/maps/photo',authorAttributions:[{displayName:'甲',uri:'//maps.google.com/profile/1'},
+          {displayName:'乙',uri:'https://maps.google.com/profile/2'}]}],
+      });
+    },
+  };
+  await script.runInNewContext(world);
+  assert.deepEqual(requests,['/v1/places/hotel','/v1/places/hotel/photos/pic/media']);
+  assert.equal(messages.length,1);
+  const guide = messages[0].guide;
+  assert.equal(guide.title,'测试旅馆');
+  assert.equal(guide.summary,'位于海边。');
+  assert.equal(guide.phone,'+000000');
+  assert.equal(guide.official,'https://example.org/');
+  assert.equal(guide.photos[0].url,'https://lh3.googleusercontent.com/fixture');
+  assert.equal(guide.photos[0].source,'https://maps.google.com/maps/photo');
+  assert.equal(guide.attributions[0].url,'https://example.org/details');
+  assert.deepEqual(Array.from(guide.photos[0].authors,a=>a.url),['https://maps.google.com/profile/1','https://maps.google.com/profile/2']);
+  assert.ok(!JSON.stringify(guide).includes(exampleKey));
+  for (const [code, message] of [[403,/未启用 Places API/], [404,/没有这个地点/], [429,/额度/]]) {
+    status = code;
+    await script.runInNewContext(world);
+    assert.match(messages.at(-1).guideError,message);
+  }
 });
 
 test('route queries return shared Google geometry and schedules with the actual departure time',async()=>{
@@ -193,7 +406,7 @@ test('when a leg is unavailable the map keeps its pins without adding a line or 
   const a={label:'起点'},b={label:'终点'};
   const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},parent:{postMessage(){}},
     setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(k,fn)=>{events[k]=fn;},
-    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}fitBounds(b){views.push(b);}}}:
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}setCenter(){}setZoom(){}fitBounds(b){views.push(b);}}}:
       {AdvancedMarkerElement:class {constructor(options){pins.push(options);}}},
       LatLngBounds:class {extend(){}},Polyline:class {constructor(){assert.fail('missing geometry must not be joined');}}}},
     fetch:async(url,opts)=>{
@@ -215,7 +428,7 @@ test('a Places quota error preserves numbered route endpoints; a guide refines t
   const document=frameDOM(),pins=[],views=[],events={},messages=[];
   const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},parent:{postMessage:m=>messages.push(m)},
     setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(k,fn)=>{events[k]=fn;},
-    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}fitBounds(b){views.push(b);}}}:
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}setCenter(){}setZoom(){}fitBounds(b){views.push(b);}}}:
       {AdvancedMarkerElement:class {constructor(options){Object.assign(this,options);pins.push(this);}}},
       LatLngBounds:class {extend(){}},Polyline:class {}}},
     fetch:async url=>url==='/session'?Response.json({key:exampleKey,noteMap:{from:{label:'京都站'},to:{label:'贵船神社'},mode:'transit'}}):new Response('',{status:429})};
@@ -265,4 +478,39 @@ test('SDK authorization and network or session failure signal the map host even 
     assert.equal(messages[0].value.mapFailed,failure==='dailyQuota'?'quota':failure==='authorization'?'authorization':'unavailable');
     assert.equal(messages[0].origin,'quandeck://app');
   }
+});
+
+test('receipt-only venue names recover through precise geocoding and retry their route with resolved places', async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(), pins=[], paths=[], events={}, requests=[];
+  const stops=['City Museum','North Pier','River Park','Unknown Site'].map(label=>({label,address:label+' Test City'}));
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},parent:{postMessage(){}},
+    setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(k,fn)=>{events[k]=fn;},
+    google:{maps:{importLibrary:async lib=>{
+      if(lib==='maps')return {Map:class{addListener(){}setCenter(){}setZoom(){}fitBounds(){}}};
+      if(lib==='marker')return {AdvancedMarkerElement:class {constructor(options){pins.push(options);}}};
+      if(lib==='geocoding')return {Geocoder:class{async geocode({address}){
+        const i=stops.findIndex(stop=>stop.address===address);
+        return {results:[{partial_match:false,place_id:'Matched'+i,types:[i===3?'locality':'point_of_interest'],
+          geometry:{location:{lat:()=>10+i,lng:()=>20+i}}}]};
+      }}};
+    },LatLngBounds:class{extend(){}},Polyline:class{constructor(options){paths.push(options.path);}}}},
+    fetch:async(url,opts)=>{
+      if(url==='/session')return Response.json({key:exampleKey,noteMap:{from:stops[0],mode:'driving',stops,legs:[{from:0,to:2,mode:'driving'}]}});
+      if(String(url).includes('places:searchText'))return new Response('',{status:403});
+      if(String(url).includes('computeRoutes')){
+        requests.push(JSON.parse(opts.body));
+        return Response.json({routes:[{polyline:{geoJsonLinestring:{coordinates:[[20,10],[20.8,10.6],[22,12]]}}}]});
+      }
+      return new Response('',{status:404});
+    }};
+  document.head={append(){world.readyMap();}};world.window=world;
+  await script.runInNewContext(world);
+  events.message({source:world.parent,origin:'quandeck://app',data:{journeys:[{routes:[],issue:'未匹配到按名称查询的路线'}]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(pins.map(pin=>pin.title),['City Museum','North Pier','River Park']);
+  assert.deepEqual(requests.map(q=>[q.origin.placeId,q.destination.placeId,q.travelMode]),[['Matched0','Matched2','DRIVE']]);
+  assert.equal(paths.length,2);
+  assert.equal(JSON.stringify(paths[0]),JSON.stringify([{lat:10,lng:20},{lat:10.6,lng:20.8},{lat:12,lng:22}]));
 });

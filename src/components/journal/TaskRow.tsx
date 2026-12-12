@@ -51,7 +51,6 @@ export function TaskRow({ taskId, model }: { taskId: string; model?:TaskCloseout
     setDrag,
     linking,
     linkWithFx,
-    selectWork,
     scope,
     openWorkspace,
     openTaskDirection,

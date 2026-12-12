@@ -1,3 +1,4 @@
+import {HTTP_COMMANDS} from './commands';
 import type { WorkdeckDataSource } from "./repository";
 import type { Snapshot } from "./types";
 
@@ -48,18 +49,6 @@ export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { na
   const reportConnection = (connected: boolean) => {
     window.dispatchEvent(new CustomEvent("quandeck:runtime-status", { detail: { connected } }));
   };
-  const commands = [
-    "previewDeliveryChange", "applyDeliveryChange", "previewDeliveryPublication", "publishDelivery", "resolveSpecMaintenance",
-    "getQualityCostReport", "exportTaskRevisions", "previewTaskRevisions", "importTaskRevisions",
-    "integrate", "reviewIntegration", "queryTaskMemory", "readTaskEvidence", "createTaskFromHandoff",
-    "createProject", "switchProject", "updateProject", "updateProjectPlanning", "deleteProject", "archiveProject", "restoreProject", "listArchivedProjects", "deleteTask", "createTaskWithAttachments", "setTaskAttachments", "saveTaskOutput", "deleteTaskOutput", "addManualSubtask", "setTaskOwner", "collaborate", "startReview", "replyToResult", "summarizeTaskTitle", "submitIntake", "retryIntake", "resolveSuggestion", "refreshProjectSummary",
-    "updateJournal", "addBlock", "updateText", "deleteBlock", "saveTaskBrief", "updateTaskTitle", "addTaskInput", "convertTextToTask",
-    "dispatch", "cancelDispatch", "reconcile", "retryDispatch", "handoffSession", "endTask", "completeTask", "reopenTask", "resumeAutoFollow", "linkSession", "createTaskFromSession",
-    "setTracked", "toggleStar", "togglePin", "setDefaultAgent", "registerAgent", "scanAgent", "createIdea", "ensureTaskPlan", "ensureProjectPlan", "savePlanOutline", "configureGoalAutomation", "setDiscussionAgent",
-    "recordDiscussionConclusion", "adoptDiscussionConclusion", "approvePlan", "recordPlanConfirmation", "recordDiscussionFeedback", "editPlanLine", "generateDrafts", "updateDraft", "removeDraft",
-    "mergeDraftUp", "indentDraft", "addDraftsToTasks", "openLocalPlan", "resolveConflict", "setWorkOwner", "setWorkStatus",
-    "dispatchWork", "applyRevision", "addCustomAgent", "updateCustomAgent", "removeCustomAgent", "addPlan", "addPlanProgress", "editAgendaPlan", "completePlanFollowup", "removePlan", "setPlanTimer", "applyPlanMoves", "manageNow", "applyExecutionEvent",
-  ] as const satisfies readonly (keyof WorkdeckDataSource)[];
   const command = async (name: string, args: unknown[]) => {
     const changesProject = name === "switchProject" || name === "createProject" || name === "deleteProject" || name === "archiveProject" || name === "restoreProject";
     const epoch = changesProject ? ++scopeEpoch : scopeEpoch;
@@ -100,6 +89,6 @@ export function createHttpDataSource(baseUrl: string): WorkdeckDataSource & { na
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("日记日期无效");
       await command("navigateToDate", [date]);
     },
-    ...Object.fromEntries(commands.map((name) => [name, (...args: unknown[]) => command(name, args)])),
+    ...Object.fromEntries(HTTP_COMMANDS.map((name) => [name, (...args: unknown[]) => command(name, args)])),
   } as WorkdeckDataSource & { navigateToDate(date: string): Promise<void> };
 }

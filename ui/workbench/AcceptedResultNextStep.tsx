@@ -4,7 +4,7 @@ import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
 import type { ReviewTarget } from './monitorAnnotations';
-import { acceptedNextStepSource, nextStepRequestKey, type AcceptedNextSource } from './acceptedNextStepSource';
+import { acceptedNextStepSource, nextStepRequestKey, type AcceptedNextSource } from '../../src/data/projections/acceptedNextStepSource';
 import './accepted-next-step.css';
 
 type OpenTask=(projectId:string,taskId:string)=>void;

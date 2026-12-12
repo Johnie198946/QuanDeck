@@ -39,6 +39,20 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
   const [upload,setUpload] = useState<CoverChoice>();
   const noteCoverChoices = upload ? [upload,...album] : album;
   const [saving,setSaving] = useState(false);
+  const selecting = useRef(false);
+  const [waiting,setWaiting] = useState(false);
+  const request = useRef(0);
+  function stopPicker() {
+    if (!selecting.current) return;
+    selecting.current = false;
+    request.current++;
+    void desktopHost()?.cancelNoteCover?.().catch(() => {});
+  }
+  function cancelPicker() {
+    stopPicker();
+    setSaving(false);
+    setWaiting(false);
+  }
   const [draft,setDraft] = useState(original);
   const [error,setError] = useState('');
   useEffect(() => {
@@ -46,7 +60,7 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     node.showModal();
     const button = grid.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]') ?? grid.current?.querySelector('button');
     button?.focus({preventScroll:true});
-    return () => node.close();
+    return () => { stopPicker(); node.close(); };
   }, []);
   function dismiss() {
     dialog.current?.close();
@@ -60,19 +74,30 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     }
     catch (cause) {setError(cause instanceof Error ? cause.message : '封面未保存，请重试。');setSaving(false);}
   }
-  async function loadCover(select:()=>Promise<File | undefined>) {
+  async function loadCover(select:()=>Promise<File | undefined>, native = false) {
+    const ticket = ++request.current;
+    selecting.current = native;
+    setWaiting(native);
     setSaving(true);
     setError('');
     try {
       const file = await select();
+      if (ticket !== request.current) return;
+      selecting.current = false;
+      setWaiting(false);
       if (!file) return;
       const choice = {id:'local-'+crypto.randomUUID(), url:await readGuidePhoto(file)};
       setUpload(choice);
       setDraft(choice.id);
     } catch (cause) {
+      if (ticket !== request.current) return;
       setError(cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : '图片读取失败。');
     } finally {
-      setSaving(false);
+      if (ticket === request.current) {
+        selecting.current = false;
+        setWaiting(false);
+        setSaving(false);
+      }
     }
   }
   function chooseUpload() {
@@ -84,7 +109,7 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     void loadCover(async () => {
       const photo = await chooseNoteCover();
       return photo ? new File([photo.bytes], photo.name, { type: photo.type }) : undefined;
-    });
+    }, !!desktopHost()?.cancelNoteCover);
   }
   function arrow(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const columns = getComputedStyle(grid.current!).gridTemplateColumns.split(' ').length;
@@ -95,13 +120,16 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
     grid.current?.querySelectorAll('button')[next]?.focus();
   }
   return createPortal(<dialog ref={dialog} className="qr-cover-dialog" aria-labelledby={heading}
-    onCancel={event=>{event.preventDefault();if(!saving)dismiss();}}
+    onCancel={event=>{event.preventDefault();if(waiting)cancelPicker();else if(!saving)dismiss();}}
     onDragOver={event=>{if(event.dataTransfer.types.includes('Files'))event.preventDefault();}}
     onDrop={event=>{
       const file=event.dataTransfer.files[0];
       if (!event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
-      if (!saving && file) void loadCover(async ()=>file);
+      if (file && (!saving || waiting)) {
+        stopPicker();
+        void loadCover(async ()=>file);
+      }
     }}
     onClick={event=>{
       if (saving || event.target !== dialog.current) return;
@@ -126,9 +154,10 @@ export function CoverDialog({title, original:initialCover, onSave, onClose}: {ti
       <button type="button" className="qr-cover-choice qr-upload-cover" aria-label="上传图片" title="上传图片"
         disabled={saving} onKeyDown={event=>arrow(event,noteCoverChoices.length)} onClick={chooseUpload}><Icon name="plus" size={24}/></button>
     </div></div>
+    {waiting && <p className="qr-cover-wait" role="status">正在打开系统选择器，也可以从访达拖入图片。</p>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={saving || !draft} onClick={()=>setDraft(undefined)}>移除封面</button>
-      <button type="button" disabled={saving} onClick={dismiss}>取消</button>
+      <button type="button" disabled={saving && !waiting} onClick={waiting ? cancelPicker : dismiss}>{waiting ? '停止等待' : '取消'}</button>
       <button type="button" className="qr-cover-apply" onClick={apply} disabled={saving || draft===original}>保存</button>
     </footer>
   </dialog>,document.body);

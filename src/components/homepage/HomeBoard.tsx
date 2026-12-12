@@ -11,41 +11,42 @@ import type { Snapshot } from '../../data/types';
 import { NoteTaskDialog, type NoteTaskSource } from '../knowledge/NoteTaskDialog';
 import { Icon } from '../ui/Icon';
 import { HomeBoardDetail, type BoardNavigation } from './HomeBoardDetail';
-import { boardSearchIndex, boardStates, cardTakeaway, cardSource, type BoardCard } from './homeBoardData';
+import { boardSearchIndex, boardLanes, boardCardStatus, cardTakeaway, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
 import { HomeWorkList } from './HomeWorkList';
 import './home-board.css';
 
 export interface HomeTaskFocus { projectId:string; taskId:string; itemId?:string; resultId?:string; nonce:number }
 export interface BoardProps extends BoardNavigation {
+  scopeProjectId?: string;
   taskFocus?: HomeTaskFocus;
   focusAgenda?: { key:string; nonce:number }; onAgendaFocused?: () => void;
   projects: Snapshot[]; notes: KnowledgeNote[]; legacyNoteSources: ReadonlyMap<string,NoteSourceRef>;
   onCreateProject?: () => void;
   onCreateTask: (projectId?: string) => void; expanded?: boolean; today?: string;
 }
-const lanes = Object.entries(boardStates) as [keyof typeof boardStates, string][];
 function dueDate(due: string) {
   if (due.length === 10) return due.slice(5).replace('-','/');
   return new Date(due).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
 }
-function BoardTile({card, open,projects}: {projects:Snapshot[];card: BoardCard; open: () => void}) {
+function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];card: BoardCard; open: () => void; showProject: boolean}) {
   const update = cardTakeaway(card);
   const source = cardSource(card);
-  const design = document.documentElement.dataset.workbench === 'desktop';
+  const desktop = document.documentElement.dataset.workbench === 'desktop';
   const label = '查看任务 '+card.title;
-  return <article data-home-card={design ? card.key : undefined} className="qhb-tile">
-    <button type="button" className="qr-tile-open" aria-label={label} onClick={open}/>
+  return <article data-home-card={desktop ? card.key : undefined} className="qhb-tile">
+    <button type="button" className="qr-tile-open" aria-label={label} aria-description={[boardCardStatus(card),card.ownerName,card.priority].filter(Boolean).join('，')} aria-haspopup={desktop ? "dialog" : undefined} onClick={open}/>
 
-    <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
+    <span className="qhb-context"><span className="qht-source" data-kind={source.kind}>{source.label}</span>{showProject && card.projectId && <span className="qhb-project-name" title={card.project}>{card.project}</span>}<TaskPriorityPill priority={card.priority}/></span>
     <strong>{card.title}</strong>
     <HomeCardQuestions card={card} projects={projects}/>
     {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
     <span className="qhb-tile-meta"><span><Icon name={card.owners.includes('agent')?'flask':'user'} size={12}/>{card.ownerName}</span>
-      {card.reason ? <small className="qhb-reason" title={card.attention?.detail}>{card.state === 'review' ? '待你验收' : card.attention?.kind === 'blocked' && card.attentionOwner === 'agent' ? '执行端 · ' + card.reason : card.reason}</small> : card.due && (design ? <BoardDateChip card={card}/> : <small><Icon name="calendar" size={11}/>{dueDate(card.due)}</small>)}</span>
+      {card.reason && <small className="qhb-reason" title={card.attention?.detail}>{card.queryLabel ?? (card.state === 'review' ? '待你验收' : card.attention?.kind === 'blocked' && card.attentionOwner === 'agent' ? '执行端 · ' + card.reason : card.reason)}</small>}
+      {card.due && (desktop ? <BoardDateChip card={card}/> : <small><Icon name="calendar" size={11}/>{dueDate(card.due)}</small>)}</span>
   </article>;
 }
 
-export function HomeBoard({projects,notes,cards,mode,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'}) {
+export function HomeBoard({projects,notes,cards,mode,scopeProjectId,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'}) {
   const index=useMemo(()=>cards.map(card=>({card,search:boardSearchIndex(card)})),[cards]);
   const [project,setProject]=useState(''), [owner,setOwner]=useState(''), [query,setQuery]=useState('');
   const [more,setMore]=useState<string[]>([]);
@@ -75,13 +76,19 @@ export function HomeBoard({projects,notes,cards,mode,expanded,onCreateProject,on
   },[taskFocus,cards]);
   const projectFilter=project==='personal' || projects.some(s=>s.project.id===project) ? project : '';
   const words=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const visible=index.filter(({card,search})=>(!projectFilter || (card.projectId??'personal')===projectFilter)
-    && (!owner || card.owners.some(value=>value===owner)) && words.every(word=>search.includes(word))).map(row=>row.card);
+  const visible=scopeProjectId ? cards : index.filter(({card,search})=>
+    (!projectFilter || (card.projectId??'personal')===projectFilter)
+    && (!owner || card.owners.some(value=>value===owner))
+    && words.every(word=>search.includes(word))).map(row=>row.card);
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [status, setStatus] = useState<BoardCard['state'] | 'all'>('all');
+  const projectBoard = desktop && !!scopeProjectId && mode === 'board';
+  const lanes = boardLanes(visible).map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
+  const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
   const records = status === 'all' ? visible : visible.filter(card => card.state === status);
   const emptyBoard = desktop && mode === 'board' && cards.length === 0;
-  const hasFilters=!!(projectFilter||owner||words.length);
+  const hasFilters=!scopeProjectId && !!(projectFilter||owner||words.length);
+  const noMatches = !emptyBoard && !visible.length && hasFilters;
   const selected = cards.find(card=>card.key===selection);
   const origin=useRef<HTMLElement>(undefined);
   const openCard=(card:BoardCard)=>{
@@ -95,38 +102,40 @@ export function HomeBoard({projects,notes,cards,mode,expanded,onCreateProject,on
     setFocusedScope(undefined);
     setSelection(card.key);
   };
-  const reset=()=>{setProject('');setOwner('');setQuery('');setMore([]);};
+  const reset=()=>{setProject('');setOwner('');setQuery('');setMore([]);setStatus('all');};
   return <div className="qhb-board" data-empty-board={emptyBoard || undefined}>
-    {!desktop && <div className="qhb-filters"><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    {!desktop && !scopeProjectId && <div className="qhb-filters"><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="看板项目" value={projectFilter} onChange={e=>setProject(e.target.value)}>
         <option value="">全部项目</option><option value="personal">个人待办</option>{projects.filter(s=>!s.project.deletedAt).map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select>
       <select aria-label="看板负责人" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">全部负责人</option><option value="me">我负责</option><option value="agent">AI 负责</option><option value="unassigned">待分派</option></select>
       <button type="button" className="qhb-new" onClick={()=>onCreateTask(projectFilter && projectFilter!=='personal' ? projectFilter : undefined)}><Icon name="plus" size={14}/>新建任务</button>
     </div>}
-    {!visible.length && hasFilters ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
+    {noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
     mode==='list' ? <HomeWorkList cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
-    desktop && !expanded ? <>
+    desktop && !expanded && !projectBoard ? <>
       <nav className="qh-task-status-filters" aria-label="筛选任务状态">
         <button type="button" aria-pressed={status==='all'} onClick={()=>setStatus('all')}>全部 <small>{visible.length}</small></button>
-        {lanes.map(([state,label])=><button type="button" key={state} aria-pressed={status===state}
-          onClick={()=>setStatus(state)}><i className={'qhb-dot '+state}/>{label} <small>{visible.filter(card=>card.state===state).length}</small></button>)}
+        {lanes.map(({state,label,rows})=><button type="button" key={state} aria-pressed={status===state}
+          onClick={()=>setStatus(state)}><i className={'qhb-dot '+state}/>{label} <small>{rows.length}</small></button>)}
       </nav>
       {records.map(card=><HomeTaskRecord key={card.key} card={card} open={openCard}/>)}
       {!records.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
-    </> : <><p className="qhb-scroll-hint">横向滚动查看完整看板</p>
-    <div className="qhb-lanes" tabIndex={0} role="region" aria-label="任务看板列">{lanes.map(([state,label])=>{
-      const rows=visible.filter(card=>card.state===state);
+    </> : <>{!projectBoard && <p className="qhb-scroll-hint">横向滚动查看完整看板</p>}
+    <div className="qhb-lanes" tabIndex={projectBoard ? undefined : 0} role="region" aria-label="任务看板列">{displayedLanes.map(({state,label,rows})=>{
+      const initialCount = projectBoard ? 6 : 3;
       const showAll = !!expanded || more.includes(state);
-      const limit = showAll ? rows.length : 3;
+      const limit = showAll ? rows.length : initialCount;
       return <section className={'qhb-lane '+state} key={state} aria-label={label}>
         <h3><span className={'qhb-dot '+state}/>{label}<small aria-label={rows.length+' 项'}>{rows.length}</small></h3>
-        {rows.slice(0,limit).map(card=>desktop ? <HomeTaskRecord key={card.key} card={card} inLane open={openCard}/> : <BoardTile key={card.key} card={card} projects={projects} open={()=>openCard(card)}/>)}
+        {rows.slice(0,limit).map(card=>desktop && !projectBoard
+          ? <HomeTaskRecord key={card.key} card={card} inLane open={openCard}/>
+          : <BoardTile key={card.key} card={card} projects={projects} showProject={!scopeProjectId} open={()=>openCard(card)}/>)}
         {!rows.length && !emptyBoard && <p className="qhb-lane-empty">暂无任务</p>}
-        {!expanded && rows.length > 3 && <button type="button" className="qhb-more" aria-expanded={showAll}
-          aria-label={showAll ? '收起' + label + '任务' : '另有 ' + (rows.length - 3) + ' 项' + label + '任务'}
+        {!expanded && rows.length > initialCount && <button type="button" className="qhb-more" aria-expanded={showAll}
+          aria-label={showAll ? '收起' + label + '任务' : '另有 ' + (rows.length - initialCount) + ' 项' + label + '任务'}
           onClick={() => setMore(previous => showAll ? previous.filter(s => s !== state) : [...previous, state])}>
-          {showAll ? '收起' : '另有 ' + (rows.length - 3) + ' 项'}<Icon name="chevron-down" size={13}/>
+          {showAll ? '收起' : '另有 ' + (rows.length - initialCount) + ' 项'}<Icon name="chevron-down" size={13}/>
         </button>}
       </section>;
     })}</div></>}

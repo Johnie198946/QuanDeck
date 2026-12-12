@@ -3,7 +3,7 @@ import { safeNoteUrl } from '../../src/components/knowledge/NoteInlineCards';
 import { Icon } from '../../src/components/ui/Icon';
 import type { CollectionIcon } from '../../src/data/projectCollectionIndex';
 import type { OutputAttachment } from '../../src/data/types';
-import { fileType } from './outcomeMaterials';
+import { fileType } from '../../src/data/projections/outcomeMaterials';
 import {collectionPlace} from './collectionPlace';
 import {collectionTextFormat} from './collectionText';
 import type { ProjectCollectionItem } from './projectSpaceCollectionData';

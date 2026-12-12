@@ -78,7 +78,10 @@ try {
   await title('整理背景材料').click();
   const noteRow = detail('整理背景材料');
   assert.equal(await noteRow.locator('.qh-entry-time time').innerText(),'09:25');
-  assert.equal(await noteRow.getByTitle(/^打开笔记/).count(),1);
+  const source = noteRow.locator('details').filter({has:page.locator('summary').filter({hasText:'来自'})});
+  await source.locator('summary').click();
+  await source.getByText('一、项目背景',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('textbox',{name:'笔记正文'}).count(),0);
   await noteRow.getByRole('button',{name:'关闭详情'}).click();
   const note = await page.evaluate(async id => (await (await import('/src/data/knowledgeStore.ts')).readKnowledge()).notes.find(note=>note.id===id),noteId);
   assert(note.body.includes('一、项目背景'));

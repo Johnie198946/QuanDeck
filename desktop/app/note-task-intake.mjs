@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {imageType} from './note-question-images.mjs';
 import path from 'node:path';
 import {createKnowledgeFileReader} from './knowledge-attachment-text.mjs';
-import {isAnalysisReceipt} from './knowledge-graph-agent.mjs';
+import {isAnalysisReceipt} from './assistant-protocol.mjs';
 
 const str={type:'string'};
 const list=items=>({type:'array',items});

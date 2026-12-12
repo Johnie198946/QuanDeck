@@ -27,7 +27,9 @@ const midnightTodo = '今天24:00前提交车站示意图';
 const lines = ['今天下班前核对京都路线', '下午四点前联系大阪民宿', '整理两人的行李清单', '明天上午九点取车', midnightTodo];
 const notes = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes);
 const checkboxAtHome = text => schedule.getByRole('checkbox', { name: new RegExp(text) });
-const personal = schedule.getByRole('list',{name:'日程事项',exact:true});
+const records = schedule.getByRole('list',{name:'日程事项',exact:true});
+const personal = records.locator(':scope > li[data-agenda-key^="note:"]');
+const delegated = records.locator(':scope > li[data-agenda-key^="plan:"]');
 const homeLine = text => personal.getByRole('button', { name: '编辑日程「'+text+'」', exact: true });
 async function completeAtHome(text) {
   await checkboxAtHome(text).click();
@@ -111,19 +113,19 @@ try {
   assert.deepEqual(task.sessionIds, [], '发送未立即启动 Agent');
   await nav('首页').click();
   await homeLine(lines[0]).waitFor();
-  assert.equal(await schedule.getByRole('region',{name:'AI 任务日程'}).count(),0,'仅保存的人工任务不会变成 AI 任务');
+  assert.equal(await delegated.count(),0,'仅保存的人工任务不会变成 AI 任务');
   assert.ok(repositoryUrl,'页面已加载自己的项目仓库');
   await page.evaluate(async ({taskId,projectId,url})=>{
     const {localDataSource}=await import(url);
     await localDataSource.switchProject(projectId);
     await localDataSource.setTaskOwner(taskId,'agent');
   },{taskId:task.id,projectId:project.project.id,url:repositoryUrl});
-  await schedule.getByRole('region',{name:'AI 任务日程'}).waitFor();
+  await delegated.first().waitFor();
   await homeLine(lines[1]).waitFor();
   assert.equal(await personal.getByRole('checkbox').count(), 4);
-  const buttons = await personal.getByRole('listitem').allTextContents();
+  const buttons = await personal.allTextContents();
   assert.deepEqual(buttons.map(t => lines.find(v => t.includes(v))), [lines[1], lines[2], lines[0], midnightTodo], '按截止时间排序');
-  const last = personal.getByRole('listitem').filter({hasText:midnightTodo});
+  const last = personal.filter({hasText:midnightTodo});
   assert.equal(await last.locator('.qh-entry-time time').innerText(),'24:00');
   await last.getByRole('button',{name:'在看板查看「'+midnightTodo+'」'}).click();
   const card=page.getByRole('dialog');
@@ -132,10 +134,9 @@ try {
   await page.waitForFunction(()=>document.activeElement?.getAttribute('data-agenda-key')?.startsWith('note:'));
   assert.equal(await last.getAttribute('data-located'),'true');
 
-  const ai=schedule.getByRole('region',{name:'AI 任务日程'});
-  const aiRow=ai.getByRole('listitem').filter({hasText:lines[1]});
+  const aiRow=delegated.filter({hasText:lines[1]});
   await aiRow.waitFor();
-  assert.ok((await personal.boundingBox()).y < (await aiRow.boundingBox()).y,'个人日程优先显示');
+  assert(await records.isVisible());
   assert.doesNotMatch(await aiRow.innerText(),/至 24:00/);
   await aiRow.getByRole('button',{name:'写进展'}).click();
   await aiRow.getByRole('button',{name:'记录完成',exact:true}).waitFor();
@@ -144,10 +145,9 @@ try {
   await aiRow.getByText('已记录车站联络方式。',{exact:true}).waitFor();
   const noteBefore=await notes();
   assert.ok(!noteBefore.find(n=>n.title===noteName).todos[1].progress?.length,'同名笔记待办不受 AI 日程进展影响');
-  await ai.getByRole('button',{name:/^AI 任务/}).click();
-  assert.ok(!await aiRow.isVisible());
+  assert.equal(await records.getByRole('heading').count(),0);
+  assert.ok(await aiRow.isVisible());
   assert.ok(await last.isVisible());
-  await ai.getByRole('button',{name:/^AI 任务/}).click();
 
   const sidebar = await nav('首页').boundingBox(), agenda = await schedule.boundingBox();
   assert(sidebar.x + sidebar.width <= agenda.x);
@@ -169,7 +169,7 @@ try {
   await page.reload();
   await schedule.waitFor();
   assert(await checkboxAtHome(lines[1]).isChecked());
-  await personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
+  await personal.filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
   const original = page.getByRole('checkbox', { name: '重新打开待办 · ' + lines[1] });
   await original.waitFor(); assert(await original.isChecked());
   await page.waitForFunction(() => document.activeElement?.hasAttribute('data-todo-id'));
@@ -180,7 +180,7 @@ try {
 
   // Completing a todo leaves it on the schedule. Removing that state keeps the note text.
   await completeAtHome(lines[1]);
-  await personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
+  await personal.filter({has:page.getByRole('button',{name:'编辑日程「'+lines[1]+'」',exact:true})}).getByTitle('打开笔记「'+noteName+'」').click();
   const originalBody = (await notes()).find(note => note.title === noteName).body;
   const remove = page.getByRole('button', { name: '取消待办', exact:true });
   const capsule = page.getByRole('button', { name: /16:00，查看待办操作/ });
@@ -257,7 +257,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: path.join(out, 'home-mobile.png'), animations: 'disabled' });
-  const rental=personal.getByRole('listitem').filter({hasText:lines[3]});
+  const rental=personal.filter({hasText:lines[3]});
   await rental.getByRole('button',{name:'写进展'}).click();
   await rental.getByLabel('进展内容').fill('改到明天24:00再取车');
   await rental.getByRole('button',{name:'保存进展并改期'}).click();
@@ -298,7 +298,7 @@ try {
   await page.reload();
   await schedule.getByRole('button',{name:/^2026-11-28/}).click();
   await homeLine('整理寄件材料').waitFor();
-  const edited = personal.getByRole('listitem').filter({has:page.getByRole('button',{name:'编辑日程「整理寄件材料」',exact:true})});
+  const edited = personal.filter({has:page.getByRole('button',{name:'编辑日程「整理寄件材料」',exact:true})});
   assert.equal(await edited.locator('.qh-entry-time time').innerText(),'09:25');
   assert.equal((await notes()).find(note=>note.title==='寄件备忘').body,overnight);
   await completeAtHome('整理寄件材料');

@@ -53,10 +53,14 @@ try {
   await nav.getByRole('button',{name:'帮你想',exact:true}).click();
   const open = page.getByRole('button',{name:'打开画布：测试工作流',exact:true});
   const boardRemove = page.getByLabel('删除画布「测试工作流」',{exact:true});
+  const removalState = () => boardRemove.evaluate(button => {
+    const style = getComputedStyle(button);
+    return [style.opacity, style.pointerEvents];
+  });
+  await nav.getByRole('button',{name:'帮你想',exact:true}).hover();
+  assert.deepEqual(await removalState(),['0','none']);
   await open.hover();
-  await page.waitForTimeout(600);
-  assert.equal(await boardRemove.isVisible(),false);
-  await boardRemove.waitFor();
+  assert.deepEqual(await removalState(),['1','auto']);
   await boardRemove.click();
   let dialog = page.getByRole('dialog',{name:'删除画布',exact:true});
   await dialog.getByText(/解除 1 项任务/).waitFor();
@@ -93,5 +97,5 @@ try {
   await touch.getByRole('button',{name:'移除模板卡片「日本行前规划」'}).tap();
   await touch.getByRole('dialog',{name:'移除模板卡片'}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: fixed panel headers while scrolling, split/expand, hidden sidebar shortcuts, one-second hover, keyboard and touch deletion, linked task cleanup, built-in/template/board persistence');
+  console.log('PASS: fixed panel headers while scrolling, split/expand, hidden sidebar shortcuts, hover, keyboard and touch deletion, linked task cleanup, built-in/template/board persistence');
 } finally {await browser.close();}

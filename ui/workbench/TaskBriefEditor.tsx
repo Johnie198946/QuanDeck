@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Form
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { fileSize } from '../../src/data/outputFiles';
-import { fileKey, refKey, type BriefRef, type BriefSource } from './taskBriefData';
-import type { MaterialFile } from './outcomeMaterials';
+import { fileKey, refKey, type BriefRef, type BriefSource } from '../../src/data/projections/taskBriefData';
+import type { MaterialFile } from '../../src/data/projections/outcomeMaterials';
 import { menuOffset, menuSide, menuSpace } from './menuPosition';
 
 export type BriefDraft={text:string;files:MaterialFile[];refs:BriefRef[];uploads:File[];expected:number};

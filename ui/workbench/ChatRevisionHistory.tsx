@@ -7,7 +7,7 @@ import { markNoteSource } from '../../src/components/knowledge/noteSelectionRang
 import { noteChanges, type KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { ReadingUpdateMarks } from './ReadingUpdateMarks';
 import { ReadingUpdateEntry } from './ReadingUpdateEntry';
-import { projectRevisionRanges } from './projectRevisionPositions';
+import { projectRevisionRanges } from '../../src/data/projections/projectRevisionPositions';
 import type { ReadingUpdate } from './readingUpdates';
 import './note-reading.css';
 import './chat-revision-history.css';

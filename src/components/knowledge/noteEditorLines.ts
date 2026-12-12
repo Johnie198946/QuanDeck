@@ -32,7 +32,9 @@ function visibleLines(root: HTMLElement): VisibleLine[] {
       }
       return;
     }
-    if (!(node instanceof HTMLElement) || (node.hasAttribute('data-todo-indent') || node.hasAttribute('data-note-result-tray') || node.hasAttribute('data-note-figure') || node.hasAttribute('data-note-timetable'))) return;
+    if (!(node instanceof HTMLElement)) return;
+    // Rendered controls and their encoded Markdown do not contribute editable lines.
+    if (node.matches('[data-qd-block],[data-note-card-source],[data-todo-indent],[data-note-result-tray],[data-note-figure],[data-note-timetable]')) return;
     if (node.tagName === 'BR' || node.tagName === 'HR') { end(); return; }
     if (node.tagName === 'IMG' || node.dataset.noteRemoteImage || node.dataset.noteFile || node.dataset.noteLink) {
       const index = Array.prototype.indexOf.call(node.parentNode!.childNodes, node);
@@ -79,9 +81,10 @@ export function writerLines(editor: HTMLElement, seed: HTMLElement, body: string
   const visible = visibleLines(editor);
   const source = body.split('\n');
   const nonempty = source.flatMap((text, index) => text.trim() ? [index] : []);
-  // Character formatting and native list markers don't change physical lines.
-  if (nonempty.length === visible.length) {
-    return visible.map((line, i) => ({ ...line, lineIndex: nonempty[i] }));
+  // Plain-text notes need no parser lookup. Count alone is insufficient:
+  // Markdown dividers and fences can coincide with rendered rows in a card.
+  if (nonempty.length === visible.length && nonempty.every((row,i)=>source[row].trim()===visible[i].text)) {
+    return visible.map((line,i)=>({...line,lineIndex:nonempty[i]}));
   }
   const starts = [0];
   for (const line of source) starts.push(starts[starts.length - 1] + line.length + 1);

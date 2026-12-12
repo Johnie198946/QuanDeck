@@ -55,8 +55,7 @@ try{
   assert.equal(data.brief.deliverable,'交付页 HTML');
   await page.reload();
   const schedule=page.getByRole('region',{name:'日程',exact:true});
-  const ai=schedule.getByRole('region',{name:'AI 任务日程'});
-  const row=ai.getByRole('listitem').filter({hasText:'AI 核对报告'});
+  const row=schedule.getByRole('list',{name:'日程事项'}).getByRole('listitem').filter({hasText:'AI 核对报告'});
   await row.getByRole('button',{name:'查看日程 AI 核对报告',exact:true}).click();
   const detail=page.getByRole('dialog',{name:'AI 核对报告',exact:true});
   await detail.getByRole('button',{name:'记录完成',exact:true}).click();

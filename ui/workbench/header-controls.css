@@ -1,0 +1,39 @@
+:root { --qd-detail-header-height:48px; --qd-header-capsule-height:29px; }
+
+/* Page headers share equal side tracks so the controls center on the content area. */
+.qd-centered-header {
+  --qd-header-min-side: 0px;
+  display: grid;
+  grid-template-columns: minmax(var(--qd-header-min-side), 1fr) auto minmax(var(--qd-header-min-side), 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.qd-header-start { grid-column: 1; min-width: 0; }
+.qd-header-center { grid-column: 2; justify-self: center; min-width: 0; max-width: 100%; }
+.qd-header-end { grid-column: 3; justify-self: end; min-width: 0; }
+
+.qd-header-controls {
+  display: inline-flex; align-items: stretch; width: fit-content; max-width: 100%; min-width: 0;
+  border: 1px solid var(--note-rule, var(--qr-line, #e2e3e5)); border-radius: 999px;
+  background: var(--note-surface, var(--qr-surface, #fff)); color: var(--qr-ink, #242424);
+  font-size: 12px; line-height: 1.4; white-space: nowrap;
+}
+.qd-header-controls > :is(button, label, span, div) {
+  display: inline-flex; align-items: center; min-width: 0; gap: 5px; padding: 5px 9px;
+  border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit;
+}
+.qd-header-controls > :is(button, label, span, div) ~ :is(button, label, span, div) {
+  border-inline-start: 1px solid var(--note-rule, var(--qr-line, #e2e3e5));
+}
+.qd-header-controls > :is(button, label):hover { background: var(--qr-selected, #f3f4f3); }
+.qd-header-controls > button:is([aria-pressed=true], [aria-selected=true], [aria-current=page]) {
+  background: var(--qr-selected, #efefee); font-weight: 650;
+}
+.qd-header-controls > :first-child { border-start-start-radius: 999px; border-end-start-radius: 999px; }
+.qd-header-controls > :last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; }
+.qd-header-controls :is(select, button):focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.qd-header-controls :is(button, select):enabled { cursor: pointer; }
+.qd-header-controls :is(button, select):disabled { opacity: .5; }
+.qd-header-controls--compact { box-sizing:border-box; block-size:var(--qd-header-capsule-height); }
+.qd-header-controls--compact > :is(button, label) { padding-block:0; }
+.qd-header-select select { min-width: 0; min-block-size:0; block-size:100%; padding-block:0; border: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; }

@@ -1,7 +1,7 @@
 import {checkHotelPlatforms} from './canvas-hotel-check.mjs';
 import { randomUUID } from 'node:crypto';
 import { readPublicKnowledgeSource } from './knowledge-source.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt } from './assistant-protocol.mjs';
 import { createKnowledgeFileReader } from './knowledge-attachment-text.mjs';
 
 const text = {type:'string'};

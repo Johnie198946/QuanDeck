@@ -246,18 +246,6 @@ function matchRelation(subject: ReturnType<typeof relationSubject>, target: Retu
   return { id: source.id, source, kind, title, evidence, evidenceKey, rank };
 }
 
-export function knowledgeRelations(note: KnowledgeNote, index: readonly KnowledgeSource[], library: KnowledgeLibrary, showDismissed = false) {
-  const subject = relationSubject(note);
-  const decisions = new Map(library.decisions.map(entry => [entry.evidence, entry.result]));
-  const relations: RankedRelation[] = [];
-  for (const source of index) {
-    if (source.noteId === note.id || ['file', 'journal'].includes(source.kind)) continue;
-    const relation = matchRelation(subject, relationTarget(source));
-    if (relation && (showDismissed || decisions.get(relation.evidenceKey) !== 'dismissed')) relations.push(relation);
-  }
-  return relations.sort((a, b) => b.rank - a.rank || a.source.title.localeCompare(b.source.title)).slice(0, 8);
-}
-
 export type KnowledgeGraphEdge = { from: string; to: string; members: string[]; relation: RankedRelation };
 
 /** All notes stay in the map, including old archived notes and notes with no links. */

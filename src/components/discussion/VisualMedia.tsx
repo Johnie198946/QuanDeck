@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { usePreviewZoom } from '../ui/PreviewZoom';
 import { createPortal } from 'react-dom';
 import { Icon } from '../ui/Icon';
 import { desktopHost } from '../../integration/desktop';
@@ -25,10 +26,20 @@ export function VisualPhoto({ url: value, localUrl, alt, caption, sourceUrl }: {
     {expanded && <PhotoDialog url={url} alt={alt} caption={caption} source={source} onClose={() => setExpanded(false)} />}
   </figure>;
 }
-function PhotoDialog({ url, alt, caption, source, onClose }: { url: string; alt: string; caption?: string; source?: string; onClose(): void }) {
+export function PhotoDialog({ url, alt, caption, source, onClose }: { url: string; alt: string; caption?: string; source?: string; onClose(): void }) {
+  const [ratio, setRatio] = useState<number>();
+  const [failed, setFailed] = useState(false);
+  const { controls, scale } = usePreviewZoom('图片');
   const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; const element = dialog.current; element?.showModal(); return () => { element?.close(); previous?.focus(); }; }, []);
-  return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}><header><h2 id={titleId}>{alt}</h2><button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header><img src={url} alt={alt} referrerPolicy="no-referrer" />{(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
+  return createPortal(<dialog ref={dialog} className="qd-visual-lightbox" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header><h2 id={titleId}>{alt}</h2>{controls}<button data-qd-dismiss type="button" aria-label="关闭图片" onClick={onClose}><Icon name="close" size={18} /></button></header>
+    <div className="qd-photo-scroll" tabIndex={0} role="region" aria-label="图片预览">
+      {failed ? <p role="status">图片未能载入。<button type="button" onClick={()=>setFailed(false)}>重新加载图片</button></p> : <img src={url} alt={alt} referrerPolicy="no-referrer" onError={()=>setFailed(true)}
+        onLoad={({currentTarget}) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
+        style={{width:scale*100+'%',maxWidth:ratio ? `calc((100dvh - 150px) * ${scale * ratio})` : undefined}} />}
+    </div>
+    {(caption || source) && <p>{caption} {source && <a href={source} target="_blank" rel="noreferrer">查看图片来源 ↗</a>}</p>}</dialog>, document.body);
 }
 export function VisualMap({ url: value, embedUrl, label }: { url: string; embedUrl?: string; label: string }) {
   const url = safeVisualUrl(value), embed = safeMapEmbed(embedUrl);

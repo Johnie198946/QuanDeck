@@ -1,3 +1,4 @@
+import { noteQueryOutcome } from './relayReply';
 import type { DiscussionConclusion, IdeaPlan, Orchestration, PlanDoc, Snapshot, WorkItem, OutputAttachment } from "./types";
 import { latestAttempt, pathOf, summarize } from "./orchestration";
 import { rootPlanOf } from "./ideaEngine";
@@ -144,9 +145,10 @@ export function taskOverviewRows(snap: Snapshot) {
   return businessTasks(snap).map(task => {
     const orchestration = snap.orchestrations?.[task.id];
     const summary = orchestration && Object.keys(orchestration.items).length ? summarize(snap, orchestration) : null;
-    const status = task.completion ? "done" : summary?.overall.status ?? taskView(snap, task);
+    const query = noteQueryOutcome(snap,task.id);
+    const status = task.completion || query?.confirmed ? "done" : query ? "waiting_reply" : summary?.overall.status ?? taskView(snap, task);
     return {
-      task, status,
+      task, status, query,
       running: status !== "done" && (summary ? summary.running > 0 : status === "running"),
       waiting: status !== "done" && (status === "review" || (summary ? summary.pending.length > 0 : ["waiting_reply", "waiting_permission"].includes(status))),
     };

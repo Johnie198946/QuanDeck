@@ -1,0 +1,30 @@
+.qd-resource-dialog {
+  margin:auto; width:min(960px,94vw); height:min(760px,88dvh); padding:0; overflow:hidden;
+  border:1px solid var(--qd-line,#ddd); border-radius:12px; background:var(--qr-surface,#fff); color:var(--qd-ink,#171817);
+}
+.qd-resource-dialog[open] {display:flex;flex-direction:column}
+.qd-resource-dialog::backdrop {background:rgb(0 0 0 / .45)}
+.qd-resource-dialog>header {display:flex;align-items:center;gap:16px;padding:10px 14px;border-bottom:1px solid var(--qd-line,#ddd)}
+.qd-resource-dialog>header>div {flex:1;min-width:0}
+.qd-resource-dialog>header :is(strong,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qd-resource-dialog>header small,.qd-resource-dialog>footer {font-size:12px;color:var(--qd-muted,#686b68)}
+.qd-resource-dialog>header a,.qd-resource-dialog>header button {display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px}
+.qd-resource-dialog iframe {width:100%;min-height:0;flex:1;border:0;background:white}
+.qd-resource-dialog>footer {padding:6px 14px;border-top:1px solid var(--qd-line,#ddd)}
+
+.qd-reply-photo {display:block;min-width:0}
+.qd-reply-photo > button.qd-reply-photo-open {
+  display:block;width:100%;height:auto;min-height:0;padding:0;margin:0;
+  border:0;border-radius:6px;overflow:hidden;background:transparent;cursor:zoom-in;
+}
+.qnr-content .qd-artifact-thumbnail.is-inline {border:0;max-width:none;background:transparent}
+.qnr-content .qd-artifact-thumbnail.is-inline .qd-visual-media {background:transparent}
+.qnr-content .qd-artifact-thumbnail.is-inline .qd-visual-media > button,
+.qnr-content .qd-artifact-thumbnail.is-inline .qd-visual-media {height:auto}
+.qnr-content .qd-artifact-thumbnail.is-inline .qd-visual-media img,
+.qd-reply-photo > .qd-reply-photo-open > img {
+  display:block;float:none;width:100%;max-width:100%;height:auto;max-height:none;
+  margin:0;padding:0;object-fit:contain;aspect-ratio:auto;
+}
+.qd-reply-photo-error {display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.5em;color:var(--qd-muted)}
+.qd-reply-photo-error button {text-decoration:underline}

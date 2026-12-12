@@ -159,10 +159,8 @@ try {
   await schedule.getByRole('button',{name:'回到今天'}).click();
   await late.getByRole('checkbox').click();
   await late.getByText('逾期 1 天',{exact:true}).waitFor();
-  const related = page.getByRole('region',{name:'待核对的资料关联'});
-  await related.getByRole('button',{name:'查看详情'}).click();
-  await page.getByRole('textbox',{name:'笔记标题'}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'待核对的资料关联'}).count(),0, 'Shared note sources do not add a homepage panel');
   assert.deepEqual(externalRequests,[],'Product shell has no external styling or font requests.');
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsFour:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,sourcedDiscovery:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
+  console.log(JSON.stringify({fixedNavigation:true,homeShowsCalendarAndBoard:true,taskManagementFocus:true,homeRailOnLeft:true,settingsFour:true,profilePersists:true,sharedSearch:true,overnightPlan:true,overdueTodo:true,homeRelationsRemoved:true,narrow360:true,consistentTitleScales:[320,768,1024,1440],errors}));
 } finally { await browser.close(); }

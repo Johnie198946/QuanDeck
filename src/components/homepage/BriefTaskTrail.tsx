@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Icon, type IconName } from '../ui/Icon';
 import { resultExcerpt } from '../../data/resultExcerpt';
-import { needsHandoff, boardStates, type BoardCard } from './homeBoardData';
-import { briefHandoff, type BriefEvidence, type ProjectBrief } from './projectBriefs';
+import { needsHandoff, boardCardStatus, type BoardCard } from '../../data/projections/homeBoardData';
+import { briefHandoff, type BriefEvidence, type ProjectBrief } from '../../data/projections/projectBriefs';
 
 export const evidenceLabels: Record<BriefEvidence['kind'], string> = {
   note: '笔记', source: '原始想法', task: '任务', progress: '进展', decision: '决定', result: '成果',
@@ -47,7 +47,7 @@ export function BriefTaskTrail({brief, onEvidence, onTask, onLibrary}: Props) {
         <button type="button" key={card.key} aria-pressed={selected.key === card.key}
           aria-label={'查看来龙去脉 ' + card.title} onClick={() => setChosen(card.key)}>
           <i className={'qpb-state-mark ' + card.state} aria-hidden="true"/>
-          <span><strong>{card.title}</strong><small>{card.ownerName} · {needsHandoff(card) ? briefHandoff(card).label : boardStates[card.state]}</small></span>
+          <span><strong>{card.title}</strong><small>{card.ownerName} · {needsHandoff(card) ? briefHandoff(card).label : boardCardStatus(card)}</small></span>
           <Icon name="chevron-right" size={12}/>
         </button>)}</div>
       {cards.length > 4 && <button type="button" className="qpb-text-action" onClick={() => setAll(!all)} aria-expanded={all}>{all ? '收起任务' : '另有 ' + (cards.length - 4) + ' 项任务'}<Icon name="chevron-down" size={13}/></button>}

@@ -1,6 +1,6 @@
 import { OutcomeIndexRows } from './OutcomeIndexRows';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { outcomeDocument, type OutcomeRow } from './outcomeDocument';
+import { outcomeDocument, type OutcomeRow } from '../../src/data/projections/outcomeDocument';
 import { Icon } from '../../src/components/ui/Icon';
 import { ReviewSearch } from './ReviewSearch';
 import './outcome-review.css';

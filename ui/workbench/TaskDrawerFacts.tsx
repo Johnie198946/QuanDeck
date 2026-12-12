@@ -1,5 +1,5 @@
 import { Icon } from '../../src/components/ui/Icon';
-import type { BoardCard } from '../../src/components/homepage/homeBoardData';
+import type { BoardCard } from '../../src/data/projections/homeBoardData';
 import type { Snapshot } from '../../src/data/types';
 import { planningTask } from '../../src/data/projectPlanning';
 import { TaskListDateChip } from './TaskListDateChip';

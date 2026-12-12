@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "generationTool": "image_gen.imagegen",
+  "generationMode": "reference-guided generation",
+  "transparent_background": false,
+  "modelVersion": null,
+  "seed": null,
+  "styleReference": {
+    "file": "style-reference.png",
+    "sha256": "aefba6e0891cd77ff59e34e03d1a0f11b86fd352fc78368af84811a5acaff1d6"
+  },
+  "assets": [
+    {
+      "scene": "palm-mosque",
+      "routeData": "../../src/data/maps/illustratedRoutes/palm-mosque.json",
+      "prompt": "palm-mosque.prompt.txt",
+      "promptSha256": "6fbaf5cb9f9bf2f204d26b44761dc214a96b4b3aba6f83c717a941387358722b",
+      "referenceImages": [
+        "style-reference.png"
+      ],
+      "imageGenPngSha256": "8a06d4d931c1b945c43d047166b7d2f2135204d79767c68c3fa910e7498ce484",
+      "imageWidth": 1942,
+      "imageHeight": 809,
+      "appImage": "../../src/assets/driving-routes/palm-mosque.webp",
+      "appImageSha256": "e454e157f972be1e9adcd199c2fc7d42a8e46622277184f2f58b7c1e2ccfd0d0",
+      "export": {
+        "format": "WebP",
+        "quality": 88,
+        "method": 6
+      }
+    },
+    {
+      "scene": "umeda-kyoto",
+      "routeData": "../../src/data/maps/illustratedRoutes/umeda-kyoto.json",
+      "prompt": "umeda-kyoto.prompt.txt",
+      "promptSha256": "e9d20db4b5feecd73c0a0f14f90aac2f1ef9d894e1d1c3befaedcdf872f65c74",
+      "referenceImages": [
+        "style-reference.png"
+      ],
+      "imageGenPngSha256": "df36f490f5b674f7a072f64b5d1c0236a651c2c5f9f6b34d5059c3723e81f285",
+      "imageWidth": 1942,
+      "imageHeight": 809,
+      "appImage": "../../src/assets/driving-routes/umeda-kyoto.webp",
+      "appImageSha256": "b5c0a05a7d20bcb3499929dc94665f748377450276b22dcd610f73fe27c4ca84",
+      "export": {
+        "format": "WebP",
+        "quality": 88,
+        "method": 6
+      }
+    }
+  ]
+}

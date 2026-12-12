@@ -8,7 +8,7 @@ import type { Snapshot } from '../../src/data/types';
 import { resultExcerpt } from '../../src/data/resultExcerpt';
 import { taskResultEntries } from '../../src/data/resultPresentation';
 import { ResultReviewEntry } from './ResultReviewEntry';
-import { requestedChoices, taskDeliveries } from './projectTaskDeliveries';
+import { requestedChoices, taskDeliveries } from '../../src/data/projections/projectTaskDeliveries';
 import './task-review-panel.css';
 
 export function TaskReviewPanel({snapshot,taskId,itemId,openRelated,showResults}:{snapshot:Snapshot;taskId:string;itemId?:string;openRelated?:(projectId:string,taskId:string)=>void;showResults:(id?:string)=>void}) {

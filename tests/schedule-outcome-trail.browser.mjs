@@ -60,50 +60,92 @@ try {
   await page.reload();
   const nav=page.getByRole('navigation',{name:'主导航'});
   const schedule=page.getByRole('region',{name:'日程',exact:true});
-  const accept=schedule.locator('[data-agenda-key="note:acceptance:accept"]');
+  await schedule.getByRole('button',{name:'查看日程 核对验收结论'}).click();
+  const accept=page.getByRole('dialog',{name:'核对验收结论',exact:true});
   await accept.getByRole('button',{name:'写进展'}).click();
   const progress='已核对 3 项指标，客户签字页明天下午补齐。';
   await accept.getByRole('textbox').first().fill(progress);
   await accept.getByRole('button',{name:'保存进展'}).click();
   await accept.getByText(progress,{exact:true}).waitFor();
+  await accept.getByText('来自《验收》',{exact:true}).click();
+  await accept.locator('blockquote').filter({hasText:'核对验收结论'}).waitFor();
+  assert.equal(await accept.isVisible(),true,'The note excerpt remains in the schedule dialog');
+  await page.keyboard.press('Escape');
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
-  const annotation=page.locator('[data-schedule-progress]').filter({hasText:progress});
-  await annotation.getByText(progress,{exact:true}).waitFor();
-  const exact=()=>page.evaluate(()=>[...CSS.highlights.get('qd-schedule-passage')].map(r=>r.toString()));
-  assert((await exact()).includes('核对验收结论'));
-  assert.equal(await annotation.evaluate(host=>host.textContent),'','Annotations never enter the editable source');
-  // Linked follow-up progress appears at its original source paragraph as well.
-  const earlier=page.locator('[data-schedule-progress]').filter({hasText:'结论页还缺一张图'});
-  await earlier.locator('summary').click();
-  await earlier.getByText('已联系黄映乾，等他补充原始数据。').waitFor();
+  await page.getByRole('button',{name:'验收',exact:true}).click();
+  const editor=page.getByRole('textbox',{name:'笔记正文'});
+  const drawer=page.getByRole('complementary',{name:'笔记详情分栏'});
+  // The reading view places each update pin at the end of its source text.
+  // Validate rendered coordinates directly, then read the scoped history.
+  const openRow=async (line,source)=>{
+    const pin=page.getByRole('button',{name:new RegExp('^查看第 '+line+' 行更新')});
+    await pin.waitFor();
+    await page.waitForFunction(({line,source})=>{
+      const pin=document.querySelector('[data-reading-pin="row-'+(line-1)+'"]');
+      const sheet=pin?.closest('.qd-writer-sheet');
+      if(!sheet)return false;
+      const walker=document.createTreeWalker(sheet.querySelector('.qd-writer-content'),NodeFilter.SHOW_TEXT);
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        const offset=node.textContent.indexOf(source);
+        if(offset<0)continue;
+        const range=new Range();
+        range.setStart(node,offset+source.length);
+        range.collapse(true);
+        const at=range.getBoundingClientRect(),box=sheet.getBoundingClientRect();
+        return Math.abs(parseFloat(pin.style.left)-(at.right-box.left))<2 &&
+          Math.abs(parseFloat(pin.style.top)-(at.top+at.height/2-box.top))<2;
+      }
+      return false;
+    },{line,source});
+    await pin.click();
+    await drawer.getByText('第 '+line+' 行',{exact:true}).waitFor();
+  };
+  await openRow(2,'核对验收结论');
+  await drawer.getByText(progress,{exact:true}).waitFor();
+  assert.equal(await editor.getByText(progress,{exact:true}).count(),0,'Annotations never enter the editable source');
+  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
+  await openRow(3,'找黄映乾要材料');
+  await drawer.getByText('已收到初稿，结论页还缺一张图。',{exact:true}).waitFor();
+  await drawer.getByText('已联系黄映乾，等他补充原始数据。',{exact:true}).waitFor();
+  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
   await page.locator('.qd-writer-sheet').screenshot({path:path.join(out,'note-progress.png')});
   // Save an edit above the source and reopen. The underlying todo shifts together with its annotation.
-  const editor=page.getByRole('textbox',{name:'笔记正文'});
   await editor.evaluate(el=>{el.focus();const r=new Range();r.selectNodeContents(el);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);});
   await page.keyboard.insertText('开始记录');
   await page.keyboard.press('Enter');
   await nav.getByRole('button',{name:'首页',exact:true}).click();
   await page.reload();
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
-  await annotation.getByText(progress,{exact:true}).waitFor();
-  assert((await exact()).includes('核对验收结论'));
+  await page.getByRole('button',{name:'验收',exact:true}).click();
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
   assert(stored.body.includes('开始记录') && !stored.body.includes(progress));
-  assert.equal(stored.body.split('\n')[stored.todos.find(x=>x.id==='accept').lineIndex],'核对验收结论');
+  const movedLine=stored.todos.find(x=>x.id==='accept').lineIndex;
+  assert.equal(stored.body.split('\n')[movedLine],'核对验收结论',JSON.stringify({body:stored.body,movedLine}));
+  assert(movedLine>1,'inserting a paragraph above the source should move the linked todo');
+  await openRow(movedLine+1,'核对验收结论');
+  await drawer.getByText(progress,{exact:true}).waitFor();
+  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
   await nav.getByRole('button',{name:'首页',exact:true}).click();
   await schedule.getByRole('button',{name:/成果库/}).click();
-  const shelf=page.getByRole('region',{name:'日程结果'});
-  assert.equal(await shelf.locator('.qh-shelf-item').count(),2,'Same contact and URL in different projects must stay separate');
-  const material=shelf.locator('.qh-shelf-item').filter({has:shelf.page().getByRole('heading',{name:'TokenOps 客户实践材料'})});
+  const shelf=page.getByRole('region',{name:'成果库',exact:true});
+  const index=shelf.getByRole('list',{name:'成果标题'});
+  await index.getByRole('button',{name:/收到最终版材料/}).waitFor();
+  assert.equal(await index.getByRole('button').count(),2,'Same contact and URL in different projects must stay separate');
+  await index.getByRole('button',{name:/收到最终版材料/}).click();
+  const material=shelf.locator('.qh-shelf-item').filter({has:shelf.page().getByRole('heading',{name:'收到最终版材料'})});
+  await material.getByText('TokenOps 客户实践材料',{exact:true}).waitFor();
   assert.equal(await material.locator('details.qh-outcome-path').getAttribute('open'),null);
   await material.locator('.qh-outcome-path summary').click();
   assert.equal(await material.getByRole('list',{name:'关联日程'}).locator(':scope > li').count(),3);
   assert.deepEqual(await material.getByRole('list',{name:'关联日程'}).locator('li > div:first-child > button').allTextContents(),
     ['找黄映乾要材料','确认黄映乾发送时间','收到最终版材料']);
   await material.getByText('已收到初稿，结论页还缺一张图。',{exact:false}).waitFor();
-  await shelf.getByRole('searchbox').fill('补充原始数据');
-  assert.equal(await shelf.locator('.qh-shelf-item').count(),1);
+  await shelf.getByRole('button',{name:'搜索成果'}).click();
+  const search=page.getByRole('dialog',{name:'搜索成果'});
+  await search.getByRole('searchbox').fill('补充原始数据');
+  assert.equal(await search.locator('[data-search-result]').count(),1);
+  await search.locator('[data-search-result]').filter({hasText:'收到最终版材料'}).click();
   await page.getByRole('region',{name:'日程',exact:true}).screenshot({path:path.join(out,'result-lineage.png')});
   assert.deepEqual(errors,[]);
-  console.log('PASS saved schedule progress via homepage, read newest + linked earlier events at original underlined text, moved source, reopened, checked Markdown isolation; one material with a searchable three-schedule history, same contact in a different project stayed separate.');
+  console.log('PASS saved schedule progress via homepage, read current and linked earlier events at their source-line pins, moved source, reopened, checked Markdown isolation; one material with a searchable three-schedule history, same contact in a different project stayed separate.');
 }catch(err){console.error((await page?.locator('body').innerText())?.slice(0,2200));throw err;}finally{await browser.close();}

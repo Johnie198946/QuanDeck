@@ -1,0 +1,155 @@
+// Both entry points must retain the same flight, including its connection, after reopening.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const origin=process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const out=process.env.QUANDECK_UI_OUTPUT;
+if(out)await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:920},deviceScaleFactor:1});
+page.setDefaultTimeout(8000);
+const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
+const dialog=()=>page.getByRole('dialog',{name:'查航班',exact:true});
+const title='航班记录回归';
+const projectName='机场行程检查';
+const shelf='quandeck.personal-knowledge.v1';
+const travelDate=new Date(Date.now()+45*86400_000).toISOString().slice(0,10);
+const segments=[['HKG','ICN',travelDate+'T07:30',travelDate+'T12:05','QA101'],['ICN','KIX',travelDate+'T15:15',travelDate+'T17:05','QA102']];
+async function fillTicket() {
+ const modal=dialog();
+ await modal.getByRole('button',{name:'录入已确认航班'}).click();
+ for(const [i,[from,to,leave,land,no]] of segments.entries()){
+   if(i)await modal.getByRole('button',{name:'添加航段'}).click();
+   const leg=modal.locator('.qfc-manual-leg').nth(i);
+   for(const [label,value] of Object.entries({'出发机场':from,'到达机场':to,'起飞时间':leave,'抵达时间':land,'航空公司':'回归测试航司','航班号':no}))await leg.getByLabel(label,{exact:true}).fill(value);
+ }
+ await modal.getByRole('button',{name:'加入行程'}).click();
+ await modal.waitFor({state:'hidden'});
+}
+async function openNote(){await nav('帮你记').click();await page.getByRole('button',{name:title,exact:true}).click();}
+async function openProject(name){
+ await nav('帮你管').click();await page.getByRole('button',{name:'打开项目：'+name,exact:true}).click();
+ await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+}
+async function confirmed(){
+ const card=page.getByRole('region',{name:'航班行程',exact:true});
+ await card.waitFor();const raw=await card.textContent();
+ for(const val of ['HKG','KIX','17:05','07:30'])assert.ok(raw.includes(val),val+' missing');
+ return card;
+}
+function assertSnapshot(fields){
+ const saved=JSON.parse(fields.itinerary);
+ assert.equal(saved.version,1);
+ assert.deepEqual(saved.outbound.segments.map(s=>[s.from,s.to,s.departure.replace(' ','T'),s.arrival.replace(' ','T'),s.number]),segments);
+ assert.equal(saved.outbound.segments[0].airline,'回归测试航司');
+ assert.equal(fields.source,'自行核对');
+}
+try{
+ await page.goto(origin);await nav('帮你管').waitFor();
+ const genericName='普通项目航班回归';
+ const id=await page.evaluate(async({title,projectName,genericName,shelf})=>{
+   const {localDataSource:api}=await import('/src/data/repository.ts');
+   const {projectId}=await api.createProject({name:projectName,outcomeNoteTemplate:'travel'});
+   await api.createProject({name:genericName,outcomeNoteTemplate:'notebook'});
+   const {analysisNoteId}=await import('/src/data/projectAnalysisIdentity.ts');
+   const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
+   const {emptyTripPlan,newTripDay}=await import('/src/data/tripPlan.ts');
+   const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+   const plan=emptyTripPlan(projectName);plan.days.push(newTripDay());plan.revision=1;
+   await mutateKnowledge(l=>l.notes.push({...blankNote(analysisNoteId(projectId)),title:projectName,projectTripPlan:plan},{...blankNote('flight-qa'),title,body:'出发安排\n\n转机备忘\n\n---\n\n核对起飞时间'}));
+   return analysisNoteId(projectId);
+ },{title,projectName,genericName,shelf});
+ await page.reload();
+ await openNote();await page.getByRole('button',{name:'添加组件',exact:true}).click();
+ await page.locator('.qnb-menu').getByRole('button',{name:'航班',exact:true}).click();
+ const modal=dialog();await modal.waitFor();
+ for(const [name,value] of Object.entries({'出发机场':'HKG','到达机场':'KIX','出发日期':travelDate}))await modal.getByLabel(name,{exact:true}).fill(value);
+ await page.context().route('https://www.google.com/travel/flights?**',route=>route.fulfill({body:'Fare search handoff'}));
+ const webSearch=page.context().waitForEvent('page');
+ await modal.getByRole('button',{name:'搜索航班',exact:true}).click();
+ const farePage=await webSearch;await farePage.waitForURL('https://www.google.com/travel/flights?**');
+ const searchText=new URL(farePage.url()).searchParams.get('q');
+ assert.ok(searchText.includes('HKG to KIX') && searchText.includes(travelDate));
+ await farePage.close();await modal.getByRole('status').filter({hasText:'Google Flights'}).waitFor();
+ assert.equal(await modal.locator('.qd-flight-row').count(),0);
+ if(out)await modal.screenshot({path:out+'/find-flights.png'});
+ await modal.getByRole('button',{name:'保存查询到笔记'}).click();await modal.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
+ await page.getByRole('button',{name:'查航班',exact:true}).click();
+ assert.equal(await modal.getByLabel('出发机场',{exact:true}).inputValue(),'HKG');
+ await fillTicket();
+ await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
+ const ncard=await confirmed();if(out)await ncard.screenshot({path:out+'/note-itinerary.png'});
+ // A divider consumes a source line, while a saved flight renders many labels.
+ // Receipts and line actions must continue to anchor to the user's own paragraph.
+ const indexed=await page.evaluate(async shelf=>{
+   const {writerLines}=await import('/src/components/knowledge/noteEditorLines.ts');
+   const editor=document.querySelector('.qd-writer-content');
+   const seed=editor.closest('.qd-note-edit').querySelector('[data-note-source]');
+   const body=JSON.parse(localStorage.getItem(shelf)).notes.find(n=>n.id==='flight-qa').body;
+   return writerLines(editor,seed,body).map(line=>[line.lineIndex,line.text]);
+ },shelf);
+ assert.deepEqual(indexed,[[0,'出发安排'],[2,'转机备忘'],[6,'核对起飞时间']]);
+ const note=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id==='flight-qa').body,shelf);
+ const block=JSON.parse(note.split('\n').find(l=>l.startsWith('{"id"')));
+ assertSnapshot(block.fields);
+ await openProject(projectName);await page.getByRole('tab',{name:'每日行程'}).click();
+ await page.getByRole('button',{name:'找航班',exact:true}).click();await page.getByRole('dialog',{name:'选择航班所属日期'}).getByRole('button',{name:'Day 2',exact:true}).click();
+ await fillTicket();
+ const pcard=await confirmed();if(out)await pcard.screenshot({path:out+'/project-itinerary.png'});
+ await page.reload();await openProject(projectName);await page.getByRole('tab',{name:'每日行程'}).click();
+ await confirmed();
+ const days=await page.evaluate(({key,id})=>JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id===id).projectTripPlan.days,{key:shelf,id});
+ assert.equal(days[0].items.length,0);assert.equal(days[1].items.length,1);assertSnapshot(days[1].items[0].flight);
+ await nav('首页').click();await openProject(genericName);await page.getByRole('button',{name:'找航班',exact:true}).click();await fillTicket();await confirmed();
+ await page.reload();await openProject(genericName);await confirmed();
+ // Reopening a saved search shows its options in the note itself. A different
+ // date must never inherit the price from another flight search.
+ await page.evaluate(async date=>{
+   const {saveReceiptFlightInBody}=await import('/ui/workbench/NoteBlocks.tsx');
+   const {blankNote}=await import('/src/components/knowledge/noteDraft.ts');
+   const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
+   const fields={category:'航班',from:'HKG',to:'KIX',date,directOnly:'true'};
+   const offer={airline:'测试航司',departure:'08:00',arrival:'13:00',stops:0,currency:'HKD',price:1234,sourceUrl:'https://example.org/fare'};
+   const flightReference=JSON.stringify({kind:'flights',from:'HKG',to:'KIX',date,offers:[
+     {...offer,flightNumber:'QA101'},{...offer,flightNumber:'QA102',departure:'14:00',arrival:'19:00'},{...offer,flightNumber:'QA103',stops:1},
+   ]});
+   const body=saveReceiptFlightInBody('', 'inline-quote', {...fields,flightReference});
+   const nextDate=new Date(Date.parse(date)+86400_000).toISOString().slice(0,10);
+   const searches=saveReceiptFlightInBody(body,'different-date',{...fields,date:nextDate,flightReference});
+   const legacy={category:'航班',from:'DXB',to:'HKG',airline:'阿联酋航空',departure:date+'T10:40',arrival:date+'T21:55'};
+   await mutateKnowledge(l=>l.notes.push({...blankNote('saved-flight-qa'),title:'已存航班查询回归',
+     body:saveReceiptFlightInBody(searches,'legacy-itinerary',legacy)}));
+ },travelDate);
+ await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'已存航班查询回归',exact:true}).click();
+ const savedCards=page.locator('.qd-writer-content').getByRole('region',{name:'查航班',exact:true});
+ await savedCards.nth(1).waitFor();
+ const shown=savedCards.first().locator('.qd-flight-row');assert.equal(await shown.count(),2);
+ for(const [i,no] of ['QA101','QA102'].entries()) {
+   assert.match(await shown.nth(i).textContent(),new RegExp(no));assert.match(await shown.nth(i).textContent(),/HKD\s*1,234/);
+   await shown.nth(i).locator('summary').click();
+   assert.equal(await shown.nth(i).locator('a').getAttribute('href'),'https://example.org/fare');
+ }
+ assert.equal(await savedCards.nth(1).locator('.qd-flight-row').count(),0);
+ await savedCards.first().getByRole('button',{name:'查航班',exact:true}).click();
+ assert.equal(await dialog().getByRole('region',{name:'参考航班'}).locator('.qd-flight-row').count(),2);
+ await dialog().getByRole('button',{name:'关闭航班窗口'}).click();
+ const ticket=page.getByRole('region',{name:'航班行程',exact:true});
+ for(const width of [1440,390]){
+   await page.setViewportSize({width,height:920});
+   await ticket.scrollIntoViewIfNeeded();
+   await ticket.getByText('阿联酋航空',{exact:true}).first().waitFor();
+   const departure=await ticket.getByText('10:40',{exact:true}).boundingBox();
+   const arrival=await ticket.getByText('21:55',{exact:true}).boundingBox();
+   assert.ok(departure && arrival && Math.abs(departure.y-arrival.y)<=1,'Flight times must share a baseline in the note');
+   const fits=await ticket.evaluate(el=>{
+     const available=el.closest('[data-qd-block]').getBoundingClientRect().width;
+     return Math.abs(el.getBoundingClientRect().width-Math.min(available,640))<=1 && el.scrollWidth<=el.clientWidth;
+   });
+   assert.ok(fits,'The ticket should use the available reading column without overflowing');
+   const logo=ticket.getByRole('img',{name:'阿联酋航空 标志'}).first();
+   assert.equal(await logo.evaluate(el=>getComputedStyle(el).objectFit),'contain');
+ }
+ console.log('PASS check flight: saved/reopened search, personal note, travel project Day 2, ordinary project, manual HKG–ICN–KIX segments and keyless provider handoff.');
+}catch(e){console.error((await page.locator('body').innerText()).slice(-2300));if(out)await page.screenshot({path:out+'/failure.png'});throw e;}
+finally{await browser.close();}

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { isAnalysisReceipt } from './knowledge-graph-agent.mjs';
+import { questionRequest, questionAnswer } from './assistant-protocol.mjs';
 
 export const projectPromptVersion = 'project-memory-relay.1';
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -69,9 +69,8 @@ export async function relayProjectChat(input, {readNote, readInitialMemory, read
     '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),
     edit && !travel ? '本次需要一份可核对的完整项目分析 Markdown 修改稿，保留其余原文，直接输出修改稿。' : undefined,
     '用户本轮提问\n' + turn.question].filter(Boolean).join('\n\n');
-  const request = {requestId, projectId, connectionId:connection.connectionId, tool:connection.tool,
-    kind:'project-chat', projectResearch:true, prompt, timeoutMs:120000,
-    noteThread:{noteId}};
+  const request = questionRequest({kind:'project-chat', requestId, projectId, connection,
+    projectResearch:true, prompt, noteThread:{noteId}});
   const result = await assist(request, async ({includesLegacy}) => {
     progress({stage:'reading'});
     const discussion = await readInitialMemory(projectId);
@@ -99,9 +98,7 @@ export async function relayProjectChat(input, {readNote, readInitialMemory, read
     return {prompt,intakeVersions:versions};
   }));
   signal.throwIfAborted();
-  if (!['new','resumed','restored'].includes(result?.projectConversation) ||
-      !isAnalysisReceipt(result, request, result.projectConversation === 'resumed' ? 'resumed-isolated-session' : 'new-isolated-session') ||
-      typeof result.output?.answer !== 'string' || !result.output.answer.trim()) throw Error('未收到本项目会话的有效回复，请重试。');
+  const answer = questionAnswer(request, result);
   return {requestId, projectId, sourceSessionId:result.sourceSessionId, sourceConnectionId:connection.connectionId,
-    restoredSession:result.projectConversation === 'restored', answer:result.output.answer};
+    restoredSession:result.projectConversation === 'restored', answer};
 }

@@ -22,7 +22,7 @@ html[data-workbench=desktop] .qd-product-shell h1.qr-directory-title {font-famil
 .qd-meta-segments>span+span {border-inline-start:1px solid var(--qd-header-rule);}
 .qd-directory-card {--directory-card-radius:12px;border-radius:var(--directory-card-radius);background:#fff;}
 html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-library-row .qd-directory-card {border:1px solid var(--qd-header-rule);border-radius:12px;background:#fff;}
-html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-card-media :is(.qr-card-photo,.has-picture) {height:112px;}
+html[data-workbench=desktop] .qd-product-shell .qr-library-page .qr-card-media .has-picture {height:112px;}
 .qd-directory-toolbar .qr-primary-action {min-height:34px;}
 .qdir-tools .qd-directory-segments {display:inline-flex;gap:1px;padding:3px;border:1px solid #e2e3e5;border-radius:99px;background:#f5f5f6;}
 .qdir-tools .qd-directory-segments button {font-weight:560;}
@@ -47,7 +47,7 @@ html[data-workbench=desktop] .qd-product-shell :is(.qi-inbox:has(.qd-directory-h
 }
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header {
   box-sizing:border-box;height:48px;min-height:48px;padding:0;margin:0;
-  display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;border-bottom:1px solid #ececeb;
+  display:grid;align-items:center;border-bottom:1px solid #ececeb;
 }
 .qd-directory-header .qd-directory-actions {display:flex;align-items:center;gap:8px;}
 html[data-workbench=desktop] .qd-product-shell .qd-directory-header h1 {font-size:15px;font-weight:650;line-height:1.25;letter-spacing:0;}

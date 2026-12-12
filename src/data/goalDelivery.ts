@@ -1,7 +1,7 @@
 import { readDeliveryContract, receiptForSlot, type DeliveryContract } from './deliveryContract';
 import type { CollaborationArtifact, CollaborationState, CollaborationSubmission } from './collaboration';
 import { isCollaborationArtifactFresh, activeExecutionAncestor } from './collaboration';
-import type { IdeaPlan, PlanSection, Snapshot } from './types';
+import type { PlanSection, Snapshot } from './types';
 
 export interface DeliverySlotDraft { id: string; title: string; taskKey: string; description?: string; parentId?: string; contract?: DeliveryContract; contributionIds?: string[] }
 export interface GoalTaskBinding { key: string; taskId: string; workItemId?: string; draftKey: string; parentKey?: string; specRevision: number; assembly?:{slotId:string;contributionIds:string[];sourceTaskKeys:string[];inputFingerprint?:string;inputArtifactIds?:string[];revision:number} }

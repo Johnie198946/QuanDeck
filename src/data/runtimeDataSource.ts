@@ -40,14 +40,14 @@ import { materializeGoalPlan, inheritedConclusionField, repairInheritedDeliveryS
 import { canExecutePlanTaskDirectly, materializeDirectTaskPlan } from './directTaskPlan';
 import { discussionFeedbackPrompt, recordDiscussionDelivery } from "./discussionFeedback";
 import type { DiscussionFeedbackInput, DiscussionFeedbackResult } from "./discussionVisual";
-import { readPlanTasks, planIsApproved } from './projectWorkflow';
+import { planIsApproved } from './projectWorkflow';
 import { DISCUSSION_RESPONSE_INSTRUCTIONS, PLAN_BREAKDOWN_INSTRUCTIONS } from './discussionPresentation';
 import { LocalWorkdeckDataSource, type WorkdeckDataSource } from './repository';
 import { recordExecutionProvenance } from './executionProvenance';
-import type { Agent, CommandResult, Session, Snapshot, Orchestration, Attempt, SessionStatus } from './types';
+import type { Agent, CommandResult, Session, Snapshot, Orchestration, SessionStatus } from './types';
 import type { DirectionMessage, RuntimeDriver, RuntimeCommands, RuntimeConnectionBinding, RuntimeEvent, RuntimeRunInput, RuntimeReceipt, RuntimeAction, ObservedRuntimeSession } from './runtimeContracts';
 import { ensureTimeline, reduceExecutionEvent, dateInZone, refreshTimelineStats, executionMinutesByAgent, nextDate, dayBounds, instant as scheduleInstant, type ExecutionState } from './timeline';
-import { refreshBlocked, generateDraftsIn, addDraftsIn } from './ideaEngine';
+import { refreshBlocked, generateDraftsIn } from './ideaEngine';
 import { continuationPins, runContinuationReferences, dispatchProjectMemory, buildContextPackage, applyCollaboration, ensureCollaboration, observeRuntimeWork, taskKey, estimateTokens, hashText, taskDependencyReady, activeExecutionAncestor, type CollaborationRunStatus, type CollaborationResult, type CollaborationContext } from './collaboration';
 import { readRuntimeSubmission, runtimeBlockerReason, RUNTIME_SUBMISSION_VERSION, sameSubmissionBinding, submissionInstructions, type RuntimeSubmissionBinding, type RuntimeSubmissionEnvelope } from './runtimeSubmission';
 import { stableContent } from './contentHash';
@@ -55,6 +55,8 @@ import { pendingHandoffSubmission, pinReviewEvidence, retainedReviewResult } fro
 import { checkResultReply, type ResultReplyInput, type ResultReplyTarget, type ResultRevision } from './resultReply';
 import { currentTaskRework } from './taskHandoff';
 import { sendResultReply } from './sendResultReply';
+import {readAgentTravelReply} from './agentTravelCards';
+import {noteTravelCardInstructions,noteTravelFollowup} from './noteTravelContext';
 import { partialDeliveryCanContinue, partialDeliveryRound, partialContinuationPrompt, reportsPartialDelivery } from './partialDelivery';
 import { configuredSystemAgent } from './systemAgent';
 import { IntelligenceRuntime } from './intelligenceRuntime';
@@ -859,6 +861,9 @@ class RuntimeSource {
     const sections = brief?.text ?? [];
     const request = 'expected' in currentOwner ? currentOwner.expected || title : task.originalTitle || title;
     const parts = [request, ...sections, ...inputs.flatMap(input => [input.text, input.referenceDirectory]), continuation];
+    if (inputs.some(input=>input.noteSource)) parts.push(noteTravelCardInstructions(
+      [request,title,...inputs.map(i=>i.text),continuation].filter(Boolean).join(' '),
+      inputs.at(-1)?.at,current!.project.timeZone));
     const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
     try {
       parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
@@ -1210,8 +1215,10 @@ class RuntimeSource {
           (input.referenceDirectory ? '\n用户提供的资料文件夹：' + input.referenceDirectory : '') +
           (input.resultReference ? '\n' + blockedResultPrompt(d,input.resultReference,!!input.autoReviewCheckpointId) : '');
       }).join('\n\n');
+      const travelGuide=noteSourceTask && directReply && noteTravelCardInstructions(
+        [noteTask.title,...taskInputs.map(i=>i.text),continuationRequest].join(' '),taskInputs.at(-1)?.at,d.project.timeZone);
       const projectMemory = dispatchProjectMemory(d, context);
-      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
       // The retrieval allowance does not include the complete workbench brief,
       // the original user instructions, or owned attachment paths.
       const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);
@@ -1621,6 +1628,7 @@ class RuntimeSource {
         }
       }
     }
+    let newTravelRound: {id:string;cards:import('./agentTravelCards').AgentTravelCard[]} | undefined;
     let partialRoundId: string | undefined;
     let startResearch=false;
     let repairPrompt: string | undefined, evidencePrompt:string|undefined, stopCompletedAssembly=false,appliedEvent=false;
@@ -1691,7 +1699,10 @@ class RuntimeSource {
       const reply = event.reply ?? (relay && event.message && (!event.message.role || event.message.role==='assistant') &&
         (!event.targetSessionId || event.targetSessionId===event.sessionId) ? event.message : undefined);
       if (reply && !s.rounds.some(round => round.id === reply.id)) {
-        s.rounds.push({id:reply.id,at:event.at,reply:reply.text});
+        const noteTask = rt.purpose==='execution' && !rt.workItemId && d.tasks[rt.taskId]?.inputs?.some(i=>i.noteSource && (rt.taskInputIds?.includes(i.id) || rt.controlDeliveries?.['input:'+i.id]?.status==='sent'));
+        const content = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : {reply:reply.text};
+        s.rounds.push({id:reply.id,at:event.at,...content});
+        if (content.travelCards?.some(card=>card.kind==='flights' && card.directOnly)) newTravelRound={id:reply.id,cards:content.travelCards};
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
       if (relay && !reply && event.submission !== undefined) {
@@ -1860,6 +1871,19 @@ class RuntimeSource {
       }
     });
     if(!appliedEvent)return;
+    if (newTravelRound && this.driver.priceNoteTravelCards) {
+      const {id,cards}=newTravelRound;
+      const before=JSON.stringify(cards);
+      // The quote request can outlive the task event. Only update the same, unedited reply.
+      void this.driver.priceNoteTravelCards(cards).then(priced=>{
+        if (JSON.stringify(priced)===before || this.goalDisposed) return;
+        this.base.mutateRuntimeProject(snapshot.project.id,draft=>{
+          const target=draft.sessions[session.id];
+          const round=target?.runtime?.runId===event.runId && target.rounds.find(row=>row.id===id);
+          if (round && JSON.stringify(round.travelCards)===before) round.travelCards=priced;
+        });
+      }).catch(()=>{});
+    }
     if (startResearch) await this.continuePublicResearch(snapshot.project.id, session.id, event);
     if (partialRoundId) {
       // The normal control path supplies current project memory and validates
@@ -2032,13 +2056,17 @@ class RuntimeSource {
           if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure ||
               JSON.stringify(findInput(latest.snapshot)) !== JSON.stringify(input)) throw Error('任务或会话在发送前已更新');
         }
-        forwarded = {prompt:attachmentText ? displayPrompt+'\n\n'+attachmentText : displayPrompt,displayPrompt};
+        const task=snapshot.tasks[rt.taskId];
+        const travel=task && noteTravelFollowup(task,session,rt,displayPrompt,snapshot.project.timeZone);
+        forwarded = {prompt:[displayPrompt,attachmentText,travel].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
         this.base.mutateRuntimeProject(projectId,d=>{
           const live = d.sessions[session.id]?.runtime;
-          if (live?.runId === runId) (live.controlDeliveries ??= {})[key] = {fingerprint,status,at:new Date().toISOString(),error};
+          if (live?.runId === runId) (live.controlDeliveries ??= {})[key] = {fingerprint,status,
+            at:status==='sent' && live.controlDeliveries?.[key]?.at || new Date().toISOString(),
+            ...(status==='sent' && {sentAt:new Date().toISOString()}),error};
         });
       };
       saveReceipt('sending');
@@ -2057,6 +2085,12 @@ class RuntimeSource {
   private async controlSessionLocked(sessionId: string, action: RuntimeAction, payload?: Record<string, unknown>, options?:{automaticPartial?:true;repairTarget?:ResultReplyTarget}): Promise<CommandResult> {
     const located = await this.locateSession(sessionId), s = located?.session, rt = s?.runtime;
     if (!located || !s || !rt?.runId) return { ok: false, message: '这条会话还没有可操作的源端执行标识' };
+    if(action==='reply' && typeof payload?.inputId==='string') {
+      const itemId=typeof payload.inputItemId==='string' ? payload.inputItemId : undefined;
+      const source=sourceOwner(located.snapshot,rt.taskId,itemId)?.inputs?.find(i=>i.id===payload?.inputId)?.annotationSource;
+      if(source && (source.sessionId!==s.id || source.runId && source.runId!==rt.runId))
+        return {ok:false,message:'此批注对应的原执行已变化，请打开最新回复。'};
+    }
     if ((action === 'reply' || action === 'resume') && located.snapshot.tasks[rt.taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     if (action === 'reply' && !payload?.requestId && (typeof payload?.prompt !== 'string' ||
         !(this.driver.relayTasks && rt.purpose==='execution' ? payload.prompt.trim() : hasDiscussionText(payload.prompt))))
@@ -2271,7 +2305,9 @@ class RuntimeSource {
             : '\n\nQuanDeck 上次交付未入库：' + issue.code + '：' + issue.message + '\n请保留真实成果，更正格式或引用后使用新的 idempotencyKey 重新提交；不改变任务范围。') + '\n' + submissionInstructions(rt.collaboration);
         }
         const boundary = followup && rt.purpose === 'execution' && !rt.workItemId && rt.taskId ? renderNoteWorkBoundary(located.snapshot,rt.taskId) : '';
-        forwarded = {...rest, ...(followup && submissionFollowup && { displayPrompt: payload?.prompt }), prompt:String(rest.prompt ?? '') + noteInputLogic + deliveredAttachmentPrompt + submissionFollowup + (boundary ? '\n\n' + boundary : '')};
+        const task=located.snapshot.tasks[rt.taskId];
+        const travelGuide=followup && rt.directReply && task && noteTravelFollowup(task,s,rt,String(payload?.prompt ?? ''),located.snapshot.project.timeZone);
+        forwarded = {...rest, ...(followup && (submissionFollowup || travelGuide) && { displayPrompt: payload?.prompt }), prompt:String(rest.prompt ?? '') + noteInputLogic + deliveredAttachmentPrompt + submissionFollowup + (boundary ? '\n\n' + boundary : '') + (travelGuide ? '\n\n'+travelGuide : '')};
       }
       const receiptKey = deliveryKey;
       if (receiptKey) this.base.mutateRuntimeProject(located.snapshot.project.id,d => {

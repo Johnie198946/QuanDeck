@@ -3,7 +3,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Icon } from '../../../src/components/ui/Icon';
 import { usePreferences } from '../../../src/state/preferences';
-import type { ReadingPlace, ReadingStop } from '../readingPlace';
+import type { ReadingPlace, ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
 

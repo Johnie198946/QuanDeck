@@ -39,7 +39,7 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
     catch(err){setError(err instanceof Error?err.message:'日期保存失败');}
     finally{setBusy(false);}
   }
-  return <div className="qr-note-when" role="group" aria-label="地点与更新时间">
+  return <div className="qr-note-when qd-header-controls qd-header-controls--compact" role="group" aria-label="地点与更新时间">
     <button type="button" className="qr-note-place" aria-label={(place?'查看地点或路线 · ':'配置地点 · ')+label} aria-haspopup={place?undefined:'dialog'}
       title={place?label:'添加笔记地点'} onClick={e=>place ? place.open(e.currentTarget) : ctx?.configurePlace(e.currentTarget)}>
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
@@ -55,6 +55,10 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
     </dialog>}
+    {!!ctx?.taskReplies?.count && <button type="button" aria-label={'查看任务回复与成果，共'+ctx.taskReplies.count+'条'}
+      onClick={e=>ctx.taskReplies!.open(e.currentTarget)}>
+      <Icon name="inbox" size={14}/>任务回复 <span>{ctx.taskReplies.count}</span>
+    </button>}
     {!!ctx && !ctx.cover && <ReadingToggle/>}
     {!!ctx?.files.length && <button type="button" aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onClick={e=>ctx.open({kind:'files'},e.currentTarget)}><Icon name="attachment" size={14}/></button>}
   </div>;

@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {atlasDisplayMode,atlasDisplayText,atlasNoteMap,inferAtlasRoute,validateAtlasRoute} from '../src/data/maps/confirmedRoute';
+const inputs=[
+  "我坐大韩航空飞机从香港，经停韩国首尔，抵达大阪",
+  "我从大阪关西机场搭乘JR/机场大巴，前往京都站，并在京都站换乘公交，前往祇园，走路前往“Rinnホテル 祇園花とうろ”旅馆入住",
+  "我从Rinnホテル 祇園花とうろ出发，先走到祇園四条，搭乘京阪本线前往出町柳，再从出町柳步行4分钟前往出町柳站搭乘叡山电铁，抵达贵船口下车走4分钟到叡電貴船口駅前，坐33号公交车，抵达贵船，步行3分钟抵达贵船神社"
+];
+const routes=inputs.map((body,i)=>{const route=inferAtlasRoute('行程 '+(i+1),body);assert.ok(route);validateAtlasRoute(route);return route;});
+assert.deepEqual(routes.map(r=>r.stops.length),[3,4,8]);
+assert.deepEqual(routes[0].stops.map(s=>s.label),['香港','首尔','大阪']);
+assert.deepEqual(routes[0].legs.map(s=>[s.mode,s.label]),[['flight','大韩航空'],['flight','大韩航空']]);
+assert.deepEqual(atlasNoteMap(routes[0]).legs,[]);
+assert.deepEqual(routes[1].legs.map(l=>l.mode),['rail','bus','walking']);
+assert.deepEqual(routes[1].legs[0].alternatives,[{mode:'bus',label:'机场大巴'}]);
+assert.deepEqual(routes[2].legs.map(l=>l.mode),['walking','rail','walking','rail','walking','bus','walking']);
+assert.deepEqual(routes[2].legs.map(l=>l.minutes),[undefined,undefined,4,undefined,4,undefined,3]);
+assert.deepEqual(routes[2].stops.map(s=>s.id),['rinn-gion-hanatouro','gion-shijo','demachiyanagi-keihan','demachiyanagi-eizan','kibuneguchi','eiden-kibuneguchi-bus','kibune-bus','kifune-shrine']);
+assert.equal(routes[2].legs[5].label,'33号公交车');
+assert.equal(routes[2].stops[6].motif,'kibune-somen');
+assert.equal(routes[2].stops[6].kind,'bus-stop');
+assert.equal(routes[2].stops[7].motif,'kifune-shrine');
+const custom={title:'湖港渡轮',stops:[{id:'a',label:'林间码头',landmark:'蓝顶候船室'},{id:'b',label:'湖港灯塔',landmark:'岩壁上的石塔'}],legs:[{from:'a',to:'b',mode:'ferry',label:'南岸渡轮'}],season:'夏季'};
+const fenced='沿岸游记\n\n```route-atlas\n'+JSON.stringify(custom)+'\n```';
+const route=inferAtlasRoute('湖港一日',fenced);
+assert.ok(route);
+assert.equal(route.legs[0].label,'南岸渡轮');
+assert.equal(route.stops[1].landmark,'岩壁上的石塔');
+assert.equal(route.season,'夏季');
+assert.equal(route.stops[1].lat,undefined);
+assert.equal(atlasDisplayText(fenced),'沿岸游记');
+assert.equal(inferAtlasRoute('午餐','在港区休息片刻。'),undefined);
+const invalid=fenced.replace('"from":"a"','"from":"missing"');
+assert.equal(inferAtlasRoute('湖港一日',invalid),undefined);
+assert.equal(atlasDisplayText(invalid),invalid);
+const other=inferAtlasRoute('海岛步行','我从灯塔公园出发，步行前往北岸码头。');
+assert.deepEqual(other?.stops.map(s=>s.label),['灯塔公园','北岸码头']);
+const loop=inferAtlasRoute('返程','从京都站乘公交前往祇园，再步行前往京都站。');
+assert.equal(loop?.stops.length,3);
+assert.equal(new Set(loop?.stops.map(s=>s.id)).size,3);
+const cityStation=inferAtlasRoute('抵达大阪北部','我从大阪梅田站出发，坐公交到天神桥。');
+assert.deepEqual(cityStation?.stops.map(s=>s.label),['大阪梅田站','天神桥']);
+const pair=inferAtlasRoute('不同平台','从出町柳步行4分钟前往出町柳站。');
+assert.deepEqual(pair?.legs.map(l=>l.minutes),[4]);
+const taxi=inferAtlasRoute('酒店接送','从京都站出发，打车前往祇园。');
+assert.ok(taxi);
+assert.equal(taxi.legs[0].mode,'taxi');
+assert.equal(atlasNoteMap(taxi).legs?.[0].mode,'driving');
+assert.equal(atlasDisplayMode({mode:'driving',label:'出租车'}),'taxi');
+assert.equal(atlasDisplayMode({mode:'driving',label:'自驾'}),'driving');
+console.log('confirmed travel routes: natural input, alternatives, transfers, custom landmarks, legacy routes and flight pins passed');

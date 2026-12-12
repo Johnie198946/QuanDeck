@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
-import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../ui/workbench/projectSpaceTaskActivity';
+import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../src/data/projections/projectSpaceTaskActivity';
 import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
 import { isCurrentPublishedOutput } from '../src/data/resultPresentation';
 import { projectSpaceTaskReports } from '../ui/workbench/projectSpaceTaskReports';
-import { sendProjectSpaceTaskInput } from '../ui/workbench/projectSpaceTaskSend';
+import { sendProjectSpaceTaskInput } from '../src/data/projectTaskInput';
 
 const memory=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -137,6 +137,18 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   delete runtime.taskInputIds;
   assert.equal(taskInputDeliveryState(snapshot,task,child,childInput),'unsent','older acceptance cannot be guessed from a nearby input');
   assert.equal(projectSpaceTaskActivity(snapshot,task,child).filter(event=>event.title==='已受理任务').length,1,'unbound historical receipt still appears');
+  const htmlInput=submissionInputId('marked-report');
+  const source={sessionId:session.id,runId:'run-1'};
+  assert((await api.addTaskInput(project,task,'HTML 批注',htmlInput,[],{itemId:child,annotationSource:source})).ok);
+  const newer=new Date(Date.now()+60000).toISOString();
+  base.mutateRuntimeProject(project,p=>{
+    const old=p.sessions[session.id];
+    p.sessions['new-html-source']={...structuredClone(old),id:'new-html-source',startedAt:newer,lastActivity:newer,
+      runtime:{...structuredClone(old.runtime!),runId:'new-html-run',context:{...old.runtime!.context!,capturedAt:newer}}};
+  });
+  const controlsBefore=controls.length;
+  await assert.rejects(sendProjectSpaceTaskInput(api,project,task,child,htmlInput),/原执行已变化/);
+  assert.equal(controls.length,controlsBefore,'a pending annotation must not dispatch into a new run');
   api.dispose();
   console.log('project-space task activity: scoped original material, private persistence, adapter dispatch and follow-up receipts, attachments, safe retry, historic reply deduplication');
 })().catch(error=>{console.error(error);process.exitCode=1;});
