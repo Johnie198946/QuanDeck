@@ -13,11 +13,12 @@ import { locateRevisionQuote } from '../../data/noteRevision';
 import type { KnowledgeLibrary, NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { Icon } from '../ui/Icon';
 import { NoteAnswerBody } from './NoteAnswerBody';
-import { SavedAnswerStatus } from './NoteAnswerStatus';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { NoteRevisionActions } from './NoteRevisionActions';
 import { resolveNoteRange } from './noteSelectionRange';
 import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
+import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
+import {noteQuestionThreads} from '../../data/noteQuestionThreads';
 import './note-comment-track.css';
 
 export type CommentConversation = {
@@ -32,7 +33,7 @@ type Props = {
   conversation?:CommentConversation;
   onOpenAnswer:(id:string)=>void; onRead:(id:string)=>void;
   ideaRuns?: import('../../data/noteIdeaFlow').IdeaTaskRun[];
-  renderIdeaSidebar?:(selected:string|undefined,open:(id:string)=>void)=>ReactNode;
+  renderIdeaSidebar?:(selected:string|undefined,open:(id:string)=>void, grouped:ReadonlySet<string>, only?:string)=>ReactNode;
   renderIdeaActions?:(id:string, text:string, cardId?:string)=>ReactNode;
 };
 interface Comment {
@@ -68,7 +69,34 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   const projectById=useMemo(()=>new Map(projects.map(project=>[project.project.id,project])),[projects]);
   const open=reading.commentsActive;
   const filtered=comments.filter(item=>reading.commentFilter==='mine' ? item.manual : reading.commentFilter==='ai' ? !item.manual : true);
+  const [closedThreads,setClosedThreads]=useState<ReadonlySet<string>>(new Set());
   const activeId=open ? (filtered.some(row=>row.id===reading.commentId) ? reading.commentId : filtered[0]?.id) : undefined;
+  const visibleAnswers=filtered.flatMap(item=>item.answer?[item.answer]:[]);
+  const byAnswer=new Map(filtered.flatMap(item=>item.answer?[[item.answer.id,item] as const]:[]));
+  const threads=noteQuestionThreads(visibleAnswers);
+  type Thread=(typeof threads)[number];
+  const groupedIdeas=new Set(threads.flatMap(thread=>thread.ideaId?[thread.ideaId]:[]));
+  const taskGroups=new Map<string,Comment[]>();
+  const taskKey=(item:Comment)=>JSON.stringify([item.receipt?.projectId,item.receipt?.taskId,item.receipt?.itemId]);
+  for(const item of filtered) {
+    if(!item.receipt?.replyTurn)continue;
+    const key=taskKey(item);
+    const group=taskGroups.get(key);
+    if(group)group.unshift(item);
+    else taskGroups.set(key,[item]);
+  }
+  type VisibleRow={item:Comment;thread?:Thread;task?:Comment[]};
+  const rows:VisibleRow[]=[
+    ...filtered.flatMap<VisibleRow>(item=>{
+      if(item.answer)return [];
+      const task=item.receipt?.replyTurn ? taskGroups.get(taskKey(item)) : undefined;
+      return task && task.length>1 ? task[0]===item?[{item,task}]:[] : [{item}];
+    }),
+    ...threads.map<VisibleRow>(thread=>({item:byAnswer.get(thread.first.id)!,thread})),
+  ].sort((a,b)=>(b.thread?.turns.at(-1)?.at ?? b.task?.at(-1)?.at ?? b.item.at).localeCompare(a.thread?.turns.at(-1)?.at ?? a.task?.at(-1)?.at ?? a.item.at));
+  function openThread(thread:{key:string}) {
+    setClosedThreads(previous=>{const next=new Set(previous);next.delete(thread.key);return next;});
+  }
   const [changingFollowUp,setChangingFollowUp]=useState(false);
   async function moveFollowUp(id:string, restore=false) {
     if(changingFollowUp)return;
@@ -124,6 +152,10 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         if(rect.top<viewport.top || rect.bottom>viewport.bottom)scroller.scrollBy(0,rect.top-viewport.top-(viewport.height-rect.height)/2);
       }
     }
+    const thread=threads.find(group=>group.turns.some(answer=>'answer:'+answer.id===id));
+    if(thread)openThread(thread);
+    const row=comments.find(item=>item.id===id);
+    if(row?.receipt)openThread({key:'task:'+taskKey(row)});
     reading.open({kind:'comments',id},el);
     const receipt=comments.find(item=>item.id===id)?.receipt;
     if(receipt && !receipt.silent)onRead(receipt.id);
@@ -229,20 +261,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
 
   const content=useRef<HTMLDivElement>(null);
   const active=comments.find(item=>item.id===activeId);
-  const replies: NoteExpansion[] = [];
-  let tail = active?.answer;
-  if (tail) {
-    const seen = new Set([tail.id]);
-    for (;;) {
-      const next = comments.find(item=>item.answer?.parentAnswerId === tail?.id && !seen.has(item.answer!.id))?.answer;
-      if (!next) break;
-      seen.add(next.id);
-      replies.push(next);
-      tail = next;
-    }
-  }
   const connectorHost = reading.commentHost?.closest('.qr-editor-workspace') ?? sheet.current;
-  const pending = conversation?.pending?.parentAnswerId === tail?.id ? conversation?.pending : undefined;
   const setMapRoutes=reading.setCommentRoutes;
   useLayoutEffect(()=>{
     if(open)setMapRoutes(active ? commentMapRoutes(active.text,body,active.selection) : []);
@@ -265,9 +284,9 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       <path d={connector.path}/><circle cx={connector.startX} cy={connector.startY} r={3}/><circle cx={connector.x} cy={connector.y} r={3.5}/>
     </svg>,connectorHost)}
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
-      {reading.commentFilter==='mine'?'我的批注':reading.commentFilter==='ai'?'AI 与任务':'全部批注'} <small>{filtered.length}</small>
+      {reading.commentFilter==='mine'?'我的批注':reading.commentFilter==='ai'?'AI 与任务':'全部批注'} <small>{rows.length}</small>
     </header>
-    {reading.commentFilter!=='mine' && renderIdeaSidebar?.(reading.commentId,id=>reading.open({kind:'comments',id}))}
+    {reading.commentFilter!=='mine' && renderIdeaSidebar?.(reading.commentId,id=>reading.open({kind:'comments',id}),groupedIdeas)}
     {feedbackError && <p role="alert">{feedbackError}</p>}
     {!!note?.removedFollowUps?.length && <details className="qn-removed-follow-ups">
       <summary>已删除的追问（{note.removedFollowUps.length}）</summary>
@@ -277,10 +296,60 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       </li>)}</ul>
     </details>}
     {!filtered.length && comments.length>0 && <p className="qr-context-empty">此筛选下没有批注。</p>}
-    {filtered.map(item=>{
-      const current=item.id===activeId;
+    {rows.map(({item,thread,task})=>{
+      if(task) {
+        const key='task:'+taskKey(item),latest=task.at(-1)!;
+        const expanded=task.some(turn=>turn.id===activeId) && !closedThreads.has(key);
+        const project=item.receipt && projectById.get(item.receipt.projectId);
+        const followups=project && item.receipt
+          ? projectSpaceTaskActivity(project,item.receipt.taskId,item.receipt.itemId).filter(event=>event.kind==='submission' && event.actor==='user')
+          : [];
+        return <section key={key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={key}>
+          {collectionHeader(key,'任务',item.quote || item.title,task.length,expanded,latest.id)}
+          {expanded && <div className="qn-question-turns">{task.map((turn,index)=>{
+            const previous=task[index-1];
+            const prompts=previous ? followups.filter(event=>event.at>previous.at && event.at<=turn.at) : [];
+            return renderTurn(turn,true,undefined,true,index===task.length-1,prompts.map(event=>event.body ?? '').filter(Boolean));
+          })}</div>}
+        </section>;
+      }
+      const grouped=thread && (thread.turns.length>1 || !!thread.ideaId);
+      if(!thread || !grouped)return renderTurn(item,item.id===activeId,item.answer);
+      const ownTurn=thread.turns.some(answer=>'answer:'+answer.id===activeId);
+      const selectedIdea=!!thread.ideaId && reading.commentId==='idea:'+thread.ideaId;
+      const expanded=(ownTurn || selectedIdea) && !closedThreads.has(thread.key);
+      const latest=thread.turns.at(-1)!;
+      const ideaTitle=thread.first.question.split('\n')[0];
+      return <section key={thread.key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={thread.key}>
+        {collectionHeader(thread.key,thread.ideaId?'想法':'提问',ideaTitle,thread.turns.length,expanded,'answer:'+latest.id)}
+        {expanded && thread.ideaId && renderIdeaSidebar?.(thread.key,id=>reading.open({kind:'comments',id}),groupedIdeas,thread.ideaId)}
+        {expanded && <div className="qn-question-turns">{thread.turns.map(answer=>{
+          const turn=byAnswer.get(answer.id)!;
+          return renderTurn(turn,true,answer.id===latest.id?latest:undefined,true);
+        })}</div>}
+      </section>;
+    })}</>,reading.commentHost)}
+  </>;
+
+  function collectionHeader(key:string,tag:string,title:string,count:number,expanded:boolean,latestId:string) {
+    return <button type="button" className="qn-question-summary" aria-expanded={expanded} onClick={event=>{
+      if(expanded) setClosedThreads(previous=>new Set([...previous,key]));
+      else {
+        openThread({key});
+        reading.open({kind:'comments',id:latestId},event.currentTarget);
+      }
+    }}>
+      <span className="qn-idea-kind">{tag}</span>
+      <strong>{title}</strong><small>{count} 轮</small>
+      <Icon name="chevron-down" size={15}/>
+    </button>;
+  }
+
+  function renderTurn(item:Comment,current:boolean,tail?:NoteExpansion,grouped=false,showTaskComposer=true,prompts:string[] = []) {
+      const activeTurn=item.id===activeId;
+      const pending=tail && conversation?.pending?.parentAnswerId===tail.id ? conversation.pending : undefined;
       const available=!!item.selection && locateRevisionQuote(body,item.selection)!==undefined;
-      const title= item.answer?.sourceIdeaId ? item.title : item.quote || item.title;
+      const title= grouped || item.answer?.sourceIdeaId ? item.title : item.quote || item.title;
       const canToggle=revisionEdit.active && revisionEdit.commentId===item.id;
       const project=item.receipt && projectById.get(item.receipt.projectId);
       const reply=item.receipt?.replyTurn && project ? confirmableNoteReply(project,item.receipt) : undefined;
@@ -288,7 +357,8 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       const inputs=item.answer?.ideaInputs ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.inputs;
       const detailLabel=item.answer?'回答详情':'查看任务详情';
       const replyContent=<NoteAnswerBody runId={item.receipt?.replyTurn?.runId ?? item.receipt?.entry?.runId} full text={item.text} noteId={noteId} files={note?.attachments} expansion={item.answer} library={library} imageUrls={imageUrls}/>;
-      return <article key={item.id} ref={current?activeCard:undefined} className="qn-comment-card" data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-active={current} data-author={item.manual?'mine':'ai'}>
+      return <article key={item.id} ref={activeTurn && !grouped?activeCard:undefined} className={grouped?'qn-question-turn':'qn-comment-card'} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-active={activeTurn} data-author={item.manual?'mine':'ai'}>
+        {prompts.map((prompt,index)=><p className="qn-question-prompt" key={index}>{prompt}</p>)}
         <header className="qn-comment-meta">
           <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/><span className="qn-idea-kind">{item.answer?.sourceIdeaId?'想法':item.answer?'提问':'任务'}</span></>}</strong>
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
@@ -315,7 +385,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           {!item.manual && <hr className="qn-comment-divider"/>}
           {!item.manual && item.title!==title && <h3>{item.title}</h3>}
           {!!inputs?.length && <details className="qn-idea-actions"><summary>本次引用的结论</summary><ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul></details>}
-          <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={content}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
+          <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={activeTurn?content:undefined}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
             ? <TravelReceiptContent reply={item.receipt} body={item.text} edited={note?.receiptEdits?.[item.receipt.id]!==undefined && item.text!==item.receipt.text}>{replyContent}</TravelReceiptContent>
             : replyContent}</div>
           {!item.manual && !available && !item.adopted && <p className="qn-comment-status">原选段已更改</p>}
@@ -329,22 +399,15 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
             </div>
           </div>}
           {!item.manual && renderIdeaActions?.(item.id,item.text,item.answer?.sourceIdeaId ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.cardId)}
-          {!item.manual && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
+          {!item.manual && activeTurn && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
             target={{selection:item.selection!,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:item.id})}}/>}
-          {item.receipt && project && <TaskCommentConversation row={item.receipt} project={project} reply={reply}/>}
+          {item.receipt && project && showTaskComposer && <TaskCommentConversation row={item.receipt} project={project} reply={reply}/>}
           {item.answer && tail && conversation && <section className="qn-comment-chat" aria-label="批注对话"
             onSubmitCapture={()=>reading.open({kind:'comments',id:item.id})}>
-            {replies.map(reply=><section key={reply.id} className="qn-comment-turn">
-              <h3>{reply.question}</h3>
-              {conversation.pending?.answerId === reply.id ? conversation.pending.status : <SavedAnswerStatus durationMs={reply.generationDurationMs}/>}
-              <NoteAnswerBody full text={reply.answer} noteId={noteId} files={note?.attachments}
-                expansion={reply} library={library} imageUrls={imageUrls}/>
-            </section>)}
             {pending && <section className="qn-comment-turn"><h3>{pending.question}</h3>{pending.status}</section>}
             {conversation.compose(tail)}
           </section>}
         </HtmlAnnotationScope>}
       </article>;
-    })}</>,reading.commentHost)}
-  </>;
+  }
 }

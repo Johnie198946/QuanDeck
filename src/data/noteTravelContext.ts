@@ -89,10 +89,10 @@ const schema=[
   'route: {"kind":"route","title":"路线名称","stops":[{"id":"a","label":"起点","region":"地区","landmark":"沿途地标"},{"id":"b","label":"终点"}],"legs":[{"from":"a","to":"b","mode":"walking","label":"实际线路名"}]}。按行程顺序列点，每相邻两点有一段，往返时每次访问用独立 id。交通方式只取 walking/rail/bus/taxi/driving/cycling/ferry/flight/transit。多条路线分别出卡。'
 ];
 
-export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string) {
-  if (!travelTopic.test(text)) return '';
+export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string,alwaysSendContract=false) {
+  if (!alwaysSendContract && !travelTopic.test(text)) return '';
   return [
-    'QuanDeck 帮你记旅行回执：当本次回答提供航班候选、具体游玩点或行程路线，在正常回答及引用之后，追加一个 quandeck-travel Markdown 围栏。JSON 为 {"version":1,"cards":[...]}。根据用户意图填入对应卡片；“列出来”、筛选或继续上一轮时同样执行。同期有多种结果可出多种卡。无旅行结果或需要先澄清时只回答用户。',
+    'QuanDeck 帮你记旅行回执：当本次回答提供航班候选、具体游玩点或行程路线，在正常回答及引用之后，追加一个 quandeck-travel Markdown 围栏。JSON 为 {"version":1,"cards":[...]}。根据用户意图填入对应卡片；“列出来”、筛选或继续上一轮时同样执行。同期有多种结果可出多种卡。无旅行结果或需要先澄清时只回答用户。需要查机票时，由你自行联网，独立查询用户提供的各个出发地。只给出发日时，可以按单程、1 位成人、经济舱先查，并说明假设。',
     '沿用同一对话仍适用的航线、出发日、人数和舱等；以最新要求筛选。保持各项的来源、币种、实际查询口径，未知字段省略。示例及历史报价不可充当最新查询。地点链接使用按真实地点与城市查询的 Google Maps，路线链接包含起终点及交通方式。',
     requestedAt && '本次请求时间 '+requestedAt+(zone?'，参考时区 '+zone:'')+'。请按提出日期要求的那轮消息解释相对日期并填入绝对日期。',
     ...schema

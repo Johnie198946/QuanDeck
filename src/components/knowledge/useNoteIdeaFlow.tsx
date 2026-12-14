@@ -103,10 +103,10 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
     }}/>;
   }
 
-  function renderSidebar(selected:string|undefined,openComment:(id:string)=>void,openTask:(id:string)=>React.ReactNode) {
+  function renderSidebar(selected:string|undefined,openComment:(id:string)=>void,openTask:(id:string)=>React.ReactNode, grouped:ReadonlySet<string>, only?:string) {
     const active=selected?.startsWith('idea:') ? selected.slice(5) : undefined;
-    return <>{[...cards.values()].filter(card=> card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id)).map(card=><details key={card.id} className="qn-idea-sidebar qn-comment-card" open={active===card.id || undefined}>
-      <summary><span className="qn-idea-kind">{card.task?'任务':'想法'}</span> {card.text.split('\n')[0].slice(0,80) || '空白卡片'}</summary>
+    return <>{[...cards.values()].filter(card=>only ? card.id===only : !grouped.has(card.id) && (card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id))).map(card=><details key={card.id} className="qn-idea-sidebar qn-comment-card" open={active===card.id || undefined}>
+      <summary><span className="qn-idea-kind">{card.task?'任务':'想法'}</span> {only ? '思路与结论' : card.text.split('\n')[0].slice(0,80) || '空白卡片'}</summary>
       {renderControls(card.id,openComment)}
       {openTask(card.id)}
     </details>)}</>;
@@ -159,7 +159,7 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
     if(!cardId || !cards.has(cardId) || !text.trim())return null;
     return <div className="qn-idea-actions"><button type="button" onMouseDown={event=>event.preventDefault()} onClick={event=>{
       const selection=window.getSelection();
-      const container=event.currentTarget.closest('.qn-comment-card')?.querySelector('.qn-comment-body');
+      const container=event.currentTarget.closest('.qn-question-turn,.qn-comment-card')?.querySelector('.qn-comment-body');
       const excerpt=container && container.contains(selection?.anchorNode ?? null) && container.contains(selection?.focusNode ?? null) ? selection?.toString().trim() : '';
       setDialog({cardId,text:(excerpt || text).slice(0,2000),commentId});
     }}>设为结论</button></div>;

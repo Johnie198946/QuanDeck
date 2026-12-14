@@ -106,22 +106,6 @@ export function createDirectFareLookup(readers) {
   };
 }
 
-// Resolve an explicit direct-flight card before it is stored with a new note reply.
-export async function priceNoteFlights(cards, lookup) {
-  if (!cards?.some(card=>card.kind==='flights' && card.directOnly)) return cards;
-  const priced = [];
-  for (const card of cards) {
-    let fresh;
-    if (card.kind==='flights' && card.directOnly && !card.returnDate && airport(card.from) && airport(card.to) &&
-        date(card.date) && card.date >= new Date(Date.now()-86400000).toISOString().slice(0,10)) {
-      try { fresh = await lookup({from:card.from,to:card.to,date:card.date,adults:card.adults??1,cabin:card.cabin??1,nonstop:true}); }
-      catch { /* Keep the original receipt if the public source is unavailable. */ }
-    }
-    priced.push(fresh || card);
-  }
-  return priced;
-}
-
 /** Query public flight sources in a fresh, read-only Agent session. No notebook or booking credentials are sent. */
 export async function lookupFlightReferences(query, {connection, assist, flightSearchLinks, noteTravelCardInstructions, readAgentTravelReply, directFares}) {
   flightParams(query);

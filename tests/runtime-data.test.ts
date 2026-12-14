@@ -1228,11 +1228,7 @@ async function testTravelRelayReply() {
   memory.clear();
   const base=new LocalWorkdeckDataSource();
   const freshOffer={airline:'Example Air',flightNumber:'ZZ201',stops:0,price:200,currency:'AED',sourceUrl:'https://example.com/dated'};
-  let pricedReplies=0;
-  const driver=Object.assign(new Driver(),{relayTasks:true,priceNoteTravelCards:async (cards:import('../src/data/agentTravelCards').AgentTravelCard[])=>{
-    pricedReplies++;
-    return cards.map(card=>card.kind==='flights'?{...card,offers:[freshOffer,{...freshOffer,flightNumber:'ZZ203',price:300}]}:card);
-  }});
+  const driver=Object.assign(new Driver(),{relayTasks:true});
   const source=createRuntimeDataSource(base,driver);
   try {
     const project=(await source.createProject({name:'Travel card regression'})).projectId!;
@@ -1258,7 +1254,7 @@ async function testTravelRelayReply() {
     assert.match(String(control.prompt),/2027-01-04/);
     assert.match(String(control.prompt),/quandeck-travel/);
     const places={kind:'places',places:[{name:'海事博物馆',description:'港口历史展厅'}]};
-    driver.emit(runId,{reply:{id:'filtered',text:answer('直飞航班如下。',[{...card,directOnly:true},places])},status:'waiting_reply',turnCompleted:true});
+    driver.emit(runId,{reply:{id:'filtered',text:answer('直飞航班如下。',[{...card,directOnly:true,offers:[freshOffer,{...freshOffer,flightNumber:'ZZ203',price:300}]},places])},status:'waiting_reply',turnCompleted:true});
     await source.flushRuntime();
     const state=(await base.getProjectSnapshot(project))!;
     const session=state.sessions[sessionId];
@@ -1268,7 +1264,7 @@ async function testTravelRelayReply() {
     const flight=latest.travelCards?.[0];
     assert.ok(flight?.kind==='flights');
     assert.deepEqual(flight.offers.map(o=>[o.flightNumber,o.price]),[['ZZ201',200],['ZZ203',300]]);
-    assert.equal(pricedReplies,1);
+    assert.ok(session.runtime?.publicReplyIds?.includes('first'));
     const initial=state.tasks[task].inputs!.find(i=>i.id==='origin')!;
     const added=state.tasks[task].inputs!.find(i=>i.id==='qps-send-direct')!;
     // Deterministic old-receipt reconstruction across a date change and unrelated pending edits.
@@ -1285,7 +1281,9 @@ async function testTravelRelayReply() {
     assert.doesNotMatch([events[0].travelContext,events[1].travelContext].join(' '),/FUTURE|UNSENT/);
     assert.match(events[1].travelContext! ,/DXB → HKG 2027-01-04/);
     const notes=[{id:'test-travel-note',title:'行程',body:query,createdAt:initial.at,updatedAt:initial.at,attachments:[],history:[],expansions:[],revision:1}];
-    const row=projectNoteActivity([state],notes).receipts.get(notes[0].id)?.[0].receipts.find(r=>r.replyTurn?.roundId==='filtered');
+    const noteReceipts=projectNoteActivity([state],notes).receipts.get(notes[0].id)?.[0].receipts;
+    assert.ok(noteReceipts?.some(r=>r.replyTurn?.roundId==='first'),'a previously published answer remains visible');
+    const row=noteReceipts?.find(r=>r.replyTurn?.roundId==='filtered');
     assert.equal(row?.travelRequest,follow);assert.deepEqual(row?.travelCards,latest.travelCards);
     assert.deepEqual(readAgentTravelReply('保留段落\n```quandeck-travel\n{0}\n```'),{reply:'保留段落'});
     assert.equal(readAgentTravelReply(answer('正文',[{kind:'invalid'}])).reply,'正文');

@@ -95,7 +95,7 @@ export async function verifyIdeaSend(page,origin) {
   await openNote();
   assert.equal(await page.locator(source+' .qnr-tray').count(),0);
   await page.locator(source).getByRole('button',{name:'想法',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('.qn-comment-card[data-active=true] .qn-comment-body')?.textContent.includes('南出口'));
+  await page.waitForFunction(()=>document.querySelector('[data-comment-id][data-active=true] .qn-comment-body')?.textContent.includes('南出口'));
   return {descriptionOnly:true,progress:true,retryRequest:true,retryStorage:true,identicalIdeasIsolated:true,reopenAndExpand:true};
 }
 

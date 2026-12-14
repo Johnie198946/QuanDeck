@@ -4,7 +4,7 @@ import { boundSelectionToolbar, observeExternalSelection, selectionToolbarState,
 import { captureExternalSelection, collectAccelerator } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
-import { createFlightBooking, lookupFlightReferences, createDirectFareLookup, priceNoteFlights } from './flight-booking.mjs';
+import { createFlightBooking, lookupFlightReferences, createDirectFareLookup } from './flight-booking.mjs';
 import { lookupGoogleDirectFares } from './google-direct-fares.mjs';
 import { lookupPublicDirectFares } from './public-direct-fares.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
@@ -24,7 +24,6 @@ import { createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTa
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
 import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
-import { lookupNoteMapDirections } from './note-map-directions.mjs';
 import { createMapKeyFile } from './map-key-file.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
 import { createTransitPlanner } from './google-transit-planner.mjs';
@@ -209,7 +208,6 @@ function syncProjectLocation(snapshot, directory = store.discussionSourceDirecto
 
 const directFares = createDirectFareLookup([lookupGoogleDirectFares,lookupPublicDirectFares].map(read =>
   criteria => read(criteria,{BrowserWindow,session:electron.session})));
-const priceNoteTravelCards = cards => priceNoteFlights(cards,directFares);
 
 async function ensureCore() {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
@@ -225,7 +223,7 @@ async function ensureCore() {
     commandNames = new Set(module.BUSINESS_COMMANDS); deriveActivity = module.deriveProjectActivity; createProjectSnapshotSync = module.createProjectSnapshotSync;
     const verifyDeliveryFiles = createDeliveryFileVerifier({ snapshot: async id => await core.getProjectSnapshot(id), readRun: id => service.runtime.read(id), store,
       decodeImageSize: bytes => nativeImage.createFromBuffer(bytes).getSize() });
-    const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles, priceNoteTravelCards,
+    const driver = Object.assign(Object.create(service.runtime), { relayTasks: true, verifyDeliveryFiles,
       verifyReviewScreenshots:async(projectId,files)=>{
         if(files.length>20)throw Error('最多可随验收发送 20 张截图。');
         for(const file of files){
@@ -1135,10 +1133,10 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (storyMap && !input.agentConnectionId && !connection)
       throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
     const answer = signal => relayNoteQuestion(input, {
-      noteTravelCardInstructions,readAgentTravelReply,priceNoteTravelCards,
-      lookupDirections: request => lookupNoteMapDirections(request, { findBrowser: () => findBinary('ego-browser'), signal }),
+      noteTravelCardInstructions,readAgentTravelReply,
       selectionOnly:true,
-      connection, findConnection, projectId: knowledgeFiles,
+      connection, findConnection,
+      projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
         .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
       readDiscussionProject:readQuestionProject,

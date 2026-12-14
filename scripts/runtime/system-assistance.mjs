@@ -146,6 +146,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     userSignal?.throwIfAborted();
     const isChat = input.kind === 'project-chat';
     const flightLookup = input.kind === 'flight-lookup';
+    const noteAgentWeb = input.kind === 'note-question' && input.noteThread?.selectionSession && input.noteAgentWeb === true;
     let webLookupCompleted = false;
     const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;
     const isVisualReview = input.kind === 'delivery-visual-review';
@@ -160,8 +161,13 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const fileScope = files && createHash('sha256').update(files.directory).digest('hex');
     const noteLinks = (flightLookup || (input.kind === 'note-question' && input.noteThread?.selectionSession)) && Array.isArray(input.noteLinks)
       ? input.noteLinks.slice(0, 12).map(agentWebUrl).filter(Boolean) : [];
-    const codexWeb = input.tool === 'codex' && noteLinks.length > 0;
-    const claudeWeb = input.tool === 'claude' && noteLinks.length > 0;
+    const codexWeb = input.tool === 'codex' && (noteAgentWeb || noteLinks.length > 0);
+    const claudeSearch = input.tool === 'claude' && noteAgentWeb;
+    const claudeTools = [
+      ...(input.tool === 'claude' && noteLinks.length ? ['WebFetch'] : []),
+      ...(claudeSearch ? ['WebSearch'] : []),
+    ];
+    const claudeWeb = claudeTools.length > 0;
     const nativeWeb = codexWeb || claudeWeb;
     const basePrompt = (research ? projectResearchPrompt(files, !plainAnswer, nativeWeb) : plainAnswer ? noteInstructions : instructions)
       + (nativeWeb ? linkInstructions : '');
@@ -426,12 +432,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         attemptedModel = true;
         query = sdk.query({ prompt, options: {
           cwd, pathToClaudeCodeExecutable: executable, ...(resumeId ? {resume:resumeId} : {sessionId:randomUUID()}), persistSession:!!chatKey,
-          tools: claudeWeb ? ['WebFetch'] : [], allowedTools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [],
+          tools: claudeTools, allowedTools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [],
           skills: [], plugins: [], hooks: {}, settings: { disableAllHooks: true, disableClaudeAiMcp: true },
           systemPrompt, permissionMode: claudeWeb ? 'default' : 'dontAsk',
-          canUseTool: async (name, args) => claudeWeb && name === 'WebFetch' && canReadNoteLink(args?.url, noteLinks)
-            ? {behavior:'allow', updatedInput:args}
-            : {behavior:'deny', message:'只允许打开本轮引用的链接或其 GitHub 仓库文件'},
+          canUseTool: async (name, args) =>
+            (name === 'WebFetch' && claudeTools.includes(name) && canReadNoteLink(args?.url, noteLinks)) ||
+            (name === 'WebSearch' && claudeSearch && typeof args?.query === 'string' && !!args.query.trim() && args.query.length <= 500)
+              ? {behavior:'allow', updatedInput:args}
+              : {behavior:'deny', message:'只允许本轮授权的公开查询与引用链接'},
           abortController: abort, maxTurns: claudeWeb ? 12 : 1,
           ...(plainAnswer ? { includePartialMessages: true } : { outputFormat: { type: 'json_schema', schema: input.outputSchema } }), ...(connection.model ? { model: connection.model } : {}),
           ...(/\.[cm]?js$/i.test(executable) ? { spawnClaudeCodeProcess: options => (spawnProcess ?? spawn)(nodePath || process.execPath, options.args, { cwd: options.cwd, env: { ...options.env, ...(nodePath ? {} : { ELECTRON_RUN_AS_NODE: '1' }) }, signal: options.signal, shell: false, stdio: ['pipe','pipe','pipe'] }) } : {}), stderr: () => {},
@@ -441,7 +449,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             sourceSessionId = message.session_id;
             if (chatKey && resumeId && sourceSessionId !== resumeId) throw error('SYSTEM_RECEIPT_INVALID', 'Agent 返回了不同的项目会话。');
           }
-          if (message.type === 'system' && message.subtype === 'init' && (message.tools ?? []).some(tool => (plainAnswer || tool !== 'StructuredOutput') && !(claudeWeb && tool === 'WebFetch'))) throw error('SYSTEM_TOOL_POLICY', '源端仍暴露系统分析不允许的工具');
+          if (message.type === 'system' && message.subtype === 'init' && (message.tools ?? []).some(tool => (plainAnswer || tool !== 'StructuredOutput') && !claudeTools.includes(tool))) throw error('SYSTEM_TOOL_POLICY', '源端仍暴露系统分析不允许的工具');
           if (chatKey && message.type === 'system' && message.subtype === 'init') bindConversation();
           if (plainAnswer && message.type === 'stream_event' && message.event?.type === 'content_block_delta' && message.event.delta?.type === 'text_delta') {
             const delta = message.event.delta.text;
@@ -450,14 +458,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
               previewAnswer('claude-reply', delta);
             }
           }
-          if (flightLookup && message.type === 'user' && Array.isArray(message.message?.content) &&
+          if ((flightLookup || noteAgentWeb) && message.type === 'user' && Array.isArray(message.message?.content) &&
               message.message.content.some(block => block.type === 'tool_result' && !block.is_error)) webLookupCompleted = true;
           if (message.type === 'assistant') {
             const text = (message.message?.content ?? []).filter(block => block.type === 'text').map(block => block.text ?? '').join('');
             modelMessage(message.message?.id ?? 'claude-reply', text);
             previewAnswer('claude-reply', text, true);
             acknowledge();
-            if ((message.message?.content ?? []).some(block => block.type === 'tool_use' && (plainAnswer || block.name !== 'StructuredOutput') && !(claudeWeb && block.name === 'WebFetch'))) throw error('SYSTEM_TOOL_POLICY', '源端试图为系统分析执行工具，已停止');
+            if ((message.message?.content ?? []).some(block => block.type === 'tool_use' && (plainAnswer || block.name !== 'StructuredOutput') && !claudeTools.includes(block.name))) throw error('SYSTEM_TOOL_POLICY', '源端试图为系统分析执行工具，已停止');
           }
           if (message.type === 'result') {
             completedModel = true;
@@ -465,7 +473,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             acknowledge(); actualTokens = reportedClaudeTokens(message.modelUsage);
             if (message.is_error || message.subtype !== 'success') throw error('SYSTEM_PROVIDER_FAILED', '源端系统分析未成功完成');
             if (!sourceSessionId) throw error('SYSTEM_RECEIPT_INVALID', '源端未返回真实系统会话标识');
-            return { output: plainAnswer ? readReply(message.result) : message.structured_output ?? parse(message.result), toolPolicy: claudeWeb ? 'native-web-fetch' : 'sdk-tools-disabled' };
+            return { output: plainAnswer ? readReply(message.result) : message.structured_output ?? parse(message.result), toolPolicy: claudeSearch ? 'native-web-search' : claudeWeb ? 'native-web-fetch' : 'sdk-tools-disabled' };
           }
         }
         throw error('SYSTEM_PROVIDER_FAILED', '源端未返回系统分析结果');
@@ -595,7 +603,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         saveBindings();
       }
       return { requestId: input.requestId, projectId: input.projectId, connectionId: input.connectionId, tool: input.tool, sourceSessionId,
-        ...(flightLookup && {webLookupCompleted}),
+        ...((flightLookup || noteAgentWeb) && {webLookupCompleted}),
         ...(isChat && {projectConversation:restoredProject ? 'restored' : resumeId ? 'resumed' : 'new'}), ...(research && {projectFileAccess:fileAccess}), ...((plainAnswer || research) && {sentPromptSha256:createHash('sha256').update(sentPrompt).digest('hex'),
           instructionSha256:createHash('sha256').update(systemPrompt).digest('hex')}), ...(thread && { noteConversation: resumeId ? 'resumed' : replayed ? 'replayed' : 'new' }), acceptedAt, startedAt, finishedAt: new Date().toISOString(), actualTokens, budgetEnforcement: 'source', tokenLimit: null, budgetExceeded: false, contextPolicy: resumeId ? 'resumed-isolated-session' : 'new-isolated-session', ...result };
     } catch (failure) {

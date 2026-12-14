@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFlightBooking, lookupFlightReferences, createDirectFareLookup, priceNoteFlights } from './app/flight-booking.mjs';
+import { createFlightBooking, lookupFlightReferences, createDirectFareLookup } from './app/flight-booking.mjs';
 
 const query = { from:'HKG',to:'DXB',date:'2027-01-15',returnDate:'2027-01-22',adults:2,cabin:3 };
 const flight = { price:3180,total_duration:545,departure_token:'departure',booking_token:'booking',
@@ -123,9 +123,6 @@ test('direct lookup keeps all distinct flights and associates competing quotes o
   assert.equal(calls,1);assert.deepEqual(a,b);assert.ok(a.checkedAt);
   assert.deepEqual(a.offers.map(r=>[r.flightNumber,r.price,r.sourceUrl,r.otherQuotes[0].price,r.otherQuotes[0].sourceUrl]),
     [['XX101',135,two,150,one],['XX103',190,one,195,two]]);
-  const saved=await priceNoteFlights([{...stamp,offers:[{...row,price:undefined}]}],lookup);
-  assert.equal(saved[0].offers.length,2);
-  assert.deepEqual(await priceNoteFlights([first],async()=>undefined),[first]);
   assert.equal(await lookup({...query,returnDate:'2028-04-03'}),undefined);
   assert.equal(await lookup({...query,nonstop:false}),undefined);
   assert.deepEqual((await lookupFlightReferences(query,{directFares:lookup})).card.offers,a.offers);

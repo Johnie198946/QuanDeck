@@ -789,10 +789,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {ideaFlow.panel}
     {(!!receiptAnchors?.length || !!expansions.length || !!note.removedFollowUps?.length || view.body.includes('quandeck')) && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}
       answers={expansions} library={library} imageUrls={imageUrls} revisionEdit={revisionEdit}
-      renderIdeaSidebar={(selected,open)=>ideaFlow.renderSidebar(selected,open,id=>{
+      renderIdeaSidebar={(selected,open,grouped,only)=>ideaFlow.renderSidebar(selected,open,id=>{
         const run=ideaRuns.filter(item=>item.cardId===id).at(-1);
         return run && <div className="qn-idea-actions"><button type="button" onClick={()=>onOpenReceipt(run)}>查看任务</button></div>;
-      })}
+      },grouped,only)}
       renderIdeaActions={ideaFlow.commentAction} ideaRuns={ideaRuns}
       conversation={readingLayout ? {
         compose:answer=><NoteFollowUp previewComposer busy={asking} answer={answer} projects={discussionProjects}

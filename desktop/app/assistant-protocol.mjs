@@ -9,7 +9,8 @@ export function configuredAnalysisConnection(profiles, connections, agentId) {
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
   const usesPublicLinks = request.kind === 'flight-lookup' || (request.kind === 'note-question' && request.noteThread?.selectionSession);
-  const expectedPolicy = usesPublicLinks && request.noteLinks?.length
+  const expectedPolicy = request.kind === 'note-question' && request.noteThread?.selectionSession && request.noteAgentWeb && request.tool !== 'dsh'
+    ? 'native-web-search' : usesPublicLinks && request.noteLinks?.length
     ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&
@@ -19,11 +20,12 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
 export const profileKey = connection => connection && createHash('sha256')
   .update(JSON.stringify([connection.tool, connection.connectionId, connection.model ?? null])).digest('hex');
 
-export function questionRequest({kind, requestId, projectId, connection, prompt, noteThread, projectResearch, noteLinks, noteImages}) {
+export function questionRequest({kind, requestId, projectId, connection, prompt, noteThread, projectResearch, noteLinks, noteImages, noteAgentWeb}) {
   return {
     kind, requestId, projectId, connectionId:connection.connectionId, tool:connection.tool,
     prompt, noteThread, timeoutMs:120000,
     ...(projectResearch && {projectResearch:true}),
+    ...(noteAgentWeb && {noteAgentWeb:true}),
     ...(noteLinks?.length && {noteLinks}),
     ...(noteImages?.length && {noteImages}),
   };

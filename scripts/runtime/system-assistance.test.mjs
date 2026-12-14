@@ -654,3 +654,36 @@ test('only the initial project provider inherits legacy saved replies; resumed s
     assert.doesNotMatch(prompts[2],/旧版的历史问答/);assert.match(prompts[2],/仅乙的答案/);
   } finally {await runtime.close();}
 });
+
+test('note Agent web capability grants Codex web search without requiring an attached link', async () => {
+ const driver=createRuntimeDriver({getConnection:()=>connection});
+ const request={...input, kind:'note-question', prompt:'CHECK_NOTE_LINK', noteAgentWeb:true,
+   noteThread:{noteId:'flight-note',selectionSession:true}};
+ try {
+   const receipt=await driver.assist(request);
+   assert.equal(receipt.toolPolicy,'native-web-search');
+   assert.equal(receipt.webLookupCompleted,true);
+   await assert.rejects(driver.assist({...request,requestId:'blocked-flight-command',prompt:'CHECK_NOTE_LINK COMMAND'}),
+     error=>error.code==='SYSTEM_TOOL_POLICY');
+ } finally {await driver.close();}
+});
+
+test('Claude note Agent web capability grants web search with no shell or unrelated browsing access', async () => {
+ const sdk={query:({options})=>({close(){},async *[Symbol.asyncIterator](){
+   assert.deepEqual(options.tools,['WebSearch']);
+   assert.equal((await options.canUseTool('WebSearch',{query:'SZX KIX 2027-02-04 flights'})).behavior,'allow');
+   assert.equal((await options.canUseTool('Bash',{})).behavior,'deny');
+   assert.equal((await options.canUseTool('WebFetch',{url:'https://example.com'})).behavior,'deny');
+   yield {type:'system',subtype:'init',session_id:'claude-flight',tools:['WebSearch']};
+   yield {type:'assistant',session_id:'claude-flight',message:{content:[{type:'tool_use',name:'WebSearch'}]}};
+   yield {type:'user',session_id:'claude-flight',message:{content:[{type:'tool_result',content:'search response'}]}};
+   yield {type:'result',subtype:'success',session_id:'claude-flight',is_error:false,result:'source answer'};
+ }})};
+ const driver=createRuntimeDriver({getConnection:()=>({...connection,tool:'claude'}),systemSdk:sdk});
+ try {
+   const receipt=await driver.assist({...input,kind:'note-question',tool:'claude',noteAgentWeb:true,
+     noteThread:{noteId:'claude-flight-note',selectionSession:true}});
+   assert.equal(receipt.toolPolicy,'native-web-search');
+   assert.equal(receipt.webLookupCompleted,true);
+ } finally {await driver.close();}
+});

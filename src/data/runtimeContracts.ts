@@ -76,7 +76,6 @@ export interface RuntimeAssistReceipt {
 }
 export interface RuntimeDriver {
   relayTasks?: boolean;
-  priceNoteTravelCards?(cards:import('./agentTravelCards').AgentTravelCard[]):Promise<import('./agentTravelCards').AgentTravelCard[]>;
   readRelayBrief?(snapshot:Snapshot,taskId:string,itemId?:string): {text:string[];files:import("./types").OutputAttachment[]};
   onReviewError?(message:string):void;
   verifyTaskWorkspace?(runId:string):Promise<void>;
@@ -144,6 +143,8 @@ export interface RuntimeExecutionMeta {
   submissionRepair?: { messageId: string; at: string; state: 'reserved' | 'sent' | 'failed' | 'unknown'; planId: string; authorizationVersion: number; planVersion: number; draftVersion: number; error?: string };
   context: { taskTitle: string; prompt: string; planVersion?: number; capturedAt: string };
   finalReplyId?: string | null;
+  /** Public, finished replies preserved before a continuation changes the current result. */
+  publicReplyIds?: string[];
   /** Human acknowledgement of this exact conversational reply. */
   confirmedReplyId?: string;
   directReply?: boolean;

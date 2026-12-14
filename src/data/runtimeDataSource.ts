@@ -1,3 +1,4 @@
+import {preservePublicRelayReply} from './relayReply';
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
 import {taskConfirmationHoldsSchedule} from './projectPlanning';
@@ -1628,7 +1629,6 @@ class RuntimeSource {
         }
       }
     }
-    let newTravelRound: {id:string;cards:import('./agentTravelCards').AgentTravelCard[]} | undefined;
     let partialRoundId: string | undefined;
     let startResearch=false;
     let repairPrompt: string | undefined, evidencePrompt:string|undefined, stopCompletedAssembly=false,appliedEvent=false;
@@ -1638,6 +1638,7 @@ class RuntimeSource {
       // events while the stream is reading bytes, so fence again in this transaction.
       if(!s?.runtime||s.runtime.runId!==event.runId||s.source?.sessionId!==event.sessionId||event.sequence<=s.runtime.sequence||s.runtime.eventIds.includes(event.id)||iso(s.lastActivity)&&Date.parse(event.at)<Date.parse(s.lastActivity))return;
       let rt = s.runtime!;appliedEvent=true;
+      if(relay)preservePublicRelayReply(s);
       const priorPartial = !relay && (rt.submissionIssue?.code === 'PARTIAL_DELIVERY' || partialDeliveryRound(s));
       if (typeof event.stoppedConfirmed === 'boolean') {rt.stoppedConfirmed = event.stoppedConfirmed;if(event.stoppedConfirmed&&rt.completionStop){rt.completionStop.state='stopped';delete rt.completionStop.error;}}
       else if (event.status === 'running' || event.status === 'queued') rt.stoppedConfirmed = false;
@@ -1702,7 +1703,6 @@ class RuntimeSource {
         const noteTask = rt.purpose==='execution' && !rt.workItemId && d.tasks[rt.taskId]?.inputs?.some(i=>i.noteSource && (rt.taskInputIds?.includes(i.id) || rt.controlDeliveries?.['input:'+i.id]?.status==='sent'));
         const content = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : {reply:reply.text};
         s.rounds.push({id:reply.id,at:event.at,...content});
-        if (content.travelCards?.some(card=>card.kind==='flights' && card.directOnly)) newTravelRound={id:reply.id,cards:content.travelCards};
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
       if (relay && !reply && event.submission !== undefined) {
@@ -1738,6 +1738,7 @@ class RuntimeSource {
         }
       }
       if (relay) {
+        preservePublicRelayReply(s);
         const executionId = rt.attemptId ? 'attempt:'+rt.attemptId : 'session:'+s.id;
         reduceExecutionEvent(ensureTimeline(d), {id:'runtime:'+event.runId+':'+event.id,sequence:(rt.timelineSequenceBase ?? 0)+event.sequence,
           at:event.at,projectId:d.project.id,executionId,sessionId:s.id,agentId:s.agentId,taskId:rt.taskId,workItemId:rt.workItemId,
@@ -1871,19 +1872,6 @@ class RuntimeSource {
       }
     });
     if(!appliedEvent)return;
-    if (newTravelRound && this.driver.priceNoteTravelCards) {
-      const {id,cards}=newTravelRound;
-      const before=JSON.stringify(cards);
-      // The quote request can outlive the task event. Only update the same, unedited reply.
-      void this.driver.priceNoteTravelCards(cards).then(priced=>{
-        if (JSON.stringify(priced)===before || this.goalDisposed) return;
-        this.base.mutateRuntimeProject(snapshot.project.id,draft=>{
-          const target=draft.sessions[session.id];
-          const round=target?.runtime?.runId===event.runId && target.rounds.find(row=>row.id===id);
-          if (round && JSON.stringify(round.travelCards)===before) round.travelCards=priced;
-        });
-      }).catch(()=>{});
-    }
     if (startResearch) await this.continuePublicResearch(snapshot.project.id, session.id, event);
     if (partialRoundId) {
       // The normal control path supplies current project memory and validates
@@ -2195,7 +2183,9 @@ class RuntimeSource {
           if (automaticReceiptRepair(d,target.artifactId)?.state !== 'pending' || checkResultReply(d,target))
             throw Error('原成果或执行状态已变化，未停止当前执行。');
         }
-        d.sessions[sessionId].runtime!.controlPending = action;
+        const session=d.sessions[sessionId];
+        if(action==='reply' || action==='resume')preservePublicRelayReply(session);
+        session.runtime!.controlPending = action;
       });
     } catch (error) { return {ok:false,message:message(error)}; }
     let driverInvoked = false;

@@ -66,11 +66,10 @@ function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inp
     if (!runtime?.relay || runtime.purpose !== 'execution' || runtime.workItemId ||
         runtime.projectId !== snapshot.project.id || runtime.taskId !== taskId || turn.dispatchPhase !== 'acknowledged') return [];
     const finalId = turn === session ? currentFinal : !runtime.request && runtime.finalReplyId;
-    // A resumed conversation can replace finalReplyId in the same run. Only a
-    // task confirmation proves that another round was a published answer.
+    // Scope historical public replies to the original run and note input.
     return session.rounds.flatMap(reply => {
       const confirmed = !!runtime.runId && !!confirmations?.has(JSON.stringify([session.id,runtime.runId,reply.id]));
-      if ((!confirmed && reply.id !== finalId) || !reply.reply.trim() || !replyIncludesNoteInput(runtime,inputId,reply.at)) return [];
+      if ((!confirmed && reply.id !== finalId && !runtime.publicReplyIds?.includes(reply.id)) || !reply.reply.trim() || !replyIncludesNoteInput(runtime,inputId,reply.at)) return [];
       return [{
         ...(runtime.runId && {replyTurn:{sessionId:session.id,runId:runtime.runId,roundId:reply.id,confirmed:confirmed || runtime.confirmedReplyId===reply.id}}),
         ...noteTravelReplyFields(snapshot.tasks[taskId],session,runtime,reply),

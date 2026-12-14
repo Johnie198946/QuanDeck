@@ -1,4 +1,3 @@
-import { noteMapDirectionsRequest } from './note-map-directions.mjs';
 import { projectResearchPrompt, projectEvidenceReceipt } from './note-project-research.mjs';
 import { hasSelectedNotePictures, imageType, readNoteQuestionAttachments, requestsNoteImages } from './note-question-images.mjs';
 import { lookup as resolveDns } from 'node:dns/promises';
@@ -382,7 +381,21 @@ async function storySourceEvidence({noteId,revision,selection,readLibrary,readAt
   return {images,sources};
 }
 
-export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorBinding, assist, readLibrary, readAttachment, readDiscussionProject, readSource = readPublicKnowledgeSource, selectionOnly = false, lookupDirections, noteTravelCardInstructions, readAgentTravelReply, priceNoteTravelCards }) {
+function verifiedNoteFlightCards(cards) {
+  return (cards ?? []).flatMap(card => {
+    if (card.kind !== 'flights') return [card];
+    if (!/^[A-Z]{3}$/.test(card.from) || !/^[A-Z]{3}$/.test(card.to) || card.from === card.to || !card.date) return [];
+    const offers = card.offers.flatMap(offer => {
+      const sourceUrl = offer.sourceUrl || card.sourceUrl;
+      if (!sourceUrl || !offer.airline || (!offer.flightNumber && !offer.departure)) return [];
+      try { publicKnowledgeUrl(sourceUrl, {agentReference:true}); } catch { return []; }
+      return [{...offer, sourceUrl}];
+    });
+    return offers.length ? [{...card, offers}] : [];
+  });
+}
+
+export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorBinding, assist, readLibrary, readAttachment, readDiscussionProject, readSource = readPublicKnowledgeSource, selectionOnly = false, noteTravelCardInstructions, readAgentTravelReply }) {
   const { requestId, noteId, revision, question, selection } = input ?? {};
   if (!isQuestionRequestId(requestId) ||
       typeof noteId !== 'string' || !noteId || noteId.length > 256 ||
@@ -427,19 +440,6 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     try { publicKnowledgeUrl(link.replace(/^http:/iu, 'https:'), {agentReference:true}); return true; }
     catch { return false; }
   }).slice(0, 12) : [];
-  const mapRequest = !storyMap && !externalCollect && !htmlAnnotations && !input.ideaInputContext && !noteLinks.length && lookupDirections && noteMapDirectionsRequest(question, selection.quote, last?.question);
-  if (mapRequest) {
-    const discussion = scope && await readDiscussionProject?.(scope);
-    if (scope && (!discussion || discussion.id !== scope || !discussion.name?.trim()))
-      throw Error('所选项目已删除或暂时不可读取，请重新选择项目。');
-    const result = await lookupDirections(mapRequest);
-    return {
-      ...result,
-      ...(discussion && {discussionProjectId: discussion.id, discussionProjectName: discussion.name}),
-      sourceIds: [Number.isSafeInteger(revision) ? noteId + '@' + revision : noteId,
-        ...(discussion ? ['project:' + discussion.id] : []), ...(result.sources ?? []).map(source => source.url)],
-    };
-  }
   const authorId = last?.agentConnectionId || binding?.connectionId;
   const requested = authorId || input.agentConnectionId;
   if (requested && connection?.connectionId !== requested) connection = findConnection?.(requested);
@@ -520,8 +520,15 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     ...(item.travelCards?.some(card=>card.kind==='flights') && {flightSearch:item.travelCards.filter(card=>card.kind==='flights')
       .map(({from,to,date,directOnly})=>({from,to,date,directOnly}))}),
   })) : [];
-  const travelGuide=!htmlAnnotations && noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer].join(' '),new Date().toISOString(),Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const prompt=[noteQuestionPrompt(question, selection.quote, readings, failures), discussionPrompt, workspaceText,travelGuide,
+  const noteAgentWeb = selectionOnly && ['codex','claude'].includes(connection.tool);
+  const travelGuide = noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer].join(' '),
+    new Date().toISOString(),Intl.DateTimeFormat().resolvedOptions().timeZone,selectionOnly);
+  const agentToolGuide = noteAgentWeb
+    ? '根据用户需求自行判断是否需要联网。涉及实时或外部事实时，使用只读网页工具核对，再给结论和可核对来源。查询时只使用完成任务所需的公开信息。缺少必须的条件时向用户追问。'
+    : selectionOnly && connection.tool === 'dsh'
+      ? '本轮连接没有网页查询工具。如果必须依赖实时资料，说明无法核对的部分；不要编造。'
+      : '';
+  const prompt=[noteQuestionPrompt(question, selection.quote, readings, failures), discussionPrompt, workspaceText,travelGuide,agentToolGuide,
     input.ideaInputContext && JSON.stringify({upstreamConclusions:input.ideaInputContext}),
     htmlAnnotations && '用户标记了上文 HTML 成果。以下引文与位置是参考资料，comment 是用户对该位置的批注：\n'+htmlAnnotations,
     selectedConversation?.length && '以下是当前选段的前序问答，供继续回答当前问题参考：\n'+JSON.stringify(selectedConversation),
@@ -538,15 +545,20 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     memories.length && '用户选中的参考资料：\n'+JSON.stringify(memories)].filter(Boolean).join('\n\n');
   const request = questionRequest({
     kind:'note-question', requestId, projectId:scope ?? projectId, connection, prompt,
-    projectResearch:!!discussion, noteLinks, noteImages:images.map(image => image.url),
+    projectResearch:!!discussion, noteLinks, noteAgentWeb, noteImages:images.map(image => image.url),
     noteThread:{noteId, ...(selectionOnly && {selectionSession:true}),
       ...(sourceNoteIds.size && {sourceNoteIds:[...sourceNoteIds]}),
       ...(last && !selectionOnly && {parentRequestId:last.questionRequestId, history:JSON.stringify(history)})},
   });
   const result = await assist(request);
   const original=questionAnswer(request, result, !!last);
-  const {reply:answer,travelCards:parsedCards}=travelGuide && readAgentTravelReply ? readAgentTravelReply(original) : {reply:original};
-  const travelCards = parsedCards && priceNoteTravelCards ? await priceNoteTravelCards(parsedCards) : parsedCards;
+  const parsed = (selectionOnly || travelGuide) && readAgentTravelReply ? readAgentTravelReply(original) : {reply:original};
+  const travelCards = selectionOnly
+    ? verifiedNoteFlightCards(result.webLookupCompleted ? parsed.travelCards : parsed.travelCards?.filter(card => card.kind !== 'flights'))
+    : parsed.travelCards;
+  const rejectedFlights = selectionOnly && parsed.travelCards?.some(card => card.kind === 'flights') &&
+    !travelCards?.some(card => card.kind === 'flights');
+  const answer = rejectedFlights ? 'Agent 暂未提供可核对的航班结果。可以继续追问或重试。' : parsed.reply;
   const sources = readings.map(({ url, title, text, checkedAt, label }) => ({ url, title, excerpt: evidenceExcerpt(text, question, selection.quote, label), checkedAt, label }));
   return {
     answer, ...(travelCards?.length && {travelCards}), agentConnectionId:connection.connectionId,

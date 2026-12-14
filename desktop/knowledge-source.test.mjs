@@ -73,6 +73,8 @@ test('new and unsaved notes relay only the exact question and selected text; raw
   assert.deepEqual(result, { answer: raw, agentConnectionId:connection.connectionId, sourceIds: ['new-note'] });
 });
 
+const webReceipt = {...receipt,toolPolicy:'native-web-search'};
+
 test('desktop idea follow-up sends its selected upstream conclusions as scoped context',async()=>{
   const upstream='已选结论：先查北陆';
   await relayNoteQuestion({...request,ideaInputContext:upstream},{
@@ -82,7 +84,7 @@ test('desktop idea follow-up sends its selected upstream conclusions as scoped c
       assert.ok(input.prompt.includes(request.question));
       assert.ok(input.prompt.includes(request.selection.quote));
       assert.ok(input.prompt.includes(JSON.stringify({upstreamConclusions:upstream})));
-      return receipt;
+      return webReceipt;
     }
   });
   await assert.rejects(relayNoteQuestion({...request,ideaInputContext:'x'.repeat(12001)},{
@@ -119,7 +121,7 @@ test('an HTML follow-up sends the selected document version, exact range, quote 
     end:{path:[2,0],offset:8},startOffset:19,endOffset:23,quote:'展会现场',comment:'补充来源'};
   const htmlAnnotationContext='HTML 选段批注\n'+JSON.stringify([mark]);
   const options={projectId,connection,selectionOnly:true,readLibrary:()=>({notes:[{id:request.noteId,expansions:[parent]}]}),
-    assist:input=>{assert.ok(input.prompt.includes(htmlAnnotationContext));return receipt;}};
+    assist:input=>{assert.ok(input.prompt.includes(htmlAnnotationContext));return webReceipt;}};
   await relayNoteQuestion({...request,parentAnswerId:parent.id,htmlAnnotationContext},options);
   await assert.rejects(relayNoteQuestion({...request,htmlAnnotationContext},options),/HTML 批注无效/);
 });
@@ -133,7 +135,7 @@ test('desktop follow-up forwards the chosen answer chain with a fresh Agent sess
       assert.match(input.prompt,/第一轮问题/);
       assert.match(input.prompt,/选中的上一轮回答/);
       assert.doesNotMatch(input.prompt,/NEIGHBOR-ANSWER/);
-      return receipt;
+      return webReceipt;
     },
   });
 });
@@ -155,7 +157,7 @@ test('selected links reach the bound Agent without fetching or marking them as v
       assert.deepEqual(input.noteLinks,[repo]);
       assert.match(input.prompt,/打开相关文件正文/);
       assert.ok(input.prompt.includes(repo));
-      return {...receipt, tool:'claude', connectionId:'bound', toolPolicy:'native-web-fetch'};
+      return {...receipt, tool:'claude', connectionId:'bound', toolPolicy:'native-web-search'};
     },
   });
   assert.equal(result.sources,undefined);
@@ -175,7 +177,7 @@ test('desktop image selections send the selected bytes without inferring adjacen
     readAttachment:id=>{assert.equal(id,'front');return png;},
     assist:input=>{
       assert.deepEqual(input.noteImages,['data:image/png;base64,'+png.toString('base64')]);
-      return {...receipt,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
+      return {...webReceipt,noteConversation:'resumed',contextPolicy:'resumed-isolated-session'};
     },
   };
   await relayNoteQuestion(payload,options);
@@ -447,13 +449,17 @@ test('a project discussion does not resolve a named image from an unrelated note
 test('selected travel answers return prose and cards from the same attested invocation', async () => {
   const query='帮我找直飞航班，列出来';
   const prose='查询到一项候选。';
-  const card={kind:'flights',directOnly:true,offers:[{airline:'Example Air',stops:0}]};
+  const card={kind:'flights',from:'LHR',to:'LIS',date:'2028-10-08',directOnly:true,
+    offers:[{airline:'Example Air',departure:'14:00',stops:0,sourceUrl:'https://www.google.com/travel/flights'}]};
   const fenced=prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards:[card]})+'\n```';
   const result=await relayNoteQuestion({...request,question:query}, {
     projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('new note cannot read other notes'),
     noteTravelCardInstructions:text=>{assert.ok(text.includes(query));return 'travel-card-protocol';},
     readAgentTravelReply:text=>{assert.equal(text,fenced);return {reply:prose,travelCards:[card]};},
-    assist:async input=>{assert.match(input.prompt,/travel-card-protocol/);return {...receipt,output:{answer:fenced}};}
+    assist:async input=>{
+      assert.match(input.prompt,/travel-card-protocol/);
+      return {...receipt,toolPolicy:'native-web-search',webLookupCompleted:true,output:{answer:fenced}};
+    },
   });
   assert.equal(result.answer,prose);assert.deepEqual(result.travelCards,[card]);
   assert.equal(result.agentConnectionId,connection.connectionId);
@@ -565,4 +571,39 @@ test('an external excerpt uses its own note context and session without enabling
   assert.deepEqual(result.sourceIds,[note.id + '@4']);
   await assert.rejects(relayNoteQuestion({...input, revision:3}, context), /笔记已更新/);
   await assert.rejects(relayNoteQuestion({...input, noteId:'missing'}, context), /目标笔记已移除/);
+});
+
+test('note flight questions call a web-capable Agent and only accept sourced structured results after web lookup', async () => {
+  const question='10月8日从伦敦希思罗或盖特威克出发到里斯本，有哪些机票？';
+  const codex={tool:'codex',connectionId:'codex-flight'};
+  const sourceUrl='https://www.google.com/travel/flights';
+  const fixture={
+    kind:'flights',from:'LHR',to:'LIS',date:'2028-10-08',
+    offers:[{airline:'Fixture Airline',flightNumber:'ZZ 123',sourceUrl},{airline:'Unsourced Airline',flightNumber:'ZZ 124'}],
+  };
+  for(const queried of [true,false]){
+    let calls=0;
+    const result=await relayNoteQuestion({requestId:'00000000-0000-4000-8000-000000000121',
+      noteId:'synthetic-flight-note',question,selection:{quote:question}},{
+      projectId:'personal-knowledge',selectionOnly:true,connection:codex,
+      noteTravelCardInstructions:()=> 'quandeck-travel',
+      readAgentTravelReply:()=>({reply:'查询结果',travelCards:[fixture]}),
+      assist:async request=>{
+        calls++;
+        assert.equal(request.connectionId,'codex-flight');
+        assert.equal(request.noteAgentWeb,true);
+        assert.equal(request.noteLinks,undefined);
+        assert.match(request.prompt,/根据用户需求自行判断是否需要联网/);
+        return {...request,sourceSessionId:'flight-source',contextPolicy:'new-isolated-session',
+          toolPolicy:'native-web-search',webLookupCompleted:queried,output:{answer:'fixture'}};
+      },
+    });
+    assert.equal(calls,1);
+    assert.equal(result.agentConnectionId,'codex-flight');
+    if(queried)assert.deepEqual(result.travelCards,[{...fixture,offers:[fixture.offers[0]]}]);
+    else {
+      assert.equal(result.travelCards,undefined);
+      assert.match(result.answer,/暂未提供可核对的航班结果/);
+    }
+  }
 });

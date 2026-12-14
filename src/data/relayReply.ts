@@ -18,6 +18,14 @@ export function relayReplyRound(session: Session) {
   if (settled && reply?.id === rt.finalReplyId && reply.reply.trim()) return reply;
 }
 
+export function preservePublicRelayReply(session:Session) {
+  const reply=relayReplyRound(session);
+  const runtime=session.runtime;
+  if(!reply || !runtime)return;
+  const history=runtime.publicReplyIds ??= [];
+  if(!history.includes(reply.id))history.push(reply.id);
+}
+
 export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: string) {
   const task = snapshot.tasks[taskId];
   if (!task || task.manualClosure || task.completion || snapshot.project.deletedAt) return;

@@ -66,6 +66,16 @@ try {
   await page.waitForFunction(()=>window.ideaQuestions.length===1);
   assert.deepEqual(await page.evaluate(()=>[window.ideaQuestions[0].selection.quote,window.ideaQuestions[0].parentAnswerId]),['小牧港','prior']);
 
+  const collection=sidebar.locator('[data-question-collection="idea:origin"]');
+  await collection.getByText('可以继续核实。',{exact:true}).waitFor();
+  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
+  assert.equal(await collection.locator('[data-comment-id]').count(),2);
+  const toggle=collection.getByRole('button',{expanded:true}).first();
+  await toggle.click();
+  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor({state:'hidden'});
+  await collection.getByRole('button',{expanded:false}).first().click();
+  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
+
   const source=await first.locator('[data-idea-port="right"]').boundingBox();
   const target=await second.locator('[data-idea-port="top"]').boundingBox();
   assert.ok(source && target);
@@ -77,6 +87,8 @@ try {
   await page.locator('.qn-idea-wires path').first().waitFor();
   assert.equal(await page.getByRole('dialog',{name:'连接思路'}).count(),0);
   await first.getByRole('button',{name:'想法',exact:true}).click();
+  const connection = sidebar.getByText('连接到 · 核实冬季的船班。',{exact:true});
+  if (!await connection.isVisible()) await sidebar.getByText('思路与结论',{exact:false}).first().click();
   await sidebar.getByText('连接到 · 核实冬季的船班。',{exact:true}).waitFor();
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
