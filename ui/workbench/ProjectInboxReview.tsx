@@ -3,6 +3,8 @@ import { Icon } from '../../src/components/ui/Icon';
 import { ProjectCover } from '../../src/components/projects/ProjectOverview';
 import { DeleteProjectButton } from '../../src/components/projects/ProjectLifecycle';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
+import { ProjectGuideCoverDialog } from './ProjectGuideCoverDialog';
+import type { GuideCoverSettings } from '../../src/data/knowledgeNotes';
 import {useNoteCover} from './coverStore';
 import {businessTasks} from '../../src/data/businessTasks';
 import type {ProductAttention} from '../../src/data/productAttention';
@@ -25,10 +27,18 @@ function DirectoryCover({coverId,project}:{coverId?:string;project:Snapshot['pro
   return src ? <img alt="" className="qdir-cover" src={src}/> : <ProjectCover project={project}/>;
 }
 
-const pinKey='quandeck.project-space.pins.v1';
-function readPins():string[] {
-  try {const ids:unknown=JSON.parse(localStorage.getItem(pinKey) || '[]');return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[];}
-  catch{return [];}
+function DirectoryCoverEditor({project,coverId,settings,disabled}:{
+  project:Snapshot['project'];coverId?:string;settings?:GuideCoverSettings;disabled:boolean;
+}) {
+  const coverUrl=useNoteCover(coverId);
+  const [editing,setEditing]=useState(false);
+  return <>
+    <button className="qdir-edit-cover" type="button" aria-label={'更换封面：'+project.name}
+      aria-haspopup="dialog" disabled={disabled} onClick={()=>setEditing(true)}>
+      <span><Icon name="picture" size={15}/>更换封面</span>
+    </button>
+    {editing && <ProjectGuideCoverDialog project={project} coverId={coverId} coverUrl={coverUrl} settings={settings} onClose={()=>setEditing(false)}/>}
+  </>;
 }
 
 export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
@@ -36,37 +46,28 @@ export function ProjectInboxIndex({ projects, reminders, onOpen, onCreate }: {
   onOpen: (id: string) => void; onCreate: (color?: string) => void;
 }) {
   const { library, ready, error } = useKnowledgeLibrary();
-  const [pins,setPins]=useState(readPins);
-  const [pinError,setPinError]=useState('');
-  function togglePin(id:string){
-    const current=readPins();
-    const next=current.includes(id)?current.filter(key=>key!==id):[id,...current];
-    try{localStorage.setItem(pinKey,JSON.stringify(next));setPins(next);setPinError('');}
-    catch{setPinError('固定设置未能保存，请重试。');}
-  }
   const rows = useMemo(() => {
     const notes = new Map(library.notes.filter(note=>!note.archivedAt).map(note => [note.id, note]));
     return projects.map(snapshot => {
       const { project } = snapshot;
       const note=notes.get(analysisNoteId(project.id));
       const alerts=reminders.filter(r=>r.projectId===project.id);
-      return {project,coverId:note?.coverId,summary:directorySummary(snapshot,note),alerts,taskCount:businessTasks(snapshot).length};
+      return {project,coverId:note?.coverId,settings:note?.projectGuideCover,summary:directorySummary(snapshot,note),alerts,taskCount:businessTasks(snapshot).length};
     });
   }, [projects, reminders, library.notes]);
-  const visible=rows.slice().sort((a,b)=>Number(pins.includes(b.project.id))-Number(pins.includes(a.project.id)));
   return <>
     <DirectoryHeader title="项目空间" icon="check-square"><button type="button" className="qr-primary-action qr-inbox-create" aria-label="创建项目" onClick={()=>onCreate()}><Icon name="plus" size={14}/>新建项目</button></DirectoryHeader>
     <section className="qr-inbox-directory qspace-directory" aria-label="项目空间目录">
       {rows.length ? <>
-        {pinError && <p role="alert">{pinError}</p>}
         <ul className="qr-project-table qdir-cards" aria-label="项目空间列表">
-          {visible.map(({project,summary,coverId,alerts,taskCount})=><li key={project.id}>
+          {rows.map(({project,summary,coverId,settings,alerts,taskCount})=><li key={project.id}>
             <DirectoryCard className="qr-project-open" data-project-id={project.id} aria-label={'打开项目：'+project.name}
               heading={project.name} picture={<DirectoryCover coverId={coverId} project={project}/>} onClick={()=>onOpen(project.id)}
               summary={summary.text || (!ready ? '…' : error ? '项目分析暂时无法读取' : summary.pending ? '等待分析完成' : '暂无项目概述')}
               metadata={<><span>{taskCount} 项任务</span>{alerts.length>0 && <span className="qdir-alert">等我处理 <span className="qspace-count">{alerts.length}</span></span>}</>}
             />
-            <div className="qdir-actions"><button type="button" aria-pressed={pins.includes(project.id)} aria-label={(pins.includes(project.id)?'取消固定':'固定')+project.name} title="固定空间" onClick={()=>togglePin(project.id)}><Icon name="pin" size={14}/></button>
+            <DirectoryCoverEditor project={project} coverId={coverId} settings={settings} disabled={!ready}/>
+            <div className="qdir-actions">
               <DeleteProjectButton projectId={project.id} title={project.name}/>
             </div>
           </li>)}

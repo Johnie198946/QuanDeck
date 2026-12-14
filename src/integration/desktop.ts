@@ -38,6 +38,8 @@ export type FlightFare = { id: string; provider: string; name: string; price: nu
 import type {MapBridge} from './mapBridge';
 export type {GoogleNotePoint, GoogleMapsLeg, GoogleNoteFrameRequest, GoogleNoteLeg, GoogleNoteMode, GoogleNoteRoute, NoteDeviceLocation, PlaceGuide} from '../data/noteMap';
 
+export type ExternalCollectContent = {text:string} | {image:ArrayBuffer};
+
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   openTaskWebPreview?(url:string):Promise<void>;
   flightServiceStatus?(): Promise<FlightServiceStatus>;
@@ -137,7 +139,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
   collectExternalToolbar?(): Promise<void>;
   externalSelectionAccessibility?(prompt?:boolean): Promise<boolean>;
-  onExternalCollect?(listener: (capture: {text: string} | {error: string}) => void): () => void;
+  onExternalCollect?(listener: (capture: ExternalCollectContent | {error: string}) => void): () => void;
   onTrayAction?(listener: (action: 'quick-note' | 'all-tasks') => void): () => void;
   onNavigate(listener: (target: ({projectId: string; view?: "plan" | "tasks" | "results"} | {projectId?: string; view: "permissions"}) & { planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string }) => void): () => void;
   savePreference(key: string, value: string): Promise<void>;

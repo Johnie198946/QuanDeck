@@ -88,6 +88,24 @@ try {
   const turns = await page.evaluate(() => window.turns.map(({notePurpose,noteId}) => [notePurpose,noteId]));
   assert.deepEqual(turns,[['external-collect','route'],['external-collect','route'],['external-collect',created.id]]);
   await answer.getByRole('button',{name:'在批注中继续'}).click();
+  await page.evaluate(async()=>{
+    const image=document.createElement('canvas');
+    image.width=image.height=16;
+    image.getContext('2d').fillRect(0,0,16,16);
+    const png=await new Promise(resolve=>image.toBlob(resolve,'image/png'));
+    window.quandeckDesktop.saveAttachment=async(project,file)=>{
+      if(project!=='personal-knowledge' || file.type!=='image/png')throw Error('invalid image attachment');
+      return {id:'saved-external-image',name:file.name,type:file.type,size:file.bytes.byteLength};
+    };
+    window.collect({image:await png.arrayBuffer()});
+  });
+  await picker.getByRole('img',{name:'待收藏的图片'}).waitFor();
+  await picker.getByRole('button',{name:'行前调研'}).click();
+  await picker.waitFor({state:'hidden'});
+  const withImage=(await notes()).find(note=>note.id==='route');
+  assert.ok(withImage.body.includes('![收藏图片](attachment:saved-external-image)'));
+  assert.equal(withImage.attachments[0].type,'image/png');
+  assert.equal(await page.evaluate(()=>window.turns.length),3);
   await page.getByRole('button',{name:'设置',exact:true}).click();
   await page.getByRole('button',{name:'工具授权',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});

@@ -157,7 +157,7 @@ function Workbench() {
     setSearch(previous => ({ query: query || (page === 'search' ? previous.query : ''), revision: previous.revision + 1 }));
   }, [navigate, page]);
 
-  const [externalExcerpt, setExternalExcerpt] = useState<string>();
+  const [externalExcerpt, setExternalExcerpt] = useState<import('./integration/desktop').ExternalCollectContent>();
   const openNote = useCallback((id: string, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string) => {
     setSelectedNote({ id, arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId });
     setNoteDraft(undefined);
@@ -322,7 +322,7 @@ function Workbench() {
   }), [host, navigate, writeNote]);
   useEffect(() => host?.onExternalCollect?.(capture => {
     if ('error' in capture) toast(capture.error,'error');
-    else setExternalExcerpt(current => current ?? capture.text);
+    else setExternalExcerpt(current => current ?? capture);
   }), [toast]);
   const openPage = (next: MainPage) => {
     if (next === 'search') return openSearch('');
@@ -451,7 +451,7 @@ function Workbench() {
   const reviewProject=homeReview && projects.find(p=>p.project.id===homeReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   return <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
-    {externalExcerpt && <ExternalNoteCollect text={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
+    {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection);}}/>}
     {activePage==='home' && homeReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={homeReview} close={()=>setHomeReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>

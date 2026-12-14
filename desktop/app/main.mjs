@@ -1,7 +1,7 @@
 import { registerMapService } from './map-service.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
-import { captureExternalSelection, collectAccelerator } from './external-collect.mjs';
+import { captureExternalSelection, collectAccelerator, readCopiedContent } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { createFlightBooking, lookupFlightReferences, createDirectFareLookup } from './flight-booking.mjs';
@@ -43,7 +43,7 @@ import { createResultCoverService } from './note-result-cover.mjs';
 import { createNotePictureAnalyzer } from './note-picture-analysis.mjs';
 import { createProjectMaterialDistiller } from './project-material-insight.mjs';
 import { createTaskCompare } from './task-compare.mjs';
-import electron, { app, BrowserWindow, dialog, ipcMain, net, protocol, shell, Tray, Menu, nativeImage, Notification } from 'electron';
+import electron, { app, BrowserWindow, clipboard, dialog, ipcMain, net, protocol, shell, Tray, Menu, nativeImage, Notification } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -365,6 +365,8 @@ function updateMacTray(active) {
     openTask: target => void showMain(target),
     quit: () => app.quit(),
   });
+  menu.items.splice(2,0,{label:'收藏剪贴板',click:()=>void showMain(
+    readCopiedContent(clipboard) ?? {error:'剪贴板没有可收藏的文字或图片。'}, 'external-collect')});
   tray.setTitle(menu.title);
   if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
     menu.items.splice(2,0,{label:'启用端外收藏工具栏',click:() => electron.systemPreferences.isTrustedAccessibilityClient(true)});
@@ -1599,7 +1601,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       capturing = true;
       toolbar.hide();
       try {
-        await showMain(await captureExternalSelection(), 'external-collect');
+        await showMain(await captureExternalSelection(process.platform, undefined, clipboard), 'external-collect');
       } catch (error) {
         console.error('Could not open external collection:', error);
       } finally { capturing = false; }

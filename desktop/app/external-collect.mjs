@@ -52,7 +52,7 @@ for ($i = 0; $i -lt 35; $i++) {
 }
 `;
 
-export async function captureExternalSelection(platform = process.platform, run = promisify(execFile)) {
+export async function captureExternalSelection(platform = process.platform, run = promisify(execFile), clipboard) {
   const options = {encoding:'utf8', timeout:8000, maxBuffer:65536, windowsHide:true};
   try {
     const result = platform === 'darwin'
@@ -63,10 +63,29 @@ export async function captureExternalSelection(platform = process.platform, run 
     // before normalizing so a truncated selection can never be accepted.
     if (typeof value === 'string' && value.length > max) return {error:'选段超过 ' + max + ' 字，请分段收藏。'};
     const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
-    return text ? {text} : {error:'没有读取到选中的文字。请先选择可复制的文字。'};
+    if (text) return {text};
+    const copied=readCopiedContent(clipboard);
+    return copied ?? {error:'没有读取到可收藏的文字或图片。请先在原应用中复制。'};
   } catch {
-    return {error:platform === 'darwin'
+    return readCopiedContent(clipboard) ?? {error:platform === 'darwin'
       ? '无法读取选段。请检查 QuanDeck 的辅助功能和 System Events 自动化权限。'
       : '无法读取选段。请在原应用中确认选中的文字可以复制。'};
   }
+}
+
+export function readCopiedContent(clipboard) {
+  if (!clipboard) return;
+  try {
+    const image=clipboard.readImage();
+    if (!image.isEmpty()) {
+      const {width,height}=image.getSize();
+      if (width*height>32_000_000) return {error:'图片尺寸过大，请缩小后再收藏。'};
+      const png=image.toPNG();
+      if (png.length>15*1024*1024) return {error:'图片超过 15 MB，请缩小后再收藏。'};
+      return {image:Uint8Array.from(png).buffer};
+    }
+    const text=clipboard.readText().replace(/\r\n?/g,'\n').trim();
+    if(text.length>max)return {error:'选段超过 '+max+' 字，请分段收藏。'};
+    if(text)return {text};
+  } catch { return; }
 }

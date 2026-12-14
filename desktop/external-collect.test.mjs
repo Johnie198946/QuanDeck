@@ -21,3 +21,13 @@ test('empty, oversized and failed captures never open a chooser with stale text'
   const error = await captureExternalSelection('win32', async () => { throw Error('native error'); });
   assert.match(error.error,/无法读取选段/);
 });
+
+test('explicit collection previews already copied text and bitmap images', async () => {
+  const unchanged=async()=>({stdout:''});
+  const image={isEmpty:()=>false,getSize:()=>({width:2,height:2}),toPNG:()=>Buffer.from([1,2,3])};
+  const capture=await captureExternalSelection('darwin',unchanged,{readImage:()=>image,readText:()=>''});
+  assert.deepEqual([...new Uint8Array(capture.image)],[1,2,3]);
+  const copied={readImage:()=>({isEmpty:()=>true}),readText:()=>'已复制\r\n的文字'};
+  assert.deepEqual(await captureExternalSelection('darwin',unchanged,copied),{text:'已复制\n的文字'});
+  assert.deepEqual(await captureExternalSelection('darwin',async()=>({stdout:'"新的选区"'}),copied),{text:'新的选区'});
+});
