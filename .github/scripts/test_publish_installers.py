@@ -26,6 +26,7 @@ class PublishValidationTest(unittest.TestCase):
         self.writes = []
         self.uploads = []
         self.published = False
+        self.prerelease = True
         self.bad_digest = False
         self.wrong_tag = False
         self.version = "0.3.0"
@@ -64,12 +65,15 @@ class PublishValidationTest(unittest.TestCase):
             self.writes.append("upload")
             self.uploads = [Path(file) for file in args[3:args.index("--clobber")]]
             return ""
-        if args[:2] == ["release", "edit"]:
-            self.assertEqual(args[args.index("--target") + 1], SHA)
+        endpoint = args[1]
+        if "/releases/" in endpoint and "--method" in args:
+            self.assertIn("PATCH", args)
+            self.assertIn(f"target_commitish={SHA}", args)
+            self.assertIn(f"prerelease={str(self.prerelease).lower()}", args)
+            self.assertIn(f"make_latest={str(not self.prerelease).lower()}", args)
+            self.assertIn("draft=false", args)
             self.writes.append("publish")
             self.published = True
-            return ""
-        endpoint = args[1]
         if endpoint.endswith("/actions/runs/43771415769"):
             return self.run
         if "/jobs?" in endpoint:
@@ -79,10 +83,16 @@ class PublishValidationTest(unittest.TestCase):
         if "/assets?" in endpoint:
             return [{"name": file.name, "state": "uploaded", "size": file.stat().st_size, "digest": "sha256:" + ("0" * 64 if self.bad_digest else publisher.sha256(file))} for file in self.uploads]
         if "/releases?" in endpoint:
-            return [[{"id": 123, "tag_name": f"v{self.version}", "draft": True}]]
+            return [[{"id": 123, "tag_name": f"v{self.version}", "draft": True, "prerelease": self.prerelease}]]
         if "/releases/" in endpoint:
-            return {"id": 123, "tag_name": f"v{self.version}", "draft": not self.published, "prerelease": self.published, "target_commitish": SHA, "html_url": "https://example.test/release"}
+            return {"id": 123, "tag_name": f"v{self.version}", "draft": not self.published, "prerelease": self.prerelease, "target_commitish": SHA, "html_url": "https://example.test/release"}
         raise AssertionError(f"Unexpected GitHub call: {args}")
+
+    def test_stable_draft_becomes_latest_after_asset_verification(self):
+        self.prerelease = False
+        self.run_publish()
+        self.assertEqual(self.writes, ["upload", "publish"])
+        self.assertTrue(self.published)
 
     def run_publish(self):
         with patch.object(publisher, "gh", self.fake_gh), contextlib.redirect_stdout(io.StringIO()):

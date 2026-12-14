@@ -47,22 +47,29 @@ try {
   const frames=panel.locator(':scope > :is(.qn-question-collection,.qn-comment-card)[data-comment-kind]');
   await frames.first().waitFor();
   const values=await frames.evaluateAll(rows=>rows.map(row=>{
-    const badge=row.querySelector('.qn-kind-badge');
+    const badge=row.querySelector('.qn-idea-kind');
     const frame=getComputedStyle(row);
     return {
       kind:row.dataset.commentKind,label:badge.textContent.trim(),color:getComputedStyle(badge).color,
-      icon:badge.querySelector('svg').innerHTML,border:frame.borderInlineStartColor,background:frame.backgroundColor,
+      border:frame.borderInlineStartColor,background:frame.backgroundColor,
+      borderWidth:frame.borderInlineStartWidth,radius:frame.borderRadius,
     };
   }));
   assert.deepEqual(Object.fromEntries(values.map(row=>[row.kind,row.label])),{task:'任务',question:'提问',idea:'想法'});
-  for(const field of ['icon','color','border','background']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
+  for(const field of ['color','border','background']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
+  for(const frame of values) {
+    assert.equal(frame.borderWidth,'1px');
+    assert.equal(frame.radius,'12px');
+  }
+
+  const icons=new Set();
   for(const kind of ['idea','question']){
     const frame=panel.locator('.qn-question-collection[data-comment-kind="'+kind+'"]');
     const summary=frame.locator('.qn-question-summary');
     if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
-    await frame.locator('.qn-question-turn .qn-kind-emblem svg').first().waitFor();
-    const icons=await frame.locator('.qn-kind-emblem svg').evaluateAll(icons=>icons.map(icon=>icon.innerHTML));
-    assert.equal(new Set(icons).size,1);
+    const icon=frame.locator('.qn-question-turn .qn-comment-author svg').first();
+    await icon.waitFor();
+    icons.add(await icon.innerHTML());
     await summary.click();
     assert.equal(await summary.getAttribute('aria-expanded'),'false');
     assert.equal(await frame.locator('.qn-question-turn').count(),0);
@@ -70,7 +77,9 @@ try {
   await panel.locator('.qn-comment-card[data-comment-kind="task"] .qn-comment-head').click();
   await panel.getByText('海湾站离工作室步行约三分钟。',{exact:true}).waitFor();
   const task=panel.locator('.qn-comment-card[data-comment-kind="task"]');
-  assert.match(await task.evaluate(card=>getComputedStyle(card).backgroundImage),/linear-gradient/);
+  icons.add(await task.locator('.qn-comment-author svg').innerHTML());
+  assert.equal(icons.size,3);
+  assert.equal(await task.evaluate(card=>getComputedStyle(card).backgroundImage),'none');
   if(process.env.QUANDECK_COMMENT_KIND_SCREENSHOT)await panel.screenshot({path:process.env.QUANDECK_COMMENT_KIND_SCREENSHOT});
   console.log('PASS: distinct badges, colors and frames persist on folded and expanded comments.');
 } finally {

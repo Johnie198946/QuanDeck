@@ -14,6 +14,7 @@
 .qn-idea-actions button:disabled,.qn-idea-dialog button:disabled { opacity:.5;cursor:default; }
 .qn-idea-inputs { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
 .qn-idea-inputs li { display:flex; align-items:start; flex-wrap:wrap; gap:6px; overflow-wrap:anywhere; }
+.qn-idea-kind { padding:2px 6px; border-radius:4px; background:var(--qd-surface,#edf1ee); font-size:11px; }
 .qn-idea-dialog { position:fixed; inset:0; margin:auto; max-width:min(460px,90vw); max-height:85vh; overflow:auto; padding:20px; border:1px solid var(--qd-line,#d0d7d1); border-radius:12px; background:var(--qd-bg,#fff); color:var(--qd-text,#29322d); }
 .qn-idea-dialog::backdrop { background:#10151255; }
 .qn-idea-dialog form,.qn-idea-dialog label { display:grid; gap:8px; }

@@ -224,9 +224,12 @@ def main():
         require(len(matches) == 1 and matches[0]["state"] == "uploaded" and matches[0]["size"] == file.stat().st_size, f"Release upload incomplete: {file.name}")
         require(matches[0].get("digest") == f"sha256:{sha256(file)}", f"Release asset digest mismatch: {file.name}")
     check_tag(repo, tag, source_sha)
-    gh("release", "edit", tag, "--repo", repo, "--target", source_sha, "--prerelease", "--draft=false")
-    published = gh("api", f"repos/{repo}/releases/{release['id']}", json_result=True)
-    require(published["draft"] is False and published["prerelease"] is True and published["target_commitish"] == source_sha, "Published release metadata does not match the verified source")
+    prerelease = release["prerelease"]
+    published = gh("api", f"repos/{repo}/releases/{release['id']}", "--method", "PATCH",
+                   "-F", "draft=false", "-F", f"prerelease={str(prerelease).lower()}",
+                   "-f", f"make_latest={str(not prerelease).lower()}",
+                   "-f", f"target_commitish={source_sha}", json_result=True)
+    require(published["draft"] is False and published["prerelease"] is prerelease and published["target_commitish"] == source_sha, "Published release metadata does not match the verified source")
     check_tag(repo, tag, source_sha, must_exist=True)
     summary = f"Published {tag}: two native installers verified against `{source_sha}`.\n\n{published['html_url']}\n"
     if os.environ.get("GITHUB_STEP_SUMMARY"):

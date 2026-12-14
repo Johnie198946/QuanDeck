@@ -188,6 +188,9 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 [data-result-kind=task] { --qd-result-accent:var(--qd-run); --qd-result-wash:var(--qd-run-bg); }
 .qnr-record[data-result-kind] .qnr-kind { color:var(--qd-result-accent); }
 .qnr-record[data-result-kind] .qnr-kind { background:var(--qd-result-wash); border-radius:5px; padding-inline:5px; }
+.qr-note-context .qn-comment-card[data-active=true][data-result-kind] {
+  background:var(--qd-surface,#f7f8f7); border-color:var(--qd-line,#d0d7d1);
+}
 .qn-comment-pin[data-result-kind] { color:var(--qd-result-accent); border-color:color-mix(in srgb,var(--qd-result-accent) 45%,white); background:var(--qd-result-wash); }
 .qd-writer-content .qnr-inline-answers { margin:0; padding:0 0 0 12px; list-style:none; border-inline-start:2px solid var(--qd-line); white-space:normal; }
 .qd-writer-content .qnr-inline-answers > li { margin:0; padding:0; list-style:none; }

@@ -3,7 +3,6 @@ import {connectIdea, emptyIdeaFlow, ideaInputs, type IdeaConnection, type IdeaIn
 import {mutateKnowledge} from '../../data/knowledgeStore';
 import {newIdeaCard, noteIdeaCards} from '../../../ui/workbench/NoteBlocks';
 import {IdeaPorts} from './NoteIdeaConnections';
-import {NoteCommentKindBadge} from './NoteCommentKind';
 
 type Dialog = {cardId:string; text:string; id?:string; commentId?:string};
 
@@ -106,8 +105,8 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
 
   function renderSidebar(selected:string|undefined,openComment:(id:string)=>void,openTask:(id:string)=>React.ReactNode, grouped:ReadonlySet<string>, only?:string) {
     const active=selected?.startsWith('idea:') ? selected.slice(5) : undefined;
-    return <>{[...cards.values()].filter(card=>only ? card.id===only : !grouped.has(card.id) && (card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id))).map(card=><details key={card.id} className="qn-idea-sidebar qn-comment-card" data-comment-kind={only ? undefined : card.task?'task':'idea'} open={active===card.id || undefined}>
-      <summary>{!only && <NoteCommentKindBadge kind={card.task?'task':'idea'}/>} {only ? '思路与结论' : card.text.split('\n')[0].slice(0,80) || '空白卡片'}</summary>
+    return <>{[...cards.values()].filter(card=>only ? card.id===only : !grouped.has(card.id) && (card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id))).map(card=><details key={card.id} className="qn-idea-sidebar qn-comment-card" open={active===card.id || undefined}>
+      <summary><span className="qn-idea-kind">{card.task?'任务':'想法'}</span> {only ? '思路与结论' : card.text.split('\n')[0].slice(0,80) || '空白卡片'}</summary>
       {renderControls(card.id,openComment)}
       {openTask(card.id)}
     </details>)}</>;
