@@ -1,3 +1,4 @@
+import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -182,7 +183,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   }, [selected.lat,selected.lon,stopIndex,markerData,local,avatar,frameStops]);
   return <>
     <div ref={canvas} className="qr-map-canvas" data-frame-stops={frameStops || undefined} role="group" aria-label={selected.label+'周边地图'}/>
-    {tileStatus !== 'ready' && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? '正在载入地图底图…' : '底图暂时无法载入，地点仍可查看'}</span>}
+    {tileStatus !== 'ready' && <span role="status" className="qr-map-unavailable">{tileStatus === 'loading' ? <><LoadingDots/>正在载入地图底图…</> : '底图暂时无法载入，地点仍可查看'}</span>}
     <div className="qr-map-zoom" role="group" aria-label="地图工具">
       <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>

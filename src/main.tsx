@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { ExternalSelectionToolbar } from "./components/knowledge/ExternalSelectionToolbar";
 import "./index.css";
 import "./quiet.css";
 import "./components/layout/workbench-display.css";
@@ -22,6 +23,11 @@ import '../ui/workbench/header-controls.css';
 
 async function start() {
   document.documentElement.dataset.workbench = 'desktop';
+  if (new URLSearchParams(location.search).has('selection-toolbar')) {
+    document.documentElement.dataset.selectionToolbar = '';
+    ReactDOM.createRoot(document.getElementById('root')!).render(<ExternalSelectionToolbar/>);
+    return;
+  }
   installCustomDropdowns();
   const host = desktopHost();
   if (host) {

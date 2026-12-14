@@ -1,5 +1,7 @@
 import { registerMapService } from './map-service.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
+import { boundSelectionToolbar, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
+import { captureExternalSelection, collectAccelerator } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { createFlightBooking, lookupFlightReferences, createDirectFareLookup, priceNoteFlights } from './flight-booking.mjs';
@@ -364,6 +366,9 @@ function updateMacTray(active) {
     quit: () => app.quit(),
   });
   tray.setTitle(menu.title);
+  if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
+    menu.items.splice(2,0,{label:'启用端外收藏工具栏',click:() => electron.systemPreferences.isTrustedAccessibilityClient(true)});
+  }
   tray.setContextMenu(Menu.buildFromTemplate(menu.items));
 }
 function renderTray(projects) {
@@ -1521,6 +1526,67 @@ if (ownsInstance) app.whenReady().then(async () => {
       (details.isMainFrame && (permission === 'fullscreen' || (permission === 'geolocation' && process.platform !== 'darwin')))));
   });
   await createWindow();
+  if (!smokeTest && ['darwin','win32'].includes(process.platform)) {
+    let capturing = false;
+    let toolbarReady = false;
+    let toolbar;
+    const address = 'quandeck://app/?selection-toolbar=1';
+    const {screen} = electron;
+    const selection = selectionToolbarState({
+      pointingAtToolbar: () => {
+        if (!toolbar?.isVisible()) return false;
+        const {x,y,width,height} = toolbar.getBounds();
+        const at = screen.getCursorScreenPoint();
+        return at.x >= x && at.x < x+width && at.y >= y && at.y < y+height;
+      },
+      hide: () => toolbar?.hide(),
+      show: anchor => {
+        if (quitting || capturing || !toolbarReady) return;
+        const pointer = screen.getCursorScreenPoint();
+        const raw = Number.isFinite(anchor.x) && Number.isFinite(anchor.y)
+          ? {x:Math.round(anchor.x),y:Math.round(anchor.y)} : undefined;
+        const windows = process.platform === 'win32';
+        const point = raw ? (windows ? screen.screenToDipPoint(raw) : raw) : pointer;
+        const bottom = raw && Number.isFinite(anchor.bottom)
+          ? (windows ? screen.screenToDipPoint({x:raw.x,y:Math.round(anchor.bottom)}).y : anchor.bottom) : point.y;
+        toolbar.setBounds(boundSelectionToolbar({...point,bottom},screen.getDisplayNearestPoint(point).workArea));
+        toolbar.showInactive();
+      },
+    });
+    toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
+      focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
+      fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+    toolbar.webContents.on('will-navigate',event => event.preventDefault());
+    if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
+    const capture = async () => {
+      if (capturing || quitting) return;
+      capturing = true;
+      toolbar.hide();
+      try {
+        await showMain(await captureExternalSelection(), 'external-collect');
+      } catch (error) {
+        console.error('Could not open external collection:', error);
+      } finally { capturing = false; }
+    };
+    ipcMain.handle('selection-toolbar-collect',event => {
+      if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== address)
+        throw new Error('页面来源无效');
+      if (toolbar.isVisible() && selection.collect()) void capture();
+    });
+    let stopObserving;
+    void toolbar.loadURL(address).then(() => {
+      if (quitting || toolbar.isDestroyed()) return;
+      toolbarReady = true;
+      stopObserving = observeExternalSelection({directory,executable:app.getPath('exe'),onSelection:update => selection.update(update)});
+    }).catch(error => console.warn('Selection toolbar unavailable:',error.message));
+    const registered = electron.globalShortcut.register(collectAccelerator,capture);
+    if (!registered) console.warn('Unable to register the external collection shortcut');
+    app.once('before-quit', () => {
+      stopObserving?.();
+      if (registered) electron.globalShortcut.unregister(collectAccelerator);
+    });
+  }
   if (smokeTest) {
     const deadline = Date.now() + 20000; let rendered;
     do {

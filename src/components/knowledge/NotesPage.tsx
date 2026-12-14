@@ -161,7 +161,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const [passage, setPassage] = useState<SelectedPassage>();
   const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage>();
   const [drawerPassage,setDrawerPassage] = useState<SelectedPassage>();
-  const [ideaRequest,setIdeaRequest]=useState<NonNullable<ReturnType<typeof activeNoteQuestion>> & {parentAnswerId?:string}>();
+  const [ideaRequest,setIdeaRequest]=useState(() => {
+    const request = activeNoteQuestion(session);
+    return request?.externalCollect ? request : undefined;
+  });
   const [ideaAnswer,setIdeaAnswer]=useState<{id:string} | undefined>(()=>initialAnswerId ? {id:initialAnswerId} : undefined);
   const linkedAnswerSelection = useMemo(() => {
     const answer = initialAnswerId && note.expansions.find(item => item.id === initialAnswerId);

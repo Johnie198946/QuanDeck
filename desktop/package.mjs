@@ -47,6 +47,7 @@ for (const [platform, arch] of targets) {
   const [unpacked] = await packager({ dir: path.join(here, 'app'), name: 'QuanDeck', appBundleId: 'app.quandeck.desktop',
     appVersion: appMetadata.version, electronVersion, platform, arch,
     ...(platform === 'darwin' && {extendInfo: {
+      NSAppleEventsUsageDescription: '使用端外收藏时复制你在当前应用选中的文字。',
       NSLocationUsageDescription: '在没有地点的笔记中，用当前位置显示地图。',
       NSLocationWhenInUseUsageDescription: '在没有地点的笔记中，用当前位置显示地图。',
     }}),
@@ -60,6 +61,8 @@ for (const [platform, arch] of targets) {
     execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
       path.join(here, 'note-location.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckLocation')], {stdio: 'inherit'});
     const nodeHeaders = path.resolve(path.dirname(realpathSync(process.execPath)), '../include/node');
+    execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macosx12.0',
+      path.join(here, 'selection-toolbar.swift'), '-o', path.join(unpacked, 'QuanDeck.app/Contents/MacOS/QuanDeckSelectionToolbar')], {stdio: 'inherit'});
     execFileSync('xcrun', ['clang++', '-arch', 'arm64', '-mmacosx-version-min=12.0', '-bundle',
       '-fobjc-arc', '-Wno-deprecated-declarations', '-undefined', 'dynamic_lookup', '-I', nodeHeaders,
       '-framework', 'Foundation', '-framework', 'Security', '-framework', 'LocalAuthentication',

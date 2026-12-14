@@ -522,3 +522,30 @@ test('story source analysis includes verified current-note pictures, card fields
   await assert.rejects(relayNoteQuestion({...input,revision:1},deps),/笔记内容已变化/);
   await assert.rejects(relayNoteQuestion({...input,selection:{quote,offset:1}},deps),/笔记内容已变化/);
 });
+
+test('an external excerpt uses its own note context and session without enabling link or attachment reads', async () => {
+  const original = '## 调研方向\n比较交通预算。\n\n';
+  const quote = '机场列车票价 https://example.test/ ![素材](attachment:other)';
+  const note = {id:request.noteId,title:'行前调研',revision:4,body:original + quote};
+  const input = {...request, notePurpose:'external-collect', revision:4, selection:{quote,offset:original.length}};
+  const context = {
+    projectId, connection, selectionOnly:true,
+    readLibrary:() => ({notes:[note,{id:'foreign',body:'unrelated-note-canary'}]}),
+    readSource:() => assert.fail('links should remain excerpts'),
+    readAttachment:() => assert.fail('attachments should remain excerpts'),
+    assist: turn => {
+      assert.deepEqual(turn.noteThread, {noteId:note.id,selectionSession:true});
+      assert.equal(turn.noteLinks, undefined);
+      assert.match(turn.prompt,/内容概要.*对本篇笔记的意义/);
+      assert.match(turn.prompt,/比较交通预算/);
+      assert.ok(turn.prompt.includes(quote));
+      assert.ok(!turn.prompt.includes('unrelated-note-canary'));
+      return {...receipt, projectId, contextPolicy:'resumed-isolated-session', noteConversation:'resumed'};
+    },
+  };
+  const result = await relayNoteQuestion(input, context);
+  assert.equal(result.answer, raw);
+  assert.deepEqual(result.sourceIds,[note.id + '@4']);
+  await assert.rejects(relayNoteQuestion({...input, revision:3}, context), /笔记已更新/);
+  await assert.rejects(relayNoteQuestion({...input, noteId:'missing'}, context), /目标笔记已移除/);
+});

@@ -1,7 +1,7 @@
 import type { NoteEvidenceReceipt, PublicKnowledgeSource, UnreadKnowledgeSource } from '../data/knowledgeNotes';
 
 interface NoteQuestionRequest {
-  notePurpose?: 'story-map' | 'story-map-source';
+  notePurpose?: 'story-map' | 'story-map-source' | 'external-collect';
   htmlAnnotationContext?:string;
   requestId: string;
   noteId: string;

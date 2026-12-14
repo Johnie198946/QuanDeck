@@ -1,0 +1,89 @@
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import path from 'node:path';
+
+export const selectionDelay = 500;
+export const toolbarSize = {width:156, height:56};
+
+// The observer reports geometry and identity only. Text is copied only after
+// the person presses Collect while the source still owns keyboard focus.
+export function observeExternalSelection({directory, executable, onSelection}) {
+  const windowsScript = process.platform === 'win32'
+    ? Buffer.from('$Owner = ' + process.pid + '\n' + readFileSync(path.join(directory,'selection-toolbar.ps1'),'utf8'), 'utf16le').toString('base64')
+    : undefined;
+  const command = windowsScript ? 'powershell.exe' : path.join(path.dirname(executable),'QuanDeckSelectionToolbar');
+  const args = windowsScript
+    ? ['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',windowsScript]
+    : [String(process.pid)];
+  const child = spawn(command, args, {stdio:['ignore','pipe','ignore'],windowsHide:true});
+  const lines = createInterface({input:child.stdout, crlfDelay:Infinity});
+  lines.on('line', line => {
+    try {
+      const update = JSON.parse(line);
+      if (typeof update?.down !== 'boolean') return;
+      onSelection(update);
+    } catch { /* Ignore malformed observer messages. */ }
+  });
+  child.on('error', () => onSelection({down:false}));
+  child.on('exit', () => onSelection({down:false}));
+  return () => { lines.close(); child.kill(); };
+}
+
+export function selectionToolbarState({show, hide, pointingAtToolbar, schedule = setTimeout, cancel = clearTimeout}) {
+  let pending;
+  let selected;
+  let visible = false;
+  let dismissed;
+  function close() {
+    cancel(pending);
+    pending = undefined;
+    if (visible) hide();
+    visible = false;
+  }
+  function update({id, down, ...location}) {
+    if (visible && pointingAtToolbar() && (down || id === selected?.id)) return;
+    if (!id || down) {
+      close();
+      if (!down) dismissed = undefined;
+      selected = undefined;
+      return;
+    }
+    if (id === dismissed) return;
+    if (id === selected?.id) {
+      selected = {id,...location};
+      return;
+    }
+    close();
+    selected = {id,...location};
+    pending = schedule(() => {
+      pending = undefined;
+      visible = true;
+      show(selected);
+    }, selectionDelay);
+  }
+  return {
+    update,
+    collect() {
+      if (!selected || !visible) return false;
+      dismissed = selected.id;
+      selected = undefined;
+      close();
+      return true;
+    },
+    reset() {
+      close();
+      selected = undefined;
+      dismissed = undefined;
+    },
+  };
+}
+
+export function boundSelectionToolbar(anchor, workArea) {
+  const {width,height} = toolbarSize;
+  const x = Math.min(Math.max(Math.round(anchor.x - width / 2),workArea.x),workArea.x + workArea.width - width);
+  const above = Math.round(anchor.y - height);
+  const below = Math.round(anchor.bottom ?? anchor.y) + 4;
+  const y = Math.max(workArea.y, Math.min(above >= workArea.y ? above : below, workArea.y + workArea.height - height));
+  return {x,y,width,height};
+}

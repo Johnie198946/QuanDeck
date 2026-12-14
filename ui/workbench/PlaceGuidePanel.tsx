@@ -1,3 +1,4 @@
+import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import {Fragment, useEffect, useState} from 'react';
 import {useOnline} from '../../src/components/layout/useOnline';
 import {Icon} from '../../src/components/ui/Icon';
@@ -155,7 +156,7 @@ export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:H
         {onEdit && <button type="button" onClick={e=>onEdit(e.currentTarget)}>编辑地点</button>}</div>
     </header>
     {(photos.length>0 || guide?.photosUnavailable) && <PlaceGallery key={retry} photos={photos} title={title} onRetry={()=>setRetry(n=>n+1)}/>}
-    {message && <p className="qr-guide-status" role="status">{message} {online && (displayedIssue || state!=='loading') &&
+    {message && <p className="qr-guide-status" role="status">{state==='loading' && !displayedIssue && <LoadingDots/>}{message} {online && (displayedIssue || state!=='loading') &&
       <button type="button" onClick={()=>setRetry(n=>n+1)}>重新查找</button>}</p>}
     {guide?.summary && <section className="qr-guide-section"><h3>概览</h3><p>{guide.summary}</p><small><Source href={guide.summarySource}>{guide.summaryProvider}</Source></small></section>}
     {!!guide?.items.length && <section className="qr-guide-section"><h3>怎么玩</h3><ul>{guide.items.map((item,i)=>

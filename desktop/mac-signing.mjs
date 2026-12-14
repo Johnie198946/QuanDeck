@@ -44,6 +44,7 @@ export function signMacBundle(app, {env = process.env, installed = '/Application
     ['--force',...(deep?['--deep']:[]),'--sign',identity,target],{stdio:'inherit'});
   const addon = path.join(app,'Contents/Resources/QuanDeckMapKey.node');
   sign(addon);
+  sign(path.join(app,'Contents/MacOS/QuanDeckSelectionToolbar'));
   sign(app,true);
   execFileSync('/usr/bin/codesign',['--verify','--strict',addon],{stdio:'inherit'});
   execFileSync('/usr/bin/codesign',['--verify','--deep','--strict',app],{stdio:'inherit'});

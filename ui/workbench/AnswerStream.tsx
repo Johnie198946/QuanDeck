@@ -1,9 +1,10 @@
 import type {ReactNode} from 'react';
+import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import { Icon } from '../../src/components/ui/Icon';
 import './answer-review.css';
 
-function AnswerMark({generating, done}: {generating?: boolean; done?: boolean}) {
-  return <span className="qr-answer-indicator" data-generating={generating || undefined} aria-hidden="true">
+function AnswerMark({done}: {done?: boolean}) {
+  return <span className="qr-answer-indicator" aria-hidden="true">
     {done ? <Icon name="check" size={14}/> :
       <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0c1.1 5 3 6.9 8 8-5 1.1-6.9 3-8 8-1.1-5-3-6.9-8-8 5-1.1 6.9-3 8-8Z"/></svg>}
   </span>;
@@ -12,7 +13,7 @@ function AnswerMark({generating, done}: {generating?: boolean; done?: boolean}) 
 export function AnswerStream({generating, status, children}: {generating:boolean; status?: ReactNode; children?:ReactNode}) {
   return <div className="qr-answer-thread">
     <div className="qr-answer-activity">
-      <AnswerMark generating={generating}/>
+      {generating ? <LoadingDots/> : <AnswerMark/>}
       {status && <small role="status">{status}</small>}
     </div>
     {children}
@@ -39,7 +40,7 @@ export function NoteResponse({phase, elapsed, context, hint, children}: {
 }) {
   return <div className="qr-note-response" data-phase={phase}>
     <div className="qr-note-response-status">
-      <AnswerMark done={phase === 'done'}/>
+      {phase === 'done' ? <AnswerMark done/> : <LoadingDots/>}
       <span className="qd-note-question-status" role="status">{responseLabels[phase]}</span>
       {elapsed && <span className="qr-note-response-time">{elapsed}</span>}
     </div>

@@ -48,3 +48,15 @@
 .qd-passage-actions .qd-passage-trigger.qr-selection-favorite,
 .qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-favorite { display:inline-flex; align-items:center; gap:4px; width:auto; padding-inline:7px; }
 .qd-passage-divider {flex:none;width:1px;height:18px;margin-inline:3px;background:var(--qr-line,#dedee1);}
+
+html[data-selection-toolbar], html[data-selection-toolbar] body {
+  background: transparent;
+  overflow: hidden;
+  min-width: 0;
+}
+.qd-external-selection-toolbar {
+  height: 56px;
+  display: grid;
+  place-items: center;
+}
+.qd-external-selection-toolbar .qd-passage-trigger { white-space: nowrap; }

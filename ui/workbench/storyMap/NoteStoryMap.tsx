@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from '../../../src/components/ui/Icon';
+import { LoadingDots } from '../../../src/components/ui/LoadingDots';
+import { getConfiguredAgents } from '../../../src/integration/configuredAgents';
 import { noteDisplayTitle, type KnowledgeNote } from '../../../src/data/knowledgeNotes';
 import { cachedStoryMapPlan, needsStoryAnalysis, requestStoryMapPlan, savedStoryMapWorld, storyMapVersion, type StoryMapPlan } from '../../../src/data/storyMapPlan';
 import { desktopHost } from '../../../src/integration/desktop';
@@ -14,10 +15,9 @@ interface Props {
   title: string;
   body: string;
   discussionProjectId?: string;
-  saveDraft: () => Promise<unknown>;
 }
 
-export function NoteStoryMap({main,controls,note,title,body,discussionProjectId,saveDraft}:Props) {
+export function NoteStoryMap({main,controls,note,title,body,discussionProjectId}:Props) {
   const map = useStoryMap(main,note.id,title,body,true);
   const source = useMemo(() => ({
     noteId:note.id, title:noteDisplayTitle(title,body), body, stops:map.stops, discussionProjectId,
@@ -25,28 +25,37 @@ export function NoteStoryMap({main,controls,note,title,body,discussionProjectId,
   const [verified, setVerified] = useState<{ source:typeof source; version:string }>();
   const [result, setResult] = useState<{ source:typeof source; plan:StoryMapPlan }>();
   const infer = needsStoryAnalysis(body,map.stops);
-  const canGenerate = !!desktopHost()?.expandKnowledge && (source.stops.length > 0 || infer);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  const pending = useRef<AbortController | null>(null);
-
-  useLayoutEffect(() => {
-    setWorking(false);
-    setError('');
-    return () => {
-      pending.current?.abort();
-      pending.current = null;
-    };
-  }, [source]);
+  const storedVersion = note.storyMapPlan?.version;
+  const savedSource = note.body === source.body && note.title === source.title;
+  const [retry, setRetry] = useState(0);
+  const canGenerate = !!desktopHost()?.expandKnowledge && getConfiguredAgents().some(agent =>
+    agent.connectionId && ['codex','claude','dsh'].includes(agent.tool));
+  const hasSource = source.stops.length > 0 || infer;
 
   useEffect(() => {
-    if (!note.storyMapPlan) return;
-    let live = true;
-    void storyMapVersion(source.noteId,source.title,source.body,source.stops,source.discussionProjectId)
-      .then(version => { if (live) setVerified({source,version}); })
-      .catch(() => { if (live) setError('暂时无法核对当前版本的地图。'); });
-    return () => { live=false; };
-  }, [source,note.storyMapPlan?.version]);
+    setWorking(false);
+    setError('');
+    if (!hasSource || (!storedVersion && (!canGenerate || !savedSource))) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const version = await storyMapVersion(source.noteId,source.title,source.body,source.stops,source.discussionProjectId);
+        controller.signal.throwIfAborted();
+        setVerified({source,version});
+        if (version === storedVersion || !canGenerate || !savedSource) return;
+        setWorking(true);
+        const generated = await requestStoryMapPlan({...source,version},controller.signal);
+        if (!controller.signal.aborted) setResult({source,plan:generated});
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '制图未完成。');
+      } finally {
+        if (!controller.signal.aborted) setWorking(false);
+      }
+    }, storedVersion && !canGenerate ? 0 : 1000);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [source,storedVersion,canGenerate,savedSource,hasSource,retry]);
 
   const plan = useMemo(() => {
     if (result?.source===source) return result.plan;
@@ -63,48 +72,20 @@ export function NoteStoryMap({main,controls,note,title,body,discussionProjectId,
       ? {...stop,landmarkTheme:insights[stop.id].landmarkTheme,landmark:insights[stop.id].landmark} : stop);
   }, [source.stops,insights,plan,infer]);
 
-  const generate = useCallback(async () => {
-    if (pending.current || !canGenerate) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setError('');
-    setWorking(true);
-    try {
-      await saveDraft();
-      controller.signal.throwIfAborted();
-      const version = await storyMapVersion(source.noteId,source.title,source.body,source.stops,source.discussionProjectId);
-      controller.signal.throwIfAborted();
-      const generated = await requestStoryMapPlan({...source,version},controller.signal);
-      if (!controller.signal.aborted) setResult({source,plan:generated});
-    } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '摘要生成未完成，请重试。');
-    } finally {
-      if (pending.current===controller) {
-        pending.current = null;
-        setWorking(false);
-      }
-    }
-  }, [saveDraft, source, canGenerate]);
-
-  const checking = !!note.storyMapPlan && verified?.source !== source && !error;
-  const onPreview = !infer && canGenerate && !checking && !working && !error && !plan ? generate : undefined;
   const summaryStatus = working ? 'Agent 正在总结章节…'
-    : checking ? '正在读取章节摘要…'
-    : error ? '摘要暂不可用，请在地图上方重试。'
+    : error ? '摘要暂不可用，请重试。'
+    : storedVersion && verified?.source !== source ? '正在读取章节摘要…'
     : canGenerate ? '正在准备章节摘要…' : '请在桌面版连接 Agent 以生成章节摘要。';
 
   return <>
     <StoryMap {...map} noteId={note.id} title={title} theme={world?.theme ?? map.theme}
-      stops={stops} worldSeed={world?.worldSeed} sectionInsights={insights}
-      summaryStatus={summaryStatus} onPreview={onPreview}
-      onNavigate={id=>map.onNavigate(id,insights[id]?.sourceLine)}/>
-    {controls && canGenerate && !plan && createPortal(<>
-      <button type="button" className="qr-story-generate" disabled={working || checking} onClick={() => void generate()}
-        title={infer ? '请默认 Agent 分析笔记并生成叙事地图' : '请默认 Agent 总结各章节并生成地图导览'}><Icon name="ask-ai" size={15}/>
-        {infer
-          ? working ? '正在分析笔记…' : error ? '重试制图' : note.storyMapPlan ? '更新地图' : '生成地图'
-          : working ? '正在生成摘要…' : error ? '重试摘要' : note.storyMapPlan ? '更新摘要' : '生成摘要'}</button>
-      {error && <p className="qr-story-error" role="alert">{error}</p>}
+      stops={stops} worldSeed={world?.worldSeed} sectionInsights={insights} summaryStatus={summaryStatus}
+      onNavigate={id => map.onNavigate(id,insights[id]?.sourceLine)}/>
+    {controls && (working || error) && createPortal(<>
+      {working && <span className="qr-story-loading" role="status" aria-label="正在生成叙事地图"><LoadingDots/></span>}
+      {error && <p className="qr-story-error" role="alert">{error}
+        {canGenerate && <button type="button" className="qd-link" onClick={() => setRetry(count => count+1)}>重试</button>}
+      </p>}
     </>,controls)}
   </>;
 }

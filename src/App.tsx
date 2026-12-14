@@ -5,6 +5,7 @@ import { selectTaskResultReview, SelectedResultDialog, type ResultReviewSelectio
 import { useActivityUsage } from './integration/activityUsage';
 import { flushSync as flushPreviewNavigation } from 'react-dom';
 import { ReviewRail } from '../ui/workbench/DrawerReview';
+import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
 import {ProjectWorkingEditor} from './components/knowledge/NotesPage';
 import {ProjectSpace} from '../ui/workbench/ProjectSpace';
 import {ProjectAnalysisWorkspace} from '../ui/workbench/ProjectAnalysisWorkspace';
@@ -156,6 +157,7 @@ function Workbench() {
     setSearch(previous => ({ query: query || (page === 'search' ? previous.query : ''), revision: previous.revision + 1 }));
   }, [navigate, page]);
 
+  const [externalExcerpt, setExternalExcerpt] = useState<string>();
   const openNote = useCallback((id: string, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string) => {
     setSelectedNote({ id, arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId });
     setNoteDraft(undefined);
@@ -313,6 +315,10 @@ function Workbench() {
       setTaskListRequested(true);
     }
   }), [host, navigate, writeNote]);
+  useEffect(() => host?.onExternalCollect?.(capture => {
+    if ('error' in capture) toast(capture.error,'error');
+    else setExternalExcerpt(current => current ?? capture.text);
+  }), [toast]);
   const openPage = (next: MainPage) => {
     if (next === 'search') return openSearch('');
     if (next === 'monitor') return openMonitor();
@@ -440,6 +446,8 @@ function Workbench() {
   const reviewProject=homeReview && projects.find(p=>p.project.id===homeReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   return <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
+    {externalExcerpt && <ExternalNoteCollect text={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
+      onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection);}}/>}
     {activePage==='home' && homeReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={homeReview} close={()=>setHomeReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
     {reviewDesign ? <ReviewRail navigation={navigation} previousAction={activePage === 'projects' && previous && !workspace ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}

@@ -1,3 +1,4 @@
+import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import { preferredReadingLocation, rememberReadingLocation } from './map/noteLocationSession';
 import {cardText, readableNoteLines} from './libraryText';
 import { FormatGlyph, attachmentFormat } from './collectionPresentation';
@@ -58,7 +59,7 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   const [data,setData]=useState(ready), [error,setError]=useState('');
   useEffect(()=>{let active=true;if(!ready)void readNoteFilePreview(id,file).then(x=>{if(active)setData(x);},e=>{if(active)setError(e instanceof Error?e.message:'附件暂时无法预览');});return()=>{active=false;};},[id,file.id,ready]);
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
-    {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status">正在读取附件…</p>}</>;
+    {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status"><LoadingDots/>正在读取附件…</p>}</>;
 }
 export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
@@ -423,7 +424,7 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
           {tab==='map' && <div className="qr-context-map-frame" data-with-guide={showingGuide || undefined}>
             {emptyMap ? position.status==='ready'
               ? <DeviceLocationMap fix={position} label={currentLabel} refresh={refreshLocation}/>
-              : <p className="qr-reading-empty qr-location-status" role="status">{positionMessage(position)}
+              : <p className="qr-reading-empty qr-location-status" role="status">{position.status==='locating' && <LoadingDots/>}{positionMessage(position)}
                 {position.status!=='locating' && <button type="button" onClick={refreshLocation}>重新定位</button>}
               </p>
               : <DocumentMap replyPlaces={mapView?.routeOnly ? undefined : receiptMap.places} replyRoutes={mapView?.routeOnly ? undefined : receiptMap.routes} noteId={note.id} key={mapVisit} routes={mapRows} focusRoute={focusRoute} focusStop={mapView?.stopIndex} cameraRevision={mapView?.routeOnly?cameraRevision:undefined}
@@ -434,7 +435,7 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
         </div>
         <div className="qr-context-story" role="tabpanel" id={id+'-story-panel'} aria-labelledby={id+'-tab-story'} hidden={tab!=='story'}>
           {tab==='story' && <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body}
-            discussionProjectId={discussionProjectId} saveDraft={commitPlace} controls={storyControls}/>}
+            discussionProjectId={discussionProjectId} controls={storyControls}/>}
         </div>
         <div ref={setCommentHost} className="qn-comments-scroll" role="tabpanel" tabIndex={0} id={id+'-comments-panel'}
           aria-labelledby={id+'-tab-comments'} hidden={tab!=='comments'}>

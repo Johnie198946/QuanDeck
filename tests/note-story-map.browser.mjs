@@ -243,6 +243,7 @@ try {
   await page.setViewportSize(desktopViewport);
   await openList();
   await page.evaluate(key => {
+    localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify([{id:'fixture',tool:'codex',projectPath:'',connectionId:'fixture'}]));
     window.storyRequests = [];
     window.quandeckDesktop = window.storyHost = {
       platform: 'darwin',
@@ -286,12 +287,17 @@ try {
     };
   }, libraryKey);
   await openNote(revisedTitle);
-  assert.equal(await page.evaluate(() => window.storyRequests.length), 0);
-  await stop('竞品分析').hover();
-  await tip.getByRole('status').getByText('Agent 正在总结章节…').waitFor();
+  assert.equal(await button('生成地图').count(), 0);
+  const loading = page.getByRole('status',{name:'正在生成叙事地图'});
+  await loading.waitFor();
+  const dots = loading.locator('.qd-loading-dots > i');
+  assert.deepEqual(await dots.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationDelay)),
+    ['0s','0.28s','0.56s']);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await dots.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationName)),
+    ['none','none','none']);
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.waitForFunction(() => typeof window.finishStoryRequest === 'function');
-  await stop('市场分析').hover();
-  await tip.getByRole('status').getByText('Agent 正在总结章节…').waitFor();
   await page.evaluate(() => window.finishStoryRequest());
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes[0].storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   const requests = await page.evaluate(() => window.storyRequests);
@@ -318,7 +324,7 @@ try {
   assert.equal(await button('更新摘要').count(), 0);
   await openList();
   await openNote('随手记录');
-  await button('生成地图').click();
+  assert.equal(await button('生成地图').count(),0);
   await active('随手记录的起点');
   await stop('随手记录的起点').hover();
   await tip.getByText('第一句话', {exact:true}).waitFor();
@@ -403,8 +409,8 @@ try {
   await openNote('出发前的旅行手记');
   await stop('市场分析').focus();
   await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).waitFor();
-  await tip.getByRole('status').getByText('摘要暂不可用，请在地图上方重试。').waitFor();
-  await button('重试摘要').click();
+  await tip.getByRole('status').getByText('摘要暂不可用，请重试。').waitFor();
+  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).getByRole('button',{name:'重试'}).click();
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes
     .find(note => note.id === 'story-sample-1').storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   assert.deepEqual(errors, []);

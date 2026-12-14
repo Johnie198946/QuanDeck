@@ -18,6 +18,7 @@ function bufferedChannel(name) {
   };
 }
 const onNavigate = bufferedChannel('navigate');
+const onExternalCollect = bufferedChannel('external-collect');
 const onTrayAction = bufferedChannel('tray-action');
 const onAgendaReminderClick = bufferedChannel('agenda-reminder-clicked');
 // Google website-restricted credentials are used only inside the app's actual
@@ -155,7 +156,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   compareTaskAgents: input => ipcRenderer.invoke('task-compare:run', input),
   command: (name, args) => ipcRenderer.invoke('command', name, args),
   onProjectChanges: callback => on('snapshot-invalidated', callback),
-  onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate, onTrayAction,
+  onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate, onTrayAction, onExternalCollect,
+  collectExternalToolbar: () => ipcRenderer.invoke('selection-toolbar-collect'),
   connectWorkBuddy: () => ipcRenderer.invoke('workbuddy-connect'),
   cancelWorkBuddyConnection: () => ipcRenderer.invoke('workbuddy-connect-cancel'),
   onWorkBuddyConnectionStage: callback => on('workbuddy-connect-stage', callback),

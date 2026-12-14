@@ -1,3 +1,4 @@
+import { LoadingDots } from '../../../src/components/ui/LoadingDots';
 import './place-map.css';
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {useOnline} from '../../../src/components/layout/useOnline';
@@ -63,7 +64,7 @@ export function GoogleNoteMap({view,route,selected=0,onSelect,publicDirections,c
     {!online ? <RouteOutline centerSelected={cameraMode==='stop'} showPhotos={false} route={route} selected={selected} onSelect={onSelect} notice="当前离线，可以查看已保存的地点和路线顺序。"/>
       : visible && documentVisible && view && retentionKey ? <NoteMapSurface view={view} key={retentionKey} retentionKey={retentionKey} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : visible && documentVisible ? <MapContents key={JSON.stringify([request,generation])} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
-      : <div className="qr-place-prompt" role="status">正在打开行程地图…</div>}
+      : <div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}
   </div>;
 }
 
@@ -252,7 +253,7 @@ function MapContents({request,selected,onSelect,publicDirections,cameraMode,came
       onRetry={!state.access && desktopHost()?.googleNoteMapFrame?retry:undefined}/>;
   }
   if(state.url && publicDirections)return <div className="qd-route-map-swap">
-    {state.routeReady!==true && <span className="qd-route-layer-status" role="status">{state.error || '正在绘制路线…'}</span>}
+    {state.routeReady!==true && <span className="qd-route-layer-status" role="status">{state.error || <><LoadingDots/>正在绘制路线…</>}</span>}
     {state.routeReady===false && state.retryable && retries.current>=2 &&
       <button className="qd-route-retry" type="button" onClick={retry}>重试路线图层</button>}
     <iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 行程地图"
@@ -260,5 +261,5 @@ function MapContents({request,selected,onSelect,publicDirections,cameraMode,came
   </div>;
   if(state.url)return <iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 地图" src={state.url}
     sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>;
-  return <div className="qr-place-prompt" role="status">正在打开行程地图…</div>;
+  return <div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>;
 }

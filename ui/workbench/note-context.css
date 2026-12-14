@@ -99,7 +99,7 @@
 .qr-context-switch button { white-space: nowrap; }
 .qr-context-bar { flex-wrap: wrap; }
 .qr-context-bar :focus-visible { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
-.qr-map-expand,.qr-story-generate,.qr-comment-controls > :is(label,button) {
+.qr-map-expand,.qr-story-loading,.qr-comment-controls > :is(label,button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,8 +116,7 @@
 }
 .qr-map-expand { width: 35px; padding: 0; border-radius: 10px; }
 .qr-story-controls:empty { display: none; }
-.qr-story-generate { cursor: pointer; }
-.qr-story-generate:disabled { color: var(--qr-muted); cursor: progress; }
+.qr-story-loading .qd-loading-dots { margin: 0; }
 .qr-story-error {
   position: absolute; top: 100%; right: 12px; max-width: calc(100% - 24px);
   margin: 0; padding: 8px 11px; border-radius: var(--qs-radius);

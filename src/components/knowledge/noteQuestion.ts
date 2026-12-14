@@ -16,7 +16,7 @@ type QuestionState =
   | { status: 'answered'; answerId: string; sourceIdeaId?:string; notice?: string };
 
 // A note can be closed and reopened while its Agent is answering.
-const active = new WeakMap<DraftSession, {id:string; answerId:string; selection:NoteSelection; quote:string; question:string; ideaId?:string; parentAnswerId?:string}>();
+const active = new WeakMap<DraftSession, {id:string; answerId:string; selection:NoteSelection; quote:string; question:string; ideaId?:string; parentAnswerId?:string; externalCollect?:boolean}>();
 export const activeNoteQuestion = (session:DraftSession) => active.get(session);
 const questions = new WeakMap<DraftSession, QuestionState>();
 export const noteQuestionState = (session: DraftSession) => questions.get(session);
@@ -34,7 +34,7 @@ function publish(session: DraftSession, state: QuestionState) {
   session.listeners.forEach(listener => listener());
 }
 
-export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, parent?:NoteExpansion, ideaContext?:{blockId:string},onSaved?:()=>void) {
+export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, parent?:NoteExpansion, ideaContext?:{blockId:string},onSaved?:()=>void,notePurpose?:'external-collect') {
   if (session.discarded || noteQuestionBusy(session)) return;
   const { body, saved } = session.view;
   const parentAnswerId=parent?.id;
@@ -52,9 +52,9 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   const answerId = crypto.randomUUID();
   const askedAt = Date.now();
   const agenda = discussionProjectId ? {noteId:session.noteId, answerId, projectId:discussionProjectId, question, askedAt} : undefined;
-  const usesPictures = !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
+  const usesPictures = !notePurpose && !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
   const input = {
-    noteId: session.noteId, question, ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
+    noteId: session.noteId, question, notePurpose, ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
   };
   async function save(answer: NoteExpansion, notice?: string) {
@@ -86,7 +86,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   async function send() {
     if (session.discarded || noteQuestionBusy(session)) return;
     const requestId: string = crypto.randomUUID();
-    active.set(session,{id:requestId,answerId,selection,quote,question,ideaId:ideaContext?.blockId,parentAnswerId});
+    active.set(session,{id:requestId,answerId,selection,quote,question,ideaId:ideaContext?.blockId,parentAnswerId,externalCollect:notePurpose === 'external-collect'});
     const since = Date.now();
     if (agenda) setAgendaQuestion(agenda,true);
     publish(session, { status: 'waiting', since });
@@ -111,7 +111,15 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
         if (!savedNote || offset === undefined) throw new Error('图片选区已变化，请重新选择。');
         pictureSelection = { selection: {quote:selection.quote, offset}, revision:savedNote.revision };
       }
-      const result = await host.expandKnowledge({...input, ...pictureSelection, requestId});
+      let collectedSelection;
+      if (notePurpose) {
+        const latest = await flushDraft(session,true);
+        if (session.discarded) return;
+        const offset = latest && locateSelection(latest.body, selection);
+        if (!latest || offset === undefined) throw new Error('摘录位置已变化，请在原文中重新选择。');
+        collectedSelection = {selection:{quote,offset}, revision:latest.revision};
+      }
+      const result = await host.expandKnowledge({...input, ...pictureSelection, ...collectedSelection, requestId});
       if(session.discarded) return;
       if (discussionProjectId && (result.discussionProjectId !== discussionProjectId || !result.discussionProjectName)) {
         throw new Error('未收到所选项目的背景，请重试提问');
