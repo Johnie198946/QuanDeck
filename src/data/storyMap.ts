@@ -16,6 +16,7 @@ export interface StoryStop {
   parentId: string | null;
   excerpt: string;
   sectionText?: string;
+  authoredHeading?: boolean;
   landmarkTheme?: StoryTheme;
   landmark?: StoryLandmark;
 }
@@ -92,7 +93,7 @@ export function storyChapters(rows: StoryLine[], title: string): (StoryStop & {r
   if (first >= 0 && headings[first]?.rank === 1 && headings[first]?.title === title.trim() &&
     headings.filter(heading => heading?.rank === 1).length === 1 &&
     headings.some(heading => heading?.rank === 2)) headings[first] = null;
-  const majorRank = headings.some(heading => heading?.rank === 1) ? 1 : 2;
+  const majorRank = headings.reduce((rank,heading)=>Math.min(rank,heading?.rank ?? 7),7);
   const reserved = new Set(rows.flatMap((row, index) => headings[index] && row.previousId ? [row.previousId] : []));
   const used = new Set<string>();
   const occurrences = new Map<string, number>();
@@ -102,7 +103,7 @@ export function storyChapters(rows: StoryLine[], title: string): (StoryStop & {r
   rows.forEach((row, rowIndex) => {
     const heading = headings[rowIndex];
     if (heading === null) return;
-    const level = heading?.level ?? (heading?.rank === majorRank ? 1 : heading?.rank === majorRank + 1 ? 2 : undefined);
+    const level = heading?.level ?? (heading?.rank === majorRank ? 1 : heading?.rank && heading.rank > majorRank ? 2 : undefined);
     if (!heading || !level) {
       const last = result.at(-1);
       if (last) {
@@ -123,7 +124,8 @@ export function storyChapters(rows: StoryLine[], title: string): (StoryStop & {r
       occurrences.set(key, occurrence);
     }
     used.add(id);
-    result.push({id, level, title: heading.title, parentId: parent, excerpt: '', rowIndex});
+    result.push({id, level, title: heading.title, parentId: parent, excerpt: '', rowIndex,
+      ...(heading.rank !== undefined && {authoredHeading:true})});
     if (level === 1) parentId = id;
   });
   for (const stop of result) {

@@ -28,12 +28,15 @@ const imported = storyChapters([
   {text: '（一）清单', proseOnly: true}, {text: '二、下一步'}, {text: '（一）目标'},
 ], '报告');
 assert.deepEqual(imported.map(s => [s.title, s.level]), [['调查', 1], ['发现', 2], ['二、下一步', 1], ['（一）目标', 2]]);
+assert.deepEqual(imported.map(s=>!!s.authoredHeading),[true,true,false,false]);
 assert.equal(imported[1].excerpt, '示例 （一）清单');
 assert.equal(imported[3].parentId, imported[2].id);
 assert.deepEqual(storyChapters([{text:'普通段落'}], '空'), []);
 const regions = storyChapters(['市场分析','产品机会','结论','其他'].map(text => ({text, heading:2})), '');
 assert.deepEqual(regions.map(stop => stop.landmarkTheme), ['city', 'frontier', 'travel', undefined]);
 
+assert.deepEqual(storyChapters([{text:'作者自己写的标题',heading:3}], '').map(stop=>[stop.title,stop.level]),
+  [['作者自己写的标题',1]]);
 const original = storyChapters([{text:'同名', heading:2}, {text:'同名', heading:2}], '');
 const edited = storyChapters([
   {text:'同名', heading:2},

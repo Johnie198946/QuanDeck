@@ -787,6 +787,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     </div>}
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
+  const saveReadingDraft=useCallback(()=>flushDraft(session,true),[session]);
   const layout=readingLayout ? <NoteReading discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
     localBody.current=undefined;
     await insertGalleryReference(session,file,info);
@@ -802,7 +803,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         dismissPassage();
       }
       if (!await flushDraft(session,true)) throw Error('笔记已关闭，请重新打开后配置地点。');
-    }} commitPlace={()=>flushDraft(session,true)} onOpenReceipt={onOpenReceipt}>{editingView}</NoteReading> : editingView;
+    }} commitPlace={saveReadingDraft} onOpenReceipt={onOpenReceipt}>{editingView}</NoteReading> : editingView;
   const saveReceiptFlight=useCallback(async (key:string,fields:Record<string,string>)=>{
     const body=saveReceiptFlightInBody(session.view.body,key,fields);
     if(body!==session.view.body){localBody.current=undefined;editDraft(session,{body});}

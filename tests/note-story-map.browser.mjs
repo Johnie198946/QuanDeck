@@ -255,6 +255,8 @@ try {
       expandKnowledge: async request => {
         if (request.notePurpose === 'story-map-source') {
           window.storyRequests.push({purpose:request.notePurpose,quote:request.selection.quote});
+          if (window.storyRequests.filter(item=>item.purpose==='story-map-source').length===1)
+            await new Promise(resolve => { window.finishStorySource = resolve; });
           return {answer:'作者记下了随手记录的起点。',sourceIds:[request.noteId]};
         }
         const input = JSON.parse(request.selection.quote);
@@ -325,6 +327,13 @@ try {
   await openList();
   await openNote('随手记录');
   assert.equal(await button('生成地图').count(),0);
+  await loading.waitFor();
+  await page.waitForFunction(()=>typeof window.finishStorySource==='function');
+  await tab('批注').click();
+  await page.evaluate(()=>window.finishStorySource());
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes
+    .find(note=>note.id==='story-sample-2').storyMapPlan?.plan.sections[0].title==='随手记录的起点',libraryKey);
+  await tab('叙事地图').click();
   await active('随手记录的起点');
   await stop('随手记录的起点').hover();
   await tip.getByText('第一句话', {exact:true}).waitFor();
@@ -337,12 +346,49 @@ try {
   await openNote('随手记录');
   await active('随手记录的起点');
   await openList();
+  await page.evaluate(()=>{ window.quandeckDesktop=window.storyHost; });
+  await openNote('随手记录');
+  await page.clock.install();
+
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('后来补充了第二句。');
+  await stop('随手记录的起点').waitFor({state:'detached'});
+  await page.clock.fastForward(119_000);
+  assert.equal(await page.evaluate(()=>window.storyRequests.length),3,'typing defers whole-note analysis');
+  await page.clock.fastForward(2_000);
+  await active('随手记录的起点');
+  assert.deepEqual(await page.evaluate(()=>window.storyRequests.slice(3).map(request=>request.purpose)),
+    ['story-map-source','story-map']);
+
+  const newHeading = '在空白处写下一句话。后来补充了第二句。';
+  const paragraph = editor.getByText(newHeading,{exact:true});
+  await editor.focus();
+  await paragraph.evaluate(block=>{
+    const range=document.createRange();
+    range.selectNodeContents(block);
+    const sel=getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand('formatBlock',false,'h2');
+  });
+  await stop(newHeading).waitFor();
+  await stop('随手记录的起点').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.storyRequests.length),5,'authored headings take over before Agent runs');
+  await page.clock.fastForward(121_000);
+  await page.waitForFunction(()=>window.storyRequests.length===6);
+  assert.deepEqual(await page.evaluate(()=>window.storyRequests.at(-1).chapters.map(chapter=>chapter.title)),[newHeading]);
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes
+    .find(note=>note.id==='story-sample-2').storyMapPlan?.plan.sections[0].id.startsWith('station-'),libraryKey);
+
+  await openList();
+  await page.evaluate(()=>{ delete window.quandeckDesktop; });
   await openNote(revisedTitle);
   await editor.getByRole('heading', {name:'竞品分析'}).hover();
   await tip.getByText('Agent 摘要', {exact:true}).waitFor();
   assert.deepEqual(await arrange(), generatedLayout, 'cached Agent world reopens offline');
   assert.deepEqual(await marks.allTextContents(), ['站内搜索','主题推荐','相关案例']);
-  assert.equal(await page.evaluate(() => window.storyRequests.length), 3, 'reopening uses the saved summary');
+  assert.equal(await page.evaluate(() => window.storyRequests.length), 6, 'reopening uses the saved summary');
   await openList(); await openNote(longTitle);
   for (const viewport of [desktopViewport, {width:390, height:844}]) {
     await page.setViewportSize(viewport);

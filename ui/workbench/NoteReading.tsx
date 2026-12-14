@@ -434,8 +434,8 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
         </div>
         <div className="qr-context-story" role="tabpanel" id={id+'-story-panel'} aria-labelledby={id+'-tab-story'} hidden={tab!=='story'}>
-          {tab==='story' && <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body}
-            discussionProjectId={discussionProjectId} controls={storyControls}/>}
+          <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body} visible={tab==='story'}
+            discussionProjectId={discussionProjectId} saveDraft={commitPlace} controls={storyControls}/>
         </div>
         <div ref={setCommentHost} className="qn-comments-scroll" role="tabpanel" tabIndex={0} id={id+'-comments-panel'}
           aria-labelledby={id+'-tab-comments'} hidden={tab!=='comments'}>

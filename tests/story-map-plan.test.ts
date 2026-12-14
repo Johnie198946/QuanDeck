@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readStoryMapAnswer, cachedStoryMapPlan, requestStoryMapPlan, savedStoryMapWorld, storyMapVersion} from '../src/data/storyMapPlan';
 import type {StoryStop} from '../src/data/storyMap';
 
-const stop: StoryStop = {id:'river',title:'河畔走访',level:1,parentId:null,excerpt:'访问三位研究员。'};
+const stop: StoryStop = {id:'river',authoredHeading:true,title:'河畔走访',level:1,parentId:null,excerpt:'访问三位研究员。'};
 const plan = {theme:'travel',worldSeed:'quiet river',sections:[{id:'river',landmarkTheme:'science',summary:'河畔走访访问了三位研究员。',highlights:['三位研究员']}]};
 assert.deepEqual(readStoryMapAnswer(JSON.stringify(plan),[stop]),plan);
 const illustrated = {...plan,sections:[{...plan.sections[0],landmark:'lighthouse'}]};

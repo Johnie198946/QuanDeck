@@ -13,12 +13,8 @@ const isText = (v:unknown, max:number): v is string => typeof v === 'string' && 
 const isObject = (v:unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function needsStoryAnalysis(body:string, stops:StoryStop[]) {
-  if (!body.trim()) return false;
-  // Numbered prose headings are useful as a preview, but may only cover part of the note.
-  const headings = body.replace(/^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})[^\n]*$/gm, '')
-    .match(/^#{1,6}[ \t]+\S/gm) ?? [];
-  return stops.length < 2 || headings.length < stops.length ||
-    headings.length > stops.length + 1;
+  // The writer already recognizes formatted headings and excludes code and embedded cards.
+  return !!body.trim() && !stops.some(stop=>stop.authoredHeading);
 }
 
 export async function storyMapVersion(noteId:string, title:string, body:string, stops:StoryStop[], discussionProjectId?:string) {
