@@ -1,0 +1,342 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { StoryStop, StoryTheme } from '../../../src/data/storyMap';
+import { Icon } from '../../../src/components/ui/Icon';
+import { LandmarkIcon, LandmarkPortrait, MapLandmarkLabel } from './StoryLandmarks';
+import { Boat, Footbridge, Terrain, Trailhead, variation, StationRing, AtlasWater } from './StoryMapTerrain';
+import './story-map.css';
+import {ResearchExplorer} from './ResearchExplorer';
+
+type Insight = { summary: string; highlights: string[] };
+interface Props {
+  noteId: string;
+  title: string;
+  theme: StoryTheme;
+  stops: StoryStop[];
+  activeId: string | null;
+  hoveredId?: string | null;
+  worldSeed?: string;
+  sectionInsights?: Record<string, Insight>;
+  onNavigate: (id: string) => void;
+}
+
+type Point = { x: number; y: number };
+const mapWidth = 560;
+const rowHeight = 196;
+function hash(text: string) {
+  let value = 2166136261;
+  for (const c of text) value = Math.imul(value ^ c.charCodeAt(0), 16777619);
+  return value >>> 0;
+}
+
+function plot(stops: StoryStop[], seed: number) {
+  const rows: {stops: StoryStop[]; seed: number; chapter: number; slot: number; flip: boolean; continuation: boolean}[] = [];
+  let chapter = -1;
+  for (const stop of stops) {
+    const previous = rows.at(-1);
+    if (!previous || stop.level === 1) {
+      // A title edit may change the DOM identity after reopen. Only the note and
+      // structural slot place pins and terrain. The heading supplies the landmark.
+      chapter++;
+      const flip = (chapter % 2 === 1) !== (variation(seed, 48) > .5);
+      rows.push({stops: [stop], seed: seed ^ Math.imul(chapter + 1, 65537), chapter, slot: 0, flip, continuation: false});
+    } else if (previous.stops.length === 3) {
+      rows.push({stops: [stop], seed: seed ^ Math.imul(previous.chapter + 1, 65537) ^ Math.imul(previous.slot + 1, 193), chapter: previous.chapter, slot: previous.slot + 1, flip: !previous.flip, continuation: true});
+    } else previous.stops.push(stop);
+  }
+  const islands = rows.map((row, index) => {
+    const placement = seed ^ Math.imul(row.chapter, 65537) ^ Math.imul(row.slot, 193);
+    const y = 148 + index * rowHeight + variation(placement, 32) * 19;
+    const pins = row.stops.map((_, col) => {
+      const x = [96, 281, 460][col] + (variation(placement, 12 + col) - .5) * 49;
+      return {x: row.flip ? mapWidth - x : x, y: y + variation(placement, col) * 28};
+    });
+    const min = Math.min(...pins.map(p => p.x)), max = Math.max(...pins.map(p => p.x));
+    return {...row, pins, x: (max + min) / 2 + (variation(row.seed, 25) - .5) * 31, y: y - 5, rx: (max - min) / 2 + 91 + variation(row.seed, 19) * 26, ry: 88 + variation(row.seed, 67) * 26};
+  });
+  const points = islands.flatMap(row => row.pins);
+  const roads = points.slice(1).map((to, index) => {
+    const from = points[index];
+    const bend = (variation(seed, 14 + index) - .5) * 48;
+    if (to.y - from.y > 100) {
+      const halfway = (from.y + to.y) / 2;
+      return `M${from.x} ${from.y} C${from.x + bend} ${halfway} ${to.x + bend} ${halfway} ${to.x} ${to.y}`;
+    }
+    const sway = (to.x > from.x ? 1 : -1) * (45 + bend / 2);
+    return `M${from.x} ${from.y} C${from.x + sway} ${from.y + 39} ${to.x - sway} ${to.y - 30} ${to.x} ${to.y}`;
+  });
+  return { islands, points, roads, height: islands.length ? 108 + islands.length * rowHeight : 0 };
+}
+
+function Traveler({ points, paths, index, layoutKey, reading }: {
+  points: Point[];
+  paths: React.RefObject<(SVGPathElement | null)[]>;
+  index: number;
+  layoutKey: string;
+  reading: boolean;
+}) {
+  const marker = useRef<SVGGElement>(null);
+  const position = useRef({ key: '', step: index, x: points[index].x, facing: 1 });
+  useLayoutEffect(() => {
+    const current = position.current;
+    const el = marker.current;
+    if (!el) return;
+    const render = (point: Point, step: number, bounce = 0) => {
+      const movement = point.x - current.x;
+      if (Math.abs(movement) > .1) current.facing = Math.sign(movement);
+      el.setAttribute('transform', `translate(${point.x} ${point.y - bounce}) scale(${current.facing} 1)`);
+      current.step = step;
+      current.x = point.x;
+    };
+    const arrive = () => {
+      el.dataset.motion = 'idle';
+      render(points[index],index);
+    };
+    const entry = current.key === '';
+    const reflow = current.key !== layoutKey;
+    current.key = layoutKey;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    if ((!entry && (reflow || current.step === index)) || reduced.matches) {
+      arrive();
+      return;
+    }
+    const start = performance.now(), startStep = current.step, distance = index - startStep;
+    const duration = entry ? 380 : Math.min(1400, 430 + 120 * Math.abs(distance));
+    let frame = 0;
+    el.dataset.motion = 'walking';
+    if (entry) {
+      const target = points[index];
+      current.x = target.x - 16;
+      render({x:current.x, y:target.y + 4}, index);
+    } else if (Math.abs(points[index].x - current.x) < .1) {
+      current.facing = distance >= 0 ? 1 : -1;
+    }
+    function walk(now: number) {
+      const t = Math.min(1, (now - start) / duration);
+      if (t === 1 || reduced.matches) { arrive(); return; }
+      const progress = t * t * (3 - 2 * t);
+      const lift = Math.abs(Math.sin((now - start) * Math.PI / 160)) * 1.6;
+      if (entry) {
+        const target = points[index];
+        render({x:target.x - 16 * (1-progress), y:target.y + 4 * (1-progress)},index,lift);
+      } else {
+        const step = startStep + distance * progress;
+        const segment = Math.min(points.length - 2, Math.floor(step));
+        const path = paths.current[segment];
+        if (!path) { arrive(); return; }
+        render(path.getPointAtLength(path.getTotalLength() * (step - segment)),step,lift);
+      }
+      frame = requestAnimationFrame(walk);
+    }
+    frame = requestAnimationFrame(walk);
+    return () => cancelAnimationFrame(frame);
+  }, [points, paths, index, layoutKey]);
+  return <g ref={marker} data-traveler="" data-reading={reading || undefined} pointerEvents="none"><ResearchExplorer/></g>;
+}
+
+function HighlightedSummary({insight}: {insight: Insight}) {
+  const parts = [];
+  const words = [...new Set(insight.highlights.map(word => word.trim()).filter(Boolean))].sort((a,b) => b.length - a.length);
+  let offset = 0;
+  while (offset < insight.summary.length) {
+    let at = insight.summary.length, match = '';
+    for (const word of words) {
+      const start = insight.summary.indexOf(word, offset);
+      if (start >= 0 && start < at) { at = start; match = word; }
+    }
+    parts.push(insight.summary.slice(offset, at));
+    if (!match) break;
+    parts.push(<mark key={at} data-color={words.indexOf(match) % 4}>{match}</mark>);
+    offset = at + match.length;
+  }
+  return <p className="qs-story-summary">{parts}</p>;
+}
+
+function ChapterCard({stop, theme, seed, insight, id, frame, anchor, viewport, onEnter, onLeave}: {
+  stop: StoryStop; theme: StoryTheme; seed: number; insight?: Insight; id: string;
+  frame: RefObject<HTMLElement | null>; anchor: SVGGElement | undefined; viewport: RefObject<HTMLDivElement | null>;
+  onEnter: () => void; onLeave: () => void;
+}) {
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const pane = frame.current, node = card.current, port = viewport.current;
+    if (!pane || !node || !anchor || !port) return;
+    function place() {
+      if (!pane || !node || !anchor) return;
+      const bounds = pane.getBoundingClientRect(), pin = anchor.getBoundingClientRect();
+      const inset = 8, gap = 6, toolbarBottom = 55;
+      const left = pin.left - bounds.left, right = pin.right - bounds.left;
+      const top = pin.top - bounds.top, bottom = pin.bottom - bounds.top;
+      const rightSpace = bounds.width - inset - right - gap;
+      const sideSpace = Math.floor(Math.max(left - gap - inset, rightSpace));
+      let x: number, y: number;
+      if (sideSpace >= 190) {
+        node.style.maxWidth = sideSpace + 'px';
+        node.style.removeProperty('max-height');
+        const h = node.offsetHeight;
+        x = rightSpace >= node.offsetWidth ? right + gap : left - gap - node.offsetWidth;
+        y = Math.min(bounds.height - h - inset, Math.max(toolbarBottom, (top + bottom - h) / 2));
+      } else {
+        node.style.removeProperty('max-width');
+        // Keep a wrapped label clickable even when a long card needs to scroll.
+        const belowTop = Math.max(toolbarBottom, bottom + gap);
+        const aboveBottom = Math.min(bounds.height - inset, top - gap);
+        const below = bounds.height - inset - belowTop;
+        const above = aboveBottom - toolbarBottom;
+        const contentHeight = node.scrollHeight + node.offsetHeight - node.clientHeight;
+        const placeBelow = below >= contentHeight || below >= above;
+        node.style.maxHeight = Math.max(0, placeBelow ? below : above) + 'px';
+        x = (left + right - node.offsetWidth) / 2;
+        y = placeBelow ? belowTop : aboveBottom - node.offsetHeight;
+      }
+      node.style.left = Math.max(inset, Math.min(x, bounds.width - node.offsetWidth - inset)) + 'px';
+      node.style.top = Math.max(inset, y) + 'px';
+      node.style.visibility = bottom < 0 || top > bounds.height ? 'hidden' : 'visible';
+    }
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(pane); observer.observe(node);
+    port.addEventListener('scroll', place, {passive:true});
+    return () => { observer.disconnect(); port.removeEventListener('scroll', place); };
+  }, [anchor, frame, viewport, stop]);
+  return <aside id={id} ref={card} role="tooltip" className="qs-story-card" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+    <LandmarkPortrait theme={stop.landmarkTheme || theme} landmark={stop.landmark} label={stop.title} seed={seed}/>
+    <div className="qs-story-card-copy">
+      <div className="qs-story-card-title">
+        <LandmarkIcon theme={stop.landmarkTheme || theme} label={stop.title} landmark={stop.landmark}/>
+        <h3>{stop.title}</h3>
+      </div>
+      {(insight?.summary || stop.excerpt) && <small>
+        <Icon name={insight?.summary ? 'ask-ai' : 'pencil'} size={13}/>{insight?.summary ? 'Agent 摘要' : '原文摘录'}
+      </small>}
+      {insight?.summary ? <HighlightedSummary insight={insight}/> : stop.excerpt && <p>{stop.excerpt}</p>}
+    </div>
+  </aside>;
+}
+
+export default function StoryMap({ noteId, theme, title, stops, activeId, hoveredId, worldSeed, sectionInsights, onNavigate }: Props) {
+  const seed = hash(noteId + '|' + (worldSeed || ''));
+  const geometry = useMemo(() => plot(stops, seed), [stops, seed]);
+  const { islands, points, roads } = geometry;
+  const layoutKey = JSON.stringify(points);
+  const index = Math.max(0, stops.findIndex(stop => stop.id === activeId));
+  const paths = useRef<(SVGPathElement | null)[]>([]);
+  const frame = useRef<HTMLElement>(null), viewport = useRef<HTMLDivElement>(null);
+  const nodes = useRef(new Map<string, SVGGElement>());
+  const [portHeight, setPortHeight] = useState(560);
+  const [localHover, setLocalHover] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const symbols = useId();
+  const cardId = localHover ?? hoveredId;
+  const cardStop = cardId && cardId !== dismissed ? stops.find(stop => stop.id === cardId) : undefined;
+
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    if (!pane) return;
+    const measure = () => { if (pane.clientWidth) setPortHeight(Math.ceil(mapWidth * pane.clientHeight / pane.clientWidth)); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, []);
+  const worldHeight = Math.max(portHeight, geometry.height || 290);
+  const offsetY = geometry.height ? (worldHeight - geometry.height) * .48 : 0;
+  const cameraIndex = hoveredId ? stops.findIndex(stop => stop.id === hoveredId) : index;
+  const cameraY = points[cameraIndex]?.y;
+  useLayoutEffect(() => {
+    const pane = viewport.current;
+    if (!pane || cameraY === undefined) return;
+    const scale = pane.clientWidth / mapWidth;
+    pane.scrollTo({top: (cameraY + offsetY - 18) * scale - pane.clientHeight / 2,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  }, [cameraY, offsetY, portHeight]);
+  useEffect(() => () => clearTimeout(leaveTimer.current), []);
+  useEffect(() => { setDismissed(null); }, [hoveredId]);
+  useEffect(() => {
+    if (!cardId) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { clearTimeout(leaveTimer.current); setDismissed(cardId); setLocalHover(null); }
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [cardId]);
+  function show(id: string) { clearTimeout(leaveTimer.current); setDismissed(null); setLocalHover(id); }
+  function leave() { clearTimeout(leaveTimer.current); leaveTimer.current = setTimeout(() => setLocalHover(null), 210); }
+  function close() { clearTimeout(leaveTimer.current); setDismissed(cardId ?? null); setLocalHover(null); }
+  function go(i: number) {
+    if (!stops[i]) return;
+    onNavigate(stops[i].id);
+  }
+  const emptyX = 220 + variation(seed, 31) * 115;
+  const emptyY = Math.max(115, worldHeight * .52);
+  return <section className="qs-story" aria-label={title ? title + '的叙事地图' : '叙事地图'} ref={frame}
+    tabIndex={0}
+    onPointerDown={e => { if (!(e.target as Element).closest('.qs-story-stop,.qs-story-card')) close(); }}
+    onKeyDown={e => {
+      if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (e.key === 'Escape') { close(); e.preventDefault(); }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const next = index + (e.key === 'ArrowRight' ? 1 : -1);
+        if (stops[next]) { go(next); nodes.current.get(stops[next].id)?.focus({preventScroll:true}); }
+      }
+    }}>
+    <div className="qs-story-viewport" ref={viewport}>
+      <svg data-world="" viewBox={`0 0 ${mapWidth} ${worldHeight}`} role="group" aria-label="章节路线">
+        <AtlasWater height={worldHeight} seed={seed}/>
+        <Terrain x={variation(seed, 5) < .5 ? 52 : 497} y={portHeight * .177} rx={58} ry={29} seed={seed} theme={theme}/>
+        <Terrain x={variation(seed, 6) < .5 ? -9 : 574} y={worldHeight + 14} rx={152} ry={84} seed={seed + 8} theme={theme}/>
+        <g transform={`translate(0 ${offsetY})`}>
+          {islands.map((island, row) => <g key={island.stops[0].id}>
+            {island.continuation && <Terrain x={island.pins[0].x} y={island.y - rowHeight / 2} rx={49} ry={68} seed={island.seed} theme={theme}/>}
+            <Terrain {...island} x={island.x * .79 + 280 * .21} rx={Math.max(169, island.rx + 46)}
+              ry={island.ry + 37} theme={theme}/>
+            {island.stops.length < 3 && <g>
+              <Terrain x={island.flip ? 49 : 511}
+                y={island.y - 62 + variation(island.seed, 15) * 82}
+                rx={42 + variation(island.seed, 27) * 57} ry={54} seed={island.seed + 8} theme={theme}/>
+              {row % 4 === 1 && <Boat x={island.flip ? 91 : 467} y={island.y + 62} size={.78}/>}
+            </g>}
+          </g>)}
+          <g fill="none" strokeLinecap="round" aria-hidden="true">
+            {roads.map((d, i) => <g key={i}>
+              <path d={d} stroke={i < index ? '#98a397' : '#b6bdb1'} strokeWidth="7.8"/>
+              <path d={d} ref={el => { paths.current[i] = el; }} stroke="#fffefa" strokeWidth="5.8"/>
+              {i < index && <path d={d} stroke="#7a8679" strokeWidth="1.15" strokeDasharray="1 5"/>}
+              {points[i + 1].y - points[i].y > 100 && <Footbridge d={d}/>}
+            </g>)}
+          </g>
+          {stops.map((stop, i) => {
+            const { x, y } = points[i];
+            const neighbors = [points[i-1],points[i+1]].filter(p=>p && Math.abs(p.y-y)<rowHeight/2);
+            const left = Math.max(6-x, ...neighbors.filter(p=>p.x<x).map(p=>(p.x-x)/2+4));
+            const right = Math.min(mapWidth-6-x, ...neighbors.filter(p=>p.x>x).map(p=>(p.x-x)/2-4));
+            return <g key={stop.id} ref={el => { if (el) nodes.current.set(stop.id, el); else nodes.current.delete(stop.id); }}
+              className="qs-story-stop" role="button" tabIndex={0} aria-label={stop.title}
+              aria-describedby={cardStop?.id === stop.id ? symbols + '-card' : undefined}
+              aria-current={i === index ? 'step' : undefined} transform={`translate(${x} ${y})`}
+              onPointerEnter={() => show(stop.id)} onPointerLeave={leave} onFocus={() => show(stop.id)} onBlur={leave}
+              onClick={() => { go(i); show(stop.id); }}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(i); show(stop.id); } }}>
+              <StationRing active={i===index}/>
+              <MapLandmarkLabel theme={stop.landmarkTheme || theme} label={stop.title} landmark={stop.landmark}
+                major={stop.level===1} left={left} right={right}/>
+            </g>;
+          })}
+          {!!points.length && <Traveler points={points} paths={paths} index={index} layoutKey={layoutKey} reading={!!cardStop}/>}
+        </g>
+        {!points.length && <g>
+          <Terrain x={emptyX} y={emptyY} rx={247} ry={160} seed={seed + 7} theme={theme}/>
+          <Terrain x={emptyX < 278 ? 504 : 49} y={emptyY - 139} rx={132} ry={83} seed={seed + 9} theme={theme}/>
+          <Terrain x={emptyX < 278 ? 51 : 491} y={emptyY + 147} rx={103} ry={71} seed={seed + 12} theme={theme}/>
+          <g transform={`translate(${emptyX} ${emptyY})`}><Trailhead/></g>
+          <Boat x={emptyX + (emptyX < 278 ? 143 : -143)} y={emptyY + 191}/>
+          <g transform={`translate(${emptyX + 7} ${emptyY + 26})`} data-traveler="" data-motion="idle"><ResearchExplorer/></g>
+        </g>}
+      </svg>
+    </div>
+    {cardStop && <ChapterCard id={symbols + '-card'} stop={cardStop} theme={theme} seed={hash(cardStop.title) ^ seed}
+      insight={sectionInsights?.[cardStop.id]} frame={frame} anchor={nodes.current.get(cardStop.id)} viewport={viewport}
+      onEnter={() => clearTimeout(leaveTimer.current)} onLeave={leave}/>}
+  </section>;
+}

@@ -784,7 +784,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     </div>}
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
-  const layout=readingLayout ? <NoteReading onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
+  const layout=readingLayout ? <NoteReading discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
     localBody.current=undefined;
     await insertGalleryReference(session,file,info);
   }} stageRouteCard={(key,card)=>editDraft(session,{routeCards:{...session.view.routeCards,[key]:card}})}

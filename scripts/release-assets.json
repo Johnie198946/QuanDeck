@@ -405,6 +405,21 @@
       "path": "src/assets/receipt-scenes/gion-kifune-corridor.webp",
       "sha256": "4ceab4e026cd163c1b3c0203088f4e5c4f3e1fffb6c94dfaa6d3801380079506",
       "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/storyMap/art/chapter-landmarks.webp",
+      "sha256": "3ca8096c808a0ad83798b03ce59d80286889670a2b10075e6a38f547050ab1be",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/storyMap/art/field-postcard.webp",
+      "sha256": "e4fde4df98b47e7fb2b73cde167a2da50d78cdcdaf16db6afa919c8c60ace984",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/storyMap/art/field-researcher.webp",
+      "sha256": "0f37f17b0afa6b199186ddbee363e67f8031b9d801cdaa8e3dd7bda94a4a3bb6",
+      "category": "product-artwork"
     }
   ]
 }

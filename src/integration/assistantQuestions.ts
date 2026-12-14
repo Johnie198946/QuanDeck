@@ -1,6 +1,7 @@
 import type { NoteEvidenceReceipt, PublicKnowledgeSource, UnreadKnowledgeSource } from '../data/knowledgeNotes';
 
 interface NoteQuestionRequest {
+  notePurpose?: 'story-map';
   htmlAnnotationContext?:string;
   requestId: string;
   noteId: string;

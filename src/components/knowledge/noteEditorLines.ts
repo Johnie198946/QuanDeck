@@ -4,7 +4,7 @@ interface VisibleLine { range: Range; text: string }
 export interface WriterLine extends VisibleLine { lineIndex: number }
 const blocks = new Set('P DIV LI BLOCKQUOTE H1 H2 H3 H4 H5 H6 PRE TR'.split(' '));
 
-function visibleLines(root: HTMLElement): VisibleLine[] {
+export function visibleLines(root: HTMLElement): VisibleLine[] {
   const lines: VisibleLine[] = [];
   let range: Range | undefined;
   let text = '';

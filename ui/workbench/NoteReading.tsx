@@ -38,6 +38,7 @@ import { linkedPlace, parseItinerary, type ReadingLocation, type SavedItinerary 
 import { readingTextUpdates, readingUpdates } from './readingUpdates';
 import { useNoteCover } from './coverStore';
 import { ReadingDrawerResize } from './ReadingDrawerResize';
+import { NoteStoryMap } from './storyMap/NoteStoryMap';
 import './note-reading.css';
 import './note-message-panel.css';
 import './review-floating-tabs.css';
@@ -47,10 +48,11 @@ const labels={updates:'更新',messages:'消息',place:'地点',image:'图片',f
 const standardDetails = ['updates','messages','image','files'] as const;
 type PlaceView = Extract<ReadingView,{kind:'place'}>;
 type DetailView = Exclude<ReadingView,{kind:'place'|'comments'}>;
-const contextTabs = ['comments','map'] as const;
+const contextTabs = ['story','comments','map'] as const;
+const contextLabels = { comments:'批注', map:'地图', story:'叙事地图' };
 const neverAnchors:ReceiptAnchor[]=[];
 const noProjects:{events:ScheduleProgress[]}[]=[];
-type Props={onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
+type Props={discussionProjectId?:string;onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
   progress:ProgressRow[];projectMarks:{events:ScheduleProgress[]}[];anchors?:ReceiptAnchor[];files:OutputAttachment[];urls:ReadonlyMap<string,string>;projects:Snapshot[];onSavePlace:(previous:ReadingLocation,route:SavedItinerary)=>Promise<void>;stageRouteCard?:(id:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;commitPlace:()=>Promise<unknown>;onOpenReceipt:OpenNoteReceipt};
 function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:RuntimeAttachmentPreview}) {
   const [data,setData]=useState(ready), [error,setError]=useState('');
@@ -58,7 +60,7 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
     {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status">正在读取附件…</p>}</>;
 }
-export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
+export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
   const detailKinds=trips.length?[...standardDetails,'calendar' as const]:standardDetails;
   const layoutQuery='(max-width: 760px)';
@@ -79,6 +81,7 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
   const [mapView,setMapView]=useState<PlaceView>();
   const [commentId,setCommentId]=useState<string>();
   const [commentHost,setCommentHost]=useState<HTMLDivElement|null>(null);
+  const [storyControls,setStoryControls]=useState<HTMLDivElement|null>(null);
   const split=useRef<HTMLDivElement>(null), contextPane=useRef<HTMLElement>(null);
   const contextTrigger=useRef<HTMLElement|null>(null);
   const [shownReceipt,setShownReceipt]=useState<string>();
@@ -143,10 +146,11 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
     const previous = priorMap.current;
     priorMap.current = {noteId:note.id,geography};
     if (geography==='[]' || previous?.noteId===note.id && previous.geography===geography) return;
+    if (previous?.noteId === note.id && chosenTab === 'story') return;
     setTab('map');
     setMapView(undefined);
     setPanes(previous=>previous.narrow || previous.wide ? {wide:false,narrow:false} : previous);
-  },[note.id,geography]);
+  },[note.id,geography,chosenTab]);
   const selectedRoute=useMemo(()=>mapView?.mapRoute ?? (mapView && mapForLocation(mapView)),[mapView]);
   const sidebarRoutes=useMemo(()=>{
     if(mapView?.routeOnly && selectedRoute)return [{title:selectedRoute.from.label+' → '+selectedRoute.to?.label,route:selectedRoute}];
@@ -180,7 +184,7 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
   const showingGuide=!!mapView?.place && mapView.presentation!=='map';
   const hasComments=!!note.removedFollowUps?.length || !!note.annotations?.length || note.expansions?.some(answer=>answer.answer?.trim() && !answer.sourceIdeaId)
     || anchors.some(anchor=>anchor.receipts.some(isCommentReceipt));
-  const tab=chosenTab ?? (!emptyMap || !hasComments ? 'map' : 'comments');
+  const tab=chosenTab ?? (!emptyMap ? 'map' : hasComments ? 'comments' : 'story');
   function startAnnotation() {
     const editor=main.current?.querySelector<HTMLElement>('.qd-writer-content');
     const seed=main.current?.querySelector<HTMLElement>('[data-note-source]');
@@ -209,8 +213,8 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
     finally { setSavingAnnotation(false); }
   }
   function chooseContext(next:typeof tab) {
-    if (next==='comments')setMapExpanded(false);
-    else if(tab==='comments') {
+    if (next!=='map')setMapExpanded(false);
+    else if(tab!=='map') {
       setMapView(undefined);
       setMapVisit(visit=>visit+1);
     }
@@ -388,20 +392,22 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
         <ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>
         <div className="qr-context-bar">
           <div className="qr-context-switch" role="tablist" aria-label="笔记辅助内容">
-            {contextTabs.map(which=><button type="button" key={which} role="tab" id={id+'-tab-'+which}
+            {contextTabs.map((which,index)=><button type="button" key={which} role="tab" id={id+'-tab-'+which}
               aria-selected={tab===which} aria-controls={id+'-'+which+'-panel'} tabIndex={tab===which?0:-1}
               onClick={()=>chooseContext(which)} onKeyDown={event=>{
                 if(event.ctrlKey || event.metaKey || event.altKey)return;
                 let next:typeof tab;
                 switch(event.key){
-                  case 'ArrowLeft':case 'ArrowRight':next=which==='map'?'comments':'map';break;
-                  case 'Home':next='comments';break;
-                  case 'End':next='map';break;
+                  case 'ArrowLeft':next=contextTabs[(index+contextTabs.length-1)%contextTabs.length];break;
+                  case 'ArrowRight':next=contextTabs[(index+1)%contextTabs.length];break;
+                  case 'Home':next=contextTabs[0];break;
+                  case 'End':next=contextTabs[contextTabs.length-1];break;
                   default:return;
                 }
                 event.preventDefault();chooseContext(next);focusContext(next);
-              }}>{which==='map'?'地图':'批注'}</button>)}
+              }}>{contextLabels[which]}</button>)}
           </div>
+          {tab==='story' && <div className="qr-story-controls" ref={setStoryControls}/>}
           {tab==='comments' && <div className="qr-comment-controls">
             <label className="qr-comment-filter"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg><select aria-label="筛选批注" value={commentFilter} onChange={event=>setCommentFilter(event.target.value as typeof commentFilter)}>
               <option value="all">全部</option><option value="ai">AI 与任务</option><option value="mine">我的批注</option>
@@ -425,6 +431,10 @@ export function NoteReading({onInsertAnswer,onUploadPictures,onCitePicture,child
                 itinerary:location?.itinerary,readOnly:!location,routeOnly:mapView?.routeOnly})}/>}
           </div>}
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
+        </div>
+        <div className="qr-context-story" role="tabpanel" id={id+'-story-panel'} aria-labelledby={id+'-tab-story'} hidden={tab!=='story'}>
+          {tab==='story' && <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body}
+            discussionProjectId={discussionProjectId} saveDraft={commitPlace} controls={storyControls}/>}
         </div>
         <div ref={setCommentHost} className="qn-comments-scroll" role="tabpanel" tabIndex={0} id={id+'-comments-panel'}
           aria-labelledby={id+'-tab-comments'} hidden={tab!=='comments'}>

@@ -70,10 +70,10 @@ try {
   const initial=await columns();
   assert.ok(Math.abs(initial.context-initial.main)<2 && initial.gap>=12 && initial.gap<=20 && initial.border==='0px',JSON.stringify(initial));
   await surface.evaluate(el=>window.originalNoteEditor=el);
-  await commentsTab.press('ArrowLeft');
+  await commentsTab.press('ArrowRight');
   assert.equal(await mapTab.getAttribute('aria-selected'),'true');
   await drawer.getByRole('tabpanel',{name:'地图',exact:true}).waitFor();
-  await mapTab.press('ArrowRight');
+  await mapTab.press('ArrowLeft');
   await questionCard.waitFor();
   assert.equal(await questionCard.getAttribute('data-active'),'true');
   assert.ok(await surface.evaluate(el=>el===window.originalNoteEditor));

@@ -137,6 +137,7 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  storyMapPlan?: import('./storyMap').SavedStoryMapPlan;
   noteDate?: string;
   pictureAnalyses?: Record<string, import('./pictureAI').NotePictureAnalysis>;
   pictureGallery?: import('./notePictureGallery').PictureGallery;

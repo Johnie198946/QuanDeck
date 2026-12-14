@@ -440,3 +440,32 @@ test('selected travel answers return prose and cards from the same attested invo
   assert.equal(result.answer,prose);assert.deepEqual(result.travelCards,[card]);
   assert.equal(result.agentConnectionId,connection.connectionId);
 });
+
+test('story planning reuses the scoped note session, without travel tools, files or other project material', async () => {
+  for (const scoped of [false,true]) {
+    const project = scoped ? 'linked-project' : projectId;
+    const quote = JSON.stringify({title:'旅行调研',chapters:[{id:'a',title:'机会',source:'资料 https://example.org/ 以及 ![图片](attachment:private)'}]});
+    const input = {...request, notePurpose:'story-map', question:'生成叙事地图',selection:{quote,offset:0},
+      parentAnswerId:'foreign-answer', attachmentRefs:[{noteId:'other'}], ...(scoped && {discussionProjectId:project})};
+    const result = await relayNoteQuestion(input,{
+      projectId, connection, selectionOnly:true,
+      readLibrary:()=>assert.fail('story planning should only read supplied chapter excerpts'),
+      readDiscussionProject:()=>({id:project,name:'笔记项目',ledger:{private:'private-project-canary'}}),
+      lookupDirections:()=>assert.fail('no directions for a story world'),
+      noteTravelCardInstructions:()=>assert.fail('no travel recommendations in a story world'),
+      assist:request=>{
+        assert.equal(request.kind,'note-question');
+        assert.deepEqual(request.noteThread,{noteId:input.noteId, selectionSession:true});
+        assert.equal(request.projectId,project);
+        assert.equal(request.noteLinks,undefined);
+        assert.match(request.prompt,/worldSeed/);
+        assert.ok(request.prompt.endsWith(quote));
+        assert.ok(!request.prompt.includes('private-project-canary'));
+        return {...receipt,projectId:project,contextPolicy:'resumed-isolated-session',noteConversation:'resumed'};
+      },
+    });
+    assert.equal(result.answer,raw);
+    assert.equal(result.conversationMode,'resumed');
+    assert.equal(result.discussionProjectId,scoped ? project : undefined);
+  }
+});

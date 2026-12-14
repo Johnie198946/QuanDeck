@@ -32,6 +32,8 @@ try {
   await page.reload();
   const button=name=>page.getByRole('button',{name,exact:true});
   await button('帮你记').click();await button('普通笔记').click();
+  const geography=page.getByRole('tab',{name:'地图',exact:true});
+  await geography.click();
   const localMap=page.getByRole('region',{name:'当前位置区域地图'});
   await localMap.waitFor();
   await button('查看地点或路线 · 当前位置 · 东京附近').waitFor();
@@ -59,6 +61,7 @@ try {
   assert.equal(await page.evaluate(()=>window.geoCalls),before);
   await button('返回笔记库').click();
   await page.evaluate(()=>{window.syntheticFix=3;});await button('普通笔记').click();
+  await geography.click();
   await page.getByText(/定位超时/).waitFor();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].body),'整理今天的想法。');
   console.log('PASS automatic position, no outbound requests on open, local overview + zoom, shared header/map update, coarse opt-in link, denial, timeout, saved destination precedence and unchanged note.');

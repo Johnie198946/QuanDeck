@@ -1,0 +1,17 @@
+.qs-researcher-sheet { filter: saturate(.54); }
+[data-traveler][data-reading="true"] .qs-researcher-sheet {
+  transform: translateX(-492px);
+}
+[data-traveler][data-motion="walking"] .qs-story-idle {
+  animation: none;
+}
+[data-traveler][data-motion="walking"] .qs-researcher-sheet {
+  animation: qs-researcher-stride 320ms steps(1, end) infinite;
+}
+@keyframes qs-researcher-stride {
+  0%, 100% { transform: translateX(-164px); }
+  50% { transform: translateX(-328px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-traveler][data-motion="walking"] .qs-researcher-sheet { animation: none; }
+}

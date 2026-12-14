@@ -25,7 +25,7 @@ try {
   assert.equal(await page.locator('.qr-reading-drawer-title p').innerText(),'出发前核对时间。 山线半日 抵达后步行。');
   await panel.getByRole('tab',{name:'批注'}).click();
   await open('查看地点或路线 · 山线半日');
-  assert.equal(await panel.getByRole('tab',{name:'地图'}).getAttribute('aria-selected'),'true');
+  assert.equal(await panel.getByRole('tab',{name:'地图',exact:true}).getAttribute('aria-selected'),'true');
   await panel.getByRole('region',{name:'行程地图'}).waitFor();
   await open('添加笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
   await open('返回笔记库');await open('地点手记');
