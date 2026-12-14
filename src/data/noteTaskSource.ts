@@ -1,3 +1,4 @@
+import type {IdeaRunInput} from './noteIdeaFlow';
 import { hashText } from './contentHash';
 import { locateSelection, type KnowledgeNote, type ReceiptClipSource, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
 import { noteRequirement } from './noteRequirement';
@@ -17,6 +18,7 @@ export interface NoteSourceRef {
   selection?: NoteSelection;
   answerRef?: AnswerSourceRef;
   receiptSource?: ReceiptClipSource;
+  ideaRun?: IdeaRunInput;
 }
 
 /** An answer keeps its own original quote even after the note body changes. */
@@ -49,6 +51,8 @@ export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
 
 /** Separate two equal phrases selected at different points in the same line. */
 export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
+  if (source.ideaRun) return 'note-'+hashText(JSON.stringify(['idea-card',source.noteId,source.ideaRun.cardId,
+    source.ideaRun.inputs.map(input=>[input.from,input.id,input.version]),text]));
   if (source.receiptSource) {
     const {projectId,taskId,receiptId,offset,quote}=source.receiptSource;
     return 'note-'+hashText(JSON.stringify(['receipt',source.noteId,projectId,taskId,receiptId,offset,quote,text]));
@@ -70,6 +74,12 @@ export function dispatchSourceKey(source: NoteSourceRef, text: string, kind: 'li
 export function matchesNoteTaskSource(source: NoteSourceRef, text: string, key: string) {
   if (typeof source.noteId !== 'string' || !source.noteId || !Number.isSafeInteger(source.lineIndex) || source.lineIndex < 0 ||
       (source.todoId !== undefined && (typeof source.todoId !== 'string' || !source.todoId))) return false;
+  if (source.ideaRun !== undefined) {
+    const run=source.ideaRun;
+    return !!run && typeof run.cardId==='string' && !!run.cardId && Array.isArray(run.inputs) && run.inputs.every(input=>
+      !!input && [input.id,input.version,input.from,input.text].every(value=>typeof value==='string' && !!value)) &&
+      !!source.selection?.quote && !source.answerRef && !source.receiptSource && !source.todoId && key===noteSelectionTaskKey(source,text);
+  }
   if (source.receiptSource !== undefined) {
     const clip=source.receiptSource;
     return !!clip && [clip.receiptId,clip.projectId,clip.taskId,clip.quote].every(v=>typeof v==='string' && !!v.trim()) &&

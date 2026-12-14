@@ -59,7 +59,13 @@ export function toolBinaryCandidates(tool, { platform = process.platform, env = 
     seen.add(key); return true;
   });
   const names = tool === 'ego-browser' ? ['ego-browser'] : TOOLS[tool] || [];
-  return dirs.flatMap(dir => names.flatMap(name => (platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']).map(extension => paths.join(dir, name + extension))));
+  const candidates = dirs.flatMap(dir => names.flatMap(name => (platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']).map(extension => paths.join(dir, name + extension))));
+  if (tool === 'dsh' && platform === 'darwin') {
+    for (const directory of ['/Applications', paths.join(home, 'Applications')]) {
+      candidates.push(paths.join(directory, 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'cli', 'bin', 'dsh'));
+    }
+  }
+  return candidates;
 }
 const missingCLINote = tool => `未在 PATH 或标准安装目录找到 ${tool === 'dsh' ? 'DSH' : tool} CLI。可手动选择实际程序；${tool === 'dsh' ? '企业 Web GUI 可能独立托管，此结果不代表未安装。PowerShell 不是 DSH 入口。' : '此检测不涵盖独立桌面或 Web 版。'}`;
 

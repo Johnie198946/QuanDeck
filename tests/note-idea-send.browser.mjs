@@ -64,7 +64,7 @@ export async function verifyIdeaSend(page,origin) {
   await waitForProgress('正在发送');
   const sent=await page.evaluate(({source,other,send})=>{
     document.querySelector(send).click();
-    return {count:window.ideaRequests.length,question:window.ideaRequests[0].question,idea:window.ideaRequests[0].ideaContext.idea,
+    return {count:window.ideaRequests.length,question:window.ideaRequests[0].question,idea:window.ideaRequests[0].selection.quote,
       disabled:document.querySelector(send).disabled, source:JSON.parse(document.querySelector(source).dataset.qdBlock).id,
       otherHasStatus:!!document.querySelector(other+' .qnb-send-status')};
   },{source,other,send});
@@ -85,7 +85,7 @@ export async function verifyIdeaSend(page,origin) {
   await page.evaluate(answer=>{window.failAnswerSave=true;window.returnIdea(answer);},answer);
   await waitForProgress('模拟保存失败');
   await page.click(source+' [role="alert"] button');
-  await waitForProgress('回答已回填');
+  await waitForProgress('回答已保存');
   const saved=await page.evaluate(key=>({requests:window.ideaRequests.length,note:JSON.parse(localStorage.getItem(key)).notes[0]}),key);
   assert.equal(saved.requests,2,'retrying storage must keep the returned answer without resending');
   assert.equal(saved.note.expansions.length,1);
@@ -93,12 +93,9 @@ export async function verifyIdeaSend(page,origin) {
   assert.equal(saved.note.expansions[0].sourceIdeaId,sent.source);
   assert.ok(saved.note.body.includes(sent.source));
   await openNote();
-  const summary=source+' .qnr-tray';
-  await page.waitForSelector(summary);
-  assert.equal(await page.evaluate(s=>document.querySelector(s).getAttribute('aria-expanded'),summary),'false');
-  assert.equal(await page.evaluate(s=>document.querySelectorAll(s+' .qnr-tray').length,other),0);
-  await page.click(summary);
-  await page.waitForFunction(s=>document.querySelector(s+' .qnr-answer-document')?.textContent.includes('南出口'),source);
+  assert.equal(await page.locator(source+' .qnr-tray').count(),0);
+  await page.locator(source).getByRole('button',{name:'想法',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.qn-comment-card[data-active=true] .qn-comment-body')?.textContent.includes('南出口'));
   return {descriptionOnly:true,progress:true,retryRequest:true,retryStorage:true,identicalIdeasIsolated:true,reopenAndExpand:true};
 }
 

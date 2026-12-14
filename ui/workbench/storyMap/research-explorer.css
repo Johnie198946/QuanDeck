@@ -1,17 +1,38 @@
-.qs-researcher-sheet { filter: saturate(.54); }
+.qs-researcher-sheet, .qs-researcher-torso, .qs-researcher-binocular-sheet { filter: saturate(.54); }
 [data-traveler][data-reading="true"] .qs-researcher-sheet {
   transform: translateX(-492px);
 }
-[data-traveler][data-motion="walking"] .qs-story-idle {
-  animation: none;
+.qs-story-gait { display: none; }
+[data-traveler][data-motion="walking"] .qs-story-idle { display: none; }
+[data-traveler][data-motion="walking"] .qs-story-gait { display: inline; }
+
+.qs-story-binocular-pose { display: none; opacity: 0; pointer-events: none; transform-origin: 0 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-traveler][data-motion="idle"]:not([data-reading]) .qs-story-idle {
+    animation: qs-story-look-around 3.6s ease-in-out infinite, qs-story-binocular-hide 20s steps(1, end) 20s infinite;
+  }
+  [data-traveler][data-motion="idle"]:not([data-reading]) .qs-story-binocular-pose {
+    display: inline;
+    animation: qs-story-binocular-scan 20s steps(1, end) 20s infinite;
+  }
+  [data-traveler][data-motion="idle"]:not([data-reading]) .qs-researcher-binocular-sheet {
+    animation: qs-story-binocular-frames 20s steps(1, end) 20s infinite;
+  }
 }
-[data-traveler][data-motion="walking"] .qs-researcher-sheet {
-  animation: qs-researcher-stride 320ms steps(1, end) infinite;
+@keyframes qs-story-binocular-hide {
+  0% { opacity: 0; }
+  17% { opacity: 1; }
 }
-@keyframes qs-researcher-stride {
-  0%, 100% { transform: translateX(-164px); }
-  50% { transform: translateX(-328px); }
+@keyframes qs-story-binocular-scan {
+  0% { opacity: 1; }
+  17%, 100% { opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-traveler][data-motion="walking"] .qs-researcher-sheet { animation: none; }
+@keyframes qs-story-binocular-frames {
+  0%, 16%, 100% { transform: translateX(0); }
+  1% { transform: translateX(-164px); }
+  2.5%, 12% { transform: translateX(-328px); }
+  6%, 10.8% { transform: translateX(-492px); }
+  7.2% { transform: translateX(-656px); }
+  14% { transform: translateX(-820px); }
 }

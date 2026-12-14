@@ -1,18 +1,29 @@
 import { useCallback, useEffect } from 'react';
 import { usePassageToolbar } from './usePassageToolbar';
-import { createPortal } from 'react-dom';
 import type { NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { locateSelection, makeSelection } from '../../data/knowledgeNotes';
-import { ExperienceSaveAction } from './ExperienceSaveAction';
+import {NoteSelectionPrompt} from './NoteSelectionPrompt';
+import type {QuestionMaterials} from '../../data/knowledgeNotes';
 
 const answerRegion = '[data-experience-answer][data-experience-note]';
-type Picked = { answerId: string; selection: NoteSelection; left: number; top: number; container: Element };
+export type IdeaExcerpt = {answerId?:string; ideaId?:string; selection:NoteSelection};
+type Picked = IdeaExcerpt & {range:Range};
 function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undefined {
+  const pickField=():Picked|undefined=>{
+    const field=document.activeElement;
+    if(field instanceof HTMLTextAreaElement && field.dataset.ideaSelect && field.closest('.qd-note-edit')?.getAttribute('data-idea-note')===noteId) {
+      const start=field.selectionStart,end=field.selectionEnd;
+      if(start===end || !field.value.slice(start,end).trim())return;
+      const range=document.createRange();
+      range.selectNode(field);
+      return {ideaId:field.dataset.ideaSelect,selection:makeSelection(field.value,start,end),range};
+    }
+  };
   const selected = window.getSelection();
-  if (!selected || selected.rangeCount !== 1 || selected.isCollapsed) return;
+  if (!selected || selected.rangeCount !== 1 || selected.isCollapsed) return pickField();
   const range = selected.getRangeAt(0);
   const root = (range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement)?.closest<HTMLElement>(answerRegion);
-  if (!root || root.dataset.experienceNote !== noteId || !root.contains(range.endContainer)) return;
+  if (!root || root.dataset.experienceNote !== noteId || !root.contains(range.endContainer)) return pickField();
   const answerId = root.dataset.experienceAnswer;
   if (!answerId || !answers.some(a => a.id === answerId)) return;
   if (Array.from(root.querySelectorAll('button,input,textarea,summary')).some(el => range.intersectsNode(el))) return;
@@ -26,8 +37,7 @@ function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undef
   if (text.slice(offset, offset + quote.length) !== quote) return;
   const rect = Array.from(range.getClientRects()).find(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight);
   if (!rect) return;
-  return {answerId, selection: makeSelection(text, offset, offset+quote.length), left: Math.max(4, Math.min(innerWidth-40, rect.left)),
-    top: rect.top > 40 ? rect.top-38 : Math.max(4, Math.min(innerHeight-38, rect.bottom+3)), container: root.closest('dialog[open]') ?? document.body};
+  return {answerId,selection:makeSelection(text,offset,offset+quote.length),range:range.cloneRange()};
 }
 
 /** Reconnect the passage to the rendered answer, whose Markdown may differ from its visible text. */
@@ -54,9 +64,13 @@ function showSource(root: HTMLElement, selection: NoteSelection) {
   }
 }
 
-export function AnswerExperienceSelection({noteId, answers, onSave, target}: {
-  noteId: string; answers: readonly NoteExpansion[]; onSave: (answerId: string, selection: NoteSelection) => void;
-  target?: {answerId: string; selection: NoteSelection};
+export function AnswerExperienceSelection({noteId, answers, onSave, target, projects, busy, onAsk, onSend, onCollect}: {
+  noteId:string; answers:readonly NoteExpansion[]; onSave:(source:IdeaExcerpt)=>void;
+  target?:{answerId:string;selection:NoteSelection};
+  projects:{id:string;name:string}[];busy:boolean;
+  onAsk:(source:IdeaExcerpt,question:string,materials:QuestionMaterials)=>void;
+  onSend:(source:IdeaExcerpt)=>Promise<string|undefined>;
+  onCollect:(source:IdeaExcerpt)=>void;
 }) {
   const read=useCallback(()=>pick(noteId,answers),[noteId,answers]);
   const {picked,setPicked,toolbar}=usePassageToolbar(read);
@@ -73,7 +87,12 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target}: {
     return () => {cancelAnimationFrame(frame); if (typeof Highlight === 'function') CSS.highlights.delete('qd-experience-source');};
   }, [target, noteId]);
   if (!picked) return null;
-  return createPortal(<div className="qd-exp-answer-action" ref={toolbar} style={{left:picked.left, top:picked.top}}>
-    <ExperienceSaveAction onClick={() => {onSave(picked.answerId, picked.selection); setPicked(undefined); window.getSelection()?.removeAllRanges();}}/>
-  </div>, picked.container);
+  const dismiss=()=>setPicked(undefined);
+  return <NoteSelectionPrompt key={JSON.stringify([picked.answerId,picked.ideaId,picked.selection.offset,picked.selection.quote])}
+    toolbarRef={toolbar} passage={{...picked,label:picked.selection.quote}} busy={busy} error="" projects={projects}
+    defaultProjectId={answers.find(answer=>answer.id===picked.answerId)?.discussionProjectId}
+    onDismiss={dismiss} onSaveExperience={()=>{onSave(picked);dismiss();window.getSelection()?.removeAllRanges();}}
+    onAsk={(question,materials)=>{onAsk(picked,question,materials);dismiss();window.getSelection()?.removeAllRanges();}}
+    onSend={async()=>{const error=await onSend(picked);if(!error)dismiss();return error;}}
+    onCollect={()=>{onCollect(picked);dismiss();}}/>;
 }

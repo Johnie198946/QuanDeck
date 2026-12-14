@@ -36,6 +36,9 @@ interface Props {
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>;
   onOpenAnswer:(id:string)=>void;
   conversation?:CommentConversation;
+  ideaRuns?: import('../../data/noteIdeaFlow').IdeaTaskRun[];
+  renderIdeaSidebar?:React.ComponentProps<typeof NoteCommentTrack>['renderIdeaSidebar'];
+  renderIdeaActions?:React.ComponentProps<typeof NoteCommentTrack>['renderIdeaActions'];
   read?: string[];
   onOpen: OpenNoteReceipt;
 }
@@ -90,7 +93,7 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, read, onRead,
   })}</>;
 }
 
-export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen}:Props) {
+export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen,renderIdeaActions,renderIdeaSidebar,ideaRuns}:Props) {
   const reading = useReadingDetail();
   const hasCommentDrawer=!!reading;
   const [expandedAnswer,setExpandedAnswer]=useState<string>();
@@ -298,7 +301,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
-      onOpenAnswer={onOpenAnswer} conversation={conversation} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
+      onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaActions={renderIdeaActions} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
     {trays.map(({host,anchors:group,answers:questions,key})=>{
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
@@ -308,7 +311,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         )}</ul> : questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
           library={library} imageUrls={imageUrls} files={library.notes.find(n=>n.id===noteId)?.attachments}
           revision={{selection,apply:applyRevision}} open={()=>onOpenAnswer(answer.id)}/>)}
-        <InlineTaskReceipts anchors={group} projects={projects} includeDeliveries={hasCommentDrawer} read={read} onRead={id=>void acknowledge([id])} onOpen={onOpen}/>
+        <InlineTaskReceipts anchors={hasCommentDrawer && ideaRuns?.length ? group.map(anchor=>{
+          const belongs=(row:{projectId:string;taskId:string})=>ideaRuns.some(run=>run.projectId===row.projectId && run.taskId===row.taskId);
+          return {...anchor,sources:anchor.sources?.filter(row=>!belongs(row)),receipts:anchor.receipts.filter(row=>!belongs(row))};
+        }) : group} projects={projects} includeDeliveries={hasCommentDrawer} read={read} onRead={id=>void acknowledge([id])} onOpen={onOpen}/>
         {!hasCommentDrawer && group.map(anchor=>{
           const selection=receiptSelection(anchor,body);
           const latest=new Map<string,NoteReceipt>();

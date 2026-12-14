@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { StoryStop, StoryTheme } from '../../../src/data/storyMap';
 import { Icon } from '../../../src/components/ui/Icon';
 import { LandmarkIcon, LandmarkPortrait, MapLandmarkLabel } from './StoryLandmarks';
 import { Boat, Footbridge, Terrain, Trailhead, variation, StationRing, AtlasWater } from './StoryMapTerrain';
 import './story-map.css';
-import {ResearchExplorer} from './ResearchExplorer';
+import {ResearchExplorer, explorerFootfalls} from './ResearchExplorer';
 
 type Insight = { summary: string; highlights: string[] };
 interface Props {
@@ -23,6 +23,7 @@ interface Props {
 type Point = { x: number; y: number };
 const mapWidth = 560;
 const rowHeight = 196;
+const runSpeed = 100; // SVG units per second along the road.
 function hash(text: string) {
   let value = 2166136261;
   for (const c of text) value = Math.imul(value ^ c.charCodeAt(0), 16777619);
@@ -68,28 +69,29 @@ function plot(stops: StoryStop[], seed: number) {
   return { islands, points, roads, height: islands.length ? 108 + islands.length * rowHeight : 0 };
 }
 
-function Traveler({ points, paths, index, layoutKey, reading }: {
+function Traveler({ points, paths, index, layoutKey, reading, onTravel }: {
   points: Point[];
   paths: React.RefObject<(SVGPathElement | null)[]>;
   index: number;
   layoutKey: string;
   reading: boolean;
+  onTravel: (y: number) => void;
 }) {
   const marker = useRef<SVGGElement>(null);
-  const position = useRef({ key: '', step: index, x: points[index].x, facing: 1 });
+  const position = useRef({ key: '', step: index, facing: 1 });
   useLayoutEffect(() => {
     const current = position.current;
     const el = marker.current;
     if (!el) return;
-    const render = (point: Point, step: number, bounce = 0) => {
-      const movement = point.x - current.x;
-      if (Math.abs(movement) > .1) current.facing = Math.sign(movement);
-      el.setAttribute('transform', `translate(${point.x} ${point.y - bounce}) scale(${current.facing} 1)`);
+    const footfalls = explorerFootfalls(el);
+    const render = (point: Point, step: number, bounce = 0, facing = current.facing) => {
+      el.setAttribute('transform', `translate(${point.x} ${point.y - bounce}) scale(${facing} 1)`);
       current.step = step;
-      current.x = point.x;
+      current.facing = facing;
     };
     const arrive = () => {
       el.dataset.motion = 'idle';
+      delete el.dataset.following;
       render(points[index],index);
     };
     const entry = current.key === '';
@@ -100,37 +102,67 @@ function Traveler({ points, paths, index, layoutKey, reading }: {
       arrive();
       return;
     }
-    const start = performance.now(), startStep = current.step, distance = index - startStep;
-    const duration = entry ? 380 : Math.min(1400, 430 + 120 * Math.abs(distance));
-    let frame = 0;
-    el.dataset.motion = 'walking';
-    if (entry) {
-      const target = points[index];
-      current.x = target.x - 16;
-      render({x:current.x, y:target.y + 4}, index);
-    } else if (Math.abs(points[index].x - current.x) < .1) {
-      current.facing = distance >= 0 ? 1 : -1;
+    const startStep = current.step;
+    const firstSegment = Math.floor(Math.min(startStep, index));
+    const endStep = Math.max(startStep, index);
+    const route: {path: SVGPathElement; index: number; length: number; from: number; to: number}[] = [];
+    for (let segment = firstSegment; segment < endStep && !entry; segment++) {
+      const path = paths.current[segment];
+      if (!path) { arrive(); return; }
+      const length = path.getTotalLength();
+      route.push({path, index: segment, length,
+        from: Math.max(0, Math.min(startStep, index) - segment) * length,
+        to: Math.min(1, endStep - segment) * length});
     }
-    function walk(now: number) {
-      const t = Math.min(1, (now - start) / duration);
-      if (t === 1 || reduced.matches) { arrive(); return; }
-      const progress = t * t * (3 - 2 * t);
-      const lift = Math.abs(Math.sin((now - start) * Math.PI / 160)) * 1.6;
+    const forward = index > startStep;
+    if (!forward) route.reverse();
+    let pathLength = 0;
+    const routeLegs = route.map(segment => {
+      const start = pathLength;
+      pathLength += segment.to - segment.from;
+      return {...segment, start, end: pathLength};
+    });
+    const distance = entry ? 16 : pathLength;
+    if (distance <= 0) { arrive(); return; }
+    const duration = entry ? 380 : Math.max(500, distance * 1000 / runSpeed);
+    const start = performance.now();
+    let frame = 0;
+    function sample(traveled: number) {
+      const at = Math.max(0, Math.min(distance, traveled));
       if (entry) {
         const target = points[index];
-        render({x:target.x - 16 * (1-progress), y:target.y + 4 * (1-progress)},index,lift);
-      } else {
-        const step = startStep + distance * progress;
-        const segment = Math.min(points.length - 2, Math.floor(step));
-        const path = paths.current[segment];
-        if (!path) { arrive(); return; }
-        render(path.getPointAtLength(path.getTotalLength() * (step - segment)),step,lift);
+        return {point:{x:target.x - 16 + at, y:target.y + 4 * (1 - at / 16)}, step:index};
       }
+      const segment = routeLegs.find(segment => at <= segment.end) ?? routeLegs[routeLegs.length - 1];
+      const local = at - segment.start;
+      const length = forward ? segment.from + local : segment.to - local;
+      return {point:segment.path.getPointAtLength(length), step:segment.index + length / segment.length};
+    }
+    const groundAt = (at: number) => sample(at).point;
+    function stepAt(traveled: number) {
+      const {point, step} = sample(traveled);
+      const next = groundAt(traveled + .5);
+      const facing = Math.abs(next.x - point.x) > .1 ? Math.sign(next.x - point.x) : current.facing;
+      const lift = footfalls(groundAt, traveled, distance, facing);
+      render(point, step, lift, facing);
+      if (!entry) onTravel(point.y);
+    }
+    el.dataset.motion = 'walking';
+    if (!entry) el.dataset.following = '';
+    stepAt(0);
+    function walk(now: number) {
+      const progress = Math.min(1, (now - start) / duration);
+      if (progress === 1 || reduced.matches) {
+        arrive();
+        if (!entry) onTravel(points[index].y);
+        return;
+      }
+      stepAt(distance * progress);
       frame = requestAnimationFrame(walk);
     }
     frame = requestAnimationFrame(walk);
     return () => cancelAnimationFrame(frame);
-  }, [points, paths, index, layoutKey]);
+  }, [points, paths, index, layoutKey, onTravel]);
   return <g ref={marker} data-traveler="" data-reading={reading || undefined} pointerEvents="none"><ResearchExplorer/></g>;
 }
 
@@ -221,6 +253,7 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
   const paths = useRef<(SVGPathElement | null)[]>([]);
   const frame = useRef<HTMLElement>(null), viewport = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, SVGGElement>());
+  const manualScroll = useRef(false);
   const [portHeight, setPortHeight] = useState(560);
   const [localHover, setLocalHover] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -240,11 +273,17 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
   }, []);
   const worldHeight = Math.max(portHeight, geometry.height || 290);
   const offsetY = geometry.height ? (worldHeight - geometry.height) * .48 : 0;
+  const followTraveler = useCallback((y: number) => {
+    const pane = viewport.current;
+    if (pane && !manualScroll.current) pane.scrollTo({top: (y + offsetY - 18) * pane.clientWidth / mapWidth - pane.clientHeight / 2, behavior: 'instant'});
+  }, [offsetY]);
   const cameraIndex = hoveredId ? stops.findIndex(stop => stop.id === hoveredId) : index;
   const cameraY = points[cameraIndex]?.y;
   useLayoutEffect(() => {
     const pane = viewport.current;
     if (!pane || cameraY === undefined) return;
+    // During chapter navigation the camera follows the moving traveler.
+    if (pane.querySelector('[data-traveler][data-motion="walking"][data-following]')) return;
     const scale = pane.clientWidth / mapWidth;
     pane.scrollTo({top: (cameraY + offsetY - 18) * scale - pane.clientHeight / 2,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
@@ -264,6 +303,7 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
   function close() { clearTimeout(leaveTimer.current); setDismissed(cardId ?? null); setLocalHover(null); }
   function go(i: number) {
     if (!stops[i]) return;
+    manualScroll.current = false;
     onNavigate(stops[i].id);
   }
   const emptyX = 220 + variation(seed, 31) * 115;
@@ -280,7 +320,9 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
         if (stops[next]) { go(next); nodes.current.get(stops[next].id)?.focus({preventScroll:true}); }
       }
     }}>
-    <div className="qs-story-viewport" ref={viewport}>
+    <div className="qs-story-viewport" ref={viewport}
+      onWheel={() => { manualScroll.current = true; }}
+      onTouchMove={() => { manualScroll.current = true; }}>
       <svg data-world="" viewBox={`0 0 ${mapWidth} ${worldHeight}`} role="group" aria-label="章节路线">
         <AtlasWater height={worldHeight} seed={seed}/>
         <Terrain x={variation(seed, 5) < .5 ? 52 : 497} y={portHeight * .177} rx={58} ry={29} seed={seed} theme={theme}/>
@@ -322,7 +364,7 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
                 major={stop.level===1} left={left} right={right}/>
             </g>;
           })}
-          {!!points.length && <Traveler points={points} paths={paths} index={index} layoutKey={layoutKey} reading={!!cardStop}/>}
+          {!!points.length && <Traveler points={points} paths={paths} index={index} layoutKey={layoutKey} reading={!!cardStop} onTravel={followTraveler}/>}
         </g>
         {!points.length && <g>
           <Terrain x={emptyX} y={emptyY} rx={247} ry={160} seed={seed + 7} theme={theme}/>

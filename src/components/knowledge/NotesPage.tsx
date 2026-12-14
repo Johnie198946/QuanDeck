@@ -18,13 +18,16 @@ import { insertGalleryReference,uploadGalleryPictures } from '../../../ui/workbe
 import { hasPictureAI } from '../../data/pictureAI';
 import { organizeNotePictures } from '../../data/organizeNotePictures';
 import { findIdeaPassage } from '../../../ui/workbench/NoteBlocks';
+import {ideaInputContext,ideaRunsForNote} from '../../data/noteIdeaFlow';
+import {useNoteIdeaFlow} from './useNoteIdeaFlow';
+import {IdeaWires} from './NoteIdeaConnections';
 import { NoteReading } from '../../../ui/workbench/NoteReading';
 import { ReviewAnswers } from "../../../ui/workbench/ReviewAnswers";
 import { previewAnswerSelection } from "../../../ui/workbench/answerAnchor";
 import { cleanPreviewAnswer } from "../../../ui/workbench/previewReply";
 import { ReviewNoteLead, ReviewNoteWhen } from "../../../ui/workbench/ReviewNoteHeader";
 import { ExperienceDirectory, initialDirectory } from '../../../ui/workbench/ExperienceDirectory';
-import { AnswerExperienceSelection } from './AnswerExperienceSelection';
+import { AnswerExperienceSelection, type IdeaExcerpt } from './AnswerExperienceSelection';
 import { captureExperience, type ExperienceSource } from '../../data/experienceStore';
 import { hashText } from '../../data/contentHash';
 import { LibraryReview } from "../../../ui/workbench/libraryReview";
@@ -51,6 +54,7 @@ import { addNoteTodo, collectNoteSelection, collectReceiptSelection, deleteKnowl
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
 import { noteDispatchFileChoices } from '../../data/noteDispatchPictures';
+import {noteAnswerTaskSource} from '../../data/noteTaskSource';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -159,7 +163,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const expansions = useMemo(() => pendingAnswer && !storedAnswers?.some(item => item.id === pendingAnswer.id)
     ? [...(storedAnswers ?? []), pendingAnswer] : storedAnswers ?? [], [storedAnswers, pendingAnswer]);
   const [passage, setPassage] = useState<SelectedPassage>();
-  const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage>();
+  const [favoritePassage, setFavoritePassage] = useState<Pick<SelectedPassage, 'selection' | 'label'> | ReceiptPassage | {label:string; excerpt:IdeaExcerpt}>();
+  const [commentRequest,setCommentRequest]=useState<{id?:string}>();
   const [drawerPassage,setDrawerPassage] = useState<SelectedPassage>();
   const [ideaRequest,setIdeaRequest]=useState(() => {
     const request = activeNoteQuestion(session);
@@ -178,6 +183,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     return ()=>window.clearTimeout(timer);
   },[agendaReceipt]);
   const [taskSource, setTaskSource] = useState<NoteTaskSource>();
+  const ideaRuns=useMemo(()=>ideaRunsForNote(projects,note.id),[projects,note.id]);
   const [dispatchReceipt,setDispatchReceipt] = useState<NoteSendReceipt>();
   const [lastTask,setLastTask] = useState<{projectId:string; taskId:string}>();
   const taskLinks = useMemo(() => {
@@ -233,6 +239,9 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const [fileNotice, setFileNotice] = useState('');
   const uploadBatch = useRef(0);
   const shell = useRef<HTMLElement>(null);
+  const ideaFlow = useNoteIdeaFlow({noteId:note.id,body:view.body,flow:(isSaved?note:saved)?.ideaFlow,host:shell,
+    saveDraft:()=>flushDraft(session,true),
+    replaceBody:body=>{localBody.current=undefined;editDraft(session,{body});}});
   const revisionEdit=useNoteRevisionEdit(session,shell);
   useNoteTextDrop(shell,session,revisionEdit.apply,setFileNotice);
   const writer = useRef<WriterHandle | undefined>(undefined);
@@ -516,7 +525,24 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     if (!favoritePassage || !targets.length) throw Error('请选择收藏项目。');
     const latest = await flushDraft(session, true);
     if (!latest) throw Error('来源笔记已关闭，请重新打开。');
-    if ('receiptSource' in favoritePassage) {
+    if ('excerpt' in favoritePassage) {
+      const source=favoritePassage.excerpt;
+      const label=source.selection.quote;
+      const answer=source.answerId && latest.expansions.find(item=>item.id===source.answerId);
+      const card=source.ideaId && findIdeaPassage(latest.body,source.ideaId);
+      if(!answer && (!card || locateSelection(card.idea,source.selection)===undefined))throw Error('来源选段已变化，请重新选择。');
+      await mutateKnowledge(library=>{
+        const saved=library.notes.find(item=>item.id===latest.id && !item.archivedAt);
+        if(!saved)throw Error('来源笔记已关闭。');
+        if(answer && !saved.expansions.some(item=>item.id===answer.id && item.answer===answer.answer))throw Error('来源回答已变化。');
+        if(card && findIdeaPassage(saved.body,source.ideaId!)?.markdown!==card.markdown)throw Error('来源想法已变化。');
+        for(const project of targets) {
+          if(saved.records?.some(record=>record.project?.id===project.id && record.body===label))continue;
+          (saved.records ??= []).unshift({id:crypto.randomUUID(), title:label.trim().split('\n')[0].slice(0,100), body:label,
+            project:{id:project.id,name:project.name},createdAt:new Date().toISOString()});
+        }
+      },latest.id);
+    } else if ('receiptSource' in favoritePassage) {
       const {receiptSource,body,sectionText}=favoritePassage;
       const places=notePlaces(latest.body);
       const map=clipMap(body,receiptSource,sectionText,places.length===1?places[0].label:undefined);
@@ -562,6 +588,34 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     showQuestion();
     setDrawerPassage(undefined);
     dismissPassage();
+  }
+
+  function selectedCard(source:IdeaExcerpt,body=session.view.body) {
+    const card=source.ideaId && findIdeaPassage(body,source.ideaId);
+    if(!card || locateSelection(card.idea,source.selection)===undefined)throw Error('想法已变化，请重新选择。');
+    return {card, anchor:makeSelection(body,card.offset,card.offset+card.markdown.length)};
+  }
+
+  function askExcerpt(source:IdeaExcerpt,question:string,materials:QuestionMaterials) {
+    if(source.answerId) {
+      const parent=stored?.find(item=>item.id===source.answerId);
+      if(!parent)return;
+      const quote=source.selection.quote;
+      const followup=parent.receiptSource
+        ? question+'\n\n所选回答：\n'+quote
+        : question;
+      if(followup.length>questionLimits.questionChars) {setMessage('所选内容和问题过长，请缩短后重试。');return;}
+      askNoteQuestion(session,parent.selection,quote,followup,
+        {...materials,discussionProjectId:parent.discussionProjectId},parent,undefined,undefined,undefined,undefined,quote);
+      setCommentRequest({id:'answer:'+parent.id});
+    } else if(source.ideaId) {
+      try {
+        const {anchor}=selectedCard(source);
+        askNoteQuestion(session,anchor,source.selection.quote,question,materials,undefined,{blockId:source.ideaId},undefined,undefined,ideaFlow.inputs(source.ideaId));
+        const request=activeNoteQuestion(session);
+        setCommentRequest({id:request?'answer:'+request.answerId:undefined});
+      } catch(cause) {setMessage(asError(cause));}
+    }
   }
 
   function showQuestion(parentAnswerId?:string) {
@@ -661,13 +715,28 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         </button>
         </div>
       </header>);
-  const editingView = <section ref={shell} className="qd-note-edit" aria-label="笔记编辑器"
+  const editingView = <section ref={shell} className="qd-note-edit" aria-label="笔记编辑器" data-idea-note={note.id}
     onBlur={event => {
       if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || shell.current?.contains(event.relatedTarget) || (readingLayout && event.relatedTarget instanceof Element && event.relatedTarget.closest('.qr-reading-page-head'))) return;
       record();
     }}>
     <AnswerExperienceSelection noteId={note.id} answers={stored ?? []} target={answerPassage}
-      onSave={(id, anchor) => void action(() => saveExperience(anchor, anchor.quote, id))}/>
+      busy={busy || asking} projects={discussionProjects} onAsk={askExcerpt}
+      onSave={source=>void action(()=>saveExperience(source.answerId?source.selection:selectedCard(source).anchor,source.selection.quote,source.answerId))}
+      onCollect={source=>setFavoritePassage({label:source.selection.quote,excerpt:source})}
+      onSend={source=>action(async()=>{
+        const saved=await flushDraft(session,true);
+        if(!saved)throw Error('来源笔记已关闭。');
+        const answer=source.answerId && saved.expansions.find(item=>item.id===source.answerId);
+        if(answer)setTaskSource(noteAnswerTaskSource(saved,answer,source.selection.quote));
+        else {
+          const {card,anchor}=selectedCard(source,saved.body);
+          const inputs=ideaFlow.inputs(source.ideaId!);
+          const text=[source.selection.quote,ideaInputContext(inputs)].filter(Boolean).join('\n\n');
+          setTaskSource({noteId:note.id,noteTitle:saved.title,text,selected:true,
+            lineIndex:saved.body.slice(0,card.offset).split('\n').length-1,selection:anchor,ideaRun:{cardId:source.ideaId!,inputs}});
+        }
+      })}/>
     {fileNotice && <p className="qd-writer-brush-hint" role="status">{fileNotice}</p>}
     <NoteWriter revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
       busy:asking,
@@ -682,12 +751,27 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         followUp(undefined);
         dismissPassage();
         const prompt=question || (idea.trim().length<=questionLimits.questionChars ? idea.trim() : '请回应这条想法中提出的问题和请求。');
-        askNoteQuestion(session,makeSelection(body,offset,offset+markdown.length),idea.slice(0,questionLimits.quoteChars),prompt,{discussionProjectId: defaultQuestionProject || undefined},undefined,{blockId:id});
+        const inputs=ideaFlow.inputs(id);
+        if(ideaInputContext(inputs).length>12000)return '引用内容过长，请断开部分引用后重试。';
+        askNoteQuestion(session,makeSelection(body,offset,offset+markdown.length),idea.slice(0,questionLimits.quoteChars),prompt,{discussionProjectId: defaultQuestionProject || undefined},undefined,{blockId:id},undefined,undefined,inputs);
+        const request=activeNoteQuestion(session);
+        setCommentRequest({id:request?'answer:'+request.answerId:undefined});
       },
+      dispatch:id=>void action(async()=>{
+        const saved=await flushDraft(session,true);
+        const passage=saved && findIdeaPassage(saved.body,id);
+        if(!saved || !passage?.idea.trim())throw Error('请输入任务要求。');
+        const inputs=ideaFlow.inputs(id);
+        const text=[passage.idea.trim(),ideaInputContext(inputs)].filter(Boolean).join('\n\n');
+        setTaskSource({noteId:note.id,noteTitle:saved.title,text,selected:true,
+          lineIndex:saved.body.slice(0,passage.offset).split('\n').length-1,
+          selection:makeSelection(saved.body,passage.offset,passage.offset+passage.markdown.length),ideaRun:{cardId:id,inputs}});
+      }),
+      renderFlow:ideaFlow.renderCard,
       renderStatus:id=><IdeaSendStatus session={session} ideaId={id}/>,
       renderAnswers:id=>{
         const replies=expansions.filter(answer=>answer.sourceIdeaId===id && !answer.insertedIntoBodyAt);
-        return replies.length ? <div data-note-result-tray="" contentEditable={false}>
+        return !readingLayout && replies.length ? <div data-note-result-tray="" contentEditable={false}>
           {replies.map(answer=><NoteResultTray key={answer.id} noteId={note.id} answer={answer} files={currentFiles} library={library} imageUrls={imageUrls}
             open={()=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id:answer.id});}}/>)}
         </div> : null;
@@ -701,8 +785,15 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       onAttach={() => chooseFiles.current?.click()} onTranscript={() => transcript.current?.click()}>
       {!readingLayout && (isAnalysisNoteId(note.id) ? <AnalysisHeaderPortal>{noteHeader}</AnalysisHeaderPortal> : noteHeader)}
     </NoteWriter>
-    {(!!receiptAnchors?.length || !!expansions.length || !!note.removedFollowUps?.length) && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}
+    {!!ideaFlow.connections.length && <IdeaWires root={shell} connections={ideaFlow.connections}/>}
+    {ideaFlow.panel}
+    {(!!receiptAnchors?.length || !!expansions.length || !!note.removedFollowUps?.length || view.body.includes('quandeck')) && <NoteReceiptMarks projects={projects} sheet={shell} body={sourceBody} indexed={sourceBody===view.body} noteId={note.id} anchors={receiptAnchors} read={note.readReceiptIds} onOpen={onOpenReceipt}
       answers={expansions} library={library} imageUrls={imageUrls} revisionEdit={revisionEdit}
+      renderIdeaSidebar={(selected,open)=>ideaFlow.renderSidebar(selected,open,id=>{
+        const run=ideaRuns.filter(item=>item.cardId===id).at(-1);
+        return run && <div className="qn-idea-actions"><button type="button" onClick={()=>onOpenReceipt(run)}>查看任务</button></div>;
+      })}
+      renderIdeaActions={ideaFlow.commentAction} ideaRuns={ideaRuns}
       conversation={readingLayout ? {
         compose:answer=><NoteFollowUp previewComposer busy={asking} answer={answer} projects={discussionProjects}
           onDismiss={()=>{}} onAsk={(question,materials,onSaved)=>{
@@ -788,7 +879,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
   const saveReadingDraft=useCallback(()=>flushDraft(session,true),[session]);
-  const layout=readingLayout ? <NoteReading discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
+  const layout=readingLayout ? <NoteReading commentRequest={commentRequest} discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
     localBody.current=undefined;
     await insertGalleryReference(session,file,info);
   }} stageRouteCard={(key,card)=>editDraft(session,{routeCards:{...session.view.routeCards,[key]:card}})}
@@ -818,7 +909,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
 function IdeaSendStatus({session,ideaId}:{session:DraftSession;ideaId:string}) {
   const state=useSyncExternalStore(session.observe,()=>noteQuestionState(session));
   if (state?.status==='answered' && state.sourceIdeaId===ideaId)
-    return <p className="qnb-send-status" role="status"><Icon name="check-circle" size={14}/>回答已回填</p>;
+    return <p className="qnb-send-status" role="status"><Icon name="check-circle" size={14}/>回答已保存</p>;
   if (!state || activeNoteQuestion(session)?.ideaId!==ideaId) return null;
   if (state.status==='failed') return <div className="qnb-send-status" role="alert">
     {state.message}<button type="button" className="qd-link" onClick={state.retry}>{state.answer?'重试保存':'重新发送'}</button>

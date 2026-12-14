@@ -277,7 +277,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             throw Error('这条 AI 回答已变更或移除，请关闭后重新选择。');
         }
       }
-      const noteSource = {noteId,lineIndex,todoId,selection,...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
+      const noteSource = {noteId,lineIndex,todoId,selection,...(source.ideaRun && {ideaRun:source.ideaRun}),...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
       const key = dispatchSourceKey(noteSource,source.text,source.selected ? 'selection' : 'line');
       let id = projectId;
       if (!id) {

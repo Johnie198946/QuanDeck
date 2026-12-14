@@ -1,3 +1,4 @@
+import {noteIdeaCards} from './NoteBlocks';
 import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import { preferredReadingLocation, rememberReadingLocation } from './map/noteLocationSession';
 import {cardText, readableNoteLines} from './libraryText';
@@ -53,7 +54,8 @@ const contextTabs = ['story','comments','map'] as const;
 const contextLabels = { comments:'批注', map:'地图', story:'叙事地图' };
 const neverAnchors:ReceiptAnchor[]=[];
 const noProjects:{events:ScheduleProgress[]}[]=[];
-type Props={discussionProjectId?:string;onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
+type Props={
+  commentRequest?:{id?:string};discussionProjectId?:string;onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
   progress:ProgressRow[];projectMarks:{events:ScheduleProgress[]}[];anchors?:ReceiptAnchor[];files:OutputAttachment[];urls:ReadonlyMap<string,string>;projects:Snapshot[];onSavePlace:(previous:ReadingLocation,route:SavedItinerary)=>Promise<void>;stageRouteCard?:(id:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;commitPlace:()=>Promise<unknown>;onOpenReceipt:OpenNoteReceipt};
 function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:RuntimeAttachmentPreview}) {
   const [data,setData]=useState(ready), [error,setError]=useState('');
@@ -61,7 +63,7 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
     {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status"><LoadingDots/>正在读取附件…</p>}</>;
 }
-export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
+export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
   const detailKinds=trips.length?[...standardDetails,'calendar' as const]:standardDetails;
   const layoutQuery='(max-width: 760px)';
@@ -147,11 +149,11 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
     const previous = priorMap.current;
     priorMap.current = {noteId:note.id,geography};
     if (geography==='[]' || previous?.noteId===note.id && previous.geography===geography) return;
-    if (previous?.noteId === note.id && chosenTab === 'story') return;
+    if (previous?.noteId === note.id && (chosenTab === 'story' || chosenTab === 'comments' && !!commentRequest)) return;
     setTab('map');
     setMapView(undefined);
     setPanes(previous=>previous.narrow || previous.wide ? {wide:false,narrow:false} : previous);
-  },[note.id,geography,chosenTab]);
+  },[note.id,geography,chosenTab,commentRequest]);
   const selectedRoute=useMemo(()=>mapView?.mapRoute ?? (mapView && mapForLocation(mapView)),[mapView]);
   const sidebarRoutes=useMemo(()=>{
     if(mapView?.routeOnly && selectedRoute)return [{title:selectedRoute.from.label+' → '+selectedRoute.to?.label,route:selectedRoute}];
@@ -183,7 +185,7 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
   } : undefined;
   const summary=useMemo(()=>cardText(readableNoteLines(body).join(' '),92),[body]);
   const showingGuide=!!mapView?.place && mapView.presentation!=='map';
-  const hasComments=!!note.removedFollowUps?.length || !!note.annotations?.length || note.expansions?.some(answer=>answer.answer?.trim() && !answer.sourceIdeaId)
+  const hasComments=!!note.removedFollowUps?.length || !!note.annotations?.length || note.expansions?.some(answer=>answer.answer?.trim())
     || anchors.some(anchor=>anchor.receipts.some(isCommentReceipt));
   const tab=chosenTab ?? (!emptyMap ? 'map' : hasComments ? 'comments' : 'story');
   function startAnnotation() {
@@ -238,6 +240,9 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
       setPanes(prev=>({...prev,[compact?'narrow':'wide']:true}));
     }
   }
+  useEffect(()=>{
+    if(commentRequest)open({kind:'comments',id:commentRequest.id});
+  },[commentRequest]);
   function open(next:ReadingView,source?:HTMLElement) {
     if(next.kind==='comments') {
       if(next.id){setCommentId(next.id);setCommentFilter(filter=>filter==='mine' && !next.id!.startsWith('manual:') ? 'all' : filter);}
@@ -375,6 +380,17 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
             }
           }
           const link=el.closest<HTMLAnchorElement>('.qd-writer-content a[href]');
+          const reference=link?.getAttribute('href');
+          if(link && reference?.startsWith('#note-idea?')){
+            e.preventDefault();
+            const params=new URLSearchParams(reference.slice('#note-idea?'.length));
+            const card=Array.from(main.current?.querySelectorAll<HTMLElement>('[data-idea-card]') ?? []).find(item=>item.dataset.ideaCard===params.get('card'));
+            card?.scrollIntoView({block:'center'});
+            const comment=params.get('comment');
+            if(comment)open({kind:'comments',id:comment},link);
+            else card?.querySelector('textarea')?.focus({preventScroll:true});
+            return;
+          }
           const imported=link && linkedPlace(link.href,link.textContent?.trim());
           if(link && imported && !getSelection()?.toString()){
             if(e.defaultPrevented)rememberReadingLocation(note.id,{place:imported});
@@ -447,7 +463,7 @@ export function NoteReading({discussionProjectId,onInsertAnswer,onUploadPictures
             <div><button type="button" onClick={()=>setAnnotation(undefined)}>取消</button><button type="submit" disabled={savingAnnotation || !annotation.text.trim()}>保存批注</button></div>
             {annotationError && <p role="alert">{annotationError}</p>}
           </form>}
-          {!hasComments && <p className="qr-context-empty">这篇笔记还没有批注。</p>}
+          {!hasComments && !noteIdeaCards(body).size && <p className="qr-context-empty">这篇笔记还没有批注。</p>}
         </div>
       </aside>
       </div>

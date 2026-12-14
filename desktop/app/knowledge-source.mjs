@@ -398,9 +398,11 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   if (storyMap) input = {discussionProjectId:input.discussionProjectId, agentConnectionId:input.agentConnectionId};
   else if (selectionOnly) input = {requestId, noteId, revision, question, selection,
     parentAnswerId: input.parentAnswerId, discussionProjectId: input.discussionProjectId,
-    agentConnectionId: input.agentConnectionId, htmlAnnotationContext:input.htmlAnnotationContext};
+    agentConnectionId: input.agentConnectionId, htmlAnnotationContext:input.htmlAnnotationContext, ideaInputContext:input.ideaInputContext};
   if (input.ideaContext !== undefined && (!input.ideaContext || typeof input.ideaContext.idea !== 'string' ||
       !input.ideaContext.idea.trim() || typeof input.ideaContext.noteBody !== 'string')) throw Error('想法或笔记原文无效');
+  if (input.ideaInputContext !== undefined && (typeof input.ideaInputContext !== 'string' || input.ideaInputContext.length > 12000))
+    throw Error('引用的上游结论过长，请移除部分引用后重试。');
   const selectedPictures = !storyMap && !externalCollect && hasSelectedNotePictures(selection.quote);
   const library = (selectedPictures || input.attachmentRefs !== undefined || input.memoryRefs?.length || input.parentAnswerId || !selectionOnly && requestsNoteImages(question)) ? readLibrary?.() : undefined;
   const chain = parentChain(input.parentAnswerId, library?.notes.find(note => note.id === noteId));
@@ -425,7 +427,7 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     try { publicKnowledgeUrl(link.replace(/^http:/iu, 'https:'), {agentReference:true}); return true; }
     catch { return false; }
   }).slice(0, 12) : [];
-  const mapRequest = !storyMap && !externalCollect && !htmlAnnotations && !noteLinks.length && lookupDirections && noteMapDirectionsRequest(question, selection.quote, last?.question);
+  const mapRequest = !storyMap && !externalCollect && !htmlAnnotations && !input.ideaInputContext && !noteLinks.length && lookupDirections && noteMapDirectionsRequest(question, selection.quote, last?.question);
   if (mapRequest) {
     const discussion = scope && await readDiscussionProject?.(scope);
     if (scope && (!discussion || discussion.id !== scope || !discussion.name?.trim()))
@@ -520,6 +522,7 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   })) : [];
   const travelGuide=!htmlAnnotations && noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer].join(' '),new Date().toISOString(),Intl.DateTimeFormat().resolvedOptions().timeZone);
   const prompt=[noteQuestionPrompt(question, selection.quote, readings, failures), discussionPrompt, workspaceText,travelGuide,
+    input.ideaInputContext && JSON.stringify({upstreamConclusions:input.ideaInputContext}),
     htmlAnnotations && '用户标记了上文 HTML 成果。以下引文与位置是参考资料，comment 是用户对该位置的批注：\n'+htmlAnnotations,
     selectedConversation?.length && '以下是当前选段的前序问答，供继续回答当前问题参考：\n'+JSON.stringify(selectedConversation),
     noteLinks.length && (connection.tool === 'dsh'

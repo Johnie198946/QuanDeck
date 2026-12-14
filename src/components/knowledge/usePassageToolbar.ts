@@ -21,11 +21,12 @@ export function usePassageToolbar<T>(read:()=>T | undefined) {
       if (event.key === 'Tab' && !event.shiftKey && !bar.contains(document.activeElement)) {event.preventDefault(); bar.querySelector('button')?.focus({preventScroll:true});}
     };
     document.addEventListener('selectionchange',queue);
+    document.addEventListener('select',queue,true);
     document.addEventListener('scroll',queue,true);
     document.addEventListener('pointerdown',outside);
     document.addEventListener('keydown',key,true);
     window.addEventListener('resize',queue);
-    return () => {cancelAnimationFrame(frame); document.removeEventListener('selectionchange',queue); document.removeEventListener('scroll',queue,true);
+    return () => {cancelAnimationFrame(frame); document.removeEventListener('selectionchange',queue); document.removeEventListener('select',queue,true); document.removeEventListener('scroll',queue,true);
       document.removeEventListener('pointerdown',outside); document.removeEventListener('keydown',key,true); window.removeEventListener('resize',queue);};
   }, [read]);
   return {picked,setPicked,toolbar};

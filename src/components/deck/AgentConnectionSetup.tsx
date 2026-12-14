@@ -112,7 +112,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     return () => { active = false; generation.current++; if (workBuddyActive.current) void host?.cancelWorkBuddyConnection?.().catch(() => {}); dialog.current?.close(); trigger?.focus(); };
   }, []);
   const invalidate = () => { generation.current++; setModelScope(value => value + 1); activeTest.current = null; setDshModelSource(undefined); setPending(null); setResult(null); setError(""); setTestStage(null); setDiagnosis(null); setTestVersion(null); setModelNote(""); };
-  const test = async (sourceOverride?: DshModelSource): Promise<boolean> => {
+  const test = async (sourceOverride?: DshModelSource, saveOnSuccess = false): Promise<boolean> => {
     if (pending || activeTest.current !== null) return false;
     const current = ++generation.current; activeTest.current = current;
     let stage: ConnectionStage = "handshake";
@@ -121,6 +121,12 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     try {
       saveGatewaySettings(settings);
       const input: ConnectionInput = { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), ...(guideId === "codex" && model.trim() ? { model: model.trim() } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
+      if (saveOnSuccess && !input.dshModelSource) {
+        const { sdk, candidates } = await gateway.inspectDshModels(input);
+        if (current !== generation.current) return false;
+        const desktop = candidates.find(candidate => candidate.profile === "desktop" && candidate.status === "available" && candidate.provider === "deepseek-account");
+        if (sdk.status !== "configured" && desktop) input.dshModelSource = { profile: desktop.profile, revision: desktop.revision };
+      }
       const response = { ...input, ...await gateway.testConnection(input) };
       if (current !== generation.current) return false;
       setTestVersion(response.cliVersion ?? response.desktopVersion ?? detectedVersion ?? null);
@@ -138,9 +144,21 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
         setProjectPath(response.projectPath);
         if (response.binary) setBinary(response.binary);
         if (response.tool === "dsh") setDshModelSource(response.dshModelSource);
-        setResult(connectionCanSave(response) ? saveTestedConnection(response) : response);
+        const verified = connectionCanSave(response);
+        setResult(verified ? saveTestedConnection(response) : response);
         setTestStage(response.status === "ready" && testsModelReply(response.tool) ? "done" : null);
-        return connectionCanSave(response);
+        if (verified && saveOnSuccess) {
+          setPending("save");
+          try {
+            await persistAgentConfiguration(api, { ...input, projectPath: response.projectPath, binary: response.binary, dshModelSource: response.dshModelSource }, response, { applicationDefault: true });
+            toast("DeepSeek Harness 已连接并保存");
+            if (current === generation.current) onClose();
+          } catch (error) {
+            if (current === generation.current) setError(error instanceof Error ? error.message : "无法保存配置，请重试。");
+            return false;
+          }
+        }
+        return verified;
       }
       return false;
     } catch (e) { if (current === generation.current) { const detail = diagnoseConnection(stage, e, guideId as ToolId); setDiagnosis(detail); setTestStage(detail.stage); } return false; }
@@ -180,13 +198,15 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     }
   };
   const selectTool = (id: GuideId) => {
-    invalidate(); setGuideId(id); setCustom(false); setDisplayName(""); setProfileAgentId(undefined); setTab("guide");
+    invalidate(); setGuideId(id); setCustom(false); setDisplayName(""); setProfileAgentId(undefined); setTab(id === "dsh" && host ? "connect" : "guide");
     const previous = getConfiguredAgents().find((entry) => entry.tool === id && !entry.agentId);
     if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setModel(previous?.model ?? ""); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
   };
   const platformIsWindows = workBuddy && host ? host.platform === "win32" : os === "windows";
   const absolutePath = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(projectPath.trim()) : projectPath.trim().startsWith("/");
   const webDsh = guideId === "dsh" && dshMode === "web";
+  const quickDsh = guideId === "dsh" && !custom && !!host && !webDsh;
+  const ProgramOptions = quickDsh ? "details" : "section";
   const isShell = (value: string) => /(?:^|[\\/])(?:powershell|powershell_ise|pwsh|cmd|bash|zsh|sh|dash|fish|wt|conhost|wscript|cscript)(?:\.(?:exe|com))?$/i.test(value.trim());
   const shellEntry = isShell(binary);
   const nodeShell = isShell(nodePath);
@@ -215,12 +235,18 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
         </section> : webDsh ? <DshWebSetup onUseCLI={() => { invalidate(); setDshMode("cli"); setTab("connect"); }} /> : tab === "guide" ? <div role="tabpanel" aria-label="安装与登录"><AgentSetupGuide guide={guide} os={os} /><button type="button" className="qd-btn primary qd-setup-next" onClick={() => setTab("connect")}>已完成安装，连接 Agent <Icon name="arrow-right" size={14} /></button></div> : <div className="qd-connection-body" role="tabpanel" aria-label="连接 Agent">
           {custom && <ConnectionProfileFields name={displayName} onName={value => { invalidate(); setDisplayName(value); }} tool={guideId as ToolId} onTool={value => { invalidate(); setGuideId(value); setBinary(""); setModel(""); }} disabled={!!pending} />}
 
-            <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版自动启动本地服务，配对信息由应用管理。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
+            {quickDsh && <section>
+              <h3>连接本机 DeepSeek Harness</h3>
+              <p className="qd-connection-note">使用已安装的程序，试发一条简短消息。收到回复后自动保存，所有项目共用。</p>
+              <button type="button" className="qd-btn primary" disabled={!!pending || !canTest} onClick={() => void test(undefined, true)}>{pending === "test" ? "正在测试连接…" : pending === "save" ? "正在保存…" : "一键连接并测试"}</button>
+            </section>}
+            {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版自动启动本地服务，配对信息由应用管理。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
               <button type="button" className="qd-btn" onClick={() => void detect()} disabled={!!pending || !settings.token.trim()}>{pending === "detect" || pending === "host" ? "正在检测…" : "检测本机工具"}</button>
               {selected && <p className="qd-detection-status" role="status"><Icon name={selected.installed ? "check-circle" : "alert"} size={15} />{selected.installed ? `${guide.name} 已安装${selected.version ? ` · ${selected.version}` : ""}` : `未识别到可用的 ${guide.name} 程序`}</p>}
               {selected && !selected.installed && <p className="qd-connection-note">{selected.note} {guideId === "dsh" && <>如果使用企业 Web 界面，请选择上方“企业 Web 版”。</>}</p>}
-            </section>
-            {workBuddy ? <p className="qd-connection-note">{guide.connection}</p> : <section><h3>选择 Agent 程序</h3>{guideId === "dsh" && <DshDesktopHelp os={os} />}<label>程序路径 <span className="qd-field-optional">{custom ? "自定义连接必填" : "留空自动寻找"}</span><div className="qd-project-picker"><input value={binary} disabled={!!pending} onChange={e => { invalidate(); setBinary(e.target.value); }} placeholder={selected?.binary ?? (os === "windows" ? "C:\\路径\\dsh.cmd 或 lib\\bin.js" : "/opt/homebrew/bin/dsh 或 lib/bin.js")} spellCheck={false} />{host && <button type="button" className="qd-btn" disabled={!!pending} onClick={() => void pickExecutable()}>选择程序</button>}</div></label><p className="qd-connection-note">填写可执行文件或 JavaScript 入口的完整路径，不是命令。自动检测失败时，也可以手动选择已安装的程序。{guideId === "dsh" && " 选择 dsh.cmd 或实际 CLI 入口；Desktop 版会使用它自带的运行环境，不需要填写 Node。"}</p>{shellEntry && <p className="qd-connection-error" role="alert">这是命令执行终端，不是 Agent 程序。请选择工具本身的 CLI 入口；企业 DSH 请查看“企业 Web 版”。</p>}
+            </section>}
+            <ProgramOptions className={quickDsh ? "qd-connection-help" : undefined}>{quickDsh && <summary>手动设置程序或模型</summary>}
+            {workBuddy ? <p className="qd-connection-note">{guide.connection}</p> : <section>{!quickDsh && <h3>选择 Agent 程序</h3>}{guideId === "dsh" && (!quickDsh || os === "windows") && <DshDesktopHelp os={os} />}<label>程序路径 <span className="qd-field-optional">{custom ? "自定义连接必填" : "留空自动寻找"}</span><div className="qd-project-picker"><input value={binary} disabled={!!pending} onChange={e => { invalidate(); setBinary(e.target.value); }} placeholder={selected?.binary ?? (os === "windows" ? "C:\\路径\\dsh.cmd 或 lib\\bin.js" : "/opt/homebrew/bin/dsh 或 lib/bin.js")} spellCheck={false} />{host && <button type="button" className="qd-btn" disabled={!!pending} onClick={() => void pickExecutable()}>选择程序</button>}</div></label><p className="qd-connection-note">填写可执行文件或 JavaScript 入口的完整路径，不是命令。自动检测失败时，也可以手动选择已安装的程序。{guideId === "dsh" && " 选择 dsh.cmd 或实际 CLI 入口；Desktop 版会使用它自带的运行环境，不需要填写 Node。"}</p>{shellEntry && <p className="qd-connection-error" role="alert">这是命令执行终端，不是 Agent 程序。请选择工具本身的 CLI 入口；企业 DSH 请查看“企业 Web 版”。</p>}
               <details className="qd-node-settings" open={javascriptEntry || !!nodePath}><summary>Node.js 路径</summary><label>Node 可执行文件<div className="qd-project-picker"><input value={nodePath} disabled={!!pending} onChange={e => { invalidate(); setNodePath(e.target.value); }} placeholder={os === "windows" ? "C:\\Program Files\\nodejs\\node.exe" : "/opt/homebrew/bin/node"} spellCheck={false}/>{host && <button type="button" className="qd-btn" disabled={!!pending} onClick={() => void pickExecutable(true)}>选择 Node</button>}</div></label><p className="qd-connection-note">CLI 使用 .js / .mjs 入口时可指定 Node；留空使用系统 Node。</p>{nodeShell && <p className="qd-connection-error" role="alert">这里需要 Node.js 程序路径，不是 PowerShell 或其他终端。</p>}</details>
             </section>}
             <section><h3>验证 Agent 连接</h3>{host ? <p className="qd-connection-note">使用应用的空白验证目录检查连接，不读取你的项目文件。新项目只需选择自己的文件夹。</p> : <><label>验证用文件夹<div className="qd-project-picker"><input value={projectPath} disabled={!!pending} onChange={(e) => { invalidate(); setProjectPath(e.target.value); }} placeholder={os === "windows" ? "C:\\Users\\你的用户名\\Projects\\my-app" : "/Users/你的用户名/Projects/my-app"} spellCheck={false} /></div></label><p className="qd-connection-note">只用于验证连接；新项目在创建时选择自己的文件夹。</p></>}
@@ -231,12 +257,13 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
               {guideId === "dsh" && <DshModelReuse key={modelScope} input={{ tool:"dsh", projectPath:projectPath.trim(), binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource }} disabled={!!pending || !canTest} prepare={async () => { saveGatewaySettings(settings); }} onUse={source => test(source)}/>}
 
             </section>
+            </ProgramOptions>
             <ConnectionDiagnostic key={`${guideId}:${generation.current}`} stage={testStage} diagnosis={diagnosis} tool={guideId as ToolId} version={testVersion} busy={pending === "test"} />
             {result && <section className="qd-connection-result" aria-live="polite"><h3>{result.status === "ready" ? result.tool === "codex" ? codexConnectionLabel(result.modelProbe) : workBuddy ? "WorkBuddy 可接收任务" : "本地连接已验证" : result.status === "needs_login" ? "请先在工具中登录" : result.discussionOpen ? "可以打开工具讨论" : guideId === "dsh" ? "这个版本暂时无法连接" : "自动连接待适配"}</h3>{(result.tool === "codex" || workBuddy) && result.modelProbe?.status === "connected" && <p>{result.modelProbe.message}</p>}{result.desktopVersion && <p>客户端版本：{result.desktopVersion}</p>}{result.cliVersion && <p>实际 CLI 版本：{result.cliVersion}</p>}<p>{result.login === "signed_in" ? "登录已验证" : result.login === "signed_out" ? "尚未登录" : "登录状态由源工具确认"}</p><details className="qd-capabilities-details"><summary>查看连接信息与支持的能力</summary>{result.sourceModel && <p>沿用 DSH 模型：{result.sourceModel.model} · {result.sourceModel.provider}</p>}<ul><li><span>发起讨论</span><span className={result.discussionOpen || result.capabilities.dispatch ? "is-supported" : ""}>{result.discussionOpen || result.capabilities.dispatch ? "可用" : "未接入"}</span></li>{CAPABILITIES.map(([key, label]) => <li key={key}><span>{label}</span><span className={result.capabilities[key] ? "is-supported" : ""}>{result.capabilities[key] ? "可用" : "未接入"}</span></li>)}</ul><p className="qd-connection-note">{result.note}</p></details>{result.status === "ready" && result.tool !== "hermes" && !testsModelReply(result.tool) && <div><button type="button" className="qd-btn small" disabled={!!pending} onClick={() => void probeModel()}>{pending === "probe" ? "等待模型回复…" : "试发一条消息（使用模型额度）"}</button>{(modelNote || result.modelProbe?.message) && <p role="status">{modelNote || result.modelProbe?.message}</p>}</div>}{result.connectionId && (!workBuddy || result.capabilities.dispatch) && <ConnectionHealthPanel connectionId={result.connectionId} projectPath={result.projectPath} modelProbe={result.modelProbe} showPolicy={false} />}</section>}
           {error && <p className="qd-connection-error" role="alert">{error}</p>}
         </div>}
       </div>
     </div>
-    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码仅保留在当前标签页。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
+    <footer><small>{host ? "应用配置长期保存在这台设备。重新登录或程序位置改变时才需修复。" : "项目配置保留在本机，配对码仅保留在当前标签页。"}</small><div><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button>{!oneClick && tab === "connect" && !webDsh && (!quickDsh || result) && <button type="button" className="qd-btn primary" disabled={!connectionCanSave(result) || !!pending} onClick={save}>{pending === "save" ? "正在保存…" : "保存配置"}</button>}</div></footer>
   </dialog>, document.body);
 }

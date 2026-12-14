@@ -116,7 +116,7 @@ export function mutateKnowledge(
       const library = parseKnowledge(before);
       const previousManagedFiles=library.notes.flatMap(generatedAndOutcomeFileIds);
       const edited=modifiedNoteId ? library.notes.find(note=>note.id===modifiedNoteId) : undefined;
-      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate, edited.receiptEdits]);
+      const details=()=>edited && JSON.stringify([edited.todos ?? [], edited.projectQuotes ?? [], edited.records ?? [], edited.expansions, edited.coverId, edited.noteDate, edited.receiptEdits, edited.ideaFlow]);
       const previousDetails=details();
       mutate(library);
       if (edited && details()!==previousDetails) edited.updatedAt=new Date().toISOString();

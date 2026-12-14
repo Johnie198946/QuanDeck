@@ -127,8 +127,16 @@ export function SearchPage({ initialQuery, focusSearch = false, onOpenNote, onOp
   </main>;
 }
 
-export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote }: Pick<OpenDoors, 'onOpenNote'> & { noteId?: string; boardId?:string; templateId?: string; canvas?: 'link' | 'note' }) {
+import {NoteIdeaBoard} from './NoteIdeaBoard';
+
+export function IdeasPage({ noteId, canvas, boardId, templateId, onOpenNote,flow }: Pick<OpenDoors, 'onOpenNote'> & { noteId?: string; boardId?:string; templateId?: string; canvas?: 'link' | 'note'; flow?:string }) {
   const { library, error, ready } = useKnowledgeLibrary();
+  if(flow && ready && noteId) {
+    const note=library.notes.find(item=>item.id===noteId && !item.archivedAt);
+    return <main className="qd-knowledge-page" aria-label="笔记思路">
+      {note ? <NoteIdeaBoard key={note.id+flow} note={note} startId={flow} onBack={()=>onOpenNote(note.id)}/> : <p role="status">这篇笔记已移除。</p>}
+    </main>;
+  }
   return <main aria-label={document.documentElement.dataset.workbench === 'desktop'?'帮你想':undefined} className={document.documentElement.dataset.workbench === 'desktop'?'qd-knowledge-page qd-library-page qi-workflow-page':'qd-knowledge-page qd-library-page'}>
     {!(document.documentElement.dataset.workbench === 'desktop') && <header className="qd-idea-top"><h1>帮你想 · 灵感逻辑</h1></header>}
     {error && <p className="qd-knowledge-message" role="alert">{error}</p>}

@@ -17,6 +17,7 @@ import './note-selection.css';
 type DiscussionProject = { id: string; name: string };
 
 type Props = {
+  toolbarRef?:React.RefObject<HTMLDivElement|null>;
   openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string)=>void;
   previewComposer?: boolean; onPreviewOpen?: () => void;
   todoAction?: { line: number; text: string; exists: boolean; toggle: () => void };
@@ -26,9 +27,10 @@ type Props = {
   onDismiss: () => void; onSend: () => Promise<string | undefined>; onAsk: (question: string, materials:QuestionMaterials) => void;
 };
 
-export function NoteSelectionPrompt({openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
+export function NoteSelectionPrompt({toolbarRef,openBlocks,previewComposer,onPreviewOpen,passage, projects, defaultProjectId, busy, error, onDismiss, onAsk, onSend, onCollect, onSaveExperience, todoAction}: Props) {
   const review = document.documentElement.dataset.workbench === 'desktop';
-  const panel = useRef<HTMLDivElement>(null);
+  const fallbackPanel = useRef<HTMLDivElement>(null);
+  const panel = toolbarRef ?? fallbackPanel;
   const input = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(!!previewComposer);
   const [question, setQuestion] = useState('');

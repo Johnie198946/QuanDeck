@@ -60,6 +60,7 @@ export interface WriterHandle {
 
 const inlineId = (src?: string) => src?.match(/^attachment:([0-9a-z-]{1,80})$/i)?.[1];
 const allowLink = safeNoteUrl;
+const allowNoteHref = (href:string) => href.startsWith('#note-idea?card=') ? href : allowLink(href);
 const escapePictureLabel = (value: string) => value.replace(/[\[\]\r\n]/g, ' ');
 const escapeText = (value: string) => value.replace(/\u200b/g, '').replace(/\u00a0/g, ' ').replace(/[\\*`_~[\]]/g, '\\$&');
 
@@ -139,7 +140,7 @@ function markdown(node: Node): string {
     }
     case 'CODE': return '`' + (node.textContent ?? '').replace(/`/g, '\\`') + '`';
     case 'A': {
-      const href = allowLink(node.getAttribute('href') ?? '');
+      const href = allowNoteHref(node.getAttribute('href') ?? '');
       return href ? '[' + content() + '](<' + href + '>)' : content();
     }
     case 'HR': return '\n\n---\n\n';
@@ -164,7 +165,7 @@ export const plainNoteBody = (value: string) => value
 
 // The editor already contains the live text. Parse its Markdown only when the source index changes.
 const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }: { text: string; legacyRoutes: ReadonlyMap<string,string>; answerStarts:ReadonlySet<string> }) {
-  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis, {starts:answerStarts}]]} rehypePlugins={[[markNoteSource,{isCardCode}]]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : allowLink(url)}
+  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis, {starts:answerStarts}]]} rehypePlugins={[[markNoteSource,{isCardCode}]]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : key==='href' ? allowNoteHref(url) : allowLink(url)}
         components={{
           table: ({children,node,...props}) => <div className="qd-answer-table" data-note-block-end={node?.position?.end.offset}><table {...props}>{children}</table></div>,
           pre: ({children,node,...props}) => {

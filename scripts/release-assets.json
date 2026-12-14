@@ -420,6 +420,11 @@
       "path": "ui/workbench/storyMap/art/field-researcher.webp",
       "sha256": "0f37f17b0afa6b199186ddbee363e67f8031b9d801cdaa8e3dd7bda94a4a3bb6",
       "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/storyMap/art/field-researcher-binoculars.png",
+      "sha256": "5c4bd6eb1a67cec2530e3ce70ee266681dbea80ad2876cf54cacf731dc73615d",
+      "category": "product-artwork"
     }
   ]
 }

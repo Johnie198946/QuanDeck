@@ -101,7 +101,7 @@ function Workbench() {
   const [runtimeOffline, setRuntimeOffline] = useState(false);
   const online = useOnline();
   const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
-  const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
+  const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; flow?:string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
   const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number}>();
   const [noteDraft, setNoteDraft] = useState<{text:string;files:File[]}>();
@@ -270,6 +270,11 @@ function Workbench() {
       ['quandeck:show-deck', showMonitor],
       ['quandeck:show-schedule', showSchedule],
       ['quandeck:show-notes', openNotes],
+      ['quandeck:open-note-idea-flow', event => {
+        const {noteId,cardId}=(event as CustomEvent<{noteId:string;cardId:string}>).detail;
+        setSelectedIdea({noteId,flow:cardId});
+        navigate('ideas');
+      }],
     ];
     events.forEach(([name, handler]) => window.addEventListener(name, handler));
     return () => events.forEach(([name, handler]) => window.removeEventListener(name, handler));
@@ -466,7 +471,7 @@ function Workbench() {
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
           }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
 
-          {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
+          {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage flow={selectedIdea?.flow} boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
           {keep('search') && <Activity mode={mode('search')}><SearchPage key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'

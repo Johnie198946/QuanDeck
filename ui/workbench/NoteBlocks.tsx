@@ -49,6 +49,23 @@ export function findIdeaPassage(body:string, id:string) {
   return found;
 }
 
+export function noteIdeaCards(body:string) {
+  const cards = new Map<string,{id:string;text:string;task:boolean}>();
+  const duplicates = new Set<string>();
+  for (const match of body.matchAll(blockPattern)) {
+    const block = decode(match[1] ?? match[2]);
+    if (block?.kind !== 'idea' || !block.id || Object.prototype.hasOwnProperty.call(Object.prototype,block.id)) continue;
+    if (cards.has(block.id)) duplicates.add(block.id);
+    cards.set(block.id,{id:block.id,text:block.fields.text ?? '',task:block.fields.flowTask==='1'});
+  }
+  for (const id of duplicates) cards.delete(id);
+  return cards;
+}
+
+export function newIdeaCard(id:string, task:boolean) {
+  return '\n\n' + ['```quandeck',JSON.stringify({id,kind:'idea',fields:task?{flowTask:'1'}:{},steps:[]}), '```'].join('\n') + '\n';
+}
+
 export function readableBlocks(value:string){
   return value.replace(blockPattern,(original,fenced:string,inline:string)=>{
     const block=decode(fenced ?? inline);
@@ -139,6 +156,8 @@ export type IdeaCardActions={
   busy:boolean;
   renderStatus:(id:string)=>ReactNode;
   renderAnswers:(id:string)=>ReactNode;
+  renderFlow?:(id:string)=>ReactNode;
+  dispatch?:(id:string)=>void;
 };
 type CardProps={noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string)=>void;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
 function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProps){
@@ -174,7 +193,8 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
   const imagePicker=(index?:number)=><label className="qnb-upload" title="添加图片"><Icon name="picture" size={16}/><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="添加图片" onChange={async e=>{
     const file=e.target.files?.[0];if(!file)return;try{const [saved]=await upload([file]);if(saved)patch({image:saved.id},index);}catch(err){setError(String(err));}
   }}/></label>;
-  return <><section className={'qnb-card qnb-'+kind} aria-label={blockTypes[kind]+'组件'} tabIndex={kind==='path'?0:undefined}
+  const flowTask=kind==='idea' && f.flowTask==='1';
+  return <><section className={'qnb-card qnb-'+kind} data-idea-card={kind==='idea'?data.id:undefined} aria-label={flowTask?'任务卡片':blockTypes[kind]+'组件'} tabIndex={kind==='path'?0:undefined}
     onClick={event=>{if (kind==='path' && event.target===event.currentTarget) event.currentTarget.focus();}}
     onPaste={event=>event.stopPropagation()} onKeyDown={event=>{
       event.stopPropagation();
@@ -194,8 +214,10 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
     {kind==='route' && <NoteRouteBlock key={data.id} noteId={noteId} blockId={data.id} versionId={f.versionId} title={f.title}
       onSave={(versionId,title)=>{if(!node.isConnected)throw Error('路线卡已移除。');patch({versionId,title});}}
       onRemove={()=>replaceBlock(node)}/>}
-    {kind==='idea' && <><header><Icon name="bulb"/><strong>想法</strong></header>{field('text','想法内容',true)}
-      <form onSubmit={event=>{
+    {kind==='idea' && <><header><Icon name={flowTask?'check-square':'bulb'}/>{detail ? <button className="qnb-idea-heading" type="button" onClick={event=>detail.open({kind:'comments',id:'idea:'+data.id},event.currentTarget)}>{flowTask?'任务':'想法'}</button> : <strong>{flowTask?'任务':'想法'}</strong>}</header>
+      <label className="qnb-field">{flowTask?'任务要求':'想法内容'}<textarea rows={2} maxLength={6000} data-idea-select={data.id} value={f.text ?? ''} onChange={event=>patch({text:event.target.value})}/></label>
+      {ideaActions?.renderFlow?.(data.id)}
+      {flowTask ? <button type="button" disabled={!f.text?.trim() || !ideaActions?.dispatch} onClick={()=>ideaActions?.dispatch?.(data.id)}>发送任务</button> : <form onSubmit={event=>{
         event.preventDefault();
         event.stopPropagation();
         const idea=latest.current.fields.text?.trim();
@@ -205,7 +227,7 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
         if (!result) setQuestion('');
       }}><input aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
         onKeyDown={event=>{if(event.key==='Enter' && event.nativeEvent.isComposing)event.preventDefault();}}/>
-        <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>
+        <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>}
       {ideaActions?.renderStatus(data.id)}</>}
     {kind==='path' && steps.map((s,i)=><div className="qnb-step" key={i} onClick={event=>{
       if (event.target===event.currentTarget) event.currentTarget.querySelector<HTMLButtonElement>('.qnb-step-face')?.focus();

@@ -14,6 +14,8 @@ const MAX_PROFILES = 64;
 const DEFAULT = '@deepseek-ai/dsh-agent-default-model';
 const PI = '@deepseek-ai/dsh-llm-pi-ai';
 const DEEPSEEK = '@deepseek-ai/dsh-llm-deepseek-api-key';
+const ACCOUNT = '@deepseek-ai/dsh-llm-deepseek-account';
+const ACCOUNT_PROVIDER = 'deepseek-account';
 const CREDENTIALS = '@deepseek-ai/dsh-credentials-local';
 const KNOWN_IDS = new Map([['agent-default-model', DEFAULT], ['llm-pi-ai', PI], ['llm-deepseek', DEEPSEEK], ['credentials', CREDENTIALS]]);
 const REASONS = {
@@ -168,6 +170,12 @@ function active(row) {
 }
 
 function selectedRoute(rows, defaults) {
+  if (defaults.provider === ACCOUNT_PROVIDER) {
+    const accounts = rows.filter(row => row.name === ACCOUNT || row.id === 'llm-deepseek-account');
+    if (accounts.length > 1 || accounts.some(row => row.name !== ACCOUNT && row.name !== undefined || row.row.has('config'))) throw fail('route');
+    if (accounts[0]) active(accounts[0]);
+    return { adapter: ACCOUNT };
+  }
   const selected = [];
   for (const row of rows.filter(item => item.name === PI || item.name === DEEPSEEK)) {
     const disabled = row.row.get('disabled', true);
@@ -228,6 +236,7 @@ function sdkSummary(source) {
     const rows = entries(source, true);
     defaults = defaultRow(rows).defaults;
     checkCredentials(rows); selectedRoute(rows, defaults);
+    if (defaults.provider === ACCOUNT_PROVIDER && !rows.some(row => row.name === ACCOUNT)) throw fail('route');
     return { ...defaults, status: 'configured' };
   } catch { return { ...defaults, status: 'unavailable' }; }
 }
@@ -300,6 +309,12 @@ function buildPatch(candidate, sdkConfig) {
   const adapters = rows.filter(row => row.name === candidate.adapter);
   if (defaults.length !== 1 || adapters.length !== 1) throw fail('sdk');
   active(defaults[0]); active(adapters[0]);
+  const { provider, model, reasoningEffort } = candidate;
+  const modelPatch = { id: defaults[0].id, config: selection({ provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) }) };
+  if (candidate.adapter === ACCOUNT) {
+    if (adapters[0].row.has('config')) throw fail('sdk');
+    return [modelPatch];
+  }
   let config;
   if (candidate.adapter === PI) {
     const existing = adapters[0].row.has('config') ? literal(adapters[0].row.get('config', true)) : {};
@@ -310,16 +325,18 @@ function buildPatch(candidate, sdkConfig) {
     providers[candidate.provider] = candidate.config;
     config = { providers };
   } else config = candidate.config;
-  return [{ id: adapters[0].id, config }, { id: defaults[0].id, config: selection({ provider: candidate.provider, model: candidate.model, ...(candidate.reasoningEffort ? { reasoningEffort: candidate.reasoningEffort } : {}) }) }];
+  return [{ id: adapters[0].id, config }, modelPatch];
 }
 
 function validateSnapshot(source, ref) {
   const root = literal(document(source));
-  if (!Array.isArray(root) || root.length !== 2) throw fail('snapshot');
+  const account = ref.provider === ACCOUNT_PROVIDER;
+  if (!Array.isArray(root) || root.length !== (account ? 1 : 2)) throw fail('snapshot');
   for (const row of root) { keysOnly(row, ['id', 'config']); if (typeof row.id !== 'string' || !ENTRY.test(row.id)) throw fail('snapshot'); }
-  if (root[0].id === root[1].id) throw fail('snapshot');
-  const defaults = selection(root[1].config);
+  if (!account && root[0].id === root[1].id) throw fail('snapshot');
+  const defaults = selection(root.at(-1).config);
   if (JSON.stringify(defaults) !== JSON.stringify(selection({ provider: ref.provider, model: ref.model, ...(ref.reasoningEffort ? { reasoningEffort: ref.reasoningEffort } : {}) }))) throw fail('snapshot');
+  if (account) return defaults;
   const adapter = root[0].config;
   if (has(adapter, 'providers')) {
     keysOnly(adapter, ['providers']);

@@ -31,6 +31,9 @@ type Props = {
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>; reading:NonNullable<ReturnType<typeof useReadingDetail>>;
   conversation?:CommentConversation;
   onOpenAnswer:(id:string)=>void; onRead:(id:string)=>void;
+  ideaRuns?: import('../../data/noteIdeaFlow').IdeaTaskRun[];
+  renderIdeaSidebar?:(selected:string|undefined,open:(id:string)=>void)=>ReactNode;
+  renderIdeaActions?:(id:string, text:string, cardId?:string)=>ReactNode;
 };
 interface Comment {
   id:string; title:string; quote:string; at:string; text:string; selection?:NoteSelection; adopted?:NoteSelection;
@@ -38,13 +41,13 @@ interface Comment {
 }
 interface Pin { id:string; x:number; y:number; count:number }
 
-export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead}:Props) {
+export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead,renderIdeaActions,renderIdeaSidebar,ideaRuns}:Props) {
   const note=library.notes.find(n=>n.id===noteId);
   const comments=useMemo(()=>{
     const rows:Comment[]=(note?.annotations ?? []).map(item=>({id:'manual:'+item.id,title:'我的批注',manual:true,
       quote:item.selection?.quote ?? '',at:item.at,text:item.text,selection:item.selection}));
     for(const answer of answers){
-      if(answer.sourceIdeaId || !answer.answer.trim())continue;
+      if(!answer.answer.trim())continue;
       const id='answer:'+answer.id;
       rows.push({id,answer,title:answer.question,quote:answer.selection.quote,at:answer.at,text:answer.answer,
         selection:previewAnswerSelection(body,answer),adopted:note?.commentEdits?.[id]});
@@ -81,7 +84,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           if(!note.expansions.some(answer=>answer.id===id))note.expansions.splice(entry.index,0,entry.answer);
           note.removedFollowUps=note.removedFollowUps?.filter(item=>item.answer.id!==id);
         } else {
-          const index=note.expansions.findIndex(answer=>answer.id===id && answer.parentAnswerId && !answer.sourceIdeaId);
+          const index=note.expansions.findIndex(answer=>answer.id===id && answer.parentAnswerId);
           if(index<0)return;
           const [answer]=note.expansions.splice(index,1);
           note.removedFollowUps=[...(note.removedFollowUps ?? []),{answer,index}];
@@ -264,6 +267,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
       {reading.commentFilter==='mine'?'我的批注':reading.commentFilter==='ai'?'AI 与任务':'全部批注'} <small>{filtered.length}</small>
     </header>
+    {reading.commentFilter!=='mine' && renderIdeaSidebar?.(reading.commentId,id=>reading.open({kind:'comments',id}))}
     {feedbackError && <p role="alert">{feedbackError}</p>}
     {!!note?.removedFollowUps?.length && <details className="qn-removed-follow-ups">
       <summary>已删除的追问（{note.removedFollowUps.length}）</summary>
@@ -276,15 +280,17 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     {filtered.map(item=>{
       const current=item.id===activeId;
       const available=!!item.selection && locateRevisionQuote(body,item.selection)!==undefined;
+      const title= item.answer?.sourceIdeaId ? item.title : item.quote || item.title;
       const canToggle=revisionEdit.active && revisionEdit.commentId===item.id;
       const project=item.receipt && projectById.get(item.receipt.projectId);
       const reply=item.receipt?.replyTurn && project ? confirmableNoteReply(project,item.receipt) : undefined;
       const replyStatus=item.receipt && noteReplyStatus(item.receipt,reply);
+      const inputs=item.answer?.ideaInputs ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.inputs;
       const detailLabel=item.answer?'回答详情':'查看任务详情';
       const replyContent=<NoteAnswerBody runId={item.receipt?.replyTurn?.runId ?? item.receipt?.entry?.runId} full text={item.text} noteId={noteId} files={note?.attachments} expansion={item.answer} library={library} imageUrls={imageUrls}/>;
       return <article key={item.id} ref={current?activeCard:undefined} className="qn-comment-card" data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-active={current} data-author={item.manual?'mine':'ai'}>
         <header className="qn-comment-meta">
-          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/>{item.answer?'选段回答':item.receipt?.kind==='回复'?'任务回复':'任务成果'}</>}</strong>
+          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/><span className="qn-idea-kind">{item.answer?.sourceIdeaId?'想法':item.answer?'提问':'任务'}</span></>}</strong>
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
           {item.adopted && <small>已采纳</small>}
           {replyStatus && <span className="qnr-badge-state" data-state={replyStatus}>{replyStatus==='已确认'?'已确认回复':replyStatus}</span>}
@@ -300,14 +306,15 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         </header>
         <blockquote className="qn-comment-quote">
           <button type="button" className="qn-comment-head" aria-expanded={current} aria-label={'查看批注 '+item.title}
-            onClick={event=>activate(item.id,event.currentTarget)}>{item.quote || item.title}</button>
+            onClick={event=>activate(item.id,event.currentTarget)}>{title}</button>
         </blockquote>
         {!current && item.manual && <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p>}
         {current && <HtmlAnnotationScope scope={item.answer ? answerAnnotationScope(noteId,item.answer.id) :
           item.receipt && project && !project.tasks[item.receipt.taskId]?.manualClosure ? receiptAnnotationScope(item.receipt) : undefined}
           source={item.receipt?.replyTurn ?? (item.receipt?.entry?.sessionId ? {sessionId:item.receipt.entry.sessionId,runId:item.receipt.entry.runId}:undefined)}>
           {!item.manual && <hr className="qn-comment-divider"/>}
-          {!item.manual && item.title!==item.quote && <h3>{item.title}</h3>}
+          {!item.manual && item.title!==title && <h3>{item.title}</h3>}
+          {!!inputs?.length && <details className="qn-idea-actions"><summary>本次引用的结论</summary><ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul></details>}
           <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={content}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
             ? <TravelReceiptContent reply={item.receipt} body={item.text} edited={note?.receiptEdits?.[item.receipt.id]!==undefined && item.text!==item.receipt.text}>{replyContent}</TravelReceiptContent>
             : replyContent}</div>
@@ -321,6 +328,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
               <button type="button" aria-label="无帮助" aria-pressed={note?.commentFeedback?.[item.id]==='down'} onClick={()=>void setFeedback(item.id,'down')}><Icon name="thumb-down" size={16}/></button>
             </div>
           </div>}
+          {!item.manual && renderIdeaActions?.(item.id,item.text,item.answer?.sourceIdeaId ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.cardId)}
           {!item.manual && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
             target={{selection:item.selection!,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:item.id})}}/>}
           {item.receipt && project && <TaskCommentConversation row={item.receipt} project={project} reply={reply}/>}

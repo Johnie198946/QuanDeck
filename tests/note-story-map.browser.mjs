@@ -56,12 +56,12 @@ try {
     await el.waitFor();
     await page.waitForFunction(node => node.getAttribute('aria-current') === 'step', await el.elementHandle());
   };
-  async function travelerAtActiveStop() {
+  async function travelerAtActiveStop(timeout = 6500) {
     await page.waitForFunction(world => {
       const actor = world.querySelector('[data-traveler]').getCTM();
       const stop = world.querySelector('[aria-current="step"]').getCTM();
       return Math.hypot(actor.e - stop.e, actor.f - stop.f) < .01;
-    }, await atlas.elementHandle());
+    }, await atlas.elementHandle(), {timeout});
     return traveler.evaluate(el => Math.sign(el.getCTM().a));
   }
   async function inspectMarkerPart(name, part) {
@@ -149,6 +149,34 @@ try {
   const idleAnimations = () => traveler.evaluate(el => el.getAnimations({subtree: true}).filter(a =>
     a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length);
   assert.ok(await idleAnimations() > 0, 'stationary traveler is animated');
+  await page.waitForFunction(el => el.dataset.motion === 'idle', await traveler.elementHandle());
+  const scan = await traveler.locator('.qs-story-binocular-pose').evaluate(async pose => {
+    const sprite = pose.querySelector('image');
+    const image = new Image();
+    image.src = sprite.href.baseVal;
+    await image.decode();
+    const visibility = pose.getAnimations().find(a => a.animationName === 'qs-story-binocular-scan');
+    const frames = sprite.getAnimations().find(a => a.animationName === 'qs-story-binocular-frames');
+    const startTimes = [visibility.currentTime, frames.currentTime];
+    visibility.pause();
+    frames.pause();
+    const samples = [19000, 20100, 20300, 20700, 21250, 21600, 22250, 22500, 23000, 24000, 40700].map(time => {
+      visibility.currentTime = time;
+      frames.currentTime = time;
+      const matrix = new DOMMatrix(getComputedStyle(sprite).transform);
+      return [Number(getComputedStyle(pose).opacity), Math.abs(matrix.e / 164)];
+    });
+    [visibility, frames].forEach((animation, index) => {
+      animation.currentTime = startTimes[index];
+      animation.play();
+    });
+    return {width:image.naturalWidth, height:image.naturalHeight, samples,
+      fullSpriteOnly:pose.querySelectorAll('image').length === 1 && !pose.querySelector('path')};
+  });
+  assert.deepEqual(scan, {
+    width:984, height:228, fullSpriteOnly:true,
+    samples:[[0,0],[1,0],[1,1],[1,2],[1,3],[1,4],[1,3],[1,2],[1,5],[0,0],[1,2]],
+  }, 'one complete sprite per frame depicts drawing, raising, looking both ways and lowering the binoculars');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await idleAnimations(), 0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -160,6 +188,7 @@ try {
   await stop('竞品分析').locator('[data-poi-icon]').hover();
   await tip.getByRole('heading', { name: '竞品分析' }).waitFor();
   assert.equal(await traveler.getAttribute('data-reading'), 'true');
+  assert.equal(await traveler.locator('.qs-story-binocular-pose').evaluate(el=>getComputedStyle(el).display), 'none');
   const cardText = await tip.innerText();
   await tip.getByRole('status').getByText('请在桌面版连接 Agent 以生成章节摘要。').waitFor();
   assert.ok(!cardText.includes('站内搜索'), 'the card leaves the excerpt in the article');
@@ -196,6 +225,52 @@ try {
   await page.waitForFunction(el => el.dataset.motion === 'idle', await traveler.elementHandle());
   await page.keyboard.press('ArrowLeft'); await active('市场分析');
   assert.equal(await travelerAtActiveStop(), -forward, 'the traveler turns around on the return trip');
+  await stop('产品机会').click();
+  await active('产品机会');
+  const duringRun = await atlas.evaluate(async world => {
+    const actor = world.querySelector('[data-traveler]');
+    const target = world.querySelector('[aria-current="step"]');
+    const first = actor.getCTM();
+    const start = performance.now();
+    const feet = [...actor.querySelectorAll('[data-explorer-foot]')];
+    const planted = new Set();
+    let previous;
+    await new Promise(resolve => {
+      const sample = time => {
+        const body = actor.getCTM();
+        const poses = feet.map(boot => ({grounded: boot.dataset.contact === 'planted', matrix: boot.getCTM()}));
+        if (previous && time - start > 150 && Math.hypot(body.e - previous.body.e, body.f - previous.body.f) > .15) {
+          poses.forEach(({grounded, matrix}, index) => {
+            const old = previous.poses[index];
+            if (grounded && old.grounded && Math.hypot(matrix.e - old.matrix.e, matrix.f - old.matrix.f) < .12) planted.add(index);
+          });
+        }
+        previous = {body, poses};
+        if (time - start >= 1000) resolve();
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const now = actor.getCTM(), destination = target.getCTM();
+    const bounds = world.closest('.qs-story-viewport').getBoundingClientRect();
+    const screenY = actor.getScreenCTM().f;
+    return {
+      moving: actor.dataset.motion === 'walking',
+      advanced: Math.hypot(now.e - first.e, now.f - first.f) > 20,
+      stillOnRoad: Math.hypot(now.e - destination.e, now.f - destination.f) > 30,
+      inView: screenY > bounds.top && screenY < bounds.bottom,
+      plantedFeet: planted.size,
+    };
+  });
+  assert.deepEqual(duringRun, {moving: true, advanced: true, stillOnRoad: true, inView: true, plantedFeet: 2},
+    'the traveler alternates planted feet while moving along the visible route');
+  await travelerAtActiveStop(18000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await stop('市场分析').click();
+  await active('市场分析');
+  await travelerAtActiveStop();
+  assert.equal(await traveler.getAttribute('data-motion'), 'idle');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await leaveMap();
 
   const extra = editor.getByText('走访记录', { exact: true });

@@ -91,7 +91,7 @@ try {
   const receiptCard=drawer.locator('.qn-comment-card[data-comment-id^="receipt:"]');
   for (const [comment,details] of [[otherAnswer,'回答详情'],[receiptCard,'查看任务详情']]) {
     assert.equal(await comment.getAttribute('data-active'),'false');
-    assert.equal(await comment.locator('.qn-comment-author').innerText(),details==='回答详情'?'选段回答':'任务成果');
+    assert.equal(await comment.locator('.qn-comment-author').innerText(),details==='回答详情'?'提问':'任务');
     const detailButton=comment.getByRole('button',{name:details,exact:true});
     const copyButton=comment.getByRole('button',{name:'复制回答',exact:true});
     assert.equal(await copyButton.locator('svg').count(),1);

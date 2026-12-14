@@ -100,6 +100,7 @@ export interface NoteExpansion extends QuestionMaterials {
   /** Elapsed time of the successful request, excluding earlier attempts and persistence. */
   generationDurationMs?: number;
   sourceIdeaId?:string;
+  ideaInputs?: import('./noteIdeaFlow').IdeaInput[];
   insertedIntoBodyAt?:string;
   parentAnswerId?:string;
   conversationMode?:'new'|'resumed'|'replayed';
@@ -137,6 +138,7 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  ideaFlow?: import('./noteIdeaFlow').NoteIdeaFlow;
   storyMapPlan?: import('./storyMap').SavedStoryMapPlan;
   noteDate?: string;
   pictureAnalyses?: Record<string, import('./pictureAI').NotePictureAnalysis>;

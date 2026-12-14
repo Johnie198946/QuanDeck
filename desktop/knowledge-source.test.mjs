@@ -73,6 +73,23 @@ test('new and unsaved notes relay only the exact question and selected text; raw
   assert.deepEqual(result, { answer: raw, agentConnectionId:connection.connectionId, sourceIds: ['new-note'] });
 });
 
+test('desktop idea follow-up sends its selected upstream conclusions as scoped context',async()=>{
+  const upstream='已选结论：先查北陆';
+  await relayNoteQuestion({...request,ideaInputContext:upstream},{
+    projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('the note body is never fetched'),
+    lookupDirections:()=>assert.fail('upstream conclusions must reach the Agent'),
+    assist:input=>{
+      assert.ok(input.prompt.includes(request.question));
+      assert.ok(input.prompt.includes(request.selection.quote));
+      assert.ok(input.prompt.includes(JSON.stringify({upstreamConclusions:upstream})));
+      return receipt;
+    }
+  });
+  await assert.rejects(relayNoteQuestion({...request,ideaInputContext:'x'.repeat(12001)},{
+    projectId,connection,selectionOnly:true,assist:()=>assert.fail('invalid context must not be sent')
+  }),/上游结论过长/);
+});
+
 test('desktop selection IPC drops old context fields before reading anything and forwards only the selected project memory',async()=>{
   const canary = 'PRIVATE-SURROUNDING-OR-WHOLE-NOTE';
   const stale = {...request,question:'解释截图路线和 https://example.org',

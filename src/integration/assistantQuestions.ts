@@ -3,6 +3,7 @@ import type { NoteEvidenceReceipt, PublicKnowledgeSource, UnreadKnowledgeSource 
 interface NoteQuestionRequest {
   notePurpose?: 'story-map' | 'story-map-source' | 'external-collect';
   htmlAnnotationContext?:string;
+  ideaInputContext?:string;
   requestId: string;
   noteId: string;
   question: string;
