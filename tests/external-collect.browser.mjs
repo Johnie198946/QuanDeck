@@ -56,6 +56,11 @@ try {
   const notes = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes,key);
   const capture = text => page.evaluate(text => window.collect({text}),text);
   await capture('取消的内容');
+  await picker.getByRole('searchbox',{name:'搜索笔记'}).waitFor();
+  assert.equal(await picker.evaluate(el=>el.classList.contains('qmr-frame')),true);
+  assert.equal(await picker.getByRole('searchbox',{name:'搜索笔记'}).evaluate(el=>el===document.activeElement),true);
+  assert.equal(await picker.getByRole('button',{name:'新建笔记'}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)');
+
   await picker.getByRole('button',{name:'取消',exact:true}).click();
   assert.equal((await notes()).length,1);
   await capture('机场列车票价为 15 元。');

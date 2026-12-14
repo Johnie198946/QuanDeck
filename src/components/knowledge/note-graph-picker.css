@@ -1,0 +1,63 @@
+/* Layout for the note list within the shared review dialog and search surface. */
+.qmr-dialog.qd-note-picker {
+  width:min(460px, calc(100vw - 24px));
+  max-height:min(640px, calc(100dvh - 24px));
+  overflow:hidden;
+  font-family:var(--font-sans, sans-serif);
+  color:var(--qr-ink);
+  background:var(--qr-surface);
+}
+.qd-note-picker[open] { display:flex; flex-direction:column; }
+.qd-note-picker .qr-search-input { flex:none; }
+.qd-note-picker-preview {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  flex:none;
+  overflow:hidden;
+  margin:13px 20px 0;
+  color:var(--qr-muted);
+  font-size:13px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+.qd-note-picker-preview p { margin:0; }
+.qd-note-picker-choices > :is(button,label) {
+  display:flex;
+  flex-direction:row;
+  width:100%;
+  min-height:38px;
+  align-items:center;
+  gap:9px;
+  padding:7px 11px;
+  border-radius:8px;
+  text-align:start;
+  color:var(--qr-ink);
+  font-size:13px;
+}
+.qd-note-picker-choices > :is(button,label):hover,
+.qd-note-picker-choices > label:has(input:checked) { background:var(--qr-hover); }
+.qd-note-picker-choices svg { flex:none; color:var(--qr-muted); }
+.qd-note-picker-choices button svg:last-child { margin-inline-start:auto; }
+.qd-note-picker-choices span { min-width:0; overflow-wrap:anywhere; }
+.qd-note-picker-choices small { display:block; color:var(--qr-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qd-note-picker-choices input { accent-color:var(--qr-ink); }
+.qd-note-picker-error { margin:6px 20px; color:var(--qr-danger); font-size:13px; }
+.qd-note-picker-footer {
+  display:flex;
+  flex:none;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  padding:11px 18px;
+  border-top:1px solid var(--qr-line);
+}
+.qd-note-picker-footer small { color:var(--qr-muted); margin-inline-end:auto; }
+.qd-note-picker .qd-note-picker-cancel {
+  border-radius:999px;
+  min-height:34px;
+  padding:5px 13px;
+  color:var(--qr-ink);
+  font-size:13px;
+}
+.qd-note-picker .qd-note-picker-cancel:hover:enabled { background:var(--qr-hover); }
