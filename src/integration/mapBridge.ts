@@ -7,7 +7,16 @@ export interface TravelLandmarkGuide {
 }
 
 /** Desktop maps, location and Settings capabilities. The web host may omit individual methods. */
+export interface PlaceEvidence {
+  kind: 'experience' | 'access' | 'hours' | 'booking';
+  text: string;
+  highlight: string;
+  title: string;
+  url: string;
+}
+
 export interface MapBridge {
+  notePlaceResearch?(input:{label:string; address?:string; official?:string}):Promise<PlaceEvidence[]>;
   atlasArtGuides?(query:{stops:{label:string;landmark?:string;activity?:string;placeId?:string;address?:string;googleName?:string;searchName?:string;lat?:number;lon?:number}[];season?:string}):Promise<(TravelLandmarkGuide|null)[]>;
   atlasArtTile?(tile:{z:number;x:number;y:number}):Promise<{vector?:string;relief?:string}>;
   atlasArtPlace?(term:string):Promise<{coordinate:[number,number];region?:string;label?:string}|null>;

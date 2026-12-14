@@ -5,6 +5,7 @@ import {Icon} from '../../src/components/ui/Icon';
 import {desktopHost, type PlaceGuide} from '../../src/integration/desktop';
 import {readGoogleNoteGuide} from './map/searchGoogleNotePlaces';
 import {providerMapUrl,type ReadingPlace} from '../../src/data/maps/readingPlace';
+import {PlaceWebEvidence} from './PlaceWebEvidence';
 import './place-guide.css';
 
 function webUrl(value?:string) {
@@ -158,6 +159,7 @@ export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:H
     {(photos.length>0 || guide?.photosUnavailable) && <PlaceGallery key={retry} photos={photos} title={title} onRetry={()=>setRetry(n=>n+1)}/>}
     {message && <p className="qr-guide-status" role="status">{state==='loading' && !displayedIssue && <LoadingDots/>}{message} {online && (displayedIssue || state!=='loading') &&
       <button type="button" onClick={()=>setRetry(n=>n+1)}>重新查找</button>}</p>}
+    <PlaceWebEvidence point={place}/>
     {guide?.summary && <section className="qr-guide-section"><h3>概览</h3><p>{guide.summary}</p><small><Source href={guide.summarySource}>{guide.summaryProvider}</Source></small></section>}
     {!!guide?.items.length && <section className="qr-guide-section"><h3>怎么玩</h3><ul>{guide.items.map((item,i)=>
       <li key={i}>{item.heading && <strong>{item.heading}</strong>}<p>{item.text}</p><small><Source href={item.source}>{item.provider}</Source></small></li>)}</ul></section>}

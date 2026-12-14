@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createPlaceGuide,googlePlaceGuide,matchGooglePlace} from './app/note-place-guide.mjs';
+import {createPlaceResearch,createPlaceGuide,googlePlaceGuide,matchGooglePlace} from './app/note-place-guide.mjs';
 
 test('mixed-script saved stop uses the matched article and only its own travel listing',async()=>{
   const requests=[];
@@ -137,4 +137,38 @@ test('a directions endpoint qualifier cannot borrow coordinates from a different
   await assert.rejects(load({label:'Harbour Museum, Eastport',wikiOnly:true}),/暂未找到/);
   const guide=await load({label:'Harbour Museum, Westport',wikiOnly:true});
   assert.deepEqual([guide.lat,guide.lon],[40,50]);
+});
+
+test('location evidence reads browser destinations, rejects unrelated pages and reuses in-flight work', async()=>{
+  const searches=[];
+  const reads=[];
+  const research=createPlaceResearch(async()=>'/browser',{
+    search:async(binary,query)=>{
+      searches.push([binary,query]);
+      return ['https://www.google.com/maps/place/Example','https://other.example/inn','https://example.org/visit'];
+    },
+    read:async url=>{
+      reads.push(url);
+      if(url.includes('other'))return {url,title:'Other Inn',text:'Private bath with mountain views and included breakfast.'};
+      return {url,title:'Sample Inn',text:'A private bath looks out over the valley.\nThe parking area is beside the south entrance.'};
+    },
+  });
+  const place={label:'Sample Inn',address:'Sample valley'};
+  const [first,second]=await Promise.all([research(place),research(place)]);
+  assert.equal(first,second);
+  assert.deepEqual(searches,[['/browser','Sample Inn Sample valley']]);
+  assert.deepEqual(reads,['https://other.example/inn','https://example.org/visit']);
+  assert.deepEqual(first.map(item=>[item.kind,item.url,item.highlight]),[
+    ['experience','https://example.org/visit','private bath'],
+    ['access','https://example.org/visit','parking'],
+  ]);
+});
+
+test('an unavailable browser or a failed match cannot produce verified details', async()=>{
+  await assert.rejects(createPlaceResearch(async()=>undefined)({label:'Sample Inn'}),/未找到 Ego Lite/);
+  const research=createPlaceResearch(async()=>'/browser',{
+    search:async()=>['https://example.org/inn'],
+    read:async url=>({url,title:'Different Inn',text:'Private bath and admission information from another property.'}),
+  });
+  assert.deepEqual(await research({label:'Sample Inn'}),[]);
 });

@@ -5,6 +5,7 @@ import {receiptPlacePoint,type ReceiptPlaces} from '../../src/data/maps/receiptP
 import {providerMapUrl} from '../../src/data/maps/readingPlace';
 import type {TripItem} from '../../src/data/tripPlan';
 import {ItemPicture} from './TripItemPicture';
+import {PlaceWebEvidence} from './PlaceWebEvidence';
 import {PlaceGuidePanel} from './PlaceGuidePanel';
 import {useReadingDetail} from './ReadingDetailContext';
 import './trip-planner.css';
@@ -30,6 +31,7 @@ export function ReceiptPlacesCard({card}:{card:ReceiptPlaces}) {
           <span className="qtrip-row-copy"><strong><Icon name="map-pin" size={14}/>{point.label}</strong>
             {(p.description||p.address)&&<small>{p.description||p.address}</small>}</span>
         </MediaRowButton>
+        <PlaceWebEvidence key={key} point={point} compact/>
         <div className="qtrip-receipt-place-actions">
           {p.sourceUrl&&<a href={p.sourceUrl} target="_blank" rel="noreferrer">来源</a>}
           <a href={providerMapUrl('google',point)} target="_blank" rel="noreferrer">Google 地图<Icon name="external" size={11}/></a>

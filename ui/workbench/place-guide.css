@@ -26,3 +26,18 @@
 .qr-guide-section li+li {margin-top:10px;}
 .qr-guide-section details {margin:10px 0;}
 .qr-guide :is(button,a,summary):focus-visible {outline:2px solid currentColor; outline-offset:2px;}
+
+.qr-place-evidence {display:grid; gap:6px; margin:8px 0; font-size:12px; line-height:1.55;}
+.qr-place-evidence:empty {display:none;}
+.qr-place-evidence h3 {margin:0; font-size:15px;}
+.qr-place-evidence-status {color:var(--qr-muted,#5c625e);}
+.qr-place-evidence :is(a,button) {color:var(--qr-muted,#5c625e); text-decoration:underline; text-underline-offset:3px;}
+.qr-place-evidence-status button {margin-inline-start:8px; background:none; border:0;}
+.qr-place-evidence-fact {display:flex; flex-wrap:wrap; gap:4px 7px; align-items:baseline; overflow-wrap:anywhere;}
+.qr-place-evidence-fact > span:nth-child(2) {flex:1 1 12rem;}
+.qr-place-evidence-pill {border-radius:100px; padding:2px 8px; font-weight:650; white-space:nowrap; background:#e0eee8; color:#204e3c;}
+.qr-place-evidence-pill[data-kind="access"] {background:#e5edf9; color:#274a74;}
+.qr-place-evidence-pill[data-kind="hours"] {background:#f3eadc; color:#68461e;}
+.qr-place-evidence-pill[data-kind="booking"] {background:#eee6f3; color:#5c3c72;}
+.qr-place-evidence-label {font-weight:650;color:var(--qr-muted,#5c625e);}
+.qr-place-evidence-pill {white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
