@@ -17,6 +17,7 @@ try {
     }
     let data;
     window.turns = [];
+    window.enableSelectionAccessCalls = 0;
     window.quandeckDesktop = {
       bootstrap:async () => {
         const {localDataSource} = await import('/src/data/repository.ts');
@@ -24,6 +25,10 @@ try {
         return {};
       },
       getConnection:async () => ({baseUrl:'http://127.0.0.1:1',token:''}),
+      externalSelectionAccessibility: async prompt => {
+        if (prompt) window.enableSelectionAccessCalls++;
+        return !!window.enableSelectionAccessCalls;
+      },
       onStorageError:() => () => {},
       onNavigate:() => () => {},
       onSnapshot:fn => data.subscribe(fn),
@@ -77,6 +82,14 @@ try {
   assert.equal(created.body,'交通资料摘录\n公交每十分钟一班。');
   const turns = await page.evaluate(() => window.turns.map(({notePurpose,noteId}) => [notePurpose,noteId]));
   assert.deepEqual(turns,[['external-collect','route'],['external-collect','route'],['external-collect',created.id]]);
+  await answer.getByRole('button',{name:'在批注中继续'}).click();
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  await page.getByRole('button',{name:'工具授权',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  await settings.getByText('辅助功能权限未开启',{exact:true}).waitFor();
+  await settings.getByRole('button',{name:'启用辅助功能',exact:true}).click();
+  await settings.getByText('辅助功能权限已开启',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.enableSelectionAccessCalls),1);
   const toolbarPage = await browser.newPage({viewport:{width:156,height:56}});
   await toolbarPage.addInitScript(() => {
     window.quandeckDesktop = {collectExternalToolbar:async () => { window.toolbarClicked = true; }};

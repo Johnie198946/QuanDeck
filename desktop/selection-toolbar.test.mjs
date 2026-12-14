@@ -35,6 +35,25 @@ test('external toolbar waits for a stable released selection and resists stale c
   assert.equal(scheduled,undefined);
 });
 
+test('an unpositioned document selection shows after release and is cancelled when cleared', () => {
+  let pending;
+  const shown = [];
+  const state = selectionToolbarState({
+    show: selection => shown.push(selection), hide: () => shown.push(null), pointingAtToolbar: () => false,
+    schedule: (fn, ms) => { assert.equal(ms,500); pending = fn; return fn; },
+    cancel: () => { pending = undefined; },
+  });
+  state.update({down:true});
+  state.update({down:false,id:'word-selection'});
+  state.update({down:false});
+  assert.equal(pending,undefined);
+  state.update({down:false,id:'document-text-without-bounds'});
+  pending();
+  assert.deepEqual(shown,[{id:'document-text-without-bounds'}]);
+  state.update({down:false});
+  assert.deepEqual(shown,[{id:'document-text-without-bounds'},null]);
+});
+
 test('toolbar stays inside the source display and moves under selections near its top edge', () => {
   const area = {x:-1920,y:20,width:1920,height:1080};
   assert.deepEqual(boundSelectionToolbar({x:-1918,y:21,bottom:42},area),{x:-1920,y:46,width:156,height:56});

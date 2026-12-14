@@ -21,6 +21,7 @@ import { desktopHost } from '../../integration/desktop';
 import { CodexBrowserSetting } from './CodexBrowserSetting';
 import { GoogleMapsSettings } from './GoogleMapsSettings';
 import { AgentApprovalSettings } from './AgentApprovalSettings';
+import { ExternalSelectionAccess } from './ExternalSelectionAccess';
 import { PendingPermissions } from './PendingPermissions';
 import { StorageFootprint } from './StorageFootprint';
 import { ProjectDataControls } from './ProjectDataControls';
@@ -263,7 +264,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
         </div>}
         <p className="qd-setting-feedback" role="status">{message}</p>
       </>}
-      {section === 'permissions' && <><PendingPermissions focusRunId={permissionRunId} /><AgentApprovalSettings configuredTools={configured.map(agent => agent.tool)} /></>}
+      {section === 'permissions' && <><PendingPermissions focusRunId={permissionRunId} /><AgentApprovalSettings configuredTools={configured.map(agent => agent.tool)} /><ExternalSelectionAccess /></>}
       {section === 'maps' && <GoogleMapsSettings />}
       {section === 'notifications' && <>
         <label className="qd-setting-row"><div><strong>桌面提醒</strong><p>日程提前 1 小时和到点时提醒。逾期未完成，在 08:00 和 18:00 提醒。关闭窗口后仍有效，完全退出后会在下次打开时补提醒。</p></div><input type="checkbox" role="switch" aria-label="桌面提醒" checked={preferences.notifications} onChange={event => update({notifications:event.target.checked})}/></label>

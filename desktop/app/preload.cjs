@@ -158,6 +158,9 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   command: (name, args) => ipcRenderer.invoke('command', name, args),
   onProjectChanges: callback => on('snapshot-invalidated', callback),
   onStorageError: callback => on('storage-error', callback), onSnapshot: callback => on('snapshot', callback), onNavigate, onTrayAction, onExternalCollect,
+  ...(process.platform === 'darwin' && {
+    externalSelectionAccessibility: prompt => ipcRenderer.invoke('selection-toolbar-accessibility',prompt),
+  }),
   collectExternalToolbar: () => ipcRenderer.invoke('selection-toolbar-collect'),
   connectWorkBuddy: () => ipcRenderer.invoke('workbuddy-connect'),
   cancelWorkBuddyConnection: () => ipcRenderer.invoke('workbuddy-connect-cancel'),

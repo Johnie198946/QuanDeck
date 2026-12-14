@@ -1526,6 +1526,9 @@ if (ownsInstance) app.whenReady().then(async () => {
       (details.isMainFrame && (permission === 'fullscreen' || (permission === 'geolocation' && process.platform !== 'darwin')))));
   });
   await createWindow();
+  if (process.platform === 'darwin') {
+    handle('selection-toolbar-accessibility', prompt => electron.systemPreferences.isTrustedAccessibilityClient(prompt === true));
+  }
   if (!smokeTest && ['darwin','win32'].includes(process.platform)) {
     let capturing = false;
     let toolbarReady = false;

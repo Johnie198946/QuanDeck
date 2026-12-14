@@ -22,33 +22,39 @@ function Get-SelectionState {
         $pattern = $null
         $id = $element.GetRuntimeId() -join ':'
         if ($element.TryGetCurrentPattern($textPattern, [ref]$pattern)) {
-            $ranges = @($pattern.GetSelection())
-            if ($ranges.Count -eq 1 -and $ranges[0].CompareEndpoints($start, $ranges[0], $end) -ne 0) {
-                $range = $ranges[0]
-                $bounds = @($range.GetBoundingRectangles())
+            foreach ($range in $pattern.GetSelection()) {
+                if ($range.CompareEndpoints($start, $range, $end) -eq 0) { continue }
+                $same = $id -eq $script:lastElement -and $script:lastRange -and $range.Compare($script:lastRange)
+                if (!$same) { $script:revision++ }
+                $script:lastElement = $id
+                $script:lastRange = $range.Clone()
+                $state.id = "$id/$($script:revision)"
+                try { $bounds = @($range.GetBoundingRectangles()) } catch { $bounds = @() }
                 if ($bounds.Count) {
                     $rect = $bounds[0]
-                    $same = $id -eq $script:lastElement -and $script:lastRange -and $range.Compare($script:lastRange)
-                    if (!$same) { $script:revision++ }
-                    $script:lastElement = $id
-                    $script:lastRange = $range.Clone()
-                    $state.id = "$id/$($script:revision)"
                     $state.x = $rect.X + $rect.Width / 2
                     $state.y = $rect.Top
                     $state.bottom = $rect.Bottom
-                    return $state
                 }
+                return $state
             }
-        } elseif ($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::DataGrid -and
+        }
+        if (($element.Current.ControlType -eq [System.Windows.Automation.ControlType]::DataGrid -or
+             $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Table) -and
             $element.TryGetCurrentPattern($selectionPattern, [ref]$pattern)) {
             $cells = @($pattern.Current.GetSelection())
-            if ($cells.Count -gt 1 -and $cells.Count -le 512) {
-                $keys = @($cells | ForEach-Object { $_.GetRuntimeId() -join ':' })
-                $rect = $cells[0].Current.BoundingRectangle
-                $state.id = "$id/$($keys -join ',')"
-                $state.x = $rect.X + $rect.Width / 2
-                $state.y = $rect.Top
-                $state.bottom = $rect.Bottom
+            if ($cells.Count -gt 1) {
+                $first = $cells[0].GetRuntimeId() -join ':'
+                $last = $cells[-1].GetRuntimeId() -join ':'
+                $state.id = "$id/$($cells.Count)/$first/$last"
+                try {
+                    $rect = $cells[0].Current.BoundingRectangle
+                    if (!$rect.IsEmpty) {
+                        $state.x = $rect.X + $rect.Width / 2
+                        $state.y = $rect.Top
+                        $state.bottom = $rect.Bottom
+                    }
+                } catch { }
                 return $state
             }
         }
