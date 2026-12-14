@@ -82,8 +82,27 @@ export function cropRect(width:number,height:number,crop:GuideCrop) {
   return {x:(width-w)*Math.max(0,Math.min(1,crop.x)),y:(height-h)*Math.max(0,Math.min(1,crop.y)),w,h};
 }
 
-export async function readGuidePhoto(file:File) {
+export function canvasWebp(canvas: HTMLCanvasElement, quality: number) {
+  return new Promise<Blob>((resolve,reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('无法处理这张图片。')), 'image/webp', quality);
+  });
+}
+
+export function coverDataUrl(blob: Blob) {
+  return new Promise<string>((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(Error('无法处理这张图片。'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function validateGuidePhoto(file: File) {
   if (file.size>25*1024*1024 || !/^image\/(?:jpeg|png|webp|gif|avif)$/i.test(file.type)) throw Error('请选择 25 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片。');
+}
+
+export async function readGuidePhoto(file:File) {
+  validateGuidePhoto(file);
   const bitmap=await createImageBitmap(file).catch(()=>{throw Error('无法读取这张图片，请选择其他文件。');});
   try {
     const ratio=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
@@ -92,6 +111,6 @@ export async function readGuidePhoto(file:File) {
     const ctx=canvas.getContext('2d');
     if (!ctx) throw Error('无法读取图片。');
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    return canvas.toDataURL('image/webp',.81);
+    return coverDataUrl(await canvasWebp(canvas,.81));
   } finally {bitmap.close();}
 }

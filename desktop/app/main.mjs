@@ -1,6 +1,6 @@
 import { registerMapService } from './map-service.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
-import { boundSelectionToolbar, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
+import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
 import { captureExternalSelection, collectAccelerator, readCopiedContent } from './external-collect.mjs';
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
@@ -1591,17 +1591,19 @@ if (ownsInstance) app.whenReady().then(async () => {
       },
     });
     toolbar = new BrowserWindow({...toolbarSize, show:false, frame:false, transparent:true,
+      ...(process.platform === 'darwin' ? {type:'panel',acceptFirstMouse:true} : {}),
       focusable:false, alwaysOnTop:true, skipTaskbar:true, resizable:false, movable:false, hasShadow:false,
       fullscreenable:false, webPreferences:{preload:path.join(directory,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     toolbar.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     toolbar.webContents.on('will-navigate',event => event.preventDefault());
     if (process.platform === 'darwin') toolbar.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
-    const capture = async () => {
+    const capture = async anchor => {
       if (capturing || quitting) return;
       capturing = true;
       toolbar.hide();
       try {
-        await showMain(await captureExternalSelection(process.platform, undefined, clipboard), 'external-collect');
+        const macSource = process.platform === 'darwin' ? {helper:macSelectionHelper(app.getPath('exe')),anchor} : undefined;
+        await showMain(await captureExternalSelection(process.platform, undefined, clipboard, macSource), 'external-collect');
       } catch (error) {
         console.error('Could not open external collection:', error);
       } finally { capturing = false; }
@@ -1609,7 +1611,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     ipcMain.handle('selection-toolbar-collect',event => {
       if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== address)
         throw new Error('页面来源无效');
-      if (toolbar.isVisible() && selection.collect()) void capture();
+      const anchor = toolbar.isVisible() && selection.collect();
+      if (anchor) void capture(anchor);
     });
     let stopObserving;
     void toolbar.loadURL(address).then(() => {
@@ -1617,7 +1620,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       toolbarReady = true;
       stopObserving = observeExternalSelection({directory,executable:app.getPath('exe'),onSelection:update => selection.update(update)});
     }).catch(error => console.warn('Selection toolbar unavailable:',error.message));
-    const registered = electron.globalShortcut.register(collectAccelerator,capture);
+    const registered = electron.globalShortcut.register(collectAccelerator,() => void capture());
     if (!registered) console.warn('Unable to register the external collection shortcut');
     app.once('before-quit', () => {
       stopObserving?.();

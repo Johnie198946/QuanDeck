@@ -44,18 +44,13 @@ func boundsForCell(_ element: AXUIElement, to result: inout [String: Any]) {
     }
 }
 
-func report() -> [String: Any] {
-    let down = NSEvent.pressedMouseButtons & 1 != 0
-    let empty: [String: Any] = ["down": down]
-    guard !down, AXIsProcessTrusted() else { return empty }
+func frontmostPID() -> pid_t {
+    NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+}
 
+func selection<T>(pid: pid_t, read: (AXUIElement) -> T?) -> T? {
+    guard pid > 0, pid != ownPID, AXIsProcessTrusted() else { return nil }
     let systemFocus = selectedElement(attribute(system, kAXFocusedUIElementAttribute))
-    let focusedApp = selectedElement(attribute(system, kAXFocusedApplicationAttribute))
-    var pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-    if pid == 0, let focusedApp { AXUIElementGetPid(focusedApp, &pid) }
-    if pid == 0, let systemFocus { AXUIElementGetPid(systemFocus, &pid) }
-    guard pid > 0, pid != ownPID else { return empty }
-
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.15)
     let focusedWindow = selectedElement(attribute(app, kAXFocusedWindowAttribute))
@@ -68,7 +63,7 @@ func report() -> [String: Any] {
     }
     guard !starts.isEmpty, !starts.contains(where: {
         (attribute($0, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole
-    }) else { return empty }
+    }) else { return nil }
 
     var visited = [AXUIElement]()
     for start in starts {
@@ -78,13 +73,22 @@ func report() -> [String: Any] {
                   AXUIElementGetPid(element, &elementPID) == .success, pid == elementPID else { break }
             visited.append(element)
             AXUIElementSetMessagingTimeout(element, 0.15)
-            if (attribute(element, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole { return empty }
-            if let selection = reportSelection(element, pid: pid) { return selection }
+            if (attribute(element, kAXSubroleAttribute) as? String) == kAXSecureTextFieldSubrole { return nil }
+            if let value = read(element) { return value }
             guard let parent = selectedElement(attribute(element, kAXParentAttribute)) else { break }
             element = parent
         }
     }
-    return empty
+    return nil
+}
+
+func report() -> [String: Any] {
+    let down = NSEvent.pressedMouseButtons & 1 != 0
+    let pid = frontmostPID()
+    if !down, let value = selection(pid: pid, read: {
+        reportSelection($0, pid: pid)
+    }) { return value }
+    return ["down": down]
 }
 
 func reportSelection(_ element: AXUIElement, pid: pid_t) -> [String: Any]? {
@@ -125,6 +129,59 @@ func reportSelection(_ element: AXUIElement, pid: pid_t) -> [String: Any]? {
         }
     }
     return nil
+}
+
+func selectedText(_ element: AXUIElement) -> String? {
+    if let text = attribute(element, kAXSelectedTextAttribute) as? String, !text.isEmpty { return text }
+    if let range = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID() {
+        var span = CFRange()
+        if AXValueGetValue(range as! AXValue, .cfRange, &span), span.length > 0,
+           let text = parameter(element, kAXStringForRangeParameterizedAttribute, range) as? String,
+           !text.isEmpty { return text }
+    }
+    if let markers = attribute(element, "AXSelectedTextMarkerRange"),
+       let text = parameter(element, "AXStringForTextMarkerRange", markers) as? String, !text.isEmpty {
+        return text
+    }
+    return nil
+}
+
+func capture(maxLength: Int, anchor: String?) {
+    let active = frontmostPID()
+    let pid = anchor.flatMap { $0.split(separator: ":").first }.flatMap { Int32($0) } ?? active
+    guard pid > 0, pid != ownPID, active == pid || active == ownPID else { return }
+
+    if let text = selection(pid: pid, read: { element -> String? in
+        if let anchor, reportSelection(element, pid: pid)?["id"] as? String != anchor { return nil }
+        return selectedText(element)
+    }) {
+        // Keep enough UTF-16 units to report oversize even at a surrogate boundary.
+        let bounded = String(decoding: text.utf16.prefix(maxLength + 1), as: UTF16.self)
+        if let data = try? JSONEncoder().encode(bounded) { output.write(data) }
+        return
+    }
+
+    // Some apps expose an AX selection but only offer its content via Copy.
+    // Target the source process and give its pasteboard provider time to respond.
+    guard AXIsProcessTrusted(), active == pid,
+          let down = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: true),
+          let up = CGEvent(keyboardEventSource: nil, virtualKey: 8, keyDown: false) else { return }
+    let board = NSPasteboard.general
+    let before = board.changeCount
+    for event in [down, up] {
+        event.flags = .maskCommand
+        event.postToPid(pid)
+    }
+    for _ in 0..<35 {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.04))
+        if board.changeCount != before { break }
+    }
+}
+
+if CommandLine.arguments.count >= 4, CommandLine.arguments[2] == "--capture",
+   let limit = Int(CommandLine.arguments[3]), limit > 0 {
+    capture(maxLength: limit, anchor: CommandLine.arguments.dropFirst(4).first)
+    exit(0)
 }
 
 // Workspace activation notifications are delivered on the main run loop.

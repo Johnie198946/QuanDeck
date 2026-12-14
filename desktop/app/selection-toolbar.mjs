@@ -8,11 +8,13 @@ export const toolbarSize = {width:156, height:56};
 
 // The observer reports geometry and identity only. Text is copied only after
 // the person presses Collect while the source still owns keyboard focus.
+export const macSelectionHelper = executable => path.join(path.dirname(executable),'QuanDeckSelectionToolbar');
+
 export function observeExternalSelection({directory, executable, onSelection}) {
   const windowsScript = process.platform === 'win32'
     ? Buffer.from('$Owner = ' + process.pid + '\n' + readFileSync(path.join(directory,'selection-toolbar.ps1'),'utf8'), 'utf16le').toString('base64')
     : undefined;
-  const command = windowsScript ? 'powershell.exe' : path.join(path.dirname(executable),'QuanDeckSelectionToolbar');
+  const command = windowsScript ? 'powershell.exe' : macSelectionHelper(executable);
   const args = windowsScript
     ? ['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',windowsScript]
     : [String(process.pid)];
@@ -42,7 +44,7 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
     visible = false;
   }
   function update({id, down, ...location}) {
-    if (visible && pointingAtToolbar() && (down || id === selected?.id)) return;
+    if (visible && pointingAtToolbar() && (down || !id || id === selected?.id)) return;
     if (!id || down) {
       close();
       if (!down) dismissed = undefined;
@@ -66,10 +68,11 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
     update,
     collect() {
       if (!selected || !visible) return false;
-      dismissed = selected.id;
+      const id = selected.id;
+      dismissed = id;
       selected = undefined;
       close();
-      return true;
+      return id;
     },
     reset() {
       close();

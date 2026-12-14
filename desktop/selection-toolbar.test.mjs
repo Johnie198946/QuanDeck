@@ -24,7 +24,8 @@ test('external toolbar waits for a stable released selection and resists stale c
   assert.deepEqual(events,[{id:'second',x:210}]);
   overToolbar = true;
   toolbar.update({id:'second',down:true,x:210});
-  assert.equal(toolbar.collect(),true);
+  toolbar.update({down:false});
+  assert.equal(toolbar.collect(),'second');
   assert.equal(toolbar.collect(),false);
   toolbar.update({id:'second',down:false,x:210});
   assert.equal(scheduled,undefined);

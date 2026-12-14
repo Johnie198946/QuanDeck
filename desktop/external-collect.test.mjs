@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureExternalSelection } from './app/external-collect.mjs';
+import { captureExternalSelection, readCopiedContent } from './app/external-collect.mjs';
 
 test('desktop collection normalizes plain text without breaking spreadsheet cell boundaries', async () => {
-  for (const [platform, command] of [['darwin','/usr/bin/osascript'],['win32','powershell.exe']]) {
+  for (const [platform, command] of [['darwin','/QuanDeckSelectionToolbar'],['win32','powershell.exe']]) {
     const capture = await captureExternalSelection(platform, async file => {
       assert.equal(file, command);
       return {stdout: JSON.stringify('地区\t预算\r\n迪拜\t1500') + '\r\n'};
-    });
+    }, undefined, {helper:'/QuanDeckSelectionToolbar'});
     assert.deepEqual(capture, {text:'地区\t预算\n迪拜\t1500'});
   }
 });
 
 test('empty, oversized and failed captures never open a chooser with stale text', async () => {
   for (const value of ['', '  ', 'x'.repeat(6001)]) {
-    const result = await captureExternalSelection('darwin', async () => ({stdout:JSON.stringify(value)}));
+    const result = await captureExternalSelection('darwin', async () => ({stdout:JSON.stringify(value)}),undefined,{helper:'/QuanDeckSelectionToolbar'});
     assert.ok(result.error);
     assert.equal(result.text, undefined);
   }
@@ -29,5 +29,23 @@ test('explicit collection previews already copied text and bitmap images', async
   assert.deepEqual([...new Uint8Array(capture.image)],[1,2,3]);
   const copied={readImage:()=>({isEmpty:()=>true}),readText:()=>'已复制\r\n的文字'};
   assert.deepEqual(await captureExternalSelection('darwin',unchanged,copied),{text:'已复制\n的文字'});
-  assert.deepEqual(await captureExternalSelection('darwin',async()=>({stdout:'"新的选区"'}),copied),{text:'新的选区'});
+  assert.deepEqual(await captureExternalSelection('darwin',async()=>({stdout:'"新的选区"'}),copied,{helper:'/QuanDeckSelectionToolbar'}),{text:'新的选区'});
+});
+
+
+test('Mac toolbar passes the original selection identity to the native helper', async () => {
+  const anchor = '42:71:10:4';
+  const result = await captureExternalSelection('darwin', async (helper,args) => {
+    assert.equal(helper,'/QuanDeckSelectionToolbar');
+    assert.deepEqual(args.slice(1),['--capture','6000',anchor]);
+    return {stdout:JSON.stringify('选段')};
+  }, undefined, {helper:'/QuanDeckSelectionToolbar',anchor});
+  assert.deepEqual(result,{text:'选段'});
+});
+
+test('a failed image decode still allows collecting copied text', () => {
+  assert.deepEqual(readCopiedContent({
+    readImage:() => { throw Error('unsupported image'); },
+    readText:() => '复制的文字',
+  }),{text:'复制的文字'});
 });
