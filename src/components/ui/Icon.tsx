@@ -35,6 +35,7 @@ export type IconName =
   | "chart"
   | "ask-ai"
   | "message"
+  | "message-question"
   | "clock"
   | "close"
   | "check"
@@ -226,6 +227,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M5 19v-5M10 19V9M15 19v-7M20 19V5" />
     </>
   ),
+  "message-question": <><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 3v-3a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.3m0 3h.01"/></>,
   message: (
     <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3v-3H5A1.5 1.5 0 0 1 3.5 16V7A1.5 1.5 0 0 1 5 5.5Z" />
   ),

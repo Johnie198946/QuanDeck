@@ -19,6 +19,7 @@ import { resolveNoteRange } from './noteSelectionRange';
 import type { useNoteRevisionEdit } from './useNoteRevisionEdit';
 import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
 import {noteQuestionThreads} from '../../data/noteQuestionThreads';
+import {NoteCommentKindBadge, noteCommentIcon, type NoteCommentKind} from './NoteCommentKind';
 import './note-comment-track.css';
 
 export type CommentConversation = {
@@ -41,6 +42,11 @@ interface Comment {
   answer?:NoteExpansion; receipt?:NoteReceipt; manual?:boolean; acknowledged?:boolean;
 }
 interface Pin { id:string; x:number; y:number; count:number }
+
+function commentKind(item?:Comment):NoteCommentKind|undefined {
+  if(item?.receipt)return 'task';
+  if(item?.answer)return item.answer.sourceIdeaId?'idea':'question';
+}
 
 export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead,renderIdeaActions,renderIdeaSidebar,ideaRuns}:Props) {
   const note=library.notes.find(n=>n.id===noteId);
@@ -273,14 +279,14 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     <div className="qn-comment-pins" aria-label="原文批注">{pins.map(pin=>{
       const item=comments.find(c=>c.id===pin.id);
       if(!item)return null;
-      return <button key={pin.id} type="button" className="qn-comment-pin" data-comment-id={item.id} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-selected={item.id===activeId}
+      return <button key={pin.id} type="button" className="qn-comment-pin" data-comment-id={item.id} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-kind={commentKind(item)} data-selected={item.id===activeId}
         aria-label={'查看批注 '+item.title} aria-expanded={item.id===activeId} aria-controls={reading.commentPanelId}
         style={{left:pin.x,top:pin.y}} onClick={e=>activate(item.id,e.currentTarget)}>
-        <Icon name="message" size={13}/>{pin.count>1 && <small>{pin.count}</small>}
+        <Icon name={noteCommentIcon(commentKind(item))} size={13}/>{pin.count>1 && <small>{pin.count}</small>}
         {item.acknowledged && <span className="qn-comment-ack" title="Agent 已受理"><Icon name="check" size={9}/></span>}
       </button>;
     })}</div>
-    {open && connector && connectorHost && createPortal(<svg className="qn-comment-connector" data-result-kind={active?.receipt?'task':active?.answer?'answer':undefined} aria-hidden="true">
+    {open && connector && connectorHost && createPortal(<svg className="qn-comment-connector" data-result-kind={active?.receipt?'task':active?.answer?'answer':undefined} data-comment-kind={commentKind(active)} aria-hidden="true">
       <path d={connector.path}/><circle cx={connector.startX} cy={connector.startY} r={3}/><circle cx={connector.x} cy={connector.y} r={3.5}/>
     </svg>,connectorHost)}
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
@@ -304,8 +310,8 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         const followups=project && item.receipt
           ? projectSpaceTaskActivity(project,item.receipt.taskId,item.receipt.itemId).filter(event=>event.kind==='submission' && event.actor==='user')
           : [];
-        return <section key={key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={key}>
-          {collectionHeader(key,'任务',item.quote || item.title,task.length,expanded,latest.id)}
+        return <section key={key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={key} data-comment-kind="task">
+          {collectionHeader(key,'task',item.quote || item.title,task.length,expanded,latest.id)}
           {expanded && <div className="qn-question-turns">{task.map((turn,index)=>{
             const previous=task[index-1];
             const prompts=previous ? followups.filter(event=>event.at>previous.at && event.at<=turn.at) : [];
@@ -320,8 +326,9 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       const expanded=(ownTurn || selectedIdea) && !closedThreads.has(thread.key);
       const latest=thread.turns.at(-1)!;
       const ideaTitle=thread.first.question.split('\n')[0];
-      return <section key={thread.key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={thread.key}>
-        {collectionHeader(thread.key,thread.ideaId?'想法':'提问',ideaTitle,thread.turns.length,expanded,'answer:'+latest.id)}
+      const kind=thread.ideaId?'idea':'question';
+      return <section key={thread.key} ref={expanded?activeCard:undefined} className="qn-question-collection" data-question-collection={thread.key} data-comment-kind={kind}>
+        {collectionHeader(thread.key,kind,ideaTitle,thread.turns.length,expanded,'answer:'+latest.id)}
         {expanded && thread.ideaId && renderIdeaSidebar?.(thread.key,id=>reading.open({kind:'comments',id}),groupedIdeas,thread.ideaId)}
         {expanded && <div className="qn-question-turns">{thread.turns.map(answer=>{
           const turn=byAnswer.get(answer.id)!;
@@ -331,7 +338,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     })}</>,reading.commentHost)}
   </>;
 
-  function collectionHeader(key:string,tag:string,title:string,count:number,expanded:boolean,latestId:string) {
+  function collectionHeader(key:string,kind:NoteCommentKind,title:string,count:number,expanded:boolean,latestId:string) {
     return <button type="button" className="qn-question-summary" aria-expanded={expanded} onClick={event=>{
       if(expanded) setClosedThreads(previous=>new Set([...previous,key]));
       else {
@@ -339,14 +346,15 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         reading.open({kind:'comments',id:latestId},event.currentTarget);
       }
     }}>
-      <span className="qn-idea-kind">{tag}</span>
+      <NoteCommentKindBadge kind={kind}/>
       <strong>{title}</strong><small>{count} 轮</small>
-      <Icon name="chevron-down" size={15}/>
+      <Icon name="chevron-down" className="qn-question-chevron" size={15}/>
     </button>;
   }
 
   function renderTurn(item:Comment,current:boolean,tail?:NoteExpansion,grouped=false,showTaskComposer=true,prompts:string[] = []) {
       const activeTurn=item.id===activeId;
+      const kind=commentKind(item);
       const pending=tail && conversation?.pending?.parentAnswerId===tail.id ? conversation.pending : undefined;
       const available=!!item.selection && locateRevisionQuote(body,item.selection)!==undefined;
       const title= grouped || item.answer?.sourceIdeaId ? item.title : item.quote || item.title;
@@ -357,10 +365,10 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       const inputs=item.answer?.ideaInputs ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.inputs;
       const detailLabel=item.answer?'回答详情':'查看任务详情';
       const replyContent=<NoteAnswerBody runId={item.receipt?.replyTurn?.runId ?? item.receipt?.entry?.runId} full text={item.text} noteId={noteId} files={note?.attachments} expansion={item.answer} library={library} imageUrls={imageUrls}/>;
-      return <article key={item.id} ref={activeTurn && !grouped?activeCard:undefined} className={grouped?'qn-question-turn':'qn-comment-card'} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-active={activeTurn} data-author={item.manual?'mine':'ai'}>
+      return <article key={item.id} ref={activeTurn && !grouped?activeCard:undefined} className={grouped?'qn-question-turn':'qn-comment-card'} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-comment-kind={kind} data-active={activeTurn} data-author={item.manual?'mine':'ai'}>
         {prompts.map((prompt,index)=><p className="qn-question-prompt" key={index}>{prompt}</p>)}
         <header className="qn-comment-meta">
-          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name="ask-ai" size={16}/><span className="qn-idea-kind">{item.answer?.sourceIdeaId?'想法':item.answer?'提问':'任务'}</span></>}</strong>
+          <strong className="qn-comment-author">{kind ? <NoteCommentKindBadge kind={kind}/> : <><i>我</i>我的批注</>}</strong>
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
           {item.adopted && <small>已采纳</small>}
           {replyStatus && <span className="qnr-badge-state" data-state={replyStatus}>{replyStatus==='已确认'?'已确认回复':replyStatus}</span>}
