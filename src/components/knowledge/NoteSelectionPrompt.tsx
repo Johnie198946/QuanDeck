@@ -73,10 +73,9 @@ export function NoteSelectionPrompt({toolbarRef,openBlocks,previewComposer,onPre
         top = Math.max(top, rect.top); bottom = Math.min(bottom, rect.bottom);
       }
       if (header) top = Math.max(top, header.getBoundingClientRect().bottom);
-      element.style.visibility = 'hidden';
       // A multi-paragraph selection can extend past the viewport, especially with inline answers.
       const anchor = rects.filter(rect => rect.bottom > top && rect.top < bottom && rect.right >= left && rect.left <= right).at(-1);
-      if (!anchor || right <= left) return;
+      if (!anchor || right <= left) { element.style.visibility = 'hidden'; return; }
       element.style.maxWidth = Math.floor(right - left) + 'px';
       const width = element.offsetWidth, height = element.offsetHeight;
       const fitsAfter = anchor.right + 6 + width <= right;

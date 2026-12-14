@@ -1,3 +1,4 @@
+import { observeSelectionGesture } from '../../src/components/ui/selectionGesture';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /** Anchor the existing commands to selected content and keep their native menus mounted. */
@@ -22,7 +23,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
     }
     function place() {
       frame = 0;
-      if (!bar || !editor || !header || !shell) return;
+      if (!bar || !editor || !header || !shell || drag.active()) return;
       const selection = window.getSelection();
       const live = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
       const focused = document.activeElement;
@@ -100,7 +101,12 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       bar.inert = false;
       bar.dataset.floating = 'true';
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
+    const drag=observeSelectionGesture({
+      owns:target=>editor.contains(target) && !target.closest('button,summary,input,textarea,select'),
+      onStart:hide,
+      onSettle:place,
+    });
+    const schedule = () => { if (!frame && !drag.active()) frame = requestAnimationFrame(place); };
     const keydown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
       if (event.altKey && event.key === 'F10' && editor.contains(document.activeElement)) {
@@ -147,6 +153,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       cancelAnimationFrame(frame);
       resize.disconnect();
       changes.disconnect();
+      drag.dispose();
       document.removeEventListener('pointerdown', releaseCaret, true);
       document.removeEventListener('selectionchange', schedule);
       document.removeEventListener('focusin', schedule);

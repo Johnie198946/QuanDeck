@@ -1,3 +1,4 @@
+import { observeSelectionGesture } from '../ui/selectionGesture';
 import { receiptPassage } from './receiptPassage';
 import { answerEmphasis } from './answerEmphasis';
 import { NoteWriterFigures, isAnswerFigure } from './NoteWriterFigures';
@@ -15,7 +16,7 @@ import { parseItinerary } from '../../data/maps/readingPlace';
 import { sameTableSizes, type NoteTableSizes } from '../../data/noteTableSizes';
 import { documentTableSizes, restoreTableSizes } from './noteTableLayout';
 import { NoteTableTools } from './NoteTableTools';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { markNoteSource, notePassage, resolveNoteRange, type SelectedPassage } from './noteSelectionRange';
@@ -514,42 +515,39 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     });
   });
 
+  const inspectSelection = useEffectEvent(() => {
+    const selection = window.getSelection(), node = content.current;
+    if (document.activeElement?.closest('[data-note-prompt]')) return;
+    if (!selection?.rangeCount || !node || node.dataset.formatBrush === 'true') { onSelection(undefined); return; }
+    const range = selection.getRangeAt(0);
+    const receipt=receiptPassage(noteId,range);
+    if (receipt) { onSelection(receipt); return; }
+    const endpoint=(edge:Node)=>edge instanceof Element ? edge : edge.parentElement;
+    if (endpoint(range.startContainer)?.closest('[data-note-result-tray]') || endpoint(range.endContainer)?.closest('[data-note-result-tray]')) { onSelection(undefined); return; }
+    if (!node.contains(range.commonAncestorContainer)) { onSelection(undefined); return; }
+    lastRange.current = range.cloneRange();
+    setParagraphStyle(selectedParagraphStyle(node));
+    const next = { bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), strikeThrough: document.queryCommandState('strikeThrough') };
+    setFormatState(old => old.bold === next.bold && old.italic === next.italic && old.strikeThrough === next.strikeThrough ? old : next);
+    if (range.collapsed || !seed.current) { onSelection(undefined); return; }
+    refreshIndex();
+    onSelection(notePassage(node, seed.current, text, range));
+  });
+  const clearSelectionActions = useEffectEvent(() => onSelection(undefined));
   useEffect(() => {
-    let selectingReceipt=false;
-    const down=(event:PointerEvent)=>{
-      selectingReceipt=event.target instanceof Element && !!event.target.closest('[data-clip-receipt]');
+    const drag=observeSelectionGesture({
+      owns:target=>!target.closest('button,summary,input,textarea,select') &&
+        (!!content.current?.contains(target) || target.closest<HTMLElement>('[data-clip-receipt]')?.dataset.clipNote===noteId),
+      onStart:clearSelectionActions,
+      onSettle:inspectSelection,
+    });
+    const changed=()=>{if(!drag.active())inspectSelection();};
+    document.addEventListener('selectionchange',changed);
+    return ()=>{
+      drag.dispose();
+      document.removeEventListener('selectionchange',changed);
     };
-    const up=()=>{if(selectingReceipt){selectingReceipt=false;inspect();}};
-    const inspect = () => {
-      if(selectingReceipt) return;
-      const selection = window.getSelection(), node = content.current;
-      if (document.activeElement?.closest('[data-note-prompt]')) return;
-      if (!selection?.rangeCount || !node || node.dataset.formatBrush === 'true') { onSelection(undefined); return; }
-      const range = selection.getRangeAt(0);
-      const receipt=receiptPassage(noteId,range);
-      if (receipt) { onSelection(receipt); return; }
-      const endpoint=(edge:Node)=>edge instanceof Element ? edge : edge.parentElement;
-      if (endpoint(range.startContainer)?.closest('[data-note-result-tray]') || endpoint(range.endContainer)?.closest('[data-note-result-tray]')) { onSelection(undefined); return; }
-      if (!node.contains(range.commonAncestorContainer)) { onSelection(undefined); return; }
-      lastRange.current = range.cloneRange();
-      setParagraphStyle(selectedParagraphStyle(node));
-      const next = { bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), strikeThrough: document.queryCommandState('strikeThrough') };
-      setFormatState(old => old.bold === next.bold && old.italic === next.italic && old.strikeThrough === next.strikeThrough ? old : next);
-      if (range.collapsed || !seed.current) { onSelection(undefined); return; }
-      refreshIndex();
-      onSelection(notePassage(node, seed.current, text, range));
-    };
-    document.addEventListener('pointerdown',down,true);
-    document.addEventListener('pointerup',up,true);
-    document.addEventListener('pointercancel',up,true);
-    document.addEventListener('selectionchange', inspect);
-    return () => {
-      document.removeEventListener('selectionchange',inspect);
-      document.removeEventListener('pointerdown',down,true);
-      document.removeEventListener('pointerup',up,true);
-      document.removeEventListener('pointercancel',up,true);
-    };
-  }, [noteId, text, onSelection, refreshIndex]);
+  }, [noteId]);
 
   function format(command: string, value?: string) {
     if (disabled) return;

@@ -73,7 +73,10 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target, proj
   onCollect:(source:IdeaExcerpt)=>void;
 }) {
   const read=useCallback(()=>pick(noteId,answers),[noteId,answers]);
-  const {picked,setPicked,toolbar}=usePassageToolbar(read);
+  const {picked,setPicked,toolbar}=usePassageToolbar(read,target=>
+    target.closest<HTMLElement>(answerRegion)?.dataset.experienceNote===noteId ||
+    (target.matches('textarea[data-idea-select]') && target.closest('.qd-note-edit')?.getAttribute('data-idea-note')===noteId)
+  );
   useEffect(() => {
     if (!target) return;
     // The existing answer dialog opens after the editor mounts.
