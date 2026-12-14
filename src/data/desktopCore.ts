@@ -28,6 +28,7 @@ export { reconcileRecapRows } from './dailyRecap';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';
+export { outcomeGuideSources, readOutcomeGuide } from "./outcomeGuide";
 export { getProjectSpaceCollection } from './projections/projectSpaceCollection';
 export { materialFingerprint, materialOwner, materialCacheKey, cachedMaterialInsight } from './materialInsight';
 

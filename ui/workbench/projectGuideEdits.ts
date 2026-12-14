@@ -23,6 +23,14 @@ function guideOwner(library:KnowledgeLibrary,project:Project) {
   return note;
 }
 
+export function saveProjectOutcomeDraft(project:Project,previous:string|undefined,draft:import('../../src/data/outcomeGuide').OutcomeGuideDraft) {
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    if(note.projectOutcomeDraft?.id!==previous)throw Error('成果草稿已在另一窗口更新，请重新打开。');
+    note.projectOutcomeDraft=draft;
+  },analysisNoteId(project.id));
+}
+
 export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefined,chapter:{id:string;title:string;text:string}) {
   const key=guideChapterKey(versionId,chapter.id);
   const figure=note?.projectGuideFigures?.[key];

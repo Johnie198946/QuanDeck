@@ -32,6 +32,28 @@ try {
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   const reader=page.locator('.qsg-reader');
   const version=reader.getByRole('combobox',{name:'已发布报告'});
+  await page.evaluate(()=>{const key='quandeck.personal-knowledge.v1';
+    window.quandeckDesktop={
+      readKnowledge:async()=>localStorage.getItem(key),
+      compareKnowledge:async(before,after)=>{
+        if(localStorage.getItem(key)!==before)return false;
+        localStorage.setItem(key,after);
+        return true;
+      },
+      generateOutcomeGuide:async(projectId,requestId)=>{
+    if(projectId!=='edition-reader')throw Error('unexpected project');
+    return {id:requestId,at:'2026-12-14T10:00:00Z',template:'research',title:'合成测试草稿',
+      body:'## 汇总结论\n\n根据收藏和任务结果整理。 [S1]',
+      sources:[{id:'S1',at:'2026-12-14T09:00:00Z',title:'测试收藏',status:'收藏资料',materialId:'example'}]};
+  }};});
+  await page.getByRole('button',{name:'整理成果笔记'}).click();
+  await page.getByRole('heading',{name:'汇总结论'}).waitFor();
+  await page.getByRole('button',{name:'S1 · 测试收藏 · 收藏资料'}).waitFor();
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
+  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await page.getByRole('heading',{name:'汇总结论'}).waitFor();
   await reader.frameLocator('iframe.qd-html-document').getByRole('heading',{name:'季度观察'}).waitFor();
   assert.equal(await reader.getAttribute('data-template'),'briefing');
   assert.ok(!(await reader.locator('iframe.qd-html-document').getAttribute('sandbox')).includes('allow-scripts'));

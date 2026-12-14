@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {createEmptySnapshot} from '../src/data/projectStorage';
+import {outcomeGuideSources,readOutcomeGuide} from '../src/data/outcomeGuide';
+import {applyCollaboration} from '../src/data/collaboration';
+import type {KnowledgeLibrary} from '../src/data/knowledgeNotes';
+
+const project=createEmptySnapshot({id:'outcome',name:'研究计划',outcomeNoteTemplate:'research'});
+const other=createEmptySnapshot({id:'other',name:'其他项目'});
+const task=applyCollaboration(project,{projectId:project.project.id,idempotencyKey:'task',type:'create_task',
+  payload:{title:'核对地点',goal:'核对开放时间',owner:'me'}},{kind:'human'});
+assert.ok(task.ok && task.resourceId);
+const submitted=applyCollaboration(project,{projectId:project.project.id,taskId:task.resourceId!,
+  expectedVersion:project.collaboration!.tasks[task.resourceId!].version,idempotencyKey:'submit',type:'submit',
+  payload:{title:'地点回执',body:'开放时间需要二次确认。'}},{kind:'human'});
+assert.ok(submitted.ok,submitted.message);
+
+const at='2026-12-10T10:00:00Z';
+const library:KnowledgeLibrary={schema:1,decisions:[],notes:[{
+  id:'notes',title:'背景摘录',body:'周末先核对场地。',revision:1,createdAt:at,updatedAt:at,history:[],attachments:[],expansions:[],
+  projectQuotes:[
+    {id:'quote',projectId:project.project.id,text:'周末先核对场地。',lineIndex:0,at},
+    {id:'separate',projectId:other.project.id,text:'另一个项目的资料。',lineIndex:0,at},
+  ],
+}]};
+const input=outcomeGuideSources(project,library);
+assert.equal(input.template,'research');
+assert.equal(input.sources.length,2);
+assert.match(input.sources[0].body,/周末/);
+assert.equal('taskId' in input.sources[1] && input.sources[1].taskId,task.resourceId);
+assert.equal(input.sources[1].status,'待核对');
+const result=readOutcomeGuide({title:'场地研究',body:'先核实开放时间。 [S1] [S2]',sourceIds:['S1','S2']},'draft',input);
+assert.deepEqual(result.sources.map(({id,status})=>[id,status]),[['S1','收藏资料'],['S2','待核对']]);
+assert.equal(project.integration?.versions.length??0,0);
+assert.throws(()=>readOutcomeGuide({title:'虚假出处',body:'正文',sourceIds:['S3']},'draft',input),/有效来源/);
+console.log('Outcome draft uses scoped collection and pending task results while preserving acceptance and publication.');

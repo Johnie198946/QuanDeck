@@ -35,7 +35,6 @@ type Props = {
   onOpenAnswer:(id:string)=>void; onRead:(id:string)=>void;
   ideaRuns?: import('../../data/noteIdeaFlow').IdeaTaskRun[];
   renderIdeaSidebar?:(selected:string|undefined,open:(id:string)=>void, grouped:ReadonlySet<string>, only?:string)=>ReactNode;
-  renderIdeaActions?:(id:string, text:string, cardId?:string)=>ReactNode;
 };
 interface Comment {
   id:string; title:string; quote:string; at:string; text:string; selection?:NoteSelection; adopted?:NoteSelection;
@@ -48,7 +47,7 @@ function commentKind(item?:Comment):NoteCommentKind|undefined {
   if(item?.answer)return item.answer.sourceIdeaId?'idea':'question';
 }
 
-export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead,renderIdeaActions,renderIdeaSidebar,ideaRuns}:Props) {
+export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,projects,library,imageUrls,revisionEdit,reading,conversation,onOpenAnswer,onRead,renderIdeaSidebar,ideaRuns}:Props) {
   const note=library.notes.find(n=>n.id===noteId);
   const comments=useMemo(()=>{
     const rows:Comment[]=(note?.annotations ?? []).map(item=>({id:'manual:'+item.id,title:'我的批注',manual:true,
@@ -131,7 +130,6 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     finally { setChangingFollowUp(false); }
   }
   const [connector,setConnector]=useState<{path:string;x:number;y:number;startX:number;startY:number}>();
-  const [expandedAnswer,setExpandedAnswer]=useState<string>();
   const [feedbackError,setFeedbackError]=useState('');
   async function setFeedback(id:string,v:'up'|'down') {
     setFeedbackError('');
@@ -392,20 +390,17 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           {!item.manual && <hr className="qn-comment-divider"/>}
           {!item.manual && item.title!==title && <h3>{item.title}</h3>}
           {!!inputs?.length && <details className="qn-idea-actions"><summary>本次引用的结论</summary><ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul></details>}
-          <div className="qn-comment-body" data-expanded={expandedAnswer===item.id || undefined} ref={activeTurn?content:undefined}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
+          <div className="qn-comment-body" ref={activeTurn?content:undefined}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
             ? <TravelReceiptContent reply={item.receipt} body={item.text} edited={note?.receiptEdits?.[item.receipt.id]!==undefined && item.text!==item.receipt.text}>{replyContent}</TravelReceiptContent>
             : replyContent}</div>
           {!item.manual && !available && !item.adopted && <p className="qn-comment-status">原选段已更改</p>}
           {canToggle && <div className="qn-comment-status"><button type="button" onClick={()=>void revisionEdit.toggle()}>{revisionEdit.undone?'重做替换':'撤销替换'}</button>{revisionEdit.issue && <span role="alert">{revisionEdit.issue}</span>}</div>}
           {!item.manual && <div className="qn-comment-footer">
-            {item.answer && !item.answer.insertedIntoBodyAt && <button type="button" onClick={()=>void reading.insertCommentAnswer(item.answer!.id).catch(()=>setFeedbackError('插入正文失败，请重试。'))}><Icon name="enter" size={15}/>插入到正文</button>}
-            {item.answer && <button type="button" aria-expanded={expandedAnswer===item.id} onClick={()=>setExpandedAnswer(expandedAnswer===item.id?undefined:item.id)}><Icon name="list-bullets" size={15}/>{expandedAnswer===item.id?'收起段落':'展开为段落'}</button>}
             <div className="qn-comment-feedback">
               <button type="button" aria-label="有帮助" aria-pressed={note?.commentFeedback?.[item.id]==='up'} onClick={()=>void setFeedback(item.id,'up')}><Icon name="thumb-up" size={16}/></button>
               <button type="button" aria-label="无帮助" aria-pressed={note?.commentFeedback?.[item.id]==='down'} onClick={()=>void setFeedback(item.id,'down')}><Icon name="thumb-down" size={16}/></button>
             </div>
           </div>}
-          {!item.manual && renderIdeaActions?.(item.id,item.text,item.answer?.sourceIdeaId ?? ideaRuns?.find(run=>run.projectId===item.receipt?.projectId && run.taskId===item.receipt?.taskId)?.cardId)}
           {!item.manual && activeTurn && available && !item.adopted && <NoteRevisionActions key={item.id} selectionFirst content={content} markdown={item.text}
             target={{selection:item.selection!,apply:(selection,replacement)=>revisionEdit.apply(selection,replacement,{commentId:item.id})}}/>}
           {item.receipt && project && showTaskComposer && <TaskCommentConversation row={item.receipt} project={project} reply={reply}/>}

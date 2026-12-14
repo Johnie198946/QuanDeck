@@ -38,7 +38,6 @@ interface Props {
   conversation?:CommentConversation;
   ideaRuns?: import('../../data/noteIdeaFlow').IdeaTaskRun[];
   renderIdeaSidebar?:React.ComponentProps<typeof NoteCommentTrack>['renderIdeaSidebar'];
-  renderIdeaActions?:React.ComponentProps<typeof NoteCommentTrack>['renderIdeaActions'];
   read?: string[];
   onOpen: OpenNoteReceipt;
 }
@@ -93,7 +92,7 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, read, onRead,
   })}</>;
 }
 
-export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen,renderIdeaActions,renderIdeaSidebar,ideaRuns}:Props) {
+export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen,renderIdeaSidebar,ideaRuns}:Props) {
   const reading = useReadingDetail();
   const hasCommentDrawer=!!reading;
   const [expandedAnswer,setExpandedAnswer]=useState<string>();
@@ -301,7 +300,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
   return <>
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
-      onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaActions={renderIdeaActions} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
+      onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
     {trays.map(({host,anchors:group,answers:questions,key})=>{
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>

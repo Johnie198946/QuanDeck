@@ -54,6 +54,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   analyzeNotePictures?(noteId:string,fileIds:string[]):Promise<import('../data/pictureAI').NotePictureAnalysis[]>;
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
+  generateOutcomeGuide?(projectId:string,requestId:string):Promise<import('../data/outcomeGuide').OutcomeGuideDraft>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;
   readKnowledge?(): Promise<string | null>;

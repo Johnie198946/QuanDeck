@@ -155,16 +155,6 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
     </>;
   }
 
-  function commentAction(commentId:string,text:string,cardId?:string) {
-    if(!cardId || !cards.has(cardId) || !text.trim())return null;
-    return <div className="qn-idea-actions"><button type="button" onMouseDown={event=>event.preventDefault()} onClick={event=>{
-      const selection=window.getSelection();
-      const container=event.currentTarget.closest('.qn-question-turn,.qn-comment-card')?.querySelector('.qn-comment-body');
-      const excerpt=container && container.contains(selection?.anchorNode ?? null) && container.contains(selection?.focusNode ?? null) ? selection?.toString().trim() : '';
-      setDialog({cardId,text:(excerpt || text).slice(0,2000),commentId});
-    }}>设为结论</button></div>;
-  }
-
   const panel=<>{error && <p role="alert">{error}</p>}{dialog && <dialog ref={ref} className="qn-idea-dialog" aria-label="编辑结论"
     onCancel={event=>{event.preventDefault();if(!busy)setDialog(undefined);}}>
     <form onSubmit={event=>{
@@ -189,5 +179,5 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
         <button type="submit" disabled={busy}>保存结论</button></div>
     </form>
   </dialog>}</>;
-  return {connections, panel, renderCard, renderSidebar, commentAction, inputs:(id:string):IdeaInput[]=>ideaInputs(current,id,ids)};
+  return {connections, panel, renderCard, renderSidebar, inputs:(id:string):IdeaInput[]=>ideaInputs(current,id,ids)};
 }

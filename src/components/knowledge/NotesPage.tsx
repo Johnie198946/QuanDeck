@@ -793,7 +793,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         const run=ideaRuns.filter(item=>item.cardId===id).at(-1);
         return run && <div className="qn-idea-actions"><button type="button" onClick={()=>onOpenReceipt(run)}>查看任务</button></div>;
       },grouped,only)}
-      renderIdeaActions={ideaFlow.commentAction} ideaRuns={ideaRuns}
+      ideaRuns={ideaRuns}
       conversation={readingLayout ? {
         compose:answer=><NoteFollowUp previewComposer busy={asking} answer={answer} projects={discussionProjects}
           onDismiss={()=>{}} onAsk={(question,materials,onSaved)=>{

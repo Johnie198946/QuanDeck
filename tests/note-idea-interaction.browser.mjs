@@ -28,6 +28,7 @@ try {
   const sidebar=page.getByRole('tabpanel',{name:'批注',exact:true});
   await first.getByRole('button',{name:'想法',exact:true}).click();
   await sidebar.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
+  assert.equal(await sidebar.getByRole('button',{name:/^(插入到正文|展开为段落|设为结论)$/}).count(),0);
   const noCardControls=first.getByRole('button',{name:/添加结论|查看批注/});
   assert.equal(await noCardControls.count(),0);
 

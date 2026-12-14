@@ -148,6 +148,7 @@ export interface KnowledgeNote {
   projectGuideFigures?: Record<string, GuideFigure>;
   projectFlights?:{id:string;revision:string;fields:Record<string,string>}[];
   projectGuideEdits?: Record<string, GuideChapterEdit>;
+  projectOutcomeDraft?: import('./outcomeGuide').OutcomeGuideDraft;
   projectGuideCover?: GuideCoverSettings;
   materialInsights?: Record<string, import('./materialInsight').ProjectMaterialInsight>;
   coverId?: string;
