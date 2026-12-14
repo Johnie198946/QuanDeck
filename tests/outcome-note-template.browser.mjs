@@ -76,6 +76,19 @@ try {
   await reader.getByRole('button',{name:'编辑章节「旧版章节」'}).waitFor();
   await reader.getByRole('button',{name:'编辑封面'}).waitFor();
   assert.equal(await page.getByRole('tablist',{name:'旅行攻略视图'}).count(),0);
+  const travel=await browser.newPage({viewport:{width:1440,height:920}});
+  await travel.goto(origin);
+  await travel.evaluate(async()=>{
+    const {LOCAL_PROJECTS_KEY,createEmptySnapshot,freshLibrary}=await import('/src/data/projectStorage.ts');
+    const snapshot=createEmptySnapshot({id:'outcome-empty-travel',name:'无日程的旅行',outcomeNoteTemplate:'travel'});
+    localStorage.setItem(LOCAL_PROJECTS_KEY,JSON.stringify({...freshLibrary(),activeProjectId:snapshot.project.id,projects:{[snapshot.project.id]:snapshot}}));
+  });
+  await travel.reload();
+  await travel.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await travel.getByRole('button',{name:'打开项目：无日程的旅行'}).click();
+  await travel.getByRole('button',{name:'成果笔记',exact:true}).click();
+  await travel.locator('.qsg-reader').getByRole('button',{name:'整理成果笔记',exact:true}).waitFor();
+
   assert.deepEqual(errors,[]);
   console.log('Outcome notebook editions preserved the original reader, rendered HTML in the restricted iframe and selected the research layout.');
 } finally {

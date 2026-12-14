@@ -80,8 +80,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
   const trip=useMemo(()=>{
     if(!plan)return;
     const all=[...plan.days.flatMap(day=>day.items),...plan.ideas];
-    return {title:plan.title,count:all.length,excerpt:all.slice(0,3).map(item=>previewTitle(itineraryDisplayText(item.title))).join('、'),
-      destination:plan.days.find(day=>day.items.length)?.id ?? 'ideas'};
+    return {title:plan.title,count:all.length,excerpt:all.slice(0,3).map(item=>previewTitle(itineraryDisplayText(item.title))).join('、')};
   },[plan]);
   const showTrip=!!trip;
   const index=projectCollectionIndex(library,project.id);
@@ -192,7 +191,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
       {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} initialMode={recentPreview} title={recentPreview ? '最近收藏' : '资料收藏'} onOpenNote={onOpenNote} onOpenTask={openTask}
         onOpenTrip={destination=>choose('guide',undefined,undefined,destination)}/>}
       {view==='guide' && (trip ? <section className="qspace-trip" aria-label="行程攻略">
-        <TripPlanner key={backRevision} navigation={{view:location.tripView,onChange:chooseTripView}} snapshot={snapshot} entry={null} initialDestination={tripDestination ?? trip.destination} placement="project" heading={guideHeading} mapButtonHost={mapButtonHost}
+        <TripPlanner key={backRevision} navigation={{view:location.tripView,onChange:chooseTripView}} snapshot={snapshot} entry={null} initialDestination={tripDestination} placement="project" heading={guideHeading} mapButtonHost={mapButtonHost}
           onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
       </section> : <ProjectSpaceGuide canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>)}
       {creating && <HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onClose={()=>setCreating(false)}/>}
