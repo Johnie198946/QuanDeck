@@ -57,7 +57,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   const usedInputs=ideaInputs ?? parent?.ideaInputs;
   const context=ideaInputContext(usedInputs ?? []);
   const input = {
-    noteId: session.noteId, question, ...(context && {ideaInputContext:context}), notePurpose, ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
+    noteId: session.noteId, question, ...(context && {ideaInputContext:context}), notePurpose:notePurpose ?? (ideaContext ? 'idea' as const : undefined), ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
   };
   async function save(answer: NoteExpansion, notice?: string) {

@@ -393,15 +393,18 @@ test('independent questions get different conversations; followups resume only t
 test('selected passages resume the note across restart and isolate different notes, projects and old sessions', async () => {
   let persisted;
   const options = {getConnection:()=>connection,saveNoteThreads:rows=>{persisted=structuredClone(rows)}};
-  const ask = (driver,requestId,noteId,projectId,selectionSession=true)=>driver.assist({
-    ...note,requestId,projectId,prompt:'TEST_NOTE_CONVERSATION',noteThread:{noteId,selectionSession}
+  const ask = (driver,requestId,noteId,projectId,selectionSession=true,channel)=>driver.assist({
+    ...note,requestId,projectId,prompt:'TEST_NOTE_CONVERSATION',noteThread:{noteId,selectionSession,channel}
   });
   const first = createRuntimeDriver(options);
-  let source;
+  let source, ideaSource;
   try {
     const legacy = await ask(first,'legacy','one','personal',false);
     const [one,two] = await Promise.all([ask(first,'first','one','personal'),ask(first,'elsewhere','two','personal')]);
     source = one.sourceSessionId;
+    const idea=await ask(first,'idea-first','one','personal',true,'idea');
+    ideaSource=idea.sourceSessionId;
+    assert.notEqual(ideaSource,source);
     assert.notEqual(source,legacy.sourceSessionId);
     assert.notEqual(source,two.sourceSessionId);
     const linked = await ask(first,'linked','one','project-p');
@@ -413,6 +416,9 @@ test('selected passages resume the note across restart and isolate different not
     const next = await ask(restarted,'reopened','one','personal');
     assert.equal(next.sourceSessionId,source);
     assert.equal(next.noteConversation,'resumed');
+    const idea=await ask(restarted,'idea-reopened','one','personal',true,'idea');
+    assert.equal(idea.sourceSessionId,ideaSource);
+    assert.equal(idea.noteConversation,'resumed');
     restarted.forgetNote('one');
     assert.ok(persisted.every(([,binding])=>binding.noteId!=='one'));
   } finally {await restarted.close();}

@@ -35,7 +35,7 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,...media
     label={answer.sourceIdeaId ? '想法回答' : '选段回答'} title={answer.question} excerpt={resultExcerpt(answer.answer,72)}
     metadata={<>{answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
       <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></>}>
-      <NoteAnswerCopyButton answer={answer.answer}/>
+      <NoteAnswerCopyButton answer={answer.answer} noteId={media.noteId} files={media.files}/>
       {reading && !answer.sourceIdeaId && <ContinueInComments onOpen={trigger=>reading.open({kind:'comments',id:'answer:'+answer.id},trigger)}/>}
       <HtmlAnnotationScope scope={reading && media.noteId && !answer.sourceIdeaId ? answerAnnotationScope(media.noteId,answer.id) : undefined}
         onAdd={()=>reading?.open({kind:'comments',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>

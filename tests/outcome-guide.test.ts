@@ -33,3 +33,15 @@ assert.deepEqual(result.sources.map(({id,status})=>[id,status]),[['S1','收藏�
 assert.equal(project.integration?.versions.length??0,0);
 assert.throws(()=>readOutcomeGuide({title:'虚假出处',body:'正文',sourceIds:['S3']},'draft',input),/有效来源/);
 console.log('Outcome draft uses scoped collection and pending task results while preserving acceptance and publication.');
+
+const untitled=outcomeGuideSources({...project,project:{...project.project,outcomeNoteTemplate:undefined}},library);
+assert.equal(untitled.fixedTemplate,undefined);
+assert.equal(readOutcomeGuide({template:'briefing',title:'进展汇报',body:'## 已取得成果',sourceIds:['S1']},'new',untitled).template,'briefing');
+assert.equal(readOutcomeGuide({template:'notebook',title:'项目记录',body:'## 成果概览',sourceIds:['S1']},'new',untitled).template,'notebook');
+assert.throws(()=>readOutcomeGuide({template:'travel',title:'类型冲突',body:'## 行程',sourceIds:['S1']},'new',input),/按格式/);
+
+assert.equal(outcomeGuideSources(project,structuredClone(library)).sourceKey,input.sourceKey);
+const changed=structuredClone(library);
+changed.notes[0].projectQuotes![0].text+=' 新增来源信息。';
+assert.notEqual(outcomeGuideSources(project,changed).sourceKey,input.sourceKey);
+assert.equal(result.sourceKey,input.sourceKey);

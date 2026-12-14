@@ -1040,7 +1040,8 @@ async function testTaskRelay() {
     const [first,duplicate] = await Promise.all([source.dispatchProjectTask(project,task,'codex',undefined,true),source.dispatchProjectTask(project,task,'codex')]);
     assert(first.ok && duplicate.ok);
     assert.equal(driver.calls.length,1);
-    assert.equal(driver.calls[0].prompt,'设计 HTML 原型\n\n'+request);
+    assert.ok(driver.calls[0].prompt.startsWith('设计 HTML 原型\n\n'+request+'\n\n'));
+    assert.match(driver.calls[0].prompt,/项目台账[\s\S]+协作黑板/);
     assert.equal(driver.calls[0].collaboration,undefined);
     assert.equal(driver.calls[0].relay,true);
     const sessionId=first.sessionId!, runId=driver.records[0].runId;
@@ -1212,7 +1213,11 @@ async function testTaskRelay() {
     await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-followup');
     await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-followup');
     assert.equal(driver.calls.length,1);
-    assert.deepEqual(driver.controls,[{runId,action:'reply',payload:{prompt:reply,displayPrompt:reply}}]);
+    assert.equal(driver.controls.length,1);
+    assert.equal(driver.controls[0].runId,runId);
+    assert.equal(driver.controls[0].payload?.displayPrompt,reply);
+    assert.ok(String(driver.controls[0].payload?.prompt).startsWith(reply+'\n\n'));
+    assert.match(String(driver.controls[0].payload?.prompt),/项目台账[\s\S]+协作黑板/);
     snapshot=(await base.getProjectSnapshot(project))!;
     assert(taskInputReceipt(snapshot,task,undefined,'qps-send-followup'));
     const approval = {id:'native-approval',kind:'permission' as const,prompt:'允许打开原型文件？'};
@@ -1251,7 +1256,7 @@ async function testTravelRelayReply() {
     await sendProjectSpaceTaskInput(source,project,task,undefined,'qps-send-direct');
     const control=driver.controls.at(-1)!.payload!;
     assert.equal(control.displayPrompt,follow);
-    assert.match(String(control.prompt),/2027-01-04/);
+    assert.match(String(control.prompt),/项目台账[\s\S]+协作黑板/);
     assert.match(String(control.prompt),/quandeck-travel/);
     const places={kind:'places',places:[{name:'海事博物馆',description:'港口历史展厅'}]};
     driver.emit(runId,{reply:{id:'filtered',text:answer('直飞航班如下。',[{...card,directOnly:true,offers:[freshOffer,{...freshOffer,flightNumber:'ZZ203',price:300}]},places])},status:'waiting_reply',turnCompleted:true});

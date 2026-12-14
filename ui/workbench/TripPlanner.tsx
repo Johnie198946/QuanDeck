@@ -385,7 +385,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
       </section>}
       {!allItems.length && <p className="qtrip-wishlist-empty">还没有想去的地点。可以添加候选，也可以把地点收藏到这个项目。</p>}
     </>:readingDays
-      ? <ProjectSpaceGuide onFlight={chooseFlight} onConfirmRoute={(dayId,original,route)=>persist(current=>{
+      ? <ProjectSpaceGuide canOrganize={placement==='project'} onFlight={chooseFlight} onConfirmRoute={(dayId,original,route)=>persist(current=>{
           const items=itemsIn(current,dayId);
           const item=items?.find(i=>i.id===original.id);
           if(!items || !item || item.body!==original.body || item.title!==original.title)throw Error('行程已更新，请重新确认。');

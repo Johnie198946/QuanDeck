@@ -23,11 +23,12 @@ function guideOwner(library:KnowledgeLibrary,project:Project) {
   return note;
 }
 
-export function saveProjectOutcomeDraft(project:Project,previous:string|undefined,draft:import('../../src/data/outcomeGuide').OutcomeGuideDraft) {
+export function saveProjectOutcome(project:Project,previous:string|undefined,draft:import('../../src/data/outcomeGuide').OutcomeGuide) {
   return mutateKnowledge(library=>{
     const note=guideOwner(library,project);
-    if(note.projectOutcomeDraft?.id!==previous)throw Error('成果草稿已在另一窗口更新，请重新打开。');
-    note.projectOutcomeDraft=draft;
+    if((note.projectOutcome ?? note.projectOutcomeDraft)?.id!==previous)throw Error('成果笔记已在另一窗口更新，请重新打开。');
+    note.projectOutcome=draft;
+    delete note.projectOutcomeDraft;
   },analysisNoteId(project.id));
 }
 

@@ -125,7 +125,7 @@ export function NoteSelectionPrompt({toolbarRef,openBlocks,previewComposer,onPre
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!prompt || tooLong || busy || unavailableProject) return;
-    onAsk(prompt, {
+    onAsk(question.trim() ? question : prompt, {
       ...(projectId && { discussionProjectId: projectId }),
       ...(projectChoice !== undefined && {noteProjectChoice:projectChoice}),
       ...(agent && {agentConnectionId:agent}),
@@ -204,7 +204,7 @@ export function NoteFollowUp({answer,projects,onDismiss,onAsk,previewComposer,bu
   const projectName = projects.find(project => project.id === projectId)?.name ?? answer.discussionProjectName;
   function send() {
     if (!canSend) return;
-    onAsk(question.trim() || '请处理这些 HTML 批注。',{...(projectId && {discussionProjectId:projectId}),...(marks && {htmlAnnotationContext:marks})},
+    onAsk(question.trim() ? question : '请处理这些 HTML 批注。',{...(projectId && {discussionProjectId:projectId}),...(marks && {htmlAnnotationContext:marks})},
       ()=>{for(const mark of annotations?.marks??[])annotations?.remove(mark.id);});
     setQuestion('');
   }

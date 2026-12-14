@@ -17,10 +17,12 @@ test('task page previews isolate each destination and surface load failures', as
       this.webContents=Object.assign(new EventEmitter(),{session,setWindowOpenHandler(fn){this.windows=fn;}});
     }
     isDestroyed(){return this.closed;}
+    isFocused(){return this.focused ?? true;}
     getSize(){return [1100,800];}
     focus(){this.focused=true;}
     setTitle(){}
     async loadURL(url){
+      this.webContents.getURL=()=>url;
       if(url.endsWith('/offline')){
         this.webContents.emit('did-navigate',{},url,-1);
         this.webContents.emit('dom-ready');
@@ -43,6 +45,22 @@ test('task page previews isolate each destination and surface load failures', as
   assert.equal(policy.preload,undefined);assert.ok(!policy.partition.startsWith('persist:'));
   assert.equal(wc.windows().action,'deny');assert.equal(wc.session.check(),false);assert.equal(wc.session.device(),false);
   let allowed;wc.session.permission(null,'media',value=>{allowed=value;});assert.equal(allowed,false);
+  const details={isMainFrame:true,requestingUrl:'https://example.org/one'};
+  const check=(permission='clipboard-sanitized-write',origin='https://example.org',isMainFrame=true)=>
+    wc.session.check(wc,permission,origin,{isMainFrame});
+  assert.equal(check(),false,'no clipboard permission without user input');
+  wc.emit('before-mouse-event',{}, {type:'mouseUp',button:'left'});
+  assert.equal(check(),true);
+  assert.equal(check('clipboard-read'),false);
+  assert.equal(check('clipboard-sanitized-write','https://another.example'),false);
+  assert.equal(check('clipboard-sanitized-write','https://example.org',false),false);
+  wc.session.permission(wc,'clipboard-sanitized-write',value=>{allowed=value;},details);
+  assert.equal(allowed,true);
+  first.emit('blur');
+  assert.equal(check(),false);
+  wc.emit('before-mouse-event',{}, {type:'mouseUp',button:'left'});
+  wc.emit('did-navigate',{},'https://example.org/one',200);
+  assert.equal(check(),false,'after navigation a new click is needed');
   for(const [event,url,expected] of [['will-redirect','file:///tmp/path',true],['will-navigate','quandeck://app/',true],['will-redirect','https://example.org/redirect',false]]){
     let blocked=false;wc.emit(event,{url,preventDefault:()=>{blocked=true;}});assert.equal(blocked,expected);
   }

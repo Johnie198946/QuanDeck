@@ -1,3 +1,4 @@
+import {ProjectOutcomeContent} from './ProjectOutcomeNote';
 import {TaskReportAnnotationThread} from './TaskReportAnnotationThread';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
 import type {OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
@@ -205,7 +206,7 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
     {itinerary ? <ItineraryVisits onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件'):'章节编辑稿'}</small>}
-      <div className="qsg-spread"><div className="qsg-body"><GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/></div>
+      <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent outcome={chapter.outcome} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:
           <StoredPicture projectId={snapshot.project.id} outputId={chapter.outputId!} file={file!} publishedAttachment={chapter.publishedAttachment}/>}
           {(photo?.caption||file?.name) && <figcaption>{photo?.caption||file?.name}</figcaption>}</figure>}</div>

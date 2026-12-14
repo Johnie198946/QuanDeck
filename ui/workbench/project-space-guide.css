@@ -175,9 +175,7 @@ button.qsg-chip:hover {border-color:currentColor;}
 
 .qsg-visits .qsg-visit-photo {display:grid;place-items:center;align-self:start;aspect-ratio:1.35;background:#f4f4f3;color:#666;}
 
-.qsg-outcome-draft { margin:14px 0; padding:16px; border:1px solid var(--qr-line); border-radius:12px; background:var(--qr-surface); }
-.qsg-outcome-draft > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.qsg-outcome-draft > p { margin:6px 0 0; color:var(--qr-muted); font-size:13px; }
-.qsg-outcome-draft details { margin-top:12px; }
-.qsg-outcome-draft summary { cursor:pointer; font-weight:600; }
-.qsg-outcome-draft .qsg-sources { display:flex; flex-wrap:wrap; gap:6px; }
+
+.qsg-organize {margin-top:14px;}
+.qsg-organize p {margin:6px 0 0;font-size:12px;}
+.qsg-organize [role=alert] {color:#853d38;}

@@ -148,7 +148,9 @@ export interface KnowledgeNote {
   projectGuideFigures?: Record<string, GuideFigure>;
   projectFlights?:{id:string;revision:string;fields:Record<string,string>}[];
   projectGuideEdits?: Record<string, GuideChapterEdit>;
-  projectOutcomeDraft?: import('./outcomeGuide').OutcomeGuideDraft;
+  projectOutcome?: import('./outcomeGuide').OutcomeGuide;
+  /** Read old saved results in the official guide until they are regenerated. */
+  projectOutcomeDraft?: import('./outcomeGuide').OutcomeGuide;
   projectGuideCover?: GuideCoverSettings;
   materialInsights?: Record<string, import('./materialInsight').ProjectMaterialInsight>;
   coverId?: string;

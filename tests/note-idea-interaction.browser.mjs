@@ -62,10 +62,13 @@ try {
   },storage);
   await toolbar.getByRole('button',{name:'就这段提问',exact:true}).click();
   const composer=page.getByRole('dialog',{name:'就这段提问'});
-  await composer.getByRole('textbox',{name:'补充问题'}).fill('从这个港口怎样走？');
+  await composer.getByRole('textbox',{name:'补充问题'}).fill('  从这个港口怎样走？  ');
   await composer.getByRole('button',{name:'发送问题'}).click();
   await page.waitForFunction(()=>window.ideaQuestions.length===1);
-  assert.deepEqual(await page.evaluate(()=>[window.ideaQuestions[0].selection.quote,window.ideaQuestions[0].parentAnswerId]),['小牧港','prior']);
+  assert.deepEqual(await page.evaluate(()=>{
+    const sent=window.ideaQuestions[0];
+    return [sent.question,sent.selection.quote,sent.parentAnswerId,sent.notePurpose];
+  }),['  从这个港口怎样走？  ','小牧港','prior','idea']);
 
   const collection=sidebar.locator('[data-question-collection="idea:origin"]');
   await collection.getByText('可以继续核实。',{exact:true}).waitFor();

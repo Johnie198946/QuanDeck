@@ -671,7 +671,7 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     event.preventDefault();
     const plain = new Blob([text],{type:'text/plain'});
     const {html,png} = noteSelectionFormats(fragment,loadClipboardPicture);
-    void navigator.clipboard.write([new ClipboardItem({'text/plain':plain,'text/html':html,'image/png':png})])
+    void navigator.clipboard.write([new ClipboardItem({'text/plain':plain,'text/html':html,'image/png':png.then(value=>{if(!value)throw Error('未找到图片');return value;})})])
       .catch(()=>setClipboardMessage('图文未复制。请等图片加载完成后重试。'));
   }
 

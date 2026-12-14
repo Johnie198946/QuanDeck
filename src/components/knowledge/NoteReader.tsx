@@ -192,7 +192,7 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
       answerTools={<>{item.workspace && <NoteCompletionChart result={item.workspace}/>}
         {!!item.sources?.length && <details><summary>查阅来源 · {item.sources.length} 条</summary>
           <ul>{item.sources.map((source,i)=><li key={i}><a href={safeNoteUrl(source.url)} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul></details>}
-        <NoteAnswerCopyButton answer={item.answer}/></>}/></section>;
+        <NoteAnswerCopyButton answer={item.answer} noteId={noteId} files={files}/></>}/></section>;
   }
 
   function markdown(value: string) {

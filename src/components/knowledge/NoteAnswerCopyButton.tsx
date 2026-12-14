@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../ui/Icon';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, {defaultUrlTransform} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { answerEmphasis } from './answerEmphasis';
-import { includeNoteLinkAddresses } from './noteClipboard';
+import { clipboardFragmentFormats, includeNoteLinkAddresses } from './noteClipboard';
+import { desktopHost } from '../../integration/desktop';
+import { readOutputBlob } from '../../data/outputFiles';
 import { safeNoteUrl } from './NoteInlineCards';
 
 // Use the rendered paragraphs for plain-text targets and keep real cells for rich paste.
@@ -14,6 +16,10 @@ function clipboardText(content: HTMLElement) {
   // prose spacing. Measure clipboard text in the same context for both.
   content.ownerDocument.body.append(copy);
   try {
+    for(const picture of copy.querySelectorAll('img')) {
+      const url=safeNoteUrl(picture.dataset.copySrc || picture.getAttribute('src') || '');
+      picture.replaceWith(document.createTextNode([picture.alt || '图片',url].filter(Boolean).join(' ')));
+    }
     includeNoteLinkAddresses(copy);
     for (const table of copy.querySelectorAll('table')) {
       const rows = Array.from(table.rows, row =>
@@ -36,8 +42,9 @@ function clipboardText(content: HTMLElement) {
   }
 }
 
-export function NoteAnswerCopyButton({ answer, iconOnly = false, includeImageSources = false }: {
-  answer: string; iconOnly?: boolean; includeImageSources?: boolean;
+export function NoteAnswerCopyButton({answer,iconOnly=false,noteId,projectId,outputId,files}: {
+  answer:string; iconOnly?:boolean; noteId?:string; projectId?:string; outputId?:string;
+  files?:readonly import('../../data/types').OutputAttachment[];
 }) {
   const [feedback, setFeedback] = useState('');
   const [preparing, setPreparing] = useState(false);
@@ -49,30 +56,67 @@ export function NoteAnswerCopyButton({ answer, iconOnly = false, includeImageSou
   }, [feedback]);
 
   async function copyAnswer() {
+    const host = desktopHost();
+    setFeedback('');
     try {
-      // Render the full answer on demand, independently of the visible card's fold state.
       flushSync(() => setPreparing(true));
-      const body = content.current!;
-      const plain = clipboardText(body);
-      const html = body.innerHTML;
-      setPreparing(false);
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        try {
-          await navigator.clipboard.write([new ClipboardItem({
-            'text/plain': new Blob([plain], { type: 'text/plain' }),
-            'text/html': new Blob([html], { type: 'text/html' }),
-          })]);
-          setFeedback('已复制');
-          return;
-        } catch {
-          // Some hosts provide only plain-text clipboard permission.
+      const body=content.current!;
+      const plain=clipboardText(body);
+      const fragment=document.createDocumentFragment();
+      fragment.append(...Array.from(body.childNodes,node=>node.cloneNode(true)));
+      const images=Array.from(fragment.querySelectorAll('img'));
+      const {html,png}=clipboardFragmentFormats(fragment,async picture=>{
+        const src=picture.dataset.copySrc || picture.getAttribute('src') || '';
+        delete picture.dataset.copySrc;
+        const id=/^attachment:([\w-]+)$/u.exec(src)?.[1];
+        if(id) {
+          if(projectId && outputId && host?.previewOutputAttachment) {
+            const file=await host.previewOutputAttachment(projectId,outputId,id).catch(()=>undefined);
+            if (file?.kind==='image' && file.mime) return new Blob([Uint8Array.from(file.bytes)],{type:file.mime});
+          }
+          if(noteId && host?.readKnowledgeImage) {
+            const type=files?.find(file=>file.id===id)?.type;
+            if(type && /^image\/(?:png|jpeg|webp|gif)$/u.test(type))
+              return new Blob([Uint8Array.from(await host.readKnowledgeImage(noteId,id))],{type});
+            if(host.readKnowledgePicturePreview)
+              return new Blob([Uint8Array.from(await host.readKnowledgePicturePreview(noteId,id,true))],{type:'image/jpeg'});
+          }
+          if(projectId && !host) return readOutputBlob(projectId,id);
+          if(noteId && !host) return readOutputBlob('personal-knowledge',id);
+          throw Error('图片原件无法定位');
         }
-      }
-      await navigator.clipboard.writeText(plain);
+        const url=safeNoteUrl(src);
+        if(!url)throw Error('图片地址不可复制');
+        if(!picture.closest('a')) {
+          const link=document.createElement('a');
+          link.href=url;
+          picture.replaceWith(link);
+          link.append(picture);
+        }
+        const source=host?.readClipboardPicture ? await host.readClipboardPicture(url) : url;
+        const response=await fetch(source,{credentials:'omit',referrerPolicy:'no-referrer'});
+        if(!response.ok)throw Error('图片暂时无法读取');
+        const blob=await response.blob();
+        if(!/^image\/(?:png|jpeg|webp|gif|avif)$/u.test(blob.type))throw Error('图片格式不可复制');
+        return blob;
+      });
+      if (host?.copyKnowledgeRich) {
+        const [markup,bitmap]=await Promise.all([html,png]);
+        await host.copyKnowledgeRich({plain,html:await markup.text(),png:await bitmap?.arrayBuffer()});
+      } else if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),
+          'text/html':html,...(images.length && {'image/png':png.then(bitmap=>{
+            if(!bitmap)throw Error('未找到图片');
+            return bitmap;
+          })})})]);
+      } else if (!images.length) {
+        await navigator.clipboard.writeText(plain);
+      } else throw Error('当前环境无法写入图文');
       setFeedback('已复制');
     } catch {
+      setFeedback('未能复制完整内容，请确认图片可以打开后重试');
+    } finally {
       setPreparing(false);
-      setFeedback('复制失败，请选中文字复制');
     }
   }
 
@@ -83,11 +127,9 @@ export function NoteAnswerCopyButton({ answer, iconOnly = false, includeImageSou
       <span className={iconOnly ? 'qd-visually-hidden' : undefined} aria-live="polite">{feedback || '复制回答'}</span>
     </button>
     {preparing && <div ref={content} className="qd-answer-clipboard" aria-hidden="true" inert>
-      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm, answerEmphasis]} components={{
-        img: ({ alt, src }) => {
-          const href = includeImageSources && typeof src === 'string' ? safeNoteUrl(src) : '';
-          return href ? <a href={href}>{alt || '图片来源'}</a> : <span>{alt}</span>;
-        },
+      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm,answerEmphasis]}
+        urlTransform={(url,key)=>key==='src' && /^attachment:[\w-]+$/u.test(url) ? url : defaultUrlTransform(url)} components={{
+        img:({src,alt})=>typeof src==='string' && src ? <img src={src.startsWith('attachment:') ? undefined : src} data-copy-src={src} alt={alt}/> : <span>{alt}</span>,
         input: ({ checked }) => <span>{checked ? '☑ ' : '☐ '}</span>,
       }}>{answer}</ReactMarkdown>
     </div>}

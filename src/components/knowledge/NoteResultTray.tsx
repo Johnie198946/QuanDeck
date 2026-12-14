@@ -143,7 +143,7 @@ export function NoteResultTray({noteId,row,answer,revision,imageUrls=noImages,fi
         <div ref={content}><NoteAnswerBody full text={text} noteId={noteId} files={noteFiles} expansion={answer} library={library} imageUrls={imageUrls}/></div>
         {revision && <NoteRevisionActions target={revision} markdown={text} content={content}/>}
         <div className="qnr-answer-footer">
-          {revision && <NoteAnswerCopyButton answer={text}/>}
+          {revision && <NoteAnswerCopyButton answer={text} noteId={noteId} files={noteFiles}/>}
           {answerTools ?? (open && <button type="button" className="qnr-answer-details" onClick={event=>open(event.currentTarget)}>{answer ? '回答详情' : '查看任务详情'}<Icon name="arrow-right" size={14}/></button>)}
         </div>
       </div>}</div>

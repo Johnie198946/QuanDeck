@@ -33,27 +33,36 @@ try {
   const reader=page.locator('.qsg-reader');
   const version=reader.getByRole('combobox',{name:'已发布报告'});
   await page.evaluate(()=>{const key='quandeck.personal-knowledge.v1';
+    let generated, writes=0;
+    window.outcomeWrites=()=>writes;
     window.quandeckDesktop={
       readKnowledge:async()=>localStorage.getItem(key),
       compareKnowledge:async(before,after)=>{
         if(localStorage.getItem(key)!==before)return false;
         localStorage.setItem(key,after);
+        writes++;
         return true;
       },
       generateOutcomeGuide:async(projectId,requestId)=>{
     if(projectId!=='edition-reader')throw Error('unexpected project');
-    return {id:requestId,at:'2026-12-14T10:00:00Z',template:'research',title:'合成测试草稿',
-      body:'## 汇总结论\n\n根据收藏和任务结果整理。 [S1]',
+    return generated ??= {id:requestId,sourceKey:'same-input',at:'2026-12-14T10:00:00Z',template:'research',title:'合成测试成果',
+      body:'## 汇总结论\n\n根据 **收藏资料**、**任务结果** 和 **待确认信息** 整理。 [S1]',
       sources:[{id:'S1',at:'2026-12-14T09:00:00Z',title:'测试收藏',status:'收藏资料',materialId:'example'}]};
   }};});
   await page.getByRole('button',{name:'整理成果笔记'}).click();
-  await page.getByRole('heading',{name:'汇总结论'}).waitFor();
-  await page.getByRole('button',{name:'S1 · 测试收藏 · 收藏资料'}).waitFor();
+  await reader.locator('.qsg-pages').getByRole('heading',{name:'汇总结论'}).waitFor();
+  assert.equal(await reader.locator('strong[data-answer-highlight]').count(),3);
+  assert.equal(await page.getByText('成果笔记草稿',{exact:true}).count(),0);
+  await reader.getByRole('button',{name:'S1 · 测试收藏 · 收藏资料'}).waitFor();
+  await reader.getByRole('button',{name:'重新整理成果笔记'}).click();
+  await reader.getByRole('status').filter({hasText:'资料没有变化'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.outcomeWrites()),1,'unchanged outcome does not rewrite the note');
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.getByRole('button',{name:'打开项目：成果版式核验'}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   await page.getByRole('heading',{name:'汇总结论'}).waitFor();
+  await version.selectOption('brief');
   await reader.frameLocator('iframe.qd-html-document').getByRole('heading',{name:'季度观察'}).waitFor();
   assert.equal(await reader.getAttribute('data-template'),'briefing');
   assert.ok(!(await reader.locator('iframe.qd-html-document').getAttribute('sandbox')).includes('allow-scripts'));

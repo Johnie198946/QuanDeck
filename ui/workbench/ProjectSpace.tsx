@@ -21,7 +21,6 @@ import {tripWithCollection} from './tripCollectionGuide';
 import {TripPlanner} from './TripPlanner';
 import type {TripView} from './TripHeader';
 import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData';
-import {ProjectOutcomeDraft} from './ProjectOutcomeDraft';
 import {ProjectSpaceGuide, projectGuideSummary} from './ProjectSpaceGuide';
 import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
 import {ProjectSpaceCollection, type OpenCollectionNote} from './ProjectSpaceCollection';
@@ -192,12 +191,10 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
       </div>}
       {view==='collection'&&<ProjectSpaceCollection snapshot={snapshot} initialItemId={itemId} initialMode={recentPreview} title={recentPreview ? '最近收藏' : '资料收藏'} onOpenNote={onOpenNote} onOpenTask={openTask}
         onOpenTrip={destination=>choose('guide',undefined,undefined,destination)}/>}
-      {view==='guide' && <ProjectOutcomeDraft key={project.id} project={project} draft={analysis?.projectOutcomeDraft}
-        onTask={openTask} onMaterial={id=>choose('collection',id)}/>}
       {view==='guide' && (trip ? <section className="qspace-trip" aria-label="行程攻略">
         <TripPlanner key={backRevision} navigation={{view:location.tripView,onChange:chooseTripView}} snapshot={snapshot} entry={null} initialDestination={tripDestination ?? trip.destination} placement="project" heading={guideHeading} mapButtonHost={mapButtonHost}
           onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
-      </section> : <ProjectSpaceGuide template={template} snapshot={snapshot} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>)}
+      </section> : <ProjectSpaceGuide canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>)}
       {creating && <HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onClose={()=>setCreating(false)}/>}
       {sourceBranch && <ProjectSpaceTaskDrawer cover={cover} snapshot={snapshot} branch={sourceBranch}
         onClose={()=>setSourceKey(undefined)}/>}

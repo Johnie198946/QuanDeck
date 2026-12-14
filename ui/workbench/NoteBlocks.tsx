@@ -222,7 +222,7 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
         event.stopPropagation();
         const idea=latest.current.fields.text?.trim();
         if(!idea || !ideaActions || ideaActions.busy)return;
-        const result=ideaActions.ask({id:latest.current.id,question:question.trim()});
+        const result=ideaActions.ask({id:latest.current.id,question});
         setError(result ?? '');
         if (!result) setQuestion('');
       }}><input aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}

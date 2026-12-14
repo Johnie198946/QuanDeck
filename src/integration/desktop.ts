@@ -56,7 +56,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   analyzeNotePictures?(noteId:string,fileIds:string[]):Promise<import('../data/pictureAI').NotePictureAnalysis[]>;
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
-  generateOutcomeGuide?(projectId:string,requestId:string):Promise<import('../data/outcomeGuide').OutcomeGuideDraft>;
+  onOutcomeGuideProgress?(listener:(progress:{requestId:string;stage:string})=>void):()=>void;
+  generateOutcomeGuide?(projectId:string,requestId:string):Promise<import('../data/outcomeGuide').OutcomeGuide>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;
   readKnowledge?(): Promise<string | null>;
@@ -71,6 +72,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   shareKnowledgeNote?(input: { title: string; text: string; noteId?: string }): Promise<boolean>;
   getKnowledgeGraphProgress?(): Promise<{ completed: number; total: number } | null>;
   onKnowledgeGraphProgress?(fn: (progress: { completed: number; total: number } | null) => void): () => void;
+  copyKnowledgeRich?(fields:{plain:string;html:string;png?:ArrayBuffer}):Promise<void>;
+  readClipboardPicture?(url:string):Promise<string>;
   copyKnowledgeImage?(png: ArrayBuffer): Promise<void>;
   readKnowledgeFileQuote?(anchor: import('../data/knowledgeNotes').AtomAnchor): Promise<string>;
   registerRecognitionFile?(file:File):Promise<{id:string;name:string}>;

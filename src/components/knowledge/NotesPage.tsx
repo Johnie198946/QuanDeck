@@ -611,7 +611,9 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     } else if(source.ideaId) {
       try {
         const {anchor}=selectedCard(source);
-        askNoteQuestion(session,anchor,source.selection.quote,question,materials,undefined,{blockId:source.ideaId},undefined,undefined,ideaFlow.inputs(source.ideaId));
+        askNoteQuestion(session,anchor,source.selection.quote,question,
+          {...materials,discussionProjectId:materials.discussionProjectId ?? (materials.noteProjectChoice === undefined ? defaultQuestionProject : undefined)},
+          undefined,{blockId:source.ideaId},undefined,undefined,ideaFlow.inputs(source.ideaId));
         const request=activeNoteQuestion(session);
         setCommentRequest({id:request?'answer:'+request.answerId:undefined});
       } catch(cause) {setMessage(asError(cause));}
@@ -750,7 +752,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         setDrawerPassage(undefined);
         followUp(undefined);
         dismissPassage();
-        const prompt=question || (idea.trim().length<=questionLimits.questionChars ? idea.trim() : '请回应这条想法中提出的问题和请求。');
+        const prompt=question.trim() ? question : idea;
+        if (prompt.length>questionLimits.quoteChars || idea.length>questionLimits.quoteChars) return '想法内容或问题过长，请分段发送。';
         const inputs=ideaFlow.inputs(id);
         if(ideaInputContext(inputs).length>12000)return '引用内容过长，请断开部分引用后重试。';
         askNoteQuestion(session,makeSelection(body,offset,offset+markdown.length),idea.slice(0,questionLimits.quoteChars),prompt,{discussionProjectId: defaultQuestionProject || undefined},undefined,{blockId:id},undefined,undefined,inputs);
@@ -762,7 +765,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         const passage=saved && findIdeaPassage(saved.body,id);
         if(!saved || !passage?.idea.trim())throw Error('请输入任务要求。');
         const inputs=ideaFlow.inputs(id);
-        const text=[passage.idea.trim(),ideaInputContext(inputs)].filter(Boolean).join('\n\n');
+        const text=[passage.idea,ideaInputContext(inputs)].filter(Boolean).join('\n\n');
         setTaskSource({noteId:note.id,noteTitle:saved.title,text,selected:true,
           lineIndex:saved.body.slice(0,passage.offset).split('\n').length-1,
           selection:makeSelection(saved.body,passage.offset,passage.offset+passage.markdown.length),ideaRun:{cardId:id,inputs}});
@@ -952,7 +955,7 @@ function Expansion({ item, noteId, files, library, onOpenSource, body, imageUrls
     {item.workspace?.area==='notes' && !item.workspace.noteList && item.workspace.rule?.startsWith('检查了') ?
       <details><summary>查看 Agent 解读</summary><NoteAnswerBody full={full} text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library}/></details>
       : <NoteAnswerBody full={full} text={item.answer} imageUrls={imageUrls} noteId={noteId} files={files} expansion={item} library={library}/>}
-    <footer className={document.documentElement.dataset.workbench === 'desktop' ? "qr-answer-tools" : "qd-answer-actions"}>{!pendingSave && <NoteAnswerCopyButton answer={item.answer}/>}
+    <footer className={document.documentElement.dataset.workbench === 'desktop' ? "qr-answer-tools" : "qd-answer-actions"}>{!pendingSave && <NoteAnswerCopyButton answer={item.answer} noteId={noteId} files={files}/>}
       <button type="button" className="qd-link" disabled={disabled} onClick={onFollowUp} aria-label="追问" title="追问">
         {document.documentElement.dataset.workbench === 'desktop' ? <Icon name="reply" size={14}/> : '追问'}</button>{item.discussionProjectName && <small> · {item.discussionProjectName}</small>}{item.conversationMode === 'replayed' && <small> · 已带入此前问答</small>}</footer>
     {!!item.sources?.length && <details className="qd-web-evidence"><summary>查阅来源 · {item.sources.length} 条</summary>

@@ -77,13 +77,14 @@ const webReceipt = {...receipt,toolPolicy:'native-web-search'};
 
 test('desktop idea follow-up sends its selected upstream conclusions as scoped context',async()=>{
   const upstream='已选结论：先查北陆';
-  await relayNoteQuestion({...request,ideaInputContext:upstream},{
+  await relayNoteQuestion({...request,notePurpose:'idea',ideaInputContext:upstream},{
     projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('the note body is never fetched'),
     lookupDirections:()=>assert.fail('upstream conclusions must reach the Agent'),
     assist:input=>{
       assert.ok(input.prompt.includes(request.question));
       assert.ok(input.prompt.includes(request.selection.quote));
       assert.ok(input.prompt.includes(JSON.stringify({upstreamConclusions:upstream})));
+      assert.equal(input.noteThread.channel,'idea');
       return webReceipt;
     }
   });
@@ -454,7 +455,7 @@ test('selected travel answers return prose and cards from the same attested invo
   const fenced=prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards:[card]})+'\n```';
   const result=await relayNoteQuestion({...request,question:query}, {
     projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('new note cannot read other notes'),
-    noteTravelCardInstructions:text=>{assert.ok(text.includes(query));return 'travel-card-protocol';},
+    noteTravelCardInstructions:text=>{assert.equal(text,'');return 'travel-card-protocol';},
     readAgentTravelReply:text=>{assert.equal(text,fenced);return {reply:prose,travelCards:[card]};},
     assist:async input=>{
       assert.match(input.prompt,/travel-card-protocol/);
@@ -600,10 +601,7 @@ test('note flight questions call a web-capable Agent and only accept sourced str
     });
     assert.equal(calls,1);
     assert.equal(result.agentConnectionId,'codex-flight');
-    if(queried)assert.deepEqual(result.travelCards,[{...fixture,offers:[fixture.offers[0]]}]);
-    else {
-      assert.equal(result.travelCards,undefined);
-      assert.match(result.answer,/暂未提供可核对的航班结果/);
-    }
+    assert.equal(result.answer,'查询结果');
+    assert.deepEqual(result.travelCards,[fixture]);
   }
 });

@@ -21,6 +21,7 @@ export function workspaceNoteTemplate(snapshot: Snapshot, collection: readonly {
 type SourceTask = {key: string; id: string; itemId?: string; title: string; archived: boolean};
 export interface GuideChapter extends ResultRecord {
   tasks: SourceTask[];
+  outcome?: import('../../src/data/outcomeGuide').OutcomeGuide;
   confirmedBriefing?: {runId:string; files:RuntimeAttachment[]};
   publishedAttachment?: PublishedAttachmentPreview;
 }

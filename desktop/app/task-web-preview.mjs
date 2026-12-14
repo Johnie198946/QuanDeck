@@ -25,8 +25,21 @@ export function createTaskWebPreview(BrowserWindow) {
       webPreferences:{partition:'task-web-preview-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,disableDialogs:true},
     });
     const wc=win.webContents, session=wc.session;
-    session.setPermissionRequestHandler((_contents,_permission,reply)=>reply(false));
-    session.setPermissionCheckHandler(()=>false);
+    let clipboardGestureAt = -Infinity;
+    const allowClipboard = (contents,permission,origin,mainFrame) => {
+      if (contents !== wc || permission !== 'clipboard-sanitized-write' || !mainFrame ||
+          performance.now() - clipboardGestureAt > 4000) return false;
+      const page=previewAddress(wc.getURL()), requesting=previewAddress(origin);
+      return !!page && page.origin === requesting?.origin;
+    };
+    session.setPermissionRequestHandler((contents,permission,reply,details)=>
+      reply(allowClipboard(contents,permission,details?.requestingUrl,details?.isMainFrame)));
+    session.setPermissionCheckHandler((contents,permission,origin,details)=>
+      allowClipboard(contents,permission,origin,details?.isMainFrame));
+    wc.on('before-mouse-event',(_event,input)=>{
+      if ((input.type==='mouseDown' || input.type==='mouseUp') && input.button==='left') clipboardGestureAt=performance.now();
+    });
+    win.on('blur',()=>{clipboardGestureAt=-Infinity;});
     session.setDevicePermissionHandler(()=>false);
     session.on('will-download',event=>event.preventDefault());
     wc.setWindowOpenHandler(()=>({action:'deny'}));
@@ -37,12 +50,15 @@ export function createTaskWebPreview(BrowserWindow) {
     wc.on('will-redirect',blockNonWeb);
     let receivedPage=false;
     wc.on('did-navigate',(_event,target,status)=>{
+      clipboardGestureAt=-Infinity;
       const next=previewAddress(target);
       receivedPage=!!next && status>=200 && status<400;
       if(next)win.setTitle('网页预览 · '+next.host);
     });
     win.on('page-title-updated',event=>event.preventDefault());
     wc.on('before-input-event',(event,input)=>{
+      if (input.type==='keyDown' && !input.isAutoRepeat && (['Enter',' '].includes(input.key) || input.key.toLowerCase()==='c' && (input.control || input.meta)))
+        clipboardGestureAt=performance.now();
       if (input.type==='keyDown' && input.key==='Escape') {event.preventDefault();win.close();}
     });
     // A page can already be readable while ads or images are still being fetched.

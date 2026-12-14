@@ -255,8 +255,12 @@ export async function copyNoteImage(image: HTMLImageElement) {
 /** Write HTML for rich editors and a standalone PNG for attachment-only destinations. */
 export function noteSelectionFormats(selection:DocumentFragment, load:(id:string,src:string)=>Promise<Blob>) {
   selection.querySelectorAll('[data-note-result-tray]').forEach(tray=>tray.remove());
-  const images=Array.from(selection.querySelectorAll<HTMLImageElement>('img[data-note-image]'));
-  const blobs=Promise.all(images.map(image=>load(image.dataset.noteImage!,image.getAttribute('src')??'')));
+  return clipboardFragmentFormats(selection,image=>load(image.dataset.noteImage!,image.getAttribute('src')??''), 'img[data-note-image]');
+}
+
+export function clipboardFragmentFormats(selection:DocumentFragment,load:(image:HTMLImageElement)=>Promise<Blob>,selector='img') {
+  const images=Array.from(selection.querySelectorAll<HTMLImageElement>(selector));
+  const blobs=Promise.all(images.map(load));
   const html=blobs.then(async values=>{
     await Promise.all(values.map(async (blob,index)=>{
       images[index].src=await new Promise<string>((resolve,reject)=>{
@@ -270,7 +274,7 @@ export function noteSelectionFormats(selection:DocumentFragment, load:(id:string
     wrapper.append(selection);
     return new Blob([wrapper.innerHTML],{type:'text/html'});
   });
-  const png=blobs.then(values=>clipboardImage(values));
+  const png=blobs.then(values=>values.length ? clipboardImage(values) : undefined);
   return {html,png};
 }
 

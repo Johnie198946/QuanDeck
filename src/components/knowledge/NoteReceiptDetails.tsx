@@ -250,7 +250,7 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, on
     status={<span className="qnr-badge-state" data-state={status}>{status}</span>} excerpt={excerpt}
     expanded={expanded} onSelect={onSelect} data-clip-note={collectible?noteId:undefined} data-clip-receipt={collectible?row.id:undefined}
     data-clip-project={collectible?row.projectId:undefined} data-clip-task={collectible?row.taskId:undefined}>
-      {(row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} includeImageSources/>}
+      {(row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} noteId={noteId} projectId={row.projectId} outputId={row.entry?.record.outputId} files={note?.attachments}/>}
       {collectible && noteId && <ReceiptTextEdit noteId={noteId} receiptId={row.id} original={originalBody} working={workingBody}/>}
       {onComment && <ContinueInComments onOpen={onComment}/>}
       <CaptureReceiptSections.Provider value={collectible}>{row.entry && project ? selection && 'target' in selection ? <>{workingBody!==undefined && <div className="qnr-content"><ResultContent text={workingBody}/></div>}<TravelReceiptContent reply={row} body={workingBody ?? originalBody} edited={workingBody!==undefined && workingBody!==originalBody}>{null}</TravelReceiptContent><InlineResultReview snapshot={project} entry={row.entry} taskId={row.taskId}/></> : <NoteDelivery receipt={row} workingBody={workingBody} project={project} taskId={row.taskId} entry={row.entry} message={message} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project} workingBody={workingBody}/>}</CaptureReceiptSections.Provider>

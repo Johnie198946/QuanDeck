@@ -127,6 +127,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
   const selectionKey = input => input.kind === 'note-question' && input.noteThread?.selectionSession
     ? 'note-selection-v2:' + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
+      ...(input.noteThread.channel === 'idea' ? ['idea'] : []),
     ])).digest('hex') : undefined;
   // Only resume conversations admitted by this service for this exact note,
   // connection and parent answer. Persist only these bindings, never a copy of note contents.
@@ -152,9 +153,10 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const isVisualReview = input.kind === 'delivery-visual-review';
     const isCanvasWorkflow = input.kind === 'canvas-workflow';
     const isIntake = input.kind === 'note-task-intake';
+    const isOutcome = input.kind === 'project-outcome-guide';
     const isPictureAnalysis = input.kind === 'note-picture-analysis';
     const images = isVisualReview || isCanvasWorkflow || isIntake || isPictureAnalysis ? input.images : input.noteImages;
-    const quickStructured = isIntake || isCanvasWorkflow || isPictureAnalysis || input.kind === 'project-understanding' || ['inspiration-extraction', 'note-result-cover', 'activity-review', 'task-priority', 'task-start-brief'].includes(input.kind);
+    const quickStructured = isOutcome || isIntake || isCanvasWorkflow || isPictureAnalysis || input.kind === 'project-understanding' || ['inspiration-extraction', 'note-result-cover', 'activity-review', 'task-priority', 'task-start-brief'].includes(input.kind);
     const research = input.projectResearch === true && (plainAnswer || input.kind === 'integration');
     const files = research && input.tool === 'codex' && input.projectId === projectFiles?.projectId ? projectFiles : undefined;
     const fileAccess = {available:!!files, files:[], listCalls:0};
@@ -258,7 +260,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const messageProgress = new Map(), deltaProgress = new Map();
     // Only newly received model output/usage extends the owned request. Source status,
     // acknowledgements, heartbeats and retry notices are not evidence of progress.
-    const noteProgress = (plainAnswer || isIntake) && typeof onProgress === 'function' ? onProgress : undefined;
+    const noteProgress = (plainAnswer || isIntake || isOutcome) && typeof onProgress === 'function' ? onProgress : undefined;
     let firstOutput = true, previewSentAt = 0, previewItem, rawPreview = '';
     let chatSaved = false, dshEntry;
     const bindConversation = () => {

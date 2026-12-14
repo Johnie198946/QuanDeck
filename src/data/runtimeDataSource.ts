@@ -863,8 +863,7 @@ class RuntimeSource {
     const request = 'expected' in currentOwner ? currentOwner.expected || title : task.originalTitle || title;
     const parts = [request, ...sections, ...inputs.flatMap(input => [input.text, input.referenceDirectory]), continuation];
     if (inputs.some(input=>input.noteSource)) parts.push(noteTravelCardInstructions(
-      [request,title,...inputs.map(i=>i.text),continuation].filter(Boolean).join(' '),
-      inputs.at(-1)?.at,current!.project.timeZone));
+      '', inputs.at(-1)?.at,current.project.timeZone,true));
     const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
     try {
       parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
@@ -877,7 +876,7 @@ class RuntimeSource {
       if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
           JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
         return {ok:false,message:'任务在发送前已更新，请重试'};
-      const prompt = parts.filter(Boolean).join('\n\n');
+      const prompt = [...parts,dispatchProjectMemory(latest)].filter(Boolean).join('\n\n');
       this.base.mutateRuntimeProject(projectId, d => {
         d.sessions[sessionId] = {id:sessionId,agentId,title,taskId,origin:'dispatch',dispatchId,dispatchPhase:'submitting',
           status:'pending',startedAt:null,lastActivity:at,tokens:null,step:null,rounds:[],subAgents:[],
@@ -1701,7 +1700,8 @@ class RuntimeSource {
         (!event.targetSessionId || event.targetSessionId===event.sessionId) ? event.message : undefined);
       if (reply && !s.rounds.some(round => round.id === reply.id)) {
         const noteTask = rt.purpose==='execution' && !rt.workItemId && d.tasks[rt.taskId]?.inputs?.some(i=>i.noteSource && (rt.taskInputIds?.includes(i.id) || rt.controlDeliveries?.['input:'+i.id]?.status==='sent'));
-        const content = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : {reply:reply.text};
+        const parsed = noteTask && (relay || rt.directReply) ? readAgentTravelReply(reply.text) : undefined;
+        const content = parsed?.travelCards?.length ? parsed : {reply:reply.text};
         s.rounds.push({id:reply.id,at:event.at,...content});
         if (event.status !== 'failed' && event.status !== 'cancelled') rt.finalReplyId = reply.id;
       }
@@ -2045,8 +2045,13 @@ class RuntimeSource {
               JSON.stringify(findInput(latest.snapshot)) !== JSON.stringify(input)) throw Error('任务或会话在发送前已更新');
         }
         const task=snapshot.tasks[rt.taskId];
-        const travel=task && noteTravelFollowup(task,session,rt,displayPrompt,snapshot.project.timeZone);
-        forwarded = {prompt:[displayPrompt,attachmentText,travel].filter(Boolean).join('\n\n'),displayPrompt};
+        const origin = sourceOwner(snapshot,rt.taskId,rt.workItemId)?.inputs ?? task?.inputs ?? [];
+        const travel = origin.some(input=>input.noteSource) &&
+          noteTravelCardInstructions('', new Date().toISOString(), snapshot.project.timeZone, true);
+        const latest = await this.locateSession(session.id);
+        if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
+          throw Error('任务或会话在发送前已更新');
+        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot)].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
