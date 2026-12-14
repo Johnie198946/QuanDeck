@@ -30,7 +30,7 @@ async function cacheScopes() {
   ]) assert.equal(cachedStoryMapPlan(cache,stale,[stop]),undefined);
 }
 async function requestLifecycle() {
-  const note = {id:'sample',title:'自动标题',body:'自动标题',history:[],expansions:[],attachments:[],
+  const note = {id:'sample',title:'第一节',body:Array.from({length:14},(_,i)=>'## 第'+(i+1)+'节\n\n正文。').join('\n\n'),history:[],expansions:[],attachments:[],
     revision:1,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z'};
   let raw = JSON.stringify({schema:1, decisions:[], notes:[note]});
   let changeDuringRequest = false;
@@ -62,9 +62,9 @@ async function requestLifecycle() {
   Object.defineProperty(globalThis,'window',{configurable:true,value:target});
   try {
     const stops=Array.from({length:14},(_,i)=>({...stop,id:'river-'+i,title:'河畔走访 '+i,sectionText:'甲'.repeat(4000)}));
-    const version=await storyMapVersion(note.id,' ',note.body,stops);
+    const version=await storyMapVersion(note.id,note.title,note.body,stops);
     assert.equal(await storyMapVersion(note.id,note.title,note.body,stops),version);
-    const input={noteId:note.id,title:' ',body:note.body,stops,version};
+    const input={noteId:note.id,title:note.title,body:note.body,stops,version};
     const [a,b]=await Promise.all([requestStoryMapPlan(input),requestStoryMapPlan(input)]);
     assert.deepEqual(a,b);
     assert.ok(calls.length>1);
@@ -101,6 +101,32 @@ async function requestLifecycle() {
     await assert.rejects(canceled,{name:'AbortError'});
     assert.equal((await retried).sections.length,stops.length);
     assert.equal(JSON.parse(raw).notes[0].storyMapPlan.version,reopened.version);
+
+    const body = '背景是一次社区走访。\n\n' + '[' + '\\*'.repeat(60) + '记录'.repeat(4200) + '\n\n最后决定增设周末场次。';
+    raw = JSON.stringify({schema:1,decisions:[],notes:[{...note,title:'社区走访',body}]});
+    const ranges: {quote:string;offset:number}[] = [];
+    let plans = 0;
+    Object.assign(host,{expandKnowledge:async (input:{selection:{quote:string;offset:number};notePurpose:string;revision:number})=>{
+      assert.equal(input.revision,1);
+      if (input.notePurpose==='story-map-source') {
+        ranges.push(input.selection);
+        return {answer:input.selection.quote.includes('最后决定') ? '结论是增设周末场次。' : '背景是社区走访。'};
+      }
+      plans++;
+      const data=JSON.parse(input.selection.quote);
+      assert.equal(data.mode,'infer');
+      assert.match(JSON.stringify(data.notes),/社区走访.*增设周末场次/);
+      return {answer:JSON.stringify({...plan,sections:[{...plan.sections[0],title:'走访与下一步',sourceLine:4}]})};
+    }});
+    const inputWithoutHeadings = {noteId:note.id,title:'社区走访',body,stops:[],
+      version:await storyMapVersion(note.id,'社区走访',body,[])};
+    const inferred = await requestStoryMapPlan(inputWithoutHeadings);
+    assert.ok(ranges.length > 1);
+    assert.equal(ranges.map(range=>range.quote).join(''),body);
+    assert.ok(ranges.every(({quote,offset})=>body.slice(offset,offset+quote.length)===quote));
+    assert.equal(inferred.sections[0].title,'走访与下一步');
+    assert.deepEqual(await requestStoryMapPlan(inputWithoutHeadings),inferred);
+    assert.equal(plans,1);
   } finally { Reflect.deleteProperty(globalThis,'window'); }
 }
 Promise.all([cacheScopes(), requestLifecycle()]).catch(error=>{ console.error(error);process.exitCode=1; });

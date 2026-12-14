@@ -5,7 +5,7 @@ export type StoryLandmark = typeof storyLandmarks[number];
 export interface StoryMapPlan {
   theme: StoryTheme;
   worldSeed: string;
-  sections: {id:string; landmarkTheme:StoryTheme; landmark?:StoryLandmark; summary:string; highlights:string[]}[];
+  sections: {id:string; title?:string; sourceLine?:number; landmarkTheme:StoryTheme; landmark?:StoryLandmark; summary:string; highlights:string[]}[];
 }
 export interface SavedStoryMapPlan { version:string; plan:StoryMapPlan }
 

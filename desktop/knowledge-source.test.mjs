@@ -491,3 +491,34 @@ test('a new story plan follows the saved default while an existing batch retains
   await assert.rejects(answerWith('codex','removed-profile'),/连接 Agent/);
   assert.equal(configuredAnalysisConnection(profiles,connections),connection);
 });
+
+test('story source analysis includes verified current-note pictures, card fields and linked article, with unread links marked', async () => {
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOVz+xkAAAAASUVORK5CYII=','base64');
+  const quote=['看展记录','![入口照片](attachment:picture)','```quandeck-route','{"stops":[{"label":"北门"}]}','```',
+    '[展讯](https://example.org/exhibit)','[旧消息](https://example.org/old)'].join('\n');
+  const note={id:request.noteId,title:'随手记录',revision:2,body:quote,
+    attachments:[{id:'picture',name:'picture.png',type:'image/png',size:png.length}]};
+  const input={...request,revision:2,notePurpose:'story-map-source',selection:{quote,offset:0}};
+  const reads=[];
+  const deps={projectId,connection,selectionOnly:true,readLibrary:()=>({notes:[note,{id:'unrelated',body:'private-canary'}]}),
+    readAttachment:async id=>{assert.equal(id,'picture');return png;},
+    readSource:async url=>{
+      reads.push(url);
+      if (url.endsWith('/old')) throw Error('gone');
+      return {url,title:'展览',text:'本周增加延长开放时段。'};
+    },
+    assist:async sent=>{
+      assert.deepEqual(sent.noteImages,['data:image/png;base64,'+png.toString('base64')]);
+      const evidence=JSON.parse(sent.prompt.split('\n\n').at(-1));
+      assert.ok(evidence.lines.some(({text})=>text.includes('北门')));
+      assert.equal(evidence.articles[0].text,'本周增加延长开放时段。');
+      assert.match(evidence.unavailable[0].reason,/未取得公开正文/);
+      assert.doesNotMatch(sent.prompt,/private-canary/);
+      assert.equal(sent.noteLinks,undefined);
+      return receipt;
+    }};
+  await relayNoteQuestion(input,deps);
+  assert.deepEqual(reads,['https://example.org/exhibit','https://example.org/old']);
+  await assert.rejects(relayNoteQuestion({...input,revision:1},deps),/笔记内容已变化/);
+  await assert.rejects(relayNoteQuestion({...input,selection:{quote,offset:1}},deps),/笔记内容已变化/);
+});

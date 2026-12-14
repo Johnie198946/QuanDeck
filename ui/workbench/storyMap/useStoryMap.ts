@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject} from 'react';
-import {visibleLines} from '../../../src/components/knowledge/noteEditorLines';
+import {visibleLines, writerLines} from '../../../src/components/knowledge/noteEditorLines';
 import {storyChapters, storyTheme, type StoryStop} from '../../../src/data/storyMap';
 
 type Station = StoryStop & {range: Range};
@@ -51,7 +51,7 @@ export function useStoryMap(main: RefObject<HTMLDivElement | null>, noteId: stri
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const identities = useMemo(() => new WeakMap<Node, string>(), [noteId]);
   const latest = useRef(none);
-  const pendingCaret = useRef<string | null>(null);
+  const pendingCaret = useRef<Range | null>(null);
 
   useLayoutEffect(() => {
     const editor = main.current?.querySelector<HTMLElement>('.qd-writer-content');
@@ -118,17 +118,35 @@ export function useStoryMap(main: RefObject<HTMLDivElement | null>, noteId: stri
     };
   }, [main, noteId, enabled]);
 
-  const onNavigate = useCallback((id: string) => {
+  const onNavigate = useCallback((id: string, line?:number) => {
     const column = main.current;
-    const station = latest.current.find(stop => stop.id === id);
-    if (!column || !station || !column.contains(station.range.startContainer)) return;
+    if (!column) return;
+    let range = latest.current.find(stop => stop.id === id)?.range;
+    if (line !== undefined) {
+      const editor = column.querySelector<HTMLElement>('.qd-writer-content');
+      const source = column.querySelector<HTMLElement>('[data-note-source]');
+      if (editor && source) {
+        const lines = writerLines(editor,source,body);
+        range = lines.find(item=>item.lineIndex===line)?.range;
+        if (!range) {
+          const block = editor.querySelector(`[data-note-line="${line}"]`);
+          if (block) {
+            range = document.createRange();
+            range.selectNode(block);
+          } else {
+            range = lines.find(item=>item.lineIndex>=line)?.range ?? lines.at(-1)?.range;
+          }
+        }
+      }
+    }
     setCurrent(id);
-    pendingCaret.current = id;
+    if (!range || !column.contains(range.startContainer)) return;
+    pendingCaret.current = range;
     // Only the editor column scrolls. The presenter can keep using the same controls.
-    const top = station.range.getBoundingClientRect().top - column.getBoundingClientRect().top;
+    const top = range.getBoundingClientRect().top - column.getBoundingClientRect().top;
     column.scrollBy({top: top - Math.min(80, column.clientHeight / 4), behavior: 'instant'});
-    if (typeof Highlight === 'function') CSS.highlights.set(highlightName, new Highlight(station.range));
-  }, [main]);
+    if (typeof Highlight === 'function') CSS.highlights.set(highlightName, new Highlight(range));
+  }, [main,body]);
 
   useEffect(() => {
     const editor = main.current?.querySelector<HTMLElement>('.qd-writer-content');
@@ -138,10 +156,10 @@ export function useStoryMap(main: RefObject<HTMLDivElement | null>, noteId: stri
       CSS.highlights?.delete(highlightName);
     };
     const resume = () => {
-      const station = latest.current.find(stop => stop.id === pendingCaret.current);
+      const range = pendingCaret.current;
       clear();
-      if (!station || !editor.contains(station.range.endContainer)) return;
-      const caret = station.range.cloneRange();
+      if (!range || !editor.contains(range.endContainer)) return;
+      const caret = range.cloneRange();
       caret.collapse(false);
       const selection = editor.ownerDocument.getSelection();
       selection?.removeAllRanges();

@@ -1123,7 +1123,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
     const {noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
-    const storyMap = input.notePurpose === 'story-map';
+    const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
     const connection = storyMap
       ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
       : findConnection(configured[0]?.connectionId);

@@ -252,12 +252,21 @@ try {
         localStorage.setItem(key, next); return true;
       },
       expandKnowledge: async request => {
+        if (request.notePurpose === 'story-map-source') {
+          window.storyRequests.push({purpose:request.notePurpose,quote:request.selection.quote});
+          return {answer:'作者记下了随手记录的起点。',sourceIds:[request.noteId]};
+        }
         const input = JSON.parse(request.selection.quote);
         window.storyRequests.push({purpose: request.notePurpose, chapters: input.chapters});
         if (window.storyRequests.length === 1) await new Promise(resolve => { window.finishStoryRequest = resolve; });
         if (window.failStoryRequest) {
           window.failStoryRequest = false;
           throw Error('测试 Agent 暂时断开');
+        }
+        if (input.mode === 'infer') {
+          return {answer:JSON.stringify({theme:'atlas',worldSeed:'note-start',sections:[
+            {id:'opening',title:'随手记录的起点',sourceLine:0,summary:'作者先写下第一句话。',highlights:['第一句话'],landmarkTheme:'growth'},
+          ]}),sourceIds:[request.noteId]};
         }
         const sections = input.chapters.map(chapter => {
           const isComparison = chapter.title === '竞品分析';
@@ -308,13 +317,26 @@ try {
   assert.equal(await button('生成摘要').count(), 0);
   assert.equal(await button('更新摘要').count(), 0);
   await openList();
+  await openNote('随手记录');
+  await button('生成地图').click();
+  await active('随手记录的起点');
+  await stop('随手记录的起点').hover();
+  await tip.getByText('第一句话', {exact:true}).waitFor();
+  await stop('随手记录的起点').click();
+  assert.equal(await page.evaluate(()=>String([...CSS.highlights.get('qd-story-section')][0])), '在空白处写下一句话。');
+  assert.deepEqual(await page.evaluate(()=>window.storyRequests.slice(1).map(request=>request.purpose)),
+    ['story-map-source','story-map']);
+  await openList();
   await page.evaluate(() => { delete window.quandeckDesktop; });
+  await openNote('随手记录');
+  await active('随手记录的起点');
+  await openList();
   await openNote(revisedTitle);
   await editor.getByRole('heading', {name:'竞品分析'}).hover();
   await tip.getByText('Agent 摘要', {exact:true}).waitFor();
   assert.deepEqual(await arrange(), generatedLayout, 'cached Agent world reopens offline');
   assert.deepEqual(await marks.allTextContents(), ['站内搜索','主题推荐','相关案例']);
-  assert.equal(await page.evaluate(() => window.storyRequests.length), 1, 'reopening uses the saved summary');
+  assert.equal(await page.evaluate(() => window.storyRequests.length), 3, 'reopening uses the saved summary');
   await openList(); await openNote(longTitle);
   for (const viewport of [desktopViewport, {width:390, height:844}]) {
     await page.setViewportSize(viewport);
