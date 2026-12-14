@@ -12,6 +12,7 @@ const library = () => ({ schema: 1, projects: { real: { collaboration: { specs: 
 
 test('fresh user data contains no project, execution, conversation or local configuration', () => fixture(async (_directory, open) => {
   const store = open();
+  assert.equal(store.defaultAgentId(), undefined);
   for (const name of [key, 'runtime.connections', 'runtime.runs', 'quandeck.preferences.v1']) assert.equal(store.storage.getItem(name), null);
   const db = new DatabaseSync(store.file, { readOnly: true });
   try {
@@ -36,8 +37,10 @@ test('project partitions write only the changed project and fence concurrent dir
     const stale = second.storage.readProjectLibrary(), {projects, ...metadata} = initial.library;
     const changed = structuredClone(projects.real); changed.collaboration.events.push({id:'a-next'});
     const pendingBefore = db.prepare('SELECT count(*) AS n FROM outbox').get().n;
+    metadata.defaultAgent = 'claude';
     const revision = store.storage.writeProjectLibraryChanges({metadata,projectIds:['real','other'],updates:{real:JSON.stringify(changed)},removed:[],expectedRevision:initial.revision});
     assert.equal(revision, initial.revision+1); assert.deepEqual(readRow('other'),untouched);
+    assert.equal(second.defaultAgentId(), 'claude');
     assert.deepEqual(store.readProject('real'),changed); assert.deepEqual(store.readProject('other'),data.projects.other);
     assert.equal(store.readProject('missing'),undefined);
     assert.equal(db.prepare('SELECT count(*) AS n FROM outbox').get().n,pendingBefore,'changed project replaces its queued derived view');

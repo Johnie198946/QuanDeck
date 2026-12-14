@@ -76,7 +76,7 @@ function chaptersFor(stops:StoryStop[]) {
     source:sourceSample(stop.sectionText ?? stop.excerpt)}));
 }
 
-const pending = new Map<string, Promise<StoryMapPlan>>();
+const pending = new Map<string, { request: Promise<StoryMapPlan>; signal?: AbortSignal }>();
 
 async function generate(input:MapInput, signal?:AbortSignal) {
   const {noteId,body,stops,version,discussionProjectId} = input;
@@ -147,8 +147,8 @@ async function generate(input:MapInput, signal?:AbortSignal) {
 export function requestStoryMapPlan(input:MapInput, signal?:AbortSignal) {
   const key = input.version;
   const existing = pending.get(key);
-  if (existing) return existing;
-  const request = generate(input,signal).finally(()=>{ if (pending.get(key) === request) pending.delete(key); });
-  pending.set(key,request);
+  if (existing && !existing.signal?.aborted) return existing.request;
+  const request = generate(input,signal).finally(()=>{ if (pending.get(key)?.request === request) pending.delete(key); });
+  pending.set(key,{request,signal});
   return request;
 }

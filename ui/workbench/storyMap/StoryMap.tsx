@@ -16,6 +16,8 @@ interface Props {
   hoveredId?: string | null;
   worldSeed?: string;
   sectionInsights?: Record<string, Insight>;
+  summaryStatus: string;
+  onPreview?: () => void;
   onNavigate: (id: string) => void;
 }
 
@@ -151,8 +153,8 @@ function HighlightedSummary({insight}: {insight: Insight}) {
   return <p className="qs-story-summary">{parts}</p>;
 }
 
-function ChapterCard({stop, theme, seed, insight, id, frame, anchor, viewport, onEnter, onLeave}: {
-  stop: StoryStop; theme: StoryTheme; seed: number; insight?: Insight; id: string;
+function ChapterCard({stop, theme, seed, insight, summaryStatus, id, frame, anchor, viewport, onEnter, onLeave}: {
+  stop: StoryStop; theme: StoryTheme; seed: number; insight?: Insight; summaryStatus: string; id: string;
   frame: RefObject<HTMLElement | null>; anchor: SVGGElement | undefined; viewport: RefObject<HTMLDivElement | null>;
   onEnter: () => void; onLeave: () => void;
 }) {
@@ -205,15 +207,13 @@ function ChapterCard({stop, theme, seed, insight, id, frame, anchor, viewport, o
         <LandmarkIcon theme={stop.landmarkTheme || theme} label={stop.title} landmark={stop.landmark}/>
         <h3>{stop.title}</h3>
       </div>
-      {(insight?.summary || stop.excerpt) && <small>
-        <Icon name={insight?.summary ? 'ask-ai' : 'pencil'} size={13}/>{insight?.summary ? 'Agent 摘要' : '原文摘录'}
-      </small>}
-      {insight?.summary ? <HighlightedSummary insight={insight}/> : stop.excerpt && <p>{stop.excerpt}</p>}
+      <small><Icon name="ask-ai" size={13}/>Agent 摘要</small>
+      {insight ? <HighlightedSummary insight={insight}/> : <p role="status">{summaryStatus}</p>}
     </div>
   </aside>;
 }
 
-export default function StoryMap({ noteId, theme, title, stops, activeId, hoveredId, worldSeed, sectionInsights, onNavigate }: Props) {
+export default function StoryMap({ noteId, theme, title, stops, activeId, hoveredId, worldSeed, sectionInsights, summaryStatus, onPreview, onNavigate }: Props) {
   const seed = hash(noteId + '|' + (worldSeed || ''));
   const geometry = useMemo(() => plot(stops, seed), [stops, seed]);
   const { islands, points, roads } = geometry;
@@ -229,6 +229,13 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
   const symbols = useId();
   const cardId = localHover ?? hoveredId;
   const cardStop = cardId && cardId !== dismissed ? stops.find(stop => stop.id === cardId) : undefined;
+  const previewId = cardStop?.id;
+
+  useEffect(() => {
+    if (!previewId || !onPreview) return;
+    const timer = setTimeout(onPreview, 250);
+    return () => clearTimeout(timer);
+  }, [previewId, onPreview]);
 
   useLayoutEffect(() => {
     const pane = viewport.current;
@@ -336,7 +343,7 @@ export default function StoryMap({ noteId, theme, title, stops, activeId, hovere
       </svg>
     </div>
     {cardStop && <ChapterCard id={symbols + '-card'} stop={cardStop} theme={theme} seed={hash(cardStop.title) ^ seed}
-      insight={sectionInsights?.[cardStop.id]} frame={frame} anchor={nodes.current.get(cardStop.id)} viewport={viewport}
+      insight={sectionInsights?.[cardStop.id]} summaryStatus={summaryStatus} frame={frame} anchor={nodes.current.get(cardStop.id)} viewport={viewport}
       onEnter={() => clearTimeout(leaveTimer.current)} onLeave={leave}/>}
   </section>;
 }

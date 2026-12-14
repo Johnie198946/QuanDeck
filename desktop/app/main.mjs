@@ -1122,12 +1122,18 @@ if (ownsInstance) app.whenReady().then(async () => {
     const findConnection = id => configured.some(profile => profile.connectionId === id)
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
-    const {noteTravelCardInstructions,readAgentTravelReply}=await import('./workdeck-core.mjs');
+    const {noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+    const storyMap = input.notePurpose === 'story-map';
+    const connection = storyMap
+      ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
+      : findConnection(configured[0]?.connectionId);
+    if (storyMap && !input.agentConnectionId && !connection)
+      throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
     const answer = signal => relayNoteQuestion(input, {
       noteTravelCardInstructions,readAgentTravelReply,priceNoteTravelCards,
       lookupDirections: request => lookupNoteMapDirections(request, { findBrowser: () => findBinary('ego-browser'), signal }),
       selectionOnly:true,
-      connection:findConnection(configured[0]?.connectionId), findConnection, projectId: knowledgeFiles,
+      connection, findConnection, projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
         .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
       readDiscussionProject:readQuestionProject,

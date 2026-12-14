@@ -26,6 +26,17 @@ const OFFICIAL: Record<string, string> = {
   opencode,
 };
 
+export type AgentLogoIdentity = Pick<Agent, "id" | "name" | "color" | "logo" | "runtimeConnection">;
+
+export function agentLogoSource(agent: AgentLogoIdentity, tool?: string) {
+  const registeredTool = getConfiguredAgents().find(profile => (profile.agentId || profile.tool) === agent.id)?.tool;
+  return agent.logo || OFFICIAL[tool || agent.runtimeConnection?.tool || registeredTool || agent.id];
+}
+
+export function agentLogoInitial(agent: AgentLogoIdentity) {
+  return Array.from(agent.name.trim())[0]?.toUpperCase() ?? "?";
+}
+
 /**
  * Agent 身份标志。标志与名称是主身份，保持原色，不随连接／运行状态染色；
  * 只有资源加载失败或自定义 Agent 未上传头像时，才回退为名称首字。
@@ -36,28 +47,26 @@ export function AgentLogo({
   label,
   tool,
 }: {
-  agent: Pick<Agent, "id" | "name" | "color" | "logo" | "runtimeConnection">;
+  agent: AgentLogoIdentity;
   /** 会话实际使用的工具；备用接手时优先于注册身份。 */
   tool?: string;
   size?: number;
   /** 独立出现（旁边没有名称）时传入可访问名称；与名称并列时保持装饰性 */
   label?: string;
 }) {
-  const registeredTool = getConfiguredAgents().find(profile => (profile.agentId || profile.tool) === agent.id)?.tool;
-  const src = agent.logo || OFFICIAL[tool || agent.runtimeConnection?.tool || registeredTool || agent.id];
+  const src = agentLogoSource(agent, tool);
   const [failed, setFailed] = useState<string | null>(null);
   const style = { "--agent": agent.color, width: size, height: size } as CSSProperties;
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
 
   if (!src || failed === src) {
-    const initial = Array.from(agent.name.trim())[0]?.toUpperCase() ?? "?";
     return (
       <span
         className="qd-logo-fallback"
         style={{ ...style, fontSize: Math.round(size * 0.5) }}
         {...a11y}
       >
-        {initial}
+        {agentLogoInitial(agent)}
       </span>
     );
   }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { relayNoteQuestion, isPublicAddress, publicKnowledgeUrl, readableKnowledgeText, readPublicKnowledgeSource } from './app/knowledge-source.mjs';
+import { configuredAnalysisConnection } from './app/assistant-protocol.mjs';
 
 test('personal source reader accepts only public HTTPS addresses and discards query tokens', () => {
   for (const candidate of [
@@ -468,4 +469,25 @@ test('story planning reuses the scoped note session, without travel tools, files
     assert.equal(result.conversationMode,'resumed');
     assert.equal(result.discussionProjectId,scoped ? project : undefined);
   }
+});
+
+test('a new story plan follows the saved default while an existing batch retains its selected connection', async () => {
+  const claude = {connectionId:'custom-claude',tool:'claude'};
+  const profiles = [connection,{...claude,agentId:'review-agent'}];
+  const connections = [connection,claude];
+  const findConnection = id => connections.find(row => row.connectionId === id);
+  const answerWith = (defaultAgent, agentConnectionId) => relayNoteQuestion({
+    ...request, notePurpose:'story-map', agentConnectionId,
+  }, {
+    projectId, connection:configuredAnalysisConnection(profiles,connections,defaultAgent), findConnection,
+    selectionOnly:true,
+    assist:input => ({...receipt, connectionId:input.connectionId, tool:input.tool,
+      toolPolicy:input.tool === 'claude' ? 'sdk-tools-disabled' : 'read-only-isolated'}),
+  });
+  assert.equal((await answerWith('review-agent')).agentConnectionId,claude.connectionId);
+  assert.equal((await answerWith('codex')).agentConnectionId,connection.connectionId);
+  assert.equal((await answerWith('codex',claude.connectionId)).agentConnectionId,claude.connectionId);
+  await assert.rejects(answerWith('unknown'),/连接 Agent/);
+  await assert.rejects(answerWith('codex','removed-profile'),/连接 Agent/);
+  assert.equal(configuredAnalysisConnection(profiles,connections),connection);
 });

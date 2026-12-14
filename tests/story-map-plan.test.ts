@@ -88,6 +88,19 @@ async function requestLifecycle() {
     changeDuringRequest=true;
     await assert.rejects(requestStoryMapPlan({...input,title:'第三稿',version:await storyMapVersion(note.id,'第三稿',note.body,stops)}),/内容已变化/);
     assert.equal(JSON.parse(raw).notes[0].storyMapPlan.version,editedVersion);
+
+    const beforeReopen = JSON.parse(raw);
+    beforeReopen.notes[0].body = note.body;
+    raw = JSON.stringify(beforeReopen);
+    changeDuringRequest = false;
+    const reopened = {...input,title:'第三稿',version:await storyMapVersion(note.id,'第三稿',note.body,stops)};
+    const controller = new AbortController();
+    const canceled = requestStoryMapPlan(reopened,controller.signal);
+    controller.abort();
+    const retried = requestStoryMapPlan(reopened);
+    await assert.rejects(canceled,{name:'AbortError'});
+    assert.equal((await retried).sections.length,stops.length);
+    assert.equal(JSON.parse(raw).notes[0].storyMapPlan.version,reopened.version);
   } finally { Reflect.deleteProperty(globalThis,'window'); }
 }
 Promise.all([cacheScopes(), requestLifecycle()]).catch(error=>{ console.error(error);process.exitCode=1; });

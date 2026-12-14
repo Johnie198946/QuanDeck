@@ -1,0 +1,92 @@
+.qd-agent-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.qd-agent-select-mark {
+  position: absolute;
+  inset-inline-start: 10px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.qd-agent-select-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.qd-agent-select.has-agent .qd-agent-select-control {
+  padding-inline-start: 38px;
+}
+
+.qd-agent-select-control:focus-visible {
+  outline: 2px solid var(--qd-focus, var(--qd-brand));
+  outline-offset: 2px;
+}
+
+@supports (appearance: base-select) {
+  .qd-agent-select-control,
+  .qd-agent-select-control::picker(select) {
+    appearance: base-select;
+  }
+
+  .qd-agent-select-control::picker(select) {
+    max-height: min(360px, 70vh);
+    padding: 4px;
+    border: 1px solid var(--qd-line);
+    border-radius: 8px;
+    background: var(--qd-bg, white);
+    color: var(--qd-text);
+    box-shadow: 0 6px 18px #17223520;
+  }
+
+  .qd-agent-select-control option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 5px;
+  }
+
+  .qd-agent-select-control option:hover,
+  .qd-agent-select-control option:focus-visible {
+    background: var(--qd-hover);
+  }
+
+  .qd-agent-select-control option::before {
+    content: "";
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: center / contain no-repeat var(--agent-option-image, none);
+  }
+
+  .qd-agent-select-control option[value=""]::before {
+    display: none;
+  }
+
+  .qd-agent-select-control option[data-custom="true"]::before {
+    border-radius: 50%;
+    background-size: cover;
+  }
+
+  .qd-agent-select-control option[data-initial]::before {
+    content: attr(data-initial) / "";
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--agent-option-color) 14%, #fff);
+    color: color-mix(in srgb, var(--agent-option-color) 78%, #000);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .qd-agent-select-control option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+}

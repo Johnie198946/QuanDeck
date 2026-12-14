@@ -1,13 +1,16 @@
 import type { ToolId } from "../../integration/contracts";
 import type { GuideOS } from "../../integration/agentGuides";
 import { CopyCommand } from "./AgentSetupGuide";
+import { configuredAgentIdentity } from "../../integration/configuredAgents";
+import { AgentSelect } from "../ui/AgentSelect";
 
 const PROTOCOLS: [ToolId, string][] = [["hermes", "Hermes ACP"], ["dsh", "DeepSeek Harness / xLink DSH"], ["codex", "Codex App Server"], ["claude", "Claude Code"], ["cursor", "Cursor · 打开工具讨论"], ["opencode", "OpenCode · 打开工具讨论"]];
+const protocolAgents = PROTOCOLS.map(([tool, displayName]) => configuredAgentIdentity(tool, {displayName}));
 
 export function ConnectionProfileFields({ name, onName, tool, onTool, disabled }: { name: string; onName: (value: string) => void; tool: ToolId; onTool: (value: ToolId) => void; disabled: boolean }) {
   return <section className="qd-connection-profile">
     <label>连接名称<input value={name} onChange={e => onName(e.target.value)} placeholder="例如：工作电脑的 xLink" maxLength={48} disabled={disabled} autoComplete="off" required /></label>
-    <label>兼容哪一种工具<select aria-label="兼容哪一种工具" value={tool} onChange={e => onTool(e.target.value as ToolId)} disabled={disabled}>{PROTOCOLS.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
+    <label>兼容哪一种工具<AgentSelect agents={protocolAgents} label="兼容哪一种工具" value={tool} onChange={value => onTool(value as ToolId)} disabled={disabled} /></label>
     <p className="qd-connection-note">选择这个程序所兼容的工具，再填写程序位置。只有网页地址的企业版本，请先使用 DSH 的“企业 Web 版”核对接入方式。</p>
   </section>;
 }

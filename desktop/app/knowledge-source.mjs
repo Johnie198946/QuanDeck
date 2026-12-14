@@ -324,7 +324,7 @@ const storyMapInstructions = [
   '主题词典：city 商贸城市，travel 旅行海岸，science 科研基地，construction 建设城镇，growth 成长林地，frontier 未知大陆，atlas 冒险群岛。根据文章主题、variation 和章节差异选世界与地标，使用不同地标表达不同意义。',
   '每节从现有插画中选一个 landmark。market 集市适合市场与交易，observatory 天文台适合调研和观测，library 书屋适合背景与知识，castle 棋堡适合策略与竞品，maze 石阵适合障碍与痛点，beacon 灯泡适合洞察与机会，lighthouse 灯塔适合方向与结论，windmill 工坊适合建设实施，camp 营地适合启程与实地走访。优先看章节正文，让同一地标在地图和导览卡中指向同一节。',
   '给本次世界拟一个不超过 40 字的 worldSeed 作为布景种子。若资料含 world 则沿用其 theme 与 worldSeed。保持作者的层级和顺序，逐项原样返回本批章节 id。',
-  '每节以 1—3 句简明中文写 summary（不超过 160 字），概括作者的发现、依据或下一步，不补造例子和数据。source 空时只说明标题提出的议题。highlights 选 summary 中 1—3 处原样短语供彩色重点胶囊显示，无依据可用空数组。仅使用纯文本。',
+  '每节以 1—3 句简明中文写 summary（不超过 160 字），概括作者的发现、依据或下一步，用自己的话整合观点。跳过 image.png 等图片占位文字和无含义的排版标记，不补造例子和数据。source 空时只说明标题提出的议题。highlights 选 summary 中 1—3 处原样短语供彩色重点胶囊显示，无依据可用空数组。仅使用纯文本。',
   '只输出一个 JSON 对象，格式为 {"theme":"city","worldSeed":"种子","sections":[{"id":"原始ID","landmarkTheme":"science","landmark":"observatory","summary":"章节摘要","highlights":["章节摘要"]}]}。不要输出 Markdown、HTML、代码或额外解释。',
 ].join('\n');
 

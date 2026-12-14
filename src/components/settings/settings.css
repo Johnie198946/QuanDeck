@@ -40,6 +40,10 @@
 .qd-setting-row input[type=checkbox]:checked::before { transform: translateX(14px); }
 .qd-setting-row input[type=checkbox]:focus-visible { outline: 2px solid var(--qd-brand); outline-offset: 3px; }
 .qd-setting-row select { max-width: 55%; padding: 8px 10px; border: 1px solid var(--qd-line); border-radius: 6px; font-size: var(--qd-type-meta, 13px); }
+.qd-setting-row .qd-agent-select { max-width: 55%; }
+.qd-setting-row .qd-agent-select-control { max-width: 100%; }
+.qd-setting-agent { display: flex; align-items: center; gap: 10px; }
+.qd-setting-agent > div { min-width: 0; overflow-wrap: anywhere; }
 .qd-config-row p { overflow-wrap: anywhere; font-size: var(--qd-type-caption, 12px); }
 .qd-config-row .qd-link { flex-shrink: 0; font-size: var(--qd-type-caption, 12px); }
 .qd-config-entry { padding-bottom:16px; border-bottom:1px solid var(--qd-line-soft); }

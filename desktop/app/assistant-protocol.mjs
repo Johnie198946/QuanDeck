@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
 const policies = { codex: 'read-only-isolated', claude: 'sdk-tools-disabled', dsh: 'isolated-no-tool-plugins' };
-export function configuredAnalysisConnection(profiles, connections) {
-  const profile=profiles?.[0];
+export function configuredAnalysisConnection(profiles, connections, agentId) {
+  const profile = agentId === undefined ? profiles?.[0]
+    : profiles?.find(entry => (entry.agentId || entry.tool) === agentId);
   return profile?.connectionId && connections.find(row=>row.connectionId===profile.connectionId && row.tool===profile.tool && Object.hasOwn(policies,row.tool));
 }
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {

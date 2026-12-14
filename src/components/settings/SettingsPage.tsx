@@ -10,8 +10,10 @@ import { DshModelReuse } from '../deck/DshModelReuse';
 import { CopyCommand } from '../deck/AgentSetupGuide';
 import { diagnoseConnection, type ConnectionDiagnosis, type ConnectionStage } from '../../integration/connectionDiagnostics';
 import { Icon } from '../ui/Icon';
+import { AgentLogo } from '../ui/AgentLogo';
+import { AgentSelect } from '../ui/AgentSelect';
 import type { IconName } from '../ui/Icon';
-import { useConfiguredAgents, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, type ConfiguredAgent } from '../../integration/configuredAgents';
+import { useConfiguredAgents, getConfiguredAgents, removeConfiguredAgent, replaceConfiguredAgentConnection, restoreConfiguredAgentConnection, configuredAgentIdentity, type ConfiguredAgent } from '../../integration/configuredAgents';
 import { gateway, saveGatewaySettings, requireModelReply, saveTestedConnection } from '../../integration/gateway';
 import { TOOL_LABELS, type ConnectionInput, type DshModelSource } from '../../integration/contracts';
 import './settings.css';
@@ -237,12 +239,14 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
       </>}
       {section === 'agents' && <>
         <div className="qd-setting-row qd-setting-intro"><div><strong>连接你的工具</strong><p>本机配置一次，所有项目共用</p></div><button ref={connectButton} className="qd-btn primary" onClick={() => { setEditingConfig(undefined); setConnecting(true); }}><Icon name="plus" size={15} />配置 Agent</button></div>
-        {desktopHost()?.connectWorkBuddy && !configured.some(config => config.tool === 'workbuddy' && !config.agentId) && <div className="qd-setting-row"><div><strong>WorkBuddy</strong></div><button type="button" className="qd-btn" onClick={() => { setEditingConfig(undefined); setQuickWorkBuddy(true); setConnecting(true); }}>连接 WorkBuddy</button></div>}
+        {desktopHost()?.connectWorkBuddy && !configured.some(config => config.tool === 'workbuddy' && !config.agentId) && <div className="qd-setting-row"><div className="qd-setting-agent"><AgentLogo agent={configuredAgentIdentity("workbuddy")} /><strong>WorkBuddy</strong></div><button type="button" className="qd-btn" onClick={() => { setEditingConfig(undefined); setQuickWorkBuddy(true); setConnecting(true); }}>连接 WorkBuddy</button></div>}
         {configured.length === 0 ? <div className="qd-settings-empty"><Icon name="box" size={28} /><p>还没有配置 Agent</p><span>添加后即可从任务发起讨论与委派。</span></div> : <div className="qd-configured-list">{configured.map(config => {
           const savedCheck = connectionChecks[config.id];
           const check = savedCheck?.signature === connectionSignature(config) ? savedCheck : undefined;
+          const agentId = config.agentId || config.tool;
+          const identity = agents.find(agent => agent.id === agentId) ?? configuredAgentIdentity(config.tool, config);
           return <div className="qd-config-entry" key={config.id}>
-            <div className="qd-setting-row qd-config-row"><div><strong>{config.displayName || TOOL_LABELS[config.tool]}</strong><p>{profileLabels[config.agentId || config.tool]}</p><span role="status">{check?.busy ? check.operation === 'restore' ? '正在恢复原连接…' : check.stage === 'host' ? '正在连接本机服务…' : '正在检测…' : check?.notice}</span></div><button type="button" className="qd-btn ghost" disabled={check?.busy} onClick={() => { if(config.tool === 'workbuddy' && !config.agentId && desktopHost()?.connectWorkBuddy){setEditingConfig(config);setQuickWorkBuddy(true);setConnecting(true);}else if(config.scope!=='application'){setEditingConfig(config);setConnecting(true);}else void testConnection(config); }}>{check?.busy ? check.operation === 'restore' ? '恢复中…' : '检测中…' : config.tool === 'workbuddy' && !config.agentId && desktopHost()?.connectWorkBuddy ? '重新连接' : '测试连接'}</button><button className="qd-link" disabled={check?.busy} onClick={() => { setEditingConfig(config); setConnecting(true); }}>检查与设置</button><button className="qd-link" disabled={check?.busy} aria-label={`移除 ${config.displayName || TOOL_LABELS[config.tool]} 的 ${config.projectPath} 配置`} onClick={() => { void removeConfiguredAgent(config.id).then(() => { if (mounted.current) setMessage('已移除配置，历史任务保留'); }).catch(() => { if (mounted.current) setMessage('移除失败，请重试'); }); }}>移除</button></div>
+            <div className="qd-setting-row qd-config-row"><div className="qd-setting-agent"><AgentLogo agent={identity} tool={config.tool} /><div><strong>{config.displayName || TOOL_LABELS[config.tool]}</strong><p>{profileLabels[agentId]}</p><span role="status">{check?.busy ? check.operation === 'restore' ? '正在恢复原连接…' : check.stage === 'host' ? '正在连接本机服务…' : '正在检测…' : check?.notice}</span></div></div><button type="button" className="qd-btn ghost" disabled={check?.busy} onClick={() => { if(config.tool === 'workbuddy' && !config.agentId && desktopHost()?.connectWorkBuddy){setEditingConfig(config);setQuickWorkBuddy(true);setConnecting(true);}else if(config.scope!=='application'){setEditingConfig(config);setConnecting(true);}else void testConnection(config); }}>{check?.busy ? check.operation === 'restore' ? '恢复中…' : '检测中…' : config.tool === 'workbuddy' && !config.agentId && desktopHost()?.connectWorkBuddy ? '重新连接' : '测试连接'}</button><button className="qd-link" disabled={check?.busy} onClick={() => { setEditingConfig(config); setConnecting(true); }}>检查与设置</button><button className="qd-link" disabled={check?.busy} aria-label={`移除 ${config.displayName || TOOL_LABELS[config.tool]} 的 ${config.projectPath} 配置`} onClick={() => { void removeConfiguredAgent(config.id).then(() => { if (mounted.current) setMessage('已移除配置，历史任务保留'); }).catch(() => { if (mounted.current) setMessage('移除失败，请重试'); }); }}>移除</button></div>
             {check && (config.tool === 'dsh' || config.tool === 'workbuddy' || check.diagnosis) && check.operation !== 'restore' && <ConnectionDiagnostic key={`${config.id}:${check.request}`} stage={check.stage} diagnosis={check.diagnosis} tool={config.tool} version={check.version} busy={check.busy} />}
             {config.tool === 'dsh' && config.scope==='application' && <DshModelReuse key={connectionSignature(config)} input={config} saved disabled={check?.busy} prepare={async () => { const host=desktopHost(); if(host)saveGatewaySettings(await host.getConnection()); }} onUse={source=>testConnection(config,source)} hasPrevious={!!config.previousConnection || !!config.previousApplicationConnection} onRestore={()=>restoreConnection(config)}/>}
             {config.tool === 'dsh' && <details className="qd-saved-dsh-help"><summary>Windows：DSH 连接检查</summary><p>在 DSH 菜单选择 Manage dsh Command… → Install / Repair，然后新开 PowerShell：</p><CopyCommand command="where.exe dsh" /><CopyCommand command="dsh --version" /><CopyCommand command="Get-Command dsh -All | Select-Object CommandType, Source" /><p>CLI 选择当前 Desktop 安装目录的 dsh.cmd，Node.js 路径留空；项目文件夹只在创建项目时选择。修改配置请使用上方“配置 Agent”。</p><p>检测会先启动 SDK，再等待约 60 秒确认模型回复。QuanDeck 读取 sdk 配置；桌面或网页能聊天，不保证 sdk 有相同模型路由。</p><p>无需填写 API Key 或 DSH 网页地址。排查时只提供路径、版本和诊断摘要，不要粘贴完整配置文件。</p></details>}
@@ -250,7 +254,13 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
         })}</div>}
         <CodexBrowserSetting />
         <div className="qd-setting-row"><strong>工具授权</strong><button type="button" className="qd-btn" onClick={() => setSection('permissions')}>管理工具授权</button></div>
-        {agents.length > 0 && <label className="qd-setting-row"><span>默认 Agent</span><select aria-label="默认 Agent" value={agents.some(agent => agent.id === snap.defaultAgent) ? snap.defaultAgent : agents[0].id} onChange={event => { void api.setDefaultAgent(event.target.value).then(() => setMessage('默认 Agent 已更新')).catch(() => setMessage('未能更新默认 Agent，请重试')); }}>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>}
+        {agents.length > 0 && <div className="qd-setting-row">
+          <span>默认 Agent</span>
+          <AgentSelect agents={agents} label="默认 Agent" placeholder="请选择默认 Agent"
+            value={snap.defaultAgent ?? ""}
+            onChange={id => { void api.setDefaultAgent(id).then(() => setMessage('默认 Agent 已更新')).catch(() => setMessage('未能更新默认 Agent，请重试')); }}
+          />
+        </div>}
         <p className="qd-setting-feedback" role="status">{message}</p>
       </>}
       {section === 'permissions' && <><PendingPermissions focusRunId={permissionRunId} /><AgentApprovalSettings configuredTools={configured.map(agent => agent.tool)} /></>}

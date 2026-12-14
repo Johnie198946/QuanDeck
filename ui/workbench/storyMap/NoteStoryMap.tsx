@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../../src/components/ui/Icon';
 import { noteDisplayTitle, type KnowledgeNote } from '../../../src/data/knowledgeNotes';
@@ -56,7 +56,7 @@ export function NoteStoryMap({main,controls,note,title,body,discussionProjectId,
   const stops = useMemo(() => source.stops.map(stop => insights[stop.id]
     ? {...stop,landmarkTheme:insights[stop.id].landmarkTheme,landmark:insights[stop.id].landmark} : stop), [source.stops,insights]);
 
-  async function generate() {
+  const generate = useCallback(async () => {
     if (pending.current || !source.stops.length) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -70,22 +70,31 @@ export function NoteStoryMap({main,controls,note,title,body,discussionProjectId,
       const generated = await requestStoryMapPlan({...source,version},controller.signal);
       if (!controller.signal.aborted) setResult({source,plan:generated});
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '制图未完成，请重试。');
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '摘要生成未完成，请重试。');
     } finally {
       if (pending.current===controller) {
         pending.current = null;
         setWorking(false);
       }
     }
-  }
+  }, [saveDraft, source]);
+
+  const canGenerate = !!desktopHost()?.expandKnowledge;
+  const checking = !!note.storyMapPlan && verified?.source !== source && !error;
+  const onPreview = canGenerate && !checking && !working && !error && !plan ? generate : undefined;
+  const summaryStatus = working ? 'Agent 正在总结章节…'
+    : checking ? '正在读取章节摘要…'
+    : error ? '摘要暂不可用，请在地图上方重试。'
+    : canGenerate ? '正在准备章节摘要…' : '请在桌面版连接 Agent 以生成章节摘要。';
 
   return <>
     <StoryMap {...map} noteId={note.id} title={title} theme={world?.theme ?? map.theme}
-      stops={stops} worldSeed={world?.worldSeed} sectionInsights={insights}/>
-    {controls && !!desktopHost()?.expandKnowledge && !!stops.length && !plan && createPortal(<>
-      <button type="button" className="qr-story-generate" disabled={working} onClick={() => void generate()}
-        title="请当前笔记的 Agent 设计地图并总结章节"><Icon name="ask-ai" size={15}/>
-        {working ? '正在制图…' : note.storyMapPlan ? '更新地图' : '生成地图'}</button>
+      stops={stops} worldSeed={world?.worldSeed} sectionInsights={insights}
+      summaryStatus={summaryStatus} onPreview={onPreview}/>
+    {controls && canGenerate && !!stops.length && !plan && createPortal(<>
+      <button type="button" className="qr-story-generate" disabled={working || checking} onClick={() => void generate()}
+        title="请默认 Agent 总结各章节并生成地图导览"><Icon name="ask-ai" size={15}/>
+        {working ? '正在生成摘要…' : error ? '重试摘要' : note.storyMapPlan ? '更新摘要' : '生成摘要'}</button>
       {error && <p className="qr-story-error" role="alert">{error}</p>}
     </>,controls)}
   </>;

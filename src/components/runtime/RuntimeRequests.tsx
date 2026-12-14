@@ -3,6 +3,7 @@ import { redactRuntimeText } from '../../data/runtimePresentation';
 import { useId, useState } from 'react';
 import type { RuntimeRequest, RuntimePermissionOption } from '../../integration/desktop';
 import { MarkdownMessage } from './RichMessage';
+import { AgentLogo } from '../ui/AgentLogo';
 import './runtime-approvals.css';
 
 type RequestControls = {
@@ -28,7 +29,7 @@ export function RuntimeRequests(props: RequestControls) {
       runId={runId} request={request} />)}
   </>;
 }
-function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, inline, answerLabel }: { answerLabel?:string; inline?: boolean; compact?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
+function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, inline, answerLabel, inPermissionSettings }: { answerLabel?:string; inline?: boolean; compact?: boolean; inPermissionSettings?: boolean; request: RuntimeRequest; runId: string; tool?: string; busy: boolean; onControl: (action: string, payload?: unknown) => Promise<boolean> }) {
   const fieldGroup = useId();
   const [answers, setAnswers] = useState<Record<string, { selected: string[]; text: string }>>({});
   const [error, setError] = useState('');
@@ -37,7 +38,8 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
     { id: 'legacy-once', scope: 'once', label: '允许本次', description: '历史请求只记录了单次授权。' },
     { id: 'legacy-deny', scope: 'deny', label: '拒绝', description: '不批准当前操作。' },
   ];
-  const source = ({ codex: 'Codex', workbuddy:'WorkBuddy', claude: 'Claude', dsh: 'DeepSeek Harness', hermes: 'Hermes' } as Record<string, string>)[request.permissionSource || tool || ''] || '源 Agent';
+  const sourceTool = request.permissionSource || tool || '';
+  const source = ({ codex: 'Codex', workbuddy:'WorkBuddy', claude: 'Claude', dsh: 'DeepSeek Harness', hermes: 'Hermes' } as Record<string, string>)[sourceTool] || '源 Agent';
   const respond = (option: RuntimePermissionOption) => onControl('reply', { requestId: request.id, requestToken:request.token, ...(request.permissionOptions ? { approvalOptionId: option.id } : { decision: option.scope === 'once' ? 'allowed-once' : 'rejected' }) });
   const answer = async () => {
     if (questions.some(q => !answers[q.id]?.selected.length && !answers[q.id]?.text.trim())) { setError('请填写每个问题后再发送'); return; }
@@ -50,7 +52,10 @@ function RuntimeRequestForm({ request, runId, tool, busy, onControl, compact, in
     return <RuntimeChoice request={request} runId={runId} source={source} busy={busy} answers={answers} setAnswers={setAnswers} submit={answer}/>;
   }
   return <section className="qd-runtime-request" aria-label={request.kind === 'permission' ? '操作授权' : 'Agent 提问'}>
-    <h2>{request.kind === 'permission' ? `${source} 请求工具授权` : `${source} 有一个问题`}</h2>
+    <h2 className={inPermissionSettings ? 'qd-setting-agent' : undefined}>
+      {inPermissionSettings && sourceTool && <AgentLogo agent={{ id:sourceTool, name:source, color:'#64748b' }} size={18} />}
+      {request.kind === 'permission' ? `${source} 请求工具授权` : `${source} 有一个问题`}
+    </h2>
     {!compact && <p className="qd-approval-origin">{request.kind === 'permission' ? '选择这次操作的授权方式。' : '回复后，任务会继续。'}</p>}<MarkdownMessage text={request.prompt} runId={runId} />
     {request.details && <details><summary>查看操作详情</summary><pre>{redactRuntimeText(request.details)}</pre></details>}
     {!compact && request.targetSessionId && <small>来源会话 {request.targetSessionId}</small>}

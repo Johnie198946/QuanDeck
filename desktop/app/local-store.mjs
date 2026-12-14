@@ -414,6 +414,7 @@ export function createLocalStore(directory) {
     projectIds: () => db.prepare('SELECT project FROM project_documents').all().map(row => row.project),
     projectRevision: id => db.prepare('SELECT revision FROM project_documents WHERE project=?').get(id)?.revision,
     readProject: projectId => readStoredProject(db,projectId),
+    defaultAgentId: () => db.prepare("SELECT json_extract(value,'$.defaultAgent') AS id FROM documents WHERE key=?").get(PROJECTS)?.id,
     prepareRestore: source => maintenance.prepareRestore(source),
     close() { db.close(); },
     read(key, fallback) { const value = storage.getItem(key); return value === null ? fallback : JSON.parse(value); },

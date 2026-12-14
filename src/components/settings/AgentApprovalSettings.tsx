@@ -1,6 +1,10 @@
 import { useEffect, useId, useState } from 'react';
 import { desktopHost, type AgentApprovalSetting, type CodexApprovalMode } from '../../integration/desktop';
 import { TOOL_LABELS, type ToolId } from '../../integration/contracts';
+import { AgentLogo } from '../ui/AgentLogo';
+import { AgentSelect } from '../ui/AgentSelect';
+
+const approvalIdentity = (tool: string) => ({ id: tool, name: TOOL_LABELS[tool as ToolId] ?? tool, color: '#64748b' });
 
 const modes = {
   manual: ['人工逐次审批', 'Agent 需要工具授权时在此询问。'],
@@ -45,12 +49,13 @@ export function AgentApprovalSettings({ configuredTools }: { configuredTools: st
   if (!host?.getAgentApprovalSettings && !host?.getCodexApprovalMode) return null;
   return <section aria-label="默认授权方式">
     <h3>默认授权方式</h3>
-    <label className="qd-setting-row"><span>Agent</span><select aria-label="选择授权 Agent" value={selected}
-      disabled={!settings.length || saving} onChange={event => { setSelected(event.target.value); setMessage(''); }}>
-      {rows.map(item => <option key={item.tool} value={item.tool}>{TOOL_LABELS[item.tool as ToolId] ?? item.tool}</option>)}
-    </select></label>
+    <div className="qd-setting-row"><span>Agent</span>
+      <AgentSelect agents={rows.map(item => approvalIdentity(item.tool))} label="选择授权 Agent" value={selected}
+        disabled={!settings.length || saving} onChange={tool => { setSelected(tool); setMessage(''); }}
+      />
+    </div>
     {row && <fieldset className="qd-codex-approval" disabled={saving}>
-      <legend>{TOOL_LABELS[row.tool as ToolId] ?? row.tool} 工具授权</legend>
+      <legend><span className="qd-setting-agent"><AgentLogo agent={approvalIdentity(row.tool)} size={18} />{approvalIdentity(row.tool).name} 工具授权</span></legend>
       <p>此设置适用于本机各项目中的同一款 Agent。</p>
       {row.supportedModes.map(mode => <label key={mode}>
         <input type="radio" checked={row.mode === mode} name={id} value={mode} onChange={() => void save(mode)} />

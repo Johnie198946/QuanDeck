@@ -120,7 +120,7 @@ try {
   await tab('叙事地图').press('End'); await page.getByRole('tabpanel', { name: '地图', exact: true }).waitFor();
   await tab('地图').press('ArrowLeft'); await page.getByRole('tabpanel', { name: '批注', exact: true }).waitFor();
   await tab('批注').press('Home'); await atlas.waitFor();
-  assert.equal(await page.getByRole('button', { name: /^(上一节|下一节|开始演示|生成地图)$/ }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /^(上一节|下一节|开始演示|生成摘要)$/ }).count(), 0);
   await active('市场分析');
   assert.equal(await atlas.getByRole('button', { name: '主要发现', exact: true }).count(), 2);
   assert.equal(await atlas.getByRole('button', { name: '搜索意图分类' }).count(), 0);
@@ -161,6 +161,8 @@ try {
   await tip.getByRole('heading', { name: '竞品分析' }).waitFor();
   assert.equal(await traveler.getAttribute('data-reading'), 'true');
   const cardText = await tip.innerText();
+  await tip.getByRole('status').getByText('请在桌面版连接 Agent 以生成章节摘要。').waitFor();
+  assert.ok(!cardText.includes('站内搜索'), 'the card leaves the excerpt in the article');
   assert.ok(await tip.locator('svg').count() > 0, 'card contains chapter artwork');
   await shot('story-map-card');
   await leaveMap(); await tip.waitFor({ state: 'hidden' });
@@ -242,7 +244,7 @@ try {
   await openList();
   await page.evaluate(key => {
     window.storyRequests = [];
-    window.quandeckDesktop = {
+    window.quandeckDesktop = window.storyHost = {
       platform: 'darwin',
       readKnowledge: async () => localStorage.getItem(key),
       compareKnowledge: async (old, next) => {
@@ -252,6 +254,11 @@ try {
       expandKnowledge: async request => {
         const input = JSON.parse(request.selection.quote);
         window.storyRequests.push({purpose: request.notePurpose, chapters: input.chapters});
+        if (window.storyRequests.length === 1) await new Promise(resolve => { window.finishStoryRequest = resolve; });
+        if (window.failStoryRequest) {
+          window.failStoryRequest = false;
+          throw Error('测试 Agent 暂时断开');
+        }
         const sections = input.chapters.map(chapter => {
           const isComparison = chapter.title === '竞品分析';
           const highlights = isComparison ? ['站内搜索', '主题推荐', '相关案例'] : [];
@@ -264,16 +271,19 @@ try {
         });
         return {
           answer: JSON.stringify({theme:'city', worldSeed:'synthetic-research-harbor', sections}),
-          sourceIds:[request.noteId], discussionProjectId:request.discussionProjectId,
+          sourceIds:[request.noteId], discussionProjectId:request.discussionProjectId, agentConnectionId:'test-story-map',
         };
       },
     };
   }, libraryKey);
   await openNote(revisedTitle);
-  await stop('竞品分析').hover();
-  await tip.getByText('原文摘录', {exact:true}).waitFor();
   assert.equal(await page.evaluate(() => window.storyRequests.length), 0);
-  await button('生成地图').click();
+  await stop('竞品分析').hover();
+  await tip.getByRole('status').getByText('Agent 正在总结章节…').waitFor();
+  await page.waitForFunction(() => typeof window.finishStoryRequest === 'function');
+  await stop('市场分析').hover();
+  await tip.getByRole('status').getByText('Agent 正在总结章节…').waitFor();
+  await page.evaluate(() => window.finishStoryRequest());
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes[0].storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   const requests = await page.evaluate(() => window.storyRequests);
   assert.equal(requests.length, 1);
@@ -283,6 +293,7 @@ try {
   assert.match(requests[0].chapters[2].source, /主题推荐/);
   await stop('竞品分析').hover();
   await tip.getByText('Agent 摘要', {exact:true}).waitFor();
+  await tip.getByText('站内搜索', {exact:true}).waitFor();
   const marks = tip.locator('mark');
   assert.deepEqual(await marks.allTextContents(), ['站内搜索','主题推荐','相关案例']);
   assert.equal(await marks.evaluateAll(els => new Set(els.map(el=>getComputedStyle(el).backgroundColor)).size), 3);
@@ -294,8 +305,8 @@ try {
   await shot('story-map-card-detail', tip);
   const generatedLayout = await arrange();
   assert.notDeepEqual(generatedLayout, edited, 'Agent worldSeed changes the map');
-  assert.equal(await button('生成地图').count(), 0);
-  assert.equal(await button('更新地图').count(), 0);
+  assert.equal(await button('生成摘要').count(), 0);
+  assert.equal(await button('更新摘要').count(), 0);
   await openList();
   await page.evaluate(() => { delete window.quandeckDesktop; });
   await openNote(revisedTitle);
@@ -303,6 +314,7 @@ try {
   await tip.getByText('Agent 摘要', {exact:true}).waitFor();
   assert.deepEqual(await arrange(), generatedLayout, 'cached Agent world reopens offline');
   assert.deepEqual(await marks.allTextContents(), ['站内搜索','主题推荐','相关案例']);
+  assert.equal(await page.evaluate(() => window.storyRequests.length), 1, 'reopening uses the saved summary');
   await openList(); await openNote(longTitle);
   for (const viewport of [desktopViewport, {width:390, height:844}]) {
     await page.setViewportSize(viewport);
@@ -364,8 +376,17 @@ try {
     await shot('story-map-desktop');
     await shot('story-map-scene', map);
   }
+  await openList();
+  await page.evaluate(() => { window.quandeckDesktop = window.storyHost; window.failStoryRequest = true; });
+  await openNote('出发前的旅行手记');
+  await stop('市场分析').focus();
+  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).waitFor();
+  await tip.getByRole('status').getByText('摘要暂不可用，请在地图上方重试。').waitFor();
+  await button('重试摘要').click();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes
+    .find(note => note.id === 'story-sample-1').storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   assert.deepEqual(errors, []);
-  console.log('Passed full-bleed map, local mode, landmark and article hover, idle/reduced motion, keyboard and pointer navigation, edit sync, distinct worlds, reopen, mobile and cached structured Agent summaries.');
+  console.log('Passed story-map interactions, automatic Agent summaries, note cache and retry.');
 } finally {
   await browser.close();
 }
