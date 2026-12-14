@@ -30,12 +30,12 @@ for ($i = 0; $i -lt 35; $i++) {
 }
 `;
 
-export async function captureExternalSelection(platform = process.platform, run = promisify(execFile), clipboard, macSource) {
+export async function captureExternalSelection(platform = process.platform, run = promisify(execFile), clipboard, {helper, anchor, decodeImage} = {}) {
   const options = {encoding:'utf8', timeout:8000, maxBuffer:65536, windowsHide:true};
   try {
     const result = platform === 'darwin'
-      ? macSource && await run(macSource.helper, [String(process.pid), '--capture', String(max),
-          ...(macSource.anchor ? [macSource.anchor] : [])], options)
+      ? helper && await run(helper, [String(process.pid), '--capture', String(max),
+          ...(anchor ? [anchor] : [])], options)
       : await run('powershell.exe', ['-NoLogo','-NoProfile','-NonInteractive','-STA','-Command',windowsCopy], options);
     const value = result?.stdout.trim() ? JSON.parse(result.stdout.trim()) : '';
     // Native helpers return at most max + 1 UTF-16 units. Check that size
@@ -43,30 +43,43 @@ export async function captureExternalSelection(platform = process.platform, run 
     if (typeof value === 'string' && value.length > max) return {error:'选段超过 ' + max + ' 字，请分段收藏。'};
     const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
     if (text) return {text};
-    const copied=readCopiedContent(clipboard);
+    const copied=await readCopiedContent(clipboard,decodeImage);
     return copied ?? {error:'没有读取到可收藏的文字或图片。请先在原应用中复制。'};
   } catch {
-    return readCopiedContent(clipboard) ?? {error:platform === 'darwin'
+    return await readCopiedContent(clipboard,decodeImage) ?? {error:platform === 'darwin'
       ? '无法读取选段。请检查 QuanDeck 的辅助功能权限，或先复制后从菜单栏收藏。'
       : '无法读取选段。请在原应用中确认选中的文字可以复制。'};
   }
 }
 
-export function readCopiedContent(clipboard) {
+export async function readCopiedContent(clipboard, decodeImage) {
   if (!clipboard) return;
+  if (decodeImage) {
+    try {
+      const items = await clipboard.read();
+      const png = items.find(item => item.types.includes('image/png'));
+      const item = png ?? items.find(entry => entry.types.includes('image/jpeg'));
+      if (item) {
+        const mime = png ? 'image/png' : 'image/jpeg';
+        const blob = await item.getType(mime);
+        const maxImageBytes = 15 * 1024 * 1024;
+        if (blob.size > maxImageBytes) return {error:'图片超过 15 MB，请缩小后再收藏。'};
+        const bytes = await blob.arrayBuffer();
+        const image = decodeImage(Buffer.from(bytes));
+        if (!image.isEmpty()) {
+          const {width,height} = image.getSize();
+          if (width * height > 32_000_000) return {error:'图片尺寸过大，请缩小后再收藏。'};
+          if (png) return {image:bytes};
+          const encoded = image.toPNG();
+          if (encoded.length > maxImageBytes) return {error:'图片超过 15 MB，请缩小后再收藏。'};
+          return {image:Uint8Array.from(encoded).buffer};
+        }
+      }
+    } catch { /* Other clipboard formats can still provide text. */ }
+  }
   try {
-    const image=clipboard.readImage();
-    if (!image.isEmpty()) {
-      const {width,height}=image.getSize();
-      if (width*height>32_000_000) return {error:'图片尺寸过大，请缩小后再收藏。'};
-      const png=image.toPNG();
-      if (png.length>15*1024*1024) return {error:'图片超过 15 MB，请缩小后再收藏。'};
-      return {image:Uint8Array.from(png).buffer};
-    }
-  } catch { /* An unsupported image format must not block reading text. */ }
-  try {
-    const text=clipboard.readText().replace(/\r\n?/g,'\n').trim();
-    if(text.length>max)return {error:'选段超过 '+max+' 字，请分段收藏。'};
-    if(text)return {text};
+    const text = (await clipboard.readText()).replace(/\r\n?/g,'\n').trim();
+    if (text.length > max) return {error:'选段超过 '+max+' 字，请分段收藏。'};
+    if (text) return {text};
   } catch { return; }
 }

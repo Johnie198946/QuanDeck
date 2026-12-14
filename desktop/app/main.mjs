@@ -365,8 +365,10 @@ function updateMacTray(active) {
     openTask: target => void showMain(target),
     quit: () => app.quit(),
   });
-  menu.items.splice(2,0,{label:'收藏剪贴板',click:()=>void showMain(
-    readCopiedContent(clipboard) ?? {error:'剪贴板没有可收藏的文字或图片。'}, 'external-collect')});
+  menu.items.splice(2,0,{label:'收藏剪贴板',click:async()=>{
+    const copied = await readCopiedContent(clipboard, nativeImage.createFromBuffer);
+    await showMain(copied ?? {error:'剪贴板没有可收藏的文字或图片。'}, 'external-collect');
+  }});
   tray.setTitle(menu.title);
   if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
     menu.items.splice(2,0,{label:'启用端外收藏工具栏',click:() => electron.systemPreferences.isTrustedAccessibilityClient(true)});
@@ -1602,8 +1604,9 @@ if (ownsInstance) app.whenReady().then(async () => {
       capturing = true;
       toolbar.hide();
       try {
-        const macSource = process.platform === 'darwin' ? {helper:macSelectionHelper(app.getPath('exe')),anchor} : undefined;
-        await showMain(await captureExternalSelection(process.platform, undefined, clipboard, macSource), 'external-collect');
+        const helper = process.platform === 'darwin' ? macSelectionHelper(app.getPath('exe')) : undefined;
+        const content = await captureExternalSelection(process.platform, undefined, clipboard, {helper,anchor,decodeImage:nativeImage.createFromBuffer});
+        await showMain(content, 'external-collect');
       } catch (error) {
         console.error('Could not open external collection:', error);
       } finally { capturing = false; }

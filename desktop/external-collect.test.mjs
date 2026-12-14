@@ -24,10 +24,18 @@ test('empty, oversized and failed captures never open a chooser with stale text'
 
 test('explicit collection previews already copied text and bitmap images', async () => {
   const unchanged=async()=>({stdout:''});
-  const image={isEmpty:()=>false,getSize:()=>({width:2,height:2}),toPNG:()=>Buffer.from([1,2,3])};
-  const capture=await captureExternalSelection('darwin',unchanged,{readImage:()=>image,readText:()=>''});
+  const fixture=Uint8Array.from([1,2,3]);
+  const decodeImage=bytes=>{
+    assert.deepEqual([...bytes],[1,2,3]);
+    return {isEmpty:()=>false,getSize:()=>({width:2,height:2})};
+  };
+  const bitmap={read:async()=>[{types:['image/png'],getType:async mime=>{
+    assert.equal(mime,'image/png');
+    return new Blob([fixture],{type:mime});
+  }}],readText:async()=>''};
+  const capture=await captureExternalSelection('darwin',unchanged,bitmap,{decodeImage});
   assert.deepEqual([...new Uint8Array(capture.image)],[1,2,3]);
-  const copied={readImage:()=>({isEmpty:()=>true}),readText:()=>'已复制\r\n的文字'};
+  const copied={read:async()=>[],readText:async()=>'已复制\r\n的文字'};
   assert.deepEqual(await captureExternalSelection('darwin',unchanged,copied),{text:'已复制\n的文字'});
   assert.deepEqual(await captureExternalSelection('darwin',async()=>({stdout:'"新的选区"'}),copied,{helper:'/QuanDeckSelectionToolbar'}),{text:'新的选区'});
 });
@@ -43,9 +51,9 @@ test('Mac toolbar passes the original selection identity to the native helper', 
   assert.deepEqual(result,{text:'选段'});
 });
 
-test('a failed image decode still allows collecting copied text', () => {
-  assert.deepEqual(readCopiedContent({
-    readImage:() => { throw Error('unsupported image'); },
-    readText:() => '复制的文字',
-  }),{text:'复制的文字'});
+test('a failed image read still allows collecting copied text', async () => {
+  assert.deepEqual(await readCopiedContent({
+    read:async () => { throw Error('unsupported image'); },
+    readText:async () => '复制的文字',
+  }, () => assert.fail('invalid image should not be decoded')),{text:'复制的文字'});
 });
