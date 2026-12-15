@@ -1,5 +1,6 @@
 import type {ReferenceSelection} from './flightReferenceSelection';
-import {useContext, useMemo, useState} from 'react';
+import {FlightQuoteFooter} from './FlightQuoteFooter';
+import {type ReactNode, useContext, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {DialogCloseButton} from '../../src/components/ui/ModalDialog';
 import {Icon} from '../../src/components/ui/Icon';
@@ -51,7 +52,7 @@ function FlightCheckEntry({fields,routeName,onEdit}:{fields:Fields;routeName:str
   </section>;
 }
 
-export function FlightItineraryCard({fields,onEdit}:{fields:Fields;onEdit?:(seed?:Fields)=>void}) {
+export function FlightItineraryCard({fields,onEdit,actions}:{fields:Fields;actions?:ReactNode;onEdit?:(seed?:Fields)=>void}) {
   const itinerary=readFlightItinerary(fields);
   const stored=useMemo(()=>storedSearchResults(fields),[fields]);
   const routeName=[fields.from||fields.fromCity,fields.to||fields.toCity].filter(Boolean).join(' → ');
@@ -75,8 +76,10 @@ export function FlightItineraryCard({fields,onEdit}:{fields:Fields;onEdit?:(seed
     </section>;
   }
   if(!itinerary)return <FlightCheckEntry key={[fields.date,fields.end,fields.adults,fields.from,fields.to].join('|')} fields={fields} routeName={routeName} onEdit={onEdit}/>;
-  return <SavedFlightTicket outbound={itinerary.outbound} returning={itinerary.returning} demo={demo} onEdit={onEdit}>
-    {itinerary.fare&&<div className="qfc-fare-line"><span>{itinerary.fare.provider} · {itinerary.fare.name||'所选票价'} · {fields.adults||1} 位旅客{itinerary.fare.priceBasis?' · '+itinerary.fare.priceBasis:''}</span><strong>{fareText(itinerary.fare.price,itinerary.fare.currency)}</strong>
+  return <SavedFlightTicket outbound={itinerary.outbound} returning={itinerary.returning} demo={demo} onEdit={onEdit}
+    legFares={itinerary.quote?.legFares} uncertainStops={!!itinerary.quote && !itinerary.quote.direct}>
+    {itinerary.quote?<FlightQuoteFooter quote={itinerary.quote} fare={itinerary.fare} fields={fields}>{actions}</FlightQuoteFooter>
+      :itinerary.fare&&<div className="qfc-fare-line"><span>{itinerary.fare.provider} · {itinerary.fare.name||'所选票价'} · {fields.adults||1} 位旅客{itinerary.fare.priceBasis?' · '+itinerary.fare.priceBasis:''}</span><strong>{fareText(itinerary.fare.price,itinerary.fare.currency)}</strong>
       {itinerary.fare.sourceUrl&&<a href={itinerary.fare.sourceUrl} target="_blank" rel="noreferrer">查看报价来源 ↗</a>}</div>}
   </SavedFlightTicket>;
 }

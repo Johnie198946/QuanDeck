@@ -10,7 +10,7 @@ export interface NoteTravelReplyFields {
   travelRequestedAt?:string;
 }
 type Input=NonNullable<Task['inputs']>[number];
-const travelTopic=/机票|機票|航班|航司|直飞|直飛|转机|轉機|經停|经停|旅游|旅行|游玩|遊玩|好玩|景点|景點|景区|景區|地标|地標|打卡|拍照|出片|观光|觀光|行程|路线|路線|线路|線路|驾车|駕車|怎么走|怎麼走|导航|導航|一日游|日遊|火车|高铁|地铁|公交|机场|機場|神社|itinerary|directions|sightseeing|flights?|airlines?|nonstop|sights|attractions|places to (?:see|visit)|route\b/iu;
+const travelTopic=/机票|機票|航班|飞机|飛機|航司|直飞|直飛|转机|轉機|經停|经停|旅游|旅行|游玩|遊玩|好玩|景点|景點|景区|景區|地标|地標|打卡|拍照|出片|观光|觀光|行程|路线|路線|线路|線路|驾车|駕車|怎么走|怎麼走|导航|導航|一日游|日遊|火车|高铁|地铁|公交|机场|機場|神社|itinerary|directions|sightseeing|flights?|airlines?|nonstop|sights|attractions|places to (?:see|visit)|route\b/iu;
 const hasDate=/\b\d{4}-\d{1,2}-\d{1,2}\b|\d{1,2}\s*月\s*\d{1,2}|(?:下|本|这|這)?(?:周|週|星期|礼拜)[一二三四五六日天]|今天|明天|后天|後天|tomorrow|next (?:mon|tues|wednes|thurs|fri|satur|sun)day/i;
 function noteInputText(input:Input) {
   return input.noteSource?.selection?.quote || input.text.replace(/^来自笔记《[^\n]*》\n/,'');
@@ -84,17 +84,18 @@ export function noteTravelFollowup(task:Task,session:Session,rt:RuntimeExecution
 }
 
 const schema=[
-  'flights: {"kind":"flights","from":"出发机场或城市","to":"到达机场或城市","date":"YYYY-MM-DD","returnDate":"YYYY-MM-DD","adults":1,"cabin":1,"directOnly":true,"sourceUrl":"来源网页","offers":[{"airline":"真实航司名","flightNumber":"航班号","departure":"当地 HH:mm","arrival":"当地 HH:mm","arrivalDayOffset":1,"durationMinutes":90,"stops":0,"via":"中转地点","price":150,"currency":"USD","priceBasis":"成人单程参考价","sourceUrl":"对应报价网页","airlineLogo":"公开图片地址"}]}，字段值仅示意。returnDate 仅用于往返，adults 仅在已知成人数为 1 至 9 时填写，cabin 仅在舱等已知时填 1 经济、2 超经、3 商务、4 头等。priceBasis 沿用来源口径。查机票时逐行读取指定日期的公开订票结果，列全符合筛选的在售航班和逐班价格来源，核对停飞和经停，填入已核实的三字机场码。每班独立核对，只查到航司时只填航司，价格日历的起价不绑定到具体候选。若选项含换乘或往返，按来源填写 segments（去程）、returnSegments（回程）和可选 returnDurationMinutes。每个航段含 from、to、airline、number、departure、arrival，时间为机场当地 YYYY-MM-DDTHH:mm。往返候选必须包含同一报价覆盖的两程，priceBasis 标明往返及人数口径；不同返程各自填成独立候选。directOnly 表示用户筛选，stops=0 仅在该候选确实直飞时填写。',
+  'flights: {"kind":"flights","from":"出发地","to":"抵达地","date":"YYYY-MM-DD","returnDate":"YYYY-MM-DD","offers":[],"references":[]}。offers 为具体航班，字段为 airline、flightNumber、departure、arrival（当地 HH:mm）、arrivalDayOffset（抵达日与出发日相差天数）、durationMinutes、stops、price（数字）、currency、priceBasis、sourceUrl、segments（去程）、returnSegments（回程）。每个方案独立一项，各航段含 from、to（机场三字码）、airline、number、departure、arrival（当地 YYYY-MM-DDTHH:mm）。references 为未对应具体班次的参考信息，字段为 route、fare（保留币种和单程或合计口径）、detail、sourceUrl。',
   'places: {"kind":"places","title":"标题","places":[{"name":"地点名称","description":"这处地点的玩法","address":"地址","placeId":"Google Place ID","sourceUrl":"来源网页","photoUrl":"该地点真实图片 URL","lat":0,"lon":0}]}。只列实际推荐的具体地点，未知坐标或图像字段省略。',
   'route: {"kind":"route","title":"路线名称","stops":[{"id":"a","label":"起点","region":"地区","landmark":"沿途地标"},{"id":"b","label":"终点"}],"legs":[{"from":"a","to":"b","mode":"walking","label":"实际线路名"}]}。按行程顺序列点，每相邻两点有一段，往返时每次访问用独立 id。交通方式只取 walking/rail/bus/taxi/driving/cycling/ferry/flight/transit。多条路线分别出卡。'
 ];
 
 export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string,alwaysSendContract=false) {
   if (!alwaysSendContract && !travelTopic.test(text)) return '';
+  const flightOnly = !alwaysSendContract && /机票|機票|航班|飞机|飛機|直[飞飛]|航司|flights?|airfare/i.test(text)
+    && !/路线|路線|线路|景点|景點|游玩|遊玩|攻略|行程规划|itinerary|places|sights|route\b/i.test(text);
   return [
-    '如果本轮回复包含航班候选、具体地点或路线，可在答案末尾附 quandeck-travel Markdown 围栏，由 QuanDeck 呈现对应卡片。JSON 结构为 {"version":1,"cards":[...]}。正文按用户要求提供。',
-    '卡片只写实际返回的结果和来源，未知字段省略。示例和历史报价不可充当本次查询结果。',
-    requestedAt && '本次请求时间 '+requestedAt+(zone?'，参考时区 '+zone:'')+'。请按提出日期要求的那轮消息解释相对日期并填入绝对日期。',
-    ...schema
+    'QuanDeck 卡片格式（仅用于展示）：正文后的 quandeck-travel Markdown 围栏，JSON 为 {"version":1,"cards":[...]}。仅含本轮结果，未知字段省略。',
+    requestedAt && '本次请求时间 '+requestedAt+(zone?'，参考时区 '+zone:'')+'。',
+    ...(flightOnly ? schema.slice(0,1) : schema)
   ].filter(Boolean).join('\n');
 }

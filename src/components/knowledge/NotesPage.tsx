@@ -822,7 +822,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       followUp(undefined);
     }}/>}
     {taskSource && <NoteTaskDialog source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
-      onDispatched={receipt => {setTaskSource(undefined);setLastTask(receipt);setDispatchReceipt(receipt);}} />}
+      onDispatched={receipt => {
+        setTaskSource(undefined);setLastTask(receipt);setDispatchReceipt(receipt);
+        if(receipt.acknowledged)setCommentRequest({id:'dispatch:'+receipt.taskId});
+      }} />}
     {dispatchReceipt && <div className="qd-note-send-receipt" role="status">
       <span data-acknowledged={dispatchReceipt.acknowledged || undefined}>{dispatchReceipt.message}{dispatchReceipt.acknowledged && <span className="qd-note-ack" role="img" aria-label="已收到受理回执" title="已收到受理回执"><Icon name="check" size={12}/></span>}</span>
       <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>打开任务继续反馈</button>

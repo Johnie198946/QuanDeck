@@ -146,6 +146,14 @@ function newRecord(project:Snapshot['project'],title:string,body:string):NoteRec
     origin:'project',project:{id:project.id,name:project.name}};
 }
 
+export function addProjectReceiptRecord(project:Snapshot['project'],id:string,title:string,body:string,
+  source:Pick<NonNullable<NoteRecord['receiptSource']>,'receiptId'|'projectId'|'taskId'>) {
+  if(!body.trim())throw Error('没有可以收藏的内容。');
+  // Store the entire selected card, not the unrelated text surrounding it in the reply.
+  return storeRecords(project,[{...newRecord(project,title.trim(),body.trim()),id,
+    receiptSource:{...source,quote:body.trim(),offset:0}}]);
+}
+
 export async function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
   const text=body.trim();
   if (!text) throw Error('请填写资料内容。');

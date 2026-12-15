@@ -6,10 +6,11 @@ import { createRuntimeDriver } from './driver.mjs';
 
 // A silent App Server peer: after an answer it deliberately emits no progress event.
 // This reproduces the native UI bug that ordinary fast-finishing fixtures conceal.
-async function harness() {
+async function harness({relay=false}={}) {
   const writes = [];
   let child, onAnswer;
   const driver = createRuntimeDriver({
+    ...(relay && {getCodexBrowserMode: ()=>'ego-lite',findEgoBrowser:()=>{ throw Error('Unexpected browser selection'); }}),
     getConnection: () => ({ connectionId: 'connection', tool: 'codex', binary: '/test/codex', projectPath: '/test/project' }),
     spawnProcess() {
       child = new EventEmitter();
@@ -38,7 +39,7 @@ async function harness() {
     },
   });
   function send(message) { child.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n'); }
-  const run = await driver.run({ dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
+  const run = await driver.run({ relay, dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
   return {
     driver, writes, child, runId: run.runId,
     read: () => driver.read(run.runId),
@@ -50,6 +51,29 @@ async function harness() {
     close: () => driver.close(),
   };
 }
+
+test('a note relay forwards the original prompt and resumes only the live request after browser interaction', async () => {
+  const h = await harness({relay:true});
+  try {
+    const turns = () => h.writes.filter(message => message.method === 'turn/start');
+    assert.equal(turns()[0].params.input[0].text, 'Create the requested guide');
+    h.send({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',id:'message',text:'浏览器可能会提示是否允许定位。'}}});
+    assert.equal(h.read().status,'running');
+    assert.ok(!h.read().events.some(event=>event.request));
+    h.send({id:81,method:'item/tool/requestUserInput',params:{threadId:'thread',questions:[{id:'check',question:'是否已在原窗口处理？'}]}});
+    const request=h.read().events.at(-1).request;
+    assert.equal(h.read().status,'waiting_reply');
+    assert.equal(request.targetSessionId,'thread');
+    assert.ok(request.token);
+    const answer={answers:{check:{answers:['我已拒绝定位，请继续。']}}};
+    const respond=requestToken=>h.driver.control(h.runId,'reply',{requestId:request.id,requestToken,answer});
+    await assert.rejects(respond('old-token'),/请求已更新/);
+    assert.equal(h.writes.some(message=>message.id===81 && message.result),false);
+    assert.equal((await respond(request.token)).status,'running');
+    assert.deepEqual(h.writes.find(message=>message.id===81 && message.result).result,answer);
+    assert.equal(turns().length,1);
+  } finally { await h.close(); }
+});
 
 for (const decision of ['allowed-once', 'rejected', 'cancelled']) {
   test(`answering the last permission (${decision}) resumes status without another source event`, async () => {

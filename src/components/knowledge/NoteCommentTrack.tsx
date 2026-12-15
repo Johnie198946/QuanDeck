@@ -75,7 +75,10 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   const open=reading.commentsActive;
   const filtered=comments.filter(item=>reading.commentFilter==='mine' ? item.manual : reading.commentFilter==='ai' ? !item.manual : true);
   const [closedThreads,setClosedThreads]=useState<ReadonlySet<string>>(new Set());
-  const activeId=open ? (filtered.some(row=>row.id===reading.commentId) ? reading.commentId : filtered[0]?.id) : undefined;
+  const selected=filtered.some(row=>row.id===reading.commentId);
+  const progress=reading.commentFilter!=='mine' && reading.taskProgress;
+  const showProgressFirst=!!progress && !selected;
+  const activeId=open && !showProgressFirst ? (selected ? reading.commentId : filtered[0]?.id) : undefined;
   const visibleAnswers=filtered.flatMap(item=>item.answer?[item.answer]:[]);
   const byAnswer=new Map(filtered.flatMap(item=>item.answer?[[item.answer.id,item] as const]:[]));
   const threads=noteQuestionThreads(visibleAnswers);
@@ -168,11 +171,12 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   useLayoutEffect(()=>{selectRef.current=activate;});
   useLayoutEffect(()=>{
     const host=reading.commentHost,card=activeCard.current;
+    if(host && open && showProgressFirst)host.scrollTop=0;
     if(!activeId || !host || !card)return;
     // Scroll the thread, without moving the selected passage on the left.
     const delta=card.getBoundingClientRect().top-host.getBoundingClientRect().top-12;
     host.scrollTop+=delta;
-  },[activeId,reading.commentHost]);
+  },[activeId,reading.commentHost,open,showProgressFirst]);
 
   useEffect(()=>{
     if (!activeId || !reading.commentHost) {setConnector(undefined);return;}
@@ -271,7 +275,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     if(open)setMapRoutes(active ? commentMapRoutes(active.text,body,active.selection) : []);
   },[active,body,open,setMapRoutes]);
   useEffect(()=>{
-    if(open && !active && comments[0])reading.open({kind:'comments',id:comments[0].id});
+    if(open && !active && !reading.taskProgress && comments[0])reading.open({kind:'comments',id:comments[0].id});
   },[open,active,comments,reading]);
   return <>
     <div className="qn-comment-pins" aria-label="原文批注">{pins.map(pin=>{
@@ -290,6 +294,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     {open && reading.commentHost && createPortal(<><header className="qn-thread-heading">
       {reading.commentFilter==='mine'?'我的批注':reading.commentFilter==='ai'?'AI 与任务':'全部批注'} <small>{rows.length}</small>
     </header>
+    {progress}
     {reading.commentFilter!=='mine' && renderIdeaSidebar?.(reading.commentId,id=>reading.open({kind:'comments',id}),groupedIdeas)}
     {feedbackError && <p role="alert">{feedbackError}</p>}
     {!!note?.removedFollowUps?.length && <details className="qn-removed-follow-ups">
@@ -299,7 +304,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         <button type="button" disabled={changingFollowUp} onClick={()=>void moveFollowUp(answer.id,true)}>恢复追问</button>
       </li>)}</ul>
     </details>}
-    {!filtered.length && comments.length>0 && <p className="qr-context-empty">此筛选下没有批注。</p>}
+    {!filtered.length && !progress && (comments.length>0 || !!reading.taskProgress) && <p className="qr-context-empty">此筛选下没有批注。</p>}
     {rows.map(({item,thread,task})=>{
       if(task) {
         const key='task:'+taskKey(item),latest=task.at(-1)!;

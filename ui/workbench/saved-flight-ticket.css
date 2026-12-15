@@ -130,3 +130,17 @@
   .qft-route {grid-template-columns: minmax(0, 1fr) minmax(52px, .9fr) minmax(0, 1fr); gap: 6px}
   .qft-path {gap: 3px}
 }
+
+.qft-leg-fare {font-size:14px; font-variant-numeric:tabular-nums}
+.qft-quote {padding:14px var(--ticket-gutter); border-top:1px dashed var(--qr-line); color:var(--flight-muted); font-size:12px}
+.qft-price-row,.qft-total,.qft-quote-links {display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap}
+.qft-price-row {justify-content:space-between}
+.qft-total {gap:8px; margin-bottom:2px}
+.qft-total strong {font-size:22px; font-variant-numeric:tabular-nums; color:var(--qr-ink); line-height:1.2}
+.qft-quote-links {margin-top:10px; overflow-wrap:anywhere}
+.qft-quote-links > a,.qft-quote-links summary {display:inline-flex; gap:3px; align-items:center; color:inherit; cursor:pointer; list-style:none}
+.qft-quote-links > a:hover,.qft-quote-links summary:hover {color:var(--qr-ink); text-decoration:underline}
+.qft-quote-links details {margin-inline-start:auto}
+.qft-quote-links details[open] {flex:1 0 100%}
+.qft-quote-links details[open] summary svg {transform:rotate(180deg)}
+.qft-quote-links details > div {display:grid; gap:5px; margin-top:8px; text-wrap:pretty; line-height:1.6}

@@ -66,3 +66,43 @@ const liveLinks=flightSearchLinks({from:'LHR',to:'CDG',date:'2028-04-03',returnD
 assert.equal(new URL(liveLinks.kayak).pathname,'/flights/LHR-CDG/2028-04-03/2028-04-14/business/2adults');
 assert.equal(new URL(liveLinks.kayak).searchParams.get('fs'),'stops=0');
 assert.match(new URL(liveLinks.google).searchParams.get('q')||'',/Nonstop flights from LHR to CDG on 2028-04-03 round trip returning 2028-04-14 2 adults in business class/);
+
+// The first mentioned return leg must not turn into an outbound flight.
+const ticketRequest='查机票，从甲地或乙地到丙地，返程从丁地或丙地出发。';
+const calendar=[
+  '只查到一段。','| 航段 | 查到的参考价 | 来源说明 |','|---|---:|---|',
+  '| 4 月 12 日，丁地 DDD → 乙地 BBB | **US$209 单程** | 价格日历，需核价。[查看来源](https://example.org/price) |'
+].join('\n');
+const inbound=receiptFlightResults({request:ticketRequest,context:'上次查 AAA → BBB，2026-01-01',body:calendar})!;
+assert.equal(inbound.queryText,ticketRequest);
+assert.deepEqual([inbound.from,inbound.to,inbound.date,inbound.adults,inbound.cabin],Array(5).fill(undefined));
+assert.deepEqual(inbound.offers,[]);
+assert.deepEqual(inbound.references,[{route:'4 月 12 日，丁地 DDD → 乙地 BBB',fare:'US$209 单程',
+  detail:'价格日历，需核价。',sourceUrl:'https://example.org/price'}]);
+const routes=receiptFlightResults({request:ticketRequest,body:[
+  '| 行程组合 | 4 月 5 日去程 | 4 月 12 日回程 | 两段参考合计 |','|---|---|---|---|',
+  '| 乙地 → 丙地；丁地 → 乙地 | USD 100 | USD 209 | **USD 309** |',
+  '| 甲地 → 丙地；丁地 → 甲地 | USD 110 | USD 210 | USD 320 |',
+].join('\n')})!;
+assert.deepEqual(routes.references?.map(r=>r.fare),['USD 309','USD 320']);
+assert.equal(routes.references?.[0].detail,'两段参考合计 · 4 月 5 日去程 USD 100 · 4 月 12 日回程 USD 209');
+assert.equal(routes.from,undefined);
+assert.deepEqual(routes.offers,[]);
+const single=receiptFlightResults({request:ticketRequest,body:'[丁地 → 乙地单程约 US$209](https://example.org/price)\n| 方案 | 查询链接 |\n|---|---|\n| 甲地 → 丙地 | [查看往返价格](https://example.org/search) |'})!;
+assert.equal(single.references?.length,1);
+assert.equal(single.references?.[0].fare,'US$209');
+assert.equal(single.references?.[0].sourceUrl,'https://example.org/price');
+const refCard={kind:'flights',references:[{route:'A → B',fare:'JPY 23400',sourceUrl:'javascript:alert(1)'},{route:'B → A'}]};
+const ref=readAgentFlightCard(refCard)!;
+assert.equal(ref.references?.length,1);
+assert.equal(ref.references?.[0].sourceUrl,undefined);
+assert.deepEqual(ref.offers,[]);
+assert.equal(receiptFlightResults({body:'',structured:ref})?.references?.[0].fare,'JPY 23400');
+assert.equal(receiptFlightResults({body:'需要确认人数。',request:ticketRequest,allowQueryOnly:true})?.queryText,ticketRequest);
+assert.equal(receiptFlightResults({body:'住宿报价',request:'看下住宿',context:ticketRequest,allowQueryOnly:true}),undefined);
+assert.equal(receiptFlightResults({body:'没有报价',request:'查询巴士',allowQueryOnly:true}),undefined);
+
+const faresOnly=receiptFlightResults({request:'比较机票',body:'| 去程 | 返程 | 合计/人 | 备注 |\n|---|---|---|---|\n| A → B | C → A | ¥1,750 | 转机 |'});
+assert.deepEqual(faresOnly?.offers,[]);
+assert.equal(faresOnly?.references?.[0].route,'A → B · C → A');
+assert.equal(faresOnly?.references?.[0].detail,'合计/人 · 转机');

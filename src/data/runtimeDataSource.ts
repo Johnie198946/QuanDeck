@@ -861,9 +861,15 @@ class RuntimeSource {
     const brief = this.driver.readRelayBrief?.(current,taskId,itemId);
     const sections = brief?.text ?? [];
     const request = 'expected' in currentOwner ? currentOwner.expected || title : task.originalTitle || title;
-    const parts = [request, ...sections, ...inputs.flatMap(input => [input.text, input.referenceDirectory]), continuation];
-    if (inputs.some(input=>input.noteSource)) parts.push(noteTravelCardInstructions(
-      '', inputs.at(-1)?.at,current.project.timeZone,true));
+    const noteSourceTask = inputs.some(input=>input.noteSource);
+    const parts = [request, ...sections, ...inputs.flatMap(input => {
+      // The note selection is also used as the task title. Remove only that
+      // exact duplicate, preserving distinct user text and attachment paths.
+      const duplicate = input.noteSource && input.text.replace(/^来自笔记《[^\n]*》\n/,'') === request;
+      return [duplicate ? '' : input.text, input.referenceDirectory];
+    }), continuation];
+    if (noteSourceTask) parts.push(noteTravelCardInstructions(
+      parts.join('\n'), inputs.at(-1)?.at,current.project.timeZone));
     const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
     try {
       parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
@@ -884,7 +890,8 @@ class RuntimeSource {
             taskInputIds:inputs.map(input=>input.id),context:{taskTitle:title,prompt,capturedAt:at},sequence:-1,eventIds:[]}};
         d.tasks[taskId].sessionIds.push(sessionId);
       });
-      const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId:itemId,agentId,connectionId:connection.connectionId,prompt,title,purpose:'execution'});
+      const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId:itemId,agentId,connectionId:connection.connectionId,prompt,title,purpose:'execution',
+        ...(noteSourceTask && {noteSourceTask:true})});
       await this.accept(sessionId,receipt);
       return {ok:true,sessionId,message:'Agent 已受理'};
     } catch (error) {
@@ -2047,7 +2054,8 @@ class RuntimeSource {
         const task=snapshot.tasks[rt.taskId];
         const origin = sourceOwner(snapshot,rt.taskId,rt.workItemId)?.inputs ?? task?.inputs ?? [];
         const travel = origin.some(input=>input.noteSource) &&
-          noteTravelCardInstructions('', new Date().toISOString(), snapshot.project.timeZone, true);
+          noteTravelCardInstructions([task?.originalTitle,...origin.map(input=>input.text),displayPrompt].join('\n'),
+            new Date().toISOString(), snapshot.project.timeZone);
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');

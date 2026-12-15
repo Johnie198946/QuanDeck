@@ -90,11 +90,15 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
       </select></label>;
   const picker=canOrganize && !travelPlan && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate}
     onChange={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
+  const flights=(!travelPlan && editionTemplate!=='briefing' || !!note?.projectFlights?.length) && !versionId &&
+    <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
+      allowNew={!travelPlan && editionTemplate!=='briefing'} onOpenWorkflow={onOpenWorkflow}/>;
   if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
     {error && <p role="alert">{error}</p>}
     <BriefingWorkspace key={editionKey} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
       title={title} controls={<>{picker}{versionSelect}</>} organize={organize} materials={materials} id={id}
       onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
+    {flights}
   </div>;
   return <div className="qsg-reader" data-template={editionTemplate}>
     {picker && <div className="qbr-bar">{picker}</div>}
@@ -114,7 +118,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     {error && <p role="alert">{error}</p>}
 
     {versionSelect}
-    {(!travelPlan || !!note?.projectFlights?.length) && !versionId && <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights} allowNew={!travelPlan}/>}
+    {flights}
     {chapters.length>0?<div className="qsg-layout" key={editionKey} data-day-strip={!!(livePlan && splitDayId) || undefined}>
       {!(livePlan && splitDayId) && <nav className="qsg-toc" aria-label="成果目录"><h3>目录</h3><ol>{chapters.map((chapter,index)=>{
         const entry=chapterView(note,version?.id,chapter);

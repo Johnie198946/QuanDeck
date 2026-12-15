@@ -43,6 +43,12 @@
 .qn-comment-author { display:inline-flex; align-items:center; gap:6px; color:var(--context-accent); font-size:13px; }
 .qn-comment-author i { display:grid; place-items:center; border-radius:50%; width:24px; height:24px; background:#9daaf8; color:white; font-style:normal; }
 [data-author=mine] .qn-comment-author { color:var(--qr-ink); }
+.qr-note-context .qn-task-browser-help { margin-top:8px; font-size:12px; line-height:1.6; color:var(--qr-muted); }
+.qr-note-context .qn-task-browser-help summary { width:fit-content; cursor:pointer; }
+.qr-note-context .qn-task-browser-help p { margin:4px 0 0; }
+.qr-note-context .qn-task-update { margin:10px 0 0; font-size:14px; line-height:1.6; overflow-wrap:anywhere; white-space:pre-wrap; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.qr-note-context .qn-comment-card > .qd-active-progress { margin-top:10px; --qs-blue:var(--qn-kind); }
+.qr-note-context .qn-comment-card > .qd-active-progress .qd-active-amount { max-width:75%; white-space:normal; overflow-wrap:anywhere; }
 .qr-note-context .qn-comment-meta time { font-size:12px; }
 .qr-note-context .qn-comment-card h3 { font-size:16px; margin-top:9px; }
 .qr-note-context .qn-comment-quote { border:0; padding:0; margin-top:5px; }

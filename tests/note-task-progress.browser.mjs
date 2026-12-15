@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try {
+  const page=await browser.newPage({viewport:{width:1440,height:940},timezoneId:'Asia/Shanghai'});
+  const errors=[];
+  page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)});
+  page.setDefaultTimeout(8500);
+  const title='旅行进度测试';
+  const request='对比香港和深圳出发的机票。';
+  await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
+  const notes=page.getByRole('button',{name:'帮你记',exact:true});
+  await notes.waitFor();
+  const projectId=await page.evaluate(async ({title,request})=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {noteSelectionTaskKey}=await import('/src/data/noteTaskSource.ts');
+    const noteId='progress-note',at=new Date().toISOString();
+    const note={id:noteId,title,body:request,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],expansions:[]};
+    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[note]}));
+    const {projectId}=await api.createProject({name:title});
+    const source={noteId,lineIndex:0,selection:{quote:request,offset:0}};
+    const {taskId}=await api.createTaskWithAttachments(request,[],projectId,{
+      key:noteSelectionTaskKey(source,request),title,noteSource:source,dispatch:{agentId:'codex',logic:[]},
+    });
+    api.mutateRuntimeProject(projectId,p=>{
+      const task=p.tasks[taskId];
+      task.sessionIds=['live','other','stopped','pending'];
+      for(const id of task.sessionIds){
+        p.sessions[id]={id,taskId,agentId:'codex',origin:'dispatch',title:request,tokens:null,step:null,
+          subAgents:[],status:id==='pending'?'pending':'running',startedAt:at,lastActivity:at,dispatchPhase:id==='pending'?'submitting':'acknowledged',
+          rounds:[],runtime:{runId:id,connection:{tool:'codex',connectionId:'test'},relay:true,purpose:'execution',projectId,taskId,acceptedAt:at,stoppedConfirmed:id==='stopped',
+            taskInputIds:[id==='other'?'unrelated':task.inputs[0].id]}};
+      }
+    });
+    return projectId;
+  },{title,request});
+  async function openNote(){
+    await page.reload();
+    await notes.click();
+    await page.getByRole('button',{name:title,exact:true}).click();
+    await page.getByRole('tab',{name:'批注',exact:true}).click();
+  }
+  const panel=page.getByRole('tabpanel',{name:'批注'});
+  const task=panel.getByRole('article',{name:'笔记任务进度'});
+  const progress=task.getByRole('progressbar');
+  await openNote();
+  await progress.waitFor();
+  assert.equal(await task.count(),1);
+  await task.getByRole('button',{name:'查看任务'}).click();
+  await page.getByRole('region',{name:'任务详情'}).waitFor();
+  await page.getByRole('button',{name:'返回笔记'}).click();
+  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await progress.waitFor();
+  assert.match(await task.innerText(),/已受理/);
+  assert.ok(await task.locator('time').getAttribute('datetime'));
+  assert.equal(await progress.getAttribute('aria-valuenow'),null);
+  assert.equal(await panel.locator('.qn-comment-body').count(),0);
+  assert.doesNotMatch(await panel.innerText(),/这篇笔记还没有批注/);
+  await page.getByLabel('筛选批注').selectOption('mine');
+  assert.equal(await task.count(),0);
+  assert.match(await panel.innerText(),/此筛选下没有批注/);
+  await page.getByLabel('筛选批注').selectOption('ai');
+  await progress.waitFor();
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    api.mutateRuntimeProject(projectId,p=>{
+      p.sessions.live.rounds.push({id:'update',reply:'正在比较两个出发地。',at:new Date().toISOString()});
+      p.sessions.live.runtime.finalReplyId='update';
+      p.sessions.live.step={total:5,completed:2,label:'查找航班'};
+    });
+  },projectId);
+  await task.getByText('本轮已完成 2/5 步').waitFor();
+  assert.equal(await progress.getAttribute('aria-valuenow'),'2');
+  await task.getByText('正在比较两个出发地。').waitFor();
+  assert.equal(await panel.locator('.qn-comment-body').count(),0);
+  await openNote();
+  await task.getByText('本轮已完成 2/5 步').waitFor();
+  // A native dialog or a plain Agent message is not an approval request.
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    window.replies=[];
+    api.controlSession=async (...args)=>{window.replies.push(args);return {ok:true}};
+    api.mutateRuntimeProject(projectId,p=>{
+      const session=p.sessions.live;
+      session.runtime.acceptedAt=new Date(Date.now()-30_000).toISOString();
+      session.rounds.at(-1).reply='浏览器可能会提示你选择是否允许定位。';
+    });
+  },projectId);
+  await task.getByRole('button',{name:'查看任务'}).waitFor();
+  await task.getByText('浏览器操作提示').click();
+  await task.getByText(/请切回它操作的窗口/).waitFor();
+  assert.equal(await task.getByRole('button',{name:'前往权限设置'}).count(),0);
+  assert.equal(await task.getByRole('button',{name:'发送回答'}).count(),0);
+  assert.equal(await progress.count(),1);
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    api.mutateRuntimeProject(projectId,p=>{
+      const session=p.sessions.live;
+      session.status='waiting_permission';
+      session.runtime.requests={
+        op:{id:'op',token:'tool-only',kind:'permission',prompt:'工具需要授权'},
+        msg:{id:'msg',token:'original-token',kind:'question',prompt:'等待操作',questions:[{id:'check',question:'是否已在原窗口处理？'}]},
+      };
+    });
+  },projectId);
+  await task.getByText(/等待你的授权/).waitFor();
+  await task.getByRole('button',{name:'前往权限设置'}).click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  await settings.getByRole('region',{name:'操作授权'}).getByText('工具需要授权').waitFor();
+  await settings.getByRole('button',{name:'关闭我的设置'}).click();
+  assert.equal(await progress.count(),0);
+  assert.equal(await panel.locator('.qn-comment-body').count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.replies),[]);
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    api.mutateRuntimeProject(projectId,p=>{
+      const session=p.sessions.live;
+      session.status='waiting_reply';
+      delete session.runtime.requests.op;
+    });
+  },projectId);
+  await task.getByText(/等待你的回复/).waitFor();
+  await task.getByRole('textbox',{name:/是否已在原窗口处理/}).fill('我已拒绝定位，请继续。');
+  await task.getByRole('button',{name:'发送回答'}).click();
+  await task.getByText('已处理这项请求').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.replies),[['live','reply',{requestId:'msg',requestToken:'original-token',answer:{answers:{check:{answers:['我已拒绝定位，请继续。']}}}}]]);
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    api.mutateRuntimeProject(projectId,p=>{
+      const session=p.sessions.live;
+      session.runtime.requests={};
+      session.status='running';
+    });
+  },projectId);
+  await progress.waitFor();
+  await page.evaluate(async projectId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    api.mutateRuntimeProject(projectId,p=>{
+      const session=p.sessions.live;
+      session.status='waiting_reply';
+      session.rounds=[{id:'reply',reply:'已完成航班比较。',at:new Date().toISOString()}];
+      session.runtime.finalReplyId='reply';
+    });
+  },projectId);
+  await panel.locator('.qn-comment-body').getByText('已完成航班比较。').waitFor();
+  assert.equal(await task.count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Note task progress, source requests, in-session handoff and final replies passed.');
+} finally {
+  await browser.close();
+}

@@ -20,11 +20,11 @@ function Endpoint({code, city, value, days = 0}: {code:string; city?:string; val
 
 type Props = {
   outbound:SavedBound; returning?:SavedBound; legacy?:boolean; fromCity?:string; toCity?:string;
-  onEdit?:()=>void; demo?:boolean; children?:ReactNode;
+  onEdit?:()=>void; demo?:boolean; legFares?:string[]; uncertainStops?:boolean; children?:ReactNode;
 };
 
-function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit}: {
-  bound:SavedBound; label:string; legacy?:boolean; fromCity?:string; toCity?:string; onEdit?:()=>void;
+function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit, legFare}: {
+  bound:SavedBound; legFare?:string; label:string; legacy?:boolean; fromCity?:string; toCity?:string; onEdit?:()=>void;
 }) {
   const {segments, minutes} = bound;
   const first = segments[0];
@@ -35,7 +35,7 @@ function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit}: {
   const carriers = [...new Set(segments.map(s => s.airline).filter(Boolean))].join(' / ');
   const number = segments.length === 1 ? first.number : '';
   const changes = segments.length - 1;
-  const stops = legacy ? '经停待核对' : changes ? changes + ' 次中转' : '直飞';
+  const stops = changes ? changes + ' 次中转' : legacy ? '经停待核对' : '直飞';
   const overnight = segments.slice(1).some((s, i) => s.departure.slice(0,10) > segments[i].arrival.slice(0,10));
   return <div className="qft-bound">
     <div className="qft-brand">
@@ -44,6 +44,7 @@ function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit}: {
         <div className="qft-carrier"><strong>{carriers || number || '航班行程'}</strong>{carriers && number && <span>{number}</span>}</div>
         <div className="qft-date">{label}<i aria-hidden="true"/> <time dateTime={first.departure.slice(0,10)}>{Number.isFinite(departureDay) ? calendarDate.format(departureDay) : first.departure.slice(0,10)}</time></div>
       </div>
+      {legFare && <strong className="qft-leg-fare">{legFare}</strong>}
       {onEdit && <button type="button" className="qft-edit" aria-label="编辑航班" title="编辑航班" onClick={onEdit}><Icon name="pencil" size={15}/></button>}
     </div>
     <div className="qft-route">
@@ -61,11 +62,11 @@ function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit}: {
   </div>;
 }
 
-export function SavedFlightTicket({outbound, returning, legacy, fromCity, toCity, onEdit, demo, children}: Props) {
+export function SavedFlightTicket({outbound, returning, legacy, legFares, uncertainStops, fromCity, toCity, onEdit, demo, children}: Props) {
   return <section className="qfc-ticket qfc-confirmed" aria-label="航班行程">
     {demo && <div className="qd-flight-notice">示例航班 · 演示数据</div>}
-    <SavedDirection bound={outbound} label="去程" legacy={legacy} fromCity={fromCity} toCity={toCity} onEdit={onEdit}/>
-    {returning && <SavedDirection bound={returning} label="回程"/>}
+    <SavedDirection bound={outbound} label="去程" legFare={legFares?.[0]} legacy={legacy||uncertainStops} fromCity={fromCity} toCity={toCity} onEdit={onEdit}/>
+    {returning && <SavedDirection bound={returning} label="回程" legFare={legFares?.[1]} legacy={uncertainStops}/>}
     {children}
   </section>;
 }

@@ -20,6 +20,7 @@ import { tripCoverPoint } from '../../src/data/maps/tripCoverPhotos';
 import { ItemPicture } from './TripItemPicture';
 import {atlasNoteMap,atlasDisplayText,inferAtlasRoute,type AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
 import {FlightItineraryCard} from './CheckFlight';
+import {flightSourceAction} from './ProjectNoteFlights';
 import {ConfirmedRouteCard} from './ConfirmedRouteCard';
 import { DrivingRouteCard } from './DrivingRouteCard';
 import { drivingRouteStory } from '../../src/data/maps/drivingRouteStory';
@@ -132,7 +133,7 @@ export function ChapterEditor({chapter,project,entry,materials,library,onDone,fi
 interface ItineraryVisitsProps {
   dayCard?:import('../../src/data/maps/dayRoute').DayRouteCard;
   onFlight?:(item:TripItem,seed?:Record<string,string>)=>void;onRetryDay?:()=>Promise<void>;items:TripItem[];onConfirmRoute?:(item:TripItem,route:AtlasRouteInput)=>Promise<boolean>;onLocate?:(point:GoogleNotePoint,scope?:GoogleNoteRoute)=>void;onOverview?:(scope:GoogleNoteRoute)=>void}
-function ItineraryVisits({items,project,onFlight,onConfirmRoute,onLocate,onOverview,dayCard,onRetryDay}:ItineraryVisitsProps & {project:string}) {
+function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,onLocate,onOverview,dayCard,onRetryDay}:ItineraryVisitsProps & {project:string;onOpenWorkflow?:(taskId:string)=>void}) {
   const [confirming,setConfirming]=useState<string>();
   if(!items.length)return <p className="qsg-empty-day">这一天还没有安排。</p>;
   const dayScope=dayCard && atlasNoteMap(dayCard.route);
@@ -145,7 +146,7 @@ function ItineraryVisits({items,project,onFlight,onConfirmRoute,onLocate,onOverv
   </section>}
   <ol className="qsg-visits">{items.map(item=>{
     const editFlight=onFlight && ((seed?:Record<string,string>)=>onFlight(item,seed));
-    if(item.flight && !item.routeAtlas)return <li key={item.id}><FlightItineraryCard fields={item.flight} onEdit={editFlight}/></li>;
+    if(item.flight && !item.routeAtlas)return <li key={item.id}><FlightItineraryCard fields={item.flight} actions={flightSourceAction(item.flight,onOpenWorkflow)} onEdit={editFlight}/></li>;
     const title=itineraryDisplayText(item.title).trim();
     const body=atlasDisplayText(itineraryDisplayText(item.body)).trim();
     const map=tripItemMap(item);
@@ -177,7 +178,7 @@ function ItineraryVisits({items,project,onFlight,onConfirmRoute,onLocate,onOverv
             onFocus={onLocate && (point=>onLocate(point,drive.route))} onOverview={onOverview && (()=>onOverview(drive.route))}/>;
         })}
         {routeSection<0 && atlas}
-        {item.flight ? <FlightItineraryCard fields={item.flight} onEdit={editFlight}/> :
+        {item.flight ? <FlightItineraryCard fields={item.flight} actions={flightSourceAction(item.flight,onOpenWorkflow)} onEdit={editFlight}/> :
           confirmed?.route.legs.some(leg=>leg.mode==='flight') && editFlight && <button type="button" className="qsg-inline-action" onClick={()=>editFlight()}><Icon name="airplane" size={15}/>找航班</button>}
       </div>
       {(image || tripCoverPoint(item)) && !embedded && <figure className="qsg-visit-photo"><ItemPicture item={item} project={project}/></figure>}
@@ -204,7 +205,7 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
         !editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':'查看原件'}</button>}
         <button type="button" ref={editTrigger} aria-label={'编辑章节「'+entry.title+'」'} onClick={()=>{setOriginal(false);setEditing(true);}}>
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
-    {itinerary ? <ItineraryVisits onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
+    {itinerary ? <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件'):'章节编辑稿'}</small>}
       <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent outcome={chapter.outcome} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:

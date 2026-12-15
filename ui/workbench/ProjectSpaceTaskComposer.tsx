@@ -16,7 +16,7 @@ import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledge
 import {writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
 import { submissionInputId } from '../../src/data/projections/projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false}:{branch:ProjectBranch;comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false,suggestion}:{branch:ProjectBranch;suggestion?:{label:string;text:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -118,6 +118,12 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </>;
   if(comment) return <div className="qpc-chat qr-note-chat-composer">
+    {suggestion && !busy && !hasTaskInput(draft) && !annotationText &&
+      <button className="qfc-light" type="button" title="填入追问框，确认后再发送" onClick={()=>{
+        if(locked.current || hasTaskInput(latest.current))return;
+        update(newTaskInputDraft(suggestion.text));
+        field.current?.focus();
+      }}><Icon name={suggestion.icon} size={14}/>{suggestion.label}</button>}
     <ChatComposer onSend={()=>{if(canSend)void submit(true);}}
       field={{ref:field,'aria-label':'追问',placeholder:'还想问什么？',value:draft.text,disabled:busy,
         onChange:e=>update(newTaskInputDraft(e.target.value,draft.attachments))}}

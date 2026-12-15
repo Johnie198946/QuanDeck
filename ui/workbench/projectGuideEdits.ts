@@ -3,6 +3,9 @@ import { hashText } from '../../src/data/contentHash';
 import type { GuideChapterEdit, GuideCrop, KnowledgeLibrary, KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import type { Snapshot } from '../../src/data/types';
+import type {ChatNote} from '../../src/data/projectChatRecords';
+import {collectedFlight} from '../../src/data/receiptFlightCollection';
+import {nextDate} from '../../src/data/timeline';
 import { analysisNoteId } from './projectAnalysisNotes';
 
 export type { GuideFigure, GuideCoverSettings, GuideCrop } from '../../src/data/knowledgeNotes';
@@ -56,6 +59,25 @@ export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefi
   const current=edit?.sourceHash===guideSourceHash(chapter) ? edit : undefined;
   return {key,figure,edit:current,revision:edit?.revision,title:current?.title??chapter.title,
     text:current?.text??chapter.text,displayFigure:current?.figure===undefined?figure:current.figure??undefined};
+}
+
+/** Save a single priced itinerary in the current outcome. Match the airport's local
+ * departure date against the latest plan on every CAS retry. A quote never moves
+ * the user's trip dates, reserves a calendar slot or changes a ground route. */
+export function collectProjectFlight(project:Project,id:string,fields:Record<string,string>,travel:boolean) {
+  return mutateKnowledge(library=>{
+    const note:ChatNote=guideOwner(library,project);
+    if(collectedFlight(note,id))return;
+    const plan=travel && note.projectTripPlan;
+    const start=plan && plan.schedule?.startDate;
+    const day=plan && start && plan.days.find((_,i)=>nextDate(start,i)===fields.date);
+    if(plan && day){
+      day.items.push({id,title:fields.title || '航班方案',body:'',images:[],flight:fields});
+      plan.revision++;
+    }else{
+      (note.projectFlights??=[]).push({id,revision:crypto.randomUUID(),fields});
+    }
+  },analysisNoteId(project.id));
 }
 
 export function updateProjectFlight(project:Project,id:string,revision:string|undefined,fields?:Record<string,string>) {

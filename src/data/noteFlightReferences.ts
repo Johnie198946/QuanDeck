@@ -5,7 +5,7 @@ import {noteExpansionTravelFields} from './noteTravelContext';
 import {receiptFlightResults} from './receiptFlightResults';
 import {receiptNarrative} from './receiptNarrative';
 
-export type TravelReply=Pick<NoteReceipt,'id'|'at'|'title'|'travelCards'|'travelRequest'|'travelContext'|'travelRequestedAt'|'replyTurn'>;
+export type TravelReply=Pick<NoteReceipt,'id'|'at'|'title'|'travelCards'|'travelRequest'|'travelContext'|'travelRequestedAt'|'replyTurn'> & Partial<Pick<NoteReceipt,'projectId'|'taskId'>>;
 export function receiptFlightKey(reply:TravelReply,index:number) {
   const turn=reply.replyTurn;
   const identity=turn?'reply:'+JSON.stringify([turn.sessionId,turn.roundId]):reply.id;

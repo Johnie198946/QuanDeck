@@ -1,5 +1,5 @@
 import type {FlightFare, FlightOffer, FlightQuery, FlightSegment} from '../../src/integration/desktop';
-import type {ReceiptFlightOption, ReceiptFlightResults} from '../../src/data/receiptFlightResults';
+import {outboundLegs, type ReceiptFlightOption, type ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 import {safeDiscussionUrl} from '../../src/data/discussion';
 
 export type SelectedFlight = Omit<FlightOffer,'minutes'> & {minutes?:number};
@@ -8,28 +8,13 @@ export type ReferenceSelection = {offer:SelectedFlight; returning?:SelectedFligh
 export function quoteProvider(url:string) {
   const parsed=new URL(url), host=parsed.hostname.replace(/^www\./,'');
   if(host==='google.com' && parsed.pathname.startsWith('/travel/flights'))return 'Google Flights';
+  if(host==='ctrip.com'||host.endsWith('.ctrip.com'))return '携程';
   if(host==='trip.com'||host.endsWith('.trip.com'))return 'Trip.com';
   return host;
 }
 export function quoteLabel(fare:SourcedFare,adults:number) {
   if(!fare.sourceUrl || adults===1 || /总价|合计|total for/i.test(fare.priceBasis||''))return '总价';
   return /每人|单人|per (?:adult|person)/i.test(fare.priceBasis||'')?'每人报价':'来源展示价';
-}
-function stamp(value:string|undefined,day:string) {
-  if(!value)return;
-  const match=/^(?:(\d{4}-\d\d-\d\d)[ T])?(\d{1,2}:\d\d)/.exec(value);
-  return match && (match[1]||day)+'T'+match[2].padStart(5,'0') || undefined;
-}
-function outboundLegs(row:ReceiptFlightOption,from:string,to:string,date:string) {
-  if(row.segments)return row.segments;
-  if(row.stops!==0 || row.via || !row.arrival)return;
-  if(!/^\d{4}-\d\d-\d\d/.test(row.arrival) && row.arrivalDayOffset===undefined)return;
-  const arrivalDay=new Date(date+'T00:00:00Z');
-  if(!Number.isFinite(+arrivalDay))return;
-  arrivalDay.setUTCDate(arrivalDay.getUTCDate()+(row.arrivalDayOffset??0));
-  const departure=stamp(row.departure,date),arrival=stamp(row.arrival,arrivalDay.toISOString().slice(0,10));
-  if(!departure||!arrival)return;
-  return [{from,to,airline:row.airline,number:row.flightNumber||'',departure,arrival,airlineLogo:row.airlineLogo}];
 }
 function fromSegments(segments:FlightSegment[]|undefined,from:string,to:string,day:string,fare:SourcedFare,minutes?:number):SelectedFlight|undefined {
   if(!segments?.length)return;
