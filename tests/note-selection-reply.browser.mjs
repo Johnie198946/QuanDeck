@@ -102,6 +102,11 @@ export async function verifySelectionReply(page, origin) {
   const request = await page.evaluate(() => window.selectionReply.requests[0]);
   assert.equal(request.selection.quote,quote);
   assert.equal(request.question,question);
+  assert.equal(request.noteContext.title,noteTitle);
+  assert.match(request.noteContext.before,/京都车站/);
+  assert.match(request.noteContext.after,/行前核对/);
+  assert.ok(request.noteContext.before.length<=1800 && request.noteContext.after.length<=900);
+  assert.ok(!request.noteContext.before.includes(quote) && !request.noteContext.after.includes(quote));
   const emit = (stage,text) => page.evaluate(({stage,text}) => window.selectionReply.emitProgress(stage,text),{stage,text});
   await emit('responding');
   await chat.getByText('思考中',{exact:true}).waitFor();
@@ -178,6 +183,7 @@ export async function verifySelectionReply(page, origin) {
   await page.waitForFunction(() => window.selectionReply.requests.length===2);
   const next = await page.evaluate(() => window.selectionReply.requests[1]);
   assert.equal(next.parentAnswerId,saved.note.expansions[0].id);
+  assert.deepEqual(next.noteContext,request.noteContext);
   assert.match(next.question,/地标。\n顺便说明/);
   await card.getByText('南出口',{exact:true}).waitFor();
   await thread.getByText('等待回答',{exact:false}).waitFor();
@@ -185,9 +191,12 @@ export async function verifySelectionReply(page, origin) {
   await thread.getByText('经过蓝色招牌。',{exact:true}).waitFor();
   assert.equal(await thread.getByText('思考中',{exact:true}).count(),0);
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
-  await thread.getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
-  await follow.waitFor();
-  assert.equal(await thread.locator('.qn-comment-turn').count(),1);
+  const turns=page.locator('.qn-question-turns .qn-question-turn');
+  await turns.nth(1).getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
+  assert.equal(await turns.count(),2);
+  await turns.first().getByText('南出口',{exact:true}).waitFor();
+  await turns.nth(1).getByRole('textbox',{name:'追问'}).waitFor();
+  assert.equal(await turns.locator('.qn-comment-turn').count(),0,'saved answers replace temporary streaming turns');
   assert.equal(await chat.count(),0);
   await reopen();
   const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);

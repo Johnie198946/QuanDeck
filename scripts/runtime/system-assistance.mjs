@@ -1,5 +1,6 @@
+import { approvalChoices } from './approval-options.mjs';
 import { codexAccountModel, confirmCodexModel } from './codex-model.mjs';
-/** Isolated, read-only system requests. They never create business Runtime runs. */
+/** System analysis and user-directed dialogue have distinct provider policies. Neither creates a business task. */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { isIP } from 'node:net';
@@ -122,12 +123,13 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     pending.promise.finally(()=>cleanups.delete(pending)).catch(()=>{});
     return pending.promise;
   }
-  const projectChatKey = input => 'project-chat:' + createHash('sha256')
+  // Never resume an earlier isolated provider thread into a native user session.
+  const projectChatKey = input => (input.agentRelay ? 'agent-chat:' : 'project-chat:') + createHash('sha256')
     .update(JSON.stringify([input.projectId,input.connectionId,input.tool])).digest('hex');
   const selectionKey = input => input.kind === 'note-question' && input.noteThread?.selectionSession
-    ? 'note-selection-v2:' + createHash('sha256').update(JSON.stringify([
+    ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
-      ...(input.noteThread.channel === 'idea' ? ['idea'] : []),
+      ...(input.noteThread.channel && (!input.agentRelay || input.noteThread.channel==='place-check') ? [input.noteThread.channel] : []),
     ])).digest('hex') : undefined;
   // Only resume conversations admitted by this service for this exact note,
   // connection and parent answer. Persist only these bindings, never a copy of note contents.
@@ -143,12 +145,13 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const sameScope = (input.kind === 'project-chat' || !parent?.projectChat) && parent?.noteId === thread.noteId && parent.projectId === input.projectId && parent.connectionId === input.connectionId;
     return [...new Set([thread.noteId, ...(Array.isArray(thread.sourceNoteIds) ? thread.sourceNoteIds : []), ...(sameScope ? parent.sourceNoteIds : [])])];
   };
-  const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates) => {
+  const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates, askAgentPermission) => {
     userSignal?.throwIfAborted();
     const isChat = input.kind === 'project-chat';
     const flightLookup = input.kind === 'flight-lookup';
     const selection = input.kind === 'note-question' && input.noteThread?.selectionSession;
-    const agentSearch = flightLookup || (selection && input.noteAgentWeb === true);
+    const relay = input.agentRelay === true && (selection || isChat);
+    const agentSearch = !relay && (flightLookup || (selection && input.noteAgentWeb === true));
     let webLookupCompleted = false;
     const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;
     const isVisualReview = input.kind === 'delivery-visual-review';
@@ -177,7 +180,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       : noteInstructions;
     const basePrompt = (research ? projectResearchPrompt(files, !plainAnswer, nativeWeb) : plainAnswer ? answerInstructions : instructions)
       + (nativeWeb && !flightLookup ? linkInstructions : '');
-    const systemPrompt = isChat ? basePrompt + ' 按用户要求的深度和格式作答。涉及逐页、逐项或前后对比，逐一给出具体做法、可核对的页码或资料和证据缺口。区分原始记录、建议与推断；缺少材料时说明具体欠缺。修订时按本轮要求给出完整修改稿。' : basePrompt;
+    const systemPrompt = relay ? '' : isChat ? basePrompt + ' 按用户要求的深度和格式作答。涉及逐页、逐项或前后对比，逐一给出具体做法、可核对的页码或资料和证据缺口。区分原始记录、建议与推断；缺少材料时说明具体欠缺。修订时按本轮要求给出完整修改稿。' : basePrompt;
     const readReply = text => {
       if (!plainAnswer) return parse(text);
       if (typeof text !== 'string' || !text.trim()) throw error('INVALID_AI_RESPONSE', 'Agent 没有返回答复');
@@ -364,6 +367,19 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     };
     userSignal?.addEventListener('abort', cancelUserRequest, {once:true});
     if (userSignal?.aborted) cancelUserRequest();
+    // The host returns only the choice made for this exact native request.
+    const requestApproval = async ({method, params, id}) => {
+      if (!askAgentPermission || !(method.endsWith('/requestApproval') || method==='approval/request'))
+        return rpc.reject(id, '源端请求需要交互，请在 Agent 中继续。');
+      const choices = approvalChoices(connection.tool,method,params);
+      if (!choices.length) return rpc.reject(id,'Agent 没有提供可用的授权选项');
+      const summary = [params.reason,params.command,params.cwd,params.toolName,params.changes && JSON.stringify(params.changes),
+        params.input && JSON.stringify(params.input)].filter(Boolean).join('\n') || method;
+      const index = await askAgentPermission({tool:connection.tool,summary,choices},abort.signal);
+      if (closed || abort.signal.aborted) return;
+      if (!choices[index]) return rpc.reject(id,'用户取消授权');
+      rpc.reply(id,choices[index].response);
+    };
     const work = async () => {
       if (connection.tool === 'dsh') {
         let reply = '', settle, reject;
@@ -372,14 +388,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         sourceSessionId = resumeId || `quandeck-system-${randomUUID()}`;
         const cached = chatKey && liveDsh.get(chatKey);
         const handlers = {
-          onRequest: request => { rpc?.reject(request.id, '系统请求禁止工具与权限操作'); const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); },
+          onRequest: request => { if(relay) return void requestApproval(request).catch(reject); rpc?.reject(request.id, '系统请求禁止工具与权限操作'); const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); },
           onExit: () => { if(!closed) reject(error('SYSTEM_PROVIDER_FAILED','系统请求源进程中断')); },
           onNotification: (method, params) => {
             if(method!=='session.event' || params.sessionId!==sourceSessionId) return;
             const event=params.event, data=event?.data??{};
-            if(['tool/call','approval/asked'].includes(event?.type)) { const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); }
+            if(!relay && ['tool/call','approval/asked'].includes(event?.type)) { const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); }
             if(event?.type==='assistant/message') {
-              if((data.message?.content??[]).some(block=>block.type==='tool_call'||block.type==='tool_use')) { const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); return; }
+              if(!relay && (data.message?.content??[]).some(block=>block.type==='tool_call'||block.type==='tool_use')) { const failure=error('SYSTEM_TOOL_POLICY','系统请求不允许工具操作'); reject(failure); stop(failure); return; }
               reply=(data.message?.content??[]).filter(block=>block.type==='text').map(block=>block.text??'').join('');
               modelMessage(data.message?.id ?? 'dsh-reply', reply);
               previewAnswer(data.message?.id ?? 'dsh-reply', reply, true);
@@ -392,7 +408,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
           if (cached.sessionId !== resumeId || cached.rpc.closed) throw error('SYSTEM_RECEIPT_INVALID','DSH 项目会话已断开。');
           dshEntry=cached; rpc=cached.rpc; cached.handlers=handlers;
         } else {
-          const prepared = await prepareDshSystem(original, cwd, systemPrompt, {runtimeInvocation, commandInvocation, signal:abort.signal, modelConfigDirectory, persistent:!!chatKey});
+          const prepared = relay ? {} : await prepareDshSystem(original, cwd, systemPrompt, {runtimeInvocation, commandInvocation, signal:abort.signal, modelConfigDirectory, persistent:!!chatKey});
           abort.signal.throwIfAborted();
           const entry = {projectId:input.projectId, sessionId:sourceSessionId, cwd, handlers};
           rpc = await initializeRuntime(connection, {commandInvocation, spawnProcess, modelConfigDirectory,
@@ -438,6 +454,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         attemptedModel = true;
         query = sdk.query({ prompt, options: {
           cwd, pathToClaudeCodeExecutable: executable, ...(resumeId ? {resume:resumeId} : {sessionId:randomUUID()}), persistSession:!!chatKey,
+          ...(relay ? {
+            settingSources:['user','project','local'],
+            canUseTool:async (name,args) => {
+              const choices=[{label:'允许本次',scope:'once'},{label:'拒绝',scope:'deny'}];
+              const index=await askAgentPermission?.({tool:'Claude',summary:name+'\n'+JSON.stringify(args),choices},abort.signal);
+              return index===0 ? {behavior:'allow',updatedInput:args} : {behavior:'deny',message:'用户未授权本次操作'};
+            },
+          } : {
           tools: claudeTools, allowedTools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [],
           skills: [], plugins: [], hooks: {}, settings: { disableAllHooks: true, disableClaudeAiMcp: true },
           systemPrompt, permissionMode: claudeWeb ? 'default' : 'dontAsk',
@@ -446,7 +470,8 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             (name === 'WebSearch' && claudeSearch && typeof args?.query === 'string' && !!args.query.trim() && args.query.length <= 500)
               ? {behavior:'allow', updatedInput:args}
               : {behavior:'deny', message:'只允许本轮授权的公开查询与引用链接'},
-          abortController: abort, maxTurns: claudeWeb ? 12 : 1,
+          maxTurns: claudeWeb ? 12 : 1,
+          }), abortController: abort,
           ...(plainAnswer ? { includePartialMessages: true } : { outputFormat: { type: 'json_schema', schema: input.outputSchema } }), ...(connection.model ? { model: connection.model } : {}),
           ...(/\.[cm]?js$/i.test(executable) ? { spawnClaudeCodeProcess: options => (spawnProcess ?? spawn)(nodePath || process.execPath, options.args, { cwd: options.cwd, env: { ...options.env, ...(nodePath ? {} : { ELECTRON_RUN_AS_NODE: '1' }) }, signal: options.signal, shell: false, stdio: ['pipe','pipe','pipe'] }) } : {}), stderr: () => {},
         } });
@@ -455,7 +480,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             sourceSessionId = message.session_id;
             if (chatKey && resumeId && sourceSessionId !== resumeId) throw error('SYSTEM_RECEIPT_INVALID', 'Agent 返回了不同的项目会话。');
           }
-          if (message.type === 'system' && message.subtype === 'init' && (message.tools ?? []).some(tool => (plainAnswer || tool !== 'StructuredOutput') && !claudeTools.includes(tool))) throw error('SYSTEM_TOOL_POLICY', '源端仍暴露系统分析不允许的工具');
+          if (!relay && message.type === 'system' && message.subtype === 'init' && (message.tools ?? []).some(tool => (plainAnswer || tool !== 'StructuredOutput') && !claudeTools.includes(tool))) throw error('SYSTEM_TOOL_POLICY', '源端仍暴露系统分析不允许的工具');
           if (chatKey && message.type === 'system' && message.subtype === 'init') bindConversation();
           if (plainAnswer && message.type === 'stream_event' && message.event?.type === 'content_block_delta' && message.event.delta?.type === 'text_delta') {
             const delta = message.event.delta.text;
@@ -471,7 +496,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             modelMessage(message.message?.id ?? 'claude-reply', text);
             previewAnswer('claude-reply', text, true);
             acknowledge();
-            if ((message.message?.content ?? []).some(block => block.type === 'tool_use' && (plainAnswer || block.name !== 'StructuredOutput') && !claudeTools.includes(block.name))) throw error('SYSTEM_TOOL_POLICY', '源端试图为系统分析执行工具，已停止');
+            if (!relay && (message.message?.content ?? []).some(block => block.type === 'tool_use' && (plainAnswer || block.name !== 'StructuredOutput') && !claudeTools.includes(block.name))) throw error('SYSTEM_TOOL_POLICY', '源端试图为系统分析执行工具，已停止');
           }
           if (message.type === 'result') {
             completedModel = true;
@@ -489,6 +514,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       const projectTool = (tool, namespace) => !namespace && files?.tools.some(t=>t.name===tool);
       const answerTool = async request => {
         if (closed || abort.signal.aborted || completedModel) return;
+        if (relay && request.method !== 'item/tool/call') return requestApproval(request);
         if (request.method !== 'item/tool/call' || !threadId || request.params?.threadId !== threadId || !projectTool(request.params.tool, request.params.namespace)) {
           rpc?.reject(request.id, '当前研讨仅允许读取关联项目的文件');
           const failure=error('SYSTEM_TOOL_POLICY', '源端请求了当前研讨范围之外的工具或权限');
@@ -513,7 +539,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       const completed = new Promise((resolve, fail) => { settle = resolve; reject = fail; });
       // Attach a handler immediately: a pre-admission provider error must not become an unhandled rejection.
       completed.catch(() => {});
-      rpc = await initializeRuntime(connection, { commandInvocation, spawnProcess, onClient: client => { rpc=client; if(abort.signal.aborted) void client.close().catch(()=>{}); }, configOverrides: codexWeb ? {...SYSTEM_CODEX_CONFIG, ...CODEX_LINK_CONFIG} : SYSTEM_CODEX_CONFIG,
+      rpc = await initializeRuntime(connection, { commandInvocation, spawnProcess, onClient: client => { rpc=client; if(abort.signal.aborted) void client.close().catch(()=>{}); }, configOverrides: relay ? undefined : codexWeb ? {...SYSTEM_CODEX_CONFIG, ...CODEX_LINK_CONFIG} : SYSTEM_CODEX_CONFIG,
         onRequest: request => { void answerTool(request).catch(reject); },
         onExit: () => { if (!closed) reject(error('SYSTEM_PROVIDER_FAILED', '系统分析源进程中断')); },
         onNotification: (method, params) => {
@@ -522,7 +548,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
             webLookupCompleted = true;
             modelProgress();
           }
-          if (method === 'item/started' && !(codexWeb && params.item?.type === 'webSearch') && !(params.item?.type==='dynamicToolCall' && projectTool(params.item.tool,params.item.namespace)) && ['commandExecution','fileChange','mcpToolCall','dynamicToolCall','collabAgentToolCall','webSearch','imageGeneration','computerUse'].includes(params.item?.type)) { const violation=error('SYSTEM_TOOL_POLICY', '检测到系统分析的工具调用，已停止'); reject(violation); stop(violation); }
+          if (!relay && method === 'item/started' && !(codexWeb && params.item?.type === 'webSearch') && !(params.item?.type==='dynamicToolCall' && projectTool(params.item.tool,params.item.namespace)) && ['commandExecution','fileChange','mcpToolCall','dynamicToolCall','collabAgentToolCall','webSearch','imageGeneration','computerUse'].includes(params.item?.type)) { const violation=error('SYSTEM_TOOL_POLICY', '检测到系统分析的工具调用，已停止'); reject(violation); stop(violation); }
           if (['item/agentMessage/delta', 'item/reasoning/textDelta', 'item/reasoning/summaryTextDelta'].includes(method)) modelDelta(method, params);
           // Some models keep the reasoning text private but finish distinct reasoning items.
           // Those are progress; repeats of one item must not keep a stalled request alive.
@@ -559,7 +585,17 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       abort.signal.throwIfAborted();
       const knowledgeReview = input.kind === 'integration' && input.projectId === 'personal-knowledge';
       const useHttpsStream = plainAnswer || research || isVisualReview || knowledgeReview || quickStructured || input.kind === 'connectivity' || input.kind === 'title';
-      const open = () => prepareCodexSystemSession(rpc, connection, cwd, plainAnswer, useHttpsStream, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
+      const open = relay ? async () => {
+        const config = await rpc.call('config/read',{includeLayers:false,cwd});
+        const model = await codexAccountModel(rpc,config?.config,connection.model);
+        const session = await rpc.call(resumeId ? 'thread/resume' : 'thread/start',{
+          cwd,...(resumeId && {threadId:resumeId}),...(model && {model}),...(files && {dynamicTools:files.tools}),
+        });
+        confirmCodexModel(model,session.model);
+        const threadId = session.thread?.id;
+        if (!threadId || (resumeId && threadId!==resumeId)) throw error('SYSTEM_RECEIPT_INVALID','未恢复当前 Agent 会话。');
+        return {threadId,effectiveModel:session.model || model};
+      } : () => prepareCodexSystemSession(rpc, connection, cwd, plainAnswer, useHttpsStream, (isChat || thread) ? { resume: resumeId } : undefined, systemPrompt, files?.tools, codexWeb);
       try { ({threadId,effectiveModel} = await open()); }
       catch (failure) {
         if (!resumeId || abort.signal.aborted) throw failure;
@@ -579,7 +615,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       sourceSessionId = threadId;
       const prompt = await preparePrompt();
       attemptedModel = true;
-      const started = await rpc.call('turn/start', { threadId, ...(effectiveModel && {model:effectiveModel}), ...(plainAnswer || research || quickStructured || ['connectivity','title','classify'].includes(input.kind) ? {effort:research ? 'medium' : 'low'} : {}), input: [{ type: 'text', text: prompt },...(images??[]).map(url=>({type:'image',url}))], environments: [], sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', approvalsReviewer: 'user', ...(plainAnswer ? {} : { outputSchema: input.outputSchema }) });
+      const started = await rpc.call('turn/start', { threadId, ...(effectiveModel && {model:effectiveModel}), ...(!relay && (plainAnswer || research || quickStructured || ['connectivity','title','classify'].includes(input.kind)) ? {effort:research ? 'medium' : 'low'} : {}), input: [{ type: 'text', text: prompt },...(images??[]).map(url=>({type:'image',url}))], ...(!relay && {environments: [], sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', approvalsReviewer: 'user'}), ...(plainAnswer ? {} : { outputSchema: input.outputSchema }) });
       sourceTurnId = started?.turn?.id;
       acknowledge();
       return { output: await completed, toolPolicy: codexWeb ? 'native-web-search' : 'read-only-isolated', ...(effectiveModel && {effectiveModel}) };
@@ -589,6 +625,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         const expire = () => {
           // Streaming can legitimately outlive the initial transport window. Give
           // real output a full idle window, without starting another inference.
+          if (relay) return; // Browser work and native approvals can legitimately outlast a system analysis.
           const idleRemaining = input.kind === 'connectivity' || lastModelProgress === null ? 0 : input.timeoutMs - (Date.now() - lastModelProgress);
           if (idleRemaining > 0) { timer = setTimeout(expire, idleRemaining); return; }
           // Before any model progress, the owned Codex request may still be switching
@@ -601,7 +638,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         timer = setTimeout(expire, input.timeoutMs);
       })]);
       if (sourceNoteIds.some(id => deletedNotes.has(id))) throw error('NOTE_REMOVED', '原笔记或所选资料已删除');
-      if (Buffer.byteLength(JSON.stringify(result.output)) > 100000) throw error('INVALID_AI_RESPONSE', '系统结果超过限制');
+      if (!relay && Buffer.byteLength(JSON.stringify(result.output)) > 100000) throw error('INVALID_AI_RESPONSE', '系统结果超过限制');
       if (thread && !selectedKey && connection.tool === 'codex') {
         noteThreads.set(input.requestId, { sourceSessionId, noteId:thread.noteId, sourceNoteIds, projectId:input.projectId, connectionId:input.connectionId, fileScope });
         const passages = [...noteThreads].filter(([, value]) => !value.projectChat && !value.selectionSession);
@@ -611,7 +648,8 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       return { requestId: input.requestId, projectId: input.projectId, connectionId: input.connectionId, tool: input.tool, sourceSessionId,
         ...(agentSearch && {webLookupCompleted}),
         ...(isChat && {projectConversation:restoredProject ? 'restored' : resumeId ? 'resumed' : 'new'}), ...(research && {projectFileAccess:fileAccess}), ...((plainAnswer || research) && {sentPromptSha256:createHash('sha256').update(sentPrompt).digest('hex'),
-          instructionSha256:createHash('sha256').update(systemPrompt).digest('hex')}), ...(thread && { noteConversation: resumeId ? 'resumed' : replayed ? 'replayed' : 'new' }), acceptedAt, startedAt, finishedAt: new Date().toISOString(), actualTokens, budgetEnforcement: 'source', tokenLimit: null, budgetExceeded: false, contextPolicy: resumeId ? 'resumed-isolated-session' : 'new-isolated-session', ...result };
+          instructionSha256:createHash('sha256').update(systemPrompt).digest('hex')}), ...(thread && { noteConversation: resumeId ? 'resumed' : replayed ? 'replayed' : 'new' }), acceptedAt, startedAt, finishedAt: new Date().toISOString(), actualTokens, budgetEnforcement: 'source', tokenLimit: null, budgetExceeded: false, contextPolicy: resumeId ? 'resumed-isolated-session' : 'new-isolated-session', ...result,
+        ...(relay && {toolPolicy:'agent-defaults', contextPolicy:resumeId ? 'resumed-agent-session' : 'new-agent-session'}) };
     } catch (failure) {
       if (cancellation) {
         await cancellation;
@@ -643,7 +681,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     }
   };
   return {
-    assist(input, onProgress, {projectFiles, signal, loadProjectMemory, loadProjectUpdates} = {}) {
+    assist(input, onProgress, {projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission} = {}) {
       if(blockedProjects.has(input.projectId))return Promise.reject(error("PROJECT_REMOVING","项目正在删除，未开始系统分析"));
       const fingerprint = createHash('sha256').update(JSON.stringify([input, projectFiles?.projectId, projectFiles?.directory])).digest('hex'), existing = requests.get(input.requestId);
       if (existing) return existing.fingerprint === fingerprint ? existing.promise : Promise.reject(error('IDEMPOTENCY_CONFLICT', '系统请求 ID 不能复用为不同内容'));
@@ -651,7 +689,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       const key = input.kind === 'project-chat' ? input.projectId : selectionKey(input);
       if (key && chatting.has(key)) return Promise.reject(error('PROJECT_CHAT_BUSY','当前会话还在回答上一条消息。'));
       if (key) chatting.add(key);
-      const promise = perform(input, onProgress, sourceNoteIds, projectFiles, signal, loadProjectMemory, loadProjectUpdates).finally(()=>{ if (key) chatting.delete(key); });
+      const promise = perform(input, onProgress, sourceNoteIds, projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission).finally(()=>{ if (key) chatting.delete(key); });
       requests.set(input.requestId, { fingerprint, promise, projectId:input.projectId, sourceNoteIds });
       if (requests.size > 500) requests.delete(requests.keys().next().value);
       return promise;

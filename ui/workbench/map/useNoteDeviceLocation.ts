@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {desktopHost, type NoteDeviceLocation} from '../../../src/integration/desktop';
 
-type PositionState = NoteDeviceLocation | {status:'locating'};
+type PositionState = NoteDeviceLocation | {status:'idle'|'locating'};
 let pending:Promise<NoteDeviceLocation> | undefined;
 
 function locate(fresh:boolean):Promise<NoteDeviceLocation> {
@@ -27,26 +27,30 @@ function locate(fresh:boolean):Promise<NoteDeviceLocation> {
 }
 
 export function useNoteDeviceLocation(noteId:string,enabled:boolean) {
-  const [attempt,setAttempt]=useState(0);
+  const [attempt,setAttempt]=useState<{noteId:string;count:number}>();
   const [reply,setReply]=useState<{noteId:string;position:PositionState}>();
   useEffect(()=>{
-    if(!enabled){setReply(undefined);return;}
+    if(!enabled || !attempt || attempt.noteId!==noteId){
+      setReply(undefined);
+      setAttempt(undefined);
+      return;
+    }
     let active=true;
-    const update=()=>{
-      if(document.hidden)return;
-      void locate(attempt>0).then(position=>{if(active)setReply({noteId,position});});
-    };
-    update();
-    document.addEventListener('visibilitychange',update);
-    return ()=>{active=false;document.removeEventListener('visibilitychange',update);};
+    void locate(attempt.count>1).then(position=>{if(active)setReply({noteId,position});});
+    return ()=>{active=false;};
   },[noteId,enabled,attempt]);
-  const position:PositionState=enabled && reply?.noteId===noteId ? reply.position : {status:'locating'};
-  const refresh=()=>setAttempt(n=>n+1);
+  const position:PositionState=enabled && reply?.noteId===noteId ? reply.position : {status:'idle'};
+  const refresh=()=>{
+    if(!enabled)return;
+    setReply({noteId,position:{status:'locating'}});
+    setAttempt(previous=>({noteId,count:previous?.noteId===noteId?previous.count+1:1}));
+  };
   return {position,refresh};
 }
 
 export function positionMessage(position:PositionState) {
   switch(position.status) {
+    case 'idle':return '这篇笔记还没有地点或路线。';
     case 'locating':return '正在获取当前位置…';
     case 'denied':return '定位未获授权。可在系统或浏览器设置中允许定位。';
     case 'timeout':return '定位超时，请检查无线网络后重试。';

@@ -35,9 +35,11 @@
 .qr-place-evidence-status button {margin-inline-start:8px; background:none; border:0;}
 .qr-place-evidence-fact {display:flex; flex-wrap:wrap; gap:4px 7px; align-items:baseline; overflow-wrap:anywhere;}
 .qr-place-evidence-fact > span:nth-child(2) {flex:1 1 12rem;}
-.qr-place-evidence-pill {border-radius:100px; padding:2px 8px; font-weight:650; white-space:nowrap; background:#e0eee8; color:#204e3c;}
-.qr-place-evidence-pill[data-kind="access"] {background:#e5edf9; color:#274a74;}
-.qr-place-evidence-pill[data-kind="hours"] {background:#f3eadc; color:#68461e;}
-.qr-place-evidence-pill[data-kind="booking"] {background:#eee6f3; color:#5c3c72;}
 .qr-place-evidence-label {font-weight:650;color:var(--qr-muted,#5c625e);}
-.qr-place-evidence-pill {white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
+
+.qr-place-evidence summary {cursor:pointer; font-weight:600; color:var(--qr-ink,#222);}
+.qr-place-evidence summary + .qr-place-evidence-fact {margin-top:6px;}
+.qr-place-evidence-status span:empty + button {margin-inline-start:0;}
+.qr-place-evidence-status button:disabled {opacity:.55;}
+.qtrip-receipt-places .qr-place-evidence {padding-inline:6px; margin:0 0 6px 66px;}
+.qtrip-receipt-places .qr-place-evidence:has(summary):not(:has(details[open])) {display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}

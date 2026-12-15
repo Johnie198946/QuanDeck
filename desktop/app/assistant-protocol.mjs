@@ -10,7 +10,7 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
   const selection = request.kind === 'note-question' && request.noteThread?.selectionSession;
   const search = request.kind === 'flight-lookup' || (selection && request.noteAgentWeb);
-  const expectedPolicy = search && request.tool !== 'dsh'
+  const expectedPolicy = request.agentRelay ? 'agent-defaults' : search && request.tool !== 'dsh'
     ? 'native-web-search' : selection && request.noteLinks?.length
     ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
@@ -21,10 +21,10 @@ export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolate
 export const profileKey = connection => connection && createHash('sha256')
   .update(JSON.stringify([connection.tool, connection.connectionId, connection.model ?? null])).digest('hex');
 
-export function questionRequest({kind, requestId, projectId, connection, prompt, noteThread, projectResearch, noteLinks, noteImages, noteAgentWeb}) {
+export function questionRequest({kind, requestId, projectId, connection, prompt, agentRelay, noteThread, projectResearch, noteLinks, noteImages, noteAgentWeb}) {
   return {
     kind, requestId, projectId, connectionId:connection.connectionId, tool:connection.tool,
-    prompt, noteThread, timeoutMs:120000,
+    prompt, noteThread, timeoutMs:120000, ...(agentRelay && {agentRelay:true}),
     ...(projectResearch && {projectResearch:true}),
     ...(noteAgentWeb && {noteAgentWeb:true}),
     ...(noteLinks?.length && {noteLinks}),
@@ -43,7 +43,7 @@ export function questionAnswer(request, receipt, followUp = false) {
     mode = receipt?.noteConversation ?? 'new';
     allowed = request.noteThread.selectionSession ? ['new', 'resumed'] : followUp ? ['resumed', 'replayed'] : ['new'];
   }
-  const isolation = mode === 'resumed' ? 'resumed-isolated-session' : 'new-isolated-session';
+  const isolation = request.agentRelay ? (mode === 'resumed' ? 'resumed-agent-session' : 'new-agent-session') : mode === 'resumed' ? 'resumed-isolated-session' : 'new-isolated-session';
   if (!allowed.includes(mode) || !isAnalysisReceipt(receipt, request, isolation) ||
       typeof receipt.output?.answer !== 'string' || !receipt.output.answer.trim()) {
     throw Error(project ? '未收到本项目会话的有效回复，请重试。' : '没有收到这次提问的回答，请重试');

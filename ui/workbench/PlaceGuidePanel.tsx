@@ -1,5 +1,7 @@
 import { LoadingDots } from '../../src/components/ui/LoadingDots';
-import {Fragment, useEffect, useState} from 'react';
+import {Fragment, useContext, useEffect, useState} from 'react';
+import {ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
+import {placeCheckKey,updateTravelSnapshots,type GuideCheck} from '../../src/data/noteTravelSnapshots';
 import {useOnline} from '../../src/components/layout/useOnline';
 import {Icon} from '../../src/components/ui/Icon';
 import {desktopHost, type PlaceGuide} from '../../src/integration/desktop';
@@ -89,50 +91,70 @@ function guideIssue(error:unknown) {
   return {message:'Google 地点详情暂时无法加载。'};
 }
 
-export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:HTMLElement)=>void}) {
-  const [guide,setGuide]=useState<PlaceGuide>();
-  const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
-  const [retry,setRetry]=useState(0);
-  const [issue,setIssue]=useState<ReturnType<typeof guideIssue>>();
-  const online=useOnline();
-  const {label,placeId,address:savedAddress,lat,lon}=place;
-  useEffect(()=>{
-    if(!online)return;
-    const controller=new AbortController();
+const pendingGuides=new Map<string,Promise<GuideCheck>>();
+
+function loadGuide(place:ReadingPlace,noteId:string|undefined) {
+  const key=placeCheckKey(place), identity=JSON.stringify([noteId,key]);
+  const active=pendingGuides.get(identity);
+  if(active)return active;
+  const work=(async()=>{
     const host=desktopHost();
-    let google:PlaceGuide|undefined;
+    const {label,placeId,address,lat,lon}=place;
+    const point={label,placeId,address,lat,lon};
+    let guide:PlaceGuide|undefined;
+    let issue:GuideCheck['issue'];
+    if(host?.googleNoteMapFrame) {
+      try {guide=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,AbortSignal.timeout(16000));}
+      catch(error){issue=guideIssue(error);}
+    }
+    if(host?.notePlaceGuide && !(guide?.summary && guide.photos.length>=3)) {
+      const wiki=await host.notePlaceGuide({...point,lat:guide?.lat??lat,lon:guide?.lon??lon,wikiOnly:!!host.googleNoteMapFrame}).catch(()=>undefined);
+      if(wiki)guide=supplement(guide,wiki);
+    }
+    if(!guide && !issue)issue=guideIssue(undefined);
+    if(noteId && host?.compareKnowledge){
+      try {
+        await updateTravelSnapshots(noteId,snapshots=>{
+          const guides=snapshots.guides??={};
+          if(!hasDetails(guide) && guides[key]?.guide){
+            guide=guides[key].guide;
+            issue??={message:'未查到更新，已保留原资料。'};
+          }
+          // Do not store temporary Google photo links or credentials in the note.
+          const safe=guide && {...guide,photos:guide.photos.filter(p=>p.source?.startsWith('https://commons.wikimedia.org/') && !webUrl(p.url)?.searchParams.has('key'))};
+          guides[key]={guide:safe,issue};
+        });
+      } catch {issue={message:'地点资料保存失败。'};}
+    }
+    return {guide,issue};
+  })().finally(()=>pendingGuides.delete(identity));
+  pendingGuides.set(identity,work);
+  return work;
+}
+
+export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:HTMLElement)=>void}) {
+  const note=useContext(ReceiptNote);
+  const noteId=note?.id;
+  const [stored]=useState(()=>note?.travelSnapshots?.guides?.[placeCheckKey(place)]);
+  const [guide,setGuide]=useState<PlaceGuide|undefined>(stored?.guide);
+  const [state,setState]=useState<'loading'|'ready'|'error'>(stored?'ready':'loading');
+  const [retry,setRetry]=useState(0);
+  const [issue,setIssue]=useState<GuideCheck['issue']>(stored?.issue);
+  const online=useOnline();
+  const {label,address:savedAddress}=place;
+  useEffect(()=>{
+    if(!online || (stored && !retry))return;
+    let active=true;
     setState('loading');
     setIssue(undefined);
-    const timer=window.setTimeout(()=>{
-      controller.abort();
-      setState(google?'ready':'error');
-    },25000);
-    async function load() {
-      const point={label,placeId,address:savedAddress,lat,lon};
-      if(host?.googleNoteMapFrame) {
-        try {
-          google=await readGoogleNoteGuide(route=>host.googleNoteMapFrame!(route),point,controller.signal);
-          if(controller.signal.aborted)return;
-          setGuide(google);
-          setState('ready');
-        } catch(error) {
-          if(controller.signal.aborted)return;
-          setIssue(guideIssue(error));
-        }
-      }
-      if(!host?.notePlaceGuide || (google?.summary && google.photos.length>=3)) {
-        if(!google)setState('error');
-        return;
-      }
-      const result=await host.notePlaceGuide({...point,lat:google?.lat??lat,lon:google?.lon??lon,wikiOnly:!!host.googleNoteMapFrame});
-      if(controller.signal.aborted)return;
-      setGuide(supplement(google,result));
-      setState('ready');
-    }
-    void load().catch(()=>{if(!controller.signal.aborted)setState(google?'ready':'error');})
-      .finally(()=>window.clearTimeout(timer));
-    return ()=>{controller.abort();window.clearTimeout(timer);};
-  },[label,placeId,savedAddress,lat,lon,retry,online]);
+    void loadGuide(place,noteId).then(result=>{
+      if(!active)return;
+      setGuide(result.guide);
+      setIssue(result.issue);
+      setState(result.guide?'ready':'error');
+    },error=>{if(active){setIssue(guideIssue(error));setState('error');}});
+    return ()=>{active=false;};
+  },[noteId,retry,stored,online]);
 
   const title=guide?.title||label;
   const photos:Photo[]=[...(guide?.photos ?? []),...(place.photo?[place.photo]:[]),
@@ -154,6 +176,7 @@ export function PlaceGuidePanel({place,onEdit}:{place:ReadingPlace;onEdit?:(el:H
       </div>}
       <div className="qr-guide-links"><Source href={guide?.official}>地点官网</Source><Source href={mapUrl}>{guide?.map?'Google Maps':'在 Google 地图查看'}</Source>
         {guide?.attributions?.map((provider,i)=><span key={i}>{webUrl(provider.url)?<Source href={provider.url}>{provider.name}</Source>:provider.name}</span>)}
+        {online && !message && <button type="button" onClick={()=>setRetry(n=>n+1)}>更新地点资料</button>}
         {onEdit && <button type="button" onClick={e=>onEdit(e.currentTarget)}>编辑地点</button>}</div>
     </header>
     {(photos.length>0 || guide?.photosUnavailable) && <PlaceGallery key={retry} photos={photos} title={title} onRetry={()=>setRetry(n=>n+1)}/>}

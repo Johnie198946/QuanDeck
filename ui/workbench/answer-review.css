@@ -1,7 +1,7 @@
 /* Native modal only while inspecting a response. Placed cards live in the note
    overlay, outside contenteditable, so the original writer can reserve space. */
 .qr-answer-panel {
-  position: fixed; inset: 12px 12px 12px auto; margin: 0; padding: 0; width: min(458px,calc(100vw - 24px));
+  position: fixed; inset: 12px 12px 12px auto; margin: 0; padding: 0; width: min(clamp(458px,41vw,640px),calc(100vw - 24px));
   height: calc(100dvh - 24px); max-height: none; max-width: none; overflow: hidden;
   color: var(--note-ink,#282a27); background: #fff; border: 1px solid #dedfdb; border-radius: 16px;
   box-shadow: 0 12px 35px #20252220;
@@ -24,16 +24,49 @@ html[data-motion="reduced"] .qr-answer-panel[open] { animation: none; }
 .qr-answer-panel-head > button:hover,.qr-answer-card .qr-answer-close:hover { background: #f2f3ef; }
 .qr-answer-panel-head > .qr-answer-add:hover { background: #3b3d38; }
 .qr-answer-panel-head .qr-answer-add:disabled { color: #787c74; background: #f7f8f5; cursor: default; }
-.qr-answer-panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px clamp(16px,2vw,26px); }
-.qr-answer-panel .qr-answer-panel-scroll > h2 { margin: 0 0 11px; font-size: clamp(17px,1.55vw,19px); line-height: 1.36; font-weight: 650; outline: 0; overflow-wrap: anywhere; }
+.qr-answer-panel-scroll { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px clamp(16px,2vw,26px); }
+.qr-answer-panel .qr-answer-panel-head > h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 1.36; font-weight: 650; outline: 0; overflow-wrap: anywhere; }
 .qr-answer-panel-scroll > blockquote {
   margin: 0 0 22px; border-left: 2px solid #ccd0c8; padding: 2px 0 2px 11px; color: #62675e;
   font-size: 12px; line-height: 1.6; max-height: 7.4em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .qr-answer-rich > .qd-note-expansion, .qr-answer-rich .qr-note-response-body > .qd-note-expansion {
-  display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: #32372f; box-shadow: none;
 }
+/* Markdown stays selectable and in document order. A plain reply needs
+   no extra framing. Structured replies lead with a summary and a timeline. */
+.qr-answer-rich .qd-answer-content strong[data-answer-highlight] {
+  background: none; color: var(--qr-ink); padding: 0; border-radius: 0;
+}
+.qr-answer-rich .qd-answer-content > p:first-child:has(~ :is(h2,h3,ol)) {
+  font-size: 1.14em; line-height: 1.6; font-weight: 570; color: var(--qr-ink); text-wrap: pretty;
+}
+.qr-answer-rich .qd-answer-reading .qd-answer-content > :is(h2,h3):not(:first-child) {
+  padding-block-start: 15px; border-block-start: 1px solid var(--qr-line);
+}
+.qd-answer-content > h2[data-answer-section] > svg {
+  display: inline-block; margin-inline-end: 7px; vertical-align: -.16em;
+}
+.qr-answer-rich .qd-answer-content > h2[data-answer-section="alert"] { color: var(--qr-warning); }
+.qr-answer-rich .qd-answer-content > ol:not(.contains-task-list) {
+  padding: 0; list-style: none; font-variant-numeric: tabular-nums;
+}
+.qr-answer-rich .qd-answer-content > ol:not(.contains-task-list) > li {
+  position: relative; margin: 0; padding-inline-start: 34px;
+}
+.qr-answer-rich .qd-answer-content > ol:not(.contains-task-list) > li::before {
+  content: counter(list-item); position: absolute; inset: 0 auto auto 0; display: grid; place-items: center;
+  width: 23px; height: 23px; border-radius: 50%; font-size: 12px; font-weight: 620;
+  background: var(--qr-hover); color: var(--qr-ink);
+}
+.qr-answer-rich .qd-answer-content > ol:not(.contains-task-list) > li:not(:last-child) { padding-block-end: 13px; }
+.qr-answer-rich .qd-answer-content > ol:not(.contains-task-list) > li:not(:last-child)::after {
+  content: ""; position: absolute; inset: 26px auto 3px 11px; width: 1px; background: var(--qr-line);
+}
+.qr-answer-rich .qnr-travel-content > .qtrip-receipt-places { margin-block: 0; }
+.qr-answer-rich .qtrip-wishlist-heading small { flex: none; }
+.qr-answer-rich .qtrip-receipt-place-actions { flex-wrap: wrap; }
 .qr-answer-rich .qr-answer-tools {
   display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; border: 0;
 }
@@ -74,7 +107,7 @@ html[data-workbench="desktop"] :is(.qr-answer-tools:not(.qr-answer-panel *),.qn-
 .qr-answer-notice { margin: 8px 0; font-size: 13px; color: #695034; }
 :is(.qr-answer-panel,.qr-answers) button:focus-visible { outline: 2px solid var(--qr-ink); outline-offset: 1px; }
 @media (max-width: 550px) {
-  .qr-answer-panel { inset: 0 0 0 auto; width: min(100vw,458px); height: 100dvh; border-radius: 0; border-width: 0 0 0 1px; }
+  .qr-answer-panel { inset: 0 0 0 auto; width: 100vw; height: 100dvh; border-radius: 0; border-width: 0 0 0 1px; }
   .qr-answer-panel-head { padding: 10px 13px; }
   .qr-answer-panel-scroll { padding-top: 16px; }
 }

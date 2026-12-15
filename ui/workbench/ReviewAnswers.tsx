@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
 import { Icon } from '../../src/components/ui/Icon';
 import { previewAnswerSelection } from './answerAnchor';
-import { useReadingDetail } from './ReadingDetailContext';
+import { ReadingDetailContext, useReadingDetail } from './ReadingDetailContext';
 
 function AnswerPanel({ label, title, quote, composer, tools, children, onClose, turnId }: {
   label: string; title: string; quote: ReactNode; composer?: ReactNode; tools?: ReactNode;
@@ -33,10 +33,10 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose, 
   }}>
     <header className="qr-answer-panel-head">
       <button data-qd-dismiss type="button" aria-label="关闭回答面板" title="关闭" onClick={onClose}><Icon name="close" size={18}/></button>
+      <h2 tabIndex={-1}>{title}</h2>
       {tools}
     </header>
     <section className="qr-answer-panel-scroll">
-      <h2 tabIndex={-1}>{title}</h2>
       {quote && <blockquote>{quote}</blockquote>}
       {children}
     </section>
@@ -112,10 +112,12 @@ export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, i
     requestAnimationFrame(()=>reading?.commentHost?.querySelector<HTMLTextAreaElement>('.qn-comment-card[data-active=true] textarea[aria-label="追问"]')?.focus());
   }
   if (!composing && !chosen && !request) return null;
+  const excerpt=readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '');
+  const question=turns[0]?.question ?? request?.question;
   return <div ref={region} className="qr-answers">
     <AnswerPanel label={composing ? composerTitle : '选段回答'}
-      title={composing ? composerTitle : '选段问答'} turnId={chosen?.id ?? request?.answerId}
-      quote={composing ? composerQuote : renderQuote(readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? ''))}
+      title={composing ? composerTitle : chosen?.sourceIdeaId ? '想法回答' : '选段问答'} turnId={chosen?.id ?? request?.answerId}
+      quote={composing ? composerQuote : excerpt.trim() !== question?.trim() && renderQuote(excerpt)}
       composer={composer ?? (!followInComment && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
       tools={chosen && <button type="button" className="qr-answer-add" disabled={placed || busy || chosen.id===pendingAnswerId} onClick={() => void insertAnswer(chosen)}>
         <Icon name={placed ? 'check' : 'plus'} size={15}/>{placed ? '已加入正文' : '加入正文'}
@@ -125,11 +127,17 @@ export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, i
           onDismissComposer(); setError(''); setHistoryId(item.id);
         }}>{item.question}<Icon name="chevron-right" size={13}/></button></li>)}
       </ul>}
-      {turns.map(item => <section className="qr-chat-turn" key={item.id}>
-        <h3>{item.question}</h3>
-        <HtmlAnnotationScope scope={reading && !item.sourceIdeaId ? answerAnnotationScope(noteId,item.id) : undefined}
-          onAdd={()=>openComments(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>
-      </section>)}
+      {/* The native dialog makes the map beneath it inert until dismissed. */}
+      <ReadingDetailContext.Provider value={reading && {...reading,open:(view,trigger)=>{
+        closeDrawer();
+        reading.open(view,trigger);
+      }}}>
+        {turns.map(item => <section className="qr-chat-turn" key={item.id}>
+          <h3>{item.question}</h3>
+          <HtmlAnnotationScope scope={reading && !item.sourceIdeaId ? answerAnnotationScope(noteId,item.id) : undefined}
+            onAdd={()=>openComments(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>
+        </section>)}
+      </ReadingDetailContext.Provider>
       {waiting && <section className="qr-chat-turn"><h3>{request.question}</h3>{requestStatus}</section>}
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
       {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openComments(chosen.id)}>在批注中继续</button>}

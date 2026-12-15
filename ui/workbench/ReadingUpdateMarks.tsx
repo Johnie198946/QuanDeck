@@ -87,10 +87,11 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
     setSheet(area);
     const located = updates.filter(u => !u.receipt && u.line !== undefined);
     if (!located.length) { setPins(prev => prev.length ? [] : prev); return; }
-    // Several records can point to the same text boundary (for example an
-    // answer about the wording just edited). Reserve one inline slot for it.
+    // In the editable note, mark the first changed line of a revision once in
+    // the margin. Only the read-only analysis view needs word-level markup.
+    const inEditor = surface === writerSurface;
     const words = new Map<number, { start: number; end: number; line: number; ids: string[] }>();
-    for (const update of located) for (const mark of update.ranges ?? []) {
+    if (!inEditor) for (const update of located) for (const mark of update.ranges ?? []) {
       const slot = words.get(mark.end);
       if (slot) {
         slot.start = Math.min(slot.start, mark.start);
@@ -99,6 +100,7 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
     }
     let frame = 0, composing = false;
     const clearStyles = () => {
+      if (inEditor) return;
       for (const el of editor.querySelectorAll('[data-reading-emphasis],[data-reading-end],[data-reading-updated]')) {
         el.removeAttribute('data-reading-emphasis');
         el.removeAttribute('data-reading-end');
@@ -110,18 +112,17 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
       if (composing) return;
       const positions = new Map<string, { end: () => DOMRect; ids: string[]; line: number; label: string }>();
       clearStyles();
-      const lineUpdates = located.filter(u => !u.ranges);
-      const rows = lineUpdates.length ? writerLines(editor, seed, body) : [];
+      const lineUpdates = located.filter(u => inEditor || !u.ranges);
+      const rows = new Map(lineUpdates.length ? writerLines(editor, seed, body).map(row => [row.lineIndex, row]) : []);
       for (const update of lineUpdates) {
-        // A schedule entry applies to its whole line, without a text revision.
-        const row = rows.find(r => r.lineIndex === update.line);
+        const row = rows.get(update.line!);
         if (!row) continue;
-        const key = 'row-' + row.lineIndex;
+        const key = (update.ranges ? 'edit-' : 'row-') + row.lineIndex;
         const existing = positions.get(key);
         if (existing) { existing.ids.push(update.id); continue; }
-        const tail = row.range.cloneRange();
-        tail.collapse(false);
-        positions.set(key, { ids: [update.id], line: row.lineIndex, label: '', end: () => tail.getBoundingClientRect() });
+        const edge = row.range.cloneRange();
+        edge.collapse(!!update.ranges);
+        positions.set(key, { ids: [update.id], line: row.lineIndex, label: '', end: () => edge.getBoundingClientRect() });
       }
       for (const mark of words.values()) {
         const key = 'word-' + mark.start + '-' + mark.end;
@@ -146,11 +147,14 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
         } });
       }
       const bounds = area.getBoundingClientRect();
+      const scale = bounds.width / area.offsetWidth || 1;
+      const margin = Math.max(0, parseFloat(getComputedStyle(editor).paddingLeft) - 24);
       const next: Pin[] = [];
       for (const [key, mark] of positions) {
         const rect = mark.end();
         if (!rect?.height) continue;
-        next.push({ key, ids: mark.ids, line: mark.line, label: mark.label, x: Math.round(rect.right - bounds.left), y: Math.round(rect.top - bounds.top + rect.height / 2) });
+        next.push({ key, ids: mark.ids, line: mark.line, label: mark.label, x: key.startsWith('edit-') ? margin : Math.round((rect.right - bounds.left) / scale),
+          y: Math.round((rect.top - bounds.top + rect.height / 2) / scale) });
       }
       next.sort((a,b) => a.y - b.y || a.x - b.x);
       setPins(prev => samePins(prev, next) ? prev : next);
@@ -180,7 +184,7 @@ export function ReadingUpdateMarks({ host, surface=writerSurface, body, updates,
       aria-label={'查看第 '+(pin.line+1)+' 行更新'+(pin.label?' · '+pin.label:'')} title="查看此处更新" data-reading-pin={pin.key}
       style={{ left: pin.x, top: pin.y }} onMouseDown={event => event.preventDefault()}
       onClick={event => open(pin, event.currentTarget)}>
-      <span aria-hidden="true"><Icon name="check" size={10}/></span>
+      <span aria-hidden="true">{!pin.key.startsWith('edit-') && <Icon name="check" size={10}/>}</span>
     </button>)}
   </div>, sheet);
 }

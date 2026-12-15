@@ -56,7 +56,15 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   const usesPictures = !notePurpose && !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
   const usedInputs=ideaInputs ?? parent?.ideaInputs;
   const context=ideaInputContext(usedInputs ?? []);
+  // The draft can be newer than SQLite. Never pull in other notes, attachments or project files here.
+  const offset = locateSelection(body, selection) ?? Math.max(0, Math.min(selection.offset, body.length));
+  const noteContext = !notePurpose && {
+    title: session.view.title.slice(0, 180),
+    before: readableBlocks(body.slice(0, offset)).slice(-1800),
+    after: readableBlocks(body.slice(offset + selection.quote.length)).slice(0, 900),
+  };
   const input = {
+    ...(noteContext && {noteContext}),
     noteId: session.noteId, question, ...(context && {ideaInputContext:context}), notePurpose:notePurpose ?? (ideaContext ? 'idea' as const : undefined), ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
   };

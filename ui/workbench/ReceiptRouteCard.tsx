@@ -1,12 +1,14 @@
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
-import {useContext,useEffect,useMemo,useRef,useState} from 'react';
+import {useContext,useMemo,useState} from 'react';
 import {ReadOnlyReceiptRoute} from './ReadOnlyReceiptRoute';
 import {InlineReceiptPreview,ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
 import {useReadingDetail} from './ReadingDetailContext';
 import {NoteRoutePreview} from './NoteRouteBlock';
 import {resolveGoogleAtlasRoute} from '../../src/data/maps/googleAtlasRoute';
-import {loadItineraryDiagram,loadRouteAtlasPreview,renderPreparedRouteAtlas,routeAtlasKey,withRouteAtlasGuides} from '../../src/data/maps/routeAtlasArtwork';
+import {hashText} from '../../src/data/contentHash';
+import {updateTravelSnapshots} from '../../src/data/noteTravelSnapshots';
+import {renderPreparedRouteAtlas,withRouteAtlasGuides} from '../../src/data/maps/routeAtlasArtwork';
 import type {AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
 import type {NoteRouteVersion} from '../../src/data/maps/noteRouteCards';
 import {groundReceiptStops} from '../../src/data/maps/receiptRoutePlaces';
@@ -23,60 +25,62 @@ function NoteReceiptRoute({route}:{route:AtlasRouteInput}) {
   const note=useContext(ReceiptNote), detail=useReadingDetail();
   const noteId=note?.id, region=detail?.headerPlace?.editable ? detail.headerPlace.label : undefined;
   const input=useMemo(()=>({...route,stops:groundReceiptStops(route.stops,region)}),[route,region]);
-  const signature=JSON.stringify(input);
-  const [state,setState]=useState<{signature:string;card?:NoteRouteVersion;refreshed?:boolean;error?:string}>();
-  const [attempt,setAttempt]=useState(0);
-  const latest=useRef({cards:detail?.routeCards,save:detail?.stageRouteCard,commit:detail?.commitPlace,input});
-  latest.current={cards:detail?.routeCards,save:detail?.stageRouteCard,commit:detail?.commitPlace,input};
-  useEffect(()=>{
-    if(!noteId)return;
-    let active=true;
-    async function prepare(id:string) {
-      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
-      const key='receipt-route-v2-'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
-      if(!active)return;
-      const saved=latest.current.cards?.[key];
-      if(saved)setState({signature,card:saved});
-      const request=id+'/'+key, input=latest.current.input;
-      let work=pending.get(request);
-      if(!work){
-        work=(async()=>{
-          const route=await withRouteAtlasGuides(saved?.route??await resolveGoogleAtlasRoute(input));
-          if(saved && saved.artwork.key===await routeAtlasKey(route)){
-            try {
-              await Promise.all([loadRouteAtlasPreview(saved.artwork),loadItineraryDiagram(saved.artwork)]);
-              return saved;
-            } catch { /* Restore an archived note whose original PNG is missing. */ }
-          }
-          const artwork=await renderPreparedRouteAtlas(id,route,saved?.artwork);
-          if(!artwork.registeredPlate && new Set(artwork.nodes.filter(node=>node.located).map(node=>node.x+','+node.y)).size<2){
-            await queueUnownedNoteFiles(atlasFileIds(artwork));
-            throw Error('尚未查到足够的地点坐标，请重试绘制。');
-          }
-          return {...saved,route,artwork};
-        })().finally(()=>pending.delete(request));
-        pending.set(request,work);
-      }
-      const card=await work;
-      if(active){
-        const previous=latest.current.cards?.[key]?.artwork;
-        if(previous?.key!==card.artwork.key || previous.file.id!==card.artwork.file.id || previous.diagram?.file.id!==card.artwork.diagram?.file.id){
-          latest.current.save?.(key,card);
-          await latest.current.commit?.();
-        }
-        if(active)setState({signature,card,refreshed:Boolean(saved&&saved!==card)});
-      } else {
-        await queueUnownedNoteFiles(atlasFileIds(card.artwork));
-      }
+  // Keep the v2 identity used by existing notes. A new renderer or a newer
+  // illustration style must not invalidate the user's saved original.
+  const key='receipt-route-v2-'+hashText(JSON.stringify(input));
+  const saved=detail?.routeCards?.[key] ?? note?.routeCards?.[key];
+  if(!noteId)return <ReadOnlyReceiptRoute route={input}/>;
+  return <Preview key={noteId+key} noteId={noteId} input={input} cardKey={key} saved={saved}
+    failed={note?.travelSnapshots?.failedRoutes?.[key]}/>;
+}
+
+async function draw(noteId:string,key:string,input:AtlasRouteInput,saved?:NoteRouteVersion) {
+  const route=await withRouteAtlasGuides(saved?.route??await resolveGoogleAtlasRoute(input));
+  const artwork=await renderPreparedRouteAtlas(noteId,route,saved?.artwork);
+  const card={...saved,route,artwork};
+  try {
+    if(!artwork.registeredPlate && new Set(artwork.nodes.filter(node=>node.located).map(node=>node.x+','+node.y)).size<2)
+      throw Error('尚未查到足够的地点坐标，请重试绘制。');
+    await updateTravelSnapshots(noteId,(snapshots,note)=>{
+      (note.routeCards??={})[key]=card;
+      if(snapshots.failedRoutes)delete snapshots.failedRoutes[key];
+    });
+  } catch(error) {
+    await queueUnownedNoteFiles(atlasFileIds(artwork));
+    throw error;
+  }
+  return card;
+}
+
+function Preview({noteId,input,cardKey,saved,failed}:{
+  noteId:string;input:AtlasRouteInput;cardKey:string;saved?:NoteRouteVersion;failed?:boolean;
+}) {
+  const [card,setCard]=useState<NoteRouteVersion>();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function prepare() {
+    setBusy(true);setError('');
+    const id=noteId+'/'+cardKey;
+    let work=pending.get(id);
+    if(!work) {
+      work=draw(noteId,cardKey,input,saved).catch(async cause=>{
+        if(!saved)await updateTravelSnapshots(noteId,snapshots=>{
+          (snapshots.failedRoutes??={})[cardKey]=true;
+        }).catch(()=>{});
+        throw cause;
+      }).finally(()=>pending.delete(id));
+      pending.set(id,work);
     }
-    void prepare(noteId).catch(e=>{if(active)setState(previous=>previous?.signature===signature&&previous.card?previous:{signature,error:e instanceof Error?e.message:'路线图暂时无法生成'});});
-    return ()=>{active=false;};
-  },[noteId,signature,attempt]);
-  const current=state?.signature===signature?state:undefined;
-  if(current?.card)return <NoteRoutePreview key={current.refreshed?1:0} card={current.card}/>;
+    try {setCard(await work);return true;}
+    catch(cause) {setError(cause instanceof Error?cause.message:'路线图暂时无法生成');return false;}
+    finally {setBusy(false);}
+  }
+  if(card||saved)return <><NoteRoutePreview card={(card??saved)!} onRestore={prepare}/>{error&&<small role="alert">{error}</small>}</>;
   return <section className="qca-card qnr-receipt-route-status" aria-label={input.title}>
     <strong><Icon name="map" size={16}/>{input.title}</strong><p>{input.stops.map(s=>s.label).join(' → ')}</p>
-    <small role="status">{current?.error||'正在核对地点并绘制路线…'}</small>
-    {current?.error&&<button type="button" className="qd-link" onClick={()=>{setState(undefined);setAttempt(n=>n+1);}}>重试绘制</button>}
+    {busy?<small role="status">正在核对地点并绘制路线…</small>:<>
+      {error&&<small role="alert">{error}</small>}
+      <button type="button" className="qd-link" onClick={prepare}>{error||failed?'重试绘制':'绘制并保存路线'}</button>
+    </>}
   </section>;
 }

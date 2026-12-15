@@ -216,6 +216,37 @@ function ensureTrailingCaret(root: HTMLElement) {
   return paragraph;
 }
 
+// Below the document, the editable sheet has a page of empty writing space.
+// Borrow that space for one typing line. Never insert a sequence of newlines
+// or dispatch an edit just because someone moved the caret.
+function blankWritingLine(root: HTMLElement, y: number) {
+  const tail = root.lastChild;
+  const blank = tail instanceof HTMLParagraphElement &&
+    (tail.innerHTML === '<br>' || tail.innerHTML === '');
+  const edge = document.createRange();
+  if (tail) {
+    edge.selectNode(tail);
+    const bottom = edge.getBoundingClientRect().bottom;
+    const lineTop = blank ? tail.getBoundingClientRect().top : bottom;
+    if (y < lineTop) return;
+  }
+  const line = blank ? tail : document.createElement('p');
+  if (!blank) {
+    line.append(document.createElement('br'));
+    root.append(line);
+  }
+  // Keep native editing and IME, including after a list, a card or a heading.
+  root.querySelectorAll(':scope > [data-writing-line]').forEach(el => el.removeAttribute('data-writing-line'));
+  const scale = root.getBoundingClientRect().width / root.offsetWidth || 1;
+  const distance = (y - line.getBoundingClientRect().top) / scale;
+  const height = parseFloat(getComputedStyle(line).lineHeight);
+  root.style.setProperty('--qd-writing-offset', Math.max(0, distance - height / 2) + 'px');
+  line.setAttribute('data-writing-line', '');
+  edge.setStart(line, 0);
+  edge.collapse(true);
+  return edge;
+}
+
 export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
@@ -788,10 +819,20 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
       aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning
       {...doubleEnter}
       data-format-brush={!!brush} onMouseUp={finishBrush}
+      onBlurCapture={event => {
+        // Refocusing an existing paragraph must not reintroduce an old gap.
+        if (event.target === event.currentTarget) event.currentTarget.style.removeProperty('--qd-writing-offset');
+      }}
       onClickCapture={event => {
-        if (event.target === content.current && !disabled) {
-          const tail = content.current.lastElementChild;
-          if (tail && event.clientY > tail.getBoundingClientRect().bottom) setRange();
+        const root = event.currentTarget;
+        if (!disabled && !readingDetail && event.target === root && root.lastElementChild &&
+            event.clientY > root.lastElementChild.getBoundingClientRect().bottom) setRange();
+        if (!disabled && readingDetail && event.button === 0 && event.detail === 1 &&
+            !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey &&
+            (event.target === root || (event.target instanceof HTMLParagraphElement && event.target.hasAttribute('data-writing-line'))) &&
+            window.getSelection()?.isCollapsed) {
+          const line = blankWritingLine(root, event.clientY);
+          if (line) setRange(line);
         }
         if (!readingDetail || !(event.target instanceof HTMLImageElement)) return;
         const id = event.target.dataset.noteImage;

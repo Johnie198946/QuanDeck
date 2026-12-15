@@ -22,7 +22,7 @@ function AnswerText({answer,imageUrls=noImages,...media}:NoteMedia & {answer:Not
   return <div className="qr-update-document"><NoteAnswerBody text={answer.answer} expansion={answer} imageUrls={imageUrls} full {...media}/></div>;
 }
 
-export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,...media}:NoteMedia & {answer:NoteExpansion;expanded:boolean;onSelect:()=>void;onInsert:(id:string)=>Promise<void>}) {
+export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,...media}:NoteMedia & {answer:NoteExpansion;inline?:boolean;expanded:boolean;onSelect:()=>void;onInsert:(id:string)=>Promise<void>}) {
   const reading=useReadingDetail();
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
   async function addAnswer() {
@@ -31,9 +31,12 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,...media
     catch(cause){setError(cause instanceof Error?cause.message:'暂时无法插入正文。');}
     finally{setSaving(false);}
   }
+  const compact=inline && !expanded;
+  const excerpt=resultExcerpt(answer.answer,72);
   return <NoteResultCard resultKind="answer" data-kind="成果" icon="reply" expanded={expanded} onSelect={onSelect}
-    label={answer.sourceIdeaId ? '想法回答' : '选段回答'} title={answer.question} excerpt={resultExcerpt(answer.answer,72)}
-    metadata={<>{answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
+    data-preview={compact?'compact':undefined} contextTitle={compact?answer.question:undefined}
+    label={answer.sourceIdeaId ? '想法回答' : '选段回答'} title={compact?'':answer.question} excerpt={excerpt || answer.question}
+    metadata={<>{!compact && answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
       <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></>}>
       <NoteAnswerCopyButton answer={answer.answer} noteId={media.noteId} files={media.files}/>
       {reading && !answer.sourceIdeaId && <ContinueInComments onOpen={trigger=>reading.open({kind:'comments',id:'answer:'+answer.id},trigger)}/>}

@@ -57,7 +57,7 @@ import { checkResultReply, type ResultReplyInput, type ResultReplyTarget, type R
 import { currentTaskRework } from './taskHandoff';
 import { sendResultReply } from './sendResultReply';
 import {readAgentTravelReply} from './agentTravelCards';
-import {noteTravelCardInstructions,noteTravelFollowup} from './noteTravelContext';
+import {noteDispatchGuide,noteTravelFollowup} from './noteTravelContext';
 import { partialDeliveryCanContinue, partialDeliveryRound, partialContinuationPrompt, reportsPartialDelivery } from './partialDelivery';
 import { configuredSystemAgent } from './systemAgent';
 import { IntelligenceRuntime } from './intelligenceRuntime';
@@ -868,7 +868,7 @@ class RuntimeSource {
       const duplicate = input.noteSource && input.text.replace(/^来自笔记《[^\n]*》\n/,'') === request;
       return [duplicate ? '' : input.text, input.referenceDirectory];
     }), continuation];
-    if (noteSourceTask) parts.push(noteTravelCardInstructions(
+    if (noteSourceTask) parts.push(noteDispatchGuide(
       parts.join('\n'), inputs.at(-1)?.at,current.project.timeZone));
     const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
     try {
@@ -1222,7 +1222,7 @@ class RuntimeSource {
           (input.referenceDirectory ? '\n用户提供的资料文件夹：' + input.referenceDirectory : '') +
           (input.resultReference ? '\n' + blockedResultPrompt(d,input.resultReference,!!input.autoReviewCheckpointId) : '');
       }).join('\n\n');
-      const travelGuide=noteSourceTask && directReply && noteTravelCardInstructions(
+      const travelGuide=noteSourceTask && noteDispatchGuide(
         [noteTask.title,...taskInputs.map(i=>i.text),continuationRequest].join(' '),taskInputs.at(-1)?.at,d.project.timeZone);
       const projectMemory = dispatchProjectMemory(d, context);
       prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
@@ -2059,7 +2059,7 @@ class RuntimeSource {
         const task=snapshot.tasks[rt.taskId];
         const origin = sourceOwner(snapshot,rt.taskId,rt.workItemId)?.inputs ?? task?.inputs ?? [];
         const travel = origin.some(input=>input.noteSource) &&
-          noteTravelCardInstructions([task?.originalTitle,...origin.map(input=>input.text),displayPrompt].join('\n'),
+          noteDispatchGuide([task?.originalTitle,...origin.map(input=>input.text),displayPrompt].join('\n'),
             new Date().toISOString(), snapshot.project.timeZone);
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)

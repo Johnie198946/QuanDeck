@@ -19,8 +19,8 @@ function flightIdentity(number:string,departure?:string){
   return number.replace(/[ -]/g,'').toUpperCase()+'|'+(departure?.slice(-5)??'');
 }
 
-export function TravelReceiptContent({reply, body, edited, children}:{
-  reply:TravelReply; body:string; edited?:boolean; children:ReactNode;
+export function TravelReceiptContent({reply, body, edited, answerFirst, children}:{
+  reply:TravelReply; body:string; edited?:boolean; answerFirst?:boolean; children:ReactNode;
 }) {
   const note=useContext(ReceiptNote), inline=useContext(InlineReceiptPreview), lookup=useContext(ReceiptFlightLookup);
   const saveFlight=useContext(SaveReceiptFlight);
@@ -84,7 +84,7 @@ export function TravelReceiptContent({reply, body, edited, children}:{
     // A reply can contain a partial card (even just calendar prices) AND a timetable.
     // Keep the original card as the authority for a repeated itinerary.
     if(!markdown?.plans.length){
-      const text=receiptFlightResults({...flightInput,allowQueryOnly:!edited && !hasFlights});
+      const text=receiptFlightResults({...flightInput,allowQueryOnly:!edited && !hasFlights && !hasPlaces && !hasRoute});
       if(!hasFlights)addFlight(text,-1);
       else if(text?.offers.length){
         const extra=text.offers.filter(o=>o.flightNumber && !knownFlights.has(flightIdentity(o.flightNumber,o.departure)));
@@ -108,14 +108,19 @@ export function TravelReceiptContent({reply, body, edited, children}:{
       (hasFlights && !authored?.length && /^\s*\|.*\|\s*$/mu.test(body)))};
   },[edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
   if(!projection.cards.length)return <>{children}</>;
-  return <div className="qnr-travel-content" aria-label="旅行查询结果">
-    {projection.cards}
-    <SuppressReceiptRouteFigures.Provider value={projection.hasRoute}>
+  // Keep text and tab order together. Flight comparisons already put the
+  // offers first and expose the original prose through their disclosure.
+  const prose=<SuppressReceiptRouteFigures.Provider value={projection.hasRoute}>
       {children && body.trim() && (projection.foldOriginal
         ? <details className={'qnr-original-reply'+(inline?' qnr-inline-original':'')}><summary>{inline
           ? <><Icon name="list-bullets" size={14} aria-hidden="true"/><span>查看完整文字回复</span><Icon name="chevron-down" size={14} aria-hidden="true"/></>
           : '查看完整文字回复'}</summary>{children}</details>
         : children)}
-    </SuppressReceiptRouteFigures.Provider>
+    </SuppressReceiptRouteFigures.Provider>;
+  const lead=answerFirst && !projection.foldOriginal;
+  return <div className="qnr-travel-content" aria-label="旅行查询结果">
+    {lead && prose}
+    {projection.cards}
+    {!lead && prose}
   </div>;
 }

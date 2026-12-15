@@ -110,6 +110,8 @@ export function changedAnalysisNotes(before, after) {
     const a = previous.get(id), b = next.get(id);
     if (a?.body !== b?.body || a?.revision !== b?.revision ||
         JSON.stringify(a?.projectAnalysisChat) !== JSON.stringify(b?.projectAnalysisChat) ||
+        JSON.stringify(a?.projectFlights) !== JSON.stringify(b?.projectFlights) ||
+        JSON.stringify(a?.projectTripPlan) !== JSON.stringify(b?.projectTripPlan) ||
         JSON.stringify(a?.projectTaskIntakes) !== JSON.stringify(b?.projectTaskIntakes)) changed.add(id);
   }
   return changed;
@@ -119,7 +121,7 @@ export function changedAnalysisNotes(before, after) {
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes);
-  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.taskIntakes?.length ? records : undefined;
+  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.taskIntakes?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;

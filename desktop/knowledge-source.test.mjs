@@ -609,3 +609,26 @@ test('note flight questions call a web-capable Agent and only accept sourced str
     assert.deepEqual(result.travelCards,[fixture]);
   }
 });
+
+test('linked question and idea forward the draft, public receipts, ticket, and only matching recent dialogue',async()=>{
+  const noteContext={title:'Coastal visit',before:'Arrive at dawn',after:'Continue by train'};
+  const expansion={at:'2027-01-01',question:'hotel',answer:'Same note',discussionProjectId:'demo'};
+  const deps={projectId,connection,selectionOnly:true,agentRelay:true,noteBrowserPrompt:'browser guidance',
+    readLibrary:()=>({notes:[{id:request.noteId,expansions:[expansion,{...expansion,answer:'other project',discussionProjectId:'another'},
+      {...expansion,answer:'other agent',agentConnectionId:'other'}]}]}),
+    readDiscussionProject:()=>({id:'demo',name:'Demo',ledger:{project:{id:'demo'},tasks:[],
+      notebook:{savedFlights:[{text:'ZX123 07:30'}]},recentNoteReplies:[{answer:'Latest receipt'}]},blackboard:{tasks:[]}}),
+    assist:input=>{
+      assert.equal(input.agentRelay,true);
+      assert.match(input.prompt,/browser guidance/);
+      assert.doesNotMatch(input.prompt,/other project|other agent/);
+      if (input.noteThread.channel==='place-check') {
+        assert.match(input.prompt,/facts/);
+        assert.doesNotMatch(input.prompt,/Arrive at dawn/);
+      } else for (const term of ['Arrive at dawn','Continue by train','Same note','ZX123 07:30','Latest receipt'])
+        assert.ok(input.prompt.includes(term),term);
+      return {...receipt,projectId:input.projectId,contextPolicy:'new-agent-session',toolPolicy:'agent-defaults'};
+    }};
+  for(const notePurpose of [undefined,'idea']) await relayNoteQuestion({...request,notePurpose,noteContext,discussionProjectId:'demo'},deps);
+  await relayNoteQuestion({...request,notePurpose:'place-check',noteContext},deps);
+});

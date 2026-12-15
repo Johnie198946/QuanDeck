@@ -4,7 +4,7 @@ import { registerRouteArtService } from './route-art-service.mjs';
 import { lookupNoteMapPlaces, lookupNoteMapDirections } from './note-map-directions.mjs';
 import { macMapKeyAccess } from './mac-map-key.mjs';
 import { createGoogleMapsPilot } from './google-maps-pilot.mjs';
-import { createPlaceGuide, createPlaceResearch } from './note-place-guide.mjs';
+import { createPlaceGuide } from './note-place-guide.mjs';
 import { createNotePlaceSearch } from './note-place-search.mjs';
 
 /** Register via the main process's trusted-sender dispatcher. Passive map reads never request Mac authorization. */
@@ -77,7 +77,6 @@ export function registerMapService(handle, {
   });
   const placeGuide=createPlaceGuide(fetchGuide, readNoteMapKey);
   handle('note-place-guide',placeGuide);
-  handle('note-place-research',createPlaceResearch(findBrowser));
   handle('note-place-search', (provider,query) => notePlaces.search(provider,query,{allowUnlock:!macMaps}));
   handle('note-atlas-web-directions', async input => {
     if(!input || !['driving','walking','transit','bicycling'].includes(input.mode) ||

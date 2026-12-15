@@ -549,7 +549,7 @@ test('Codex browser choice reaches the initial turn and a reply without changing
     await wait(() => driver.read(run.runId).events.some(event => event.turnCompleted));
     await driver.control(run.runId, 'reply', {prompt: 'Check the second page'});
     const frames = (await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-    assert.ok(invocations[0].includes('web_search="disabled"'));
+    assert.ok(!invocations[0].some(arg => /web_search=|features\.browser_use/.test(arg)));
     assert.equal(frames.find(e => e.method === 'thread/start').params.sandbox, 'workspace-write');
     const turns = frames.filter(e => e.method === 'turn/start').map(e => e.params.input[0].text);
     assert.equal(turns.length, 2);

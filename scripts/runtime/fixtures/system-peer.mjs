@@ -2,10 +2,14 @@
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-let session, unsafe = false, noteRoute, noteSystemPrompt, sessionModel, liveWeb;
+let nativeRelay = false, session, unsafe = false, noteRoute, noteSystemPrompt, sessionModel, liveWeb;
 const send = value => process.stdout.write(JSON.stringify({ jsonrpc:'2.0', ...value })+'\n');
 readline.createInterface({input:process.stdin}).on('line', line => {
   const m=JSON.parse(line),p=m.params??{};
+  if (nativeRelay && m.id===312 && !m.method) {
+    send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:'choice='+m.result.decision}}});
+    send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+  }
   if(m.method==='initialize')send({id:m.id,result:{userAgent:'quandeck-isolated-peer'}});
   else if(m.method==='account/read')send({id:m.id,result:{account:{type:'chatgpt'}}});
   else if(m.method==='model/list')send({id:m.id,result:{data:[]}});
@@ -15,6 +19,13 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     sessionModel=p.model;
     unsafe=p.model==='unsafe';
     noteRoute=p.modelProvider && p.config?.['model_providers.' + p.modelProvider];
+    nativeRelay = p.baseInstructions===undefined && !process.argv.includes('features.shell_tool=false');
+    if (nativeRelay) {
+      if (['approvalPolicy','approvalsReviewer','sandbox','config','environments','selectedCapabilityRoots','developerInstructions'].some(k=>k in p) || process.argv.includes('-c')) throw Error('native agent configuration overridden');
+      session=p.threadId || randomUUID();
+      send({id:m.id,result:{thread:{id:session},model:p.model}});
+      return;
+    }
     noteSystemPrompt=p.baseInstructions;
     liveWeb=noteSystemPrompt.includes('源 Agent 的只读网页工具') || noteSystemPrompt.includes('按用户给出的出行条件查询航班');
     const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search===(liveWeb?'live':'disabled')&&p.config?.['features.code_mode_host']===liveWeb&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
@@ -28,6 +39,13 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   else if(m.method==='turn/start'){
     send({id:m.id,result:{turn:{id:'system-turn'}}});
     const prompt=p.input[0].text;
+    if (nativeRelay) {
+      if (['approvalPolicy','approvalsReviewer','sandboxPolicy','effort','environments','outputSchema'].some(k=>k in p)) throw Error('turn overrides');
+      send({method:'item/started',params:{threadId:session,item:{type:'commandExecution',id:'browser'}}});
+      send({method:'item/started',params:{threadId:session,item:{type:'mcpToolCall',id:'map'}}});
+      send({id:312,method:'item/commandExecution/requestApproval',params:{threadId:session,command:'browser demo',availableDecisions:['accept','decline']}});
+      return;
+    }
     if (noteSystemPrompt.includes('按用户要求的深度和格式作答') && prompt.includes('检查项目会话')) {
       const memoryLine = prompt.split('\n').find(line => line.startsWith('{"ledger"'));
       const memory = memoryLine && JSON.parse(memoryLine);

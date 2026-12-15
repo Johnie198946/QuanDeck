@@ -405,6 +405,15 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       if(!noteMap.nativeJourneys) drawJourneys(event.data?.journeys);
     });
+    // Publish the resolved positions independently of photo loading. The host
+    // strips non-geometric provider data before saving this note's preview.
+    function publishDrawing() {
+      const pins=stops.map((_,i)=>{
+        const point=marks.get(i)?.position;
+        return point ? [point.lng,point.lat] : null;
+      });
+      parent.postMessage({drawing:{pins,journeys:journeyReplies}},'quandeck://app');
+    }
     function drawJourneys(journeys,refined=false) {
       if((received && !refined) || !Array.isArray(journeys) || journeys.length!==legs.length)return;
       received=true;
@@ -464,6 +473,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         report();
         parent.postMessage({routeDrawn:complete,...(temporary && {routeIssue:'temporary'})},'quandeck://app');
       }
+      publishDrawing();
       retryLocatedLegs();
     }
     function retryLocatedLegs() {
@@ -638,7 +648,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     let cursor=0;
     async function locateNext(){while(cursor<stops.length){const i=cursor++;await mark(stops[i],i);}}
     await Promise.all(Array.from({length:Math.min(3,stops.length)},locateNext));
-    located=true;report();retryLocatedLegs();
+    located=true;report();publishDrawing();retryLocatedLegs();
     let photoIndex=0;
     async function nextPhoto(){while(photoIndex<photos.length)await loadPhoto(photos[photoIndex++]);}
     await Promise.all(Array.from({length:Math.min(3,photos.length)},nextPhoto));

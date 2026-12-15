@@ -16,6 +16,7 @@ export function invalidateNoteMaps() {
   for(const key of parked.keys())evict(key);
   for(const change of listeners)change();
 }
+export function retainedNoteMap(key:string) {return parked.has(key);}
 export function lastNoteMapView(noteId:string) {
   return Array.from(parked.values()).reverse().find(session=>session.view.noteId===noteId)?.view;
 }

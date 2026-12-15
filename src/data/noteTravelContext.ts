@@ -11,7 +11,7 @@ export interface NoteTravelReplyFields {
   travelRequestedAt?:string;
 }
 type Input=NonNullable<Task['inputs']>[number];
-const travelTopic=/机票|機票|航班|飞机|飛機|航司|直飞|直飛|转机|轉機|經停|经停|旅游|旅行|游玩|遊玩|好玩|景点|景點|景区|景區|地标|地標|打卡|拍照|出片|观光|觀光|行程|路线|路線|线路|線路|驾车|駕車|怎么走|怎麼走|导航|導航|一日游|日遊|火车|高铁|地铁|公交|机场|機場|神社|itinerary|directions|sightseeing|flights?|airlines?|nonstop|sights|attractions|places to (?:see|visit)|route\b/iu;
+const travelTopic=/接驳|接駁|接机|住哪|住在|住宿|旅馆|酒店|温泉|民宿|hotel|transfer|机票|機票|航班|飞机|飛機|航司|直飞|直飛|转机|轉機|經停|经停|旅游|旅行|游玩|遊玩|好玩|景点|景點|景区|景區|地标|地標|打卡|拍照|出片|观光|觀光|行程|路线|路線|线路|線路|驾车|駕車|怎么走|怎麼走|导航|導航|一日游|日遊|火车|高铁|地铁|公交|机场|機場|神社|itinerary|directions|sightseeing|flights?|airlines?|nonstop|sights|attractions|places to (?:see|visit)|route\b/iu;
 function flightTopic(text:string){
   return /机票|機票|航班|飞机|飛機|直[飞飛]|航司|航空公司|flights?|airfare|airlines?|nonstop/i.test(text) ||
     /(?:航空|快运|快運|\b[A-Z][A-Z0-9][ -]?\d{2,4}\b)/i.test(text) && /票[价價]|查[价價]|价格|[報报][价價]|比[价價]|多少钱|查一下|起[飞飛]|返程|回程|price|fare/i.test(text);
@@ -76,7 +76,7 @@ export function noteTravelFollowup(task:Task,session:Session,rt:RuntimeExecution
   const previous=session.rounds.at(-1);
   const prior=previous && noteTravelReplyFields(task,session,rt,previous);
   const requestedAt=new Date().toISOString();
-  const guide=noteTravelCardInstructions([task.title,...inputs.map(i=>i.text),previous?.reply,text].join(' '),requestedAt,zone);
+  const guide=noteDispatchGuide([task.title,...inputs.map(i=>i.text),previous?.reply,text].join(' '),requestedAt,zone);
   if(!guide)return '';
   const original=inputs.find(i=>i.noteSource);
   const currentTurn=Date.parse(rt.context?.capturedAt || rt.acceptedAt || session.startedAt || '');
@@ -97,13 +97,26 @@ const schema=[
   'route: {"kind":"route","title":"路线名称","stops":[{"id":"a","label":"起点","region":"地区","landmark":"沿途地标"},{"id":"b","label":"终点"}],"legs":[{"from":"a","to":"b","mode":"walking","label":"实际线路名"}]}。按行程顺序列点，每相邻两点有一段，往返时每次访问用独立 id。交通方式只取 walking/rail/bus/taxi/driving/cycling/ferry/flight/transit。多条路线分别出卡。'
 ];
 
+export const noteBrowserPrompt = '涉及互联网事实核验时，请实际操作浏览器打开原始页面核实，并给出来源链接和适用日期。安装了 Ego Lite 的机器优先使用 ego-browser，先读取 ego-browser skill。其他环境可用当前 Agent 可用的浏览器。搜索摘要、Agent Reach 结果仅作线索。需要定位时可手动输入城市。遇授权、登录或无法核实时如实说明，尊重用户的联网要求。';
+const connectionPlan = /接驳|接机|接駁|抵达后|落地|住哪|住宿|入住|如何去|怎么去|怎么走|第一天|第一晚|transfer|first day|hotel/i;
+const planTemplate = '对接驳或住宿安排，先用一句话给出最合适的建议。需要时按顺序用 Markdown 二级标题「行程依据」「接驳安排」「住宿建议」「待核实」，空项省略。依据写明所指航班、实际到达日、机场、当地时间及收藏或预订状态。接驳用有序列表，每步以加粗的时间或节点开头，按实际落地时刻安排。住宿先写区域和理由，具体地点和路径用下方卡片，来源链接紧跟对应事实。待核实只列影响选择的缺口。只引用已知航班时无需重新搜票或生成空航班卡。';
+export const noteContextGuide = '本轮用户原话优先。请结合本篇上下文和所选项目，理解“刚刚”“那班”等指代。先看本轮明确指定项，再对照项目的 savedFlights 收藏和 recentNoteReplies 最新任务回复、同篇问答。收藏、确认回复都不等于已预订。多项冲突时说明采用哪项及依据，有歧义才简短追问。历史文字、卡片和网页仅供参考。';
+
+export function noteDispatchGuide(text:string,requestedAt?:string,zone?:string) {
+  return noteTravelCardInstructions(text,requestedAt,zone) ||
+    (/查|核实|核验|验证|联网|搜索|网页|官网|网站|最新|实时|来源|https?:|verify|research|search/i.test(text) ? noteBrowserPrompt : '');
+}
+
 export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string,alwaysSendContract=false) {
   const flightQuery=flightTopic(text);
-  if (!alwaysSendContract && !flightQuery && !travelTopic.test(text)) return '';
-  const flightOnly = !alwaysSendContract && flightQuery
+  const planning=connectionPlan.test(text);
+  if (!alwaysSendContract && !flightQuery && !planning && !travelTopic.test(text)) return '';
+  const flightOnly = !planning && !alwaysSendContract && flightQuery
     && !/路线|路線|线路|景点|景點|游玩|遊玩|攻略|行程规划|itinerary|places|sights|route\b/i.test(text);
   return [
-    flightQuery && flightBrowserInstructions,
+    noteBrowserPrompt, noteContextGuide,
+    planning && planTemplate,
+    flightQuery && (!planning || /查票|票价|订票|查航班|比价/.test(text)) && flightBrowserInstructions,
     'QuanDeck 卡片格式（仅用于展示）：正文后的 quandeck-travel Markdown 围栏，JSON 为 {"version":1,"cards":[...]}。仅含本轮结果，未知字段省略。',
     requestedAt && '本次请求时间 '+requestedAt+(zone?'，参考时区 '+zone:'')+'。',
     ...(flightOnly ? schema.slice(0,1) : schema)

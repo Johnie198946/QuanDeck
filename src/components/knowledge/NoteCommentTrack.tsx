@@ -43,6 +43,13 @@ interface Comment {
   answer?:NoteExpansion; receipt?:NoteReceipt; manual?:boolean; acknowledged?:boolean;
 }
 
+// An adopted passage is now editable prose. Its source belongs in the margin,
+// as do multi-paragraph selections that would make the entire page a link.
+function marginOnly(item:Comment) {
+  const quote=item.selection?.quote ?? '';
+  return !!item.adopted || !!item.answer?.insertedIntoBodyAt || quote.includes('\n') || quote.length>72;
+}
+
 function commentKind(item?:Comment):NoteCommentKind|undefined {
   if(item?.receipt)return 'task';
   if(item?.answer)return item.answer.sourceIdeaId?'idea':'question';
@@ -75,8 +82,9 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   const positions=useMemo(()=>new Map(comments.map(item=>{
     const selection=item.adopted ?? item.selection;
     const start=selection && locateRevisionQuote(body,selection);
-    // Inline replies are mounted after the last line of each selection.
-    return [item.id,selection && start!==undefined ? start+selection.quote.trimEnd().length : Infinity];
+    // Keep the sidebar ordered by the same edge as its margin pins, even
+    // when a short question sits inside a long adopted answer.
+    return [item.id,start ?? Infinity];
   })),[comments,body]);
   const projectById=useMemo(()=>new Map(projects.map(project=>[project.project.id,project])),[projects]);
   const open=reading.commentsActive;
@@ -159,7 +167,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   function activate(id:string,el:HTMLElement) {
     if(reading.commentHost?.contains(el)){
       const range=ranges.current.get(id);
-      const rect=Array.from(range?.getClientRects() ?? []).filter(r=>r.width && r.height).at(-1);
+      const rect=Array.from(range?.getClientRects() ?? []).find(r=>r.width && r.height);
       const scroller=sheet.current?.closest<HTMLElement>('.qr-reading-main');
       if(rect && scroller){
         const viewport=scroller.getBoundingClientRect();
@@ -187,12 +195,14 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     const root=sheet.current,editor=root?.querySelector<HTMLElement>('.qd-writer-content'),seed=root?.querySelector<HTMLElement>('[data-note-source]');
     if(!root || !editor || !seed)return;
     let frame=0,dirty=true;
-    const paints=['qn-comment-range','qn-task-range','qn-comment-applied','qn-comment-active','qn-task-active'];
+    const paints=['qn-comment-range','qn-task-range','qn-comment-active','qn-task-active'];
+    const inline=new Map<string,Range>();
     function measure(){
       if(!editor || !root || !seed || !root.offsetWidth)return;
       if(dirty){
         dirty=false;
         ranges.current.clear();
+        inline.clear();
         const colors:Range[][]=paints.map(()=>[]);
         if(indexed)for(const item of comments){
           const selection=item.adopted ?? item.selection;
@@ -200,7 +210,9 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           const range=resolveNoteRange(editor,seed,body,selection);
           if(!range)continue;
           ranges.current.set(item.id,range);
-          const paint=item.adopted ? 2 : item.id===activeId ? (item.receipt ? 4 : 3) : (item.receipt ? 1 : 0);
+          if(marginOnly(item))continue;
+          inline.set(item.id,range);
+          const paint=(item.id===activeId ? 2 : 0)+(item.receipt ? 1 : 0);
           colors[paint].push(range);
         }
         if(typeof Highlight==='function')colors.forEach((list,i)=>{
@@ -212,7 +224,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       // Align the right edge so a multi-turn count cannot clip the check mark.
       const rail=Math.min(ed.right+28,bounds.right-6,(root.closest('.qr-reading-main')?.getBoundingClientRect().right ?? Infinity)-6);
       for(const [id,range] of ranges.current){
-        const rect=Array.from(range.getClientRects()).filter(r=>r.width && r.height).at(-1);
+        const rect=Array.from(range.getClientRects()).find(r=>r.width && r.height);
         if(!rect)continue;
         const y=Math.round(((rect.top+rect.bottom)/2-bounds.top)/scale);
         const next=points.find(p=>Math.abs(p.y-y)<19);
@@ -232,7 +244,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     mutation.observe(seed,{childList:true,characterData:true,subtree:true});
     const select=(e:MouseEvent)=>{
       if(e.button || !window.getSelection()?.isCollapsed || (e.target as Element)?.closest('a,button,input,[contenteditable=false]'))return;
-      for(const [id,range] of ranges.current){
+      for(const [id,range] of inline){
         if([...range.getClientRects()].some(r=>e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom)){
           selectRef.current(id,editor);break;
         }
@@ -260,7 +272,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         aria-label={'查看批注 '+item.title} aria-expanded={item.id===activeId} aria-controls={reading.commentPanelId}
         style={{left:pin.x,top:pin.y}} onClick={e=>activate(item.id,e.currentTarget)}>
         <Icon name={noteCommentIcon(commentKind(item))} size={13}/>{pin.ids.length>1 && <small>{pin.ids.length}</small>}
-        {item.acknowledged && <span className="qn-comment-ack" title="Agent 已受理"><Icon name="check" size={9}/></span>}
+        {(item.adopted || item.acknowledged) && <span className="qn-comment-ack" title={item.adopted?'已采纳':'Agent 已受理'}><Icon name="check" size={9}/></span>}
       </button>;
     })}</div>
     {open && reading.commentHost && <NoteCommentLinks panel={reading.commentHost} sheet={sheet} pins={pins} activeId={activeId}/>}

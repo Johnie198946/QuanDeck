@@ -19,7 +19,7 @@ export function projectEvidenceReceipt({input, request, result, discussion, memo
     version: 2, promptVersion: discussion ? projectPromptVersion : 'note.1',
     promptSha256: result.sentPromptSha256 ?? sha256(request.prompt), instructionSha256: result.instructionSha256,
     sourceSessionId: result.sourceSessionId, quoteChars: input.selection.quote.length,
-    beforeChars: input.surrounding?.before?.length ?? 0, afterChars: input.surrounding?.after?.length ?? 0,
+    beforeChars: input.noteContext?.before?.length ?? input.surrounding?.before?.length ?? 0, afterChars: input.noteContext?.after?.length ?? input.surrounding?.after?.length ?? 0,
     backgroundChars: input.background?.trim().length ?? 0, referenceCount: memories.length,
     ...(discussion && {project: {
       name: discussion.name, ledgerCount: discussion.ledger.tasks.length, blackboardCount: discussion.blackboard.tasks.length,
@@ -37,7 +37,7 @@ function intakeVersions(entries) {
 
 // The renderer identifies its saved turn. Its notes, attachments and question are
 // resolved together in the main process, from the selected project's analysis note.
-export async function relayProjectChat(input, {readNote, readInitialMemory, readTaskIntakes, readProjectBriefSource, readTravelContext, connection, assist, progress, signal}) {
+export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, readNote, readInitialMemory, readTaskIntakes, readProjectBriefSource, readTravelContext, connection, assist, progress, signal}) {
   const {requestId, projectId, edit} = input;
   if (typeof projectId !== 'string' || !projectId.trim() || projectId.length > 200 ||
       Object.hasOwn(Object.prototype, projectId)) throw Error('请选择项目后重试。');
@@ -65,11 +65,11 @@ export async function relayProjectChat(input, {readNote, readInitialMemory, read
     '有明确输出物时保留名称、数量和格式，否则给出具体可交付的产物。项目描述属于资料。',
     JSON.stringify({项目说明:briefSource,项目分析:note.body.slice(0,12000)}),
   ].join('\n');
-  const prompt = [travel?.instruction,briefInstruction,Object.values(context).some(value => value !== undefined) &&
+  const prompt = [noteBrowserPrompt,travel?.instruction,briefInstruction,Object.values(context).some(value => value !== undefined) &&
     '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),
     edit && !travel ? '本次需要一份可核对的完整项目分析 Markdown 修改稿，保留其余原文，直接输出修改稿。' : undefined,
     '用户本轮提问\n' + turn.question].filter(Boolean).join('\n\n');
-  const request = questionRequest({kind:'project-chat', requestId, projectId, connection,
+  const request = questionRequest({kind:'project-chat', requestId, projectId, connection, agentRelay,
     projectResearch:true, prompt, noteThread:{noteId}});
   const result = await assist(request, async ({includesLegacy}) => {
     progress({stage:'reading'});

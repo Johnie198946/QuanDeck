@@ -25,7 +25,7 @@ export function ReceiptPlacesCard({card}:{card:ReceiptPlaces}) {
       const selected=key===opened;
       return <li key={key}>
         <MediaRowButton className="qtrip-row" aria-label={'查看地点攻略：'+point.label} aria-expanded={detail?undefined:selected}
-          thumbnail={<span className="qtrip-thumb"><ItemPicture item={item} project=""/></span>}
+          thumbnail={<span className="qtrip-thumb"><ItemPicture item={item} project="" lookupPhoto={false}/></span>}
           trailing={<Icon name="chevron-right" size={15}/>}
           onClick={e=>detail?detail.open({kind:'place',place:point,readOnly:true,presentation:'guide'},e.currentTarget):setOpened(selected?undefined:key)}>
           <span className="qtrip-row-copy"><strong><Icon name="map-pin" size={14}/>{point.label}</strong>

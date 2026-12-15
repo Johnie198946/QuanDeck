@@ -19,7 +19,8 @@ try {
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   await nav('帮你记').click();
   await page.locator('.qr-library-page').getByRole('button',{name,exact:true}).click();
-  await editor.locator('h2 [data-reading-emphasis]').waitFor();
+  await page.locator('[data-reading-pin="edit-0"]').waitFor();
+  assert.equal(await editor.locator('h2 [data-reading-emphasis]').count(),0,'History stays outside the editable heading');
   await editor.focus();
   await page.keyboard.press('ControlOrMeta+a');
   await page.getByRole('button',{name:/^to do · 设为待办/}).click();

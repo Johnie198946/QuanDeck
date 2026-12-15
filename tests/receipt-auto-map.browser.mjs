@@ -68,7 +68,7 @@ try {
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,project=>{project.sessions['map-session'].runtime.confirmedReplyId='map-round';});
   },{...ids,repository});
-  await page.getByText('已确认',{exact:true}).first().waitFor({state:'attached'});
+  await page.getByText('已确认回复',{exact:true}).first().waitFor({state:'attached'});
   assert.equal(await comments.getAttribute('aria-selected'),'true');
   await page.getByRole('button',{name:'返回笔记库'}).click();
   await open.click();

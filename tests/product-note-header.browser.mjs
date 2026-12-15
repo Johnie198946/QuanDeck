@@ -53,6 +53,8 @@ try {
 
     const editor=page.getByRole('textbox',{name:'笔记正文'});
     const reading=page.locator('.qr-reading-main').filter({has:editor});
+    await page.getByRole('tab',{name:'地图',exact:true}).click();
+    await page.getByRole('button',{name:'使用当前位置',exact:true}).click();
     const place=page.getByRole('button',{name:'查看地点或路线 · 当前位置 · 东京附近',exact:true});
     await place.click();
     await page.getByRole('region',{name:'当前位置区域地图'}).waitFor();

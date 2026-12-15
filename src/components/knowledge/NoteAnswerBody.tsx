@@ -15,6 +15,11 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { answerEmphasis } from "./answerEmphasis";
+import { Icon, type IconName } from "../ui/Icon";
+
+const answerSections = new Map<string, IconName>([
+  ['行程依据', 'calendar'], ['接驳安排', 'map'], ['住宿建议', 'bed'], ['待核实', 'alert'],
+]);
 
 export function NoteAnswerFigure({children, expansion}: {children?: React.ReactNode; expansion?: NoteExpansion}) {
   if (
@@ -110,6 +115,13 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
                 return <InlineAttachmentPreview runId={runId} attachment={{name:href.split('/').at(-1) || 'HTML 回复',path:href}}/>;
               return <a href={defaultUrlTransform(href || '') || undefined} target="_blank" rel="noreferrer">{children}</a>;
             },
+            h2: ({node, children, ...attrs}) => {
+              const heading = node?.children.length === 1 ? node.children[0] : undefined;
+              const icon = expansion && heading?.type === 'text' && answerSections.get(heading.value.trim());
+              return <h2 {...attrs} data-answer-section={icon || undefined}>
+                {icon && <Icon name={icon} size={16}/>}{children}
+              </h2>;
+            },
             pre: AnswerCode,
             img: ({ src, alt }) => {
               const label = alt || "笔记插图";
@@ -178,5 +190,5 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   const history=library?.notes.find(n=>n.id===noteId)?.expansions ?? (note?.id===noteId ? note?.expansions : undefined);
   return <TravelReceiptContent reply={{id:expansion.id,at:expansion.at,title:expansion.question,
     ...noteExpansionTravelFields(expansion,history)
-  }} body={text}>{original}</TravelReceiptContent>;
+  }} body={text} answerFirst>{original}</TravelReceiptContent>;
 });

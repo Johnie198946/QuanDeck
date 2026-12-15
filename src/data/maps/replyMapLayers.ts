@@ -48,10 +48,14 @@ export function combinedMap(base:GoogleNoteRoute|undefined,places:readonly Googl
       legs.push({...segment,from,to});
     }
   }
-  if(base)addRoute(base);
+  // Selecting a comment can supply the same route again as focus. It must
+  // not reorder an existing set of pins or invalidate its saved drawing.
+  const baseKey=base && mapRequest(base);
+  const distinct=base && !routes.some(route=>mapRequest(route)===baseKey) ? base : undefined;
+  if(distinct)addRoute(distinct);
   for(const place of places)addStop(place);
   for(const route of routes)addRoute(route);
-  return stops.length ? {from:stops[0],mode:base?.mode ?? routes[0]?.mode ?? 'walking',stops,legs} : undefined;
+  return stops.length ? {from:stops[0],mode:distinct?.mode ?? routes[0]?.mode ?? 'walking',stops,legs} : undefined;
 }
 
 type MapOption=DocumentMapRoute & {key:string;originalKey:string};

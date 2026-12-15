@@ -58,7 +58,7 @@ export function noteReplyStatus(row:NoteReceipt, current:ReturnType<typeof confi
 }
 
 // Only project a finished public reply back onto the note input sent in that run.
-function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inputId: string, confirmations?: ReadonlySet<string>): NoteReceipt[] {
+export function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inputId: string, confirmations?: ReadonlySet<string>): NoteReceipt[] {
   if (session.taskId !== taskId || session.linkedAsHistory) return [];
   const currentFinal = relayReplyRound(session)?.id;
   return [session, ...(session.previousTurns ?? [])].flatMap(turn => {

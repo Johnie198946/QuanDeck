@@ -1064,6 +1064,20 @@ if (ownsInstance) app.whenReady().then(async () => {
     return savedProjectDiscussion(snapshot, readKnowledge().notes);
   }
   const assistantRequests = createAssistantRequests();
+  async function askAgentPermission({tool, summary, choices}, signal) {
+    signal?.throwIfAborted();
+    const cancelId = choices.findIndex(choice=>choice.scope==='cancel' || choice.scope==='deny');
+    const buttons=choices.map(item=>item.label);
+    if (cancelId < 0) buttons.push('取消');
+    const cancel=cancelId < 0 ? buttons.length-1 : cancelId;
+    const result = await dialog.showMessageBox(BrowserWindow.getFocusedWindow() || window, {
+      type:'question', title:'Agent 请求授权', message:tool+' 请求授权',
+      detail:[summary,...choices.map(item=>item.rule && item.label+'\n'+item.rule)].filter(Boolean).join('\n\n'),
+      buttons,defaultId:cancel,cancelId:cancel,noLink:true,signal,
+    });
+    signal?.throwIfAborted();
+    return result.response;
+  }
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);
     return assistantRequests.stop(event.sender.id, id);
@@ -1083,7 +1097,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     const progress = update => {
       if (!event.sender.isDestroyed()) event.sender.send('project-chat:progress', {...update, projectId, requestId});
     };
-    return assistantRequests.run(event.sender.id, requestId, signal => relayProjectChat(input, {
+    return assistantRequests.run(event.sender.id, requestId, async signal => relayProjectChat(input, {
+      agentRelay:true, noteBrowserPrompt:(await import('./workdeck-core.mjs')).noteBrowserPrompt,
       connection:configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
       readNote:(id, noteId) => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
@@ -1097,7 +1112,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       readProjectBriefSource: id=>store.readProject(id)?.project?.description,
       readTaskIntakes:async note => (await import('./workdeck-core.mjs')).projectIntakeMemory(note),
       assist:(request, loadProjectMemory, loadProjectUpdates) => service.runtime.assist(request, progress, {
-        projectFiles:projectFilesForResearch(request), signal, loadProjectMemory, loadProjectUpdates}),
+        projectFiles:projectFilesForResearch(request), signal, loadProjectMemory, loadProjectUpdates, askAgentPermission}),
       progress, signal,
     }));
   });
@@ -1119,7 +1134,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const findConnection = id => configured.some(profile => profile.connectionId === id)
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
-    const {noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+    const {noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
     const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
     const connection = storyMap
       ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
@@ -1127,8 +1142,8 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (storyMap && !input.agentConnectionId && !connection)
       throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
     const answer = signal => relayNoteQuestion(input, {
-      noteTravelCardInstructions,readAgentTravelReply,
-      selectionOnly:true,
+      noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,
+      selectionOnly:true, agentRelay:!storyMap && input.notePurpose!=='external-collect',
       connection, findConnection,
       projectId: knowledgeFiles,
       priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
@@ -1140,7 +1155,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           if (!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress', {
             ...progress, noteId: input.noteId, requestId: request.requestId,
           });
-        }, {signal});
+        }, {signal,askAgentPermission});
       },
     });
     return input.cancellable ? assistantRequests.run(event.sender.id, input.requestId, answer) : answer();

@@ -3,7 +3,7 @@ import type { buildProjectRelayMemory } from './projectRelayMemory';
 type Memory = ReturnType<typeof buildProjectRelayMemory>;
 
 const ledgerSections: Record<string, string> = {
-  project: '项目资料', members: '协作成员', tasks: '任务要求', pastRequirements: '历史要求',
+  recentNoteReplies: '最近的笔记任务回复', project: '项目资料', members: '协作成员', tasks: '任务要求', pastRequirements: '历史要求',
   humanRequirements: '要求与约束', humanPreferences: '用户偏好', sharedDecisions: '共同决策',
   plans: '设计与讨论', projectSpec: '来源与版本', notebook: '归入项目的笔记与研讨',
   artifacts: '成果版本', outputs: '其他输出物', files: '附件与用途', submissions: '提交记录',

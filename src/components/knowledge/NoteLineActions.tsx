@@ -28,15 +28,8 @@ function indentLines(editor: HTMLElement, lines: WriterLine[], todos: Map<number
     const line = lines[i], todo = todos.get(line.lineIndex);
     if (!todo) continue;
     const { startContainer: node, startOffset: at } = line.range;
-    // An update highlight wraps the first text run. Keep the spacer outside
-    // that decoration so its text range and font metrics remain stable.
-    let first: Node = node;
-    if (node instanceof Text && at === 0) {
-      while (first.parentElement?.hasAttribute('data-reading-fragment') && first.parentElement.firstChild === first)
-        first = first.parentElement;
-    }
     const previous = node instanceof Text
-      ? (at === 0 ? first.previousSibling : null)
+      ? (at === 0 ? node.previousSibling : null)
       : node.childNodes[at - 1];
     if (previous instanceof HTMLElement && previous.dataset.todoIndent === todo.id) {
       keep.add(previous);
@@ -46,7 +39,7 @@ function indentLines(editor: HTMLElement, lines: WriterLine[], todos: Map<number
     marker.dataset.todoIndent = todo.id;
     marker.setAttribute('aria-hidden', 'true');
     marker.contentEditable = 'false';
-    if (node instanceof Text && !at) first.parentNode!.insertBefore(marker, first);
+    if (node instanceof Text && !at) node.parentNode!.insertBefore(marker, node);
     else {
       const start = line.range.cloneRange();
       start.collapse(true);

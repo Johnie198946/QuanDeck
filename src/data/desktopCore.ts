@@ -7,7 +7,7 @@ export { BUSINESS_COMMANDS } from './commands';
 export { deriveProjectActivity } from './projectActivity';
 export { createProjectSnapshotSync } from './projectUpdates';
 export { exportCollaboration, buildContextPackage, taskKey } from './collaboration';
-export { noteTravelCardInstructions, flightCardSchema } from './noteTravelContext';
+export { noteTravelCardInstructions, flightCardSchema, noteBrowserPrompt, noteContextGuide } from './noteTravelContext';
 export { receiptFlightResults } from './receiptFlightResults';
 export { readAgentTravelReply } from './agentTravelCards';
 export { readContextEvidence } from './contextEvidence';

@@ -182,7 +182,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     open:(source:HTMLElement)=>open({kind:'place',presentation:'map',place:headerRoute.route.from,mapRoute:headerRoute.route,readOnly:true},source),
   } : emptyMap && currentLabel ? {
     label:'当前位置 · '+currentLabel,editable:false,
-    open:(source:HTMLElement)=>{showContext('map',source);refreshLocation();},
+    open:(source:HTMLElement)=>showContext('map',source),
   } : undefined;
   const summary=useMemo(()=>cardText(readableNoteLines(body).join(' '),92),[body]);
   const showingGuide=!!mapView?.place && mapView.presentation!=='map';
@@ -444,7 +444,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
             {emptyMap ? position.status==='ready'
               ? <DeviceLocationMap fix={position} label={currentLabel} refresh={refreshLocation}/>
               : <p className="qr-reading-empty qr-location-status" role="status">{position.status==='locating' && <LoadingDots/>}{positionMessage(position)}
-                {position.status!=='locating' && <button type="button" onClick={refreshLocation}>重新定位</button>}
+                {position.status!=='locating' && <button type="button" onClick={refreshLocation}>{position.status==='idle'?'使用当前位置':'重新定位'}</button>}
               </p>
               : <DocumentMap replyPlaces={mapView?.routeOnly ? undefined : receiptMap.places} replyRoutes={mapView?.routeOnly ? undefined : receiptMap.routes} noteId={note.id} key={mapVisit} routes={mapRows} focusRoute={focusRoute} focusStop={mapView?.stopIndex} cameraRevision={mapView?.routeOnly?cameraRevision:undefined}
               onPlace={(place,mapRoute,stopIndex,location)=>open({kind:'place',place,mapRoute,stopIndex,presentation:'guide',

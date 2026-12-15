@@ -87,7 +87,7 @@ export interface ProjectCollectionItem {
 
 // A saved ticket lives in one place at a time. Project its existing fields even
 // for older saves, so moving a ticket never changes its folder or duplicates it.
-function savedFlights(note:ChatNote|undefined,projectId:string) {
+export function savedFlights(note:ChatNote|undefined,projectId:string) {
   const items=new Map<string,ProjectCollectionItem>();
   if(!note)return [];
   const add=(id:string,flight?:Record<string,string>)=>{

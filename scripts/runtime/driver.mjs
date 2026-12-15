@@ -481,11 +481,8 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
     run.stopping = false; run.stoppedConfirmed = false;
     let rpc;
     run.browserMode = run.connection.tool === 'codex' && !run.input.relay ? getCodexBrowserMode() : 'auto';
-    const browserConfig = run.browserMode === 'ego-lite'
-      ? {web_search: 'disabled', 'features.browser_use': false, 'features.browser_use_external': false}
-      : undefined;
     const mode = approvalModeFor(run.connection.tool);
-    try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, configOverrides: browserConfig, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
+    try { rpc = await initializeRuntime(run.connection, { commandInvocation, spawnProcess, modelConfigDirectory, approvalMode: mode, resuming: resume, onNotification: (m, p) => notification(run, m, p), onRequest: message => serverRequest(run, message), onExit: error => { if (!run.stopping) emit(run, { status: 'failed', error: safeError(error) }); } }); }
     catch (error) { if (error.protocol) { run.protocol = error.protocol; persist(); } throw error; }
     run.rpc = rpc;
     run.protocol = rpc.protocol;
@@ -572,7 +569,7 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
         ? '本次网页工具为 ego-lite。需要搜索或操作网页时，使用本机 ego-browser，程序路径为 ' +
           JSON.stringify(executable) + '。先运行该程序的 skill 子命令，再按指引运行 nodejs。只有实际浏览成功才报告已核实，并附来源。'
         : '本次指定的 ego-lite 未在本机找到。若任务需要浏览网页，请说明浏览器不可用和未核实的信息。';
-      message = browserInstructions + ' 浏览器不可用或访问失败时保留具体原因，未经用户同意请勿改用其他搜索服务。仅需解释或讨论时直接回答。\n\n' + message;
+      message = browserInstructions + ' 浏览器不可用或访问失败时说明具体原因。仅需解释或讨论时直接回答。\n\n' + message;
     }
     run.turnEnded = false;
     if (run.connection.tool === 'dsh') {

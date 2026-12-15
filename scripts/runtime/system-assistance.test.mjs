@@ -710,3 +710,26 @@ test('Claude note Agent web capability grants web search with no shell or unrela
    assert.equal(receipt.webLookupCompleted,true);
  } finally {await driver.close();}
 });
+
+test('user-directed questions keep source tools, hand off permissions, and share one scoped idea/selection thread',async()=>{
+  const driver=createRuntimeDriver({getConnection:()=>connection});
+  try {
+    let calls=0;
+    const askAgentPermission=async ({summary,choices})=>{
+      assert.match(summary,/browser demo/);
+      calls++;
+      return choices.findIndex(choice=>choice.scope==='deny');
+    };
+    const turn = (requestId,channel,projectId='demo') => driver.assist({...note,requestId,projectId,agentRelay:true,
+      noteThread:{noteId:'one',selectionSession:true,channel}},undefined,{askAgentPermission});
+    const first=await turn('idea-direct','idea');
+    assert.equal(first.output.answer,'choice=decline');
+    assert.equal(first.toolPolicy,'agent-defaults');
+    const next=await turn('selection-direct');
+    assert.equal(next.contextPolicy,'resumed-agent-session');
+    assert.equal(next.sourceSessionId,first.sourceSessionId);
+    assert.notEqual((await turn('check-direct','place-check')).sourceSessionId,first.sourceSessionId);
+    assert.notEqual((await turn('project-scope',undefined,'other')).sourceSessionId,first.sourceSessionId);
+    assert.equal(calls,4);
+  } finally {await driver.close();}
+});

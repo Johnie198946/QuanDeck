@@ -97,7 +97,6 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   notePlaceStatus: () => ipcRenderer.invoke('note-place-status'),
   configureNotePlace: (provider, key) => ipcRenderer.invoke('note-place-configure',provider,key),
   notePlaceGuide: place => ipcRenderer.invoke('note-place-guide',place),
-  notePlaceResearch: place => ipcRenderer.invoke('note-place-research',place),
   searchNotePlace: (provider, query) => ipcRenderer.invoke('note-place-search',provider,query),
   copyCanvasFile: (ownerId, fileId, project) => ipcRenderer.invoke('knowledge-copy-canvas-file', ownerId, fileId, project),
   readKnowledgePicturePreview: (noteId, fileId, enlarged) => ipcRenderer.invoke('knowledge-picture-preview', noteId, fileId, enlarged),

@@ -179,6 +179,7 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
 export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noAnchors,answers,library,imageUrls,revisionEdit,onOpenAnswer,conversation,read,onOpen,renderIdeaSidebar,ideaRuns}:Props) {
   const reading = useReadingDetail();
   const hasCommentDrawer=!!reading;
+  const applied=library.notes.find(note=>note.id===noteId)?.commentEdits;
   const [expandedAnswer,setExpandedAnswer]=useState<string>();
   const applyRevision:NoteRevisionTarget['apply']=revisionEdit.apply;
   const [pins,setPins]=useState<Pin[]>([]);
@@ -229,7 +230,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         for(let line=last;line>=first;line--)if(lines.has(line))return lines.get(line);
       }
       for(const answer of answers) {
-        if(answer.sourceIdeaId || (hasCommentDrawer && answer.parentAnswerId) || !answer.answer.trim()) continue;
+        if(answer.sourceIdeaId || !answer.answer.trim()) continue;
+        // Once written into the note, the reply remains available via its
+        // margin pin and history. Do not repeat its preview in the prose.
+        if(hasCommentDrawer && (answer.parentAnswerId || answer.insertedIntoBodyAt || applied?.['answer:'+answer.id]))continue;
         const selection=previewAnswerSelection(body, answer);
         const line=endingLine(selection);
         if(!selection || !line) continue;
@@ -244,7 +248,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         if(lineAnchor && (anchor.sources?.length || (!hasCommentDrawer && anchor.receipts.some(row=>row.kind==='成果' && row.entry)))) {
           entries(lineAnchor.lineIndex).anchors.push(anchor);
         }
-        if (range && anchor.acknowledged) {
+        if (!hasCommentDrawer && range && anchor.acknowledged) {
           for(const edge of [range.startContainer,range.endContainer]) {
             const line=edge.parentElement?.closest<HTMLElement>('p,li,h1,h2,h3,blockquote');
             if(line && editor!.contains(line)) {line.dataset.receiptAcknowledged='true';emphasized.add(line);}
@@ -279,7 +283,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         if(existing){existing.anchors.push(anchor);existing.x=Math.max(existing.x,x);}
         else points.push({x,y,anchors:[anchor]});
       }
-      if(typeof Highlight==='function') CSS.highlights.set(tone,new Highlight(...ranges));
+      // The reading layout already highlights short selections in NoteCommentTrack.
+      if(!hasCommentDrawer && typeof Highlight==='function') CSS.highlights.set(tone,new Highlight(...ranges));
       const nextTrays:Tray[]=[];
       for(const [line,group] of grouped) {
         const key=group.anchors[0]?.key ?? 'answer:'+group.answers[0].answer.id;
@@ -308,8 +313,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     });
     mutation.observe(editor,{childList:true,characterData:true,subtree:true,attributeFilter:['style','src']});
     root.addEventListener('load',queue,true);
-    return ()=>{clearEmphasis();cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);globalThis.CSS?.highlights?.delete(tone);};
-  },[anchors,answers,body,indexed,noteId,sheet,hasCommentDrawer]);
+    return ()=>{clearEmphasis();cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);if(!hasCommentDrawer)globalThis.CSS?.highlights?.delete(tone);};
+  },[anchors,answers,body,indexed,noteId,sheet,hasCommentDrawer,applied]);
 
   useEffect(()=>{
     if(!opened) return;
@@ -397,7 +402,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     {inlineTrays.map(({host,anchors:group,answers:questions,key})=>{
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
-          <ReadingAnswerMessage key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}
+          <ReadingAnswerMessage inline key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}
             imageUrls={imageUrls} expanded={expandedAnswer===answer.id} onInsert={reading.insertCommentAnswer}
             onSelect={()=>setExpandedAnswer(previous=>previous===answer.id?undefined:answer.id)}/>
         )}</ul> : questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}

@@ -1,3 +1,5 @@
+import {savedFlights} from './projections/projectSpaceCollection';
+import {sourceReplies} from './noteReceipts';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { deriveLedger, taskDependencyReady, type LedgerRow } from "./collaboration";
 import { currentChangeRequestFor } from "./deliveryReview";
@@ -129,9 +131,14 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
     ...((row.status === 'stopped' || row.status === 'failed') && row.partial && {partial: row.partial}),
   }));
   const analysis = chatNote?.body.trim() ? {noteId: chatNote.id, revision: chatNote.revision, text: chatNote.body} : undefined;
+  // The collection owns the deduplication across saved tickets, ideas and scheduled days.
+  const flights = savedFlights(chatNote, projectId)
+    .sort((a,b)=>b.at.localeCompare(a.at)).slice(0,12)
+    .map(({at,text,taskId,noteId})=>({at,text,taskId,noteId}));
   const taskIntakes = projectIntakeMemory(chatNote);
   const records: {quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
-    analysis?: typeof analysis; taskIntakes?: typeof taskIntakes} = {quotes, discussions};
+    analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights} = {quotes, discussions};
+  if (flights.length) records.savedFlights = flights;
   if (taskIntakes.length) records.taskIntakes = taskIntakes;
   if (chat.length) records.chat = chat;
   if (analysis) records.analysis = analysis;
@@ -466,7 +473,26 @@ export function buildProjectRelayMemory(
     (item) => !isGeneratedDiscussionSummaryDecision(snapshot, item),
   );
   const projectNotebook: ProjectNotebookMemory = notebook ?? {quotes: [], discussions: []};
+  // Only public note receipts, never tool logs or private session history.
+  const recentReplies = Object.values(snapshot.tasks).flatMap(task => {
+    if (snapshot.collaboration?.tasks[task.id]?.archived) return [];
+    const origin = task.inputs?.find(input => input.noteSource);
+    if (!origin?.noteSource) return [];
+    const latest = (task.sessionIds ?? []).flatMap(id => {
+      const session = snapshot.sessions[id];
+      return session ? sourceReplies(snapshot, session, task.id, origin.id) : [];
+    }).sort((a,b)=>b.at.localeCompare(a.at))[0];
+    if (!latest) return [];
+    const flights = latest.travelCards?.flatMap(card=>card.kind==='flights' ?
+      card.offers.map(({flightNumber,departure,arrival,segments,returnSegments})=>({
+        flightNumber,from:card.from,to:card.to,date:card.date,departure,arrival,
+        segments:[...segments??[],...returnSegments??[]].map(({number,from,to,departure,arrival})=>({number,from,to,departure,arrival})),
+      })) : []).slice(0,8);
+    return [{sourceNoteId:origin.noteSource.noteId,taskId:task.id,at:latest.at,
+      confirmed:!!latest.replyTurn?.confirmed,answer:latest.text.slice(0,1200),...(flights?.length && {flights})}];
+  }).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6);
   const ledger = {
+    ...(recentReplies.length && {recentNoteReplies:recentReplies}),
     project: {
       id: projectId,
       name: project.name,

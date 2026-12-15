@@ -145,6 +145,7 @@ export interface KnowledgeNote {
   pictureGallery?: import('./notePictureGallery').PictureGallery;
   projectCollectionIndex?: import('./projectCollectionIndex').ProjectCollectionIndex;
   routeCards?: Record<string, import('./maps/noteRouteCards').NoteRouteVersion>;
+  travelSnapshots?: import('./noteTravelSnapshots').NoteTravelSnapshots;
   projectGuideFigures?: Record<string, GuideFigure>;
   projectFlights?:{id:string;revision:string;fields:Record<string,string>}[];
   projectBriefing?: {

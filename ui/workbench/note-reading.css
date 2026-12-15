@@ -123,11 +123,12 @@
 }
 .qr-reading-cover textarea:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 .qr-reading-main .qd-writer-content img[data-note-image] { cursor: zoom-in; }
-.qr-reading-main .qd-writer-content [data-reading-end] { padding-inline-end: 20px; }
-.qr-reading-main .qd-writer-content [data-reading-emphasis] {
-  font-size: 1.14em; font-weight: 700; color: var(--qr-ink);
+/* The editor keeps semantic bold. The answer palette stays in the reply. */
+.qr-reading-main .qd-writer-content strong[data-answer-highlight]:not(:where([contenteditable=false] *)) {
+  padding: 0; border-radius: 0; color: inherit; background: none; font-weight: 650;
 }
-.qr-reading-main .qd-writer-content [data-reading-emphasis] [data-reading-emphasis] { font-size: inherit; }
+.qr-reading-main .qd-writer-content > :is(ol,ul) > li::marker { color: var(--qr-muted); font-variant-numeric: tabular-nums; }
+.qr-reading-main .qd-writer-content > :is(ol,ul) > li + li { margin-block-start: .38em; }
 .qr-change-pins { position: absolute; inset: 0; pointer-events: none; }
 .qr-change-pins button {
   position: absolute; transform: translateY(-50%); display: grid; place-items: center; width: 20px; height: 24px;
@@ -135,6 +136,14 @@
 }
 .qr-change-pins button span { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--qr-accent); }
 .qr-change-pins button:hover span,.qr-change-pins button[aria-expanded=true] span { background: var(--qr-ink); }
+/* One quiet stroke per revision in the left gutter, opposite the comment pins. */
+.qr-reading-main .qr-change-pins button[data-reading-pin^="edit-"] { width: min(20px,var(--sheet-margin)); }
+.qr-reading-main .qr-change-pins button[data-reading-pin^="edit-"] span {
+  width: 3px; height: 15px; border-radius: 3px; background: var(--qr-line);
+}
+.qr-reading-main .qr-change-pins button[data-reading-pin^="edit-"]:is(:hover,:focus-visible,[aria-expanded=true]) span {
+  background: var(--qd-done);
+}
 .qr-change-pins button:focus-visible { outline: 2px solid var(--qr-accent); outline-offset: -2px; }
 @media (max-width: 760px) {
   .qr-reading-aside { height: calc(100dvh - var(--qd-note-header-height,0px)); max-height: calc(100dvh - var(--qd-note-header-height,0px)); animation: qr-mobile-reading-drawer 230ms cubic-bezier(.15,.69,.23,1) both; border-inline-start: 1px solid var(--qr-line); box-shadow: -5px 0 22px #20242019; }
@@ -192,6 +201,15 @@ html[data-motion=reduced] :is(.qr-reading-layout,.qr-reading-aside,.qr-local-map
 /* A4 height at CSS reference resolution. Padding stays outside the saved text. */
 .qd-notes-shell .qr-reading-main .qd-writer-sheet .qd-writer-content[contenteditable="true"] {
   padding-block-end: 297mm;
+  cursor: text;
+}
+/* The gap is a writing aid, not stored indentation. Chromium can copy
+   paragraph attributes on Enter, so only the first marker takes space. */
+.qd-notes-shell .qr-reading-main .qd-writer-sheet .qd-writer-content:focus:has(> [data-writing-line]) {
+  padding-block-end: max(0px, calc(297mm - var(--qd-writing-offset, 0px)));
+}
+.qr-reading-main .qd-writer-content:focus > :nth-child(1 of [data-writing-line]) {
+  padding-block-start: var(--qd-writing-offset, 0px);
 }
 
 .qr-reading-aside {background:white;border:1px solid var(--qr-line,#dedfe2);border-radius:14px 0 0 14px;box-shadow:-8px 0 28px #14233116;}
