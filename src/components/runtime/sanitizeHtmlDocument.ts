@@ -31,7 +31,12 @@ export function prepareHtmlPreview(source: string, externalImages = false) {
       }
       node.removeAttribute(attribute.name);
     }
-    if (tag === 'a' && node.hasAttribute('href') && !node.getAttribute('href')!.startsWith('#')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
+    if (tag === 'a' && node.hasAttribute('href')) {
+      const href = node.getAttribute('href')!;
+      // A bare fragment in srcdoc resolves against the host page, leaving the presentation.
+      if (href.startsWith('#')) node.setAttribute('href', 'about:srcdoc' + href);
+      else { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
+    }
     if (tag === 'img') { node.setAttribute('loading', 'lazy'); node.setAttribute('referrerpolicy', 'no-referrer'); }
     if (tag === 'input') { node.setAttribute('type', 'checkbox'); node.setAttribute('aria-label', node.getAttribute('aria-label') || '清单事项'); }
   }

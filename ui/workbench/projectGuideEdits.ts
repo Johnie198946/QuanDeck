@@ -23,6 +23,23 @@ function guideOwner(library:KnowledgeLibrary,project:Project) {
   return note;
 }
 
+type BriefingSettings = NonNullable<KnowledgeNote['projectBriefing']>;
+export function saveBriefingSettings(project:Project,previous:string|undefined,patch:Partial<Omit<BriefingSettings,'revision'>>) {
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    if(note.projectBriefing?.revision!==previous)throw Error('汇报设置已更新，请重新打开后再试。');
+    note.projectBriefing={...note.projectBriefing,...patch,revision:crypto.randomUUID()};
+  },analysisNoteId(project.id));
+}
+
+export function restoreGuideChapter(project:Project,key:string,revision:string) {
+  return mutateKnowledge(library=>{
+    const edits=guideOwner(library,project).projectGuideEdits;
+    if(edits?.[key]?.revision!==revision)throw Error('章节已在另一窗口更新。');
+    delete edits[key];
+  },analysisNoteId(project.id));
+}
+
 export function saveProjectOutcome(project:Project,previous:string|undefined,draft:import('../../src/data/outcomeGuide').OutcomeGuide) {
   return mutateKnowledge(library=>{
     const note=guideOwner(library,project);

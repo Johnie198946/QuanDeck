@@ -88,8 +88,8 @@ export function PendingGuideContent(props:ChapterProps) {
   return <><GuideContent {...props} text={props.chapter.text}/><Sources {...props}/></>;
 }
 
-interface EditProps {library:KnowledgeLibrary;chapter:GuideChapter;project:Snapshot['project'];entry:ReturnType<typeof chapterView>;materials:Map<string,ProjectCollectionItem>;onDone:()=>void}
-function ChapterEditor({chapter,project,entry,materials,library,onDone}:EditProps) {
+interface EditProps {fixedTitle?:boolean;library:KnowledgeLibrary;chapter:GuideChapter;project:Snapshot['project'];entry:ReturnType<typeof chapterView>;materials:Map<string,ProjectCollectionItem>;onDone:()=>void}
+export function ChapterEditor({chapter,project,entry,materials,library,onDone,fixedTitle}:EditProps) {
   const [sourceHash]=useState(()=>guideSourceHash(chapter));
   const [base]=useState(entry),[title,setTitle]=useState(entry.title),[text,setText]=useState(entry.text);
   const [figure,setFigure]=useState<GuideFigure|null|undefined>(entry.edit?.figure),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -110,8 +110,8 @@ function ChapterEditor({chapter,project,entry,materials,library,onDone}:EditProp
     } catch(e){setError(e instanceof Error?e.message:'章节保存失败。');setBusy(false);}
   }
   return <form className="qsg-editor qd-form-fields" aria-label="编辑章节" onSubmit={e=>{e.preventDefault();void save();}}>
-    <label>章节标题<input value={title} disabled={busy} required autoFocus onChange={e=>setTitle(e.target.value)}/></label>
-    <label>正文<textarea rows={8} value={text} disabled={busy} onChange={e=>setText(e.target.value)}/></label>
+    {!fixedTitle && <label>章节标题<input value={title} disabled={busy} required autoFocus onChange={e=>setTitle(e.target.value)}/></label>}
+    <label>正文<textarea autoFocus={fixedTitle} rows={8} value={text} disabled={busy} onChange={e=>setText(e.target.value)}/></label>
     {displayFigure && <div className="qsg-editor-photo"><img src={displayFigure.url} alt="当前章节配图"/><label>图片说明
       <input value={displayFigure.caption} disabled={busy} onChange={e=>setFigure({...displayFigure,caption:e.target.value})}/></label></div>}
     {displayFigure && materials.size>0 && <label>配图来源

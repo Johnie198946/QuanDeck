@@ -147,6 +147,12 @@ export interface KnowledgeNote {
   routeCards?: Record<string, import('./maps/noteRouteCards').NoteRouteVersion>;
   projectGuideFigures?: Record<string, GuideFigure>;
   projectFlights?:{id:string;revision:string;fields:Record<string,string>}[];
+  projectBriefing?: {
+    revision:string;
+    audience?:import('./leadershipBriefing').BriefingAudience;
+    innovation?:boolean;
+    presentation?:{name:string; html:string};
+  };
   projectGuideEdits?: Record<string, GuideChapterEdit>;
   projectOutcome?: import('./outcomeGuide').OutcomeGuide;
   /** Read old saved results in the official guide until they are regenerated. */

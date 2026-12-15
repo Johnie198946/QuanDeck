@@ -21,6 +21,8 @@ import { ProjectGuideChapter } from './ProjectGuideChapter';
 import {OrganizeProjectOutcome} from './ProjectOutcomeNote';
 import {outcomeGuideFormats} from '../../src/data/outcomeGuide';
 import './project-space-guide.css';
+import {BriefingWorkspace} from './BriefingWorkspace';
+import {TemplateSelect} from './BriefingOptions';
 
 export { projectGuideSummary } from './projectSpaceGuideData';
 
@@ -58,7 +60,9 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const chosenEdition = publications.some(row=>row.id===versionId) || (acceptedEdition && versionId==='accepted');
   const livePlan = chosenEdition ? undefined : travelPlan;
   const currentNote = !chosenEdition && !!outcome;
-  const version = livePlan || currentNote ? undefined : publishedVersion;
+  const currentTemplate=snapshot.project.outcomeNoteTemplate ?? (template==='briefing' ? template : outcome?.template ?? template);
+  const liveBriefing=!chosenEdition && currentTemplate==='briefing' && !travelPlan;
+  const version = livePlan || currentNote || liveBriefing ? undefined : publishedVersion;
   const plannedChapters = livePlan ? livePlan.days.flatMap((day,index) => {
     if (splitDayId ? day.id!==splitDayId : !day.items.length) return [];
     const heading = tripDayLabel(livePlan,index);
@@ -67,23 +71,39 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     return [{chapter,day}];
   }) : [];
   const itinerary = new Map(plannedChapters.map(item=>[item.chapter.id,item]));
-  const regular=livePlan ? plannedChapters.map(item=>item.chapter) : currentNote && publishedVersion ? [] : deliveryChapters;
+  const regular=livePlan ? plannedChapters.map(item=>item.chapter) : (currentNote || liveBriefing) && publishedVersion ? [] : deliveryChapters;
   const chapters:GuideChapter[]=currentNote && outcome && !splitDayId
     ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome},...regular]
     : regular;
   const title=version?.title || livePlan?.title || snapshot.project.name;
-  const showVersions=travelPlan ? publications.length>0 || deliveryChapters.length>0 : outcome ? publications.length>0 || acceptedEdition : publications.length>1;
-  const editionKey=currentNote||livePlan?'':version?.id??'accepted';
+  const showVersions=liveBriefing ? publications.length>0 : travelPlan ? publications.length>0 || deliveryChapters.length>0 : outcome ? publications.length>0 || acceptedEdition : publications.length>1;
+  const editionKey=currentNote||livePlan||liveBriefing?'':version?.id??'accepted';
   const date=version?.at??chapters.reduce((latest,chapter)=>chapter.at>latest?chapter.at:latest,'');
   const coverDate=date && Number.isFinite(Date.parse(date))?new Date(date).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:snapshot.project.timeZone}):'';
-  const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : currentNote && outcome ? outcome.template : template;
+  const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : livePlan ? 'travel' : currentTemplate;
+  const organize=canOrganize && <OrganizeProjectOutcome project={snapshot.project} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
+  const versionSelect=showVersions && <label className="qsg-select">{travelPlan?'阅读版本':'已发布报告'}
+      <select className="qd-select" value={editionKey} onChange={e=>{setVersionId(e.target.value||undefined);onChooseEdition?.(!!e.target.value);}}>
+        {(travelPlan || outcome || currentTemplate==='briefing') && <option value="">{travelPlan && !outcome?'当前行程':'当前成果笔记'}</option>}
+        {(travelPlan || outcome || currentTemplate==='briefing') && acceptedEdition && <option value="accepted">已验收成果</option>}
+        {publications.map(row=><option value={row.id} key={row.id}>{row.title} · v{row.version}</option>)}
+      </select></label>;
+  const picker=canOrganize && !travelPlan && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate}
+    onChange={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
+  if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
+    {error && <p role="alert">{error}</p>}
+    <BriefingWorkspace key={editionKey} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
+      title={title} controls={<>{picker}{versionSelect}</>} organize={organize} materials={materials} id={id}
+      onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
+  </div>;
   return <div className="qsg-reader" data-template={editionTemplate}>
+    {picker && <div className="qbr-bar">{picker}</div>}
     <header className="qsg-cover"><div className="qsg-cover-text">
       <div className="qsg-cover-meta"><span>{version?'已发布成果':'项目成果笔记'}</span>{version && <span>v{version.version}</span>}{currentNote && outcome && <span>{outcomeGuideFormats[editionTemplate]?.label}</span>}</div>
       <h2 className={livePlan ? undefined : guideTitleFont(title)}>{title}</h2>
       {snapshot.project.description && <p>{itineraryDisplayText(snapshot.project.description)}</p>}
       {chapters.length>0 && <div className="qsg-edition"><span><Icon name="list-bullets" size={12}/>{splitDayId && livePlan ? livePlan.days.length : chapters.length} 个章节</span>{coverDate && <time dateTime={date}>{coverDate}</time>}</div>}
-      {canOrganize && <OrganizeProjectOutcome project={snapshot.project} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>}
+      {organize}
     </div><div className="qsg-cover-figure">
       {cover?<img className="qsg-cover-picture" src={cover} alt=""/>:<ProjectCover project={snapshot.project}/>}
       <button type="button" ref={coverButton} aria-label="编辑封面" title="编辑封面" disabled={!ready} aria-haspopup="dialog" onClick={()=>setChoosing(true)}><Icon name="pencil" size={13}/><span>编辑封面</span></button>
@@ -93,12 +113,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     }}/>}
     {error && <p role="alert">{error}</p>}
 
-    {showVersions && <label className="qsg-select">{travelPlan?'阅读版本':'已发布报告'}
-      <select className="qd-select" value={editionKey} onChange={e=>{setVersionId(e.target.value||undefined);onChooseEdition?.(!!e.target.value);}}>
-        {(travelPlan || outcome) && <option value="">{outcome?'当前成果笔记':'当前行程'}</option>}
-        {(travelPlan || outcome) && acceptedEdition && <option value="accepted">已验收成果</option>}
-        {publications.map(row=><option value={row.id} key={row.id}>{row.title} · v{row.version}</option>)}
-      </select></label>}
+    {versionSelect}
     {(!travelPlan || !!note?.projectFlights?.length) && !versionId && <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights} allowNew={!travelPlan}/>}
     {chapters.length>0?<div className="qsg-layout" key={editionKey} data-day-strip={!!(livePlan && splitDayId) || undefined}>
       {!(livePlan && splitDayId) && <nav className="qsg-toc" aria-label="成果目录"><h3>目录</h3><ol>{chapters.map((chapter,index)=>{
@@ -114,8 +129,8 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
         template={editionTemplate} snapshot={snapshot} chapter={chapter} library={library} note={note} versionId={version?.id} materialById={materials} onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>;
       })}</div>
     </div>:<div className="qsg-empty"><Icon name="bookmark" size={23}/><div>
-      <h3>{livePlan?'尚未安排行程':template==='briefing'?'暂无汇报':'尚无已验收成果'}</h3>
-      <p>{livePlan?'先在「想去」收藏地点，再设置出行天数。':template==='briefing'?'确认带有 HTML 汇报文件的任务回复，或验收任务交付后，即可在这里阅读。':'任务通过验收后，交付内容会在这里汇集成篇。'}</p>
+      <h3>{livePlan?'尚未安排行程':'尚无已验收成果'}</h3>
+      <p>{livePlan?'先在「想去」收藏地点，再设置出行天数。':'任务通过验收后，交付内容会在这里汇集成篇。'}</p>
     </div></div>}
   </div>;
 }

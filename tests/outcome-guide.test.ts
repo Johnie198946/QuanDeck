@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {briefingSections} from '../src/data/leadershipBriefing';
+import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {outcomeGuideSources,readOutcomeGuide} from '../src/data/outcomeGuide';
 import {applyCollaboration} from '../src/data/collaboration';
@@ -36,7 +38,21 @@ console.log('Outcome draft uses scoped collection and pending task results while
 
 const untitled=outcomeGuideSources({...project,project:{...project.project,outcomeNoteTemplate:undefined}},library);
 assert.equal(untitled.fixedTemplate,undefined);
-assert.equal(readOutcomeGuide({template:'briefing',title:'进展汇报',body:'## 已取得成果',sourceIds:['S1']},'new',untitled).template,'briefing');
+assert.throws(()=>readOutcomeGuide({template:'briefing',title:'进展汇报',body:'## 已取得成果',sourceIds:['S1']},'new',untitled),/六部分/);
+const body=briefingSections.map(({title},i)=>'## 0'+(i+1)+' '+title+'\n\n测试内容 [S1]').join('\n\n');
+assert.equal(readOutcomeGuide({template:'briefing',title:'进展汇报',body,sourceIds:['S1']},'new',untitled).template,'briefing');
+const report={...project,project:{...project.project,name:'TokenOps 试点',outcomeNoteTemplate:'briefing' as const}};
+const withOptions=structuredClone(library);
+const defaultInput=outcomeGuideSources(report,withOptions);
+assert.match(defaultInput.briefing!,/部门领导/);
+withOptions.notes[0].id=analysisNoteId(project.project.id);
+withOptions.notes[0].projectBriefing={revision:'1',audience:'executive',innovation:false};
+const changedInput=outcomeGuideSources(report,withOptions);
+assert.match(changedInput.briefing!,/公司高层/);
+assert.notEqual(defaultInput.sourceKey,changedInput.sourceKey);
+withOptions.notes[0].projectBriefing.presentation={name:'example.html',html:'PRIVATE_PRESENTATION'};
+assert.equal(changedInput.sourceKey,outcomeGuideSources(report,withOptions).sourceKey);
+assert.doesNotMatch(JSON.stringify(outcomeGuideSources(report,withOptions)),/PRIVATE_PRESENTATION/);
 assert.equal(readOutcomeGuide({template:'notebook',title:'项目记录',body:'## 成果概览',sourceIds:['S1']},'new',untitled).template,'notebook');
 assert.throws(()=>readOutcomeGuide({template:'travel',title:'类型冲突',body:'## 行程',sourceIds:['S1']},'new',input),/按格式/);
 

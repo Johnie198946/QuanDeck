@@ -54,11 +54,15 @@ export function OrganizeProjectOutcome({project,current,disabled,onSaved}:{
   </div>;
 }
 
+export function OutcomeMarkdown({text}:{text:string}) {
+  return <div className="qd-answer-content"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm,answerEmphasis]} components={{img:()=>null}}>{text}</ReactMarkdown></div>;
+}
+
 export function ProjectOutcomeContent({outcome,text,onTask,onMaterial}:{
   outcome:OutcomeGuide;text:string;onTask?:(id:string,itemId?:string)=>void;onMaterial?:(id:string)=>void;
 }) {
   return <>
-    <div className="qd-answer-content"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm,answerEmphasis]} components={{img:()=>null}}>{text}</ReactMarkdown></div>
+    {text && <OutcomeMarkdown text={text}/>}
     <footer className="qsg-sources" aria-label="整理来源">
       {outcome.sources.map(source=>{
         const label=source.id+' · '+source.title+' · '+source.status;

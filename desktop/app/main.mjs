@@ -1070,7 +1070,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       if(!connection)throw Error('请先在设置中连接支持分析的 Agent');
       const templates=Object.keys(outcomeGuideFormats);
       const format=Object.entries(outcomeGuideFormats)
-        .map(([id,{label,sections}])=>id+'（'+label+'）：'+sections).join('\n');
+        .filter(([id])=>!input.fixedTemplate || id===input.fixedTemplate)
+        .map(([id,{label,sections}])=>id+'（'+label+'）仅选用此类型时遵循以下要求\n'+(id==='briefing'?input.briefing:sections)).join('\n');
       const request={kind:'project-outcome-guide',requestId,projectId,tool:connection.tool,connectionId:connection.connectionId,timeoutMs:120000,
         outputSchema:{type:'object',additionalProperties:false,required:['template','title','body','sourceIds'],
           properties:{template:{type:'string',enum:input.fixedTemplate?[input.fixedTemplate]:templates},
@@ -1091,6 +1092,11 @@ if (ownsInstance) app.whenReady().then(async () => {
       signal.throwIfAborted();
       if(!available())throw Error('项目已移除或正在维护');
       if(!isAnalysisReceipt(receipt,request))throw Error('Agent 回复与本次整理请求不匹配');
+      if(input.briefing) {
+        const current=await (await ensureCore()).getProjectSnapshot(projectId);
+        if(!current || !available() || input.sourceKey!==outcomeGuideSources(current,readKnowledge()).sourceKey)
+          throw Error('汇报设置或项目资料已更新，请重新整理。');
+      }
       return readOutcomeGuide(receipt.output,requestId,input);
     });
   });
