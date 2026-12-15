@@ -28,7 +28,7 @@ export async function saveReceiptChoice(snapshot:Snapshot,props:ReceiptChoice) {
   if(material)return addProjectReceiptRecord(snapshot.project,id,material.title,material.body,source);
   const turn=receipt.replyTurn;
   return collectProjectFlight(snapshot.project,id,{
-    ...fields,collectionStatus:'saved',sourceReceiptId:source.receiptId,sourceTaskId:source.taskId,sourceProjectId:source.projectId,
+    ...fields,collectionStatus:'saved',collectedAt:new Date().toISOString(),sourceReceiptId:source.receiptId,sourceTaskId:source.taskId,sourceProjectId:source.projectId,
     ...(turn && {sourceSessionId:turn.sessionId,sourceRunId:turn.runId,sourceRoundId:turn.roundId}),
   },workspaceNoteTemplate(snapshot,[],true)==='travel');
 }

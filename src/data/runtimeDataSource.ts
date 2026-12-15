@@ -1669,6 +1669,11 @@ class RuntimeSource {
       const requests = rt.requests ??= rt.request ? { [rt.request.id]: rt.request } : {};
       if (event.status && ['paused', 'done', 'cancelled', 'failed'].includes(event.status)) for (const id of Object.keys(requests)) delete requests[id];
       if (event.requestResolved) { delete requests[event.requestResolved]; if (rt.controlPending === 'reply') delete rt.controlPending; }
+      if (rt.purpose === 'execution' && (event.message?.role === 'user' || event.message?.role === 'system')) {
+        rt.progressTurnStartedAt = event.at;
+        s.step = null;
+        delete s.percent;
+      }
       // Different source operations can share a redacted display label. Keep the
       // new event without persisting or displaying the raw command in the chat history.
       const changedSourceStep = !!event.step?.label && event.step.label !== s.step?.label;

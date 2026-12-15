@@ -20,8 +20,9 @@ const navigation: { page: MainPage; label: string; icon: IconName }[] = [
 
 type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 
-export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
+export function ProductNavigation({ page, onOpenTask, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
   onSettings: (section?:string) => void;
+  onOpenTask:(projectId:string,taskId:string,itemId?:string)=>void;
   onOpenReport: () => void;
   reportOpen: boolean;
   projects: Snapshot[];
@@ -45,7 +46,7 @@ export function ProductNavigation({ page, onNavigate, onSettings, onOpenReport, 
     </nav>
     {workbench && reportButton}
     <div className="qd-rail-footer">
-      {!offline && <RunningRailActivity projects={projects} onOpen={()=>onNavigate('monitor')}/>}
+      {!offline && <RunningRailActivity projects={projects} onOpenTask={onOpenTask} onOpen={()=>onNavigate('monitor')}/>}
       {!workbench && reportButton}
       <button className="qd-product-settings" type="button" popoverTarget={workbench?"qd-account-menu":undefined} onClick={workbench?undefined:()=>onSettings()} aria-haspopup={workbench?"true":"dialog"} aria-label="设置" title="个人资料与设置">
         <span className="qd-product-avatar" aria-hidden="true">

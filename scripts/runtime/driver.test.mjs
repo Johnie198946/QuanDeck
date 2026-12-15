@@ -12,6 +12,24 @@ const connection={connectionId:'test',tool:'dsh',binary,nodePath:process.execPat
 const wait=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}assert.fail('event not received');};
 const make=(options={})=>createRuntimeDriver({getConnection:()=>({...connection,...options.connection}),commandInvocation,...options});
 const input={dispatchId:'dispatch1',connectionId:'test',projectId:'p1',taskId:'t1',agentId:'dsh',prompt:'hello'};
+test('Codex previews only stream public execution deltas for the current thread and turn',async()=>{
+  for(const purpose of ['execution','discussion']) {
+    const previews=[];
+    const driver=make({connection:{tool:'codex'},onReplyPreview:event=>previews.push(event)});
+    try {
+      const {runId}=await driver.run({...input,agentId:'codex',purpose,prompt:'stream-public-reply'});
+      await wait(()=>driver.read(runId).events.some(event=>event.turnCompleted));
+      const events=driver.read(runId).events;
+      assert.deepEqual(previews,purpose==='execution' ? ['正在','核对'].map(delta=>({
+        runId,projectId:'p1',taskId:'t1',itemId:undefined,messageId:'answer',delta
+      })) : []);
+      if(purpose==='execution'){
+        assert.deepEqual(events.filter(event=>event.step).map(event=>event.step.label),['输出','正在搜索网页','正在运行任务工具']);
+        assert.deepEqual(events.filter(event=>event.reply).map(event=>event.reply.text),['正在核对']);
+      }
+    } finally { await driver.close(); }
+  }
+});
 test('closing the application preserves an idle review wait without turning an explicit stop into one',async()=>{
   for (const manualStop of [false,true]) {
     const driver = make();

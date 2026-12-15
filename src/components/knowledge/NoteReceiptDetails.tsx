@@ -144,6 +144,7 @@ interface Props {
   onSelect: () => void;
   message?:boolean;
   inline?:'latest'|'normal';
+  previous?:boolean;
   onComment?: (trigger:HTMLElement) => void;
   onOpen: OpenNoteReceipt;
 }
@@ -241,7 +242,7 @@ function inlineReplyExcerpt(body:string) {
   return resultExcerpt(opening.join('\n'),72);
 }
 
-export function NoteReceiptDetails({ row, expanded, unread, project, message, inline, onSelect, onOpen, onComment }: Props) {
+export function NoteReceiptDetails({ row, expanded, unread, project, message, inline, previous, onSelect, onOpen, onComment }: Props) {
   const latest=inline==='latest';
   const note=useContext(ReceiptNote);
   const noteId=note?.id;
@@ -263,10 +264,21 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
   const excerpt = !expanded && (row.kind === '成果' || row.kind === '回复') ?
     inline ? inlineReplyExcerpt(workingBody ?? originalBody) : resultExcerpt(workingBody ?? originalBody, 72) : '';
   const icon = row.kind === '成果' ? 'inbox' : row.kind === '分工' ? 'merge' : row.kind === '回复' ? 'message' : 'alert';
-  return <NoteResultCard resultKind="task" data-kind={row.kind} data-latest={latest || undefined} icon={icon}
-    label={(latest?'最新':'')+row.kind+(version ? ' · v'+version : '')} title={alertPrefix?.[2] || row.title}
-    metadata={<><span className="qnr-project">{row.projectName}</span>{date && <time dateTime={row.at}>{date}</time>}{unread && <i aria-label="未读"/>}</>}
-    status={<span className="qnr-badge-state" data-state={status}>{status}</span>} excerpt={excerpt}
+  // In the note, the request immediately precedes the reply. Keep its context
+  // accessible without repeating it as a second heading above the answer.
+  const compact=!!inline && row.kind==='回复';
+  const label=previous ? '上次回复' : (latest?'最新':'')+row.kind;
+  const showStatus=!compact || (expanded && (status==='待确认' || status==='已确认'));
+  const stamp=compact && date && new Date(row.at).toDateString()===new Date().toDateString()
+    ? new Date(row.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}) : date;
+  const preview=compact ? expanded || (latest && !previous) ? 'featured' : 'compact' : undefined;
+  return <NoteResultCard resultKind="task" data-kind={row.kind} data-latest={latest || undefined}
+    data-preview={preview} data-previous={previous || undefined} icon={icon} label={label+(version ? ' · v'+version : '')}
+    contextTitle={compact ? [row.projectName,row.title,status].join(' · ') : undefined}
+    title={compact ? '' : alertPrefix?.[2] || row.title}
+    metadata={<>{!compact && <span className="qnr-project">{row.projectName}</span>}{date && <time title={date} dateTime={row.at}>{stamp}</time>}{unread && <i aria-label="未读"/>}</>}
+    status={showStatus && <span className="qnr-badge-state" data-state={status}>{status}</span>}
+    excerpt={compact && !excerpt ? '查看完整回复' : excerpt}
     expanded={expanded} onSelect={onSelect} data-clip-note={collectible?noteId:undefined} data-clip-receipt={collectible?row.id:undefined}
     data-clip-project={collectible?row.projectId:undefined} data-clip-task={collectible?row.taskId:undefined}>
       {!inline && (row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} noteId={noteId} projectId={row.projectId} outputId={row.entry?.record.outputId} files={note?.attachments}/>}

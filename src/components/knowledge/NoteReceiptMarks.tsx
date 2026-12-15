@@ -14,6 +14,8 @@ import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Snapshot } from '../../data/types';
 import { NoteReceiptDetails } from './NoteReceiptDetails';
+import { noteTaskProgress } from './NoteTaskProgress';
+import { ActiveProgress } from '../ui/ActiveProgress';
 import { createPortal } from 'react-dom';
 import {ReadingAnswerMessage} from '../../../ui/workbench/ReadingUpdateEntry';
 import { isCommentReceipt, receiptSelection, unreadReceiptCount, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
@@ -122,6 +124,8 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
       scroller.scrollTop+=bounds.top-view.top-48;
     if(focus)card.querySelector<HTMLButtonElement>('.qnr-record-head')?.focus({preventScroll:true});
   },[newest?.id,open]);
+  const activity=anchors.length && records.some(row=>row.kind==='回复')
+    ? noteTaskProgress(anchors[0].noteId,anchors,projects).reverse() : [];
   const tasks=new Map<string,{projectId:string;taskId:string;title:string;received:boolean}>();
   for(const anchor of anchors) {
     for(const source of anchor.sources ?? []) {
@@ -135,14 +139,18 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
     const rows=records.filter(row=>row.projectId===task.projectId && row.taskId===task.taskId &&
       (includeDeliveries || row.kind!=='成果' || !row.entry));
     const replies=rows.filter(row=>row.kind==='回复');
+    const live=replies.length ? activity.find(run=>run.project===project && run.taskId===task.taskId) : undefined;
     const older=replies.slice(0,-1);
     const latest=replies.at(-1)?.id;
     const showHistory=(!!latest && history[key]===latest) || older.some(row=>row.id===expanded);
     const visible=showHistory ? rows : rows.filter(row=>row.kind!=='回复' || row===replies.at(-1));
     const unread=older.filter(row=>!row.silent && !read?.includes(row.id)).length;
     return <section key={key} ref={current && rows.includes(current)?group:undefined} className="qnr-inline-receipt" aria-label={'任务回执 · '+task.title}>
-      {(!task.received || !replies.length || older.length>0) && <header>
-        {(!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
+      {(live || !task.received || !replies.length || older.length>0) && <header>
+        {live ? <span className="qnr-live">
+          {live.pending ? live.progress.label : <ActiveProgress name={task.title}
+            value={live.progress.value} total={live.progress.total} text={live.progress.label}/>}
+        </span> : (!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
           {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>}
         {!!older.length && <button type="button" className="qnr-history" aria-expanded={showHistory} onClick={()=>{
           if(older.some(row=>row.id===expanded))setOpen(undefined);
@@ -154,7 +162,8 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
       </header>}
       {!!visible.length && <ul className="qnr-records">{visible.map(row=>
         <HtmlAnnotationScope key={row.id} scope={reading && isCommentReceipt(row) && project && !project.tasks[row.taskId]?.manualClosure ? receiptAnnotationScope(row) : undefined}
-          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message inline={row.id===latestId?'latest':'normal'} expanded={expanded===row.id}
+          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message
+          inline={row.id===latestId?'latest':'normal'} previous={!!live && row.id===latest} expanded={expanded===row.id}
           unread={!row.silent && !read?.includes(row.id)} onOpen={onOpen}
           onSelect={()=>{
             if(!row.silent && !read?.includes(row.id))onRead(row.id);

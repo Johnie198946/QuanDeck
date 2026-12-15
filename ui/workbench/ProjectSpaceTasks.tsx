@@ -1,6 +1,6 @@
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { ProjectSpacePlanning } from './ProjectSpacePlanning';
-import { ProjectSpaceTaskStream } from './ProjectSpaceTaskStream';
+import { ProjectSpaceTaskStream, useTaskStream } from './ProjectSpaceTaskStream';
 import {assignedAgent} from '../../src/data/projections/analysisTaskExecution';
 import { rehypeReplyPhotos } from '../../src/components/results/rehypeReplyPhotos';
 import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
@@ -17,11 +17,11 @@ import {plainDeliveryIssue, publicResearchStatus} from '../../src/data/publicRes
 import { ActivityReply } from '../../src/components/deck/ActivityReply';
 import { FigureCode } from '../../src/components/runtime/FigureCode';
 import { TaskDrawerResize, useTaskDrawerWidth } from './TaskDrawerResize';
-import { AnswerStream } from './AnswerStream';
-import { desktopHost } from '../../src/integration/desktop';
+import { projectSpaceExecutionState } from '../../src/data/projections/taskExecutionStream';
+export { projectSpaceExecutionState };
 import {TaskBriefCards} from './TaskBriefCards';
 import { taskOutputMarkdown } from './taskOutputMarkdown';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -35,7 +35,6 @@ import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { TaskPriorityStatus } from '../../src/components/ui/TaskPriorityStatus';
 import { planningTask } from '../../src/data/projectPlanning';
 import { confirmRelayReplyCommand, taskDependencyReady, taskKey } from '../../src/data/collaboration';
-import { sessionView } from '../../src/data/derive';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
 import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
@@ -61,37 +60,6 @@ interface Props {
   onOpenWorkflow: (taskId: string, itemId?: string) => void;
 }
 
-const tabs = ['进展记录', '任务成果', '验收标准'] as const;
-export function projectSpaceExecutionState(branch: ProjectBranch) {
-  const fallback = {running:false, label:branch.status};
-  if (branch.row.session?.runtime?.relay && !branch.task.manualClosure) return {running:branch.row.session.status==='running' && branch.tone==='neutral' && branch.status!=='已取消' && !branch.row.session.runtime.stoppedConfirmed,label:branch.status};
-  if (branch.task.manualClosure || branch.tone === 'done' || branch.tone === 'interrupted') return fallback;
-  const ledger = branch.row.snapshot.collaboration;
-  const key = taskKey(branch.taskId,branch.itemId);
-  const owner = ledger?.tasks[key];
-  if (branch.status==='待验收' && pendingReviewSubmission(branch.row.snapshot,key)) return fallback;
-  const claim = owner?.activeRunId ? ledger?.runs[owner.activeRunId] : undefined;
-  const current = claim?.key === key && claim.purpose === 'execution' ? claim : undefined;
-  // The ledger's task state includes queued claims. Prefer the source's execution state.
-  if (current) {
-    const phases = {
-      queued:'排队中',waiting_input:'待回复',waiting_permission:'待授权',paused:'已暂停',
-      succeeded:'本轮已结束',failed:'执行失败',cancelled:'已取消',lost:'执行中断',
-    };
-    if (current.status !== 'running') return {running:false,label:phases[current.status]};
-    if (current.sessionId !== branch.row.session?.id) return {running:true,label:'执行中'};
-  }
-  if (branch.row.session) {
-    const session=branch.row.session;
-    if(session.runtime?.disconnected)return {running:false,label:'执行中断'};
-    if(session.runtime?.stoppedConfirmed && session.status==='running')return {running:false,label:'已暂停'};
-    return {running:sessionView(session) === 'running',label:branch.status};
-  }
-  if (owner && ['paused','blocked','in_review','cancelled','done','failed'].includes(owner.status)) return fallback;
-  const running = current?.status === 'running' || branch.status === '执行中' || branch.item?.status === 'running';
-  return {running,label:running?'执行中':branch.status};
-}
-
 function isProjectSpaceTaskRunning(branch: ProjectBranch) {
   return projectSpaceExecutionState(branch).running;
 }
@@ -110,7 +78,7 @@ export function ProjectSpaceTaskOwner({branch}:{branch:ProjectBranch}) {
     || (!branch.item && (branch.task.noteWork?.agentId || branch.task.scheduleDispatch?.agentId));
   const agent = snapshot.agents.find(candidate=>candidate.id===agentId);
   return <span className="qps-task-owner">
-    {agent ? <AgentLogo size={18} agent={agent} tool={session?.runtime?.connection.tool}/> : <Icon name="user" size={14}/>}
+    {agent ? <AgentLogo size={18} agent={agent} tool={session?.runtime?.connection?.tool}/> : <Icon name="user" size={14}/>}
     {agent?.name || taskOwner(branch)}
   </span>;
 }
@@ -213,27 +181,15 @@ function ActivityReplyBody({ text: raw }: { text: string }) {
     urlTransform={safeResourceUrl}>{markdown}</ReactMarkdown></div>;
 }
 
-function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark}:{
+function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,stream}:{
+  stream:ReturnType<typeof useTaskStream>;
   snapshot:Snapshot;branch:ProjectBranch;events:TaskActivity[];prefix:string;openReport:(id:string)=>void;cover?:string;onMark:(id:string)=>void
 }) {
   const {api,refreshProjects}=useWorkdeck();
   const [busy,setBusy]=useState<string>(),[feedback,setFeedback]=useState('');
   const lock=useRef(false);
-  const {running}=projectSpaceExecutionState(branch);
-  const runId=branch.row.session?.runtime?.runId;
-  const [preview,setPreview]=useState<{runId:string;messageId?:string;text:string}>();
-  useEffect(()=>{
-    setPreview(undefined);
-    if (!running || !runId) return;
-    return desktopHost()?.onTaskReplyPreview?.(event=>{
-      if (event.runId!==runId || event.projectId!==snapshot.project.id ||
-          event.taskId!==branch.taskId || event.itemId!==branch.itemId) return;
-      setPreview(previous=>({runId,messageId:event.messageId,text:(
-        (previous?.runId===runId && previous.messageId===event.messageId ? previous.text : '')+event.delta
-      )}));
-    });
-  },[running,runId,snapshot.project.id,branch.taskId,branch.itemId]);
-  const liveText=preview?.runId===runId ? preview?.text : undefined;
+  const {running}=stream;
+  const [showPast,setShowPast]=useState(false);
   const feed=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const content=feed.current, panel=content?.parentElement;
@@ -265,7 +221,10 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark}:{
   }
   return <div ref={feed}>
     {feedback&&<p role="status">{feedback}</p>}
-    {events.length ? <ol className="qps-activity" aria-label="任务操作与结果">{events.map(event=>{
+    {!!events.length && running && <button type="button" className="qps-previous" aria-expanded={showPast} onClick={()=>setShowPast(open=>!open)}>
+      <Icon name={showPast?'chevron-down':'chevron-right'} size={13}/>任务记录 · {events.length}
+    </button>}
+    {events.length ? (!running || showPast) && <ol className="qps-activity" aria-label="任务操作与结果">{events.map(event=>{
       const agent=snapshot.agents.find(item=>item.id===event.agentId);
       const name=event.actor==='user'?'我':event.actor==='agent'?agent?.name || event.tool || event.agentId || 'AI':'系统';
       const files=event.files??[];
@@ -324,9 +283,7 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark}:{
         </div>
       </li>;
     })}</ol>:!running && <p className="qps-task-empty">暂无任务操作记录。</p>}
-    {running && <AnswerStream generating status={liveText?'正在回答':'等待回答'}>
-      {liveText && <div className="qps-reply-body whitespace-pre-wrap break-words">{liveText}</div>}
-    </AnswerStream>}
+    {running && <ProjectSpaceTaskStream key={stream.runId} branch={branch} stream={stream}/>}
   </div>;
 }
 
@@ -473,13 +430,15 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,initialTab=0,initialReportId,recordActions }: Pick<Props,'snapshot'> & {
-  recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,initialTab=0,initialReportId,recordActions,management }: Pick<Props,'snapshot'> & {
+  management?:ReactNode; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPress=useRef(false);
   const title = useId();
-  const [active, setActive] = useState(initialTab);
+  const tabs = ['进展记录', '任务成果', '验收标准', ...(management ? ['任务处理'] : [])];
+  const stream=useTaskStream(branch);
+  const [active, setActive] = useState(()=>stream.running && !initialReportId && initialTab===1 ? 0 : initialTab);
   const [setupMessage,setSetupMessage]=useState('');
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
@@ -544,7 +503,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
   const needsAttention=!!issue && branch.tone!=='done' && !branch.task.manualClosure &&
     (ledgerTask?.status==='blocked' || branch.row.group==='attention' || branch.tone==='interrupted');
   const rejectedEvidence=issue?.includes('验收方案执行记录');
-  return createPortal(<dialog ref={dialog} className="qps-task-drawer" data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
+  return createPortal(<dialog ref={dialog} className="qps-task-drawer" data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
     onCancel={event => { if(event.target===event.currentTarget){event.preventDefault();onClose();} }}
     onPointerDown={event=>{
       const rect=event.currentTarget.getBoundingClientRect();
@@ -558,8 +517,8 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       }
       backdropPress.current=false;
     }}>
-    {!recordModal && <TaskDrawerResize drawer={dialog} {...sizing}/>}
-    <header className="qps-task-drawer-head">
+    {!recordModal && <TaskDrawerResize centered drawer={dialog} {...sizing} label="调整任务面板宽度"/>}
+    <header className="qps-task-drawer-head" role="region" aria-label="任务详情">
       <div className="qps-task-location qd-detail-titlebar">
         <button data-qd-dismiss type="button" autoFocus onClick={onClose} aria-label="关闭任务面板"><Icon name="close" size={18}/></button>
         <span>{snapshot.project.name}{branch.parentTitle && ' / '+branch.parentTitle}</span>
@@ -610,9 +569,9 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         }}>{label}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" id={title+'-panel'} role="tabpanel" tabIndex={0} aria-labelledby={title+'-tab-'+active}>
-      {active===0 && isProjectSpaceTaskRunning(branch) && <ProjectSpaceTaskStream branch={branch}/>}
+      {active===3 && management}
       {recordActions}
-      {active===0 && <ActivityList key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} onMark={setMarkedEvent} openReport={openReport} cover={cover}/>}
+      {active===0 && <ActivityList stream={stream} key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} onMark={setMarkedEvent} openReport={openReport} cover={cover}/>}
       {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.min ? ()=>sizing.setWidth(expanded?sizing.min:sizing.max) : undefined} openRecord={openRecord}/>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
         <div className="qps-report-front"><header className="qps-report-mast">

@@ -273,6 +273,11 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
   const notification = (run, method, params) => {
     if (run.stopping) return;
     const target = params.threadId || params.sessionId;
+    // A follow-up reuses the thread and run. Late Codex items from its previous turn
+    // must not restart the activity indicator, publish a reply, or enter its preview.
+    if (run.connection.tool === 'codex' && target === run.sessionId &&
+        (method.startsWith('item/') || method === 'turn/plan/updated') &&
+        (run.turnEnded || (run.turnId && params.turnId && run.turnId !== params.turnId))) return;
     // Retry/error/heartbeat notifications show transport activity, not recovered model progress.
     if (target && (target === run.sessionId || run.knownSessions.has(target)) && ['item/agentMessage/delta','item/reasoning/summaryTextDelta','item/reasoning/textDelta'].includes(method) && typeof params.delta === 'string' && params.delta.length) {
       if (target===run.sessionId && method==='item/agentMessage/delta' && run.input.purpose==='execution') {
@@ -381,7 +386,13 @@ export function createRuntimeDriver({ getConnection, getCodexApprovalMode = () =
       emit(run, { status, ...(turn?.status === 'completed' && !error ? { turnCompleted: true } : {}), ...(error ? { error } : {}) });
     }
     if (method === 'item/completed' && params.item?.type === 'agentMessage') publishAssistantMessage(run, {id:params.item.id,text:params.item.text || ''});
-    if (method === 'item/started' && ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall'].includes(params.item?.type)) emit(run, { status: 'running', step: { label: params.item.command || params.item.tool || ({ fileChange: '更新文件', collabAgentToolCall: '协调子任务' })[params.item.type] || '执行工具' } });
+    if (method === 'item/started' && run.connection.tool === 'codex' && run.input.purpose === 'execution') {
+      // Progress is public; command lines, tool arguments, searches and output belong to source details only.
+      const labels = {commandExecution:'正在运行任务工具', fileChange:'正在更新文件',
+        mcpToolCall:'正在调用任务工具', dynamicToolCall:'正在调用任务工具',
+        webSearch:'正在搜索网页', collabAgentToolCall:'正在协调子任务'};
+      if (Object.hasOwn(labels, params.item?.type)) emit(run, { status:'running', step:{ label:labels[params.item.type] } });
+    } else if (method === 'item/started' && ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall'].includes(params.item?.type)) emit(run, { status: 'running', step: { label: params.item.command || params.item.tool || ({ fileChange: '更新文件', collabAgentToolCall: '协调子任务' })[params.item.type] || '执行工具' } });
     if (method === 'item/completed' && params.item?.type === 'commandExecution') emit(run, { log: { kind: 'command', label: params.item.command || '运行命令', detail: String(params.item.aggregatedOutput || '').slice(0, 8000), ...(typeof params.item.exitCode === 'number' ? { exitCode: params.item.exitCode } : {}) } });
     if (method === 'item/completed' && params.item?.type === 'fileChange') emit(run, { log: { kind: 'file', label: '文件变更', detail: (params.item.changes || []).map(change => change.path).filter(Boolean).join('\n').slice(0, 8000) } });
     if (method === 'item/completed' && ['mcpToolCall', 'dynamicToolCall'].includes(params.item?.type)) emit(run, { log: { kind: 'tool', label: params.item.tool || '工具调用', detail: params.item.status || (params.item.success === false ? '失败' : '已返回') } });

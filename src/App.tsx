@@ -8,6 +8,7 @@ import { ReviewRail } from '../ui/workbench/DrawerReview';
 import { ExternalNoteCollect } from './components/knowledge/ExternalNoteCollect';
 import {ProjectWorkingEditor} from './components/knowledge/NotesPage';
 import {ProjectSpace} from '../ui/workbench/ProjectSpace';
+import { LinkedTaskDialog, type LinkedTask } from './components/projects/LinkedTaskDialog';
 import {ProjectAnalysisWorkspace} from '../ui/workbench/ProjectAnalysisWorkspace';
 
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -81,6 +82,7 @@ function Workbench() {
   const [homeReview,setHomeReview]=useState<ResultReviewSelection>();
   const [homeTask,setHomeTask] = useState<HomeTaskFocus>();
 
+  const [linkedTask,setLinkedTask]=useState<LinkedTask>();
   const [boardEntry, setBoardEntry] = useState<ProjectBoardEntry>();
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
@@ -363,6 +365,10 @@ function Workbench() {
       if(selection){setHomeReview(selection);return;}
       if(resultId){toast('这版成果已不可用。','info');return;}
     }
+    if (document.documentElement.dataset.workbench === 'desktop') {
+      setLinkedTask({projectId,taskId,itemId,resultId,attentionId});
+      return;
+    }
     // Receipts may arrive before refreshProjects has delivered the new task to the list.
     const managed=fromNote || !!project && inboxRows([project]).some(row=>row.task.id===taskId);
     if (managed) {
@@ -378,7 +384,7 @@ function Workbench() {
     }
   };
   const openMonitoredTask = (projectId:string,taskId:string,itemId?:string) => {
-    if (document.documentElement.dataset.workbench === 'desktop') return void openBoard(projectId,taskId,itemId);
+    if (document.documentElement.dataset.workbench === 'desktop') return setLinkedTask({projectId,taskId,itemId});
     const monitorArrival=++navigationId.current;
     toolsOrigin.current=undefined;
     drillInto('projects');
@@ -449,10 +455,12 @@ function Workbench() {
     setReportOpen(true);
   }
   const reviewProject=homeReview && projects.find(p=>p.project.id===homeReview.projectId && !p.project.deletedAt);
-  const navigation = <ProductNavigation page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
+  const navigation = <ProductNavigation onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   return <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
     {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection);}}/>}
+    {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
+      onOpenNote={openNote} onAttention={inspectReminder}/>}
     {activePage==='home' && homeReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={homeReview} close={()=>setHomeReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
     {reviewDesign ? <ReviewRail navigation={navigation} previousAction={activePage === 'projects' && previous && !workspace ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}

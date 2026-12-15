@@ -11,7 +11,7 @@ import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {tripAfterEdit,tripWithCollection} from './tripCollectionGuide';
 import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {readTripPlan,saveTripPlan} from './tripPlanStore';
-import {collectionTripSource,getProjectSpaceCollection} from './projectSpaceCollectionData';
+import {collectionTripSource,isTripMaterial,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ReplyResourceImage} from '../../src/components/results/ReplyResourcePreview';
 import {rehypeReplyPhotos} from '../../src/components/results/rehypeReplyPhotos';
 import ReactMarkdown from 'react-markdown';
@@ -97,14 +97,14 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   }
   const [distances,setDistances]=useState(true);
   const sources=useMemo(()=>{
-    const all:TripSource[]=collection.filter(item=>item.text.trim() || item.files?.some(file=>file.type.startsWith('image/'))).map(collectionTripSource);
+    const all:TripSource[]=collection.filter(isTripMaterial).map(collectionTripSource);
     if(entry && !all.some(s=>s.id===entry.id))all.unshift({id:entry.id,title:entry.savedName??entry.title,text:entry.text,images:entry.images??[]});
     if(pendingSource)return [pendingSource,...all.filter(s=>s.id!==pendingSource.id)];
     return all;
   },[collection,entry,pendingSource]);
   const travel=useMemo(()=>workspaceNoteTemplate(snapshot,collection,persisted.revision>0)==='travel',[snapshot,collection,persisted.revision]);
   const plan=useMemo(()=>travel
-    ? tripWithCollection(persisted,collection.map(collectionTripSource)) : persisted,[travel,collection,persisted]);
+    ? tripWithCollection(persisted,collection.filter(isTripMaterial).map(collectionTripSource)) : persisted,[travel,collection,persisted]);
 
   useEffect(()=>{
     if(travel)for(const item of [...plan.ideas,...plan.days.flatMap(day=>day.items)])collectMissingTripPhoto(item);

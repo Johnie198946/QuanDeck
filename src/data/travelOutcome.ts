@@ -3,6 +3,7 @@ import {MAX_TRIP_DAYS, emptyTripPlan, newTripDay, visitCategories, type TripItem
 import type {ChatNote} from './projectChatRecords';
 import {itineraryDisplayText} from './maps/itineraryText';
 import {nextDate} from './timeline';
+import {savedFlightEvidence} from './savedFlight';
 
 const columns = {
   destination: ['目的地', '先确定每天的停留城市和游览区域。'],
@@ -49,6 +50,7 @@ export const travelOutcomeInstructions=[
   '旅行攻略填写标准（仅 travel 使用）。按以下栏目逐项对照来源，采用简短、有出处的行程手册写法。无资料的字段返回空串或空数组，不编造、不把收藏和查价当成已预订。',
   'body 只写概览、已有安排和未排期线索。说明旅行目标、人数、日期范围、行李、偏好、路线方向和约束。highlights 归纳目的地和吃住行玩各自特色。未定日期的素材只放概览。',
   'dayCount 填有依据的总天数，未知填 0。startDate 为明确的出发日 YYYY-MM-DD。days 只写能对应到某一天的资料，day 从 1 起，同一天合并。仅有地点或主题时返回空数组。已有手动行程优先。各天会自动汇成行程总表，正文勿重复制表。',
+  '已收藏的机票是用户选中的备选，未预订、未锁价。交通和预算优先参考票卡的航班号、当地起降时间、币种与报价条件。备选之间不累加费用，不要把缺价写成免费。票卡由应用保留，不要重制。',
   '每天与 highlights 分别填 destination（城市、停留区、起讫路线），activities（游玩顺序、看点、机位、季节和开放限制），food（餐次、特色、店名、营业和末单、订位、备店），stay（住宿地、酒店、房型、含餐、入住截止、接送和房态），transport（航班、班次、上下车站、用时及换乘余量）。各项保留 [S1] 等来源，未核实须标注。返程确实不住宿时写明当日返程。',
   'days[].steps 按当地时间顺序逐段填 time 时段、from 出发地、to 目的地、activity 活动或餐宿、transit 交通方式及耗时、cost 币种与费用上下限、note 注意事项和来源编号，navigation 导航和 booking 预约或时刻表填资料里的原始 http(s) URL。每天只要有活动线索就必须排入日历，只有日期而没有活动的空日才留空。',
   '每日行程日历必须按时间段填写。将交通、换乘、步行、参观、用餐和入住拆成独立活动。activity 用简短名称。time 用当地时间 HH:mm–HH:mm，跨夜写 23:30–次日01:00。不能只写一个时刻、上午、下午或全天。同一天按时间排序，不重叠，给换乘留余量。',
@@ -62,6 +64,7 @@ export const travelOutcomeInstructions=[
 ].join('\n');
 
 function flightDetails(fields:Record<string,string>) {
+  if(fields.collectionStatus==='saved')return savedFlightEvidence(fields) ?? {status:'已收藏 · 未预订',title:fields.title,date:fields.date};
   const {from,to,date,end,title,airline,departure,arrival,itinerary,flightAnswer}=fields;
   return {status:itinerary ? '已录入航段' : '查询条件',from,to,date,end,title,airline,departure,arrival,flightAnswer:flightAnswer?.slice(0,1200),itinerary:itinerary?.slice(0,1800)};
 }

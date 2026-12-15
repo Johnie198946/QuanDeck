@@ -49,7 +49,10 @@ try {
   assert.equal(await task.count(),1);
   await task.getByRole('button',{name:'查看任务'}).click();
   await page.getByRole('region',{name:'任务详情'}).waitFor();
-  await page.getByRole('button',{name:'返回笔记'}).click();
+  const dialog=page.locator('dialog.qps-task-drawer[open]');
+  await dialog.getByRole('tab',{name:'进展记录'}).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
   await page.getByRole('tab',{name:'批注',exact:true}).click();
   await progress.waitFor();
   assert.match(await task.innerText(),/已受理/);

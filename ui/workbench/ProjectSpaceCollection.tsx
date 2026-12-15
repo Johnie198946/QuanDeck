@@ -8,6 +8,7 @@ import { CollectionDialog } from './ProjectCollectionDialog';
 import { LinkCard, safeNoteUrl } from '../../src/components/knowledge/NoteInlineCards';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import {SavedDirectionsMap} from './TaskResultRouteMap';
+import {FlightItineraryCard} from './CheckFlight';
 import {CollectionTextPreview} from './CollectionTextPreview';
 import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
 import { CollectionAddMenu } from './CollectionMenus';
@@ -24,7 +25,7 @@ import { FormatGlyph, formatsFor, materialFormat, singleLink } from './collectio
 import { ProjectCollectionFileSample } from './ProjectCollectionFileSample';
 import { ProjectMaterialInsightLabel, ProjectMaterialInsights } from './ProjectMaterialInsights';
 import {
-  addProjectCollectionRecord, collectionFile, collectionSourceLabels, getProjectSpaceCollection, projectCollectionIndex, removeCollectionFolder, removeCollectionMaterial, uploadProjectCollectionFiles,
+  addProjectCollectionRecord, collectionFile, collectionSourceLabels, getProjectSpaceCollection, isTripMaterial, projectCollectionIndex, removeCollectionFolder, removeCollectionMaterial, uploadProjectCollectionFiles,
   type ProjectCollectionItem,
 } from './projectSpaceCollectionData';
 import './project-space-collection.css';
@@ -67,17 +68,17 @@ function CollectionReader({item,snapshot,library,onOpenNote,onOpenTask,onBack,on
     <header className="qsc-reader-head">
       <button type="button" className="qsc-reader-back" onClick={onBack}><Icon name="chevron-left" size={14}/>资料列表</button>
       <div className="qsc-reader-byline"><span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span>{date && <time dateTime={item.at}>{date}</time>}</div>
-      <h3 title={item.title}>{previewTitle(item.title)}</h3>
+      <h3 title={item.title}>{item.flight?item.title:previewTitle(item.title)}</h3>
       <div className="qsc-attribution">
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
-          : <span>{collectionSourceLabels[item.source]}</span>}
-        <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>
+          : <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+        {!item.flight && <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>}
       </div>
     </header>
     <div className="qsc-reading-body">
       {href && <><LinkCard url={href} label={new URL(href).hostname}/><SavedDirectionsMap text={href}/></>}
-      {body && <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>}
+      {item.flight ? <FlightItineraryCard fields={item.flight}/> : body && <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>}
       {files.length>1 && <label className="qsc-file-chooser">附件<select value={fileIndex} onChange={event=>{setFileIndex(Number(event.target.value));setDownloadError('');}}>
         {files.map((file,index)=><option key={file.id} value={index}>{file.name}</option>)}</select></label>}
       {data && <section className="qsc-document" aria-label={'附件预览 · '+data.file.name}>
@@ -174,7 +175,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
   const unfiled=items.filter(item=>!assigned.has(item.id));
   const visible=folder ? items.filter(item=>folder.itemIds.includes(item.id))
     : folderId===unfiledMaterials ? unfiled : items;
-  const tripItems=visible.filter(item=>item.text.trim() || item.files?.some(file=>file.type.startsWith('image/')));
+  const tripItems=visible.filter(isTripMaterial);
   const active=visible.find(item=>item.id===selected) ?? visible[0];
   const system=(id:string,name:string,entries:ProjectCollectionItem[])=>({id,name,icon:'folder' as const,items:entries,itemIds:entries.map(item=>item.id),tagIds:[],builtin:true});
   const cards=[...index.folders.map(folder=>({...folder,items:items.filter(item=>folder.itemIds.includes(item.id)),builtin:false})),
@@ -219,13 +220,15 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
         {visible.length>0?<div className={folderId?'qsc-split':'qsc-card-preview'}>
           <div className={folderId?'qsc-browser':undefined}><ul className="qsc-list" aria-label={folderId?'资料列表':'资料卡片'}>{visible.slice(0,limit).map(item=>{
             const file=item.files?.[0];
-            return <li key={item.id} data-selected={!!folderId && item.id===active?.id}>
+            const ticket=!folderId && item.flight;
+            return <li key={item.id} className={ticket?'qsc-flight':undefined} data-selected={!!folderId && item.id===active?.id}>
               <button type="button" className="qsc-item" onClick={()=>choose(item)} aria-current={(!!folderId && item.id===active?.id) || undefined}>
                 <span className="qsc-card-meta"><span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span><time dateTime={item.at}>{formatDate(item.at)}</time></span>
-                <strong title={item.title}>{previewTitle(item.title)}</strong>{!file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
+                <strong title={item.title}>{item.flight?item.title:previewTitle(item.title)}</strong>{!ticket && !file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
               </button>
+              {ticket && <FlightItineraryCard fields={ticket}/>}
               {file && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,file)}/>}
-              <div className="qsc-card-foot"><span>{collectionSourceLabels[item.source]}</span><ProjectMaterialInsightLabel item={item} library={library} projectId={snapshot.project.id}/>
+              <div className="qsc-card-foot"><span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span><ProjectMaterialInsightLabel item={item} library={library} projectId={snapshot.project.id}/>
                 {itemTags(item.id).slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}</div>
             </li>;
           })}</ul>{visible.length>limit && <button type="button" className="qsc-more" onClick={()=>setLimit(n=>n+30)}>加载更多 · 还有 {visible.length-limit} 份</button>}</div>

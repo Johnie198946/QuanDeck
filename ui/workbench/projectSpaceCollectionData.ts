@@ -23,6 +23,12 @@ export function collectionTripSourceId(id:string) {
   return id.startsWith('saved:') ? id.slice('saved:'.length) : id;
 }
 
+// Flight cards are already in the outcome or trip. Adding their text again
+// would create a second, non-interactive copy in the list of places to visit.
+export function isTripMaterial(item:ProjectCollectionItem) {
+  return !item.flight && (item.text.trim() || item.files?.some(file=>file.type.startsWith('image/')));
+}
+
 export function collectionTripSource(item:ProjectCollectionItem):TripSource {
   const images=(item.files??[]).filter(file=>file.type.startsWith('image/')).map(file=>({
     name:file.name,file,...(item.noteId && {noteId:item.noteId,storageId:KNOWLEDGE_FILES}),
@@ -41,6 +47,7 @@ export async function addCollectionToTrip(snapshot:Snapshot,ids:string[],dayId?:
   const sources=Array.from(new Set(ids),id=>{
     const item=byId.get(id);
     if(!item)throw Error('有收藏已被移除，请重新选择。');
+    if(item.flight)throw Error('已收藏的航班已在成果笔记中。');
     return collectionTripSource(item);
   });
   if(!sources.length)throw Error('请先选择要加入攻略的收藏。');
@@ -191,6 +198,7 @@ export async function uploadProjectCollectionFiles(project:Snapshot['project'],f
 
 /** Removing a collection entry detaches its project filing. Source notes, replies and their files remain available. */
 export function removeCollectionMaterial(project:Snapshot['project'],item:ProjectCollectionItem) {
+  if(item.flight)throw Error('请在成果笔记中管理收藏的航班。');
   const ownerId=analysisNoteId(project.id);
   return mutateKnowledge(library=>{
     const owner=library.notes.find(note=>note.id===ownerId && !note.archivedAt);

@@ -113,6 +113,8 @@ export interface RuntimeExecutionMeta {
   workbenchBrief?:boolean;
   workbenchContract?:import('./workbenchDeliveryChecks').WorkbenchDeliveryContract;
   timelineSequenceBase?: number;
+  /** A follow-up may reuse the same run. Keep earlier steps in the activity history only. */
+  progressTurnStartedAt?: string;
   progressUpdates?: {id:string;at:string;label:string;stage:string;amount:string}[];
   resumeFromRunId?: string;
   blockedInputId?: string;

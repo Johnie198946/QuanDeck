@@ -3,6 +3,7 @@ import {briefingInstructions,isCompleteBriefing} from './leadershipBriefing';
 import {briefingPreferences} from './briefingPreferences';
 import type {KnowledgeLibrary} from './knowledgeNotes';
 import type {Snapshot} from './types';
+import {savedFlightEvidence} from './savedFlight';
 import {getProjectSpaceCollection,projectTripNote} from './projections/projectSpaceCollection';
 import {taskResultEntries} from './resultPresentation';
 import {businessTasks} from './businessTasks';
@@ -64,9 +65,11 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
   const previous=owner?.projectOutcome?.sources ?? [];
   const pinnedMaterials=new Set(previous.map(source=>source.materialId));
   const pinnedTasks=new Set(previous.filter(source=>source.taskId).map(source=>taskKey(source.taskId!,source.itemId)));
-  const materials=collection.filter(item=>(item.text.trim() || (allowTravel && item.files?.some(file=>file.type.startsWith('image/')))) && !(template==='travel' && hidden.has(item.id.replace(/^saved:/,''))))
+  // Travel context already contains each ticket on its day or in the unassigned list.
+  const materials=collection.filter(item=>!item.flight || !trip).filter(item=>(item.text.trim() || (allowTravel && item.files?.some(file=>file.type.startsWith('image/')))) && !(template==='travel' && hidden.has(item.id.replace(/^saved:/,''))))
     .filter((item,index)=>index<12 || pinnedMaterials.has(item.id)).map(item=>({
-    id:'M'+item.id,title:item.title,status:'收藏资料',at:item.at,materialId:item.id,body:item.text,
+    id:'M'+item.id,title:item.title,status:item.flight?'已收藏 · 未预订':'收藏资料',at:item.flight ? item.flight.collectedAt || '' : item.at,materialId:item.id,
+    body:item.text,...(item.flight && {flight:savedFlightEvidence(item.flight)}),
   }));
   const results=tasks.flatMap(task=>{
     const seen=new Set<string>();
@@ -78,7 +81,7 @@ export function outcomeGuideSources(snapshot:Snapshot,library:KnowledgeLibrary) 
     });
   }).sort((a,b)=>b.at.localeCompare(a.at)).filter((item,index)=>index<16 || pinnedTasks.has(taskKey(item.taskId,item.itemId)));
   let extra=24000;
-  const sources:(GuideSource & {body:string})[]=[...materials,...results].map((row,i)=>{
+  const sources:(GuideSource & {body:string;flight?:ReturnType<typeof savedFlightEvidence>})[]=[...materials,...results].map((row,i)=>{
     const body=sourceExcerpt(row.body,allowTravel,Math.min(extra,12400));
     extra=Math.max(0,extra-Math.max(0,body.length-1600));
     return {...row,id:'S'+(i+1),title:row.title.slice(0,160),body};
@@ -142,5 +145,5 @@ export function readOutcomeGuide(output:unknown, id:string, input:ReturnType<typ
   return {id,sourceKey:input.sourceKey,at:new Date().toISOString(),template,title:value.title.trim(),body,
     ...(guide && {travel:guide.travel}),
     ...(template==='briefing'?{briefingPreferences:input.preferences}:{}),
-    sources:input.sources.filter(source=>used.has(source.id)).map(({body:_,...source})=>source)};
+    sources:input.sources.filter(source=>used.has(source.id)).map(({body:_,flight:_ticket,...source})=>source)};
 }

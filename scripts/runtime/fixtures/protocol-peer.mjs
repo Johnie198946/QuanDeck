@@ -45,7 +45,20 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
   send({id:m.id,result:tool==='dsh'?{messageId:'receipt'}:{turn:{id:'turn1'}}});
   if(tool==='dsh')notify('session.status',{sessionId:session,status:'running'});
   else {notify('turn/started',{threadId:session,turn:{id:'turn1'}});notify('thread/tokenUsage/updated',{threadId:session,tokenUsage:{total:{totalTokens:model==='revision-usage' ? Number(prompt.match(/usage=(\d+)/)?.[1]) : 25}}});notify('turn/plan/updated',{threadId:session,plan:[{step:'验证',status:'completed'},{step:'输出',status:'inProgress'}]});}
-  if(prompt==='report-input-types'){
+  if(prompt==='stream-public-reply'){
+   const owner={threadId:session,turnId:'turn1',itemId:'answer'};
+   notify('item/started',{...owner,item:{type:'webSearch',query:'private query'}});
+   notify('item/started',{...owner,item:{type:'commandExecution',command:'browser --token=private'}});
+   notify('item/reasoning/textDelta',{...owner,delta:'private'});
+   notify('item/agentMessage/delta',{...owner,threadId:'other',delta:'other'});
+   notify('item/agentMessage/delta',{...owner,turnId:'previous',delta:'old'});
+   notify('item/agentMessage/delta',{...owner,delta:'正在'});
+   notify('item/agentMessage/delta',{...owner,delta:'核对'});
+   notify('item/completed',{...owner,item:{type:'agentMessage',id:owner.itemId,text:'正在核对'}});
+   notify('turn/completed',{threadId:session,turn:{id:'turn1',status:'completed'}});
+   notify('item/agentMessage/delta',{...owner,delta:'late'});
+  }
+  else if(prompt==='report-input-types'){
    notify('item/completed',{threadId:session,item:{type:'agentMessage',id:'input-kinds-'+(p.input ?? []).length,text:JSON.stringify((p.input ?? []).map(item=>item.type))}});
    notify('turn/completed',{threadId:session,turn:{id:'turn1',status:'completed'}});
   }

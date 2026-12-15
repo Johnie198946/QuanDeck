@@ -3,16 +3,16 @@ import {Icon} from '../ui/Icon';
 
 type Props = ComponentProps<'li'> & {
   resultKind:'answer'|'task'; label:string; icon?:ComponentProps<typeof Icon>['name']; title:string; metadata?:ReactNode; status?:ReactNode;
-  excerpt?:string; expanded:boolean; onSelect:()=>void;
+  contextTitle?:string; excerpt?:string; expanded:boolean; onSelect:()=>void;
 };
 
-export function NoteResultCard({resultKind,label,icon='message',title,metadata,status,excerpt,expanded,onSelect,children,...props}:Props) {
+export function NoteResultCard({resultKind,label,icon='message',title,contextTitle,metadata,status,excerpt,expanded,onSelect,children,...props}:Props) {
   const panel=useId();
   return <li {...props} className="qnr-record" data-expanded={expanded} data-result-kind={resultKind}>
-    <button type="button" className="qnr-record-head" onClick={onSelect} aria-expanded={expanded} aria-controls={expanded ? panel : undefined}>
+    <button type="button" className="qnr-record-head" title={contextTitle} aria-description={contextTitle} onClick={onSelect} aria-expanded={expanded} aria-controls={expanded ? panel : undefined}>
       <span className="qnr-meta"><span className="qnr-kind"><Icon name={icon} size={13}/>{label}</span>{metadata}</span>
       {status}
-      <strong>{title}</strong>
+      {title && <strong>{title}</strong>}
       {!expanded && excerpt && <span className="qnr-excerpt">{excerpt}</span>}
       <Icon name="chevron-down" size={16}/>
     </button>

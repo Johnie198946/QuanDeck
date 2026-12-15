@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-const defaultWidth = 540;
+const defaultWidth = 780;
 const limits = () => {
-  const available = document.documentElement.clientWidth;
-  const min = available <= 540 ? available - 18 : defaultWidth;
-  return { min, max: Math.max(min, Math.floor(available / 2)) };
+  const available = Math.max(0, document.documentElement.clientWidth - 32);
+  return { min: Math.min(defaultWidth, available), max: Math.min(1180, available) };
 };
 
 export function useTaskDrawerWidth() {
@@ -19,7 +18,8 @@ export function useTaskDrawerWidth() {
   return { ...bounds, width, setWidth: setRequested };
 }
 
-export function TaskDrawerResize({ drawer, min, max, width, setWidth, label = '调整任务抽屉宽度' }: {
+export function TaskDrawerResize({ drawer, centered, min, max, width, setWidth, label = '调整任务抽屉宽度' }: {
+  centered?:boolean;
   min: number;
   max: number;
   width: number;
@@ -42,7 +42,7 @@ export function TaskDrawerResize({ drawer, min, max, width, setWidth, label = '�
     }}
     onPointerMove={event => {
       const from = drag.current;
-      if (from?.id === event.pointerId) setWidth(Math.round(Math.min(max, Math.max(min, from.width + from.x - event.clientX))));
+      if (from?.id === event.pointerId) setWidth(Math.round(Math.min(max, Math.max(min, from.width + (from.x - event.clientX) * (centered ? 2 : 1)))));
     }}
     onLostPointerCapture={() => { drag.current = undefined; }}
     onKeyDown={event => {

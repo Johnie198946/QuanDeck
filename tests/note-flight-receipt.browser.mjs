@@ -328,6 +328,19 @@ try {
   const dialog=page.getByRole('dialog',{name:'查航班'});
   await dialog.waitFor();
   assert.equal(await dialog.getByRole('region',{name:'参考航班'}).locator('.qd-flight-row').count(),1);
+  await page.reload();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
+  await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
+  await page.getByRole('button',{name:/^资料收藏/}).click();
+  const inbound=page.locator('.qsc-flight .qfc-ticket').filter({hasText:'QA802'});
+  await inbound.waitFor();
+  assert.match(await inbound.innerText(),/返程/);
+  assert.match(await inbound.innerText(),/价格待核对/);
+  assert.match(await inbound.innerText(),/已收藏.*未预订/);
+  await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+  const savedReturn=page.locator('.qsg-note-flights .qfc-ticket').filter({hasText:'QA802'});
+  await savedReturn.waitFor();
+  assert.match(await savedReturn.innerText(),/返程/);
   assert.deepEqual(errors,[]);
   console.log('Task comments preserve fare-only replies, empty results, actual return airports and complete flight selection.');
 } finally {

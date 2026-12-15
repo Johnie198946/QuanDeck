@@ -85,3 +85,9 @@ AI LAB、TokenOps 默认打开「创新业务」，进展和洞察分别建议 5
 `src/data/outcomeNoteTemplate.ts` 定义协议和兼容规则。`tests/outcome-note-template.test.ts` 验证创建、更新、重试、落盘、混合类型与旧收藏。`tests/delivery-publication.test.ts` 验证发布指纹、版本钉选和切换版式后的并发检查。`tests/project-guide-editing.test.ts` 覆盖原版式的章节编辑与封面隔离。
 
 `tests/outcome-guide.test.ts` 检查模板指令、出发日期、图文和分日缺口。`desktop/project-outcome.test.mjs` 覆盖后台合并、过期回包和重试。日历分时、跨夜、手动改期和去重由 `tests/travel-calendar.test.ts` 验证。浏览器回归 `tests/outcome-note-template.browser.mjs` 从项目的「成果笔记」入口切换三份历史版本，检查 HTML 沙箱、报告正文，以及旧版的封面、目录和章节编辑入口。运行时将 `QUANDECK_UI_URL` 指向本地 Vite 开发服务。
+
+## 航班收藏
+
+完整航班沿用项目笔记 `projectFlights` 或 `projectTripPlan` 内的票卡记录。资料收藏和项目总览按项目、收藏状态与票卡 ID 读取同一份内容，移动到每日行程后不重复生成文本资料。票价未核实时保留时刻，收藏不代表预订。仅含零散报价的资料保留原文。
+
+`savedFlightEvidence` 将航段、当地日期和时间、航司、价格口径、行李、来源及未预订状态交给整理流程。整理后沿用原票卡及任务来源，禁止将候选行程改为已出票。

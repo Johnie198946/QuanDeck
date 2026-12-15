@@ -78,7 +78,7 @@ export function FlightItineraryCard({fields,onEdit,actions}:{fields:Fields;actio
     </section>;
   }
   if(!itinerary)return <FlightCheckEntry key={[fields.date,fields.end,fields.adults,fields.from,fields.to].join('|')} fields={fields} routeName={routeName} onEdit={onEdit}/>;
-  return <SavedFlightTicket outbound={itinerary.outbound} returning={itinerary.returning} demo={demo} onEdit={onEdit}
+  return <SavedFlightTicket outbound={itinerary.outbound} returning={itinerary.returning} direction={fields.direction} demo={demo} onEdit={onEdit}
     legFares={itinerary.quote?.legFares} uncertainStops={!!itinerary.quote && !itinerary.quote.direct}>
     {itinerary.quote?<FlightQuoteFooter quote={itinerary.quote} fare={itinerary.fare} fields={fields}>{actions}</FlightQuoteFooter>
       :itinerary.fare&&<div className="qfc-fare-line"><span>{itinerary.fare.provider} · {itinerary.fare.name||'所选票价'} · {fields.adults||1} 位旅客{itinerary.fare.priceBasis?' · '+itinerary.fare.priceBasis:''}</span><strong>{fareText(itinerary.fare.price,itinerary.fare.currency)}</strong>

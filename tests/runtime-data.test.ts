@@ -131,6 +131,12 @@ async function main() {
   const updates=snapshot.sessions[sid].runtime?.progressUpdates ?? [];
   assert.deepEqual(updates.map(step=>step.stage),['','read files','正在运行任务工具','正在运行任务工具']);
   assert(!JSON.stringify(updates).includes('/usr/bin'),'only public labels are saved in the progress history');
+  const followUp=driver.emit(runId,{message:{id:'followup',role:'user',text:'再核对一次'}});
+  await source.flushRuntime();
+  const continued=(await source.load()).sessions[sid];
+  assert.equal(continued.runtime?.progressTurnStartedAt,followUp.at);
+  assert.equal(continued.step,null,'the previous step is not current work on a follow-up');
+  assert.deepEqual(continued.runtime?.progressUpdates,updates,'older updates are still available to task history');
   const b = (await source.createProject({ name: 'Project B' })).projectId!;
   const taskBBlock = await source.addBlock('task', 'B task');
   const taskB = ((await source.load()).journal.blocks.find(b => b.id === taskBBlock) as {taskId: string}).taskId;

@@ -35,6 +35,7 @@ export function attachmentFormat(file:OutputAttachment) {
   return fileType(file);
 }
 export function formatsFor(item:ProjectCollectionItem) {
+  if(item.flight)return ['航班'];
   return item.files?.length ? [...new Set(item.files.map(attachmentFormat))] : [item.source==='chat'?'对话':collectionPlace(item.text)?'地点':singleLink(item)?'网页链接':collectionTextFormat(item.text,!!item.quoteId)];
 }
 export const materialFormat=(item:ProjectCollectionItem)=>formatsFor(item).join(' · ');
@@ -47,5 +48,5 @@ export function FormatGlyph({format}:{format:string}) {
   const letter=glyphLetters[format];
   return <span className="qcf-format" data-format={letter || 'note'} aria-hidden="true" title={format}>{letter ?
     <svg aria-hidden="true" width="20" height="22" viewBox="0 0 20 22" fill="none"><path d="M4 1.8h8.6L17 6.3V20H4Z" fill="currentColor" opacity=".08" stroke="none"/><path d="M4 1.8h8.6L17 6.3V20H4Zm8.5 0v4.8H17" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/><text x="9.9" y="15.5" textAnchor="middle" fill="currentColor" fontFamily="Arial,sans-serif" fontSize={letter==='PDF'?5.6:8.8} fontWeight="700">{letter}</text></svg>
-    : <Icon name={format==='图片'?'picture':format==='地点'?'pin':format==='对话'?'message':format==='表格'?'table':format==='网页链接'?'link':format==='笔记'?'pencil':'list-bullets'} size={15}/>}</span>;
+    : <Icon name={format==='航班'?'airplane':format==='图片'?'picture':format==='地点'?'pin':format==='对话'?'message':format==='表格'?'table':format==='网页链接'?'link':format==='笔记'?'pencil':'list-bullets'} size={15}/>}</span>;
 }

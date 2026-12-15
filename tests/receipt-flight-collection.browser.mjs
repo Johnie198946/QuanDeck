@@ -117,6 +117,21 @@ try {
 
   await navigate('帮你管');
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
+  const recent=page.locator('.qspace-recent').getByRole('button',{name:'ICN → PVG · PEK → ICN'});
+  await recent.waitFor();
+  await page.getByRole('button',{name:/^资料收藏/}).click();
+  const listed=page.locator('.qsc-flight .qfc-ticket');
+  await listed.waitFor();
+  assert.equal(await listed.count(),1);
+  assert.match(await listed.innerText(),/XY205/);
+  assert.match(await listed.innerText(),/¥2,560/);
+  await listed.locator('summary').first().click();
+  assert.equal(await listed.locator('details[open]').count(),1);
+  await page.locator('.qsc-flight .qsc-item').click();
+  const reader=page.locator('.qsc-reader .qfc-ticket');
+  await reader.waitFor();
+  assert.match(await reader.innerText(),/已收藏.*未预订/);
+  assert.equal(await reader.getByRole('link').count(),2);
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   const ticket=page.locator('.qsg-visits .qfc-ticket');
   await ticket.waitFor();

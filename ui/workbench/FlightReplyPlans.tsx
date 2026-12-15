@@ -107,11 +107,10 @@ function ScheduleRow({plan,children}:{plan:Plan;children:ReactNode}){
   </details>;
 }
 
-function PlanCard({plan,data,receipt,inline,listMode}:{listMode?:boolean;plan:ReplyPlan;data:FlightReplyPresentation;receipt:TravelReply;inline:boolean}){
+function PlanCard({plan,fields,receipt,inline,listMode}:{fields:Fields;listMode?:boolean;plan:ReplyPlan;receipt:TravelReply;inline:boolean}){
   const {reference,onSave}=plan;
   const [dialog,open]=useState<{selection?:ReferenceSelection}>();
   const {result}=plan,offer=result.offers[0];
-  const fields=planFields(plan,data);
   const search=receiptSearchFields(result);
   const selection=!inline && selectReference(result,offer,{from:search.from,to:search.to});
   const canSearch=!inline && search.from && search.to && search.date && search.from!==search.to &&
@@ -221,13 +220,15 @@ export function FlightReplyPlans({data,receipt,inline,inbound}:{
       <div className={listMode?'qfp-schedule':'qfp-rail'} ref={rail}>
         {visible.map(({plan,index,direction},i)=>{
           const key=plan.title+'|'+index;
-          const card=<PlanCard key={key} plan={plan} data={data} receipt={receipt} inline={inline} listMode={listMode}/>;
+          const fields=planFields(plan,data);
+          fields.direction=direction;
+          const card=<PlanCard key={key} plan={plan} fields={fields} receipt={receipt} inline={inline} listMode={listMode}/>;
           if(!listMode)return card;
           const start=inbound.size>0 && direction!==visible[i-1]?.direction;
           return <div key={key} className="qfp-choice">
             {start && <strong className="qfp-group-heading">{direction}</strong>}
             <ScheduleRow plan={plan}>{card}</ScheduleRow>
-            <SaveProjectFlight compact className="qfc-light qfp-collect" receipt={receipt} fields={planFields(plan,data)}/>
+            <SaveProjectFlight compact className="qfc-light qfp-collect" receipt={receipt} fields={fields}/>
           </div>;
         })}
       </div>

@@ -19,7 +19,7 @@ function Endpoint({code, city, value, days = 0}: {code:string; city?:string; val
 }
 
 type Props = {
-  outbound:SavedBound; returning?:SavedBound; legacy?:boolean; fromCity?:string; toCity?:string;
+  outbound:SavedBound; returning?:SavedBound; direction?:string; legacy?:boolean; fromCity?:string; toCity?:string;
   onEdit?:()=>void; demo?:boolean; legFares?:string[]; uncertainStops?:boolean; children?:ReactNode;
 };
 
@@ -62,10 +62,10 @@ function SavedDirection({bound, label, legacy, fromCity, toCity, onEdit, legFare
   </div>;
 }
 
-export function SavedFlightTicket({outbound, returning, legacy, legFares, uncertainStops, fromCity, toCity, onEdit, demo, children}: Props) {
+export function SavedFlightTicket({outbound, returning, direction, legacy, legFares, uncertainStops, fromCity, toCity, onEdit, demo, children}: Props) {
   return <section className="qfc-ticket qfc-confirmed" aria-label="航班行程">
     {demo && <div className="qd-flight-notice">示例航班 · 演示数据</div>}
-    <SavedDirection bound={outbound} label="去程" legFare={legFares?.[0]} legacy={legacy||uncertainStops} fromCity={fromCity} toCity={toCity} onEdit={onEdit}/>
+    <SavedDirection bound={outbound} label={returning?'去程':direction==='返程'?'返程':direction==='去程'?'去程':'单程'} legFare={legFares?.[0]} legacy={legacy||uncertainStops} fromCity={fromCity} toCity={toCity} onEdit={onEdit}/>
     {returning && <SavedDirection bound={returning} label="回程" legFare={legFares?.[1]} legacy={uncertainStops}/>}
     {children}
   </section>;

@@ -4,6 +4,10 @@ import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
 import type { RuntimeDriver, RuntimeEvent, RuntimeRunInput } from '../src/data/runtimeContracts';
 import { projectSpaceTaskActivity, submissionInputId, taskInputDeliveryState } from '../src/data/projections/projectSpaceTaskActivity';
 import { projectSpaceLiveEvents } from '../ui/workbench/projectSpaceLiveEvents';
+import { buildProjectBranches } from '../src/data/projections/projectBranches';
+import { appendTaskReplyPreview, taskExecutionStream } from '../src/data/projections/taskExecutionStream';
+import { createEmptySnapshot } from '../src/data/projectStorage';
+import { applyCollaboration } from '../src/data/collaboration';
 import { isCurrentPublishedOutput } from '../src/data/resultPresentation';
 import { projectSpaceTaskReports } from '../ui/workbench/projectSpaceTaskReports';
 import { sendProjectSpaceTaskInput } from '../src/data/projectTaskInput';
@@ -14,6 +18,32 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   setItem:(key:string,value:string)=>memory.set(key,value),
   removeItem:(key:string)=>memory.delete(key),
 }});
+
+// A note follow-up can reuse the original relay while a formal delivery still needs a human review.
+for(const pendingDelivery of [false,true]){
+  const projectId='stream',title='查机票',at='2026-12-12T09:00:00Z';
+  const snapshot=createEmptySnapshot({id:projectId,name:'测试'});
+  const taskId=applyCollaboration(snapshot,{projectId,idempotencyKey:'task',type:'create_task',
+    payload:{title,goal:title,owner:'me',criteria:['机票']}},{kind:'human'}).resourceId!;
+  if(pendingDelivery)assert(applyCollaboration(snapshot,{projectId,taskId,idempotencyKey:'first',type:'submit',
+    expectedVersion:snapshot.collaboration!.tasks[taskId].version,payload:{title:'上一次',body:'待验收'}},{kind:'human'}).ok);
+  const task=snapshot.tasks[taskId];
+  task.inputs=[{id:'input',at,text:title,noteSource:{noteId:'note',lineIndex:0}}];
+  task.sessionIds=['live'];
+  snapshot.sessions.live={id:'live',agentId:'codex',taskId,title,origin:'dispatch',status:'running',startedAt:at,
+    lastActivity:at,step:null,tokens:null,subAgents:[],dispatchPhase:'acknowledged',rounds:[{id:'old',reply:'旧回复',at}],
+    runtime:{purpose:'execution',relay:true,projectId,taskId,runId:'run',dispatchId:'dispatch',taskInputIds:['input'],
+      context:{capturedAt:at,taskTitle:title,prompt:title},connection:{tool:'codex',connectionId:'c',projectPath:'/test'},
+      finalReplyId:'old',sequence:4,eventIds:[]}};
+  const branch=buildProjectBranches(snapshot).find(b=>b.taskId===taskId)!;
+  assert.equal(branch.tone,pendingDelivery ? 'warning' : 'neutral');
+  const stream=taskExecutionStream(branch);
+  assert.equal(stream.runId,'run');
+  assert.equal(stream.label,'执行中');
+  assert.deepEqual(stream.steps,[]);
+  snapshot.sessions.live.status='waiting_permission';
+  assert.equal(taskExecutionStream(branch).running,false);
+}
 
 (async()=>{
   const base=new LocalWorkdeckDataSource();
@@ -132,8 +162,36 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   assert(stream.some(row=>row.text===latest.reply));
   assert(!stream.some(row=>row.text===earlier.reply),'an earlier turn is not a current run event');
   assert.deepEqual(projectSpaceLiveEvents(live,task,sibling,current),[],'a different child cannot see this stream');
+  const branch=buildProjectBranches(live).find(b=>b.taskId===task && b.itemId===child)!;
+  const result=taskExecutionStream(branch);
+  assert.equal(result.runId,'run-1');
+  assert.deepEqual(result.steps.map(step=>step.label),['核对去车站的路线','已收到位置\n已完成 · 核对地点'],
+    'the execution panel keeps milestones, without duplicating saved replies');
+  const delta={projectId:project,taskId:task,itemId:child,runId:'run-1',messageId:'upcoming',delta:'正在'};
+  const started=appendTaskReplyPreview(undefined,delta,branch);
+  assert.equal(started?.text,'正在');
+  for(const unrelated of [{projectId:'another'},{taskId:'another'},{itemId:sibling},{itemId:undefined},{runId:'another'},{messageId:latest.id}]){
+    assert.equal(appendTaskReplyPreview(started,{...delta,...unrelated},branch),started);
+  }
+  const next=appendTaskReplyPreview(started,{...delta,delta:'核对'},branch);
+  assert.equal(next?.text,'正在核对');
+  const answer={...delta,messageId:'answer'};
+  const partial=appendTaskReplyPreview(next,{...answer,delta:'已找到。\n```quande'},branch);
+  const metadata=appendTaskReplyPreview(partial,{...answer,delta:'ck-travel\n{'},branch);
+  assert.equal(appendTaskReplyPreview(metadata,{...answer,delta:'"cards":[]}'},branch)?.text,'已找到。');
+  const masked=appendTaskReplyPreview(next,{...answer,delta:'Bearer secret-key'},branch);
+  assert.equal(masked?.text,'Bearer [已隐藏]');
+  assert.equal(appendTaskReplyPreview(masked,{...answer,delta:'-tail 后续'},branch)?.text,'Bearer [已隐藏] 后续');
+  const resumed=structuredClone(branch), resumedSession=resumed.row.session!;
+  resumedSession.runtime!.progressTurnStartedAt='2026-10-01T12:00:00Z';
+  resumedSession.step={label:'mcp__private__browser'};
+  assert.deepEqual(taskExecutionStream(resumed).steps.map(step=>step.label),['正在运行任务工具']);
+  Reflect.deleteProperty(resumedSession.runtime!,'context');
+  delete resumedSession.runtime!.progressTurnStartedAt;
+  assert.equal(taskExecutionStream(resumed).progress?.stage,'正在运行任务工具','legacy runtime records may omit context');
   run.status='paused';
   assert.deepEqual(projectSpaceLiveEvents(live,task,child,current),[],'stopped runs do not retain a live feed');
+  assert.equal(appendTaskReplyPreview(undefined,delta,branch),undefined,'an idle run cannot restart the preview');
   delete runtime.taskInputIds;
   assert.equal(taskInputDeliveryState(snapshot,task,child,childInput),'unsent','older acceptance cannot be guessed from a nearby input');
   assert.equal(projectSpaceTaskActivity(snapshot,task,child).filter(event=>event.title==='已受理任务').length,1,'unbound historical receipt still appears');

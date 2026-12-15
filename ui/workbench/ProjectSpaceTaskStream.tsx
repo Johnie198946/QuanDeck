@@ -1,33 +1,59 @@
-import { useMemo } from 'react';
-import { Icon, type IconName } from '../../src/components/ui/Icon';
-import { formatInboxTime } from '../../src/data/projections/agentInboxData';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AgentLogo } from '../../src/components/ui/AgentLogo';
+import { LoadingDots } from '../../src/components/ui/LoadingDots';
+import { ProgressIndicator } from '../../src/components/journal/RunProgress';
+import { Icon } from '../../src/components/ui/Icon';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
-import { projectSpaceLiveEvents } from './projectSpaceLiveEvents';
+import { appendTaskReplyPreview, taskExecutionStream, type TaskReplyPreview } from '../../src/data/projections/taskExecutionStream';
+import { desktopHost } from '../../src/integration/desktop';
 import './project-space-task-stream.css';
 
-const streamStyles: Record<string, { kind: string; icon: IconName }> = {
-  当前阶段: { kind: 'progress', icon: 'play' },
-  执行阶段: { kind: 'submission', icon: 'chart' },
-  进度回报: { kind: 'receipt', icon: 'inbox' },
-  公开回复: { kind: 'reply', icon: 'message' },
-};
+// Subscribe for the lifetime of the dialog, including while inspecting a previous result.
+export function useTaskStream(branch:ProjectBranch) {
+  const stream=useMemo(()=>taskExecutionStream(branch),[branch]);
+  const {running,runId}=stream;
+  const [preview,setPreview]=useState<TaskReplyPreview>();
+  const current=useRef(branch);
+  useLayoutEffect(()=>{current.current=branch;},[branch]);
+  useLayoutEffect(()=>{
+    setPreview(undefined);
+    if(!running || !runId)return;
+    return desktopHost()?.onTaskReplyPreview?.(event=>{
+      const source=current.current;
+      if(event.runId===runId)setPreview(previous=>appendTaskReplyPreview(previous,event,source));
+    });
+  },[branch.projectId,branch.taskId,branch.itemId,branch.row.session?.runtime?.progressTurnStartedAt,running,runId]);
+  const text=running && runId && preview?.runId===runId &&
+    !branch.row.session?.rounds.some(round=>round.id===preview.messageId) ? preview.text : '';
+  return {...stream,text};
+}
 
-export function ProjectSpaceTaskStream({branch}:{branch:ProjectBranch}) {
-  const {row,taskId,itemId}=branch;
-  const events=useMemo(()=>projectSpaceLiveEvents(row.snapshot,taskId,itemId,row.session),[row.snapshot,taskId,itemId,row.session]);
-  return <details className="qps-stream">
-    <summary aria-label={branch.title+'的实时进展'}>
-      <span className="qps-stream-light" aria-hidden="true"/>
-      <span className="qps-stream-label">实时进展</span>
-      <span className="qps-stream-preview">{events[0]?.text || '等待执行回报'}</span>
-      <Icon name="chevron-down" size={13}/>
-    </summary>
-    {events.length ? <ol aria-label="本轮执行事件" aria-live="polite" aria-relevant="additions text">{events.map(event=>{
-      const {kind,icon}=streamStyles[event.label] ?? streamStyles.执行阶段;
-      return <li key={event.id}><div><span className="qps-event-tag" data-kind={kind}><Icon name={icon} size={12}/>{event.label}</span>
-        {event.at && <time dateTime={event.at}>{formatInboxTime(event.at)}</time>}</div>
-        {kind==='reply' ? <p>{event.text}</p> : <p className="qps-stream-focus"><Icon name="dot" size={13}/><strong>{event.text}</strong></p>}
-      </li>;
-    })}</ol> : <p className="qps-stream-empty">执行中，尚未收到本轮的阶段记录。</p>}
-  </details>;
+const clock=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;stream:ReturnType<typeof useTaskStream>}) {
+  const {progress,steps,text,update}=stream;
+  const {session,snapshot}=branch.row;
+  const agent=snapshot.agents.find(a=>a.id===(session?.agentId || branch.node.agentId));
+  const tool=session?.runtime?.connection?.tool;
+  const name=agent?.name || (tool==='codex'?'Codex':branch.row.agent) || 'Agent';
+  const identity=agent ?? (tool==='codex' ? {id:'codex',name,color:'#141414'} : undefined);
+  const stage=progress?.stage || steps.at(-1)?.label;
+  const earlier=steps.filter((step,i)=>i<steps.length-1 || !stage || !step.label.startsWith(stage));
+  return <section className="qps-stream" aria-label="本轮执行">
+    <header>
+      {identity ? <AgentLogo agent={identity} tool={tool} size={26}/> : <Icon name="flask" size={20}/>}
+      <strong>{name}</strong>
+      <span role="status"><LoadingDots/>{text?'正在回复':progress?.label || stream.label}</span>
+      {progress?.amount && <small>{progress.amount}</small>}
+    </header>
+    {progress && <ProgressIndicator progress={{...progress,stage:''}} agentName={name} color="var(--qs-blue,#0969c7)" compact/>}
+    {stage && <p className="qps-stream-stage" aria-live="polite">{stage}</p>}
+    {earlier.length>0 && <details>
+      <summary><Icon name="chevron-right" size={13}/>此前的步骤 · {earlier.length}</summary>
+      <ol aria-label="本轮执行事件">{earlier.map(step=><li key={step.id}>
+        <time dateTime={step.at}>{Number.isFinite(Date.parse(step.at)) ? clock.format(new Date(step.at)) : ''}</time>
+        <span>{step.label}</span>
+      </li>)}</ol>
+    </details>}
+    {(text || update) && <div className="qps-stream-text" data-writing={!!text} role="log" aria-label="实时回复">{text || update}</div>}
+  </section>;
 }

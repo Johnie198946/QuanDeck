@@ -24,7 +24,7 @@ import {projectTripSummary,workspaceNoteTemplate} from './projectSpaceGuideData'
 import {ProjectSpaceGuide, projectGuideSummary} from './ProjectSpaceGuide';
 import {CollectionPreviewHeader, type CollectionPreviewMode} from './CollectionPreviewHeader';
 import {ProjectSpaceCollection, type OpenCollectionNote} from './ProjectSpaceCollection';
-import {collectionTripSource,getProjectSpaceCollection, projectCollectionIndex} from './projectSpaceCollectionData';
+import {collectionTripSource,isTripMaterial,getProjectSpaceCollection, projectCollectionIndex} from './projectSpaceCollectionData';
 import {ProjectSpaceMilestones} from './ProjectSpaceMilestones';
 import { HomeProjects, useTaskBoardData } from '../../src/components/homepage/HomeProjects';
 import {ProjectSpaceAttention} from './ProjectSpaceAttention';
@@ -73,7 +73,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
   const items=useMemo(()=>getProjectSpaceCollection(library,project.id,snapshot),[library,project.id,snapshot]);
   const template=useMemo(()=>workspaceNoteTemplate(snapshot,items,!!projectTripSummary(analysis) || analysis?.projectOutcome?.template==='travel'),[snapshot,items,analysis]);
   const guide=useMemo(()=>projectGuideSummary(snapshot,analysis,template),[snapshot,analysis,template]);
-  const plan=useMemo(()=>template==='travel'?tripWithCollection(readTripPlan(library,project.id,project.name),items.map(collectionTripSource)):undefined,[template,library,items,project]);
+  const plan=useMemo(()=>template==='travel'?tripWithCollection(readTripPlan(library,project.id,project.name),items.filter(isTripMaterial).map(collectionTripSource)):undefined,[template,library,items,project]);
   useEffect(()=>{
     if(plan)for(const item of [...plan.ideas,...plan.days.flatMap(day=>day.items)])collectMissingTripPhoto(item);
   },[plan]);
@@ -179,7 +179,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
                 return <li key={item.id}>
                   <button type="button" onClick={()=>choose('collection',item.id,'notes')} aria-label={item.title}>
                     <span className="qspace-recent-icon"><FormatGlyph format={formatsFor(item)[0]}/></span>
-                    <span className="qspace-recent-copy"><strong title={item.title}>{previewTitle(item.title)}</strong>{excerpt && <small>{excerpt}</small>}</span>
+                    <span className="qspace-recent-copy"><strong title={item.title}>{item.flight?item.title:previewTitle(item.title)}</strong>{excerpt && <small>{excerpt}</small>}</span>
                     <Icon name="chevron-right" size={14}/>
                   </button>
                 </li>;

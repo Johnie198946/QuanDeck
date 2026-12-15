@@ -3,6 +3,7 @@ import type { GoogleNotePoint, GoogleNoteRoute } from '../noteMap';
 import { projectNoteReceipts } from '../noteReceipts';
 import { analysisNoteId } from '../projectAnalysisIdentity';
 import type { ChatNote } from '../projectChatRecords';
+import {readFlightItinerary} from '../savedFlight';
 import { receiptNarrative } from '../receiptNarrative';
 import { taskResultEntries } from '../resultPresentation';
 import { referencedImageIds, tripSourceFromTurn, urlImages, type TripSource } from '../tripPlan';
@@ -65,6 +66,7 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
 
 export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
 export interface ProjectCollectionItem {
+  flight?:Record<string,string>;
   tripMap?:GoogleNoteRoute;
   tripPictures?:TripSource['images'];
   id: string;
@@ -83,12 +85,38 @@ export interface ProjectCollectionItem {
   outputId?: string;
 }
 
+// A saved ticket lives in one place at a time. Project its existing fields even
+// for older saves, so moving a ticket never changes its folder or duplicates it.
+function savedFlights(note:ChatNote|undefined,projectId:string) {
+  const items=new Map<string,ProjectCollectionItem>();
+  if(!note)return [];
+  const add=(id:string,flight?:Record<string,string>)=>{
+    if(!flight || flight.collectionStatus!=='saved' || (flight.sourceProjectId && flight.sourceProjectId!==projectId) || items.has(id))return;
+    const ticket=readFlightItinerary(flight);
+    if(!ticket)return;
+    const {outbound,returning,fare}=ticket;
+    const segments=[...outbound.segments,...returning?.segments??[]];
+    const title=[outbound,returning].flatMap(bound=>bound?[bound.segments[0].from+' → '+bound.segments.at(-1)!.to]:[]).join(' · ');
+    const text=[
+      ...segments.map(s=>[s.airline,s.number,s.departure.replace('T',' '),s.from,'→',s.arrival.replace('T',' '),s.to].join(' ')),
+      [fare ? fare.currency+' '+fare.price : '价格待核对',fare?.priceBasis,'已收藏 · 未预订'].filter(Boolean).join(' · '),
+    ].join('\n');
+    items.set(id,{id:'flight:'+id,sourceId:id,source:'project',title,text,flight,
+      taskId:flight.sourceTaskId,noteId:note.id,at:flight.collectedAt || note.updatedAt});
+  };
+  for(const item of note.projectFlights??[])add(item.id,item.fields);
+  for(const item of note.projectTripPlan?.ideas??[])add(item.id,item.flight);
+  for(const day of note.projectTripPlan?.days??[])for(const item of day.items)add(item.id,item.flight);
+  return [...items.values()];
+}
+
 export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:string,snapshot?:Snapshot):ProjectCollectionItem[] {
   const ownerId=analysisNoteId(projectId);
   const items:ProjectCollectionItem[]=collectTripSources(library,projectId,snapshot).map(source=>({
     id:'saved:'+source.id, sourceId:source.sourceId, quoteId:source.quoteId, taskId:source.taskId, itemId:source.itemId, outputId:source.outputId, title:source.title, text:source.text, at:source.at, source:source.kind,
     noteId:source.sourceNoteId, noteTitle:source.kind==='note'?source.title:undefined, files:source.files,
   }));
+  items.push(...savedFlights(projectTripNote(library,projectId),projectId));
   let receipts:ReturnType<typeof projectNoteReceipts>|undefined;
   for (const note of library.notes) {
     const sights:GoogleNotePoint[]=[];

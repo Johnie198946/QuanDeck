@@ -54,6 +54,11 @@ try {
   await latest.getByText('最新回复',{exact:true}).waitFor();
   assert.equal(await latest.getAttribute('data-clip-task'),latestTask);
   assert.equal(await cards.count(),2);
+  assert.equal(await cards.locator('.qnr-project, .qnr-record-head strong, .qnr-badge-state').count(),0);
+  assert.match(await latest.locator('.qnr-record-head').getAttribute('aria-description'),/双城行程测试/);
+  assert.equal(await latest.getByLabel('未读',{exact:true}).count(),1);
+  assert.equal(await cards.first().locator('.qnr-excerpt').evaluate(el=>getComputedStyle(el).webkitLineClamp),'1');
+  assert.equal(await latest.locator('.qnr-excerpt').evaluate(el=>getComputedStyle(el).webkitLineClamp),'2');
   const jump=page.locator('.qnr-latest-jump button');
   await jump.waitFor();
   assert.equal(await page.locator('.qr-reading-main').evaluate(el=>el.scrollTop),0);
@@ -125,6 +130,33 @@ try {
     await editor.locator('.qnr-record[data-expanded=true]').filter({hasText:marker}).locator('.qnr-record-head').click();
   }
   assert.equal(await latest.getAttribute('data-clip-task'),latestTask);
+  // A follow-up is in progress. The last completed turn must remain readable,
+  // without also presenting it as the new answer to the current request.
+  await page.evaluate(async taskId=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const {projects}=JSON.parse(localStorage.getItem('quandeck.projects.v1'));
+    const projectId=Object.keys(projects).find(id=>projects[id].tasks[taskId]);
+    api.mutateRuntimeProject(projectId,project=>{
+      const task=project.tasks[taskId],at=new Date().toISOString();
+      task.sessionIds.push('followup');
+      project.sessions.followup={id:'followup',taskId,agentId:'codex',origin:'dispatch',title:'比较机票',
+        subAgents:[],tokens:null,step:null,status:'running',startedAt:at,lastActivity:at,
+        dispatchPhase:'acknowledged',rounds:[],runtime:{runId:'followup',relay:true,
+          purpose:'execution',projectId,taskId,connection:{tool:'codex',connectionId:'test'},acceptedAt:at,taskInputIds:[task.inputs[0].id]}};
+    });
+  },latestTask);
+  await page.reload();
+  await library.click();
+  await page.getByRole('button',{name:title,exact:true}).click();
+  await editor.getByRole('progressbar').waitFor();
+  await latest.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await latest.getByText('上次回复',{exact:true}).waitFor();
+  assert.equal(await latest.getByText('最新回复',{exact:true}).count(),0);
+  assert.match(await latest.innerText(),/第二次查询/);
+  assert.equal(await cards.first().locator('.qnr-kind').isVisible(),false);
+  if(process.env.QUANDECK_UI_OUTPUT)await scroller.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/qd-followup-left.png'});
+  await latest.locator('.qnr-record-head').press('Enter');
+  await latest.locator('.qnr-record-body').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Latest reply, document order, passive connectors, duplicate requests, keyboard history and jump passed.');
 } finally {
