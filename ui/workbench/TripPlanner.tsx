@@ -9,6 +9,7 @@ import type {Snapshot} from '../../src/data/types';
 import {MAX_TRIP_DAYS,applyTripSource,hasTripDays,newTripDay,newTripItem,tripItemPlaces,tripCardStops,type TripItem,type TripPlan,type TripSource,type TripTarget} from '../../src/data/tripPlan';
 import {collectMissingTripPhoto} from '../../src/data/maps/tripCoverPhotos';
 import {tripAfterEdit,tripWithCollection} from './tripCollectionGuide';
+import {projectTripNote} from '../../src/data/projections/projectSpaceCollection';
 import {readTripPlan,saveTripPlan} from './tripPlanStore';
 import {collectionTripSource,getProjectSpaceCollection} from './projectSpaceCollectionData';
 import {ReplyResourceImage} from '../../src/components/results/ReplyResourcePreview';
@@ -312,7 +313,8 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   }
   if(!ready||loadError)return <div className="qtrip-body" role="status">{onBack&&<button type="button" className="qtrip-sub" onClick={onBack}>返回项目收藏</button>}{loadError||'正在读取旅行攻略…'}</div>;
   const hasDistances=plan.days.some(day=>day.items.some((item,i)=>i>0&&distanceBetween(day.items[i-1],item)!==undefined));
-  const dateControls=<TripScheduleControl plan={plan} timeZone={snapshot.project.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+  const travelGuide=projectTripNote(library,project)?.projectOutcome?.travel;
+  const dateControls=<TripScheduleControl plan={plan} guideDays={travelGuide?.dayCount} timeZone={snapshot.project.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone}
     busy={busy||!!form||!!rename} onChange={persist} onScheduled={()=>{if(view==='ideas')changeView('itinerary');}}/>;
   const start=plan.schedule?.startDate;
   const tripDates=start&&plan.schedule?.dayCount ? {
@@ -369,7 +371,7 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
         onClick={()=>readingDays ? editDays() : changeView('itinerary')}><Icon name={readingDays?'pencil':'list-bullets'} size={14}/>{readingDays?'编排行程':'返回阅读'}</button>}
       {view==='itinerary'&&!readingDays&&hasDistances&&<button type="button" className="qtrip-distance" role="switch" aria-checked={distances} onClick={()=>setDistances(!distances)}>直线距离<i/></button>}
     </div>}
-    {view==='calendar'?<TripCalendar plan={plan} projectId={project} zone={snapshot.project.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone} onChange={persist}/>:view==='ideas'?<>
+    {view==='calendar'?<TripCalendar plan={plan} travel={travelGuide} projectId={project} zone={snapshot.project.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone} onChange={persist}/>:view==='ideas'?<>
       {plan.ideas.length>0 && <><h4 className="qtrip-wishlist-heading">待安排 <small>{plan.ideas.length}</small></h4>{renderGroup('ideas','待安排','',plan.ideas)}</>}
       {allItems.length>plan.ideas.length && <section className="qtrip-scheduled" aria-label="已排入行程">
         <h4 className="qtrip-wishlist-heading">已排入行程 <small>{allItems.length-plan.ideas.length}</small></h4>

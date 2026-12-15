@@ -31,10 +31,12 @@ try {
   const planner=page.getByLabel('旅行攻略编辑器',{exact:true}).filter({visible:true});
   const length=page.getByRole('combobox',{name:'旅行天数'});
   const projectCapsule=page.getByRole('group',{name:'行程日期',exact:true});
-  await projectCapsule.waitFor();
-  const projectHeight=(await projectCapsule.boundingBox()).height;
   const itinerary=planner.getByRole('tab',{name:'每日行程',exact:true});
   const wishlist=planner.getByRole('tab',{name:'想去',exact:true});
+  assert.equal(await itinerary.getAttribute('aria-selected'),'true');
+  await wishlist.click();
+  await projectCapsule.waitFor();
+  const projectHeight=(await projectCapsule.boundingBox()).height;
   const panel=planner.getByRole('tabpanel');
   const guide=panel.locator('.qsg-reader');
   const guidePages=guide.locator('.qsg-pages');
@@ -99,7 +101,7 @@ try {
   await dateTrigger.click();
   await calendar.getByRole('button',{name:'2026-12-20',exact:true}).click();
   await calendar.getByRole('button',{name:'确定',exact:true}).click();
-  await planner.getByText(/Day 1 · .*12.*20/).waitFor();
+  await planner.getByRole('button',{name:/^Day 1 · .*12.*20/}).waitFor();
   await planner.getByRole('button',{name:'返回阅读',exact:true}).click();
   await contents.getByRole('button',{name:/Day 1 · .*12.*20/}).waitFor();
   const mapToggle=projectHeader.getByRole('button',{name:'地图',exact:true});

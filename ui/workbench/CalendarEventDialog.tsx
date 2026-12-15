@@ -10,7 +10,8 @@ export type CalendarSlot={date:string;start:string;duration?:number};
 
 export type CalendarEventDraft=CalendarSlot & {title:string; minutes:number; dayIndex?:number; place?:ReadingPlace; itemId?:string};
 export interface CalendarChoice {id:string; title:string; location:string; dayIndex?:number; preview?:ReactNode}
-export function CalendarEventDialog({slot,zone,onClose,onSave,choices,selected,range,undatedDays,quickPlace=false}:{
+export function CalendarEventDialog({slot,zone,onClose,onSave,choices,selected,range,undatedDays,details,quickPlace=false}:{
+  details?:ReactNode;
   choices?:CalendarChoice[]; selected?:{id:string;title:string;minutes?:number};
   range?:{first:string;last:string}; undatedDays?:string[]; quickPlace?:boolean;
   slot:CalendarSlot; zone:string; onClose:()=>void;
@@ -93,6 +94,7 @@ export function CalendarEventDialog({slot,zone,onClose,onSave,choices,selected,r
         {undatedDays && date && <p role="status">保存后，出发日期将设为 {nextDate(date,-dayIndex)}。</p>}
         <p className="qpa-calendar-zone-note">{zone}</p>
       </fieldset>
+      {details}
       {error&&<p role="alert">{error}</p>}
       <footer hidden={choosing}><button type="button" disabled={saving} onClick={onClose}>取消</button>
         <button type="submit" disabled={saving||!title.trim()||mode==='search'&&!place}>{saving?'保存中…':submitLabel}</button></footer>

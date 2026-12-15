@@ -8,6 +8,9 @@ const neutral = {name:'策划项目'};
 const trip = {name:'阿布扎比旅行'};
 const excerpts = [{text:'一段原文'}];
 const report = {outcomeNoteTemplate:'research'} as const;
+assert.equal(projectOutcomeTemplate({name:'日本行程'},[{}],excerpts,false),'travel');
+assert.equal(projectOutcomeTemplate({name:'日本行程',...report},[{}],excerpts,false),'research');
+assert.equal(projectOutcomeTemplate({name:'测试运行程序'},[],excerpts,false),'notebook');
 
 assert.equal(projectOutcomeTemplate(neutral,[],[],false),'notebook');
 assert.equal(projectOutcomeTemplate(trip,[],[],false),'notebook');

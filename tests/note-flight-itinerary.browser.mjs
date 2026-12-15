@@ -64,19 +64,60 @@ try{
  await page.locator('.qnb-menu').getByRole('button',{name:'航班',exact:true}).click();
  const modal=dialog();await modal.waitFor();
  for(const [name,value] of Object.entries({'出发机场':'HKG','到达机场':'KIX','出发日期':travelDate}))await modal.getByLabel(name,{exact:true}).fill(value);
- await page.context().route('https://www.google.com/travel/flights?**',route=>route.fulfill({body:'Fare search handoff'}));
- const webSearch=page.context().waitForEvent('page');
- await modal.getByRole('button',{name:'搜索航班',exact:true}).click();
- const farePage=await webSearch;await farePage.waitForURL('https://www.google.com/travel/flights?**');
- const searchText=new URL(farePage.url()).searchParams.get('q');
- assert.ok(searchText.includes('HKG to KIX') && searchText.includes(travelDate));
- await farePage.close();await modal.getByRole('status').filter({hasText:'Google Flights'}).waitFor();
+ const search=modal.getByRole('button',{name:'搜索航班',exact:true});
+ assert.doesNotMatch(await modal.innerText(),/Google Flights|KAYAK|供应商报价设置|SerpApi|演示/);
+ await search.click();
+ await modal.getByRole('alert').filter({hasText:'连接 Agent'}).waitFor();
+ assert.equal(page.context().pages().length,1);
+ await page.evaluate(()=>{
+   window.flightQueries=[];
+   window.quandeckDesktop={lookupFlightReferences:async query=>{
+     window.flightQueries.push(query);
+     if(window.flightQueries.length===1)return new Promise(resolve=>{window.finishOldSearch=()=>resolve({message:'上一轮查询结果'});});
+     if(window.flightQueries.length===2)return {message:'两位旅客的票价仍需核实。'};
+     const offer={airline:'回归测试航司',departure:'08:00',arrival:'13:00',arrivalDayOffset:0,stops:0,sourceUrl:'https://example.org/fare'};
+     return {message:'查到 **两个班次**，其中一个暂缺价格。',card:{kind:'flights',...query,offers:[
+       {...offer,flightNumber:'QA501',currency:'HKD',price:1234},
+       {...offer,flightNumber:'QA502',departure:'14:00',arrival:'19:00'},
+     ]}};
+   }};
+ });
+ await search.press('Enter');
+ await modal.getByRole('status').filter({hasText:'Agent 正在查询'}).waitFor();
+ await modal.getByLabel('人数',{exact:true}).selectOption('2');
+ await search.click();
+ await modal.getByText('两位旅客的票价仍需核实。').waitFor();
+ await page.evaluate(()=>window.finishOldSearch());
  assert.equal(await modal.locator('.qd-flight-row').count(),0);
+ await modal.getByLabel('人数',{exact:true}).selectOption('1');
+ await search.click();
+ await modal.getByText('两个班次',{exact:true}).waitFor();
+ assert.equal(await modal.locator('.qd-flight-row').count(),2);
+ assert.match(await modal.innerText(),/QA502/);
+ assert.match(await modal.innerText(),/价格待核对/);
+ assert.doesNotMatch(await modal.innerText(),/上一轮查询结果|两位旅客/);
+ const expected={from:'HKG',to:'KIX',date:travelDate,adults:1,cabin:1,nonstop:false};
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.flightQueries))),[expected,{...expected,adults:2},expected]);
+ assert.equal(page.context().pages().length,1);
+ await modal.locator('.qd-flight-row summary').first().click();
+ await modal.getByRole('button',{name:'选这班',exact:true}).click();
+ await modal.getByRole('button',{name:'核对行程'}).click();
+ await modal.getByRole('region',{name:'行程与费用确认'}).waitFor();
+ await modal.getByRole('button',{name:'返回票价'}).click();
+ await modal.getByRole('button',{name:'返回航班'}).click();
+ await page.evaluate(()=>{delete window.quandeckDesktop;});
  if(out)await modal.screenshot({path:out+'/find-flights.png'});
  await modal.getByRole('button',{name:'保存查询到笔记'}).click();await modal.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
- await page.getByRole('button',{name:'查航班',exact:true}).click();
+ const savedSearch=page.locator('.qd-writer-content').getByRole('region',{name:'查航班',exact:true});
+ await savedSearch.getByText('两个班次',{exact:true}).waitFor();
+ assert.equal(await savedSearch.locator('.qd-flight-row').count(),2);
+ await savedSearch.getByRole('button',{name:'查航班',exact:true}).click();
  assert.equal(await modal.getByLabel('出发机场',{exact:true}).inputValue(),'HKG');
+ await modal.getByText('两个班次',{exact:true}).waitFor();
+ await modal.getByLabel('人数',{exact:true}).selectOption('2');
+ assert.equal(await modal.getByText('两个班次',{exact:true}).count(),0);
+ assert.equal(await modal.locator('.qd-flight-row').count(),0);
  await fillTicket();
  await page.getByRole('button',{name:'返回笔记库'}).click();await page.getByRole('button',{name:title,exact:true}).click();
  const ncard=await confirmed();if(out)await ncard.screenshot({path:out+'/note-itinerary.png'});
@@ -133,7 +174,34 @@ try{
  assert.equal(await savedCards.nth(1).locator('.qd-flight-row').count(),0);
  await savedCards.first().getByRole('button',{name:'查航班',exact:true}).click();
  assert.equal(await dialog().getByRole('region',{name:'参考航班'}).locator('.qd-flight-row').count(),2);
- await dialog().getByRole('button',{name:'关闭航班窗口'}).click();
+ const returnDate=new Date(Date.parse(travelDate)+4*86400_000).toISOString().slice(0,10);
+ await modal.getByLabel('行程',{exact:true}).selectOption('round');
+ await modal.getByLabel('返程日期',{exact:true}).fill(returnDate);
+ await modal.getByLabel('舱等',{exact:true}).selectOption('3');
+ await page.evaluate(()=>{
+   window.quandeckDesktop={lookupFlightReferences:async query=>{
+     window.returnQuery=query;
+     const {from,to,returnDate}=query;
+     const returning={airline:'测试航司',number:'QA32',from:to,to:from,departure:returnDate+'T16:00',arrival:returnDate+'T19:00'};
+     const outbound={airline:'测试航司',flightNumber:'QA31',departure:'07:00',arrival:'12:00',arrivalDayOffset:0,stops:0,
+       price:2300,currency:'HKD',priceBasis:'往返合计',sourceUrl:'https://example.org/fare',returnSegments:[returning]};
+     return {card:{kind:'flights',...query,directOnly:query.nonstop,offers:[outbound]}};
+   }};
+ });
+ await search.click();
+ await modal.getByText(/QA31/).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.returnQuery),{...expected,returnDate,nonstop:true,cabin:3});
+ await modal.locator('.qd-flight-row summary').click();
+ await modal.getByRole('button',{name:'选这班',exact:true}).click();
+ await modal.locator('.qd-flight-row').filter({hasText:'QA32'}).locator('summary').click();
+ await modal.getByRole('button',{name:'选这班',exact:true}).click();
+ await modal.getByRole('button',{name:'核对行程'}).click();
+ const summary=modal.getByRole('region',{name:'行程与费用确认'});
+ await summary.waitFor();
+ assert.match(await summary.innerText(),/HKD\s*2,300/);
+ assert.equal(await summary.locator('.qd-flight-itinerary-row').count(),2);
+ await modal.getByRole('button',{name:'关闭航班窗口'}).click();
+ await page.evaluate(()=>{delete window.quandeckDesktop;});
  const ticket=page.getByRole('region',{name:'航班行程',exact:true});
  for(const width of [1440,390]){
    await page.setViewportSize({width,height:920});
@@ -150,6 +218,6 @@ try{
    const logo=ticket.getByRole('img',{name:'阿联酋航空 标志'}).first();
    assert.equal(await logo.evaluate(el=>getComputedStyle(el).objectFit),'contain');
  }
- console.log('PASS check flight: saved/reopened search, personal note, travel project Day 2, ordinary project, manual HKG–ICN–KIX segments and keyless provider handoff.');
+ console.log('PASS check flight: saved/reopened search, personal note, travel project Day 2, ordinary project, manual HKG–ICN–KIX segments Agent responses with and without prices, and round-trip selection.');
 }catch(e){console.error((await page.locator('body').innerText()).slice(-2300));if(out)await page.screenshot({path:out+'/failure.png'});throw e;}
 finally{await browser.close();}

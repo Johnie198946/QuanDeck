@@ -7,6 +7,7 @@ import {Icon} from '../../src/components/ui/Icon';
 import type {FlightSegment} from '../../src/integration/desktop';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {FlightSearch, matchesSearch} from './FlightSearch';
+import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {ReceiptFlightOptions,receiptSearchFields} from './ReceiptFlightOptions';
 import {fareText, flightCabins, readFlightItinerary, savedFlightFields, type SavedBound, type ItinerarySnapshot} from './flightItinerary';
 import {readAgentFlightCard, type ReceiptFlightResults} from '../../src/data/receiptFlightResults';
@@ -64,14 +65,15 @@ export function FlightItineraryCard({fields,onEdit,actions}:{fields:Fields;actio
       {fields.price&&<div className="qfc-fare-line"><span>{fields.source||'保存的报价'}</span><strong>{fields.currency} {fields.price}</strong></div>}
     </SavedFlightTicket>;
   }
-  if(!itinerary && stored) {
+  if(!itinerary && (stored || fields.flightAnswer)) {
     const direct=fields.directOnly==='true';
-    const result=direct?{...stored,directOnly:true,offers:stored.offers.filter(o=>o.stops===0&&!o.via)}:stored;
+    const result=stored && direct?{...stored,directOnly:true,offers:stored.offers.filter(o=>o.stops===0&&!o.via)}:stored;
     const query=[fields.date,fields.end?'返程 '+fields.end:'单程',(fields.adults||1)+' 位成人',flightCabins[(Number(fields.cabin)||1)-1]].join(' · ');
     return <section className="qfc-ticket qfc-check qfc-agent qfc-saved-search" aria-label="查航班">
       <header><AtlasModeIcon mode="flight" size={17}/><strong>{direct?'直飞航班':'航班选项'}</strong><span>{routeName}</span></header>
       <span className="qfc-saved-query">{query}</span>
-      <ReceiptFlightOptions result={result}/>
+      {fields.flightAnswer&&<AgentAnswerMarkdown className="qfc-answer" text={fields.flightAnswer}/>}
+      {result&&<ReceiptFlightOptions result={result}/>}
       {onEdit&&<button type="button" className="qfc-light" onClick={()=>onEdit()}>查航班</button>}
     </section>;
   }
@@ -124,7 +126,7 @@ function ManualFlight({fields,save,busy}:{fields:Fields;save:(f:Fields)=>Promise
     if(previous&&identity(previous.outbound)===identity(snapshot.outbound)&&identity(previous.returning)===identity(snapshot.returning)){
       await save(savedFlightFields(previous,fields));
     }else{
-      await save(savedFlightFields(snapshot,{...fields,source:'自行核对',details:''}));
+      await save(savedFlightFields(snapshot,{...fields,source:'自行核对',details:'',flightAnswer:'',flightReference:''}));
     }
   }
   return <form className="qfc-manual" onSubmit={submit}><p>时间按各机场当地时间填写。</p>

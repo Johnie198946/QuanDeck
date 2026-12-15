@@ -16,7 +16,7 @@ function explicitTemplate(project:TemplateOwner,tasks:readonly (TemplateOwner | 
   if (isOutcomeNoteTemplate(first) && tasks.every(task=>task?.outcomeNoteTemplate===first)) return first;
 }
 
-const travelName = /旅行|旅游|旅遊|自由行|自驾游|行程攻略|[一二两三四五六七八九十\d]+日游|\b(?:trip|itinerary|vacation)\b/iu;
+const travelName = /旅行|旅游|旅遊|自由行|自驾游|行程(?:攻略|计划|安排|规划|总表|表|\s*$)|[一二两三四五六七八九十\d]+日游|\b(?:trip|itinerary|vacation)\b/iu;
 const htmlDocument = /HTML\s*(?:格式\s*)?(?:的\s*)?(?:汇报|简报|报告|笔记|briefing\b|brief\b|report\b|note\b)/iu;
 const requestVerb = /(?:生成|交付|输出|制作|做成|写成|编写|撰写|整理成|导出|deliver|generate|create|produce|write)\s*(?:(?:一[篇份个页]|单页|独立|完整|an?)\s*)*$/iu;
 const alternativeDeliverable = /(?:\b(?:pdf|docx?|xlsx?|pptx?|markdown|csv|json)\b|Word文档|演示文稿|编辑器|生成器|源代码|源码|代码库|网页组件|应用程序)/iu;

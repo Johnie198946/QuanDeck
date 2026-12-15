@@ -11,7 +11,10 @@ export interface TripImage {
   storageId?: string;
   noteId?: string;
 }
+export const visitCategories=['transport','activity','food','stay','other'] as const;
+export type VisitCategory=typeof visitCategories[number];
 export interface TripItem {
+  category?:VisitCategory;
   flight?:Record<string,string>;
   /** Only present in an unsaved editor draft. Confirmation replaces it atomically with routeAtlas. */
   routeDraft?:import('./maps/confirmedRoute').AtlasRouteInput;
@@ -49,6 +52,8 @@ export interface TripDay {
   routeCard?:import('./maps/dayRoute').DayRouteCard;
 }
 export interface TripSchedule {
+  /** A date set by hand always wins, including an explicit removal. */
+  dateSource?: 'guide' | 'cleared';
   dayCount?: number;
   startDate?: string;
   priorityIds?: string[];
@@ -112,7 +117,7 @@ function dayHeading(line:string) {
   const number=ordinal(match[1] ?? match[2]);
   if (Number.isSafeInteger(number) && number>0) return {number,title:match[3].trim()};
 }
-function sections(text:string) {
+export function tripDaySections(text:string) {
   const groups:{number:number;title:string;lines:string[]}[]=[{number:0,title:'',lines:[]}];
   let fence='';
   for (const line of text.split(/\r?\n/)) {
@@ -125,7 +130,7 @@ function sections(text:string) {
   return groups;
 }
 export function hasTripDays(text:string):boolean {
-  const headings=sections(text).slice(1);
+  const headings=tripDaySections(text).slice(1);
   return headings.length>0 && headings.every(group=>group.number<=MAX_TRIP_DAYS);
 }
 
@@ -178,7 +183,7 @@ export function applyTripSource(plan:TripPlan,source:TripSource,target:TripTarge
     add(target==='ideas' ? tripIdeaFromSource(source) : sourceItem(source,target.dayId,source.title,source.text,source.images),index);
     return next;
   }
-  const groups=sections(source.text);
+  const groups=tripDaySections(source.text);
   if (groups.some(group=>group.number>Math.max(MAX_TRIP_DAYS,plan.days.length))) throw Error('行程最多可安排 '+MAX_TRIP_DAYS+' 天。');
   if (groups.length<2) throw Error('请先选择日期，或者导入含 Day 1、Day 2 标题的行程。');
   if (target==='replace-days') {

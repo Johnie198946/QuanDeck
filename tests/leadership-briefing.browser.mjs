@@ -98,9 +98,10 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const capture = async name => {
-    if (!screenshots) return;
+    if (!screenshots && !/^[0-9]*$/.test(name)) return;
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    if (!screenshots) return;
     await page.screenshot({path:screenshots + '-' + name + '.png', animations:'disabled'});
   };
 

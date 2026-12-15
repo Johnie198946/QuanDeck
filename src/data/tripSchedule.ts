@@ -2,8 +2,8 @@ import {nextDate} from './timeline';
 import {MAX_TRIP_DAYS, newTripDay, tripCardStops, type TripItem, type TripPlan, type TripSchedule} from './tripPlan';
 
 const dayFormat=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',weekday:'short',timeZone:'UTC'});
-export function tripDayLabel(plan:TripPlan,index:number) {
-  const start=plan.schedule?.startDate;
+export function tripDayLabel(plan:TripPlan,index:number,guideStart?:string) {
+  const start=plan.schedule?.startDate ?? (plan.schedule?.dateSource==='cleared' ? undefined : guideStart);
   if(!start)return 'Day '+(index+1);
   const date=new Date(start+'T12:00:00Z');
   if(!Number.isFinite(date.getTime()))return 'Day '+(index+1);
@@ -112,7 +112,7 @@ export function extendTripDates(plan:TripPlan,from:string,to:string):TripPlan {
     archived.delete(days.length);
     days.push(restored?{id:restored.id,title:restored.title,items:[]}:newTripDay());
   }
-  return {...plan,days,schedule:{...schedule,startDate:start,dayCount:total,savedDayTitles:[...archived.values()]}};
+  return {...plan,days,schedule:{...schedule,startDate:start,dateSource:undefined,dayCount:total,savedDayTitles:[...archived.values()]}};
 }
 
 export function setTripLength(plan:TripPlan,dayCount:number|undefined,resolved?:SchedulingPoints):TripPlan {
@@ -205,5 +205,5 @@ export function placeCalendarVisit(plan:TripPlan,date:string,item:TripItem,dayIn
     ? {...day,items:visits} : day.items.some(row=>row.id===item.id) ? {...day,items:day.items.filter(row=>row.id!==item.id)} : day)};
   if(plan.schedule?.startDate)return moved;
   const placed=respectManualTripEdits(plan,moved);
-  return {...placed,schedule:{automaticIds:[],heldIdeaIds:[],...placed.schedule,startDate:start}};
+  return {...placed,schedule:{automaticIds:[],heldIdeaIds:[],...placed.schedule,startDate:start,dateSource:undefined}};
 }

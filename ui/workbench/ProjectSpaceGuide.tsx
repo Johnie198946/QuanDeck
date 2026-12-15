@@ -63,17 +63,21 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const currentTemplate=snapshot.project.outcomeNoteTemplate ?? (template==='briefing' ? template : outcome?.template ?? template);
   const liveBriefing=!chosenEdition && currentTemplate==='briefing' && !travelPlan;
   const version = livePlan || currentNote || liveBriefing ? undefined : publishedVersion;
+  const dayGuides=new Map(outcome?.travel?.days.map(row=>[row.dayId,row]));
   const plannedChapters = livePlan ? livePlan.days.flatMap((day,index) => {
-    if (splitDayId ? day.id!==splitDayId : !day.items.length) return [];
-    const heading = tripDayLabel(livePlan,index);
+    const guide=dayGuides.get(day.id);
+    const text=guide?.text;
+    if (splitDayId ? day.id!==splitDayId : !day.items.length && !text) return [];
+    const startDate=outcome?.travel?.startDate;
+    const heading = tripDayLabel(livePlan,index,text ? startDate : undefined);
     const chapter:GuideChapter = {id:'itinerary-'+day.id,title:day.title ? heading+' · '+day.title : heading,
-      at:'',tasks:[],text:''};
+      at:'',tasks:[],text:text ?? '',pictureIds:guide?.pictureIds};
     return [{chapter,day}];
   }) : [];
   const itinerary = new Map(plannedChapters.map(item=>[item.chapter.id,item]));
   const regular=livePlan ? plannedChapters.map(item=>item.chapter) : (currentNote || liveBriefing) && publishedVersion ? [] : deliveryChapters;
   const chapters:GuideChapter[]=currentNote && outcome && !splitDayId
-    ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome},...regular]
+    ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome,pictureIds:outcome.travel?.pictureIds},...regular]
     : regular;
   const title=version?.title || livePlan?.title || snapshot.project.name;
   const showVersions=liveBriefing ? publications.length>0 : travelPlan ? publications.length>0 || deliveryChapters.length>0 : outcome ? publications.length>0 || acceptedEdition : publications.length>1;
@@ -81,7 +85,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const date=version?.at??chapters.reduce((latest,chapter)=>chapter.at>latest?chapter.at:latest,'');
   const coverDate=date && Number.isFinite(Date.parse(date))?new Date(date).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:snapshot.project.timeZone}):'';
   const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : livePlan ? 'travel' : currentTemplate;
-  const organize=canOrganize && <OrganizeProjectOutcome project={snapshot.project} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
+  const organize=canOrganize && <OrganizeProjectOutcome snapshot={snapshot} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
   const versionSelect=showVersions && <label className="qsg-select">{travelPlan?'阅读版本':'已发布报告'}
       <select className="qd-select" value={editionKey} onChange={e=>{setVersionId(e.target.value||undefined);onChooseEdition?.(!!e.target.value);}}>
         {(travelPlan || outcome || currentTemplate==='briefing') && <option value="">{travelPlan && !outcome?'当前行程':'当前成果笔记'}</option>}

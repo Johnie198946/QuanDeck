@@ -21,6 +21,7 @@ export function workspaceNoteTemplate(snapshot: Snapshot, collection: readonly {
 type SourceTask = {key: string; id: string; itemId?: string; title: string; archived: boolean};
 export interface GuideChapter extends ResultRecord {
   tasks: SourceTask[];
+  pictureIds?: string[];
   outcome?: import('../../src/data/outcomeGuide').OutcomeGuide;
   confirmedBriefing?: {runId:string; files:RuntimeAttachment[]};
   publishedAttachment?: PublishedAttachmentPreview;
@@ -136,7 +137,7 @@ export function projectTripSummary(note?:KnowledgeNote) {
   if(!plan)return;
   const items=[...plan.days.flatMap(day=>day.items),...plan.ideas];
   return {title:plan.title,count:items.length,excerpt:items.slice(0,4).map(item=>item.title).join('、'),
-    destination:plan.days.find(day=>day.items.length)?.id ?? 'ideas'};
+    destination:plan.days.find(day=>day.items.length || note?.projectOutcome?.travel?.days.some(row=>row.dayId===day.id))?.id ?? 'ideas'};
 }
 
 export function projectGuideSummary(snapshot:Snapshot,note?:KnowledgeNote,template?:OutcomeNoteTemplate) {

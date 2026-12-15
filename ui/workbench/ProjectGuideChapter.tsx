@@ -1,3 +1,5 @@
+import {OutcomePictures} from './OutcomePictures';
+import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {ProjectOutcomeContent} from './ProjectOutcomeNote';
 import {TaskReportAnnotationThread} from './TaskReportAnnotationThread';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
@@ -205,7 +207,10 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
         !editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':'查看原件'}</button>}
         <button type="button" ref={editTrigger} aria-label={'编辑章节「'+entry.title+'」'} onClick={()=>{setOriginal(false);setEditing(true);}}>
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
-    {itinerary ? <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
+    {itinerary ? <>
+      {text && <div className="qsg-body qsg-day-details"><AgentAnswerMarkdown text={text}/></div>}
+      {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
+    </> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
       {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件'):'章节编辑稿'}</small>}
       <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent outcome={chapter.outcome} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:
@@ -213,5 +218,6 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
           {(photo?.caption||file?.name) && <figcaption>{photo?.caption||file?.name}</figcaption>}</figure>}</div>
       <Sources {...props} material={figure?.materialId?materialById.get(figure.materialId):undefined}/>
     </>}
+    {!!chapter.pictureIds?.length && <OutcomePictures snapshot={snapshot} library={library} ids={chapter.pictureIds}/>}
   </article>;
 }

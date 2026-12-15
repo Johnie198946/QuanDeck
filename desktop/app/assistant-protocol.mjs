@@ -8,9 +8,10 @@ export function configuredAnalysisConnection(profiles, connections, agentId) {
 }
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
-  const usesPublicLinks = request.kind === 'flight-lookup' || (request.kind === 'note-question' && request.noteThread?.selectionSession);
-  const expectedPolicy = request.kind === 'note-question' && request.noteThread?.selectionSession && request.noteAgentWeb && request.tool !== 'dsh'
-    ? 'native-web-search' : usesPublicLinks && request.noteLinks?.length
+  const selection = request.kind === 'note-question' && request.noteThread?.selectionSession;
+  const search = request.kind === 'flight-lookup' || (selection && request.noteAgentWeb);
+  const expectedPolicy = search && request.tool !== 'dsh'
+    ? 'native-web-search' : selection && request.noteLinks?.length
     ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];
   return receipt?.requestId===request.requestId && receipt.projectId===request.projectId && receipt.connectionId===request.connectionId &&
     receipt.tool===request.tool && typeof receipt.sourceSessionId==='string' && !!receipt.sourceSessionId.trim() &&

@@ -7,8 +7,8 @@ export { BUSINESS_COMMANDS } from './commands';
 export { deriveProjectActivity } from './projectActivity';
 export { createProjectSnapshotSync } from './projectUpdates';
 export { exportCollaboration, buildContextPackage, taskKey } from './collaboration';
-export { noteTravelCardInstructions } from './noteTravelContext';
-export { flightSearchLinks } from './flightSearchLinks';
+export { noteTravelCardInstructions, flightCardSchema } from './noteTravelContext';
+export { receiptFlightResults } from './receiptFlightResults';
 export { readAgentTravelReply } from './agentTravelCards';
 export { readContextEvidence } from './contextEvidence';
 
@@ -28,7 +28,9 @@ export { reconcileRecapRows } from './dailyRecap';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';
-export { outcomeGuideFormats, outcomeGuideSources, readOutcomeGuide } from "./outcomeGuide";
+export { applyProjectOutcome, changedOutcomeProjects } from "./projectOutcome";
+export { incompleteCalendarDays } from "./travelCalendar";
+export { outcomeGuideRequest, outcomeGuideSources, readOutcomeGuide } from "./outcomeGuide";
 export { getProjectSpaceCollection } from './projections/projectSpaceCollection';
 export { materialFingerprint, materialOwner, materialCacheKey, cachedMaterialInsight } from './materialInsight';
 

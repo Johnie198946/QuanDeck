@@ -16,7 +16,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     unsafe=p.model==='unsafe';
     noteRoute=p.modelProvider && p.config?.['model_providers.' + p.modelProvider];
     noteSystemPrompt=p.baseInstructions;
-    liveWeb=noteSystemPrompt.includes('源 Agent 的只读网页工具');
+    liveWeb=noteSystemPrompt.includes('源 Agent 的只读网页工具') || noteSystemPrompt.includes('按用户给出的出行条件查询航班');
     const valid=(p.ephemeral===true || ((/所选文字|研讨所选项目/.test(noteSystemPrompt)) && (p.ephemeral===false || !!p.threadId)))&&p.environments?.length===0&&p.dynamicTools?.length===0&&p.selectedCapabilityRoots?.length===0&&p.config?.mcp_servers?.foreign?.enabled===false&&p.config?.web_search===(liveWeb?'live':'disabled')&&p.config?.['features.code_mode_host']===liveWeb&&p.config?.model_max_output_tokens===undefined&&p.config?.['features.shell_tool']===false&&p.config?.['features.hooks']===false&&p.config?.project_doc_max_bytes===0&&readdirSync(p.cwd).length===0&&process.argv.includes('features.shell_tool=false');
     if(!valid){send({id:m.id,error:{code:-32602,message:'isolation options missing'}});return;}
     session=p.threadId||randomUUID();send({id:m.id,result:{thread:{id:session},model:sessionModel,sandbox:{type:unsafe?'workspaceWrite':'readOnly',networkAccess:false},approvalPolicy:'never',instructionSources:[]}});

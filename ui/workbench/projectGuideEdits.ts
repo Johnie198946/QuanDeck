@@ -1,7 +1,7 @@
-import { blankNote } from '../../src/components/knowledge/noteDraft';
-import { hashText } from '../../src/data/contentHash';
-import type { GuideChapterEdit, GuideCrop, KnowledgeLibrary, KnowledgeNote } from '../../src/data/knowledgeNotes';
-import { mutateKnowledge } from '../../src/data/knowledgeStore';
+import type {OutcomeGuide} from '../../src/data/outcomeGuide';
+import {applyProjectOutcome,guideOwner,guideChapterKey,guideSourceHash,outcomeSourceHash} from '../../src/data/projectOutcome';
+import type {GuideChapterEdit,GuideCrop,KnowledgeNote} from '../../src/data/knowledgeNotes';
+import {mutateKnowledge,readKnowledge} from '../../src/data/knowledgeStore';
 import type { Snapshot } from '../../src/data/types';
 import type {ChatNote} from '../../src/data/projectChatRecords';
 import {collectedFlight} from '../../src/data/receiptFlightCollection';
@@ -10,21 +10,10 @@ import { analysisNoteId } from './projectAnalysisNotes';
 
 export type { GuideFigure, GuideCoverSettings, GuideCrop } from '../../src/data/knowledgeNotes';
 export const centerCrop:GuideCrop={x:.5,y:.5,zoom:1};
-export const guideChapterKey=(versionId:string|undefined,chapterId:string)=>JSON.stringify([versionId??null,chapterId]);
-export const guideSourceHash=(chapter:{title:string;text:string})=>hashText(JSON.stringify([chapter.title,chapter.text]));
+export {guideChapterKey,guideSourceHash};
 export const isGuidePhoto=(url?:string):url is string=>!!url && /^data:image\/(?:webp|jpeg|png);base64,/iu.test(url);
 type Project=Pick<Snapshot['project'],'id'|'name'>;
 
-function guideOwner(library:KnowledgeLibrary,project:Project) {
-  const id=analysisNoteId(project.id);
-  let note=library.notes.find(row=>row.id===id);
-  if (note?.archivedAt || library.deletedNoteIds?.includes(id)) throw Error('项目笔记已移除。');
-  if (!note) {
-    note={...blankNote(id),title:project.name+' · 项目分析'};
-    library.notes.push(note);
-  }
-  return note;
-}
 
 type BriefingSettings = NonNullable<KnowledgeNote['projectBriefing']>;
 export function saveBriefingSettings(project:Project,previous:string|undefined,patch:Partial<Omit<BriefingSettings,'revision'>>) {
@@ -43,13 +32,12 @@ export function restoreGuideChapter(project:Project,key:string,revision:string) 
   },analysisNoteId(project.id));
 }
 
-export function saveProjectOutcome(project:Project,previous:string|undefined,draft:import('../../src/data/outcomeGuide').OutcomeGuide) {
-  return mutateKnowledge(library=>{
-    const note=guideOwner(library,project);
-    if((note.projectOutcome ?? note.projectOutcomeDraft)?.id!==previous)throw Error('成果笔记已在另一窗口更新，请重新打开。');
-    note.projectOutcome=draft;
-    delete note.projectOutcomeDraft;
-  },analysisNoteId(project.id));
+export async function saveProjectOutcome(snapshot:Snapshot,previous:string|undefined,guide:OutcomeGuide) {
+  const ownerId=analysisNoteId(snapshot.project.id);
+  // Current desktop hosts persist before returning, even when a window closes.
+  const latest=await readKnowledge();
+  if(latest.notes.some(row=>row.id===ownerId && row.projectOutcome?.id===guide.id && row.projectOutcome.sourceKey===guide.sourceKey))return latest;
+  return mutateKnowledge(library=>{applyProjectOutcome(library,snapshot,previous,guide);},ownerId);
 }
 
 export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefined,chapter:{id:string;title:string;text:string}) {
@@ -97,6 +85,9 @@ export function saveGuideChapter(project:Project,key:string,previous:string|unde
   const revision=crypto.randomUUID();
   return mutateKnowledge(library=>{
     const note=guideOwner(library,project);
+    const current=note.projectOutcome??note.projectOutcomeDraft;
+    if(key===guideChapterKey(undefined,'organized-outcome') && (!current || outcomeSourceHash(current)!==edit.sourceHash))
+      throw Error('章节原件有更新，请保留修改，重新打开编辑。');
     const edits=note.projectGuideEdits??={};
     if (edits[key]?.revision!==previous) throw Error('这章已在其他窗口保存。请保留修改，重新打开编辑。');
     edits[key]={...edit,title:edit.title.trim(),revision};
