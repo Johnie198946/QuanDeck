@@ -35,6 +35,13 @@ try {
       schema:1,decisions:[],notes:[{id:noteId,title:noteTitle,body:taskTitles.join('\n'),
         createdAt:at,updatedAt:at,revision:1,attachments:[],expansions:[],history:[]}],
     }));
+    const itinerary = [
+      '已整理本次查询的结果。', '',
+      '| 日期 | 参观地点 | 开放时间 | 建议停留 | 换乘站点 | 预约说明 |',
+      '|---|---|---|---|---|---|',
+      ...Array.from({length:18},(_,i)=>'| 12 月 '+(i+1)+' 日 | 展览馆 '+(i+1)+' | 09:00 – 18:00 | 2 小时 | 博物馆站 | 提前一天预约 |'),
+      '', '请保留预约凭证。',
+    ].join('\n');
     const created = await api.createProject({name:noteTitle,timeZone:'Asia/Dubai'});
     if (!created.ok) throw Error(created.message);
     const {projectId} = created;
@@ -53,7 +60,7 @@ try {
         task.sessionIds = [sid];
         project.sessions[sid] = {id:sid,taskId,agentId:'codex',origin:'dispatch',title,
           tokens:null,step:null,subAgents:[],status:'paused',startedAt:at,lastActivity:at,
-          dispatchPhase:'acknowledged',rounds:[{id:rid,reply:index ? '[阅读汇报](briefing.html)' : '已整理本次查询的结果。',at}],
+          dispatchPhase:'acknowledged',rounds:[{id:rid,reply:index ? '[阅读汇报](briefing.html)' : itinerary,at}],
           runtime:{runId:'run-'+index,relay:true,purpose:'execution',projectId,taskId,
             reviewWaitInterrupted:true,stoppedConfirmed:true,finalReplyId:rid,
             ...(index===0 && {confirmedReplyId:rid}),taskInputIds:[task.inputs[0].id]},
@@ -107,6 +114,32 @@ try {
     await navigation.getByRole('button',{name:'首页',exact:true}).click();
   }
   await checkHome(1);
+  // Open an actual completed relay task and resize the same reading dialog.
+  const entry = schedule.getByRole('button',{name:'查看日程 '+taskTitles[0],exact:true});
+  await entry.press('Enter');
+  const dialog = page.getByRole('dialog',{name:taskTitles[0],exact:true});
+  const close = dialog.getByRole('button',{name:'关闭详情'});
+  const table = dialog.getByRole('table');
+  await table.waitFor();
+  const desktop = await dialog.boundingBox();
+  assert.ok(desktop.width > 900 && desktop.width < page.viewportSize().width);
+  assert.ok(await table.evaluate(el=>el.scrollWidth<=el.parentElement.clientWidth+1));
+  for (const width of [1024,390]) {
+    await page.setViewportSize({width,height:640});
+    const box=await dialog.boundingBox();
+    assert.ok(box.width < desktop.width && box.x>=10 && box.y>=10 && box.x+box.width<=width-10);
+    const body=dialog.locator('.qh-record-dialog-body');
+    assert.ok(await body.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const top=(await close.boundingBox()).y;
+    const end=dialog.getByText('请保留预约凭证。',{exact:true});
+    await end.scrollIntoViewIfNeeded();
+    assert.ok(await body.evaluate(el=>el.scrollTop>0));
+    assert.equal((await close.boundingBox()).y,top);
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await entry.and(page.locator(':focus')).waitFor();
+  await page.setViewportSize({width:1440,height:900});
   await checkProject(1);
   await navigation.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:noteTitle,exact:true}).click();

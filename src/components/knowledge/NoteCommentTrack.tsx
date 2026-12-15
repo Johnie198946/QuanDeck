@@ -194,7 +194,12 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         setConnector(undefined);return;
       }
       const x=card.left,y=Math.max(right.top+7,Math.min(card.top+58,right.bottom-10));
-      const startX=selection.right,startY=(selection.top+selection.bottom)/2;
+      // A long task connector must stay in the gutter, clear of intervening replies.
+      const taskPin=activeId?.startsWith('receipt:') && sheet.current?.querySelector(
+        '.qn-comment-pin[data-result-kind="task"][data-selected="true"]',
+      )?.getBoundingClientRect();
+      const startX=taskPin ? Math.min(taskPin.right,left.right) : selection.right;
+      const startY=taskPin ? taskPin.top+taskPin.height/2 : (selection.top+selection.bottom)/2;
       const middle=(x+startX)/2;
       const path='M '+startX+' '+startY+' C '+middle+' '+startY+', '+middle+' '+y+', '+x+' '+y;
       setConnector(previous=>previous?.path===path ? previous : {path,x,y,startX,startY});
@@ -393,7 +398,8 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           item.receipt && project && !project.tasks[item.receipt.taskId]?.manualClosure ? receiptAnnotationScope(item.receipt) : undefined}
           source={item.receipt?.replyTurn ?? (item.receipt?.entry?.sessionId ? {sessionId:item.receipt.entry.sessionId,runId:item.receipt.entry.runId}:undefined)}>
           {!item.manual && <hr className="qn-comment-divider"/>}
-          {!item.manual && item.title!==title && <h3>{item.title}</h3>}
+          {!item.manual && item.title!==title && !(item.receipt && /(?:…|\.{3})$/.test(item.title) &&
+            title.startsWith(item.title.replace(/(?:…|\.{3})$/,'').trimEnd())) && <h3>{item.title}</h3>}
           {!!inputs?.length && <details className="qn-idea-actions"><summary>本次引用的结论</summary><ul>{inputs.map(input=><li key={input.version}>{input.text}</li>)}</ul></details>}
           <div className="qn-comment-body" ref={activeTurn?content:undefined}>{item.manual ? <p className="qn-manual-comment"><Icon name="message" size={15}/>{item.text}</p> : item.receipt
             ? <TravelReceiptContent reply={item.receipt} body={item.text} edited={note?.receiptEdits?.[item.receipt.id]!==undefined && item.text!==item.receipt.text}>{replyContent}</TravelReceiptContent>

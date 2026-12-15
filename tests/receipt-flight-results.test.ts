@@ -86,6 +86,11 @@ const single=receiptFlightResults({request:ticketRequest,body:'[丁地 → 乙�
 assert.equal(single.references?.length,1);
 assert.equal(single.references?.[0].fare,'US$209');
 assert.equal(single.references?.[0].sourceUrl,'https://example.org/price');
+const datedReference=readAgentFlightCard({kind:'flights',offers:[],references:[
+  {route:'A → B',fare:'USD 120',airline:'Example',date:'2030-02-03',returnDate:'2030-02-30'}]});
+assert.equal(datedReference?.references?.[0].date,'2030-02-03');
+assert.equal(datedReference?.references?.[0].returnDate,undefined);
+assert.equal(datedReference?.references?.[0].airline,'Example');
 const refCard={kind:'flights',references:[{route:'A → B',fare:'JPY 23400',sourceUrl:'javascript:alert(1)'},{route:'B → A'}]};
 const ref=readAgentFlightCard(refCard)!;
 assert.equal(ref.references?.length,1);

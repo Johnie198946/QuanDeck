@@ -79,18 +79,17 @@ try {
     return (await readKnowledge()).notes.find(note=>note.id===owner);
   },owner);
   await openComments();
-  await plans.getByRole('button',{name:/方案 B/}).click();
-  await plans.getByRole('button',{name:'收藏到成果笔记'}).press('Enter');
-  await plans.getByRole('button',{name:'已收藏',exact:true}).waitFor();
+  const option=plans.locator('.qfp-option').filter({hasText:'方案 B'});
+  await option.getByRole('button',{name:'收藏到成果笔记'}).press('Enter');
+  await option.getByRole('button',{name:'已收藏',exact:true}).waitFor();
   await plans.locator('.qfp-more summary').click();
   const material=plans.locator('.qfp-row').filter({hasText:'需中转'});
   await material.getByRole('button',{name:'收藏到资料'}).click();
   await material.getByRole('button',{name:'已收藏',exact:true}).waitFor();
 
   await openComments();
-  await plans.getByRole('button',{name:'收藏到成果笔记'}).waitFor();
-  await plans.getByRole('button',{name:/方案 B/}).click();
-  const saved=plans.getByRole('button',{name:'已收藏',exact:true});
+  await plans.locator('.qfp-option').first().getByRole('button',{name:'收藏到成果笔记'}).waitFor();
+  const saved=option.getByRole('button',{name:'已收藏',exact:true});
   await saved.waitFor();
   assert.equal(await saved.isDisabled(),true);
   await plans.locator('.qfp-more summary').click();

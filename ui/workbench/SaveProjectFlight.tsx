@@ -14,7 +14,7 @@ export function SaveProjectFlightScope({children}:{children:ReactNode}) {
   return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>;
 }
 
-type Props=ReceiptChoice & {className?:string};
+type Props=ReceiptChoice & {className?:string;compact?:boolean};
 export function SaveProjectFlight(props:Props){
   const scope=useContext(SavedContext);
   if(!props.receipt?.projectId || !props.receipt.taskId)return null;
@@ -41,9 +41,10 @@ function CollectButton({input,saved}:{input:Props;saved?:string}) {
   const label=input.material?'收藏到资料':'收藏到成果笔记';
   return <>
     <button type="button" className={input.className??'qfc-light'} disabled={busy||!!saved}
+      aria-label={input.compact && !busy && !saved?label:undefined}
       title={saved?'已收藏到'+saved:input.material?'将参考价保存到项目资料收藏':'保存这份报价，不会预订或锁价'}
       onClick={event=>{event.stopPropagation();void save();}}>
-      <Icon name={saved?'check':'bookmark'} size={14}/>{busy?'收藏中…':saved?'已收藏':label}
+      <Icon name={saved?'check':'bookmark'} size={14}/>{busy?'收藏中…':saved?'已收藏':input.compact?'收藏':label}
     </button>
     {error && <small role="alert">{error}</small>}
   </>;

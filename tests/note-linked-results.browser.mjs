@@ -142,7 +142,9 @@ try {
       assert.equal(marks[0].comment,'核实入口');
       assert.deepEqual(marks[0].start,{path:[2,0],offset:0});
       assert.deepEqual(marks[0].end,{path:[2,1,0],offset:2});
-      await active.getByText('入口已复核。',{exact:true}).waitFor();
+      // Sending the first follow-up groups the original question and its replies.
+      const thread=sidebar.locator('.qn-question-collection').filter({has:page.locator('[data-comment-id="answer:materials-answer"]')});
+      await thread.locator('.qn-question-turn').last().getByText('入口已复核。',{exact:true}).waitFor();
       await page.evaluate(()=>delete window.quandeckDesktop);
     }
     assert.deepEqual(await readTask(),before,'reading a result must not confirm, accept, or add input to the task');
@@ -169,7 +171,7 @@ try {
       assert.equal(after.accepted,null);
     }
   }
-  assert.equal(accents.size,1,'question and task comments share a visual style');
+  assert.equal(accents.size,2,'question and task comments have distinct accents');
   assert.deepEqual(errors,[]);
   console.log('PASS: both HTML result origins mark the selected occurrence across inline formatting, share chips with their own comment thread, and send versioned text positions with the reply.');
 } finally {

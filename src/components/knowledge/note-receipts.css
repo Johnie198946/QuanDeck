@@ -178,6 +178,25 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 :is(.qnr-inline-receipt,.qnr-inline-answers) .qnr-excerpt {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;}
 :is(.qnr-inline-receipt,.qnr-inline-answers) .qnr-record-body {margin-inline:12px;user-select:text;}
 
+.qnr-inline-receipt:has(.qnr-record[data-latest]) { border-color:var(--qd-run); }
+.qnr-inline-receipt .qnr-record[data-latest] {
+  border-color:color-mix(in srgb,var(--qd-run) 46%,white);
+  background:color-mix(in srgb,var(--qd-run-bg) 55%,white);
+}
+.qnr-record[data-result-kind][data-latest] .qnr-kind { background:var(--qd-run);color:white; }
+.qnr-inline-receipt .qnr-history { color:var(--qd-muted); }
+.qnr-inline-receipt .qnr-history:is(:hover,:focus-visible) { color:var(--qd-run); }
+.qnr-latest-jump {
+  position:sticky;bottom:18px;z-index:3;display:flex;align-items:flex-end;justify-content:flex-end;
+  height:0;margin-inline-end:24px;pointer-events:none;
+}
+.qnr-latest-jump button {
+  display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:99px;
+  color:white;background:var(--qd-run);font-size:12px;line-height:1.5;pointer-events:auto;
+  box-shadow:0 3px 12px #0002;
+}
+.qnr-latest-jump [data-direction=up] svg:last-child { transform:rotate(180deg); }
+
 .qnr-edit-link {margin-inline-start:10px;font-size:12px;}
 .qnr-text-edit {margin-block:10px;user-select:text;}
 .qnr-text-edit textarea {width:100%;border:1px solid var(--qd-line);border-radius:7px;padding:8px;font:inherit;resize:vertical;}
@@ -200,7 +219,7 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 .qn-comment-connector[data-result-kind] circle { fill:var(--qd-result-accent); }
 .qnr-record .qr-message-comment { display:inline-flex;align-items:center;gap:5px;color:var(--qd-result-accent);padding:4px 8px;font-size:12px; }
 
-.qnr-travel-content { display:grid; gap:12px; min-width:0; }
+.qnr-travel-content { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }
 .qnr-travel-content > * { min-width:0; }
 .qnr-original-reply > summary { width:fit-content; cursor:pointer; color:var(--qr-muted,#626663); font-size:.875rem; }
 .qnr-original-reply[open] > summary { margin-bottom:8px; }

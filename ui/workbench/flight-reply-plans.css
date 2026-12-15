@@ -1,24 +1,83 @@
-.qn-comment-body:has(.qfp-plans) {max-height:none}
+/* Only the comparison view condenses the shared ticket. Saved itineraries keep their full layout. */
+.qn-comment-body:has(.qfp-plans,.qfc-price-references) {max-height:none}
+.qnr-travel-content > .qfc-price-references {margin:0}
 .qfp-plans {
-  display:grid; grid-template-columns:minmax(0,1fr); gap:10px; width:min(100%,640px);
+  display:grid; grid-template-columns:minmax(0,1fr); gap:10px; width:100%;
   font:14px/1.55 var(--font-sans,system-ui); color:var(--qr-ink); white-space:normal;
   container-type:inline-size; font-variant-numeric:tabular-nums;
 }
-.qfp-summary {font-size:15px; line-height:1.75; text-wrap:pretty; overflow-wrap:anywhere}
-.qfp-picker {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:6px}
-.qfp-picker button {
-  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:2px 6px;
-  background:var(--qr-surface); border:1px solid var(--qr-line); border-radius:12px;
-  text-align:start; padding:9px 12px; cursor:pointer; font-size:13px; font-weight:500;
-}
-.qfp-picker button:hover {background:var(--qr-hover)}
-.qfp-picker button[aria-pressed=true] {background:var(--qr-ink); color:var(--qr-surface); border-color:var(--qr-ink)}
-.qfp-picker button strong {font-size:15px; font-weight:650}
+.qfp-summary {line-height:1.65; text-wrap:pretty; overflow-wrap:anywhere}
 .qfp-plans :is(button,summary,a):focus-visible {outline:2px solid var(--qr-success); outline-offset:2px}
-.qfp-plans .qft-brand {padding-block-start:11px}
-.qfp-plans .qft-route {padding-block:10px}
-.qfp-plans .qft-details > summary {min-height:29px}
-.qfp-plans .qft-quote {padding-block:11px}
+.qfp-navigation,.qfp-badges {display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.qfp-navigation span {color:var(--qr-muted); font-size:13px; margin-inline-end:auto}
+.qfp-navigation button {
+  width:28px; height:28px; border:1px solid var(--qr-line); border-radius:50%;
+  display:grid; place-items:center; background:var(--qr-surface); cursor:pointer;
+}
+.qfp-navigation button:hover:enabled {background:var(--qr-hover)}
+.qfp-navigation button:disabled {opacity:.35; cursor:default}
+.qfp-rail {
+  display:grid; padding-top:11px; grid-auto-flow:column; grid-auto-columns:100%; gap:12px; align-items:start;
+  overflow-x:auto; overscroll-behavior-inline:contain; scroll-snap-type:x mandatory; scrollbar-width:thin;
+}
+@container (min-width:460px) {
+  .qfp-rail:has(> :nth-child(2)) {grid-auto-columns:calc((100% - 12px) / 2)}
+}
+@container (min-width:780px) {
+  .qfp-rail:has(> :nth-child(3)) {grid-auto-columns:calc((100% - 24px) / 3)}
+}
+.qfp-option {
+  min-width:0; border-radius:16px; border:1px solid var(--qr-line); padding:12px;
+  background:var(--qr-surface); scroll-snap-align:start; overflow-wrap:anywhere;
+}
+.qfp-option:focus-visible {outline:2px solid var(--qr-success); outline-offset:-2px}
+.qfp-heading {display:flex; gap:8px; align-items:center; margin:7px 0 10px}
+.qfp-heading .qfc-airline-logos {display:flex; max-width:26%; flex-wrap:wrap; gap:2px}
+.qfp-heading .qfc-airline-logo {width:24px; height:24px; margin:0; object-fit:contain}
+.qfp-heading div > span {display:block; font-size:12px; color:var(--qr-muted)}
+.qfp-badges {margin-top:-23px}
+.qfp-heading strong {font-weight:620; font-size:14px}
+.qfp-badges span {
+  padding:2px 8px; border-radius:999px; color:var(--qr-info);
+  background:color-mix(in srgb,currentColor 10%,var(--qr-surface)); font-size:12px; font-weight:600;
+}
+.qfp-badges span + span {color:var(--qr-warning)}
+.qfp-option .qfc-confirmed {border:0; max-width:none}
+.qfp-option .qft-bound {--ticket-gutter:10px; background:var(--qr-canvas); border-radius:10px}
+.qfp-option .qft-bound:has(+ .qft-bound) {border-end-start-radius:0; border-end-end-radius:0}
+.qfp-option .qft-bound + .qft-bound {border-start-start-radius:0; border-start-end-radius:0}
+.qfp-option .qft-brand {padding-block-start:10px; gap:7px}
+.qfp-option .qfc-airline-logos > .qfc-airline-logo {width:22px; height:22px}
+.qfp-option .qft-carrier {font-size:13px; justify-content:space-between}
+.qfp-option .qft-leg-fare {font-size:12px}
+.qfp-option .qft-route {padding-block:9px 4px; gap:4px; grid-template-columns:minmax(58px,1fr) minmax(40px,1.1fr) minmax(58px,1fr)}
+.qfp-option .qft-airport {display:contents}
+.qfp-option .qft-airport b {grid-row:1; font-size:15px}
+.qfp-option .qft-airport span {grid-row:3; min-height:1.5em}
+.qfp-option .qft-endpoint > time {font-size:clamp(17px,8cqi,21px); letter-spacing:-.025em}
+.qfp-option .qft-details {border:0}
+.qfp-option .qft-details > summary {min-height:28px; font-size:11px; color:var(--qr-muted); background:transparent}
+.qfp-option .qft-quote {padding:12px 0 0; border:0}
+.qfp-option .qft-price-row {gap:6px}
+.qfp-option .qft-price-row > div {flex:1 1 104px}
+.qfp-option .qft-total {gap:2px 6px}
+.qfp-option .qft-total strong {font-size:20px}
+.qfp-option .qfc-ticket button.qfc-primary {min-height:32px; padding:6px 11px; font-size:13px}
+.qfp-option .qft-quote-links {margin-top:6px; gap:4px 10px}
+.qfp-option .qfp-search {border-top:1px solid var(--qr-line); padding-top:8px; margin-top:8px; flex-wrap:wrap}
+@container (width < 380px) {
+  .qfp-option .qft-brand {display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:2px 6px}
+  .qfp-option .qft-brand > .qfc-airline-logos {grid-row:1/3; max-width:28px; flex-wrap:wrap}
+  .qfp-option .qft-identity {display:contents}
+  .qfp-option .qft-carrier {grid-column:2/-1; gap:2px 6px}
+  .qfp-option .qft-date {grid-row:2; grid-column:2; margin:0; column-gap:4px}
+  .qfp-option .qft-date :is(i,time) {display:none}
+  .qfp-option .qft-leg-fare {grid-area:2/3; text-align:end}
+  .qfp-option .qft-price-row {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px}
+  .qfp-option .qft-price-row > div {display:contents}
+  .qfp-option .qft-price-row > div > div + div {grid-area:2/1/3/-1}
+  .qfp-option .qft-price-row button {grid-area:1/2}
+}
 .qfp-search,.qfp-search button,.qfp-more summary,.qfp-advice > div {display:flex; align-items:center; gap:6px}
 .qfp-search {gap:18px; justify-content:end; font-size:12px}
 .qfp-search button,.qfp-more summary {cursor:pointer}
@@ -31,13 +90,5 @@
 .qfp-row > div:first-child > div {font-size:12px; color:var(--qr-muted)}
 .qfp-advice {line-height:1.8; white-space:pre-line; text-wrap:pretty; overflow-wrap:anywhere}
 .qfp-advice > div {justify-content:space-between; color:var(--qr-success); margin-bottom:5px}
-@container (width < 460px) {
-  .qfp-picker {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .qfp-picker button {padding:6px 9px; flex-direction:column; align-items:start; justify-content:space-between; font-size:12px}
-}
-
 .qfp-plans strong[data-answer-highlight] {white-space:nowrap; font-variant-numeric:tabular-nums}
-.qfp-picker:has(button:nth-child(5)) {display:flex; overflow-x:auto; padding:3px}
-.qfp-picker:has(button:nth-child(5)) button {flex:none}
-.qfp-picker button {scroll-margin-block-start:10px}
 .qfp-plans :is(.qfc-primary,.qfc-light):disabled {background:var(--qr-hover); color:var(--qr-success); border-color:transparent; cursor:default}

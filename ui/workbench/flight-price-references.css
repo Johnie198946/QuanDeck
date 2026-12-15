@@ -1,0 +1,23 @@
+.qfc-ticket.qfc-price-references {gap:10px;padding-bottom:4px}
+.qfc-price-references>.qfc-reference-list>.qfc-fare-reference {padding:0}
+.qfc-price-references .qfc-fare-reference>.qfc-reference-summary {
+  display:grid;grid-template-columns:minmax(0,1fr) fit-content(46%) auto;
+  gap:8px;align-items:center;padding:10px 0;
+}
+.qfc-price-references summary::-webkit-details-marker {display:none}
+.qfc-price-references .qfc-reference-caption {display:grid;gap:3px;font-weight:500}
+.qfc-price-references .qfc-reference-caption small {
+  display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-weight:400;
+  font-variant-numeric:tabular-nums;
+}
+.qfc-reference-mismatch {
+  border-radius:999px;padding:1px 7px;font-weight:500;
+  color:var(--qr-warning);background:color-mix(in srgb,var(--qr-warning) 11%,var(--qr-surface));
+}
+.qfc-price-references .qfc-offer-price strong {font-size:15px;text-wrap:balance}
+.qfc-price-references .qfc-agent-detail>span {flex-basis:100%}
+@container (max-width:310px) {
+  .qfc-price-references .qfc-fare-reference>.qfc-reference-summary {grid-template-columns:minmax(0,1fr) auto;gap:5px}
+  .qfc-price-references .qfc-offer-price {grid-row:2;justify-self:start;text-align:left}
+  .qfc-price-references details.qfc-fare-reference>summary::after {grid-area:1 / 2 / 3}
+}

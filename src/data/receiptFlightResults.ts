@@ -14,6 +14,9 @@ export interface AgentFlightCard {
   kind:'flights'; references?:FlightPriceReference[]; checkedAt?:string; from?:string; to?:string; date?:string; returnDate?:string; adults?:number; cabin?:number; directOnly?:boolean; sourceUrl?:string; offers:AgentFlightOffer[];
 }
 export interface FlightPriceReference {
+  airline?:string;
+  date?:string;
+  returnDate?:string;
   route:string;
   fare:string;
   detail?:string;
@@ -102,7 +105,9 @@ function priceReference(row:unknown):FlightPriceReference[] {
   if(!obj(row))return [];
   const route=str(row.route,200),fare=str(row.fare,100);
   if(!route||!fare)return [];
-  return [{route,fare,detail:str(row.detail,1000),sourceUrl:safeDiscussionUrl(str(row.sourceUrl,2000))??undefined}];
+  const airline=str(row.airline,100),date=isoDate(row.date),returnDate=isoDate(row.returnDate);
+  return [{route,fare,...(airline && {airline}),...(date && {date}),...(returnDate && {returnDate}),
+    detail:str(row.detail,1000),sourceUrl:safeDiscussionUrl(str(row.sourceUrl,2000))??undefined}];
 }
 function stamp(value:string|undefined,day:string) {
   if(!value)return;
@@ -171,7 +176,7 @@ function legacyOption(carrier:string,times:string,elapsed:string,fare:string,sto
 const cells=(line:string)=>line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(text);
 // A calendar rate, a sum of two one-way prices or a route comparison is
 // evidence about a route, never an individual flight or a bookable offer.
-function fareReferences(body:string) {
+export function fareReferences(body:string) {
   const lines=body.split('\n'),rows:FlightPriceReference[]=[];
   const amount=/(?:US\$|HK\$|[$¥￥€£]|USD|CNY|HKD|JPY|EUR|RMB|GBP)\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:元|美元|日元|港币|人民币|USD|CNY|HKD|JPY|EUR|GBP)/i;
   for(let i=0;i<lines.length && rows.length<50;i++){

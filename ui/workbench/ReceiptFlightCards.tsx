@@ -1,40 +1,14 @@
 import {useState} from 'react';
-import type {TravelReply} from '../../src/data/noteFlightReferences';
-import {SaveProjectFlight,SaveProjectFlightScope} from './SaveProjectFlight';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {CheckFlightDialog} from './CheckFlight';
 import {ReceiptFlightOptions,receiptSearchFields} from './ReceiptFlightOptions';
 import {airportNames} from './flightItinerary';
-import {quoteProvider, type ReferenceSelection} from './flightReferenceSelection';
-import {safeDiscussionUrl} from '../../src/data/discussion';
-import type {FlightPriceReference,ReceiptFlightResults} from '../../src/data/receiptFlightResults';
+import {type ReferenceSelection} from './flightReferenceSelection';
+import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 
 type Fields=Record<string,string>;
-function PriceReference({item,source,compact,receipt}:{receipt?:TravelReply;item:FlightPriceReference;source?:string;compact:boolean}) {
-  const url=safeDiscussionUrl(item.sourceUrl || source);
-  const summary=<>
-      <span>{item.route}</span>
-      <span className="qfc-offer-price"><strong>{item.fare}</strong><small>参考价</small></span>
-  </>;
-  const collect=receipt?.projectId && receipt.taskId && <SaveProjectFlight receipt={receipt} material={{
-    title:item.route,body:[item.route,item.fare,item.detail,url].filter(Boolean).join('\n'),
-  }}/>;
-  const detail=(item.detail || url || collect) && <div className="qfc-agent-detail">
-      {item.detail && <span>{item.detail}</span>}
-      {url && <a href={url} target="_blank" rel="noreferrer">{quoteProvider(url)} · 查看来源 ↗</a>}
-      {collect}
-  </div>;
-  if(compact && detail)return <details className="qfc-fare-reference">
-    <summary className="qfc-reference-summary">{summary}</summary>
-    {detail}
-  </details>;
-  return <div className="qfc-fare-reference">
-    <div className="qfc-reference-summary">{summary}</div>
-    {detail}
-  </div>;
-}
 
-export function ReceiptFlightCards({result,onSave,inline=false,savedQuery=false,receipt}:{receipt?:TravelReply;result:ReceiptFlightResults;inline?:boolean;savedQuery?:boolean;onSave?:(fields:Fields)=>Promise<boolean>}) {
+export function ReceiptFlightCards({result,onSave,inline=false,savedQuery=false}:{result:ReceiptFlightResults;inline?:boolean;savedQuery?:boolean;onSave?:(fields:Fields)=>Promise<boolean>}) {
   const [page,setPage]=useState<{selection?:ReferenceSelection;manual?:Fields}>();
   const route=[result.from,result.to].map(p=>p&&airportNames[p]?airportNames[p]:p).filter(Boolean).join(' → ');
   const inbound=result.offers[0]?.returnSegments;
@@ -58,9 +32,6 @@ export function ReceiptFlightCards({result,onSave,inline=false,savedQuery=false,
       {result.returnDate && <time dateTime={result.returnDate}>{result.returnDate} 返程</time>}
     </header>
     {!result.offers.length && result.queryText && <div className="qfc-agent-query">{result.queryText}</div>}
-    {!!result.references?.length && <SaveProjectFlightScope><div className="qfc-reference-list">
-      {result.references.map((item,index,rows)=><PriceReference receipt={receipt} key={index} item={item} source={result.sourceUrl} compact={rows.length>1}/>)}
-    </div></SaveProjectFlightScope>}
     <ReceiptFlightOptions result={result} compact pick={inline?undefined:selection=>setPage({selection})} choose={openManual}/>
     {inline&&(savedQuery||result.checkedAt)&&<small className="qfc-saved-query">{[savedQuery?'已保存的查询':'',
       result.checkedAt?'查价于 '+new Date(result.checkedAt).toLocaleString('zh-CN'):undefined].filter(Boolean).join(' · ')}</small>}

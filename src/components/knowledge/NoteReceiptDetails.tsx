@@ -143,6 +143,7 @@ interface Props {
   project?: Snapshot;
   onSelect: () => void;
   message?:boolean;
+  inline?:'latest'|'normal';
   onComment?: (trigger:HTMLElement) => void;
   onOpen: OpenNoteReceipt;
 }
@@ -224,7 +225,22 @@ function resultState(project: Snapshot, row: NoteReceipt) {
   return entry.status;
 }
 
-export function NoteReceiptDetails({ row, expanded, unread, project, message, onSelect, onOpen, onComment }: Props) {
+// Keep tables in the expanded result. A folded reply shows only the first prose paragraph.
+function inlineReplyExcerpt(body:string) {
+  if(!body.includes('|'))return resultExcerpt(body,72);
+  const lines=body.split('\n'), opening:string[]=[];
+  let table=false;
+  for(const [index,line] of lines.entries()) {
+    table=line.includes('|') && (table || /^\s*\|/.test(line) || /^\s*:?-{2,}:?\s*\|/.test(lines[index+1] ?? ''));
+    if(table || !line.trim() || /^\s*#{1,6}\s/.test(line)) {
+      if(opening.length)break;
+    } else opening.push(line);
+  }
+  return resultExcerpt(opening.join('\n'),72);
+}
+
+export function NoteReceiptDetails({ row, expanded, unread, project, message, inline, onSelect, onOpen, onComment }: Props) {
+  const latest=inline==='latest';
   const note=useContext(ReceiptNote);
   const noteId=note?.id;
   const workingBody=note?.receiptEdits?.[row.id];
@@ -242,10 +258,11 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, on
   const version = row.entry?.artifactId && project?.collaboration?.artifacts.find(artifact => artifact.id === row.entry!.artifactId)?.version;
   const selection=!message && project && row.entry && document.documentElement.dataset.workbench==='desktop' &&
     selectResultReview({snapshot:project,taskId:row.taskId,itemId:row.entry.record.itemId,result:row.entry});
-  const excerpt = !expanded && (row.kind === '成果' || row.kind === '回复') ? resultExcerpt(workingBody ?? originalBody, 72) : '';
+  const excerpt = !expanded && (row.kind === '成果' || row.kind === '回复') ?
+    inline ? inlineReplyExcerpt(workingBody ?? originalBody) : resultExcerpt(workingBody ?? originalBody, 72) : '';
   const icon = row.kind === '成果' ? 'inbox' : row.kind === '分工' ? 'merge' : row.kind === '回复' ? 'message' : 'alert';
-  return <NoteResultCard resultKind="task" data-kind={row.kind} icon={icon}
-    label={row.kind+(version ? ' · v'+version : '')} title={alertPrefix?.[2] || row.title}
+  return <NoteResultCard resultKind="task" data-kind={row.kind} data-latest={latest || undefined} icon={icon}
+    label={(latest?'最新':'')+row.kind+(version ? ' · v'+version : '')} title={alertPrefix?.[2] || row.title}
     metadata={<><span className="qnr-project">{row.projectName}</span>{date && <time dateTime={row.at}>{date}</time>}{unread && <i aria-label="未读"/>}</>}
     status={<span className="qnr-badge-state" data-state={status}>{status}</span>} excerpt={excerpt}
     expanded={expanded} onSelect={onSelect} data-clip-note={collectible?noteId:undefined} data-clip-receipt={collectible?row.id:undefined}

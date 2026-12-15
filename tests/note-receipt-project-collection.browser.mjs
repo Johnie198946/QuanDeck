@@ -112,7 +112,9 @@ try {
   await receipt.getByRole('heading',{name:scenes[0].heading,exact:true}).scrollIntoViewIfNeeded();
   await receipt.evaluate((el,scene)=>{
     const heading=[...el.querySelectorAll('h3')].find(h=>h.textContent===scene.heading);
-    const link=[...el.querySelectorAll('a')].find(a=>a.href===scene.href);
+    // The location preview before the answer may contain the same URL.
+    const link=[...el.querySelectorAll('a')].find(a=>a.href===scene.href &&
+      (heading.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING));
     const range=document.createRange();
     range.setStart(heading.firstChild,scene.heading.indexOf('推荐'));
     range.setEndAfter(link);
@@ -237,7 +239,8 @@ try {
   async function verifyGuide(){
     await target.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:'成果笔记'}).waitFor();
     const guide=target.getByRole('region',{name:'行程攻略'});
-    const rows=guide.locator('.qtrip-row');
+    await guide.getByRole('tab',{name:'想去',exact:true}).click();
+    const rows=guide.getByRole('region',{name:'待安排'}).locator('.qtrip-row');
     await rows.first().waitFor();assert.equal(await rows.count(),2);
     const titles=await rows.locator('strong').allTextContents();
     for(const [i,scene] of [...scenes].reverse().entries()){

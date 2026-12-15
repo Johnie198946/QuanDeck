@@ -52,11 +52,42 @@ function uniqueReceipts(anchors: ReceiptAnchor[]) {
     .sort((a,b)=>b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 }
 
-function InlineTaskReceipts({anchors, projects, includeDeliveries, read, onRead, onOpen}:{
+// Keep the user's place in the note until they explicitly follow a new reply.
+function LatestReplyJump({host,row}:{host:HTMLElement;row:NoteReceipt}) {
+  const scroller=host.closest<HTMLElement>('.qr-reading-main');
+  const [direction,setDirection]=useState<'up'|'down'>();
+  const target=()=>host.querySelector<HTMLButtonElement>('.qnr-record[data-latest] .qnr-record-head');
+  useEffect(()=>{
+    const head=target();
+    if(!head || !scroller)return;
+    const observer=new IntersectionObserver(([entry])=>{
+      setDirection(entry.intersectionRatio>=.5 ? undefined :
+        entry.boundingClientRect.top<scroller.getBoundingClientRect().top ? 'up' : 'down');
+    },{root:scroller,threshold:.5});
+    observer.observe(head);
+    return ()=>observer.disconnect();
+  },[host,scroller,row.id]);
+  if(!scroller || !direction)return null;
+  return createPortal(<div className="qnr-latest-jump">
+    <button type="button" title={row.title} data-direction={direction} onClick={()=>{
+      const head=target();
+      head?.scrollIntoView({block:'center',inline:'nearest'});
+      head?.focus({preventScroll:true});
+    }}>
+      <Icon name="message" size={14}/>最新{row.kind}
+      <time dateTime={row.at}>{new Date(row.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time>
+      <Icon name="chevron-down" size={14}/>
+    </button>
+  </div>,scroller);
+}
+
+function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, read, onRead, onOpen}:{
+  latestId?:string;
   anchors:ReceiptAnchor[]; projects:Snapshot[]; includeDeliveries:boolean; read?:string[];
   onRead:(id:string)=>void; onOpen:OpenNoteReceipt;
 }) {
   const [expanded,setExpanded]=useState<string>();
+  const [history,setHistory]=useState<Record<string,boolean>>({});
   const reading=useReadingDetail();
   const records=uniqueReceipts(anchors);
   const tasks=new Map<string,{projectId:string;taskId:string;title:string;received:boolean}>();
@@ -71,20 +102,33 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, read, onRead,
     const project=projects.find(p=>p.project.id===task.projectId);
     const rows=records.filter(row=>row.projectId===task.projectId && row.taskId===task.taskId &&
       (includeDeliveries || row.kind!=='成果' || !row.entry));
+    const replies=rows.filter(row=>row.kind==='回复');
+    const older=replies.slice(1);
+    const showHistory=history[key] || older.some(row=>row.id===expanded);
+    const visible=showHistory ? rows : rows.filter(row=>row.kind!=='回复' || row===replies[0]);
+    const unread=older.filter(row=>!row.silent && !read?.includes(row.id)).length;
     return <section key={key} className="qnr-inline-receipt" aria-label={'任务回执 · '+task.title}>
       <header>
-        <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
-          {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>
+        {(!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
+          {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>}
+        {!!older.length && <button type="button" className="qnr-history" aria-expanded={showHistory} onClick={()=>{
+          if(older.some(row=>row.id===expanded))setExpanded(undefined);
+          setHistory(prev=>({...prev,[key]:!showHistory}));
+        }}>
+          <Icon name={showHistory?'chevron-down':'chevron-right'} size={13}/>历史回复 {older.length}
+          {!!unread && <span> · {unread} 未读</span>}
+        </button>}
         <button type="button" className="qd-link qnr-source-link" aria-label={'查看任务 · '+task.title}
           onClick={()=>onOpen(task)}>{tasks.size>1 ? task.title : '查看任务'}<Icon name="arrow-right" size={12}/></button>
       </header>
-      {!!rows.length && <ul className="qnr-records">{rows.map(row=>
+      {!!visible.length && <ul className="qnr-records">{visible.map(row=>
         <HtmlAnnotationScope key={row.id} scope={reading && isCommentReceipt(row) && project && !project.tasks[row.taskId]?.manualClosure ? receiptAnnotationScope(row) : undefined}
-          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message expanded={expanded===row.id}
+          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message inline={row.id===latestId?'latest':'normal'} expanded={expanded===row.id}
           unread={!row.silent && !read?.includes(row.id)} onOpen={onOpen}
           onComment={reading && isCommentReceipt(row) ? el=>reading.open({kind:'comments',id:'receipt:'+row.id},el) : undefined} onSelect={()=>{
             if(expanded===row.id){setExpanded(undefined);return;}
             setExpanded(row.id);
+            if(reading?.commentsActive && isCommentReceipt(row))reading.open({kind:'comments',id:'receipt:'+row.id});
             if(!row.silent && !read?.includes(row.id))onRead(row.id);
           }}/></HtmlAnnotationScope>
       )}</ul>}
@@ -298,10 +342,19 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const group=opened ? anchors.filter(anchor=>opened.includes(anchor.key)) : [];
   const rows=uniqueReceipts(group);
   const selected=selectedId===null ? undefined : rows.find(row=>row.id===selectedId) ?? rows[0];
+  const belongsToIdea=(row:{projectId:string;taskId:string})=>ideaRuns?.some(run=>run.projectId===row.projectId && run.taskId===row.taskId);
+  const inlineTrays=hasCommentDrawer && ideaRuns?.length ? trays.map(tray=>({...tray,anchors:tray.anchors.map(anchor=>({
+    ...anchor,sources:anchor.sources?.filter(row=>!belongsToIdea(row)),receipts:anchor.receipts.filter(row=>!belongsToIdea(row)),
+  }))})) : trays;
+  const replies=uniqueReceipts(inlineTrays.flatMap(tray=>tray.anchors)).filter(row=>
+    !row.silent && (row.kind==='回复' || (hasCommentDrawer && isCommentReceipt(row))));
+  const latest=replies[0];
+  const latestTray=latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
   return <>
+    {latestTray && replies.length>1 && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
       onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
-    {trays.map(({host,anchors:group,answers:questions,key})=>{
+    {inlineTrays.map(({host,anchors:group,answers:questions,key})=>{
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
           <ReadingAnswerMessage key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}
@@ -310,10 +363,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         )}</ul> : questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
           library={library} imageUrls={imageUrls} files={library.notes.find(n=>n.id===noteId)?.attachments}
           revision={{selection,apply:applyRevision}} open={()=>onOpenAnswer(answer.id)}/>)}
-        <InlineTaskReceipts anchors={hasCommentDrawer && ideaRuns?.length ? group.map(anchor=>{
-          const belongs=(row:{projectId:string;taskId:string})=>ideaRuns.some(run=>run.projectId===row.projectId && run.taskId===row.taskId);
-          return {...anchor,sources:anchor.sources?.filter(row=>!belongs(row)),receipts:anchor.receipts.filter(row=>!belongs(row))};
-        }) : group} projects={projects} includeDeliveries={hasCommentDrawer} read={read} onRead={id=>void acknowledge([id])} onOpen={onOpen}/>
+        <InlineTaskReceipts anchors={group} latestId={host===latestTray?.host ? latest.id : undefined}
+          projects={projects} includeDeliveries={hasCommentDrawer} read={read} onRead={id=>void acknowledge([id])} onOpen={onOpen}/>
         {!hasCommentDrawer && group.map(anchor=>{
           const selection=receiptSelection(anchor,body);
           const latest=new Map<string,NoteReceipt>();

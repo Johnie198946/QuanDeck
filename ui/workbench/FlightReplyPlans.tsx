@@ -1,12 +1,13 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {completeFlightOffer} from '../../src/data/flightReplyFormats';
 import type {FlightReplyPresentation} from '../../src/data/flightReplyPresentation';
 import type {TravelReply} from '../../src/data/noteFlightReferences';
 import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
 import {Icon} from '../../src/components/ui/Icon';
+import {AirlineLogos} from './AirlineLogo';
 import {CheckFlightDialog,FlightItineraryCard} from './CheckFlight';
 import {quoteProvider,selectReference,type ReferenceSelection} from './flightReferenceSelection';
-import {savedFlightFields} from './flightItinerary';
+import {airportNames,savedFlightFields} from './flightItinerary';
 import {quotePrice} from './FlightQuoteFooter';
 import {receiptSearchFields} from './ReceiptFlightOptions';
 import {SaveProjectFlight,SaveProjectFlightScope} from './SaveProjectFlight';
@@ -14,18 +15,17 @@ import './flight-reply-plans.css';
 
 type Plan=FlightReplyPresentation['plans'][number];
 type Fields=Record<string,string>;
+export type ReplyPlan=Plan & {reference?:ReceiptFlightResults;onSave?:(fields:Fields)=>Promise<boolean>};
 
 // A missing return must not silently turn a round-trip price into a one-way ticket.
-export function flightPlansFromOffers(result:ReceiptFlightResults):FlightReplyPresentation|undefined {
+export function flightPlansFromOffers(result:ReceiptFlightResults,offset:number,onSave?:ReplyPlan['onSave']):ReplyPlan[] {
   const complete=result.offers.filter(row=>completeFlightOffer(result,row));
-  if(!complete.length)return;
-  const plans=complete.map((row,i)=>{
+  return complete.map((row,i)=>{
     const source=row.sourceUrl || result.sourceUrl;
     const sources=source?[{url:source,label:quoteProvider(source)+'报价'}]:[];
     for(const q of row.otherQuotes||[])sources.push({url:q.sourceUrl,label:quoteProvider(q.sourceUrl)+' '+quotePrice(q.price,q.currency)});
-    return {title:'方案 '+(i+1),sources,notes:row.additionalPrice?[row.additionalPrice]:[],result:{...result,offers:[row]}};
+    return {title:'方案 '+(offset+i+1),reference:result,onSave,sources,notes:row.additionalPrice?[row.additionalPrice]:[],result:{...result,offers:[row]}};
   });
-  return {plans,comparisons:[],caveats:[]};
 }
 
 function planFields({result,sources,notes,legFares}:Plan,{caveats,conditions}:FlightReplyPresentation) {
@@ -62,21 +62,9 @@ function FareComparison({data,receipt,show}:{data:FlightReplyPresentation;receip
   </div>;
 }
 
-export function FlightReplyPlans({data,receipt,inline,onSave,reference}:{
-  data:FlightReplyPresentation;receipt:TravelReply;inline:boolean;onSave?:(fields:Fields)=>Promise<boolean>;reference?:ReceiptFlightResults;
-}) {
-  const [index,choose]=useState(0);
-  const picker=useRef<HTMLDivElement>(null);
-  const comparison=useRef<HTMLDetailsElement>(null);
-  function show(i:number){
-    choose(i);
-    if(comparison.current)comparison.current.open=false;
-    const button=picker.current?.querySelectorAll('button')[i];
-    button?.focus({preventScroll:true});
-    (button || comparison.current?.closest('.qfp-plans'))?.scrollIntoView({block:'start'});
-  }
+function PlanCard({plan,data,receipt,inline}:{plan:ReplyPlan;data:FlightReplyPresentation;receipt:TravelReply;inline:boolean}){
+  const {reference,onSave}=plan;
   const [dialog,open]=useState<{selection?:ReferenceSelection}>();
-  const plan=data.plans[index] || data.plans[0];
   const {result}=plan,offer=result.offers[0];
   const fields=planFields(plan,data);
   const search=receiptSearchFields(result);
@@ -84,24 +72,72 @@ export function FlightReplyPlans({data,receipt,inline,onSave,reference}:{
   const canSearch=!inline && search.from && search.to && search.date && search.from!==search.to &&
     search.from===fields.from && search.to===fields.to && search.date===fields.date &&
     (!offer.returnSegments || (search.end && search.end===fields.end && offer.returnSegments[0]?.from===search.to && offer.returnSegments.at(-1)?.to===search.from));
-  const sources=[...new Set(data.plans.flatMap(p=>p.sources.map(s=>s.label+' '+s.url)))];
-  return <SaveProjectFlightScope>
-    <section className="qfp-plans" aria-label="航班方案">
-      {data.summary && <div className="qfp-summary"><QuoteText text={data.summary}/></div>}
-      {data.plans.length>1 && <div ref={picker} className="qfp-picker" role="group" aria-label="切换航班方案">
-        {data.plans.map(({title,result},i)=>{
-          const row=result.offers[0];
-          return <button key={i} type="button" aria-pressed={plan===data.plans[i]} onClick={()=>choose(i)}>
-            <span>{title}</span><strong>{row.price!==undefined && row.currency?quotePrice(row.price,row.currency):row.segments?.[0].number}</strong>
-          </button>;
-        })}
-      </div>}
+  const outbound=offer.segments!,back=offer.returnSegments;
+  const start=outbound[0].from,end=outbound.at(-1)!.to;
+  const city=(code:string)=>airportNames[code] || code;
+  const symmetric=back?.[0]?.from===end && back.at(-1)?.to===start;
+  const route=city(start)+(symmetric?' ↔ ':' → ')+city(end);
+  const title=plan.title.split(/[|｜，,]/)[0];
+  const date=outbound[0].departure.slice(0,10),returnDate=back?.[0]?.departure.slice(0,10);
+  const dates=returnDate?date+' – '+(date.slice(0,4)===returnDate.slice(0,4)?returnDate.slice(5):returnDate):date;
+  const label=back && !symmetric?'异地返程':offer.stops===0 && !offer.via && (!back || back.length===1)?'直飞':'';
+  return <article className="qfp-option" tabIndex={-1} aria-label={title+' '+route}>
+      <div className="qfp-badges"><span>{title}</span>{label && <span>{label}</span>}</div>
+      <div className="qfp-heading">
+        <AirlineLogos segments={outbound} offered={offer.airlineLogo}/>
+        <div><strong>{route}</strong><span>{dates}</span></div>
+      </div>
       <FlightItineraryCard key={fields.itinerary} fields={fields} actions={
-        <SaveProjectFlight className="qfc-primary" receipt={receipt} fields={fields}/>}/>
+        <SaveProjectFlight compact className="qfc-primary" receipt={receipt} fields={fields}/>}/>
       {(canSearch || selection) && <div className="qfp-search">
         {canSearch && <button type="button" onClick={()=>open({})}>查看航班 <Icon name="arrow-right" size={13}/></button>}
         {selection && <button type="button" onClick={()=>open({selection})}>选这班 <Icon name="arrow-right" size={13}/></button>}
       </div>}
+      {dialog && <CheckFlightDialog fields={search} onSave={onSave} reference={reference || result}
+        initialSelection={dialog.selection} onClose={()=>open(undefined)}/>}
+    </article>;
+}
+
+export function FlightReplyPlans({data,receipt,inline}:{
+  data:Omit<FlightReplyPresentation,'plans'> & {plans:ReplyPlan[]};receipt:TravelReply;inline:boolean;
+}) {
+  const rail=useRef<HTMLDivElement>(null);
+  const comparison=useRef<HTMLDetailsElement>(null);
+  const [edges,setEdges]=useState({start:true,end:true});
+  useEffect(()=>{
+    const list=rail.current!;
+    function update(){
+      const start=list.scrollLeft<1,end=list.scrollWidth-list.clientWidth-list.scrollLeft<1;
+      setEdges(old=>old.start===start && old.end===end?old:{start,end});
+    }
+    const observer=new ResizeObserver(update);
+    observer.observe(list);
+    list.addEventListener('scroll',update);
+    return ()=>{observer.disconnect();list.removeEventListener('scroll',update);};
+  },[data.plans.length]);
+  function move(direction:number){
+    const list=rail.current!;
+    const options=list.querySelectorAll<HTMLElement>('.qfp-option');
+    if(options.length>1)list.scrollBy({left:direction*(options[1].offsetLeft-options[0].offsetLeft)});
+  }
+  function show(i:number){
+    if(comparison.current)comparison.current.open=false;
+    const card=rail.current?.querySelectorAll<HTMLElement>('.qfp-option')[i];
+    card?.focus({preventScroll:true});
+    card?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  const sources=[...new Set(data.plans.flatMap(p=>p.sources.map(s=>s.label+' '+s.url)))];
+  return <SaveProjectFlightScope>
+    <section className="qfp-plans" aria-label="航班方案">
+      {data.summary && <div className="qfp-summary"><QuoteText text={data.summary}/></div>}
+      {(!edges.start || !edges.end) && <div className="qfp-navigation">
+        <span>{data.plans.length} 个航班方案</span>
+        <button type="button" aria-label="上一方案" disabled={edges.start} onClick={()=>move(-1)}><Icon name="chevron-left" size={15}/></button>
+        <button type="button" aria-label="下一方案" disabled={edges.end} onClick={()=>move(1)}><Icon name="chevron-right" size={15}/></button>
+      </div>}
+      <div className="qfp-rail" ref={rail}>
+        {data.plans.map((plan,i)=><PlanCard key={i} plan={plan} data={data} receipt={receipt} inline={inline}/>)}
+      </div>
       {data.comparisons.length>0 && <details ref={comparison} className="qfp-more">
         <summary>全部比价 · {data.comparisons.length} 项 <Icon name="chevron-down" size={14}/></summary>
         <FareComparison data={data} receipt={receipt} show={show}/>
@@ -111,8 +147,6 @@ export function FlightReplyPlans({data,receipt,inline,onSave,reference}:{
           material={{title:'航班建议',body:[data.conditions,data.recommendation,...sources,...data.caveats].filter(Boolean).join('\n')}}/></div>
         <QuoteText text={data.recommendation}/>
       </div>}
-      {dialog && <CheckFlightDialog fields={search} onSave={onSave} reference={reference || result}
-        initialSelection={dialog.selection} onClose={()=>open(undefined)}/>}
     </section>
   </SaveProjectFlightScope>;
 }
