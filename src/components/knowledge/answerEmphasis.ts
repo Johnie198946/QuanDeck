@@ -75,7 +75,8 @@ export function answerEmphasis(options?: {starts?: ReadonlySet<string>}) {
       node.children = node.children.flatMap(child => repair(child, source));
       if (node.type === 'strong' && !inHeading && node.children.every(child => child.type === 'text')) {
         const label = node.children.map(child => child.value).join('').trim();
-        if (label && label.length <= 40 && !label.includes('\n')) {
+        // Keep an emphasized sentence bold, reserving capsules for short anchors.
+        if (label && label.length <= 22 && !/[\n。！？；，!?;]/u.test(label)) {
           const tone = tones.get(label) ?? colors[tones.size % colors.length];
           tones.set(label, tone);
           node.data = { ...node.data, hProperties: { ...node.data?.hProperties, 'data-answer-highlight': tone } };

@@ -53,26 +53,6 @@
   padding: 0 clamp(16px,2vw,26px) max(18px,env(safe-area-inset-bottom));
   color: #272925; font: 14px/1.5 var(--font-sans);
 }
-.qr-answer-panel .qr-drawer-compose form {
-  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px;
-  box-sizing: border-box; width: 100%; max-height: none; overflow: visible; margin: 0; padding: 11px;
-  border: 1px solid #d8dad4; border-radius: 18px; background: white; box-shadow: 0 2px 8px #24272109;
-}
-.qr-answer-panel .qr-drawer-compose form:focus-within { border-color: #95988e; }
-.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question, .qd-discussion-project, .qd-passage-sources, form > small) { grid-column: 1 / -1; }
-.qr-answer-panel .qr-drawer-compose .qd-passage-question {
-  display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent;
-}
-.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question > textarea, textarea[aria-label="追问"]) {
-  min-width: 0; flex: 1; min-height: 36px; padding: 5px; border: 0; outline: none;
-  color: #252723; background: transparent; font: inherit;
-}
-.qr-answer-panel .qr-drawer-compose textarea[aria-label="追问"] { grid-column: 1; grid-row: 1; width: 100%; resize: vertical; }
-.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button) {
-  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
-  color: white; background: #222420; border-radius: 50%; cursor: pointer;
-}
-.qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button):disabled { background: #e9eae6; color: #72766c; opacity: 1; cursor: default; }
 .qr-answer-panel .qr-drawer-compose .qd-question-materials { grid-column: 1 / -1; min-width: 0; }
 .qr-answer-panel .qr-drawer-compose .qd-question-materials summary { min-height: 25px; width: fit-content; padding: 3px 5px; color: #5d6157; font-size: 12px; }
 .qr-answer-panel .qr-drawer-compose :is(select, .qd-question-materials textarea) { border: 1px solid #d9dbd4; border-radius: 6px; }
@@ -80,7 +60,6 @@
 .qr-answer-panel .qr-drawer-compose .qd-context-preview mark { background: var(--qr-selected); color: var(--qr-ink); }
 @media (pointer: coarse) {
   .qd-notes-shell [data-review-prompt] .qd-passage-actions .qd-passage-trigger { min-width: 36px; min-height: 32px; }
-  .qr-answer-panel .qr-drawer-compose :is(.qd-passage-question button, footer button) { width: 40px; height: 40px; }
 }
 
 .qr-answer-panel .qr-chat-turn + .qr-chat-turn { margin-block-start: 24px; }

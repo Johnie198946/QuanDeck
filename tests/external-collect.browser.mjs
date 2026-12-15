@@ -16,6 +16,9 @@ try {
       ]}));
     }
     let data;
+    localStorage.setItem('quandeck.configured-agents.v1',JSON.stringify([
+      {id:'codex',tool:'codex',connectionId:'test',projectPath:'/test'}
+    ]));
     window.turns = [];
     window.enableSelectionAccessCalls = 0;
     window.quandeckDesktop = {
@@ -67,27 +70,27 @@ try {
   await picker.getByRole('searchbox',{name:'搜索笔记'}).fill('行前');
   await picker.getByRole('button',{name:'行前调研'}).click();
   const answer = page.getByRole('dialog',{name:'选段回答'});
-  await answer.getByText('测试连接暂时不可用').waitFor();
-  assert.equal((await notes())[0].body,'比较机场交通预算。\n\n机场列车票价为 15 元。');
-  await answer.getByRole('button',{name:'重试提问'}).click();
-  await answer.getByRole('heading',{name:'对本篇笔记的意义'}).waitFor();
-  await answer.getByRole('button',{name:'在批注中继续'}).click();
-  await page.locator('.qn-comment-card[data-active=true] [data-answer-highlight]').first().waitFor();
+  await picker.waitFor({state:'hidden'});
+  await page.locator('.qd-writer-content').getByText('机场列车票价为 15 元。',{exact:false}).first().waitFor();
+  assert.equal(await answer.count(),0);
   const existing = (await notes())[0];
-  assert.equal(existing.expansions.length,1);
-  assert.equal(existing.expansions[0].selection.quote,'机场列车票价为 15 元。');
+  assert.equal(existing.expansions.length,0);
+  assert.equal(existing.body,'比较机场交通预算。\n\n机场列车票价为 15 元。');
   assert.equal(existing.body.split('机场列车票价为 15 元。').length,2);
 
   await capture('交通资料摘录\n公交每十分钟一班。');
   await picker.getByRole('button',{name:'新建笔记'}).click();
-  await answer.getByRole('heading',{name:'内容概要'}).waitFor();
+  await picker.waitFor({state:'hidden'});
+  assert.equal(await answer.count(),0);
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes.length === 2,key);
   const created = (await notes()).find(note => note.id !== 'route');
   assert.equal(created.title,'交通资料摘录');
   assert.equal(created.body,'交通资料摘录\n公交每十分钟一班。');
+  assert.equal(created.deferStoryAnalysis,true);
+  assert.equal(existing.deferStoryAnalysis,true);
   const turns = await page.evaluate(() => window.turns.map(({notePurpose,noteId}) => [notePurpose,noteId]));
-  assert.deepEqual(turns,[['external-collect','route'],['external-collect','route'],['external-collect',created.id]]);
-  await answer.getByRole('button',{name:'在批注中继续'}).click();
+  assert.deepEqual(turns,[]);
+  assert.equal(created.expansions.length,0);
   await page.evaluate(async()=>{
     const image=document.createElement('canvas');
     image.width=image.height=16;
@@ -105,7 +108,7 @@ try {
   const withImage=(await notes()).find(note=>note.id==='route');
   assert.ok(withImage.body.includes('![收藏图片](attachment:saved-external-image)'));
   assert.equal(withImage.attachments[0].type,'image/png');
-  assert.equal(await page.evaluate(()=>window.turns.length),3);
+  assert.equal(await page.evaluate(()=>window.turns.length),0);
   await page.getByRole('button',{name:'设置',exact:true}).click();
   await page.getByRole('button',{name:'工具授权',exact:true}).click();
   const settings=page.getByRole('dialog',{name:'我的设置'});

@@ -1,3 +1,6 @@
+import {AnswerDelete,RemovedAnswers} from './AnswerDelete';
+import {AnswerBookmark} from './AnswerBookmark';
+import {QuestionAgent} from './QuestionContext';
 import {answerAnnotationScope,HtmlAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,7 +29,7 @@ import './note-comment-track.css';
 
 export type CommentConversation = {
   compose: (answer:NoteExpansion)=>ReactNode;
-  pending?: {answerId:string; parentAnswerId:string; question:string; status:ReactNode};
+  pending?: {answerId:string; parentAnswerId:string; question:string; status:ReactNode}[];
 };
 
 type Props = {
@@ -121,33 +124,6 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     }),
     ...threads.map<VisibleRow>(thread=>({item:byAnswer.get(thread.first.id)!,thread})),
   ].sort(({item:a},{item:b})=>positions.get(a.id)!-positions.get(b.id)! || a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
-  const [changingFollowUp,setChangingFollowUp]=useState(false);
-  async function moveFollowUp(id:string, restore=false) {
-    if(changingFollowUp)return;
-    setChangingFollowUp(true);
-    setFeedbackError('');
-    try {
-      const saved=await mutateKnowledge(library=>{
-        const note=library.notes.find(item=>item.id===noteId);
-        if(!note)throw Error('笔记已移除');
-        if(restore) {
-          const entry=note.removedFollowUps?.find(item=>item.answer.id===id);
-          if(!entry)return;
-          if(!note.expansions.some(answer=>answer.id===id))note.expansions.splice(entry.index,0,entry.answer);
-          note.removedFollowUps=note.removedFollowUps?.filter(item=>item.answer.id!==id);
-        } else {
-          const index=note.expansions.findIndex(answer=>answer.id===id && answer.parentAnswerId);
-          if(index<0)return;
-          const [answer]=note.expansions.splice(index,1);
-          note.removedFollowUps=[...(note.removedFollowUps ?? []),{answer,index}];
-        }
-      });
-      if(restore && saved.notes.find(item=>item.id===noteId)?.expansions.some(answer=>answer.id===id)) {
-        reading.open({kind:'comments',id:'answer:'+id});
-      }
-    } catch { setFeedbackError(restore?'恢复追问失败，请重试。':'删除追问失败，请重试。'); }
-    finally { setChangingFollowUp(false); }
-  }
   const [feedbackError,setFeedbackError]=useState('');
   async function setFeedback(id:string,v:'up'|'down') {
     setFeedbackError('');
@@ -281,13 +257,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     </header>
     {reading.commentFilter!=='mine' && renderIdeaSidebar?.(commentId,id=>reading.open({kind:'comments',id}),groupedIdeas)}
     {feedbackError && <p role="alert">{feedbackError}</p>}
-    {!!note?.removedFollowUps?.length && <details className="qn-removed-follow-ups">
-      <summary>已删除的追问（{note.removedFollowUps.length}）</summary>
-      <ul>{note.removedFollowUps.map(({answer})=><li key={answer.id}>
-        <span>{answer.question.split('\n')[0].slice(0,100)}</span>
-        <button type="button" disabled={changingFollowUp} onClick={()=>void moveFollowUp(answer.id,true)}>恢复追问</button>
-      </li>)}</ul>
-    </details>}
+    {note && <RemovedAnswers note={note} onRestore={id=>reading.open({kind:'comments',id:'answer:'+id})}/>}
     {!filtered.length && !progress && (comments.length>0 || !!reading.taskProgress) && <p className="qr-context-empty">此筛选下没有批注。</p>}
     {rows.map(({item,thread,task})=>{
       if(task) {
@@ -340,7 +310,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   function renderTurn(item:Comment,current:boolean,tail?:NoteExpansion,grouped=false,showTaskComposer=true,prompts:string[] = []) {
       const activeTurn=item.id===activeId;
       const kind=commentKind(item);
-      const pending=tail && conversation?.pending?.parentAnswerId===tail.id ? conversation.pending : undefined;
+      const pending=tail && conversation?.pending?.filter(entry=>entry.parentAnswerId===item.answer?.id);
       const available=!!item.selection && locateRevisionQuote(body,item.selection)!==undefined;
       const title= grouped || item.answer?.sourceIdeaId ? item.title : item.quote || item.title;
       const canToggle=revisionEdit.active && revisionEdit.commentId===item.id;
@@ -353,15 +323,17 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
       return <article key={item.id} ref={activeTurn && !grouped?activeCard:undefined} className={grouped?'qn-question-turn':'qn-comment-card'} data-result-kind={item.receipt?'task':item.answer?'answer':undefined} data-comment-id={item.id} data-comment-link={grouped?undefined:item.id} data-comment-kind={kind} data-active={activeTurn} data-author={item.manual?'mine':'ai'}>
         {prompts.map((prompt,index)=><p className="qn-question-prompt" key={index}>{prompt}</p>)}
         <header className="qn-comment-meta">
-          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<><Icon name={noteCommentIcon(kind)} size={16}/><span className="qn-idea-kind">{item.answer?.sourceIdeaId?'想法':item.answer?'提问':'任务'}</span></>}</strong>
+          <strong className="qn-comment-author">{item.manual?<><i>我</i>我的批注</>:<>{item.answer ? <QuestionAgent compact historical fallback={noteCommentIcon(kind)} connection={item.answer.agentConnectionId} size={20}/> : <Icon name={noteCommentIcon(kind)} size={16}/>}<span className="qn-idea-kind">{item.answer?.sourceIdeaId?'想法':item.answer?'提问':'任务'}</span></>}</strong>
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
           {item.adopted && <small>已采纳</small>}
           {current && showTaskComposer && replyStatus==='待确认' && reply && item.receipt && project
             ? <ReplyConfirmation project={project} row={item.receipt} reply={reply} compact/>
             : replyStatus && <span className="qnr-badge-state" data-state={replyStatus}>{replyStatus==='已确认'?'已确认回复':replyStatus}</span>}
           {!item.manual && <div className="qn-comment-tools">
-            {current && item.answer?.parentAnswerId && <button type="button" className="qn-comment-tool" title="删除追问" aria-label="删除追问"
-              disabled={changingFollowUp} onClick={()=>void moveFollowUp(item.answer!.id)}><Icon name="trash" size={16}/></button>}
+            {item.answer && <>
+              <AnswerDelete noteId={noteId} answer={item.answer}/>
+              <AnswerBookmark answerId={item.answer.id} text={item.text} compact/>
+            </>}
             <NoteAnswerCopyButton answer={item.text} iconOnly/>
             <button type="button" className="qn-comment-tool" title={detailLabel} aria-label={detailLabel} onClick={event=>{
               if (item.answer) onOpenAnswer(item.answer.id);
@@ -397,7 +369,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           {item.receipt && project && showTaskComposer && <TaskCommentConversation row={item.receipt} project={project}/>}
           {item.answer && tail && conversation && <section className="qn-comment-chat" aria-label="批注对话"
             onSubmitCapture={()=>reading.open({kind:'comments',id:item.id})}>
-            {pending && <section className="qn-comment-turn"><h3>{pending.question}</h3>{pending.status}</section>}
+            {pending?.map(entry=><section className="qn-comment-turn" key={entry.answerId}><h3>{entry.question}</h3>{entry.status}</section>)}
             {conversation.compose(tail)}
           </section>}
         </HtmlAnnotationScope>}

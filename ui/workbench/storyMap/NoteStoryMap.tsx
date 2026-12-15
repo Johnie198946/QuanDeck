@@ -101,16 +101,18 @@ export function NoteStoryMap({main,controls,note,title,body,visible,discussionPr
 
   const checking = !!note.storyMapPlan && verified?.source !== source && !error;
   useEffect(() => {
-    if (!canGenerate || checking || working || error || plan) return;
+    if (note.deferStoryAnalysis || !canGenerate || checking || working || error || plan) return;
     const delay = Math.max(0, edits.current.due - Date.now());
     const timer = window.setTimeout(() => void generate(),delay);
     return () => window.clearTimeout(timer);
-  }, [canGenerate,checking,working,error,plan,generate]);
+  }, [note.deferStoryAnalysis,canGenerate,checking,working,error,plan,generate]);
 
   const loading = working || checking;
+  const manual = note.deferStoryAnalysis && !plan && !loading && !error && canGenerate;
   const summaryStatus = working ? 'Agent 正在总结章节…'
     : checking ? '正在读取章节摘要…'
     : error ? '摘要暂不可用，请重试。'
+    : manual ? '点击「生成摘要」整理本篇笔记。'
     : canGenerate ? '停止编辑后自动更新摘要' : '请在桌面版连接 Agent 以生成章节摘要。';
 
   if (!visible) return null;
@@ -120,6 +122,7 @@ export function NoteStoryMap({main,controls,note,title,body,visible,discussionPr
       stops={stops} worldSeed={world?.worldSeed} sectionInsights={insights}
       summaryStatus={summaryStatus}
       onNavigate={id=>map.onNavigate(id,insights[id]?.sourceLine)}/>
+    {controls && manual && createPortal(<button type="button" className="qr-story-loading" onClick={()=>void generate()}>生成摘要</button>,controls)}
     {controls && (loading || error) && createPortal(<>
       {loading && <span className="qr-story-loading" role="status"
         aria-label={checking ? '正在读取叙事地图' : '正在生成叙事地图'}>

@@ -232,6 +232,7 @@ async function generate(input:MapInput, signal?:AbortSignal) {
     else {
       plan = {...plan,worldSeed:savedStoryMapWorld(current.storyMapPlan)?.worldSeed ?? plan.worldSeed};
       current.storyMapPlan = {version,plan};
+      delete current.deferStoryAnalysis;
     }
   }, noteId);
   return plan;

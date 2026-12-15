@@ -19,6 +19,12 @@ test('short emphasized phrases become colored highlights while heading and long 
   assert.ok(html.includes('<strong>'+long+'</strong>'));
 });
 
+test('a sentence does not consume the space or palette of the next anchor',()=>{
+  const html=render('**先下车，再沿街前往酒店。** 只需 **步行 6 分钟**。');
+  assert.ok(html.includes('<strong>先下车，再沿街前往酒店。</strong>'));
+  assert.ok(html.includes('<strong data-answer-highlight="jade">步行 6 分钟</strong>'));
+});
+
 test('repairs legacy Chinese delimiters without absorbing the prose between highlights',()=>{
   const html=render('**既有记录： **笔记中已说明。\n\n**方案：**先出发。\n\n是**日期。**继续到**车站**，再换乘。');
   for (const phrase of ['既有记录：','方案：','日期。','车站']) {

@@ -31,8 +31,9 @@ const responseLabels = {
 
 export type NoteResponsePhase = keyof typeof responseLabels;
 
-export function NoteResponse({phase, elapsed, context, hint, children}: {
+export function NoteResponse({phase, identity, elapsed, context, hint, children}: {
   phase: NoteResponsePhase;
+  identity?:ReactNode;
   elapsed?: ReactNode;
   context?: ReactNode;
   hint?: ReactNode;
@@ -40,6 +41,7 @@ export function NoteResponse({phase, elapsed, context, hint, children}: {
 }) {
   return <div className="qr-note-response" data-phase={phase}>
     <div className="qr-note-response-status">
+      {identity}
       {phase === 'done' ? <AnswerMark done/> : <LoadingDots/>}
       <span className="qd-note-question-status" role="status">{responseLabels[phase]}</span>
       {elapsed && <span className="qr-note-response-time">{elapsed}</span>}

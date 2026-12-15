@@ -18,6 +18,7 @@ import { answerEmphasis } from "./answerEmphasis";
 import { Icon, type IconName } from "../ui/Icon";
 
 const answerSections = new Map<string, IconName>([
+  ['路线选择','map'], ['乘车步骤','train'], ['下车后步行','pin'], ['步行路线','pin'],
   ['行程依据', 'calendar'], ['接驳安排', 'map'], ['住宿建议', 'bed'], ['待核实', 'alert'],
 ]);
 
@@ -53,6 +54,11 @@ export function NoteAnswerFigure({children, expansion}: {children?: React.ReactN
   return <FigureCode>{children}</FigureCode>;
 }
 
+// Resolve route suppression inside TravelReceiptContent, where the parsed cards are known.
+function AnswerMarkdown(props:React.ComponentProps<typeof ReactMarkdown>) {
+  return <ReactMarkdown {...props} rehypePlugins={useReplyMarkdownPlugins(true)}/>;
+}
+
 const FigureExpansion = createContext<NoteExpansion|undefined>(undefined);
 function AnswerCode({children}:{children?:React.ReactNode}) {
   return <NoteAnswerFigure expansion={useContext(FigureExpansion)}>{children}</NoteAnswerFigure>;
@@ -79,7 +85,6 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
 }) {
   const [expanded, setExpanded] = useState(false);
   const note=useContext(ReceiptNote);
-  const plugins=useReplyMarkdownPlugins(true);
   const html = standaloneHtml(text);
   if (html !== undefined) return <HtmlPreview html={html} name="HTML 回复" runId={runId}/>;
   // Keep the original Markdown (including tables and fenced code) intact in the full view.
@@ -97,10 +102,9 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   const original=(
     <div className="qd-answer-reading">
       <div className="qd-answer-content" data-experience-note={expansion ? noteId : undefined} data-experience-answer={expansion?.id}>
-        <FigureExpansion.Provider value={expansion}><ReactMarkdown
+        <FigureExpansion.Provider value={expansion}><AnswerMarkdown
           skipHtml
           remarkPlugins={[remarkGfm, answerEmphasis]}
-          rehypePlugins={plugins}
           urlTransform={(url, key) =>
             (key === "src" || key === "href") && /^attachment:[a-z0-9-]+$/i.test(url) ? url :
               key === 'href' && runId && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)
@@ -117,7 +121,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
             },
             h2: ({node, children, ...attrs}) => {
               const heading = node?.children.length === 1 ? node.children[0] : undefined;
-              const icon = expansion && heading?.type === 'text' && answerSections.get(heading.value.trim());
+              const icon = heading?.type === 'text' && answerSections.get(heading.value.trim());
               return <h2 {...attrs} data-answer-section={icon || undefined}>
                 {icon && <Icon name={icon} size={16}/>}{children}
               </h2>;
@@ -172,7 +176,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
           }}
         >
           {preview && !expanded ? preview : text}
-        </ReactMarkdown></FigureExpansion.Provider>
+        </AnswerMarkdown></FigureExpansion.Provider>
       </div>
       {preview && (
         <button

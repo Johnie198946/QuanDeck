@@ -6,7 +6,7 @@ import {NoteSelectionPrompt} from './NoteSelectionPrompt';
 import type {QuestionMaterials} from '../../data/knowledgeNotes';
 
 const answerRegion = '[data-experience-answer][data-experience-note]';
-export type IdeaExcerpt = {answerId?:string; ideaId?:string; selection:NoteSelection};
+export type IdeaExcerpt = {answerId?:string; ideaId?:string; live?:boolean; selection:NoteSelection};
 type Picked = IdeaExcerpt & {range:Range};
 function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undefined {
   const pickField=():Picked|undefined=>{
@@ -25,7 +25,8 @@ function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undef
   const root = (range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement)?.closest<HTMLElement>(answerRegion);
   if (!root || root.dataset.experienceNote !== noteId || !root.contains(range.endContainer)) return pickField();
   const answerId = root.dataset.experienceAnswer;
-  if (!answerId || !answers.some(a => a.id === answerId)) return;
+  const live=root.hasAttribute('data-stream-snapshot');
+  if (!answerId || (!live && !answers.some(a => a.id === answerId))) return;
   if (Array.from(root.querySelectorAll('button,input,textarea,summary')).some(el => range.intersectsNode(el))) return;
   const prefix = range.cloneRange();
   prefix.selectNodeContents(root);
@@ -37,7 +38,7 @@ function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undef
   if (text.slice(offset, offset + quote.length) !== quote) return;
   const rect = Array.from(range.getClientRects()).find(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight);
   if (!rect) return;
-  return {answerId,selection:makeSelection(text,offset,offset+quote.length),range:range.cloneRange()};
+  return {answerId,live,selection:makeSelection(text,offset,offset+quote.length),range:range.cloneRange()};
 }
 
 /** Reconnect the passage to the rendered answer, whose Markdown may differ from its visible text. */
@@ -56,7 +57,7 @@ function showSource(root: HTMLElement, selection: NoteSelection) {
       node.parentElement?.scrollIntoView({block:'nearest'});
       if (typeof Highlight === 'function') {
         CSS.highlights.set('qd-experience-source',new Highlight(range));
-        return () => CSS.highlights.delete('qd-experience-source');
+        return true;
       }
       return;
     }
@@ -64,7 +65,8 @@ function showSource(root: HTMLElement, selection: NoteSelection) {
   }
 }
 
-export function AnswerExperienceSelection({noteId, answers, onSave, target, projects, busy, onAsk, onSend, onCollect}: {
+export function AnswerExperienceSelection({noteId, answers, onSave, target, projects, requests, busy, onAsk, onSend, onCollect}: {
+  requests:readonly {answerId:string;agentConnectionId?:string;discussionProjectId?:string}[];
   noteId:string; answers:readonly NoteExpansion[]; onSave:(source:IdeaExcerpt)=>void;
   target?:{answerId:string;selection:NoteSelection};
   projects:{id:string;name:string}[];busy:boolean;
@@ -81,9 +83,9 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target, proj
     if (!target) return;
     // The existing answer dialog opens after the editor mounts.
     const frame = requestAnimationFrame(() => {
-      for (const root of document.querySelectorAll<HTMLElement>(answerRegion)) {
+      for (const root of Array.from(document.querySelectorAll<HTMLElement>(answerRegion)).reverse()) {
         if (root.dataset.experienceNote === noteId && root.dataset.experienceAnswer === target.answerId && root.checkVisibility()) {
-          showSource(root,target.selection); break;
+          if (showSource(root,target.selection)) break;
         }
       }
     });
@@ -91,10 +93,11 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target, proj
   }, [target, noteId]);
   if (!picked) return null;
   const dismiss=()=>setPicked(undefined);
+  const parent=answers.find(a=>a.id===picked.answerId) ?? requests.find(r=>r.answerId===picked.answerId);
   return <NoteSelectionPrompt key={JSON.stringify([picked.answerId,picked.ideaId,picked.selection.offset,picked.selection.quote])}
     toolbarRef={toolbar} passage={{...picked,label:picked.selection.quote}} busy={busy} error="" projects={projects}
-    defaultProjectId={answers.find(answer=>answer.id===picked.answerId)?.discussionProjectId}
-    onDismiss={dismiss} onSaveExperience={()=>{onSave(picked);dismiss();window.getSelection()?.removeAllRanges();}}
+    defaultProjectId={parent?.discussionProjectId} defaultAgent={parent?.agentConnectionId} collectOnly={picked.live}
+    onDismiss={dismiss} onSaveExperience={picked.live ? undefined : ()=>{onSave(picked);dismiss();window.getSelection()?.removeAllRanges();}}
     onAsk={(question,materials)=>{onAsk(picked,question,materials);dismiss();window.getSelection()?.removeAllRanges();}}
     onSend={async()=>{const error=await onSend(picked);if(!error)dismiss();return error;}}
     onCollect={()=>{onCollect(picked);dismiss();}}/>;

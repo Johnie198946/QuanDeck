@@ -23,7 +23,7 @@ function project(point:Point, start:number):Point {
 
 // Place each capsule as near its coordinate as the available space allows. The
 // dot and short leader still identify the real position when labels are crowded.
-function positionLabels(pins:(Point|undefined)[],names:string[],width:number,height:number) {
+function positionLabels(pins:(Point|undefined)[],names:string[],width:number,height:number,stopCount=pins.length) {
   const occupied:{x:number;y:number;w:number}[]=[];
   const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(n,max));
   const h=28;
@@ -31,7 +31,7 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
     if(!pin || width<50 || height<h+4)return;
     // Photo, icon, two gaps, horizontal padding and borders occupy 55 CSS pixels.
     // Reserve another pixel for rounding so an entire final CJK glyph fits.
-    const w=Math.min(width-4,150,56+Array.from(names[index]).length*12);
+    const w=Math.min(width-4,150,(index<stopCount ? 56 : 12)+Array.from(names[index]).length*12);
     const firstX=clamp(pin[0],w/2+2,width-w/2-2),firstY=clamp(pin[1]-h/2,h/2+2,height-h/2-2);
     let best:{x:number;y:number;w:number}|undefined,score=Infinity;
     for(let row=0;row<=Math.ceil(height/(h+4));row++) {
@@ -54,7 +54,9 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
 
 const noGuides:Record<number,PlaceGuide> = {};
 
-export function RouteOutline({route,journeys,guides=noGuides,notice,external,selected,onSelect,onRetry,centerSelected=false,retryLabel='重试底图',showPhotos=true}:{
+export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,retryLabel='重试底图',showPhotos=true}:{
+  /** Receipt-only labels and shapes. With just two endpoints the preview is a schematic, never navigation. */
+  segments?:{caption:string;coordinates?:Point[]}[];
   route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;centerSelected?:boolean;notice:string;external?:{url:string;label:string};selected:number;
   onSelect?:(i:number)=>void;onRetry?:()=>void;retryLabel?:string;
 }) {
@@ -69,7 +71,20 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,external,sel
   const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
   const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
   const legs=routeLegs(route);
-  const tracks:{points:Point[];walk:boolean}[]=[];
+  const tracks:{points:Point[];walk:boolean;caption?:string;schematic?:boolean}[]=[];
+  for(const [i,segment] of (segments??[]).entries()){
+    const leg=legs[i];if(!leg)continue;
+    if(segment.coordinates?.length){
+      pins[leg.from]??=segment.coordinates[0];pins[leg.to]??=segment.coordinates.at(-1);
+    }
+  }
+  for(const [i,segment] of (segments??[]).entries()){
+    const leg=legs[i];if(!leg)continue;
+    const points=segment.coordinates;
+    const from=pins[leg.from],to=pins[leg.to];
+    if(!from||!to)continue;
+    tracks.push({points:points??[from,to],walk:leg.mode==='walking',caption:segment.caption,schematic:!points||points.length===2});
+  }
   const pendingLegs:string[]=[];
   for(const [i,j] of (journeys??[]).entries()){
     const leg=legs[i];if(!leg)continue;
@@ -97,16 +112,28 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,external,sel
     const [x,y]=screen(p);
     if(x>=0 && x<=width && y>=0 && y<=height)return [x,y] as Point;
   });
-  const labels=positionLabels(anchors,stops.map(s=>s.label),width,height);
+  const badges=segments?tracks.flatMap(({points,caption})=>{
+    if(!caption)return [];
+    const half=(points.length-1)/2;
+    const a=screen(points[Math.floor(half)]),b=screen(points[Math.ceil(half)]);
+    return [{point:[(a[0]+b[0])/2,(a[1]+b[1])/2] as Point,caption}];
+  }):[];
+  const labels=positionLabels([...anchors,...badges.map(b=>b.point)],
+    [...stops.map(s=>s.label),...badges.map(b=>b.caption)],width,height,anchors.length);
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
-  return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label="无底图路线预览">
+  return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
     <header><small role="status">{notice} {onRetry && <button type="button" onClick={onRetry}>{retryLabel}</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
       <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
-        points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke="var(--qr-accent)" strokeDasharray={t.walk?'5 4':undefined}
+        points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke={segments?"var(--qr-ink,#000)":"var(--qr-accent)"} strokeDasharray={t.schematic || t.walk?'5 4':undefined}
         strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>)}
+        {badges.map(({point:[x,y]},i)=>{
+          const label=labels[anchors.length+i];
+          return label && Math.hypot(label.x-x,label.y-y)>16 &&
+            <line key={i} x1={x} y1={y} x2={label.x} y2={label.y} stroke="var(--qr-muted)" strokeDasharray="2 3"/>;
+        })}
         {anchors.map((p,i)=>{
           if(!p)return null;
           const label=labels[i];
@@ -114,6 +141,10 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,external,sel
             <line x1={p[0]} y1={p[1]} x2={label.x} y2={label.y} stroke="var(--qr-muted)" strokeDasharray="2 3"/>}
             <circle cx={p[0]} cy={p[1]} r="2.5" fill="var(--qr-ink)"/></g>;
         })}</svg>
+      {badges.map(({caption},i)=>{
+        const label=labels[anchors.length+i];
+        return label && <span className="qd-outline-time" key={i} style={{left:label.x,top:label.y}}>{caption}</span>;
+      })}
       {stops.map((s,i)=>{
         const label=labels[i];if(!label)return null;
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));

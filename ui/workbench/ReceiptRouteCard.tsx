@@ -1,6 +1,7 @@
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
 import {useContext,useMemo,useState} from 'react';
+import {DirectionsCard} from './DirectionsCard';
 import {ReadOnlyReceiptRoute} from './ReadOnlyReceiptRoute';
 import {InlineReceiptPreview,ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
 import {useReadingDetail} from './ReadingDetailContext';
@@ -9,7 +10,7 @@ import {resolveGoogleAtlasRoute} from '../../src/data/maps/googleAtlasRoute';
 import {hashText} from '../../src/data/contentHash';
 import {updateTravelSnapshots} from '../../src/data/noteTravelSnapshots';
 import {renderPreparedRouteAtlas,withRouteAtlasGuides} from '../../src/data/maps/routeAtlasArtwork';
-import type {AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
+import {hasDirections,type AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
 import type {NoteRouteVersion} from '../../src/data/maps/noteRouteCards';
 import {groundReceiptStops} from '../../src/data/maps/receiptRoutePlaces';
 import {Icon} from '../../src/components/ui/Icon';
@@ -18,6 +19,7 @@ const pending=new Map<string,Promise<NoteRouteVersion>>();
 
 export function ReceiptRouteCard({route}:{route:AtlasRouteInput}) {
   const inline=useContext(InlineReceiptPreview), note=useContext(ReceiptNote);
+  if(hasDirections(route))return <DirectionsCard route={route}/>;
   return inline ? <ReadOnlyReceiptRoute route={route} note={note}/> : <NoteReceiptRoute route={route}/>;
 }
 

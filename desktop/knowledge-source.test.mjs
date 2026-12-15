@@ -551,31 +551,67 @@ test('story source analysis includes verified current-note pictures, card fields
   await assert.rejects(relayNoteQuestion({...input,selection:{quote,offset:1}},deps),/笔记内容已变化/);
 });
 
-test('an external excerpt uses its own note context and session without enabling link or attachment reads', async () => {
-  const original = '## 调研方向\n比较交通预算。\n\n';
-  const quote = '机场列车票价 https://example.test/ ![素材](attachment:other)';
-  const note = {id:request.noteId,title:'行前调研',revision:4,body:original + quote};
-  const input = {...request, notePurpose:'external-collect', revision:4, selection:{quote,offset:original.length}};
-  const context = {
-    projectId, connection, selectionOnly:true,
-    readLibrary:() => ({notes:[note,{id:'foreign',body:'unrelated-note-canary'}]}),
-    readSource:() => assert.fail('links should remain excerpts'),
-    readAttachment:() => assert.fail('attachments should remain excerpts'),
-    assist: turn => {
-      assert.deepEqual(turn.noteThread, {noteId:note.id,selectionSession:true});
-      assert.equal(turn.noteLinks, undefined);
-      assert.match(turn.prompt,/内容概要.*对本篇笔记的意义/);
-      assert.match(turn.prompt,/比较交通预算/);
-      assert.ok(turn.prompt.includes(quote));
-      assert.ok(!turn.prompt.includes('unrelated-note-canary'));
-      return {...receipt, projectId, contextPolicy:'resumed-isolated-session', noteConversation:'resumed'};
-    },
-  };
-  const result = await relayNoteQuestion(input, context);
-  assert.equal(result.answer, raw);
-  assert.deepEqual(result.sourceIds,[note.id + '@4']);
-  await assert.rejects(relayNoteQuestion({...input, revision:3}, context), /笔记已更新/);
-  await assert.rejects(relayNoteQuestion({...input, noteId:'missing'}, context), /目标笔记已移除/);
+test('obsolete automatic collection cannot start an Agent turn', async () => {
+  await assert.rejects(relayNoteQuestion({...request,notePurpose:'external-collect'},{
+    projectId,connection,selectionOnly:true,agentRelay:true,assist:()=>assert.fail('saving needs no analysis'),
+  }),/无效的笔记提问类型/);
+});
+
+test('explicit agent and project choices retain local ancestry without forwarding previous project material', async () => {
+  const other={...connection,connectionId:'alternate'};
+  const previous={id:'one',question:'old project https://example.org/private',answer:'old project answer',at:'2026-01-02',
+    discussionProjectId:'a',agentConnectionId:connection.connectionId,selection:{quote:'old anchor https://example.org/sensitive',offset:0}};
+  const expansions=[previous];
+  const turns=[];
+  const deps={projectId,connection,agentRelay:true,selectionOnly:true,
+    findConnection:id=>id===other.connectionId ? other : undefined,
+    readLibrary:()=>({notes:[{id:request.noteId,expansions}]}),
+    readDiscussionProject:id=>({id,name:'Project '+id,ledger:{project:{id},tasks:[{title:'ledger-'+id}]},blackboard:{tasks:[]}}),
+    assist:turn=>{
+      turns.push(turn);
+      return {...receipt,projectId:turn.projectId,connectionId:turn.connectionId,
+        contextPolicy:'new-agent-session',toolPolicy:'agent-defaults'};
+    }};
+  const follow={...request,parentAnswerId:previous.id,agentConnectionId:other.connectionId};
+  const moved=await relayNoteQuestion({...follow,noteProjectChoice:'b',discussionProjectId:'b',
+    noteContext:{before:'old context',title:'old title',after:''},ideaInputContext:'old idea'},deps);
+  assert.equal(moved.discussionProjectId,'b');
+  assert.equal(moved.agentConnectionId,other.connectionId);
+  assert.match(turns[0].prompt,/ledger-b/);
+  assert.doesNotMatch(turns[0].prompt,/old |ledger-a/);
+  assert.equal(turns[0].noteLinks,undefined);
+  expansions.push({...previous,id:'two',parentAnswerId:'one',question:'new request',answer:'new answer',
+    discussionProjectId:'b',agentConnectionId:other.connectionId});
+  await relayNoteQuestion({...request,parentAnswerId:'two',selection:previous.selection,
+    noteContext:{title:'old title',before:'old excerpt',after:''},ideaInputContext:'old idea'},deps);
+  assert.equal(turns[1].connectionId,other.connectionId);
+  assert.match(turns[1].prompt,/new answer/);
+  assert.doesNotMatch(turns[1].prompt,/old |sensitive/);
+  assert.equal(turns[1].noteLinks,undefined);
+  const noProject=await relayNoteQuestion({...follow,noteProjectChoice:''},deps);
+  assert.equal(noProject.discussionProjectId,undefined);
+  assert.equal(turns[2].projectId,projectId);
+  assert.doesNotMatch(turns[2].prompt,/old project|ledger-a/);
+  await relayNoteQuestion(follow,deps);
+  assert.equal(turns[3].connectionId,other.connectionId);
+  assert.match(turns[3].prompt,/old project answer/);
+  await assert.rejects(relayNoteQuestion({...follow,discussionProjectId:'b'},deps),/项目已变化/);
+  await assert.rejects(relayNoteQuestion({...follow,agentConnectionId:'missing'},deps),/连接 Agent/);
+  await assert.rejects(relayNoteQuestion({...follow,noteProjectChoice:123},deps),/所选项目无效/);
+});
+
+test('a surviving child can still be asked about without replaying a deleted ancestor',async()=>{
+  const removed={id:'root',question:'discarded question',answer:'discarded answer',selection:request.selection};
+  const child={id:'reply',parentAnswerId:removed.id,question:'remaining question',answer:'remaining answer',selection:request.selection};
+  const deps={projectId,connection,selectionOnly:true,agentRelay:true,
+    readLibrary:()=>({notes:[{id:request.noteId,expansions:[child],removedFollowUps:[{answer:removed,index:0}]}]}),
+    assist:turn=>{
+      assert.match(turn.prompt,/remaining answer/);
+      assert.doesNotMatch(turn.prompt,/discarded/);
+      return {...receipt,contextPolicy:'new-agent-session',toolPolicy:'agent-defaults'};
+    }};
+  await relayNoteQuestion({...request,parentAnswerId:child.id},deps);
+  await assert.rejects(relayNoteQuestion({...request,parentAnswerId:removed.id},deps),/上文已删除/);
 });
 
 test('note flight questions call a web-capable Agent and only accept sourced structured results after web lookup', async () => {

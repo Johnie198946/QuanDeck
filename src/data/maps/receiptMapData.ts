@@ -111,7 +111,8 @@ export function receiptMapData(anchors:readonly ReceiptAnchor[], context?:string
     const cards=edits?.[row.id]===undefined?row.travelCards:undefined;
     for(const card of cards??[]) {
       if(card.kind==='places')for(const p of card.places)addPoint(receiptPlacePoint(p,context));
-      if(card.kind==='route')addRoute(atlasNoteMap(card));
+      // AMap uses a different coordinate system. Its saved directions are drawn in the receipt itself.
+      if(card.kind==='route' && card.provider!=='amap')addRoute(atlasNoteMap(card));
     }
     const links=row.entry?.record.links ?? [];
     const {text,places,routes:linkedRoutes}=savedMapContent(body,links);

@@ -1,4 +1,5 @@
 import {routeLegs,routeStops,type GoogleNoteMode,type GoogleNoteRoute} from '../noteMap';
+import {isAmapHost} from './readingPlace';
 import {atlasPlaces} from './atlasPlaces';
 
 export type AtlasMode='flight'|'rail'|'bus'|'walking'|'driving'|'taxi'|'cycling'|'ferry'|'transit';
@@ -16,8 +17,19 @@ export interface GoogleAtlasLeg {
   originPlaceId?:string; destinationPlaceId?:string; steps:GoogleAtlasStep[]; checkedAt:string; sourceUrl:string; issue?:string;
 }
 export interface AtlasService {mode:AtlasMode;label?:string;google?:GoogleAtlasLeg}
-export interface AtlasLeg extends AtlasService {from:string;to:string;minutes?:number;alternatives?:AtlasService[]}
-export interface AtlasRouteInput {title:string;stops:AtlasStop[];legs:AtlasLeg[];season?:string;instructions?:string}
+export interface AtlasLeg extends AtlasService {
+  from:string;to:string;minutes?:number;alternatives?:AtlasService[];
+  distanceMeters?:number;detail?:string;
+  /** Provider path, always longitude then latitude. Not generated from stop coordinates. */
+  coordinates?:[number,number][];
+}
+export interface AtlasRouteInput {
+  title:string;stops:AtlasStop[];legs:AtlasLeg[];season?:string;instructions?:string;
+  provider?:'google'|'amap';sourceUrl?:string;checkedAt?:string;
+}
+export function hasDirections(route:AtlasRouteInput) {
+  return !!route.provider || route.legs.some(leg=>leg.minutes!==undefined || leg.distanceMeters!==undefined || leg.coordinates || leg.detail);
+}
 // Cities on a flight map can identify a search corridor without identifying its airports.
 export function flightSearchSeed(route?:AtlasRouteInput):Record<string,string> {
   const legs=route?.legs.filter(leg=>leg.mode==='flight');
@@ -209,25 +221,61 @@ function authoredAtlasRoute(body:string):AtlasRouteInput|undefined {
     return readReceiptRoute(JSON.parse(match[1]));
   }catch{return;}
 }
+// Map URLs are actionable. Never convert an arbitrary link to a map badge.
+function mapEvidence(raw:Record<string,unknown>) {
+  const provider=raw.provider==='amap'||raw.provider==='google' ? raw.provider : undefined;
+  const checkedAt=field(raw.checkedAt,50);
+  const metadata:Pick<AtlasRouteInput,'provider'|'sourceUrl'|'checkedAt'>={};
+  if(provider)metadata.provider=provider;
+  const source=field(raw.sourceUrl,2048);
+  if(!source)return metadata;
+  try {
+    const url=new URL(source);
+    if(url.protocol!=='https:' || url.port || url.username || url.password ||
+      Array.from(url.searchParams.keys()).some(name=>/^(?:key|api[-_]?key|token|access_token|signature)$/i.test(name)))return metadata;
+    const vendor=isAmapHost(url.hostname) ? 'amap' :
+      url.hostname==='maps.app.goo.gl' || /^(?:www\.|maps\.)?google\.(?:com|co\.jp|com\.hk|com\.tw|co\.uk|de|fr|it|es|ca|com\.au|com\.sg)$/i.test(url.hostname)
+        && (url.hostname.startsWith('maps.') || /^\/maps(?:\/|$)/.test(url.pathname)) ? 'google' : undefined;
+    if(vendor && (!provider || provider===vendor)){
+      metadata.provider=vendor;
+      metadata.sourceUrl=url.href;
+      if(checkedAt && /^\d{4}-\d\d-\d\d/.test(checkedAt) && Number.isFinite(Date.parse(checkedAt)))metadata.checkedAt=checkedAt;
+    }
+  }catch{/* Keep the itinerary even without a usable link. */}
+  return metadata;
+}
 /** The same route schema is accepted in route-atlas and typed agent receipts. */
 export function readReceiptRoute(raw:unknown):AtlasRouteInput|undefined {
   try {
     if(!record(raw)||!Array.isArray(raw.stops)||!Array.isArray(raw.legs)||raw.stops.length>80)return;
     const stops:AtlasStop[]=[],legs:AtlasLeg[]=[];
+    const evidence=mapEvidence(raw);
     for(const s of raw.stops) {
       if(!record(s))return;
       const id=field(s.id),label=field(s.label);
       if(!id||!label)return;
-      const stop=atlasStopForName(label,id);
+      // Keep a directions answer's original coordinates. A matching city is not its bus stop.
+      const stop:AtlasStop=evidence.provider ? {id,label} : atlasStopForName(label,id);
       for(const key of ['kind','landmark','motif','source','placeId','address','region'] as const) {const val=field(s[key],key==='source'?1500:300);if(val)stop[key]=val;}
-      if(s.lat!==undefined||s.lon!==undefined){if(typeof s.lat!=='number'||typeof s.lon!=='number')return;stop.lat=s.lat;stop.lon=s.lon;}
+      const lon=s.lon ?? s.lng;
+      if(s.lat!==undefined||lon!==undefined){if(typeof s.lat!=='number'||typeof lon!=='number')return;stop.lat=s.lat;stop.lon=lon;}
       stops.push(stop);
     }
     for(const l of raw.legs) {
       const service=parseService(l);
       if(!service||!record(l)||typeof l.from!=='string'||typeof l.to!=='string')return;
       const leg:AtlasLeg={...service,from:l.from,to:l.to};
-      if(l.minutes!==undefined){if(typeof l.minutes!=='number'||!Number.isFinite(l.minutes)||l.minutes<0)return;leg.minutes=l.minutes;}
+      const time=l.minutes ?? l.durationMinutes;
+      const minutes=typeof time==='string' && /^\d+(?:\.\d+)?\s*(?:分钟|min)?$/i.test(time.trim()) ? parseFloat(time) : time;
+      if(minutes!==undefined){if(typeof minutes!=='number'||!Number.isFinite(minutes)||minutes<0)return;leg.minutes=minutes;}
+      if(typeof l.distanceMeters==='number' && Number.isFinite(l.distanceMeters) && l.distanceMeters>=0)leg.distanceMeters=l.distanceMeters;
+      const detail=field(l.detail,300);
+      if(detail)leg.detail=detail;
+      if(Array.isArray(l.coordinates) && l.coordinates.length>=2 && l.coordinates.length<=600 &&
+        l.coordinates.every(point=>Array.isArray(point) && point.length===2 &&
+          Number.isFinite(point[0]) && Math.abs(point[0])<=180 && Number.isFinite(point[1]) && Math.abs(point[1])<=90)) {
+        leg.coordinates=l.coordinates.map(([lng,lat])=>[lng,lat]);
+      }
       if(l.alternatives!==undefined) {
         if(!Array.isArray(l.alternatives))return;
         leg.alternatives=[];
@@ -235,7 +283,7 @@ export function readReceiptRoute(raw:unknown):AtlasRouteInput|undefined {
       }
       legs.push(leg);
     }
-    const route={title:field(raw.title)||stops[0].label+' → '+stops.at(-1)!.label,season:field(raw.season),instructions:field(raw.instructions,1500),stops,legs};
+    const route={title:field(raw.title)||stops[0].label+' → '+stops.at(-1)!.label,season:field(raw.season),instructions:field(raw.instructions,1500),stops,legs,...evidence};
     validateAtlasRoute(route);return route;
   }catch{return;}
 }

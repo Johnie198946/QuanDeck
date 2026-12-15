@@ -6,7 +6,6 @@ import {saveOutputFile,removeOutputFile} from '../../data/outputFiles';
 import { KNOWLEDGE_FILES, makeSelection, updateNote, type NoteSelection } from '../../data/knowledgeNotes';
 import { mutateKnowledge, readKnowledge } from '../../data/knowledgeStore';
 import { NoteGraphPicker } from './NoteGraphPicker';
-import { askNoteQuestion, noteQuestionBusy } from './noteQuestion';
 import { blankNote, flushDraft, noteDraftSession, syncSavedNote } from './noteDraft';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
 
@@ -44,13 +43,12 @@ export function ExternalNoteCollect({content, onClose, onCollected}: {
       if (id && !existing) throw new Error('目标笔记已移除或归档，请重新选择。');
       const seed = existing ?? blankNote();
       const session = noteDraftSession(seed, !!existing);
-      if (noteQuestionBusy(session)) throw new Error('这篇笔记正在等待 Agent 回答，请稍后再收藏。');
       if (existing) {
         syncSavedNote(session, existing);
         await flushDraft(session, true);
       }
       // Clipboard text is literal source material. Escape syntax before storing
-      // it in the Markdown body, and send the original text to the Agent.
+      // it in the Markdown body. Collecting does not authorize an Agent turn.
       if(image)file=await saveOutputFile(KNOWLEDGE_FILES,new File([image],'收藏图片.png',{type:'image/png'}));
       const excerpt = file ? `![收藏图片](attachment:${file.id})` : text.replace(/[\\`*_~[\]<>#|+=!()-]/g, '\\$&')
         .replace(/^(\s*\d+)([.)])(?=\s)/gm, '$1\\$2');
@@ -65,6 +63,8 @@ export function ExternalNoteCollect({content, onClose, onCollected}: {
         start = prefix.length;
         const title = id ? note.title : file ? '收藏图片' : text.split('\n')[0].trim().slice(0, 40);
         const updated = updateNote(note, {title, body}, new Date().toISOString());
+        // Collection must not enqueue the story map's independent background synthesis either.
+        updated.deferStoryAnalysis=true;
         if(file)updated.attachments=[...updated.attachments,file];
         if (index < 0) current.notes.push(updated);
         else current.notes[index] = updated;
@@ -73,8 +73,6 @@ export function ExternalNoteCollect({content, onClose, onCollected}: {
       const note = saved.notes.find(item => item.id === seed.id)!;
       syncSavedNote(session, note);
       const selection = makeSelection(note.body, start, start + excerpt.length);
-      if(!file)askNoteQuestion(session, selection, text,
-        '分析收藏摘录', {}, undefined, undefined, undefined, 'external-collect');
       onCollected(note.id, selection);
     } catch (cause) {
       if(file&&!persisted)await removeOutputFile(KNOWLEDGE_FILES,file.id).catch(()=>{});

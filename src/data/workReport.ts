@@ -1,5 +1,7 @@
-import { dateInZone, nextDate } from './timeline';
+import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot } from './types';
+import { sourceReplies } from './noteReceipts';
+import { legacyNoteSources } from './noteTaskSource';
 import type { KnowledgeNote } from './knowledgeNotes';
 import type { ActivityReview } from './activityReview';
 
@@ -13,6 +15,8 @@ export type ReportFact = {
   id: string; date: string; title: string; detail: string; kind: Kind;
   project?: string; projectName?: string; task?: string; item?: string; note?: string;
   version?: number; output?: string; delivery?: string; goal?: string;
+  at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
+  nextSteps?: string[]; unresolved?: string[];
 };
 export function reportRange(date: string, period: ReportPeriod) {
   if (period === 'day') return { start: date, end: date };
@@ -27,15 +31,17 @@ export function reportRange(date: string, period: ReportPeriod) {
 }
 
 export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive: ActivityReview | undefined,
-  start: string, end: string, zone: string) {
+  start: string, end: string, zone: string, daily = false) {
   const facts = new Map<string, ReportFact>();
+  const legacy = daily ? legacyNoteSources(projects, notes) : undefined;
+  const [from, until] = daily ? [dayBounds(start, zone)[0], dayBounds(end, zone)[1]] : [0, 0];
   function localDay(at?: string) {
     const time = Date.parse(at ?? '');
     return Number.isFinite(time) ? dateInZone(time, zone) : '';
   }
   function add(fact: ReportFact, at?: string) {
     const date = at ? localDay(at) : fact.date;
-    if (date && date >= start && date <= end) facts.set(fact.id, { ...fact, date });
+    if (date && date >= start && date <= end) facts.set(fact.id, { ...fact, date, at });
   }
   for (const snapshot of projects) {
     if (snapshot.project.deletedAt) continue;
@@ -51,21 +57,60 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       const spec = ledger?.specs.filter(item => item.key === key && Date.parse(item.at) <= Date.parse(at))
         .sort((a, b) => b.revision - a.revision)[0];
       add({ id: project + ':' + id, date: '', kind, title: record.title, detail, project, projectName: snapshot.project.name,
-        task: record.taskId, item: record.workItemId, goal: spec?.goal, ...extra }, at);
+        task: record.taskId, taskTitle: record.title, item: record.workItemId, goal: spec?.goal, ...extra }, at);
+    }
+    const confirmations = new Map<string, Set<string>>();
+    if (daily) for (const event of ledger?.events ?? []) {
+      if (event.type !== 'relay_reply_confirmed' || !event.taskKey) continue;
+      const ids = confirmations.get(event.taskKey) ?? new Set<string>();
+      ids.add(event.detail);
+      confirmations.set(event.taskKey, ids);
     }
     for (const task of Object.values(snapshot.tasks)) {
+      if (daily && task.id.startsWith('planning:')) continue;
       const source = { date: '', title: task.title, project, projectName: snapshot.project.name, task: task.id, goal: task.brief?.background };
-      add({ ...source, id: project + ':created:' + task.id, kind: 'progress', detail: '新建任务' }, task.createdAt);
-      add({ ...source, id: project + ':started:' + task.id, kind: 'progress', detail: '启动执行' }, task.firstExecutionAt);
+      add({ ...source, id: project + ':created:' + task.id, kind: 'progress', detail: '新建任务', action: 'created' }, task.createdAt);
+      add({ ...source, id: project + ':started:' + task.id, kind: 'progress', detail: '启动执行', action: 'started' }, task.firstExecutionAt);
       if (task.completion) add({ ...source, id: project + ':done:' + task.id, kind: 'done', detail: task.manualClosure?.note || '任务已标记完成' }, task.completion.at);
-      for (const input of task.inputs ?? []) if (input.text.trim()) add({ ...source, id: project + ':input:' + input.id, kind: 'request', detail: input.text }, input.at);
+      for (const input of task.inputs ?? []) {
+        if (daily && (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference)) continue;
+        if (input.text.trim()) add({ ...source, id: project + ':input:' + input.id, kind: 'request', detail: input.text }, input.at);
+      }
+      if (!daily) continue;
+      for (const note of task.personalRecords ?? []) {
+        if (note.text.trim()) add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text }, note.at);
+      }
+      for (const id of task.sessionIds) {
+        const session = snapshot.sessions[id];
+        if (!session || session.taskId !== task.id || session.linkedAsHistory) continue;
+        // Reuse the note's public reply boundary. Never read a stream or a private work log.
+        const hasReplies = session.rounds.some(round => {
+          const at = Date.parse(round.at);
+          return at >= from && at < until;
+        });
+        if (hasReplies) for (const input of task.inputs ?? []) {
+          if (!input.noteSource && !legacy?.has(input.id)) continue;
+          for (const reply of sourceReplies(snapshot, session, task.id, input.id, confirmations.get(task.id))) {
+            add({ ...source, id: reply.id, kind: 'progress', action: 'reply', detail: reply.text }, reply.at);
+          }
+        }
+        const rt = session.runtime;
+        if (rt?.purpose !== 'execution' || rt.projectId !== project || rt.taskId !== task.id) continue;
+        if (session.status !== 'waiting_reply' && session.status !== 'waiting_permission') continue;
+        for (const request of Object.values(rt.requests ?? (rt.request ? { [rt.request.id]: rt.request } : {}))) {
+          add({ ...source, id: project + ':waiting:' + id + ':' + request.id, item: rt.workItemId,
+            kind: 'block', action: 'waiting', detail: request.prompt }, session.lastActivity);
+        }
+      }
     }
     if (!ledger) continue;
     const artifacts = new Map(ledger.artifacts.map(item => [item.id, item]));
     const submissions = new Map(ledger.submissions.map(item => [item.id, item]));
     for (const point of ledger.checkpoints) {
       const detail = [...point.completed, point.note, ...point.remaining.map(item => '待完成 · ' + item)].filter(Boolean).join('\n');
-      if (detail) taskFact(point.key, 'checkpoint:' + point.id, point.at, 'progress', detail);
+      const planOnly = daily && !point.completed.some(line => line.trim()) && !point.note?.trim();
+      if (detail) taskFact(point.key, 'checkpoint:' + point.id, point.at, 'progress', detail,
+        { nextSteps: point.remaining, ...(planOnly && {action:'plan'}) });
     }
     const decisions = new Map<string, typeof ledger.decisions[number]>();
     for (const decision of ledger.decisions) {
@@ -81,22 +126,23 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
     }
     for (const submission of submissions.values()) {
       const artifact = artifacts.get(submission.artifactId);
-      if (!artifact) continue;
+      if (!artifact || artifact.key !== submission.key) continue;
       taskFact(submission.key, 'submission:' + submission.id, submission.at, 'submission',
         [artifact.body.trim().slice(0, 1200), ...submission.unresolved.map(item => '待解决 · ' + item),
           ...submission.nextSteps.map(item => '下一步 · ' + item)].filter(Boolean).join('\n'),
-        { title: artifact.title, version: artifact.version, output: artifact.outputId, delivery: submission.key + ':' + artifact.artifactId });
+        { title: artifact.title, version: artifact.version, output: artifact.outputId, nextSteps: submission.nextSteps, unresolved: submission.unresolved, delivery: submission.key + ':' + artifact.artifactId });
     }
     for (const review of ledger.reviews) {
       const submission = submissions.get(review.submissionId);
       const artifact = submission && artifacts.get(submission.artifactId);
-      if (!artifact) continue;
+      if (!artifact || submission?.key !== review.key || artifact.key !== review.key) continue;
       taskFact(review.key, 'review:' + review.id, review.at, review.verdict === 'accepted' ? 'accepted' : 'revision',
         [review.reviewer && '评审人 · ' + review.reviewer, review.note,
           ...review.criteria.map(item => (item.passed ? '通过 · ' : '未通过 · ') + item.text)].filter(Boolean).join('\n'),
         { title: artifact.title, version: artifact.version, output: artifact.outputId, delivery: review.key + ':' + artifact.artifactId });
     }
     for (const run of Object.values(ledger.runs)) {
+      if (daily && run.purpose !== 'execution') continue;
       if ((run.status === 'paused' || run.status === 'failed' || run.status === 'lost') && run.error) {
         taskFact(run.key, 'run:' + run.id, run.lastHeartbeatAt, 'block', run.error);
       }
@@ -111,9 +157,9 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
     }
     if (!note.changes?.length) add({ ...source, id: 'note:' + note.id, kind: 'note', detail: note.body.trim().slice(0, 650) }, note.updatedAt);
     for (const todo of note.todos ?? []) {
-      for (const point of todo.progress ?? []) add({ ...source, id: 'todo:' + note.id + ':' + point.id, title: todo.text,
+      for (const point of todo.progress ?? []) add({ ...source, id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,
         kind: 'progress', detail: point.text }, point.at);
-      if (todo.completedAt) add({ ...source, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
+      if (todo.completedAt) add({ ...source, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, todoId: todo.id, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
     }
   }
   for (const day of Object.values(archive?.days ?? {})) for (const row of day.rows) {

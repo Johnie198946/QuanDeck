@@ -60,9 +60,10 @@ async function taskCounts() {
 try {
   // Use the real note store, project repository, project-evidence projection and native relay.
   // The synthetic Agent returns a deterministic receipt. This test never contacts an outside service.
-  await page.exposeFunction('discussionAgent', async (input, library) => {
-    inputs.push(input);
+  const relay = async (input, library, selectionOnly = true) => {
+    if (selectionOnly) inputs.push(input);
     return relayNoteQuestion(input, {
+      selectionOnly, agentRelay: true,
       projectId: 'personal-knowledge', connection: { connectionId: 'qa', tool: 'codex' }, readLibrary: () => library,
       readAttachment: id => { assert.equal(id, 'schedule-rules'); return Buffer.from(attachmentText); },
       priorBinding: (id, noteId) => {
@@ -81,11 +82,12 @@ try {
       assist: async request => {
         prompts.push(request);
         const answer = input.parentAnswerId ? followAnswer : input.selection.quote === quote ? firstAnswer : '已收到这段提问。';
-        return { ...request, sourceSessionId: 'synthetic-discussion', contextPolicy: 'new-isolated-session',
-          toolPolicy: 'read-only-isolated', noteConversation: input.parentAnswerId ? 'replayed' : 'new', output: { answer } };
+        return { ...request, sourceSessionId: 'synthetic-discussion', contextPolicy: 'new-agent-session',
+          toolPolicy: 'agent-defaults', noteConversation: 'new', output: { answer } };
       },
     });
-  });
+  };
+  await page.exposeFunction('discussionAgent', relay);
 
   await page.addInitScript(({ quote, preceding, following, projectName, goal, task, privateMarker, attachmentBytes }) => {
     const key = 'quandeck.personal-knowledge.v1';
@@ -137,28 +139,34 @@ try {
   const notesTab = page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true });
   const enterNotes = async () => {
     await notesTab.click();
-    await page.getByRole('complementary', { name: '笔记列表' }).getByRole('button', { name: /日程问题/ }).click();
+    await page.getByRole('button', { name: '日程问题', exact: true }).click();
     await page.getByRole('textbox', { name: '笔记正文' }).getByText(quote, { exact: true }).first().waitFor();
   };
   await enterNotes();
   const countsBefore = await taskCounts();
   const form = await openSelection(quote);
-  const project = form.getByRole('combobox', { name: '项目背景' });
-  assert.equal(await project.isVisible(), true);
+  const projectButton = panel => panel.getByRole('button', { name: '选择项目背景' });
+  async function pickProject(panel, name) {
+    const button = projectButton(panel);
+    await button.click();
+    const options = panel.getByRole('region', { name: '项目背景' });
+    await options.getByRole('button', { name, exact: true }).click();
+    assert.equal(await button.innerText(), name);
+    assert.equal(await button.getAttribute('aria-expanded'), 'false');
+  }
+  const project = projectButton(form);
+  await project.waitFor();
   assert.equal(await project.evaluate(element => !!element.closest('details')), false);
-  assert.equal(await project.inputValue(), '', 'Unlinked note does not borrow the active or similarly named project');
-  await project.selectOption({ label: projectName });
-  const projectId = await project.inputValue();
+  assert.equal(await project.innerText(), '不附带项目', 'Unlinked note does not borrow the active or similarly named project');
+  const projectId = await page.evaluate(async name =>
+    (await window.discussionRepo.listProjects()).find(s => s.project.name === name).project.id, projectName);
+  await pickProject(form, projectName);
   assert.equal(await form.getByRole('textbox', { name: '补充问题' }).inputValue(), '');
-  assert.equal(await form.getByRole('button', { name: '问 AI 并追加' }).isEnabled(), true, 'Selected imperative and project need no further typing');
+  const send = form.getByRole('button', { name: '发送问题' });
+  assert.equal(await send.isEnabled(), true, 'Selected imperative and project need no further typing');
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: path.join(output, 'discussion-example.png') });
-  const details = form.locator('details.qd-question-materials');
-  await details.locator('summary').click();
-  assert.equal(await details.getByRole('checkbox', { name: '附上原文前后文' }).isChecked(), true);
-  await details.getByRole('combobox', {name:'添加笔记附件'}).selectOption({label:'日程字段.txt'});
-  await details.getByRole('button', {name:'移除附件 日程字段.txt'}).waitFor();
-  await form.getByRole('button', { name: '问 AI 并追加' }).click();
+  await send.click();
   await page.getByText(firstAnswer, { exact: true }).first().waitFor();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.length === 1);
@@ -170,16 +178,17 @@ try {
   assert.match(parent.evidenceReceipt.promptSha256, /^[0-9a-f]{64}$/);
   assert.equal(parent.evidenceReceipt.quoteChars, quote.length);
   assert.equal(parent.evidenceReceipt.project.name, projectName);
-  assert.equal(parent.evidenceReceipt.attachments.length, 1);
-  assert.equal(parent.evidenceReceipt.attachments[0].name, '日程字段.txt');
-  assert.equal(parent.evidenceReceipt.attachments[0].bytes, Buffer.byteLength(attachmentText));
-  assert.ok(prompts[0].prompt.includes(attachmentText));
+  assert.equal(parent.evidenceReceipt.attachments.length, 0);
+  assert.equal(parent.evidenceReceipt.beforeChars, inputs[0].noteContext.before.length);
+  assert.equal(parent.evidenceReceipt.afterChars, inputs[0].noteContext.after.length);
+  assert.ok(!prompts[0].prompt.includes(attachmentText));
   assert.ok(parent.sourceIds.includes('project:' + projectId));
   assert.match(inputs[0].question, /方案/);
   assert.equal(inputs[0].selection.quote, quote);
   assert.equal(inputs[0].discussionProjectId, projectId);
-  assert.ok(inputs[0].surrounding.before.includes(preceding));
-  assert.ok(inputs[0].surrounding.after.includes(following));
+  assert.equal(inputs[0].noteProjectChoice, projectId);
+  assert.ok(inputs[0].noteContext.before.includes(preceding));
+  assert.ok(inputs[0].noteContext.after.includes(following));
   assert.equal(inputs[0].workspaceEvidence, undefined);
   assert.equal(prompts[0].projectId, projectId);
   for (const value of [projectName, task, goal, preceding, following]) assert.ok(prompts[0].prompt.includes(value), 'Missing ' + value);
@@ -187,23 +196,25 @@ try {
 
   await page.reload();
   await enterNotes();
-  const answerCard = page.locator('[data-answer-id]').filter({ hasText: firstAnswer });
-  await answerCard.waitFor();
+  await page.getByRole('tab', { name: '批注', exact: true }).click();
+  const answerCard = page.locator('.qn-comment-card[data-comment-id="answer:' + parent.id + '"]');
+  await answerCard.getByText(firstAnswer, {exact:true}).waitFor();
   assert.equal(await answerCard.getByText('本轮依据', {exact:true}).count(), 0);
   assert.equal(await answerCard.getByRole('button', {name:'查看所选原文'}).count(), 0);
   assert.deepEqual((await saved())[0].evidenceReceipt, parent.evidenceReceipt);
-  await answerCard.getByRole('button', { name: '追问' }).click();
-  const follow = page.getByRole('dialog', { name: '追问这个回答' });
-  await follow.getByText(projectName, { exact: true }).waitFor();
-  assert.equal(await follow.getByRole('combobox', { name: '项目背景' }).count(), 0);
-  await follow.getByRole('textbox', { name: '追问', exact: true }).fill('前面的方案要怎么验收？');
-  await follow.getByRole('button', { name: '发送追问' }).click();
+  await answerCard.getByRole('button', { name: '回答详情' }).click();
+  const panel = page.getByRole('dialog', { name: '选段回答' });
+  await panel.getByRole('button', { name: '在批注中继续' }).click();
+  await projectButton(answerCard).waitFor();
+  assert.equal(await projectButton(answerCard).innerText(), projectName);
+  await answerCard.getByRole('textbox', { name: '追问', exact: true }).fill('前面的方案要怎么验收？');
+  await answerCard.getByRole('button', { name: '发送追问' }).click();
   await page.getByText(followAnswer, { exact: true }).first().waitFor();
   assert.equal(inputs[1].parentAnswerId, parent.id);
   assert.equal(inputs[1].workspaceEvidence, undefined);
   assert.equal(prompts[1].projectId, projectId);
-  assert.equal(prompts[1].noteThread.parentRequestId, inputs[0].requestId);
-  for (const value of [firstAnswer, inputs[0].question, preceding]) assert.ok(prompts[1].noteThread.history.includes(value));
+  assert.equal(prompts[1].noteThread.selectionSession, true);
+  for (const value of [firstAnswer, inputs[0].question, preceding]) assert.ok(prompts[1].prompt.includes(value));
   assert.ok(!JSON.stringify(prompts[1]).includes(privateMarker));
   assert.deepEqual(resolvedProjects, [projectId, projectId]);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.length === 2);
@@ -211,32 +222,42 @@ try {
 
   async function askAnother(text, includeProject) {
     const f = await openSelection(text);
-    const selector = f.getByRole('combobox', { name: '项目背景' });
-    await selector.selectOption(includeProject ? projectId : '');
-    const extras = f.locator('details.qd-question-materials');
-    await extras.locator('summary').click();
-    const toggle = extras.getByRole('checkbox', { name: '附上原文前后文' });
-    assert.equal(await toggle.isChecked(), includeProject);
-    await toggle.uncheck();
+    await pickProject(f, includeProject ? projectName : '不附带项目');
     await f.getByRole('textbox', { name: '补充问题' }).fill(includeProject ? question : '请解释这句话。');
-    await f.getByRole('button', { name: '问 AI 并追加' }).click();
+    await f.getByRole('button', { name: '发送问题' }).click();
   }
   await askAnother(preceding, true);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.length === 3);
   assert.equal(inputs[2].question, question);
   assert.equal(inputs[2].surrounding, undefined);
   assert.equal(prompts[2].projectId, projectId);
-  assert.ok(!prompts[2].prompt.includes('用户选中的原文上下文：'), 'This turn did not attach adjacent paragraphs');
+  assert.ok(inputs[2].noteContext.after.includes(following), 'The desktop composer supplies the current note automatically');
+  assert.ok(!prompts[2].prompt.includes('用户选中的原文上下文：'), 'Legacy context is not appended a second time');
+  await page.getByRole('button', { name: '关闭回答面板' }).click();
   await askAnother(following, false);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.length === 4);
   assert.equal(inputs[3].discussionProjectId, undefined);
+  assert.equal(inputs[3].noteProjectChoice, '');
   assert.equal(inputs[3].surrounding, undefined);
   assert.equal(prompts[3].projectId, 'personal-knowledge');
   assert.ok(!prompts[3].prompt.includes(goal));
   assert.deepEqual(resolvedProjects, [projectId, projectId, projectId]);
   assert.deepEqual(await taskCounts(), countsBefore, 'Discussion must not create a work task or execution session');
+  // The desktop selection composer now attaches only the local excerpt and note context.
+  // Check the separate attachment-capable relay explicitly, without injecting files into UI requests.
+  const library = await page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')));
+  const attached = await relay({ ...inputs[0], noteContext: undefined, requestId: crypto.randomUUID(),
+    attachmentRefs: [{ noteId: 'other', revision: 1, fileId: 'schedule-rules' }],
+  }, library, false);
+  assert.equal(attached.evidenceReceipt.beforeChars, 0);
+  assert.equal(attached.evidenceReceipt.afterChars, 0);
+  assert.equal(attached.evidenceReceipt.attachments.length, 1);
+  assert.equal(attached.evidenceReceipt.attachments[0].name, '日程字段.txt');
+  assert.equal(attached.evidenceReceipt.attachments[0].bytes, Buffer.byteLength(attachmentText));
+  assert.ok(prompts.at(-1).prompt.includes(attachmentText));
+  assert.ok(!prompts.at(-1).prompt.includes(privateMarker));
   assert.deepEqual(errors, []);
-  console.log('PASS project selector, adjacent paragraphs, scoped project evidence, scoped cross-note attachment payload, retained per-turn receipt behind a clean answer card, reopened follow-up, context opt-out, no-project mode, unchanged task/session records. External inference simulated.');
+  console.log('PASS project selector, adjacent paragraphs, scoped project evidence, explicit cross-note attachment relay with context omitted, retained per-turn receipt behind a clean answer card, reopened follow-up, no-project mode, unchanged task/session records. External inference simulated.');
 } finally {
   await browser.close();
 }

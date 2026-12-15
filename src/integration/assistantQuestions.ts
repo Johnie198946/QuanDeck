@@ -1,7 +1,7 @@
 import type { NoteEvidenceReceipt, PublicKnowledgeSource, UnreadKnowledgeSource } from '../data/knowledgeNotes';
 
 interface NoteQuestionRequest {
-  notePurpose?: 'story-map' | 'story-map-source' | 'external-collect' | 'idea' | 'place-check';
+  notePurpose?: 'story-map' | 'story-map-source' | 'idea' | 'place-check';
   noteContext?: {title:string;before:string;after:string};
   htmlAnnotationContext?:string;
   ideaInputContext?:string;
@@ -12,6 +12,7 @@ interface NoteQuestionRequest {
   revision?: number;
   parentAnswerId?: string;
   discussionProjectId?: string;
+  noteProjectChoice?: string;
   agentConnectionId?: string;
   cancellable?: boolean;
 }
@@ -58,4 +59,27 @@ export interface AssistantQuestionBridge {
   onNoteAnswerProgress?(callback: (event: NoteProgress) => void): () => void;
   onProjectChatProgress?(callback: (event: ProjectProgress) => void): () => void;
   stopAssistant?(requestId:string): Promise<{requestId:string; stopped:boolean}>;
+}
+
+// Share one native listener per renderer. A separate IPC listener for every
+// active turn would fan out every streamed paragraph to all other questions.
+type ProgressSink=(event:NoteProgress)=>void;
+const progressByBridge=new WeakMap<AssistantQuestionBridge,{
+  routes:Map<string,ProgressSink>; unsubscribe:()=>void;
+}>();
+export function watchNoteProgress(host:AssistantQuestionBridge,id:string,receive:ProgressSink) {
+  if(!host.onNoteAnswerProgress)return;
+  let channel=progressByBridge.get(host);
+  if(!channel) {
+    const routes=new Map<string,ProgressSink>();
+    const unsubscribe=host.onNoteAnswerProgress(event=>routes.get(event.requestId)?.(event));
+    channel={routes,unsubscribe};
+    progressByBridge.set(host,channel);
+  }
+  channel.routes.set(id,receive);
+  return ()=>{
+    if(!channel.routes.delete(id) || channel.routes.size)return;
+    progressByBridge.delete(host);
+    channel.unsubscribe();
+  };
 }

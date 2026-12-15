@@ -1,3 +1,5 @@
+import {QuestionAgent} from './QuestionContext';
+import {AnswerBookmark} from './AnswerBookmark';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { NoteResponse, type NoteResponsePhase } from '../../../ui/workbench/AnswerStream';
 import { streamingMarkdownPreview } from '../../../ui/workbench/projectReplyPacing';
@@ -17,40 +19,21 @@ export function AnswerElapsed({ since, compact = false }: { since: number; compa
   return seconds >= 5 ? <span aria-hidden={compact || undefined}>{compact ? ' · ' : '已用 '}{seconds} 秒</span> : null;
 }
 
-export function SavedAnswerStatus({ durationMs }: { durationMs?: number }) {
+export function SavedAnswerStatus({ durationMs, connection }: { durationMs?: number; connection?:string }) {
   const measured = typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0;
   const elapsed = measured ? (durationMs < 1000 ? '用时不到 1 秒' : '用时 ' + Math.floor(durationMs / 1000) + ' 秒') : undefined;
-  return <NoteResponse phase="done" elapsed={elapsed}/>;
-}
-
-const motionQuery = '(prefers-reduced-motion: reduce)';
-function reduceMotion() {
-  return document.documentElement.dataset.motion === 'reduced' || window.matchMedia(motionQuery).matches;
-}
-function subscribeMotion(refresh: () => void) {
-  const media = window.matchMedia(motionQuery);
-  media.addEventListener('change', refresh);
-  const changes = new MutationObserver(refresh);
-  changes.observe(document.documentElement, {attributes: true, attributeFilter: ['data-motion']});
-  return () => { media.removeEventListener('change', refresh); changes.disconnect(); };
+  return <NoteResponse phase="done" identity={<QuestionAgent connection={connection} historical size={22}/>} elapsed={elapsed}/>;
 }
 
 function LiveAnswerBody({ text, imageUrls, noteId, files }: {
   text: string; imageUrls: ReadonlyMap<string,string>; noteId: string; files: OutputAttachment[];
 }) {
-  const reduced = useSyncExternalStore(subscribeMotion, reduceMotion, () => true);
-  // Publish only received, complete paragraphs in reduced-motion mode. The final answer flushes the tail.
-  let visible = text;
-  if (reduced) {
-    let boundary = 0;
-    for (const separator of text.matchAll(/\r?\n[\t ]*\r?\n/gu)) boundary = separator.index;
-    visible = text.slice(0, boundary);
-  }
+  const visible = text;
   return visible.trim() ? <NoteAnswerBody text={streamingMarkdownPreview(visible)} imageUrls={imageUrls} noteId={noteId} files={files} full/> : null;
 }
 
-function QuestionInputs({ session }: { session: DraftSession }) {
-  const request = activeNoteQuestion(session);
+function QuestionInputs({ session, answerId }: { session: DraftSession; answerId?:string }) {
+  const request = activeNoteQuestion(session, answerId);
   if (!request) return null;
   const hosts = [...new Set(noteLinks(request.question).map(link => new URL(link).hostname))];
   return <>
@@ -59,22 +42,30 @@ function QuestionInputs({ session }: { session: DraftSession }) {
   </>;
 }
 
-export function NoteAnswerStatus({ session, imageUrls, noteId, files }: {
+export function NoteAnswerStatus({ session, imageUrls, noteId, files, answerId }: {
+  answerId?: string;
   session: DraftSession; imageUrls: ReadonlyMap<string,string>; noteId: string; files: OutputAttachment[];
 }) {
-  const state = useSyncExternalStore(session.observe, () => noteQuestionState(session));
+  const state = useSyncExternalStore(session.observe, () => noteQuestionState(session,answerId));
   if (!state || state.status === 'answered') return null;
+  const request=activeNoteQuestion(session,answerId);
+  const identity=<QuestionAgent connection={request?.agentConnectionId} size={22}/>;
   if (state.status === 'failed') return <div role="alert">{state.message} <button type="button" className="qd-link" onClick={state.retry}>{state.answer ? '重试保存' : '重试提问'}</button></div>;
-  if (state.status === 'saving') return <NoteResponse phase="saving"/>;
+  if (state.status === 'saving') return <NoteResponse identity={identity} phase="saving"/>;
 
   let phase: NoteResponsePhase = 'waiting';
   if (state.stage === 'reconnecting') phase = 'reconnecting';
   else if (state.text) phase = 'streaming';
   else if (state.stage === 'responding') phase = 'thinking';
 
-  return <NoteResponse phase={phase} elapsed={<AnswerElapsed since={state.since}/>}
+  return <NoteResponse identity={identity} phase={phase} elapsed={<AnswerElapsed since={state.since}/>}
     hint={phase === 'waiting' && state.stage === 'accepted' ? '问题已发送。' : undefined}
-    context={phase === 'thinking' ? <QuestionInputs session={session}/> : undefined}>
-    {state.text && <LiveAnswerBody text={state.text} imageUrls={imageUrls} noteId={noteId} files={files}/>}
+    context={phase === 'thinking' ? <QuestionInputs session={session} answerId={answerId}/> : undefined}>
+    {state.text && request && <>
+      <div data-experience-answer={request.answerId} data-experience-note={noteId} data-stream-snapshot="">
+        <LiveAnswerBody text={state.text} imageUrls={imageUrls} noteId={noteId} files={files}/>
+      </div>
+      <AnswerBookmark answerId={request.answerId} text={streamingMarkdownPreview(state.text)} live/>
+    </>}
   </NoteResponse>;
 }

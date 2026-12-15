@@ -145,7 +145,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const sameScope = (input.kind === 'project-chat' || !parent?.projectChat) && parent?.noteId === thread.noteId && parent.projectId === input.projectId && parent.connectionId === input.connectionId;
     return [...new Set([thread.noteId, ...(Array.isArray(thread.sourceNoteIds) ? thread.sourceNoteIds : []), ...(sameScope ? parent.sourceNoteIds : [])])];
   };
-  const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates, askAgentPermission) => {
+  const perform = async (input, onProgress, sourceNoteIds, projectFiles, userSignal, loadProjectMemory, loadProjectUpdates, askAgentPermission, parallelSelection) => {
     userSignal?.throwIfAborted();
     const isChat = input.kind === 'project-chat';
     const flightLookup = input.kind === 'flight-lookup';
@@ -203,7 +203,9 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1000 || input.timeoutMs > 120000) throw error('SYSTEM_REQUEST_INVALID', '系统超时无效');
     const thread = input.kind === 'note-question' && input.noteThread?.noteId ? input.noteThread : null;
     const selectedKey = selectionKey(input);
-    const chatKey = isChat ? projectChatKey(input) : selectedKey;
+    // Concurrent questions receive the same scoped prompt but must not resume,
+    // replace, or clean up the primary provider session while it is still in use.
+    const chatKey = isChat ? projectChatKey(input) : parallelSelection ? undefined : selectedKey;
     const savedChat = chatKey && noteThreads.get(chatKey);
     if (selectedKey && savedChat && (!savedChat.selectionSession || savedChat.noteId !== thread.noteId ||
         savedChat.projectId !== input.projectId || savedChat.connectionId !== input.connectionId || savedChat.tool !== input.tool ||
@@ -215,7 +217,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     // first bound provider; later connections start with their own recorded turns.
     const includesLegacy = savedChat?.includesLegacy ?? (isChat &&
       ![...noteThreads.values()].some(binding => binding.projectChat && binding.projectId === input.projectId));
-    const previous = thread?.parentRequestId && noteThreads.get(thread.parentRequestId);
+    const previous = !selectedKey && thread?.parentRequestId && noteThreads.get(thread.parentRequestId);
     const resumable = previous && !previous.projectChat && original.tool === 'codex' && previous.noteId === thread.noteId &&
       previous.connectionId === input.connectionId && previous.projectId === input.projectId && previous.fileScope === fileScope;
     if (resumable) { noteThreads.delete(thread.parentRequestId); saveBindings(); }
@@ -686,10 +688,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
       const fingerprint = createHash('sha256').update(JSON.stringify([input, projectFiles?.projectId, projectFiles?.directory])).digest('hex'), existing = requests.get(input.requestId);
       if (existing) return existing.fingerprint === fingerprint ? existing.promise : Promise.reject(error('IDEMPOTENCY_CONFLICT', '系统请求 ID 不能复用为不同内容'));
       const sourceNoteIds = sourceNotes(input);
-      const key = input.kind === 'project-chat' ? input.projectId : selectionKey(input);
-      if (key && chatting.has(key)) return Promise.reject(error('PROJECT_CHAT_BUSY','当前会话还在回答上一条消息。'));
-      if (key) chatting.add(key);
-      const promise = perform(input, onProgress, sourceNoteIds, projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission).finally(()=>{ if (key) chatting.delete(key); });
+      const key = input.kind === 'project-chat' ? 'project:'+input.projectId : selectionKey(input);
+      const parallelSelection = !!key && chatting.has(key) && input.kind === 'note-question' && input.agentRelay === true;
+      if (key && !parallelSelection) {
+        if (chatting.has(key)) return Promise.reject(error('PROJECT_CHAT_BUSY','当前会话还在回答上一条消息。'));
+        chatting.add(key);
+      }
+      const promise = perform(input, onProgress, sourceNoteIds, projectFiles, signal, loadProjectMemory, loadProjectUpdates, askAgentPermission, parallelSelection)
+        .finally(()=>{ if (key && !parallelSelection) chatting.delete(key); });
       requests.set(input.requestId, { fingerprint, promise, projectId:input.projectId, sourceNoteIds });
       if (requests.size > 500) requests.delete(requests.keys().next().value);
       return promise;

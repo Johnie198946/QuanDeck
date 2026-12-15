@@ -1,0 +1,54 @@
+.qr-directions {
+  --route-edge:clamp(12px,3%,18px);
+  color:var(--qr-ink); background:var(--qr-surface); border:1px solid var(--qr-line);
+  border-radius:16px; overflow:hidden; font-size:14px; line-height:1.55; overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.qr-directions-heading,.qr-directions-actions {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px var(--route-edge);
+}
+.qr-directions-heading strong,.qr-directions-actions a {display:inline-flex; align-items:center; gap:7px}
+.qr-directions-heading strong {font-size:15px; font-weight:650}
+.qr-directions-heading strong svg {flex:none}
+.qr-directions-heading > span {
+  font-size:13px; padding:3px 9px; border-radius:99px; font-weight:620;
+  background:color-mix(in srgb,var(--qr-success) 10%,var(--qr-surface)); color:var(--qr-success);
+}
+.qr-directions-map {height:216px; position:relative; isolation:isolate}
+.qr-directions-map .qd-route-outline {grid-template-rows:minmax(0,1fr) auto}
+.qr-directions-map .qd-route-outline > header {
+  position:absolute; bottom:0; right:0; z-index:1; padding:3px 7px; border:none;
+  border-radius:6px 0 0; background:var(--qr-surface); pointer-events:none;
+}
+.qr-directions-map .qd-route-outline > header small {font-size:11px}
+.qr-directions-map .qd-outline-pin {box-shadow:0 2px 6px #0001}
+.qr-directions-map .qd-outline-pin[aria-pressed=true] small {background:var(--qr-ink);color:var(--qr-surface)}
+.qr-directions-map .qd-route-outline-area {background:radial-gradient(circle at 1px 1px,var(--qr-line) .75px,transparent 1px) 0 0/15px 15px}
+.qd-outline-time {
+  position:absolute; transform:translate(-50%,-50%); padding:3px 7px; pointer-events:none;
+  color:var(--qr-surface); background:var(--qr-ink); border-radius:20px; border:1px solid var(--qr-surface);
+  font-size:11px; font-weight:600; white-space:nowrap;
+}
+.qr-directions .qr-directions-legs {margin:0; padding:14px var(--route-edge); list-style:none}
+.qr-directions .qr-directions-legs > li {position:relative; margin:0; padding:0}
+.qr-directions-legs li > :is(button,strong) {
+  display:flex; align-items:center; gap:10px; text-align:start; font-size:14px; font-weight:600; line-height:1.5;
+}
+.qr-directions-legs li > :is(button,strong) > span {
+  display:grid; place-items:center; width:20px; height:20px; flex:none; font-size:11px; line-height:1;
+  background:var(--qr-hover); border-radius:50%;
+}
+.qr-directions-legs li > button:is([aria-pressed=true],:hover) > span {
+  background:var(--qr-ink); color:var(--qr-surface);
+}
+.qr-directions-legs li > div {
+  display:flex; flex-wrap:wrap; align-items:baseline; column-gap:9px; row-gap:2px; color:var(--qr-muted);
+  font-size:13px; margin:3px 0 3px 9px; padding:6px 0 6px 19px; border-inline-start:2px solid var(--qr-ink);
+}
+.qr-directions-legs [data-walking] > div {border-inline-start-style:dashed}
+.qr-directions-legs li > div b {font-weight:620; color:var(--qr-ink)}
+.qr-directions-legs li[data-walking] > div b {color:var(--qr-success)}
+.qr-directions-legs li > div small {font-size:12px; flex-basis:100%}
+.qr-directions-actions {font-size:12px; color:var(--qr-muted); padding-block:10px; border-top:1px solid var(--qr-line)}
+.qr-directions-actions button {margin-inline-start:auto; font-weight:600; color:var(--qr-ink)}
+.qr-directions-actions :is(a,button):hover {text-decoration:underline}

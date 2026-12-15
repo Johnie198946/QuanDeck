@@ -1,0 +1,87 @@
+/* Both the anchored question and the conversation composer use these controls. */
+.qn-ask-form {
+  color:var(--qr-ink,#1a1b19); background:var(--qr-surface,#fff); border:1px solid var(--qr-line,#dededb);
+  border-radius:19px; padding:12px; width:100%; min-width:0; font:14px/1.55 var(--font-sans,sans-serif);
+  box-shadow:0 3px 12px #1112; max-height:65dvh; overflow:auto; overscroll-behavior:contain;
+}
+.qd-passage-popover .qn-ask-form { width:min(386px,94vw); max-width:100%; box-shadow:0 12px 35px #14161424,0 2px 6px #1416140d; }
+.qn-ask-form:focus-within { border-color:#aaada7; }
+.qn-ask-form .qd-passage-context { display:flex;align-items:center;gap:8px; padding:6px 8px 6px 11px; border-radius:11px; background:var(--qr-hover,#f6f7f5);font-size:12px;color:var(--qr-muted,#686963); }
+.qn-ask-form .qd-passage-context span,.qn-context-row button>span,.qn-agent-identity>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.qn-ask-form .qd-passage-context button {flex:none;margin-left:auto;display:grid;place-items:center;width:22px;height:22px;}
+html .qn-ask-form .qd-passage-question textarea {display:block;box-sizing:border-box;width:100%;max-height:18dvh;margin:4px 0 7px;padding:6px 4px;font:inherit;line-height:1.6;border:none;outline:none;box-shadow:none;background:transparent;color:inherit;resize:none;field-sizing:content;min-height:50px;}
+.qn-ask-actions,.qn-context-row,.qn-agent-identity,.qn-context-row button,.qn-context .qn-options button {display:flex;min-width:0;align-items:center;gap:6px;}
+.qn-ask-actions,.qr-note-chat-composer .qpc-composer-actions {align-items:flex-start;}
+.qn-ask-actions button[type=submit],html[data-workbench] .qr-note-chat-composer .qpc-composer-actions .qpc-send {
+  display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border-radius:50%;margin-left:auto;color:white;background:var(--qr-ink,#171815);
+}
+.qn-ask-actions button[type=submit]:disabled,html[data-workbench] .qr-note-chat-composer .qpc-composer-actions .qpc-send:disabled {background:var(--qr-hover,#eee);color:var(--qr-muted,#666);}
+.qn-context {flex:1;min-width:0;color:var(--qr-ink,#171815);font:12px/1.45 var(--font-sans,sans-serif);}
+.qn-agent-identity>i {display:grid;place-items:center;background:var(--qr-ink,#171815);color:white;border-radius:6px;font-style:normal;}
+.qn-agent-identity>:first-child,.qn-context svg {flex:none;}
+.qn-context-row button {padding:5px 9px;height:32px;max-width:54%;border-radius:18px;background:var(--qr-hover,#f3f4f2);font:inherit;font-weight:540;}
+.qn-context-row button+button {max-width:62%;}
+.qn-context-row button:hover,.qn-context-row button[aria-expanded=true] {background:#e7ebe8;}
+.qn-context .qn-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--qr-line,#ddd);max-height:min(27vh,185px);overflow:auto;overscroll-behavior:contain;}
+.qn-context .qn-options button {padding:9px;min-height:40px;text-align:left;font:inherit;line-height:1.5;border-radius:12px;overflow-wrap:anywhere;border:1px solid var(--qr-line,#dededb);}
+.qn-context .qn-options button:hover {background:var(--qr-hover,#f3f4f2);}
+.qn-context .qn-options button[aria-pressed=true] {background:var(--qr-selected,#edf5ef);border-color:var(--qr-accent,#31583e);}
+.qn-context .qn-options button>svg:last-child {margin-left:auto;}
+.qn-context .qn-options button[aria-pressed=false]>svg:last-child {visibility:hidden;}
+.qn-options input[type=search] {grid-column:1/-1;min-width:0;background:var(--qr-hover,#f3f4f2);padding:7px 12px;border-radius:15px;font:inherit;}
+.qn-context button:focus-visible,.qn-ask-actions button:focus-visible {outline:2px solid var(--qr-accent,#222);outline-offset:-2px;}
+.qr-answer-panel .qpc-chat.qr-note-chat-composer {flex:none;height:auto;max-height:50%;overflow:auto;padding:0 clamp(12px,2vw,26px) 16px;}
+html[data-workbench] .qd-product-shell .qr-answer-panel .qr-note-chat-composer form.qpc-composer {margin:4px 0 0;gap:10px;border-radius:18px;}
+.qr-answer-panel .qd-passage-popover {z-index:100;}
+@media (max-width:480px) {.qn-context-row button {padding-inline:7px;gap:4px;}.qn-context-row button>svg:last-child {display:none;}}
+
+.qn-switched,.qn-switched nav,.qn-switched button,html .qn-resume {
+  display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;line-height:1.45;
+}
+.qn-switched {flex:none;justify-content:flex-end;padding:8px clamp(14px,2vw,26px) 0;}
+.qn-switched nav {flex:1;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;}
+.qn-switched button {flex:none;border-radius:17px;padding:6px 9px;color:var(--qr-muted,#666);}
+.qn-switched nav button {max-width:min(185px,90%);border:1px solid var(--qr-line,#e5e5e5);}
+.qn-switched nav button>span:nth-child(2) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.qn-switched button:hover,.qn-switched button[aria-pressed=true]{color:var(--qr-ink,#181916);background:var(--qr-hover,#f5f5f4);}
+.qn-switched nav button[aria-pressed=true] {border-color:currentColor;}
+.qn-switched i {flex:none;width:6px;height:6px;border-radius:50%;background:#167550;}
+.qn-switched i[data-phase=failed] {background:#b84226;}
+html .qn-resume {position:fixed;z-index:48;bottom:18px;right:22px;background:var(--qr-surface,#fff);border-radius:30px;
+  border:1px solid var(--qr-line,#e5e5e5);padding:9px 14px;box-shadow:0 6px 21px #1112;color:var(--qr-ink,#191a18);}
+html .qn-resume:hover {border-color:#a9aba8;}
+.qr-note-response-status .qn-agent-identity {font-size:13px;font-weight:600;max-width:44%;}
+.qr-note-response-status:has(.qn-agent-identity) .qr-answer-indicator {display:none;}
+.qr-note-response-status:has(.qn-agent-identity) .qd-note-question-status {color:var(--qr-muted,#666);font-weight:450;}
+.qr-note-response-status {flex-wrap:wrap;}
+.qr-answer-panel .qr-answer-tools,.qn-comment-meta {gap:6px;}
+.qr-answer-panel .qr-answer-tools > .qn-answer-bookmark,.qr-note-response-body>.qn-answer-bookmark {
+  display:inline-flex;align-items:center;gap:5px;border:1px solid var(--qr-line,#e5e5e5);
+  border-radius:20px;width:auto;height:auto;min-height:30px;padding:4px 9px;color:var(--qr-muted,#666);font:12px/1.5 system-ui;
+}
+.qr-note-response-body>.qn-answer-bookmark {margin-top:10px;}
+.qn-comment-meta .qn-answer-bookmark {display:grid;place-items:center;width:26px;height:26px;border-radius:50%;}
+.qn-answer-bookmark:hover {background:var(--qr-hover,#f3f4f2);}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) .qr-chat-turn[data-arrived] .qr-answer-rich>.qd-note-expansion {
+    position:relative;animation:qn-settle .46s cubic-bezier(.18,.7,.22,1);
+  }
+  html:not([data-motion=reduced]) .qr-chat-turn[data-arrived] .qr-answer-rich>.qd-note-expansion::after {
+    content:'';position:absolute;inset:0;max-height:68vh;pointer-events:none;opacity:0;border-radius:12px;
+    background:linear-gradient(114deg,transparent 36%,#7ccde552 44%,#c9a1f255 50%,#fed6aa4a 55%,transparent 64%) 0% 0%/320% 100%;
+    animation:qn-sweep .82s ease-in-out;
+  }
+  html:not([data-motion=reduced]) .qr-note-response:not([data-phase=done]) .qd-note-question-status {
+    background:linear-gradient(110deg,#494a49 35%,#34747a 45%,#9061b9 50%,#a66648 55%,#494a49 65%) 0% 0%/300% 100%;
+    color:transparent;background-clip:text;animation:qn-sheen 2.8s linear infinite;
+  }
+}
+@keyframes qn-settle {from{opacity:.64;filter:blur(1.8px);}to{opacity:1;filter:none;}}
+@keyframes qn-sweep {0%{background-position:100% 0;opacity:0;}35%,65%{opacity:.75;}100%{background-position:0% 0;opacity:0;}}
+@keyframes qn-sheen {from{background-position:100% 0;}to{background-position:0% 0;}}
+
+html[data-workbench] .qd-notes-shell .qn-ask-form .qd-passage-question textarea:is(:focus,:focus-visible) {outline:none!important;box-shadow:none;border:none;}
+html[data-workbench] .qd-notes-shell .qn-ask-form:focus-within,
+html[data-workbench] .qd-notes-shell .qr-answer-panel .qr-note-chat-composer .qpc-composer:focus-within {
+  border-color:#aeb5ad;outline:0;box-shadow:0 5px 20px #14161412,0 2px 6px #14161408;
+}

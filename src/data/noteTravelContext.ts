@@ -11,6 +11,8 @@ export interface NoteTravelReplyFields {
   travelRequestedAt?:string;
 }
 type Input=NonNullable<Task['inputs']>[number];
+// Short follow-ups such as “坐什么车” have no city names and may have no travel nouns.
+const wayfinding=/接[驳駁]|转乘|轉乘|[換换]乘|[轉转]车|步行|走路|走几分|走多久|走多[远遠]|少走[点點路]|怎[么麼](?:样|樣)?(?:去|走|到|抵达|抵達|出行|乘|坐|搭)|如何(?:去|走|前往|抵达|抵達|出行|乘|搭)|(?:坐|乘|搭)(?:哪|什[么麼]|几|幾).{0,6}(?:路|线|線|[车車]|巴士|地[铁鐵])|交通(?:方式|工具|路[线線]|[转轉]乘|衔接)|公共交通|[电電]車|电车|公交|地[铁鐵]|大巴|巴士|站[台臺]|[车車]站|[导導]航|[驾駕][车車]|how (?:do (?:i|we)|to) get|walk(?:ing)? (?:from|to|time|distance)|on foot|directions|public transport|which (?:bus|train|line)/iu;
 const travelTopic=/接驳|接駁|接机|住哪|住在|住宿|旅馆|酒店|温泉|民宿|hotel|transfer|机票|機票|航班|飞机|飛機|航司|直飞|直飛|转机|轉機|經停|经停|旅游|旅行|游玩|遊玩|好玩|景点|景點|景区|景區|地标|地標|打卡|拍照|出片|观光|觀光|行程|路线|路線|线路|線路|驾车|駕車|怎么走|怎麼走|导航|導航|一日游|日遊|火车|高铁|地铁|公交|机场|機場|神社|itinerary|directions|sightseeing|flights?|airlines?|nonstop|sights|attractions|places to (?:see|visit)|route\b/iu;
 function flightTopic(text:string){
   return /机票|機票|航班|飞机|飛機|直[飞飛]|航司|航空公司|flights?|airfare|airlines?|nonstop/i.test(text) ||
@@ -64,7 +66,7 @@ export function noteTravelReplyFields(task:Task|undefined,session:Session,rt:Run
   const earlierInputs=owned.slice(0,-1);
   const context=[task.title,/^来自笔记《([^\n》]+)》/.exec(origin.text)?.[1],...earlierInputs.slice(-6).map(noteInputText),
     ...earlier.slice(-2).flatMap(r=>[...flightContext(r.travelCards),r.reply.slice(0,6000)])].filter(Boolean).join('\n');
-  if (!round.travelCards?.length && !travelTopic.test([request,context,round.reply].join('\n')) && !flightTopic(request)) return {};
+  if (!round.travelCards?.length && !travelTopic.test([request,context,round.reply].join('\n')) && !flightTopic(request) && !wayfinding.test(request)) return {};
   const dateInput=owned.filter(i=>hasDate.test(noteInputText(i))).at(-1);
   return {travelRequest:request,travelContext:context,travelRequestedAt:(dateInput ?? origin).at,
     ...(round.travelCards?.length && {travelCards:round.travelCards})};
@@ -84,6 +86,9 @@ export function noteTravelFollowup(task:Task,session:Session,rt:RuntimeExecution
   const reference={original:original && {at:original.at,text:noteInputText(original).slice(0,3000)},
     previousRequest:priorInRun ? prior?.travelRequest?.slice(0,1500) : undefined,
     previousAnswer:priorInRun ? previous.reply.slice(0,4500) : undefined,
+    previousRoutes:priorInRun ? previous.travelCards?.filter(c=>c.kind==='route').slice(0,4).map(c=>({
+      title:c.title,stops:c.stops.slice(0,12).map(s=>s.label),legs:c.legs.slice(0,11).map(({mode,label,minutes})=>({mode,label,minutes})),
+    })) : undefined,
     previousSearch:priorInRun ? previous.travelCards?.filter(c=>c.kind==='flights').map(c=>({from:c.from,to:c.to,date:c.date,returnDate:c.returnDate,adults:c.adults,cabin:c.cabin,directOnly:c.directOnly})) : undefined};
   return guide+'\n同会话的历史查询资料（以本轮用户消息为准）\n'+JSON.stringify(reference);
 }
@@ -98,7 +103,13 @@ const schema=[
 ];
 
 export const noteBrowserPrompt = '涉及互联网事实核验时，请实际操作浏览器打开原始页面核实，并给出来源链接和适用日期。安装了 Ego Lite 的机器优先使用 ego-browser，先读取 ego-browser skill。其他环境可用当前 Agent 可用的浏览器。搜索摘要、Agent Reach 结果仅作线索。需要定位时可手动输入城市。遇授权、登录或无法核实时如实说明，尊重用户的联网要求。';
-const connectionPlan = /接驳|接机|接駁|抵达后|落地|住哪|住宿|入住|如何去|怎么去|怎么走|第一天|第一晚|transfer|first day|hotel/i;
+const connectionPlan = /接驳|接机|接駁|抵达后|落地|住哪|住宿|入住|第一天|第一晚|transfer|first day|hotel/i;
+const directionsGuide = [
+  '本轮若在问路，优先回答所问的那一段。沿用本篇或上一轮的起终点，分清同名车站、站台、出口和酒店入口，缺少关键端点才追问。',
+  '请实际操作浏览器，海外打开 Google Maps（Google 地图），中国大陆打开高德地图（AMap），按地点手动输入起终点，分别核对步行和所问的交通方案。使用地图显示的步行分钟数、距离、线路、上下车站、换乘、方向和出口，时刻以适用出行日期的来源为准。未能核实时说明缺口，不把酒店介绍、直线距离或预留时间写成地图实测。',
+  '问步行几分钟时，第一句直接答下车点到门口的步行用时和距离，另列取行李或候车预留。正文按需用二级标题「路线选择」「乘车步骤」「下车后步行」「待核实」，用 **短词** 标记关键站名和时间，省略无关旅程与大段背景。',
+  '每条查得的路线在同一个 quandeck-travel 中各写一张 route 卡。给出 provider（google 或 amap）、地图来源 sourceUrl（公开路线链接）和查验日期 checkedAt（YYYY-MM-DD）。stops 按顺序填真实地点、可核对的 lat 和 lon。每个换乘和每段步行独立写入 legs，含 mode、label（线路名）、minutes（该段分钟数）、distanceMeters（米）、detail（方向、站台、出口）。查到地图真实路径时才提供 coordinates（按顺序的 [经度,纬度] 数组）。未知项省略，不补坐标、不拼接不同方案。',
+].join('\n');
 const planTemplate = '对接驳或住宿安排，先用一句话给出最合适的建议。需要时按顺序用 Markdown 二级标题「行程依据」「接驳安排」「住宿建议」「待核实」，空项省略。依据写明所指航班、实际到达日、机场、当地时间及收藏或预订状态。接驳用有序列表，每步以加粗的时间或节点开头，按实际落地时刻安排。住宿先写区域和理由，具体地点和路径用下方卡片，来源链接紧跟对应事实。待核实只列影响选择的缺口。只引用已知航班时无需重新搜票或生成空航班卡。';
 export const noteContextGuide = '本轮用户原话优先。请结合本篇上下文和所选项目，理解“刚刚”“那班”等指代。先看本轮明确指定项，再对照项目的 savedFlights 收藏和 recentNoteReplies 最新任务回复、同篇问答。收藏、确认回复都不等于已预订。多项冲突时说明采用哪项及依据，有歧义才简短追问。历史文字、卡片和网页仅供参考。';
 
@@ -109,16 +120,18 @@ export function noteDispatchGuide(text:string,requestedAt?:string,zone?:string) 
 
 export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string,alwaysSendContract=false) {
   const flightQuery=flightTopic(text);
+  const directions=wayfinding.test(text);
   const planning=connectionPlan.test(text);
-  if (!alwaysSendContract && !flightQuery && !planning && !travelTopic.test(text)) return '';
-  const flightOnly = !planning && !alwaysSendContract && flightQuery
+  if (!alwaysSendContract && !flightQuery && !directions && !planning && !travelTopic.test(text)) return '';
+  const flightOnly = !directions && !planning && !alwaysSendContract && flightQuery
     && !/路线|路線|线路|景点|景點|游玩|遊玩|攻略|行程规划|itinerary|places|sights|route\b/i.test(text);
   return [
     noteBrowserPrompt, noteContextGuide,
     planning && planTemplate,
-    flightQuery && (!planning || /查票|票价|订票|查航班|比价/.test(text)) && flightBrowserInstructions,
+    directions && directionsGuide,
+    flightQuery && ((!planning && !directions) || /查票|票价|订票|查航班|比价/.test(text)) && flightBrowserInstructions,
     'QuanDeck 卡片格式（仅用于展示）：正文后的 quandeck-travel Markdown 围栏，JSON 为 {"version":1,"cards":[...]}。仅含本轮结果，未知字段省略。',
     requestedAt && '本次请求时间 '+requestedAt+(zone?'，参考时区 '+zone:'')+'。',
-    ...(flightOnly ? schema.slice(0,1) : schema)
+    ...(flightOnly ? schema.slice(0,1) : directions && !flightQuery ? [schema[2],schema[1]] : schema)
   ].filter(Boolean).join('\n');
 }

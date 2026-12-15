@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { ideaInputContext } from '../../data/noteIdeaFlow';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import { setAgendaQuestion } from '../../data/agendaQuestions';
@@ -8,111 +9,198 @@ import { locateSelection, type NoteExpansion, type NoteSelection, type QuestionM
 import { removeDeletedReferences } from '../../data/deleteKnowledgeNote';
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import { desktopHost } from '../../integration/desktop';
+import { watchNoteProgress } from '../../integration/assistantQuestions';
 import { flushDraft, type DraftSession } from './noteDraft';
 
-type QuestionState =
+type LiveState =
   | { status: 'waiting'; since: number; stage?: 'accepted' | 'responding' | 'reconnecting'; text?: string }
   | { status: 'saving'; answer: NoteExpansion }
-  | { status: 'failed'; message: string; answer?: NoteExpansion; retry: () => void }
-  | { status: 'answered'; answerId: string; sourceIdeaId?:string; notice?: string };
+  | { status: 'failed'; message: string; answer?: NoteExpansion; retry: () => void };
+type Answered = { status: 'answered'; answerId: string; sourceIdeaId?:string; notice?: string };
+export type ActiveNoteQuestion = {
+  id:string; answerId:string; selection:NoteSelection; quote:string; question:string;
+  ideaId?:string; parentAnswerId?:string; detachedNoteAnchor?:true; agentConnectionId?:string; discussionProjectId?:string;
+  askAnother:(question:string,materials:QuestionMaterials)=>void;
+  state: LiveState; stop:()=>void;
+};
 
-// A note can be closed and reopened while its Agent is answering.
-const active = new WeakMap<DraftSession, {id:string; answerId:string; selection:NoteSelection; quote:string; question:string; ideaId?:string; parentAnswerId?:string; externalCollect?:boolean}>();
-export const activeNoteQuestion = (session:DraftSession) => active.get(session);
-const questions = new WeakMap<DraftSession, QuestionState>();
-export const noteQuestionState = (session: DraftSession) => questions.get(session);
-export function noteQuestionBusy(session: DraftSession) {
-  const state = questions.get(session);
-  return state?.status === 'waiting' || state?.status === 'saving' || (state?.status === 'failed' && !!state.answer);
+// The session survives closing the drawer or switching notes. Attempts get fresh request IDs,
+// while the answer ID stays stable through retries. Only the target entry changes on a delta.
+const empty: readonly ActiveNoteQuestion[] = [];
+const questions = new WeakMap<DraftSession, { active:readonly ActiveNoteQuestion[]; last?:Answered }>();
+function pending(session:DraftSession) {
+  return questions.get(session)?.active ?? empty;
 }
-export function pendingNoteAnswer(session: DraftSession) {
-  const state = questions.get(session);
+export function useNoteQuestions(session:DraftSession) {
+  return useSyncExternalStore(session.observe,()=>pending(session));
+}
+export function activeNoteQuestion(session:DraftSession,answerId?:string) {
+  const rows=pending(session);
+  return answerId ? rows.find(row=>row.answerId===answerId) : rows.at(-1);
+}
+export function noteQuestionState(session:DraftSession,answerId?:string):LiveState | Answered | undefined {
+  const last=questions.get(session)?.last;
+  return activeNoteQuestion(session,answerId)?.state ?? (answerId && last?.answerId!==answerId ? undefined : last);
+}
+export function pendingNoteAnswer(session:DraftSession,answerId?:string) {
+  const state = noteQuestionState(session,answerId);
   return state?.status === 'saving' || state?.status === 'failed' ? state.answer : undefined;
 }
-function publish(session: DraftSession, state: QuestionState) {
-  if(session.discarded) return;
-  questions.set(session, state);
-  session.listeners.forEach(listener => listener());
+
+// A public excerpt can be discussed before its answer is persisted. Preserve
+// its local thread ID, but don't request unavailable history from the host.
+export function askLiveExcerpt(session:DraftSession, request:ActiveNoteQuestion, quote:string, query:string, materials:QuestionMaterials={}) {
+  return askNoteQuestion(session,request.selection,quote,query,materials,request,
+    request.ideaId ? {blockId:request.ideaId} : undefined,undefined,undefined,quote);
 }
 
-export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, parent?:NoteExpansion, ideaContext?:{blockId:string},onSaved?:()=>void,notePurpose?:'external-collect', ideaInputs?: NoteExpansion['ideaInputs'], excerpt?:string) {
-  if (session.discarded || noteQuestionBusy(session)) return;
+export function askNoteQuestion(session: DraftSession, selection: NoteSelection, quote: string, question: string, materials:QuestionMaterials = {}, origin?:NoteExpansion | ActiveNoteQuestion, ideaContext?:{blockId:string},onSaved?:()=>void,ideaInputs?: NoteExpansion['ideaInputs'], excerpt?:string) {
+  if (session.discarded) return;
   const { body, saved } = session.view;
-  const parentAnswerId=parent?.id;
-  if(parent?.receiptSource) {
+  const parent=origin && 'answer' in origin ? origin : undefined;
+  const parentAnswerId=origin && ('answerId' in origin ? origin.answerId : origin.id);
+  const discussionProjectId = materials.noteProjectChoice !== undefined
+    ? materials.noteProjectChoice || undefined : origin ? origin.discussionProjectId : materials.discussionProjectId;
+  const changedProject = !!origin && origin.discussionProjectId !== discussionProjectId;
+  const detachedNoteAnchor = changedProject || origin?.detachedNoteAnchor ? true : undefined;
+  const agentConnectionId = materials.agentConnectionId || origin?.agentConnectionId;
+  // A new project keeps the local link to the parent, not automatically attached
+  // receipts, upstream idea inputs, annotations or neighbouring draft material.
+  if (detachedNoteAnchor) {
+    materials={...materials,discussionProjectId,receiptSource:undefined,
+      htmlAnnotationContext:changedProject ? undefined : materials.htmlAnnotationContext};
+    quote=excerpt ?? question;
+  } else if(parent?.receiptSource) {
     materials={...materials,receiptSource:parent.receiptSource};
     quote=parent.receiptSource.quote;
   }
   if (parent?.sourceIdeaId) {
     const idea=findIdeaPassage(body,parent.sourceIdeaId)?.idea || readableBlocks(parent.selection.quote);
     ideaContext={blockId:parent.sourceIdeaId};
-    quote=(excerpt ?? idea).slice(0,questionLimits.quoteChars);
+    if (!detachedNoteAnchor) quote=(excerpt ?? idea).slice(0,questionLimits.quoteChars);
   }
-  const discussionProjectId = parent?.discussionProjectId ?? materials.discussionProjectId;
   // Project discussions use the native project snapshot. Global lookup and note-edit actions belong to ordinary questions.
   const answerId = crypto.randomUUID();
   const askedAt = Date.now();
+  const earlierRequests = new Set(pending(session).map(row=>row.answerId));
   const agenda = discussionProjectId ? {noteId:session.noteId, answerId, projectId:discussionProjectId, question, askedAt} : undefined;
-  const usesPictures = !notePurpose && !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
-  const usedInputs=ideaInputs ?? parent?.ideaInputs;
+  const usesPictures = (!origin || !!parent) && !detachedNoteAnchor && !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
+  const usedInputs=detachedNoteAnchor ? undefined : ideaInputs ?? parent?.ideaInputs;
   const context=ideaInputContext(usedInputs ?? []);
   // The draft can be newer than SQLite. Never pull in other notes, attachments or project files here.
   const offset = locateSelection(body, selection) ?? Math.max(0, Math.min(selection.offset, body.length));
-  const noteContext = !notePurpose && {
+  const noteContext = !detachedNoteAnchor && {
     title: session.view.title.slice(0, 180),
     before: readableBlocks(body.slice(0, offset)).slice(-1800),
     after: readableBlocks(body.slice(offset + selection.quote.length)).slice(0, 900),
   };
   const input = {
     ...(noteContext && {noteContext}),
-    noteId: session.noteId, question, ...(context && {ideaInputContext:context}), notePurpose:notePurpose ?? (ideaContext ? 'idea' as const : undefined), ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(materials.agentConnectionId && {agentConnectionId:materials.agentConnectionId}), ...(discussionProjectId && { discussionProjectId }), ...(parentAnswerId && {parentAnswerId}), selection: { quote, offset: selection.offset },
+    noteId: session.noteId, question, ...(context && {ideaInputContext:context}), notePurpose:ideaContext ? 'idea' as const : undefined, ...(parent && materials.htmlAnnotationContext && {htmlAnnotationContext:materials.htmlAnnotationContext}), ...(agentConnectionId && {agentConnectionId}), ...(materials.noteProjectChoice !== undefined && {noteProjectChoice:materials.noteProjectChoice}), ...(discussionProjectId && { discussionProjectId }), ...(parent && {parentAnswerId:parent.id}), selection: { quote, offset: selection.offset },
     ...(saved?.body === body && { revision: saved.revision }),
   };
-  async function save(answer: NoteExpansion, notice?: string) {
-    if (session.discarded || questions.get(session)?.status === 'saving') return;
-    publish(session, { status: 'saving', answer });
+  function publish(next:ActiveNoteQuestion | undefined, last?:Answered) {
+    if(session.discarded) return;
+    const previous=questions.get(session);
+    const rows=previous?.active ?? empty;
+    const index=rows.findIndex(row=>row.answerId===answerId);
+    const active=rows.slice();
+    if(next) active[index<0 ? rows.length : index]=next;
+    else if(index>=0) active.splice(index,1);
+    questions.set(session,{active,last:last ?? previous?.last});
+    session.listeners.forEach(listener=>listener());
+  }
+  function update(id:string,state:LiveState) {
+    const request=activeNoteQuestion(session,answerId);
+    if (request?.id===id) publish({...request,state});
+  }
+  async function save(answer: NoteExpansion, requestId:string, notice?: string) {
+    const current=activeNoteQuestion(session,answerId);
+    if (session.discarded || current?.id!==requestId || current.state.status==='saving') return;
+    update(requestId, { status: 'saving', answer });
     try {
       // New notes need a local record only to store the reply. Dispatch and display happen first.
       if (answer.sourceIdeaId) await flushDraft(session,true);
       else if (!session.view.saved) await flushDraft(session);
       await mutateKnowledge(library => {
         const note = library.notes.find(item => item.id === session.noteId);
-        if (!note) throw new Error('原笔记已移除');
+        if (!note || session.discarded) throw new Error('原笔记已移除');
         const deleted=new Set(library.deletedNoteIds);
         const boards=methodBoards(library);
         const currentCards=new Set(boards.flatMap(({board})=>board.nodes.map(n=>n.noteId)));
         if (answer.memoryRefs) answer.memoryRefs=answer.memoryRefs.filter(r=>r.kind!=='idea' || !r.boardId || boards.some(b=>b.id===r.boardId && b.board.nodes.some(n=>n.noteId===r.nodeId)));
         const goneCards=new Set(answer.memoryRefs?.flatMap(ref=>ref.kind==='idea' && !currentCards.has(ref.nodeId) ? [ref.nodeId] : []));
         removeDeletedReferences(answer, deleted, goneCards);
-        if (!note.expansions.some(item => item.id === answer.id)) note.expansions.push(answer);
+        if (!note.expansions.some(item => item.id === answer.id)) {
+          // Older requests may finish later. Preserve the order of the user's questions.
+          const later=(item:NoteExpansion)=>{
+            const time=item.askedAt ?? item.at;
+            return time>answer.askedAt! || (time===answer.askedAt && !earlierRequests.has(item.id) &&
+              !saved?.expansions.some(existing=>existing.id===item.id));
+          };
+          const next=note.expansions.findIndex(later);
+          let position=next<0 ? note.expansions.length : next;
+          note.expansions.splice(position,0,answer);
+          // A newer answer may already be in the trash. Each index is relative
+          // to the list as it was when that item was removed.
+          for(const entry of note.removedFollowUps?.slice().reverse() ?? []) {
+            if(position<entry.index || (position===entry.index && later(entry.answer))) entry.index++;
+            else position++;
+          }
+        }
       },session.noteId);
-      onSaved?.();
-      active.delete(session);
-      if (agenda) setAgendaQuestion(agenda,false);
-      publish(session, { status: 'answered', answerId: answer.id, sourceIdeaId:answer.sourceIdeaId, notice });
     } catch (error) {
-      publish(session, { status: 'failed', answer, message: error instanceof Error ? error.message : '回答暂未保存', retry: () => void save(answer, notice) });
+      update(requestId, { status: 'failed', answer, message: error instanceof Error ? error.message : '回答暂未保存', retry: () => void save(answer, requestId, notice) });
+      return;
     }
+    if (agenda) setAgendaQuestion(agenda,false);
+    if (session.discarded) return;
+    publish(undefined,{ status:'answered', answerId, sourceIdeaId:answer.sourceIdeaId, notice });
+    onSaved?.();
   }
-  async function send() {
-    if (session.discarded || noteQuestionBusy(session)) return;
+  async function send(previousId?:string) {
+    const previous=activeNoteQuestion(session,answerId);
+    if (session.discarded || previous?.id!==previousId || (previous && previous.state.status!=='failed')) return;
     const requestId: string = crypto.randomUUID();
-    active.set(session,{id:requestId,answerId,selection,quote,question,ideaId:ideaContext?.blockId,parentAnswerId,externalCollect:notePurpose === 'external-collect'});
     const since = Date.now();
-    if (agenda) setAgendaQuestion(agenda,true);
-    publish(session, { status: 'waiting', since });
+    const current = () => !session.discarded && activeNoteQuestion(session,answerId)?.id===requestId;
     let unsubscribe: (() => void) | undefined;
-    session.onDiscard=()=>{if (agenda) setAgendaQuestion(agenda,false);active.delete(session);questions.delete(session);unsubscribe?.();unsubscribe=undefined;};
+    let sent=false;
+    const stop = () => {
+      const row=activeNoteQuestion(session,answerId);
+      if (row?.id!==requestId || (row.state.status==='saving' && !session.discarded)) return;
+      unsubscribe?.();
+      unsubscribe=undefined;
+      if (agenda) setAgendaQuestion(agenda,false);
+      publish(undefined);
+      if (sent && row.state.status==='waiting') {
+        // Ignore late results even if the owning window or provider has already closed.
+        void desktopHost()?.stopAssistant?.(requestId).catch(()=>{});
+      }
+    };
+    session.onDiscard=()=>{
+      for(const row of pending(session)) row.stop();
+      questions.delete(session);
+    };
+    if (agenda) setAgendaQuestion(agenda,true);
+    const askAnother=(next:string,choice:QuestionMaterials)=>{
+      const sameProject=choice.discussionProjectId===discussionProjectId;
+      const extra=sameProject ? {...choice,receiptSource:materials.receiptSource} : choice;
+      askNoteQuestion(session,selection,quote,next,extra,origin,ideaContext,undefined,
+        sameProject ? usedInputs : undefined,excerpt);
+    };
+    publish({id:requestId,answerId,selection,quote,question,askAnother,ideaId:ideaContext?.blockId,parentAnswerId,
+      agentConnectionId,discussionProjectId,detachedNoteAnchor,stop,state:{status:'waiting',since}});
     try {
       const host = desktopHost();
       if (!host?.expandKnowledge) throw new Error('请在桌面版连接 Agent 后提问');
-      unsubscribe = host.onNoteAnswerProgress?.(progress => {
-        if (progress.requestId !== requestId || progress.noteId !== session.noteId || active.get(session)?.id !== requestId) return;
-        const current = questions.get(session);
-        if (current?.status !== 'waiting') return;
+      unsubscribe = watchNoteProgress(host,requestId,progress => {
+        if (progress.noteId !== session.noteId || !current()) return;
+        const state=activeNoteQuestion(session,answerId)?.state;
+        if (state?.status !== 'waiting') return;
         // Text events carry the entire public answer so far. Connection and activity events carry no body.
-        const text = progress.text?.trim() ? progress.text : current.text;
-        publish(session, { status: 'waiting', since, stage: progress.stage, text });
+        const text = progress.text?.trim() ? progress.text : state.text;
+        update(requestId, { status: 'waiting', since, stage: progress.stage, text });
       });
       let pictureSelection;
       if (usesPictures) {
@@ -122,26 +210,22 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
         if (!savedNote || offset === undefined) throw new Error('图片选区已变化，请重新选择。');
         pictureSelection = { selection: {quote:selection.quote, offset}, revision:savedNote.revision };
       }
-      let collectedSelection;
-      if (notePurpose) {
-        const latest = await flushDraft(session,true);
-        if (session.discarded) return;
-        const offset = latest && locateSelection(latest.body, selection);
-        if (!latest || offset === undefined) throw new Error('摘录位置已变化，请在原文中重新选择。');
-        collectedSelection = {selection:{quote,offset}, revision:latest.revision};
-      }
-      const result = await host.expandKnowledge({...input, ...pictureSelection, ...collectedSelection, requestId});
-      if(session.discarded) return;
+      if (!current()) return;
+      sent=true;
+      const result = await host.expandKnowledge({...input, ...pictureSelection, requestId, cancellable:true});
+      if (!current()) return;
       if (discussionProjectId && (result.discussionProjectId !== discussionProjectId || !result.discussionProjectName)) {
         throw new Error('未收到所选项目的背景，请重试提问');
       }
       const answeredAt = Date.now();
-      void save({ id: answerId, generationDurationMs: Math.max(0, answeredAt - since), askedAt:new Date(askedAt).toISOString(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, ...(usedInputs?.length && {ideaInputs:usedInputs}), ...(ideaContext && {sourceIdeaId:ideaContext.blockId}), conversationMode:result.conversationMode, at: new Date(answeredAt).toISOString(), selection, question,
-        answer: result.answer, ...(result.travelCards?.length && {travelCards:result.travelCards}), sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, result.note);
+      void save({ id: answerId, detachedNoteAnchor, generationDurationMs: Math.max(0, answeredAt - since), askedAt:new Date(askedAt).toISOString(), ...materials, ...capturePreviewAnchor(body,selection,parent), ...(result.evidenceReceipt && { evidenceReceipt: result.evidenceReceipt }), ...(result.discussionProjectId && { discussionProjectId: result.discussionProjectId, discussionProjectName: result.discussionProjectName }), ...(result.agentConnectionId && {agentConnectionId:result.agentConnectionId}), ...(parentAnswerId && {parentAnswerId}), questionRequestId:requestId, ...(usedInputs?.length && {ideaInputs:usedInputs}), ...(ideaContext && {sourceIdeaId:ideaContext.blockId}), conversationMode:result.conversationMode, at: new Date(answeredAt).toISOString(), selection, question,
+        answer: result.answer, ...(result.travelCards?.length && {travelCards:result.travelCards}), sourceIds: result.sourceIds, ...(result.unreadSources?.length && {unreadSources:result.unreadSources}), ...(result.sources?.length && { sources: result.sources }) }, requestId, result.note);
     } catch (error) {
+      if (!current()) return;
       if (agenda) setAgendaQuestion(agenda,false);
-      publish(session, { status: 'failed', message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '') : '提问未完成', retry: () => void send() });
+      update(requestId, { status: 'failed', message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '') : '提问未完成', retry: () => void send(requestId) });
     } finally { unsubscribe?.(); }
   }
   void send();
+  return activeNoteQuestion(session,answerId);
 }

@@ -733,3 +733,36 @@ test('user-directed questions keep source tools, hand off permissions, and share
     assert.equal(calls,4);
   } finally {await driver.close();}
 });
+
+test('overlapping note selections and ideas own separate sessions, stop individually, and keep the original binding', async () => {
+  let bindings;
+  const driver=createRuntimeDriver({getConnection:()=>connection,saveNoteThreads:rows=>{bindings=structuredClone(rows);}});
+  const ask=(requestId,askAgentPermission,signal)=>driver.assist({...note,requestId,agentRelay:true,
+    noteThread:{noteId:'parallel-note',selectionSession:true,...(requestId==='first-live' && {channel:'idea'})}
+  },undefined,{askAgentPermission,signal});
+  const deny=async ({choices})=>choices.findIndex(choice=>choice.scope==='deny');
+  let hold, accepted;
+  const ready=new Promise(resolve=>{accepted=resolve;});
+  const gate=new Promise(resolve=>{hold=resolve;});
+  try {
+    const saved=await ask('establish',deny);
+    const primary=ask('first-live',async data=>{accepted();await gate;return deny(data);});
+    await ready;
+    const second=await ask('second-live',deny);
+    assert.notEqual(second.sourceSessionId,saved.sourceSessionId);
+    assert.equal(second.contextPolicy,'new-agent-session');
+    assert.equal(second.output.answer,'choice=decline');
+    const abort=new AbortController();
+    const other=ask('stop-only-this', async data=>{
+      abort.abort(Object.assign(Error('stop this one'),{code:'SYSTEM_USER_CANCELLED'}));
+      await gate;
+      return deny(data);
+    },abort.signal);
+    await assert.rejects(other,{code:'SYSTEM_USER_CANCELLED'});
+    assert.equal(bindings.length,1);
+    assert.equal(bindings[0][1].sourceSessionId,saved.sourceSessionId);
+    hold();
+    assert.equal((await primary).sourceSessionId,saved.sourceSessionId);
+    assert.equal((await ask('after',deny)).sourceSessionId,saved.sourceSessionId);
+  } finally { hold(); await driver.close(); }
+});

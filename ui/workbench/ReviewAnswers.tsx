@@ -6,8 +6,8 @@ import { Icon } from '../../src/components/ui/Icon';
 import { previewAnswerSelection } from './answerAnchor';
 import { ReadingDetailContext, useReadingDetail } from './ReadingDetailContext';
 
-function AnswerPanel({ label, title, quote, composer, tools, children, onClose, turnId }: {
-  label: string; title: string; quote: ReactNode; composer?: ReactNode; tools?: ReactNode;
+function AnswerPanel({ navigation, label, title, quote, composer, tools, children, onClose, turnId }: {
+  navigation?:ReactNode; label: string; title: string; quote: ReactNode; composer?: ReactNode; tools?: ReactNode;
   children?: ReactNode; turnId?: string; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -36,6 +36,7 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose, 
       <h2 tabIndex={-1}>{title}</h2>
       {tools}
     </header>
+    {navigation}
     <section className="qr-answer-panel-scroll">
       {quote && <blockquote>{quote}</blockquote>}
       {children}
@@ -44,8 +45,8 @@ function AnswerPanel({ label, title, quote, composer, tools, children, onClose, 
   </dialog>;
 }
 
-export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
-  noteId:string; renderQuote:(quote:string)=>ReactNode;
+export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, onInsert, pendingAnswerId, items, body, renderAnswer, renderFollowUp, openRequest, openAnswer, composer, composerTitle, composerQuote, sourceSelection, onDismissComposer, requestStatus }: {
+  navigation?:ReactNode; parallelComposer?:ReactNode; noteId:string; renderQuote:(quote:string)=>ReactNode;
   onInsert:(id:string)=>Promise<void>; pendingAnswerId?:string; items: NoteExpansion[]; body: string; renderAnswer: (item: NoteExpansion) => ReactNode;
   renderFollowUp: (item:NoteExpansion)=>ReactNode; openRequest?:{answerId:string; question:string; quote:string; parentAnswerId?:string}; requestStatus?:ReactNode; openAnswer?:{id:string};
   composer?: ReactNode; composerTitle: string; composerQuote: string; sourceSelection?: NoteSelection; onDismissComposer: () => void;
@@ -115,10 +116,10 @@ export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, i
   const excerpt=readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '');
   const question=turns[0]?.question ?? request?.question;
   return <div ref={region} className="qr-answers">
-    <AnswerPanel label={composing ? composerTitle : '选段回答'}
+    <AnswerPanel navigation={!composing && navigation} label={composing ? composerTitle : '选段回答'}
       title={composing ? composerTitle : chosen?.sourceIdeaId ? '想法回答' : '选段问答'} turnId={chosen?.id ?? request?.answerId}
       quote={composing ? composerQuote : excerpt.trim() !== question?.trim() && renderQuote(excerpt)}
-      composer={composer ?? (!followInComment && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
+      composer={composer ?? parallelComposer ?? (!followInComment && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
       tools={chosen && <button type="button" className="qr-answer-add" disabled={placed || busy || chosen.id===pendingAnswerId} onClick={() => void insertAnswer(chosen)}>
         <Icon name={placed ? 'check' : 'plus'} size={15}/>{placed ? '已加入正文' : '加入正文'}
       </button>}>
@@ -132,7 +133,7 @@ export function ReviewAnswers({ noteId,renderQuote, onInsert, pendingAnswerId, i
         closeDrawer();
         reading.open(view,trigger);
       }}}>
-        {turns.map(item => <section className="qr-chat-turn" key={item.id}>
+        {turns.map(item => <section className="qr-chat-turn" data-arrived={item.id===request?.answerId || undefined} key={item.id}>
           <h3>{item.question}</h3>
           <HtmlAnnotationScope scope={reading && !item.sourceIdeaId ? answerAnnotationScope(noteId,item.id) : undefined}
             onAdd={()=>openComments(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>

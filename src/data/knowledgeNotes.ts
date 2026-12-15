@@ -103,6 +103,8 @@ export interface NoteExpansion extends QuestionMaterials {
   ideaInputs?: import('./noteIdeaFlow').IdeaInput[];
   insertedIntoBodyAt?:string;
   parentAnswerId?:string;
+  /** Keep the original note anchor local after changing projects in a thread. */
+  detachedNoteAnchor?:true;
   conversationMode?:'new'|'resumed'|'replayed';
 
   id: string;
@@ -139,6 +141,7 @@ export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?
 
 export interface KnowledgeNote {
   ideaFlow?: import('./noteIdeaFlow').NoteIdeaFlow;
+  deferStoryAnalysis?: boolean;
   storyMapPlan?: import('./storyMap').SavedStoryMapPlan;
   noteDate?: string;
   pictureAnalyses?: Record<string, import('./pictureAI').NotePictureAnalysis>;
@@ -284,8 +287,8 @@ export function parseKnowledge(raw: string | null): KnowledgeLibrary {
     if (note.removedFollowUps !== undefined && (!Array.isArray(note.removedFollowUps) ||
         !note.removedFollowUps.every((entry: NonNullable<KnowledgeNote['removedFollowUps']>[number]) =>
           entry?.answer && typeof entry.answer.id === 'string' && typeof entry.answer.question === 'string' &&
-          typeof entry.answer.parentAnswerId === 'string' && Number.isSafeInteger(entry.index) && entry.index >= 0)))
-      throw new Error('识别不了笔记中的已删除追问，已保留原文件');
+          (entry.answer.parentAnswerId === undefined || typeof entry.answer.parentAnswerId === 'string') && Number.isSafeInteger(entry.index) && entry.index >= 0)))
+      throw new Error('识别不了笔记中的已删除回答，已保留原文件');
     if (note.receiptEdits !== undefined && (!note.receiptEdits || typeof note.receiptEdits!=='object' || Array.isArray(note.receiptEdits) ||
         !Object.values(note.receiptEdits).every(body=>typeof body==='string'))) throw Error('识别不了回执编辑内容，已保留原文件');
     if (note.readReceiptIds !== undefined && (!Array.isArray(note.readReceiptIds) || !note.readReceiptIds.every((id: unknown) => typeof id === 'string')))

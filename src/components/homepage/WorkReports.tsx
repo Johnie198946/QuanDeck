@@ -9,7 +9,9 @@ import { useActivityReview } from './ActivityReview';
 import { WeeklyReportView, type WeeklyFeedback } from './WeeklyReport';
 import { weeklyReportHtml } from './weeklyReportExport';
 import { Icon, type IconName } from '../ui/Icon';
+import { dailyExcerpt, dailyLabel, dailyReportText, dailyWorkReport } from '../../data/dailyWorkReport';
 import './work-reports.css';
+import { CopyDailyReport, DailyChecklist, DailyReportView, dailyReportHtml } from './DailyReport';
 
 const periodNames = { day: '日报', week: '周报', month: '月报' };
 const moduleNames = { home: '首页', notes: '帮你记', ideas: '帮你想', projects: '帮你管', search: '搜索', monitor: '帮你盯' };
@@ -35,6 +37,7 @@ const storeKey = 'quandeck.work-report-drafts.v1:';
 type FinalReport = { at: string; summary: string; decisions: string; next: string; ids: string[] };
 type Draft = {
   summary: string; decisions: string; next: string; finalizedAt?: string; factIds?: string[]; versions?: FinalReport[];
+  dailyOmitted?: string[];
   weeklyThrough?: string; weeklyFeedback?: Partial<Record<WeeklyCard['kind'], WeeklyFeedback>>;
 };
 type EvidenceView = { rows: ReportFact[]; selected?: ReportFact };
@@ -87,7 +90,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { start, end } = reportRange(date, period);
   const through = end > today ? today : end;
-  const facts = useMemo(() => workReport(projects, notes, archive, start, through, zone), [projects, notes, archive, start, through, zone]);
+  const facts = useMemo(() => workReport(projects, notes, archive, start, through, zone, period === 'day'), [period, projects, notes, archive, start, through, zone]);
   const weeklyFacts = useMemo(() => period === 'week'
     ? weeklyWorkFacts(projects, notes, archive, start, through, zone)
     : undefined, [period, projects, notes, archive, start, through, zone]);
@@ -96,6 +99,9 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
   useEffect(() => { tabs.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (sourceOpen) closeSource.current?.focus(); }, [sourceOpen]);
   const selected = evidence?.selected;
+  const sourceLabel = (row: ReportFact) => period === 'day' ? dailyLabel(row) : evidenceLabel(row);
+  const sourceDate = (row: ReportFact) => period === 'day' && row.at
+    ? new Date(row.at).toLocaleTimeString('zh-CN', {hour: '2-digit', minute:'2-digit'}) : row.date;
   function dismissSource() {
     showEvidence(undefined);
     requestAnimationFrame(() => sourceButton.current?.focus({ preventScroll: true }));
@@ -113,7 +119,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
     else if (row.project) onProject(row.project);
     else if (row.note) (row.kind === 'idea' ? onIdea : onNote)(row.note);
   }
-  const usage = period === 'week' ? [] : Object.entries(archive?.usage ?? {}).filter(([day]) => day >= start && day <= through);
+  const usage = period !== 'month' ? [] : Object.entries(archive?.usage ?? {}).filter(([day]) => day >= start && day <= through);
   return <section className="qr-report" data-period={period} aria-label="工作汇报" onKeyDown={event => {
     if (event.key === 'Escape' && evidence) { event.stopPropagation(); dismissSource(); }
   }}>
@@ -161,7 +167,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
               requestAnimationFrame(() => sourceHeading.current?.focus());
             }}><Icon name="chevron-left" size={15}/>返回记录列表</button>}
             <h2 ref={sourceHeading} tabIndex={-1}>{selected.title}</h2>
-            <p className="qr-report-tags">{[evidenceLabel(selected), selected.date, selected.projectName, selected.version && 'v' + selected.version].filter(Boolean).map((item, index) => <span key={index}>{item}</span>)}</p>
+            <p className="qr-report-tags">{[sourceLabel(selected), selected.date, period === 'day' && selected.at && sourceDate(selected), selected.projectName, selected.version && 'v' + selected.version].filter(Boolean).map((item, index) => <span key={index}>{item}</span>)}</p>
             {selected.detail ? <p className="qr-report-copy">{selected.detail}</p>
               : !isWeeklyFact(selected) && <p className="qr-report-copy">这条记录没有正文。</p>}
             {isWeeklyFact(selected) && (selected.before || selected.after) && <dl className="qr-report-evidence-change">
@@ -176,7 +182,8 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
               <button type="button" className="qr-report-fact" onClick={() => {
                 showEvidence({ rows: evidence.rows, selected: row });
                 requestAnimationFrame(() => sourceHeading.current?.focus());
-              }}><span><strong>{row.title}</strong><small>{[row.date, row.projectName, evidenceLabel(row)].filter(Boolean).join(' · ')}</small></span>
+              }}><span><strong>{period === 'day' && row.detail ? dailyExcerpt(row.detail, 78) : row.title}</strong>
+                <small>{[sourceDate(row), row.projectName, sourceLabel(row)].filter(Boolean).join(' · ')}</small></span>
               <Icon name="chevron-right" size={15}/></button>
             </li>)}</ul>
           </>}
@@ -203,18 +210,21 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   const rows = draft.finalizedAt && draft.factIds
     ? draft.factIds.flatMap(id => rowIndex.get(id) ?? [])
     : weeklyFacts ?? facts;
+  const daily = period === 'day' ? dailyWorkReport(rows, draft.dailyOmitted) : undefined;
+  const allDaily = daily && editing ? dailyWorkReport(rows) : undefined;
   const reportEnd = (draft.finalizedAt && draft.weeklyThrough) || through;
   const weekly = weeklyFacts ? weeklyWorkReport(rows.filter(isWeeklyFact), start, reportEnd) : undefined;
   const legacyWeeklyRows = weekly && draft.finalizedAt ? rows.filter(row => !isWeeklyFact(row)) : [];
   const missing = draft.finalizedAt && (draft.factIds?.length ?? 0) > rows.length;
+  const monthlyRows = period === 'month' ? rows : [];
   const unique = (input: ReportFact[]) => new Set(input.filter(row => row.task).map(row => row.project + ':' + row.task)).size;
-  const accepted = rows.filter(row => row.kind === 'accepted');
-  const submitted = rows.filter(row => row.kind === 'submission');
+  const accepted = monthlyRows.filter(row => row.kind === 'accepted');
+  const submitted = monthlyRows.filter(row => row.kind === 'submission');
   const acceptedDeliveries = new Set(accepted.map(row => row.project + ':' + row.delivery)).size;
   const submittedDeliveries = new Set(submitted.map(row => row.project + ':' + row.delivery)).size;
-  const advanced = unique(rows.filter(row => ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind)));
+  const advanced = unique(monthlyRows.filter(row => ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind)));
   const keys = new Map<string, { name: string; facts: ReportFact[] }>();
-  for (const row of rows) if (row.task && row.project) {
+  for (const row of monthlyRows) if (row.task && row.project) {
     const key = row.project + ':' + row.task;
     const entry = keys.get(key) ?? { name: row.projectName || '项目', facts: [] };
     entry.facts.push(row); keys.set(key, entry);
@@ -225,15 +235,19 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
     const count = activityByProject.get(id) ?? { name: entry.name, total: 0 };
     activityByProject.set(id, { ...count, total: count.total + 1 });
   }
-  const automaticSummary = rows.length
+  const automaticSummary = monthlyRows.length
     ? '本期 ' + advanced + ' 项项目任务有推进记录，提交 ' + submittedDeliveries + ' 项独立成果，' + acceptedDeliveries + ' 项成果有验收通过记录。' +
       (accepted.length ? '\n已验收：' + [...new Set(accepted.map(row => row.title))].slice(0, 3).join('、') + '。' : '')
     : '本期没有可汇报的工作记录。';
-  const generatedSummary = weekly ? weekly.summary.join('\n') : automaticSummary;
+  const generatedSummary = daily ? '' : weekly ? weekly.summary.join('\n') : automaticSummary;
   const editedSummary = (draft.finalizedAt && draft.versions?.at(-1)?.summary) || draft.summary;
   const summary = editedSummary || generatedSummary;
-  const returning = unique(rows.filter(row => row.kind === 'revision'));
-  const blocked = unique(rows.filter(row => row.kind === 'block'));
+  const dayDraft = { ...draft, summary };
+  const dayText = daily ? dailyReportText(range, daily, dayDraft) : '';
+  const noDayContent = !!daily && !summary.trim() && !draft.decisions.trim() && !draft.next.trim() &&
+    !Object.values(daily).some(topics => topics.length && topics[0].section !== 'context');
+  const returning = unique(monthlyRows.filter(row => row.kind === 'revision'));
+  const blocked = unique(monthlyRows.filter(row => row.kind === 'block'));
   const totals = Object.entries(moduleNames).map(([module, label]) => {
     const slices = usage.map(([, values]) => values[module as keyof typeof values]);
     return { module, label, clicks: slices.reduce((sum, data) => sum + (data?.clicks ?? 0), 0),
@@ -256,26 +270,30 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   }
   const groups = sections.map(([heading, kinds], index) => ({
     heading, icon: sectionIcons[index], id: 'qr-section-' + index,
-    items: rows.filter(row => (kinds as readonly string[]).includes(row.kind)),
+    items: monthlyRows.filter(row => (kinds as readonly string[]).includes(row.kind)),
   }));
   return <>
       <div className="qr-report-actions">
+        {daily && !editing && <CopyDailyReport text={dayText} disabled={noDayContent}/>}
+        {daily && draft.finalizedAt && <span className="qr-day-final">已定稿</span>}
         {draft.finalizedAt ? <button className="qr-report-primary" type="button" onClick={() => { if (save({ ...draft, finalizedAt: undefined, factIds: undefined, weeklyThrough: undefined })) edit(true); }}><Icon name="pencil" size={16}/>继续修订</button>
-          : <><button type="button" className="qr-report-primary" aria-expanded={editing} onClick={() => edit(!editing)}><Icon name="pencil" size={16}/>{editing ? '退出编辑' : '编辑汇报'}</button>
-            <button type="button" disabled={!rows.length && !draft.summary.trim()} onClick={() => {
+          : <><button type="button" className="qr-report-primary" aria-expanded={editing} onClick={() => { if (daily) setShare(false); edit(!editing); }}><Icon name="pencil" size={16}/>{editing ? '退出编辑' : '编辑汇报'}</button>
+            <button type="button" disabled={daily ? editing || noDayContent : !rows.length && !draft.summary.trim()} onClick={() => {
               const at = new Date().toISOString();
               const ids = rows.map(row => row.id);
               if (save({ ...draft, finalizedAt: at, factIds: ids, weeklyThrough: weekly ? through : undefined, versions: [...(draft.versions ?? []),
                 { at, summary, decisions: draft.decisions, next: draft.next, ids }].slice(-20) })) edit(false);
             }}>定稿</button></>}
-        <button type="button" aria-expanded={share} onClick={() => { setExportNames(false); setShare(!share); }}><Icon name="external" size={15}/>导出 HTML</button>
+        <button type="button" disabled={!!daily && (noDayContent || editing)} aria-expanded={share} onClick={() => { setExportNames(false); setShare(!share); }}><Icon name="external" size={15}/>导出 HTML</button>
       </div>
     <article role="tabpanel" aria-labelledby={'qr-tab-' + period} id="qr-report-panel" className="qr-report-panel">
     {error && <p role="alert">{error}</p>}
     {share && <form className="qr-report-export" aria-label="HTML 导出选项" onSubmit={event => {
       event.preventDefault();
       const options = new FormData(event.currentTarget);
-      if (weekly) {
+      if (daily) {
+        downloadReport(title + ' ' + range, dailyReportHtml(range, daily, dayDraft, options.has('sources')));
+      } else if (weekly) {
         const includedCards = weekly.cards.filter(card => draft.weeklyFeedback?.[card.kind] !== 'ignored');
         downloadReport(title + ' ' + range, weeklyReportHtml(range, reportEnd, end,
           { ...draft, summary: options.has('behavior') ? summary : draft.summary },
@@ -300,14 +318,25 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
       const data = new FormData(event.currentTarget);
       const entered = String(data.get('summary'));
       const savedSummary = weekly && !draft.summary && entered === generatedSummary ? '' : entered;
-      if (save({ ...draft, summary: savedSummary, decisions: String(data.get('decisions')), next: String(data.get('next')) })) edit(false);
+      const included = new Set(data.getAll('include'));
+      const dailyOmitted = allDaily && Object.values(allDaily).flat()
+        .filter(item => item.section !== 'context' && !included.has(item.id)).map(item => item.id);
+      if (save({ ...draft, dailyOmitted, summary: savedSummary, decisions: String(data.get('decisions')), next: String(data.get('next')) })) edit(false);
     }}>
-      <label>汇报摘要<textarea name="summary" defaultValue={draft.summary || generatedSummary} rows={4}/></label>
-      <label>我的判断<textarea name="decisions" defaultValue={draft.decisions} rows={3}/></label>
-      <label>下一步与待拍板<textarea name="next" defaultValue={draft.next} rows={3}/></label>
+      <label>汇报摘要<textarea name="summary" autoFocus={!!daily} defaultValue={draft.summary || generatedSummary} rows={daily ? 2 : 4}
+        placeholder={daily ? '今天解决了什么问题，产生了什么影响？' : undefined}/></label>
+      <label>我的判断<textarea name="decisions" defaultValue={draft.decisions} rows={daily ? 2 : 3}
+        placeholder={daily ? '做了什么选择，为什么？' : undefined}/></label>
+      <label>下一步与待拍板<textarea name="next" defaultValue={draft.next} rows={daily ? 2 : 3}
+        placeholder={daily ? '明天谁来做什么，需要谁在何时决定？' : undefined}/></label>
+      {allDaily && <DailyChecklist all={allDaily} omitted={draft.dailyOmitted ?? []}/>}
       <button className="qr-report-primary" type="submit">保存草稿</button>
     </form>}
-    {weekly ? <>
+    {daily ? !editing && <>
+      {missing && <p className="qr-report-muted">部分定稿来源已不可用，证据列表只展示现存记录。</p>}
+      <DailyReportView model={daily} draft={dayDraft} open={open} finalized={!!draft.finalizedAt} edit={() => {setShare(false); edit(true);}}/>
+      <ReportHistory versions={draft.versions}/>
+    </> : weekly ? <>
       {reportEnd < end && <p className="qr-report-week-through">截至 {reportEnd}</p>}
       <WeeklyReportView model={weekly} summary={editedSummary || undefined} open={open} feedback={draft.weeklyFeedback}
         onFeedback={(kind, value) => {

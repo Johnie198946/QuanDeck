@@ -6,7 +6,7 @@ import {FlightPriceReferences,type FlightReferenceRow} from '../../../ui/workben
 import {FlightReplyPlans,flightPlansFromOffers,type ReplyPlan} from '../../../ui/workbench/FlightReplyPlans';
 import {receiptFlightResults} from '../../data/receiptFlightResults';
 import {legacyReceiptPlaces, readReceiptPlaces} from '../../data/maps/receiptPlaces';
-import {readReceiptRoute} from '../../data/maps/confirmedRoute';
+import {hasDirections,readReceiptRoute} from '../../data/maps/confirmedRoute';
 import {InlineReceiptPreview, ReceiptFlightLookup, ReceiptNote, SuppressReceiptRouteFigures} from '../results/receiptMarkdownSections';
 import {receiptSearchFields} from '../../../ui/workbench/ReceiptFlightOptions';
 import {ReceiptFlightCards} from '../../../ui/workbench/ReceiptFlightCards';
@@ -29,6 +29,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     const request=reply.travelRequest || reply.title;
     const flightInput=receiptFlightInput(reply,body,note?.title);
     const cards:ReactNode[]=[];
+    const directions:ReactNode[]=[];
     const embedded=embeddedFlightCards(body,request);
     const queries=[...(authored??[]),...embedded].filter(card=>card?.kind==='flights');
     const dates=queries.flatMap(card=>[card.date,card.returnDate].filter((date):date is string=>!!date));
@@ -78,7 +79,10 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
       }
       if(card.kind==='route'){
         const route=readReceiptRoute(card);
-        if(route){cards.push(<ReceiptRouteCard key={'route'+index} route={route}/>);hasRoute=true;}
+        if(route){
+          (hasDirections(route)?directions:cards).push(<ReceiptRouteCard key={'route'+index} route={route}/>);
+          hasRoute=true;
+        }
       }
     }
     // A reply can contain a partial card (even just calendar prices) AND a timetable.
@@ -104,10 +108,10 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
       const places=legacyReceiptPlaces(body,continuation ? [request,reply.travelContext].filter(Boolean).join('\n') : request);
       if(places){cards.push(<ReceiptPlacesCard key="places" card={places}/>);hasPlaces=true;}
     }
-    return {cards,hasRoute,foldOriginal:!hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
+    return {cards,directions,hasRoute,foldOriginal:!hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
       (hasFlights && !authored?.length && /^\s*\|.*\|\s*$/mu.test(body)))};
   },[edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
-  if(!projection.cards.length)return <>{children}</>;
+  if(!projection.cards.length && !projection.directions.length)return <>{children}</>;
   // Keep text and tab order together. Flight comparisons already put the
   // offers first and expose the original prose through their disclosure.
   const prose=<SuppressReceiptRouteFigures.Provider value={projection.hasRoute}>
@@ -118,7 +122,9 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
         : children)}
     </SuppressReceiptRouteFigures.Provider>;
   const lead=answerFirst && !projection.foldOriginal;
-  return <div className="qnr-travel-content" aria-label="旅行查询结果">
+  return <div className="qnr-travel-content" aria-label="旅行查询结果"
+    data-experience-note={answerFirst ? note?.id : undefined} data-experience-answer={answerFirst ? reply.id : undefined}>
+    {projection.directions}
     {lead && prose}
     {projection.cards}
     {!lead && prose}

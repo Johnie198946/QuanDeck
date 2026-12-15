@@ -1134,30 +1134,34 @@ if (ownsInstance) app.whenReady().then(async () => {
     const findConnection = id => configured.some(profile => profile.connectionId === id)
       ? connections.find(row => row.connectionId === id) : undefined;
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
-    const {noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
-    const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
-    const connection = storyMap
-      ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
-      : findConnection(configured[0]?.connectionId);
-    if (storyMap && !input.agentConnectionId && !connection)
-      throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
-    const answer = signal => relayNoteQuestion(input, {
-      noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,
-      selectionOnly:true, agentRelay:!storyMap && input.notePurpose!=='external-collect',
-      connection, findConnection,
-      projectId: knowledgeFiles,
-      priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
-        .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
-      readDiscussionProject:readQuestionProject,
-      readLibrary:readKnowledge, readAttachment:id=>store.attachment(knowledgeFiles,id),
-      assist: request => {
-        return service.runtime.assist(request, progress => {
-          if (!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress', {
-            ...progress, noteId: input.noteId, requestId: request.requestId,
-          });
-        }, {signal,askAgentPermission});
-      },
-    });
+    // Admit the request before the first await so stopping immediately after send cannot miss it.
+    const answer = async signal => {
+      const {noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      signal?.throwIfAborted();
+      const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
+      const connection = storyMap
+        ? configuredAnalysisConnection(reusableAgentProfiles(configured).profiles, connections, store.defaultAgentId() ?? '')
+        : findConnection(configured[0]?.connectionId);
+      if (storyMap && !input.agentConnectionId && !connection)
+        throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
+      return relayNoteQuestion(input, {
+        noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,
+        selectionOnly:true, agentRelay:!storyMap,
+        connection, findConnection,
+        projectId: knowledgeFiles,
+        priorBinding: (requestId, noteId) => store.read('runtime.note-thread-bindings', [])
+          .find(([key, binding]) => key === requestId && binding.noteId === noteId)?.[1],
+        readDiscussionProject:readQuestionProject,
+        readLibrary:readKnowledge, readAttachment:id=>store.attachment(knowledgeFiles,id),
+        assist: request => {
+          return service.runtime.assist(request, progress => {
+            if (!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress', {
+              ...progress, noteId: input.noteId, requestId: request.requestId,
+            });
+          }, {signal,askAgentPermission});
+        },
+      });
+    };
     return input.cancellable ? assistantRequests.run(event.sender.id, input.requestId, answer) : answer();
   });
   handle('task-brief:read', createTaskBriefReader({
