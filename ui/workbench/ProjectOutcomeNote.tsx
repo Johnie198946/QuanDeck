@@ -1,19 +1,27 @@
-import {useRef,useState} from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
+import {useEffect,useRef,useState} from 'react';
 import {desktopHost} from '../../src/integration/desktop';
 import type {Snapshot} from '../../src/data/types';
 import type {OutcomeGuide} from '../../src/data/outcomeGuide';
-import {answerEmphasis} from '../../src/components/knowledge/answerEmphasis';
 import {saveProjectOutcome} from './projectGuideEdits';
-import '../../src/components/knowledge/note-answer.css';
 
-export function OrganizeProjectOutcome({project,current,disabled,onSaved}:{
-  project:Snapshot['project'];current?:OutcomeGuide;disabled?:boolean;onSaved:()=>void;
+export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
+  snapshot:Snapshot;current?:OutcomeGuide;disabled?:boolean;onSaved:()=>void;
 }) {
   const running=useRef<string|undefined>(undefined);
   const [status,setStatus]=useState('');
   const [error,setError]=useState('');
+  useEffect(()=>desktopHost()?.onOutcomeGuideProgress?.(event=>{
+    if(!event.automatic || event.projectId!==snapshot.project.id || running.current)return;
+    if(event.stage==='failed'){
+      setStatus('');
+      setError('自动整理未完成，原笔记已保留。可手动重试。');
+      return;
+    }
+    setError('');
+    setStatus(event.stage==='saved'?'已自动更新成果笔记。':'正在根据新资料整理成果笔记…');
+  }),[snapshot.project.id]);
+
   async function generate() {
     if(running.current)return;
     const host=desktopHost();
@@ -28,11 +36,11 @@ export function OrganizeProjectOutcome({project,current,disabled,onSaved}:{
         if(event.requestId!==id || running.current!==id)return;
         setStatus(event.stage==='responding'?'Agent 正在整理…':event.stage==='reconnecting'?'正在重新连接 Agent…':'等待 Agent 回复…');
       });
-      const next=await host.generateOutcomeGuide(project.id,id);
+      const next=await host.generateOutcomeGuide(snapshot.project.id,id);
       if(next.id===current?.id) setStatus('资料没有变化，已显示最近一次整理结果。');
       else {
         setStatus('正在保存成果笔记…');
-        await saveProjectOutcome(project,current?.id,next);
+        await saveProjectOutcome(snapshot,current?.id,next);
         setStatus('已整理到成果笔记。');
       }
       onSaved();
@@ -58,7 +66,7 @@ export function ProjectOutcomeContent({outcome,text,onTask,onMaterial}:{
   outcome:OutcomeGuide;text:string;onTask?:(id:string,itemId?:string)=>void;onMaterial?:(id:string)=>void;
 }) {
   return <>
-    <div className="qd-answer-content"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm,answerEmphasis]} components={{img:()=>null}}>{text}</ReactMarkdown></div>
+    <AgentAnswerMarkdown text={text}/>
     <footer className="qsg-sources" aria-label="整理来源">
       {outcome.sources.map(source=>{
         const label=source.id+' · '+source.title+' · '+source.status;

@@ -71,7 +71,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
   const done=tasks.filter(card=>card.state==='done').length;
   const status=running ? running+' 项任务执行中' : !tasks.length ? '尚无任务' : done===tasks.length ? '任务已全部完成' : '当前无任务执行';
   const items=useMemo(()=>getProjectSpaceCollection(library,project.id,snapshot),[library,project.id,snapshot]);
-  const template=useMemo(()=>workspaceNoteTemplate(snapshot,items,!!projectTripSummary(analysis)),[snapshot,items,analysis]);
+  const template=useMemo(()=>workspaceNoteTemplate(snapshot,items,!!projectTripSummary(analysis) || analysis?.projectOutcome?.template==='travel'),[snapshot,items,analysis]);
   const guide=useMemo(()=>projectGuideSummary(snapshot,analysis,template),[snapshot,analysis,template]);
   const plan=useMemo(()=>template==='travel'?tripWithCollection(readTripPlan(library,project.id,project.name),items.map(collectionTripSource)):undefined,[template,library,items,project]);
   useEffect(()=>{

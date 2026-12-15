@@ -28,11 +28,10 @@ export interface TaskAgentComparisonInput {
 }
 export type TaskAgentAlternative = { agentId: string; error: string } |
   { agentId: string; title: string; summary: string; body: string; sourceSessionId: string };
-export type FlightServiceStatus = { configured: boolean; stored: boolean };
 export type FlightQuery = { nonstop?:boolean; from: string; to: string; date: string; returnDate?: string; adults?: number; cabin?: number };
 export type FlightSegment = { airlineLogo?: string; from: string; to: string; airline: string; number: string; departure: string; arrival: string };
-export type FlightOffer = { id: string; airlineLogo?: string; recommended?: boolean; airline: string; number: string; departure: string; arrival: string; minutes: number; stops: number; price: number;
-  currency: string; segments: FlightSegment[]; departureToken?: string; bookingToken?: string };
+export type FlightOffer = { id: string; airlineLogo?: string; airline: string; number: string; departure: string; arrival: string; minutes: number; stops: number; price: number;
+  currency: string; segments: FlightSegment[]; };
 export type FlightFare = { id: string; provider: string; name: string; price: number; currency: string;
   billingCurrencies: string[]; baggage: string[]; canBook: boolean; phone?: string };
 import type {MapBridge} from './mapBridge';
@@ -42,13 +41,7 @@ export type ExternalCollectContent = {text:string} | {image:ArrayBuffer};
 
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   openTaskWebPreview?(url:string):Promise<void>;
-  flightServiceStatus?(): Promise<FlightServiceStatus>;
-  saveFlightServiceKey?(key: string): Promise<FlightServiceStatus>;
-  clearFlightServiceKey?(): Promise<FlightServiceStatus>;
   lookupFlightReferences?(query: FlightQuery): Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
-  searchFlights?(query: FlightQuery & {departureToken?: string}): Promise<FlightOffer[]>;
-  flightBookingFares?(query: FlightQuery & {bookingToken: string}): Promise<FlightFare[]>;
-  proceedFlightBooking?(id: string): Promise<void>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
   recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;
@@ -56,7 +49,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   analyzeNotePictures?(noteId:string,fileIds:string[]):Promise<import('../data/pictureAI').NotePictureAnalysis[]>;
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
-  onOutcomeGuideProgress?(listener:(progress:{requestId:string;stage:string})=>void):()=>void;
+  onOutcomeGuideProgress?(listener:(progress:{requestId:string;stage:string;projectId?:string;automatic?:boolean})=>void):()=>void;
   generateOutcomeGuide?(projectId:string,requestId:string):Promise<import('../data/outcomeGuide').OutcomeGuide>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;

@@ -59,31 +59,35 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const livePlan = chosenEdition ? undefined : travelPlan;
   const currentNote = !chosenEdition && !!outcome;
   const version = livePlan || currentNote ? undefined : publishedVersion;
+  const dayGuides=new Map(outcome?.travel?.days.map(row=>[row.dayId,row]));
   const plannedChapters = livePlan ? livePlan.days.flatMap((day,index) => {
-    if (splitDayId ? day.id!==splitDayId : !day.items.length) return [];
-    const heading = tripDayLabel(livePlan,index);
+    const guide=dayGuides.get(day.id);
+    const text=guide?.text;
+    if (splitDayId ? day.id!==splitDayId : !day.items.length && !text) return [];
+    const startDate=outcome?.travel?.startDate;
+    const heading = tripDayLabel(livePlan,index,text ? startDate : undefined);
     const chapter:GuideChapter = {id:'itinerary-'+day.id,title:day.title ? heading+' · '+day.title : heading,
-      at:'',tasks:[],text:''};
+      at:'',tasks:[],text:text ?? '',pictureIds:guide?.pictureIds};
     return [{chapter,day}];
   }) : [];
   const itinerary = new Map(plannedChapters.map(item=>[item.chapter.id,item]));
   const regular=livePlan ? plannedChapters.map(item=>item.chapter) : currentNote && publishedVersion ? [] : deliveryChapters;
   const chapters:GuideChapter[]=currentNote && outcome && !splitDayId
-    ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome},...regular]
+    ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome,pictureIds:outcome.travel?.pictureIds},...regular]
     : regular;
   const title=version?.title || livePlan?.title || snapshot.project.name;
   const showVersions=travelPlan ? publications.length>0 || deliveryChapters.length>0 : outcome ? publications.length>0 || acceptedEdition : publications.length>1;
   const editionKey=currentNote||livePlan?'':version?.id??'accepted';
   const date=version?.at??chapters.reduce((latest,chapter)=>chapter.at>latest?chapter.at:latest,'');
   const coverDate=date && Number.isFinite(Date.parse(date))?new Date(date).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:snapshot.project.timeZone}):'';
-  const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : currentNote && outcome ? outcome.template : template;
+  const editionTemplate=version ? (isOutcomeNoteTemplate(version.outcomeNoteTemplate) ? version.outcomeNoteTemplate : 'notebook') : livePlan ? 'travel' : currentNote && outcome ? outcome.template : template;
   return <div className="qsg-reader" data-template={editionTemplate}>
     <header className="qsg-cover"><div className="qsg-cover-text">
       <div className="qsg-cover-meta"><span>{version?'已发布成果':'项目成果笔记'}</span>{version && <span>v{version.version}</span>}{currentNote && outcome && <span>{outcomeGuideFormats[editionTemplate]?.label}</span>}</div>
       <h2 className={livePlan ? undefined : guideTitleFont(title)}>{title}</h2>
       {snapshot.project.description && <p>{itineraryDisplayText(snapshot.project.description)}</p>}
       {chapters.length>0 && <div className="qsg-edition"><span><Icon name="list-bullets" size={12}/>{splitDayId && livePlan ? livePlan.days.length : chapters.length} 个章节</span>{coverDate && <time dateTime={date}>{coverDate}</time>}</div>}
-      {canOrganize && <OrganizeProjectOutcome project={snapshot.project} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>}
+      {canOrganize && <OrganizeProjectOutcome snapshot={snapshot} current={outcome} disabled={!ready} onSaved={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>}
     </div><div className="qsg-cover-figure">
       {cover?<img className="qsg-cover-picture" src={cover} alt=""/>:<ProjectCover project={snapshot.project}/>}
       <button type="button" ref={coverButton} aria-label="编辑封面" title="编辑封面" disabled={!ready} aria-haspopup="dialog" onClick={()=>setChoosing(true)}><Icon name="pencil" size={13}/><span>编辑封面</span></button>

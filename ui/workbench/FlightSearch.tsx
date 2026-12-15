@@ -2,7 +2,7 @@ import {createPortal} from 'react-dom';
 import {matchingReturns,quoteLabel,type ReferenceSelection,type SelectedFlight,type SourcedFare} from './flightReferenceSelection';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
-import { desktopHost, type FlightFare, type FlightOffer, type FlightQuery, type FlightServiceStatus } from '../../src/integration/desktop';
+import { desktopHost, type FlightFare, type FlightQuery } from '../../src/integration/desktop';
 import './flight-booking.css';
 import {AtlasModeIcon} from './routeAtlasModes';
 import {FlightSegments} from './FlightSegments';
@@ -11,10 +11,9 @@ import {FlightOptionRow} from './FlightOptionRow';
 import {FlightSearchForm, type FlightSearchDraft} from './FlightSearchForm';
 
 import {airportNames as airports, flightCabins as cabins, boundFromOffer, durationText as duration, fareText as money, savedFlightFields, type SavedBound} from './flightItinerary';
-import {flightSearchLinks} from '../../src/data/flightSearchLinks';
 import type {ReceiptFlightResults} from '../../src/data/receiptFlightResults';
+import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {ReceiptFlightOptions,receiptSearchFields} from './ReceiptFlightOptions';
-const initialRoute = { from:'HKG', to:'DXB' };
 const code = (value: string) => value.trim().split(/\s/)[0].toUpperCase();
 const name = (code: string) => airports[code] || code;
 const validAirport = (value: string) => /^[A-Z]{3}$/.test(value);
@@ -22,34 +21,6 @@ const time = (value: string) => value.slice(11, 16);
 function localDate(now = new Date()) {
   return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
 }
-export function savedFlightSearch(fields: Record<string,string>) {
-  const from=code(fields.from||''), to=code(fields.to||''), date=fields.date?.slice(0,10), returnDate=fields.end?.slice(0,10);
-  if (!validAirport(from) || !validAirport(to) || from===to || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date<localDate() ||
-      (returnDate && (!/^\d{4}-\d{2}-\d{2}$/.test(returnDate) || returnDate<date))) return;
-  const query={from,to,date,returnDate,adults:Number(fields.adults)||1,cabin:Number(fields.cabin)||1};
-  return flightSearchLinks({...query,nonstop:fields.directOnly==='true'});
-}
-
-function exampleFlights(query: FlightQuery): FlightOffer[] {
-  const rows = [
-    { id:'demo-a', airline:'示例航司 A', number:'示例 A1', leave:'10:00', land:'14:35', minutes:515, price:2900, via:'' },
-    { id:'demo-b', airline:'示例航司 B', number:'示例 B1', leave:'09:00', land:'19:00', minutes:840, price:2200, via:'DOH' },
-  ];
-  return rows.map(({id, airline, number, leave, land, minutes, price, via}) => {
-    const departure = query.date+' '+leave, arrival = query.date+' '+land;
-    return {id, airline, number, departure, arrival, minutes, price, currency:'CNY', stops:via ? 1 : 0, segments:via ? [
-      {airline,number,from:query.from,to:via,departure,arrival:query.date+' 15:00'},
-      {airline,number:'示例 B2',from:via,to:query.to,departure:query.date+' 17:00',arrival},
-    ] : [{airline,number,from:query.from,to:query.to,departure,arrival}]};
-  });
-}
-function exampleFares(offer: SelectedFlight): FlightFare[] {
-  return [
-    {id:'demo-basic',provider:offer.airline,name:'基础经济舱',price:offer.price,currency:offer.currency,baggage:['含 1 件手提行李','托运行李另购'],billingCurrencies:[],canBook:false},
-    {id:'demo-flex',provider:offer.airline,name:'灵活经济舱',price:offer.price+450,currency:offer.currency,baggage:['含 1 件手提行李','含 1 件托运行李'],billingCurrencies:[],canBook:false},
-  ];
-}
-
 const flightDate=(value:string)=>new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric',weekday:'short'}).format(new Date(value.slice(0,10)+'T12:00:00'));
 const dayDifference=(from:string,to:string)=>Math.round((Date.parse(to.slice(0,10))-Date.parse(from.slice(0,10)))/86400000);
 function FlightBoundRow({bound,label}:{bound:SavedBound;label:string}){
@@ -96,37 +67,6 @@ function CurrencyNote({fare}:{fare:FlightFare}) {
   </p>;
 }
 
-function FlightServiceSettings() {
-  const host = desktopHost();
-  const [status,setStatus] = useState<FlightServiceStatus>();
-  const [key,setKey] = useState('');
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  useEffect(()=>{
-    let active = true;
-    void host?.flightServiceStatus?.().then(value=>{if(active)setStatus(value);}).catch(()=>{if(active)setError('暂时无法读取服务状态。');});
-    return ()=>{active=false;};
-  },[host]);
-  async function change(remove: boolean) {
-    setError(''); setBusy(true);
-    try {
-      const next = remove ? await host?.clearFlightServiceKey?.() : await host?.saveFlightServiceKey?.(key.trim());
-      if (next) { setStatus(next); setKey(''); }
-    } catch { setError('无法更新密钥，请检查格式和系统钥匙串。'); }
-    finally { setBusy(false); }
-  }
-  if (!host?.flightServiceStatus) return null;
-  return <details className="qd-flight-service">
-    <summary>供应商报价设置{status?.configured?' · 已连接':''}</summary>
-    <form className="qd-flight-actions" onSubmit={event=>{event.preventDefault();void change(false);}}>
-      <label>SerpApi 密钥<input type="password" autoComplete="off" value={key} onChange={event=>setKey(event.target.value)}/></label>
-      <button type="submit" disabled={busy||!key.trim()} className="qd-flight-primary">保存密钥</button>
-      {status?.stored&&<button type="button" disabled={busy} className="qd-flight-link" onClick={()=>void change(true)}>清除本机密钥</button>}
-    </form>
-    {error&&<p role="alert">{error}</p>}
-  </details>;
-}
-
 export function matchesSearch(fields:Record<string,string>,query:FlightQuery) {
   return fields.from===query.from && fields.to===query.to && fields.date?.slice(0,10)===query.date &&
     (fields.end?.slice(0,10)||'')===(query.returnDate||'') && (Number(fields.adults)||1)===(query.adults||1) &&
@@ -145,21 +85,15 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
   const [round,setRound]=useState(!!returnDate);
   const [adults,setAdults]=useState(Number(fields.adults) || 1);
   const [cabin,setCabin]=useState(Number(fields.cabin) || 1);
-  const [query,setQuery]=useState<FlightQuery|undefined>(()=>initialSelection?{from:code(fields.from||''),to:code(fields.to||''),date:fields.date,returnDate:fields.end||undefined,adults,cabin}:undefined);
   const request=useRef(0);
-  const [source,setSource]=useState<'provider'|'agent'|'web'>();
-  const [foundReference,setFoundReference]=useState<ReceiptFlightResults>();
-  const [searchStatus,setSearchStatus]=useState('');
+  const [reply,setReply]=useState<{card?:ReceiptFlightResults;message?:string;nonstop:boolean}>();
   useEffect(()=>()=>{request.current++;},[]);
-  const [outbound,setOutbound]=useState<FlightOffer[]>([]);
-  const [returning,setReturning]=useState<FlightOffer[]>([]);
   const [leave,setLeave]=useState<SelectedFlight|undefined>(initialSelection?.offer);
   const [back,setBack]=useState<SelectedFlight>();
   const [publicReturns,setPublicReturns]=useState<ReferenceSelection[]>(()=>initialSelection?matchingReturns(reference,initialSelection,{from,to}):[]);
   const [fares,setFares]=useState<SourcedFare[]>(initialSelection?.fares||[]);
   const [fareId,setFareId]=useState(initialSelection?.fares[0]?.id||'');
   const [step,setStep]=useState<'search'|'return'|'fares'|'confirm'>(initialSelection?.returning?'return':initialSelection?'fares':'search');
-  const [demo,setDemo]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [sort,setSort]=useState('best');
@@ -171,12 +105,15 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
   const [priceLimit,setPriceLimit]=useState('');
   const [timeAfter,setTimeAfter]=useState('');
   const fareGroup=useId();
-  const draft = { from:code(from),to:code(to),date,returnDate:round ? returnDate : undefined,adults,cabin };
-  const draftLinks=flightSearchLinks({...draft,nonstop:direct});
-  const resultLinks=query?flightSearchLinks({...query,nonstop:direct}):undefined;
-  const original=reference && matchesSearch(receiptSearchFields(reference),draft) ? reference : undefined;
-  const visibleReference=demo || (source==='provider' && outbound.length) ? undefined : foundReference||original;
-  const valid = validAirport(draft.from) && validAirport(draft.to) && draft.from!==draft.to && date>=localDate() && (!round || returnDate>=date);
+  const query = { from:code(from),to:code(to),date,returnDate:round ? returnDate : undefined,adults,cabin,nonstop:direct };
+  const result=busy ? undefined : reply ?? {
+    card:reference && matchesSearch(receiptSearchFields(reference),query) ? reference : undefined,
+    message:matchesSearch(fields,query) ? fields.flightAnswer : undefined,
+    nonstop:fields.directOnly==='true',
+  };
+  const visibleReference=result?.card;
+  const answer=result?.nonstop===direct ? result.message : undefined;
+  const valid = validAirport(query.from) && validAirport(query.to) && query.from!==query.to && date>=localDate() && (!round || returnDate>=date);
   const selected = fares.find(fare=>fare.id===fareId);
   const fareGroups = new Map<string, SourcedFare[]>();
   for (const fare of fares) {
@@ -185,14 +122,12 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     else fareGroups.set(fare.provider, [fare]);
   }
   const cabinName = cabins[cabin-1];
-  const host = desktopHost();
-  const offers = step==='return' ? (publicReturns.length?publicReturns.map(choice=>choice.returning!):returning) : outbound;
-  const currentQuery=query||draft;
+  const offers=publicReturns.map(choice=>choice.returning!);
   const referenceRows=step==='search' && visibleReference ? visibleReference.offers : undefined;
   const currencies=[...new Set((referenceRows||offers).map(o=>o.currency).filter((unit):unit is string=>!!unit))];
   const currencyScope=currencies.includes(currencyFilter)?currencyFilter:currencies.length===1?currencies[0]:'';
   // Money from different currencies or different party sizes cannot be compared numerically.
-  const priceComparable=!!currencyScope && ((!referenceRows && !publicReturns.length) || (currentQuery.adults||1)===1);
+  const priceComparable=!!currencyScope && adults===1;
   type Criteria={stops?:number;price?:number;currency?:string;departure?:string;durationMinutes?:number;minutes?:number;via?:string};
   function applyFilters<T extends Criteria>(rows:T[]) {
     const minutes=(row:T)=>row.durationMinutes??row.minutes??Infinity;
@@ -208,24 +143,26 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
   const amounts=shownRows.flatMap(o=>o.price===undefined?[]:[o.price]);
   const lowest=priceComparable && amounts.length>1 && Math.min(...amounts)!==Math.max(...amounts)?Math.min(...amounts):undefined;
   function selectQuote(choice:ReferenceSelection) {
-    setQuery(draft);setLeave(choice.offer);setBack(undefined);setFares(choice.fares);setFareId(choice.fares[0].id);setError('');
-    if(choice.returning){setPriceLimit('');setTimeAfter('');setMaximumMinutes('');setCurrencyFilter('');setPublicReturns(matchingReturns(visibleReference,choice,draft));setMaxRows(4);setFilter('');setStep('return');}
+    setLeave(choice.offer);setBack(undefined);setFares(choice.fares);setFareId(choice.fares[0].id);setError('');
+    if(choice.returning){setPriceLimit('');setTimeAfter('');setMaximumMinutes('');setCurrencyFilter('');setPublicReturns(matchingReturns(visibleReference,choice,query));setMaxRows(4);setFilter('');setStep('return');}
     else {setPublicReturns([]);setStep('fares');}
   }
 
-  async function run(work:()=>Promise<void>) {
-    setBusy(true); setError('');
-    try { await work(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message.replace(/^Error invoking remote method '[^']+': Error: /,'') : '航班服务暂时不可用。'); }
-    finally { setBusy(false); }
-  }
-  function resetSearch() {
-    request.current++;
-    setSource(undefined);setFoundReference(undefined);setSearchStatus('');setBusy(false);
-    setDemo(false); setFilter(''); setCurrencyFilter(''); setPublicReturns([]); setMaxRows(4); setQuery(undefined); setStep('search'); setOutbound([]); setReturning([]); setLeave(undefined); setBack(undefined); setError('');
-  }
   function changeDraft(patch:Partial<FlightSearchDraft>) {
-    if (busy || demo || Object.keys(patch).some(key=>key!=='direct')) resetSearch();
+    request.current++;
+    setBusy(false);
+    setError('');
+    if (patch.direct!==undefined) {
+      setDirect(patch.direct);
+      if (!busy) return;
+    }
+    setReply(undefined);
+    setFilter('');
+    setCurrencyFilter('');
+    setPriceLimit('');
+    setTimeAfter('');
+    setMaximumMinutes('');
+    setMaxRows(4);
     if (patch.from!==undefined) setFrom(patch.from);
     if (patch.to!==undefined) setTo(patch.to);
     if (patch.date!==undefined) setDate(patch.date);
@@ -233,130 +170,79 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     if (patch.round!==undefined) setRound(patch.round);
     if (patch.adults!==undefined) setAdults(patch.adults);
     if (patch.cabin!==undefined) setCabin(patch.cabin);
-    if (patch.direct!==undefined) setDirect(patch.direct);
   }
   async function search() {
     if (!valid) { setError('请选择不同的机场，并填写有效的出发和返程日期。'); return; }
     if(busy)return;
-    if(demo)resetSearch();
+    const host=desktopHost();
+    if (!host?.lookupFlightReferences) {
+      setError('请在 QuanDeck 桌面端连接 Agent 后搜索航班。');
+      return;
+    }
     const sequence=++request.current;
-    const current=()=>request.current===sequence;
-    const queryConditions={...draft,nonstop:direct};
-    setDemo(false);setQuery(draft);setBusy(true);setError('');setMaxRows(4);
-    setSearchStatus('正在查询航班…');
+    setBusy(true);
+    setError('');
+    setMaxRows(4);
     try {
-      const providerReady=!host?.flightServiceStatus || (await host.flightServiceStatus().catch(()=>undefined))?.configured;
-      if(!current())return;
-      if(host?.searchFlights && providerReady){
-        try {
-          const next=await host.searchFlights(queryConditions);
-          if(!current())return;
-          setOutbound(next);setFoundReference(undefined);setSource('provider');setSearchStatus('');
-          return;
-        } catch {if(!current())return;}
+      const result=await host.lookupFlightReferences(query);
+      if (sequence!==request.current) return;
+      const message=result.message?.trim();
+      const card=result.card?.offers.length ? {...result.card,directOnly:result.card.directOnly===true} : undefined;
+      if (card && !matchesSearch(receiptSearchFields(card),query)) {
+        setReply({message,nonstop:direct});
+        setError('返回的航班与当前查询条件不一致，请重新搜索。');
+        return;
       }
-      if(host?.lookupFlightReferences){
-        setSearchStatus('正在核对所选日期的航班和票价…');
-        const result=await host.lookupFlightReferences(queryConditions);
-        if(!current())return;
-        if(result.card?.offers.length){
-          const card={...result.card,directOnly:result.card.directOnly===true};
-          if(!matchesSearch(receiptSearchFields(card),draft))throw Error('查询结果与当前航班条件不一致。');
-          setFoundReference(card);setSource('agent');setOutbound([]);setSearchStatus(result.message||'');
-          return;
-        }
-        setSearchStatus(result.message||'暂未查到有来源的航班，可打开下方页面按当前条件查价。');
-      }else if(!host){
-        window.open(draftLinks.google,'_blank','noopener,noreferrer');
-        setSearchStatus('可在 Google Flights 查看此次查询，或在 KAYAK 比价。');
-      }else{
-        setSearchStatus('可在 Google Flights 或 KAYAK 按当前条件查看最新航班。');
-      }
-    } catch {
-      if(!current())return;
-      setSearchStatus('本次未能核实新报价，可重试或按当前条件打开比价。');
+      setReply({card,message,nonstop:direct});
+      if (!card && !message) setError('Agent 未返回航班或说明，请重新搜索。');
+    } catch (reason) {
+      if (sequence!==request.current) return;
+      setError(reason instanceof Error ? reason.message.replace(/^Error invoking remote method '[^']+': Error: /,'') : 'Agent 查询失败，请重试。');
     } finally {
-      if(current())setBusy(false);
+      if (sequence===request.current) setBusy(false);
     }
-    if(current())setSource(previous=>previous||'web');
   }
-  function example() {
-    const day=new Date(); day.setDate(day.getDate()+42);
-    const sample={...initialRoute,date:localDate(day),adults:1,cabin:1};
-    setFrom(sample.from); setTo(sample.to); setDate(sample.date); setRound(false); setAdults(1); setCabin(1);
-    resetSearch(); setQuery(sample); setSource('provider'); setDemo(true); setDirect(false); setPriceLimit(''); setTimeAfter(''); setSort('best'); setMaximumMinutes(''); setOutbound(exampleFlights(sample));
+  function pickReturn(offer:SelectedFlight) {
+    const paired=publicReturns.find(choice=>choice.returning===offer);
+    if(!paired)return;
+    setBack(offer);
+    setFares(paired.fares);
+    setFareId(paired.fares[0].id);
+    setStep('fares');
   }
-  async function loadFares(last:SelectedFlight) {
-    if (!query) return;
-    await run(async()=>{
-      const next = demo ? exampleFares(last) : last.bookingToken && host?.flightBookingFares ?
-        await host.flightBookingFares({...query,bookingToken:last.bookingToken}) : [];
-      if(next.every(f=>f.currency===next[0]?.currency))next.sort((a,b)=>a.price-b.price);
-      setFares(next); setFareId(next[0]?.id ?? ''); setStep('fares');
-    });
-  }
-  async function pick(offer: SelectedFlight) {
-    if (!query) return;
-    if (step==='return') {
-      setBack(offer);
-      const paired=publicReturns.find(choice=>choice.returning===offer);
-      if(paired){setFares(paired.fares);setFareId(paired.fares[0].id);setStep('fares');return;}
-      await loadFares(offer);
-      return;
-    }
-    setLeave(offer); setBack(undefined);
-    if (!query.returnDate) { await loadFares(offer); return; }
-    await run(async()=>{
-      if (!host?.searchFlights || !offer.departureToken) throw Error('该去程的返程报价暂不可用，可在 Google Flights 继续查看。');
-      setReturning(await host.searchFlights({...query,nonstop:direct,departureToken:offer.departureToken})); setPriceLimit(''); setTimeAfter(''); setMaximumMinutes(''); setCurrencyFilter(''); setMaxRows(4); setFilter(''); setStep('return');
-    });
-  }
-  async function confirmFare() {
-    if(!query||!selected)return;
-    if(!demo && selected.canBook && host?.flightBookingFares) {
-      const bookingToken=(back||leave)?.bookingToken;
-      if(!bookingToken)return;
-      await run(async()=>{
-        const latest=await host.flightBookingFares!({...query,bookingToken});
-        const matches=latest.filter(f=>f.provider===selected.provider && f.name===selected.name && f.currency===selected.currency &&
-          JSON.stringify(f.baggage)===JSON.stringify(selected.baggage));
-        const match=matches.find(f=>f.price===selected.price && f.canBook) || matches[0];
-        setFares(latest);setFareId(match?.id||latest[0]?.id||'');
-        if(!match || !match.canBook){setError('所选预订方案已失效，请重新选择报价。');return;}
-        if(match.price!==selected.price){setError('票价已从 '+money(selected.price,selected.currency)+' 更新为 '+money(match.price,match.currency)+'，请重新确认。');return;}
-        setStep('confirm');
-      });
-      return;
-    }
-    setError('');setStep('confirm');
+  function searchFields() {
+    return {
+      adults:String(adults),cabin:String(cabin),directOnly:String(direct),
+      flightAnswer:answer||'',
+      flightReference:visibleReference?JSON.stringify({...visibleReference,kind:'flights'}):'',
+    };
   }
   function saveQuery() {
     if (!valid) return;
-    const sameRoute=matchesSearch(fields,draft);
+    const sameRoute=matchesSearch(fields,query);
     save?.({
       ...(sameRoute ? {} : { title:'',departure:'',arrival:'',price:'',currency:'',airline:'',source:'',details:'',itinerary:'' }),
-      category:'航班',from:draft.from,to:draft.to,date:draft.date,end:draft.returnDate||'',
+      category:'航班',from:query.from,to:query.to,date:query.date,end:query.returnDate||'',
       fromCity:sameRoute?fields.fromCity||'':'',toCity:sameRoute?fields.toCity||'':'',
-      viaCities:sameRoute?fields.viaCities||'':'',directOnly:String(direct),
-      flightReference:visibleReference?JSON.stringify({...visibleReference,kind:'flights'}):'',
-      adults:String(draft.adults),cabin:String(draft.cabin),
+      viaCities:sameRoute?fields.viaCities||'':'',
+      ...searchFields(),
     });
   }
   function saveFlight() {
-    if(!leave||!query||demo)return;
+    if(!leave)return;
     const fare=selected?{name:selected.name,provider:selected.provider,price:selected.price,currency:selected.currency,baggage:selected.baggage,
       sourceUrl:selected.sourceUrl,checkedAt:selected.checkedAt,priceBasis:selected.priceBasis}:undefined;
     save?.(savedFlightFields({version:1,outbound:boundFromOffer(leave),returning:back&&boundFromOffer(back),fare},{
-      adults:String(query.adults||1),cabin:String(query.cabin||1),source:demo?'示例票价':'查询时报价',details:fare?.name||''}));
+      ...searchFields(),source:'查询时报价',details:fare?.name||''}));
   }
   const surface=useRef<HTMLElement>(null);
   useEffect(()=>{surface.current?.closest('dialog')?.scrollTo(0,0);},[step]);
   return <section ref={surface} className="qd-flight" data-stage={step} aria-label="航班预订">
-    {demo&&<p className="qd-flight-notice" role="status">示例数据 · 航班和价格均为演示</p>}
     {step==='search'&&<FlightSearchForm value={{from,to,date,returnDate,round,adults,cabin,direct}}
-      onChange={changeDraft} onSearch={search} busy={busy} empty={!query&&!visibleReference&&!busy&&!error}/>}
-    {step==='search'&&searchStatus&&<p role="status" className="qd-flight-notice">{searchStatus}</p>}
-    {((step==='search' && (visibleReference || (query && source==='provider' && (!busy||outbound.length>0)))) || step==='return')&&<section className={referenceRows?'qfc-agent-page':undefined} aria-label={referenceRows?'参考航班':'航班搜索结果'}>
+      onChange={changeDraft} onSearch={search} busy={busy} empty={!visibleReference&&!answer&&!busy&&!error}/>}
+    {error&&<p className="qd-flight-error" role="alert">{error}</p>}
+    {step==='search'&&busy&&<p role="status" className="qd-flight-notice">Agent 正在查询航班…</p>}
+    {(referenceRows || step==='return')&&<section className={referenceRows?'qfc-agent-page':undefined} aria-label={referenceRows?'参考航班':'航班搜索结果'}>
       {step==='return'&&leave&&<FlightRow offer={leave} bound="已选去程" />}
       <div className="qd-flight-filter"><div className="qfc-filter-pills">
         {['全部筛选','中转','价格','起飞时间','时长'].map(item=><button type="button" key={item} aria-expanded={filter===item} aria-pressed={item==='中转'?direct:item==='价格'?!!(priceLimit||currencyFilter):item==='起飞时间'?!!timeAfter:item==='时长'?!!maximumMinutes:undefined} onClick={()=>setFilter(filter===item?'':item)}>{item==='全部筛选'&&<Icon name="sliders" size={13}/>} {item}{item!=='全部筛选'&&<Icon name="chevron-down" size={12}/>}</button>)}
@@ -368,7 +254,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
         {(filter==='全部筛选'||filter==='时长')&&<label>最长时长（小时）<input type="number" min="0" step=".5" value={maximumMinutes} onChange={e=>setMaximumMinutes(e.target.value)}/></label>}
         <button type="button" className="qd-flight-link" onClick={()=>setFilter('')}>完成</button>
       </div>}</div>
-      <header className="qd-flight-section"><h3>{step==='return'?'推荐返程航班':'推荐出发航班'}</h3><div className="qd-flight-actions">
+      <header className="qd-flight-section"><h3>{step==='return'?'返程航班':'出发航班'}</h3><div className="qd-flight-actions">
         {step==='return'&&<button type="button" className="qd-flight-link" disabled={busy} onClick={()=>{setStep('search');setError('');}}>返回去程</button>}
         <select aria-label="航班排序" value={sort==='price'&&!priceComparable?'best':sort} onChange={e=>setSort(e.target.value)}><option value="best">综合排序</option><option value="price" disabled={!priceComparable}>价格从低到高</option><option value="minutes">用时最短</option></select></div>
       </header>
@@ -376,12 +262,13 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
       {!shownRows.length&&<p>{(referenceRows||offers).length?'没有符合当前筛选的航班。':'当前条件没有搜到航班。'}</p>}
       {shownReferences&&visibleReference ? shownReferences.length>0&&<ReceiptFlightOptions result={{...visibleReference,offers:shownReferences.slice(0,maxRows)}} pick={selectQuote} choose={chooseReference}
         tagFor={o=>lowest!==undefined && o.price===lowest?'最低价':undefined}/> :
-      <div className="qd-flight-results">{filtered.slice(0,maxRows).map((offer,index)=><FlightRow key={offer.id+'-'+index} offer={offer} bound={step==='return'?'返程':'去程'}
-        tag={lowest!==undefined&&offer.price===lowest?'最低价':offer.recommended&&offers.length>1?'推荐':undefined} price={currentQuery.returnDate?'往返':'单程'}
-        footer={<button type="button" className="qd-flight-primary" disabled={busy} onClick={()=>void pick(offer)}>选这班</button>}/>)}</div>}
+      <div className="qd-flight-results">{filtered.slice(0,maxRows).map((offer,index)=><FlightRow key={offer.id+'-'+index} offer={offer} bound="返程"
+        tag={lowest!==undefined&&offer.price===lowest?'最低价':undefined} price="往返"
+        footer={<button type="button" className="qd-flight-primary" disabled={busy} onClick={()=>pickReturn(offer)}>选这班</button>}/>)}</div>}
       {shownRows.length>maxRows&&<button type="button" className="qd-flight-secondary qfc-more" onClick={()=>setMaxRows(n=>n+4)}>更多航班 <Icon name="chevron-down" size={12}/></button>}
     </section>}
-    {query&&leave&&(step==='fares'||step==='confirm')&&<>
+    {step==='search'&&answer&&<div role="status"><AgentAnswerMarkdown className="qfc-answer" text={answer}/></div>}
+    {leave&&(step==='fares'||step==='confirm')&&<>
       <div className="qfc-selection-heading">
         {step==='confirm'&&reviewHeader?createPortal(<>
           <button type="button" className="qfc-back-to-fares" aria-label="返回票价" title="返回票价" disabled={busy} onClick={()=>{setStep('fares');setError('');}}><Icon name="chevron-left" size={18}/></button>
@@ -412,7 +299,7 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
             {fare.priceBasis&&<small className="qfc-quote-basis">{fare.priceBasis}</small>}
             <strong className="qd-fare-card-total">{money(fare.price,fare.currency)}</strong>
           </label>)}</div>
-        </section>) : <p>当前航班没有可直接打开的票价方案，可以在 Google Flights 继续查询。</p>}
+        </section>) : <p>当前航班没有可核对的票价方案。</p>}
         <footer className="qd-flight-dock">
           <div className="qd-fare-dock-row">
             <div><h4>{selected?quoteLabel(selected,query.adults||1):'航班参考价'}</h4><span>{query.adults} 位成人</span></div>
@@ -420,9 +307,8 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
           </div>
           <div className="qd-fare-dock-row qd-fare-dock-actions">
             {selected&&<details className="qd-fare-breakdown"><summary>查看费用明细</summary><PriceDetails fare={selected}/></details>}
-            <div className="qd-flight-actions">{save&&<button type="button" disabled={demo || busy} title={demo?'示例航班不加入行程':undefined} className="qd-flight-secondary" onClick={saveFlight}><Icon name="plus" size={14}/>加入行程</button>}
-              {selected?<button type="button" className="qd-flight-primary" disabled={busy} onClick={()=>void confirmFare()}>{selected.canBook?'继续预订':'核对行程'}</button>:
-                <a href={resultLinks?.google} target="_blank" rel="noreferrer">在 Google Flights 查看 ↗</a>}</div>
+            <div className="qd-flight-actions">{save&&<button type="button" className="qd-flight-secondary" onClick={saveFlight}><Icon name="plus" size={14}/>加入行程</button>}
+              {selected&&<button type="button" className="qd-flight-primary" onClick={()=>setStep('confirm')}>核对行程</button>}</div>
           </div>
           {selected&&<CurrencyNote fare={selected}/>}
         </footer>
@@ -447,20 +333,14 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
           <PriceDetails fare={selected}/>
           <div className="qd-fare-due"><span>{quoteLabel(selected,query.adults||1)}</span><strong>{money(selected.price,selected.currency)}</strong></div>
           {selected.phone&&<p>电话预订 · {selected.phone}</p>}
-          {!demo&&selected.canBook&&host?.proceedFlightBooking ? <button type="button" disabled={busy} className="qd-flight-primary" onClick={()=>void run(async()=>{await host.proceedFlightBooking!(selected.id);})}>前往供应商预订 ↗</button>:
-            selected.sourceUrl?<a className="qd-flight-primary" href={selected.sourceUrl} target="_blank" rel="noreferrer">查看报价来源 ↗</a>:null}
-          {save&&<button type="button" disabled={demo} title={demo?'示例航班不加入行程':undefined} className="qd-flight-secondary" onClick={saveFlight}><Icon name="plus" size={14}/>加入行程</button>}
+          {selected.sourceUrl&&<a className="qd-flight-primary" href={selected.sourceUrl} target="_blank" rel="noreferrer">查看报价来源 ↗</a>}
+          {save&&<button type="button" className="qd-flight-secondary" onClick={saveFlight}><Icon name="plus" size={14}/>加入行程</button>}
           <CurrencyNote fare={selected}/>
         </aside>
       </section>}
     </>}
-    {step==='search'&&valid&&<div className="qd-flight-actions qfc-search-helpers">
-        {save&&valid&&!demo&&<button type="button" className="qd-flight-secondary" onClick={saveQuery}>保存查询到笔记</button>}
-        {valid&&<a href={draftLinks.google} target="_blank" rel="noreferrer">打开 Google Flights ↗</a>}
-        {valid&&<a href={draftLinks.kayak} target="_blank" rel="noreferrer">在 KAYAK 比价 ↗</a>}
-      </div>}
-    {step==='search'&&<footer className="qfc-options"><FlightServiceSettings/><details><summary>演示</summary><button type="button" className="qd-flight-link" onClick={example}>体验香港 → 迪拜示例</button></details></footer>}
-    {busy&&step!=='search'&&<p role="status">正在读取或打开预订选项…</p>}
-    {error&&<p className="qd-flight-error" role="alert">{error} {query&&step!=='search'&&<a href={resultLinks?.google} target="_blank" rel="noreferrer">打开 Google Flights ↗</a>}</p>}
+    {step==='search'&&save&&valid&&<div className="qd-flight-actions qfc-search-helpers">
+      <button type="button" className="qd-flight-secondary" disabled={busy} onClick={saveQuery}>保存查询到笔记</button>
+    </div>}
   </section>;
 }

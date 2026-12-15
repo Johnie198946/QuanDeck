@@ -13,6 +13,17 @@
 .qpa-collection-calendar [data-kind=place] { --event-fill:#cfe3af; }
 .qpa-collection-calendar [data-kind=event] { --event-fill:#ffeec4; }
 .qpa-collection-calendar [data-kind=all-day] { --event-fill:#e7d2f2; }
+.qpa-collection-calendar [data-kind=transport] { --event-fill:#cfe5fb; }
+.qpa-collection-calendar [data-kind=activity] { --event-fill:#cfeaca; }
+.qpa-collection-calendar [data-kind=food] { --event-fill:#ffd9bc; }
+.qpa-collection-calendar [data-kind=stay] { --event-fill:#ddd7ff; }
+.qpa-collection-calendar [data-kind=other] { --event-fill:#ffeec4; }
+.qpa-cal-legend { display:flex; gap:12px; margin-right:auto; margin-left:12px; font-size:11px; color:#515653; }
+.qpa-cal-legend span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+.qpa-cal-legend span::before { content:""; width:9px; height:9px; border-radius:3px; background:var(--event-fill); }
+@container collection-calendar (max-width:570px) {
+  .qpa-cal-legend { display:none; }
+}
 .qpa-collection-calendar [data-kind=followup] { --event-fill:#fee0d6; }
 
 .qpa-collection-calendar .qpa-cal-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:nowrap; gap:8px; margin:0 0 10px; }
@@ -208,3 +219,26 @@ html[data-workbench=desktop] dialog.qpa-calendar-dialog[data-trip-picker] :is(.q
   margin:0;overflow:hidden;text-align:start;text-overflow:ellipsis;white-space:nowrap;color:var(--qr-muted);font-size:12px;
 }
 .qpa-calendar-dialog[data-trip-picker] .qr-place-online {font-size:11px;color:var(--qr-muted);}
+
+.qpa-cal-itinerary {
+  max-height:min(32vh,280px);
+  overflow:auto;
+  border-top:1px solid var(--qs-line,#e5e5e5);
+  margin-top:12px;
+  padding:14px 4px 0 0;
+  overscroll-behavior:contain;
+}
+.qpa-cal-itinerary h3 { margin:0 0 8px; font-size:14px; font-weight:600; }
+.qpa-cal-itinerary .qd-answer-content { font-size:13px; line-height:1.65; }
+
+.qpa-collection-calendar .qpa-cal-hours[data-detailed] { --qpa-hour:60px; }
+.qpa-collection-calendar .qpa-cal-event[data-compact] {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding-block:0;
+  white-space:nowrap;
+}
+.qpa-cal-event[data-compact] .qpa-cal-event-title { overflow:hidden; text-overflow:ellipsis; }
+.qpa-cal-event[data-compact] .qpa-cal-event-title svg { display:none; }
+.qpa-cal-itinerary p.qpa-cal-unconfirmed { color:#666; font-size:12px; margin:0 0 10px; }

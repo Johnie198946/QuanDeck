@@ -9,12 +9,13 @@ import './note-header.css';
 
 interface Props {
   plan:TripPlan;
+  guideDays?:number;
   busy:boolean;
   timeZone:string;
   onScheduled:()=>void;
   onChange:(change:(plan:TripPlan)=>TripPlan|Promise<TripPlan>,message:string)=>Promise<boolean>;
 }
-export function TripScheduleControl({plan,busy,timeZone,onChange,onScheduled}:Props) {
+export function TripScheduleControl({plan,guideDays,busy,timeZone,onChange,onScheduled}:Props) {
   const length=plan.schedule?.dayCount;
   const [choosingDate,setChoosingDate]=useState(false);
   const dateButton=useRef<HTMLButtonElement>(null);
@@ -47,13 +48,13 @@ export function TripScheduleControl({plan,busy,timeZone,onChange,onScheduled}:Pr
     if(saved && days)onScheduled();
   }
   async function saveStartDate(date?:string) {
-    const saved=await onChange(current=>({...current,schedule:{automaticIds:[],heldIdeaIds:[],...current.schedule,startDate:date}}),date?'出发日期已保存':'已清除出发日期');
+    const saved=await onChange(current=>({...current,schedule:{automaticIds:[],heldIdeaIds:[],...current.schedule,startDate:date,dateSource:date ? undefined : 'cleared'}}),date?'出发日期已保存':'已清除出发日期');
     if(!saved)throw Error('出发日期未保存，请重试。');
   }
   return <div className="qd-header-controls qd-header-controls--compact" role="group" aria-label="行程日期">
     <label className="qd-header-select"><Icon name="list-bullets" size={14}/>
       <select aria-label="旅行天数" value={length??''} disabled={busy} onChange={e=>void selectLength(e.target.value)}>
-        <option value="">天数未定</option>
+        <option value="">{guideDays ? '攻略 '+guideDays+' 天' : '天数未定'}</option>
         {length!==undefined && length>MAX_TRIP_DAYS && <option value={length} disabled>{length} 天</option>}
         {Array.from({length:MAX_TRIP_DAYS},(_,i)=><option key={i+1} value={i+1}>{i+1} 天</option>)}
       </select>

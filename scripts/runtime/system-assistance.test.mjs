@@ -64,12 +64,29 @@ test('standalone flight lookup uses the public web tool without a saved notebook
   const driver = createRuntimeDriver({getConnection:()=>connection});
   try {
     const receipt = await driver.assist({...input, kind:'flight-lookup', prompt:'CHECK_NOTE_LINK',
-      noteLinks:['https://www.google.com/travel/flights'], projectId:'flight-search'});
+      projectId:'flight-search'});
     assert.equal(receipt.toolPolicy,'native-web-search');
     assert.equal(receipt.webLookupCompleted,true);
     assert.equal(receipt.contextPolicy,'new-isolated-session');
     assert.equal(receipt.noteConversation,undefined);
     assert.deepEqual(driver.listRuns(),[]);
+  } finally { await driver.close(); }
+});
+
+test('Claude flight searches expose native search without any preselected websites', async () => {
+  const sdk = {query:({options})=>({close(){},async *[Symbol.asyncIterator](){
+    assert.deepEqual(options.tools,['WebSearch']);
+    assert.equal((await options.canUseTool('WebSearch',{query:'flight schedule'})).behavior,'allow');
+    assert.equal((await options.canUseTool('Bash',{command:'none'})).behavior,'deny');
+    yield {type:'system',subtype:'init',session_id:'claude-flights',tools:['WebSearch']};
+    yield {type:'result',subtype:'success',session_id:'claude-flights',is_error:false,result:'only the timetable is available'};
+  }})};
+  const driver = createRuntimeDriver({getConnection:()=>({...connection,tool:'claude'}),systemSdk:sdk});
+  try {
+    const receipt = await driver.assist({...input,kind:'flight-lookup',tool:'claude',projectId:'flight-search'});
+    assert.equal(receipt.toolPolicy,'native-web-search');
+    assert.equal(receipt.output.answer,'only the timetable is available');
+    assert.equal(receipt.webLookupCompleted,false);
   } finally { await driver.close(); }
 });
 

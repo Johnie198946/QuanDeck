@@ -147,6 +147,15 @@ button.qsg-chip:hover {border-color:currentColor;}
 .qsg-locate {display:inline;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;}
 .qsg-locate:is(:hover,:focus-visible) span {text-decoration:underline;text-underline-offset:.18em;}
 .qsg-empty-day {color:var(--qsg-muted);}
+.qsg-reader[data-template=travel] .qsg-body:has(.qd-answer-content) {max-width:100%;line-height:1.8;}
+.qsg-reader[data-template=travel] .qd-answer-content :is(p,ol,ul) {max-width:75ch;}
+.qsg-reader[data-template=travel] .qd-answer-table th {white-space:nowrap;}
+.qsg-reader[data-template=travel] .qd-answer-table td:first-child {min-width:12ch;font-weight:550;}
+.qsg-reader[data-template=travel] .qd-answer-content a {text-underline-offset:.18em;color:var(--qr-info);}
+.qsg-day-details {margin-top:14px;}
+.qsg-day-details .qd-answer-content>ul {padding:0;list-style:none;}
+.qsg-day-details .qd-answer-content>ul>li {margin-block:7px;line-height:1.8;}
+.qsg-day-details .qd-answer-content>ul+p {color:var(--qsg-muted);font-size:13px;}
 .qsg-visits {list-style:none;margin:12px 0 0;padding:0;}
 .qsg-visits>li {display:flex;align-items:start;gap:clamp(12px,2cqi,22px);padding:16px 0;border-top:1px solid var(--qsg-line);}
 .qsg-visit-copy {min-width:0;flex:1;}

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {readAgentFlightCard,receiptFlightResults} from '../src/data/receiptFlightResults';
 
 import {originalReceiptFlight,receiptFlightKey} from '../src/data/noteFlightReferences';
-import {flightSearchLinks} from '../src/data/flightSearchLinks';
 import type {NoteReceipt,ReceiptAnchor} from '../src/data/noteReceipts';
 import type {KnowledgeNote} from '../src/data/knowledgeNotes';
 
@@ -61,8 +60,3 @@ assert.equal(originalReceiptFlight(blockId,ticketNote,[{...anchor,receipts:[sibl
 assert.equal(originalReceiptFlight(blockId,{...ticketNote,receiptEdits:{'reply-1':'会议结束'}},[anchor]),undefined);
 const structuredRow={...ticketRow,travelCards:[readAgentFlightCard({...roundtrip,from:'LHR',to:'CDG',offers:[{airline:'Sample Air'}]})!]};
 assert.equal(originalReceiptFlight('receipt-flight:'+receiptFlightKey(ticketRow,0),ticketNote,[{...anchor,receipts:[structuredRow]}])?.offers[0].airline,'Sample Air');
-
-const liveLinks=flightSearchLinks({from:'LHR',to:'CDG',date:'2028-04-03',returnDate:'2028-04-14',adults:2,cabin:3,nonstop:true});
-assert.equal(new URL(liveLinks.kayak).pathname,'/flights/LHR-CDG/2028-04-03/2028-04-14/business/2adults');
-assert.equal(new URL(liveLinks.kayak).searchParams.get('fs'),'stops=0');
-assert.match(new URL(liveLinks.google).searchParams.get('q')||'',/Nonstop flights from LHR to CDG on 2028-04-03 round trip returning 2028-04-14 2 adults in business class/);
