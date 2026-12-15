@@ -1,7 +1,7 @@
 import {Icon} from '../ui/Icon';
 import {receiptFlightInput,receiptFlightKey,type TravelReply} from '../../data/noteFlightReferences';
 import {createContext, useContext, useMemo, type ReactNode} from 'react';
-import {completeFlightOffer,embeddedFlightCards,textFlightPlans} from '../../data/flightReplyFormats';
+import {combineReplyPlans,orderTimetable,completeFlightOffer,embeddedFlightCards,textFlightPlans,timetableGroups} from '../../data/flightReplyFormats';
 import {FlightPriceReferences,type FlightReferenceRow} from '../../../ui/workbench/FlightPriceReferences';
 import {FlightReplyPlans,flightPlansFromOffers,type ReplyPlan} from '../../../ui/workbench/FlightReplyPlans';
 import {receiptFlightResults} from '../../data/receiptFlightResults';
@@ -15,6 +15,10 @@ import {ReceiptRouteCard} from '../../../ui/workbench/ReceiptRouteCard';
 
 export const SaveReceiptFlight = createContext<((key:string, fields:Record<string,string>)=>Promise<boolean>) | undefined>(undefined);
 
+function flightIdentity(number:string,departure?:string){
+  return number.replace(/[ -]/g,'').toUpperCase()+'|'+(departure?.slice(-5)??'');
+}
+
 export function TravelReceiptContent({reply, body, edited, children}:{
   reply:TravelReply; body:string; edited?:boolean; children:ReactNode;
 }) {
@@ -25,10 +29,20 @@ export function TravelReceiptContent({reply, body, edited, children}:{
     const request=reply.travelRequest || reply.title;
     const flightInput=receiptFlightInput(reply,body,note?.title);
     const cards:ReactNode[]=[];
-    const embedded=authored?.some(card=>card?.kind==='flights')?[]:embeddedFlightCards(body,request);
-    const markdown=textFlightPlans(body);
+    const embedded=embeddedFlightCards(body,request);
+    const queries=[...(authored??[]),...embedded].filter(card=>card?.kind==='flights');
+    const dates=queries.flatMap(card=>[card.date,card.returnDate].filter((date):date is string=>!!date));
+    const returnDates=new Set(queries.flatMap(card=>card.returnDate?[card.returnDate]:[]));
+    const routes=queries.flatMap(card=>(card.offers??[]).flatMap(offer=>{
+      if(!card.returnDate)return [];
+      const from=offer.returnSegments?.[0].from ?? offer.segments?.at(-1)?.to;
+      const to=offer.returnSegments?.at(-1)?.to ?? offer.segments?.[0].from;
+      return from && to?[{from,to,date:card.returnDate}]:[];
+    }));
+    const markdown=textFlightPlans(body,dates,routes);
     const itineraries:ReplyPlan[]=[];
     const references:FlightReferenceRow[]=[];
+    const knownFlights=new Set<string>();
     let hasRoute=false, hasFlights=false, hasPlaces=false;
     function addFlight(input:ReturnType<typeof receiptFlightResults>,index:number) {
       if(!input)return;
@@ -36,16 +50,21 @@ export function TravelReceiptContent({reply, body, edited, children}:{
       const saved=inline && !edited && lookup?.('receipt-flight:'+key);
       const before=receiptSearchFields(input), after=saved && receiptSearchFields(saved);
       const sameSearch=before.from && before.to && before.date && after && ['from','to','date','end','adults','cabin','directOnly'].every(field=>before[field]===after[field]);
-      const result=sameSearch && saved ? saved : input;
+      const response=sameSearch && saved ? saved : input;
       const onSave=saveFlight && ((fields:Record<string,string>)=>saveFlight(key,fields));
-      itineraries.push(...flightPlansFromOffers(result,itineraries.length,onSave));
-      for(const item of result.references ?? []){
-        references.push({...item,sourceUrl:item.sourceUrl || result.sourceUrl,queryDate:result.date,queryReturnDate:result.returnDate});
-      }
-      const other=result.offers.filter(row=>!completeFlightOffer(result,row));
-      if(other.length || (!result.offers.length && !result.references?.length && !markdown?.plans.length)){
-        cards.push(<ReceiptFlightCards key={key} result={{...result,offers:other,references:undefined}}
-          inline={inline} savedQuery={Boolean(sameSearch)} onSave={onSave}/>);
+      for(const [groupIndex,result] of timetableGroups(response).entries()){
+        for(const item of result.references ?? []){
+          references.push({...item,sourceUrl:item.sourceUrl || response.sourceUrl,queryDate:response.date,queryReturnDate:response.returnDate});
+        }
+        for(const offer of result.offers){
+          if(offer.flightNumber)knownFlights.add(flightIdentity(offer.flightNumber,offer.departure));
+        }
+        itineraries.push(...flightPlansFromOffers(result,itineraries.length,onSave));
+        const other=result.offers.filter(row=>!completeFlightOffer(result,row));
+        if(other.length || (!result.offers.length && !result.references?.length && !markdown?.plans.length)){
+          cards.push(<ReceiptFlightCards key={key+':'+groupIndex} result={{...result,offers:other,references:undefined}}
+            receipt={reply} inline={inline} savedQuery={Boolean(sameSearch)} onSave={onSave}/>);
+        }
       }
       hasFlights=true;
     }
@@ -62,10 +81,23 @@ export function TravelReceiptContent({reply, body, edited, children}:{
         if(route){cards.push(<ReceiptRouteCard key={'route'+index} route={route}/>);hasRoute=true;}
       }
     }
-    // Text-only receipts predate structured agent replies. Recover only recognizable records.
-    if(!hasFlights && !markdown?.plans.length)addFlight(receiptFlightResults({...flightInput,allowQueryOnly:!edited}),-1);
-    const plans=itineraries.length?{plans:itineraries,comparisons:[],caveats:[]}:markdown;
-    if(plans?.plans.length)cards.unshift(<FlightReplyPlans key={receiptFlightKey(reply,-1)} data={plans} receipt={reply} inline={inline}/>);
+    // A reply can contain a partial card (even just calendar prices) AND a timetable.
+    // Keep the original card as the authority for a repeated itinerary.
+    if(!markdown?.plans.length){
+      const text=receiptFlightResults({...flightInput,allowQueryOnly:!edited && !hasFlights});
+      if(!hasFlights)addFlight(text,-1);
+      else if(text?.offers.length){
+        const extra=text.offers.filter(o=>o.flightNumber && !knownFlights.has(flightIdentity(o.flightNumber,o.departure)));
+        if(extra.length)addFlight({...text,offers:extra,references:undefined},-1);
+      }
+    }
+    const plans=itineraries.length
+      ? {...(markdown??{comparisons:[],caveats:[]}),plans:combineReplyPlans(itineraries,markdown?.plans)}
+      : markdown;
+    if(plans?.plans.length){
+      const inbound=orderTimetable(plans.plans,returnDates);
+      cards.unshift(<FlightReplyPlans inbound={inbound} key={receiptFlightKey(reply,-1)} data={plans} receipt={reply} inline={inline}/>);
+    }
     if(references.length)cards.push(<FlightPriceReferences key="references" rows={references} receipt={reply}/>);
     if(!hasPlaces){
       const continuation=/^(?:请|麻烦|那)?(?:列出来|列一下|列出它们|还有哪些|其他的|还有呢|list them|what else)[！!？?。\s]*$/iu.test(request.trim());

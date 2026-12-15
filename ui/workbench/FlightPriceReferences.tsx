@@ -69,10 +69,18 @@ function ReferenceRow({item,receipt}:{item:FlightReferenceRow;receipt:TravelRepl
 
 export function FlightPriceReferences({rows,receipt}:{rows:FlightReferenceRow[];receipt:TravelReply}) {
   if(!rows.length)return null;
+  const matching:FlightReferenceRow[]=[],others:FlightReferenceRow[]=[];
+  for(const row of rows)(referenceMeta(row).other?others:matching).push(row);
+  const renderRow=(item:FlightReferenceRow,index:number)=>
+    <ReferenceRow key={[item.route,item.fare,item.date,index].join('|')} item={item} receipt={receipt}/>;
   return <section className="qfc-ticket qfc-agent qfc-price-references" aria-label="参考票价">
-    <header><AtlasModeIcon mode="flight" size={17}/><strong>参考票价</strong><span>具体班次待核实</span></header>
+    <header><AtlasModeIcon mode="flight" size={17}/><strong>参考票价</strong><span>这些报价未提供具体班次</span></header>
     <SaveProjectFlightScope><div className="qfc-reference-list">
-      {rows.map((item,index)=><ReferenceRow key={[item.route,item.fare,item.date,index].join('|')} item={item} receipt={receipt}/>)}
+      {matching.map(renderRow)}
+      {!!others.length && <details className="qfc-other-dates">
+        <summary>其他日期的参考价 · {others.length} 条</summary>
+        {others.map(renderRow)}
+      </details>}
     </div></SaveProjectFlightScope>
   </section>;
 }

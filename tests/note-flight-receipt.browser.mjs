@@ -74,8 +74,9 @@ try {
   assert.match(await page.locator('[data-comment-kind="task"] .qn-comment-quote').first().innerText(),/深圳或者香港.*东京或者大阪/);
   const original=answer.locator('.qnr-original-reply > summary');
   assert.equal(await answer.locator('.qnr-original-reply[open]').count(),0);
-  await page.getByRole('button',{name:'补查具体航班'}).click();
+  await page.getByRole('button',{name:'查看当天全部航班'}).click();
   const followUp=page.getByRole('textbox',{name:'追问',exact:true});
+  assert.match(await followUp.inputValue(),/全部航班.*暂无报价/);
   assert.match(await followUp.inputValue(),/航空公司、航班号、当地起降时间/);
   await followUp.fill('');
   await ticket.locator('summary').press('Enter');
@@ -110,9 +111,12 @@ try {
   assert.equal(await ticket.locator('.qfc-fare-reference').count(),3);
   assert.equal(await ticket.locator('.qfc-reference-mismatch').count(),2);
   assert.doesNotMatch(await ticket.innerText(),/2034-02-04/);
+  assert.doesNotMatch(await ticket.innerText(),/示例航空/);
+  assert.match(await ticket.innerText(),/USD 230/);
+  await ticket.locator('.qfc-other-dates > summary').press('Enter');
   assert.match(await ticket.innerText(),/示例航空/);
   assert.equal(await answer.locator('.qft-bound').count(),0);
-  await page.getByRole('button',{name:'补查具体航班'}).waitFor();
+  await page.getByRole('button',{name:'查看当天全部航班'}).waitFor();
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/references.png'});
   await setReply('多航段日历参考。',{...card,offers:[],references:[
     {route:'甲地 → 乙地',fare:'HKD 990 单程',sourceUrl:'https://example.org/outbound'},
@@ -175,6 +179,7 @@ try {
   if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/flight-legs.png'});
 
   const pairedText=[
+    '这里是很长的机票查询说明，详细内容可在原文中阅读。',
     '以下机票按 2034 年 3 月 20 日出发，1 成人经济舱，人民币含税价。',
     '## 机票价格对比',
     '|去程|返程|合计/人|备注|','|---|---|---|---|',
@@ -193,6 +198,12 @@ try {
   await setReply(pairedText);
   const choices=plans.locator('.qfp-option');
   await choices.nth(1).waitFor();
+  assert.doesNotMatch(await plans.innerText(),/很长的机票查询说明|另一班晚班机/);
+  assert.equal(await answer.locator('.qnr-original-reply[open]').count(),0);
+  const advice=plans.locator('.qfp-advice > summary');
+  await advice.press('Enter');
+  assert.match(await plans.innerText(),/另一班晚班机/);
+  await advice.press('Enter');
   const first=choices.first(),second=choices.nth(1);
   const boxA=await first.boundingBox(),boxB=await second.boundingBox();
   assert.equal(boxA.y,boxB.y);
@@ -212,10 +223,13 @@ try {
   await plans.locator('.qfp-more summary').press('Enter');
   assert.equal(await plans.locator('.qfp-row').count(),2);
   await plans.locator('.qfp-row').first().getByRole('button',{name:/查看方案 X/}).click();
+  // The comparison switches views before focusing the card on the next frame.
+  await first.and(page.locator(':focus')).waitFor();
   assert.ok(await first.evaluate(node=>node===document.activeElement));
   await second.locator('.qft-quote summary').click();
   assert.match(await second.innerText(),/另购托运行李/);
   await original.click();
+  assert.match(await answer.locator('.qnr-original-reply').innerText(),/很长的机票查询说明/);
   assert.match(await answer.locator('.qnr-original-reply').innerText(),/另一班晚班机/);
   await second.getByRole('button',{name:'收藏到成果笔记'}).click();
   await second.getByRole('button',{name:'已收藏'}).waitFor();
@@ -225,6 +239,10 @@ try {
 
   await setReply('多组结构化结果。',[card,...['QA511','QA611'].map((number,i)=>({...card,offers:[
     {...card.offers[0],price:3000+i*500,segments:[leg('HKG','KIX','2034-02-04',number)]}]}))]);
+  const schedule=plans.locator('.qfp-schedule-row');
+  await schedule.nth(2).waitFor();
+  assert.equal(await schedule.count(),3);
+  await plans.getByRole('button',{name:'并排对比'}).click();
   await choices.nth(2).waitFor();
   assert.equal(await plans.count(),1);
   assert.equal(await choices.count(),3);
@@ -237,6 +255,71 @@ try {
   assert.ok(await choices.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth)));
   await plans.getByRole('button',{name:'下一方案'}).click();
   await page.waitForFunction(()=>document.querySelector('.qn-comment-body .qfp-rail').scrollLeft>=305);
+
+  const timetable={kind:'flights',from:'HKG',to:'KIX',date:'2034-02-04',
+    offers:Array.from({length:12},(_,i)=>({
+      segments:[{...leg('HKG','KIX','2034-02-04',(i%2?'HX':'UO')+(810+i)),airline:i%2?'香港航空':'香港快运'}],
+      ...(i%2?{}:{currency:'HKD',price:1700+i*20,priceBasis:'每人单程'}),
+    }))};
+  await setReply('本次能查到的班次，包括尚未报价的航班。',timetable);
+  await schedule.nth(11).waitFor();
+  assert.equal(await schedule.count(),12);
+  assert.match(await schedule.last().innerText(),/香港航空 HX821/);
+  assert.match(await schedule.last().innerText(),/价格待核对/);
+  assert.match(await schedule.first().innerText(),/08:15.*12:30/);
+  assert.ok(await schedule.evaluateAll(nodes=>nodes.every((n,i)=>!i || n.offsetTop>nodes[i-1].offsetTop)));
+  const airlines=plans.getByRole('combobox',{name:'筛选航空公司'});
+  await airlines.selectOption('香港航空');
+  assert.equal(await schedule.count(),6);
+  assert.doesNotMatch(await plans.locator('.qfp-schedule').innerText(),/香港快运/);
+  await schedule.first().locator('summary').press('Enter');
+  await plans.locator('.qfp-choice').first().getByRole('button',{name:'收藏到成果笔记'}).waitFor();
+  await schedule.first().locator(':scope > summary').press('Enter');
+  await airlines.selectOption('');
+  await plans.scrollIntoViewIfNeeded();
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/flight-list.png'});
+  await plans.evaluate(el=>el.style.width='285px');
+  assert.ok(await schedule.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth)));
+  const separate={...card,offers:[
+    {segments:[leg('HKG','KIX','2034-02-04','QA801')]},
+    {returnSegments:[leg('KIX','HKG','2034-02-15','QA802')]},
+    {returnSegments:[leg('KIX','HKG','2034-02-15','QA803')],price:800,currency:'HKD',priceBasis:'单程'},
+  ]};
+  await setReply('分程时间表',separate);
+  const groups=plans.getByRole('group',{name:'按行程筛选'});
+  await groups.getByRole('button',{name:'返程 2'}).click();
+  assert.equal(await schedule.count(),2);
+  assert.match(await schedule.first().innerText(),/QA802/);
+  assert.match(await schedule.first().innerText(),/KIX → HKG/);
+  assert.match(await schedule.first().innerText(),/02\/15/);
+  assert.match(await schedule.last().innerText(),/HKD 800/);
+  const pick=plans.locator('.qfp-choice').first();
+  await pick.getByRole('button',{name:'收藏到成果笔记'}).click();
+  await pick.getByRole('button',{name:'已收藏'}).waitFor();
+  await openComments();
+  await groups.getByRole('button',{name:'返程 2'}).click();
+  await pick.getByRole('button',{name:'已收藏'}).waitFor();
+  await plans.locator('.qfp-choice').last().getByRole('button',{name:'收藏到成果笔记'}).waitFor();
+
+  await setReply(pairedText,{...card,offers:[],references:[{route:'香港 → 大阪',fare:'HKD 900 起'}]});
+  await choices.nth(1).waitFor();
+  assert.equal(await ticket.locator('.qfc-fare-reference').count(),1);
+  assert.equal(await choices.count(),2);
+
+  await setReply('去程与返程分别列出。',[
+    {kind:'flights',from:'KIX',to:'HKG',date:card.returnDate,offers:[{segments:[leg('KIX','HKG',card.returnDate,'QA942')]}]},
+    {kind:'flights',from:'HKG',to:'KIX',date:card.date,offers:[{segments:[leg('HKG','KIX',card.date,'QA941')]}]},
+  ]);
+  await groups.getByRole('button',{name:'返程 1'}).waitFor();
+  assert.match(await schedule.first().innerText(),/QA941/);
+  assert.match(await schedule.last().innerText(),/QA942/);
+  assert.equal(await plans.locator('.qfp-collect').count(),2);
+
+  await setReply('只提供了出发时间。',{kind:'flights',from:'HKG',to:'KIX',date:card.date,
+    offers:[{airline:'测试航空',flightNumber:'QA761',departure:'15:50'}]});
+  const partial=answer.locator('.qd-flight-row').filter({hasText:'QA761'});
+  await partial.getByRole('button',{name:'收藏到资料'}).click();
+  await partial.getByRole('button',{name:'已收藏'}).waitFor();
 
   card.offers[0].returnSegments[0].from='KIX';
   await setReply('更新为原机场返程。',card);

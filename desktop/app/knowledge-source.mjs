@@ -505,10 +505,10 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   const selectedConversation = selectionOnly ? chain.slice(-8).map(item => ({
     question: item.question, answer: item.answer.slice(0, 4000),
     ...(item.travelCards?.some(card=>card.kind==='flights') && {flightSearch:item.travelCards.filter(card=>card.kind==='flights')
-      .map(({from,to,date,directOnly})=>({from,to,date,directOnly}))}),
+      .map(({from,to,date,returnDate,adults,cabin,directOnly})=>({from,to,date,returnDate,adults,cabin,directOnly}))}),
   })) : [];
   const noteAgentWeb = selectionOnly && ['codex','claude'].includes(connection.tool);
-  const travelGuide = noteTravelCardInstructions?.(selectionOnly ? '' : [question,selection.quote,last?.question,last?.answer].join(' '),
+  const travelGuide = noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer].filter(Boolean).join(' '),
     new Date().toISOString(),Intl.DateTimeFormat().resolvedOptions().timeZone,selectionOnly);
   const agentToolGuide = noteAgentWeb
     ? '根据用户需求自行判断是否需要联网。涉及实时或外部事实时，使用只读网页工具核对，再给结论和可核对来源。查询时只使用完成任务所需的公开信息。缺少必须的条件时向用户追问。'

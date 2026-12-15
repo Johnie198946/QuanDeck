@@ -1,4 +1,6 @@
 import {selectReference,quoteProvider as sourceName,type ReferenceSelection} from './flightReferenceSelection';
+import type {FlightReceipt} from '../../src/data/receiptFlightCollection';
+import {SaveProjectFlight} from './SaveProjectFlight';
 import {FlightOptionRow} from './FlightOptionRow';
 import {FlightSegments} from './FlightSegments';
 import {airportNames,durationText,fareText} from './flightItinerary';
@@ -32,7 +34,34 @@ function offerDayOffset(o:ReceiptFlightOption){
     return Math.round((Date.parse(o.arrival.slice(0,10))-Date.parse(o.departure.slice(0,10)))/864e5);
   }
 }
-export function ReceiptFlightOptions({result,choose,pick,tagFor}:{result:ReceiptFlightResults;choose?:(fields:Fields)=>void;pick?:(selection:ReferenceSelection)=>void;tagFor?:(row:ReceiptFlightOption)=>string|undefined;compact?:boolean}){
+// A partial timetable is useful research, even without enough details to
+// construct a ticket. Keep search dates separate from explicitly timed legs.
+function partialMaterial(result:ReceiptFlightResults,row:ReceiptFlightOption) {
+  const carrier=[row.airline,row.flightNumber].filter(Boolean).join(' · ');
+  const legs=(segments:ReceiptFlightOption['segments'],label:string)=>segments?.map(s=>
+    [label,s.airline,s.number,s.from,s.departure,'→',s.to,s.arrival].filter(Boolean).join(' '));
+  const route=[result.from||'出发地待核对',result.to||'目的地待核对'].join(' → ');
+  const offset=offerDayOffset(row);
+  const times=[row.departure||'起飞时间待核对',row.arrival||'到达时间待核对'].join(' → ')+
+    (offset && !row.arrival?.includes('-')?' ('+(offset>0?'+':'')+offset+' 天)':'');
+  const source=row.sourceUrl||result.sourceUrl;
+  const body=[
+    carrier,
+    result.date && '查询出发日 '+result.date,
+    result.returnDate && '查询返程日 '+result.returnDate,
+    ...(legs(row.segments,'去程') ?? [route,times]),
+    ...(legs(row.returnSegments,'返程') ?? []),
+    row.durationMinutes && durationText(row.durationMinutes),
+    row.stops===0 && !row.via?'直飞':row.stops?row.stops+' 次中转':undefined,row.via,
+    row.price!==undefined && row.currency?fareText(row.price,row.currency):'价格待核对',
+    row.priceBasis,row.additionalPrice,source,
+    ...(row.otherQuotes||[]).map(q=>[fareText(q.price,q.currency),q.priceBasis,q.sourceUrl].filter(Boolean).join(' · ')),
+    result.checkedAt && '查价时间 '+result.checkedAt,
+  ].filter(Boolean).join('\n');
+  return {title:carrier,body};
+}
+
+export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result:ReceiptFlightResults;receipt?:FlightReceipt;choose?:(fields:Fields)=>void;pick?:(selection:ReferenceSelection)=>void;tagFor?:(row:ReceiptFlightOption)=>string|undefined}){
   const fields=receiptSearchFields(result),route=[fields.from||result.from,fields.to||result.to].filter(Boolean).join('–');
   const rows=result.offers;
   if(!rows.length && result.references?.length)return null;
@@ -45,6 +74,10 @@ export function ReceiptFlightOptions({result,choose,pick,tagFor}:{result:Receipt
       const selection=pick && selectReference(result,o,{from:fields.from,to:fields.to});
       const carrier=o.airline.replace(/\s*等航司$/,'');
       return <FlightOptionRow key={[o.airline,o.flightNumber,o.departure,o.arrival,i].join('|')} tag={tagFor?.(o)} carriers={[{airline:carrier,number:o.flightNumber||''}]} offeredLogo={o.airlineLogo}
+        actions={receipt?.projectId && receipt.taskId && <div className="qfc-agent-actions">
+          <small>{date||'日期待核对'}{source?' · '+sourceName(source):''}</small>
+          <SaveProjectFlight receipt={receipt} material={partialMaterial(result,o)}/>
+        </div>}
         date={date?date.slice(5).replace('-','/'): '日期待核对'} bound="出发航班" times={from||to?(from||'待查')+'–'+(to||'待查'):'时间待核对'}
         dayOffset={offerDayOffset(o)} carrier={[o.airline,o.flightNumber].filter(Boolean).join(' · ')} duration={o.durationMinutes?durationText(o.durationMinutes):'时长待核对'}
         route={[outbound,returning].filter(Boolean).join(' / ')} stops={o.stops===0&&!o.via?'直飞':o.stops!==undefined&&o.stops>0?o.stops+' 次中转':o.via?'转机':'经停待核对'}

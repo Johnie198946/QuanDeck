@@ -6,7 +6,6 @@
   font:14px/1.55 var(--font-sans,system-ui); color:var(--qr-ink); white-space:normal;
   container-type:inline-size; font-variant-numeric:tabular-nums;
 }
-.qfp-summary {line-height:1.65; text-wrap:pretty; overflow-wrap:anywhere}
 .qfp-plans :is(button,summary,a):focus-visible {outline:2px solid var(--qr-success); outline-offset:2px}
 .qfp-navigation,.qfp-badges {display:flex; align-items:center; gap:6px; flex-wrap:wrap}
 .qfp-navigation span {color:var(--qr-muted); font-size:13px; margin-inline-end:auto}
@@ -78,17 +77,67 @@
   .qfp-option .qft-price-row > div > div + div {grid-area:2/1/3/-1}
   .qfp-option .qft-price-row button {grid-area:1/2}
 }
-.qfp-search,.qfp-search button,.qfp-more summary,.qfp-advice > div {display:flex; align-items:center; gap:6px}
+.qfp-search,.qfp-search button,:is(.qfp-more,.qfp-advice) > summary,.qfp-advice > div {display:flex; align-items:center; gap:6px}
 .qfp-search {gap:18px; justify-content:end; font-size:12px}
-.qfp-search button,.qfp-more summary {cursor:pointer}
+.qfp-search button,:is(.qfp-more,.qfp-advice) > summary {cursor:pointer}
 .qfp-search button:hover {text-decoration:underline}
 .qfp-more {border-block:1px solid var(--qr-line)}
-.qfp-more summary {justify-content:space-between; list-style:none; padding-block:9px; font-size:13px; font-weight:600}
-.qfp-more[open] summary svg {transform:rotate(180deg)}
+:is(.qfp-more,.qfp-advice) > summary {justify-content:space-between; list-style:none; padding-block:9px; font-size:13px; font-weight:600}
+:is(.qfp-more,.qfp-advice)[open] > summary svg {transform:rotate(180deg)}
 .qfp-row {display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding-block:10px; border-top:1px solid var(--qr-line)}
 .qfp-row > div:first-child {flex:1 0 min(180px,100%); font-size:13px; overflow-wrap:anywhere}
 .qfp-row > div:first-child > div {font-size:12px; color:var(--qr-muted)}
-.qfp-advice {line-height:1.8; white-space:pre-line; text-wrap:pretty; overflow-wrap:anywhere}
+.qfp-advice {line-height:1.8; text-wrap:pretty; overflow-wrap:anywhere}
+.qfp-advice .qd-answer-content {white-space:pre-line}
 .qfp-advice > div {justify-content:space-between; color:var(--qr-success); margin-bottom:5px}
 .qfp-plans strong[data-answer-highlight] {white-space:nowrap; font-variant-numeric:tabular-nums}
 .qfp-plans :is(.qfc-primary,.qfc-light):disabled {background:var(--qr-hover); color:var(--qr-success); border-color:transparent; cursor:default}
+
+.qfp-switch {display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.qfp-switch strong {margin-inline-end:auto;font-weight:600}
+.qfp-switch select {max-width:45%;border-radius:16px;border:1px solid var(--qr-line);background:var(--qr-surface);height:31px;padding:0 8px;cursor:pointer}
+.qfp-switch .qfc-light {font-size:13px;min-height:31px;padding:4px 10px}
+.qfp-navigation {justify-content:end}
+.qfp-schedule {background:var(--qr-surface);border:1px solid var(--qr-line);border-radius:14px;padding-inline:12px}
+.qfp-choice + .qfp-choice {border-top:1px solid var(--qr-line)}
+.qfp-schedule-row>summary {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(76px,24%) 14px;
+  gap:8px;align-items:center;cursor:pointer;list-style:none;padding:12px 0;overflow-wrap:anywhere;
+}
+.qfp-schedule-row>summary::-webkit-details-marker {display:none}
+.qfp-schedule-row>summary:hover b {color:var(--qr-success)}
+.qfp-schedule-row[open]>summary>svg {transform:rotate(180deg)}
+.qfp-schedule-row[open] {padding-bottom:12px}
+.qfp-schedule-row>.qfp-option {margin-top:8px}
+.qfp-directions {display:grid;gap:9px;min-width:0}
+.qfp-direction {display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) minmax(88px,32%);gap:8px}
+.qfp-direction .qfc-airline-logos {display:flex;flex-wrap:wrap;max-width:24px}
+.qfp-direction .qfc-airline-logo {width:22px;height:22px;object-fit:contain;margin:0}
+.qfp-direction b {font-size:15px;white-space:nowrap;letter-spacing:-.02em}
+.qfp-direction sup {font-size:10px}
+.qfp-direction small,.qfp-cost small {display:block;font-size:12px;color:var(--qr-muted);line-height:1.5}
+.qfp-cost {text-align:end;font-size:14px}
+.qfp-cost .qfc-reference-mismatch {display:inline-block;color:var(--qr-warning)}
+.qfp-choice {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:start}
+.qfp-choice>.qfp-collect {margin-block:16px;padding:5px 9px;min-height:30px;font-size:12px}
+.qfp-choice>[role=alert] {grid-column:1/-1;color:var(--qr-danger);padding-bottom:8px}
+@container (max-width:510px) {
+  .qfp-choice .qfp-direction {grid-template-columns:auto minmax(0,1fr);gap:2px 6px}
+  .qfp-choice .qfp-direction>span:last-child {grid-column:2;display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px}
+  .qfp-choice {gap:0 5px}
+  .qfp-direction .qfc-airline-logos {align-self:start}
+  .qfp-schedule-row>summary {gap:4px}
+  .qfp-schedule {padding-inline:8px}
+}
+@container (max-width:355px) {
+  .qfp-choice .qfp-schedule-row>summary {grid-template-columns:minmax(0,1fr) 14px}
+  .qfp-choice .qfp-schedule-row>summary>svg {grid-area:1/2}
+  .qfp-choice .qfp-cost {grid-row:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+  .qfp-choice .qfp-direction b {font-size:13px}
+  .qfp-choice .qfp-collect svg {display:none}
+}
+
+.qfp-bounds {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.qfp-bounds button {background:transparent;border:1px solid var(--qr-line);border-radius:99px;font-size:12px;padding:4px 10px;cursor:pointer}
+.qfp-bounds button[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface);border-color:transparent}
+.qfp-group-heading {grid-column:1/-1;font-size:13px;padding-top:10px;color:var(--qr-success)}

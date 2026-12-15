@@ -55,6 +55,7 @@ try {
       borderWidth:frame.borderInlineStartWidth,radius:frame.borderRadius,
     };
   }));
+  assert.deepEqual(values.map(row=>row.kind),['task','question','idea']);
   assert.deepEqual(Object.fromEntries(values.map(row=>[row.kind,row.label])),{task:'任务',question:'提问',idea:'想法'});
   for(const field of ['color','border','background']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
   for(const frame of values) {

@@ -83,7 +83,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const [cameraRevision,setCameraRevision]=useState(0);
   const [chosenTab,setTab]=useState<typeof contextTabs[number]>();
   const [mapView,setMapView]=useState<PlaceView>();
-  const [commentId,setCommentId]=useState<string>();
+  const [commentTarget,setCommentTarget]=useState<{id:string}>();
   const [commentHost,setCommentHost]=useState<HTMLDivElement|null>(null);
   const [storyControls,setStoryControls]=useState<HTMLDivElement|null>(null);
   const split=useRef<HTMLDivElement>(null), contextPane=useRef<HTMLElement>(null);
@@ -214,7 +214,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
       });
       setAnnotation(undefined);
       setCommentFilter('all');
-      setCommentId('manual:'+item.id);
+      setCommentTarget({id:'manual:'+item.id});
     } catch { setAnnotationError('批注保存失败，请重试。'); }
     finally { setSavingAnnotation(false); }
   }
@@ -248,7 +248,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   },[commentRequest]);
   function open(next:ReadingView,source?:HTMLElement) {
     if(next.kind==='comments') {
-      if(next.id){setCommentId(next.id);setCommentFilter(filter=>filter==='mine' && !next.id!.startsWith('manual:') ? 'all' : filter);}
+      if(next.id){setCommentTarget({id:next.id});setCommentFilter(filter=>filter==='mine' && !next.id!.startsWith('manual:') ? 'all' : filter);}
       showContext('comments',source);
       return;
     }
@@ -340,7 +340,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     open({kind:'messages',receiptIds:taskReplies.map(row => row.id)}, source);
   }
   const visibleMessages=view.kind==='messages' && view.receiptIds ? messages.filter(update=>view.receiptIds!.includes(update.receipt?.id ?? update.id)) : messages;
-  return <ReadingDetailContext.Provider value={{open,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentId,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{count:taskReplies.length,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
+  return <ReadingDetailContext.Provider value={{open,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{count:taskReplies.length,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
     <div ref={root} className="qr-reading-layout" data-open={isOpen || undefined} data-cover={!!cover || undefined}
       onClickCapture={event=>{
         if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;

@@ -86,10 +86,42 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
   anchors:ReceiptAnchor[]; projects:Snapshot[]; includeDeliveries:boolean; read?:string[];
   onRead:(id:string)=>void; onOpen:OpenNoteReceipt;
 }) {
-  const [expanded,setExpanded]=useState<string>();
-  const [history,setHistory]=useState<Record<string,boolean>>({});
+  const [open,setOpen]=useState<{id:string;latest?:string}>();
+  const expanded=open?.id;
+  const [history,setHistory]=useState<Record<string,string|undefined>>({});
+  const group=useRef<HTMLElement>(null);
+  const follow=useRef<'scroll'|'focus'|undefined>(undefined);
   const reading=useReadingDetail();
-  const records=uniqueReceipts(anchors);
+  const records=uniqueReceipts(anchors).reverse();
+  const current=records.find(row=>row.id===expanded);
+  const newest=current?.kind==='回复' ? records.filter(row=>row.kind==='回复' &&
+    row.projectId===current.projectId && row.taskId===current.taskId).at(-1) : undefined;
+
+  // Follow a new turn only when the user was reading this task in the viewport.
+  // Reopening an older turn explicitly is stable until the next reply arrives.
+  useLayoutEffect(()=>{
+    if(!follow.current && (!newest || newest.id===open?.latest))return;
+    const card=group.current?.querySelector<HTMLElement>('.qnr-record[data-expanded=true]');
+    const scroller=card?.closest<HTMLElement>('.qr-reading-main');
+    const bounds=card?.getBoundingClientRect(), view=scroller?.getBoundingClientRect();
+    if(newest && newest.id!==open?.latest) {
+      const editing=document.activeElement?.matches('textarea,input,[contenteditable=true]');
+      const visible=bounds && view && bounds.bottom>view.top && bounds.top<view.bottom;
+      if(!visible || editing || !window.getSelection()?.isCollapsed) {setOpen(undefined);return;}
+      follow.current=card?.contains(document.activeElement)?'focus':'scroll';
+      setOpen({id:newest.id,latest:newest.id});
+      if(reading?.commentsActive && !reading.current && reading.commentTarget?.id==='receipt:'+expanded)
+        reading.open({kind:'comments',id:'receipt:'+newest.id});
+      return;
+    }
+    if(!follow.current)return;
+    const focus=follow.current==='focus';
+    follow.current=undefined;
+    if(!card || !scroller || !bounds || !view)return;
+    if(bounds.top<view.top || bounds.top>view.top+view.height/2)
+      scroller.scrollTop+=bounds.top-view.top-48;
+    if(focus)card.querySelector<HTMLButtonElement>('.qnr-record-head')?.focus({preventScroll:true});
+  },[newest?.id,open]);
   const tasks=new Map<string,{projectId:string;taskId:string;title:string;received:boolean}>();
   for(const anchor of anchors) {
     for(const source of anchor.sources ?? []) {
@@ -103,33 +135,32 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
     const rows=records.filter(row=>row.projectId===task.projectId && row.taskId===task.taskId &&
       (includeDeliveries || row.kind!=='成果' || !row.entry));
     const replies=rows.filter(row=>row.kind==='回复');
-    const older=replies.slice(1);
-    const showHistory=history[key] || older.some(row=>row.id===expanded);
-    const visible=showHistory ? rows : rows.filter(row=>row.kind!=='回复' || row===replies[0]);
+    const older=replies.slice(0,-1);
+    const latest=replies.at(-1)?.id;
+    const showHistory=(!!latest && history[key]===latest) || older.some(row=>row.id===expanded);
+    const visible=showHistory ? rows : rows.filter(row=>row.kind!=='回复' || row===replies.at(-1));
     const unread=older.filter(row=>!row.silent && !read?.includes(row.id)).length;
-    return <section key={key} className="qnr-inline-receipt" aria-label={'任务回执 · '+task.title}>
-      <header>
+    return <section key={key} ref={current && rows.includes(current)?group:undefined} className="qnr-inline-receipt" aria-label={'任务回执 · '+task.title}>
+      {(!task.received || !replies.length || older.length>0) && <header>
         {(!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
           {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>}
         {!!older.length && <button type="button" className="qnr-history" aria-expanded={showHistory} onClick={()=>{
-          if(older.some(row=>row.id===expanded))setExpanded(undefined);
-          setHistory(prev=>({...prev,[key]:!showHistory}));
+          if(older.some(row=>row.id===expanded))setOpen(undefined);
+          setHistory(prev=>({...prev,[key]:showHistory?undefined:latest}));
         }}>
           <Icon name={showHistory?'chevron-down':'chevron-right'} size={13}/>历史回复 {older.length}
           {!!unread && <span> · {unread} 未读</span>}
         </button>}
-        <button type="button" className="qd-link qnr-source-link" aria-label={'查看任务 · '+task.title}
-          onClick={()=>onOpen(task)}>{tasks.size>1 ? task.title : '查看任务'}<Icon name="arrow-right" size={12}/></button>
-      </header>
+      </header>}
       {!!visible.length && <ul className="qnr-records">{visible.map(row=>
         <HtmlAnnotationScope key={row.id} scope={reading && isCommentReceipt(row) && project && !project.tasks[row.taskId]?.manualClosure ? receiptAnnotationScope(row) : undefined}
           onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message inline={row.id===latestId?'latest':'normal'} expanded={expanded===row.id}
           unread={!row.silent && !read?.includes(row.id)} onOpen={onOpen}
-          onComment={reading && isCommentReceipt(row) ? el=>reading.open({kind:'comments',id:'receipt:'+row.id},el) : undefined} onSelect={()=>{
-            if(expanded===row.id){setExpanded(undefined);return;}
-            setExpanded(row.id);
-            if(reading?.commentsActive && isCommentReceipt(row))reading.open({kind:'comments',id:'receipt:'+row.id});
+          onSelect={()=>{
             if(!row.silent && !read?.includes(row.id))onRead(row.id);
+            if(expanded===row.id){setOpen(undefined);return;}
+            setOpen({id:row.id,latest});
+            if(reading?.commentsActive && isCommentReceipt(row))reading.open({kind:'comments',id:'receipt:'+row.id});
           }}/></HtmlAnnotationScope>
       )}</ul>}
     </section>;

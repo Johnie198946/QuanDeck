@@ -23,9 +23,11 @@ export function readAgentTravelReply(raw:string):{reply:string; travelCards?:Age
     if (!envelope || typeof envelope!=='object' || !('version' in envelope) || envelope.version!==1 ||
         !('cards' in envelope) || !Array.isArray(envelope.cards)) return fallback;
     const cards:AgentTravelCard[]=[];
-    for (const item of envelope.cards.slice(0,24)) {
+    // A timetable may use one card per departure. The envelope already has a size limit.
+    for (const [index,item] of envelope.cards.entries()) {
       if (!item || typeof item!=='object') continue;
       if (item.kind==='flights') {const card=readAgentFlightCard(item);if(card)cards.push(card);}
+      if (index>=24) continue;
       if (item.kind==='places') {const card=readReceiptPlaces(item);if(card)cards.push(card);}
       if (item.kind==='route') {const route=readReceiptRoute(item);if(route)cards.push({...route,kind:'route'});}
     }

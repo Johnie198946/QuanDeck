@@ -152,3 +152,21 @@ assert.equal(flightReplyPresentation(compact.replace('AB108','pending'))?.plans.
 assert.equal(flightReplyPresentation(independent.replace('USD','日元'))?.plans[0].result.offers[0].currency,'JPY');
 assert.equal(flightReplyPresentation(independent.replace('USD','港元'))?.plans[0].result.offers[0].currency,'HKD');
 console.log('Verified English columns, separate one-way rows, multi-plan grouping, explicit fare units and packed outbound/return cells.');
+
+const timetable=[
+  '## 2032 年 7 月 16 日 HKG → KIX',
+  '|航班号|起降时间|价格|','|---|---|---|',
+  '| HX-200 | 08:05–12:15 | 暂无报价 |',
+  '| UO 202 | 09:00–13:20 | HK$201 |',
+  '| 暂无 |未确认| HK$99 |',
+  '| HX204 | 22:55–01:15 +1 | — |',
+].join('\n');
+const timed=flightReplyPresentation(timetable)?.plans;
+assert.deepEqual(timed?.map(p=>[p.result.date,p.result.offers[0].airline,p.result.offers[0].price]),[
+  ['2032-07-16','香港航空',undefined],['2032-07-16','香港快运',201],['2032-07-16','香港航空',undefined],
+]);
+assert.equal(timed?.[2].result.offers[0].arrival,'2032-07-17T01:15');
+assert.equal(flightReplyPresentation(timetable.replace('HKG','SZX 或 HKG')),undefined);
+assert.equal(flightReplyPresentation(timetable.replace('HKG','2032-08-07 HKG')),undefined);
+assert.equal(flightReplyPresentation(timetable.replace('价格|','票价|').replace('HK$201','¥201'))?.plans[1].result.offers[0].price,undefined);
+assert.equal(flightReplyPresentation(timetable.replace('2032 年','')),undefined);

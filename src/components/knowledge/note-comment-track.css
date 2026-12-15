@@ -2,7 +2,7 @@
 ::highlight(qn-comment-active) { background-color:#ffe59b; text-decoration:underline solid #ae831b; }
 ::highlight(qn-comment-applied) { background-color:#dff0dd; text-decoration:underline solid #639564; }
 .qn-comment-pins { position:absolute; inset:0; pointer-events:none; }
-.qn-comment-pin { position:absolute; z-index:3; transform:translateY(-50%); display:inline-flex; align-items:center; justify-content:center; gap:2px; height:24px; min-width:24px; padding:3px 4px; border-radius:7px; border:1px solid #e3d3a1; color:#775b14; background:#fffaf0; pointer-events:auto; cursor:pointer; }
+.qn-comment-pin { position:absolute; z-index:3; transform:translate(-100%,-50%); display:inline-flex; align-items:center; justify-content:center; gap:2px; height:24px; min-width:24px; padding:3px 4px; border-radius:7px; border:1px solid #e3d3a1; color:#775b14; background:#fffaf0; pointer-events:auto; cursor:pointer; }
 .qn-comment-pin[data-selected=true],.qn-comment-pin:hover { background:#ffedb8; border-color:#bc9430; }
 .qn-comment-pin small {font-size:10px;}
 .qn-comment-ack { position:absolute; bottom:-4px; right:-4px; display:grid; place-items:center; width:12px; height:12px; background:#287a50; color:white; border-radius:100%; }
@@ -32,7 +32,8 @@
 .qn-comment-card .qnr-revision-actions {justify-content:flex-end;}
 
 ::highlight(qn-comment-active) { background-color:#e6d9ff; text-decoration:underline solid #784cfa; }
-.qn-comment-connector { position:fixed; inset:0; width:100vw; height:100dvh; pointer-events:none; z-index:8; overflow:hidden; }
+.qn-comment-connections { position:fixed; inset:0; width:100vw; height:100dvh; pointer-events:none; z-index:8; overflow:hidden; }
+.qn-comment-connector[data-active=false] { opacity:.5; }
 .qn-comment-connector path { stroke:#784cfa; stroke-width:1.5; fill:none; }
 .qn-comment-connector circle { fill:#784cfa; }
 .qr-note-context .qn-comments-scroll { padding: 4px 17px 16px; }

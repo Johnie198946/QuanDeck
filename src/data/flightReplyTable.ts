@@ -1,7 +1,8 @@
 import {airportNames} from './flightAirports';
+import {flightCarrier} from './receiptFlightResults';
 import type {FlightSegment} from '../integration/desktop';
 
-export interface Table { headers:string[]; rows:string[][] }
+export interface Table { headers:string[]; rows:string[][]; caption?:string }
 
 const datePattern=/^(?:(\d{4})\s*[-/年]\s*)?(\d{1,2})\s*[-/月]\s*(\d{1,2})(?:\s*日)?$/;
 function dateOf(value:string,year?:string) {
@@ -45,34 +46,61 @@ export function parseFlightQuote(value:string,context:string) {
 
 type Amount=NonNullable<ReturnType<typeof parseFlightQuote>>;
 interface Candidate {
-  out:FlightSegment; back?:FlightSegment; amount:Amount; legFares?:string[]; lines:string[];
+  out:FlightSegment; back?:FlightSegment; amount?:Amount; legFares?:string[]; lines:string[];
 }
 
 const oneWay=/单程|去程价|回程价|返程价|单段|one[- ]?way/i;
 const round=/往返|来回|双程|round[- ]?trip/i;
 const total=/总价|总计|合计|往返价|total|round[- ]?trip/i;
 const price=/价格|票价|报价|单程价|fare|price|cost/i;
-const code=/\b(?!\d{2})[A-Z0-9]{2}\s*\d{1,4}[A-Z]?\b/gi;
+const code=/\b(?!\d{2})[A-Z0-9]{2}[ -]?\d{1,4}[A-Z]?\b/gi;
 const rejectLeg=/中转|经停|转机|\bvia\b|layover/i;
 const route=/\s*(?:→|->|至|飞往|\bto\b|[-–—])\s*/i;
 const clock=/\b(?:[01]?\d|2[0-3])[:：][0-5]\d\b/g;
 
-function readLeg(headers:string[],row:string[],year?:string):FlightSegment|undefined {
+// A schedule often states the date and airport pair once, immediately above
+// the table. Never borrow an ambiguous itinerary or the date of another table.
+function scheduleHeading(caption:string,year?:string,hints:readonly string[]=[]) {
+  const dates=caption.match(/(?<!\d)(?:\d{4}\s*[-/年]\s*)?\d{1,2}\s*[-/月]\s*\d{1,2}(?!\d)(?:\s*日)?/g) || [];
+  let day:string|undefined;
+  if(dates.length===1 && !/截至|更新于|查询时间|报价时间|checked (?:at|on)/i.test(caption)){
+    const raw=dates[0], monthDay=dateOf(raw,'2000')?.slice(5);
+    const matches=new Set(hints.filter(s=>/^\d{4}-\d\d-\d\d$/.test(s) && s.slice(5)===monthDay && dateOf(s)));
+    day=dateOf(raw) || (matches.size===1?[...matches][0]:matches.size?undefined:dateOf(raw,year));
+    const routeText=caption.replace(raw,'').replace(/^[\s：:]+/,'');
+    const [origin,dest,extra]=routeText.split(route);
+    if(day && origin && dest && !extra && !/[或/]/.test(routeText) && !rejectLeg.test(routeText))
+      return {day,origin,dest};
+  }
+  const pair=/\b([A-Z]{3})\b\s*(?:→|->|至|飞往|\bto\b|[-–—])\s*\b([A-Z]{3})\b/.exec(caption);
+  const ports=caption.match(/\b[A-Z]{3}\b/g)?.filter(p=>!['CNY','RMB','USD','JPY','HKD','EUR'].includes(p));
+  if(pair && ports?.length===2 && ports[0]===pair[1] && ports[1]===pair[2] && !/[或\/]/.test(caption.replace(dates[0]||'','')))
+    return {day,origin:ports[0],dest:ports[1]};
+  return {day};
+}
+
+function readLeg(headers:string[],row:string[],year?:string,shared?:ReturnType<typeof scheduleHeading>):FlightSegment|undefined {
   const get=(re:RegExp)=>row[headers.findIndex(h=>re.test(h))]||'';
-  const day=dateOf(get(/^(?:日期|出发日[期]?|起飞日期|date|departure date|travel date)$/i),year);
-  const flights=get(/航班|班次|flight/i).toUpperCase().match(code);
-  if(!day || flights?.length!==1 || row.some(cell=>rejectLeg.test(cell)))return;
-  const number=flights[0].replace(/\s/g,'');
+  const stated=get(/^(?:日期|出发日[期]?|起飞日期|date|departure date|travel date)$/i);
+  const day=stated?dateOf(stated,year||shared?.day?.slice(0,4)):shared?.day;
+  const cell=get(/航班号|班次|flight (?:no|number)/i)||get(/航班|flight/i);
+  const flights=cell.toUpperCase().match(code);
+  if(!day || flights?.length!==1 || row.some(cell=>rejectLeg.test(cell.replace(/无经停|无中转|无需转机/g,''))))return;
+  const number=flights[0].replace(/[ -]/g,'');
   const path=get(/^(?:路线|航线|航段|区间|出发地→目的地|route|sector)$/i).split(route);
-  const origin=get(/^(?:出发地|出发机场|起飞机场|始发地|始发|from|origin|departure airport)$/i) || path[0];
-  const dest=get(/^(?:到达地|到达机场|抵达机场|目的地|终点|to|destination|arrival airport)$/i) || path[1];
-  const times=get(/^(?:时间|时刻|起降时间|起飞.*到达|times?)$/i).split(route);
+  const origin=get(/^(?:出发地|出发机场|起飞机场|始发地|始发机场|始发|from|origin|departure airport)$/i) || path[0];
+  const dest=get(/^(?:到达地|到达机场|抵达机场|目的地|目的机场|终点|to|destination|arrival airport)$/i) || path[1];
+  const times=get(/^(?:时间|时刻|起降(?:时间|时刻)?|起飞.*到达|当地时间|times?|schedule)$/i).split(route);
   const dep=get(/^(?:起飞|出发|depart(?:ure|s)?|dep)(?:时间|时刻| time|[（(].*)?$/i) || times[0];
   const arr=get(/^(?:降落|到达|抵达|arriv(?:al|es?)|arr)(?:时间|时刻| time|[（(].*)?$/i) || times[1];
-  const from=flightEndpoint([origin,dep].filter(Boolean).join(' '),day);
-  const to=flightEndpoint([dest,arr].filter(Boolean).join(' '),day);
+  const clocksOnly=[dep,arr].every(s=>s && /^(?:次日|翌日)?\s*\d{1,2}[:：]\d\d(?:\s*[（(]?[+＋]1[）)]?)?$/.test(s));
+  const routeFromCaption=!origin && !dest && clocksOnly;
+  const from=flightEndpoint([routeFromCaption?shared?.origin:origin,dep].filter(Boolean).join(' '),day);
+  const to=flightEndpoint([routeFromCaption?shared?.dest:dest,arr].filter(Boolean).join(' '),day);
   if(!from||!to||from.id===to.id || path.length>2 || times.length>2)return;
-  const airline=get(/^(?:航司|航空公司|airline|carrier)$/i)||number.slice(0,2);
+  const named=get(/^(?:航司|航空公司|airline|carrier)$/i);
+  const label=cell.replace(code,'').replace(/^[\s（(\/]+|[\s）)\/]+$/g,'');
+  const airline=flightCarrier(named||(/航空|快运|airlines?|airways|express/i.test(label)?label:''),number);
   return {from:from.id,to:to.id,departure:from.at,arrival:to.at,airline,number};
 }
 
@@ -95,7 +123,7 @@ function rowQuote(cell:string,header:string,conditions:string) {
   if(amount && !amount.title)return amount;
 }
 
-export function tableCandidates({headers,rows}:Table,title:string,conditions:string,year?:string) {
+export function tableCandidates({headers,rows,caption}:Table,title:string,conditions:string,year?:string,dates?:readonly string[]) {
   const result:Candidate[]=[];
   const col=(re:RegExp)=>headers.findIndex(h=>re.test(h));
   const group=col(/^(?:方案|选项|组合|编号|option|plan|group|id)$/i);
@@ -103,6 +131,31 @@ export function tableCandidates({headers,rows}:Table,title:string,conditions:str
   const go=col(/^(?:去程|去程航班|outbound(?: flight)?)$/i), ret=col(/^(?:返程|回程|返程航班|return(?: flight)?|inbound)$/i);
   const details=(r:string[])=>r.filter((_,i)=>/备注|说明|来源|链接|source|notes?|link/i.test(headers[i]));
   const heading=parseFlightQuote(title,conditions);
+  const shared=scheduleHeading(caption||title,year,dates);
+  const packed=col(/(?:航班|班次|flight).*(?:时间|时刻|起降|time)/i);
+  const carrier=col(/^(?:航司|航空公司|airline|carrier)$/i);
+  if(packed>=0 && carrier>=0 && shared.day && shared.origin && shared.dest){
+    // Each numbered time range in the carrier's cell stands alone. Never
+    // distribute a row-level price among flights or infer midnight rollover.
+    const seen=new Set<string>();
+    const slot=/^((?!\d{2})[A-Z0-9]{2}[ -]?\d{1,4}[A-Z]?)\s*[:：]?\s+(\d{1,2}[:：]\d\d)\s*(?:[-–—~～→]|至|->)\s*((?:次日|翌日)?\s*\d{1,2}[:：]\d\d(?:\s*[（(]?[+＋]1[）)]?)?)$/i;
+    for(const row of rows){
+      for(const item of row[packed].split(/[;；、，,]|\s+(?=[A-Z][A-Z0-9]\d{1,4}\s)/)){
+        const match=slot.exec(item.trim());
+        if(!match)continue;
+        const out=readLeg(['航司','航班号','起飞','到达'],[row[carrier],match[1],match[2],match[3]],year,shared);
+        if(!out || out.arrival<=out.departure)continue;
+        const key=[out.number,out.departure,out.arrival].join('|');
+        if(seen.has(key))continue;
+        seen.add(key);
+        const single=slot.test(row[packed].trim()) && fare>=0 && oneWay.test(headers[fare]) &&
+          !round.test(headers[fare]) && ret<0 && sum<0;
+        const amount=single?rowQuote(row[fare],headers[fare],conditions):undefined;
+        result.push({out,amount,lines:details(row)});
+      }
+    }
+    return result;
+  }
   function pair(out:FlightSegment|undefined,back:FlightSegment|undefined,amount:Amount|undefined,name:string,lines:string[],legFares?:string[]){
     if(!out||!back||!amount||oneWay.test(title)||/[¥￥]\s*\d.*[¥￥]/.test(title)||
       out.from!==back.to || back.departure<out.arrival)return;
@@ -125,10 +178,10 @@ export function tableCandidates({headers,rows}:Table,title:string,conditions:str
   for(const [name,entries] of groups){
     const legsLabel=entries.map(r=>r[direction]||'');
     const outbound=/^(去程|出发|outbound)$/i, returning=/^(返程|回程|return|inbound)$/i;
-    if(!oneWay.test(title) && legsLabel.some(s=>returning.test(s)) &&
+    if(group>=0 && !oneWay.test(title) && legsLabel.some(s=>returning.test(s)) &&
       !(entries.length===2 && legsLabel.some(s=>outbound.test(s))))continue;
     const grouped=entries.length===2 && !oneWay.test(title) && (sum>=0 || heading);
-    const parsed=entries.map(row=>readLeg(headers,row,year));
+    const parsed=entries.map(row=>readLeg(headers,row,year,shared));
     if(grouped){
       const [out,back]=parsed;
       const totals=[...new Set(entries.map(row=>row[sum]).filter(Boolean))];
@@ -139,15 +192,18 @@ export function tableCandidates({headers,rows}:Table,title:string,conditions:str
       continue;
     }
     if(round.test(title)||sum>=0||ret>=0||go>=0 || (heading && entries.length!==1))continue;
-    // Independent fare rows must identify a single direction, never repurpose
-    // the price of a round trip or create a return by combining two legs.
-    if(entries.length>1 && !oneWay.test(title+' '+headers[fare]) &&
-      (!parsed[0] || parsed.some(s=>s?.from!==parsed[0]?.from || s?.to!==parsed[0]?.to)))continue;
+    // Independently listed departures may serve different airports. A paired
+    // itinerary must never be split up and priced as two individual flights.
+    const valid=parsed.filter((item):item is FlightSegment=>!!item);
+    if(!oneWay.test(title+' '+headers[fare]) && valid.some(s=>s.to===valid[0].from) &&
+      (group>=0 || !legsLabel.every(label=>outbound.test(label)||returning.test(label))))continue;
     entries.forEach((row,i)=>{
       const out=parsed[i];
       const amount=fare>=0?rowQuote(row[fare],headers[fare],conditions):oneWay.test(title)&&groups.size===1?heading:undefined;
-      if(!out||!amount||round.test(headers[fare])||(!oneWay.test(title) && heading && entries.length===1))return;
-      result.push({out,amount:{...amount,title:name||amount.title||out.number},lines:details(row)});
+      if(!out||round.test(headers[fare])||(!oneWay.test(title) && heading && entries.length===1))return;
+      // A flight can have a known schedule even if its fare is not published.
+      // Preserve the original price text in the receipt for ambiguous units.
+      result.push({out,amount:amount && {...amount,title:name||amount.title||out.number},lines:details(row)});
     });
   }
   return result;

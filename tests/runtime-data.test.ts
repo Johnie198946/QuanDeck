@@ -1249,10 +1249,14 @@ async function testTravelRelayReply() {
     const prompt=driver.calls[0].prompt;
     assert.ok(prompt.startsWith(query+'\n\n'));
     assert.equal(prompt.split('项目台账')[0].split(query).length,2);
+    assert.match(prompt,/使用浏览器打开航空公司或订票网站.*含税价.*不要使用 Agent Reach/);
+    assert.match(prompt,/当天各程查到的全部班次，含暂无报价的班次/);
     assert.match(prompt,/quandeck-travel[\s\S]+references[\s\S]+项目台账[\s\S]+协作黑板/);
     assert.doesNotMatch(prompt,/逐行读取|每班独立核对|公开订票结果|places:|route:/);
     const card={kind:'flights',from:'DXB',to:'HKG',date:'2027-01-04',offers:[{airline:'Example Air',stops:0}]};
     const answer=(prose:string,cards:unknown[])=>prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards})+'\n```';
+    const schedules=Array.from({length:32},(_,i)=>({...card,offers:[{...freshOffer,flightNumber:'ZZ'+(200+i)}]}));
+    assert.equal(readAgentTravelReply(answer('时刻表',schedules)).travelCards?.length,schedules.length);
     const firstAt=new Date().toISOString();
     driver.emit(runId,{reply:{id:'first',text:answer('查到两个候选。',[card])},status:'waiting_reply',turnCompleted:true,at:firstAt});
     await source.flushRuntime();
@@ -1262,7 +1266,7 @@ async function testTravelRelayReply() {
     const control=driver.controls.at(-1)!.payload!;
     assert.equal(control.displayPrompt,follow);
     assert.match(String(control.prompt),/项目台账[\s\S]+协作黑板/);
-    assert.match(String(control.prompt),/quandeck-travel/);
+    assert.match(String(control.prompt),/使用浏览器[\s\S]+quandeck-travel/);
     assert.doesNotMatch(String(control.prompt),/逐行读取|每班独立核对|公开订票结果/);
     const places={kind:'places',places:[{name:'海事博物馆',description:'港口历史展厅'}]};
     driver.emit(runId,{reply:{id:'filtered',text:answer('直飞航班如下。',[{...card,directOnly:true,offers:[freshOffer,{...freshOffer,flightNumber:'ZZ203',price:300}]},places])},status:'waiting_reply',turnCompleted:true});

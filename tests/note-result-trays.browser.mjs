@@ -242,7 +242,7 @@ try {
   assert.equal(Number(await noteHandle.getAttribute('aria-valuenow')),start+24);
   await details.getByRole('button',{name:'在批注中继续',exact:true}).click();
   await page.getByRole('button',{name:'帮你管',exact:true}).first().click();
-  await page.locator('.qn-comment-connector').waitFor({state:'hidden'});
+  await page.locator('.qn-comment-connections').waitFor({state:'hidden'});
   console.log('PASS message drawer sizing and navigation away from an active comment');
   console.log('PASS source markers and split column, rich messages, reload and Markdown serialization');
 } finally { await browser.close(); }

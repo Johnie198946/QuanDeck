@@ -105,3 +105,28 @@ const faresOnly=receiptFlightResults({request:'比较机票',body:'| 去程 | �
 assert.deepEqual(faresOnly?.offers,[]);
 assert.equal(faresOnly?.references?.[0].route,'A → B · C → A');
 assert.equal(faresOnly?.references?.[0].detail,'合计/人 · 转机');
+
+const scheduleRequest='有没有其他飞机？把当天全部航班列出来';
+const partial=receiptFlightResults({request:scheduleRequest,body:[
+  '| 航司 | 航班号 | 起飞 | 抵达 | 票价 |','|---|---|---|---|---|',
+  '| 香港航空 | HX 310 | 07:20 | 10:30 | HK$123 |',
+  '| 香港快运 | UO318 | 08:20 | 11:30 | 待核实 |',
+  '',
+  '- HX320：13:30–16:00 暂无报价',
+  '- UO321 15:50–18:15 HK$200',
+].join('\n')});
+assert.deepEqual(partial?.offers.map(o=>[o.airline,o.flightNumber,o.departure,o.price]),[
+  ['香港航空','HX310','07:20',123],['香港快运','UO318','08:20',undefined],
+  ['香港航空','HX320','13:30',undefined],['香港快运','UO321','15:50',200],
+]);
+assert.equal(receiptFlightResults({request:scheduleRequest,body:'| 航班 | 时间 |\n|---|---|\n| 测试 | 16:45 |'}),undefined);
+const broad=receiptFlightResults({request:scheduleRequest,body:'',structured:{kind:'flights',directOnly:true,
+  offers:[{flightNumber:'HX301',departure:'11:15'},{flightNumber:'UO302',departure:'18:10',stops:0}]}});
+assert.equal(broad?.offers.length,2);
+assert.equal(broad?.directOnly,false);
+const calendarOnly=receiptFlightResults({request:scheduleRequest,body:[
+  '| 航司 | 航线 | 日期 | 价格 |','|---|---|---|---|',
+  '| 香港航空 | AAA → BBB | 2031-04-03 | HKD 123 |',
+].join('\n')});
+assert.equal(calendarOnly?.offers.length,0);
+assert.equal(calendarOnly?.references?.[0].fare,'HKD 123');

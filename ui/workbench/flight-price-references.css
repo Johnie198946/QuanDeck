@@ -21,3 +21,7 @@
   .qfc-price-references .qfc-offer-price {grid-row:2;justify-self:start;text-align:left}
   .qfc-price-references details.qfc-fare-reference>summary::after {grid-area:1 / 2 / 3}
 }
+
+.qfc-other-dates {border-top:1px solid var(--qr-line)}
+.qfc-other-dates>summary {padding:10px 0;color:var(--qr-muted);font-size:13px;cursor:pointer}
+.qfc-other-dates>summary::-webkit-details-marker {display:inline-block}

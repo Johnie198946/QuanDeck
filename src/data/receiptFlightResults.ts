@@ -35,6 +35,7 @@ const str=(v:unknown,max=100)=>typeof v==='string' && v.trim().length<=max ? v.t
 const integer=(v:unknown,low=0,high=10000)=>typeof v==='number'&&Number.isInteger(v)&&v>=low&&v<=high?v:undefined;
 const text=(value:string)=>value.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/<br\s*\/?>/gi,' ').replace(/[*_~\x60]/g,'').trim();
 const clock=/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g;
+const flightCode=/\b(?!\d{2})[A-Z0-9]{2}[ -]?\d{1,4}[A-Z]?\b(?![:：]\d\d\b(?![:：]))/g;
 const hasFlight=/机票|機票|航班|航线|航線|航司|航空公司|航空直飞|airline|flights?|airfare|nonstop/i;
 const viaMarker=/中转|中轉|转机|轉機|经停|轉乘|connect(?:ing|ion)|\bvia\b|layover/i;
 const directMarker=/直飞|直飛|直达航班|non[- ]?stop|direct(?:\s+flight)?/i;
@@ -48,7 +49,7 @@ function isoDate(s:unknown) {
   if(Number.isFinite(+parsed)&&parsed.toISOString().slice(0,10)===v)return v;
 }
 function dateIn(s:string,createdAt?:string) {
-  const cal=/\b(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?:日|号)?/.exec(s);
+  const cal=/\b(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?!\d)(?:日|号)?/.exec(s);
   if(cal)return isoDate([cal[1],cal[2].padStart(2,'0'),cal[3].padStart(2,'0')].join('-'));
   const relative=/(下周|下星期|下礼拜|本周|这周)([一二三四五六日天])|(明天|明日|后天|今天|今日|tomorrow|today)/i.exec(s);
   const reference=createdAt&&new Date(createdAt);
@@ -67,26 +68,34 @@ function timing(value:unknown) {
     (!/^\d{4}/.test(v)||isoDate(v)) ? v : undefined;
 }
 const moneyPattern=/(?:US\$|HK\$|USD|AED|CNY|RMB|HKD|EUR|GBP|JPY|CAD|AUD|SGD|CHF|€|£)\s*[\d,]+(?:\.\d{1,2})?/i;
+// A carrier code is sufficient to label a flight when its name is absent.
+// Keep explicit operator names (e.g. a codeshare) exactly as provided.
+export function flightCarrier(airline?:string,number?:string) {
+  const code=/^((?!\d{2})[A-Z0-9]{2})[ -]?\d{1,4}[A-Z]?$/i.exec(number?.trim()||'')?.[1].toUpperCase();
+  if(airline && airline.toUpperCase()!==code)return airline;
+  return code==='HX'?'香港航空':code==='UO'?'香港快运':airline||code||'';
+}
 function readSegments(value:unknown):FlightSegment[]|undefined {
   if(!Array.isArray(value)||!value.length||value.length>12)return;
   const legs:FlightSegment[]=[];
   for(const row of value){
     if(!obj(row))return;
-    const from=str(row.from,3),to=str(row.to,3),departure=timing(row.departure),arrival=timing(row.arrival),airline=str(row.airline);
+    const from=str(row.from,3),to=str(row.to,3),departure=timing(row.departure),arrival=timing(row.arrival),number=str(row.number,16)||'';
+    const airline=flightCarrier(str(row.airline),number);
     if(!from||!to||!airline||from===to||!/^[A-Z]{3}$/.test(from)||!/^[A-Z]{3}$/.test(to)||
       !departure||!arrival||!/^\d{4}/.test(departure)||!/^\d{4}/.test(arrival))return;
     const stamp=(time:string)=>time.replace(' ','T').replace(/T(\d):/,'T0$1:').slice(0,16);
     const normalizedDeparture=stamp(departure),normalizedArrival=stamp(arrival);
     const previous=legs.at(-1);
     if(previous && (previous.to!==from || previous.arrival>normalizedDeparture))return;
-    legs.push({from,to,departure:normalizedDeparture,arrival:normalizedArrival,airline,number:str(row.number,16)||'',airlineLogo:str(row.airlineLogo,2000)});
+    legs.push({from,to,departure:normalizedDeparture,arrival:normalizedArrival,airline,number,airlineLogo:str(row.airlineLogo,2000)});
   }
   return legs;
 }
 function referenceOption(item:unknown):ReceiptFlightOption|undefined {
   if(!obj(item))return;
   const segments=readSegments(item.segments),returnSegments=readSegments(item.returnSegments);
-  const airline=str(item.airline)||segments?.[0]?.airline,flightNumber=str(item.flightNumber,16)||segments?.[0]?.number;
+  const airline=str(item.airline)||segments?.[0]?.airline||returnSegments?.[0]?.airline,flightNumber=str(item.flightNumber,16)||segments?.[0]?.number||returnSegments?.[0]?.number;
   if(!airline&&!flightNumber)return;
   const currency=str(item.currency,3)?.toUpperCase();
   const quoted=typeof item.price==='number' && Number.isFinite(item.price) && item.price>=0 && currency && /^[A-Z]{3}$/.test(currency);
@@ -96,9 +105,9 @@ function referenceOption(item:unknown):ReceiptFlightOption|undefined {
     return unit && /^[A-Z]{3}$/.test(unit) && url ? [{price:quote.price,currency:unit,sourceUrl:url,priceBasis:str(quote.priceBasis,50)}] : [];
   });
   if((item.segments!==undefined&&!segments)||(item.returnSegments!==undefined&&!returnSegments))return;
-  return {airline:airline||'',flightNumber,...(segments&&{segments}),...(returnSegments&&{returnSegments,returnDurationMinutes:integer(item.returnDurationMinutes,1)}),...(otherQuotes.length && {otherQuotes}),departure:segments?.[0]?.departure||timing(item.departure),arrival:segments?.at(-1)?.arrival||timing(item.arrival),
+  return {airline:flightCarrier(airline,flightNumber),flightNumber,...(segments&&{segments}),...(returnSegments&&{returnSegments,returnDurationMinutes:integer(item.returnDurationMinutes,1)}),...(otherQuotes.length && {otherQuotes}),departure:segments?.[0]?.departure||timing(item.departure),arrival:segments?.at(-1)?.arrival||timing(item.arrival),
     arrivalDayOffset:integer(item.arrivalDayOffset,-2,7),durationMinutes:integer(item.durationMinutes,1),
-    stops:segments?segments.length-1:integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
+    stops:segments || returnSegments ? Math.max(segments?.length??1,returnSegments?.length??1)-1 : integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
     priceBasis:str(item.priceBasis,30),additionalPrice:str(item.additionalPrice,50),sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined,airlineLogo:str(item.airlineLogo,2000)};
 }
 function priceReference(row:unknown):FlightPriceReference[] {
@@ -127,9 +136,9 @@ export function outboundLegs(row:ReceiptFlightOption,from:string,to:string,date:
 }
 export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   if(!obj(raw)||raw.kind!=='flights')return;
-  const references=Array.isArray(raw.references)?raw.references.slice(0,50).flatMap(priceReference):[];
+  const references=Array.isArray(raw.references)?raw.references.flatMap(priceReference):[];
   const rows=raw.offers===undefined && references.length ? [] : raw.offers;
-  if(!Array.isArray(rows)||rows.length>100)return;
+  if(!Array.isArray(rows))return;
   const offers=rows.map(referenceOption).filter((item):item is AgentFlightOffer=>!!item);
   if(rows.length&&!offers.length&&!references.length)return;
   const date=isoDate(raw.date), end=isoDate(raw.returnDate);
@@ -138,7 +147,7 @@ export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   const from=str(raw.from),to=str(raw.to);
   if(from && to && date && from!==to && /^[A-Z]{3}$/.test(from) && /^[A-Z]{3}$/.test(to)){
     for(const offer of offers){
-      if(offer.segments || !offer.flightNumber)continue;
+      if(offer.segments || offer.returnSegments || !offer.flightNumber)continue;
       const legs=outboundLegs(offer,from,to,date);
       if(legs && legs[0].departure.slice(0,10)===date)offer.segments=legs;
     }
@@ -156,8 +165,8 @@ function stopsIn(value:string) {
 }
 function legacyOption(carrier:string,times:string,elapsed:string,fare:string,stops:string):ReceiptFlightOption|undefined {
   const clocks=times.match(clock)??[];
-  const number=carrier.match(/\b([A-Z0-9]{2}\s?\d{2,4})\b/i)?.[1];
-  const airline=carrier.split(/[,，；;｜|（(]|直[飞飛]|经.+?转机|转机|中转|\b(?:via|nonstop|non-stop|direct|connecting)\b/i)[0].replace(/\b[A-Z0-9]{2}\s?\d{2,4}\b/ig,'').trim();
+  const number=carrier.match(flightCode)?.[0]?.replace(/[ -]/g,'');
+  const airline=carrier.split(/[,，；;｜|（(]|直[飞飛]|经.+?转机|转机|中转|\b(?:via|nonstop|non-stop|direct|connecting)\b/i)[0].replace(flightCode,'').trim();
   if(!airline&&!number)return;
   const hours=/(\d+(?:\.\d+)?)\s*(?:小[时時]|hours?|hrs?|h\b|h(?=\d))/i.exec(elapsed);
   const minutes=/(\d+)\s*(?:分(?:钟)?|mins?|minutes?|m\b)/i.exec(elapsed);
@@ -179,14 +188,13 @@ const cells=(line:string)=>line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/)
 export function fareReferences(body:string) {
   const lines=body.split('\n'),rows:FlightPriceReference[]=[];
   const amount=/(?:US\$|HK\$|[$¥￥€£]|USD|CNY|HKD|JPY|EUR|RMB|GBP)\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:元|美元|日元|港币|人民币|USD|CNY|HKD|JPY|EUR|GBP)/i;
-  for(let i=0;i<lines.length && rows.length<50;i++){
+  for(let i=0;i<lines.length;i++){
     const line=lines[i];
     if(!line.includes('|')){
       for(const link of line.matchAll(/\[([^\]\n]{1,240})\]\((https?:\/\/[^\s)]{1,2000})\)/g)){
         const label=text(link[1]),fare=amount.exec(label);
         if(!fare || !/→|往返|单程|回程|返程|去程|航段|航线/i.test(label))continue;
         rows.push(...priceReference({route:label.replace(fare[0],'').trim(),fare:fare[0],sourceUrl:link[2]}));
-        if(rows.length>=50)break;
       }
       continue;
     }
@@ -199,7 +207,7 @@ export function fareReferences(body:string) {
     const back=head.findIndex(h=>/^(?:回程|返程|return|inbound)/i.test(h));
     const paired=out>=0 && back>=0 && total>=0 && out!==total && back!==total;
     if(fare<0 || (!paired && (route<0 || route===fare)))continue;
-    for(i+=2;i<lines.length && lines[i].includes('|') && rows.length<50;i++){
+    for(i+=2;i<lines.length && lines[i].includes('|');i++){
       const row=cells(lines[i]);
       const label=paired && row[out] && row[back]?[row[out],row[back]].join(' · '):row[route];
       if(row.length!==head.length || !label || !amount.test(row[fare]))continue;
@@ -226,17 +234,23 @@ function legacyTables(body:string):ReceiptFlightOption[] {
   for(let i=0;i<lines.length-2;i++){
     if(!lines[i].includes('|')||!/^\s*\|?\s*:?-{2,}/.test(lines[i+1]))continue;
     const h=cells(lines[i]),column=(p:RegExp)=>h.findIndex(x=>p.test(x));
-    const carrier=column(/航司|航空公司|航班|航空|选[择擇]|方案|airline|carrier|flight|option/i);
-    const times=column(/当地时间|起降|起[飞飛]|[出启]发时间|depart|local times?|schedule/i),arrival=column(/抵达|到[达達]|arriv/i);
+    const name=column(/航司|航空公司|airline|carrier/i), no=column(/航班|班次|flight/i);
+    const carrier=name>=0?name:no>=0?no:column(/航空|选[择擇]|方案|option/i);
+    const date=column(/^(?:日期|出发日期?|起飞日期|date|departure date)$/i);
+    const times=column(/当地时间|起降|^起[飞飛](?!机场|日期)|^[出启]发(?:时间|时刻)?$|^depart(?!ure (?:date|airport))|local times?|schedule|^时间$|^时刻$/i),arrival=column(/^(?:抵达|降落|到[达達]|arriv)(?!机场|日期)/i);
     const elapsed=column(/时长|時長|用时|duration|总耗时/i),fare=column(/价格|票价|单程价|报价|总价|price|fare|cost/i),stops=column(/转机|中转|经停|stops?|connection/i);
     if(carrier<0 || [times,elapsed,fare,stops].every(v=>v<0))continue;
     for(i+=2;i<lines.length && lines[i].includes('|');i++){
-      const row=cells(lines[i]),air=row[carrier];if(!air||air.length>130)continue;
-      const carrierColumn=/航司|航空公司|航空|航班|airline|carrier|flight/i.test(h[carrier]);
-      if(!carrierColumn&&!carrierWords.test(air)&&!/\b[A-Z][A-Z0-9] ?\d{2,4}\b/.test(air))continue;
-      const timingCells=[...new Set([times,arrival])].map(c=>row[c]||'').join(' ');
+      const row=cells(lines[i]);
+      const air=[...new Set([carrier,no])].map(i=>row[i]).filter(Boolean).join(' ');
+      if(!air||air.length>130||(air.match(flightCode)?.length||0)>1)continue;
+      if(name<0 && !carrierWords.test(air) && !air.match(flightCode))continue;
+      const timingCells=[...new Set([times,arrival])].map(c=>row[c]||'').join(' ').replace(/：/g,':');
+      if((timingCells.match(clock)?.length||0)>2)continue;
       const option=legacyOption(air,timingCells,row[elapsed]||'',row[fare]||'',row[stops]||'');
-      if(option){
+      if(option && (option.flightNumber || option.departure || option.arrival)){
+        const stated=dateIn(row[date]||'');
+        if(stated && option.departure)option.departure=stamp(option.departure,stated);
         if(!option.priceBasis && /单程|one.way/i.test(h[fare]||''))option.priceBasis='单程参考价';
         if(!option.priceBasis && /往返|round.trip/i.test(h[fare]||''))option.priceBasis='往返参考价';
         options.push(option);
@@ -247,7 +261,7 @@ function legacyTables(body:string):ReceiptFlightOption[] {
   return options;
 }
 
-const carrierWords=/航空|航司|国泰|阿联酋|flydubai|airlines?|airways|emirates|qantas|lufthansa|cathay|easyjet|ryanair|jetblue|vueling|avianca|aeroflot|air\s+[a-z]/i;
+const carrierWords=/航空|航司|快运|国泰|阿联酋|flydubai|airlines?|airways|emirates|qantas|lufthansa|cathay|easyjet|ryanair|jetblue|vueling|avianca|aeroflot|air\s+[a-z]/i;
 const negativeService=/无法|没有|未(?:查到|找到|确认|核实)|不(?:是|再|提供)|不确定|尚待|无直飞|no (?:direct|nonstop)|cannot|not confirmed|unknown/i;
 function flightBullets(body:string) {
   const list:ReceiptFlightOption[]=[];
@@ -255,12 +269,19 @@ function flightBullets(body:string) {
   for(const raw of body.split('\n')){
     const line=text(raw);
     if(!line)continue;
-    const item=/^(?:[-+•]|\d{1,2}[.、)])\s*(.+)$/.exec(line);
+    const item=/^(?:[-+•]|\d{1,4}[.、)])\s*(.+)$/.exec(line);
     if(!item){directList=directMarker.test(line)&&!negativeService.test(line)&&/(?:航司|航空公司|航班|airlines?|carriers?|flights?)/i.test(line)&&!/转机|中转|可否|是否|[?？]/.test(line);continue;}
-    if(!carrierWords.test(item[1]) || negativeService.test(item[1]))continue;
+    const numbers=item[1].match(flightCode) || [];
+    const scheduled=numbers.length===1 && item[1].match(clock)?.length===2;
+    if(numbers.length>1 || (!scheduled && !carrierWords.test(item[1])) || negativeService.test(item[1].replace(/没有(?:报价|价格)|未查到(?:票价|报价)/g,'')))continue;
     const head=item[1].split(/[：:｜|，,（(]/,1)[0].replace(/\s*[–—]\s*.+$/,'').trim();
     if(!head||head.length>70)continue;
-    const o=legacyOption(head,item[1],'',item[1],item[1]); if(!o)continue;
+    const name=scheduled?head.split(numbers[0])[0].trim():'';
+    const carrier=scheduled?[carrierWords.test(name)?name:'',numbers[0]].join(' '):head;
+    const o=legacyOption(carrier,item[1],'',item[1],item[1]); if(!o)continue;
+    if(!o.flightNumber && !o.departure && !directList)continue;
+    const day=dateIn(item[1]);
+    if(day && o.departure)o.departure=stamp(o.departure,day);
     if(directList && o.stops===undefined && !o.via)o.stops=0;
     o.sourceUrl=safeDiscussionUrl(/\[[^\]]+\]\((https?:\/\/[^)\s]+)\)/.exec(raw)?.[1])??undefined;
     list.push(o);
@@ -292,19 +313,25 @@ function routeIn(s:string) {
   const to=/(?:目的地|到达城市|到达机场|destination)\s*[:：]\s*([^\s,，。;；|、\n]{2,40})/i.exec(s)?.[1];
   return {from,to};
 }
-export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bflights?\b/i.test(request)||/(?:查|搜|看).{0,50}(?:飞机|飛機)/.test(request);
+export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bflights?\b/i.test(request)||/(?:查|搜|看|有|列).{0,50}(?:飞机|飛機)|(?:飞机|飛機).{0,25}(?:有|列|全部|航司|选择)/.test(request);
 
 export function receiptFlightResults({body,request='',context='',createdAt,structured,allowQueryOnly}:ReceiptInput):ReceiptFlightResults|undefined {
   const card=readAgentFlightCard(structured);
   const requested=isFlightQuery(request);
   if(!card&&!requested&&!hasFlight.test([request,context,body].join(' ')))return;
   let offers=card?.offers??legacyTables(body);
-  if(!card&&!offers.length)offers=flightBullets(body);
+  if(!card){
+    const bullets=flightBullets(body);
+    if(!offers.length)offers=bullets;
+    else offers.push(...bullets.filter(o=>o.flightNumber && o.departure && !offers.some(row=>
+      row.flightNumber===o.flightNumber && row.departure===o.departure)));
+  }
   if(!card&&!offers.length&&onlyDirect(request)&&/(?:上轮|上一轮|刚才|上述|previous results?)/i.test(body)&&!negativeService.test(body)){
     // A follow-up may explicitly refer to a named option in the same query.
     offers=legacyTables(context).filter(o=>o.stops===0 && !!o.airline && body.includes(o.airline));
   }
-  const directOnly=onlyDirect(request) || (!negativeDirect.test(request)&&card?.directOnly===true);
+  const allFlights=/(?:全部|所有|每一?班|都列|all flights?)/i.test(request);
+  const directOnly=onlyDirect(request) || (!allFlights&&!negativeDirect.test(request)&&card?.directOnly===true);
   const references=card?.references ?? (!offers.length && (requested||hasFlight.test(body)) ? fareReferences(body) : []);
   if(!offers.length && (references.length || (!card && allowQueryOnly && requested && body.trim()))){
     // A return leg mentioned in prose is not necessarily the requested outbound.
@@ -333,7 +360,7 @@ export function receiptFlightResults({body,request='',context='',createdAt,struc
   const adults=query.match(/\b([1-9])\s*(?:名|位|个)?\s*(?:成人|成年人|adults?\b)/i)?.[1];
   const fareClass=query.match(/(?:高端|超级|特选|豪华)经济舱|超经舱|经济舱|商务舱|头等舱|\bpremium economy\b|\beconomy (?:class|cabin)\b|\bbusiness class\b|\bfirst class\b/i)?.[0];
   const cabin=fareClass?(/高端|超级|特选|豪华|超经|premium/i.test(fareClass)?2:/商务|business/i.test(fareClass)?3:/头等|first/i.test(fareClass)?4:1):undefined;
-  const end=card?.returnDate||isoDate(query.match(/(?:返程日期|返程|回程日期|return(?:ing)?(?:\s+date)?)\s*[:：]?\s*(\d{4}-\d{2}-\d{2})/i)?.[1]);
+  const end=card ? card.returnDate : isoDate(query.match(/(?:返程日期|返程|回程日期|return(?:ing)?(?:\s+date)?)\s*[:：]?\s*(\d{4}-\d{2}-\d{2})/i)?.[1]);
   return {...(references.length && {references}),...(!offers.length && {queryText:request}),...(card?.checkedAt && {checkedAt:card.checkedAt}),from:resolvedEndpoint('from'),to:resolvedEndpoint('to'),date:travelDate,returnDate:end&&(!travelDate||end>=travelDate)?end:undefined,
     adults:card?.adults??(adults?Number(adults):undefined),cabin:card?.cabin??cabin,
     sourceUrl:card?.sourceUrl||relatedTableSource(body),directOnly,

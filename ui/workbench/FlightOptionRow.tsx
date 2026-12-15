@@ -6,7 +6,7 @@ import type {FlightSegment} from '../../src/integration/desktop';
 type OptionRowProps = {
   carriers:Pick<FlightSegment,'airline'|'number'|'airlineLogo'>[]; offeredLogo?:string;
   date:string; bound:string; times:string; dayOffset?:number; carrier:string; duration:string; route:string;
-  stops:string; via?:string; price?:string; priceBasis?:string; tag?:string; children:ReactNode;
+  stops:string; via?:string; price?:string; priceBasis?:string; tag?:string; actions?:ReactNode; children:ReactNode;
 };
 export function FlightOptionRow(p:OptionRowProps) {
   const logos=<AirlineLogos segments={p.carriers} offered={p.offeredLogo}/>;
@@ -21,5 +21,6 @@ export function FlightOptionRow(p:OptionRowProps) {
       {p.price&&<span className="qfc-offer-price" data-cheap={p.tag==='最低价'||undefined}><strong>{p.price}</strong><small>{p.priceBasis}</small></span>}
       <Icon className="qd-flight-chevron" name="chevron-down" size={15}/>
     </summary>{p.children}</details>
+    {p.actions}
   </article>;
 }

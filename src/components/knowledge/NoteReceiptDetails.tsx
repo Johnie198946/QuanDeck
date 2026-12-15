@@ -174,7 +174,7 @@ function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' | 'proj
   </>;
 }
 
-export function ReplyConfirmation({project,row,reply}:{project:Snapshot;row:NoteReceipt;reply:NonNullable<ReturnType<typeof confirmableNoteReply>>}) {
+export function ReplyConfirmation({project,row,reply,compact=false}:{compact?:boolean;project:Snapshot;row:NoteReceipt;reply:NonNullable<ReturnType<typeof confirmableNoteReply>>}) {
   const {api,refreshProjects,toast} = useWorkdeck();
   const pending = useRef(false);
   const [busy,setBusy] = useState(false);
@@ -198,8 +198,10 @@ export function ReplyConfirmation({project,row,reply}:{project:Snapshot;row:Note
   }
   if (noteReplyStatus(row,reply)==='已确认') return null;
   return <>
-    <button type="button" className="qd-btn primary" disabled={busy} aria-busy={busy || undefined} onClick={()=>void confirm()}>
-      {busy ? '确认中…' : '确认这次回复'}
+    <button type="button" className={compact?'qnr-confirm-reply':'qd-btn primary'} disabled={busy}
+      aria-busy={busy || undefined} aria-label={compact && !busy?'确认这次回复':undefined} onClick={()=>void confirm()}>
+      {compact && !busy && <Icon name="check" size={14}/>}
+      {busy ? '确认中…' : compact ? '确认回复' : '确认这次回复'}
     </button>
     {error && <p role="alert">{error}</p>}
   </>;
@@ -267,9 +269,10 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
     status={<span className="qnr-badge-state" data-state={status}>{status}</span>} excerpt={excerpt}
     expanded={expanded} onSelect={onSelect} data-clip-note={collectible?noteId:undefined} data-clip-receipt={collectible?row.id:undefined}
     data-clip-project={collectible?row.projectId:undefined} data-clip-task={collectible?row.taskId:undefined}>
-      {(row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} noteId={noteId} projectId={row.projectId} outputId={row.entry?.record.outputId} files={note?.attachments}/>}
-      {collectible && noteId && <ReceiptTextEdit noteId={noteId} receiptId={row.id} original={originalBody} working={workingBody}/>}
+      {!inline && (row.kind === '回复' || row.kind === '成果') && <NoteAnswerCopyButton answer={workingBody ?? originalBody} noteId={noteId} projectId={row.projectId} outputId={row.entry?.record.outputId} files={note?.attachments}/>}
+      {!inline && collectible && noteId && <ReceiptTextEdit noteId={noteId} receiptId={row.id} original={originalBody} working={workingBody}/>}
       {onComment && <ContinueInComments onOpen={onComment}/>}
+      {workingBody!==undefined && <details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{originalBody}</pre></details>}
       <CaptureReceiptSections.Provider value={collectible}>{row.entry && project ? selection && 'target' in selection ? <>{workingBody!==undefined && <div className="qnr-content"><ResultContent text={workingBody}/></div>}<TravelReceiptContent reply={row} body={workingBody ?? originalBody} edited={workingBody!==undefined && workingBody!==originalBody}>{null}</TravelReceiptContent><InlineResultReview snapshot={project} entry={row.entry} taskId={row.taskId}/></> : <NoteDelivery receipt={row} workingBody={workingBody} project={project} taskId={row.taskId} entry={row.entry} message={message} confirmResult onOpenTask={onOpen}/> : <ReceiptMessage row={row} project={project} workingBody={workingBody}/>}</CaptureReceiptSections.Provider>
       {canRespond && <ActivityReply key={row.id} session={requestSession} snapshot={project} onOpen={()=>onOpen(row)}
         projectDialog confirmTask sourceLabel="在帮你管中查看请求"/>}

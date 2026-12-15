@@ -87,8 +87,17 @@ try {
     await card.getByRole('button',{name:'标记选段'}).click();
     await card.getByRole('textbox',{name:'选段注释'}).fill('核实入口');
     await card.getByRole('button',{name:'加入回复'}).click();
-    await card.getByRole('button',{name:'在批注中继续',exact:true}).click();
+    if(kind==='answer')await card.getByRole('button',{name:'在批注中继续',exact:true}).click();
+    else {
+      assert.equal(await card.getByRole('button',{name:/^(复制回答|编辑回执|在批注中继续)$/}).count(),0);
+      assert.equal(await editor.locator('.qnr-inline-receipt > header').count(),0);
+    }
     const active = sidebar.locator('.qn-comment-card[data-result-kind="'+kind+'"][data-active="true"]');
+    if(kind==='task') {
+      await active.locator('.qn-comment-meta').getByRole('button',{name:'确认这次回复'}).waitFor();
+      assert.equal(await active.getByRole('button',{name:'确认这次回复'}).count(),1);
+      assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:'确认这次回复'}).count(),0);
+    }
     const reader = active.frameLocator('.qd-html-document').first();
     await reader.getByRole('heading',{name:body}).waitFor();
     const chips = active.getByRole('list',{name:'随回复发送的 HTML 批注'});

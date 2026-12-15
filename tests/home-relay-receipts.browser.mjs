@@ -144,11 +144,12 @@ try {
   await navigation.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:noteTitle,exact:true}).click();
   const receipt = page.getByRole('region',{name:'任务回执 · '+taskTitles[1],exact:true});
+  await page.getByRole('tab',{name:'批注',exact:true}).click();
   await receipt.locator('.qnr-record-head').click();
-  await receipt.getByRole('button',{name:'在批注中继续'}).click();
+  assert.equal(await receipt.getByRole('button',{name:'在批注中继续'}).count(),0);
   const comment=page.locator('.qn-comment-card[data-active="true"]');
-  await comment.locator('header').getByText('待确认',{exact:true}).waitFor();
-  await comment.getByRole('button',{name:'确认这次回复',exact:true}).click();
+  await receipt.locator('.qnr-record-head').getByText('待确认',{exact:true}).waitFor();
+  await comment.locator('.qn-comment-meta').getByRole('button',{name:'确认这次回复',exact:true}).press('Enter');
   await comment.locator('header').getByText('已确认回复',{exact:true}).waitFor();
   assert.equal(await comment.getByRole('button',{name:/确认.*回复/}).count(),0);
   assert.equal(await comment.getByText('基于选段',{exact:false}).count(),0);

@@ -1,3 +1,4 @@
+import {flightCarrier} from './receiptFlightResults';
 import {safeDiscussionUrl} from './discussion';
 import {airportNames} from './flightAirports';
 import {flightEndpoint,parseFlightQuote,type FlightReplyPresentation} from './flightReplyPresentation';
@@ -24,7 +25,7 @@ function leg(text:string,day:string):FlightSegment|undefined {
   const to=flightEndpoint(ports[1]+' '+times[1][0]+(overnight.test(text)?' 次日':''),day);
   if(!from || !to || from.id===to.id || from.at>=to.at)return;
   const number=numbers[0].replace(/\s/g,'');
-  return {from:from.id,to:to.id,departure:from.at,arrival:to.at,airline:number.slice(0,2),number};
+  return {from:from.id,to:to.id,departure:from.at,arrival:to.at,airline:flightCarrier(undefined,number),number};
 }
 
 export function flightProsePlans(body:string):FlightReplyPresentation|undefined {
@@ -77,4 +78,42 @@ export function flightProsePlans(body:string):FlightReplyPresentation|undefined 
       returnSegments:back?[back]:undefined,price:quote.price,currency:quote.currency,priceBasis,
       sourceUrl:sources.length===1?sources[0].url:undefined}]
   }}]};
+}
+
+// A dated, directional bullet can stand alone even when there is no fare.
+// Parse each line independently so that a return never inherits the outbound.
+export function flightBulletPlans(body:string,hints:readonly string[]=[]):FlightReplyPresentation|undefined {
+  if(/^\s*(?:\x60{3}|~~~)/m.test(body))return;
+  const plans:FlightReplyPresentation['plans']=[];
+  for(const line of body.split(/\r?\n/)){
+    const sources:{label:string;url:string}[]=[];
+    const text=line.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g,(_m,label:string,href:string)=>{
+      const url=safeDiscussionUrl(href);
+      if(url)sources.push({url,label});
+      return ' ';
+    }).replace(/[*_\x60]/g,'').replace(/^\s*(?:[-+•]|\d+[.)、])?\s*/,'');
+    if(!/^(?:去程|返程|回程|出发|outbound|inbound|return)\s*[:：]/i.test(text) ||
+       /取消|中转|经停|转机|未确认|示例|例如|未查到|没有|待核实|备选|或|另有/.test(text))continue;
+    const dates=[...text.matchAll(date)];
+    if(dates.length!==1)continue;
+    const [raw,year,month,d]=dates[0];
+    const md=month.padStart(2,'0')+'-'+d.padStart(2,'0');
+    const matches=new Set(hints.filter(h=>h.slice(5)===md));
+    const day=year?year+'-'+md:matches.size===1?[...matches][0]:undefined;
+    if(!day || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10)!==day)continue;
+    const clean=text.replace(raw,' ').replace(fare,' ');
+    const carrier=/[:：]\s*([\p{L} ]{2,30}?(?:航空公司|航空|快运|Airways|Airlines))\s*(?=[A-Z0-9]{2}\s*\d)/iu.exec(clean)?.[1];
+    const out=leg(carrier?clean.replace(carrier,' '):clean,day);
+    if(!out)continue;
+    if(carrier)out.airline=carrier.trim();
+    const fares=text.match(fare);
+    const amount=fares?.length===1 && /单程|one[ -]?way/i.test(text) && !/往返|总价|差价|加价|行李|约|起价|优惠|估算|\d\s*起/.test(text)
+      ?parseFlightQuote(fares[0],text):undefined;
+    plans.push({title:out.number,notes:[],sources,result:{from:out.from,to:out.to,date:day,directOnly:false,
+      offers:[{airline:out.airline,flightNumber:out.number,segments:[out],departure:out.departure,arrival:out.arrival,
+        stops:/直飞|nonstop/i.test(text) && !/非直飞|不是直飞/.test(text)?0:undefined,
+        price:amount?.price,currency:amount?.currency,priceBasis:amount?'单程':undefined,
+        sourceUrl:sources.length===1?sources[0].url:undefined}]}});
+  }
+  if(plans.length)return {plans,comparisons:[],caveats:[]};
 }

@@ -57,6 +57,34 @@ try {
   const jump=page.locator('.qnr-latest-jump button');
   await jump.waitFor();
   assert.equal(await page.locator('.qr-reading-main').evaluate(el=>el.scrollTop),0);
+  // The list follows the document, including duplicate quotes. Scrolling alone
+  // must reveal both links, even for the folded, inactive conversation.
+  const panel=page.getByRole('tabpanel',{name:'批注',exact:true});
+  const rows=panel.locator(':scope > [data-comment-link]');
+  assert.equal(await rows.count(),2);
+  assert.equal(await rows.first().locator('.qn-question-summary').getAttribute('aria-expanded'),'false');
+  assert.ok((await rows.last().getAttribute('data-comment-link')).includes(latestTask));
+  assert.equal(await rows.last().getAttribute('data-active'),'true');
+  const scroller=page.locator('.qr-reading-main');
+  const checkLinks=async()=>page.waitForFunction(()=>{
+    const cards=[...document.querySelectorAll('.qn-comments-scroll > [data-comment-link]')];
+    const paths=[...document.querySelectorAll('.qn-comment-connector[data-result-kind=task]')];
+    return paths.length===2 && cards.every((card,i)=>{
+      const id=card.dataset.commentLink;
+      const pin=[...document.querySelectorAll('.qn-comment-pin')].find(el=>el.dataset.commentId===id)?.getBoundingClientRect();
+      const [from,to]=paths[i].querySelectorAll('circle'),box=card.getBoundingClientRect();
+      return pin && paths[i].dataset.connectorId===id &&
+        Math.abs(+from.getAttribute('cx')-pin.right)<1 &&
+        Math.abs(+from.getAttribute('cy')-(pin.top+pin.height/2))<1 &&
+        Math.abs(+to.getAttribute('cx')-box.left)<1 &&
+        +to.getAttribute('cy')>=box.top && +to.getAttribute('cy')<=box.bottom;
+    });
+  });
+  await latest.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await checkLinks();
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/qd-linked-panes.png'});
+  await scroller.evaluate(el=>el.scrollTop=0);
+  await page.locator('.qn-comment-connections').waitFor({state:'detached'});
   await jump.click();
   await jump.waitFor({state:'hidden'});
   assert.equal(await latest.locator('.qnr-record-head').evaluate(el=>el===document.activeElement),true);
@@ -71,9 +99,23 @@ try {
   await history.press('Enter');
   assert.equal(await history.getAttribute('aria-expanded'),'true');
   assert.equal(await cards.count(),3);
+  await checkLinks();
+  assert.match(await cards.first().innerText(),/上一轮回复/);
   const previous=cards.filter({hasText:'上一轮回复。'});
   await previous.locator('.qnr-record-head').click();
   await previous.locator('.qnr-record-body').waitFor();
+  const turns=rows.first().locator('.qn-question-turn');
+  await turns.last().waitFor();
+  assert.equal(await turns.count(),2);
+  assert.match(await turns.first().innerText(),/上一轮回复/);
+  assert.match(await turns.last().innerText(),/第一次查询/);
+  const summary=rows.first().locator('.qn-question-summary');
+  await summary.click();
+  assert.equal(await turns.count(),0);
+  await previous.locator('.qnr-record-head').click();
+  await previous.locator('.qnr-record-head').click();
+  await turns.first().waitFor();
+  assert.equal(await summary.getAttribute('aria-expanded'),'true');
   await history.click();
   assert.equal(await cards.count(),2);
   for(const marker of ['第一次查询','第二次查询']) {
@@ -84,7 +126,7 @@ try {
   }
   assert.equal(await latest.getAttribute('data-clip-task'),latestTask);
   assert.deepEqual(errors,[]);
-  console.log('Latest reply, duplicate requests, keyboard history, jump and linked comment checks passed.');
+  console.log('Latest reply, document order, passive connectors, duplicate requests, keyboard history and jump passed.');
 } finally {
   await browser.close();
 }

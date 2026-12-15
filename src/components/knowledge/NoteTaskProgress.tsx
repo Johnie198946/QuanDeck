@@ -39,7 +39,7 @@ export function noteTaskProgress(noteId:string, anchors:ReceiptAnchor[], project
         !runtime.publicReplyIds?.includes(latest.id) && latest.reply.trim();
       return [{key:JSON.stringify([projectId,id,runtime.runId]),agent,title,at,progress,update,pending,project,session,taskId}];
     });
-  }).sort((a,b)=>(b.at ?? '').localeCompare(a.at ?? ''));
+  }).sort((a,b)=>(a.at ?? '').localeCompare(b.at ?? ''));
 }
 
 // Browser-native prompts are not runtime approvals. Offer help on long-running

@@ -64,8 +64,9 @@ try {
   await page.getByRole('button',{name:'GITEX',exact:true}).click();
   const sidebar=page.getByRole('complementary',{name:'笔记地图与批注'});
   const receipt=page.locator('.qnr-inline-receipt .qnr-record[data-result-kind="task"]');
+  await sidebar.getByRole('tab',{name:'批注',exact:true}).click();
   await receipt.locator('.qnr-record-head').click();
-  await receipt.getByRole('button',{name:'在批注中继续'}).click();
+  assert.equal(await receipt.getByRole('button',{name:'在批注中继续'}).count(),0);
   const active=sidebar.locator('.qn-comment-card[data-active=true]');
   await active.locator('button[aria-haspopup="dialog"]').filter({hasText:'gitex.html'}).first().click();
   const modal=page.getByRole('dialog',{name:/附件/});

@@ -26,7 +26,6 @@ export function ReceiptTextEdit({noteId,receiptId,original,working}:{
   }
   return <>
     <button type="button" className="qd-link qnr-edit-link" onClick={()=>{setDraft({base:working,text:working??original});setError('');}}>编辑回执</button>
-    {working!==undefined && <details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{original}</pre></details>}
     {draft && <div className="qnr-text-edit" onKeyDown={e=>e.stopPropagation()} onInput={e=>e.stopPropagation()} onPaste={e=>e.stopPropagation()} onCopy={e=>e.stopPropagation()}>
       <textarea autoFocus rows={8} aria-label="编辑这篇笔记中的回执" value={draft.text} disabled={busy}
         onChange={e=>setDraft({...draft,text:e.currentTarget.value})}/>

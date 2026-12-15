@@ -455,7 +455,11 @@ test('selected travel answers return prose and cards from the same attested invo
   const fenced=prose+'\n\n```quandeck-travel\n'+JSON.stringify({version:1,cards:[card]})+'\n```';
   const result=await relayNoteQuestion({...request,question:query}, {
     projectId,connection,selectionOnly:true,readLibrary:()=>assert.fail('new note cannot read other notes'),
-    noteTravelCardInstructions:text=>{assert.equal(text,'');return 'travel-card-protocol';},
+    noteTravelCardInstructions:(text,_at,_zone,includeContract)=>{
+      assert.equal(text,query+' '+request.selection.quote);
+      assert.equal(includeContract,true);
+      return 'travel-card-protocol';
+    },
     readAgentTravelReply:text=>{assert.equal(text,fenced);return {reply:prose,travelCards:[card]};},
     assist:async input=>{
       assert.match(input.prompt,/travel-card-protocol/);

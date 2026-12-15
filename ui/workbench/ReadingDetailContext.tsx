@@ -12,7 +12,7 @@ interface ReadingContext {
   open:(view:ReadingView,trigger?:HTMLElement)=>void; toggle:(source:HTMLElement)=>void; panelId:string; cover?:string; title:string; setTitle:(title:string)=>void;
   taskProgress?:import('react').ReactNode;
   commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer:(id:string)=>Promise<void>;
-  commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentId?:string; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
+  commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentTarget?:{id:string}; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
   configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:{count:number;open:(source:HTMLElement)=>void}; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);
