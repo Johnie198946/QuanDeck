@@ -74,6 +74,9 @@ function Material({file,projectId}:{file:FileRecord;projectId:string}){
     </div>
     {local && <div className="ql-tools"><button type="button" aria-label={'复制路径 '+file.name} title="复制工作区相对路径"
       onClick={()=>void navigator.clipboard.writeText(address).then(()=>toast('已复制相对路径','info')).catch(()=>toast('请选中路径复制','error'))}><Icon name="copy" size={15}/></button>
+      {host?.revealProjectAttachment && <button type="button" aria-label={'在文件夹中显示 '+file.name} title="在文件夹中显示"
+        onClick={()=>void host.revealProjectAttachment?.(projectId,file.id).catch(()=>toast('无法定位原件，请检查材料是否仍在工作区中。','error'))}>
+        <Icon name="folder" size={15}/></button>}
       <button type="button" disabled={check?.busy} aria-label={'校验 '+file.name} onClick={verify}>校验</button>
       <button type="button" aria-label={'另存 '+file.name} onClick={()=>void downloadOutputFile(projectId,
         {id:file.id,name:file.name,type:file.type||'application/octet-stream',size:file.size??0,sha256:file.sha256})
@@ -91,7 +94,7 @@ export function LedgerFiles({table,entry}:{entry?:ProjectLedgerEntry}&Table){
       .join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase().trim())),[scope,filter,query]);
   return <>
     <h3>材料目录</h3>
-    <p className="qm-ctx-muted">{desktopHost()?'本机工作区 · workspace/attachments/项目编号/附件编号':'浏览器将原件保存在本机数据库，路径为导出索引。'} · 外部地址需另行核实。</p>
+    <p className="qm-ctx-muted">{desktopHost()?'原件存放在本机工作区的 attachments 目录。':'浏览器将原件保存在本机数据库，路径用于导出索引。'}外部地址需另行核实。</p>
     <div role="group" aria-label="材料存放方式" className="ql-files-filter">
       {['全部','已登记','仅地址'].map((name,i)=><button type="button" key={name} aria-pressed={filter===name}
         onClick={()=>setFilter(name)}>{name} {[scope.length,local,scope.length-local][i]}</button>)}

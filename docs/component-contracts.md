@@ -135,6 +135,6 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 ## 台账、进展和经验目录
 
-- ProjectMemoryDialog 同时用于帮你记、首页和项目。任务台账展示全量任务和独立建项资料。LedgerTable 的批注列位于状态与最新记录之间，LedgerFieldView 按项目、任务或单次输入编辑。LedgerLinks 允许从输入、指标和验收项追溯输出。LedgerFiles 将本地原件与仅报告地址分开统计。没有任务时仍可查看建项信息。
+- ProjectMemoryDialog 同时用于帮你记、首页和项目。任务台账展示全量任务和独立建项资料。LedgerTable 的批注列位于状态与最新记录之间，LedgerFieldView 按项目、任务或单次输入编辑。LedgerLinks 允许从输入、指标和验收项追溯输出。LedgerFiles 将本地原件与仅报告地址分开统计。桌面端可定位已登记的原件，外部地址无定位入口。没有任务时仍可查看建项信息。
 - AgendaProgressDialog 与 ProjectProgress 复用 ProgressTrail、进展编辑器和记录样式。日程以日期和来源分组，项目以子项目和任务分组。窄屏将任务树置顶，长内容在正文区滚动，关闭后焦点回到入口。
 - 帮你记的经验页从本机通用经验切换到项目后，复用项目记忆中的 ProjectExperienceDirectory。保存修订或撤回后两个入口都读取同一项目。MarkdownVaultSettings 与设置导航共用 ObsidianLogo，保留本地 Markdown 文件夹的文字说明。

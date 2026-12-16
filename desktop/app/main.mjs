@@ -1452,6 +1452,11 @@ if (ownsInstance) app.whenReady().then(async () => {
         !await (await ensureCore()).getProjectSnapshot(project)) throw Error('找不到来源或目标项目');
     return store.importDispatchFile(project, source, {name:path.basename(source), size, type:type || 'application/octet-stream'});
   });
+  handle('attachment-reveal', (project, id) => {
+    if (maintenanceActive || typeof project !== 'string' || project === knowledgeFiles) throw Error('项目暂不可用');
+    const target = store.registeredAttachmentPath(project, id);
+    if (!smokeTest) shell.showItemInFolder(target);
+  });
   handle('attachment-verify', (project, id) => {
     if (maintenanceActive || typeof project !== 'string' || project === knowledgeFiles) throw Error('项目暂不可用');
     return store.verifyProjectAttachment(project, id);

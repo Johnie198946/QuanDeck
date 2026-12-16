@@ -214,7 +214,7 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
             <span><Icon name={active.owner==='agent'?'ask-ai':'user'} size={14}/>{active.owner==='agent'?'Agent':'我负责'}</span>
             {!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
-          <ProgressEditor key={key} label="写项目进展" field={input} value={value} busy={saving}
+          <ProgressEditor label="写项目进展" field={input} value={value} busy={saving}
             submit={saving&&!updating?'记录中…':'记录进展'} save={()=>void post()} change={text=>editDraft({text})}
             placeholder={active.done?'补充这项任务的复盘…':'记录'+(active.task.title.length<=14?'「'+active.task.title+'」的':'')+'新进展…'}
             actions={next===undefined ? <button type="button" disabled={saving} className="q-progress-add" onClick={()=>editDraft({next:''})}>
@@ -226,7 +226,7 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
             </label>}
           </ProgressEditor>
           {issue && <p role="alert">{issue}</p>}
-          <section className="q-work-progress-history" key={key} aria-label="进展记录">
+          <section className="q-work-progress-history" aria-label="进展记录">
             <div className="q-progress-tabs" role="group" aria-label="浏览进展">
               <button type="button" aria-pressed={!onlyNext} onClick={()=>filterNext(false)}>进展记录 <small>{history.length}</small></button>
               {nextSteps.length>0 && <button type="button" aria-pressed={onlyNext} onClick={()=>filterNext(true)}>下一步 <small>{nextSteps.length}</small></button>}

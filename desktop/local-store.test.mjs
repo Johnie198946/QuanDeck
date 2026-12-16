@@ -466,6 +466,13 @@ test('ledger verification only reads registered material and validates historica
   s.project = {id:'real',attachments:[file]};
   s.tasks = {a:{inputs:[{attachments:[oldImage]}]}};
   store.write(key,data);
+  assert.equal(store.registeredAttachmentPath('real',image.id),path.join(directory,'attachments','real',image.id));
+  assert.equal(store.registeredAttachmentPath('real',file.id),path.join(directory,'attachments','real',file.id));
+  for (const [project,id] of [['other',image.id],['real','../x'],['real','unknown']]) {
+    assert.throws(()=>store.registeredAttachmentPath(project,id),/未找到|引用缺失/);
+  }
+  const orphan=await store.saveAttachment('real',{name:'orphan.txt',type:'text/plain',bytes:Buffer.from('pending')});
+  assert.throws(()=>store.registeredAttachmentPath('real',orphan.id),/引用缺失/);
   assert.deepEqual(await store.verifyProjectAttachment('real',image.id),{verified:true,sha256});
   assert.equal((await store.verifyProjectAttachment('real',file.id)).verified,true);
   await assert.rejects(store.removeAttachment('real',image.id),/关联任务/);

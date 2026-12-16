@@ -392,6 +392,18 @@ export function createLocalStore(directory) {
     if (!lstatSync(target).isFile()) throw new Error('附件不是文件');
     return target;
   }
+  // Only resolve project-owned material. No path, name or digest supplied by the renderer.
+  function registeredAttachment(projectId, id) {
+    const s = readStoredProject(db, projectId);
+    if (!s?.project || s.project.id !== projectId || s.project.deletedAt || !safe(id)) throw Error('未找到当前项目的附件');
+    const units = [...Object.values(s.tasks ?? {}), ...Object.values(s.orchestrations ?? {}).flatMap(o=>Object.values(o.items ?? {}))];
+    const owners = [s.project, ...units, ...units.flatMap(t=>t.inputs ?? []), ...Object.values(s.outputs ?? {}),
+      ...s.collaboration?.artifacts ?? [], ...s.collaboration?.reviews ?? []];
+    const refs = owners.flatMap(row=>row.attachments ?? []).filter(f=>f.id === id);
+    const ref = refs.find(row=>row.sha256) ?? refs[0];
+    if (!ref || refs.some(r=>r.size !== ref.size || (r.sha256 && r.sha256 !== ref.sha256))) throw Error('附件引用缺失或校验值冲突');
+    return {target:existingAttachment(projectId, id), ref};
+  }
   async function importDispatchFile(projectId, source, file) {
     const allowed = () => { if (maintenance.erasedIds().has(projectId)) throw Error('目标项目已删除'); };
     allowed();
@@ -511,18 +523,12 @@ export function createLocalStore(directory) {
     async attachment(projectId, id) {
       return readFile(existingAttachment(projectId, id));
     },
-    // Only registered project references are verifiable. Do not accept a path,
-    // filename, size or expected digest from the renderer. Stream on demand.
+    registeredAttachmentPath(projectId, id) {
+      return registeredAttachment(projectId, id).target;
+    },
     async verifyProjectAttachment(projectId, id) {
-      const s = readStoredProject(db, projectId);
-      if (!s?.project || s.project.id !== projectId || s.project.deletedAt || !safe(id)) throw Error('未找到当前项目的附件');
-      const units = [...Object.values(s.tasks ?? {}), ...Object.values(s.orchestrations ?? {}).flatMap(o=>Object.values(o.items ?? {}))];
-      const owners = [s.project, ...units, ...units.flatMap(t=>t.inputs ?? []), ...Object.values(s.outputs ?? {}),
-        ...s.collaboration?.artifacts ?? [], ...s.collaboration?.reviews ?? []];
-      const refs = owners.flatMap(row=>row.attachments ?? []).filter(f=>f.id === id);
-      const ref = refs.find(row=>row.sha256) ?? refs[0];
-      if (!ref || refs.some(r=>r.size !== ref.size || (r.sha256 && r.sha256 !== ref.sha256))) throw Error('附件引用缺失或校验值冲突');
-      const result = await inspectAttachment(existingAttachment(projectId,id),ref);
+      const {target, ref} = registeredAttachment(projectId, id);
+      const result = await inspectAttachment(target, ref);
       return {sha256:result.sha256, verified:Boolean(ref.sha256 || id.startsWith('delivery-'))};
     },
     async exportAttachment(projectId, id, destination) {

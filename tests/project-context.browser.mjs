@@ -189,6 +189,25 @@ try{
   await button('校验 清单.txt',memory).click();
   await memory.getByText('内容校验通过',{exact:true}).waitFor();
   await snap('ledger-files',memory);
+  const locate=button('在文件夹中显示 清单.txt',memory);
+  assert.equal(await locate.count(),0);
+  await page.evaluate(()=>{
+    window.ledgerLocations=[];
+    window.quandeckDesktop={revealProjectAttachment:async(...args)=>{window.ledgerLocations.push(args);}};
+  });
+  await button('全部 1',memory).click();
+  await locate.press('Enter');
+  await locate.click();
+  const calls=await page.evaluate(()=>window.ledgerLocations);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].length,2);
+  assert.equal(calls[0][0],ids.projectId);
+  assert.deepEqual(calls[0],calls[1]);
+  assert.equal(await memory.locator('.ql-file code').first().innerText(),'attachments/'+calls[0].join('/'));
+  await page.setViewportSize({width:320,height:800});
+  await checkFit(memory.locator('.ql-page'));
+  await page.setViewportSize({width:1440,height:876});
+  await page.evaluate(()=>{delete window.quandeckDesktop;delete window.ledgerLocations;});
   await button('返回任务',memory).click();
   await button(/^业务字段/,memory).click();
   await memory.getByLabel('记录范围').selectOption({index:1});

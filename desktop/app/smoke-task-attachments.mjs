@@ -20,6 +20,11 @@ export async function checkTaskAttachments(core, store, webContents) {
   require(created.ok && created.taskId, 'create task with attachment through IPC');
   const snapshot = (await core.listProjects()).find(value => value.project.id === id);
   require(snapshot.tasks[created.taskId].attachments[0].id === uploaded.id, 'task metadata');
+  const reveal = (projectId, fileId) => webContents.executeJavaScript(
+    `window.quandeckDesktop.revealProjectAttachment(${JSON.stringify(projectId)},${JSON.stringify(fileId)}).then(()=>true,()=>false)`);
+  require(await reveal(id, uploaded.id), 'registered file can be located');
+  require(!await reveal('other-project', uploaded.id), 'unrelated attachment lookup denied');
+  require(!await reveal(id, '../outside'), 'external path denied');
   await wait(() => webContents.executeJavaScript(`document.body.innerText.includes('核对任务资料')`));
   await webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === '附件 1')?.click()`);
   await wait(() => webContents.executeJavaScript(`document.querySelector('dialog[open] .qd-task-attachment-download')?.textContent.includes('任务资料.txt')`));

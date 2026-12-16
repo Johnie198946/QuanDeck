@@ -83,7 +83,7 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 
 - 建项在 repository 的创建事务封存 creationRecord。projectOrigins 读取初版、历史及当前资料，projectLedgerTable 生成界面与导出共用的 taskRegister。修订由 save_ledger_fields 写入 ledgerFields，verify_ledger_use 写入 verifiedUses。主进程校验项目归属、修订顺序与追加事实。读取历史项目不运行批量回填。
 - 任务派发、续问与执行上下文通过 dispatchProjectMemory 记录 projectInputPin。ledgerMappings 只关联当前项目、同一任务、相符执行及当时已送达的输入，ledgerCoverage 为版本化来源建立反查索引。传递证据、用户核对、回执确认及正式验收分别计算。
-- 桌面材料目录统一使用工作区的 attachments 子目录。verifyProjectAttachment 接受项目与附件编号，主进程从登记记录解析并校验原件。浏览器用已有本地 Blob 存储。外部报告路径不授予读取权限。
+- 桌面材料目录统一使用工作区的 attachments 子目录。verifyProjectAttachment 与 revealProjectAttachment 只接受项目与附件编号，主进程从登记记录解析并校验原件。浏览器用已有本地 Blob 存储。外部报告路径不授予读取权限。
 
 项目记忆是同一份项目数据的读写入口。项目、任务、笔记和日程各自保留原始记录。写入沿用带修订校验的命令。纸飞机的选段是参考资料，用户补充的项目目标单独标记来源和版本。任务批注按任务和作者保留修订，进展更正按来源及记录标识关联。
 
