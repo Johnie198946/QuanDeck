@@ -1,3 +1,4 @@
+import { projectGoal } from './projectGoal';
 import { projectDirectionId } from './goalDelivery';
 import type { ProjectAnalysis } from './projectAnalysis';
 import type { Snapshot } from './types';
@@ -39,9 +40,16 @@ export function projectBackground(snapshot: Snapshot): string {
   return section?.lines.filter(line => line.userEdited && line.state === 'fixed').map(line => line.text.trim()).filter(Boolean).join('\n') ?? '';
 }
 
+export function projectProfile(snapshot:Snapshot) {
+  const profile=projectGoal(snapshot.project);
+  const background=projectBackground(snapshot);
+  return {...profile,background:background && background!==profile.goal &&
+    !(profile.source==='selection' && background===snapshot.project.description?.trim()) ? background : ''};
+}
+
 /** Frozen excerpts explicitly adopted into this project. Do not look up the live private notebook here. */
 export function projectUnderstandingPrompt(snapshot: Snapshot): string {
-  const background = projectBackground(snapshot);
+  const {background} = projectProfile(snapshot);
   const review = snapshot.project.understanding;
   const {ownerName,deadline} = snapshot.project;
   if (!background && !review && !ownerName && !deadline) return '';

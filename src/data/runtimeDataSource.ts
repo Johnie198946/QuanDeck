@@ -882,7 +882,7 @@ class RuntimeSource {
       if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
           JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
         return {ok:false,message:'任务在发送前已更新，请重试'};
-      const prompt = [...parts,dispatchProjectMemory(latest)].filter(Boolean).join('\n\n');
+      const prompt = [...parts,dispatchProjectMemory(latest,undefined,taskKey(taskId,itemId))].filter(Boolean).join('\n\n');
       this.base.mutateRuntimeProject(projectId, d => {
         d.sessions[sessionId] = {id:sessionId,agentId,title,taskId,origin:'dispatch',dispatchId,dispatchPhase:'submitting',
           status:'pending',startedAt:null,lastActivity:at,tokens:null,step:null,rounds:[],subAgents:[],
@@ -1928,7 +1928,7 @@ class RuntimeSource {
         const context = latest!.snapshot.collaboration?.contextPackages.find(c => c.id === bound.contextPackageId);
         if (context && boundClientInstallRequired(latest!.snapshot,context)) await this.driver.captureClientBaseline?.(snapshot.project.id, taskKey(bound.taskId,bound.workItemId));
         this.base.mutateRuntimeProject(snapshot.project.id,d => {d.sessions[session.id].runtime!.evidenceRepair!.state = 'unknown';});
-        await this.driver.control(event.runId,'reply',{prompt:evidencePrompt + '\n\n' + dispatchProjectMemory(latest!.snapshot),
+        await this.driver.control(event.runId,'reply',{prompt:evidencePrompt + '\n\n' + dispatchProjectMemory(latest!.snapshot,undefined,taskKey(bound.taskId,bound.workItemId)),
           displayPrompt:evidencePrompt,origin:'evidence-preflight',sourceSessionId:event.sessionId});
         this.base.mutateRuntimeProject(snapshot.project.id,d => {
           const runtime = d.sessions[session.id]?.runtime;
@@ -2064,7 +2064,7 @@ class RuntimeSource {
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');
-        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot)].filter(Boolean).join('\n\n'),displayPrompt};
+        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,undefined,taskKey(rt.taskId,rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
@@ -2253,7 +2253,8 @@ class RuntimeSource {
         const plan = rt.planId && current?.ideaPlans?.[rt.planId] || undefined;
         const context = current?.collaboration?.contextPackages.find(pack => pack.id === rt.collaboration?.contextPackageId);
         const message = typeof payload?.prompt === 'string' && payload.prompt.trim() ? payload.prompt : '请继续尚未完成的任务。';
-        if (current) projectMemory = dispatchProjectMemory(current);
+        if (current) projectMemory = dispatchProjectMemory(current,undefined,
+          context?.discussionTarget?.key ?? taskKey(rt.taskId,rt.workItemId));
         if (current && context && rt.collaboration) {
           let topic: string | undefined = message;
           if (plan && rt.purpose === 'discussion') {

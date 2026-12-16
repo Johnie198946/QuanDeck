@@ -24,7 +24,7 @@ test('note relay sends the complete recorded memory once and never inserts sourc
   assert.throws(() => projectResearchPrompt({name:'Missing'}),/项目记忆/);
 });
 
-import { changedAnalysisNotes, githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
+import { changedTodoProgress, changedAnalysisNotes, githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
 test('managed repository addresses exclude transport credentials and share links only to the repository', async () => {
   assert.equal(githubRepository('https://alice:example@github.com/org/repo.git?token=example#readme'),'https://github.com/org/repo');
   assert.equal(githubRepository('git@github.com:org/repo.git'),'https://github.com/org/repo');
@@ -192,6 +192,10 @@ test('an existing project chat receives only changed task analyses across retrie
   const initial={taskId:'a',status:'ready',attempt:'original',at:'one',report:{background:'FIRST_BACKGROUND'}};
   const updates={A:[initial], B:[]};
   const memoryReads=[],received=[];
+  const goals={A:'INITIAL_REFERENCE_A',B:'INITIAL_REFERENCE_B'};
+  const current=id=>({id,ledger:{project:{id,goal:goals[id]},tasks:[{title:'end'}],
+    notebook:{taskIntakes:updates[id],chat:[{id:randomUUID(),status:'working',question:'CURRENT_UNSENT'}]}},
+    blackboard:{tasks:[{next:'idle'}]},sourceNoteIds:[]});
   let bindings=[];
   const open=()=>createRuntimeDriver({getConnection:configured,initialNoteThreads:bindings,
     saveNoteThreads:rows=>{bindings=structuredClone(rows);}});
@@ -201,15 +205,14 @@ test('an existing project chat receives only changed task analyses across retrie
     const result=await relayProjectChat({projectId,requestId},{
       connection:configured('test-connection'),signal:new AbortController().signal,progress:()=>{},
       readNote:(_,id)=>({id,projectAnalysisChat:[{id:'ask',attempt:requestId,question,status:'working'}]}),
-      readTaskIntakes:()=>updates[projectId],
+      readCurrentMemory:current,
       readInitialMemory:id=>{
         memoryReads.push(id);
-        return {id,ledger:{project:{id},tasks:[{title:'end'}],notebook:{taskIntakes:updates[id]}},
-          blackboard:{tasks:[{next:'idle'}]},sourceNoteIds:[]};
+        return current(id);
       },
       assist:async (request,loadProjectMemory,loadProjectUpdates)=>{
-        const receipt=await runtime.assist(request,undefined,{loadProjectMemory,loadProjectUpdates:async seen=>{
-          const changes=await loadProjectUpdates(seen);
+        const receipt=await runtime.assist(request,undefined,{loadProjectMemory,loadProjectUpdates:async (seen,revision)=>{
+          const changes=await loadProjectUpdates(seen,revision);
           received.push({projectId,prompt:changes.prompt});
           return changes;
         }});
@@ -244,6 +247,16 @@ test('an existing project chat receives only changed task analyses across retrie
     updates.A.shift();
     await ask('A');
     assert.match(received.at(-1).prompt,/"removed":\["a"\]/);
+    goals.A='REVISED_PROJECT_GOAL';
+    assert.equal(await ask('A'),first);
+    assert.match(received.at(-1).prompt,/REVISED_PROJECT_GOAL/);
+    assert.doesNotMatch(received.at(-1).prompt,/INITIAL_REFERENCE|CURRENT_UNSENT|重试后生成的背景/);
+    await runtime.close(); runtime=open();
+    assert.equal(await ask('A'),first);
+    assert.equal(received.at(-1).prompt,'','a restart keeps the digest, not a duplicate prompt');
+    await ask('B');
+    assert.equal(received.at(-1).prompt,'');
+    assert.doesNotMatch(JSON.stringify(bindings),/REVISED_PROJECT_GOAL|INITIAL_REFERENCE/);
     assert.deepEqual(memoryReads,['A','B']);
     assert.doesNotMatch(JSON.stringify(bindings),/FIRST_BACKGROUND|读取失败|步骤产出|board-b/);
   } finally {await runtime.close();}
@@ -270,4 +283,16 @@ test('only the saved travel turn supplies the current project itinerary to the c
       },
     }), /fixture checked/);
   }
+});
+
+test('progress memory sync ignores unrelated edits and clears archived or unbound checkbox sources',()=>{
+  const todo={id:'t',progress:[{id:'p',text:'一次核对'}]};
+  const before=[{id:'note',todos:[todo]}];
+  assert.equal(changedTodoProgress(before,[{...before[0],title:'无关修改',body:'无关修改'}]),false);
+  assert.equal(changedTodoProgress(before,[{...before[0],archivedAt:'today'}]),true);
+  assert.equal(changedTodoProgress(before,[]),true);
+  assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,id:'other'}]}]),true);
+  assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,progress:[{id:'p',text:'更正'}]}]}]),true);
+  const p={id:'p',goalSource:'selection',description:'https://github.com/org/example'};
+  assert.equal(projectMemoryLocations({project:p})?.repositoryUrl,undefined);
 });

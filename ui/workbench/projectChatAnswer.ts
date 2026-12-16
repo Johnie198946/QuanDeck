@@ -1,3 +1,5 @@
+import {projectProfile} from '../../src/data/projectUnderstanding';
+import {buildProjectBrief} from '../../src/data/projectMemory';
 import { asksForTaskBrief, readBriefConversation } from '../../src/data/projectBriefConversation';
 import type { ProjectAssistantRequest } from './projectAssistantRequest';
 import { tripPlanningInstruction, savedTripOutline } from '../../src/data/tripChatContext';
@@ -95,6 +97,9 @@ function localAnswer(snapshot: Snapshot, note: KnowledgeNote, question: string):
   }
   const section = /验收|标准/.test(question) ? '验收标准' : /交付|输出物|产出/.test(question) ? '输出物' :
     /要求|目标|目的/.test(question) ? '项目要求' : /背景|简介|概述/.test(question) ? '项目背景' : '';
+  const profile=projectProfile(snapshot);
+  if (section==='项目要求' && profile.goal && /目标|目的/u.test(question))return {source:'local',text:profile.goal};
+  if (section==='项目背景' && profile.background)return {source:'local',text:profile.background};
   const lines = note.body.split('\n');
   if (section) {
     const start = lines.findIndex(l => /^\s*#{1,6}\s/u.test(l) && todoLineText(l) === section);
@@ -108,7 +113,7 @@ function localAnswer(snapshot: Snapshot, note: KnowledgeNote, question: string):
   const words = question.replace(/[？?。！!，,；;]/gu,' ').split(/\s+/u).filter(w=>w.length>=2);
   const matched = lines.filter(line => !/^\s*#/u.test(line) && words.some(w=>line.includes(w))).slice(0,4);
   if (matched.length) return {source:'local',text:'在项目分析中找到以下原文：\n\n'+matched.join('\n')};
-  if (section === '项目背景' && snapshot.project.description) return {source:'local',text:snapshot.project.description};
+  if (section === '项目背景' && profile.goal) return {source:'local',text:profile.goal};
   return {source:'local',text:'当前设备未连接可用的 AI。你可以查项目背景、目标、验收标准和任务进度，也可以提供要替换的原句。'};
 }
 
@@ -171,7 +176,7 @@ export async function answerProjectMessage(snapshot: Snapshot, note: KnowledgeNo
     } finally { off?.(); }
   } else {
     const history = turns.filter(t=>t.reply && t.status==='answered').slice(-6).map(t=>({问题:t.question,回复:t.reply!.text.slice(0,1600),引用:t.quote,材料:t.materials?.length?materialContext(t.materials):undefined}));
-    const context = JSON.stringify({已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,描述:snapshot.project.description,分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,当前引用:quote,用户附上的资料:materialContext(materials)});
+    const context = JSON.stringify({已保存的旅行攻略:tripOutline || undefined,项目:snapshot.project.name,项目记忆:buildProjectBrief(snapshot),分析:note.body,任务:projectTasks(snapshot).slice(0,50),最近对话:history,当前选中任务:facts,当前引用:quote,用户附上的资料:materialContext(materials)});
     source='browser';
     stream('','正在检查设备端模型');
     text=await streamDeviceText(instruction,JSON.stringify({资料:context,问题:question,引用:quote}),t=>stream(t,'正在接收设备端回复'),signal);

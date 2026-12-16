@@ -59,6 +59,19 @@ function AnswerMarkdown(props:React.ComponentProps<typeof ReactMarkdown>) {
   return <ReactMarkdown {...props} rehypePlugins={useReplyMarkdownPlugins(true)}/>;
 }
 
+// Convert only complete top-level HTML cards to the sandboxed reader. Inline
+// HTML and unsupported markup continue through skipHtml, never the app DOM.
+function htmlCardBlocks(){
+  return (tree:{children?:{type:string;value?:string;lang?:string}[]})=>{
+    for(const node of tree.children??[]) {
+      if(node.type==='html' && /^\s*(?:<!doctype html\b[^>]*>\s*)?<(html|article|section|main|div|table|figure)\b[\s\S]*<\/\1>\s*$/i.test(node.value??'')){
+        node.type='code';
+        node.lang='html';
+      }
+    }
+  };
+}
+
 const FigureExpansion = createContext<NoteExpansion|undefined>(undefined);
 function AnswerCode({children}:{children?:React.ReactNode}) {
   return <NoteAnswerFigure expansion={useContext(FigureExpansion)}>{children}</NoteAnswerFigure>;
@@ -71,6 +84,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   runId,
   files,
   full = false,
+  richCards = false,
   expansion,
   library,
 }: {
@@ -79,6 +93,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   runId?: string;
   files?: OutputAttachment[];
   full?: boolean;
+  richCards?: boolean;
   expansion?: NoteExpansion;
   library?: KnowledgeLibrary;
   imageUrls: ReadonlyMap<string, string>;
@@ -104,10 +119,10 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
       <div className="qd-answer-content" data-experience-note={expansion ? noteId : undefined} data-experience-answer={expansion?.id}>
         <FigureExpansion.Provider value={expansion}><AnswerMarkdown
           skipHtml
-          remarkPlugins={[remarkGfm, answerEmphasis]}
+          remarkPlugins={richCards?[remarkGfm,answerEmphasis,htmlCardBlocks]:[remarkGfm, answerEmphasis]}
           urlTransform={(url, key) =>
             (key === "src" || key === "href") && /^attachment:[a-z0-9-]+$/i.test(url) ? url :
-              key === 'href' && runId && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)
+              (key === 'href' || richCards && key==='src') && runId && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)
           }
           components={{
             a: ({ href, children }) => {
@@ -126,13 +141,23 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
                 {icon && <Icon name={icon} size={16}/>}{children}
               </h2>;
             },
-            pre: AnswerCode,
+            pre: richCards ? ({children})=>{
+              if(isValidElement<{className?:string;children?:unknown}>(children) &&
+                children.props.className?.toLowerCase()==='language-html' && typeof children.props.children==='string')
+                return <HtmlPreview html={children.props.children} name="HTML 卡片" runId={runId}/>;
+              return <AnswerCode>{children}</AnswerCode>;
+            } : AnswerCode,
             img: ({ src, alt }) => {
               const label = alt || "笔记插图";
               if (typeof src === "string" && /^https:\/\//i.test(src))
                 return <ReplyResourceImage key={src} src={src} alt={label} />;
               const id =
                 typeof src === "string" && src.startsWith("attachment:") ? src.slice(11) : "";
+              if(richCards && runId && src && !id && !src.startsWith('//') &&
+                (!/^[a-z][\w+.-]*:/i.test(src) || /^file:\/\/\//i.test(src)) &&
+                /\.(png|jpe?g|webp|gif|svg)$/i.test(src))
+                return <InlineAttachmentPreview featured runId={runId}
+                  attachment={{name:alt||src.split('/').at(-1)||'图片',path:src}}/>;
               const url = imageUrls.get(id);
               if (url) return <img src={url} alt={label} loading="lazy" decoding="async" />;
               const local = files?.find(

@@ -5,7 +5,7 @@ import { open, copyFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { createStorageMaintenance, createDurableOutbox, recoverWorkspaceMaintenance, storageDigest, fingerprintFile } from './storage-maintenance.mjs';
+import { refreshLegacyProjectViews, createStorageMaintenance, createDurableOutbox, recoverWorkspaceMaintenance, storageDigest, fingerprintFile } from './storage-maintenance.mjs';
 
 const PROJECTS = 'quandeck.projects.v1';
 const MIGRATIONS = 'quandeck.storage-migrations.v1';
@@ -308,6 +308,7 @@ export function createLocalStore(directory) {
       maintenance = createStorageMaintenance(directory, db, library, factsOf); outbox = createDurableOutbox(db);
     } catch (error) { try { db.close(); } catch {} rmSync(openingFile, { force: true }); throw error; }
   }
+  refreshLegacyProjectViews(db);
   const experiencePrefix = 'quandeck.experience.v1:';
   function experienceKey(part) {
     if (part !== 'device' && !(typeof part === 'string' && /^[ps]:[^\u0000-\u001f]{1,320}$/u.test(part))) throw Error('经验范围无效');

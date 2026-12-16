@@ -63,7 +63,7 @@ assert.deepEqual(projectDiscussion.sourceNoteIds,[busyNote.id]);
 assert.doesNotMatch(JSON.stringify(projectDiscussion),/未归入项目的私事|不相关/);
 assert.equal(savedProjectDiscussion(snapshot,[{...busyNote,archivedAt:at}], '日程').ledger.notebook.quotes.length,0);
 
-import { buildProjectRelayMemory, projectDiscussionRecords, renderProjectRelayMemory } from '../src/data/projectRelayMemory';
+import { agentProjectRecords, buildProjectRelayMemory, projectDiscussionRecords, renderProjectRelayMemory } from '../src/data/projectRelayMemory';
 import { ensureCollaboration } from '../src/data/collaboration';
 const selection = {before:'PRIVATE_UNSELECTED',quote:'选中的说明',after:'PRIVATE_NEIGHBOUR',offset:0};
 const expansion = {id:'answer',at,selection,question:'请作判断',answer:'Agent 对设计的建议',sourceIds:[],discussionProjectId:projectId};
@@ -115,7 +115,8 @@ assert.deepEqual(relay.ledger.files[0].location,{projectId,attachmentId:'sample-
 assert.deepEqual(relay.ledger.files[0].uses.map(u=>u.role),['project-input','output']);
 assert.equal(relay.ledger.files.length,1);
 assert.deepEqual(relay.ledger.notebook,stored);
-assert.deepEqual(savedProjectDiscussion(snapshot,[researchNote],'完全不同的提问').ledger,relay.ledger);
+assert.deepEqual(savedProjectDiscussion(snapshot,[researchNote],'完全不同的提问').ledger,agentProjectRecords(relay).ledger);
+assert.equal(savedProjectDiscussion(snapshot,[researchNote]).ledger.executions,undefined);
 assert.doesNotMatch(renderProjectRelayMemory(relay),/PRIVATE_/);
 assert.throws(()=>buildProjectRelayMemory(snapshot,'other'),/关联项目/);
 collab.tasks['work-0'].status='ready';
@@ -177,8 +178,9 @@ const foreignChat: ChatNote = {...projectChat,id:'project-analysis-' + hashText(
 const packet = savedProjectDiscussion(snapshot,[projectChat,foreignChat]);
 assert.deepEqual(packet.sourceNoteIds,[owner]);
 assert.equal(packet.ledger.notebook.chat?.[0].answer,'完整保存的回答');
-assert.equal(packet.ledger.notebook.chat?.[1].partial,'回答尚未完成');
-assert.equal(packet.ledger.notebook.chat?.[1].answer,undefined);
+assert.equal(packet.ledger.notebook.chat?.length,1);
+assert.doesNotMatch(JSON.stringify(packet),/回答尚未完成/);
+assert.equal(projectDiscussionRecords(projectId,[projectChat]).chat?.[1].partial,'回答尚未完成');
 assert.doesNotMatch(JSON.stringify(packet),/FOREIGN_|private-draft/);
 projectChat.projectAnalysisChat![1]={id:'two',attempt:'retry',at,status:'answered',question:'第二问',
   reply:{source:'desktop',sourceConnectionId:'first',text:'完成的新答复',revision:{baseHash:'base',markdown:'提出的修订'}}};

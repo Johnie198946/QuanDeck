@@ -37,8 +37,8 @@ function usePicker() {
 }
 
 /** App-owned picker: Electron and browsers get the same calendar, with editable native fields. */
-export function ScheduleDateField({ value, onChange, label, disabled = false, today }: {
-  value: string; onChange: (date: string) => void; label: string; disabled?: boolean; today: string;
+export function ScheduleDateField({ value, onChange, label, disabled = false, today, inline=false }: {
+  value: string; onChange: (date: string) => void; label: string; disabled?: boolean; today: string; inline?:boolean;
 }) {
   const p = usePicker();
   const valid = validDate(value) ? value : validDate(today) ? today : new Date().toISOString().slice(0, 10);
@@ -49,17 +49,45 @@ export function ScheduleDateField({ value, onChange, label, disabled = false, to
   const offset = (first.getUTCDay() + 6) % 7;
   const dates = Array.from({ length: 42 }, (_, i) => { const day = new Date(first); day.setUTCDate(i - offset + 1); return day.getUTCFullYear() >= 1 && day.getUTCFullYear() <= 9999 ? day.toISOString().slice(0, 10) : null; });
   const shift = (by: number) => { const d = new Date(first); d.setUTCMonth(d.getUTCMonth() + by); if (d.getUTCFullYear() >= 1 && d.getUTCFullYear() <= 9999) setMonth(d.toISOString().slice(0, 7)); };
-  const choose = (date: string) => { onChange(date); p.close(); };
+  useEffect(()=>{if(inline)setMonth(valid.slice(0,7));},[valid,inline]);
+  const choose = (date: string) => {
+    if(disabled)return;
+    onChange(date);
+    if(!inline)p.close();
+    else setMonth(date.slice(0,7));
+  };
+  const calendar=<div id={p.id} className={inline?'qd-when-month':'qd-calendar-picker'} data-schedule-picker role="group" aria-label={`${label}选择器`}>
+      <div className="qd-calendar-month"><button type="button" className="qd-icon-btn" aria-label="上个月" disabled={disabled || month === '0001-01'} onClick={() => shift(-1)}><Icon name="chevron-left" size={16}/></button><strong aria-live="polite">{year} 年 {monthNumber} 月</strong><button type="button" className="qd-icon-btn" aria-label="下个月" disabled={disabled || month === '9999-12'} onClick={() => shift(1)}><Icon name="chevron-right" size={16}/></button></div>
+      <div className="qd-calendar-days">{['一','二','三','四','五','六','日'].map(day => <span key={day} aria-hidden="true">{day}</span>)}{(inline ? dates.slice(0,dates[35]?.slice(0,7)===month?42:35) : dates).map((date, index) => date ? <button type="button" key={date} aria-label={date} disabled={disabled} aria-pressed={date === value} aria-current={date===today?'date':undefined}
+        tabIndex={!inline || date===(valid.startsWith(month)?valid:month+'-01') ? 0 : -1}
+        onKeyDown={e=>{
+          if(!inline)return;
+          const delta:Record<string,number>={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
+          const shiftBy=delta[e.key];
+          if(!shiftBy)return;
+          e.preventDefault();
+          const target=nextDate(date,shiftBy);
+          if(!validDate(target))return;
+          const root=e.currentTarget.closest('.qd-when-month');
+          setMonth(target.slice(0,7));
+          requestAnimationFrame(()=>root?.querySelector<HTMLButtonElement>('button[aria-label="'+target+'"]')?.focus());
+        }} className={`${date.slice(0,7) !== month ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`} onClick={() => choose(date)}>{Number(date.slice(-2))}</button> : <span key={`empty-${index}`}/>)}</div>
+      {!inline && <div className="qd-picker-shortcuts"><button type="button" onClick={() => choose(today)}>今天</button><button type="button" onClick={() => choose(nextDate(today, 1))}>明天</button><button type="button" onClick={p.close}>收起</button></div>}
+  </div>;
+  if(inline)return <div className="qd-when-dates">
+    {calendar}
+    <div className="qd-when-exact"><input type="date" aria-label={label} min="0001-01-01" max="9999-12-31"
+      value={value} onChange={e=>onChange(e.target.value)} required disabled={disabled}/>
+      <button type="button" onClick={()=>choose(today)} disabled={disabled}>今天</button>
+      <button type="button" onClick={()=>choose(nextDate(today,1))} disabled={disabled}>明天</button>
+    </div>
+  </div>;
   return <div ref={p.root} className={`qd-picker-field ${p.placement}`} onKeyDown={e => { if (e.key === 'Escape' && p.open) { e.preventDefault(); e.stopPropagation(); p.close(); } }}>
     <div className="qd-picker-control">
       <input ref={p.input} type="date" min="0001-01-01" max="9999-12-31" aria-label={label} value={value} required disabled={disabled} onChange={e => onChange(e.target.value)} onClick={e => { e.preventDefault(); show(); }}/>
       <button type="button" className="qd-icon-btn" aria-label={`打开${label}选择器`} aria-expanded={p.open} aria-controls={p.id} disabled={disabled} onClick={() => p.open ? p.close() : show()}><Icon name="calendar" size={16}/></button>
     </div>
-    {p.open && <div id={p.id} className="qd-calendar-picker" data-schedule-picker role="group" aria-label={`${label}选择器`}>
-      <div className="qd-calendar-month"><button type="button" className="qd-icon-btn" aria-label="上个月" disabled={month === '0001-01'} onClick={() => shift(-1)}><Icon name="chevron-left" size={16}/></button><strong aria-live="polite">{year} 年 {monthNumber} 月</strong><button type="button" className="qd-icon-btn" aria-label="下个月" disabled={month === '9999-12'} onClick={() => shift(1)}><Icon name="chevron-right" size={16}/></button></div>
-      <div className="qd-calendar-days">{['一','二','三','四','五','六','日'].map(day => <span key={day} aria-hidden="true">{day}</span>)}{dates.map((date, index) => date ? <button type="button" key={date} aria-label={date} aria-pressed={date === value} className={`${date.slice(0,7) !== month ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`} onClick={() => choose(date)}>{Number(date.slice(-2))}</button> : <span key={`empty-${index}`}/>)}</div>
-      <div className="qd-picker-shortcuts"><button type="button" onClick={() => choose(today)}>今天</button><button type="button" onClick={() => choose(nextDate(today, 1))}>明天</button><button type="button" onClick={p.close}>收起</button></div>
-    </div>}
+    {p.open && calendar}
   </div>;
 }
 

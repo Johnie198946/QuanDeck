@@ -1,3 +1,4 @@
+import {projectGoal} from '../../src/data/projectGoal';
 import questionLimits from '../../desktop/app/question-limits.json';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
@@ -438,7 +439,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       {note && (body.trim() || note.changes?.some(c=>c.field==='正文' && c.before) || note.history.some(v=>v.body)) ?
         <Assistant sourceId={note.id} revision={note.revision}><ChatAnalysisDocument note={note} onEdit={onEditAnalysis}>{savedBody()}</ChatAnalysisDocument></Assistant> :
         !generation && !Object.values(snapshot.tasks).some(task=>task.noteIntakeRequested) && <Assistant><h2 className="qpc-welcome">从哪里开始这个项目？</h2>
-          {snapshot.project.description && <p className="qpc-description">{snapshot.project.description}</p>}
+          {projectGoal(snapshot.project).goal && <p className="qpc-description">{projectGoal(snapshot.project).goal}</p>}
           <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={()=>onStartAnalysis(guide[guide.length-1]?.question)}>{guide.length?'继续项目引导':'开始分析'}<Icon name="arrow-right" size={14}/></button>
         </Assistant>}
       {messages.map(message=>{

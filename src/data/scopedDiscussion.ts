@@ -1,3 +1,4 @@
+import { projectGoal } from './projectGoal';
 import type { IdeaPlan, Snapshot, TaskDraft } from './types';
 
 /** Scope and requirements are projections of existing task/spec facts, not new plan truth. */
@@ -8,7 +9,7 @@ export function discussionScope(snapshot: Snapshot, plan: IdeaPlan, scope = 'roo
   const spec = snapshot.collaboration?.specs.find(value => value.key === key && value.revision === task?.specRevision);
   const item = plan.itemId ? snapshot.orchestrations?.[plan.taskId]?.items[plan.itemId] : undefined;
   const section = scope === 'root' ? undefined : plan.draft.sections.find(value => value.id === scope);
-  const goal = plan.scope === 'project' ? snapshot.project.description || plan.title : spec?.goal || item?.expected || task?.title || snapshot.tasks[plan.taskId]?.title || plan.title;
+  const goal = plan.scope === 'project' ? projectGoal(snapshot.project).goal || plan.title : spec?.goal || item?.expected || task?.title || snapshot.tasks[plan.taskId]?.title || plan.title;
   const criteria = spec?.criteria ?? (item?.expected ? [item.expected] : []);
   const children = Object.values(snapshot.orchestrations?.[plan.taskId]?.items ?? {}).filter(value => value.parentTaskId === (plan.itemId ?? plan.taskId) && value.status !== 'cancelled');
   return { kind, key, goal, criteria, specRevision: spec?.revision, section, children };

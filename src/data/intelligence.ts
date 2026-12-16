@@ -1,3 +1,4 @@
+import { projectProfile } from './projectUnderstanding';
 import type { CommandResult, Snapshot, Task } from "./types";
 import {
   applyCollaboration,
@@ -686,7 +687,7 @@ export function buildSummaryInput(s: Snapshot): SummaryInput {
   const rows = deriveLedger(s).filter(row => !row.archived && !row.key.startsWith("planning:"));
   const result: SummaryInput = {
     memorySchema: "quandeck.project-memory.v1",
-    projectContext: { background: s.project.description?.trim(), spec: projectSpecPin(s) },
+    projectContext: { background: [projectProfile(s).goal,projectProfile(s).background].filter(Boolean).join('\n'), spec: projectSpecPin(s) },
     projectId: s.project.id, projectName: s.project.name, sourceSeq: intelligenceSourceSeq(s), sourceEventIds: [],
     ledger: [], existingTaskIds: rows.filter(row => row.key === row.taskId && !!s.tasks[row.taskId]).map(row => row.taskId),
     factRefs: [], facts: [], blackboard: { running: [], review: [], blocked: [], ready: [] }, rejectedActions: [],

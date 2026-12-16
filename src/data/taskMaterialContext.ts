@@ -1,12 +1,13 @@
 import { createMaterialRecall, recallMaterials } from './materialRecall';
 import { KNOWLEDGE_STORAGE_KEY, parseKnowledge, type KnowledgeNote } from './knowledgeNotes';
 import { taskKey } from './collaboration';
-import { projectBackground } from './projectUnderstanding';
+import { projectProfile } from './projectUnderstanding';
 import { noteRequirement } from './noteRequirement';
 import type { OutputAttachment, Snapshot } from './types';
 
 export function projectMaterialContext(snapshot: Snapshot) {
-  return [...new Set([snapshot.project.description?.trim(),projectBackground(snapshot)].filter(Boolean))].join('\n');
+  const {goal,background}=projectProfile(snapshot);
+  return [goal,background].filter(Boolean).join('\n');
 }
 
 export function taskMaterialQuery(snapshot: Snapshot, taskId: string, itemId?: string) {

@@ -1,3 +1,4 @@
+import {projectGoal} from '../../data/projectGoal';
 import { ProjectWorkingEditor } from '../knowledge/NotesPage';
 import { ProjectSpecWorkspace } from '../../../ui/workbench/ProjectSpecWorkspace';
 import { ProjectTimelineReview } from '../../../ui/workbench/ProjectTimelineReview';
@@ -249,7 +250,7 @@ function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject
             selectProject(event.target.value);
           }}>{projectSnapshots.map(project => <option key={project.project.id} value={project.project.id}>{project.project.name}</option>)}</select>
         </label>}
-      </div>{snap.project.description&&<p>{snap.project.description}</p>}</div></div>
+      </div>{projectGoal(snap.project).goal&&<p>{projectGoal(snap.project).goal}</p>}</div></div>
         <div className="qp-project-head-actions"><span className={'qp-state-badge '+projectNode.bucket}>{projectNode.state}</span>{snap.project.deadline&&<time dateTime={snap.project.deadline}><Icon name="calendar" size={14}/>{snap.project.deadline.slice(5).replace('-','/')}</time>}<button className="qp-icon" type="button" aria-expanded={more} aria-label="更多项目操作" onClick={()=>setMore(!more)}>···</button>
           {more&&<div className="qp-project-menu qp-panel">{activeView !== 'summary' && <button type="button" className="qp-quiet" onClick={()=>onCreateProject()}>新建项目</button>}<button type="button" className="qp-quiet" onClick={()=>{setMore(false);onEditProject(snap.project.id);}}>项目设置</button><button type="button" className="qp-quiet" onClick={()=>{setMore(false);void openProjectDirection(snap.project.id);}}>项目方向</button>
             {onOpenLegacyTasks&&<button type="button" className="qp-quiet" onClick={()=>onOpenLegacyTasks(snap.project.id)}>完整任务记录</button>}</div>}</div>

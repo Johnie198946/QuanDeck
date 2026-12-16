@@ -1,3 +1,4 @@
+import { projectGoal } from '../../data/projectGoal';
 import { useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useWorkdeck } from '../../state/WorkdeckContext';
@@ -16,7 +17,8 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
   const { api, snap, projectSnapshots, refreshProjects, toast } = useWorkdeck();
   const project = projectSnapshots.find(item => item.project.id === projectId)?.project ?? (snap.project.id === projectId ? snap.project : undefined);
   const [name, setName] = useState(project?.name ?? '');
-  const [description, setDescription] = useState(project?.description ?? '');
+  const [goalEdit,setGoalEdit]=useState<{text:string;revision:number}>();
+  const description=goalEdit?.text??(project ? projectGoal(project).goal : '');
   const [deadline,setDeadline]=useState(project?.deadline??'');
   const [ownerName,setOwnerName]=useState(project?.ownerName??'');
   const [color, setColor] = useState(project?.color ?? colors[0].value);
@@ -31,7 +33,8 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
     event.preventDefault(); if (!name.trim() || busy) return;
     setBusy(true); setError('');
     try {
-      const input = { name: name.trim(), description: description.trim(), color, deadline, ownerName:ownerName.trim(), ...(host && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
+      const input = { name: name.trim(), ...(goalEdit && {description: description.trim(), goalSource:'human' as const,
+        ...(projectId && {expectedGoalRevision:goalEdit.revision})}), color, deadline, ownerName:ownerName.trim(), ...(host && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
       const result = projectId ? await api.updateProject(projectId, input) : await api.createProject(input);
       if (!result.ok) throw new Error(result.message || '项目保存失败');
       await refreshProjects(); if (result.message) toast(result.message); onSaved(!projectId); onClose();
@@ -41,7 +44,7 @@ export function ProjectDialog({ projectId, onClose, onSaved }: { projectId?: str
     <form onSubmit={submit}>
       <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
       <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={60} placeholder="例如：芭提雅旅行" value={name} onChange={event => setName(event.target.value)} required />
-      <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setDescription(event.target.value)} />
+      <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setGoalEdit({text:event.target.value,revision:goalEdit?.revision??project?.goalRevision??0})} />
       {projectId && <div><label htmlFor="qd-project-deadline">截止日期</label><input id="qd-project-deadline" type="date" value={deadline} onChange={event=>setDeadline(event.target.value)} /><label htmlFor="qd-project-owner">负责人</label><input id="qd-project-owner" value={ownerName} maxLength={40} onChange={event=>setOwnerName(event.target.value)} /></div>}
       {host && <section className="qd-project-workspace">
         <label htmlFor="qd-project-directory">项目文件夹</label>

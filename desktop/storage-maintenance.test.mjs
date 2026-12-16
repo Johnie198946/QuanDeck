@@ -396,3 +396,26 @@ test('erasure prunes only exclusively owned connection IDs in live store and mix
  const copy=createLocalStore(backup);try{assert.deepEqual(copy.read('runtime.connections').map(c=>c.connectionId),retained);assert.deepEqual(copy.readProject('other'),value.projects.other);}finally{copy.close();}
  assert(store.prepareRestore(backup).restartRequired);
 }));
+
+test('opening a prior memory writer requeues just its local projection once, preserving source revision and other effects',()=>fixture(async (_root,open,opened)=>{
+  const previous=open(), project='private';
+  previous.write(key,library());
+  const before=previous.readProject(project),revision=previous.projectRevision(project);
+  const first=previous.outbox.pending('project.projection')[0];
+  const old={projectionSchema:'quandeck.project-memory.v1',projectId:project,identity:'business-content-v1'};
+  previous.outbox.enqueue({id:'unrelated',projectId:project,kind:'other.effect',payload:{id:1}});
+  for(const id of [first.id,'unrelated'])await previous.outbox.deliver(id,{execute:()=>old,query:()=>({state:'done',receipt:old})});
+  previous.close(); opened.pop();
+  const current=open();
+  assert.deepEqual(current.outbox.pending('project.projection').map(row=>row.id),[first.id]);
+  assert.equal(current.outbox.read('unrelated').state,'done');
+  const generated=await current.outbox.deliver(first.id,projectionAdapter(current.directory,
+    id=>current.readProject(id),()=>({ledger:'current',blackboard:'active',json:'{}'})));
+  assert.equal(generated.receipt.writerRevision,2);
+  assert.deepEqual(current.readProject(project),before);
+  assert.equal(current.projectRevision(project),revision);
+  current.close();opened.pop();
+  const again=open();
+  assert.equal(again.outbox.pending('project.projection').length,0);
+  assert.deepEqual(again.readProject(project),before);
+}));

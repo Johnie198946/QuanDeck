@@ -1,3 +1,4 @@
+import {projectGoal} from './projectGoal';
 import { segmentKnowledgeWords } from './knowledgeWords';
 import type { OutputAttachment, Snapshot } from './types';
 import { projectMemoryNotes } from './projectMemoryNotes';
@@ -55,7 +56,7 @@ function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
     const [taskId, itemId] = key?.split('::') ?? [];
     return { taskId, itemId };
   };
-  put('project', 'project', project.name, project.description ?? '', { at: project.createdAt });
+  put('project', 'project', project.name, projectGoal(project).goal, { at: project.createdAt });
   for (const file of project.attachments ?? []) put('project:file:' + file.id, 'file', file.name, project.name, { at: project.createdAt, file });
   function research(key: string, title: string, target: Partial<KnowledgeSource>) {
     const entry = snapshot.projectPlanning?.tasks[key];

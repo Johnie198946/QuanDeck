@@ -1,6 +1,7 @@
+import {ProjectMemoryButton} from './ProjectMemoryDialog';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
-import { projectBackground } from '../../data/projectUnderstanding';
+import { projectProfile } from '../../data/projectUnderstanding';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import { downloadOutputFile } from '../../data/outputFiles';
 import { useWorkdeck } from '../../state/WorkdeckContext';
@@ -55,10 +56,10 @@ export function ProjectMemory({snapshot, open}: {
   },[ledger,snapshot.projectPlanning?.changes,snapshot.project.name]);
   const [selected,setSelected]=useState('');
   const detail=useRef<HTMLElement>(null);
-  const background = projectBackground(snapshot);
+  const {goal,background}=projectProfile(snapshot);
   const understanding = snapshot.project.understanding;
   const event=rows.find(row=>row.id===selected)??rows[0];
-  if (!event) return <p className="qm-record-empty"><Icon name="clock" size={24}/>项目建立、任务变更和成果验收会显示在这里。</p>;
+  if (!event) return <><ProjectMemoryButton snapshot={snapshot}/><p className="qm-record-empty"><Icon name="clock" size={24}/>项目建立、任务变更和成果验收会显示在这里。</p></>;
   const {task,review,artifact,change,body}=event;
   const actor=snapshot.agents.find(agent=>agent.id===event.actor)?.name ?? ({human:'我',user:'我',system:'QuanDeck'} as Record<string,string>)[event.actor];
   const dayFormat=new Intl.DateTimeFormat('zh-CN',{day:'numeric',month:'long',year:'numeric',timeZone:snapshot.project.timeZone});
@@ -68,10 +69,11 @@ export function ProjectMemory({snapshot, open}: {
     if (matchMedia('(max-width:760px)').matches) requestAnimationFrame(()=>detail.current?.scrollIntoView({block:'start'}));
   }
   return <section className="qm-memory" aria-label="项目记忆">
+    <ProjectMemoryButton snapshot={snapshot}/>
     {(understanding || background) && <details className="qm-project-background">
       <summary><Icon name="folder" size={17}/><strong>项目共享背景</strong><span>{resultExcerpt(understanding?.summary || background,72)}</span></summary>
       <dl>
-        {snapshot.project.description && <><dt>项目目标</dt><dd>{snapshot.project.description}</dd></>}
+        {goal && <><dt>项目目标</dt><dd>{goal}</dd></>}
         {background && <><dt>你提供的背景</dt><dd>{background}</dd></>}
         {understanding && <><dt>AI 对需求的理解</dt><dd>{understanding.summary}</dd></>}
       </dl>

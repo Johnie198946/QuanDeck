@@ -12,20 +12,23 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort());
 const name = '项目记忆合成验收';
+page.setDefaultTimeout(8500);
+const entry = page.getByRole('dialog',{name:'项目进展',exact:true}).getByRole('button',{name:'项目记忆',exact:true});
 const openMemory = async () => {
-  await page.getByRole('button', { name: `切换项目：${name}`, exact: true }).filter({ visible: true }).click();
-  await page.getByRole('button', { name: '项目设置', exact: true }).click();
-  await page.getByLabel('项目记忆与管理').getByRole('button', { name: '项目记忆', exact: true }).click();
+  await page.getByRole('region',{name:'日程',exact:true}).getByRole('button',{name:'写项目进展'}).click();
+  await entry.click();
   const dialog = page.getByRole('dialog', { name: '项目记忆', exact: true });
-  await dialog.waitFor(); return dialog;
+  await dialog.getByRole('button',{name:'协作黑板',exact:true}).click();
+  return dialog;
 };
 try {
   await page.goto(url);
-  await page.getByRole('button', { name: '新建项目', exact: true }).first().click();
-  await page.getByRole('textbox', { name: '项目名称', exact: true }).fill(name);
-  await page.getByRole('textbox', { name: '想完成什么 选填' }).fill('让新接手者理解手册规则与自己的下一步。');
-  await page.getByRole('button', { name: '创建项目', exact: true }).click();
-  await page.getByRole('button', { name: `切换项目：${name}`, exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
+  await page.evaluate(async name=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const result=await api.createProject({name,description:'让新接手者理解手册规则与自己的下一步。'});
+    if(!result.ok)throw Error(result.message);
+  },name);
   const ids = await page.evaluate(async () => {
     const { applyCollaboration, buildContextPackage } = await import('/src/data/collaboration.ts');
     const library = JSON.parse(localStorage.getItem('quandeck.projects.v1'));
@@ -51,7 +54,7 @@ try {
   assert.match(await memory.innerText(), /简报列出 8\/\d+ 项待推进或需核对任务/);
   assert.match(await memory.innerText(), /全部 18 项任务的完整交接可按需查阅/);
   assert.doesNotMatch(await memory.innerText(), /实报 tokens|事件水位/);
-  await memory.getByRole('button', { name: '任务交接', exact: true }).click();
+  await memory.getByRole('button', { name: '任务台账', exact: true }).click();
   await memory.getByRole('searchbox').fill('核对手册规则');
   await memory.getByRole('button', { name: '核对手册规则 已验收', exact: true }).click();
   assert.match(await memory.innerText(), /五条规则已经核对/);
@@ -79,7 +82,7 @@ try {
     await page.screenshot({ path: path.join(output, `memory-${width}.png`) });
   }
   await page.keyboard.press('Escape');
-  assert.equal(await page.getByLabel('项目记忆与管理').getByRole('button', { name: '项目记忆', exact: true }).evaluate(node => node === document.activeElement), true);
+  assert.equal(await entry.evaluate(node => node === document.activeElement), true);
   await page.reload(); memory = await openMemory();
   await memory.getByRole('button', { name: '复盘经验', exact: true }).click();
   await memory.getByText('已确认经验 · v2', { exact: true }).waitFor();
@@ -97,8 +100,10 @@ try {
     localStorage.setItem('quandeck.projects.v1',JSON.stringify(library));
   },ids);
   await page.reload();
-  await page.getByRole('button',{name:'查看任务 制作手册页面详情',exact:true}).click();
-  await page.getByRole('button', {name:'进入成果地图 查看这项任务的交付内容'}).click();
+  await page.getByRole('button',{name:'帮你记',exact:true}).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('quandeck:show-journal')));
+  await page.locator('details.qd-completed-group>summary').click();
+  await page.locator('article[data-task="'+ids.target+'"]').getByRole('button',{name:'看成果',exact:true}).click();
   await page.locator('.qd-map-index button').filter({hasText:'离线阅读测试交付'}).click();
   const reflection = page.getByRole('region',{name:'本次交付复盘'});
   await reflection.getByRole('button',{name:'有效',exact:true}).waitFor();
@@ -129,6 +134,6 @@ try {
   await memory.getByRole('button', { name: '撤回', exact: true }).click();
   await memory.getByText('已撤回，历史版本仍可追溯', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  await writeFile(path.join(output, 'checks.json'), JSON.stringify({ projectCreatedInUI: true, scopedTaskPacket: true, taskSourceRead: true, reflectionCandidateConfirmed: true, observationPromoted:true, acceptedSourcePrefilled:true, pinnedFeedbackPersisted:true, reloadPersistence: true, sourceInvalidation: true, withdrawal: true, widths: [320, 768, 1024, 1440], focusRestored: true, errors }, null, 2));
+  await writeFile(path.join(output, 'checks.json'), JSON.stringify({ projectCreatedViaRepository: true, openedFromHome:true, scopedTaskPacket: true, taskSourceRead: true, reflectionCandidateConfirmed: true, observationPromoted:true, acceptedSourcePrefilled:true, pinnedFeedbackPersisted:true, reloadPersistence: true, sourceInvalidation: true, withdrawal: true, widths: [320, 768, 1024, 1440], focusRestored: true, errors }, null, 2));
   console.log('memory UI: isolated project, scoped packet, source lookup, reflection lifecycle, reload, 4 widths and focus passed');
 } catch (error) { await writeFile(path.join(output, 'failure.txt'), await page.locator('body').innerText()); await page.screenshot({ path: path.join(output, 'failure.png') }); throw error; } finally { await browser.close(); }

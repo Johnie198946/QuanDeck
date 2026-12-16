@@ -1,7 +1,7 @@
 import { homeBoardCards } from './projections/homeBoardData';
 import { buildProjectBriefs } from './projections/projectBriefs';
 import type { KnowledgeNote } from './knowledgeNotes';
-import { buildProjectRelayMemory, projectDiscussionRecords } from './projectRelayMemory';
+import { buildProjectRelayMemory, projectDiscussionRecords, agentProjectRecords } from './projectRelayMemory';
 import { legacyNoteSources } from './noteTaskSource';
 import { briefInsightInput } from './projectBriefInsight';
 import type { Snapshot } from './types';
@@ -27,10 +27,11 @@ export function savedProjectBriefInput(snapshot: Snapshot, notes: KnowledgeNote[
 /** Match the ordinary task relay. The current question does not choose which project memories survive. */
 export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[], _query?: string) {
   const {id,name} = snapshot.project;
-  const notebook = projectDiscussionRecords(id, notes);
+  const notebook = projectDiscussionRecords(id, notes, snapshot);
   const memory = buildProjectRelayMemory(snapshot,id,notebook);
   const liveNoteIds = new Set(notes.filter(note => !note.archivedAt).map(note => note.id));
   const sourceNoteIds = [...new Set([
+    ...(notebook.todoUpdates??[]).flatMap(row=>row.noteId?[row.noteId]:[]),
     ...(memory.ledger.recentNoteReplies ?? []).map(row=>row.sourceNoteId),
     ...(notebook.savedFlights ?? []).flatMap(row=>row.noteId ? [row.noteId] : []),
     ...(notebook.analysis ? [notebook.analysis.noteId] : []),
@@ -39,5 +40,5 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
     ...notebook.discussions.flatMap(row => [row.noteId, ...(row.attachmentRefs ?? []).map(ref => ref.noteId),
       ...(row.references ?? []).flatMap(ref => ref.kind === 'passage' ? [ref.noteId] : [])]),
   ])].filter(id => liveNoteIds.has(id));
-  return { id,name,...memory,sourceNoteIds };
+  return { id,name,...agentProjectRecords(memory),sourceNoteIds };
 }

@@ -1,3 +1,4 @@
+import {projectGoal} from './projectGoal';
 import { deriveProjectActivity, needsAttention } from './projectActivity';
 import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { workItemPresentation } from './workItemPresentation';
@@ -108,7 +109,7 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
   });
   const bucket: OverviewBucket = children.some(node => node.bucket === 'attention') ? 'attention' : children.some(node => node.bucket === 'running') ? 'running' : children.length && children.every(node => node.bucket === 'done') ? 'done' : 'pending';
   return { key: overviewNodeKey(projectId), kind: 'project', projectId, title: snapshot.project.name,
-    description: snapshot.project.description, state: children.length ? OVERVIEW_LABELS[bucket] : '待开始', bucket,
+    description: projectGoal(snapshot.project).goal, state: children.length ? OVERVIEW_LABELS[bucket] : '待开始', bucket,
     progress: children.length ? { done: children.filter(node => node.bucket === "done").length, total: children.length, label: '主任务' } : undefined, children };
 }
 

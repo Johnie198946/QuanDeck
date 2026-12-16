@@ -1,3 +1,4 @@
+import { projectGoal } from './projectGoal';
 import { readDeliveryContract, receiptForSlot, type DeliveryContract } from './deliveryContract';
 import type { CollaborationArtifact, CollaborationState, CollaborationSubmission } from './collaboration';
 import { isCollaborationArtifactFresh, activeExecutionAncestor } from './collaboration';
@@ -46,7 +47,7 @@ export function readDeliverySlots(value:unknown):DeliverySlotDraft[]|undefined {
 }
 export function ensureProjectDirection(snapshot:Snapshot):string {
   const id=projectDirectionId(snapshot.project.id);snapshot.ideaPlans??={};
-  snapshot.ideaPlans[id]??={contractSchema:1,id,scope:'project',taskId:'',itemId:null,title:snapshot.project.name,script:'generic',step:0,round:0,draftVersion:1,adopted:null,turns:[],drafts:[],draft:{sections:[{id:'s-goal',title:'项目目标',kind:'key',lines:[{id:`${id}-goal`,text:snapshot.project.description||snapshot.project.name,state:'fixed',userEdited:true}]},{id:'s-outline',title:'方向与交付结构',kind:'body',lines:[]}]},discussion:{agentId:snapshot.defaultAgent,conclusions:[]}};
+  snapshot.ideaPlans[id]??={contractSchema:1,id,scope:'project',taskId:'',itemId:null,title:snapshot.project.name,script:'generic',step:0,round:0,draftVersion:1,adopted:null,turns:[],drafts:[],draft:{sections:[{id:'s-goal',title:'项目目标',kind:'key',lines:[{id:`${id}-goal`,text:projectGoal(snapshot.project).goal||snapshot.project.name,state:'fixed',userEdited:true}]},{id:'s-outline',title:'方向与交付结构',kind:'body',lines:[]}]},discussion:{agentId:snapshot.defaultAgent,conclusions:[]}};
   return id;
 }
 function currentSubmission(c:CollaborationState,key:string){const task=c.tasks[key];return c.submissions.find(s=>s.id===task?.latestSubmissionId&&s.key===key&&s.specRevision===task.specRevision);}

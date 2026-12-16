@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Snapshot } from '../../src/data/types';
 import { flushSync } from 'react-dom';
-import { projectBackground } from '../../src/data/projectUnderstanding';
+import { projectProfile } from '../../src/data/projectUnderstanding';
 import { useProductAttention } from '../../src/components/deck/ProductExecution';
 import { listSharedDecisions, sharedDecisionTasks } from '../../src/data/sharedDecisions';
 import { projectDeliveryStandards } from './projectDeliveryStandards';
@@ -60,8 +60,7 @@ function Members({people}:{people:ReturnType<typeof projectParticipants>}){
   </li>)}</ul>;
 }
 function ProjectSideFacts({snapshot,rows,openTask,editProject}:{snapshot:Snapshot;rows:ProjectTreeRow[];openTask:(key:string)=>void;editProject:()=>void}) {
-  const goal=snapshot.project.description?.trim();
-  const background=projectBackground(snapshot);
+  const {goal,background}=projectProfile(snapshot);
   const people=useMemo(()=>projectParticipants(snapshot,rows),[snapshot,rows]);
   const standards=useMemo(()=>projectDeliveryStandards(snapshot,rows),[snapshot,rows]);
   const [allStandards,setAllStandards]=useState(false);

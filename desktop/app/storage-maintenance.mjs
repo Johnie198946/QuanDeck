@@ -411,6 +411,17 @@ export function createDurableOutbox(db, { clock = Date.now } = {}) {
   };
 }
 
+// The file contract stays compatible with v1 readers. The writer revision
+// separately invalidates cached views without touching the canonical project.
+const memoryWriter = 2;
+export function refreshLegacyProjectViews(db) {
+  db.prepare(`UPDATE outbox SET state='pending',receipt=NULL
+    WHERE kind='project.projection' AND state='done' AND owner IS NULL
+      AND json_valid(receipt) AND json_extract(receipt,'$.projectionSchema')='quandeck.project-memory.v1'
+      AND coalesce(json_extract(receipt,'$.writerRevision'),1) < ?
+      AND EXISTS(SELECT 1 FROM project_documents p WHERE p.project=outbox.project)`).run(memoryWriter);
+}
+
 export function prepareProjectionFiles(exported) {
   const json = JSON.parse(exported.json);
   // The business memory hash already excludes diagnostic sequence numbers.
@@ -450,7 +461,7 @@ function projectionPublisher(directory, current, prepare) {
   const validReceipt = (generation, contentHash, files) => {
     try {
       const receipt = readJSON(path.join(generation, 'receipt.json'), null);
-      if (receipt?.projectionSchema !== 'quandeck.project-memory.v1' || receipt.identity !== 'business-content-v1' ||
+      if (receipt?.writerRevision !== memoryWriter || receipt.projectionSchema !== 'quandeck.project-memory.v1' || receipt.identity !== 'business-content-v1' ||
           receipt.contentHash !== contentHash || receipt.generation !== generation || receipt.projectId !== path.basename(path.dirname(generation)) ||
           !Array.isArray(receipt.files) || receipt.files.length !== defaultFiles.length ||
           defaultFiles.some(name => !receipt.files.includes(name)) || existsSync(path.join(generation, 'export.json'))) return null;
@@ -488,7 +499,7 @@ function projectionPublisher(directory, current, prepare) {
       if (prior) { publish(item, root, prior, fence); return prior; }
       mkdirSync(generation, { recursive: true, mode: 0o700 });
       for (const [name, body] of Object.entries(files)) atomic(path.join(generation, name), body);
-      const receipt = { projectionSchema: 'quandeck.project-memory.v1', identity: 'business-content-v1', contentHash,
+      const receipt = { projectionSchema: 'quandeck.project-memory.v1', writerRevision: memoryWriter, identity: 'business-content-v1', contentHash,
         sourceHash: item.payload.hash, projectId: item.project, generation, generatedAt: new Date().toISOString(),
         files: Object.keys(files), hashes: Object.fromEntries(Object.entries(files).map(([name, body]) => [name, hash(body)])) };
       // Old generated audit exports are rebuildable diagnostics, never the default memory entry.

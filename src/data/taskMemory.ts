@@ -1,3 +1,4 @@
+import { projectWorkFacts } from './projectMemoryFacts';
 import { pinTaskHandoff, type TaskHandoffPin } from "./taskHandoff";
 import type { Snapshot } from "./types";
 import { contextSearchTerms, deriveLedger, hashText, type CollaborationArtifact } from "./collaboration";
@@ -10,6 +11,9 @@ export interface TaskMemoryCard {
   workItemId?: string;
   title: string;
   status: string;
+  state?:string;
+  label?:string;
+  group?:string;
   goal: string;
   summary: string;
   summaryIsExcerpt: boolean;
@@ -73,7 +77,9 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
     const id = submissionArtifacts.get(review.submissionId);
     if (id && review.verdict === "accepted") artifactReviews.set(id, review.id);
   }
+  const work=projectWorkFacts(snapshot,rows);
   const cards = rows.map((row) => {
+    const record=work.get(row.key)!;
     const accepted = row.acceptedArtifactId ? artifacts.get(row.acceptedArtifactId) : undefined;
     const artifact = accepted ?? row.latestArtifact;
     const reviewId = accepted ? artifactReviews.get(accepted.id) : undefined;
@@ -82,9 +88,9 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
       taskId: row.taskId,
       workItemId: row.workItemId,
       title: row.title,
-      status: row.status,
+      status: row.status,state:record.state,label:record.label,group:record.subproject?.name,
       goal: excerpt(row.spec.goal),
-      summary: excerpt(row.handoff?.record.content.summary ?? artifact?.body ?? row.spec.goal),
+      summary: excerpt(row.handoff?.record.content.summary ?? artifact?.body ?? record.reply?.excerpt ?? record.latest?.text ?? row.spec.goal),
       summaryIsExcerpt: true,
       handoff: row.handoff ? pinTaskHandoff(row.handoff) : undefined,
       summaryKind: accepted ? "accepted-result" : artifact ? "candidate" : "goal",
@@ -93,7 +99,7 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
       reviewId,
       specRevision: row.specRevision,
       version: row.version,
-      updatedAt: artifact?.createdAt ?? row.spec.at,
+      updatedAt: [artifact?.createdAt,record.latest?.at,record.reply?.at,row.spec.at].filter((x):x is string=>!!x).sort().at(-1)??row.spec.at,
       stale: !!row.handoff?.stale || !!row.requiresRevalidation || row.freshness === "stale",
       archived: !!row.archived,
       dependencies: [...row.dependencies],
@@ -109,7 +115,7 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
     ])
       if (id) put(byId, normalize(id), card.key);
     // Index accepted/candidate body once; query responses never copy that full body into context.
-    bodies.set(card.key, [card.title, row.spec.goal, artifact?.body ?? ""].join(" "));
+    bodies.set(card.key, [card.title, card.group??"",row.spec.goal,artifact?.body??"",record.reply?.excerpt??"",...record.updates.map(p=>p.text+" "+(p.nextStep??""))].join(" "));
     return card;
   });
   const now = Date.now();

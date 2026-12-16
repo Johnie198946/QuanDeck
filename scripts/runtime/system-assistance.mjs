@@ -242,21 +242,28 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       return input.prompt;
     };
     // The provider decides whether this is a fresh thread (including recovery).
-    // Ordinary continuations do not open or serialize the project memory documents.
+    // Compare a digest on resume. Only changed project evidence rides with the turn.
+    let memoryRevision=savedChat?.memoryRevision;
+    const trackSources=ids=>{
+      const referenced = new Set(sourceNoteIds);
+      for (const id of ids ?? []) {
+        if (!referenced.has(id)) { sourceNoteIds.push(id); referenced.add(id); }
+      }
+      if (sourceNoteIds.some(id=>deletedNotes.has(id))) throw error('NOTE_REMOVED', '原笔记或所选资料已删除');
+    };
     let sentPrompt, intakeVersions = savedChat?.intakeVersions ?? {};
     const preparePrompt = async () => {
       let text = userPrompt();
       if (isChat && !resumeId && loadProjectMemory) {
         const initial = await loadProjectMemory({includesLegacy});
-        const referenced = new Set(sourceNoteIds);
-        for (const id of initial.sourceNoteIds ?? []) {
-          if (!referenced.has(id)) { sourceNoteIds.push(id); referenced.add(id); }
-        }
-        if (sourceNoteIds.some(id=>deletedNotes.has(id))) throw error('NOTE_REMOVED', '原笔记或所选资料已删除');
+        trackSources(initial.sourceNoteIds);
+        memoryRevision = initial.memoryRevision;
         intakeVersions = initial.intakeVersions ?? {};
         text = initial.prompt + '\n\n' + text;
       } else if (isChat && resumeId && loadProjectUpdates) {
-        const updates = await loadProjectUpdates(intakeVersions);
+        const updates = await loadProjectUpdates(intakeVersions,memoryRevision);
+        trackSources(updates.sourceNoteIds);
+        memoryRevision=updates.memoryRevision;
         intakeVersions = updates.intakeVersions;
         if (updates.prompt) text = updates.prompt + '\n\n' + text;
       }
@@ -283,7 +290,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
       if (!chatKey || chatSaved) return;
       if (!sourceSessionId || (resumeId && sourceSessionId !== resumeId))
         throw error('SYSTEM_RECEIPT_INVALID', 'Agent 未恢复当前绑定的原会话。');
-      noteThreads.set(chatKey, {...(isChat ? {projectChat:true} : {selectionSession:true}), tool:input.tool, includesLegacy, workspaceId, sourceSessionId, intakeVersions,
+      noteThreads.set(chatKey, {...(isChat ? {projectChat:true} : {selectionSession:true}), tool:input.tool, includesLegacy, workspaceId, sourceSessionId, intakeVersions, memoryRevision,
         noteId:input.noteThread.noteId, sourceNoteIds, projectId:input.projectId, connectionId:input.connectionId});
       saveNoteThreads?.([...noteThreads]);
       chatSaved = true;

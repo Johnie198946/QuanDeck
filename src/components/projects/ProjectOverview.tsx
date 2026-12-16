@@ -1,3 +1,4 @@
+import {projectGoal} from '../../data/projectGoal';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { taskKey } from '../../data/collaboration';
 import { planningTask, type PlannedTask } from '../../data/projectPlanning';
@@ -149,7 +150,7 @@ export function ProjectOverview({snapshot,project,rows,allRows,selected,noteCoun
   return <div className={'qm-overview-layout'+(selected?' has-inspector':'')}><div className="qp-overview qm-overview">
     <section className="qp-panel qm-progress-panel" aria-label="项目进度">
       <div className="qm-progress-line"><h3>项目进度</h3>{project.progress?<Progress node={project}/>:<span className="qm-unknown">尚无任务</span>}</div>
-      <dl className="qm-facts">{snapshot.project.description&&<div><dt><Icon name="check-square" size={15}/>项目目标</dt><dd>{snapshot.project.description}</dd></div>}
+      <dl className="qm-facts">{projectGoal(snapshot.project).goal&&<div><dt><Icon name="check-square" size={15}/>项目目标</dt><dd>{projectGoal(snapshot.project).goal}</dd></div>}
         {snapshot.project.deadline&&<div><dt><Icon name="calendar" size={15}/>截止时间</dt><dd>{snapshot.project.deadline}</dd></div>}
         {snapshot.project.ownerName&&<div><dt><Icon name="user" size={15}/>负责人</dt><dd>{snapshot.project.ownerName}</dd></div>}
         <div><dt><Icon name="alert" size={15}/>风险与待办</dt><dd>{attention?<button type="button" className="qp-quiet" onClick={()=>select(attention)}>{attention.node.attention?.label||attention.node.state} · {attention.node.title}</button>:'暂无待处理事项'}</dd></div>

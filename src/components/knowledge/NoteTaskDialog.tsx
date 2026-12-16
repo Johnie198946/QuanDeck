@@ -15,7 +15,7 @@ import type { OutputAttachment } from '../../data/types';
 import { clearProjectDraft, projectDraftInput, storeProjectDraft, type ProjectIntake, type SavedProjectDraft } from '../../data/projectIntake';
 import { ProjectConflictActions, ProjectIntakeFields } from '../projects/ProjectIntakeFields';
 import { AgentLogo } from '../ui/AgentLogo';
-import { projectBackground } from '../../data/projectUnderstanding';
+import { projectProfile } from '../../data/projectUnderstanding';
 import { noteRequirement } from '../../data/noteRequirement';
 import { noteLogicGroups, findNoteLogicGroups } from '../../data/noteDispatchLogic';
 import { useKnowledgeLibrary } from './useKnowledgeLibrary';
@@ -110,6 +110,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const target = projects.find(row => row.project.id === projectId);
+  const targetProfile = target && projectProfile(target);
   const [scheduleLater,setScheduleLater]=useState(false);
   const [scheduleDate,setScheduleDate]=useState('');
   const [scheduleTime,setScheduleTime]=useState('');
@@ -300,7 +301,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       let id = projectId;
       if (!id) {
         const input = await projectDraftInput(draftForCreation(projectDraft.current),directory);
-        const created = await api.createProject(input);
+        // Preserve the original selection with the task. It is not yet a confirmed project-wide goal.
+        const created = await api.createProject(input.description?.trim() === brief.goal.slice(0,2500).trim()
+          ? {...input,goalSource:'selection'} : input);
         if (created.conflictingProject) setCreationConflict(created.conflictingProject);
         if (!created.ok || !created.projectId) throw Error(created.message || '未创建项目');
         id = created.projectId;
@@ -534,8 +537,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           {logic.length>0 && <details className="qd-method-preview"><summary>随任务发送的 {logic.length} 条连线</summary><ol>
             {logic.map(step => <li key={step.id}><strong>{step.fromTitle} → {step.toTitle}</strong><span>{step.label} · {step.detail}</span></li>)}</ol></details>}
           {methodState === 'error' && <small className="qd-method-hint">帮你想的思路暂时无法读取，仍可手写补充。</small>}
-          {!creating && target && (target.project.description || projectBackground(target)) && <details className="qd-project-intake"><summary>当前项目目标与背景</summary>
-            {target.project.description && <p>{target.project.description}</p>}{projectBackground(target) && <p>{projectBackground(target)}</p>}
+          {!creating && targetProfile && (targetProfile.goal || targetProfile.background) && <details className="qd-project-intake"><summary>当前项目目标与背景</summary>
+            {targetProfile.goal && <p>{targetProfile.goal}</p>}{targetProfile.background && <p>{targetProfile.background}</p>}
           </details>}
           <MaterialList matches={materialMatches} projectId={projectId}
             backgroundDraft={creating ? {text:background,setText:setBackground,busy} : undefined}/>

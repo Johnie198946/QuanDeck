@@ -1,3 +1,4 @@
+import {projectGoal} from './projectGoal';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
@@ -147,7 +148,7 @@ export function readWorkbenchTaskBrief(snapshot:Snapshot,library:KnowledgeLibrar
       connections:board.links};
   });
   const basis=hashText(JSON.stringify([project,taskId,itemId,task.title,item?.title,base.criteria,sections,
-    missing.map(section=>[section,book[section]?.version??0]),snapshot.project.description]));
+    missing.map(section=>[section,book[section]?.version??0]),projectGoal(snapshot.project).goal]));
   const instruction=[
     missing.length && '部分任务字段尚未填写。依据用户原始指令执行，在成果中记录影响交付的假设和实际核对结果。',
     missing.includes('plan') && '验收方案由你拟定。执行时选择核对步骤并记录证据，不要求用户补写。',

@@ -2,7 +2,10 @@ import {useNoteCover} from './coverStore';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {readKnowledge} from '../../src/data/knowledgeStore';
 import {ProgressTrail} from './ProgressTrail';
-import {dailyExcerpt} from '../../src/data/dailyWorkReport';
+import {ProgressBody} from '../../src/components/projects/ProgressBody';
+import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
+import {memoryExcerpt,projectWorkFacts} from '../../src/data/projectMemoryFacts';
+import {deriveLedger} from '../../src/data/collaboration';
 import {dayBounds,timeInZone} from '../../src/data/timeline';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -14,7 +17,7 @@ import {subprojectOverview} from '../../src/data/projections/subprojects';
 import {isBusinessTask} from '../../src/data/projectWorkflow';
 import {Icon} from '../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog';
-import {TaskScheduleButton} from '../../src/components/schedule/TaskScheduleButton';
+import {TaskScheduleButton,TaskScheduleDialog} from '../../src/components/schedule/TaskScheduleButton';
 import './project-progress.css';
 
 const stamp=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -55,6 +58,13 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
   const [saving,setSaving]=useState(false);
   const [issue,setIssue]=useState('');
   const [discard,setDiscard]=useState(false);
+  const [scheduling,schedule]=useState<string>();
+  const [timeBusy,setTimeBusy]=useState(false);
+  const panel=useRef<HTMLDivElement>(null);
+  function returnFromSchedule(){
+    schedule(undefined);
+    requestAnimationFrame(()=>panel.current?.querySelector<HTMLButtonElement>('.qd-schedule-trigger')?.focus({preventScroll:true}));
+  }
   const [onlyRelated,setRelated]=useState(true);
   const input=useRef<HTMLTextAreaElement>(null);
   const [drafts,setDrafts]=useState<Record<string,{id:string;text:string;next?:string}>>({});
@@ -134,13 +144,17 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
     finally{pending.current=false;setSaving(false);setUpdating(false);}
   }
   const state=active?.done?'done':active?.state?.status;
-  const currentStatus=state==='paused'?'已暂停':state==='blocked'?'遇到阻碍':active?.label==='待推进'&&history.length?'有进展':active?.label;
+  const memoryStatus=useMemo(()=>{
+    if(!snapshot || !taskId || active.personal)return;
+    return projectWorkFacts(snapshot,deriveLedger(snapshot,[taskId])).get(taskId)?.label;
+  },[snapshot,taskId,active?.personal]);
+  const currentStatus=memoryStatus??(state==='paused'?'已暂停':state==='blocked'?'遇到阻碍':active?.label==='待推进'&&history.length?'有进展':active?.label);
   const close=<DialogCloseButton label="关闭项目进展" onClick={dismiss} disabled={saving}/>;
-  return <ModalDialog className="q-work-progress-dialog" aria-label="项目进展" busy={saving} onDismiss={dismiss} initialFocus="textarea">
-    {active && snapshot ? <div className="q-progress-layout" data-extended={groups.some(g=>g.tasks.some(row=>(selected?.updates.get(row.task.id)?.length??0)>=3)) || undefined}>
-      <div className="q-progress-project">
+  return <ModalDialog className="q-work-progress-dialog" aria-label="项目进展" busy={saving||timeBusy} onDismiss={scheduling?returnFromSchedule:dismiss} initialFocus="textarea">
+    {active && snapshot ? <div className="q-progress-layout" data-extended={history.some(p=>p.text.length>=180 || p.text.split('\n',5).length>=4) || groups.some(g=>g.tasks.some(row=>(selected?.updates.get(row.task.id)?.length??0)>=3)) || undefined}>
+      <div className="q-progress-project" inert={scheduling!==undefined}>
         <div className="q-progress-overview">
-          <div className="q-progress-eyebrow">项目进展</div>
+          <div className="q-progress-eyebrow">项目进展<ProjectMemoryButton snapshot={snapshot} taskId={taskId}/></div>
           <label className="q-progress-select">
             {cover && <img className="q-progress-cover" alt="" src={cover}/>}
             <strong title={snapshot.project.name}>{snapshot.project.name}</strong>
@@ -184,7 +198,9 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
           <Icon name="link" size={14}/>只看本篇关联<i/></button>}
         <ProgressTrail done={done} total={total}/>
       </div>
-      <div className="q-progress-page">
+      {scheduling && <TaskScheduleDialog embedded initialDate={scheduling} initialProjectId={projectId} initialTaskId={taskId}
+        onBusy={setTimeBusy} onClose={returnFromSchedule}/>}
+      <div className="q-progress-page" ref={panel} hidden={!!scheduling}>
         <header><span><Icon name="folder" size={15}/>{group.name}</span>{close}</header>
         <div className="q-progress-body" key={key}>
           <h2>{active.task.title}</h2>
@@ -201,7 +217,7 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
                 </select></>}
             </span>
             <span><Icon name={active.owner==='agent'?'ask-ai':'user'} size={14}/>{active.owner==='agent'?'Agent':'我负责'}</span>
-            {!active.done && <TaskScheduleButton progress taskId={taskId} projectId={projectId} date={date}/>}
+            {!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
           <form onSubmit={e=>{e.preventDefault();void post();}} onKeyDown={e=>{
             if(e.key==='Enter' && !e.nativeEvent.isComposing && (e.metaKey||e.ctrlKey)){e.preventDefault();void post();}
@@ -232,7 +248,8 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
                 <i><Icon name={event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
                   event.origin==='home'?'home':event.origin==='project'?'folder':event.origin==='todo'?'check-square':'pencil'} size={14}/></i>
                 <div><div className="q-progress-event"><b>{labels[event.origin]}</b><time dateTime={event.at}>{stamp.format(new Date(event.at))}</time></div>
-                  <ProgressText text={onlyNext?event.nextStep!:event.text}/>{!onlyNext && event.nextStep && <small className="q-progress-follow"><Icon name="arrow-right" size={14}/>{event.nextStep}</small>}
+                  <ProgressBody text={onlyNext?event.nextStep!:event.text} runId={event.runId}
+                    note={event.noteId?notes.find(note=>note.id===event.noteId && !note.archivedAt):undefined}/>{!onlyNext && event.nextStep && <small className="q-progress-follow"><Icon name="arrow-right" size={14}/>{event.nextStep}</small>}
                 </div>
               </li>)}</ol> : <div className="q-progress-empty"><Icon name="pencil" size={16}/><p>记下第一条进展，写工作汇报时就能回顾。</p></div>}
           </section>
@@ -243,14 +260,6 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
       <button type="button" onClick={()=>setDiscard(false)}>继续写</button>
       <button type="button" onClick={onDismiss}>放弃草稿</button></div>}
   </ModalDialog>;
-}
-
-function ProgressText({text}:{text:string}){
-  const [expanded,setExpanded]=useState(false);
-  const long=text.length>215 || text.split('\n').length>5;
-  return <><p>{long&&!expanded?dailyExcerpt(text,210):text}</p>
-    {long && <button type="button" className="q-progress-read" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-      {expanded?'收起':'阅读全文'}</button>}</>;
 }
 
 export function ProgressButton(props:Omit<Props,'onDismiss'>){
@@ -291,7 +300,7 @@ export function ProjectDay({projects,notes,date,zone}:{projects:Snapshot[];notes
           const time=Date.parse(item.at);
           if(!Number.isFinite(time) || time<from||time>=until)continue;
           points.push({time,projectId:snapshot.project.id,taskId:id,key:JSON.stringify([snapshot.project.id,id,item.id]),
-            source:labels[item.origin],name:pathLabel(taskScope(snapshot,task))+' · '+task.title,text:dailyExcerpt(item.text)});
+            source:labels[item.origin],name:pathLabel(taskScope(snapshot,task))+' · '+task.title,text:memoryExcerpt(item.text,150)});
         }
       }
     }

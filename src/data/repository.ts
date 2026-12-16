@@ -1,3 +1,4 @@
+import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,registerNotePlan,type NoteOrganization} from './subprojects';
 import type {TaskInputOptions} from './types';
 import {analysisNoteId} from './projectAnalysisIdentity';
@@ -565,8 +566,31 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (patch.outcomeNoteTemplate !== undefined && !isOutcomeNoteTemplate(patch.outcomeNoteTemplate)) return {ok:false, message:'成果笔记类型无效'};
     let deadline: string | undefined;
     try { deadline = optionalDate(patch.deadline); } catch (error) { return {ok:false,message:String(error)}; }
-    const {setup: _setup, outcomeNoteTemplate, ...fields} = patch;
+    const {outcomeNoteTemplate, expectedGoalRevision, goalSource} = patch;
+    // Only editable fields may cross the renderer boundary. Revisions, history,
+    // bindings and notebook records are computed by the authoritative store.
+    const fields = {
+      ...(patch.name!==undefined && {name:patch.name}),
+      ...(patch.color!==undefined && {color:patch.color}),
+      ...(patch.workspacePath!==undefined && {workspacePath:patch.workspacePath}),
+      ...(patch.ownerName!==undefined && {ownerName:patch.ownerName}),
+      ...(patch.description!==undefined && {description:patch.description}),
+    };
+    if (expectedGoalRevision !== undefined && expectedGoalRevision !== (this.state.project.goalRevision ?? 0))
+      return {ok:false,message:'项目目标已更新，请重新打开后核对。'};
+    if (fields.description !== undefined && typeof fields.description !== 'string') return {ok:false,message:'项目目标格式无效'};
     this.update(d => {
+      if (fields.description !== undefined && (fields.description.trim() !== (d.project.description ?? '').trim() ||
+          (goalSource === 'human' && d.project.goalSource !== 'human'))) {
+        const revision = d.project.goalRevision ?? 0;
+        const at = new Date().toISOString();
+        (d.project.goalHistory ??= []).push({revision,text:d.project.description ?? '',source:d.project.goalSource,at});
+        d.project.goalRevision = revision + 1;
+        d.project.goalSource = 'human';
+        fields.description = fields.description.trim();
+        const c = ensureCollaboration(d);
+        c.events.push({id:uid('event'),sequence:++c.sequence,type:'project_goal_updated',actor:'local-user',at,detail:String(revision+1)});
+      }
       d.project = { ...d.project, ...fields, name: fields.name?.trim() ?? d.project.name };
       if (outcomeNoteTemplate !== undefined) d.project.outcomeNoteTemplate=outcomeNoteTemplate;
       if (patch.deadline !== undefined) d.project.deadline = deadline;
@@ -1193,6 +1217,11 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     this.update(d => {
       const entity = target(d)!;
       const entry = {id:inputId,text:content,at:new Date().toISOString(),...(progressOrigin && {progressOrigin}),...(nextStep && {nextStep}),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
+      if(progressOrigin){
+        const c=ensureCollaboration(d);
+        c.events.push({id:uid('event'),sequence:++c.sequence,type:'task_progress_recorded',taskKey:taskId,
+          actor:'local-user',at:entry.at,detail:JSON.stringify({inputId,origin:progressOrigin.kind})});
+      }
       if (options.personal) (entity.personalRecords ??= []).push(entry);
       else {
         entity.attachments = merged;
@@ -3025,7 +3054,7 @@ export class LocalWorkdeckDataSource {
   private listeners = new Set<(snapshot: Snapshot) => void>();
   private readError: Error | null = null;
 
-  constructor(private readonly trusted?:{priorityPending?:(projectId:string)=>void;managedWorkspace?:(projectId:string)=>Promise<string>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
+  constructor(private readonly trusted?:{progressNotes?:()=>import('./knowledgeNotes').KnowledgeNote[];priorityPending?:(projectId:string)=>void;managedWorkspace?:(projectId:string)=>Promise<string>; verifyOutputAttachments?:OutputAttachmentVerifier; readEvidenceAttachment?:EvidenceFileReader; storeProjectFile?:(projectId:string, file:ProjectFileInput)=>Promise<OutputAttachment>; removeProjectFile?:(projectId:string, fileId:string)=>Promise<void>; prepareProjectWorkspace?:(path:string, existing?:Snapshot['runtimeConnections'], projectId?:string, resolveAgentId?:string)=>Promise<{workspacePath:string;bindings:NonNullable<Snapshot['runtimeConnections']>;issues:string[]}>}) {
     try {
       this.library = readProjectLibrary();
       let migrated = false;
@@ -3065,11 +3094,22 @@ export class LocalWorkdeckDataSource {
     });
   }
 
+  /** Native note writer only. No renderer command accepts projected memory. */
+  refreshTodoProgress() {
+    if(!this.trusted?.progressNotes || this.readError)return;
+    const next={...this.library,projects:{...this.library.projects}};
+    if(projectTodoProgress(next,this.trusted.progressNotes())){
+      this.commit(next);
+      this.emit();
+    }
+  }
   private commit(next: ProjectLibrary) {
     // Callers own their changed snapshots. Preserve unrelated project identities
     // rather than cloning the whole workspace on every source event.
     next={...next,projects:{...next.projects}};
     const previous=this.library;
+    if(this.trusted?.progressNotes && todoLinksChanged(previous,next))
+      projectTodoProgress(next,this.trusted.progressNotes());
     for(let pass=0;pass<Object.keys(next.projects).length;pass++) {
       let dirty=false;
       for(const [id,snapshot] of Object.entries(next.projects)) {
@@ -3449,7 +3489,7 @@ export class LocalWorkdeckDataSource {
       if (input.setup || (input.requestId && input.outcomeNoteTemplate)) creationFingerprint = await projectCreationFingerprint(input);
       if (input.setup?.understanding !== undefined) understanding = readConfirmedUnderstanding(input.setup.understanding, files);
     } catch (error) { return {ok:false,message:error instanceof Error ? error.message : '项目草稿无效'}; }
-    const snapshot = createEmptySnapshot({ id: projectId, name, ...(input.outcomeNoteTemplate && {outcomeNoteTemplate:input.outcomeNoteTemplate}), ...(creationFingerprint && {creationFingerprint}), ...(understanding ? {understanding} : {}), description: input.description?.trim() ?? '', color: input.color ?? '#075AF2', createdAt: new Date().toISOString(), ...(deadline ? {deadline} : {}), ...(input.ownerName?.trim() ? {ownerName:input.ownerName.trim().slice(0, 40)} : {}) });
+    const snapshot = createEmptySnapshot({ id: projectId, name, ...(input.outcomeNoteTemplate && {outcomeNoteTemplate:input.outcomeNoteTemplate}), ...(creationFingerprint && {creationFingerprint}), ...(understanding ? {understanding} : {}), description: input.description?.trim() ?? '', ...((input.goalSource === 'selection' || input.goalSource === 'human') && {goalSource:input.goalSource}), color: input.color ?? '#075AF2', createdAt: new Date().toISOString(), ...(deadline ? {deadline} : {}), ...(input.ownerName?.trim() ? {ownerName:input.ownerName.trim().slice(0, 40)} : {}) });
     snapshot.agents = this.library.agents.map(agent => ({
       ...structuredClone(agent),
       today: { minutes: null, tokens: null, sessions: null },

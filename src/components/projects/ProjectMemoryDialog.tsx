@@ -1,65 +1,150 @@
-import { useEffect, useId, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import type { Snapshot } from '../../data/types';
-import { buildProjectMemory, renderProjectMemory, renderTaskMemoryDetail } from '../../data/projectMemory';
-import { buildTaskMemoryIndex, queryTaskMemory } from '../../data/taskMemory';
-import { ProjectReflection } from './ProjectReflection';
-import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
-import { Icon } from '../ui/Icon';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import type {Snapshot} from '../../data/types';
+import {deriveLedger} from '../../data/collaboration';
+import {buildProjectBrief,buildProjectMemory,renderProjectBriefDocument,renderTaskMemoryDetail} from '../../data/projectMemory';
+import {buildTaskMemoryIndex,queryTaskMemory} from '../../data/taskMemory';
+import {projectWorkFacts} from '../../data/projectMemoryFacts';
+import {useWorkdeck} from '../../state/WorkdeckContext';
+import {ProjectReflection} from './ProjectReflection';
+import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
+import {Icon} from '../ui/Icon';
+import {MemoryGoal,TaskRecord,ProjectRules,MemoryChanges} from './ProjectMemoryRecords';
 import './projects.css';
+import './project-memory.css';
 
-export function ProjectMemoryButton({ snapshot }: { snapshot: Snapshot }) {
-  const [open, setOpen] = useState(false);
-  return <><button type="button" className="qd-link" onClick={() => setOpen(true)}><Icon name="message" size={15} />项目记忆</button>{open && <ProjectMemoryDialog snapshot={snapshot} onClose={() => setOpen(false)} />}</>;
+type View='brief'|'tasks'|'sources'|'reflection';
+const views=[['brief','项目简报','协作黑板'],['tasks','任务交接','任务台账'],['sources','方向与规范','方向与规范'],['reflection','复盘经验','复盘经验']] as const;
+const labels:Record<string,string>={me:'我',human:'我',agent:'Agent'};
+
+export function ProjectMemoryButton({snapshot,taskId}:{snapshot:Snapshot;taskId?:string}){
+  const [open,setOpen]=useState(false);
+  return <><button type="button" className="qd-link" onClick={()=>setOpen(true)}>
+    <Icon name="bookmark" size={15}/>项目记忆</button>
+    {open && <ProjectMemoryDialog key={snapshot.project.id} snapshot={snapshot} taskId={taskId} onClose={()=>setOpen(false)}/>}</>;
 }
 
-function ProjectMemoryDialog({ snapshot, onClose }: { snapshot: Snapshot; onClose: () => void }) {
-  const titleId = useId();
-  const text = useMemo(() => renderProjectMemory(snapshot), [snapshot]);
-  const [view, setView] = useState<'brief' | 'tasks' | 'sources' | 'reflection'>('brief');
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string>();
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const taskIndex = useMemo(() => view === 'tasks' ? buildTaskMemoryIndex(snapshot) : undefined, [snapshot, view]);
-  useEffect(() => { setCursors([undefined]); setSelected(undefined); }, [snapshot.project.id, query, taskIndex?.identity]);
-  const matches = useMemo(() => {
-    if (view !== 'tasks') return undefined;
-    const request = { projectId: snapshot.project.id, query, limit: 12, includeArchived: true };
-    try { return queryTaskMemory(snapshot, { ...request, cursor: cursors.at(-1) }, taskIndex); }
-    catch { return queryTaskMemory(snapshot, request, taskIndex); }
-  }, [snapshot, view, query, cursors, taskIndex]);
-  const detail = useMemo(() => selected ? renderTaskMemoryDetail(snapshot, selected) : '', [snapshot, selected]);
-  const references = useMemo(() => {
-    if (view !== 'sources') return '';
-    const memory = buildProjectMemory(snapshot, []);
-    return ['## 已采用方向', ...memory.directions.map(direction => `### 方向 v${direction.version}\n` + direction.sections.map(section => `${section.title}\n${section.lines.map(line => `- ${line.text}（${line.state === 'fixed' ? '已确认' : line.state === 'tentative' ? '暂定' : '待决定'}）`).join('\n')}`).join('\n\n')),
-      ...(!memory.directions.length ? ['尚未采用项目方向。'] : []),
-      '## 已确认条件', ...memory.constraints.map(item => `- ${item.text}\n  来源 ${item.id} · v${item.revision} · ${item.scope === 'project' ? '整个项目' : '任务 ' + item.scope}`),
-      '## 正式规范', ...(memory.projectSpec ? [`v${memory.projectSpec.version} · ${memory.projectSpec.versionId}`, ...memory.projectSpec.sections.map(section => `### ${section.title}\n${section.body}`)] : ['尚未发布正式规范。'])].join('\n\n');
-  }, [snapshot, view]);
-  const [message, setMessage] = useState('');
-  const exportTask = view === 'tasks' && selected && snapshot.collaboration?.tasks[selected];
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([exportTask ? '# ' + snapshot.project.name + ' · 任务交接\n\n' + detail : text], { type: 'text/markdown;charset=utf-8' })), link = document.createElement('a');
-    link.href = url; link.download = `${snapshot.project.name.replace(/[\\/:*?"<>|]/g, '-') || '项目'}-${exportTask ? exportTask.title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) + '-交接' : '项目记忆'}.md`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage(exportTask ? '已导出所选任务的完整交接' : '已导出当前项目记忆');
-  };
-  return createPortal(<ModalDialog className="qd-discussion-dialog qd-project-memory" aria-labelledby={titleId} onDismiss={onClose}>
-    <header><div><p className="qd-memory-eyebrow">{snapshot.project.name}</p><h2 id={titleId}>项目记忆</h2></div><DialogCloseButton className="qd-icon-btn" label="关闭项目记忆" onClick={onClose}/></header>
-    <p className="qd-dialog-description">台账保存项目资料和交付记录，黑板显示当前分工和下一步。</p>
-    <div className="qd-memory-views" role="group" aria-label="记忆内容">{([['brief', '项目简报'], ['tasks', '任务交接'], ['sources', '方向与规范'], ['reflection', '复盘经验']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>
-    {view === 'reflection' && <ProjectReflection snapshot={snapshot} />}
-    {view === 'tasks' && <section className="qd-memory-search" aria-label="本项目任务交接">
-      <label>查找任务或结论<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="输入任务名称、编号或关键词" /></label>
-      <p role="status">{matches?.total ?? 0} 项匹配 · 每页最多 12 项</p>
-      <ul>{matches?.items.map(card => <li key={card.key}><button type="button" aria-pressed={selected === card.key} onClick={() => setSelected(card.key)}><strong>{card.title}</strong><span>{card.stale ? '需复核' : card.summaryKind === 'accepted-result' ? '已验收' : card.summaryKind === 'candidate' ? '候选，尚未验收' : '尚未提交'}{card.archived ? ' · 已归档' : ''}</span></button></li>)}</ul>
-      {!!matches?.total && <div className="qd-memory-pages"><button type="button" className="qd-btn ghost" disabled={cursors.length === 1} onClick={() => setCursors(value => value.slice(0, -1))}>上一页</button><button type="button" className="qd-btn ghost" disabled={!matches?.nextCursor} onClick={() => setCursors(value => [...value, matches?.nextCursor])}>下一页</button></div>}
-      {!selected && <p>选择一项，查看完整要求、交接内容和来源。原始结果仍在对应成果地图中。</p>}
-    </section>}
-    {view !== 'reflection' && <div className="qd-memory-document"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt || '资料图片'}</span> }}>{view === 'brief' ? text : view === 'sources' ? references : detail}</ReactMarkdown></div>}
-    <p role="status" className="qd-memory-feedback">{message}</p>
-    <footer><button data-qd-dismiss type="button" className="qd-btn ghost" onClick={onClose}>关闭</button><button type="button" className="qd-btn primary" onClick={download}>{exportTask ? '导出这项交接' : '导出项目简报'}</button></footer>
-  </ModalDialog>, document.body);
+function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapshot;taskId?:string;onClose:()=>void}){
+  const titleId=useId(), body=useRef<HTMLDivElement>(null);
+  const {snap,projectSnapshots}=useWorkdeck();
+  const snapshot=[initial,snap,...projectSnapshots].reduce((best,row)=>
+    row.project.id===initial.project.id && row.version>best.version ? row : best);
+  const [view,setView]=useState<View>(taskId?'tasks':'brief');
+  const [query,setQuery]=useState('');
+  const [selected,setSelected]=useState<string|undefined>(taskId);
+  const [cursors,setCursors]=useState<(string|undefined)[]>([undefined]);
+  const [message,setMessage]=useState('');
+  const [pending,setPending]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [discard,setDiscard]=useState(false);
+  const [nav,setNav]=useState<()=>void>();
+  const project=snapshot.project;
+  const data=useMemo(()=>{
+    const rows=deriveLedger(snapshot).filter(row=>!row.key.startsWith('planning:'));
+    const facts=projectWorkFacts(snapshot,rows);
+    const brief=buildProjectBrief(snapshot,rows);
+    const completed=rows.filter(row=>!row.archived && facts.get(row.key)?.settled && row.status!=='cancelled')
+      .sort((a,b)=>(facts.get(b.key)?.reply?.at??b.latestArtifact?.createdAt??'')
+        .localeCompare(facts.get(a.key)?.reply?.at??a.latestArtifact?.createdAt??''));
+    return {rows,facts,brief,completed};
+  },[snapshot]);
+  const {brief,facts,rows,completed}=data;
+  const index=useMemo(()=>view==='tasks'?buildTaskMemoryIndex(snapshot):undefined,[snapshot,view]);
+  useEffect(()=>setCursors([undefined]),[query,index?.identity]);
+  const matches=useMemo(()=>{
+    if(!index)return;
+    const request={projectId:project.id,query,limit:12,includeArchived:true};
+    try{return queryTaskMemory(snapshot,{...request,cursor:cursors.at(-1)},index);}
+    catch{return queryTaskMemory(snapshot,request,index);}
+  },[snapshot,project.id,index,query,cursors]);
+  const row=rows.find(item=>item.key===selected);
+  const rules=useMemo(()=>view==='sources'?buildProjectMemory(snapshot,[]):undefined,[snapshot,view]);
+  function guard(action:()=>void){
+    if(pending)return;
+    if(editing){setDiscard(true);setNav(()=>action);return;}
+    action();
+  }
+  function change(tab:View,target?:string){
+    if(view===tab && !target)return;
+    guard(()=>{
+      setView(tab);setMessage('');setSelected(target);setQuery('');
+      body.current?.scrollTo({top:0});
+    });
+  }
+  function showTask(key:string){change('tasks',key);}
+  const editor={snapshot,setPending,setEditing,pending};
+  function download(){
+    const current=view==='tasks' && row;
+    const text=current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):renderProjectBriefDocument(brief);
+    const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
+    link.href=url;link.download=(project.name+'-'+(current?current.title+'-交接':'项目记忆')).replace(/[\\/:*?"<>|]/g,'-').slice(0,120)+'.md';
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setMessage(current?'已导出所选任务的完整交接':'已导出当前项目记忆');
+  }
+  return createPortal(<ModalDialog className="qm-context" aria-labelledby={titleId} busy={pending}
+      onDismiss={()=>discard?setDiscard(false):guard(onClose)}>
+    <header className="qm-ctx-head"><DialogCloseButton className="qm-ctx-icon" label="关闭项目记忆" onClick={()=>guard(onClose)}/>
+      <h2 id={titleId}>项目记忆</h2>
+      <button type="button" className="qm-ctx-export" aria-label={view==='tasks' && row?'导出这项交接':'导出项目简报'} onClick={download}>
+        <Icon name="external" size={15}/>导出</button>
+    </header>
+    <nav aria-label="记忆内容">{views.map(([id,label,title])=><button key={id} type="button"
+      title={label} aria-label={title} aria-pressed={view===id} onClick={()=>change(id)}>{title}</button>)}</nav>
+    <div ref={body} className="qm-ctx-scroll" key={view}>
+      {view==='brief' && <div className="qm-ctx-board">
+        <MemoryGoal {...editor}/>
+        <section className="qm-ctx-section" aria-label="当前分工">
+          <div className="qm-ctx-row"><h3>当前分工 <small>{brief.coverage.actionableTotal}</small></h3>
+            <span className="qm-ctx-metric">已完成 {brief.counts.completed} / {brief.counts.leafCount}</span></div>
+          {brief.entries.map(item=>{
+            const fact=facts.get(item.key)!;
+            const summary=item.blocker || fact.returned?.note || item.reply?.excerpt || item.latestProgress?.text ||
+              (item.handoff ? item.summary : fact.checkpoint?.note);
+            const next=item.nextStepsSource!=='current-state'?item.nextSteps[0]:undefined;
+            return <button key={item.key} type="button" className="qm-ctx-line" onClick={()=>showTask(item.key)}>
+              <span><span className="qm-ctx-kicker">{[item.subproject?.name,labels[item.owner]??item.owner,item.schedule].filter(Boolean).join(' · ')}</span>
+                <strong>{item.title}</strong>
+                {summary && <span className="qm-ctx-summary">{summary}</span>}
+                {next && <span className="qm-ctx-next">下一步　{next}</span>}
+              </span><span className="qm-ctx-badge" data-state={item.state}>{item.label}</span>
+              <Icon name="chevron-right" size={15}/></button>;
+          })}
+          {!brief.entries.length && <p className="qm-ctx-muted">{brief.counts.total?'当前任务都已处理。':'从笔记或项目库创建任务后，分工会显示在这里。'}</p>}
+        </section>
+        {!!completed.length && <section className="qm-ctx-section"><h3>最近完成</h3>
+          {completed.slice(0,3).map(item=><button type="button" key={item.key} className="qm-ctx-line" onClick={()=>showTask(item.key)}>
+            <span><strong>{item.title}</strong><span className="qm-ctx-summary">{facts.get(item.key)?.reply?.excerpt || item.handoff?.record.content.summary}</span></span>
+            <span className="qm-ctx-badge" data-state="done">{facts.get(item.key)?.label}</span><Icon name="chevron-right" size={15}/></button>)}</section>}
+        <button type="button" className="qm-ctx-jump" onClick={()=>change('tasks')}>查看全部任务交接 <Icon name="arrow-right" size={15}/></button>
+        {brief.coverage.omittedTasks>0 && <p className="qm-ctx-muted">简报列出 {brief.coverage.taskIncluded}/{brief.coverage.actionableTotal} 项待推进或需核对任务。全部 {brief.coverage.taskTotal} 项任务的完整交接可按需查阅。</p>}
+      </div>}
+      {view==='tasks' && <section className="qm-ctx-ledger" aria-label="本项目任务交接" data-reading={!!row}>
+        <aside>
+          <h3>{project.name}</h3>
+          <label><Icon name="search" size={16}/><input type="search" value={query} aria-label="查找任务或结论"
+            onChange={e=>setQuery(e.target.value)} placeholder="搜索任务、进展或结论"/></label>
+          <small>{matches?.total??0} 项匹配</small>
+          {matches?.items.map(item=><button key={item.key} type="button" aria-label={item.title+' '+item.label}
+            aria-pressed={row?.key===item.key} onClick={()=>{if(row?.key!==item.key)guard(()=>{setSelected(item.key);setMessage('');});}}>
+            <strong>{item.title}</strong><small>{[item.group,item.label].filter(Boolean).join(' · ')}</small>
+          </button>)}
+          {!!matches && (matches.nextCursor || cursors.length>1) && <div className="qm-ctx-pager">
+            <button type="button" disabled={cursors.length===1} onClick={()=>setCursors(a=>a.slice(0,-1))}>上一页</button>
+            <button type="button" disabled={!matches.nextCursor} onClick={()=>setCursors(a=>[...a,matches.nextCursor])}>下一页</button>
+          </div>}
+        </aside>
+        {row?<TaskRecord key={row.key} {...editor} row={row} fact={facts.get(row.key)!} onBack={()=>guard(()=>setSelected(undefined))} onTask={showTask}/>:
+          <div className="qm-ctx-prompt"><Icon name="bookmark" size={26}/><strong>查看任务交接</strong>
+            <span>选择一项任务，查看要求、最新进展和交付依据。</span></div>}
+      </section>}
+      {rules && <ProjectRules {...editor} rules={rules} onTask={showTask}/>}
+      {view==='reflection' && <div className="qm-ctx-board"><ProjectReflection snapshot={snapshot}/></div>}
+    </div>
+    <footer className="qm-ctx-foot"><span role="status">{message || (view==='tasks'?'台账保留版本与来源。下一次交接使用当前有效记录。':'子项目共用这份项目记忆。任务批注仅在适用范围内传递。')}</span>
+      <MemoryChanges snapshot={snapshot}/></footer>
+    {discard && <div className="qm-ctx-alert" role="alert">还有未保存的内容
+      <button type="button" onClick={()=>setDiscard(false)}>继续编辑</button>
+      <button type="button" onClick={()=>{setEditing(false);setDiscard(false);nav?.();}}>放弃编辑</button>
+    </div>}
+  </ModalDialog>,document.body);
 }

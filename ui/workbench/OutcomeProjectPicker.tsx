@@ -1,3 +1,4 @@
+import {projectGoal} from '../../src/data/projectGoal';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Snapshot } from '../../src/data/types';
 import { Icon } from '../../src/components/ui/Icon';
@@ -25,7 +26,7 @@ export function OutcomeProjectPicker({ projects, value, disabled, onChange }: Pr
     }
     const choices: {id:string; name:string; detail?:string}[] = projects.map(({project}) => ({
       id: project.id, name: project.name,
-      detail: repeated.has(project.name) ? project.description?.trim() || project.id : undefined,
+      detail: repeated.has(project.name) ? projectGoal(project).goal?.trim() || project.id : undefined,
     }));
     if (value && !choices.some(project => project.id === value)) choices.unshift({id:value, name:'原关联项目'});
     choices.unshift({id:'', name:'暂不归入项目'});

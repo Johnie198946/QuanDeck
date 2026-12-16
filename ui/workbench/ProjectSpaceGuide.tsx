@@ -1,3 +1,4 @@
+import {projectGoal} from '../../src/data/projectGoal';
 import {GrowingCollection} from './GrowingCollection';
 import {isOutcomeNoteTemplate, type OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
 import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
@@ -112,7 +113,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     <header className="qsg-cover"><div className="qsg-cover-text">
       <div className="qsg-cover-meta"><span>{version?'已发布成果':'项目成果笔记'}</span>{version && <span>v{version.version}</span>}{currentNote && outcome && <span>{outcomeGuideFormats[editionTemplate]?.label}</span>}</div>
       <h2 className={livePlan ? undefined : guideTitleFont(title)}>{title}</h2>
-      {snapshot.project.description && <p>{itineraryDisplayText(snapshot.project.description)}</p>}
+      {projectGoal(snapshot.project).goal && <p>{itineraryDisplayText(projectGoal(snapshot.project).goal)}</p>}
       {chapters.length>0 && <div className="qsg-edition"><span><Icon name="list-bullets" size={12}/>{splitDayId && livePlan ? livePlan.days.length : chapters.length} 个章节</span>{coverDate && <time dateTime={date}>{coverDate}</time>}</div>}
       {organize}
     </div><div className="qsg-cover-figure">

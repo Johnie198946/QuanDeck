@@ -1,3 +1,4 @@
+import {projectGoal} from '../../src/data/projectGoal';
 import type {ChatNote} from '../../src/data/projectChatRecords';
 import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
 import type {Snapshot} from '../../src/data/types';
@@ -31,7 +32,7 @@ export function directorySummary(snapshot: Snapshot, note?: KnowledgeNote) {
     if(text)return {text};
   }
   const pending=entries.some(entry=>!entry || entry.status==='working');
-  const description=snapshot.project.description?.trim() ?? '';
+  const description=projectGoal(snapshot.project).goal;
   // Sending a passage can prefill the project goal. Keep the original quote in
   // its source note while a summary is being prepared, and keep custom goals.
   const quotedGoal=!!description && pending && tasks.some(task=>task.inputs?.some(input=>{

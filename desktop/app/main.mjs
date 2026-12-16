@@ -22,7 +22,7 @@ import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
-import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
+import { changedTodoProgress, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
 import { createTransitPlanner } from './google-transit-planner.mjs';
@@ -210,6 +210,7 @@ function syncProjectLocation(snapshot, directory = store.discussionSourceDirecto
   });
 }
 
+let refreshTodoProgress;
 async function ensureCore() {
   if (quitting) throw new Error('应用正在退出，请稍后重新打开');
   if (!corePromise) corePromise = (async () => {
@@ -290,7 +291,10 @@ async function ensureCore() {
       const context=module.buildContextPackage(structuredClone(snapshot),module.taskKey(input.taskId,input.workItemId),{reviewSubmissionId:input.reviewSubmissionId});
       return prepareContextFiles(store,snapshot,binding,input,context);
     } });
-    core = module.createRuntimeDataSource(new module.LocalWorkdeckDataSource({readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})}), driver);
+    const localSource = new module.LocalWorkdeckDataSource({progressNotes:()=>readKnowledge().notes, readEvidenceAttachment:(projectId,id)=>store.attachment(projectId,id), managedWorkspace:projectId=>managedProjectWorkspace(app.getPath('userData'),projectId), verifyOutputAttachments:createManualDeliveryFileVerifier(store), storeProjectFile:(projectId,file)=>store.saveAttachment(projectId,file), removeProjectFile:(projectId,fileId)=>store.removeAttachment(projectId,fileId), prepareProjectWorkspace:createProjectWorkspacePreparer({records:()=>store.read('quandeck.configured-agents.v1', []), profiles:module.reusableAgentProfiles, testConnection:input=>service.test(input), projects:async()=>core.listProjects()})});
+    refreshTodoProgress=()=>localSource.refreshTodoProgress();
+    core = module.createRuntimeDataSource(localSource, driver);
+    refreshTodoProgress();
     resultFiles = createResultContinuationFiles({
       snapshot: id => core.getProjectSnapshot(id),
       findSource: module.findResultContinuation,
@@ -880,6 +884,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       if (changedChats.has('project-analysis-' + createHash('sha256').update(id).digest('hex'))) linkedProjects.add(id);
     }
     store.storage.setItem(knowledgeKey, value);
+    if(changedTodoProgress(previous,library.notes))refreshTodoProgress();
     if (oldActivity !== nextActivity) {
       store.storage.setItem(activityReviewKey, nextActivity);
       broadcast('activity-review-changed', null);
@@ -1219,12 +1224,12 @@ if (ownsInstance) app.whenReady().then(async () => {
         if (maintenanceActive || deletingProjects.has(id) || !store.hasLiveProject(id)) throw Error('项目已移除或正在维护。');
         return readKnowledge().notes.find(note => note.id === noteId);
       },
-      readInitialMemory:readQuestionProject,
+      readInitialMemory:readQuestionProject, readCurrentMemory:readQuestionProject,
       readTravelContext: async note => {
         const {tripPlanningInstruction, savedTripOutline} = await import('./workdeck-core.mjs');
         return {instruction:tripPlanningInstruction, outline:savedTripOutline(note.projectTripPlan)};
       },
-      readProjectBriefSource: id=>store.readProject(id)?.project?.description,
+      readProjectBriefSource: async id=>(await readQuestionProject(id))?.ledger.project.goal,
       readTaskIntakes:async note => (await import('./workdeck-core.mjs')).projectIntakeMemory(note),
       assist:(request, loadProjectMemory, loadProjectUpdates) => service.runtime.assist(request, progress, {
         projectFiles:projectFilesForResearch(request), signal, loadProjectMemory, loadProjectUpdates, askAgentPermission}),

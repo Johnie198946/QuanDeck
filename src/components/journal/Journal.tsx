@@ -1,3 +1,4 @@
+import {projectGoal} from '../../data/projectGoal';
 import { WorkspaceMenuBody } from '../../../ui/workbench/MethodSuggestions';
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useWorkdeck } from "../../state/WorkdeckContext";
@@ -152,7 +153,7 @@ export function Journal({projection, railControl, attention, running}:{attention
           <header className="qd-project-heading">
             {total > 0 && <div className="qd-progress-ring" style={{'--qd-completed': (completeCount / total * 100) + '%'} as React.CSSProperties}
               role="img" aria-label={`主任务已完成 ${completeCount}/${total}`}><span>{completeCount}<small>/{total}</small></span></div>}
-            <div><p className="qd-project-eyebrow">{closed?'任务回顾':reviewOnly?'任务验收':'项目任务'}</p><h1 className="qd-page-title">{snap.project.name}</h1>{closed ? <p className="qd-journal-summary">{completeCount} 项主任务已完成</p> : pendingCount>0 ? (focused ? <p className="qd-journal-summary">{pendingCount} 份候选成果可分别验收</p> : <button type="button" className="qd-journal-review-filter" aria-pressed={filter==='review'} onClick={()=>setFilter(filter==='review'?'all':'review')}>{pendingCount} 份候选成果可分别验收<Icon name="arrow-right" size={14}/></button>) : snap.project.description && <p className="qd-project-description">{snap.project.description}</p>}{pendingCount > 0 && unfinished > 0 && <p className="qd-review-scope">项目中有 {unfinished} 项任务尚未交付完整候选</p>}</div>
+            <div><p className="qd-project-eyebrow">{closed?'任务回顾':reviewOnly?'任务验收':'项目任务'}</p><h1 className="qd-page-title">{snap.project.name}</h1>{closed ? <p className="qd-journal-summary">{completeCount} 项主任务已完成</p> : pendingCount>0 ? (focused ? <p className="qd-journal-summary">{pendingCount} 份候选成果可分别验收</p> : <button type="button" className="qd-journal-review-filter" aria-pressed={filter==='review'} onClick={()=>setFilter(filter==='review'?'all':'review')}>{pendingCount} 份候选成果可分别验收<Icon name="arrow-right" size={14}/></button>) : projectGoal(snap.project).goal && <p className="qd-project-description">{projectGoal(snap.project).goal}</p>}{pendingCount > 0 && unfinished > 0 && <p className="qd-review-scope">项目中有 {unfinished} 项任务尚未交付完整候选</p>}</div>
             <div className="qd-project-primary-actions">{railControl}<button type="button" className={'qd-btn qd-new-task '+(focused || pendingCount || attention.length ? 'ghost' : 'primary')} onClick={newTask}><Icon name="plus" size={16}/>新任务</button></div>
           </header>
           {!focused && total > 0 && <div className="qd-project-toolbar">

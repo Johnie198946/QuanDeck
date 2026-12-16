@@ -6,7 +6,7 @@ import {agentScheduleProgress} from '../agentScheduleProgress';
 
 export type ProgressPoint = ScheduleProgress & {
   origin:TaskProgressOrigin['kind']|'schedule'|'agent'|'todo';
-  noteId?:string;nextStep?:string;
+  noteId?:string;nextStep?:string;runId?:string;
 };
 export type TaskScope={
   project:string;projectName:string;task:string;taskTitle:string;subproject?:string;subprojectName?:string;
@@ -87,7 +87,8 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
         const at=Date.parse(reply.at);
         if(seen.has(reply.id) || !(at>=from && at<until))continue;
         seen.add(reply.id);
-        points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent'});
+        points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent',
+          noteId:input.noteSource?.noteId,runId:reply.replyTurn?.runId});
       }
     }
   }

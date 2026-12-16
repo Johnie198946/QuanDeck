@@ -1,10 +1,11 @@
+import { projectProfile } from './projectUnderstanding';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
 import { currentRelayReply } from './relayReply';
 import {gapStatements,needsUserDecision} from './publicResearch';
 import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
-import { buildProjectRelayMemory, renderProjectRelayMemory } from './projectRelayMemory';
+import { buildProjectRelayMemory, renderProjectRelayMemory, projectDispatchRecords } from './projectRelayMemory';
 import { taskEndIssue } from './taskClosure';
 import { boundClientInstallRequired, validClientInstallReceipt, type ClientInstallReceipt } from './clientInstallEvidence';
 import { assertCriterionEvidenceReady, criterionEvidenceRequirements, criterionReviewHash, verifyCriterionEvidence,
@@ -988,7 +989,7 @@ export function buildContextPackage(
   const ancestorRequirements = [...memoryTaskScope(snapshot, sourceScope.key)]
     .filter(parentKey => parentKey !== sourceScope.key && c.tasks[parentKey])
     .map(parentKey => latestSpec(c, c.tasks[parentKey]));
-  const projectRequirement = snapshot.project.description?.trim();
+  const projectRequirement = projectProfile(snapshot).goal;
   // The note's owned units already contain its original wording. Keep genuinely
   // distinct requirements, pins and decisions alongside it without echoing the same task three times.
   const noteWork = !t.workItemId && !planning.length && !options.reviewSubmissionId && snapshot.tasks[t.taskId]?.noteWork;
@@ -1239,7 +1240,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   confirm_relay_reply: ["sessionId","runId","roundId"],
   end_task: ["note"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
-  record_decision: ["decisionId", "text", "kind", "withdrawn"],
+  record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
   write_task_annotation: ["text", "expectedRevision"],
   review_annotation_pair: ['pairId','verdict','note','expectedRevision'],
   record_memory_observation: ['text'],
@@ -1795,6 +1796,8 @@ function execute(
         : undefined;
       if (p.decisionId && (!previous || previous.taskKey !== key))
         fail("NOT_FOUND", "条件不属于当前范围");
+      if (p.expectedRevision!==undefined && p.expectedRevision!==(previous?.revision??0))
+        fail("VERSION_CONFLICT", "条件已更新，请先核对最新版本。");
       if (!["constraint", "rejection", "preference"].includes(String(p.kind)))
         fail("SCHEMA_INVALID", "条件类别无效");
       if (p.withdrawn !== undefined && typeof p.withdrawn !== "boolean")
@@ -2608,12 +2611,13 @@ export function advanceAuthorizedPlans(snapshot: Snapshot): CollaborationResult 
 
 
 /** The complete same-project ledger and current board ride on every managed business turn. */
-export function dispatchProjectMemory(snapshot: Snapshot, context?: CollaborationContext) {
-  const memory = buildProjectRelayMemory(snapshot, snapshot.project.id);
-  const document = renderProjectRelayMemory(memory);
+export function dispatchProjectMemory(snapshot: Snapshot, context?: CollaborationContext, focusKey?:string) {
+  const focus=focusKey ?? context?.discussionTarget?.key ?? context?.key;
+  const records=projectDispatchRecords(snapshot,focus);
+  const document = renderProjectRelayMemory(records);
   if (context) {
     context.projectIndexHash = hashText(document);
-    context.projectArtifactPins = memory.ledger.artifacts.map(({id, key, hash}) => ({id, key, hash}));
+    context.projectArtifactPins = records.ledger.artifacts.filter(row=>row.authority!=="stale" && row.authority!=="historical").map(({id, key, hash}) => ({id, key, hash}));
   }
   return document;
 }

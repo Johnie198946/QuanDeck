@@ -74,7 +74,7 @@ function userRepositoryDeclarations(snapshot) {
     }
     if (task.createdFrom?.type!=='suggestion') collect(task.originalTitle??task.title,'task',task.id);
   }
-  collect(snapshot.project.description,'project-description',snapshot.project.id);
+  if(snapshot.project.goalSource!=='selection')collect(snapshot.project.description,'project-description',snapshot.project.id);
   return byUrl;
 }
 
@@ -120,11 +120,18 @@ export function changedAnalysisNotes(before, after) {
 // The note library owns the source records. Replacing the scoped projection also propagates deletions.
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
-  const records = projectDiscussionRecords(id, notes);
-  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.taskIntakes?.length ? records : undefined;
+  const records = projectDiscussionRecords(id, notes, snapshot);
+  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;
     else delete draft.project.notebookMemory;
   });
+}
+
+// Note typing and cover edits do not invalidate task progress.
+export function changedTodoProgress(before,after) {
+  const progress=notes=>JSON.stringify(notes.flatMap(note=>note.archivedAt ? [] :
+    (note.todos??[]).flatMap(todo=>todo.progress?.length ? [[note.id,todo.id,todo.progress]] : [])));
+  return progress(before)!==progress(after);
 }

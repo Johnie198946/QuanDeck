@@ -1,3 +1,4 @@
+import { projectGoal } from '../projectGoal';
 import { isGeneratedDiscussionSummaryDecision } from '../discussionAuthority';
 import type { KnowledgeNote } from '../knowledgeNotes';
 import { searchKnowledge } from '../knowledgeIndex';
@@ -260,7 +261,7 @@ export function buildProjectBriefs(projects: Snapshot[], cards: BoardCard[], not
     group.push(entry);
     evidenceByProject.set(id, group);
   }
-  const groups = active.map(({ project }) => ({ id: project.id, name: project.name, goal: project.description, zone: project.timeZone ?? 'Asia/Shanghai' }));
+  const groups = active.map(({ project }) => ({ id: project.id, name: project.name, goal: projectGoal(project).goal || undefined, zone: project.timeZone ?? 'Asia/Shanghai' }));
   if (cardsByProject.has(PERSONAL_BRIEF_ID)) groups.push({ id: PERSONAL_BRIEF_ID, name: '个人待办', goal: undefined, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const ordered = groups.map(({ id, name, goal, zone }) => {
     const cards = orderedCards(cardsByProject.get(id) ?? [], now, zone);

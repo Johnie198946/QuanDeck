@@ -3,7 +3,7 @@ import type { buildProjectRelayMemory } from './projectRelayMemory';
 type Memory = ReturnType<typeof buildProjectRelayMemory>;
 
 const ledgerSections: Record<string, string> = {
-  recentNoteReplies: '最近的笔记任务回复', project: '项目资料', members: '协作成员', tasks: '任务要求', pastRequirements: '历史要求',
+  subprojects:'子项目', recentNoteReplies: '最近的笔记任务回复', project: '项目资料', members: '协作成员', tasks: '任务要求', pastRequirements: '历史要求',
   humanRequirements: '要求与约束', humanPreferences: '用户偏好', sharedDecisions: '共同决策',
   plans: '设计与讨论', projectSpec: '来源与版本', notebook: '归入项目的笔记与研讨',
   artifacts: '成果版本', outputs: '其他输出物', files: '附件与用途', submissions: '提交记录',
@@ -19,7 +19,7 @@ function record(value: unknown): string {
 export function projectRelayDocuments({ledger, blackboard}: Memory) {
   const labels: Record<string, string> = { recheck_delivery:'待复核与阻塞', resolve_blocker:'待复核与阻塞', review_delivery:'待验收', revise_delivery:'待修改',
     answer_question:'答复问题', decide_permission:'确认权限', resume_when_ready:'恢复执行',
-    inspect_failure:'查看失败原因', clarify_scope:'明确任务要求', start_work:'开始执行', await_progress:'等待进展' };
+    continue_work:'继续推进',confirm_reply:'确认回复',check_remaining_work:'核对剩余工作',inspect_failure:'查看失败原因', clarify_scope:'明确任务要求', start_work:'开始执行', await_progress:'等待进展' };
   const sections = Object.entries(ledger).filter(([,value]) => value != null && (!Array.isArray(value) || value.length));
   const book = ['# ' + ledger.project.name + ' · 项目台帐', ...sections.map(([name,value]) => {
     if (name !== 'tasks') return '## ' + (ledgerSections[name] ?? name) + '\n\n' + record(value);
