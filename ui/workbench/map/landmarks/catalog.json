@@ -1,0 +1,316 @@
+[
+  {
+    "label": "大阪城",
+    "lat": 34.68737778,
+    "lon": 135.52584444,
+    "source": "https://commons.wikimedia.org/wiki/File:Osaka_Castle_02bs3200.jpg",
+    "credit": "663highland",
+    "license": "CC BY 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+    "image": "osaka-castle.jpg",
+    "region": "大阪",
+    "aliases": [
+      "大阪城天守阁",
+      "Osaka Castle"
+    ]
+  },
+  {
+    "label": "京都塔",
+    "lat": 34.98753333,
+    "lon": 135.75935278,
+    "source": "https://commons.wikimedia.org/wiki/File:20100717_Kyoto_Tower_2798.jpg",
+    "credit": "Jakub Hałun",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "kyoto-tower.jpg",
+    "region": "京都",
+    "aliases": [
+      "Kyoto Tower"
+    ]
+  },
+  {
+    "label": "上海虹桥站",
+    "lat": 31.19602778,
+    "lon": 121.3161,
+    "source": "https://commons.wikimedia.org/wiki/File:Shanghai_Hongqiao_Railway_Station_north_side.JPG",
+    "credit": "bergmann",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "image": "shanghai-hongqiao.jpg",
+    "region": "上海",
+    "aliases": [
+      "上海虹橋站",
+      "虹桥火车站",
+      "上海虹桥火车站",
+      "Shanghai Hongqiao Railway Station"
+    ]
+  },
+  {
+    "label": "新大阪站",
+    "lat": 34.73347222,
+    "lon": 135.50027778,
+    "source": "https://commons.wikimedia.org/wiki/File:IBA-Shinosaka-panoramic-view-2020.jpg",
+    "credit": "Ibamoto",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "shin-osaka.jpg",
+    "region": "大阪",
+    "aliases": [
+      "新大阪駅",
+      "Shin-Osaka Station"
+    ]
+  },
+  {
+    "label": "关西国际机场",
+    "lat": 34.42888889,
+    "lon": 135.24055556,
+    "source": "https://commons.wikimedia.org/wiki/File:%E9%96%A2%E8%A5%BF%E5%9B%BD%E9%9A%9B%E7%A9%BA%E6%B8%AF%E5%85%A8%E4%BD%93%E5%86%99%E7%9C%9F20220811.jpg",
+    "credit": "Ankou1192",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "kansai-airport.jpg",
+    "region": "大阪",
+    "aliases": [
+      "關西國際機場",
+      "大阪关西机场",
+      "关西机场",
+      "KIX",
+      "関西国際空港",
+      "Kansai International Airport"
+    ]
+  },
+  {
+    "label": "东京站",
+    "lat": 35.68111111,
+    "lon": 139.76666667,
+    "source": "https://commons.wikimedia.org/wiki/File:Tokyo-STA_Marunouchi-Entrance_2023.jpg",
+    "credit": "MaedaAkihiko",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "tokyo-station.jpg",
+    "region": "东京",
+    "aliases": [
+      "東京站",
+      "東京駅",
+      "Tokyo Station"
+    ]
+  },
+  {
+    "label": "东京晴空塔",
+    "lat": 35.71,
+    "lon": 139.81,
+    "source": "https://commons.wikimedia.org/wiki/File:Tokyo_Skytree_2023.jpg",
+    "credit": "Akonnchiroll",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "image": "skytree.jpg",
+    "region": "东京",
+    "aliases": [
+      "東京晴空塔",
+      "東京スカイツリー",
+      "Tokyo Skytree"
+    ]
+  },
+  {
+    "label": "上海虹桥国际机场",
+    "lat": 31.19805556,
+    "lon": 121.33638889,
+    "source": "https://commons.wikimedia.org/wiki/File:Shanghai_Hongqiao_2024_(cropped).jpg",
+    "credit": "User:Yuezhi_Huang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "hongqiao-airport.jpg",
+    "region": "上海",
+    "aliases": [
+      "上海虹桥机场",
+      "虹桥机场",
+      "Shanghai Hongqiao International Airport"
+    ]
+  },
+  {
+    "label": "京都站",
+    "lat": 34.98555556,
+    "lon": 135.75888889,
+    "source": "https://commons.wikimedia.org/wiki/File:Kyoto-STA_Central.jpg",
+    "credit": "MaedaAkihiko",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "image": "kyoto-station.jpg",
+    "region": "京都",
+    "aliases": [
+      "京都駅",
+      "Kyoto Station"
+    ]
+  },
+  {
+    "label": "大阪站",
+    "lat": 34.70194444,
+    "lon": 135.48944444,
+    "source": "https://commons.wikimedia.org/wiki/File:JR_Osaka_Station_2026.jpg",
+    "credit": "Sakai Yayoi",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "image": "osaka-station.jpg",
+    "region": "大阪",
+    "aliases": [
+      "大阪駅",
+      "Osaka Station"
+    ]
+  },
+  {
+    "label": "关西机场站",
+    "lat": 34.43591111,
+    "lon": 135.24349167,
+    "source": "https://commons.wikimedia.org/wiki/File:Kansai_Airport_Station02s3.jpg",
+    "credit": "663highland",
+    "license": "CC BY 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+    "image": "kansai-station.jpg",
+    "region": "大阪",
+    "aliases": [
+      "Kansai Airport Station",
+      "関西空港駅"
+    ]
+  },
+  {
+    "label": "金泽站",
+    "lat": 36.578269,
+    "lon": 136.647762,
+    "source": "https://commons.wikimedia.org/wiki/File:131108_Kanazawa_Station_Kanazawa_Ishikawa_pref_Japan01s5.jpg",
+    "credit": "663highland",
+    "license": "CC BY 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+    "image": "kanazawa-station.jpg",
+    "region": "金泽",
+    "aliases": [
+      "Kanazawa Station",
+      "金沢駅",
+      "金澤站"
+    ]
+  },
+  {
+    "label": "清水寺",
+    "lat": 34.995,
+    "lon": 135.785,
+    "source": "https://commons.wikimedia.org/wiki/File:Kiyomizu.jpg",
+    "credit": "Jordy Meow",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "image": "kiyomizu.jpg",
+    "region": "京都",
+    "aliases": [
+      "Kiyomizu-dera",
+      "Kiyomizudera"
+    ]
+  },
+  {
+    "label": "上海站",
+    "lat": 31.251552,
+    "lon": 121.450446,
+    "source": "https://commons.wikimedia.org/wiki/File:Shanghai_Railway_Station_in_2014.jpg",
+    "credit": "我乃野云鹤",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "shanghai-station.jpg",
+    "region": "上海",
+    "aliases": [
+      "Shanghai railway station",
+      "上海火车站"
+    ]
+  },
+  {
+    "label": "伏见稻荷大社",
+    "lat": 34.96722222,
+    "lon": 135.77277778,
+    "source": "https://commons.wikimedia.org/wiki/File:Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine,_Kyoto,_Japan.jpg",
+    "credit": "Basile Morin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "fushimi.jpg",
+    "region": "京都",
+    "aliases": [
+      "Fushimi Inari-taisha",
+      "伏見稲荷大社"
+    ]
+  },
+  {
+    "label": "难波 OCAT",
+    "lat": 34.666407,
+    "lon": 135.495248,
+    "source": "https://commons.wikimedia.org/wiki/File:JR%E9%9B%A3%E6%B3%A2%E9%A7%85%E9%A7%85%E8%88%8E%E3%81%8C%E5%85%A5%E5%B1%85%E3%81%99%E3%82%8B%E3%80%8COCAT%E3%80%8D_2022.jpg",
+    "credit": "ほっきー",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "ocat.jpg",
+    "region": "大阪",
+    "aliases": [
+      "Osaka City Air Terminal",
+      "OCAT",
+      "大阪シティエアターミナル",
+      "大阪城市航空总站"
+    ]
+  },
+  {
+    "label": "新宿站",
+    "lat": 35.68944444,
+    "lon": 139.70055556,
+    "source": "https://commons.wikimedia.org/wiki/File:JRE_Shinjuku-STA_South.jpg",
+    "credit": "MaedaAkihiko",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "shinjuku.jpg",
+    "region": "东京",
+    "aliases": [
+      "Shinjuku Station",
+      "新宿駅"
+    ]
+  },
+  {
+    "label": "东京塔",
+    "lat": 35.65861111,
+    "lon": 139.74555556,
+    "source": "https://commons.wikimedia.org/wiki/File:Tokyo_Tower_2023.jpg",
+    "credit": "Akonnchiroll",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "tokyo-tower.jpg",
+    "region": "东京",
+    "aliases": [
+      "Tokyo Tower",
+      "东京铁塔",
+      "東京鐵塔",
+      "東京タワー"
+    ]
+  },
+  {
+    "label": "上海浦东国际机场",
+    "lat": 31.14333333,
+    "lon": 121.80527778,
+    "source": "https://commons.wikimedia.org/wiki/File:Shanghai_Pudong_Airport_2024_(cropped).jpg",
+    "credit": "User:Yuezhi_Huang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "image": "pudong-airport.jpg",
+    "region": "上海",
+    "aliases": [
+      "Shanghai Pudong International Airport",
+      "上海浦东机场",
+      "浦东机场"
+    ]
+  },
+  {
+    "label": "岚山",
+    "lat": 35.015096,
+    "lon": 135.670667,
+    "source": "https://commons.wikimedia.org/wiki/File:Arashiyama,_Part_II_-_Arashiyama7534.jpg",
+    "credit": "lumoplank",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "image": "arashiyama.jpg",
+    "region": "京都",
+    "aliases": [
+      "Arashiyama",
+      "嵐山"
+    ]
+  }
+]

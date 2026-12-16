@@ -6,6 +6,14 @@ Add-Type -Namespace QuanDeck -Name SelectionWindow -MemberDefinition @'
 public static extern short GetAsyncKeyState(int key);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetProcessDPIAware();
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public struct LastInput { public uint size; public uint tick; }
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool GetLastInputInfo(ref LastInput value);
+public static uint LastInputTick() {
+    var value = new LastInput { size = 8 };
+    return GetLastInputInfo(ref value) ? value.tick : (uint)System.Environment.TickCount;
+}
 '@
 [void][QuanDeck.SelectionWindow]::SetProcessDPIAware()
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
@@ -65,7 +73,19 @@ function Get-SelectionState {
 
 $revision = 0
 $previous = ''
-while (Get-Process -Id $Owner -ErrorAction SilentlyContinue) {
+$parent = Get-Process -Id $Owner -ErrorAction SilentlyContinue
+$lastInput = $null
+$tail = 0
+while ($parent -and !$parent.HasExited) {
+    $tick = [QuanDeck.SelectionWindow]::LastInputTick()
+    if ($tick -ne $lastInput) {
+        $lastInput = $tick
+        $tail = 3
+    } elseif ($tail -le 0) {
+        Start-Sleep -Milliseconds 300
+        continue
+    }
+    $tail--
     try { $state = Get-SelectionState } catch { $state = @{down = $false} }
     $line = ConvertTo-Json -InputObject $state -Compress
     if ($line -ne $previous) {

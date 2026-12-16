@@ -62,3 +62,8 @@ export { registerTaskPriorities, taskPriorityContext } from './taskPriority';
 export {priorityStartAction,startConfirmedTask} from './taskConfirmation';
 
 export { analysisNoteId as projectAnalysisNoteId } from "./projectAnalysisIdentity";
+
+export {readSubprojectPlan} from './subprojects';
+export {validateTaskAttachments} from './taskAttachments';
+
+export {markdownResults} from './markdownResults';

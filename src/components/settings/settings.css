@@ -149,3 +149,20 @@ dialog.qd-settings-dialog {--qd-brand:#121212;--qd-brand-soft:#efefed;border-rad
 .qd-permission-group > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; }
 .qd-permission-group > header small { color: var(--qd-muted); }
 .qd-permission-group .qd-runtime-request h2 { margin: 8px 0; font-size: var(--qd-type-meta, 13px); }
+
+.qd-vault-settings {display:grid;gap:14px;min-width:0}
+.qd-vault-settings p {font-size:13px;color:var(--qd-muted);line-height:1.65}
+.qd-vault-settings [role=alert] {color:#923319}
+.qd-vault-info {padding:14px 16px;border-radius:15px;background:var(--qd-inset);overflow-wrap:anywhere}
+.qd-vault-info strong,.qd-vault-actions {display:flex;align-items:center;gap:8px;font-size:14px}
+.qd-vault-info strong svg {flex:none}
+.qd-vault-actions {flex-wrap:wrap}
+.qd-vault-actions .qd-btn {border-radius:22px;min-height:38px}
+
+.qd-vault-path {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.qd-vault-path label,.qd-vault-matches {grid-column:1/-1;font-size:13px;font-weight:570}
+.qd-vault-path input {min-width:0;min-height:42px;border:1px solid var(--qd-line,#dadbd6);border-radius:12px;padding:8px 12px;background:var(--qd-surface,#fff);color:inherit;font-size:14px}
+.qd-vault-path .qd-btn {min-height:42px;border-radius:22px}
+.qd-vault-matches {max-height:240px;overflow:auto;overflow-wrap:anywhere}
+.qd-vault-matches summary {padding:8px 4px;cursor:pointer}
+.qd-vault-matches p {padding:4px 14px 10px;font-weight:400;white-space:pre-wrap}

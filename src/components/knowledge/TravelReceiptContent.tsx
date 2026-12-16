@@ -122,7 +122,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
         : children)}
     </SuppressReceiptRouteFigures.Provider>;
   const lead=answerFirst && !projection.foldOriginal;
-  return <div className="qnr-travel-content" aria-label="旅行查询结果"
+  return <div className="qnr-travel-content" data-travel-reply={reply.id} aria-label="旅行查询结果"
     data-experience-note={answerFirst ? note?.id : undefined} data-experience-answer={answerFirst ? reply.id : undefined}>
     {projection.directions}
     {lead && prose}

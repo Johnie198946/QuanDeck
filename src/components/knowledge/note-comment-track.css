@@ -144,3 +144,13 @@ html[data-workbench=desktop] .qd-product-shell .qn-comment-chat .qpc-chat .qpc-c
 .qn-comment-pin[data-comment-kind][data-result-kind]:is(:hover,[data-selected=true]) { background:var(--qn-kind-active); }
 .qn-comment-connector[data-comment-kind][data-result-kind] path { stroke:var(--qn-kind); }
 .qn-comment-connector[data-comment-kind][data-result-kind] circle { fill:var(--qn-kind); }
+
+html[data-workbench] .qd-product-shell .qn-comment-chat .qr-note-chat-composer .qpc-composer {
+  grid-template-rows:auto auto auto;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;gap:0 10px;
+  padding:9px;min-height:52px;background:var(--qr-surface,#fff);border:1px solid var(--qr-line);border-radius:18px;
+}
+.qn-comment-chat .qr-note-chat-composer .qpc-composer > :not(textarea,.qpc-composer-actions) {grid-column:1/-1;min-width:0;}
+.qn-comment-chat .qr-note-chat-composer .qpc-composer textarea {grid-column:2;grid-row:-2;min-width:0;width:100%;field-sizing:content;align-self:center;}
+.qn-comment-chat .qr-note-chat-composer .qpc-composer-actions {display:contents;}
+.qn-comment-chat .qpc-composer-actions :is(.qpc-plus,.qpc-send) {display:grid;place-items:center;grid-row:-2;grid-column:1;cursor:pointer;border-radius:50%;border:0;}
+.qn-comment-chat .qpc-composer-actions .qpc-send {grid-column:3;}

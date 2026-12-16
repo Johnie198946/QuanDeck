@@ -26,11 +26,12 @@ interface Props {
   onError: (message: string) => void;
   compact?: boolean;
   nameLabel?: string;
+  hideName?: boolean;
   destinationAction?: ReactNode;
   disabled?: boolean;
 }
 
-export function ProjectIntakeFields({value,update,onError,nameLabel='项目名称',destinationAction,compact=false,disabled=false}: Props) {
+export function ProjectIntakeFields({value,update,onError,nameLabel='项目名称',destinationAction,hideName=false,compact=false,disabled=false}: Props) {
   const nameId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const addFiles = (files: File[]) => {
@@ -44,10 +45,10 @@ export function ProjectIntakeFields({value,update,onError,nameLabel='项目名�
     onError('');
   };
   return <fieldset className="qp-intake" disabled={disabled} aria-label="项目信息">
-    <div className="qp-intake-field">
+    {!hideName && <div className="qp-intake-field">
       <div className="qd-destination-heading"><label htmlFor={nameId}>{nameLabel}</label>{destinationAction}</div>
       <input id={nameId} autoFocus={!!destinationAction} required maxLength={80} value={value.name} onChange={event=>update('name',event.target.value)}/>
-    </div>
+    </div>}
     <label className="qp-intake-field">项目背景（可选）<textarea rows={2} maxLength={16000} value={value.context} onChange={event=>update('context',event.target.value)} placeholder="为什么做这件事？有哪些已知情况或限制？"/></label>
     <label className="qp-intake-field">项目目标<textarea required rows={2} maxLength={2500} value={value.goal} onChange={event=>update('goal',event.target.value)}/></label>
     {!compact && <div className="qp-intake-meta">

@@ -1,6 +1,6 @@
+import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot } from './types';
-import { sourceReplies } from './noteReceipts';
 import { legacyNoteSources } from './noteTaskSource';
 import type { KnowledgeNote } from './knowledgeNotes';
 import type { ActivityReview } from './activityReview';
@@ -14,6 +14,7 @@ export const kindLabels: Record<Kind, string> = {
 export type ReportFact = {
   id: string; date: string; title: string; detail: string; kind: Kind;
   project?: string; projectName?: string; task?: string; item?: string; note?: string;
+  subproject?:string;subprojectName?:string;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent';
   version?: number; output?: string; delivery?: string; goal?: string;
   at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
   nextSteps?: string[]; unresolved?: string[];
@@ -33,8 +34,8 @@ export function reportRange(date: string, period: ReportPeriod) {
 export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive: ActivityReview | undefined,
   start: string, end: string, zone: string, daily = false) {
   const facts = new Map<string, ReportFact>();
-  const legacy = daily ? legacyNoteSources(projects, notes) : undefined;
-  const [from, until] = daily ? [dayBounds(start, zone)[0], dayBounds(end, zone)[1]] : [0, 0];
+  const legacy = legacyNoteSources(projects, notes);
+  const [from, until] = [dayBounds(start, zone)[0], dayBounds(end, zone)[1]];
   function localDay(at?: string) {
     const time = Date.parse(at ?? '');
     return Number.isFinite(time) ? dateInZone(time, zone) : '';
@@ -56,19 +57,17 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       if (!record) return;
       const spec = ledger?.specs.filter(item => item.key === key && Date.parse(item.at) <= Date.parse(at))
         .sort((a, b) => b.revision - a.revision)[0];
-      add({ id: project + ':' + id, date: '', kind, title: record.title, detail, project, projectName: snapshot.project.name,
-        task: record.taskId, taskTitle: record.title, item: record.workItemId, goal: spec?.goal, ...extra }, at);
+      add({ id: project + ':' + id, date: '', kind, title: record.title, detail,
+        ...taskScope(snapshot,snapshot.tasks[record.taskId]), item: record.workItemId, goal: spec?.goal, ...extra }, at);
     }
-    const confirmations = new Map<string, Set<string>>();
-    if (daily) for (const event of ledger?.events ?? []) {
-      if (event.type !== 'relay_reply_confirmed' || !event.taskKey) continue;
-      const ids = confirmations.get(event.taskKey) ?? new Set<string>();
-      ids.add(event.detail);
-      confirmations.set(event.taskKey, ids);
+    for(const reply of replyProgress(snapshot,legacy,from,until)){
+      const task=snapshot.tasks[reply.task];
+      add({date:'',title:task.title,...taskScope(snapshot,task),goal:task.brief?.background,
+        id:reply.id,kind:'progress',action:'reply',progressSource:'agent',detail:reply.text},reply.at);
     }
     for (const task of Object.values(snapshot.tasks)) {
       if (daily && task.id.startsWith('planning:')) continue;
-      const source = { date: '', title: task.title, project, projectName: snapshot.project.name, task: task.id, goal: task.brief?.background };
+      const source = { date: '', title: task.title,...taskScope(snapshot,task), goal: task.brief?.background };
       add({ ...source, id: project + ':created:' + task.id, kind: 'progress', detail: '新建任务', action: 'created' }, task.createdAt);
       add({ ...source, id: project + ':started:' + task.id, kind: 'progress', detail: '启动执行', action: 'started' }, task.firstExecutionAt);
       if (task.completion) add({ ...source, id: project + ':done:' + task.id, kind: 'done', detail: task.manualClosure?.note || '任务已标记完成' }, task.completion.at);
@@ -76,24 +75,14 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
         if (daily && (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference)) continue;
         if (input.text.trim()) add({ ...source, id: project + ':input:' + input.id, kind: 'request', detail: input.text }, input.at);
       }
-      if (!daily) continue;
       for (const note of task.personalRecords ?? []) {
-        if (note.text.trim()) add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text }, note.at);
+        if ((daily||note.progressOrigin) && note.text.trim()) add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text,
+          ...(note.progressOrigin && {progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}) }, note.at);
       }
+      if (!daily) continue;
       for (const id of task.sessionIds) {
         const session = snapshot.sessions[id];
         if (!session || session.taskId !== task.id || session.linkedAsHistory) continue;
-        // Reuse the note's public reply boundary. Never read a stream or a private work log.
-        const hasReplies = session.rounds.some(round => {
-          const at = Date.parse(round.at);
-          return at >= from && at < until;
-        });
-        if (hasReplies) for (const input of task.inputs ?? []) {
-          if (!input.noteSource && !legacy?.has(input.id)) continue;
-          for (const reply of sourceReplies(snapshot, session, task.id, input.id, confirmations.get(task.id))) {
-            add({ ...source, id: reply.id, kind: 'progress', action: 'reply', detail: reply.text }, reply.at);
-          }
-        }
         const rt = session.runtime;
         if (rt?.purpose !== 'execution' || rt.projectId !== project || rt.taskId !== task.id) continue;
         if (session.status !== 'waiting_reply' && session.status !== 'waiting_permission') continue;
@@ -103,7 +92,27 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
         }
       }
     }
+    const resolve=planRoots(snapshot);
+    for(const plan of snapshot.plans){
+      const root=resolve(plan);
+      if(!root?.taskId || root.taskId.startsWith('planning:'))continue;
+      const task=snapshot.tasks[root.taskId];
+      const source={date:'',title:task.title,...taskScope(snapshot,task),item:root.workItemId};
+      for(const point of plan.progress??[])add({...source,id:project+':plan-progress:'+plan.id+':'+point.id,
+        kind:'progress',progressSource:'schedule',detail:point.text},point.at);
+      if(plan.completedAt && plan.outcomeText?.trim())add({...source,id:project+':plan-finish:'+plan.id,
+        kind:'progress',progressSource:'schedule',detail:plan.outcomeText},plan.completedAt);
+    }
     if (!ledger) continue;
+    for(const event of ledger.events){
+      if(!event.taskKey)continue;
+      const task=snapshot.tasks[ledger.tasks[event.taskKey]?.taskId];
+      if(!task?.personalChecklist)continue;
+      const status=event.type==='task_reopened'?'reopen':event.type==='human_task_state'?event.detail:'';
+      const label=({running:'开始推进',paused:'暂停推进',blocked:'遇到阻碍',done:'已完成',reopen:'重新开启'} as Record<string,string>)[status];
+      if(!label || (status==='done' && task.completion?.at===event.at))continue;
+      taskFact(event.taskKey,'state:'+event.id,event.at,status==='done'?'done':status==='blocked'?'block':'progress',label,{progressSource:'status'});
+    }
     const artifacts = new Map(ledger.artifacts.map(item => [item.id, item]));
     const submissions = new Map(ledger.submissions.map(item => [item.id, item]));
     for (const point of ledger.checkpoints) {
@@ -148,6 +157,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       }
     }
   }
+  const lookup=taskForTodo(projects,legacy);
   for (const note of notes) {
     if (note.archivedAt || 'projectAnalysisChat' in note) continue;
     const source = { date: '', title: note.title, note: note.id };
@@ -157,9 +167,10 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
     }
     if (!note.changes?.length) add({ ...source, id: 'note:' + note.id, kind: 'note', detail: note.body.trim().slice(0, 650) }, note.updatedAt);
     for (const todo of note.todos ?? []) {
-      for (const point of todo.progress ?? []) add({ ...source, id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,
+      const owner=lookup(note.id,todo.id);
+      for (const point of todo.progress ?? []) add({ ...source,...owner,...(owner&&{progressSource:'todo' as const}), id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,
         kind: 'progress', detail: point.text }, point.at);
-      if (todo.completedAt) add({ ...source, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, todoId: todo.id, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
+      if (todo.completedAt) add({ ...source,...owner, id: 'todo:' + note.id + ':' + todo.id, title: todo.text, todoId: todo.id, kind: 'done', detail: '日程待办已完成' }, todo.completedAt);
     }
   }
   for (const day of Object.values(archive?.days ?? {})) for (const row of day.rows) {

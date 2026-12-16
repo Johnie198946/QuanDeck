@@ -33,7 +33,7 @@ import { ReadingPlacePanel } from './ReadingPlacePanel';
 import {positionMessage, useNoteDeviceLocation} from './map/useNoteDeviceLocation';
 import {DeviceLocationMap, deviceLocationLabel} from './map/DeviceLocationMap';
 import { DocumentMap } from './map/DocumentMap';
-import {directionsMap, receiptMapData} from '../../src/data/maps/receiptMapData';
+import {receiptLinkRoute, receiptMapData} from '../../src/data/maps/receiptMapData';
 import {taskResultRoutes} from '../../src/data/taskResultRoutes';
 import { documentMapRoutes, mapForLocation, mapRequest, type DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
 import { SplitRouteContext } from './map/SplitRouteContext';
@@ -83,7 +83,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const [cameraRevision,setCameraRevision]=useState(0);
   const [chosenTab,setTab]=useState<typeof contextTabs[number]>();
   const [mapView,setMapView]=useState<PlaceView>();
-  const [commentTarget,setCommentTarget]=useState<{id:string}>();
+  const [commentTarget,setCommentTarget]=useState<{id:string;reveal?:boolean}>();
   const [commentHost,setCommentHost]=useState<HTMLDivElement|null>(null);
   const [storyControls,setStoryControls]=useState<HTMLDivElement|null>(null);
   const split=useRef<HTMLDivElement>(null), contextPane=useRef<HTMLElement>(null);
@@ -248,7 +248,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   },[commentRequest]);
   function open(next:ReadingView,source?:HTMLElement) {
     if(next.kind==='comments') {
-      if(next.id){setCommentTarget({id:next.id});setCommentFilter(filter=>filter==='mine' && !next.id!.startsWith('manual:') ? 'all' : filter);}
+      if(next.id){setCommentTarget({id:next.id,reveal:next.reveal});setCommentFilter(filter=>filter==='mine' && !next.id!.startsWith('manual:') ? 'all' : filter);}
       showContext('comments',source);
       return;
     }
@@ -332,26 +332,43 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const inlineEdits=useMemo(()=>edits.filter(update=>!update.answer),[edits]);
   const displayed=edits.filter(u=>view.kind==='updates' && (view.updateIds ? view.updateIds.includes(u.id) : view.line===undefined||view.line===u.line));
   const messages=updates.filter(update=>update.receipt || update.answer);
-  const taskReplies = messages.flatMap(({receipt}) =>
-    receipt && (receipt.kind === '回复' || receipt.kind === '成果') ? [receipt] : []);
+  const inboxRows=useMemo(()=>{
+    const read=new Set(note.readReceiptIds);
+    const quotes=new Map<string,string>();
+    for(const anchor of anchors)for(const receipt of anchor.receipts)quotes.set(receipt.id,anchor.quote);
+    return updates.flatMap(({receipt,line})=>receipt?[{
+      receipt,line,quote:quotes.get(receipt.id),unread:!receipt.silent && !read.has(receipt.id)
+    }]:[]);
+  },[updates,note.readReceiptIds,anchors]);
+  function locateReceipt(id:string,source:HTMLElement){
+    const row=inboxRows.find(item=>item.receipt.id===id);
+    if(!row)return;
+    if(row.line!==undefined && isCommentReceipt(row.receipt)){
+      open({kind:'comments',id:'receipt:'+id,reveal:true},source);
+    }else open({kind:'messages',receiptIds:[id]},source);
+    if(row.unread)markReceiptRead(id);
+  }
   function openTaskReplies(source:HTMLElement) {
-    const newest = taskReplies[0];
-    if (newest && !newest.silent) markReceiptRead(newest.id);
-    open({kind:'messages',receiptIds:taskReplies.map(row => row.id)}, source);
+    open({kind:'messages',receiptIds:inboxRows.map(row=>row.receipt.id)},source);
+    setShownReceipt(undefined);
   }
   const visibleMessages=view.kind==='messages' && view.receiptIds ? messages.filter(update=>view.receiptIds!.includes(update.receipt?.id ?? update.id)) : messages;
-  return <ReadingDetailContext.Provider value={{open,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{count:taskReplies.length,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
+  return <ReadingDetailContext.Provider value={{open,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
+    {receiptError && <p role="alert" className="qr-reply-error">{receiptError}</p>}
     <div ref={root} className="qr-reading-layout" data-open={isOpen || undefined} data-cover={!!cover || undefined}
       onClickCapture={event=>{
         if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
-        const link=event.target instanceof Element && event.target.closest<HTMLAnchorElement>('[data-note-result-tray] a[href], .qnr-records a[href], .qnr-content a[href]');
-        if(!link)return;
+        const link=event.target instanceof Element && event.target.closest<HTMLAnchorElement>('[data-note-result-tray] a[href], .qnr-records a[href], .qnr-content a[href], .qn-comment-body a[href], .qnr-travel-content a[href]');
+        if(!link || link.hasAttribute('data-external-map'))return;
         const directions=taskResultRoutes('',[{url:link.href}])[0];
         if(!directions)return;
         event.preventDefault();
         event.stopPropagation();
-        const route=directionsMap(directions);
-        open({kind:'place',place:route.from,mapRoute:route,presentation:'map',readOnly:true},link);
+        const replyId=link.closest<HTMLElement>('[data-travel-reply]')?.dataset.travelReply;
+        const reply=replyId && note.receiptEdits?.[replyId]===undefined ?
+          anchors.flatMap(anchor=>anchor.receipts).find(row=>row.id===replyId) : undefined;
+        const route=receiptLinkRoute(reply,directions);
+        open({kind:'place',place:route.from,mapRoute:route,presentation:'map',readOnly:true,routeOnly:true},link);
       }}
       onPointerDownCapture={e=>{if(!panel.current?.contains(e.target as Node))caret.current=undefined;rememberPosition(e.target);}}
       onKeyDownCapture={e=>{if(e.key==='Enter' || e.key===' ')rememberPosition(e.target);}}
@@ -506,9 +523,12 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
               expanded={shownReceipt===update.id} onSelect={()=>setShownReceipt(current=>current===update.id?undefined:update.id)}/>;
             return <NoteReceiptDetails key={receipt.id} message row={receipt} expanded={shownReceipt===receipt.id}
             unread={!receipt.silent && !note.readReceiptIds?.includes(receipt.id)} project={projects.find(p=>p.project.id===receipt.projectId)}
-            onComment={isCommentReceipt(receipt) ? el=>open({kind:'comments',id:'receipt:'+receipt.id},el) : undefined}
+            onComment={isCommentReceipt(receipt) ? el=>{
+              open({kind:'comments',id:'receipt:'+receipt.id,reveal:true},el);
+              if(!receipt.silent)markReceiptRead(receipt.id);
+            } : undefined}
             onOpen={onOpenReceipt} onSelect={()=>selectReceipt(receipt)}/>;})}</ol>
-          {receiptError && <p role="alert">{receiptError}</p>}
+
         </>}
         {isOpen && view.kind==='calendar' && <NoteTripGuides key={note.id} trips={trips} calendar/>}
         {view.kind==='image' && <ReadingPictures key={note.id} note={note} onUpload={onUploadPictures} onCite={onCitePicture} body={body} files={files} urls={urls}

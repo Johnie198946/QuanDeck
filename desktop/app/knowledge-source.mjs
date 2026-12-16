@@ -44,7 +44,7 @@ export function publicKnowledgeUrl(value, {agentReference = false} = {}) {
 
 const maximum = 768 * 1024;
 const redirects = new Set([301, 302, 303, 307, 308]);
-function waitForAddress(hostname, signal) {
+export function waitForAddress(hostname, signal) {
   let reject, promise = new Promise((_, fail) => { reject = fail; });
   const abort = () => reject(signal.reason);
   signal.addEventListener('abort', abort, { once: true });
@@ -53,7 +53,7 @@ function waitForAddress(hostname, signal) {
     .finally(() => signal.removeEventListener('abort', abort));
 }
 
-function getTextPage(url, addresses, signal, image = false, limit = maximum) {
+export function getTextPage(url, addresses, signal, image = false, limit = maximum, headerOnly = false) {
   return new Promise((resolve, reject) => {
     // Resolve once per hop. Pin the actual socket to those addresses and preserve TLS hostname validation.
     const get = request(url, {
@@ -73,7 +73,7 @@ function getTextPage(url, addresses, signal, image = false, limit = maximum) {
       const type = String(response.headers['content-type'] ?? '').toLowerCase();
       const encoding = String(response.headers['content-encoding'] ?? 'identity').toLowerCase();
       const supported = image ? /^image\/(png|jpeg|gif|webp)$/i : /^text\/(html|plain)(?:;|$)/i;
-      if (status !== 200 || !supported.test(type) || encoding !== 'identity' || Number(response.headers['content-length'] ?? 0) > limit) {
+      if (status !== 200 || !supported.test(type) || encoding !== 'identity' || (!headerOnly && Number(response.headers['content-length'] ?? 0) > limit)) {
         response.destroy();
         reject(new Error('来源暂不可读取，或正文格式不支持'));
         return;
@@ -81,6 +81,11 @@ function getTextPage(url, addresses, signal, image = false, limit = maximum) {
       let size = 0;
       const buffers = [];
       response.on('data', bytes => {
+        if(headerOnly && !image && (size+bytes.length>=limit || bytes.includes('</head>'))){
+          buffers.push(bytes.subarray(0,limit-size));
+          resolve({type,text:Buffer.concat(buffers).toString('utf8')});
+          response.destroy();return;
+        }
         size += bytes.length;
         if (size > limit) response.destroy(new Error('来源正文超过大小上限'));
         else buffers.push(bytes);
@@ -97,7 +102,7 @@ function getTextPage(url, addresses, signal, image = false, limit = maximum) {
 }
 
 const entities = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-function decodeText(text) {
+export function decodeText(text) {
   return text.replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (token, value) => {
     if (!value.startsWith('#')) return entities[value.toLowerCase()] ?? token;
     const hex = /^#x/i.test(value);

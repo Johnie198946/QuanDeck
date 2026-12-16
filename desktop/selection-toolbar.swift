@@ -184,15 +184,74 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[2] == "--capture",
     exit(0)
 }
 
-// Workspace activation notifications are delivered on the main run loop.
+// An idle observer should not traverse another application's accessibility
+// tree. Notifications cover keyboard selection. Mouse-up also covers readers
+// which expose a selection but never publish a change notification.
 var previous: Data?
-_ = Timer.scheduledTimer(withTimeInterval: 0.10, repeats: true) { _ in
-    guard getppid() > 1 else { exit(0) }
-    let state = report()
+var delayed: DispatchWorkItem?
+var observer: AXObserver?
+var observedPID: pid_t = 0
+func emit(_ state: [String: Any]) {
     if let data = try? JSONSerialization.data(withJSONObject: state, options: .sortedKeys), data != previous {
         previous = data
         output.write(data)
         output.write(Data([10]))
     }
 }
+func inspect(after delay: TimeInterval = 0.08) {
+    delayed?.cancel()
+    let work = DispatchWorkItem { emit(report()) }
+    delayed = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+}
+func observeFocus() {
+    let pid = frontmostPID()
+    if observedPID == pid, observer != nil { return }
+    if let old = observer {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old), .commonModes)
+        observer = nil
+    }
+    observedPID = pid
+    guard pid > 0, pid != ownPID, AXIsProcessTrusted() else { return }
+    var created: AXObserver?
+    guard AXObserverCreate(pid, { _, _, _, _ in
+        if NSEvent.pressedMouseButtons & 1 == 0 { inspect() }
+    }, &created) == .success, let created else { return }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.15)
+    for name in [kAXSelectedTextChangedNotification,kAXSelectedCellsChangedNotification,kAXFocusedUIElementChangedNotification] {
+        AXObserverAddNotification(created,app,name as CFString,nil)
+    }
+    observer = created
+    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
+}
+let activation = NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+) { _ in
+    emit(["down":false])
+    observeFocus()
+    inspect()
+}
+let mouse = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.leftMouseUp,.rightMouseUp]) { event in
+    if event.type == .leftMouseDown {
+        delayed?.cancel()
+        emit(["down":true])
+    } else {
+        observeFocus()
+        inspect()
+    }
+}
+// Some applications don't implement AX notifications, e.g. keyboard-based
+// PDF selections. Check time since input, never the keys or their contents.
+let fallback = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { timer in
+    guard getppid() > 1 else { exit(0) }
+    if CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyUp) <= 1.0 ||
+        (mouse == nil && CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseUp) <= 1.0) {
+        observeFocus()
+        inspect()
+    }
+}
+fallback.tolerance = 0.12
+observeFocus()
+inspect()
 RunLoop.main.run()

@@ -39,6 +39,7 @@ export function noteMapRequest(input) {
   return {
     from: stop(input.from), ...(input.to && {to:stop(input.to)}), mode:input.mode,
     ...(stops && {stops}), ...((legs || legacySegments) && {legs:legs || legacySegments}),
+    ...(input.showSequence===true && !operation && {showSequence:true}),
     ...(operation==='lookup' && input.textOnly===true && {textOnly:true}), ...(operation==='routeOnly' && input.googleOnly===true && {googleOnly:true}), ...(operation && {[operation]:true}), ...(input.nativeJourneys === true && !operation && {nativeJourneys:true}),
   };
 }
@@ -119,15 +120,17 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         });
         if(noteMap.textOnly){parent.postMessage({results:matches},'quandeck://app');return;}
         if(places.some(p=>p.photos?.length))parent.postMessage({matches},'quandeck://app');
-        const results=await Promise.all(matches.map(async (place,i)=>{
+        await Promise.all(matches.map(async (place,i)=>{
           const photo=places[i].photos?.[0];
           const url=await photoUrl(photo,128).catch(()=>undefined);
           if(!url)return place;
           const credit=photo.authorAttributions?.map(author=>author.displayName).filter(Boolean).join('、') || 'Google Maps';
           const source=photo.googleMapsUri?.startsWith('https://') ? photo.googleMapsUri : place.url;
-          return {...place,thumbnail:{url,credit,source}};
+          matches[i]={...place,thumbnail:{url,credit,source}};
+          // First completed image can paint without waiting for slower rows.
+          parent.postMessage({matches},'quandeck://app');
         }));
-        parent.postMessage({results},'quandeck://app');
+        parent.postMessage({results:matches},'quandeck://app');
       } catch(error) { parent.postMessage({error:error.message},'quandeck://app'); }
       return;
     }
@@ -327,15 +330,39 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       link.onclick=e=>{e.preventDefault();parent.postMessage({creditUrl:url},'quandeck://app');};
       document.getElementById('sources').append(link);credits.set(name,url);info.hidden=false;
     }
+    // Mark the sequence while the routing service is pending or has no
+    // geometry. A dotted connector is never published as provider geometry.
+    const connectors=new Map();
+    function drawConnections(){
+      if(!noteMap.showSequence || noteMap.nativeJourneys)return;
+      for(const [index,leg] of legs.entries()){
+        const first=marks.get(leg.from)?.position,last=marks.get(leg.to)?.position;
+        const previous=connectors.get(index);
+        if(previous && !drawn.has(index) && previous.first.lat===first?.lat && previous.first.lng===first?.lng &&
+          previous.last.lat===last?.lat && previous.last.lng===last?.lng)continue;
+        if(previous){previous.line.setMap(null);connectors.delete(index);}
+        if(!first || !last || drawn.has(index) || first.lat===last.lat && first.lng===last.lng)continue;
+        const line=new google.maps.Polyline({map,path:[first,last],strokeOpacity:0,clickable:false,zIndex:1,
+          icons:[{icon:{path:google.maps.SymbolPath?.CIRCLE ?? 'M 0,-1 0,1',strokeColor:'#fff',strokeWeight:1,
+            strokeOpacity:1,fillOpacity:1,fillColor:'#306454',scale:2.8},offset:'0',repeat:'10px'}]});
+        connectors.set(index,{first,last,line});
+      }
+    }
     function updatePendingLayers() {
+      drawConnections();
       const pending=document.getElementById('pending-layers');
       const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
       const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
-      pending.hidden=!missing.length && !segments.length;
+      const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
+      pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount;
       if(pending.hidden)return;
-      const counts=[missing.length && missing.length+' 处地点待定位',segments.length && segments.length+' 段路线暂无路径'].filter(Boolean);
+      const unavailable=segments.length-connectors.size;
+      const counts=[roadCount && '橙线为道路参考',missing.length && missing.length+' 处地点待定位',
+        unavailable>0 && unavailable+' 段路线暂无路径',
+        connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
       document.getElementById('pending-count').textContent=counts.join(' · ');
-      document.getElementById('pending-names').textContent=[...missing,...segments].join('\n');
+      document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
+        ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
     }
     function report(onPositioned) {
       updatePendingLayers();
@@ -415,13 +442,16 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       parent.postMessage({drawing:{pins,journeys:journeyReplies}},'quandeck://app');
     }
     function drawJourneys(journeys,refined=false) {
-      if((received && !refined) || !Array.isArray(journeys) || journeys.length!==legs.length)return;
+      if(!Array.isArray(journeys) || journeys.length!==legs.length)return;
+      // A provider may complete one leg before another. A late success can
+      // fill a missing segment, but must never erase or repaint a drawn leg.
+      if(received && !refined && !journeys.some((entry,i)=>!drawn.has(i) && (entry?.routes?.length || journeyReplies?.[i]?.pending && !entry?.pending)))return;
       received=true;
-      journeyReplies=journeys;
-      journeys.forEach((journey,i)=>{
+      journeyReplies=journeys.map((entry,i)=>drawn.has(i)?journeyReplies[i]:entry);
+      journeyReplies.forEach((journey,i)=>{
         if(drawn.has(i))return;
         const route=journey.routes?.find(r=>r.routeLabels?.includes('DEFAULT_ROUTE')) ?? journey.routes?.[0];
-        const pieces=route?.polyline ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
+        const pieces=route?.polyline?.geoJsonLinestring?.coordinates?.length>=2 ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
           : (route?.legs || []).flatMap(leg=>(leg.steps || []).flatMap(step=>(step.geometryPaths || [step.polyline?.geoJsonLinestring?.coordinates])
             .map(coords=>({coords,walking:step.travelMode==='WALK'}))));
         let firstPoint,lastPoint,labelAt;
@@ -433,7 +463,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           firstPoint ??= path[0];
           lastPoint=path.at(-1);
           const walking=piece.walking || legs[i].mode==='walking';
-          const color='#202124';
+          const color=journey.roadReference?'#bb6417':walking?'#294f9b':'#195746';
           const dashes=walking ? {icons:[{icon:{path:'M 0,-1 0,1',strokeColor:color,strokeOpacity:1,scale:2},repeat:'9px'}]} : {};
           new google.maps.Polyline({map,path,strokeColor:'#ffffff',strokeWeight:6,strokeOpacity:.94,clickable:false,zIndex:1});
           new google.maps.Polyline({map,path,strokeColor:color,strokeWeight:3,strokeOpacity:walking?0:.98,clickable:false,zIndex:2,...dashes});
@@ -445,11 +475,11 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           pin(legs[i].to,lastPoint,1);
           const leg=legs[i], walking=leg.mode==='walking';
           const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
-          const label=leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
+          const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
           const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
           if(label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
             const badge=document.createElement('div');badge.className='leg-badge';
-            badge.setAttribute('data-color',walking?'walk':i%2?'amber':'green');
+            badge.setAttribute('data-color',journey.roadReference?'amber':walking?'walk':i%2?'amber':'green');
             badge.textContent=label+(mins!==undefined?' · 约 '+mins+' 分钟':'');
             new AdvancedMarkerElement({map,position:labelAt[Math.floor(labelAt.length/2)],content:badge,anchorLeft:"10px",anchorTop:"-50%",zIndex:2});
           }
@@ -479,7 +509,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     function retryLocatedLegs() {
       if(!journeyReplies)return;
       for(const [i,leg] of legs.entries()) {
-        if(drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
+        if(journeyReplies[i]?.pending || drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
         const issue=journeyReplies[i]?.issue || '';
         if(/额度|拒绝|未授权|403|429|日期超出/.test(issue))continue;
         const canRefine=index=>!stops[index].placeId && !Number.isFinite(stops[index].lat);
@@ -680,7 +710,7 @@ export async function queryJourney(note, request) {
   }
   const mask=['routes.polyline','routes.duration','routes.distanceMeters','routes.routeLabels','routes.warnings',
     'routes.localizedValues.transitFare','routes.legs.steps.travelMode','routes.legs.steps.staticDuration','routes.legs.steps.distanceMeters',
-    'routes.legs.steps.transitDetails','routes.legs.steps.navigationInstruction',...(note.googleOnly?['routes.legs.steps.polyline','geocodingResults']:[])].join(',');
+    'routes.legs.steps.transitDetails','routes.legs.steps.navigationInstruction','routes.legs.steps.polyline',...(note.googleOnly?['geocodingResults']:[])].join(',');
   const result=await request('https://routes.googleapis.com/directions/v2:computeRoutes',mask,body);
   return {routes:result.routes || [],source:'Google Maps',...(note.googleOnly && result.geocodingResults && {geocodingResults:result.geocodingResults}),...(!result.routes?.length && {issue:'Google 暂未提供这段'+(note.mode==='transit'?'公共交通':'')+'路线。'})};
 }
@@ -767,7 +797,7 @@ export function noteMapPage(nonce) {
     #map-controls button[aria-pressed=true]{background:#eee}
     #status,#retry,#credits,#pending-layers{position:absolute;background:white;border:1px solid #ddd;border-radius:10px;padding:6px 10px;box-shadow:0 1px 5px #0002}
     #status{top:8px;left:10px;right:10px;width:fit-content;max-height:24%;overflow:auto;margin:auto}#retry{top:60px;left:45%}
-    #pending-layers{max-width:calc(100% - 20px);top:8px;right:10px;max-height:28%;overflow:auto}
+    #pending-layers{max-width:calc(100% - 32px);top:62px;right:14px;max-height:28%;overflow:auto}
     #pending-names{white-space:pre-line;padding-top:4px}
     #credits{bottom:22px;left:8px;font-size:10px;max-width:85%;max-height:20%;overflow:auto}#sources a{display:block;color:inherit}
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>

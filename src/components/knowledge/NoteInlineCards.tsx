@@ -1,3 +1,5 @@
+import {SharedLinkCard} from './SharedLinkCard';
+import {platformOf} from './sharedLinks';
 import { useReadingDetail } from '../../../ui/workbench/ReadingDetailContext';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,9 +20,10 @@ export function safeNoteUrl(value: string) {
   } catch { return ''; }
 }
 
-export function LinkCard({ url, label }: { url: string; label: string }) {
+export function LinkCard({ url, label,select,analyze }: { url: string; label: string;select?:()=>void;analyze?:()=>Promise<void> }) {
   const href = safeNoteUrl(url);
   if (!href) return <span>{label}</span>;
+  if(platformOf(href))return <SharedLinkCard key={href} href={href} label={label} select={select} analyze={analyze}/>;
   const address = new URL(href);
   return <a className="qn-link-card" href={href} target="_blank" rel="noopener noreferrer" title={href}>
     <Icon name="link" size={18}/><span><strong>{!label || label === href || label === url ? address.host : label}</strong><small>{href}</small></span><Icon name="external" size={14}/>
@@ -86,7 +89,8 @@ export function NoteFileCard({noteId, file, label, pending = false}: {noteId:str
 }
 
 type CardSlot = {node:HTMLElement; host:HTMLElement; key:number; value:string; label:string; link:boolean};
-export function NoteInlineCards({content,noteId,files,incoming}: {
+export function NoteInlineCards({content,noteId,files,incoming,analyzeLink}: {
+  analyzeLink?:(node:HTMLElement)=>Promise<void>;
   content:RefObject<HTMLElement|null>; noteId:string; files:OutputAttachment[]; incoming:OutputAttachment[];
 }) {
   const reading=useReadingDetail();
@@ -127,7 +131,13 @@ export function NoteInlineCards({content,noteId,files,incoming}: {
   },[content,pictureIds]);
   return <>{slots.map(slot=>{
     const file=files.find(file=>file.id===slot.value);
-    return createPortal(slot.link ? <LinkCard url={slot.value} label={slot.label}/> :
+    return createPortal(slot.link ? <LinkCard url={slot.value} label={slot.label}
+        select={()=>{
+          content.current?.focus({preventScroll:true});
+          const range=document.createRange();range.selectNode(slot.node);
+          const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(range);
+        }}
+        analyze={analyzeLink?()=>analyzeLink(slot.node):undefined}/> :
       reading && file && isPreviewableNotePicture(file) ?
         <button type="button" className="qn-inline-picture" aria-label={'放大图片，'+file.name}
           onClick={event=>{event.stopPropagation();reading.open({kind:'image',id:file.id},event.currentTarget);}}>

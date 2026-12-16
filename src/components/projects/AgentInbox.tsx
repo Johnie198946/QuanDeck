@@ -54,7 +54,7 @@ interface Props {
   onCreateProject:(color?: string)=>void;
   onOpenNote:OpenNoteSource;
   onAttention:(id:string)=>void;
-  onTools:(projectId?:string)=>void;
+  onTools:(projectId?:string,groupId?:string)=>void;
   onEditProject?:(projectId:string)=>void;
 }
 

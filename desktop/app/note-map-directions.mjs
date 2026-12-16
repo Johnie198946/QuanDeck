@@ -161,21 +161,28 @@ export async function lookupNoteMapPlaces(query, {findBrowser, run = exec}) {
 const task = await taskSpace(${JSON.stringify('QuanDeck Place Search ' + randomUUID())});
 const page = task.page("p1");
 try {
-  await page.goto(${JSON.stringify(url.href)}, {timeout:15000});
+  await page.goto(${JSON.stringify(url.href)}, {timeout:4700,waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => document.querySelector('a[aria-label][href*="/maps/place/"]') ||
-    (location.pathname.includes('/maps/place/') && document.querySelector('h1')) ||
-    /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""), undefined, {timeout:12000}).catch(()=>{});
-  await page.waitForFunction(()=>document.querySelector('[role="article"] img[src*="googleusercontent.com"], button[jsaction*="HeroHeaderImage"] img[src*="googleusercontent.com"], button[jsaction*="heroHeaderImage"] img[src*="googleusercontent.com"]') ||
-    /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""),undefined,{timeout:2500}).catch(()=>{});
+    (document.querySelector('h1') && (location.pathname.includes('/maps/place/') || document.querySelector('[data-item-id="address"]'))) ||
+    /没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? ""), undefined, {timeout:3600}).catch(()=>{});
+  // A missing photo must not hold up the name, address or map link.
   const result = await page.evaluate(() => {
     const photoIn = root => [...(root?.querySelectorAll('img') ?? [])].flatMap(img=>[img.currentSrc,img.src])
       .find(src=>{try{const url=new URL(src);return url.hostname.endsWith('.googleusercontent.com') && ['/p/','/gps-cs-s/','/grass-cs/','/places/'].some(path=>url.pathname.startsWith(path));}catch{return false;}});
-    const rows = [...document.querySelectorAll('a[aria-label][href*="/maps/place/"]')].slice(0,8)
-      .map(link=>({url:link.href,label:link.getAttribute('aria-label'),image:photoIn(link.closest('[role="article"], .Nv2PK') ?? link.parentElement)}));
+    const feed=document.querySelector('[role="feed"]');
+    const rows = [...(feed??document).querySelectorAll('a[aria-label][href*="/maps/place/"]')].flatMap(link=>{
+      const card=link.closest('[role="article"], .Nv2PK') ?? link.parentElement;
+      const sponsored=(card?.innerText??'').split(/\\r?\\n/).some(line=>
+        /^(赞助商|贊助商|赞助内容|廣告|广告|スポンサー(?:広告)?|sponsored|ad|advertisement)$/i.test(line.trim()));
+      return sponsored ? [] : [{url:link.href,label:link.getAttribute('aria-label'),image:photoIn(card)}];
+    }).slice(0,8);
     if (rows.length) return {rows};
-    if (location.pathname.includes('/maps/place/')) {
+    // Maps can render a complete single-place sheet while retaining the original
+    // search URL. Never infer its coordinates from the centre of the viewport.
+    const address=document.querySelector('[data-item-id="address"]')?.innerText?.replace(/[\\uE000-\\uF8FF]/g,'').trim();
+    if (location.pathname.includes('/maps/place/') || address) {
       const hero=document.querySelector('button[jsaction*="heroHeaderImage"], button[jsaction*="pane.placeHeroHeaderImage"]');
-      return {rows:[{label:document.querySelector('h1')?.textContent,url:location.href,image:photoIn(hero)}]};
+      return {rows:[{label:document.querySelector('h1')?.textContent,address,url:location.href,image:photoIn(hero)}]};
     }
     return {rows,empty:/没有找到|未找到结果|no results|can.t find/i.test(document.body?.innerText ?? '')};
   });
@@ -184,7 +191,7 @@ try {
 `;
   let payload;
   try {
-    const {stdout,stderr}=await run(binary,['nodejs','-e',script],{timeout:34000,maxBuffer:512*1024,windowsHide:true});
+    const {stdout,stderr}=await run(binary,['nodejs','-e',script],{timeout:9400,maxBuffer:512*1024,windowsHide:true});
     const prefix='QUANDECK_PLACE_RESULT ';
     const line=[stdout,stderr].filter(Boolean).join('\n').split(/\r?\n/).map(line=>line.trim()).find(line=>line.startsWith(prefix));
     if (line) payload=JSON.parse(line.slice(prefix.length));
@@ -196,14 +203,19 @@ try {
     if (typeof row?.label!=='string' || !row.label.trim() || typeof row.url!=='string') return [];
     try {
       const link=new URL(row.url);
-      if (link.origin!=='https://www.google.com' || !link.pathname.startsWith('/maps/place/')) return [];
+      if (link.origin!=='https://www.google.com' || link.username || link.password) return [];
+      const address=typeof row.address==='string' ? row.address.trim().slice(0,250) : '';
       link.search=''; link.hash='';
+      if (!link.pathname.startsWith('/maps/place/')) {
+        if (!address || link.pathname!=='/maps/search/') return [];
+        link.search=new URLSearchParams({api:'1',query:row.label.trim().slice(0,150)+' '+address});
+      }
       if (seen.has(link.href)) return [];
       seen.add(link.href);
       const point=link.pathname.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)(?:!|$)/);
       const lat=Number(point?.[1]),lon=Number(point?.[2]);
       const placeId=link.pathname.match(/!19s([\w-]+)(?:!|$)/)?.[1];
-      return [{label:row.label.trim().slice(0,150),url:link.href,
+      return [{label:row.label.trim().slice(0,150),url:link.href,...(address && {address}),
         ...(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&{lat,lon}),
         ...(placeId && {placeId}),
         ...(typeof row.image==='string' && /^https:\/\/[\w.-]+\.googleusercontent\.com\/(?:p|gps-cs-s|grass-cs|places)\//.test(row.image) &&

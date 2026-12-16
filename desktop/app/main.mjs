@@ -1,3 +1,5 @@
+import {createSharedPreview} from './shared-preview.mjs';
+import {createMarkdownVault} from './markdown-vault.mjs';
 import { registerMapService } from './map-service.mjs';
 import { cancelMacCover, chooseMacCover } from './mac-cover-panel.mjs';
 import { boundSelectionToolbar, macSelectionHelper, observeExternalSelection, selectionToolbarState, toolbarSize } from './selection-toolbar.mjs';
@@ -18,7 +20,7 @@ import { createDeliveryFileVerifier, createManualDeliveryFileVerifier } from './
 import { createAgendaNotifier, reminderMessage } from './agenda-notifier.mjs';
 import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
-import { createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
+import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
 import { changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
@@ -46,7 +48,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { readFile, writeFile, readdir, realpath, stat, unlink, link, mkdtemp, rm } from 'node:fs/promises';
 import { createBridgeServer, createBridgeService, findBinary, connectWorkBuddy } from './agent-bridge.mjs';
 import { createLocalStore } from './local-store.mjs';
@@ -62,7 +64,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'quandeck', privileges: { standa
 const directory = path.dirname(fileURLToPath(import.meta.url));
 let window, bridge, service, connection, store, core, corePromise, commandNames, tray, deriveActivity, scanTimer, contextAccess, prepareProjection, specAttachmentImport, resultFiles;
 const deletingProjects=new Set();
-let knowledgeReviews, mapService, outcomeOrganizer;
+let knowledgeReviews, mapService, outcomeOrganizer, markdownVault;
 const knowledgeKey = 'quandeck.personal-knowledge.v1';
 const readKnowledge = () => store.read(knowledgeKey, { schema: 1, notes: [], decisions: [] });
 const graphShutdown = new AbortController();
@@ -347,7 +349,8 @@ async function ensureCore() {
         broadcast('knowledge-changed',null);
       },
     });
-    core.subscribe(snapshot => { syncProjectLocation(snapshot); broadcast('snapshot-invalidated', { activeProjectId: snapshot.project.id }); void updateTray().catch(error => broadcast('storage-error', error.message)); scheduleProjections(); });
+    markdownVault?.schedule();
+    core.subscribe(snapshot => { markdownVault?.schedule(); syncProjectLocation(snapshot); broadcast('snapshot-invalidated', { activeProjectId: snapshot.project.id }); void updateTray().catch(error => broadcast('storage-error', error.message)); scheduleProjections(); });
     await updateTray(); // establish the incremental cursor before runtime recovery
     const notes = readKnowledge().notes;
     for (const snapshot of await core.listProjects()) {
@@ -448,7 +451,29 @@ if (ownsInstance) app.whenReady().then(async () => {
   const approvalSettings = createAgentApprovalSettings(store);
   const getCodexApprovalMode = () => approvalSettings.get('codex');
   const getCodexBrowserMode = () => store.read('runtime.codexBrowserMode', 'auto');
-  service = createBridgeService({ getCodexBrowserMode, onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
+  // Keep this machine's opt-in separate from transferable workspace backups.
+  const vaultConfig=path.join(app.getPath('userData'),'local-markdown-v1.json');
+  markdownVault=createMarkdownVault({
+    read:()=>{try{return JSON.parse(readFileSync(vaultConfig,'utf8'));}catch{return null;}},
+    write:data=>{
+      const file=vaultConfig+'.'+crypto.randomUUID();
+      writeFileSync(file,JSON.stringify(data),{mode:0o600,flag:'wx'});
+      renameSync(file,vaultConfig);
+    },
+    readResults:async(projectId,taskId,itemId,since,changed)=>{
+      if(maintenanceActive)return [];
+      const {markdownResults}=await import('./workdeck-core.mjs');
+      const results=[];
+      for(const id of projectId?[projectId]:store.projectIds()){
+        if(deletingProjects.has(id)||store.isProjectErased(id)||!changed(id,store.projectRevision(id)))continue;
+        const snapshot=store.readProject(id);
+        if(snapshot?.project && !snapshot.project.deletedAt)results.push(...markdownResults(snapshot,taskId,itemId,since));
+        await new Promise(resolve=>setImmediate(resolve));
+      }
+      return results;
+    },notify:message=>broadcast('storage-error',message)
+  });
+  service = createBridgeService({ markdownContext:query=>markdownVault.context(query), getCodexBrowserMode, onReplyPreview:event=>broadcast('task-reply-preview',event), getCodexApprovalMode, getAgentApprovalMode: approvalSettings.get, openManagedRun: openRun, dshModelDirectory: path.join(app.getPath('userData'), 'dsh-models'), connections: store.read('runtime.connections', []), saveConnections: records => store.write('runtime.connections', records), initialRuns: store.read('runtime.runs', []), initialNoteThreads:store.read('runtime.note-thread-bindings', []), saveNoteThreads:rows=>store.write('runtime.note-thread-bindings',rows), initialBlockedProjectIds:store.erasedProjectIds(), saveRuns: records => store.write('runtime.runs', records), onPersistenceError: error => broadcast('storage-error', String(error.message || error)) });
   bridge = createBridgeServer({ token, origins: ['quandeck://app'], service });
   await new Promise((resolve, reject) => { bridge.once('error', reject); bridge.listen(0, '127.0.0.1', resolve); });
   connection = { baseUrl: `http://127.0.0.1:${bridge.address().port}`, token };
@@ -489,10 +514,32 @@ if (ownsInstance) app.whenReady().then(async () => {
     fetchGuide: (url, options) => electron.net.fetch(String(url), options),
     findBrowser: () => findBinary('ego-browser'),
   });
+  const cacheFolder=path.join(app.getPath('userData'),'Cache','QuanDeckShared');
+  const sharedPreview=createSharedPreview({
+    read:key=>{try{return JSON.parse(readFileSync(path.join(cacheFolder,key+'.json'),'utf8'));}catch{return undefined;}},
+    write:(key,value)=>{
+      mkdirSync(cacheFolder,{recursive:true});
+      writeFileSync(path.join(cacheFolder,key+'.json'),JSON.stringify(value),{mode:0o600});
+      void readdir(cacheFolder).then(async names=>{
+        const items=names.filter(s=>/^[0-9a-f]{64}\.json$/u.test(s));
+        if(items.length<=128)return;
+        const times=await Promise.all(items.map(async file=>({file,at:(await stat(path.join(cacheFolder,file))).mtimeMs})));
+        for(const {file} of times.sort((a,b)=>a.at-b.at).slice(0,-120))await unlink(path.join(cacheFolder,file));
+      }).catch(()=>{});
+    },
+    compress:bytes=>{
+      const picture=nativeImage.createFromBuffer(bytes);
+      if(picture.isEmpty())return;
+      const {width,height}=picture.getSize();
+      if(!width||!height)return;
+      return (Math.max(width,height)>640?picture.resize(width>height?{width:640}:{height:640}):picture).toJPEG(84);
+    },
+  });
+  handle('note-shared-preview',sharedPreview);
   const openTaskWebPreview = createTaskWebPreview(BrowserWindow);
-  ipcMain.handle('task-web-preview', (event, url) => {
+  ipcMain.handle('task-web-preview', (event, url, modal) => {
     requireTrusted(event);
-    return openTaskWebPreview(BrowserWindow.fromWebContents(event.sender), url);
+    return openTaskWebPreview(BrowserWindow.fromWebContents(event.sender), url, modal===true);
   });
   const openTransitPlanner = createTransitPlanner(BrowserWindow);
   ipcMain.handle('google-transit-planner', (event, input) => {
@@ -626,6 +673,54 @@ if (ownsInstance) app.whenReady().then(async () => {
     }
     return store.discussionSourceDirectory(projectId) ?? null;
   });
+  async function openObsidianFolder(){
+    try{
+      const file=path.join(app.getPath('appData'),'obsidian','obsidian.json');
+      const vaults=Object.values(JSON.parse(await readFile(file,'utf8')).vaults);
+      const folder=vaults.find(row=>row?.open&&typeof row.path==='string')?.path;
+      if(!folder || !path.isAbsolute(folder))return;
+      const root=await realpath(folder);
+      if((await stat(path.join(root,'.obsidian'))).isDirectory())return root;
+    }catch{/* Obsidian may not be installed. */}
+  }
+  handle('markdown-vault',async(action,value)=>{
+    if(action==='status'){
+      const state=markdownVault.status();
+      return state.connected?state:{...state,suggested:await openObsidianFolder()};
+    }
+    if(action==='preview')return {...markdownVault.status(),matches:await markdownVault.preview(value)};
+    if(action==='path'){
+      let folder=value?.path;
+      if(typeof folder!=='string'||folder.length>4096||/[\r\n\x00]/u.test(folder))throw Error('路径无效');
+      folder=folder.trim().replace(/^~[\\/]/u,()=>os.homedir()+path.sep);
+      if(!path.isAbsolute(folder))throw Error('请填写文件夹的完整路径');
+      const target=await realpath(folder);
+      if(target===path.parse(target).root||target===os.homedir()||target===app.getPath('userData')||!(await stat(target)).isDirectory())
+        throw Error('请选择只存放知识资料的文件夹。');
+      // Previously registered open Obsidian vaults have explicit paths. Other
+      // paths typed into the renderer require native confirmation, like the picker.
+      if(target!==await openObsidianFolder()){
+        const confirm=await dialog.showMessageBox(BrowserWindow.getFocusedWindow()||window,{
+          type:'question',buttons:['连接知识库','取消'],cancelId:1,defaultId:0,message:'将这个文件夹用于所有项目？',
+          detail:target+'\n\nAgent 可参考相关 Markdown 摘录。'+(value.automatic?'新任务成果会写入此文件夹。':'')
+        });
+        if(confirm.response!==0)return markdownVault.status();
+      }
+      return markdownVault.connect(target,value.automatic);
+    }
+    if(action==='disconnect')return markdownVault.disconnect();
+    if(action==='automatic')return markdownVault.setAutomatic(value);
+    if(action==='refresh')return markdownVault.refresh();
+    if(action!=='choose')throw Error('未知的知识库操作。');
+    const selected=await dialog.showOpenDialog(BrowserWindow.getFocusedWindow()||window,{
+      properties:['openDirectory','createDirectory'],title:'选择所有项目共用的 Obsidian 或 Markdown 知识库',buttonLabel:'连接知识库'
+    });
+    if(selected.canceled||!selected.filePaths[0])return markdownVault.status();
+    const target=await realpath(selected.filePaths[0]);
+    if(target===os.homedir()||target===app.getPath('userData'))throw Error('请选择只包含知识库的文件夹。');
+    return markdownVault.connect(target,value);
+  });
+  handle('markdown-save-task',(id,task,item)=>markdownVault.saveTask(id,task,item));
   handle('directory', async () => {
     const result = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || window, { properties: ['openDirectory', 'createDirectory'], title: '选择任务项目文件夹' });
     const selected = result.canceled ? null : result.filePaths[0];
@@ -705,6 +800,26 @@ if (ownsInstance) app.whenReady().then(async () => {
       broadcast('knowledge-changed',null);
       return true;
     },
+  });
+  handle('note-task:plan',async input=>{
+    const id=input?.projectId;
+    if(maintenanceActive || quitting || typeof id!=='string' || deletingProjects.has(id) || typeof input?.agentId!=='string')
+      throw Error('项目暂时不可用。');
+    const snapshot=await (await ensureCore()).getProjectSnapshot(id);
+    if(!snapshot || snapshot.project.deletedAt)throw Error('项目已移除。');
+    const {readSubprojectPlan,savedProjectDiscussion,validateTaskAttachments}=await import('./workdeck-core.mjs');
+    const agentId=input.agentId;
+    const binding=snapshot.runtimeConnections?.[agentId]??snapshot.agents?.find(a=>a.id===agentId)?.runtimeConnection??
+      store.read('quandeck.configured-agents.v1',[]).find(p=>(p.agentId??p.tool)===agentId);
+    const agent=binding && configuredAnalysisConnection([binding],service.exportConnections());
+    const selected=validateTaskAttachments(input.attachments);
+    for(const file of selected)if((await stat(store.attachmentFilePath(id,file.id))).size!==file.size)throw Error('附件已变化，请重新选择。');
+    const files=await intakeAttachments(selected,{readBytes:key=>store.attachment(id,key),filePath:key=>store.attachmentFilePath(id,key),
+      visualPreview:agent?.tool==='codex'?async file=>previewIntakeImage(file,await store.attachmentFilePath(id,file.id),
+        (filename,size)=>nativeImage.createThumbnailFromPath(filename,size)):undefined});
+    return planNoteSubprojects({snapshot,agent,source:input.source,instruction:input.instruction,files,
+      memory:savedProjectDiscussion(snapshot,readKnowledge().notes),readPlan:readSubprojectPlan,
+      assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal,askAgentPermission})});
   });
   handle('note-task:analyze',(project,id)=>intakeAnalyzer(project,id,true));
   const deletedNoteQuestions = new Set(readKnowledge().deletedNoteIds ?? []);
@@ -1708,6 +1823,7 @@ app.on('before-quit', event => {
     await core?.flushIntelligence?.();
     await service.runtime.flush?.();
     await core?.flushRuntime?.();
+    await markdownVault?.flush();
     await projectionDrain;
   })().catch(error => dialog.showErrorBox('退出前保存失败', String(error.message || error))).finally(async () => {
     try {

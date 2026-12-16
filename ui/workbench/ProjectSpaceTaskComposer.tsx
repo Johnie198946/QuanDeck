@@ -125,10 +125,14 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
         field.current?.focus();
       }}><Icon name={suggestion.icon} size={14}/>{suggestion.label}</button>}
     <ChatComposer onSend={()=>{if(canSend)void submit(true);}}
-      field={{ref:field,'aria-label':'追问',placeholder:'还想问什么？',value:draft.text,disabled:busy,
+      field={{ref:field,'aria-label':'追问',placeholder:'继续追问，或补充资料…',value:draft.text,disabled:busy,
         onChange:e=>update(newTaskInputDraft(e.target.value,draft.attachments))}}
       before={<><HtmlAnnotationChips disabled={busy}/>{attachments}</>}
-      actions={<p className="qd-discussion-project"><Icon name="folder" size={14}/><span>原任务</span><strong>{branch.title}</strong></p>}
+      actions={<>
+        <input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
+        <button type="button" className="qpc-plus" aria-label="添加附件" title="添加附件" disabled={busy}
+          onClick={()=>fileInput.current?.click()}><Icon name="plus" size={17}/></button>
+      </>}
       send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
     {feedback}
   </div>;

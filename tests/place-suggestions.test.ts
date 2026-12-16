@@ -21,3 +21,6 @@ assert.equal(localChoices('东门',[{label:'东门餐馆',lat:35,lon:135},{label
 assert.equal(directPlace('35，135').choice?.place.lat,35);
 assert.ok(directPlace('180,255').error);
 assert.equal(placeMatches('海湾站',[online('海湾站','','stop')],[station])[0].detail,'云海市东路');
+
+const kobe=names('神户三宫站',[online('三之宫站','JR'),online('神户三宫（阪神）','阪神'),online('神户三宫（阪急）','阪急')]);
+assert.deepEqual(kobe,['神户三宫（阪神）','神户三宫（阪急）','三之宫站']);

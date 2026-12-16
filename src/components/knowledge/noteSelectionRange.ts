@@ -1,3 +1,4 @@
+import {linkPassage} from './sharedLinks';
 import { locateSelection, makeSelection, type NoteSelection } from '../../data/knowledgeNotes';
 
 // Keep the Markdown parser's offsets in the hidden preview. The live editor gets plain text
@@ -107,6 +108,13 @@ function indexedImages(editor: HTMLElement, seed: HTMLElement) {
 export interface SelectedPassage { receipt?: import('./receiptPassage').ReceiptPassage; selection: NoteSelection; range: Range; label: string; pictures?: true }
 export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string, range: Range): SelectedPassage | undefined {
   const fragment = range.cloneContents();
+  if(range.startContainer===range.endContainer && range.endOffset===range.startOffset+1){
+    const single=range.startContainer.childNodes[range.startOffset];
+    if(single instanceof HTMLElement && single.dataset.noteLink){
+      const selected=linkPassage(editor,body,single);
+      if(selected)return selected;
+    }
+  }
   const controls = fragment.querySelectorAll('[contenteditable="false"]');
   let label: string;
   if (controls.length) {

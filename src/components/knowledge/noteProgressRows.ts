@@ -1,3 +1,4 @@
+import {progressByTask} from '../../data/projections/projectProgress';
 import { locateSelection } from '../../data/knowledgeNotes';
 import { receiptSelection } from '../../data/noteReceipts';
 import type { NoteTodo } from '../../data/noteTodos';
@@ -14,20 +15,11 @@ export function projectProgressMarks(noteId:string, projects:Snapshot[]) {
   const marks:ProjectMark[]=[];
   for(const project of projects) {
     if(project.project.deletedAt) continue;
-    const plans=new Map(project.plans.map(p=>[p.id,p]));
-    for(const plan of project.plans) {
-      if(plan.cancelled || !plan.progress?.length) continue;
-      let source=plan;
-      const seen=new Set<string>();
-      while(!source.taskId && source.follows && !seen.has(source.id)) {
-        seen.add(source.id);
-        const parent=plans.get(source.follows.parentId);
-        if(!parent || parent.cancelled) break;
-        source=parent;
-      }
-      if(!source.taskId) continue;
-      for(const input of project.tasks[source.taskId]?.inputs ?? []) if(input.noteSource?.noteId===noteId) {
-        marks.push({id:input.id,source:input.noteSource,text:input.text,events:plan.progress});
+    const progress=progressByTask(project);
+    for(const [taskId,events] of progress) {
+      const task=project.tasks[taskId];
+      for(const input of task?.inputs ?? []) if(input.noteSource?.noteId===noteId) {
+        marks.push({id:input.id,source:input.noteSource,text:input.text,events});
       }
     }
   }

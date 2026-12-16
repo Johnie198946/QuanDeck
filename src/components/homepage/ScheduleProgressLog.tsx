@@ -24,7 +24,7 @@ function TimeChoices({ intent, selected, choose }: { intent:Clarification; selec
   </fieldset>;
 }
 
-const receiptLabel = {checkpoint:'执行记录', submission:'交付记录', review:'验收记录', activity:'每日归纳'};
+const receiptLabel = {checkpoint:'执行记录', submission:'交付记录', review:'验收记录', activity:'每日归纳',progress:'项目进展'};
 const draftKey = (key: string) => 'quandeck.agenda-progress-draft.v1.' + key;
 type Draft = {id: string; text: string; date: string; writtenAt?: number; override?: string};
 export function progressDraft(key: string): Draft | undefined {

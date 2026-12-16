@@ -9,7 +9,7 @@ type Geometry = {geoJsonLinestring?:{coordinates?:Point[]}};
 type Route = {polyline?:Geometry;routeLabels?:string[];legs?:{steps?:{geometryPaths?:Point[][];polyline?:Geometry;travelMode?:string}[]}[]};
 const valid=(p?:Point):p is Point=>!!p && Number.isFinite(p[0]) && Math.abs(p[0])<=180 && Number.isFinite(p[1]) && Math.abs(p[1])<=90;
 function parts(route?:Route) {
-  if (route?.polyline) return [{points:route.polyline.geoJsonLinestring?.coordinates}];
+  if ((route?.polyline?.geoJsonLinestring?.coordinates?.length??0)>1) return [{points:route?.polyline?.geoJsonLinestring?.coordinates}];
   return (route?.legs??[]).flatMap(leg=>(leg.steps??[]).flatMap(step=>(step.geometryPaths??[step.polyline?.geoJsonLinestring?.coordinates])
     .map(points=>({points,walk:step.travelMode==='WALK'}))));
 }
@@ -71,7 +71,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const fix=(s:GoogleNotePoint):Point|undefined=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)?[s.lon!,s.lat!]:undefined;
   const pins=stops.map((s,i)=>fix(s) ?? (guides[i] && fix({label:s.label,...guides[i]})));
   const legs=routeLegs(route);
-  const tracks:{points:Point[];walk:boolean;caption?:string;schematic?:boolean}[]=[];
+  const tracks:{points:Point[];walk:boolean;caption?:string;schematic?:boolean;roadReference?:boolean}[]=[];
   for(const [i,segment] of (segments??[]).entries()){
     const leg=legs[i];if(!leg)continue;
     if(segment.coordinates?.length){
@@ -85,7 +85,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     if(!from||!to)continue;
     tracks.push({points:points??[from,to],walk:leg.mode==='walking',caption:segment.caption,schematic:!points||points.length===2});
   }
-  const pendingLegs:string[]=[];
+  const pendingLegs:string[]=[],placed=new Set<number>();
   for(const [i,j] of (journeys??[]).entries()){
     const leg=legs[i];if(!leg)continue;
     const routes=j.routes as Route[];
@@ -94,8 +94,21 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     if(valid(from))pins[leg.from]??=from;
     if(valid(to))pins[leg.to]??=to;
     const usable=sections.filter(s=>s.points && s.points.length>=2 && s.points.every(valid));
+    if(usable.length)placed.add(i);
     if(!usable.length && stops[leg.from] && stops[leg.to])pendingLegs.push(stops[leg.from].label+' → '+stops[leg.to].label);
-    for(const section of usable)tracks.push({points:section.points!,walk:('walk' in section && section.walk===true) || leg.mode==='walking'});
+    for(const section of usable)tracks.push({points:section.points!,roadReference:j.roadReference,walk:('walk' in section && section.walk===true) || leg.mode==='walking'});
+  }
+  let dots=0;
+  if(!segments && route.showSequence) for(const [i,leg] of legs.entries()){
+    if(placed.has(i))continue;
+    const start=pins[leg.from],end=pins[leg.to];
+    if(leg.coordinates && leg.coordinates.length>2 && leg.coordinates.every(valid)){
+      tracks.push({points:leg.coordinates,walk:leg.mode==='walking'});
+      continue;
+    }
+    if(!valid(start)||!valid(end))continue;
+    tracks.push({points:[start,end],walk:false,schematic:true});
+    dots++;
   }
   const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
   const origin=points[0]?.[0]??0;
@@ -124,10 +137,10 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
   return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
-    <header><small role="status">{notice} {onRetry && <button type="button" onClick={onRetry}>{retryLabel}</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
+    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>{retryLabel}</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
       <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
-        points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke={segments?"var(--qr-ink,#000)":"var(--qr-accent)"} strokeDasharray={t.schematic || t.walk?'5 4':undefined}
+        points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke={t.roadReference?'#bb6417':segments?"var(--qr-ink,#000)":"var(--qr-accent)"} strokeDasharray={t.schematic?'1 7':t.walk?'5 4':undefined}
         strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>)}
         {badges.map(({point:[x,y]},i)=>{
           const label=labels[anchors.length+i];

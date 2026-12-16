@@ -1,3 +1,4 @@
+import {ProjectSubprojects} from './ProjectSubprojects';
 import {previewTitle} from './previewText';
 import { FormatGlyph, formatsFor, materialFormat } from './collectionPresentation';
 import { cachedMaterialInsight } from '../../src/data/materialInsight';
@@ -40,6 +41,7 @@ type View = typeof views[number]['id'];
 type ProjectLocation = {view:View; itemId?:string; recentPreview?:CollectionPreviewMode; tripDestination?:string; tripView?:TripView};
 type Props = {
   snapshot:Snapshot;
+  initialSubproject?:string;
   reminders:ProductAttention[];
   onHandleReminder:(id:string)=>void;
   onBack:()=>void;
@@ -48,7 +50,7 @@ type Props = {
   onOpenSchedule:(key:string,at:number)=>void;
 };
 
-export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule}:Props) {
+export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleReminder,onBack,onOpenNote,onOpenWorkflow,onOpenSchedule}:Props) {
   const {project}=snapshot;
   const [location,setLocation]=useState<ProjectLocation>({view:'overview'});
   const {view,itemId,recentPreview,tripDestination}=location;
@@ -143,6 +145,7 @@ export function ProjectSpace({snapshot,reminders,onHandleReminder,onBack,onOpenN
           </div>}
         </div>
       </header> : view==='guide' && !trip && guideHeading}
+      {view==='overview' && <ProjectSubprojects key={initialSubproject} snapshot={snapshot} initial={initialSubproject} openTask={openTask} openNote={onOpenNote}/>}
       {view==='overview' && <div className="qspace-columns">
         <ProjectSpaceAttention snapshot={snapshot} reminders={reminders} onHandle={onHandleReminder} onOpenTask={openTask}/>
         <section className="qh-panel-projects" aria-label="任务进展">

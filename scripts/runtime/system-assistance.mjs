@@ -108,7 +108,7 @@ export async function probeCodexSystemConnection(connection, { initializeRuntime
   } finally { await rpc?.close(connection.tool === 'dsh' ? 'shutdown' : undefined); await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
-export function createSystemAssistant({ getConnection, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads } = {}) {
+export function createSystemAssistant({ markdownContext, getConnection, initializeRuntime, runtimeInvocation, commandInvocation, spawnProcess, sdk: providedSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads } = {}) {
   const requests = new Map(), active = new Map(), blockedProjects = new Set();
   const cleanups = new Set();
   const chatting = new Set();
@@ -150,13 +150,14 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
     const isChat = input.kind === 'project-chat';
     const flightLookup = input.kind === 'flight-lookup';
     const selection = input.kind === 'note-question' && input.noteThread?.selectionSession;
+    const organizing = input.kind === 'subproject-plan';
     const relay = input.agentRelay === true && (selection || isChat);
     const agentSearch = !relay && (flightLookup || (selection && input.noteAgentWeb === true));
     let webLookupCompleted = false;
     const plainAnswer = isChat || input.kind === 'note-question' || flightLookup;
     const isVisualReview = input.kind === 'delivery-visual-review';
     const isCanvasWorkflow = input.kind === 'canvas-workflow';
-    const isIntake = input.kind === 'note-task-intake';
+    const isIntake = input.kind === 'note-task-intake' || organizing;
     const isOutcome = input.kind === 'project-outcome-guide';
     const isPictureAnalysis = input.kind === 'note-picture-analysis';
     const images = isVisualReview || isCanvasWorkflow || isIntake || isPictureAnalysis ? input.images : input.noteImages;
@@ -260,6 +261,12 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         if (updates.prompt) text = updates.prompt + '\n\n' + text;
       }
       abort.signal.throwIfAborted();
+      if(markdownContext && (plainAnswer || isIntake || isOutcome || research || isCanvasWorkflow ||
+        ['project-understanding','task-start-brief','note-picture-analysis'].includes(input.kind))){
+        const excerpt=await markdownContext(input.prompt);
+        abort.signal.throwIfAborted();
+        if(excerpt)text=excerpt+'\n\n'+text;
+      }
       sentPrompt = text;
       return text;
     };
@@ -436,7 +443,7 @@ export function createSystemAssistant({ getConnection, initializeRuntime, runtim
         abort.signal.throwIfAborted();
         const prompt = await preparePrompt();
         attemptedModel=true;
-        const receipt=await rpc.call('session/prompt',{sessionId:sourceSessionId,contentBlocks:[{type:'text',text:plainAnswer ? prompt : input.prompt+'\n返回符合以下结构的 JSON：'+JSON.stringify(input.outputSchema)}]});
+        const receipt=await rpc.call('session/prompt',{sessionId:sourceSessionId,contentBlocks:[{type:'text',text:plainAnswer ? prompt : prompt+'\n返回符合以下结构的 JSON：'+JSON.stringify(input.outputSchema)}]});
         if(!receipt?.messageId) throw error('SYSTEM_RECEIPT_INVALID','源端未确认测试消息');
         acknowledge();
         return {output:await completed,toolPolicy:'isolated-no-tool-plugins'};

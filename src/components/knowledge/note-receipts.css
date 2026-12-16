@@ -103,7 +103,7 @@
 .qnr-pill[data-kind="成果"] {height:23px;padding-inline:6px;font-weight:650;}
 
 tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
-[data-note-result-tray]:not(tr) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:100%;margin:6px 0 18px;user-select:none;}
+[data-note-result-tray]:not(tr) {clear:both; width:100%; display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:100%;margin:6px 0 18px;user-select:none;}
 .qnr-tray {max-width:340px;display:grid;grid-template-rows:minmax(0,2fr) minmax(0,1fr);width:100%;min-height:210px;aspect-ratio:11/8;padding:0;border:1px solid #dfe3df;border-radius:12px;background:#fff;overflow:hidden;text-align:start;color:#1d241e;cursor:pointer;}
 .qnr-tray:hover {border-color:#849185;}
 .qnr-tray:focus-visible {outline:2px solid #347a53;outline-offset:3px;}
@@ -254,3 +254,15 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 .qnr-travel-content > * { min-width:0; }
 .qnr-original-reply > summary { width:fit-content; cursor:pointer; color:var(--qr-muted,#626663); font-size:.875rem; }
 .qnr-original-reply[open] > summary { margin-bottom:8px; }
+
+/* The editable sheet's pre-line, picture float and fixed table layout must
+   not turn the read-only reply into another column of the source material. */
+.qd-writer-content [data-note-result-tray] .qnr-record {min-width:0;white-space:normal;}
+.qd-writer-content [data-note-result-tray] .qd-result-prose :is(.qd-message-markdown,.qd-markdown-paragraph,p,li) {white-space:normal;}
+.qd-writer-content [data-note-result-tray] .qd-result-prose :is(.qd-markdown-paragraph,p) {margin:0 0 .7em;}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll {margin:12px 0;max-width:100%;overflow:auto;border:1px solid var(--qr-line,var(--qd-line));border-radius:8px;}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll table {display:table;width:100%;table-layout:auto;margin:0;overflow-wrap:normal;font-variant-numeric:tabular-nums;}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll :is(td,th) {padding:8px 10px;min-width:5em;border:0;border-bottom:1px solid var(--qd-line-soft);word-break:normal;overflow-wrap:normal;}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll th {background:var(--qr-hover,var(--qd-inset));}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll tbody tr:last-child td {border-bottom:0;}
+.qd-writer-content [data-note-result-tray] .qd-table-scroll td[style*="right"] {white-space:nowrap;text-align:right;}

@@ -52,3 +52,14 @@
 .qr-directions-actions {font-size:12px; color:var(--qr-muted); padding-block:10px; border-top:1px solid var(--qr-line)}
 .qr-directions-actions button {margin-inline-start:auto; font-weight:600; color:var(--qr-ink)}
 .qr-directions-actions :is(a,button):hover {text-decoration:underline}
+
+.qr-directions-map[data-live] {height:clamp(232px,34vh,322px)}
+.qr-directions-map[data-live] .qd-route-outline {grid-template-rows:auto minmax(0,1fr) auto}
+.qr-directions-map[data-live] .qd-route-outline > header {position:static;pointer-events:auto}
+.qr-directions .qr-directions-open {
+  display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:24px;
+  background:var(--qr-ink,#191b19);color:var(--qr-surface,#fff);font-size:13px;
+}
+.qr-directions .qr-directions-open:hover {opacity:.84;text-decoration:none}
+.qnr-route-art {font-size:12px;color:var(--qr-muted);margin-block:6px 14px}
+.qnr-route-art summary {cursor:pointer;width:max-content}

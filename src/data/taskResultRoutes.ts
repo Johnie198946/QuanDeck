@@ -14,7 +14,7 @@ function routeFromUrl(raw: string): ResultRoute | undefined {
   try {
     const url = new URL(raw);
     if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-        !/^(?:www\.|maps\.)?google\.(?:com|ae)$/.test(url.hostname) || !/^\/maps\/dir(?:\/|$)/.test(url.pathname)) return;
+        !/^(?:www\.|maps\.)?google\.(?:com|ae|co\.jp|com\.hk|com\.tw|co\.uk|com\.au|com\.sg|de|fr|it|es|ca)$/.test(url.hostname) || !/^\/maps\/dir(?:\/|$)/.test(url.pathname)) return;
     const params = url.searchParams;
     const path = url.pathname.slice('/maps/dir/'.length).split('/')
       .map(part => decodeURIComponent(part.replace(/\+/g, ' ')))

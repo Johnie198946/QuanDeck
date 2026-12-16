@@ -1,1 +1,1 @@
-export {locateGoogleNoteStop,readGoogleNoteGuide,searchGoogleNotePlaces} from '../../../src/integration/googlePlacesFrame';
+export {locateGoogleNoteStop,readGoogleNoteGuide} from '../../../src/integration/googlePlacesFrame';

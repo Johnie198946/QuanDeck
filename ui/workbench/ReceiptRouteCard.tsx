@@ -19,7 +19,12 @@ const pending=new Map<string,Promise<NoteRouteVersion>>();
 
 export function ReceiptRouteCard({route}:{route:AtlasRouteInput}) {
   const inline=useContext(InlineReceiptPreview), note=useContext(ReceiptNote);
+  const detail=useReadingDetail();
   if(hasDirections(route))return <DirectionsCard route={route}/>;
+  if(detail && route.legs.some(leg=>leg.mode!=='flight' && leg.mode!=='ferry')){
+    return <><DirectionsCard route={route}/>{note && !inline &&
+      <details className="qnr-route-art"><summary>路线插画</summary><NoteReceiptRoute route={route}/></details>}</>;
+  }
   return inline ? <ReadOnlyReceiptRoute route={route} note={note}/> : <NoteReceiptRoute route={route}/>;
 }
 

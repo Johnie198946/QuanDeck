@@ -76,3 +76,15 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 ## 任务执行中的可见信息
 
 `src/data/projections/taskExecutionStream.ts` 按项目、任务、子任务、当前执行和会话轮次筛选阶段记录与进度回报。Codex 驱动只把主线程的公开回答增量交给已有的 `onTaskReplyPreview`。面板忽略过期的运行、旧轮次、子代理和已入库消息。工具活动使用概括性阶段名称，不展示命令参数、工具输出或内部推理。预览仅在弹窗内存中存活，中途打开可以读取已记录的本轮公开更新，新片段从订阅时起接收。旧数据可缺少 `progressTurnStartedAt`。
+
+## 项目进展、知识库与行程地图
+
+`projectPlanning.subprojects` 维护子项目，任务用 `subprojectId` 关联。台账和黑板仍归母项目，未分组的任务沿用原始身份。笔记内组织项目时，由 Agent 返回结构，`subprojects` 校验后随项目修订一起保存。规划本身不启动子任务。
+
+`projections/projectProgress` 按任务汇总个人记录、日程回写、笔记来源和公开成果。首页、进展弹窗及工作汇报读取同一来源。新增文字沿用任务输入命令，携带来源、稳定 ID 及可选下一步，汇报按照项目时区筛选并避免重复归集。
+
+本地知识库由桌面主进程 `markdown-vault.mjs` 管理。路径和启用状态保存在本机资料目录。索引只在内存中构建。跨项目查询只传递问题相关的文件名和片段，台账与黑板仍按项目隔离。任务写入取 `markdownResults` 的公开文字，导出到所选库内的 `QuanDeck/任务成果`，断开后停止检索和自动保存。历史成果可由用户在任务中手动保存。
+
+地点搜索按输入取消过期操作并限制结果缓存。地图会话复用已打开的交互视图。地点与线路快照经笔记存储的比较写入保存，重启后从几何数据生成预览，避免重新提交已有线路。仅地图显示层调用 `mapJourney` 取得巴士缺线时的道路参考。
+
+浏览器回归覆盖 `project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。

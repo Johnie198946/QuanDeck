@@ -1,3 +1,4 @@
+import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
 import { TaskListDateChip } from '../../../ui/workbench/TaskListDateChip';
@@ -58,6 +59,7 @@ export function HomeBoardDetail(props:Props) {
       <summary>关联信息</summary>
       <div className="qh-task-links">
         <button type="button" onClick={()=>{props.onClose();props.onOpenProject(project.project.id);}}>{project.project.name}<Icon name="external" size={13}/></button>
+        {props.card.taskId && <ProgressButton projects={[project]} notes={props.notes} initial={{projectId:project.project.id,taskId:props.card.taskId}} origin={{kind:'home'}}/>}
         <TaskListDateChip card={props.card}/>
       </div>
       {!!props.card.steps.length && <ul aria-label="子任务">{props.card.steps.map(step=><li key={step.id}>

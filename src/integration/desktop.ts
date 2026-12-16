@@ -39,8 +39,10 @@ export type {GoogleNotePoint, GoogleMapsLeg, GoogleNoteFrameRequest, GoogleNoteL
 
 export type ExternalCollectContent = {text:string} | {image:ArrayBuffer};
 
+export type VaultStatus={connected:boolean;suggested?:string;matches?:{file:string;text:string}[];folder?:string;count?:number;automatic?:boolean;scanning?:boolean;partial?:boolean;unavailable?:number;updatedAt?:number;issue?:string};
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
-  openTaskWebPreview?(url:string):Promise<void>;
+  openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
+  sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery): Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
@@ -79,6 +81,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   extractInspirations?(noteIds: string[]): Promise<import('../data/inspirationCanvas').IdeaCard[]>;
   generateKnowledgeGraph?(): Promise<{ count: number; noteCount: number; reused?: boolean }>;
   onTaskReplyPreview?(callback:(event:{runId:string;projectId:string;taskId:string;itemId?:string;messageId?:string;delta:string})=>void):()=>void;
+  planNoteSubprojects?(input:{projectId:string;agentId:string;instruction:string;source:string;attachments:OutputAttachment[]}):Promise<import('../data/subprojects').SubprojectPlan>;
   retryNoteTaskAnalysis?(projectId:string,taskId:string):Promise<void>;
   onTaskIntakeProgress?(listener:(event:{projectId:string;taskId:string;attempt:string;text:string})=>void):()=>void;
   getCodexBrowserMode?(): Promise<'auto' | 'ego-lite'>;
@@ -120,6 +123,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   cancelWorkBuddyConnection?(): Promise<void>;
   onWorkBuddyConnectionStage?(callback: (stage: WorkBuddyConnectionStage) => void): () => void;
   discussionDirectory?(projectId: string, action: 'read'|'choose'|'clear'): Promise<string | null>;
+  markdownVault?(action:'choose'|'status'|'refresh'|'disconnect'|'automatic'|'path'|'preview',value?:boolean|string|{path:string;automatic:boolean}):Promise<VaultStatus>;
+  saveMarkdownTask?(projectId:string,taskId:string,itemId?:string):Promise<{saved:number;existing:number}>;
   chooseDirectory(): Promise<string | null>;
   cancelNoteCover?(): Promise<void>;
   chooseNoteCover?(): Promise<{name:string; type:string; bytes:Uint8Array<ArrayBuffer>} | null>;

@@ -63,7 +63,7 @@ function visibleTree(registers:Map<Snapshot,OverviewNode>,projects:Snapshot[],fo
 export interface ProjectBoardEntry { monitorArrival?:number; projectId: string; taskId?: string; itemId?: string; resultId?: string; attentionId?: string; inbox?: boolean }
 interface ProjectHubProps {
   noteActions: Pick<React.ComponentProps<typeof ProjectWorkingEditor>,'onOpenReceipt'|'onOpenWorkspaceSource'>;
-  onOpenAnalysis?:(projectId:string)=>void;
+  onOpenAnalysis?:(projectId:string,groupId?:string)=>void;
   onProjectSchedule?:(key:string,at:number)=>void;
   boardEntry?: ProjectBoardEntry;
   initialProjectTools?: boolean;
@@ -80,9 +80,9 @@ export function ProjectHub(props: ProjectHubProps) {
   const toolsOpen=document.documentElement.dataset.workbench !== 'desktop' && Boolean(props.initialProjectTools || (entry && !entry.inbox));
   const toolEntry=entry?.inbox ? undefined : entry;
   const inboxTrigger = useRef<HTMLElement | null>(null);
-  function openInboxProject(id?: string) {
+  function openInboxProject(id?: string,groupId?:string) {
     if (document.documentElement.dataset.workbench === 'desktop') inboxTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if(document.documentElement.dataset.workbench === 'desktop' && id && props.onOpenAnalysis){props.onOpenAnalysis(id);return;}
+    if(document.documentElement.dataset.workbench === 'desktop' && id && props.onOpenAnalysis){props.onOpenAnalysis(id,groupId);return;}
     props.onShowTools(true, id);
   }
   function returnFromTools(show: boolean, id?: string) {

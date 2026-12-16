@@ -1,3 +1,4 @@
+import {routeWaypoint} from './routeWaypoints';
 import {routeLegs,routeStops,type GoogleNoteMode,type GoogleNoteRoute} from '../noteMap';
 import {isAmapHost} from './readingPlace';
 import {atlasPlaces} from './atlasPlaces';
@@ -182,14 +183,14 @@ export function inferAtlasRoute(title:string,body:string,map?:GoogleNoteRoute):A
 }
 /** Preserve named but unlocated stops for the existing map's provider lookup. Flights only have pins there. */
 export function atlasNoteMap(route:AtlasRouteInput):GoogleNoteRoute {
-  const stops=route.stops.map(s=>({label:s.label,kind:s.kind,lat:s.lat,lon:s.lon,placeId:s.placeId}));
+  const stops=route.stops.map(s=>routeWaypoint({label:s.label,kind:s.kind,address:s.address,lat:s.lat,lon:s.lon,placeId:s.placeId}));
   const legs=route.legs.flatMap((leg,index)=>{
     if(leg.mode==='flight'||leg.mode==='ferry')return [];
     const mode=atlasMapMode(leg.mode);
     const transitMode=leg.mode==='rail'?'RAIL' as const:leg.mode==='bus'?'BUS' as const:undefined;
-    return [{from:index,to:index+1,mode,label:leg.label,...(leg.google && {googleOnly:true}),...(transitMode && {transitMode})}];
+    return [{from:index,to:index+1,mode,label:leg.label,...(leg.coordinates && leg.coordinates.length>2 && {coordinates:leg.coordinates}),...(leg.google && {googleOnly:true}),...(transitMode && {transitMode})}];
   });
-  return {from:stops[0],to:stops.at(-1),stops,mode:legs[0]?.mode??'transit',legs};
+  return {from:stops[0],to:stops.at(-1),stops,mode:legs[0]?.mode??'transit',legs,showSequence:true};
 }
 export function validateAtlasRoute(route:AtlasRouteInput) {
   if(route.stops.length<2||route.legs.length!==route.stops.length-1||new Set(route.stops.map(p=>p.id)).size!==route.stops.length)throw Error('路线需要至少两个按顺序连接的地点。');

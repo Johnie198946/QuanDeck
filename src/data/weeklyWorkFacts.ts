@@ -1,3 +1,5 @@
+import {legacyNoteSources} from './noteTaskSource';
+import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import type { ActivityReview } from './activityReview';
 import type { CollaborationRun, CollaborationRunStatus } from './collaboration';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -43,7 +45,7 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     const task = snapshot.tasks[taskId];
     const workItem = item && snapshot.orchestrations?.[taskId]?.items[item];
     if (!task || (item && !workItem)) return;
-    return { ...projectFields, title: workItem ? workItem.title : task.title, taskTitle: task.title, task: taskId, item };
+    return { ...taskScope(snapshot,task), title: workItem ? workItem.title : task.title, item };
   }
   function keyFields(key?: string): Fields | undefined {
     if (!key) return;
@@ -74,7 +76,7 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     recordStart(source, 'started:' + task.id, task.firstExecutionAt);
     if (task.completion) add(source, 'done:' + task.id, 'completed', task.completion.at, '任务已标记完成');
     recordRequirements(source, task.inputs);
-    for (const note of task.personalRecords ?? []) add(source, 'task-note:' + note.id, 'progress', note.at, note.text);
+    for (const note of task.personalRecords ?? []) add(source, 'task-note:' + note.id, 'progress', note.at, note.text, note.progressOrigin?{progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}:{});
     for (const item of Object.values(snapshot.orchestrations?.[task.id]?.items ?? {})) {
       const itemSource = taskFields(task.id, item.id);
       recordRequirements(itemSource, item.inputs);
@@ -82,11 +84,13 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     }
   }
 
+  const resolve=planRoots(snapshot);
   for (const plan of snapshot.plans) {
-    const source = plan.taskId ? taskFields(plan.taskId, plan.workItemId)
+    const parent=resolve(plan)??plan;
+    const source = parent.taskId ? taskFields(parent.taskId, parent.workItemId)
       : { ...projectFields, title: plan.title };
     recordStart(source, 'plan-started:' + plan.id, plan.manualStartedAt);
-    for (const progress of plan.progress ?? []) add(source, 'plan-progress:' + plan.id + ':' + progress.id, 'progress', progress.at, progress.text);
+    for (const progress of plan.progress ?? []) add(source, 'plan-progress:' + plan.id + ':' + progress.id, 'progress', progress.at, progress.text,{progressSource:'schedule'});
     add(source, 'plan-milestone:' + plan.id, 'milestone', plan.completedAt, plan.outcomeText || '已完成日程事项');
   }
   for (const [key, cursor] of Object.entries(snapshot.timeline?.cursors ?? {})) {
@@ -148,6 +152,11 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
   for (const event of ledger.events) {
     const source = keyFields(event.taskKey);
     if (!source || source.task?.startsWith('planning:')) continue;
+    const task=source.task && snapshot.tasks[source.task];
+    if(task && task.personalChecklist && event.type==='human_task_state'){
+      if(event.detail==='done' && task.completion?.at!==event.at)add(source,'event:'+event.id,'completed',event.at,'已完成',{progressSource:'status'});
+      if(event.detail==='paused')add(source,'event:'+event.id,'progress',event.at,'暂停推进',{progressSource:'status'});
+    }
     if (event.type === 'task_reopened' && !source.item) add(source, 'event:' + event.id, 'reopened', event.at, event.detail);
     if ((event.type === 'task_cancelled' || event.type === 'cancel') && !source.item) add(source, 'event:' + event.id, 'cancelled', event.at, event.detail);
     if (event.type === 'task_ended' && !source.item) add(source, 'event:' + event.id, 'closed', event.at, event.detail);
@@ -281,9 +290,17 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
     const id = JSON.stringify([source.project ?? '', sourceId]);
     facts.set(id, { ...source, ...extra, id, date, at, weeklyKind, kind: reportKinds[weeklyKind], detail: clampExcerpt(detail, 2600) });
   }
+  const legacy=legacyNoteSources(projects,notes);
+  const from=dayBounds(start,zone)[0];
   for (const snapshot of projects) {
-    if (!snapshot.project.deletedAt) collectProjectFacts(snapshot, add, until, zone);
+    if(snapshot.project.deletedAt)continue;
+    collectProjectFacts(snapshot, add, until, zone);
+    for(const reply of replyProgress(snapshot,legacy,from,until+1)){
+      const task=snapshot.tasks[reply.task];
+      add({...taskScope(snapshot,task),title:task.title},reply.id,'progress',reply.at,reply.text,{action:'reply',progressSource:'agent'});
+    }
   }
+  const lookup=taskForTodo(projects,legacy);
   for (const note of notes) {
     if (note.archivedAt || 'projectAnalysisChat' in note) continue;
     const source = { title: note.title, note: note.id };
@@ -293,9 +310,10 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
       });
     }
     for (const todo of note.todos ?? []) {
+      const owner=lookup(note.id,todo.id);
       for (const progress of todo.progress ?? []) add({ ...source, title: todo.text }, 'note-todo:' + note.id + ':' + progress.id,
-        'progress', progress.at, progress.text);
-      add({ ...source, title: todo.text }, 'note-todo-done:' + note.id + ':' + todo.id, 'todoCompleted', todo.completedAt, '笔记待办已完成');
+        'progress', progress.at, progress.text,owner?{...owner,progressSource:'todo'}:{});
+      add({ ...source, title: todo.text }, 'note-todo-done:' + note.id + ':' + todo.id, 'todoCompleted', todo.completedAt, '笔记待办已完成',owner);
     }
   }
   for (const day of Object.values(archive?.days ?? {})) {

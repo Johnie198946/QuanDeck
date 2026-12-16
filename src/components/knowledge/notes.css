@@ -160,12 +160,12 @@ html:has(.qd-note-sticky-header) { scroll-padding-block-start: var(--qd-note-hea
 .qd-notes-shell .qd-note-expansion .qd-answer-content { display: flow-root; min-width: 0; }
 .qd-answer-content p, .qn-reader-answer .qn-reader-paragraph { white-space: pre-wrap; overflow-wrap: anywhere; }
 .qd-answer-content :is(ul, ol) { padding-inline-start: 20px; list-style: revert; }
-.qd-answer-content img { display: block; width: min(33%, 190px); height: 87px; object-fit: cover; border-radius: 6px; float: inline-start; margin-inline-end: 14px; }
+.qd-answer-content:not(.qd-writer-content) img { display: block; width: min(33%, 190px); height: 87px; object-fit: cover; border-radius: 6px; float: inline-start; margin-inline-end: 14px; }
 .qd-answer-content a { color: var(--note-accent); text-decoration: underline; }
 .qd-answer-content table { display: block; overflow-x: auto; max-width: 100%; }
 .qd-answer-content pre { overflow-x: auto; }
 .qd-answer-content * + p { margin-top: 5px; }
-@media (max-width: 540px) { .qd-answer-content img { height: 70px; margin-inline-end: 9px; } }
+@media (max-width: 540px) { .qd-answer-content:not(.qd-writer-content) img { height: 70px; margin-inline-end: 9px; } }
 
 @media (max-height: 480px) {
   .qd-note-sticky-header .qd-writer-bar { flex-wrap: nowrap; overflow-x: auto; }

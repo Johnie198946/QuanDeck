@@ -4,7 +4,7 @@ import type { GoogleNoteRoute, RuntimeAttachmentPreview } from '../../src/integr
 import type { DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
 import type { ReadingLocation } from '../../src/data/maps/readingPlace';
 
-export type ReadingView = {kind:'comments'; id?:string} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
+export type ReadingView = {kind:'comments'; id?:string;reveal?:boolean} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
   {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
   routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];
@@ -12,8 +12,8 @@ interface ReadingContext {
   open:(view:ReadingView,trigger?:HTMLElement)=>void; toggle:(source:HTMLElement)=>void; panelId:string; cover?:string; title:string; setTitle:(title:string)=>void;
   taskProgress?:import('react').ReactNode;
   commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer:(id:string)=>Promise<void>;
-  commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentTarget?:{id:string}; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
-  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:{count:number;open:(source:HTMLElement)=>void}; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
+  commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentTarget?:{id:string;reveal?:boolean}; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
+  configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);
 export const useReadingDetail=()=>useContext(ReadingDetailContext);

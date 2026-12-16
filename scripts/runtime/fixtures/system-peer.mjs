@@ -39,6 +39,12 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   else if(m.method==='turn/start'){
     send({id:m.id,result:{turn:{id:'system-turn'}}});
     const prompt=p.input[0].text;
+    if(p.outputSchema?.properties?.groups && prompt.includes('TEST_PROJECT_PLAN')){
+      const valid=['VAULT_CHECK_357','LEDGER_CHECK','BOARD_CHECK'].every(value=>prompt.includes(value));
+      const output={groups:[{name:valid?'竞争分析':'缺少上下文',tasks:[{title:'内部洞察',goal:'访谈',owner:'me'},{title:'外部洞察',goal:'调研',owner:'agent'}]}]};
+      send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'plan',text:JSON.stringify(output)}}});
+      send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
+    }
     if (nativeRelay) {
       if (['approvalPolicy','approvalsReviewer','sandboxPolicy','effort','environments','outputSchema'].some(k=>k in p)) throw Error('turn overrides');
       send({method:'item/started',params:{threadId:session,item:{type:'commandExecution',id:'browser'}}});

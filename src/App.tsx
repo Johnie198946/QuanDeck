@@ -88,6 +88,7 @@ function Workbench() {
   const [homeRevision, setHomeRevision] = useState(0);
   const [taskListRequested, setTaskListRequested] = useState(false);
   const taskListOpened = useCallback(() => setTaskListRequested(false), []);
+  const [initialSubproject,setInitialSubproject]=useState<string>();
   const [projectView, setProjectView] = useState<ProjectView>('hub');
   const [editingProject, setEditingProject] = useState<string>();
   const [settingsSection,setSettingsSection]=useState("profile");
@@ -212,7 +213,7 @@ function Workbench() {
     drillInto('monitor');
   };
 
-  const openProject = async (projectId: string, view: ProjectView = 'hub') => {
+  const openProject = async (projectId: string, view: ProjectView = 'hub',groupId?:string) => {
     const request=++navigationId.current;
     if (document.documentElement.dataset.workbench === 'desktop' && (view==='hub' || view==='tools')) view='analysis';
     if (view === 'hub') {
@@ -228,6 +229,7 @@ function Workbench() {
     if (view==='analysis') toolsOrigin.current=undefined;
     if (view!=='tools') setBoardEntry(undefined);
     drillInto('projects');
+    setInitialSubproject(groupId);
     setProjectView(view);
   };
 
@@ -392,6 +394,7 @@ function Workbench() {
     setProjectView('tools');
   };
   const openReceipt: OpenNoteReceipt = row => {
+    if(row.openGroup){void openProject(row.projectId,'space','task:'+row.taskId);return;}
     const alert=row.attentionId && attention.find(item=>item.id===row.attentionId && item.projectId===row.projectId);
     if (alert && (alert.kind==='permission' || alert.kind==='decision')) {
       inspectReminder(alert.id);
@@ -484,7 +487,7 @@ function Workbench() {
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
             ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
-            : projectView === 'space' && snap.project.id ? <ProjectSpace key={snap.project.id} snapshot={snap}
+            : projectView === 'space' && snap.project.id ? <ProjectSpace initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
                 onBack={returnFromProject} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
                 onOpenSchedule={openProjectSchedule} onOpenNote={openNote} onOpenWorkflow={(taskId,itemId,resultId)=>void openBoard(snap.project.id,taskId,itemId,resultId)}/>
             : projectView === 'analysis' && snap.project.id ? <ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
@@ -496,7 +499,7 @@ function Workbench() {
               : projectView === 'legacy' && snap.project.id
                 ? <><div className="qd-product-legacy-bar"><button className="qd-link" type="button" onClick={() => setProjectView('hub')}>返回项目</button><button className="qd-link" type="button" onClick={() => setScheduleOpen(true)}>查看日程</button></div><LegacyJournal key={snap.project.id} /></>
                 : <ProjectHub noteActions={{onOpenReceipt:openReceipt,onOpenWorkspaceSource:openWorkspaceSource}} onProjectSchedule={openProjectSchedule} initialProjectTools={projectView === 'tools'} onWriteNote={writeNote}
-                    onOpenAnalysis={id=>void openProject(id,'space')} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
+                    onOpenAnalysis={(id,groupId)=>void openProject(id,'space',groupId)} onShowTools={showTools} onOpenNote={openNote} onAttention={inspectReminder} boardEntry={boardEntry?.inbox || boardEntry?.projectId === snap.project.id ? boardEntry : undefined} onCreateProject={createProject} onEditProject={setEditingProject} onOpenLegacyTasks={id => void openProject(id, 'legacy')} />}</Activity>}
         </>}
       </div>
     </div>

@@ -11,7 +11,8 @@ import { Icon } from '../ui/Icon';
 import './schedule-editor.css';
 import { ScheduleDateField, ScheduleTimeField } from './SchedulePickers';
 
-export function TaskScheduleButton({ taskId, itemId, compact = false, projectId, date }: {
+export function TaskScheduleButton({ taskId, itemId, compact = false, projectId, date, progress }: {
+  progress?:boolean;
   taskId?: string; itemId?: string; compact?: boolean; projectId?: string; date?: string;
 }) {
   const { snap, projectSnapshots } = useWorkdeck();
@@ -23,7 +24,7 @@ export function TaskScheduleButton({ taskId, itemId, compact = false, projectId,
   return <>
     <button type="button" className={compact ? 'qd-icon-btn qd-schedule-trigger' : 'qd-text-btn qd-schedule-trigger'}
       aria-label={`${linked ? '调整日程' : '安排日程'}：${title}`} title={linked ? (linked.timing==='immediate' ? '调整任务日程' : `${linked.start}${linked.minutes?' · '+linked.minutes+' 分钟':''}，点击调整`) : '安排到日程'}
-      onClick={e => { e.stopPropagation(); setOpen(true); }}><Icon name="calendar" size={15}/>{!compact && <span>{linked ? linked.start : '安排任务'}</span>}</button>
+      onClick={e => { e.stopPropagation(); setOpen(true); }}><Icon name="calendar" size={15}/>{!compact && <span>{progress && linked && linked.timing==='immediate' ? '安排时间' : linked ? linked.start : '安排任务'}</span>}</button>
     {open && createPortal(<TaskScheduleDialog initialTaskId={taskId} initialItemId={itemId} initialProjectId={projectId ?? snap.project.id} initialDate={date ?? (bound ? bound.date : undefined) ?? source.date} onClose={() => setOpen(false)}/>,document.body)}
   </>;
 }

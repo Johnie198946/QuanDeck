@@ -1,0 +1,21 @@
+.q-work-progress-review {border-bottom:1px solid #e6e8e5;padding-bottom:14px;margin:0 0 24px}
+.q-work-progress-review h3,.q-work-progress-review h4 {margin:0 0 8px;font-size:16px;font-weight:640}
+.q-work-progress-review details {margin:5px 0}
+.q-work-progress-review summary {display:flex;align-items:center;gap:10px;padding:14px 16px;list-style:none;cursor:pointer;border-radius:14px;background:#f5f6f4;line-height:1.45;font-size:14px}
+.q-work-progress-review summary::-webkit-details-marker {display:none}
+.q-work-progress-review summary svg {flex:none}
+.q-work-progress-review summary:hover {background:#eef1ed}
+.q-work-progress-review details[open] summary svg:last-child {transform:rotate(180deg)}
+.q-work-progress-review summary strong {overflow-wrap:anywhere}
+.q-work-progress-review summary span,.q-work-progress-review small,.q-work-progress-review time {font-size:12px;color:#666b66;white-space:nowrap;font-weight:450}
+.q-work-progress-review summary span {margin-left:auto}
+.q-work-progress-review section {margin:15px 0 20px 20px;padding-left:15px;border-left:2px solid #dce4de;overflow-wrap:anywhere}
+.q-work-progress-review h4 {font-size:15px;color:#244936}
+.q-work-progress-review h4 small {margin-left:6px}
+.q-work-progress-review section>div {font-size:13px;margin:10px 0}
+.q-work-progress-review ol {margin:3px 0 7px;padding:0;list-style:none}
+.qr-report .q-work-progress-review li button {width:100%;border:0;padding:6px 9px;min-height:32px;border-radius:9px;font-weight:420;text-align:left;gap:12px;font-size:13px}
+.q-work-progress-review li button span {flex:1;min-width:0;white-space:pre-line}
+.q-work-progress-review time {font-variant-numeric:tabular-nums}
+@media(max-width:520px){.q-work-progress-review section{margin-left:3px;padding-left:10px}.q-work-progress-review li button small{display:none}.q-work-progress-review summary span{white-space:normal}}
+.q-project-review-next {display:block;color:#36644a;font-size:12px;margin-top:3px}

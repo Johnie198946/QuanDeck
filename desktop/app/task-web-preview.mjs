@@ -11,16 +11,16 @@ function previewAddress(value) {
 /** The webpage is loaded as an unprivileged top-level document so its framing policy is respected. */
 export function createTaskWebPreview(BrowserWindow) {
   const previews=new WeakMap();
-  return async (parent, value)=>{
+  return async (parent, value, modal=false)=>{
     const url=typeof value==='string' && previewAddress(value);
     if (!url || !parent || parent.isDestroyed()) throw Error('网页地址无效。');
     const previous=previews.get(parent);
     if (previous && !previous.win.isDestroyed()) {
-      if (previous.url===url.href) {previous.win.focus();return previous.ready;}
+      if (previous.url===url.href && previous.modal===modal) {previous.win.focus();return previous.ready;}
       previous.win.close();
     }
     const [width,height]=parent.getSize();
-    const win=new BrowserWindow({parent,width:Math.min(1100,width),height:Math.min(850,height),
+    const win=new BrowserWindow({parent,modal,width:Math.min(1100,width),height:Math.min(850,height),
       title:'网页预览 · '+url.host,autoHideMenuBar:true,backgroundColor:'#ffffff',
       webPreferences:{partition:'task-web-preview-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,disableDialogs:true},
     });
@@ -82,7 +82,7 @@ export function createTaskWebPreview(BrowserWindow) {
       win.once('closed',()=>finish());
       void win.loadURL(url.href).then(()=>finish(),()=>finish(!win.isDestroyed()));
     });
-    previews.set(parent,{win,url:url.href,ready});
+    previews.set(parent,{win,url:url.href,ready,modal});
     win.once('closed',()=>{
       if (previews.get(parent)?.win===win)previews.delete(parent);
       void session.clearStorageData().catch(()=>{});

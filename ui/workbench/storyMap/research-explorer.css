@@ -10,14 +10,14 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-traveler][data-motion="idle"]:not([data-reading]) .qs-story-idle {
-    animation: qs-story-look-around 3.6s ease-in-out infinite, qs-story-binocular-hide 20s steps(1, end) 20s infinite;
+    animation: qs-story-look-around 1.8s ease-in-out 1, qs-story-binocular-hide 20s steps(1, end) 20s 1;
   }
   [data-traveler][data-motion="idle"]:not([data-reading]) .qs-story-binocular-pose {
     display: inline;
-    animation: qs-story-binocular-scan 20s steps(1, end) 20s infinite;
+    animation: qs-story-binocular-scan 20s steps(1, end) 20s 1;
   }
   [data-traveler][data-motion="idle"]:not([data-reading]) .qs-researcher-binocular-sheet {
-    animation: qs-story-binocular-frames 20s steps(1, end) 20s infinite;
+    animation: qs-story-binocular-frames 20s steps(1, end) 20s 1;
   }
 }
 @keyframes qs-story-binocular-hide {

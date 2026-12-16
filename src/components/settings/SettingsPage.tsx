@@ -1,3 +1,4 @@
+import {MarkdownVaultSettings} from './MarkdownVaultSettings';
 import { testsModelReply } from '../../integration/contracts';
 import { refreshWorkBuddyReceipt } from '../../integration/agentConnectionReplacement';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -32,6 +33,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'profile', label: '个人资料', icon: 'user' },
   { id: 'agents', label: 'Agent 管理', icon: 'box' },
   { id: 'permissions', label: '工具授权', icon: 'lock' },
+  { id: 'library', label: '本地知识库', icon: 'bookmark' },
   { id: 'maps', label: '地图服务', icon: 'map' },
   { id: 'notifications', label: '提醒', icon: 'alert' },
   { id: 'data', label: '数据管理', icon: 'folder' },
@@ -265,6 +267,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
         <p className="qd-setting-feedback" role="status">{message}</p>
       </>}
       {section === 'permissions' && <><PendingPermissions focusRunId={permissionRunId} /><AgentApprovalSettings configuredTools={configured.map(agent => agent.tool)} /><ExternalSelectionAccess /></>}
+      {section === 'library' && <MarkdownVaultSettings/>}
       {section === 'maps' && <GoogleMapsSettings />}
       {section === 'notifications' && <>
         <label className="qd-setting-row"><div><strong>桌面提醒</strong><p>日程提前 1 小时和到点时提醒。逾期未完成，在 08:00 和 18:00 提醒。关闭窗口后仍有效，完全退出后会在下次打开时补提醒。</p></div><input type="checkbox" role="switch" aria-label="桌面提醒" checked={preferences.notifications} onChange={event => update({notifications:event.target.checked})}/></label>

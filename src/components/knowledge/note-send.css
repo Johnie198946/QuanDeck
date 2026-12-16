@@ -80,3 +80,53 @@
   max-height: 160px;
   font: inherit;
 }
+
+/* Shared send surface. Only the body scrolls, including on a short display. */
+dialog.qd-note-send.qd-handoff-dialog { padding:0; width:min(506px,calc(100vw - 24px)); overflow:hidden; border-radius:22px; }
+dialog.qd-note-send.is-continuation {width:min(600px,calc(100vw - 24px));}
+.qd-note-send > form { display:flex; flex-direction:column; max-height:calc(100dvh - 36px); }
+.qd-note-send > form > header { flex:none; padding:18px 22px 14px; align-items:center; justify-content:center; position:relative; }
+.qd-note-send > form > header h2 { font-size:18px; font-weight:660; }
+.qd-note-send > form > header button { position:absolute; inset-inline-start:16px; width:32px; height:32px; border-radius:50%; }
+.qd-note-send-scroll { overflow:auto; padding:3px 22px 12px; min-height:0; overscroll-behavior:contain; }
+.qd-note-send .qd-handoff-source { margin:0 0 16px; padding:10px 14px; background:var(--qd-inset); border:0; border-radius:14px; }
+.qd-note-send .qd-handoff-source small { display:flex; align-items:center; gap:5px; color:var(--qd-muted); font-size:12px; }
+.qd-note-send .qd-handoff-source strong { font-size:14px; font-weight:570; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.qd-note-send-quote > summary { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.qd-note-send-quote > summary strong { color:var(--qd-text); }
+.qd-note-send-quote > summary svg { flex:none; }
+.qd-note-send-quote[open] > summary svg { transform:rotate(180deg); }
+.qd-delivery-choices { display:flex; gap:2px; border-radius:26px; background:var(--qd-inset); padding:4px; margin-bottom:16px; }
+.qd-delivery-choices button { display:flex; align-items:center; justify-content:center; gap:6px; flex:1; min-height:34px; border-radius:24px; font-size:13px; font-weight:570; }
+.qd-delivery-choices [aria-pressed=true] { color:white; background:var(--qd-text); }
+.qd-delivery-choices button:hover:not([aria-pressed=true]) { background:var(--qd-brand-soft); }
+.qd-note-send .qd-note-send-route.is-personal { grid-template-columns:1fr; }
+.qd-note-send .qd-handoff-field { gap:6px; min-width:0; font-size:13px; }
+.qd-note-send .qd-handoff-field :is(input,select) { border-radius:12px; height:40px; }
+.qd-note-send .qd-handoff-field > select, .qd-note-send .qd-note-recipient select { text-overflow:ellipsis; }
+.qd-note-send .qd-note-agent-message {margin-top:12px;}
+.qd-note-send .qd-note-agent-message textarea { font-size:14px; line-height:1.55; padding:11px 13px; min-height:76px; background:var(--qd-inset); border-color:transparent; }
+.qd-note-send .qd-note-agent-message textarea:focus { background:var(--qd-bg); }
+.qd-note-send .qd-note-project-intake { margin-top:14px; }
+.qd-note-send .qd-send-pictures, .qd-note-send .qd-note-continuation { margin-top:12px; }
+.qd-note-send .qd-send-pictures legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.qd-note-send .qd-send-file-options label { border-radius:12px; font-size:12px; }
+.qd-note-send .qd-send-file-options img { height:32px; width:42px; border-radius:6px; background:white; }
+.qd-note-scope { display:flex; align-items:center; gap:10px; margin-top:9px; color:var(--qd-muted); font-size:12px; }
+.qd-note-scope > button { flex:none; display:flex; align-items:center; gap:3px; }
+.qd-note-scope > button:hover { color:var(--qd-text); }
+.qd-note-scope :is(input,select) { flex:1; min-width:0; padding:6px 10px; border:1px solid var(--qd-line); border-radius:10px; background:var(--qd-bg); color:var(--qd-text); }
+.qd-note-send > form > footer { padding:10px 22px 19px; margin:0; align-items:center; flex:none; }
+.qd-note-send > form > footer .qd-btn { border-radius:24px; height:42px; justify-content:center; font-size:14px; }
+.qd-note-send > form > footer .qd-btn.primary { flex:1; background:var(--qd-text); color:var(--qd-bg); }
+.qd-note-send > form > footer .qd-btn.ghost { border:0; padding:0 16px; color:var(--qd-muted); }
+@media(max-width:430px) {
+  .qd-delivery-choices button { font-size:12px; }
+  .qd-delivery-choices svg { display:none; }
+  .qd-note-send-scroll, .qd-note-send > form > footer { padding-inline:15px; }
+  .qd-note-send > form > footer .qd-btn.ghost { flex:0 0 auto; }
+}
+
+.qd-note-share-image {display:flex;align-items:center;gap:9px;font-size:12px;margin-top:12px}
+.qd-note-share-image img {width:44px;height:36px;object-fit:cover;border-radius:7px}
+.qd-note-share-image button {padding:6px}

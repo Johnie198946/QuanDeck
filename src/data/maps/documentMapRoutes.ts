@@ -31,8 +31,8 @@ function mapPoint({label,address,lat,lon,placeId,kind,photo}:GoogleNotePoint) {
 
 // Ignore renderer-only metadata so selecting an equivalent stop does not reload Google Maps.
 export function mapRequest(route:GoogleNoteRoute) {
-  return JSON.stringify({from:mapPoint(route.from),to:route.to && mapPoint(route.to),mode:route.mode,stops:routeStops(route).map(mapPoint),
-    legs:routeLegs(route).map(({from,to,mode,departure,label,transitMode,googleOnly})=>({from,to,mode,departure,label,transitMode,googleOnly}))});
+  return JSON.stringify({showSequence:route.showSequence,from:mapPoint(route.from),to:route.to && mapPoint(route.to),mode:route.mode,stops:routeStops(route).map(mapPoint),
+    legs:routeLegs(route).map(({from,to,mode,departure,label,transitMode,googleOnly,coordinates})=>({from,to,mode,departure,label,transitMode,googleOnly,coordinates}))});
 }
 
 function groupPublicRoutes(variants:ResultRoute[]):DocumentMapRoute[] {

@@ -24,7 +24,7 @@ import { resolveNoteRange } from './noteSelectionRange';
 import { Icon } from '../ui/Icon';
 import './note-receipts.css';
 
-export type OpenNoteReceipt = (row:Pick<NoteReceipt,'projectId'|'taskId'|'itemId'|'resultId'|'attentionId'|'entry'>) => void;
+export type OpenNoteReceipt = (row:Pick<NoteReceipt,'projectId'|'taskId'|'itemId'|'resultId'|'attentionId'|'entry'> & {openGroup?:boolean}) => void;
 interface Props {
   projects: Snapshot[];
   sheet: RefObject<HTMLElement | null>;
@@ -99,6 +99,15 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
   const newest=current?.kind==='回复' ? records.filter(row=>row.kind==='回复' &&
     row.projectId===current.projectId && row.taskId===current.taskId).at(-1) : undefined;
 
+  const target=reading?.commentTarget;
+  useLayoutEffect(()=>{
+    if(!target?.reveal)return;
+    const row=records.find(receipt=>'receipt:'+receipt.id===target.id);
+    if(!row || (!includeDeliveries && row.kind==='成果' && row.entry))return;
+    const latest=records.filter(item=>item.kind==='回复' && item.projectId===row.projectId && item.taskId===row.taskId).at(-1);
+    follow.current='focus';
+    setOpen({id:row.id,latest:latest?.id});
+  },[target]);
   // Follow a new turn only when the user was reading this task in the viewport.
   // Reopening an older turn explicitly is stable until the next reply arrives.
   useLayoutEffect(()=>{
@@ -134,7 +143,27 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
       tasks.set(key,{...source,received:source.received && (prior?.received ?? true)});
     }
   }
-  return <>{[...tasks].map(([key,task])=>{
+  // One note selection can start a complete project. Show one link for its
+  // pending work, keeping each actual answer and delivery individually addressable.
+  const plans=new Map<string,{project:Snapshot;ids:string[];groups:Set<string>}>();
+  for(const [key,task] of tasks){
+    const project=projects.find(p=>p.project.id===task.projectId);
+    const group=project?.tasks[task.taskId]?.subprojectId;
+    if(!project || !group || records.some(row=>row.projectId===task.projectId && row.taskId===task.taskId))continue;
+    const plan=plans.get(task.projectId)??{project,ids:[] as string[],groups:new Set<string>()};
+    plan.ids.push(task.taskId);
+    plan.groups.add(group);
+    plans.set(task.projectId,plan);
+    tasks.delete(key);
+  }
+  return <>{[...plans].map(([projectId,plan])=>
+    <section key={projectId} className="qnr-inline-receipt">
+      <button type="button" className="qnr-plan-link" onClick={()=>onOpen({projectId,taskId:plan.ids[0],openGroup:true})}>
+        <Icon name="inbox" size={14}/><strong>{plan.project.project.name}</strong>
+        <span>{plan.groups.size} 个子项目 · {plan.ids.length} 项任务</span><Icon name="chevron-right" size={13}/>
+      </button>
+    </section>
+  )}{[...tasks].map(([key,task])=>{
     const project=projects.find(p=>p.project.id===task.projectId);
     const rows=records.filter(row=>row.projectId===task.projectId && row.taskId===task.taskId &&
       (includeDeliveries || row.kind!=='成果' || !row.entry));
@@ -327,10 +356,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   function reveal(group:ReceiptAnchor[], selected?:NoteReceipt) {
     setOpened(group.map(anchor=>anchor.key));
     const rows=uniqueReceipts(group);
-    setSelectedId((selected ?? rows.find(row=>row.kind==='成果' && isUnread(row)) ?? rows.find(row=>row.kind==='成果') ?? rows.find(isUnread) ?? rows[0]).id);
+    const first=selected ?? rows.find(isUnread) ?? rows[0];
+    setSelectedId(first?.id ?? null);
     setError('');
-    const unread=rows.filter(isUnread);
-    if(unread.length) void acknowledge(unread.map(row=>row.id));
+    if(first && isUnread(first))void acknowledge([first.id]);
   }
 
   async function acknowledge(ids:string[]) {
@@ -370,14 +399,13 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     const count=unreadReceiptCount(group,read);
     const ack=group.find(anchor=>anchor.acknowledged)?.acknowledged;
     const source=group.find(anchor=>anchor.sources?.length)?.sources?.[0];
-    const first=records.find(row=>row.kind==='成果' && isUnread(row)) ?? records.find(row=>row.kind==='成果') ?? records.find(isUnread) ?? records[0];
+    const first=records.find(isUnread) ?? records.find(row=>row.kind==='成果') ?? records[0];
     const label=records.length ? first.kind : ack ? '已受理' : '已发送';
     return <button type="button" className="qnr-pill" data-kind={label} style={y===undefined?undefined:{top:y,left:x}} data-unread={!!count}
       aria-label={records.length ? (y===undefined?'原文位置已变化，':'')+'查看'+records.length+'条任务回执'+(count?'，'+count+'条未读':'') : (ack?'Agent 已受理':'已发到帮你管')+'，查看任务'} onClick={e=>{
       if(!records.length){const task=ack ?? source;if(task)onOpen(task);return;}
       if(!reading){reveal(group);return;}
-      const unread=records.filter(isUnread);
-      if(unread.length)void acknowledge(unread.map(r=>r.id));
+      if(isUnread(first))void acknowledge([first.id]);
       reading.open({kind:'messages',receiptIds:[first,...records.filter(row=>row!==first)].map(r=>r.id)},e.currentTarget);
     }}>
       {ack && <span className="qnr-ack-icon" title="Agent 已受理"><Icon name="check" size={12}/></span>}
@@ -396,7 +424,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const latest=replies[0];
   const latestTray=latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
   return <>
-    {latestTray && replies.length>1 && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}
+    {latestTray && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
       onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
     {inlineTrays.map(({host,anchors:group,answers:questions,key})=>{
@@ -437,7 +465,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         project={projects.find(project=>project.project.id===row.projectId)} unread={isUnread(row)}
         onSelect={()=>{setSelectedId(row.id===selected?.id ? null : row.id);if(isUnread(row))void acknowledge([row.id]);}} onOpen={onOpen}/>)}</ul>
       {!rows.length && <p role="status">这条回执已处理。</p>}
-      {error && <p role="alert">{error}<button className="qd-link" type="button" onClick={()=>void acknowledge(rows.filter(isUnread).map(row=>row.id))}>重新标为已读</button></p>}
+      {error && <p role="alert">{error}<button className="qd-link" type="button" onClick={()=>selected && void acknowledge([selected.id])}>重新标为已读</button></p>}
     </dialog>,document.body)}
   </>;
 }

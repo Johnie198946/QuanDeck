@@ -1,4 +1,9 @@
-import {useMemo, useState} from 'react';
+import {desktopHost} from '../../src/integration/desktop';
+import {InlineReceiptPreview,ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
+import {useReadingDetail} from './ReadingDetailContext';
+import {mapRequest} from '../../src/data/maps/documentMapRoutes';
+import {hashText} from '../../src/data/contentHash';
+import {useContext, useMemo, useState} from 'react';
 import {atlasDisplayMode,atlasModeNames,atlasNoteMap,type AtlasLeg,type AtlasRouteInput} from '../../src/data/maps/confirmedRoute';
 import {Icon} from '../../src/components/ui/Icon';
 import {RouteOutline} from './map/RouteOutline';
@@ -10,14 +15,15 @@ const distance=(meters:number)=>meters<1000 ? meters+' 米' : Number((meters/100
 
 export function DirectionsCard({route}:{route:AtlasRouteInput}) {
   const [selected,select]=useState(0);
-  const [interactive,showMap]=useState(false);
+  const detail=useReadingDetail(), note=useContext(ReceiptNote), inline=useContext(InlineReceiptPreview);
+  const [interactive,showMap]=useState<boolean>();
   const {stops,legs}=route;
   const map=useMemo(()=>atlasNoteMap(route),[route]);
   const segments=map.legs!.map(({from})=>{
     const leg=legs[from];
     return {caption:leg.minutes===undefined?'':mode(leg)+' '+leg.minutes+' 分钟',coordinates:leg.coordinates};
   });
-  const preview=stops.filter(stop=>stop.lat!==undefined && stop.lon!==undefined).length>1 || segments.some(s=>s.coordinates);
+  const preview=map.stops!.filter(stop=>stop.lat!==undefined && stop.lon!==undefined).length>1 || segments.some(s=>s.coordinates);
   const schematic=segments.some(s=>(s.coordinates?.length??0)<=2);
   const walking=legs.filter(leg=>leg.mode==='walking');
   const walkTime=walking.length && walking.every(l=>l.minutes!==undefined)
@@ -25,7 +31,18 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
   const walkDistance=walking.length && walking.every(l=>l.distanceMeters!==undefined)
     ? walking.reduce((total,l)=>total+l.distanceMeters!,0) : undefined;
   const google=route.provider==='google';
-  const canSwitch=google && !!segments.length;
+  const canSwitch=route.provider!=='amap' && !!segments.length;
+  const routeKey=mapRequest(map);
+  const saved=canSwitch && note?.travelSnapshots?.maps?.[hashText(routeKey)];
+  const mapped=!!saved && (saved.journeys.some(row=>row.routes.length) || Object.keys(saved.pins).length>1);
+  const view=note && {noteId:note.id,routeKey};
+  // Only the visible answer mounts a live map. The inline copy in the editor
+  // and the details drawer share its drawing without opening other sessions.
+  const embedded=canSwitch && !!desktopHost()?.googleNoteMapFrame && detail?.commentsActive && !inline && !detail.current;
+  const live=interactive ?? embedded;
+  const showFull=(source:HTMLElement,index?:number)=>detail?.open({
+    kind:'place',presentation:'map',routeOnly:true,readOnly:true,mapRoute:map,place:map.stops?.[index??0],stopIndex:index,
+  },source);
   return <section className="qr-directions" aria-label={route.title}>
     <div className="qr-directions-heading">
       <strong><Icon name="map" size={16}/>{route.title}</strong>
@@ -33,8 +50,10 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
         walkTime!==undefined ? walkTime+' 分钟' : '',walkDistance!==undefined ? distance(walkDistance) : ''
       ].filter(Boolean).join(' · ')}</span>}
     </div>
-    {(preview||interactive) && <div className="qr-directions-map">
-      {interactive ? <GoogleNoteMap route={map} selected={selected} onSelect={select}/> :
+    {(preview || live || mapped) && <div className="qr-directions-map" data-live={live||undefined}>
+      {live ? <GoogleNoteMap view={view} defer route={map} selected={selected} onSelect={select}/> :
+        saved && mapped ? <RouteOutline route={{...map,stops:map.stops!.map((p,i)=>({...p,...saved.pins[i]}))}}
+          journeys={saved.journeys} showPhotos={false} selected={selected} onSelect={select} notice="已保存的路线"/> :
         <RouteOutline route={map} segments={segments} showPhotos={false} selected={selected} onSelect={select}
           notice={schematic?'站点连线示意 · 非导航路径':'路线示意'}/>}
     </div>}
@@ -43,7 +62,10 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
         const leg=legs[i];
         const line=leg?.label || (leg&&mode(leg));
         return <li key={stop.id} data-walking={leg?.mode==='walking'||undefined}>
-          {preview || interactive ? <button type="button" aria-pressed={selected===i} onClick={()=>select(i)}>
+          {preview || live || mapped ? <button type="button" aria-pressed={selected===i} onClick={e=>{
+            select(i);
+            if(detail && canSwitch && !live)showFull(e.currentTarget,i);
+          }}>
             <span>{i+1}</span>{stop.label}
           </button> : <strong><span>{i+1}</span>{stop.label}</strong>}
           {leg && <div>
@@ -56,13 +78,15 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
       })}
     </ol>
     {(route.sourceUrl||canSwitch) && <div className="qr-directions-actions">
-      {route.sourceUrl && <a href={route.sourceUrl} target="_blank" rel="noreferrer">
+      {route.sourceUrl && <a data-external-map href={route.sourceUrl} target="_blank" rel="noreferrer">
         {google?'Google Maps':'高德地图'}<Icon name="external" size={13}/>
       </a>}
       {route.checkedAt && <time dateTime={route.checkedAt}>{route.checkedAt.slice(0,10)}</time>}
-      {canSwitch && <button type="button" aria-pressed={interactive} onClick={()=>showMap(!interactive)}>
-        {interactive?(preview?'返回示意图':'收起地图'):'打开交互地图'}
-      </button>}
+      {canSwitch && (detail ? <button type="button" className="qr-directions-open" onClick={e=>showFull(e.currentTarget)}>
+        <Icon name="map" size={15}/>查看路线
+      </button> : <button type="button" aria-pressed={!!live} onClick={()=>showMap(!live)}>
+        {live?(preview?'返回示意图':'收起地图'):'打开交互地图'}
+      </button>)}
     </div>}
   </section>;
 }

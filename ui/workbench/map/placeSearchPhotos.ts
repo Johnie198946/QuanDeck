@@ -1,3 +1,4 @@
+import photos from './landmarks/catalog.json';
 import mosqueUrl from './abu-dhabi-mosque.webp';
 import type { ReadingPlace } from '../../../src/data/maps/readingPlace';
 
@@ -12,7 +13,15 @@ const abuDhabi = new Set(['阿布扎比','阿布扎比市','阿布達比','阿�
 function distance(place:ReadingPlace,lat:number,lon:number) {
   return Math.hypot(place.lat!-lat,(place.lon!-lon)*Math.cos(lat*Math.PI/180));
 }
-export function landmarkPhoto(place:ReadingPlace) {
+// URLs point at packaged thumbnails. Only the browser-selected image is decoded.
+const thumbnails=import.meta.glob<string>('./landmarks/*.jpg',{eager:true,import:'default'});
+const names=new Map(photos.flatMap(p=>[p.label,...p.aliases].map(name=>[normal(name),p] as const)));
+export function landmarkPhoto(place:ReadingPlace):PlacePhoto|undefined {
+  const photo=names.get(normal(place.label));
+  if(photo && distance(place,photo.lat,photo.lon)<.014){
+    const {credit,license,licenseUrl,source}=photo;
+    return {url:thumbnails['./landmarks/'+photo.image],credit,license,licenseUrl,source,caption:photo.label};
+  }
   if (abuDhabi.has(normal(place.label)) && distance(place,24.46,54.37)<0.30) return mosque;
 }
 export const photoKey = (p:ReadingPlace) => JSON.stringify([p.label,p.lat,p.lon]);
@@ -20,21 +29,35 @@ type QueryPage = { title:string; pageimage?:string; thumbnail?:{source:string}; 
 type WikiResponse = {query?:{pages?:QueryPage[]; normalized?:TitlePair[]; converted?:TitlePair[]; redirects?:TitlePair[]}};
 type TitlePair = {from:string;to:string};
 
+// Chinese Maps labels for Japanese rail stations often lead to a
+// disambiguation page with no coordinates. Keep operator qualifiers and
+// require a nearby, geotagged article before showing its photograph.
+function railTitle(place:ReadingPlace){
+  const {lat,lon}=place;
+  if(lat===undefined||lon===undefined || lat<30 || lat>46 || lon<129 || lon>146)return;
+  const parts=place.label.normalize('NFKC').trim().match(/^(.+?)(?:车站|車站|站|駅)?\s*\((阪急|阪神|JR|京阪|南海|近鉄|近铁|京都市営地下鉄)\)$/u);
+  if(!parts && !/(?:车站|車站|站|駅)$/u.test(place.label))return;
+  const name=(parts?.[1]??place.label.replace(/(?:车站|車站|站|駅)$/u,''))
+    .replace(/宫/g,'宮').replace(/户/g,'戸').replace(/东/g,'東').replace(/桥/g,'橋').replace(/滨/g,'浜').replace('三之宮','三ノ宮');
+  return name+'駅'+(parts?' ('+parts[2].replace('近铁','近鉄')+')':'');
+}
+
 async function articles(site:string, places:ReadingPlace[], signal:AbortSignal) {
-  const titles=[...new Set(places.map(p=>p.label))].join('|');
+  const titleFor=(p:ReadingPlace)=>site==='https://ja.wikipedia.org' ? railTitle(p)??p.label : p.label;
+  const titles=[...new Set(places.map(titleFor))].join('|');
   const params=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',redirects:'1',converttitles:'1',titles,
-    prop:'coordinates|pageimages|pageprops',piprop:'name|thumbnail',pilicense:'free',pithumbsize:'330'});
+    prop:'coordinates|pageimages|pageprops',piprop:'name|thumbnail',pilicense:'free',pithumbsize:'250'});
   const response=await fetch(site+'/w/api.php?'+params, {signal,credentials:'omit',referrerPolicy:'no-referrer'});
   if (!response.ok) return [];
   const {query}=await response.json() as WikiResponse;
   const aliases=new Map([...query?.normalized??[],...query?.converted??[],...query?.redirects??[]].map(pair=>[normal(pair.from),normal(pair.to)]));
   const results:[string,PlacePhoto][]=[];
   for (const place of places) {
-    let title=normal(place.label);
+    let title=normal(titleFor(place));
     for(let i=0;i<aliases.size && aliases.has(title);i++) title=aliases.get(title)!;
     const page=query?.pages?.find(p=>normal(p.title)===title);
     const point=page?.coordinates?.[0], url=page?.thumbnail?.source, file=page?.pageimage;
-    if (!point || distance(place,point.lat,point.lon)>0.1 || !page || 'disambiguation' in (page.pageprops??{}) || !file || !url) continue;
+    if (!point || distance(place,point.lat,point.lon)>(railTitle(place)?.length ? .008 : .045) || !page || 'disambiguation' in (page.pageprops??{}) || !file || !url) continue;
     if (!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(url) || !/\.(?:jpe?g|webp)$/i.test(file) ||
       /(?:\b(?:map|flag|logo|seal|coat of arms)\b|地图|地圖|旗帜|旗幟)/i.test(file.replace(/_/g,' '))) continue;
     const source='https://commons.wikimedia.org/wiki/'+encodeURIComponent('File:'+file);
@@ -43,15 +66,30 @@ async function articles(site:string, places:ReadingPlace[], signal:AbortSignal) 
   return results;
 }
 
+const cached=new Map<string,PlacePhoto>();
+export function cachedPlacePhoto(place:ReadingPlace) {
+  return cached.get(photoKey(place));
+}
+
 // Only public provider results are sent to the article service. Never send a note or raw user query.
-export async function searchResultPhotos(places:ReadingPlace[],signal:AbortSignal) {
-  const candidates=places.slice(0,5).filter(p=>!landmarkPhoto(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) &&
+export async function searchResultPhotos(places:ReadingPlace[],signal:AbortSignal,onReady?:(photos:Map<string,PlacePhoto>)=>void) {
+  const candidates=places.slice(0,5).filter(p=>!cachedPlacePhoto(p) && !landmarkPhoto(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) &&
     p.label.length>0 && p.label.length<=200 && !/[|#]/.test(p.label));
   const han=candidates.filter(p=>/\p{Script=Han}/u.test(p.label));
   const other=candidates.filter(p=>!han.includes(p));
-  const sources:[string,ReadingPlace[]][]=[['https://zh.wikipedia.org',han],['https://en.wikipedia.org',other]];
+  const rail=han.filter(p=>railTitle(p));
+  const sources:[string,ReadingPlace[]][]=[['https://zh.wikipedia.org',han.filter(p=>!rail.includes(p))],
+    ['https://ja.wikipedia.org',rail],['https://en.wikipedia.org',other]];
   const groups=await Promise.all(sources.map(async ([site,group])=>{
-    return group.length ? articles(site,group,signal).catch(()=>[]) : [];
+    if(!group.length)return [];
+    const photos=await articles(site,group,signal).catch(()=>[]);
+    if(signal.aborted)return [];
+    for(const [key,photo] of photos){
+      if(cached.size>=96)cached.delete(cached.keys().next().value!);
+      cached.set(key,photo);
+    }
+    if(photos.length)onReady?.(new Map(photos));
+    return photos;
   }));
   return new Map(groups.flat());
 }

@@ -29,6 +29,8 @@ export interface NoteWorkChange {
   noteIds: string[];
 }
 export interface NoteDispatchRegistration {
+  createdCount?:number;
+  groupCount?:number;
   ok: boolean;
   message?: string;
   taskId?: string;

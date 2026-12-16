@@ -1,3 +1,4 @@
+import {ProjectReview} from '../../../ui/workbench/ProjectReview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { ActivityUsage, MonthlyActivityReport } from '../../data/activityReview';
@@ -332,6 +333,9 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
       {allDaily && <DailyChecklist all={allDaily} omitted={draft.dailyOmitted ?? []}/>}
       <button className="qr-report-primary" type="submit">保存草稿</button>
     </form>}
+    {!editing && <ProjectReview open={open} rows={daily && draft.dailyOmitted?.length
+      ? [...new Map(Object.values(daily).flat().flatMap(topic=>topic.rows).map(row=>[row.id,row])).values()]
+      : rows}/>}
     {daily ? !editing && <>
       {missing && <p className="qr-report-muted">部分定稿来源已不可用，证据列表只展示现存记录。</p>}
       <DailyReportView model={daily} draft={dayDraft} open={open} finalized={!!draft.finalizedAt} edit={() => {setShare(false); edit(true);}}/>

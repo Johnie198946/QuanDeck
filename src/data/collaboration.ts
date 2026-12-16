@@ -1746,7 +1746,15 @@ function execute(
       break;
     }
     case "set_task_state": {
-      if (!["ready", "running", "blocked", "paused"].includes(String(p.status)))
+      const finishing=p.status==='done';
+      const root=s.tasks[t!.taskId];
+      // Personal checklist completion records work only. It does not certify a
+      // deliverable, close a run, approve a submission or satisfy a dependency.
+      if(finishing && (!root?.personalChecklist || t!.workItemId || root.sessionIds.length || t!.latestSubmissionId ||
+          t!.acceptedArtifactId || t!.dependencies.length || Object.values(c.runs).some(run=>run.key===t!.key) ||
+          Object.keys(s.orchestrations?.[root.id]?.items??{}).length || Object.values(s.outputs??{}).some(o=>o.taskId===root.id)))
+        fail("INVALID_STATE", "含有执行或成果的任务请在任务详情中处理。");
+      if (!finishing && !["ready", "running", "blocked", "paused"].includes(String(p.status)))
         fail("SCHEMA_INVALID", "状态无效");
       if (t!.owner !== "me" || t!.activeRunId)
         fail("FORBIDDEN", "AI 任务由运行状态驱动；人工任务才能手动开始或暂停");

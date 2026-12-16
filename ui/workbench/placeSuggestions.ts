@@ -1,8 +1,10 @@
+import photoAtlas from './map/landmarks/catalog.json';
+import {atlasPlaces} from '../../src/data/maps/atlasPlaces';
 import type {PlaceSearchResult} from '../../src/data/noteMap';
 import catalog from './shanghaiPlaces.json';
 import {isAmapHost, type ReadingPlace} from '../../src/data/maps/readingPlace';
 
-export interface PlaceChoice { place: ReadingPlace; photo?:PlaceSearchResult['thumbnail']; detail: string; origin: 'local'|'direct'|'online'|'manual' }
+export interface PlaceChoice { place: ReadingPlace; photo?:PlaceSearchResult['thumbnail']; detail: string; origin: 'local'|'atlas'|'direct'|'online'|'manual' }
 const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase();
 const categories: Record<string,string> = {
   road:'道路', library:'图书馆', museum:'博物馆', cafe:'咖啡馆', park:'公园', shop:'商店',
@@ -65,6 +67,23 @@ export function localChoices(query:string, places:ReadingPlace[] = [],includeNea
   })).filter(row=>row.score<6).sort((a,b)=>a.score-b.score);
   return uniqueChoices(ranked.map(row=>row.choice)).slice(0,7);
 }
+// Exact names and aliases only. A city-only match is never a substitute
+// for a business in that city, even when online lookup is unavailable.
+export function exactAtlasChoices(query:string,known:PlaceChoice[]):PlaceChoice[] {
+  const term=fold(query);
+  if(!term)return known;
+  const atlas:PlaceChoice[]=atlasPlaces.flatMap(entry=>{
+    if(!('lat' in entry) || !('lon' in entry) || ![entry.label,...entry.aliases].some(alias=>fold(alias)===term))return [];
+    const place={label:entry.label,lat:entry.lat,lon:entry.lon,address:entry.region};
+    return [{place,origin:'atlas',detail:entry.region+' · 本地地图'}];
+  });
+  for(const entry of photoAtlas){
+    if(![entry.label,...entry.aliases].some(alias=>fold(alias)===term) || atlas.length)continue;
+    atlas.push({place:{label:entry.label,lat:entry.lat,lon:entry.lon,address:entry.region},
+      origin:'atlas',detail:entry.region+' · 本地地图'});
+  }
+  return [...atlas.filter(item=>!known.some(row=>fold(row.place.label)===fold(item.place.label) && row.place.lat!==undefined)),...known];
+}
 export function uniqueChoices(choices:PlaceChoice[]) {
   const seen = new Set<string>();
   return choices.filter(({place})=>{
@@ -102,6 +121,19 @@ export function placeMatches(query:string,remote:PlaceChoice[],local:PlaceChoice
   if(!terms.length)return [];
   const combined:PlaceChoice[]=[];
   for(const item of [...remote,...local]){
+    if(item.origin==='atlas'){
+      const entry=photoAtlas.find(p=>p.label===item.place.label);
+      const index=combined.findIndex(row=>row.origin==='online' && (fold(row.place.label)===fold(item.place.label) ||
+        entry && entry.aliases.some(alias=>fold(alias)===fold(row.place.label)) && row.place.lat!==undefined &&
+        row.place.lon!==undefined && Math.hypot(row.place.lat-entry.lat,row.place.lon-entry.lon)<.012));
+      const online=combined[index];
+      if(online){
+        const city=fold(item.place.address?.split(',')[0]||'');
+        if(online.place.lat===undefined && city && fold(online.place.address||'').includes(city))
+          combined[index]={...online,place:{...online.place,lat:item.place.lat,lon:item.place.lon}};
+        continue;
+      }
+    }
     const index=combined.findIndex(row=>sameSuggestion(row.place,item.place));
     if(index<0)combined.push(item);
     else {
@@ -113,8 +145,18 @@ export function placeMatches(query:string,remote:PlaceChoice[],local:PlaceChoice
       }
     }
   }
-  // Preserve provider ranking among translated results with no literal hit.
-  return combined.sort((a,b)=>relevance(a.place,terms)-relevance(b.place,terms));
+  // Station searches often return a name qualified by operator instead
+  // of the suffix 駅/站. Preserve separate entrances and lines.
+  const base=terms.join('').match(/^(.{2,})(?:车站|車站|站|駅)$/u)?.[1];
+  function rank(choice:PlaceChoice){
+    const literal=relevance(choice.place,terms);
+    if(base && choice.origin==='online'){
+      const name=fold(choice.place.label);
+      if(name===base || name.startsWith(base+'(') || name===base+'駅')return Math.min(2.5,literal);
+    }
+    return literal;
+  }
+  return combined.sort((a,b)=>rank(a)-rank(b));
 }
 const pairPattern = /^([+-]?\d+(?:\.\d+)?)\s*[,，]\s*([+-]?\d+(?:\.\d+)?)$/;
 function coordinates(s:string) {

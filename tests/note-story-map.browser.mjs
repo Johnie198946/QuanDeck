@@ -148,7 +148,7 @@ try {
   }), 'the explorer sprite sheet decodes on the actual map');
   const idleAnimations = () => traveler.evaluate(el => el.getAnimations({subtree: true}).filter(a =>
     a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length);
-  assert.ok(await idleAnimations() > 0, 'stationary traveler is animated');
+  assert.equal(await idleAnimations(), 0, 'stationary traveler does not require an infinite repaint loop');
   await page.waitForFunction(el => el.dataset.motion === 'idle', await traveler.elementHandle());
   const scan = await traveler.locator('.qs-story-binocular-pose').evaluate(async pose => {
     const sprite = pose.querySelector('image');
@@ -175,7 +175,7 @@ try {
   });
   assert.deepEqual(scan, {
     width:984, height:228, fullSpriteOnly:true,
-    samples:[[0,0],[1,0],[1,1],[1,2],[1,3],[1,4],[1,3],[1,2],[1,5],[0,0],[1,2]],
+    samples:[[0,0],[1,0],[1,1],[1,2],[1,3],[1,4],[1,3],[1,2],[1,5],[0,0],[0,0]],
   }, 'one complete sprite per frame depicts drawing, raising, looking both ways and lowering the binoculars');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await idleAnimations(), 0);

@@ -13,7 +13,7 @@ type RouteOption = {polyline?:RoutePolyline;duration?:string;distanceMeters?:num
   localizedValues?:{transitFare?:{text?:string}};
   legs?:{steps?:{polyline?:RoutePolyline;navigationInstruction?:{instructions?:string};travelMode?:string;transitDetails?:TransitStep;staticDuration?:string}[]}[]};
 type GeocodedEndpoint = {placeId?:string;partialMatch?:boolean;geocoderStatus?:{code?:number}};
-export type JourneyReply = {geocodingResults?:{origin?:GeocodedEndpoint;destination?:GeocodedEndpoint};routes:RouteOption[];source?:string;issue?:string;referenceId?:string};
+export type JourneyReply = {roadReference?:boolean;geocodingResults?:{origin?:GeocodedEndpoint;destination?:GeocodedEndpoint};routes:RouteOption[];source?:string;issue?:string;referenceId?:string};
 export type TimedStop = {clock:string;date:string;zone?:string;timestamp?:number};
 export type Ride = {line:string;board?:string;alight?:string;start?:TimedStop;end?:TimedStop;color?:string;source?:string;agencyUrl?:string};
 export type JourneyPlan = {rides:Ride[];duration?:number;distance?:number;fare?:string;walking?:number; walkAfter?:number};
@@ -32,6 +32,7 @@ function minutes(seconds:string|undefined) {
   return Math.round(parseFloat(seconds)/60);
 }
 export function readJourneyPlans(reply:JourneyReply):JourneyPlan[] {
+  if(reply.roadReference)return [];
   const routes=[...reply.routes].sort((a,b)=>Number(!!b.routeLabels?.includes('DEFAULT_ROUTE'))-Number(!!a.routeLabels?.includes('DEFAULT_ROUTE')));
   return routes.map(route=>{
     const steps=route.legs?.flatMap(leg=>leg.steps ?? []) ?? [];

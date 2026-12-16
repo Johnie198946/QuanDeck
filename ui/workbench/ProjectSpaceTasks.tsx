@@ -1,3 +1,4 @@
+import {SaveTaskToLibrary} from '../../src/components/settings/MarkdownVaultSettings';
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { ProjectSpacePlanning } from './ProjectSpacePlanning';
 import { ProjectSpaceTaskStream, useTaskStream } from './ProjectSpaceTaskStream';
@@ -533,6 +534,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         <button type="button" aria-label={'编辑排期：'+branch.title} onClick={()=>setEditingPlan(true)}>
           <Icon name="calendar" size={13}/>{deadline ? deadline+' 截止' : '排期'}
         </button>
+        <SaveTaskToLibrary projectId={snapshot.project.id} taskId={task.id} itemId={item?.id}/>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
         <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>
       </div>

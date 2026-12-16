@@ -113,7 +113,8 @@ export function mapGeometry(journeys:JourneyReply[]):JourneyReply[] {
   return journeys.map(journey=>{
     const routes=Array.isArray(journey?.routes)?journey.routes:[];
     const route=routes.find(r=>Array.isArray(r?.routeLabels) && r.routeLabels.includes('DEFAULT_ROUTE')) ?? routes[0];
-    const pieces=route?.polyline ? trace(route.polyline.geoJsonLinestring?.coordinates,false) :
+    const main=trace(route?.polyline?.geoJsonLinestring?.coordinates,false);
+    const pieces=main.length ? main :
       (Array.isArray(route?.legs)?route.legs:[]).flatMap(leg=>(Array.isArray(leg?.steps)?leg.steps:[]).flatMap(step=>{
         if(!step)return [];
         const paths=(step as {geometryPaths?:number[][][]}).geometryPaths;
@@ -124,7 +125,7 @@ export function mapGeometry(journeys:JourneyReply[]):JourneyReply[] {
       ...(walking && {travelMode:'WALK'}),
     }));
     const source=journey?.source==='Google Maps'?'Google Maps':typeof journey?.source==='string' && journey.source.includes('国土交通省')?'日本国土交通省·铁路数据（2024），CC BY 4.0':undefined;
-    return {routes:steps.length?[{legs:[{steps}]}]:[],source};
+    return {routes:steps.length?[{legs:[{steps}]}]:[],source,...(steps.length && journey.roadReference===true ? {roadReference:true} : {})};
   });
 }
 

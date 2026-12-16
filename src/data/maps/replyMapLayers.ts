@@ -65,7 +65,7 @@ export function documentMapOptions(rows:DocumentMapRoute[],focus:GoogleNoteRoute
   const options:MapOption[]=[];
   const hasReplies=!!(places.length || routes.length);
   function add(row?:DocumentMapRoute) {
-    const route=hasReplies ? combinedMap(row?.route,places,routes) : row?.route;
+    const route=hasReplies && !row?.route.showSequence ? combinedMap(row?.route,places,routes) : row?.route;
     if(!route)return;
     const key=mapRequest(route);
     if(options.some(option=>option.key===key))return;
@@ -79,6 +79,17 @@ export function documentMapOptions(rows:DocumentMapRoute[],focus:GoogleNoteRoute
       }
     } else add(row);
   }
+  // Separate reply itineraries keep their own selected frame, even when
+  // this note also contains saved hotels or another day's route.
+  for(const route of routes){
+    if(!route.showSequence)continue;
+    const key=mapRequest(route);
+    if(!options.some(option=>option.key===key)){
+      const stops=routeStops(route);
+      options.push({key,originalKey:key,route,title:stops[0].label+' → '+stops.at(-1)!.label});
+    }
+  }
+  if(hasReplies && (!rows.length || rows.every(row=>row.route.showSequence)) && (places.length || routes.length!==1))add();
   if(!options.length && hasReplies)add();
   if(focus) {
     const key=mapRequest(focus);

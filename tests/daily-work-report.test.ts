@@ -1,3 +1,5 @@
+import {weeklyWorkFacts} from '../src/data/weeklyWorkFacts';
+import {progressByTask} from '../src/data/projections/projectProgress';
 import assert from 'node:assert/strict';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {ensureCollaboration} from '../src/data/collaboration';
@@ -78,6 +80,13 @@ const projected = workReport([transfer],[],undefined,date,date,'Asia/Shanghai',t
 assert.deepEqual(projected.filter(row => row.action === 'reply').map(row => row.detail),['OLD','PUBLIC']);
 assert.equal(dailyWorkReport(projected).progress[0].detail,'PUBLIC');
 assert.doesNotMatch(JSON.stringify(projected),/PRIVATE/);
+const across=()=>[workReport([transfer],[],undefined,date,date,'Asia/Shanghai'),weeklyWorkFacts([transfer],[],undefined,date,date,'Asia/Shanghai')];
+for(const rows of across()){
+  assert.deepEqual(rows.filter(row=>row.action==='reply').map(r=>r.detail).sort(),['OLD','PUBLIC']);
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE/);
+}
+assert.deepEqual(progressByTask(transfer,{includeAgent:true}).get('t')?.map(p=>p.text),['PUBLIC','OLD']);
 runtime.taskInputIds = ['another'];
+for(const rows of across())assert(!rows.some(row=>row.action==='reply'));
 assert.equal(dailyWorkReport(workReport([transfer],[],undefined,date,date,'Asia/Shanghai',true)).progress.length,0);
 console.log('PASS Daily report grouping, chronological evidence, public replies, disclosure, explicit next steps and time zone.');

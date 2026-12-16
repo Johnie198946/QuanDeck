@@ -65,7 +65,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
   function add(section: DailySection, lead: ReportFact, rows: ReportFact[], detail: string, label = dailyLabel(lead)) {
     const title = lead.taskTitle || lead.title;
     const id = JSON.stringify([section, lead.project, lead.note, title.trim().replace(/\s+/g, ' '),
-      section === 'decisions' || section === 'next' ? detail : undefined]);
+      section === 'decisions' || section === 'next' ? detail : undefined,...(lead.subproject?[lead.task]:[])]);
     if (omitted.includes(id)) return;
     const prior = topics.get(id);
     if (prior) {
@@ -73,7 +73,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
       prior.rows.push(...rows);
       return;
     }
-    const topic = {id, section, title, label, project: lead.projectName, detail, rows: [...rows]};
+    const topic = {id, section, title, label, project: lead.subprojectName?[lead.projectName,lead.subprojectName].join(' / '):lead.projectName, detail, rows: [...rows]};
     topics.set(id, topic);
     groups[section].push(topic);
   }

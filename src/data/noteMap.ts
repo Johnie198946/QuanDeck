@@ -29,9 +29,13 @@ export interface GoogleNoteLeg {
   label?: string;
   transitMode?:'BUS'|'RAIL';
   googleOnly?:boolean;
+  /** Validated paths from a saved route answer, in longitude / latitude order. */
+  coordinates?:[number,number][];
 }
 
 export interface GoogleNoteRoute {
+  /** Explicit itinerary only. Never infer connections between unrelated pins. */
+  showSequence?:boolean;
   from: GoogleNotePoint;
   to?: GoogleNotePoint;
   stops?: GoogleNotePoint[];

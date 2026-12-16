@@ -1,3 +1,4 @@
+import {checkOrganization,editSubproject,placeTask,registerNotePlan,type NoteOrganization} from './subprojects';
 import type {TaskInputOptions} from './types';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
@@ -108,7 +109,7 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
 }
 
 export type TaskTitleSource = "requirement" | "manual";
-export interface NoteTaskOrigin { assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export interface NoteTaskOrigin { organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -1060,6 +1061,19 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           fromNote = {...fromNote,noteImageIds,continuation};
         } catch (cause) { return {ok:false,message:cause instanceof Error ? cause.message : '成果版本无效'}; }
       }
+      const organization=fromNote.organization;
+      if(organization) {
+        try {
+          if(!source)throw Error('请重新选择原文。');
+          if(organization.breakdown) {
+            let receipt:NoteDispatchRegistration={ok:false};
+            this.update(d=>{receipt=registerNotePlan(d,fromNote!,text,validated);});
+            return receipt;
+          }
+          if(organization.personal && (fromNote.dispatch || fromNote.analyzeOnArrival || fromNote.continuation))throw Error('个人任务不自动派发。');
+          checkOrganization(this.state,organization);
+        } catch(error){return {ok:false,message:error instanceof Error?error.message:'保存子项目失败。'};}
+      }
       if (fromNote.dispatch) {
         const origin = { ...fromNote, dispatch:fromNote.dispatch };
         let result: NoteDispatchRegistration = {ok:false};
@@ -1072,6 +1086,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
           }, validated);
           if (result.taskId === taskId) {
             const task = d.tasks[taskId];
+            if (organization)placeTask(d,task,organization);
             if (origin.analyzeOnArrival) task.noteIntakeRequested = true;
             const assigned = task.noteWork!.units.join('\n');
             this.registerNoteRequirement(d, task, assigned, origin.noteSource);
@@ -1089,6 +1104,10 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       }
       const noteKey = fromNote.key;
       for (const task of Object.values(this.state.tasks)) {
+        if (organization?.personal && (!task.personalChecklist || task.breakdownKey)) continue;
+        if(organization?.name && this.state.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId)?.name!==organization.name.trim())continue;
+        if(organization?.personal && !organization.name && task.subprojectId)continue;
+        if(task.breakdownKey || this.state.collaboration?.tasks[task.id]?.archived)continue;
         const input = task.inputs?.find(row => row.id === noteKey ||
           (source?.todoId && row.noteSource?.noteId === source.noteId && row.noteSource.todoId === source.todoId));
         if (!input || JSON.stringify(input.noteImageIds) !== JSON.stringify(fromNote.noteImageIds) || JSON.stringify(input.continuation) !== JSON.stringify(fromNote.continuation) || !sameAttachmentSelection(input.attachments ?? [],validated) ||
@@ -1102,13 +1121,14 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       }
     }
     this.update(d => {
-      const request = fromNote?.continuation?.requirement ?? text;
+      const request = fromNote?.organization?.personalGoal ?? fromNote?.continuation?.requirement ?? text;
       const task = this.newTask(taskId, request, d.now);
       task.attachments = validated;
       if (brief) {
         task.brief = brief;
         task.originalTitle = briefOriginal(text.trim(),brief);
       }
+      if (fromNote?.organization)placeTask(d,task,fromNote.organization);
       if (fromNote?.analyzeOnArrival && fromNote.noteSource) task.noteIntakeRequested = true;
       if (fromNote) task.inputs = [{ id: fromNote.key, at: task.createdAt, ...(fromNote.continuation && {continuation:fromNote.continuation}), ...(fromNote.noteImageIds && {noteImageIds:fromNote.noteImageIds}), ...(validated.length && {attachments:structuredClone(validated)}), ...(fromNote.customTags?.length && {noteCustomTags:[...fromNote.customTags]}), ...(fromNote.logic?.length && {noteLogic:structuredClone(fromNote.logic)}), ...(fromNote.noteSource && { noteSource: {...fromNote.noteSource} }), text: '来自笔记《' + (fromNote.title || '未命名') + '》\n' + text }];
       d.tasks[taskId] = task;
@@ -1145,6 +1165,16 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     } catch (error) { return { ok:false,message:error instanceof Error ? error.message : String(error) }; }
     if (typeof text !== 'string' || !text.trim() && !files.length || typeof inputId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(inputId)) return { ok:false,message:'请输入内容或添加附件' };
     const content = options.personal ? text.trim() : text;
+    const origin=options.progressOrigin;
+    if(options.nextStep!==undefined && (!origin || typeof options.nextStep!=='string' || options.nextStep.length>240))
+      return {ok:false,message:'下一步限 240 字，请随进展一起记录。'};
+    const nextStep=options.nextStep?.trim()||undefined;
+    if(origin!==undefined && (!origin || !options.personal || options.itemId || files.length || !content || content.length>2000 ||
+      !['home','note','project'].includes(origin.kind) ||
+      (origin.kind==='note' ? typeof origin.noteId!=='string' || !origin.noteId.trim() || origin.noteId.length>256 : origin.noteId!==undefined) ||
+      taskId.startsWith('planning:') || this.state.collaboration?.tasks[taskId]?.archived))
+      return {ok:false,message:'请选择可记录的任务，进展限 1 到 2000 字。'};
+    const progressOrigin=origin && (origin.kind==='note'?{kind:origin.kind,noteId:origin.noteId}:{kind:origin.kind});
     const annotationSource=options.annotationSource;
     if(annotationSource){
       const session=this.state.sessions[annotationSource.sessionId];
@@ -1155,19 +1185,21 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const previous = (options.personal ? owner.personalRecords : owner.inputs)?.find(input => input.id === inputId);
     if (previous) {
       const same = previous.text === content &&
+        ('nextStep' in previous ? previous.nextStep : undefined)===nextStep &&
+        JSON.stringify('progressOrigin' in previous ? previous.progressOrigin : undefined)===JSON.stringify(progressOrigin) &&
         JSON.stringify('annotationSource' in previous ? previous.annotationSource : undefined) === JSON.stringify(annotationSource) && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);
       return { ok:same, message:same ? '已保存到任务' : '这条输入已变化，请重新保存' };
     }
     this.update(d => {
       const entity = target(d)!;
-      const entry = {id:inputId,text:content,at:new Date().toISOString(),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
+      const entry = {id:inputId,text:content,at:new Date().toISOString(),...(progressOrigin && {progressOrigin}),...(nextStep && {nextStep}),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
       if (options.personal) (entity.personalRecords ??= []).push(entry);
       else {
         entity.attachments = merged;
         (entity.inputs ??= []).push(entry);
       }
     });
-    return { ok:true,message:options.personal ? '已保存个人记录' : '已保存到任务，下次派发时交给 Agent' };
+    return { ok:true,message:progressOrigin?'已记录进展':options.personal ? '已保存个人记录' : '已保存到任务，下次派发时交给 Agent' };
   }
 
   async setTaskAttachments(projectId: string, taskId: string, attachments: OutputAttachment[], workItemId?: string, expectedIds?: string[]): Promise<CommandResult> {
@@ -3473,7 +3505,11 @@ export class LocalWorkdeckDataSource {
         const eventId = uid('event');
         let key: string | undefined;
         let detail: string;
-        if (edit.kind === 'order') {
+        if (edit.kind==='subproject') {
+          detail=editSubproject(snapshot,edit,eventId);
+          planning=snapshot.projectPlanning!;
+          c=ensureCollaboration(snapshot);
+        } else if (edit.kind === 'order') {
           if (!Array.isArray(edit.order) || new Set(edit.order).size !== edit.order.length ||
             edit.order.some(key => !Object.prototype.hasOwnProperty.call(c.tasks, key) || c.tasks[key].archived)) throw Error('任务顺序无效');
           planning.order = edit.order;

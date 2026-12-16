@@ -9,10 +9,10 @@ export function HomeTaskRecord({card, inLane = false, open}: {
   open: (card: BoardCard) => void;
 }) {
   const day = boardDate(card);
-  const description = [boardCardStatus(card), card.priority && '优先级 '+card.priority, card.project, day].filter(Boolean).join('，');
+  const description = [boardCardStatus(card), card.priority && '优先级 '+card.priority, card.project,card.subproject, day].filter(Boolean).join('，');
   return <button type="button" className="qh-record-row qh-task-record" data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} aria-haspopup="dialog" title={card.title} onClick={()=>open(card)}>
-    <span className="qh-record-title">{card.title}</span>
+    <span className="qh-record-title">{card.title}{card.subproject && <small className="q-work-progress-subtitle">{card.subproject}</small>}</span>
     <TaskPriorityPill priority={card.priority}/>
     {!inLane && <>
       {card.projectId && <span className="qh-record-meta qh-task-project" title={card.project}>{card.project}</span>}

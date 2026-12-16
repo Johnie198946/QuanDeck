@@ -307,7 +307,7 @@ test('place search publishes matches before the first photo of each place and re
   const requests=[],messages=[];
   await script.runInNewContext({
     document:frameDOM(),location:{hash:'#ticket',pathname:'/note'},history:{replaceState(){}},AbortSignal,URL,URLSearchParams,clearTimeout,
-    parent:{postMessage:(reply,origin)=>{assert.equal(origin,'quandeck://app');messages.push(reply);}},
+    parent:{postMessage:(reply,origin)=>{assert.equal(origin,'quandeck://app');messages.push(structuredClone(reply));}},
     async fetch(url,options){
       if(url==='/session')return Response.json({key:exampleKey,noteMap});
       requests.push(url);
@@ -328,7 +328,9 @@ test('place search publishes matches before the first photo of each place and re
   });
   assert.equal(requests.length,3);
   assert.deepEqual(Array.from(messages[0].matches,p=>p.placeId),['museum','park','garden']);
-  const [museum,park,garden]=messages[1].results;
+  assert.equal(messages[0].matches[0].thumbnail,undefined);
+  assert.equal(messages[1].matches[0].thumbnail.credit,'Photographer');
+  const [museum,park,garden]=messages.at(-1).results;
   assert.equal(museum.thumbnail.url,'https://lh3.googleusercontent.com/p/gallery');
   assert.equal(museum.thumbnail.credit,'Photographer');
   assert.equal(park.thumbnail,undefined);
@@ -513,4 +515,32 @@ test('receipt-only venue names recover through precise geocoding and retry their
   assert.deepEqual(requests.map(q=>[q.origin.placeId,q.destination.placeId,q.travelMode]),[['Matched0','Matched2','DRIVE']]);
   assert.equal(paths.length,2);
   assert.equal(JSON.stringify(paths[0]),JSON.stringify([{lat:10,lng:20},{lat:10.6,lng:20.8},{lat:12,lng:22}]));
+});
+
+test('an unresolved itinerary has a labelled sequence that real provider geometry replaces',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),lines=[],events={},messages=[];
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
+    fetch:async url=>{assert.equal(url,'/session');return Response.json({key:exampleKey,noteMap:{from,to,mode:'walking',showSequence:true}});},
+    parent:{postMessage:m=>messages.push(structuredClone(m))},addEventListener:(k,fn)=>{events[k]=fn;},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {addListener(){}fitBounds(){}getZoom(){return 8;}setZoom(){}}}
+      :{AdvancedMarkerElement:class {}},LatLngBounds:class {extend(){}},
+      Polyline:class {constructor(options){this.options=options;lines.push(this);}setMap(m){this.options.map=m;}}}}};
+  world.window=world;document.head={append(){world.readyMap();}};
+  await script.runInNewContext(world);
+  const send=journeys=>events.message({data:{journeys},origin:'quandeck://app',source:world.parent});
+  assert.equal(lines.length,1);
+  assert.equal(lines[0].options.strokeOpacity,0);
+  assert.match(document.getElementById('pending-count').textContent,/点线非导航/);
+  send([{routes:[]}]);
+  assert.equal(lines.length,1);
+  assert.match(document.getElementById('pending-count').textContent,/仅示意/);
+  const coords=[[20,10],[26,12],[34,23],[40,30]];
+  const journeys=[{routes:[{polyline:{geoJsonLinestring:{coordinates:coords}}}]}];
+  send(journeys);send(journeys);
+  assert.equal(lines[0].options.map,null,'dotted line removed');
+  assert.equal(lines.filter(line=>line.options.map).length,2,'one outlined path without double drawing');
+  assert.deepEqual(structuredClone(lines.at(-1).options.path),coords.map(([lng,lat])=>({lat,lng})));
+  assert.equal(document.getElementById('pending-layers').hidden,true);
 });

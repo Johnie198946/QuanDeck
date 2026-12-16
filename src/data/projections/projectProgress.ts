@@ -1,0 +1,134 @@
+import {sourceReplies} from '../noteReceipts';
+import type {KnowledgeNote} from '../knowledgeNotes';
+import type {PlanItem, Snapshot, Task, TaskProgressOrigin} from '../types';
+import type {ScheduleProgress} from '../scheduleProgress';
+import {agentScheduleProgress} from '../agentScheduleProgress';
+
+export type ProgressPoint = ScheduleProgress & {
+  origin:TaskProgressOrigin['kind']|'schedule'|'agent'|'todo';
+  noteId?:string;nextStep?:string;
+};
+export type TaskScope={
+  project:string;projectName:string;task:string;taskTitle:string;subproject?:string;subprojectName?:string;
+};
+
+export function taskScope(snapshot:Snapshot,task:Task):TaskScope{
+  const group=snapshot.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId);
+  return {project:snapshot.project.id,projectName:snapshot.project.name,task:task.id,taskTitle:task.title,
+    ...(group&&{subproject:group.id,subprojectName:group.name})};
+}
+export function pathLabel(scope:TaskScope){
+  return [scope.projectName,scope.subprojectName].filter(Boolean).join(' / ');
+}
+
+/** Children of a follow-up plan often have no taskId themselves. Never match a title. */
+export function planRoots(snapshot:Snapshot){
+  const plans=new Map(snapshot.plans.map(plan=>[plan.id,plan]));
+  return (plan:PlanItem)=>{
+    let root:PlanItem|undefined=plan;
+    const seen=new Set<string>();
+    while(root && !root.taskId && root.follows && !seen.has(root.id)){
+      seen.add(root.id);
+      root=plans.get(root.follows.parentId);
+    }
+    return root?.taskId && snapshot.tasks[root.taskId]?root:undefined;
+  };
+}
+
+/** Never fan a single note checkbox out to every task in a breakdown. */
+export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{noteId:string;todoId?:string}>){
+  const refs=new Map<string,TaskScope|null>();
+  for(const project of projects){
+    if(project.project.deletedAt)continue;
+    for(const task of Object.values(project.tasks)){
+      if(task.id.startsWith('planning:'))continue;
+      for(const input of task.inputs??[]){
+        const ref=input.noteSource??legacy?.get(input.id);
+        if(!ref?.todoId)continue;
+        const key=JSON.stringify([ref.noteId,ref.todoId]);
+        const previous=refs.get(key);
+        if(previous===undefined)refs.set(key,taskScope(project,task));
+        else if(previous && (previous.project!==project.project.id || previous.task!==task.id))refs.set(key,null);
+      }
+    }
+  }
+  return (note:string,todo:string)=>refs.get(JSON.stringify([note,todo]))??undefined;
+}
+
+export function writtenProgress(task:Task):ProgressPoint[]{
+  // An ordinary private memo is not a progress update. Only explicit entries
+  // written with the progress composer can surface in other views.
+  return (task.personalRecords??[]).flatMap(record=>record.progressOrigin?[{
+    id:'task-progress:'+task.id+':'+record.id, at:record.at, text:record.text,
+    origin:record.progressOrigin.kind,noteId:record.progressOrigin.noteId,nextStep:record.nextStep,
+  }]:[]);
+}
+
+// Identical public rounds may be linked to several note selections. Keep
+// the exact same visibility boundary and receipt ID across all three reports.
+export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolean},from=-Infinity,until=Infinity){
+  const seen=new Set<string>(),points:(ProgressPoint & {task:string})[]=[];
+  const confirmations=new Map<string,Set<string>>();
+  for(const event of snapshot.collaboration?.events??[]){
+    if(event.type!=='relay_reply_confirmed' || !event.taskKey)continue;
+    const ids=confirmations.get(event.taskKey)??new Set<string>();
+    ids.add(event.detail);
+    confirmations.set(event.taskKey,ids);
+  }
+  for(const task of Object.values(snapshot.tasks)){
+    if(task.id.startsWith('planning:') || !task.sessionIds?.length)continue;
+    const inputs=task.inputs?.filter(input=>input.noteSource || legacy?.has(input.id));
+    if(!inputs?.length)continue;
+    for(const id of task.sessionIds){
+      const session=snapshot.sessions[id];
+      if(!session || session.taskId!==task.id || session.linkedAsHistory ||
+        !session.rounds.some(round=>{const at=Date.parse(round.at);return at>=from && at<until;}))continue;
+      for(const input of inputs)for(const reply of sourceReplies(snapshot,session,task.id,input.id,confirmations.get(task.id))){
+        const at=Date.parse(reply.at);
+        if(seen.has(reply.id) || !(at>=from && at<until))continue;
+        seen.add(reply.id);
+        points.push({task:task.id,id:reply.id,at:reply.at,text:reply.text,origin:'agent'});
+      }
+    }
+  }
+  return points;
+}
+
+/** One projection, no generated copies in notes, scheduled rows or reports. */
+export function progressByTask(snapshot:Snapshot,options?:{
+  includeAgent?:boolean;notes?:KnowledgeNote[];lookup?:(note:string,todo:string)=>TaskScope|undefined;
+}){
+  const index=new Map<string,ProgressPoint[]>();
+  const add=(taskId:string,point:ProgressPoint)=>{
+    const list=index.get(taskId);
+    if(list)list.push(point);
+    else index.set(taskId,[point]);
+  };
+  const root=planRoots(snapshot);
+  for(const plan of snapshot.plans){
+    if(!plan.progress?.length)continue;
+    const taskId=root(plan)?.taskId;
+    if(taskId)for(const point of plan.progress)add(taskId,{...point,origin:'schedule'});
+  }
+  for(const task of Object.values(snapshot.tasks)) {
+    for(const point of writtenProgress(task))add(task.id,point);
+  }
+  if(options?.includeAgent)for(const {task,...point} of replyProgress(snapshot))add(task,point);
+  if(options?.includeAgent)for(const [id,points] of agentScheduleProgress(snapshot.collaboration)){
+    const taskId=snapshot.collaboration?.tasks[id]?.taskId??id;
+    if(snapshot.tasks[taskId])for(const point of points)add(taskId,{id:point.id,text:point.text,at:point.at,origin:'agent'});
+  }
+  if(options?.lookup)for(const note of options.notes??[]){
+    if(note.archivedAt)continue;
+    for(const todo of note.todos??[]){
+      const scope=options.lookup(note.id,todo.id);
+      if(scope?.project!==snapshot.project.id)continue;
+      for(const point of todo.progress??[])add(scope.task,{...point,origin:'todo',noteId:note.id});
+    }
+  }
+  for(const [id,points] of index){
+    const unique=new Map(points.map(point=>[point.id,point]));
+    index.set(id,[...unique.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id)));
+  }
+  return index;
+}

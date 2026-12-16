@@ -190,7 +190,7 @@ function nextWeek(rows: WeeklyFact[]): WeeklyRecommendation[] {
     && !matching(row, other => ['reopened', 'started', 'progress'].includes(other.weeklyKind)));
   const recommendation = (row: WeeklyFact, kind: WeeklyRecommendation['kind'], label: string, reason: string,
     evidence = [row]): WeeklyRecommendation => ({
-    kind, label, title: [row.projectName, row.taskTitle ?? row.title].filter(Boolean).join(' · '), reason, evidence,
+    kind, label, title: [row.projectName, row.subprojectName, row.taskTitle ?? row.title].filter(Boolean).join(' · '), reason, evidence,
   });
   return [
     continued && recommendation(continued, 'continue', '继续做', '本周有实际推进，沿最近一条进展核对下一项交付。'),

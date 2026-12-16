@@ -1,3 +1,4 @@
+import {NoteReplyInbox} from './NoteReplyInbox';
 import {useState,useRef,useLayoutEffect} from 'react';
 import {MonthGrid,localTime} from './MonthGrid';
 import {saveNoteDate} from '../../src/data/knowledgeStore';
@@ -55,10 +56,7 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
     </dialog>}
-    {!!ctx?.taskReplies?.count && <button type="button" aria-label={'查看任务回复与成果，共'+ctx.taskReplies.count+'条'}
-      onClick={e=>ctx.taskReplies!.open(e.currentTarget)}>
-      <Icon name="inbox" size={14}/>任务回复 <span>{ctx.taskReplies.count}</span>
-    </button>}
+    {ctx?.taskReplies && <NoteReplyInbox inbox={ctx.taskReplies}/>}
     {!!ctx && !ctx.cover && <ReadingToggle/>}
     {!!ctx?.files.length && <button type="button" aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onClick={e=>ctx.open({kind:'files'},e.currentTarget)}><Icon name="attachment" size={14}/></button>}
   </div>;

@@ -1,3 +1,4 @@
+import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import {AnswerCollection, AnswerBookmark} from './AnswerBookmark';
 import {AnswerDelete} from './AnswerDelete';
 import questionLimits from '../../../desktop/app/question-limits.json';
@@ -718,6 +719,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         </div>
         {document.documentElement.dataset.workbench === 'desktop' && !embedded && <ReviewNoteWhen note={readingNote} at={saved?.updatedAt ?? note.createdAt} prepare={()=>flushDraft(session,true)}/>}
         <div className="qd-note-header-end">
+        {readingLayout && !embedded && <ProgressButton projects={projects} notes={library.notes} origin={{kind:'note',noteId:note.id}} prepare={()=>flushDraft(session,true)}/>}
         <NoteReader tableSizes={view.tableSizes} noteId={note.id} title={view.title} body={view.body}
           files={currentFiles} library={library} incoming={view.incoming} imageUrls={imageUrls} expansions={expansions} />
         <button type="button" className="qd-note-share" aria-label="分享笔记" title="分享笔记"
@@ -802,7 +804,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       },
     }} projects={projects} uploadBlockImage={files=>uploadGalleryPictures(session,files)} progressRows={progressRows} focusOnMount={!isSaved} text={view.body} indexedText={sourceBody} refreshIndex={refreshIndex} disabled={busy} imageUrls={imageUrls} draftFiles={addFiles}
       noteId={note.id} uploadedIds={session.uploadedIds} files={currentFiles} incoming={view.incoming}
-      todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={selection ?? linkedAnswerSelection} onAddTodo={addTodo} onSendLine={sendLine}
+      todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={selection ?? linkedAnswerSelection} onAddTodo={addTodo} onSendLine={sendLine} onSendCard={(selected,body)=>action(()=>prepareDispatch(selected,body))}
       onRemoveTodo={id => void action(() => removeNoteTodo(note.id, id))}
       onCompleteTodo={(id, completed) => void action(() => setNoteTodoCompleted(note.id, id, completed))}
       tableSizes={view.tableSizes} onEdit={editBody} onSelection={inspectPassage} editor={setWriter} onChoosePicture={() => chooseImages.current?.click()}
@@ -849,7 +851,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       }} />}
     {dispatchReceipt && <div className="qd-note-send-receipt" role="status">
       <span data-acknowledged={dispatchReceipt.acknowledged || undefined}>{dispatchReceipt.message}{dispatchReceipt.acknowledged && <span className="qd-note-ack" role="img" aria-label="已收到受理回执" title="已收到受理回执"><Icon name="check" size={12}/></span>}</span>
-      <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>打开任务继续反馈</button>
+      <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>{dispatchReceipt.openGroup?'查看子项目':'打开任务继续反馈'}</button>
       <button data-qd-dismiss type="button" aria-label="关闭发送回执" onClick={()=>setDispatchReceipt(undefined)}><Icon name="close" size={14}/></button>
     </div>}
     {favoritePassage && <NoteFavoriteDialog noteId={note.id} excerpt={favoritePassage.label} library={library} projects={projects}

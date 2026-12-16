@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
-import { directPlace, keyOfPlace, localChoices, manualPlace, placeMatches, type PlaceChoice } from './placeSuggestions';
+import { directPlace, exactAtlasChoices, keyOfPlace, localChoices, manualPlace, placeMatches, type PlaceChoice } from './placeSuggestions';
 import type { ReadingPlace } from '../../src/data/maps/readingPlace';
 import { PlaceMapLinks } from './PlaceMapLinks';
-import type {PlaceSearchResult} from '../../src/data/noteMap';
-import { searchGoogleNotePlaces } from './map/searchGoogleNotePlaces';
-import { landmarkPhoto, photoKey, searchResultPhotos, type PlacePhoto } from './map/placeSearchPhotos';
+import { lookupPlaces } from '../../src/integration/placeLookup';
+import { cachedPlacePhoto, landmarkPhoto, photoKey, searchResultPhotos, type PlacePhoto } from './map/placeSearchPhotos';
 import { PlaceVisual } from './map/PlaceVisual';
 import { desktopHost } from '../../src/integration/desktop';
 
@@ -30,16 +29,6 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const [articlePhotos,setArticlePhotos]=useState(new Map<string,PlacePhoto>());
   const [resolvedRemote,setResolvedRemote]=useState<PlaceChoice[]>();
   const [failedPhotos,setFailedPhotos]=useState(new Set<string>());
-  useEffect(()=>{
-    if (placesOnly || !open || !remote.length) return;
-    let active=true;
-    const controller=new AbortController();
-    const timeout=window.setTimeout(()=>controller.abort(),3500);
-    void searchResultPhotos(remote.filter(item=>!item.photo).map(item=>item.place),controller.signal).then(found=>{
-      if(active){setArticlePhotos(found);setResolvedRemote(remote);}
-    }).finally(()=>window.clearTimeout(timeout));
-    return ()=>{active=false;controller.abort();window.clearTimeout(timeout);};
-  },[remote,open,placesOnly]);
   const [looking,setLooking]=useState(false);
   const [message,setMessage]=useState('');
   const input=useRef<HTMLInputElement>(null);
@@ -48,8 +37,31 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const id=useId();
   const trimmed=query.trim();
   const direct=useMemo(()=>directPlace(trimmed),[trimmed]);
-  const local=useMemo(()=>!open || composing || !trimmed || direct.choice || direct.error ? [] : localChoices(trimmed,places,false),[open,composing,trimmed,places,direct]);
+  const local=useMemo(()=>!open || composing || !trimmed || direct.choice || direct.error ? [] : exactAtlasChoices(trimmed,localChoices(trimmed,places,false)),[open,composing,trimmed,places,direct]);
   const matches=useMemo(()=>direct.choice ? [direct.choice] : placeMatches(trimmed,remote,local),[trimmed,direct,remote,local]);
+  // Resolve known public atlas entries while the provider is finding the
+  // other candidates. Never send arbitrary saved places to a photo service.
+  const atlasPlace=local.find(item=>item.origin==='atlas')?.place;
+  useEffect(()=>{
+    if (placesOnly || !open || !atlasPlace)return;
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>{
+      void searchResultPhotos([atlasPlace],controller.signal,found=>{
+        if(!controller.signal.aborted)setArticlePhotos(prior=>new Map([...prior,...found]));
+      });
+    },160);
+    return ()=>{window.clearTimeout(timer);controller.abort();};
+  },[placesOnly,open,atlasPlace]);
+  useEffect(()=>{
+    if (placesOnly || !open || !remote.length) return;
+    let active=true;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),3500);
+    void searchResultPhotos(remote.filter(item=>!item.photo).map(item=>item.place),controller.signal,found=>{
+      if(active)setArticlePhotos(prior=>new Map([...prior,...found]));
+    }).finally(()=>{if(active)setResolvedRemote(remote);window.clearTimeout(timeout);});
+    return ()=>{active=false;controller.abort();window.clearTimeout(timeout);};
+  },[remote,open,placesOnly]);
   const allowText=Boolean(trimmed && !direct.choice && !direct.error);
   const manual=allowText && !placesOnly && !matches.some(item=>item.place.label.trim()===trimmed && !item.place.url && item.place.lat===undefined);
   const options=useMemo(()=>manual ? [...matches,manualPlace(trimmed)] : matches,[trimmed,manual,matches]);
@@ -58,7 +70,9 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const current=options[active];
   const select=(index:number)=>setHighlight(options[index] && optionKey(options[index]));
   const photoFor=(item:PlaceChoice)=>{
-    const photo:PlacePhoto|undefined=item.photo ? {...item.photo,caption:item.place.label} : (placesOnly ? undefined : landmarkPhoto(item.place) ?? articlePhotos.get(photoKey(item.place)));
+    const bundled=placesOnly ? undefined : landmarkPhoto(item.place);
+    const photo:PlacePhoto|undefined=bundled ?? (item.photo ? {...item.photo,caption:item.place.label} :
+      placesOnly ? undefined : articlePhotos.get(photoKey(item.place)) ?? cachedPlacePhoto(item.place));
     return photo && !failedPhotos.has(photo.url) ? photo : undefined;
   };
   const displayedPhotos=[...new Map(options.flatMap(item=>{
@@ -88,42 +102,19 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const canSearch=allowText && show;
   useEffect(()=>{
     if(!canSearch) {setLooking(false);return;}
-    let active=true;
-    const controller=new AbortController();
     setLooking(true);
     setMessage('');
-    let hasMatches=false;
-    function display(results:PlaceSearchResult[]) {
-      if(!active)return;
+    return lookupPlaces(host,trimmed,results=>{
       setRemote(results.map(({thumbnail,...place})=>({
         place, detail:place.address || 'Google Maps', origin:'online',
         ...(thumbnail && {photo:thumbnail}),
       })));
-      if(results.length)hasMatches=true;
       setLooking(false);
-    }
-    const delay=window.setTimeout(async()=>{
-      try {
-        let results;
-        const timeout=window.setTimeout(()=>controller.abort(),10000);
-        try {
-          if(!host?.googleNoteMapFrame) throw Error('Google 地点查询不可用。');
-          results=await searchGoogleNotePlaces(host.googleNoteMapFrame,trimmed,controller.signal,display);
-        } catch(error) {
-          if(!active || hasMatches)return;
-          if(!host?.searchEgoNotePlaces)throw error;
-          results=await host.searchEgoNotePlaces(trimmed);
-        } finally {window.clearTimeout(timeout);}
-        if(!active)return;
-        display(results);
-        if(!results.length)setMessage(picker?'没找到这个地点，试试加上城市名。':'未找到匹配地点。');
-      } catch(error) {
-        if(active)setMessage(picker?'暂时连不上地图，可以先记下地点名称。':error instanceof TypeError?'地点服务暂时无法连接。':error instanceof Error?error.message:'地点服务暂时无法连接。');
-      } finally {
-        if(active)setLooking(false);
-      }
-    },400);
-    return ()=>{active=false;window.clearTimeout(delay);controller.abort();};
+      if(!results.length)setMessage(picker?'没找到这个地点，试试加上城市名。':'未找到匹配地点。');
+    },error=>{
+      setLooking(false);
+      setMessage(picker?'暂时连不上地图，可以先记下地点名称。':error instanceof TypeError?'地点服务暂时无法连接。':error instanceof Error?error.message:'地点服务暂时无法连接。');
+    });
   },[canSearch,host,trimmed,picker]);
   function keydown(event:KeyboardEvent<HTMLInputElement>) {
     if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229) return;
@@ -182,7 +173,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
           return <li key={optionKey(item)} role="option" id={id+'-'+i} aria-selected={active===i}
           onPointerMove={e=>{if(e.pointerType==='mouse') select(i);}}
           onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item.place,query.trim())}>
-          {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={item.photo?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async"
+          {photo ? <span className="qr-place-visual" data-visual-kind="photo" data-photo-provider={photo.url===item.photo?.url?'google':undefined}><img src={photo.url} alt={photo.caption} decoding="async" fetchPriority={i<2?'high':'auto'}
             referrerPolicy="no-referrer" onError={()=>setFailedPhotos(previous=>new Set(previous).add(photo.url))}/></span>
             : picker || placesOnly || item.origin==='online' && resolvedRemote!==remote ? <span className="qr-place-visual" aria-hidden="true"><Icon name={picker ? item.origin==='manual'?'plus':'map-pin' : 'pin'} size={19}/></span>
             : <PlaceThumb place={item.place} resolve={item.origin==='online'}/>}<span><strong>{item.origin==='manual' ? (picker?'仅记录名称':'记录「'+item.place.label+'」')

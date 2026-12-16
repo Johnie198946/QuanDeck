@@ -425,6 +425,106 @@
       "path": "ui/workbench/storyMap/art/field-researcher-binoculars.png",
       "sha256": "5c4bd6eb1a67cec2530e3ce70ee266681dbea80ad2876cf54cacf731dc73615d",
       "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/osaka-castle.jpg",
+      "sha256": "f9a3eaf115a1f972ec475e3d82528052de030026ddf3e6f1112bf282a78676a2",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kyoto-tower.jpg",
+      "sha256": "8a7acbafced541f798c003a32c47cdc04d518c7f06a9dfc726199f5abc339e25",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/shanghai-hongqiao.jpg",
+      "sha256": "39c260c4e8b0b77df90937dde2c9cece8dbdcdb39fcd95ce94f7e34620293c2c",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/shin-osaka.jpg",
+      "sha256": "5f33902d9af20edbf7e043c101c427f61f737cc80b114a2640533a8b7700d215",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kansai-airport.jpg",
+      "sha256": "877f02f41d1d5f3ff9f8f98a3e5ab3d56a4d674f27f2249e24ee678ef3c0f3de",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/tokyo-station.jpg",
+      "sha256": "9d5d6eee5e007564c3f10169227a1c78175b73657dc8af292f683636b4b1a4b5",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/skytree.jpg",
+      "sha256": "11a6cea708c363556f126ddea564fdda48bbd61270dab4a8d0bd8a6914506917",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/hongqiao-airport.jpg",
+      "sha256": "9ad4167186e0f7286e89bd51e78a727b1373e0d41dcbbf5b961699226c609d38",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kyoto-station.jpg",
+      "sha256": "4ecbfcc2418c596b9064657c589c0e9cf012b09c55dc24e9702e805ec6780297",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/osaka-station.jpg",
+      "sha256": "50d116cd8c7f2842d5c5fcc52e342a0c9a33dfb540bb3e30a9372f69e51efcf7",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kansai-station.jpg",
+      "sha256": "2a7ed7fc002365f3fa03f7c9e6cabb0192d936fad22464945d65cb7d39bfb74c",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kanazawa-station.jpg",
+      "sha256": "e71280e97ba2736b5ac1498ef77e49400b1ca66d98b0c6066aecdd746435497d",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/kiyomizu.jpg",
+      "sha256": "665d354ffd5e6510553e03643f79a854f75d7b90076aea28cea64083a0d6bf3f",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/shanghai-station.jpg",
+      "sha256": "f95d7afdff0a719f88cfa8e29f8592ff09b2c5f4662beaaa2b7f2b42546fa7a5",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/fushimi.jpg",
+      "sha256": "3cad23cd9439dde5bc16306b80f4af1625c33068d0b4a10fda53d823eaa8fe21",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/ocat.jpg",
+      "sha256": "091c1f01b36331f7c4f1c39d46c67befde78bb02f83ab62f2f57f17620227309",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/shinjuku.jpg",
+      "sha256": "ed2833d9bd2e10d073f3831719c1c29a3dd531aac6d1a01965ee1aea8cd2b05b",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/tokyo-tower.jpg",
+      "sha256": "8d30af8ef6cf11f4b63000cf137d0c880c927dac237c1d798c5e841dcca5cd8f",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/pudong-airport.jpg",
+      "sha256": "50de05741847e812978a6a9b1a19fecfa8725a8f44fbeeaed3b36c9017b11d57",
+      "category": "product-artwork"
+    },
+    {
+      "path": "ui/workbench/map/landmarks/arashiyama.jpg",
+      "sha256": "7e1906c242ca8f2b673d9e34293fa7133f55bda282868672b284088c5b159cbf",
+      "category": "product-artwork"
     }
   ]
 }

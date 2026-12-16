@@ -43,7 +43,9 @@ try {
     if(label==='起点') {
       await input.fill('京都站');
       await card.getByRole('status').filter({hasText:'Google 地点查询不可用'}).waitFor();
-      assert.equal(await card.locator('.qr-place-search').getByRole('option').count(),0);
+      const options=card.locator('.qr-place-search').getByRole('option');
+      assert.equal(await options.count(),1);
+      assert.equal(await options.locator('strong').innerText(),'京都站');
     }
     await input.fill(point);
     await card.locator('.qr-place-search').getByRole('option').first().click();

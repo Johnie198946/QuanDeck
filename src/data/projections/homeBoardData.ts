@@ -1,3 +1,4 @@
+import {progressByTask,taskScope,taskForTodo} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
 import { deliveryPresentation, deliverySlotEntry } from '../deliveryPresentation';
@@ -30,7 +31,7 @@ export interface BoardResult {
 }
 export interface BoardCard {
   key: string; projectId?: string; taskId?: string; todoId?: string; noteId?: string;
-  project: string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string;
+  project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string;
   queryLabel?: '回复待确认' | '已完成';
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
   schedule?: AgendaEntry[];
@@ -123,15 +124,17 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
   const represented = new Set<string>();
+  const ownerOf=taskForTodo(projects,legacy);
   for (const snapshot of projects) {
     if (snapshot.project.deletedAt) continue;
     const register = projectRegister(snapshot, now);
     const deliveries = boardResults(snapshot);
+    const progressIndex = progressByTask(snapshot,{notes,lookup:ownerOf});
     const project = snapshot.project.name, projectId = snapshot.project.id;
     for (const node of register.children) {
       if (!node.taskId || node.bucket === 'cancelled') continue;
       const task = snapshot.tasks[node.taskId];
-      const progress = snapshot.plans.filter(plan => !plan.cancelled && plan.taskId === task.id).flatMap(plan => plan.progress ?? []);
+      const progress:ScheduleProgress[] = [...(progressIndex.get(task.id)??[])];
       const sources: BoardSource[] = [];
       for (const input of task.inputs ?? []) {
         const ref = input.noteSource ?? legacy.get(input.id);
@@ -140,8 +143,13 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         const todo = ref?.todoId ? note?.todos?.find(item => item.id === ref.todoId)
           : note?.todos?.find(item => item.lineIndex === ref?.lineIndex && item.text === origin?.[2]);
         if (note && todo) {
-          represented.add(noteKey(note.id, todo.id));
-          progress.push(...(todo.progress ?? []));
+          const owner=ownerOf(note.id,todo.id);
+          if(owner?.project===projectId && owner.task===task.id)represented.add(noteKey(note.id,todo.id));
+          else if(!ref?.todoId){
+            // Legacy transfers predate the persisted checkbox ID.
+            represented.add(noteKey(note.id,todo.id));
+            progress.push(...(todo.progress??[]).filter(point=>!progress.some(p=>p.id===point.id)));
+          }
         }
         // A note transfer stores the original line and notebook title, even if the note is renamed or deleted.
         sources.push({ id:input.id, at:input.at, title:note?.title || origin?.[1] || '任务补充', text:origin?.[2] ?? input.text,
@@ -191,7 +199,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const ownerName = [owners.has('me') && '我', owners.has('agent') && ([...agents].join('、') || 'AI'), owners.has('unassigned') && '待分派'].filter(Boolean).join(' · ');
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
-      cards.push({key:node.key,projectId,project,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,state,owners:[...owners],ownerName,at,
+      cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,state,owners:[...owners],ownerName,at,
         due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,
         progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner,priority:planningTask(snapshot,task.id,child.itemId).priority}))});
     }
@@ -279,7 +287,7 @@ export function agendaDisplayAt(entry: AgendaEntry, today: string, zone: string)
 }
 
 export function boardSearchIndex(card: BoardCard) {
-  return [card.project,card.title,card.noteResult?.text,cardSource(card).label,...(card.schedule ?? []).map(entry => entry.title),card.ownerName,boardCardStatus(card),card.reason,
+  return [card.project,card.subproject,card.title,card.noteResult?.text,cardSource(card).label,...(card.schedule ?? []).map(entry => entry.title),card.ownerName,boardCardStatus(card),card.reason,
     ...card.sources.flatMap(source => [source.title,source.text]), ...card.progress.map(log => log.text),
     ...card.steps.map(step => step.title), ...card.results.flatMap(result => [result.title,result.text])].join('\n').toLocaleLowerCase();
 }

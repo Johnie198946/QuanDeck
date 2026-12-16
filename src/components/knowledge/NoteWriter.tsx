@@ -1,3 +1,4 @@
+import {isShareCover,linkPassage,readShare,sharedPaste} from './sharedLinks';
 import { observeSelectionGesture } from '../ui/selectionGesture';
 import { receiptPassage } from './receiptPassage';
 import { answerEmphasis } from './answerEmphasis';
@@ -38,6 +39,7 @@ import { expandListMarker, paintFormat, sampleFormat, selectedParagraphStyle, ty
 type PictureLayout = (images: string[]) => string;
 
 type WriterOptions = NoteLineActionProps & {
+  onSendCard?:(selection:NoteSelection,body:string)=>Promise<string|undefined>;
   insertedAnswers: NoteExpansion[];
   ideaActions?: IdeaCardActions;
   projects:Snapshot[];uploadBlockImage:(files:File[])=>Promise<OutputAttachment[]>;
@@ -247,7 +249,7 @@ function blankWritingLine(root: HTMLElement, y: number) {
   return edge;
 }
 
-export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
   const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
@@ -654,9 +656,9 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     element.textContent = element.dataset.label;
     return element;
   }
-  function insertLinkCard(url: string, range = lastRange.current) {
+  function insertLinkCard(url: string, range = lastRange.current,shareLabel?:string) {
     setRange(range);
-    const label = window.getSelection()?.toString().trim() || url;
+    const label = shareLabel || window.getSelection()?.toString().trim() || url;
     const element = cardElement('noteLink', url, label);
     document.execCommand('insertHTML', false, element.outerHTML + ' ');
     capture();
@@ -710,6 +712,15 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     if (disabled) return;
     event.preventDefault();
     try {
+      const clipboard=event.clipboardData;
+      const share=sharedPaste(clipboard.getData('text/plain')||clipboard.getData('text/uri-list'),clipboard.getData('text/html'));
+      if(share && (!clipboard.files.length || (clipboard.files.length===1 && isShareCover(clipboard.files[0])))){
+        const s=window.getSelection();
+        const range=s?.rangeCount && content.current?.contains(s.anchorNode)?s.getRangeAt(0).cloneRange():lastRange.current;
+        void readShare(share.url,share.hint,clipboard.files[0]);
+        insertLinkCard(share.url,range,share.label);
+        return;
+      }
       const rich = clipboardPictures(event.clipboardData.getData('text/html'));
       if (rich) {
         const selection = getSelection();
@@ -872,7 +883,13 @@ export function NoteWriter({ revisionHistory, insertedAnswers, ideaActions, proj
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteWriterFigures content={content}/>
-    <NoteInlineCards content={content} noteId={noteId} files={files} incoming={incoming}/>
+    <NoteInlineCards content={content} noteId={noteId} files={files} incoming={incoming}
+      analyzeLink={onSendCard?async node=>{
+        const passage=content.current && linkPassage(content.current,text,node);
+        if(!passage)throw Error('原文有变动，请重新选择卡片。');
+        const message=await onSendCard(passage.selection,text);
+        if(message)throw Error(message);
+      }:undefined}/>
     <NoteLineActions content={content} seed={seed} body={text} disabled={disabled} todos={todos} targetTodo={targetTodo}
       onAddTodo={onAddTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />
     </div>

@@ -1,3 +1,4 @@
+import {routeWaypoint} from './routeWaypoints';
 import type {ReceiptAnchor} from '../noteReceipts';
 import {markdownFileReferences} from '../projectFilePath';
 import {receiptNarrative} from '../receiptNarrative';
@@ -14,7 +15,7 @@ export function directionsMap({stops:labels,mode,source}: ResultRoute):GoogleNot
   const ids=[params.get('origin_place_id'),...(params.get('waypoint_place_ids')?.split('|') ?? []),params.get('destination_place_id')];
   const stops=labels.map((label,i)=>{
     const id=i===labels.length-1 ? ids.at(-1) : i===0 || ids.length===labels.length ? ids[i] : undefined;
-    return {label,...mapCoordinateQuery(label),...(id && /^[\w-]{1,256}$/.test(id) && {placeId:id})};
+    return routeWaypoint({label,...mapCoordinateQuery(label),...(id && /^[\w-]{1,256}$/.test(id) && {placeId:id})});
   });
   return {from:stops[0],to:stops[stops.length-1],mode,stops,
     legs:stops.slice(1).map((_,i)=>({from:i,to:i+1,mode}))};
@@ -89,6 +90,17 @@ export function savedMapContent(body:string,links:readonly {url:string;label?:st
   return {text,places,routes};
 }
 
+// A single Google directions link often flattens a mixed bus + walk
+// answer into one mode. Keep the richer route tied to this reply only.
+export function receiptLinkRoute(reply:ReceiptAnchor['receipts'][number]|undefined,link:ResultRoute) {
+  const routes=reply?.travelCards?.flatMap(card=>card.kind==='route' && card.provider!=='amap'?[card]:[])??[];
+  const exact=routes.find(card=>card.sourceUrl===link.source);
+  if(exact)return atlasNoteMap(exact);
+  if(reply && routes.length===1 && taskResultRoutes(reply.text,reply.entry?.record.links??[]).length===1)
+    return atlasNoteMap(routes[0]);
+  return {...directionsMap(link),showSequence:true};
+}
+
 export function receiptMapData(anchors:readonly ReceiptAnchor[], context?:string, edits?:Readonly<Record<string,string>>) {
   const points=new Map<string,GoogleNotePoint>();
   const routes=new Map<string,GoogleNoteRoute>();
@@ -116,7 +128,11 @@ export function receiptMapData(anchors:readonly ReceiptAnchor[], context?:string
     }
     const links=row.entry?.record.links ?? [];
     const {text,places,routes:linkedRoutes}=savedMapContent(body,links);
-    for(const route of linkedRoutes)addRoute(route);
+    const authored=cards?.filter(c=>c.kind==='route' && c.provider!=='amap')??[];
+    const publicLinks=taskResultRoutes(text,links);
+    if(!(authored.length===1 && publicLinks.length===1 && linkedRoutes.length===1)){
+      for(const route of linkedRoutes)addRoute(route);
+    }
     for(const point of places)addPoint(point);
     if(!cards?.some(c=>c.kind==='places') && travelSubject.test([anchor.quote,row.title,text.split('\n',1)[0]].join(' '))) {
       const headings=placesFromHeadings(text,context);

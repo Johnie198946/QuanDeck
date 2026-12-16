@@ -8,6 +8,14 @@ import { normalFileLimit, readOutputBlob, saveOutputFile } from './outputFiles';
 import type { OutputAttachment } from './types';
 
 const inlineImage = /!\[[^\]\n]*\]\(attachment:([\w-]+)\)/gu;
+// Labels are display-only. The exact source and attachment IDs remain on the selection.
+export function noteQuoteLabel(value:string) {
+  let images=0,files=0;
+  const text=value.replace(inlineImage,()=>{images++;return '';})
+    .replace(/\[[^\]\n]*\]\(attachment:[\w-]+\)/gu,()=>{files++;return '';})
+    .replace(/\[([^\]]+)\]\(<https?:\/\/[^>]+> "预览卡片"\)/gu,'$1').trim();
+  return text || [images && images+' 张图片',files && files+' 个附件'].filter(Boolean).join(' · ') || value;
+}
 export const isNoteImage = (file:Pick<OutputAttachment,"type">) => /^image\/(png|jpeg|gif|webp)$/i.test(file.type);
 const isApplePhoto = (file:OutputAttachment) => /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
 
