@@ -13,10 +13,10 @@ export interface NoteOrganization {
   name?:string;
   personal?:boolean;
   personalGoal?:string;
-  breakdown?:{instruction:string;agentId:string;plan:SubprojectPlan};
 }
 export type SubprojectEdit={kind:'subproject';expectedRevision:number} & (
-  {action:'add';name:string;task?:string} | {action:'rename';id:string;name:string} |
+  {action:'add';name:string;task?:string;goal?:string;agentId?:string} |
+  {action:'revise';taskId:string;expectedVersion:number;title:string;goal:string;agentId?:string} | {action:'rename';id:string;name:string} |
   {action:'move';taskId:string;id?:string} | {action:'remove';id:string});
 
 const fold=(title:string)=>title.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
@@ -50,8 +50,20 @@ export function readSubprojectPlan(data:unknown):SubprojectPlan {
   return {groups};
 }
 
-// Match only the user's instruction. Pasted material, quotes and model output
-// cannot switch a normal request into a project-creation command.
+// Only preselect a likely destination. The user still confirms scope and creation.
+export function projectIntent(text:string){
+  const match=/^(?:我要|我想|计划|我们要)(?:完成|推进|启动|筹备|开展)?([^。！？\n]{1,48}?)(?:的)?(升级|改造|改版|建设|上线|筹备)(?:工作|项目|计划)?[。！\s]*$/u.exec(text.trim());
+  const topic=match?.[1].trim();
+  if(!match||!topic||/不要|暂不|无需|不用|是否|别做/u.test(topic))return;
+  return {topic,name:topic+match[2]};
+}
+export function projectDestination(intent:ReturnType<typeof projectIntent>,projects:Snapshot[]){
+  if(!intent)return;
+  const key=(name:string)=>fold(name).replace(/\s+/gu,'');
+  const found=projects.filter(row=>!row.project.deletedAt&&[intent.topic,intent.name].some(name=>key(name)===key(row.project.name)));
+  return found.length===1?found[0].project.id:'';
+}
+
 export function asksToOrganize(instruction:string) {
   if(/(?:不要|不用|别|暂不|仅建议|只(?:需|要)?分析|先不).{0,8}(?:拆|建|创建|管理|生成)/u.test(instruction))return false;
   return /(?:拆解|拆成|拆分|分解|划分|分成|建立|创建|新建|生成|建成|列为).{0,32}(?:子项目|子任务|任务结构|任务树)|(?:子项目|子任务|任务结构).{0,24}(?:帮你管|建起来|管理起来)|(?:拆|分解).{0,50}帮你管/su.test(instruction);
@@ -92,11 +104,38 @@ function createItem(snapshot:Snapshot,name:string,spec:SubprojectTask,request:st
 
 export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:string) {
   const all=snapshot.projectPlanning?.subprojects??[];
+  if(edit.action==='revise'){
+    const task=snapshot.tasks[edit.taskId];
+    const state=snapshot.collaboration?.tasks[edit.taskId];
+    if(!task?.subprojectId || !state || state.archived || state.version!==edit.expectedVersion ||
+      state.status!=='ready' || task.sessionIds.length || state.activeRunId || state.latestSubmissionId ||
+      task.completion || task.manualClosure || task.noteWork || task.firstExecutionAt || task.scheduleDispatch ||
+      snapshot.orchestrations?.[task.id] || (!task.personalChecklist && !task.plannedAgentId))
+      throw Error('任务已有新进展，请在任务详情核对。');
+    const title=line(edit.title,'任务名称',160),goal=line(edit.goal,'完成条件',1800);
+    const agentId=edit.agentId===undefined?undefined:line(edit.agentId,'执行者',180);
+    const spec=snapshot.collaboration!.specs.find(s=>s.key===task.id && s.revision===state.specRevision);
+    const result=applyCollaboration(snapshot,{projectId:snapshot.project.id,type:'revise_task',
+      taskId:task.id,expectedVersion:edit.expectedVersion,idempotencyKey:eventId,
+      payload:{goal,criteria:spec?.criteria??[],owner:agentId?'agent':'me',reason:'调整子项目任务与负责人'}},{kind:'human'});
+    if(!result.ok)throw Error(result.message||'任务未更新。');
+    const saved=snapshot.tasks[edit.taskId];
+    saved.title=title;
+    snapshot.collaboration!.tasks[saved.id].title=title;
+    if(agentId){saved.plannedAgentId=agentId;delete saved.personalChecklist;}
+    else {saved.personalChecklist=true;delete saved.plannedAgentId;}
+    for(const slot of snapshot.plans)if(slot.id===saved.schedulePlanId && slot.taskId===saved.id)slot.title=title;
+    (saved.inputs??=[]).push({id:eventId,at:new Date().toISOString(),text:['用户更新任务要求',title,goal].join('\n')});
+    return '更新子项目任务「'+title+'」';
+  }
   if(edit.action==='add') {
     const name=nameOf(edit.name);
     if(edit.task!==undefined){
       const title=line(edit.task,'任务名称',160);
-      createItem(snapshot,name,{title,goal:title,owner:'me'},eventId);
+      const agent=edit.agentId===undefined?undefined:line(edit.agentId,'执行者',180);
+      const goal=edit.goal===undefined?title:line(edit.goal,'完成条件',1800);
+      const created=createItem(snapshot,name,{title,goal,owner:agent?'agent':'me'},eventId);
+      if(agent)created.plannedAgentId=agent;
       return '在「'+name+'」添加任务 '+title;
     }
     if(all.some(item=>fold(item.name)===fold(name)))throw Error('已有同名子项目。');
@@ -124,30 +163,33 @@ export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:str
 
 // Run only inside the repository's project transaction. There is no second
 // project or checklist store. All tasks live on this project's ledger.
-export function registerNotePlan(snapshot:Snapshot,origin:NoteTaskOrigin,text:string,files:OutputAttachment[]):NoteDispatchRegistration {
-  const config=origin.organization!,breakdown=config.breakdown!;
-  if(!origin.noteSource || origin.dispatch || origin.continuation || config.personal || config.name || origin.schedule)throw Error('请单独发送拆分要求。');
+export function createSplitTasks(snapshot:Snapshot,origin:Pick<NoteTaskOrigin,'key'|'title'|'noteSource'|'logic'|'noteImageIds'|'customTags'>,
+  text:string,files:OutputAttachment[],breakdown:{instruction:string;agentId:string;plan:SubprojectPlan},expectedRevision:number,outlineId:string):NoteDispatchRegistration {
   const instruction=line(breakdown.instruction,'拆分要求',8000);
   const agentId=line(breakdown.agentId,'规划者',180);
   const request=hashText(JSON.stringify([origin.key,instruction,files.map(file=>[file.name,file.size,file.type])]));
-  const prior=Object.values(snapshot.tasks).filter(t=>t.breakdownKey===request && !snapshot.collaboration?.tasks[t.id]?.archived);
-  if(prior.length)return {ok:true,taskId:prior[0].id,message:'已在帮你管中创建过这组任务。',createdCount:prior.length,groupCount:new Set(prior.map(t=>t.subprojectId)).size};
-  checkOrganization(snapshot,config);
+  if(!outlineId || !snapshot.projectPlanning?.outlines?.some(row=>row.id===outlineId && !row.questions.length))
+    throw Error('请先打开草案确认本次拆分。');
+  if(Object.values(snapshot.tasks).some(t=>t.breakdownKey===request))
+    throw Error('同一要求已有拆分记录，请核对原任务或修改拆分要求。');
+  checkOrganization(snapshot,{expectedRevision});
   const plan=readSubprojectPlan(breakdown.plan);
   const tasks:string[]=[];
+  const approvedAt=new Date().toISOString();
   for(const group of plan.groups)for(const spec of group.tasks) {
     const key='plan-'+hashText(JSON.stringify([request,group.name,spec.title]));
     const task=createItem(snapshot,group.name,spec,key);
     task.breakdownKey=request;
+    task.splitApproval={at:approvedAt,outlineId};
     if(spec.owner==='agent')task.plannedAgentId=agentId;
     task.attachments=structuredClone(files);
     task.inputs=[{id:key,at:task.createdAt,noteSource:structuredClone(origin.noteSource),
       ...(files.length && {attachments:structuredClone(files)}),...(origin.noteImageIds && {noteImageIds:origin.noteImageIds}),
       ...(origin.logic?.length && {noteLogic:structuredClone(origin.logic)}),
-      text:['来自笔记《'+origin.title+'》',text,'子项目 · '+group.name,'本项任务 · '+spec.title,spec.goal].join('\n')}];
+      ...(origin.customTags?.length && {noteCustomTags:structuredClone(origin.customTags)}),
+      text:[origin.noteSource?'来自笔记《'+origin.title+'》':'项目拆分 · '+origin.title,text,'子项目 · '+group.name,'本项任务 · '+spec.title,spec.goal].join('\n')}];
     tasks.push(task.id);
   }
-  snapshot.projectPlanning!.revision++;
   return {ok:true,taskId:tasks[0],createdCount:tasks.length,groupCount:plan.groups.length,
     message:'已在帮你管创建 '+plan.groups.length+' 个子项目、'+tasks.length+' 项任务。'};
 }

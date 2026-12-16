@@ -1,3 +1,4 @@
+import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
 import { dateInZone } from '../../data/timeline';
@@ -26,7 +27,7 @@ interface Props {
   projects: Snapshot[];
   onOpenProject: (id: string) => void;
   onOpenIdea: (id: string) => void;
-  onOpenNoteTodo: (noteId: string, todoId?: string, lineIndex?: number, quote?: string) => void;
+  onOpenNoteTodo: OpenNoteSource;
   onOpenQuestion: (noteId:string,answerId:string)=>void;
   onOpenBoardTask: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
   onOpenMonitor: (id: string) => void;

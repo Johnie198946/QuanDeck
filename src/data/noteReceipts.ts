@@ -1,3 +1,4 @@
+import { needsSplitReview } from './splitReview';
 import { deliveryPresentation, deliverySlotEntry } from './deliveryPresentation';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
 import { legacyNoteSources, type NoteSourceRef } from './noteTaskSource';
@@ -11,6 +12,9 @@ import { taskKey } from './collaboration';
 import type { Session, Snapshot } from './types';
 
 import {noteTravelReplyFields, type NoteTravelReplyFields} from './noteTravelContext';
+
+export const resultReceiptId=(projectId:string,taskId:string,record:{id:string;at:string})=>
+  JSON.stringify([projectId,taskId,'result',record.id,record.at]);
 
 export interface NoteReceipt extends NoteTravelReplyFields {
   replyTurn?: {sessionId:string; runId:string; roundId:string; confirmed:boolean};
@@ -100,6 +104,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
     const sources = new Map<string, ReceiptAnchor[]>();
     const byAnchor = new Map<string, ReceiptAnchor>();
     for (const task of Object.values(snapshot.tasks)) {
+      if (needsSplitReview(snapshot, task)) continue;
       const noteIds = new Set<string>();
       for (const input of task.inputs ?? []) {
         const ref: NoteSourceRef | undefined = input.noteSource ?? legacy.get(input.id);
@@ -152,7 +157,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
       if (!target) return;
       const { record }=entry;
       const repair = automaticReceiptRepair(snapshot, entry.artifactId);
-      add(target,{ id:JSON.stringify([projectId,taskId,'result',record.id,record.at]), kind:'成果',
+      add(target,{ id:resultReceiptId(projectId,taskId,record), kind:'成果',
         title:record.title, text:record.text, at:record.at, entry, projectId, projectName, taskId, itemId:record.itemId, resultId,
         ...(repair && repair.state !== 'needs_help' && {silent:true}) });
     };
@@ -198,8 +203,16 @@ export function projectNoteReceipts(projects: Snapshot[], notes: KnowledgeNote[]
   return projectNoteActivity(projects, notes, now).receipts;
 }
 
+// Confirmation may have happened outside the note, on another screen. It
+// acknowledges that exact turn only. Keep the receipt available to map,
+// agenda and history readers, even when this device never opened it.
+export function isUnreadReceipt(row: NoteReceipt, read?: readonly string[] | ReadonlySet<string>) {
+  if (row.silent || row.replyTurn?.confirmed) return false;
+  return !read || !('has' in read ? read.has(row.id) : read.includes(row.id));
+}
+
 export function unreadReceiptCount(anchors: ReceiptAnchor[] | undefined, read: readonly string[] = []) {
   const seen=new Set(read), ids=new Set<string>();
-  for (const anchor of anchors ?? []) for (const r of anchor.receipts) if (!r.silent && !seen.has(r.id)) ids.add(r.id);
+  for (const anchor of anchors ?? []) for (const r of anchor.receipts) if (isUnreadReceipt(r,seen)) ids.add(r.id);
   return ids.size;
 }

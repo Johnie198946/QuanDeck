@@ -1,3 +1,4 @@
+import symbols from '../../../desktop/app/travel-symbols.json';
 import { airplanePath } from '../../data/maps/transportShapes';
 import type { ReactNode } from "react";
 
@@ -15,6 +16,7 @@ export type IconName =
   | "trash"
   | "plane"
   | "airplane"
+  | "shopping-bag"
   | "fork-knife"
   | "bed"
   | "coffee"
@@ -75,11 +77,12 @@ export const airplaneGlyph = <g transform="rotate(38 12 12)">
   </g>;
 
 const PATHS: Record<IconName, ReactNode> = {
-  "fork-knife": <path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12 0V3c-3 2-4 5-4 9h4"/>,
-  bed: <path d="M3 18v3m18-3v3M3 5v13h18v-5a2 2 0 0 0-2-2h-7v7M5 11h5V7H5z"/>,
-  coffee: <path d="M3 20h18M5 5h11v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Zm11 1h2a3 3 0 1 1 0 6h-2"/>,
-  train: <><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 4v7M8 18l-2 3m10-3 2 3M8 14h1m6 0h1"/></>,
-  "map-pin": <><path d="M19 9.5c0 4.9-7 11-7 11s-7-6.1-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="9.5" r="2.2"/></>,
+  "shopping-bag": <path d={symbols["shopping-bag"]}/>,
+  "fork-knife": <path d={symbols["fork-knife"]}/>,
+  bed: <path d={symbols["bed"]}/>,
+  coffee: <path d={symbols["coffee"]}/>,
+  train: <path d={symbols["train"]}/>,
+  "map-pin": <path d={symbols["map-pin"]}/>,
   map: <path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2V5Zm6-2v15m6-12v15" />,
   bookmark: <path d="M6 4.5h12v15l-6-4-6 4z"/>,
   "thumb-up": <path d="M7 10v10H3V10Zm0 1 5-8c2.4 0 3 1.1 2.5 3.1l-.8 3.4H20a1.5 1.5 0 0 1 1.5 1.8l-1.3 6.9A2 2 0 0 1 18.2 20H10L7 19"/>,
@@ -244,7 +247,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
-  star: <path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8Z" />,
+  star: <path d={symbols["star"]}/>,
   pin: (
     <>
       <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3Z" />

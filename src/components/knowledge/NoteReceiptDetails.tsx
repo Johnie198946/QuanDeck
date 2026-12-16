@@ -107,7 +107,7 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
       <Icon name="expand" size={14}/>查看完整成果
     </ResultReviewEntry>;
     return <CompactDelivery key={record.id} project={project} entry={entry} taskId={taskId} body={body} hasEvidence={!!evidence}
-      actions={<>{compactAction}{!selection && <>{accept}{reply}</>}</>} fullReview={fullReview}
+      actions={<>{compactAction}{!selection && accept}{reply}</>} fullReview={fullReview}
       showReply={showReply && !closure}>{document}</CompactDelivery>;
   }
   const previous = lastResultReply(project, entry);

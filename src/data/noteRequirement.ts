@@ -51,7 +51,8 @@ export function noteRequirement(text: string, executeAnswer = false) {
   const replyRequest = /翻译|解释|说明|总结|归纳|对比|比较|查询|核实|核验|核算|查证|查找|查一下|推荐|要多久|怎么去|哪里好玩|列出|列举|回答|建议|选一条路线|算出|告诉我|是什么意思|怎么回复|如何回复|\b(?:translate|summarize|compare|explain|recommend|look up|how long)\b/iu;
   const intent = goal.replace(/[「“][^」”\n]*[」”]|`[^`\n]+`/gu,'');
   const explicitlyText = /^(?:请(?:帮我)?|帮我)?(?:将|把)?[^。！？\n]{0,180}翻译(?:成|为|一下)(?:英语?|中文|日语?|法语?|西班牙语|德语)?[。！？]?$/u.test(intent)
-    || /^(?:请)?(?:只|仅)(?:需|要|用)?(?:用文字)?(?:回复|回答|解释|说明)/u.test(intent);
+    || /^(?:请)?(?:只|仅)(?:需|要|用)?(?:用文字)?(?:回复|回答|解释|说明)/u.test(intent)
+    || /^(?:请)?(?:只|仅)(?:需|要|用)?文字(?:回复|回答|解释|说明)/u.test(intent) && !editRequest.test(intent);
   const actionRequested = !explicitlyText && (editRequest.test(intent) || !!capability);
   const textReply = explicitlyText || (!actionRequested && replyRequest.test(intent));
   const criteria = fields.criteria.map(value=>value.replace(/^[-*•]\s+/u,''));

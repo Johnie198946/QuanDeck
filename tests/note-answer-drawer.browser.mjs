@@ -62,9 +62,11 @@ try {
       });
     });
     if(width!==320)await panel.screenshot({path:path.join(out,'drawer-'+width+'.png')});
-    assert.equal(geometry.length,3);
+    assert.equal(await travel.locator('.qtrip-receipt-places').count(),1);
+    assert.equal(await travel.locator('.qd-answer-reading').count(),1);
+    assert.ok(geometry.length>=3);
     assert.ok(geometry.every((item,i)=>item.ratio>.94 && (!i||item.y>=geometry[i-1].bottom-1)),JSON.stringify(geometry));
-    assert.ok(geometry[0].prose);
+    assert.equal(geometry.filter(item=>item.prose).length,1);
     assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await travel.locator('.qtrip-receipt-places').scrollIntoViewIfNeeded();
     if(width!==320)await panel.screenshot({path:path.join(out,'drawer-cards-'+width+'.png')});

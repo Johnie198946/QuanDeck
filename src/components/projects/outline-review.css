@@ -1,0 +1,85 @@
+dialog.qo-dialog[open] {
+  --qo-soft:var(--qr-canvas,var(--qd-inset));--qo-fg:var(--qr-ink,var(--qd-text));--qo-border:var(--qr-line,var(--qd-line));
+  --qo-secondary:var(--qr-muted,var(--qd-muted));
+  display:flex;flex-direction:column;margin:auto;padding:0;border:0;border-radius:22px;overflow:hidden;
+  background:var(--qd-bg);color:var(--qo-fg);box-shadow:0 16px 60px #0002;width:min(690px,calc(100vw - 24px));
+  max-height:calc(100dvh - 44px);font-size:14px;line-height:1.5;
+}
+dialog.qo-dialog.qo-small {width:min(516px,calc(100vw - 24px))}
+.qo-dialog::backdrop {background:#0006}
+.qo-dialog > header {display:grid;grid-template-columns:36px 1fr 36px;align-items:center;flex:none;padding:14px 18px;border-bottom:1px solid var(--qo-border)}
+.qo-dialog h2 {font-size:18px;font-weight:660;text-align:center;margin:0}
+.qo-dialog :is(.qo-icon,[data-qd-dismiss]) {width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:inherit;justify-self:center}
+.qo-dialog :is(.qo-icon,[data-qd-dismiss]):hover {background:var(--qo-soft)}
+.qo-dialog .qo-icon {color:var(--qo-secondary)}
+.qo-dialog .qo-body {overscroll-behavior:contain;overflow:auto;padding:18px 24px;min-height:0}
+.qo-dialog .qo-body h3 {font-size:18px;font-weight:630;margin-bottom:10px}
+.qo-dialog .qo-body > label {display:flex;align-items:center;gap:15px;font-size:13px;margin-top:14px}
+.qo-dialog .qo-body > label select {flex:1}
+.qo-dialog :is(input,textarea,select) {padding:9px 12px;min-width:0;line-height:1.5;border:1px solid var(--qo-border);border-radius:13px;color:inherit;background:transparent}
+.qo-dialog textarea {width:100%;display:block;resize:vertical;field-sizing:content;max-height:150px}
+.qo-dialog :is(input,textarea,select):focus {outline:0;border-color:var(--qo-fg)}
+.qo-dialog .qo-crumb,.qo-dialog .qo-crumb button {display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+.qo-dialog .qo-crumb button {max-width:100%;padding:5px 10px;background:var(--qo-soft);border-radius:18px;overflow-wrap:anywhere}
+.qo-dialog .qo-crumb button:hover {text-decoration:underline}
+.qo-dialog .qo-crumb small {margin-left:auto;font-size:12px;color:var(--qo-secondary)}
+.qo-dialog .qo-scope {margin-top:13px;overflow-wrap:anywhere}
+.qo-dialog .qo-scope summary {font-size:19px;font-weight:630;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;cursor:pointer;list-style:none;letter-spacing:-.02em}
+.qo-dialog .qo-scope p,.qo-dialog .qo-history small {font-size:13px;white-space:pre-line;color:var(--qo-secondary);margin:6px 0;display:block}
+.qo-dialog .qo-thinking {margin:18px 0 6px;display:flex;gap:12px;overflow-wrap:anywhere;font-size:14px}
+.qo-dialog .qo-thinking > span {flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--qr-review,#704897) 12%,var(--qd-bg))}
+.qo-dialog .qo-thinking p {margin:4px 0;color:var(--qo-secondary)}
+.qo-dialog .qo-thinking ol {margin:12px 0 0 16px;list-style:decimal}
+.qo-dialog .qo-thinking li {margin-bottom:8px}
+.qo-dialog .qo-history {margin:6px 0 0 44px;font-size:13px;overflow-wrap:anywhere}
+.qo-dialog .qo-history summary {cursor:pointer;font-weight:580}
+.qo-dialog .qo-tree {border:0;margin:18px 0 0;padding:0;min-width:0}
+.qo-tree section {border-top:1px solid var(--qo-border);padding:14px 0}
+.qo-tree header,.qo-tree ol > li {display:grid;grid-template-columns:26px 1fr 32px;gap:0 8px;align-items:center}
+.qo-tree header > span {display:grid;place-items:center;width:25px;height:25px;color:var(--qd-bg);background:var(--qo-fg);border-radius:50%;font-size:13px}
+.qo-dialog .qo-tree :is(input,textarea) {padding:5px 7px;border-radius:9px;border-color:transparent}
+.qo-dialog .qo-tree :is(input,textarea):hover {background:var(--qo-soft)}
+.qo-dialog .qo-tree :is(input,textarea):focus {border-color:var(--qo-border)}
+.qo-dialog .qo-tree header input {font-weight:630;font-size:16px}
+.qo-dialog .qo-tree ol {padding:0 0 0 20px;list-style:none;border-left:1px solid var(--qo-border);margin:6px 0 7px 12px}
+.qo-dialog .qo-tree li {grid-template-columns:minmax(0,1fr) minmax(75px,auto) 32px;padding:5px 0}
+.qo-dialog .qo-tree li input {font-weight:550}
+.qo-dialog .qo-tree li textarea {grid-column:1/3;min-height:30px;color:var(--qo-secondary);font-size:13px;resize:none}
+.qo-dialog .qo-tree select {padding:4px 8px;border:0;background:var(--qo-soft);border-radius:24px;font-size:12px;max-width:150px;text-overflow:ellipsis}
+.qo-dialog .qo-tree select[data-owner=agent] {background:color-mix(in srgb,var(--qr-review,#704897) 10%,var(--qd-bg))}
+.qo-add,.qo-inbox button,.qo-dialog footer,.qo-refine {display:flex;align-items:center;gap:8px}
+.qo-dialog .qo-add {font-size:13px;padding:6px 12px;border-radius:20px;background:var(--qo-soft);margin-left:38px}
+.qo-dialog .qo-tree > .qo-add {margin:0;background:transparent;border:1px solid var(--qo-border)}
+.qo-dialog .qo-refine {margin:5px 24px 2px;flex:none;padding:7px;border:1px solid var(--qo-border);border-radius:21px;box-shadow:0 2px 10px #00000009;align-items:end}
+.qo-dialog .qo-refine:focus-within {border-color:var(--qo-fg)}
+.qo-dialog .qo-refine textarea {border:none;padding:6px 9px;max-height:min(100px,19dvh);resize:none}
+.qo-dialog .qo-send {display:grid;place-items:center;flex:none;border-radius:50%;height:34px;width:34px;background:var(--qo-fg);color:var(--qd-bg)}
+.qo-dialog .qo-send:disabled {color:var(--qo-secondary);background:var(--qo-soft)}
+.qo-dialog > footer {padding:16px 24px 20px;justify-content:space-between;gap:10px;flex:none;flex-wrap:wrap}
+.qo-dialog > footer small {font-size:12px;color:var(--qo-secondary);margin-right:auto}
+.qo-dialog > footer .qd-btn {border-radius:24px;font-size:14px;min-height:40px;padding:0 17px}
+.qo-dialog > footer .qd-btn.primary {background:var(--qo-fg);color:var(--qd-bg);margin-left:auto}
+.qo-dialog > footer .qd-btn:disabled {opacity:.4}
+.qo-dialog p[role=alert] {padding:5px 24px;color:var(--qr-danger,#b23830);max-height:68px;overflow:auto}
+.qo-dialog .qo-done {text-align:center;padding:30px 20px}
+.qo-dialog .qo-done svg {margin:0 auto 12px;color:var(--qr-success,#24704d)}
+.qo-dialog .qo-done strong {font-size:18px}
+.qo-dialog .qo-done p {margin:8px 0 0;color:var(--qo-secondary)}
+.qo-inbox {display:grid;min-width:0;gap:5px;flex:none;margin:8px 0}
+.qo-inbox button.qo-notice {text-align:left;min-width:0;border-radius:14px;background:var(--qr-canvas,var(--qd-inset));border:1px solid var(--qr-line,var(--qd-line));font-size:13px;line-height:1.45;padding:10px 14px;color:var(--qr-ink,var(--qd-text))}
+.qo-inbox .qo-notice strong {flex:none;font-weight:600}
+.qo-inbox .qo-notice svg {flex:none}
+.qo-inbox .qo-notice span {min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--qr-muted,var(--qd-muted))}
+.qo-inbox .qo-notice:hover {background:var(--qr-hover,var(--qd-inset))}
+@keyframes qo-arrive {from{opacity:0;transform:translateY(8px) scale(.988)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){html:not([data-reduced-motion="true"]) .qo-dialog[open]{animation:qo-arrive .22s ease-out}}
+@media(max-width:610px),(max-height:540px){
+  .qo-dialog .qo-body,.qo-dialog > footer {padding:12px 14px}
+  .qo-dialog .qo-refine {margin-inline:14px}
+  .qo-dialog > header {padding:8px 10px}
+  .qo-dialog > footer small {display:none}
+  .qo-dialog > footer .qd-btn {padding-inline:12px;font-size:13px}
+  .qo-dialog .qo-tree ol {padding-left:6px;margin-left:4px}
+  .qo-dialog .qo-tree li {gap:2px;grid-template-columns:minmax(0,1fr) minmax(65px,auto) 30px}
+  .qo-dialog .qo-tree select {max-width:89px}
+}

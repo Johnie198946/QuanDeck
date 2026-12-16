@@ -1,3 +1,4 @@
+import {fieldNames} from '../../data/ledgerFieldNames';
 import {useMemo,useState} from 'react';
 import type {LedgerRow} from '../../data/collaboration';
 import type {Snapshot} from '../../data/types';
@@ -63,9 +64,8 @@ function PreviewContent({packet}:{packet:ReturnType<typeof projectDispatchRecord
       {!!rules.length && <><dt>生效条件</dt><dd>{rules.map(rule=><p key={rule.id}>{rule.text}</p>)}</dd></>}
       {!!ledger.dimensions.length && <><dt>已核对字段</dt><dd>{ledger.dimensions.map(d=>
         <div key={d.id}><small>{d.inputId?'输入':d.key?'任务':'项目'} · v{d.revision}</small>
-          {Object.entries(d.values).map(([field,value])=><p key={field}>{field}　{value}</p>)}
+          {Object.entries(d.values).map(([field,value])=><p key={field}>{fieldNames.get(field)??field}　{value}</p>)}
           {d.metrics.map(m=><p key={m.name}>{m.name}　目标 {m.target}{m.unit}{m.actual && ' · 实测 '+m.actual+m.unit}</p>)}</div>)}</dd></>}
-      {!!ledger.outputLinks.length && <><dt>采用依据</dt><dd>已核对 {ledger.outputLinks.length} 份输出</dd></>}
       {!!ledger.transfers.length && <><dt>上游交接</dt><dd>{ledger.transfers.length} 条有效交接</dd></>}
       <dt>任务范围</dt><dd>{selected.map(item=><p key={item.key}>{item.key===current?'本次 · ':''}{item.title} · v{item.specRevision}</p>)}</dd>
       {active && <><dt>当前状态</dt><dd>{workStateNames[active.state]??active.state}</dd></>}
@@ -75,7 +75,6 @@ function PreviewContent({packet}:{packet:ReturnType<typeof projectDispatchRecord
       {!!files.length && <><dt>附件索引</dt><dd>{files.map(file=><p key={file.id}>{file.name}</p>)}</dd></>}
       {!!accepted.length && <><dt>已验收</dt><dd>{accepted.map(item=><p key={item.id}>{item.title}</p>)}</dd></>}
     </dl>
-    <details><summary>查看交接原文</summary><pre tabIndex={0}>{doc}</pre>
-      <small>记忆校验值　{hashText(doc).slice(0,12)}</small></details>
+    <small>交接版本　{hashText(doc).slice(0,12)}</small>
   </div>;
 }

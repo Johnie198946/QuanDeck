@@ -192,6 +192,8 @@ try {
       await back.click();
       await page.getByRole('button',{name:title,exact:true}).click();
       await marker.waitFor();
+      // Let the editor's intersection callback settle before checking the user's selection.
+      await page.waitForTimeout(300);
       assert.equal(await map.getByRole('combobox').locator('option:checked').textContent(),'2. 轮渡时刻表');
       assert.equal(await page.evaluate(()=>window.mapCalls.frame),3,'reopening restores the selected route session');
       await back.click();

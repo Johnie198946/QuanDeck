@@ -63,7 +63,7 @@ export {priorityStartAction,startConfirmedTask} from './taskConfirmation';
 
 export { analysisNoteId as projectAnalysisNoteId } from "./projectAnalysisIdentity";
 
-export {readSubprojectPlan} from './subprojects';
+export {readOutlineResponse,readOutlineContent,planningContext} from './projectOutlines';
 export {validateTaskAttachments} from './taskAttachments';
 
 export {markdownResults} from './markdownResults';

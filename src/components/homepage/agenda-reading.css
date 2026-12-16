@@ -60,3 +60,8 @@
   .qh-agenda-dialog > .qh-record-dialog-head, .qh-agenda-dialog .qh-reading-main {padding: 12px 16px}
   .qh-agenda-dialog .qh-reading-tools {padding: 8px 16px}
 }
+
+.qh-reading-origin {display: flex; align-items: flex-start; gap: 12px; border-top: 1px solid var(--qr-line)}
+.qh-reading-origin > .qh-reading-disclosure {flex: 1; border-top: 0}
+.qh-reading-origin > button {display: inline-flex; gap: 4px; align-items: center; flex: none; border-radius: 999px; margin-top: 4px; padding: 6px 9px; color: var(--qr-ink); font-size: 12px; line-height: 18px; font-weight: 550}
+.qh-reading-origin > button:hover {background: var(--qr-hover)}

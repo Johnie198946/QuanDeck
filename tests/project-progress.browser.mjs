@@ -41,8 +41,14 @@ try{
     const {projectId}=await api.createProject({name});
     const groups=['展厅视觉升级','竞争分析','Demo 制作'].map((name,i)=>({name,
       tasks:(i===1?['内部洞察','外部洞察']:[i?'录制演示':'确认展示方案']).map((title,j)=>({title,goal:title+'的评审稿',owner:j?'agent':'me'}))}));
-    const result=await api.createTaskWithAttachments(text,[],projectId,{key:noteTaskKey(noteId,0,text),title:'升级进展手记',noteSource:{noteId,lineIndex:0},
-      organization:{expectedRevision:0,breakdown:{agentId:'codex',instruction:'拆成子项目',plan:{groups}}}});
+    const proposal=await api.updateProjectPlanning(projectId,{kind:'outline',action:'propose',expectedRevision:0,
+      source:{text,attachments:[],agentId:'codex',instruction:'拆成子项目',
+        origin:{key:noteTaskKey(noteId,0,text),title:'升级进展手记',noteSource:{noteId,lineIndex:0}}},
+      response:{groups,understanding:'软件展示升级',questions:[]}});
+    if(!proposal.ok)throw Error(proposal.message);
+    const draft=(await api.getProjectSnapshot(projectId)).projectPlanning.outlines[0];
+    const result=await api.updateProjectPlanning(projectId,{kind:'outline',action:'confirm',expectedRevision:1,
+      id:draft.id,version:draft.version,content:draft});
     if(!result.ok)throw Error(result.message);
     const {projectId:other}=await api.createProject({name:'无关项目'});
     await api.createTaskWithAttachments('无关任务',[],other);

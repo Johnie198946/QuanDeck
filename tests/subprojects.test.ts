@@ -27,9 +27,14 @@ async function test(){
   const from={key:noteTaskKey('note',0,text),title:'工作笔记',noteSource:{noteId:'note',lineIndex:0}};
   const origin={...from,organization:{expectedRevision:0,breakdown:{instruction,agentId:'codex',plan}}};
   const get=async()=> (await api.getProjectSnapshot(project))!;
-  const send=()=>api.createTaskWithAttachments(text,[],project,origin);
-  assert.equal((await api.createTaskWithAttachments(text,[],project,{...origin,organization:{...origin.organization,expectedRevision:42}})).ok,false);
-  assert.equal(Object.keys((await get()).tasks).length,0);
+  assert.equal((await api.createTaskWithAttachments(text,[],project,origin)).ok,false,'旧接口不能跳过核对');
+  const proposed=await api.updateProjectPlanning(project,{kind:'outline',expectedRevision:0,action:'propose',
+    source:{origin:from,text,agentId:'codex',instruction,attachments:[]},response:{...plan,understanding:'上市计划',questions:[]}});
+  assert.ok(proposed.ok,proposed.message);
+  const pending=await get(),draft=pending.projectPlanning!.outlines![0];
+  assert.equal(Object.keys(pending.tasks).length,0);
+  const send=()=>api.updateProjectPlanning(project,{kind:'outline',expectedRevision:1,action:'confirm',
+    id:draft.id,version:draft.version,content:draft});
   const result=await send();
   assert.ok(result.ok,result.message);
   const first=await get();
@@ -44,7 +49,7 @@ async function test(){
   assert.equal(Object.keys(first.sessions).length,0);
   assert.equal(Object.keys(first.tasks).length,5);
   assert.equal(first.journal.blocks.filter(b=>b.kind==='task').length,5);
-  assert.equal((await send()).taskId,result.taskId);
+  assert.equal((await send()).ok,false);
   assert.equal(Object.keys((await get()).tasks).length,5);
   const id=groups[1].tasks[0].task.id;
   const personal={personal:true,nextStep:'交叉复核',progressOrigin:{kind:'note' as const,noteId:'note'}};

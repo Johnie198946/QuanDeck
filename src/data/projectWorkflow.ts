@@ -1,3 +1,4 @@
+import {needsSplitReview} from './splitReview';
 import { materializeDeliverySlots } from './deliveryContract';
 import { reconcileProjectAssembly } from './projectAssembly';
 import { retainMaterializedGoalPlan } from "./retainedGoalPlan";
@@ -110,7 +111,7 @@ export function projectWorkflow(snapshot: Snapshot, taskId: string) {
 
 /** Synthetic planning executions remain auditable in the ledger, not business task totals. */
 export function isBusinessTask(snapshot: Snapshot, taskId: string): boolean {
-  if (taskId.startsWith('planning:')) return false;
+  if (snapshot.collaboration?.tasks[taskId]?.archived || needsSplitReview(snapshot,snapshot.tasks[taskId]) || taskId.startsWith('planning:')) return false;
   const sessions = Object.values(snapshot.sessions).filter(s => s.runtime?.taskId === taskId);
   return !sessions.length || !sessions.every(s => s.runtime?.purpose === 'discussion' && s.runtime.planId && snapshot.ideaPlans?.[s.runtime.planId]?.taskId !== taskId);
 }

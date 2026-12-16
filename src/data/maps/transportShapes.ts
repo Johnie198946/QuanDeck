@@ -1,7 +1,8 @@
+import symbols from '../../../desktop/app/travel-symbols.json';
 import type { AtlasMode } from './confirmedRoute';
 
 // Both the live route controls and exported drawings use these 24-point transport glyphs.
-export const airplanePath = 'M12 1.8c.85 0 1.35 1.1 1.35 2.9v4.35l7.9 4.95v1.7l-7.9-2.7v5l2.45 1.85v1.15L12 19.95l-3.8 1.05v-1.15L10.65 18v-5l-7.9 2.7V14l7.9-4.95V4.7c0-1.8.5-2.9 1.35-2.9Z';
+export const airplanePath = symbols.airplane;
 type Shape = {tag:'path'|'circle'|'rect'; attrs:Record<string,string|number>};
 const path=(d:string, extra:Record<string,string|number>={}):Shape=>({tag:'path',attrs:{d,...extra}});
 const wheel=(cx:number,cy:number,r:number):Shape=>({tag:'circle',attrs:{cx,cy,r}});

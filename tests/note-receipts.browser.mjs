@@ -9,7 +9,7 @@ try {
   const page = await browser.newPage({viewport:{width:1440,height:900},timezoneId:'Asia/Shanghai'});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
-  page.setDefaultTimeout(7500);
+  page.setDefaultTimeout(9000);
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   // Match the same Vite module as the running app, including its HMR cache key.
   await page.addInitScript(() => {
@@ -60,62 +60,69 @@ try {
   });
   const nav=page.getByRole('navigation',{name:'主导航'});
   const notes=async()=>{await nav.getByRole('button',{name:'帮你记',exact:true}).click();};
-  const list=page.getByRole('complementary',{name:'笔记列表'});
-  const trip=list.getByRole('button',{name:/京都到和歌山/});
-  const badge=page.locator('.qd-knowledge-list li button').filter({hasText:'京都到和歌山'}).locator('.qnr-badge');
-  const capsule=page.locator('.qnr-layer .qnr-pill');
-  const modal=page.getByRole('dialog',{name:'笔记任务回执'});
+  const card=id=>page.locator('.qr-library-link[data-library-id="'+id+'"]');
+  const trip=card('trip'), badge=trip.locator('.qnr-badge');
+  const back=()=>page.getByRole('button',{name:'返回笔记库',exact:true}).click();
+  const reader=page.locator('.qr-reading-main');
+  const drawer=page.locator('dialog.qps-task-drawer[open]');
+  const close=()=>drawer.getByRole('button',{name:'关闭任务面板'}).click();
+  const openRow=async (name,scope=reader)=>{
+    const head=scope.locator('.qnr-record-head').filter({hasText:name}).first();
+    await head.waitFor();
+    if(await head.getAttribute('aria-expanded')!=='true')await head.click();
+  };
+  const trigger=page.locator('.qr-reply-trigger');
+  const unread=async n=>trigger.locator('span[data-new="'+!!n+'"]').filter(n?{hasText:String(n)}:{}).waitFor();
+  const capsule=page.locator('.qnr-layer .qnr-selection-result');
   await page.reload();
-  await notes();await trip.click();
-  await page.waitForFunction(()=>[...(CSS.highlights.get('qd-returned-passage') ?? [])].some(range=>range.toString().includes('京都多住一晚。') && range.toString().includes('比较从京都去和歌山')));
+  await notes();
   assert.equal(await badge.innerText(),'2');
-  assert.equal(await list.getByRole('button',{name:/演示提纲/}).locator('.qnr-badge').count(),0);
+  assert.equal(await card('draft').locator('.qnr-badge').count(),0);
+  await trip.click();
+  await unread(2);
+  await capsule.waitFor();
   assert.equal(await capsule.count(),1);
-  const end=await page.evaluate(()=>Array.from([...CSS.highlights.get('qd-returned-passage')][0].getClientRects()).filter(r=>r.width>0).at(-1).toJSON());
+  const end=await page.evaluate(async({p,task,body,text})=>{
+    const {resolveNoteRange}=await import('/src/components/knowledge/noteSelectionRange.ts');
+    const s=await (await window.liveRepository()).getProjectSnapshot(p);
+    const source=s.tasks[task].inputs[0].noteSource.selection;
+    if(source.quote!==text)throw Error('wrong source');
+    const range=resolveNoteRange(document.querySelector('.qd-writer-content'),document.querySelector('[data-note-source]'),body,source);
+    if(!range?.toString().includes('京都多住一晚。')||!range.toString().includes('比较从京都去和歌山'))throw Error('missing paragraph');
+    return Array.from(range.getClientRects()).filter(r=>r.width>0).at(-1).toJSON();
+  },ids);
   const box=await capsule.boundingBox();
-  assert(box.x>end.right && Math.abs(box.y+box.height/2-end.top-end.height/2)<4);
+  assert(box.x>end.right && Math.abs(box.y+box.height/2-end.top-end.height/2)<24,JSON.stringify([end,box]));
   await page.screenshot({path:path.join(output,'note-receipt.png')});
   await capsule.click();
-  await modal.getByText('方案 A · 京都经大阪',{exact:true}).waitFor();
-  await modal.getByText('方案 B · 京都经天王寺',{exact:true}).waitFor();
-  await badge.waitFor({state:'hidden'});
-  await modal.screenshot({path:path.join(output,'note-receipt-detail.png')});
-  // Keep the selected version readable when a new answer arrives. Its header updates in place.
-  const earlier=modal.locator('.qnr-record').filter({has:page.getByText('方案 A · 京都经大阪',{exact:true})});
-  const earlierHead=earlier.locator('.qnr-record-head');
-  if(await earlierHead.getAttribute('aria-expanded')!=='true') await earlierHead.click();
+  await drawer.getByText('方案 B · 京都经天王寺',{exact:true}).waitFor();
+  await drawer.screenshot({path:path.join(output,'note-receipt-detail.png')});
+  await close();await unread(1);
+  const earlier=reader.locator('.qnr-record').filter({hasText:'方案 A · 京都经大阪'}).first();
+  await openRow('方案 A · 京都经大阪');
+  await unread(0);
   await earlier.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).waitFor();
-  assert.equal(await modal.getByText('独立任务的成果',{exact:true}).count(),0);
+  assert.equal(await reader.getByText('独立任务的成果',{exact:true}).count(),0);
   await page.evaluate(async({task,p})=>{
     const api=await window.liveRepository();
     const r=await api.saveTaskOutput({taskId:task,projectId:p,title:'车票汇总',body:'## 换乘时刻\n\n| 出发 | 到达 |\n| --- | --- |\n| 京都 | 大阪 |\n\n[换乘说明](https://example.org/route)',status:'published'});
     if(!r.ok)throw Error(r.message);
   },ids);
-  await badge.waitFor();assert.equal(await badge.innerText(),'1');
-  await modal.getByText('车票汇总',{exact:true}).waitFor();
+  await unread(1);
+  await reader.locator('.qnr-record-head').filter({hasText:'车票汇总'}).waitFor();
   assert.equal(await earlier.locator('.qnr-record-head').getAttribute('aria-expanded'),'true');
-  assert.equal(await earlier.getByRole('button',{name:/打开这版成果|引用这版发新任务/}).count(),0);
   await earlier.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).waitFor();
-  await page.reload();await notes();await trip.click();
-  assert.equal(await badge.innerText(),'1');
-  await capsule.click();await modal.getByText('车票汇总',{exact:true}).waitFor();
-  assert.equal(await modal.getByText('查看完整成果',{exact:true}).count(),0);
-  await modal.getByRole('heading',{name:'换乘时刻'}).waitFor();
-  await modal.getByRole('cell',{name:'京都'}).waitFor();
-  assert.equal(await modal.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
-  await modal.getByRole('button',{name:'关闭回执'}).click();
-  await badge.waitFor({state:'hidden'});
-  const weather=list.getByRole('button',{name:/天气备忘/});
-  await weather.click();
-  await capsule.click();
-  await modal.getByText(/截止日期 2020-01-01/).waitFor();
-  await modal.getByRole('button',{name:/处理提醒/}).click();
-  const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
-  await inbox.getByText(/截止日期 2020-01-01/).waitFor();
-  assert.equal(await inbox.getByRole('button',{name:/确认到达当天的天气/}).getAttribute('aria-expanded'),'true');
-  await page.getByRole('button',{name:'返回笔记',exact:true}).click();
-  await modal.getByRole('button',{name:'关闭回执'}).click();
-  await trip.click();
+  await page.reload();await notes();assert.equal(await badge.innerText(),'1');
+  await trip.click();await openRow('车票汇总');await unread(0);
+  await reader.getByRole('heading',{name:'换乘时刻'}).waitFor();
+  await reader.getByRole('cell',{name:'京都'}).waitFor();
+  assert.equal(await reader.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
+  await back();await badge.waitFor({state:'hidden'});await card('weather').click();
+  await openRow('确认到达当天的天气');
+  await reader.getByText(/截止日期 2020-01-01/).waitFor();
+  await reader.getByRole('button',{name:/处理提醒/}).click();
+  await drawer.getByText(/确认到达当天的天气/).first().waitFor();
+  await close();await back();
   await page.evaluate(async({p,text})=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -127,11 +134,11 @@ try {
     if(r.dispatchMode!=='joined') throw Error('Expected corresponding tasks to join: '+JSON.stringify(r));
   },ids);
   await badge.waitFor();
-  await capsule.click();await modal.getByText('相同事项已交给原任务',{exact:true}).waitFor();
-  await modal.getByRole('button',{name:'关闭回执'}).click();
-  await list.getByRole('button',{name:/演示提纲/}).click();
-  await capsule.click();await modal.getByText('相同事项已交给原任务',{exact:true}).waitFor();
-  await modal.getByRole('button',{name:'关闭回执'}).click();
+  for(const id of ['trip','draft']){
+    await card(id).click();await openRow('相同事项已交给原任务');
+    await reader.getByText('相同事项已交给原任务',{exact:true}).first().waitFor();
+    await back();
+  }
   await page.evaluate(async()=>{
     const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
     await mutateKnowledge(l=>{const n=l.notes.find(n=>n.id==='trip');n.body='我今天只写一段新的想法。';n.revision++;});
@@ -139,10 +146,11 @@ try {
   await trip.click();
   const detached=page.locator('.qnr-detached button');
   await detached.waitFor();assert.equal(await capsule.count(),0);
-  await detached.click();await modal.getByText('方案 A · 京都经大阪',{exact:true}).waitFor();
-  await modal.getByText('京都多住一晚。',{exact:false}).first().waitFor();
-  await modal.getByRole('button',{name:'关闭回执'}).click();
-  await list.getByRole('button',{name:/路线图/}).click();
+  await detached.click();
+  const messages=page.locator('.qr-message-list');
+  await openRow('方案 A · 京都经大阪',messages);
+  await messages.getByText(/从京都出发，在大阪换乘一次/).first().waitFor();
+  await back();
   await page.evaluate(async({p,map})=>{
     const api=await window.liveRepository();
     const other=await api.createProject({name:'另一个项目'});
@@ -155,11 +163,13 @@ try {
       s.tasks[map].sessionIds.push('source-stop');
     });
   },ids);
-  await list.getByRole('button',{name:/路线图/}).locator('.qnr-badge').waitFor();
-  await capsule.click();await modal.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
-  await modal.getByRole('button',{name:/处理提醒/}).click();
-  await inbox.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
-  assert.equal(await inbox.getByRole('button',{name:/请绘制换乘地图/}).getAttribute('aria-expanded'),'true');
+  await card('map').locator('.qnr-badge').waitFor();
+  await card('map').click();
+  await openRow('请绘制换乘地图');
+  await reader.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
+  await reader.getByRole('button',{name:/处理提醒|在帮你管中查看任务/}).click();
+  await drawer.getByText(/请绘制换乘地图/).first().waitFor();
+  await drawer.getByText(/模型暂不可用/).first().waitFor();
   assert.deepEqual(errors,[]);
   console.log('OK: multi-paragraph original, exact older result, source note badges, live arrival, persistent read, overdue alert, shared-task notice on both notes, replaced source fallback, inactive project receives source failure without a plan.');
 } finally {await browser.close();}

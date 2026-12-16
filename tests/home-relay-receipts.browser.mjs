@@ -172,6 +172,8 @@ try {
   await receipt.locator('.qnr-record-head').getByText('待确认',{exact:true}).waitFor();
   await comment.locator('.qn-comment-meta').getByRole('button',{name:'确认这次回复',exact:true}).press('Enter');
   await comment.locator('header').getByText('已确认回复',{exact:true}).waitFor();
+  assert.equal(await comment.locator('.qn-receipt-new').count(),0,'confirmed replies never display an unread control');
+  assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0,'cross-page confirmations clear note notifications');
   assert.equal(await comment.getByRole('button',{name:/确认.*回复/}).count(),0);
   assert.equal(await comment.getByText('基于选段',{exact:false}).count(),0);
   await receipt.locator('.qnr-record-head').getByText('已确认',{exact:true}).waitFor();

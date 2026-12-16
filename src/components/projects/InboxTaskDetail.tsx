@@ -1,5 +1,5 @@
 import { currentReferenceFailure, referenceCorrectionRunning } from '../../data/resultReferenceRepair';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { TaskEndAction } from './TaskEndAction';
 import { ActivityReply } from '../deck/ActivityReply';
@@ -27,6 +27,8 @@ interface DetailProps {
   itemId?: string;
   resultId?: string;
   inlinePermissions?: boolean;
+  onArtifact?: (id?:string)=>void;
+  onReadResult?: (record:{id:string;at:string})=>void;
   actionFooter?: HTMLElement | null;
   renderHeading?: (title: string, versionLabel?: string) => ReactNode;
   showHistory?: boolean;
@@ -35,13 +37,14 @@ interface DetailProps {
   onAttention: (id:string)=>void;
 }
 
-export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,actionFooter,renderHeading,showHistory=true}: DetailProps) {
+export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true}: DetailProps) {
   const {api,refreshProjects,openSourceSession,switchProject,snap} = useWorkdeck();
   const runtime = api as typeof api & Partial<RuntimeCommands>;
   const [version,setVersion] = useState(resultId);
   const versions=useMemo(()=>inboxResultVersions(row,itemId,resultId),[row,itemId,resultId]);
   const current = version ? findInboxVersion(versions, version) :
     versions.find(entry=>entry.artifactId && deliveryReview(row.snapshot,entry.artifactId)?.canAccept) ?? versions[0];
+  useLayoutEffect(()=>{onArtifact?.(current?.artifactId);},[current?.artifactId,onArtifact]);
   const { session, attention } = row;
   const closure = row.task.manualClosure;
   const [confirmingEnd,setConfirmingEnd] = useState(false);
@@ -153,6 +156,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   }
   const resultTitle = current && inboxHeading(current.record.title);
   const label = current?.artifactId ? versionLabels.get(current.artifactId) : undefined;
+  const retryOpinion = current?.record.id === row.results[0]?.record.id && inboxRowStatus(row)==='修改意见待发送';
   const isLatestReturned = currentArtifact && current?.record.id === row.results[0]?.record.id && ['已退回','修改意见待发送'].includes(inboxRowStatus(row));
   const displayVersion = isLatestReturned ? 'v' + currentArtifact.version + ' · 尚未收到新版' : label;
   const problem = correcting ? undefined : revisionPending ? '修改意见已保存，重试发送后即可继续。' : row.problem;
@@ -218,11 +222,14 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     {reviewOutside && attention && <div className="qi-detail-actions"><button className="qi-link" type="button" onClick={()=>onAttention(attention.id)}>{attention.action}<Icon name="arrow-right" size={13}/></button></div>}
     {feedback && <p role="status">{feedback}</p>}
     {current && <>
-      <div className="qi-result-head">{!renderHeading && <h2>成果{displayVersion && <small>{displayVersion}</small>}</h2>}{versions.length>1 && <label>成果记录 <select aria-label="选择成果记录" value={current.record.id} onChange={event=>setVersion(event.target.value)}>
+      <div className="qi-result-head">{!renderHeading && <h2>成果{displayVersion && <small>{displayVersion}</small>}</h2>}{versions.length>1 && <label>成果记录 <select aria-label="选择成果记录" value={current.record.id} onChange={event=>{
+        const selected=versions.find(entry=>entry.record.id===event.target.value);
+        if(selected){setVersion(selected.record.id);onReadResult?.(selected.record);}
+      }}>
         {versions.map(entry => <option key={entry.record.id} value={entry.record.id}>{[entry.artifactId && versionLabels.get(entry.artifactId), formatInboxTime(entry.record.at), inboxHeading(entry.record.title)].filter(Boolean).join(' · ')}</option>)}
       </select></label>}</div>
       {!renderHeading && resultTitle && resultTitle !== inboxTaskTitle(row) && <h3>{resultTitle}</h3>}
-      <NoteDelivery key={current.record.id} compact reviewActionHost={reviewActionHost} headingTitle={resultTitle || inboxTaskTitle(row)} compactAction={row.handledBlocker ? recovery : undefined} project={row.snapshot} taskId={row.task.id} entry={current} onDraftChange={rememberReply} showReply={!closure && !blocked && !question && !permission && !resend && !reviewOutside}/>
+      <NoteDelivery key={current.record.id} compact reviewActionHost={reviewActionHost} headingTitle={resultTitle || inboxTaskTitle(row)} compactAction={row.handledBlocker ? recovery : undefined} project={row.snapshot} taskId={row.task.id} entry={current} onDraftChange={rememberReply} showReply={!closure && !blocked && !question && !permission && !resend && (!reviewOutside || retryOpinion)}/>
     </>}
     {!current && row.handledBlocker && recovery}
     {!current && version && <p className="qi-muted" role="status">这版成果已不可用。{versions.length>0 && <button type="button" className="qi-link" onClick={()=>setVersion(undefined)}>查看最新成果</button>}</p>}

@@ -1,3 +1,4 @@
+import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
 import {routeLegs, routeStops} from '../../../src/data/noteMap';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
@@ -64,7 +65,11 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const [size,setSize]=useState({width:400,height:300});
   useLayoutEffect(()=>{
     if(!area.current)return;
-    const observer=new ResizeObserver(([entry])=>setSize({width:entry.contentRect.width,height:entry.contentRect.height}));
+    const measure=({width,height}:Pick<DOMRect,'width'|'height'>)=>{
+      if(width && height)setSize(old=>old.width===width && old.height===height?old:{width,height});
+    };
+    measure(area.current.getBoundingClientRect());
+    const observer=new ResizeObserver(([entry])=>measure(entry.contentRect));
     observer.observe(area.current);return ()=>observer.disconnect();
   },[journeys,guides]);
   const stops=routeStops(route);
@@ -164,7 +169,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
         return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
           style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i)}>
           {showPhotos && photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
-          <Icon name={s.kind==='station'?'train':'pin'} size={12}/><span>{s.label}</span>
+          <Icon name={placeIcon(s.kind,s.label)} size={12}/><span>{s.label}</span>
         </button>;
       })}
     </div>}
@@ -173,11 +178,11 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
         {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
       </details>}
       {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
-        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name="pin" size={12}/>{stop.label}</button>)}
+        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div></details>}
       {missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
         <small>尚未定位的地点</small>
-        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name="pin" size={12}/>{stop.label}</button>)}
+        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div>}
       <small>{journeys?.some(j=>j.source==='Google Maps') && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>
       {stops.some((s,i)=>s.photo || guides[i]?.photos.length) && <details><summary>照片来源</summary>{stops.map((s,i)=>{

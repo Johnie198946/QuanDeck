@@ -1,3 +1,4 @@
+import {needsSplitReview} from './splitReview';
 import { projectWorkFacts, memoryExcerpt, type ProjectWorkFact } from './projectMemoryFacts';
 import { projectProfile } from './projectUnderstanding';
 import { currentChangeRequest, currentChangeRequestFor } from './deliveryReview';
@@ -55,12 +56,17 @@ export function memoryTaskScope(snapshot: Snapshot, key: string): Set<string> {
   return scope;
 }
 
-export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = deriveLedger(snapshot), options: { compact?: boolean; scopes?: Set<string>; facts?:Map<string,ProjectWorkFact> } = {}) {
+export function confirmedConstraints(snapshot: Snapshot, scopes?: Set<string>) {
   const c = snapshot.collaboration;
   const latest = new Map<string, NonNullable<typeof c>['decisions'][number]>();
   for (const decision of c?.decisions ?? []) latest.set(decision.decisionId, decision);
-  const constraints = [...latest.values()].filter(decision => decision.authority === 'confirmed' && !isGeneratedDiscussionSummaryDecision(snapshot, decision) && (!options.scopes || !decision.taskKey || options.scopes.has(decision.taskKey)))
+  return [...latest.values()].filter(decision => decision.authority === 'confirmed' && !isGeneratedDiscussionSummaryDecision(snapshot, decision) && (!scopes || !decision.taskKey || scopes.has(decision.taskKey)))
     .map(decision => ({ id: decision.id, revision: decision.revision, scope: decision.taskKey ?? 'project', kind: decision.kind, text: decision.text }));
+}
+
+export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = deriveLedger(snapshot), options: { compact?: boolean; scopes?: Set<string>; facts?:Map<string,ProjectWorkFact> } = {}) {
+  const c = snapshot.collaboration;
+  const constraints = confirmedConstraints(snapshot, options.scopes);
   const profile=projectProfile(snapshot);
   const normative = currentProjectSpec(snapshot);
   const directions = options.compact ? [] : Object.values(snapshot.ideaPlans ?? {}).filter(plan => plan.scope === 'project' && plan.adopted).map(plan => ({
@@ -72,7 +78,7 @@ export function buildProjectMemory(snapshot: Snapshot, ledger: LedgerRow[] = der
   }));
   const submissions = new Map(c?.submissions.map(item => [item.id, item]));
   const reviews = new Map(c?.reviews.map(item => [item.submissionId, item]));
-  const liveRows = ledger.filter(row => !row.archived && !row.key.startsWith('planning:'));
+  const liveRows = ledger.filter(row => !row.archived && !row.key.startsWith('planning:') && !needsSplitReview(snapshot,snapshot.tasks[row.taskId]));
   const leaves = new Set(leafTaskRows(snapshot, liveRows).map(row => row.key));
   const work=options.facts??projectWorkFacts(snapshot,liveRows);
   const entries = liveRows.sort((a,b) => a.key.localeCompare(b.key)).map(row => {
@@ -194,7 +200,7 @@ function briefSchedule(snapshot: Snapshot, rows: LedgerRow[]) {
 
 /** Human entrypoint is bounded. Complete requirements are read separately before execution. */
 export function buildProjectBrief(snapshot: Snapshot, ledger = deriveLedger(snapshot)) {
-  const rows = ledger.filter(row => !row.archived && !row.key.startsWith('planning:'));
+  const rows = ledger.filter(row => !row.archived && !row.key.startsWith('planning:') && !needsSplitReview(snapshot,snapshot.tasks[row.taskId]));
   const work=projectWorkFacts(snapshot,rows);
   const actionable = rows.filter(row => !work.get(row.key)?.settled);
   const dates = briefSchedule(snapshot, actionable);

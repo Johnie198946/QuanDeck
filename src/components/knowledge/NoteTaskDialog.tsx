@@ -1,3 +1,5 @@
+import {useOutlineReview,useTaskAgents} from '../projects/OutlineReview';
+import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
 import {coverFile,sharedMaterial} from './sharedLinks';
 import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
 import { deliverCanvasMaterials } from '../../data/canvasTaskMaterials';
@@ -7,7 +9,7 @@ import { NoteDispatchDirectory } from './NoteDispatchDirectory';
 import { NoteResultContinuation, useNoteContinuation } from './NoteResultContinuation';
 import { dispatchSourceKey, type NoteSourceRef } from '../../data/noteTaskSource';
 import { DeferredNoteImage } from './NoteThumbnail';
-import { asksToOrganize, type NoteOrganization } from '../../data/subprojects';
+import { asksToOrganize, projectIntent, projectDestination, type NoteOrganization } from '../../data/subprojects';
 import { noteQuoteLabel, copyNoteDispatchFiles, isNoteImage, type DispatchPictureChoices } from '../../data/noteDispatchPictures';
 import { MAX_TASK_ATTACHMENTS, inlineNoteImages } from '../../data/taskAttachments';
 import { normalFileLimit, saveOutputFile } from '../../data/outputFiles';
@@ -25,10 +27,6 @@ import { projectMaterialContext, visibleTaskMaterials } from '../../data/taskMat
 import { createMaterialRecall } from '../../data/materialRecall';
 import { MaterialList } from '../projects/TaskMaterials';
 import { sendNoteDispatch } from '../../data/sendNoteDispatch';
-import type { RuntimeCommands } from '../../data/runtimeContracts';
-import { desktopHost } from '../../integration/desktop';
-import { canAttemptAgentDispatch } from '../../integration/agentProfiles';
-import { testForConfig, useConfiguredAgents } from '../../integration/configuredAgents';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
 import '../work/task-handoff.css';
@@ -66,10 +64,11 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const preferenceKey = 'quandeck.note-dispatch.destination.v1.' + source.noteId;
   const [preferred] = useState(() => readPreference(preferenceKey));
   const [lastDestination] = useState(() => readPreference(lastDestinationKey));
+  const intent=source.continueFrom||source.answerRef||source.receiptSource?undefined:projectIntent(source.text);
   const [projectId, setProjectId] = useState(() =>
-    source.continueFrom?.projectId ?? source.answerRef?.projectId ?? source.receiptSource?.projectId ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
+    source.continueFrom?.projectId ?? source.answerRef?.projectId ?? source.receiptSource?.projectId ?? projectDestination(intent,projects) ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
   const [intake,setIntake] = useState<ProjectIntake>(()=>({
-    name:source.noteTitle.trim().slice(0,80), goal:brief.goal.slice(0,2500), context:'', owner:'', deadline:'', files:[],
+    name:intent?.name??source.noteTitle.trim().slice(0,80), goal:brief.goal.slice(0,2500), context:'', owner:'', deadline:'', files:[],
   }));
   const {name,goal,context:background} = intake;
   const intakeEdits = useRef(new Set<keyof ProjectIntake>());
@@ -126,37 +125,20 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     text:source.text, context:materialContext, projectId:projectId || undefined, projectName:target?.project.name ?? name.trim(),
     ...(source.todoId && {exclude:{noteId:source.noteId,todoId:source.todoId}}),
   }) : [], [findMaterial,source.text,source.noteId,source.todoId,projectId,target?.project.name,name,materialContext]);
-  const {configured,reusableProfiles,tested} = useConfiguredAgents(target?.agents ?? []);
-  const runtime = api as typeof api & Partial<RuntimeCommands>;
-  const canRun = api.mode === 'live' && typeof runtime.dispatchProjectTask === 'function';
-  const host = desktopHost();
-  const available = new Map<string,string>();
-  if (canRun) {
-    for (const profile of configured) {
-      const id = profile.agentId || profile.tool;
-      const binding = target?.runtimeConnections?.[id];
-      if ((profile.scope === 'application' || binding?.connectionId === profile.connectionId || (host && reusableProfiles.includes(profile))) &&
-          canAttemptAgentDispatch(profile,binding,testForConfig(profile,tested))) available.set(id,profile.displayName || target?.agents.find(a => a.id === id)?.name || id);
-    }
-    for (const agent of target?.agents ?? []) {
-      const binding = target?.runtimeConnections?.[agent.id];
-      if (binding && canAttemptAgentDispatch(undefined,binding)) {
-        available.set(agent.id,agent.name);
-      }
-    }
-  }
-  const defaultId = target && available.has(target.defaultAgent) ? target.defaultAgent : available.keys().next().value ?? '';
+  const {runtime,host,available,defaultId}=useTaskAgents(target);
+  const outline=useOutlineReview();
   const remembered = [preferred, lastDestination].find(pref => pref?.projectId === projectId && available.has(pref.agentId));
   const [mode,setMode]=useState<'assign'|'manual'|'plan'>();
   const [scopeName,setScopeName]=useState('');
   const [newScope,setNewScope]=useState(false);
-  const planning=!continuing && (mode==='plan' || (mode===undefined && asksToOrganize(assignment)));
+  const planning=!continuing && (mode==='plan' || (mode===undefined && (asksToOrganize(assignment) ||
+    (!assignment.trim() && !!intent))));
   const manual=!continuing && mode==='manual';
   const groups=target?.projectPlanning?.subprojects??[];
   const agentId = manual ? '' : agentChoice ?? remembered?.agentId ?? defaultId;
   const excerpt=noteQuoteLabel(source.text);
   const summary=share?.title || (excerpt!==source.text.trim()?excerpt.split('\n')[0].slice(0,100):brief.title);
-  const splitInstruction=assignment.trim() || '请依据选段为我拆成子项目和任务，未指定由 AI 执行的任务由我负责。';
+  const splitInstruction=assignment.trim() || '只拆分本次选段，先理解目标，缺少必要背景请先问我。请建议分工，由我确认。';
   const agentLabel = available.get(agentId) || agentId;
   const missingAgent = !available.size;
   const [directory, setDirectory] = useState('');
@@ -170,7 +152,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   function sendBlockReason() {
     if (projectId && !target && createdProject?.id !== projectId) return '原项目已不可用，请选择目标项目。';
     if (creating && (!name.trim() || !goal.trim())) return '请填写项目名称和项目目标。';
-    if (planning && (!agentId || !host?.planNoteSubprojects)) return '拆分需要连接 Agent。也可以选「我来做」直接记下任务。';
+    if (planning && (!agentId || !host?.planNoteSubprojects)) return '拆分需要连接 Agent。也可以直接记为个人待办。';
     if (planning && scheduleLater) return '请先取消定时执行，再拆分项目。';
     if (!planning && !continuing && newScope && !scopeName.trim()) return '请填写子项目名称。';
     if (continuing && continuation.issue) return continuation.issue;
@@ -349,8 +331,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         const expectedRevision=original.projectPlanning?.revision??0;
         if (planning) {
           if(!host?.planNoteSubprojects)throw Error('请在桌面端连接 Agent 再拆分。');
-          const plan=await host.planNoteSubprojects({projectId:id,agentId,instruction:splitInstruction,source:source.text,attachments});
-          organization={expectedRevision,breakdown:{instruction:splitInstruction,agentId,plan}};
+          await outline.propose(original,{text:source.text,agentId,instruction:splitInstruction,attachments,
+            origin:{key,title:source.noteTitle,noteSource,logic,customTags:instructions,noteImageIds:inlineIds}});
+          onClose();
+          return;
         } else organization={expectedRevision,...(scopeName.trim() && {name:scopeName.trim()}),...(manual && {personal:true,...(feedback && {personalGoal:feedback})})};
       }
       const requirement = fixed?.origin.requirement || assignment.trim() || includedTags.join('\n');
@@ -375,14 +359,13 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         if (agentId && (result.deferred || result.dispatchMode === 'split' || result.dispatchMode === 'joined' || result.dispatchMode === 'existing')) acknowledgement = message;
         if (analyzeOnArrival) acknowledgement = scheduleLater ? '已安排任务，正在准备项目分析。' : '任务已保存，项目分析会出现在帮你管。';
         if (manual) acknowledgement='已记到帮你管，由我完成。';
-        if (planning) acknowledgement=message;
         let acknowledged = false;
         if (agentId && !analyzeOnArrival && !result.deferred && 'sessionId' in result && typeof result.sessionId === 'string') {
           const projects = await api.listProjects().catch(() => []);
           const session = projects.find(project=>project.project.id===id)?.sessions[result.sessionId];
           acknowledged = session?.taskId===result.taskId && session.dispatchPhase==='acknowledged';
         }
-        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement,acknowledged,openGroup:planning || (manual && !!scopeName.trim())});
+        if (onDispatched) onDispatched({projectId:id,taskId:result.taskId,message:acknowledgement,acknowledged,openGroup:manual && !!scopeName.trim()});
         else { toast(acknowledgement); onClose(); }
       } else {
         setSent({projectId:id,taskId:result.taskId,title:result.ok ? '需要确认分工' : '派发需要处理',
@@ -428,27 +411,34 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     else changeProject('');
   }}><Icon name={creating?'chevron-left':'plus'} size={13}/>{creating?'选择已有项目':'新建项目'}</button>;
 
-  return createPortal(<dialog ref={dialog} className={'qd-handoff-dialog qd-note-send'+(continuing ? ' is-continuation' : '')} aria-labelledby="note-task-title"
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <form onSubmit={event => void send(event)} aria-busy={busy}>
-      <header><h2 id="note-task-title">{sent?.title || '发送到帮你管'}</h2>
-        <button data-qd-dismiss type="button" className="qd-icon-btn" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
-      <div className="qd-note-send-scroll">
-      <div className="qd-handoff-source"><small><Icon name="bookmark" size={13}/>{source.noteTitle || '未命名笔记'}{source.localDraft && ' · 本机草稿'}</small>
+  const quote=<div className="qd-handoff-source"><small><Icon name="bookmark" size={13}/>{source.noteTitle || '未命名笔记'}{source.localDraft && ' · 本机草稿'}</small>
         {!sent && summary !== source.text.trim() ? <details className="qd-note-send-quote">
           <summary aria-label={source.answerRef ? '查看任务内容' : '查看选段全文'}><strong>{summary}</strong><Icon name="chevron-down" size={15}/></summary><p>{excerpt}</p>
         </details> : <strong>{summary}</strong>}
-      </div>
+      </div>;
+  return createPortal(<dialog ref={dialog} data-mode={planning?'plan':manual?'todo':'assign'} className={'qd-handoff-dialog qd-note-send'+(continuing ? ' is-continuation' : !sent?' qd-dispatch':'' )} aria-labelledby="note-task-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    {!continuing&&!sent&&<aside className="qd-dispatch-intro">
+      <button data-qd-dismiss type="button" className="qd-icon-btn" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button>
+      {quote}
+      <ProgressTrail done={planning?2:manual?1:0} total={3}/>
+    </aside>}
+    <form onSubmit={event => void send(event)} aria-busy={busy}>
+      <header><h2 id="note-task-title">{sent?.title || '发送到帮你管'}</h2>
+        <button data-qd-dismiss type="button" className="qd-icon-btn qd-mobile-close" disabled={busy} aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header>
+      <div className="qd-note-send-scroll">
+      {(continuing||sent)&&quote}
       {sent ? <p role="status" className="qd-handoff-boundary">{sent.message}</p> : <>
         {!continuing && <div className="qd-delivery-choices" role="group" aria-label="任务安排">
-          {(['assign','manual','plan'] as const).map(choice=><button type="button" key={choice} disabled={busy}
-              aria-pressed={choice===(planning?'plan':manual?'manual':'assign')}
-              onClick={()=>{setMode(choice);setError('');setScheduleLater(false);if(choice!=='manual' && !agentChoice)setAgentChoice(undefined);}}>
-            <Icon name={choice==='assign'?'plane':choice==='manual'?'check-square':'folder'} size={15}/>
-            {choice==='assign'?'交给 Agent':choice==='manual'?'我来做':'拆成子项目'}
+          {(['assign','plan'] as const).map(choice=><button type="button" key={choice} disabled={busy}
+              aria-label={choice==='plan'?'拆子项目':'派发任务'} aria-pressed={(choice==='plan')===planning}
+              onClick={()=>{setMode(choice);setError('');setScheduleLater(false);if(!agentChoice)setAgentChoice(undefined);}}>
+            <span><Icon name={choice==='assign'?'plane':'folder'} size={18}/></span>
+            <strong>{choice==='assign'?'派发任务':'拆子项目'}</strong>
+            <small>{choice==='assign'?'安排一件事':'先看方案，再确认'}</small>
           </button>)}
         </div>}
-        <div className={'qd-note-send-route'+(manual?' is-personal':'')}>
+        <div className="qd-note-send-route">
           {creating ? <div className="qd-handoff-field">
             <div className="qd-destination-heading"><label htmlFor="qd-intake-name">新项目名称</label>{destinationAction}</div>
             <input id="qd-intake-name" required autoFocus maxLength={80} value={intake.name} disabled={busy} onChange={e=>updateIntake('name',e.target.value)}/>
@@ -461,11 +451,17 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
               {projects.map(row=><option key={row.project.id} value={row.project.id}>{row.project.name}</option>)}
             </select>
           </div>}
-          {!manual && <label className="qd-handoff-field">交给谁<span className="qd-note-recipient">
-            {available.has(agentId) && <AgentLogo size={22} agent={target?.agents.find(agent=>agent.id===agentId) ?? {id:agentId,name:agentLabel,color:"#64748b"}}/>}
-            <select value={agentId} disabled={busy} onChange={e => setAgentChoice(e.target.value)}>
+          <label className="qd-handoff-field">{planning?'规划助手':'交给谁'}<span className="qd-note-recipient">
+            {manual && <span><Icon name="user" size={17}/></span>}{available.has(agentId) && <AgentLogo size={22} agent={target?.agents.find(agent=>agent.id===agentId) ?? {id:agentId,name:agentLabel,color:"#64748b"}}/>}
+            <select aria-label={planning?'规划助手':'交给谁'} value={manual?'@me':agentId} disabled={busy} onChange={e => {
+              const personal=e.target.value==='@me';
+              if(!planning&&!continuing)setMode(personal?'manual':'assign');
+              if(personal)setScheduleLater(false);
+              setAgentChoice(personal?undefined:e.target.value);
+            }}>
+            {!planning&&!continuing&&<option value="@me">我 · 个人待办</option>}
             {Array.from(available,([id,label]) => <option key={id} value={id}>{label}</option>)}<option value="">{missingAgent ? '暂无可用 Agent' : '仅保存任务，稍后派发'}</option>
-          </select></span></label>}
+          </select></span></label>
         </div>
         {!planning && !continuing && <div className="qd-note-scope">
           {newScope ? <><input disabled={busy} aria-label="新子项目名称" maxLength={80} autoFocus placeholder="子项目名称" value={scopeName} onChange={e=>setScopeName(e.target.value)}/>
@@ -480,7 +476,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             onChange={event=>continuation.setRequirement(event.target.value)}
             placeholder={planning?'想分成哪几项？哪些由你做，哪些交给 Agent？':manual?'写下要做的事，留空则使用选段':'想让 Agent 做什么？'}/>
         </label>}
-        {planning && <small className="qd-method-hint">按你的要求建立子项目和任务。你决定何时启动 Agent。</small>}
+        {planning && <small className="qd-method-hint">只拆本次选段。可以追问、改分工，确认后才加入帮你管。</small>}
         {!creating && !planning && !manual && <NoteResultContinuation model={continuation} busy={busy}/>}
         {cover && share?.image && <div className="qd-note-share-image">
           <img src={share.image} alt="分享封面"/><span>{share.platform} · 随任务发送封面</span>
@@ -563,7 +559,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         {sent ? <button type="button" className="qd-btn primary" disabled={busy} onClick={() => void viewTask()}>查看任务</button>
           : <button className="qd-btn primary" type={agentId ? "submit" : "button"} onClick={agentId ? undefined : e=>void send(e,false,true)}
               aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || !!blockReason}>
-            {busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : planning ? '拆分并创建' : manual ? '保存我的任务' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
+            {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : planning ? '生成拆分草案' : manual ? '加入个人待办' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
     </form>
   </dialog>, document.body);
 }

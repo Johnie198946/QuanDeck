@@ -22,8 +22,10 @@ try{
   let repository;
   page.on('request',r=>{if(new URL(r.url()).pathname==='/src/data/repository.ts')repository=r.url();});
   await page.route('**/fixture-reply-route',route=>route.fulfill({contentType:'text/html',body:
-    '<!doctype html><div id="stops"></div><script>parent.postMessage({mapReady:true},location.origin);'+
-    'addEventListener("message",e=>{if(e.data?.journeys){document.querySelector("#stops").textContent="paths "+e.data.journeys.length}})</script>'}));
+    '<!doctype html><div id="stops"></div><script>parent.postMessage({mapReady:true,replaceable:true},location.origin);'+
+    'addEventListener("message",e=>{const {replaceRoute,routeToken,journeys}=e.data;const area=document.querySelector("#stops");'+
+    'if(replaceRoute){area.textContent="";parent.postMessage({fixtureLayer:replaceRoute},location.origin);parent.postMessage({mapReady:true,replaceable:true,routeToken},location.origin)}'+
+    'if(journeys){area.textContent="paths "+journeys.length}})</script>'}));
   await page.goto(origin);
   await btn('帮你记').waitFor();
   const ids=await page.evaluate(async ({title,body,repository})=>{
@@ -47,6 +49,8 @@ try{
     await open.waitFor();
     await page.evaluate(emptyTransit=>{
       const key='quandeck.personal-knowledge.v1';
+      window.layers=[];
+      window.addEventListener('message',event=>{if(event.data?.fixtureLayer)window.layers.push(event.data.fixtureLayer);});
       window.calls={frames:[],legs:[]};
       window.quandeckDesktop={...window.quandeckDesktop,
         readKnowledge:async()=>localStorage.getItem(key),
@@ -117,6 +121,65 @@ try{
   await comment.frameLocator('iframe[data-note-map-frame]').getByText('paths 2').waitFor();
   assert.equal((await calls()).frames.length,1);
   assert.deepEqual((await calls()).legs,[]);
+  assert.deepEqual(first.frames[0].stops.map(p=>p.glyph),['airplane','train','bed']);
+  // A second answer has several alternatives. The first airport route must
+  // not remain selected while the reader is looking at the hotel route.
+  await page.getByRole('tab',{name:'地图',exact:true}).click();
+  const targets=['大阪格兰比亚大酒店地图地点','梅田百货商场','中之岛公园','花园餐厅'];
+  const startLabel='JR 大阪站地图地点';
+  await page.evaluate(async({projectId,repository,targets,startLabel})=>{
+    const {localDataSource:api}=await import(repository);
+    api.mutateRuntimeProject(projectId,project=>{
+      const session=project.sessions['test-route-session'];
+      const at=new Date().toISOString(),id='new-hotel';
+      const travelCards=targets.map((label,i)=>({kind:'route',provider:'google',title:startLabel+' → '+label,
+        stops:[{id:'start',label:startLabel,lat:34.702,lon:135.495},{id:'end',label,lat:34.7025+i/1000,lon:135.496+i/1000}],
+        legs:[{from:'start',to:'end',mode:'walking',minutes:i+1,distanceMeters:56+i*100}]}));
+      session.rounds.push({id,reply:'大阪站周边的步行路线',at,travelCards});
+      session.runtime.finalReplyId=id;
+      session.lastActivity=at;
+    });
+  },{...ids,repository,targets,startLabel});
+  const latest=page.locator('.qnr-inline-receipt .qnr-record[data-latest]').first();
+  await latest.locator('.qnr-record-head').click();
+  const cards=latest.locator('.qr-directions');
+  const selected=map.getByRole('combobox').locator('option:checked');
+  const focus=async i=>{
+    const card=cards.nth(i);
+    await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await card.locator('iframe[data-note-map-frame]').contentFrame().getByText('paths 1').waitFor();
+    await page.waitForFunction(label=>document.querySelector('.qr-document-route option:checked')?.textContent.includes(label),targets[i]);
+    await frame.contentFrame().getByText('paths 1').waitFor();
+    assert.ok((await selected.innerText()).includes(targets[i]));
+    const state=await calls();
+    const views=[...state.frames,...await page.evaluate(()=>window.layers)].filter(f=>f.to?.label===targets[i]);
+    assert.ok(views.length>0);
+    assert.ok(state.frames.length<=2,'at most a sidebar and a visible card: '+state.frames.length);
+    assert.equal(state.legs.filter(leg=>leg.to.label===targets[i]).length,1,'do not bill a second route query');
+    assert.deepEqual(views[0].stops.map(stop=>stop.glyph),['train',['bed','shopping-bag','star','fork-knife'][i]]);
+  };
+  await focus(0);
+  await page.screenshot({path:path.join(out,'two-surfaces.png')});
+  await focus(1);await focus(2);await focus(3);
+  const count=(await calls()).legs.length;
+  await focus(1);
+  assert.equal((await calls()).legs.length,count);
+  await comments.click();
+  await cards.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await page.waitForTimeout(320);
+  assert.equal(await comments.getAttribute('aria-selected'),'true','a card should not dismiss comments');
+  await page.getByRole('tab',{name:'地图',exact:true}).click();
+  await focus(0);
+  await cards.first().getByRole('button',{name:'查看路线',exact:true}).click();
+  await frame.contentFrame().getByText('paths 1').waitFor();
+  assert.equal((await calls()).legs.length,count);
   assert.deepEqual(failures,[]);
+  console.log('PASS four routes, shared journey per active card, five POI categories, auto focus and explicit tab preference');
   console.log('PASS receipt + Maps link + tab switch + note revisit: 1 map and '+first.legs.length+' provider calls. Reload: 2 persisted paths, 0 new calls.');
-} finally {await browser.close();}
+} catch(e){
+  for(const page of browser.contexts().flatMap(context=>context.pages())){
+    console.error(await page.evaluate(()=>[...document.querySelectorAll('.qnr-record,.qr-directions,.qr-document-route')].map(el=>[el.className,el.getAttribute('data-expanded'),el.getAttribute('data-reading-route'),el.innerText.slice(0,56)])));
+    await page.screenshot({path:path.join(out,'failure.png')});
+  }
+  throw e;
+}finally {await browser.close();}

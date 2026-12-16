@@ -12,11 +12,11 @@ function ReplyStamp({at}: {at:string}) {
   return Number.isFinite(date) ? <time dateTime={at}>{replyDate.format(date)}</time> : null;
 }
 
-export function AgendaQuote({title, quote}: {title:string; quote:string}) {
-  return <details className="qh-reading-disclosure">
+export function AgendaQuote({title, quote, onOpen}: {title:string; quote:string; onOpen?:()=>void}) {
+  return <div className="qh-reading-origin"><details className="qh-reading-disclosure">
     <summary><Icon name="pencil" size={14}/><span>来自《{title || '未命名笔记'}》</span><Icon name="chevron-down" size={14}/></summary>
     <blockquote>{quote}</blockquote>
-  </details>;
+  </details>{onOpen && <button type="button" title={'打开笔记「'+title+'」'} onClick={onOpen}>回到笔记<Icon name="arrow-right" size={13}/></button>}</div>;
 }
 
 export function AgendaReplies({replies}: Pick<ReturnType<typeof agendaEntryResults>, 'replies'>) {

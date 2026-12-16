@@ -811,7 +811,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       throw Error('项目暂时不可用。');
     const snapshot=await (await ensureCore()).getProjectSnapshot(id);
     if(!snapshot || snapshot.project.deletedAt)throw Error('项目已移除。');
-    const {readSubprojectPlan,savedProjectDiscussion,validateTaskAttachments}=await import('./workdeck-core.mjs');
+    const {readOutlineResponse,readOutlineContent,planningContext,validateTaskAttachments}=await import('./workdeck-core.mjs');
     const agentId=input.agentId;
     const binding=snapshot.runtimeConnections?.[agentId]??snapshot.agents?.find(a=>a.id===agentId)?.runtimeConnection??
       store.read('quandeck.configured-agents.v1',[]).find(p=>(p.agentId??p.tool)===agentId);
@@ -822,7 +822,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       visualPreview:agent?.tool==='codex'?async file=>previewIntakeImage(file,await store.attachmentFilePath(id,file.id),
         (filename,size)=>nativeImage.createThumbnailFromPath(filename,size)):undefined});
     return planNoteSubprojects({snapshot,agent,source:input.source,instruction:input.instruction,files,
-      memory:savedProjectDiscussion(snapshot,readKnowledge().notes),readPlan:readSubprojectPlan,
+      memory:planningContext(snapshot),readPlan:readOutlineResponse,
+      previous:input.previous?readOutlineContent(input.previous):undefined,answer:input.answer,
       assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal,askAgentPermission})});
   });
   handle('note-task:analyze',(project,id)=>intakeAnalyzer(project,id,true));

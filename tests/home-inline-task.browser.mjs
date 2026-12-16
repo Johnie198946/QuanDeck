@@ -22,14 +22,15 @@ try {
   const tile = board.getByRole('button', { name: /^查看任务 / });
   await tile.click();
   const dialog = page.getByRole('dialog');
-  const detail = dialog.getByRole('region', { name: '任务详情' });
+  const detail = dialog;
   await detail.getByText('第一版建议在大阪换乘。', { exact: true }).first().waitFor();
   assert.doesNotMatch(await dialog.locator('h2').first().innerText(), /源代码|\.worktrees/);
 
+  await detail.getByRole('tab',{name:'任务处理',exact:true}).click();
   const reply = detail.getByRole('form', { name: '回复成果' });
   await reply.getByRole('textbox').waitFor();
   assert.equal(await reply.getByRole('textbox').inputValue(),feedback);
-  assert.match(await dialog.locator(':scope > header p').innerText(), /修改意见待发送/);
+  assert.match(await dialog.innerText(), /修改意见待发送/);
   await page.evaluate(() => {
     const invoke = window.quandeckDesktop.command;
     const fixture = window.inboxTest;
@@ -58,8 +59,9 @@ try {
   assert.deepEqual(await page.evaluate(() => window.inboxTest.sentOpinions.map(input => input.messageId)),
     ['fixture-persisted-opinion','fixture-persisted-opinion']);
   await page.getByText('修改意见已送达 Codex 的原会话',{exact:true}).first().waitFor();
-  await dialog.getByRole('button',{name:'关闭任务详情'}).click();
+  await dialog.getByRole('button',{name:'关闭任务面板'}).click();
   await tile.click();
+  await detail.getByRole('tab',{name:'任务处理',exact:true}).click();
   await detail.getByText('修改意见已送达 Codex 的原会话',{exact:true}).waitFor();
   const permissionText = '允许读取测试时刻表？';
   await page.evaluate(async prompt => {
@@ -73,10 +75,17 @@ try {
     emit(runs[1], { status: 'waiting_permission', request: { id: 'read-test-timetable', kind: 'permission', prompt } });
     await api.flushRuntime();
   }, permissionText);
-  const permission = detail.getByRole('region', { name: '操作授权' });
+  await detail.getByRole('button',{name:'前往权限设置'}).click();
+  const settings=page.getByRole('dialog',{name:'我的设置'});
+  const permission = settings.getByRole('region', { name: '操作授权' });
   await permission.getByText(permissionText, { exact: true }).waitFor();
   await permission.getByRole('button', { name: /^允许本次/ }).click();
-  await permission.waitFor({ state: 'hidden' });
+  await permission.getByText(permissionText,{exact:true}).waitFor({state:'hidden'});
+  await settings.getByRole('button',{name:'关闭我的设置'}).click();
+  if(!await detail.getByRole('tab',{name:'任务处理'}).isVisible()){
+    await tile.click();
+    await detail.getByRole('tab',{name:'任务处理'}).click();
+  }
   await page.waitForFunction(async () => {
     const { base, projectId, runs } = window.inboxTest;
     const snapshot = await base.getProjectSnapshot(projectId);
@@ -112,14 +121,13 @@ try {
   });
   await detail.getByText('第二版建议九点从京都站出发。', { exact: true }).filter({visible:true}).first().waitFor();
   const acceptance = detail.locator('.qd-receipt-acceptance');
-  const footer = dialog.locator(':scope > footer');
-  const confirm = footer.getByRole('button', { name: '验收通过' });
-  await footer.getByRole('button', { name: '结束任务' }).waitFor();
+  const confirm = dialog.getByRole('button', { name: '验收',exact:true });
+  await detail.getByRole('button', { name: '结束任务' }).waitFor();
   assert(await confirm.isEnabled());
   assert.equal(await acceptance.getByRole('checkbox').count(), 0);
   await dialog.screenshot({ path: path.join(output, 'home-review.png') });
   await confirm.click();
-  await dialog.locator(':scope > header').getByText(/v2\s*·\s*已验收/).filter({ visible: true }).first().waitFor();
+  await dialog.getByRole('button',{name:'已验收',exact:true}).waitFor();
 
   const state = await page.evaluate(async () => {
     const { base, runs, projectId, taskId, other } = window.inboxTest;
@@ -145,8 +153,9 @@ try {
   assert.equal(state.oldReviewCount,1);
   assert.equal(state.otherTaskCount, 0);
   assert.equal(await page.getByRole('main', { name: 'Agent 任务收件箱' }).count(), 0);
-  await dialog.getByRole('button', { name: '关闭任务详情' }).click();
-  await board.getByRole('region', { name: '已完成', exact: true }).getByRole('button', { name: /^查看任务 / }).waitFor();
+  await dialog.getByRole('button', { name: '关闭任务面板' }).click();
+  await board.getByRole('button',{name:'已完成 1'}).click();
+  await tile.waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS: review, return, answer a permission request, handle a blocker, resume the same task, and accept its revised result directly from Home.');
 } finally {

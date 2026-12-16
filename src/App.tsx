@@ -1,3 +1,4 @@
+import {OutlineCenter} from './components/projects/OutlineReview';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
 import { taskKey } from './data/collaboration';
@@ -347,7 +348,7 @@ function Workbench() {
       (row ?? document.querySelector<HTMLButtonElement>('.qi-inbox .qr-inbox-create'))?.focus({preventScroll:true});
     });
   };
-  const openBoard = async (id?: string, taskId?: string, itemId?: string, resultId?: string, attentionId?:string, fromNote=false) => {
+  const openBoard = async (id?: string, taskId?: string, itemId?: string, resultId?: string, attentionId?:string, fromNote=false,originNoteId?:string) => {
     const request=++navigationId.current;
     const projectId = id || projects[0]?.project.id;
     if (!projectId) { createProject(); return; }
@@ -368,7 +369,7 @@ function Workbench() {
       if(resultId){toast('这版成果已不可用。','info');return;}
     }
     if (document.documentElement.dataset.workbench === 'desktop') {
-      setLinkedTask({projectId,taskId,itemId,resultId,attentionId});
+      setLinkedTask({projectId,taskId,itemId,resultId,attentionId,originNoteId});
       return;
     }
     // Receipts may arrive before refreshProjects has delivered the new task to the list.
@@ -402,7 +403,7 @@ function Workbench() {
     }
     const recordId=row.entry?.record.id;
     const version=recordId?.startsWith('artifact:') ? recordId : row.entry?.artifactId ?? recordId ?? row.resultId;
-    void openBoard(row.projectId,row.taskId,row.itemId,version,row.attentionId,true);
+    void openBoard(row.projectId,row.taskId,row.itemId,version,row.attentionId,true,row.originNoteId);
   };
   const openWorkspaceSource = (target:WorkspaceTarget) => {
     switch(target.page){
@@ -459,7 +460,9 @@ function Workbench() {
   }
   const reviewProject=homeReview && projects.find(p=>p.project.id===homeReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
-  return <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
+  return <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:undefined)}
+    note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
+    <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
     {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection);}}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
@@ -509,7 +512,7 @@ function Workbench() {
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
-  </div>;
+  </div></OutlineCenter>;
 }
 
 function Loading() {

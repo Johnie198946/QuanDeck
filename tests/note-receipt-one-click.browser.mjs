@@ -24,11 +24,11 @@ async function createPage(options = {}) {
 
 async function openReceipt(page) {
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
+  await page.getByRole('button',{name:'旅行准备',exact:true}).click();
   await page.locator('.qnr-layer .qnr-pill').click();
-  const receipt = page.getByRole('dialog', { name: '笔记任务回执' });
-  const head = receipt.locator('li[data-kind="成果"] .qnr-record-head').first();
-  await head.waitFor();
-  if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
+  const receipt=page.locator('dialog.qps-task-drawer[open]');
+  await receipt.getByRole('tab',{name:'任务处理',selected:true}).waitFor();
+  await receipt.locator('.qi-detail').waitFor();
   return receipt;
 }
 
@@ -51,8 +51,8 @@ async function userAttention(page) {
     const notes=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes;
     const {selectProductAttention}=await import('/src/data/productAttention.ts');
     const {projectNoteActivity,unreadReceiptCount}=await import('/src/data/noteReceipts.ts');
-    const {homeBoardCards}=await import('/src/components/homepage/homeBoardData.ts');
-    const {inboxRows}=await import('/src/components/projects/agentInboxData.ts');
+    const {homeBoardCards}=await import('/src/data/projections/homeBoardData.ts');
+    const {inboxRows}=await import('/src/data/projections/agentInboxData.ts');
     const projects=[snapshot], now=Date.now();
     const anchors=projectNoteActivity(projects,notes,now).receipts.get('route');
     const row=inboxRows(projects).find(item=>item.task.id===taskId);
@@ -64,7 +64,7 @@ async function userAttention(page) {
 }
 
 function accept(receipt) {
-  return receipt.getByRole('button', { name: '验收通过', exact: true });
+  return receipt.locator('.qps-task-accept');
 }
 
 async function assertNoReviewForm(receipt) {
@@ -81,18 +81,18 @@ try {
   await button.waitFor();
   assert(await button.isEnabled());
   assert(await receipt.getByRole('form', { name: '回复成果' }).isHidden());
+  await receipt.getByRole('tab',{name:'任务成果'}).click();
   await receipt.getByRole('cell', { name:'30 分钟' }).waitFor();
   const tail = receipt.getByText('建议在第二站预留十五分钟换乘。', { exact:true });
   for (const width of [375, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const head = receipt.locator('.qnr-record-head').first();
-    const badge = head.locator('.qnr-badge-state');
-    await badge.filter({hasText:/^待验收$/}).waitFor();
-    const [bodyEnd, primary, pill, header] = await Promise.all([tail, button, badge, head].map(el => el.boundingBox()));
-    assert(bodyEnd.y + bodyEnd.height <= primary.y, 'The full result must precede the action.');
-    assert(pill.x >= header.x + header.width/2 && pill.y <= header.y + header.height/2, 'State should occupy the top right of the card header.');
+    const header=receipt.locator('.qps-task-drawer-head');
+    await header.getByText('待验收',{exact:true}).waitFor();
+    const [area,primary,bodyEnd]=await Promise.all([header,button,tail].map(el=>el.boundingBox()));
+    assert(bodyEnd.y>primary.y && primary.y+primary.height<=area.y+area.height+1,'Review stays in the fixed header above the full result.');
     assert(!await receipt.evaluate(el=>el.scrollWidth>el.clientWidth+1),'Receipt overflow at '+width);
-    assert.equal(await receipt.getByText(/^(查看完整成果|打开这版成果|引用这版发新任务|让 Agent 补齐)$/u).count(), 0);
+    assert.equal(await receipt.getByRole('button',{name:'验收',exact:true}).count(),1);
+    assert.equal(await receipt.getByText(/^(打开这版成果|引用这版发新任务|让 Agent 补齐)$/u).count(),0);
     await receipt.screenshot({ path: path.join(output, width === 1440 ? 'receipt-ready.png' : 'receipt-narrow.png') });
   }
   await assertNoReviewForm(receipt);
@@ -115,7 +115,7 @@ try {
   assert.equal(await page.evaluate(() => window.reviewWrites), 1);
   await page.evaluate(() => window.releaseReview());
   await receipt.getByText(/已验收/).first().waitFor();
-  assert.equal(await button.count(), 0);
+  assert.ok(await button.isDisabled());
   await assertNoReviewForm(receipt);
   const expected = { status: 'done', accepted: true, verdicts: ['accepted'], foreignTasks: [] };
   assert.deepEqual(await readReview(page), expected);
@@ -123,16 +123,14 @@ try {
   await page.reload();
   const reopened = await openReceipt(page);
   await reopened.getByText(/已验收/).first().waitFor();
-  assert.equal(await accept(reopened).count(), 0);
+  assert.ok(await accept(reopened).isDisabled());
   assert.deepEqual(await readReview(page), expected);
-  const history = reopened.locator('details:has(> summary:text-is("验收记录"))');
-  await history.locator(':scope > summary').click();
-  await history.locator('.qr-item').first().waitFor();
-  assert.equal(await history.getByRole('button',{name:/通过|补证|补齐/}).count(),0);
-  await history.locator(':scope > summary').click();
-  await reopened.getByRole('button',{name:'查看任务记录'}).click();
-  await page.getByRole('region',{name:'任务详情'}).waitFor();
-  assert.equal(await reopened.isVisible(),false);
+  await reopened.getByText('v1 · 已验收',{exact:true}).waitFor();
+  await reopened.getByRole('tab',{name:'任务成果'}).click();
+  await reopened.getByText(/京都到大阪/).first().waitFor();
+  assert.ok(await accept(reopened).isDisabled());
+  await reopened.getByRole('tab',{name:'进展记录'}).click();
+  assert.equal(await reopened.getByRole('button',{name:/通过|补证|补齐/}).count(),0);
   await page.close();
 
   const blocked = await createPage({ taskTitle: '在甘特图显示首次执行时间', resultBody: '甘特图预览已显示首次执行时间。' });
@@ -156,16 +154,15 @@ try {
   assert.notEqual(automatic.inbox, 'attention');
   assert.notEqual(automatic.board, 'review');
   const blockedReceipt = await openReceipt(blocked);
-  assert.equal(await accept(blockedReceipt).count(), 0);
+  assert.ok(await accept(blockedReceipt).isDisabled());
   assert.equal(await blockedReceipt.getByRole('button',{name:/让 Agent 补齐|退回补齐/}).count(),0);
   assert.equal(await blockedReceipt.getByText(/^v\d+ 已退回/).count(),0);
   await assertNoReviewForm(blockedReceipt);
   await blockedReceipt.screenshot({ path: path.join(output, 'receipt-blocked.png') });
-  await blockedReceipt.getByRole('button',{name:'查看任务进度'}).click();
-  await blocked.getByRole('region',{name:'任务详情'}).waitFor();
-  assert.equal(await blockedReceipt.isVisible(),false);
-  await blocked.getByRole('button',{name:/返回.*笔记|返回.*帮你记/}).click();
-  await blockedReceipt.getByRole('button',{name:'查看任务进度'}).waitFor();
+  await blockedReceipt.getByRole('tab',{name:'进展记录'}).click();
+  assert.ok(await accept(blockedReceipt).isDisabled());
+  await blockedReceipt.getByRole('tab',{name:'任务处理'}).click();
+  await blockedReceipt.locator('.qi-detail').waitFor();
   await blocked.evaluate(()=>window.inboxTest.api.syncReviewDependencies());
   assert.equal(await blocked.evaluate(()=>window.inboxTest.runs.length),2);
   const revision = await blocked.evaluate(() => {
@@ -187,15 +184,15 @@ try {
 
   const returned = await createPage({ returnedNote: '请补充第二条路线的票价。' });
   const oldReceipt = await openReceipt(returned);
-  await oldReceipt.locator('.qnr-record-head .qnr-badge-state').filter({hasText:/^已退回$/}).waitFor();
+  await oldReceipt.getByText(/成果已退回/).first().waitFor();
   assert.equal(await oldReceipt.getByText(/v\d+ 已退回，收到新版后可验收/).count(), 0);
-  assert.equal(await accept(oldReceipt).count(), 0);
+  assert.ok(await accept(oldReceipt).isDisabled());
   await assertNoReviewForm(oldReceipt);
   const end = oldReceipt.getByRole('button',{name:'结束任务',exact:true});
   await end.click();
   await oldReceipt.getByRole('button',{name:'取消',exact:true}).click();
-  await oldReceipt.getByRole('button',{name:'查看任务进度'}).click();
-  await returned.getByRole('region',{name:'任务详情'}).waitFor();
+  await oldReceipt.getByRole('tab',{name:'进展记录'}).click();
+  assert.ok(await accept(oldReceipt).isDisabled());
   const oldReview = await readReview(returned);
   assert.equal(oldReview.accepted, false);
   assert.deepEqual(oldReview.verdicts, ['needs_changes']);
@@ -204,6 +201,7 @@ try {
   const long = await createPage({resultBody:Array.from({length:35},(_,i)=>'行程第 '+(i+1)+' 段。步行至下一站。').join('\n\n')});
   await long.setViewportSize({width:375,height:700});
   const longReceipt=await openReceipt(long);
+  await longReceipt.getByRole('tab',{name:'任务成果'}).click();
   const visibleAction=await accept(longReceipt).boundingBox();
   const lastParagraph=await longReceipt.getByText('行程第 35 段。步行至下一站。',{exact:true}).boundingBox();
   assert(lastParagraph.y>700, 'The result crosses the fold.');
@@ -225,7 +223,7 @@ try {
     };
   });
   await accept(retryReceipt).click();
-  await retryReceipt.getByRole('alert').filter({ hasText: '写入暂时失败，请重试。' }).waitFor();
+  await retryReceipt.getByRole('status').filter({ hasText: '写入暂时失败，请重试。' }).waitFor();
   assert.deepEqual((await readReview(retry)).verdicts, []);
   await accept(retryReceipt).click();
   await retryReceipt.getByText(/已验收/).first().waitFor();

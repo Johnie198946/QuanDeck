@@ -1,7 +1,8 @@
+import travelSymbols from './travel-symbols.json' with {type:'json'};
 import {googlePlaceGuide, matchGooglePlace} from './note-place-guide.mjs';
 
 // Only normalized map inputs cross into the isolated Google Maps browser frame.
-export function noteMapRequest(input) {
+export function noteMapRequest(input,glyphs=travelSymbols) {
   if (!input || !['walking','driving','transit','bicycling'].includes(input.mode)) throw Error('地图交通方式无效。');
   const stop = raw => {
     if (!raw || typeof raw.label !== 'string' || !raw.label.trim() || raw.label.length > 500) throw Error('地点名称无效。');
@@ -12,6 +13,7 @@ export function noteMapRequest(input) {
       result.lat = raw.lat; result.lon = raw.lon;
     }
     if (['place','cafe','station','airport','attraction','restaurant','hotel'].includes(raw.kind)) result.kind=raw.kind;
+    if (typeof raw.glyph==='string' && Object.hasOwn(glyphs,raw.glyph)) result.glyph=raw.glyph;
     if (typeof raw.photo?.url==='string' && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(raw.photo.url) &&
         typeof raw.photo.source==='string' && raw.photo.source.startsWith('https://commons.wikimedia.org/') && typeof raw.photo.credit==='string') {
       result.photo = {url:raw.photo.url.slice(0,2048),source:raw.photo.source.slice(0,2048),credit:raw.photo.credit.slice(0,240)};
@@ -44,7 +46,44 @@ export function noteMapRequest(input) {
   };
 }
 
-export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace) {
+// Passed to the isolated browser as source. Route pins are keyboard-operable
+// buttons above a styled raster map. Other surfaces keep their original map ID.
+export function routeOverlay(maps) {
+  return class RouteMarker extends maps.OverlayView {
+    constructor({map,position,content,zIndex}){
+      super();
+      this.point=position;this.node=content;
+      content.style.position='absolute';
+      content.style.transform='translate(-50%,-50%)';
+      this.zIndex=zIndex;
+      this.setMap(map);
+    }
+    onAdd(){
+      this.getPanes().overlayMouseTarget.append(this.node);
+      maps.OverlayView.preventMapHitsFrom(this.node);
+    }
+    draw(){
+      const projection=this.getProjection();
+      if(!projection)return;
+      const coords=projection.fromLatLngToDivPixel(new maps.LatLng(this.point.lat,this.point.lng));
+      if(!coords)return;
+      this.node.style.left=Math.round(coords.x)+'px';
+      this.node.style.top=Math.round(coords.y)+'px';
+      const pixel=projection.fromLatLngToContainerPixel(new maps.LatLng(this.point.lat,this.point.lng));
+      if(pixel){
+        const {clientWidth:w,clientHeight:h}=this.getMap().getDiv();
+        this.node.setAttribute('data-side',pixel.x>w*.58?'left':pixel.x<w*.42?'right':'center');
+        this.node.setAttribute('data-below',String(pixel.y<Math.min(158,h*.4)));
+      }
+    }
+    onRemove(){this.node.remove();}
+    set position(next){this.point=next;if(this.getMap())this.draw();}
+    set map(value){this.setMap(value);}
+    set zIndex(z){this.node.style.zIndex=String(z);}
+  };
+}
+
+export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, matchPlace, symbols, overlay, normalize) {
   const notice = document.getElementById('status');
   const retry = document.getElementById('retry');
   retry.onclick = () => parent.postMessage({retryMap:true},'quandeck://app');
@@ -167,7 +206,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     }
     async function findPlace(place) {
       const known=Number.isFinite(place.lat) ? {lat:place.lat,lng:place.lon} : undefined;
-      const fields='id,displayName,location,formattedAddress,photos';
+      const fields='id,displayName,location,formattedAddress'+(noteMap.showSequence?'':',photos');
       const languageCode=/[\p{Script=Han}]/u.test(place.label)?'zh-CN':'en';
       let candidates;
       try {
@@ -303,7 +342,20 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       google.maps.event.addListenerOnce(tileMap,'idle',reveal);
       return;
     }
-    const map = new GoogleMap(document.getElementById('map'), {center:Number.isFinite(from.lat)?{lat:from.lat,lng:from.lon}:{lat:0,lng:0},zoom:Number.isFinite(from.lat)?11:2,mapId:'DEMO_MAP_ID',mapTypeControl:false,streetViewControl:false,fullscreenControl:false,scaleControl:true,zoomControl:false});
+    const quiet=noteMap.showSequence && typeof google.maps.OverlayView==='function';
+    const Marker=quiet ? overlay(google.maps) : AdvancedMarkerElement;
+    const appearance=quiet ? {clickableIcons:false,gestureHandling:'cooperative',
+      styles:[
+        {featureType:'poi',stylers:[{visibility:'off'}]},
+        {featureType:'transit',stylers:[{visibility:'off'}]},
+        {featureType:'road',elementType:'labels.icon',stylers:[{visibility:'off'}]},
+        {featureType:'road',elementType:'geometry',stylers:[{saturation:-82},{lightness:34}]},
+        {featureType:'landscape',elementType:'geometry',stylers:[{color:'#f3f3ef'}]},
+        {featureType:'water',elementType:'geometry',stylers:[{color:'#c7e4ed'}]},
+        {elementType:'labels.text.fill',stylers:[{color:'#737a7a'}]},
+      ]} : {mapId:'DEMO_MAP_ID'};
+    if(noteMap.showSequence)document.body.classList.add('route-focus');
+    const map = new GoogleMap(document.getElementById('map'), {center:Number.isFinite(from.lat)?{lat:from.lat,lng:from.lon}:{lat:0,lng:0},zoom:Number.isFinite(from.lat)?11:2,...appearance,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,scaleControl:true,zoomControl:false});
 
     const controls=document.getElementById('map-controls');
     if(controls){
@@ -316,372 +368,429 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       document.getElementById('map-plus').onclick=()=>map.setZoom(Math.min(21,(map.getZoom()??11)+1));
       document.getElementById('map-minus').onclick=()=>map.setZoom(Math.max(2,(map.getZoom()??11)-1));
     }
-    const stops=noteMap.stops?.length ? noteMap.stops : to ? [from,to] : [from];
-    const legs=noteMap.legs ?? (to?[{from:0,to:1,mode}]:[]);
-    const marks=new Map(),pinsById=new Map(),routePositions=[],credits=new Map();
-    const drawn=new Set(), retried=new Set();
-    let journeyReplies;
-
-    let selected=0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
-    const info=document.getElementById('credits');
-    function credit(name,url) {
-      if(!name || credits.has(name))return;
-      const link=document.createElement('a');link.textContent=name;link.href=url;link.title=name;
-      link.onclick=e=>{e.preventDefault();parent.postMessage({creditUrl:url},'quandeck://app');};
-      document.getElementById('sources').append(link);credits.set(name,url);info.hidden=false;
-    }
-    // Mark the sequence while the routing service is pending or has no
-    // geometry. A dotted connector is never published as provider geometry.
-    const connectors=new Map();
-    function drawConnections(){
-      if(!noteMap.showSequence || noteMap.nativeJourneys)return;
-      for(const [index,leg] of legs.entries()){
-        const first=marks.get(leg.from)?.position,last=marks.get(leg.to)?.position;
-        const previous=connectors.get(index);
-        if(previous && !drawn.has(index) && previous.first.lat===first?.lat && previous.first.lng===first?.lng &&
-          previous.last.lat===last?.lat && previous.last.lng===last?.lng)continue;
-        if(previous){previous.line.setMap(null);connectors.delete(index);}
-        if(!first || !last || drawn.has(index) || first.lat===last.lat && first.lng===last.lng)continue;
-        const line=new google.maps.Polyline({map,path:[first,last],strokeOpacity:0,clickable:false,zIndex:1,
-          icons:[{icon:{path:google.maps.SymbolPath?.CIRCLE ?? 'M 0,-1 0,1',strokeColor:'#fff',strokeWeight:1,
-            strokeOpacity:1,fillOpacity:1,fillColor:'#306454',scale:2.8},offset:'0',repeat:'10px'}]});
-        connectors.set(index,{first,last,line});
-      }
-    }
-    function updatePendingLayers() {
-      drawConnections();
-      const pending=document.getElementById('pending-layers');
-      const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
-      const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
-      const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
-      pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount;
-      if(pending.hidden)return;
-      const unavailable=segments.length-connectors.size;
-      const counts=[roadCount && '橙线为道路参考',missing.length && missing.length+' 处地点待定位',
-        unavailable>0 && unavailable+' 段路线暂无路径',
-        connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
-      document.getElementById('pending-count').textContent=counts.join(' · ');
-      document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
-        ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
-    }
-    function report(onPositioned) {
-      updatePendingLayers();
-      if(!located && !marks.size && !drawnLegs)return;
-      // A route can share this view with attractions outside its path.
-      const visibleMarks=new Set(marks.values());
-      const points=[...routePositions,...Array.from(visibleMarks,slot=>slot.position)];
-      const waiting=noteMap.nativeJourneys && legs.length && !received;
-      area.setAttribute('aria-description',visibleMarks.size+' 个地点，已绘制 '+drawnLegs+' 段路线');
-      if(!manual && (!fit || fittedCount<marks.size) && points.length && (!waiting || marks.size===stops.length)){
-        fit=true;fittedCount=marks.size;
-        if(onPositioned){
-          const finish=google.maps.event.addListenerOnce(map,'idle',()=>{
-            clearTimeout(timeout);notice.hidden=true;onPositioned(true);
-          });
-          const timeout=setTimeout(()=>{finish.remove();onPositioned(false);},8000);
-        }
-        if(points.every(p=>p.lat===points[0].lat && p.lng===points[0].lng)){
-          map.setCenter(points[0]);map.setZoom(15);
-        } else {
-          const bounds=new google.maps.LatLngBounds();
-          points.forEach(p=>bounds.extend(p));
-          map.fitBounds(bounds,{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
-        }
-      } else if(onPositioned) onPositioned(false);
-      if(!onPositioned && !(noteMap.nativeJourneys && drawnLegs))notice.hidden=true;
-    }
-    let cameraStop,centeredPosition;
-    function userMovedMap(){manual=true;cameraStop=undefined;}
-    function centerRequestedStop(){
-      const position=marks.get(cameraStop)?.position;
-      if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
-      centeredPosition=position;
-      map.setCenter(position);
-      if((map.getZoom() ?? 0)<15)map.setZoom(15);
-    }
-    map.addListener('dragstart',userMovedMap);
-    const area=document.getElementById('map');
-    area.addEventListener('pointerdown',userMovedMap);
-    area.addEventListener('wheel',userMovedMap,{passive:true});
-    function select(index){
-      selected=index;
-      const active=marks.get(index);
-      for(const mark of new Set(marks.values())){
-        mark.node.setAttribute('aria-pressed',String(mark===active));
-        mark.marker.zIndex=mark===active?1000:1;
-      }
-    }
+    // Both panes reuse their own base map within this note. Drawings, delayed
+    // Places results and stop selections belong to one route revision only.
+    const reuse=quiet && !noteMap.nativeJourneys;
+    let handleLayer,retire,tokenForLayer;
     addEventListener('message',event=>{
       if(event.origin!=='quandeck://app' || event.source!==parent)return;
-      if(Number.isInteger(event.data?.focusStop)){
-        const i=event.data.focusStop;
-        if(i<0 || i>=stops.length)return;
-        select(i);
-        if(event.data.camera==='stop'){
-          manual=true;cameraStop=i;centeredPosition=undefined;centerRequestedStop();
-        } else if(event.data.camera==='overview'){
-          manual=false;cameraStop=undefined;fit=false;report();
-        }
+      const {replaceRoute,routeToken}=event.data??{};
+      if(reuse && replaceRoute){
+        if(typeof routeToken!=='string'||!/^[a-z0-9-]{1,80}$/i.test(routeToken)||routeToken===tokenForLayer)return;
+        let next;
+        try {next=normalize(replaceRoute,symbols);}catch{return;}
+        if(!next.showSequence || next.nativeJourneys || !next.legs?.length || !next.stops?.length)return;
+        retire();
+        tokenForLayer=routeToken;
+        void paint(next,routeToken).catch(()=>{
+          if(tokenForLayer===routeToken)parent.postMessage({mapFailed:'unavailable',routeToken},'quandeck://app');
+        });
         return;
       }
-      if(Number.isInteger(event.data?.guideStop)){
-        const {guideStop:i,lat,lon}=event.data;
-        if(i<0 || i>=stops.length)return;
-        if(Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180)pin(i,{lat,lng:lon},2);
-        report();retryLocatedLegs();return;
-      }
-      if(!noteMap.nativeJourneys) drawJourneys(event.data?.journeys);
+      if(routeToken===tokenForLayer)handleLayer?.(event);
     });
-    // Publish the resolved positions independently of photo loading. The host
-    // strips non-geometric provider data before saving this note's preview.
-    function publishDrawing() {
-      const pins=stops.map((_,i)=>{
-        const point=marks.get(i)?.position;
-        return point ? [point.lng,point.lat] : null;
-      });
-      parent.postMessage({drawing:{pins,journeys:journeyReplies}},'quandeck://app');
-    }
-    function drawJourneys(journeys,refined=false) {
-      if(!Array.isArray(journeys) || journeys.length!==legs.length)return;
-      // A provider may complete one leg before another. A late success can
-      // fill a missing segment, but must never erase or repaint a drawn leg.
-      if(received && !refined && !journeys.some((entry,i)=>!drawn.has(i) && (entry?.routes?.length || journeyReplies?.[i]?.pending && !entry?.pending)))return;
-      received=true;
-      journeyReplies=journeys.map((entry,i)=>drawn.has(i)?journeyReplies[i]:entry);
-      journeyReplies.forEach((journey,i)=>{
-        if(drawn.has(i))return;
-        const route=journey.routes?.find(r=>r.routeLabels?.includes('DEFAULT_ROUTE')) ?? journey.routes?.[0];
-        const pieces=route?.polyline?.geoJsonLinestring?.coordinates?.length>=2 ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
-          : (route?.legs || []).flatMap(leg=>(leg.steps || []).flatMap(step=>(step.geometryPaths || [step.polyline?.geoJsonLinestring?.coordinates])
-            .map(coords=>({coords,walking:step.travelMode==='WALK'}))));
-        let firstPoint,lastPoint,labelAt;
-        for(const piece of pieces){
-          const coords=piece.coords;
-          if(!Array.isArray(coords) || coords.length<2 || !coords.every(pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Math.abs(pair[0])<=180 && Number.isFinite(pair[1]) && Math.abs(pair[1])<=90))continue;
-          const path=coords.map(([lng,lat])=>({lat,lng}));
-          for(const point of path)routePositions.push(point);
-          firstPoint ??= path[0];
-          lastPoint=path.at(-1);
-          const walking=piece.walking || legs[i].mode==='walking';
-          const color=journey.roadReference?'#bb6417':walking?'#294f9b':'#195746';
-          const dashes=walking ? {icons:[{icon:{path:'M 0,-1 0,1',strokeColor:color,strokeOpacity:1,scale:2},repeat:'9px'}]} : {};
-          new google.maps.Polyline({map,path,strokeColor:'#ffffff',strokeWeight:6,strokeOpacity:.94,clickable:false,zIndex:1});
-          new google.maps.Polyline({map,path,strokeColor:color,strokeWeight:3,strokeOpacity:walking?0:.98,clickable:false,zIndex:2,...dashes});
-          if (!labelAt || path.length>labelAt.length) labelAt=path;
-        }
-        if(firstPoint && lastPoint){
-          drawn.add(i);drawnLegs++;
-          pin(legs[i].from,firstPoint,1);
-          pin(legs[i].to,lastPoint,1);
-          const leg=legs[i], walking=leg.mode==='walking';
-          const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
-          const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
-          const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
-          if(label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
-            const badge=document.createElement('div');badge.className='leg-badge';
-            badge.setAttribute('data-color',journey.roadReference?'amber':walking?'walk':i%2?'amber':'green');
-            badge.textContent=label+(mins!==undefined?' · 约 '+mins+' 分钟':'');
-            new AdvancedMarkerElement({map,position:labelAt[Math.floor(labelAt.length/2)],content:badge,anchorLeft:"10px",anchorTop:"-50%",zIndex:2});
-          }
-        }
-        if(journey.source==='日本国土交通省·铁路数据（2024），CC BY 4.0'){
-          credit(journey.source,'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html');
-          credit('铁路图形按站点裁剪 · CC BY 4.0','https://creativecommons.org/licenses/by/4.0/');
-          if(journey.referenceId==='kyoto-kifune-rail-walk'){
-            credit('京都市观光协会 · 铁路走法','https://ja.kyoto.travel/area/area17.php');
-            credit('贵船神社 · 到达方式','https://kifunejinja.jp/en/');
-          }
-        }
-      });
-      if(drawnLegs)fit=false;
-      const temporary=journeys.some(journey=>!journey.routes?.length &&
-        /(?:超时|暂时失败|请求失败|暂时无法|无法启动本机地图|及时解锁|地图查询失败（(?:429|5\d\d)）)/.test(journey.issue ?? ''));
-      const complete=drawnLegs>0 && drawnLegs===legs.length;
-      if(noteMap.nativeJourneys && complete){
-        report(positioned=>parent.postMessage({routeDrawn:positioned,...(!positioned && {routeIssue:'temporary'})},'quandeck://app'));
-      } else {
-        report();
-        parent.postMessage({routeDrawn:complete,...(temporary && {routeIssue:'temporary'})},'quandeck://app');
-      }
-      publishDrawing();
-      retryLocatedLegs();
-    }
-    function retryLocatedLegs() {
-      if(!journeyReplies)return;
-      for(const [i,leg] of legs.entries()) {
-        if(journeyReplies[i]?.pending || drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
-        const issue=journeyReplies[i]?.issue || '';
-        if(/额度|拒绝|未授权|403|429|日期超出/.test(issue))continue;
-        const canRefine=index=>!stops[index].placeId && !Number.isFinite(stops[index].lat);
-        if(!canRefine(leg.from) && !canRefine(leg.to))continue;
-        retried.add(i);
-        const waypoint=index=>{
-          const {position,placeId}=marks.get(index);
-          return {...stops[index],lat:position.lat,lon:position.lng,placeId:placeId || stops[index].placeId};
-        };
-        // Directions may reject a translated name even when Places resolves the
-        // exact venue. Retry just the missing leg, preserving mode and departure.
-        void queryJourney({from:waypoint(leg.from),to:waypoint(leg.to),mode:leg.mode,legs:[leg]},request)
-          .then(reply=>{if(reply.routes?.length){journeyReplies[i]=reply;drawJourneys(journeyReplies,true);}})
-          .catch(()=>{});
-      }
-    }
-    async function loadJourneys() {
-      const journeys=new Array(legs.length);
-      let cursor=0;
-      async function next(){
-        while(cursor<legs.length){
-          const index=cursor++;
-          const leg=legs[index];
-          try {
-            journeys[index]=await queryJourney({from:stops[leg.from],to:stops[leg.to],mode:leg.mode,legs:[leg]},request);
-          } catch(error) {
-            journeys[index]={routes:[],issue:error.name==='TimeoutError'?'路线请求超时':error.message};
-          }
-        }
-      }
-      await Promise.all(Array.from({length:Math.min(3,legs.length)},next));
-      drawJourneys(journeys);
-    }
-    function pin(i,position,rank,identity=stops[i].placeId) {
-      const place=stops[i];
-      let slot=marks.get(i);
-      const shared=identity && pinsById.get(identity);
-      if(shared && shared!==slot){
-        // Route geometry may have created a provisional endpoint before Places resolved its ID.
-        if(slot)slot.marker.map=null;
-        marks.set(i,shared);
-        slot=shared;select(selected);
-      }
-      if(!slot){
-        const node=document.createElement('button');node.type='button';node.className=stops.length>1?'pin route-stop':'pin';
-        const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
-        const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
-        disc.append(number);
-        const name=document.createElement('span');name.className='name';name.textContent=place.label;
-        node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
-        node.onclick=()=>{
-          const index=marks.get(selected)===slot?selected:i;
-          select(index);
-          parent.postMessage({stop:index,coordinate:{lat:slot.position.lat,lon:slot.position.lng,placeId:slot.placeId}},'quandeck://app');
-        };
-        const marker=new AdvancedMarkerElement({map,position,title:place.label,content:node,anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
-        slot={node,disc,marker,rank,position};marks.set(i,slot);
-      } else if(rank>slot.rank){
-        if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
-        slot.marker.position=position;slot.rank=rank;slot.position=position;
-      }
-      if(identity){
-        pinsById.set(identity,slot);
-        slot.placeId=identity;
-      }
-      centerRequestedStop();
-      return slot;
-    }
-    const found=new Map();
-    const photoRequests=new Map();
-    function commonsPhoto(place, position) {
-      const identity=JSON.stringify([place.label,position.lat,position.lng]);
-      if(!photoRequests.has(identity)){
-        photoRequests.set(identity,findCommonsPhoto(place,position).catch(()=>undefined));
-      }
-      return photoRequests.get(identity);
-    }
-    async function findCommonsPhoto(place, position) {
-      const nearby=(lat,lon)=>Number.isFinite(lat) && Number.isFinite(lon) &&
-        Math.hypot(lat-position.lat,(lon-position.lng)*Math.cos(position.lat*Math.PI/180))<0.004;
-      const [first,second]=place.label.split(',').map(value=>value.trim());
-      const title=first==='Atlantis' && /^The Palm$/i.test(second ?? '') ? first+', '+second : first;
-      // Reviewed image, tied to the exact resort and its coordinates.
-      if (/^(?:Atlantis[ ,]+The Palm|亚特兰蒂斯酒店|亚特兰蒂斯棕榈酒店)$/iu.test(title) && nearby(25.1304,55.1172)){
-        return {url:'https://upload.wikimedia.org/wikipedia/commons/4/47/The_Atlantis_%285519695758%29.jpg',
-          source:'https://commons.wikimedia.org/wiki/File:The_Atlantis_(5519695758).jpg',
-          credit:'Aleem Yousaf · CC BY-SA 2.0 · 圆形裁切'};
-      }
-      if(!title || title.includes('|'))return;
-      const signal=AbortSignal.timeout(5500);
-      const get=async(host,params)=>{
-        const url=new URL('https://'+host+'/w/api.php');
-        url.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',...params});
-        const response=await fetch(url,{signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
-        if(!response.ok)throw Error('地点照片查询失败');
-        return response.json();
+    await paint(noteMap);
+    async function paint(noteMap,routeToken){
+      const {from,to,mode}=noteMap;
+      const stops=noteMap.stops?.length ? noteMap.stops : to ? [from,to] : [from];
+      const legs=noteMap.legs ?? (to?[{from:0,to:1,mode}]:[]);
+      let disposed=false;
+      const emit=payload=>{
+        if(!disposed)parent.postMessage({...payload,...(routeToken && {routeToken})},'quandeck://app');
       };
-      const host=/\p{Script=Han}/u.test(title)?'zh.wikipedia.org':'en.wikipedia.org';
-      const data=await get(host,{titles:title,redirects:'1',prop:'coordinates|pageimages|pageprops',pilicense:'free'});
-      const page=data.query?.pages?.[0];
-      if (!page || 'disambiguation' in (page.pageprops ?? {}) || !page.coordinates?.some(c=>nearby(c.lat,c.lon)) ||
-          !/\.jpe?g$/i.test(page.pageimage ?? '') || /logo|flag|icon|map|render/i.test(page.pageimage))return;
-      const files=await get('commons.wikimedia.org',{titles:'File:'+page.pageimage,prop:'imageinfo',
-        iiprop:'url|extmetadata',iiurlwidth:'120',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'});
-      const photo=files.query?.pages?.[0]?.imageinfo?.[0];
-      const meta=photo?.extmetadata;
-      const license=meta?.LicenseShortName?.value;
-      if(!/^CC BY(?:-SA)? [234]\.\d$/.test(license ?? '') ||
-         !/^https:\/\/creativecommons\.org\/licenses\/(?:by|by-sa)\//.test(meta?.LicenseUrl?.value ?? '') ||
-         !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(photo?.thumburl ?? '') ||
-         !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(photo?.descriptionurl ?? '') || !meta.Artist?.value)return;
-      const author=new DOMParser().parseFromString(meta.Artist.value,'text/html').body.textContent.trim();
-      if(author)return {url:photo.thumburl,source:photo.descriptionurl,credit:author+' · '+license+' · 圆形裁切'};
-    }
-    function showAvatar(slot,img) {
-      slot.disc.append(img);
-      slot.disc.setAttribute('data-photo','true');
-    }
-    const photos=[];
-    async function mark(place,i) {
-      const id=JSON.stringify([place.label,place.address,place.placeId,place.lat,place.lon]);
-      if(!found.has(id))found.set(id,findPlace(place));
-      const fix=await found.get(id);
-      if(!fix){
-        parent.postMessage({needGuide:i},'quandeck://app');return;
+      const paths=[];
+      const marks=new Map(),pinsById=new Map(),routePositions=[],credits=new Map();
+      const drawn=new Set(), retried=new Set();
+      let journeyReplies;
+
+      let selected=0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
+      const info=document.getElementById('credits');
+      function credit(name,url) {
+        if(!name || credits.has(name))return;
+        const link=document.createElement('a');link.textContent=name;link.href=url;link.title=name;
+        link.onclick=e=>{e.preventDefault();emit({creditUrl:url});};
+        document.getElementById('sources').append(link);credits.set(name,url);info.hidden=false;
       }
-      const slot=pin(i,fix.position,3,place.placeId || fix.markerId);
-      report();
-      if(stops.length>1 && !slot.loadingPhoto){
-        slot.loadingPhoto=true;
-        photos.push({slot,place,fix});
+      // Mark the sequence while the routing service is pending or has no
+      // geometry. A dotted connector is never published as provider geometry.
+      const connectors=new Map();
+      function drawConnections(){
+        if(!noteMap.showSequence || noteMap.nativeJourneys)return;
+        for(const [index,leg] of legs.entries()){
+          const first=marks.get(leg.from)?.position,last=marks.get(leg.to)?.position;
+          const previous=connectors.get(index);
+          if(previous && !drawn.has(index) && previous.first.lat===first?.lat && previous.first.lng===first?.lng &&
+            previous.last.lat===last?.lat && previous.last.lng===last?.lng)continue;
+          if(previous){previous.line.setMap(null);connectors.delete(index);}
+          if(!first || !last || drawn.has(index) || first.lat===last.lat && first.lng===last.lng)continue;
+          const line=new google.maps.Polyline({map,path:[first,last],strokeOpacity:0,clickable:false,zIndex:1,
+            icons:[{icon:{path:google.maps.SymbolPath?.CIRCLE ?? 'M 0,-1 0,1',strokeColor:'#fff',strokeWeight:1,
+              strokeOpacity:1,fillOpacity:1,fillColor:'#306454',scale:2.8},offset:'0',repeat:'10px'}]});
+          connectors.set(index,{first,last,line});
+        }
       }
-    }
-    async function loadPhoto({slot,place,fix}) {
-      try {
-        const picture=await firstPlaceImage(fix.photos);
-        if(picture){
-          const {img,photo}=picture;
-          showAvatar(slot,img);
-          for(const author of photo.authorAttributions ?? []){
-            const uri=author.uri?.startsWith('//')?'https:'+author.uri:author.uri;
-            if(uri?.startsWith('https://'))credit(author.displayName,uri);
-            else if(author.displayName && !credits.has(author.displayName)){
-              const label=document.createElement('span');label.textContent=author.displayName;
-              document.getElementById('sources').append(label);credits.set(author.displayName,true);info.hidden=false;
-            }
+      function updatePendingLayers() {
+        drawConnections();
+        const pending=document.getElementById('pending-layers');
+        const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
+        const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
+        const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
+        pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount;
+        if(pending.hidden)return;
+        const unavailable=segments.length-connectors.size;
+        const counts=[roadCount && '橙线为道路参考',missing.length && missing.length+' 处地点待定位',
+          unavailable>0 && unavailable+' 段路线暂无路径',
+          connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
+        document.getElementById('pending-count').textContent=counts.join(' · ');
+        document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
+          ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
+      }
+      function report(onPositioned) {
+        updatePendingLayers();
+        if(!located && !marks.size && !drawnLegs)return;
+        // A route can share this view with attractions outside its path.
+        const visibleMarks=new Set(marks.values());
+        const points=[...routePositions,...Array.from(visibleMarks,slot=>slot.position)];
+        const waiting=noteMap.nativeJourneys && legs.length && !received;
+        area.setAttribute('aria-description',visibleMarks.size+' 个地点，已绘制 '+drawnLegs+' 段路线');
+        if(!manual && (!fit || fittedCount<marks.size) && points.length && (!waiting || marks.size===stops.length)){
+          fit=true;fittedCount=marks.size;
+          if(onPositioned){
+            const finish=google.maps.event.addListenerOnce(map,'idle',()=>{
+              clearTimeout(timeout);notice.hidden=true;onPositioned(true);
+            });
+            const timeout=setTimeout(()=>{finish.remove();onPositioned(false);},8000);
+          }
+          if(points.every(p=>p.lat===points[0].lat && p.lng===points[0].lng)){
+            map.setCenter(points[0]);map.setZoom(15);
+          } else {
+            const bounds=new google.maps.LatLngBounds();
+            points.forEach(p=>bounds.extend(p));
+            map.fitBounds(bounds,quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
+          }
+        } else if(onPositioned) onPositioned(false);
+        if(!onPositioned && !(noteMap.nativeJourneys && drawnLegs))notice.hidden=true;
+      }
+      let cameraStop,centeredPosition;
+      function userMovedMap(){manual=true;cameraStop=undefined;}
+      function centerRequestedStop(){
+        const position=marks.get(cameraStop)?.position;
+        if(!position || (centeredPosition?.lat===position.lat && centeredPosition?.lng===position.lng))return;
+        centeredPosition=position;
+        map.setCenter(position);
+        if((map.getZoom() ?? 0)<15)map.setZoom(15);
+      }
+      const drag=map.addListener('dragstart',userMovedMap);
+      const area=document.getElementById('map');
+      area.addEventListener('pointerdown',userMovedMap);
+      area.addEventListener('wheel',userMovedMap,{passive:true});
+      function select(index){
+        selected=index;
+        const active=marks.get(index);
+        for(const mark of new Set(marks.values())){
+          mark.node.setAttribute('aria-pressed',String(mark===active));
+          mark.marker.zIndex=mark===active?1000:1;
+        }
+      }
+      retire=()=>{
+        disposed=true;
+        drag?.remove();
+        area.removeEventListener('wheel',userMovedMap);
+        area.removeEventListener('pointerdown',userMovedMap);
+        for(const pin of new Set(marks.values()))pin.marker.map=null;
+        for(const path of paths)path.setMap(null);
+        for(const {line} of connectors.values())line.setMap(null);
+        info.hidden=true;
+        document.getElementById('sources').replaceChildren();
+        document.getElementById('pending-layers').open=false;
+      };
+      handleLayer=event=>{
+        if(event.origin!=='quandeck://app' || event.source!==parent)return;
+        if(Number.isInteger(event.data?.focusStop)){
+          const i=event.data.focusStop;
+          if(i<0 || i>=stops.length)return;
+          select(i);
+          if(event.data.camera==='stop'){
+            manual=true;cameraStop=i;centeredPosition=undefined;centerRequestedStop();
+          } else if(event.data.camera==='overview'){
+            manual=false;cameraStop=undefined;fit=false;report();
           }
           return;
         }
-      } catch { /* Try the licensed fallback if the Google photo fails. */ }
-      try {
-        const photo=await commonsPhoto(place,fix.position);
-        if(photo){
-          showAvatar(slot,await loadedImage(photo.url));
-          credit(photo.credit,photo.source);
+        if(Number.isInteger(event.data?.guideStop)){
+          const {guideStop:i,lat,lon}=event.data;
+          if(i<0 || i>=stops.length)return;
+          if(Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180)pin(i,{lat,lng:lon},2);
+          report();retryLocatedLegs();return;
         }
-      } catch { /* Keep the numbered avatar if neither photo can be loaded. */ }
+        if(!noteMap.nativeJourneys) drawJourneys(event.data?.journeys);
+      };
+      // Publish the resolved positions independently of photo loading. The host
+      // strips non-geometric provider data before saving this note's preview.
+      function publishDrawing() {
+        const pins=stops.map((_,i)=>{
+          const point=marks.get(i)?.position;
+          return point ? [point.lng,point.lat] : null;
+        });
+        emit({drawing:{pins,journeys:journeyReplies}});
+      }
+      function drawJourneys(journeys,refined=false) {
+        if(!Array.isArray(journeys) || journeys.length!==legs.length)return;
+        // A provider may complete one leg before another. A late success can
+        // fill a missing segment, but must never erase or repaint a drawn leg.
+        if(received && !refined && !journeys.some((entry,i)=>!drawn.has(i) && (entry?.routes?.length || journeyReplies?.[i]?.pending && !entry?.pending)))return;
+        received=true;
+        journeyReplies=journeys.map((entry,i)=>drawn.has(i)?journeyReplies[i]:entry);
+        journeyReplies.forEach((journey,i)=>{
+          if(drawn.has(i))return;
+          const route=journey.routes?.find(r=>r.routeLabels?.includes('DEFAULT_ROUTE')) ?? journey.routes?.[0];
+          const pieces=route?.polyline?.geoJsonLinestring?.coordinates?.length>=2 ? [{coords:route.polyline.geoJsonLinestring?.coordinates,walking:legs[i].mode==='walking'}]
+            : (route?.legs || []).flatMap(leg=>(leg.steps || []).flatMap(step=>(step.geometryPaths || [step.polyline?.geoJsonLinestring?.coordinates])
+              .map(coords=>({coords,walking:step.travelMode==='WALK'}))));
+          let firstPoint,lastPoint,labelAt;
+          for(const piece of pieces){
+            const coords=piece.coords;
+            if(!Array.isArray(coords) || coords.length<2 || !coords.every(pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Math.abs(pair[0])<=180 && Number.isFinite(pair[1]) && Math.abs(pair[1])<=90))continue;
+            const path=coords.map(([lng,lat])=>({lat,lng}));
+            for(const point of path)routePositions.push(point);
+            firstPoint ??= path[0];
+            lastPoint=path.at(-1);
+            const walking=piece.walking || legs[i].mode==='walking';
+            const color=journey.roadReference?'#bb6417':quiet?'#1a2329':walking?'#294f9b':'#195746';
+            const dashes=walking ? {icons:[{icon:{path:'M 0,-1 0,1',strokeColor:color,strokeOpacity:1,scale:2},repeat:'9px'}]} : {};
+            paths.push(new google.maps.Polyline({map,path,strokeColor:'#ffffff',strokeWeight:quiet?8:6,strokeOpacity:.94,clickable:false,zIndex:1}));
+            paths.push(new google.maps.Polyline({map,path,strokeColor:color,strokeWeight:quiet?4:3,strokeOpacity:walking?0:.98,clickable:false,zIndex:2,...dashes}));
+            if (!labelAt || path.length>labelAt.length) labelAt=path;
+          }
+          if(firstPoint && lastPoint){
+            drawn.add(i);drawnLegs++;
+            pin(legs[i].from,firstPoint,1);
+            pin(legs[i].to,lastPoint,1);
+            const leg=legs[i], walking=leg.mode==='walking';
+            const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
+            const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
+            const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
+            if(!noteMap.showSequence && label && labelAt && legs.length<=8 && typeof AdvancedMarkerElement==='function'){
+              const badge=document.createElement('div');badge.className='leg-badge';
+              badge.setAttribute('data-color',journey.roadReference?'amber':walking?'walk':i%2?'amber':'green');
+              badge.textContent=label+(mins!==undefined?' · 约 '+mins+' 分钟':'');
+              new AdvancedMarkerElement({map,position:labelAt[Math.floor(labelAt.length/2)],content:badge,anchorLeft:"10px",anchorTop:"-50%",zIndex:2});
+            }
+          }
+          if(journey.source==='日本国土交通省·铁路数据（2024），CC BY 4.0'){
+            credit(journey.source,'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html');
+            credit('铁路图形按站点裁剪 · CC BY 4.0','https://creativecommons.org/licenses/by/4.0/');
+            if(journey.referenceId==='kyoto-kifune-rail-walk'){
+              credit('京都市观光协会 · 铁路走法','https://ja.kyoto.travel/area/area17.php');
+              credit('贵船神社 · 到达方式','https://kifunejinja.jp/en/');
+            }
+          }
+        });
+        if(drawnLegs)fit=false;
+        const temporary=journeys.some(journey=>!journey.routes?.length &&
+          /(?:超时|暂时失败|请求失败|暂时无法|无法启动本机地图|及时解锁|地图查询失败（(?:429|5\d\d)）)/.test(journey.issue ?? ''));
+        const complete=drawnLegs>0 && drawnLegs===legs.length;
+        if(noteMap.nativeJourneys && complete){
+          report(positioned=>emit({routeDrawn:positioned,...(!positioned && {routeIssue:'temporary'})}));
+        } else {
+          report();
+          emit({routeDrawn:complete,...(temporary && {routeIssue:'temporary'})});
+        }
+        publishDrawing();
+        retryLocatedLegs();
+      }
+      function retryLocatedLegs() {
+        if(!journeyReplies)return;
+        for(const [i,leg] of legs.entries()) {
+          if(journeyReplies[i]?.pending || drawn.has(i) || retried.has(i) || !marks.has(leg.from) || !marks.has(leg.to))continue;
+          const issue=journeyReplies[i]?.issue || '';
+          if(/额度|拒绝|未授权|403|429|日期超出/.test(issue))continue;
+          const canRefine=index=>!stops[index].placeId && !Number.isFinite(stops[index].lat);
+          if(!canRefine(leg.from) && !canRefine(leg.to))continue;
+          retried.add(i);
+          const waypoint=index=>{
+            const {position,placeId}=marks.get(index);
+            return {...stops[index],lat:position.lat,lon:position.lng,placeId:placeId || stops[index].placeId};
+          };
+          // Directions may reject a translated name even when Places resolves the
+          // exact venue. Retry just the missing leg, preserving mode and departure.
+          void queryJourney({from:waypoint(leg.from),to:waypoint(leg.to),mode:leg.mode,legs:[leg]},request)
+            .then(reply=>{if(!disposed && reply.routes?.length){journeyReplies[i]=reply;drawJourneys(journeyReplies,true);}})
+            .catch(()=>{});
+        }
+      }
+      async function loadJourneys() {
+        const journeys=new Array(legs.length);
+        let cursor=0;
+        async function next(){
+          while(cursor<legs.length){
+            const index=cursor++;
+            const leg=legs[index];
+            try {
+              journeys[index]=await queryJourney({from:stops[leg.from],to:stops[leg.to],mode:leg.mode,legs:[leg]},request);
+            } catch(error) {
+              journeys[index]={routes:[],issue:error.name==='TimeoutError'?'路线请求超时':error.message};
+            }
+          }
+        }
+        await Promise.all(Array.from({length:Math.min(3,legs.length)},next));
+        drawJourneys(journeys);
+      }
+      function pin(i,position,rank,identity=stops[i].placeId) {
+        const place=stops[i];
+        let slot=marks.get(i);
+        const shared=identity && pinsById.get(identity);
+        if(shared && shared!==slot){
+          // Route geometry may have created a provisional endpoint before Places resolved its ID.
+          if(slot)slot.marker.map=null;
+          marks.set(i,shared);
+          slot=shared;select(selected);
+        }
+        if(!slot){
+          const node=document.createElement('button');node.type='button';node.className=stops.length>1?'pin route-stop':'pin';
+          const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
+          const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
+          if(noteMap.showSequence && document.createElementNS) {
+            const glyph=Object.hasOwn(symbols,place.glyph)?place.glyph:'map-pin';
+            const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+            for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',stroke:'currentColor',
+              'stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.8',fill:'none'}))svg.setAttribute(key,value);
+            const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+            path.setAttribute('d',symbols[glyph]);
+            if(glyph==='airplane')path.setAttribute('transform','rotate(38 12 12)');
+            svg.append(path);disc.append(svg);node.setAttribute('data-glyph',glyph);
+          }
+          disc.append(number);
+          const name=document.createElement('span');name.className='name';name.textContent=place.label;
+          node.append(disc,name);node.setAttribute('aria-label',stops.length>1?'第 '+(i+1)+' 站，'+place.label:place.label);node.setAttribute('aria-pressed',String(i===selected));
+          node.onclick=()=>{
+            const index=marks.get(selected)===slot?selected:i;
+            select(index);
+            emit({stop:index,coordinate:{lat:slot.position.lat,lon:slot.position.lng,placeId:slot.placeId}});
+          };
+          const marker=new Marker({map,position,title:place.label,content:node,anchorLeft:stops.length>1?"-16px":"-8px",anchorTop:"-50%",zIndex:i===selected?1000:1});
+          slot={node,disc,marker,rank,position};marks.set(i,slot);
+        } else if(rank>slot.rank){
+          if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
+          slot.marker.position=position;slot.rank=rank;slot.position=position;
+        }
+        if(identity){
+          pinsById.set(identity,slot);
+          slot.placeId=identity;
+        }
+        centerRequestedStop();
+        return slot;
+      }
+      const found=new Map();
+      const photoRequests=new Map();
+      function commonsPhoto(place, position) {
+        const identity=JSON.stringify([place.label,position.lat,position.lng]);
+        if(!photoRequests.has(identity)){
+          photoRequests.set(identity,findCommonsPhoto(place,position).catch(()=>undefined));
+        }
+        return photoRequests.get(identity);
+      }
+      async function findCommonsPhoto(place, position) {
+        const nearby=(lat,lon)=>Number.isFinite(lat) && Number.isFinite(lon) &&
+          Math.hypot(lat-position.lat,(lon-position.lng)*Math.cos(position.lat*Math.PI/180))<0.004;
+        const [first,second]=place.label.split(',').map(value=>value.trim());
+        const title=first==='Atlantis' && /^The Palm$/i.test(second ?? '') ? first+', '+second : first;
+        // Reviewed image, tied to the exact resort and its coordinates.
+        if (/^(?:Atlantis[ ,]+The Palm|亚特兰蒂斯酒店|亚特兰蒂斯棕榈酒店)$/iu.test(title) && nearby(25.1304,55.1172)){
+          return {url:'https://upload.wikimedia.org/wikipedia/commons/4/47/The_Atlantis_%285519695758%29.jpg',
+            source:'https://commons.wikimedia.org/wiki/File:The_Atlantis_(5519695758).jpg',
+            credit:'Aleem Yousaf · CC BY-SA 2.0 · 圆形裁切'};
+        }
+        if(!title || title.includes('|'))return;
+        const signal=AbortSignal.timeout(5500);
+        const get=async(host,params)=>{
+          const url=new URL('https://'+host+'/w/api.php');
+          url.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',...params});
+          const response=await fetch(url,{signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+          if(!response.ok)throw Error('地点照片查询失败');
+          return response.json();
+        };
+        const host=/\p{Script=Han}/u.test(title)?'zh.wikipedia.org':'en.wikipedia.org';
+        const data=await get(host,{titles:title,redirects:'1',prop:'coordinates|pageimages|pageprops',pilicense:'free'});
+        const page=data.query?.pages?.[0];
+        if (!page || 'disambiguation' in (page.pageprops ?? {}) || !page.coordinates?.some(c=>nearby(c.lat,c.lon)) ||
+            !/\.jpe?g$/i.test(page.pageimage ?? '') || /logo|flag|icon|map|render/i.test(page.pageimage))return;
+        const files=await get('commons.wikimedia.org',{titles:'File:'+page.pageimage,prop:'imageinfo',
+          iiprop:'url|extmetadata',iiurlwidth:'120',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'});
+        const photo=files.query?.pages?.[0]?.imageinfo?.[0];
+        const meta=photo?.extmetadata;
+        const license=meta?.LicenseShortName?.value;
+        if(!/^CC BY(?:-SA)? [234]\.\d$/.test(license ?? '') ||
+           !/^https:\/\/creativecommons\.org\/licenses\/(?:by|by-sa)\//.test(meta?.LicenseUrl?.value ?? '') ||
+           !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\//.test(photo?.thumburl ?? '') ||
+           !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(photo?.descriptionurl ?? '') || !meta.Artist?.value)return;
+        const author=new DOMParser().parseFromString(meta.Artist.value,'text/html').body.textContent.trim();
+        if(author)return {url:photo.thumburl,source:photo.descriptionurl,credit:author+' · '+license+' · 圆形裁切'};
+      }
+      function showAvatar(slot,img) {
+        slot.disc.append(img);
+        slot.disc.setAttribute('data-photo','true');
+      }
+      const photos=[];
+      async function mark(place,i) {
+        // Route stops already have a dedicated symbol. Known positions need
+        // neither a fresh Places lookup nor a second set of thumbnail downloads.
+        if(noteMap.showSequence && Number.isFinite(place.lat) && Number.isFinite(place.lon))return;
+        const id=JSON.stringify([place.label,place.address,place.placeId,place.lat,place.lon]);
+        if(!found.has(id))found.set(id,findPlace(place));
+        const fix=await found.get(id);
+        if(disposed)return;
+        if(!fix){
+          emit({needGuide:i});return;
+        }
+        const slot=pin(i,fix.position,3,place.placeId || fix.markerId);
+        report();
+        if(!noteMap.showSequence && stops.length>1 && !slot.loadingPhoto){
+          slot.loadingPhoto=true;
+          photos.push({slot,place,fix});
+        }
+      }
+      async function loadPhoto({slot,place,fix}) {
+        try {
+          const picture=await firstPlaceImage(fix.photos);
+          if(picture){
+            const {img,photo}=picture;
+            showAvatar(slot,img);
+            for(const author of photo.authorAttributions ?? []){
+              const uri=author.uri?.startsWith('//')?'https:'+author.uri:author.uri;
+              if(uri?.startsWith('https://'))credit(author.displayName,uri);
+              else if(author.displayName && !credits.has(author.displayName)){
+                const label=document.createElement('span');label.textContent=author.displayName;
+                document.getElementById('sources').append(label);credits.set(author.displayName,true);info.hidden=false;
+              }
+            }
+            return;
+          }
+        } catch { /* Try the licensed fallback if the Google photo fails. */ }
+        try {
+          const photo=await commonsPhoto(place,fix.position);
+          if(photo){
+            showAvatar(slot,await loadedImage(photo.url));
+            credit(photo.credit,photo.source);
+          }
+        } catch { /* Keep the numbered avatar if neither photo can be loaded. */ }
+      }
+      emit({mapReady:true,...(reuse && {replaceable:true})});
+      if(noteMap.nativeJourneys && legs.length) void loadJourneys();
+      // Known locations can be plotted before any provider or photo request completes.
+      stops.forEach((place,i)=>{
+        if(Number.isFinite(place.lat) && Number.isFinite(place.lon))pin(i,{lat:place.lat,lng:place.lon},2);
+      });
+      report();
+      let cursor=0;
+      async function locateNext(){while(!disposed && cursor<stops.length){const i=cursor++;await mark(stops[i],i);}}
+      await Promise.all(Array.from({length:Math.min(3,stops.length)},locateNext));
+      if(disposed)return;
+      located=true;report();publishDrawing();retryLocatedLegs();
+      let photoIndex=0;
+      async function nextPhoto(){while(photoIndex<photos.length)await loadPhoto(photos[photoIndex++]);}
+      await Promise.all(Array.from({length:Math.min(3,photos.length)},nextPhoto));
     }
-    parent.postMessage({mapReady:true},'quandeck://app');
-    if(noteMap.nativeJourneys && legs.length) void loadJourneys();
-    // Known locations can be plotted before any provider or photo request completes.
-    stops.forEach((place,i)=>{
-      if(Number.isFinite(place.lat) && Number.isFinite(place.lon))pin(i,{lat:place.lat,lng:place.lon},2);
-    });
-    report();
-    let cursor=0;
-    async function locateNext(){while(cursor<stops.length){const i=cursor++;await mark(stops[i],i);}}
-    await Promise.all(Array.from({length:Math.min(3,stops.length)},locateNext));
-    located=true;report();publishDrawing();retryLocatedLegs();
-    let photoIndex=0;
-    async function nextPhoto(){while(photoIndex<photos.length)await loadPhoto(photos[photoIndex++]);}
-    await Promise.all(Array.from({length:Math.min(3,photos.length)},nextPhoto));
   } catch (error) {
     retry.hidden = false;
     if(!authFailed){
@@ -782,6 +891,16 @@ export function noteMapPage(nonce) {
     .route-stop[aria-pressed=true]{border-color:#202124}
     .route-stop[aria-pressed=true] .photo{background:#202124;color:#fff}
     .route-stop[aria-pressed=true] .name{outline:none}
+    .route-focus .pin.route-stop{border-radius:50%;width:34px;height:34px;padding:0;border:2px solid white;box-shadow:0 1px 6px #0003;cursor:pointer}
+    .route-focus .pin .photo{width:30px;height:30px;background:white;overflow:visible}
+    .route-focus .pin[aria-pressed=true] .photo{background:#171717;color:white}
+    .route-focus .pin .stop-number{position:absolute;right:-4px;top:-5px;border:1px solid white;background:#181818;color:#fff;border-radius:99px;font-size:9px;min-width:15px;line-height:13px}
+    .route-focus .pin .name{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 6px);max-width:min(170px,49vw);
+      font-size:12px;color:#191919;border-radius:16px;background:white;padding:6px 10px;box-shadow:0 1px 6px #0002;pointer-events:none}
+    .route-focus .pin:is([aria-pressed=true],:focus-visible,:hover) .name{display:block}
+    .route-focus .pin[data-below=true] .name{top:calc(100% + 7px);bottom:auto}
+    .route-focus .pin[data-side=left] .name{left:auto;right:-4px;transform:none}
+    .route-focus .pin[data-side=right] .name{left:-4px;transform:none}
     .place-visual #map>img{display:block;width:100%;height:100%;object-fit:cover}
     .visual-credit{position:absolute;bottom:0;left:0;right:0;padding:2px 4px;background:#fffe;display:flex;gap:2px 5px;flex-wrap:wrap;
       color:#252525;font:10px/1.2 system-ui}
@@ -798,10 +917,14 @@ export function noteMapPage(nonce) {
     #status,#retry,#credits,#pending-layers{position:absolute;background:white;border:1px solid #ddd;border-radius:10px;padding:6px 10px;box-shadow:0 1px 5px #0002}
     #status{top:8px;left:10px;right:10px;width:fit-content;max-height:24%;overflow:auto;margin:auto}#retry{top:60px;left:45%}
     #pending-layers{max-width:calc(100% - 32px);top:62px;right:14px;max-height:28%;overflow:auto}
+    .route-focus #pending-layers{top:auto;bottom:50px;left:88px;right:auto;max-width:calc(100% - 155px);font-size:11px;border-radius:16px;line-height:1.5}
+    .route-focus #pending-layers[open]{max-height:48%;border-radius:12px}
+    @media(max-height:390px){.route-focus #map-controls div{display:none}.route-focus #map-layers{display:none}
+      .route-focus #pending-layers{left:12px;bottom:32px;max-width:calc(100% - 24px)}}
     #pending-names{white-space:pre-line;padding-top:4px}
     #credits{bottom:22px;left:8px;font-size:10px;max-width:85%;max-height:20%;overflow:auto}#sources a{display:block;color:inherit}
   </style><div id="map" aria-label="Google 地图"></div><p id="status" role="status">正在加载行程地图…</p><button id="retry" hidden>重试地图</button>
   <div id="map-controls" hidden><button id="map-layers" type="button" aria-pressed="false">◇ 图层</button><div><button id="map-plus" type="button" aria-label="放大地图">＋</button><button id="map-minus" type="button" aria-label="缩小地图">−</button></div></div>
   <details id="pending-layers" hidden><summary id="pending-count"></summary><div id="pending-names"></div></details>
-  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()});</script></html>`;
+  <details id="credits" hidden><summary>图片与路线来源</summary><div id="sources"></div></details><script nonce="${nonce}">(${runNoteMap.toString()})(${queryJourney.toString()},${referenceJourney.toString()},${googlePlaceGuide.toString()},${matchGooglePlace.toString()},${JSON.stringify(travelSymbols)},${routeOverlay.toString()},${noteMapRequest.toString()});</script></html>`;
 }

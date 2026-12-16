@@ -1,3 +1,5 @@
+import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
+import {OutlineInbox} from '../projects/OutlineReview';
 import {ProjectDay} from '../../../ui/workbench/ProjectProgress';
 import {agendaEntryResults} from '../../data/agendaEntryResults';
 import {AgendaQuote, AgendaReplies} from './AgendaReading';
@@ -93,7 +95,7 @@ interface Props {
   onWriteNote: () => void;
   onOpenProject: (id: string) => void;
   onOpenResult: (projectId: string, taskId: string, itemId?: string, resultId?: string) => void;
-  onOpenNoteTodo: (noteId: string, todoId: string) => void;
+  onOpenNoteTodo: OpenNoteSource;
 }
 
 export function HomeSchedule({ review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
@@ -335,7 +337,8 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           </div>
           {reading && <AgendaReplies replies={reading.replies}/>}
           {!reading?.replies.length && entry.taskUpdate?.text && <p className="qh-entry-detail">{entry.taskUpdate.text}</p>}
-          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote}/>)}
+          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote}
+            onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}
           {!reading?.sources.length && <div className="qh-reading-project"><Icon name="folder" size={13}/>{entry.source}</div>}
           <RelatedMaterials materials={materials} onOpenNote={(id, todoId) => openSource(() => onOpenNoteTodo(id, todoId))} target={target}/>
           {parent && <div className="qh-reading-nav qh-schedule-links">
@@ -406,6 +409,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
       </div>
       {total > 0 && <div className="qh-schedule-summary"><span>{pending} 项待办 · {finished} 项已完成</span></div>}
     </div>
+    <OutlineInbox projects={projects}/>
     <ProjectDay projects={projects} notes={notes} date={date} zone={zone}/>
     {monthReport && <ActivityMonth key={monthReport.month} report={monthReport}/>}
     {otherDrafts.length > 0 && <div className="qh-other-drafts">

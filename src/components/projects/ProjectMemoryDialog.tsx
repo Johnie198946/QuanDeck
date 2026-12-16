@@ -1,5 +1,4 @@
-import {LedgerOrigin,LedgerFiles,LedgerNav,type Section} from './LedgerSections';
-import {LedgerLinks} from './LedgerLinks';
+import {LedgerOrigin,LedgerFiles,type Section} from './LedgerSections';
 import {LedgerFieldView} from './LedgerFieldView';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -7,7 +6,7 @@ import type {Snapshot} from '../../data/types';
 import {deriveLedger} from '../../data/collaboration';
 import {buildProjectBrief,buildProjectMemory,renderProjectBriefDocument,renderTaskMemoryDetail} from '../../data/projectMemory';
 import {buildProjectRelayMemory} from '../../data/projectRelayMemory';
-import {projectLedgerTable,renderLedgerTable} from '../../data/projectLedgerTable';
+import {exportLedgerView,projectLedgerTable,renderLedgerTable} from '../../data/projectLedgerTable';
 import {LedgerTable} from './ProjectLedgerTable';
 import {projectWorkFacts} from '../../data/projectMemoryFacts';
 import {useWorkdeck} from '../../state/WorkdeckContext';
@@ -19,7 +18,7 @@ import './projects.css';
 import './project-memory.css';
 
 type View='brief'|'tasks'|'sources'|'reflection';
-const views=[['brief','项目简报','协作黑板'],['tasks','任务交接','任务台账'],['sources','方向与规范','方向与规范'],['reflection','复盘经验','复盘经验']] as const;
+const views=[['tasks','任务交接','任务台账'],['brief','项目简报','协作黑板'],['sources','方向与规范','方向与规范'],['reflection','复盘经验','复盘经验']] as const;
 const labels:Record<string,string>={me:'我',human:'我',agent:'Agent'};
 
 export function ProjectMemoryButton({snapshot,taskId}:{snapshot:Snapshot;taskId?:string}){
@@ -32,9 +31,17 @@ export function ProjectMemoryButton({snapshot,taskId}:{snapshot:Snapshot;taskId?
 function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapshot;taskId?:string;onClose:()=>void}){
   const titleId=useId(), body=useRef<HTMLDivElement>(null);
   const {snap,projectSnapshots}=useWorkdeck();
-  const snapshot=[initial,snap,...projectSnapshots].reduce((best,row)=>
-    row.project.id===initial.project.id && row.version>best.version ? row : best);
-  const [view,setView]=useState<View>(taskId?'tasks':'brief');
+  const projects=useMemo(()=>{
+    const all=new Map<string,Snapshot>();
+    for(const next of [initial,snap,...projectSnapshots]){
+      const {id}=next.project;
+      if(id && (all.get(id)?.version??-1)<=next.version)all.set(id,next);
+    }
+    return [...all.values()].filter(next=>!next.project.deletedAt);
+  },[initial,snap,projectSnapshots]);
+  const [scope,setScope]=useState(initial.project.id);
+  const snapshot=projects.find(p=>p.project.id===scope)??initial;
+  const [view,setView]=useState<View>('tasks');
   const [sheet,setSheet]=useState<Section>();
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState<string|undefined>(taskId);
@@ -46,6 +53,16 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
   const [discard,setDiscard]=useState(false);
   const [nav,setNav]=useState<()=>void>();
   const project=snapshot.project;
+  function choose(id:string){
+    if(!id||id===scope)return;
+    guard(()=>{
+      setScope(id);setSelected(undefined);setSheet(undefined);setQuery('');setAnnotate(false);
+      setMessage('');toggleDownload(false);setNav(undefined);
+    });
+  }
+  useEffect(()=>{
+    if(projects.length&&!projects.some(p=>p.project.id===scope))onClose();
+  },[projects,scope,onClose]);
   const data=useMemo(()=>{
     const rows=deriveLedger(snapshot).filter(row=>!row.key.startsWith('planning:'));
     const facts=projectWorkFacts(snapshot,rows);
@@ -57,7 +74,7 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
   },[snapshot]);
   const {brief,facts,rows,completed}=data;
   const table=useMemo(()=>view==='tasks'?projectLedgerTable(buildProjectRelayMemory(snapshot,project.id)):undefined,[snapshot,project.id,view]);
-  useEffect(()=>{body.current?.scrollTo({top:0});},[selected,sheet]);
+  useEffect(()=>{body.current?.scrollTo({top:0});},[selected,sheet,scope]);
   const row=rows.find(item=>item.key===selected);
   const rules=useMemo(()=>view==='sources'?buildProjectMemory(snapshot,[]):undefined,[snapshot,view]);
   function guard(action:()=>void){
@@ -79,8 +96,8 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
   const editor={snapshot,setPending,setEditing,pending};
   function download(json=false){
     const current=view==='tasks' && !sheet && row;
-    const text=json?JSON.stringify(table,null,2):current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):
-      table?'# '+project.name+'\n\n'+renderLedgerTable(table):renderProjectBriefDocument(brief);
+    const text=json&&table?JSON.stringify(exportLedgerView(table),null,2):current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):
+      table?'# '+project.name+'\n\n'+renderLedgerTable(table,false):renderProjectBriefDocument(brief);
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:json?'application/json':'text/markdown;charset=utf-8'}));
     const label=current?current.title+'-交接':table?'任务台账':'项目简报';
     link.href=url;link.download=(project.name+'-'+label).replace(/[\\/:*?"<>|]/g,'-').slice(0,120)+(json?'.json':'.md');
@@ -90,19 +107,26 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
   return createPortal(<ModalDialog className={table&&(!row||!!sheet)?"qm-context qm-wide":"qm-context"} aria-labelledby={titleId} busy={pending}
       onDismiss={()=>downloadMenu?toggleDownload(false):discard?setDiscard(false):guard(onClose)}>
     <header className="qm-ctx-head"><DialogCloseButton className="qm-ctx-icon" label="关闭项目记忆" onClick={()=>guard(onClose)}/>
-      <h2 id={titleId}>项目记忆</h2>
+      <div className="qm-scope">
+        <h2 id={titleId}>项目记忆</h2>
+        <label title={project.name}><span>{project.name}</span><Icon name="chevron-down" size={14}/>
+          <select aria-label="切换记忆项目" disabled={pending} value={project.id} onChange={e=>choose(e.target.value)}>
+            {projects.map(({project:p})=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      </div>
       {(table||view==='brief') && <button type="button" className="qm-ctx-export" aria-label={table?row&&!sheet?'导出这项交接':'导出任务台账':'导出项目简报'}
         aria-expanded={table&&(!row||!!sheet)?downloadMenu:undefined} onClick={()=>table&&(!row||!!sheet)?toggleDownload(!downloadMenu):download()}>
         <Icon name="external" size={15}/>导出</button>}
       {downloadMenu && <div className="qm-register-download" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggleDownload(false);}}>
         <button type="button" autoFocus onClick={()=>download()}>Markdown 表格</button>
-        <button type="button" onClick={()=>download(true)}>JSON 数据与关联</button>
-        <small>包含建项资料、业务字段、全部任务与材料路径</small>
+        <button type="button" onClick={()=>download(true)}>JSON 台账</button>
+        <small>包含项目记录、任务和材料路径</small>
       </div>}
     </header>
     <nav aria-label="记忆内容">{views.map(([id,label,title])=><button key={id} type="button"
       title={label} aria-label={title} aria-pressed={view===id} onClick={()=>change(id)}>{title}</button>)}</nav>
-    <div ref={body} className="qm-ctx-scroll" key={view}>
+    <div ref={body} className="qm-ctx-scroll" key={JSON.stringify([scope,view])}>
       {view==='brief' && <div className="qm-ctx-board">
         <MemoryGoal {...editor}/>
         <section className="qm-ctx-section" aria-label="当前分工">
@@ -138,20 +162,17 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
           {sheet==='origin' && <LedgerOrigin table={table} onTask={showTask}/>}
           {sheet==='fields' && <LedgerFieldView {...editor} table={table} entry={table.rows.find(t=>t.key===row?.key)}/>}
           {sheet==='files' && <LedgerFiles table={table} entry={table.rows.find(t=>t.key===row?.key)}/>}
-          {sheet==='map' && <LedgerLinks key={row?.key??'project'} {...editor} table={table}
-            entry={table.rows.find(t=>t.key===row?.key)} onTask={key=>openSheet('map',key)}/>}
         </div>:<>
-          <LedgerNav table={table} entry={table.rows.find(t=>t.key===row?.key)} open={openSheet}/>
-          {row?<TaskRecord key={row.key} {...editor} row={row} table={table} annotate={annotate} fact={facts.get(row.key)!}
+          {row?<TaskRecord key={row.key} {...editor} row={row} table={table} openSheet={openSheet} annotate={annotate} fact={facts.get(row.key)!}
             onBack={()=>change('tasks')} onTask={showTask}/>:
-            <LedgerTable table={table} snapshot={snapshot} query={query} onSearch={setQuery}
+            <LedgerTable table={table} snapshot={snapshot} openSheet={openSheet} query={query} onSearch={setQuery}
               onOpen={(key,edit)=>{setSelected(key);setAnnotate(!!edit);setMessage('');toggleDownload(false);}}/>}
         </>}
       </section>}
       {rules && <ProjectRules {...editor} rules={rules} onTask={showTask}/>}
       {view==='reflection' && <div className="qm-ctx-board"><ProjectExperienceDirectory snapshot={snapshot}/></div>}
     </div>
-    <footer className="qm-ctx-foot"><span role="status">{message || (view==='tasks'?'台账保留版本与来源。下一次交接使用当前有效记录。':'子项目共用这份项目记忆。任务批注仅在适用范围内传递。')}</span>
+    <footer className="qm-ctx-foot"><span role="status">{message || ({tasks:'随项目和任务自动更新',brief:'按当前分工和待办整理',sources:'确认后随下次任务派发',reflection:'与帮你记共用经验库'})[view]}</span>
       <MemoryChanges snapshot={snapshot}/></footer>
     {discard && <div className="qm-ctx-alert" role="alert">还有未保存的内容
       <button type="button" onClick={()=>setDiscard(false)}>继续编辑</button>

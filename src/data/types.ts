@@ -129,6 +129,8 @@ export interface Task {
   /** Optional grouping inside the same project and ledger. */
   subprojectId?:string;
   breakdownKey?:string;
+  /** Set by a user decision. Older splits had no confirmation step. */
+  splitApproval?:{at:string;outlineId?:string};
   plannedAgentId?:string;
   personalChecklist?:boolean;
   outcomeNoteTemplate?: import("./outcomeNoteTemplate").OutcomeNoteTemplate;

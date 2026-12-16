@@ -49,6 +49,31 @@ export function replyIncludesNoteInput(runtime: RuntimeExecutionMeta, inputId: s
     (delivery?.status === 'sent' && Date.parse(at) >= Date.parse(delivery.sentAt || delivery.at));
 }
 
+/** Runtime relays keep the collaboration record ready until a separate
+ * submission. Scope live work and visible replies to the task's own execution. */
+export function relayTaskProgress(snapshot:Snapshot,taskId:string) {
+  const task=snapshot.tasks[taskId],record=snapshot.collaboration?.tasks[taskId];
+  if(!task?.sessionIds.length || task.manualClosure || task.completion || record?.status!=='ready' ||
+      record.archived || record.latestSubmissionId || record.requiresRevalidation || record.legacyCompletion ||
+      record.blockReason || record.activeRunId || record.acceptedArtifactId || snapshot.project.deletedAt)return;
+  const evidence=task.inputs?.filter((i,index)=>i.noteSource || index===0 && task.splitApproval?.outlineId);
+  if(!evidence?.length)return;
+  const execution=task.sessionIds.map(id=>snapshot.sessions[id]).filter(session=>session &&
+    session.taskId===taskId && !session.linkedAsHistory && session.runtime?.taskId===taskId &&
+    session.runtime.projectId===snapshot.project.id && !session.runtime.workItemId && session.runtime.purpose==='execution' &&
+    session.runtime.relay && session.dispatchPhase==='acknowledged')
+    .sort((a,b)=>(b.startedAt || b.lastActivity).localeCompare(a.startedAt || a.lastActivity))[0];
+  const runtime=execution?.runtime;
+  if(!runtime || runtime.disconnected || execution.failure)return;
+  if(['pending','queued','running'].includes(execution.status) && evidence.some(i=>runtime.taskInputIds?.includes(i.id)))
+    return execution.status==='running'?{state:'running' as const,label:'进行中'}:{state:'queued' as const,label:'排队中'};
+  const answer=currentRelayReply(snapshot,taskId);
+  if(!answer || answer.session.id!==execution.id || !evidence.some(i=>replyIncludesNoteInput(runtime,i.id,answer.round.at)) ||
+      task.inputs?.some(i=>!i.autoReviewCheckpointId && Date.parse(i.at)>Date.parse(answer.round.at)))return;
+  return answer.confirmed ? {state:'reply_confirmed' as const,label:'已确认回复 · 待交付'} :
+    {state:'reply_pending' as const,label:'回复待确认'};
+}
+
 // Keep the original link for the run-scoped host reader, which verifies the real path before opening it.
 function localHtmlFile(address:string) {
   let path=address;
@@ -91,7 +116,10 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   const task = snapshot.tasks[taskId];
   const ledger = snapshot.collaboration;
   const record = ledger?.tasks[taskId];
-  if (!task?.inputs?.some(input => input.noteSource) || task.noteIntakeRequested || task.noteWork?.waitsFor.length) return;
+  const split=!!task?.splitApproval?.outlineId && snapshot.projectPlanning?.approvedOutlines?.some(
+    row=>row.id===task.splitApproval!.outlineId && row.projectId===snapshot.project.id);
+  if (!task?.inputs?.length || (!split && !task.inputs.some(input=>input.noteSource)) ||
+      task.noteIntakeRequested || task.noteWork?.waitsFor.length) return;
   if (record && (record.archived || record.activeRunId || record.latestSubmissionId || record.requiresRevalidation ||
       record.legacyCompletion || record.acceptedArtifactId || record.blockReason ||
       record.dependencies.length || !['ready','draft','paused'].includes(record.status))) return;
@@ -108,21 +136,24 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
     if (!briefing) return;
     confirmedAt = briefing.confirmedAt;
   } else {
-    if (!task.inputs.some(input => input.noteSource && !input.noteSource.answerRef &&
+    if (!task.inputs.some((input,index) => (input.noteSource || split && index===0) && !input.noteSource?.answerRef &&
         replyIncludesNoteInput(runtime,input.id,reply.round.at))) return;
     const contracts=[task.brief?.deliverable,snapshot.projectPlanning?.tasks[taskId]?.deliverable].filter(Boolean);
     if(contracts.some(value=>value!==noteDefaultDelivery&&value!==noteReplyDelivery))return;
     const deliverable=contracts[0];
     if(task.inputs.some(i=>i.noteSource?.answerRef) || Object.values(snapshot.outputs??{}).some(o=>o.taskId===taskId))return;
     if(record && record.specRevision>1 && deliverable!==noteReplyDelivery)return;
-    if(task.inputs.some(i=>!i.autoReviewCheckpointId && !i.noteSource &&
+    if(task.inputs.some((i,index)=>!i.autoReviewCheckpointId && !i.noteSource && !(split && index===0) &&
       ![noteReplyDelivery,noteDefaultDelivery].includes(noteRequirement(i.text).deliverable)))return;
     const spec = ledger?.specs.find(row => row.key === taskId && row.revision === record?.specRevision);
     const requirement = spec?.goal || task.originalTitle || task.title;
     // Older paper-plane tasks stored the generic delivery and cloned the goal
     // into criteria. The reviewed round is the result when there is no separate
     // contract. Never infer completion for an edited specification or a file.
+    // A split can inherit a long parent brief (including other deliverables).
+    // Only the approved child contract decides if its own reply is sufficient.
     const inferred = noteRequirement(requirement).deliverable;
+    if(split && ![noteDefaultDelivery,noteReplyDelivery].includes(noteRequirement(task.title+'\n'+requirement).deliverable))return;
     if (inferred !== noteReplyDelivery && inferred !== noteDefaultDelivery) return;
     if (deliverable===noteDefaultDelivery || (!deliverable && inferred!==noteReplyDelivery)) {
       if (deliverable !== noteDefaultDelivery || task.owner !== 'agent' ||

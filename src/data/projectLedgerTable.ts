@@ -114,7 +114,7 @@ export function projectLedgerTable({ledger,blackboard}:Memory) {
       ...ledger.dimensions.filter(f=>f.key===task.key).map(f=>f.at)]
       .filter((at):at is string=>!!at).sort().at(-1)??null;
     return {
-      key:task.key, taskId:task.taskId, workItemId:task.workItemId??null, subproject:task.subproject??null,
+      reviewRequired:!!task.reviewRequired,key:task.key, taskId:task.taskId, workItemId:task.workItemId??null, subproject:task.subproject??null,
       title:task.title, owner:task.owner, executor:current?.assignedTo??null,
       state:task.state, settled:task.settled, archived:!!task.archived, accepted:!!task.accepted,
       taskVersion:task.taskVersion, specId:task.specId, specRevision:task.specRevision,
@@ -140,17 +140,32 @@ export function projectLedgerTable({ledger,blackboard}:Memory) {
     };
   });
   return {schema:'quandeck.task-register.v2',projectId:ledger.project.id,projectInputs,rows,
-    dimensions:ledger.dimensions,fieldsHistory:ledger.fieldsHistory,useHistory:ledger.useHistory,
+    automatic:ledger.automatic,dimensions:ledger.dimensions,fieldsHistory:ledger.fieldsHistory,useHistory:ledger.useHistory,
     activeRules:blackboard.confirmedDecisions??[],spec:ledger.projectSpec??null,
     fileRoot:'workspace',files:allFiles,transfers:ledger.transfers,openKeys:blackboard.tasks.map(t=>t.key)};
 }
 export type ProjectRegisterTable=ReturnType<typeof projectLedgerTable>;
 export type ProjectLedgerEntry=ProjectRegisterTable['rows'][number];
 
+// The desktop reader exports business records only. Backups produced by
+// exportCollaboration retain the versioned relay receipts in their own schema.
+export function exportLedgerView(table:ProjectRegisterTable){
+  const {projectId,projectInputs,dimensions,fieldsHistory,fileRoot,activeRules,spec,openKeys}=table;
+  return {
+    schema:'quandeck.ledger-view.v1',projectId,projectInputs,dimensions,fieldsHistory,fileRoot,activeRules,spec,openKeys,
+    files:table.files.map(({id,name,path,sha256})=>({id,name,path,sha256})),
+    automatic:table.automatic.map(({key,inputId,values,metrics,conflicts,metricConflicts})=>
+      ({key,inputId,values,metrics,conflicts,metricConflicts})),
+    rows:table.rows.map(({coverage:_coverage,evidence:_evidence,runs:_runs,inputs,...item})=>({
+      ...item,inputs:inputs.map(({sentTo:_sent,usedBy:_used,reviewFor:_review,viaFields:_via,...entry})=>entry),
+    })),
+  };
+}
+
 export function registerOwner(owner:string){
   return owner==='me'||owner==='human'?'我':owner==='agent'?'Agent':owner==='unassigned'?'未分配':owner;
 }
-export function renderLedgerTable(table:ProjectRegisterTable) {
+export function renderLedgerTable(table:ProjectRegisterTable,includeTrace=true) {
   const names=new Map(table.rows.map(row=>[row.key,row.title]));
   const files=new Map(table.files.map(file=>[file.id,file.name]));
   const titles=(keys:string[])=>keys.map(key=>names.get(key)??key).join('、');
@@ -161,7 +176,7 @@ export function renderLedgerTable(table:ProjectRegisterTable) {
   const {origin,current,editions}=table.projectInputs;
   const exact=origin.quote?.text||origin.original;
   const taskTitles=new Map(table.rows.map(row=>[row.key,row.title]));
-  const groupName=(group:ProjectRegisterTable['dimensions'][number])=>{
+  const groupName=(group:{key?:string;inputId?:string})=>{
     if(!group.key)return '全项目';
     const label=taskTitles.get(group.key)??'历史任务';
     if(!group.inputId)return label;
@@ -173,7 +188,13 @@ export function renderLedgerTable(table:ProjectRegisterTable) {
     ...group.metrics.map(metric=>line([groupName(group),metric.name,
       [metric.baseline||'—','→',metric.target,metric.unit,metric.due,metric.actual && '实测 '+metric.actual,metric.evidence].filter(Boolean).join(' '),
       'v'+group.revision,group.replacedBy?'已替代':group.stale?'待核对':'已核对']))]);
-  const mapping=table.rows.flatMap(row=>row.evidence.map(out=>line([row.title,out.label,
+  for(const group of table.automatic){
+    for(const [id,value] of Object.entries(group.values))
+      fields.push(line([groupName(group),fieldNames.get(id),value,null,'自动整理 · 待核对']));
+    for(const metric of group.metrics)
+      fields.push(line([groupName(group),metric.name,[metric.target,metric.unit,metric.due].filter(Boolean).join(' '),null,'自动整理 · 待核对']));
+  }
+  const mapping=!includeTrace?[]:table.rows.flatMap(row=>row.evidence.map(out=>line([row.title,out.label,
     row.inputs.filter(i=>out.sent.includes(i.id)).map(i=>i.text).join(' / '),
     [...row.inputs.filter(i=>out.used.includes(i.id)).map(i=>i.text),
       ...out.sources.filter(item=>out.usedSources.includes(item.ref)).map(item=>item.label+(item.version!=null?' v'+item.version:'')+' · '+(files.get(item.id)??item.id))].join(' / '),
@@ -187,13 +208,13 @@ export function renderLedgerTable(table:ProjectRegisterTable) {
     line(['材料',table.projectInputs.initialPaths.join('、'),table.projectInputs.paths.join('、')]),
     '',...(fields.length?['## 业务字段与指标','',line(['范围','字段','内容','版本','核对']),line(Array(5).fill('---')),...fields,'']:[]),
     '## 任务台账','',line(headers),line(headers.map(()=>'---')),
-    ...table.rows.map(row=>line([row.title,row.subproject?.name,registerOwner(row.owner),workStateNames[row.state]??row.state,
+    ...table.rows.map(row=>line([row.title,row.subproject?.name,registerOwner(row.owner),row.reviewRequired?'旧版拆分待核对':workStateNames[row.state]??row.state,
       titles(row.previous),row.comments.map(c=>c.text).join(' · '),row.latest?.text,
       row.fileIds.map(id=>files.get(id)).join('、'),row.nextStep,titles(row.following),'v'+row.specRevision])),
     '',...(table.rows.length?['## 任务要求与补充','',line(['任务','初版要求','当前要求','验收口径','选段及补充']),line(Array(5).fill('---')),
       ...table.rows.map(row=>line([row.title,row.firstRequirement?.goal,row.requirement.goal,row.criteria.join(' / '),
         row.inputs.map((item,i)=>String(i+1)+'. '+item.text).join(' / ')])),'']:[]),
-    ...(mapping.length?['## 输入与输出','',line(['任务','输出','已传递','已核对采用','输出位置','依据','验收项']),line(Array(7).fill('---')),...mapping,'']:[]),
+    ...(includeTrace&&mapping.length?['## 输入与输出','',line(['任务','输出','已传递','已核对采用','输出位置','依据','验收项']),line(Array(7).fill('---')),...mapping,'']:[]),
     ...(table.files.length?['## 材料索引','',line(['原名','相对工作区的路径','校验值']),line(Array(3).fill('---')),
       ...table.files.map(file=>line([file.name,file.path??'仅报告地址，未登记',file.sha256]))]:[])].join('\n');
 }

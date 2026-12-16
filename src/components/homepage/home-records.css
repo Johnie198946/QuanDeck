@@ -102,3 +102,5 @@ html[data-workbench=desktop] :is(.qd-product-home,.qh-panel-projects) .qh-record
   .qh-record-dialog-head { padding: 14px; }
   .qh-record-dialog-body { padding: 12px 14px 16px; }
 }
+
+.qh-task-record .qh-record-context {display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; line-height:1.5; color:var(--qr-muted); font-weight:400}

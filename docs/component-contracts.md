@@ -135,6 +135,8 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 
 ## 台账、进展和经验目录
 
-- ProjectMemoryDialog 同时用于帮你记、首页和项目。任务台账展示全量任务和独立建项资料。LedgerTable 的批注列位于状态与最新记录之间，LedgerFieldView 按项目、任务或单次输入编辑。LedgerLinks 允许从输入、指标和验收项追溯输出。LedgerFiles 将本地原件与仅报告地址分开统计。桌面端可定位已登记的原件，外部地址无定位入口。没有任务时仍可查看建项信息。
+- ProjectMemoryDialog 在帮你记、首页和项目内打开，默认进入任务台账。按项目编号切换已有项目，各页跟随同一选择。LedgerTable 在状态和最新记录之间显示批注，按需查看项目沿革、核对要点和资料。LedgerFieldView 区分自动整理、冲突与已核对内容。LedgerFiles 可定位桌面原件，保留外部地址为线索。技术性输入输出对应表留在后台。
+- NoteTaskDialog 提供派发与拆分两种操作。个人待办通过负责人选择。「拆子项目」进入 OutlineReview，同一草稿在来源笔记、项目和首页打开。OutlineTree 提供子项目、任务、负责人和完成条件的编辑。关闭前提示未存修改，确认后可从 ProjectSubprojects 多选、开始、管理任务。动画遵从减少动态效果设置。
+- DirectionsCard 与 DocumentMap 按当前正文卡片联动，保留手选路线和站点定位。地图用地点分类图标标站，默认只展开选中站名。缺少底图授权或离线时明确标注预览性质。真实公交线与道路参考不能混用。
 - AgendaProgressDialog 与 ProjectProgress 复用 ProgressTrail、进展编辑器和记录样式。日程以日期和来源分组，项目以子项目和任务分组。窄屏将任务树置顶，长内容在正文区滚动，关闭后焦点回到入口。
 - 帮你记的经验页从本机通用经验切换到项目后，复用项目记忆中的 ProjectExperienceDirectory。保存修订或撤回后两个入口都读取同一项目。MarkdownVaultSettings 与设置导航共用 ObsidianLogo，保留本地 Markdown 文件夹的文字说明。

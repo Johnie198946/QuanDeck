@@ -4,40 +4,15 @@ import {desktopHost} from '../../integration/desktop';
 import {downloadOutputFile,fileSize,readOutputBlob} from '../../data/outputFiles';
 import {memoryExcerpt} from '../../data/projectMemoryFacts';
 import type {ProjectLedgerEntry,ProjectRegisterTable} from '../../data/projectLedgerTable';
-import {Icon,type IconName} from '../ui/Icon';
+import {Icon} from '../ui/Icon';
 import {ProgressBody} from './ProgressBody';
 import './ledger-detail.css';
 
-export type Section='origin'|'files'|'fields'|'map';
+export type Section='origin'|'files'|'fields';
 type Table={table:ProjectRegisterTable};
-type Nav=Table & {open:(section:Section)=>void;entry?:ProjectLedgerEntry};
 type FileRecord=ProjectRegisterTable['files'][number];
 const day=(iso?:string|null)=>iso&&Number.isFinite(Date.parse(iso))?new Date(iso).toLocaleDateString('zh-CN'):'';
 const roles={'project-input':'项目材料','task-input':'任务材料','reply-input':'随输入发送','output':'输出','review':'验收'};
-export function LedgerNav({table,open,entry}:Nav){
-  const project=table.projectInputs;
-  const fields=table.dimensions.find(item=>item.key===entry?.key&&!item.inputId);
-  const count=Object.keys(fields?.values??{}).length;
-  const metrics=fields?.metrics.length??0;
-  const extras=entry?.inputs.filter(i=>i.dimensions).length??0;
-  const waiting=entry?.inputs.some(i=>!i.dimensions?.replacedBy&&i.dimensions?.stale)||fields?.stale;
-  const local=table.files.filter(f=>f.path&&(!entry||entry.fileIds.includes(f.id))).length;
-  const external=(entry?entry.fileIds.length:table.files.length)-local;
-  const rows:[Section,IconName,string,string][]=[
-    ['fields','sliders','业务字段',waiting?'有变更，待核对':extras?extras+' 条补充已登记':count||metrics?count+' 项 · '+metrics+' 个指标':'补充指标'],
-    ['map','merge','输入与输出',entry?'要求 v'+entry.specRevision+' · '+entry.evidence.length+' 项输出':
-      table.rows.length+' 项任务 · '+table.rows.reduce((n,row)=>n+row.evidence.length,0)+' 项输出'],
-    ['files','attachment','材料目录',local+' 份原件'+(external?' · '+external+' 条线索':'')],
-  ];
-  if(!entry)rows.unshift(['origin','folder','建项资料',project.origin.captured?'原始记录':project.origin.quote?'已关联笔记':'历史资料']);
-  return <div className="ql-nav" aria-label={entry?'任务资料':'项目资料'} role="group">
-    {rows.map(([id,icon,title,status])=><button type="button" key={id} onClick={()=>open(id)}>
-      <i><Icon name={icon} size={17}/></i>
-      <span><b>{title}</b><small>{status}</small></span>
-      <Icon name="chevron-right" size={13}/>
-    </button>)}
-  </div>;
-}
 function Material({file,projectId}:{file:FileRecord;projectId:string}){
   const {toast}=useWorkdeck();
   const host=desktopHost();
@@ -93,7 +68,7 @@ export function LedgerFiles({table,entry}:{entry?:ProjectLedgerEntry}&Table){
     [file.name,file.type,file.path,file.location.address,file.sha256,...file.uses.map(r=>roles[r.role])]
       .join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase().trim())),[scope,filter,query]);
   return <>
-    <h3>材料目录</h3>
+    <h3>项目材料</h3>
     <p className="qm-ctx-muted">{desktopHost()?'原件存放在本机工作区的 attachments 目录。':'浏览器将原件保存在本机数据库，路径用于导出索引。'}外部地址需另行核实。</p>
     <div role="group" aria-label="材料存放方式" className="ql-files-filter">
       {['全部','已登记','仅地址'].map((name,i)=><button type="button" key={name} aria-pressed={filter===name}
@@ -114,7 +89,7 @@ export function LedgerOrigin({table,onTask}:Table & {onTask:(key:string)=>void})
   const readingText=original?.replace(/!\[[^\]]*\]\(attachment:[^)]+\)/gi,'〔图片〕')
     .replace(/^(?:[a-f\d]{32,64}|[a-f\d-]{36})\.(?:png|jpe?g|webp|gif|heic|avif)\s*$/gim,'〔图片〕');
   return <>
-    <h3>建项资料</h3>
+    <h3>项目沿革</h3>
     <p className="qm-ctx-muted">{[day(createdAt),origin.captured?'建项时保存':'历史项目 · 未留存的初始字段显示为 —'].filter(Boolean).join(' · ')}</p>
     <section><h4>原始输入</h4>
       {origin.quote && <small>{origin.quote.title||'来源笔记'} · 第 {origin.quote.line+1} 行{origin.relation==='exact-selection'?' · 与建项原文完全匹配':''}</small>}

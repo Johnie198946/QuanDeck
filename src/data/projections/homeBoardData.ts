@@ -1,4 +1,4 @@
-import {currentRelayReply,replyIncludesNoteInput} from '../relayReply';
+import {relayTaskProgress} from '../relayReply';
 import {progressByTask,taskScope,taskForTodo} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
@@ -23,7 +23,7 @@ type BoardState = keyof typeof boardStates;
 type BoardOwner = 'me' | 'agent' | 'unassigned';
 
 interface BoardSource {
-  id?: string; at: string; title: string; text: string; noteId?: string; todoId?: string; lineIndex?: number;
+  id?: string; at: string; title: string; text: string; noteId?: string; todoId?: string; lineIndex?: number; selection?: NoteSourceRef['selection'];
 }
 export interface BoardResult {
   id: string; itemId?: string; title: string; at: string; text: string; status: string; ai: boolean;
@@ -84,12 +84,9 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   }
   if (node.workBucket === 'attention' || record?.status === 'blocked' || node.waitingForPeer)
     return {state:'blocked',reason:node.waitingForPeer ? '等待任务分工' : '执行受阻'};
-  if(!node.itemId && node.taskId && record?.status==='ready' && !record.latestSubmissionId && !record.requiresRevalidation){
-    const task=snapshot.tasks[node.taskId],answer=task?.inputs?.some(i=>i.noteSource) && currentRelayReply(snapshot,node.taskId);
-    if(answer && task.sessionIds.includes(answer.session.id) &&
-      task.inputs?.some(i=>i.noteSource && replyIncludesNoteInput(answer.session.runtime!,i.id,answer.round.at)) &&
-      !task.inputs.some(i=>!i.autoReviewCheckpointId && i.at>answer.round.at))
-      return answer.confirmed?{state:'running',reason:'已确认回复 · 待交付'}:{state:'review',reason:'回复待确认'};
+  if(!node.itemId && node.taskId){
+    const relay=relayTaskProgress(snapshot,node.taskId);
+    if(relay)return {state:relay.state==='reply_pending'?'review':'running',reason:relay.label};
   }
   const running = node.workBucket === 'running' || record?.status === 'running' || attention?.kind === 'stalled';
   return {state:running ? 'running' : 'pending',reason:attention?.label,attention};
@@ -161,7 +158,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         }
         // A note transfer stores the original line and notebook title, even if the note is renamed or deleted.
         sources.push({ id:input.id, at:input.at, title:note?.title || origin?.[1] || '任务补充', text:origin?.[2] ?? input.text,
-          noteId:note?.id, todoId:todo?.id, lineIndex:todo?.lineIndex ?? ref?.lineIndex });
+          noteId:note?.id, todoId:todo?.id, lineIndex:todo?.lineIndex ?? ref?.lineIndex, selection:ref?.selection });
       }
       const origin = task.createdFrom;
       const intake = origin?.type === 'input' ? snapshot.intelligence?.intakes.find(input => input.id === origin.id) : undefined;

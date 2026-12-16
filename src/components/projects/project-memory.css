@@ -1,7 +1,7 @@
 dialog.qm-context {
   --ink:var(--qr-ink,#111);--muted:var(--qr-muted,#666);--line:var(--qr-line,#e5e5e5);--hover:var(--qr-hover,#f4f4f4);
   box-sizing:border-box;position:fixed;inset:0;margin:auto;max-width:none;max-height:none;
-  width:min(806px,calc(100vw - 40px));height:min(688px,calc(100dvh - 56px));padding:0;
+  width:min(970px,calc(100vw - 40px));height:min(714px,calc(100dvh - 56px));padding:0;
   background:white;color:var(--ink);font:inherit;font-size:14px;line-height:1.55;overflow:hidden;
   border:0;border-radius:20px;box-shadow:0 18px 60px #0002,0 4px 14px #0001;
 }
@@ -108,7 +108,66 @@ dialog.qm-context::backdrop {background:#0006}
 .qm-ctx-read dl {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:8px;padding:12px 0;margin:0}
 .qm-ctx-read :is(dd,dt) {margin:0;line-height:1.65;overflow-wrap:anywhere}
 .qm-ctx-read dt {color:var(--muted)}
-.qm-ctx-read pre {white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:38vh;font-size:12px;user-select:text}
 .qm-context .qm-ctx-inputs button.qm-ctx-file {width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;background:#f6f6f5;border-radius:12px;text-align:left}
 .qm-ctx-file span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qm-ctx-file:hover span {text-decoration:underline}
+
+.qm-context .qm-ctx-head {grid-template-columns:minmax(64px,1fr) minmax(0,auto) minmax(64px,1fr);gap:6px;padding-block:8px}
+.qm-scope {display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}
+.qm-scope h2 {flex:none}
+.qm-scope label {display:inline-flex;max-width:min(32vw,305px);min-width:0;align-items:center;gap:6px;position:relative;padding:5px 11px;background:var(--hover);border-radius:100px;font-size:13px;font-weight:570}
+.qm-scope label:hover {background:var(--line)}
+.qm-scope label:focus-within {box-shadow:0 0 0 2px var(--ink)}
+.qm-scope label span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-scope label svg {flex:none}
+.qm-scope label select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.qm-ledger-head {display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:16px}
+.qm-ledger-head>div:first-child {min-width:0}
+.qm-ledger-head h3 {font-weight:680;letter-spacing:-.55px;font-size:23px}
+.qm-ledger-head p {margin-top:4px;color:var(--muted);font-size:14px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.qm-context .qm-inline-tools {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:7px}
+.qm-context .qm-inline-tools :is(span,button) {display:inline-flex;gap:5px;align-items:center;font-size:12px;line-height:1.55;padding-block:3px;color:var(--muted);font-weight:490}
+.qm-context .qm-inline-tools button:hover {text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+.qm-context .qm-inline-tools button[data-alert=true] {color:#855800}
+.qm-ledger-meter {flex:none;display:grid;gap:6px;text-align:right;min-width:132px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.qm-ledger-meter strong {color:var(--ink);font-size:19px;font-weight:640}
+.qm-ledger-meter progress {width:100%;height:5px;appearance:none;border:none;border-radius:8px;overflow:hidden;accent-color:var(--ink)}
+.qm-ledger-meter progress::-webkit-progress-bar {background:var(--hover)}
+.qm-ledger-meter progress::-webkit-progress-value {background:var(--ink);border-radius:8px}
+.qm-context .qm-register-tools {border-top:1px solid var(--line);padding:15px 0 8px;gap:12px}
+.qm-context .qm-register-picks {margin:0}
+.qm-context .qm-register-picks button {white-space:nowrap}
+.qm-context .qm-ctx-rules>p:first-child {background:var(--qr-canvas,#fafafa);padding:16px 19px;border-radius:16px;line-height:1.7}
+.qm-context .qm-ctx-rules .qm-ctx-rule {padding-block:15px}
+.qm-context .qm-ctx-rules>p+section {margin-top:20px}
+.qm-context .qm-ctx-rules h3,.qm-context .qm-ctx-board .qdx-sheet h3 {font-weight:670;font-size:18px}
+.qm-context .qm-ctx-row button.qm-ctx-action:has(svg) {padding:8px 14px;font-size:13px;color:var(--ink);background:var(--hover)}
+.qm-context .qm-ctx-rules .qm-ctx-row button.qm-ctx-action:has(svg) {background:var(--ink);color:var(--qr-surface,#fff)}
+.qm-context .qm-ctx-board .qdx-zero {background:var(--qr-canvas,#fafafa);border-radius:18px;padding:26px 18px}
+.qm-context .qm-ctx-section .qm-ctx-metric {font-variant-numeric:tabular-nums}
+.qm-context .qm-ctx-scroll {scrollbar-gutter:stable both-edges}
+.qm-context .qm-ctx-board,.qm-context .qm-ctx-detail {max-width:814px}
+.qspace-top .qm-space-memory .qd-link {display:inline-flex;align-items:center;gap:6px;color:var(--qr-ink,#111);background:var(--qr-surface,#fff);border:1px solid var(--qr-line,#e5e5e5);border-radius:24px;padding:7px 13px;font-size:13px;font-weight:570;white-space:nowrap}
+.qspace-top .qm-space-memory .qd-link:hover {background:var(--qr-hover,#f4f4f4)}
+@media(max-width:650px){
+ .qm-scope {flex-direction:column;gap:3px}
+ .qm-scope h2 {font-size:16px}
+ .qm-scope label {padding:1px 8px;font-size:12px;max-width:100%}
+ .qm-context .qm-ctx-head {padding:9px 10px;grid-template-columns:62px minmax(0,1fr) 62px}
+ .qm-context .qm-ctx-head button.qm-ctx-export {padding:5px 8px;justify-content:center;gap:3px}
+ .qm-context .qm-ctx-scroll {scrollbar-gutter:auto}
+ .qm-ledger-head {gap:10px;align-items:flex-start;flex-direction:column}
+ .qm-ledger-head h3 {font-size:20px}
+ .qm-ledger-meter {width:100%;display:flex;align-items:center;gap:12px}
+ .qm-ledger-meter strong {font-size:14px}
+ .qm-ledger-meter span {flex:none}
+ .qm-context .qm-inline-tools {gap:3px 12px}
+ .qm-context .qm-register-tools {padding-bottom:14px}
+ .qm-context .qm-register-picks {max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px}
+ .qm-context .qm-register-picks button {flex:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .qm-context .qm-ctx-scroll {animation:qm-enter .2s ease-out}
+ .qm-context>nav>button,.qm-context .qm-register-picks button {transition:color .18s,background-color .18s,border-color .18s}
+ @keyframes qm-enter {from{transform:translateY(4px);opacity:.4}to{transform:none;opacity:1}}
+}

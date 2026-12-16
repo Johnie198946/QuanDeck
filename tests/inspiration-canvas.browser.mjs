@@ -25,15 +25,19 @@ const samples = [
 async function writeNotes() {
   await nav('帮你记').click();
   for (const [title, body] of samples) {
-    await button('新建').click();
+    await button('新建笔记').click();
     await page.getByRole('textbox', { name: '笔记标题' }).fill(title);
     await page.getByRole('textbox', { name: '笔记正文' }).fill(body);
+    await button('返回笔记库').click();
+    await button(title).waitFor();
   }
   await nav('帮你想').click();
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.length === 4);
 }
 async function enterCanvas() {
-  await page.getByRole('heading',{name:'帮你想 · 灵感逻辑'}).waitFor();
+  const entry=page.getByRole('button',{name:/^打开画布：/}).first();
+  await entry.or(page.locator('.qd-inspiration')).first().waitFor();
+  if(await entry.isVisible())await entry.click();
   await page.locator('.qd-inspiration').waitFor();
 }
 async function setupExtraction() {
@@ -179,7 +183,7 @@ try {
   await enterCanvas();
   await out(kyoto).waitFor();
   const restored=button('画布灵感「'+kyoto+'」');
-  await restored.getByText('沿鸭川散步，再从京都站出发。',{exact:true}).waitFor();
+  await restored.locator('..').getByText('沿鸭川散步，再从京都站出发。',{exact:true}).waitFor();
   await restored.click();
   assert.equal(await page.locator('aside.qd-logic-inspector').count(), 0);
   await page.locator('.qd-node-expanded').getByRole('button',{name:'关西第一周随手记'}).waitFor();

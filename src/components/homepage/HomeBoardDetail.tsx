@@ -1,6 +1,6 @@
 import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
-import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
+import { LinkedTaskDialog } from '../projects/LinkedTaskDialog';
 import { TaskListDateChip } from '../../../ui/workbench/TaskListDateChip';
 import { TaskCardConfirmation } from '../ui/TaskCardConfirmation';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
@@ -54,7 +54,9 @@ export function HomeBoardDetail(props:Props) {
   const branch=useMemo(()=>project && props.card.taskId
     ? buildProjectBranches(project).find(row=>row.taskId===props.card.taskId && row.itemId===props.focusScope?.itemId)
     : undefined,[project,props.card.taskId,props.focusScope?.itemId]);
-  if(project && branch) return <ProjectSpaceTaskDrawer snapshot={project} branch={branch} onClose={props.onClose}
+  if(project && branch) return <LinkedTaskDialog key={JSON.stringify([project.project.id,branch.key,props.focusScope?.resultId])}
+    projects={props.projects} target={{projectId:project.project.id,taskId:branch.taskId,itemId:branch.itemId,resultId:props.focusScope?.resultId}}
+    onOpenNote={props.onOpenNote} onAttention={props.onOpenMonitor} onClose={props.onClose}
     recordActions={props.recordModal && <details className="qh-task-record-actions">
       <summary>关联信息</summary>
       <div className="qh-task-links">
@@ -62,6 +64,17 @@ export function HomeBoardDetail(props:Props) {
         {props.card.taskId && <ProgressButton projects={[project]} notes={props.notes} initial={{projectId:project.project.id,taskId:props.card.taskId}} origin={{kind:'home'}}/>}
         <TaskListDateChip card={props.card}/>
       </div>
+      {props.card.sources.filter(source=>source.noteId).map((source,index)=><blockquote key={source.id??index}>
+        <p>{resultExcerpt(source.text,160)}</p>
+        <footer><span>{source.title} · {stamp(source.at)}</span>
+          <button type="button" onClick={()=>{
+            props.onClose();
+            props.onOpenNote(source.noteId!,source.todoId,source.lineIndex,source.selection?.quote||source.text,source.selection);
+          }}>打开原笔记 <Icon name="external" size={13}/></button>
+        </footer>
+      </blockquote>)}
+      {!!props.card.progress.length && <ol className="qhb-log">{[...props.card.progress].reverse().map(entry=>
+        <li key={entry.id}><time dateTime={entry.at}>{stamp(entry.at)}</time><p>{entry.text}</p></li>)}</ol>}
       {!!props.card.steps.length && <ul aria-label="子任务">{props.card.steps.map(step=><li key={step.id}>
         <button type="button" onClick={()=>{props.onClose();props.onOpenBoardTask(project.project.id,branch.taskId,step.id);}}>
           {step.title}<TaskPriorityPill priority={step.priority}/><small>{step.state}</small><Icon name="chevron-right" size={14}/>
@@ -69,7 +82,7 @@ export function HomeBoardDetail(props:Props) {
         {step.id!==branch.itemId && <TaskCardConfirmation snapshot={project} taskId={branch.taskId} itemId={step.id}/>}
       </li>)}</ul>}
     </details>}
-    initialReportId={props.focusScope?.resultId} initialTab={props.focusScope?.resultId || props.focusKey || props.card.results.length ? 1 : 0}/>;
+    initialTab={props.focusScope?.resultId || props.focusKey || props.card.results.length ? 1 : 0}/>;
   return <AgendaCardDetail {...props}/>;
 }
 
@@ -170,7 +183,7 @@ function AgendaCardDetail({origin,recordModal,card,focusKey,focusScope,notes,pro
         {card.sources.map((source,i)=><blockquote key={i}>
           <p>{source.text}</p>
           <footer><span>{source.title} · {stamp(source.at)}</span>
-          {source.noteId && <button type="button" onClick={()=>openNote(source.noteId!,source.todoId)}>打开原笔记 <Icon name="external" size={13}/></button>}</footer>
+          {source.noteId && <button type="button" onClick={()=>openNote(source.noteId!,source.todoId,source.lineIndex,source.selection?.quote||source.text,source.selection)}>打开原笔记 <Icon name="external" size={13}/></button>}</footer>
         </blockquote>)}</section>
 </>;
   function titleBlock(title: string, versionLabel?: string) {

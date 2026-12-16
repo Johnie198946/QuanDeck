@@ -1,3 +1,4 @@
+import {taskDisplayTitle} from '../taskDisplayTitle';
 import { currentRelayReply } from '../relayReply';
 import {plainDeliveryIssue} from '../publicResearch';
 import { inboxRows, inboxRowStatus, type InboxRow } from './agentInboxData';
@@ -52,7 +53,7 @@ function branchesForSnapshot(snapshot:Snapshot):BaseBranch[] {
       });
       row={...fallback,item,session,results,problem:item.waiting?.question||item.statusReason,at:session?.lastActivity||item.completedAt||attempt?.startedAt||task.createdAt};
     }else row=scopedAnalysisRow(rows.get(task.id)||fallback);
-    const base={key:node.key,projectId:snapshot.project.id,taskId:task.id,itemId:item?.id,parentKey:parent?.key,parentTitle:parent?.title,title:node.title,task,item,row,node};
+    const base={key:node.key,projectId:snapshot.project.id,taskId:task.id,itemId:item?.id,parentKey:parent?.key,parentTitle:parent?.title,title:item?node.title:taskDisplayTitle(task,row.results.map(result=>result.record.title)),task,item,row,node};
     result.push(base);
     node.children.forEach(child=>collect(child,base));
   }

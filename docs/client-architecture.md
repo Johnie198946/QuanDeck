@@ -96,12 +96,16 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 
 ## 项目进展、知识库与行程地图
 
-`projectPlanning.subprojects` 维护子项目，任务用 `subprojectId` 关联。台账和黑板仍归母项目，未分组的任务沿用原始身份。笔记内组织项目时，由 Agent 返回结构，`subprojects` 校验后随项目修订一起保存。规划本身不启动子任务。
+`projectPlanning.outlines` 保存按项目、原始选段和本次要求标识的拆分草稿。`projectOutlines` 验证来源、历史、版本和提问状态。`planNoteSubprojects` 只能生成结构化建议。创建任务只能走已核对的 `confirm`，一次校验和写入子项目、任务、首次要求、材料引用和草稿版本。保留的 `approvedOutlines` 让每个任务按 `splitApproval.outlineId` 追溯用户补充。任务用 `subprojectId` 关联 `projectPlanning.subprojects`。`startSubprojectTasks` 按任务重读当前版本，分别调用个人任务与实际 Agent 派发命令，返回每项受理结果。
+
+`needsSplitReview` 判断旧版尚未开始的拆分任务。读取时保留台账记录，日程、工作看板、派发和执行上下文排除待核对项。保留和归档使用原任务版本，不能覆盖另一窗口的进展。
+
+`autoLedger` 对每个项目按当前资料计算可核对字段，不在打开时改写原记录。手工记录拥有其范围，自动值只作参考。完整配对证据由协作备份及上下文读取。桌面 JSON 使用 `exportLedgerView`。`relayTaskProgress` 与 `noteQueryOutcome` 分别判断执行状态和可由确认完成的文字请求。新输入、执行版本不符和独立交付要求继续保留原有检查。
 
 `projections/projectProgress` 按任务汇总个人记录、日程回写、笔记来源和公开成果。首页、进展弹窗及工作汇报读取同一来源。新增文字沿用任务输入命令，携带来源、稳定 ID 及可选下一步，汇报按照项目时区筛选并避免重复归集。
 
 本地知识库由桌面主进程 `markdown-vault.mjs` 管理。路径和启用状态保存在本机资料目录。索引只在内存中构建。跨项目查询只传递问题相关的文件名和片段，台账与黑板仍按项目隔离。任务写入取 `markdownResults` 的公开文字，导出到所选库内的 `QuanDeck/任务成果`，断开后停止检索和自动保存。历史成果可由用户在任务中手动保存。
 
-地点搜索按输入取消过期操作并限制结果缓存。地图会话复用已打开的交互视图。地点与线路快照经笔记存储的比较写入保存，重启后从几何数据生成预览，避免重新提交已有线路。仅地图显示层调用 `mapJourney` 取得巴士缺线时的道路参考。
+地点搜索按输入取消过期操作并限制结果缓存。地图会话复用已打开的交互视图。地点与线路快照经笔记存储的比较写入保存，重启后从几何数据生成预览，避免重新提交已有线路。仅地图显示层调用 `mapJourney` 取得巴士缺线时的道路参考。`useReadingRoute` 以正文内的可见路线和手动选择决定联动。`GoogleNoteMap` 让卡片与侧栏共用同一笔记的分段请求，已保存的几何优先。`noteMapSession` 保留至多两个暂离的地图视图。切线重用就绪底图，按来源窗口、域和路线标识排除迟到事件。`travel-symbols.json` 由应用和本机地图共享，地图不接受外部传入的图标路径。
 
-浏览器回归覆盖 `project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。
+浏览器回归覆盖 `guided-projects`、`project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。

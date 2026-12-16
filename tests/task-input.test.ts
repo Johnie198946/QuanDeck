@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { noteTaskKey, legacyNoteSources } from '../src/data/noteTaskSource';
-import { confirmableNoteReply, projectNoteActivity } from '../src/data/noteReceipts';
+import { confirmableNoteReply, projectNoteActivity, unreadReceiptCount, isUnreadReceipt } from '../src/data/noteReceipts';
 import type { KnowledgeNote } from '../src/data/knowledgeNotes';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource } from '../src/data/runtimeDataSource';
@@ -123,6 +123,9 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   assert.equal(applyCollaboration(adjudicated,confirm,{kind:'human'}).ok,true);
   const recorded = projectNoteActivity([adjudicated],[note]).receipts.get(note.id)!.flatMap(anchor=>anchor.receipts).find(row=>row.id===noteRow.id)!;
   assert(recorded.replyTurn?.confirmed && confirmableNoteReply(adjudicated,recorded)?.confirmed, 'refresh reads acknowledgement from the task');
+  assert.ok(isUnreadReceipt(noteRow));
+  assert.equal(isUnreadReceipt(recorded),false);
+  assert.equal(unreadReceiptCount([{...first,receipts:[recorded]}]),0,'confirmation outside a note clears only its matching badge');
   assert.equal(adjudicated.tasks[linkedTask.id].completion,linked.tasks[linkedTask.id].completion);
   assert.equal(adjudicated.collaboration!.reviews.length,0);
   assert.equal(applyCollaboration(adjudicated,confirm,{kind:'human'}).replayed,true);
@@ -142,6 +145,8 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     .flatMap(anchor => anchor.receipts).filter(row => row.kind === '回复');
   const replyRows = continuedRows();
   assert.deepEqual(replyRows.map(row=>row.text), [currentRound.reply,noteRow.text]);
+  assert.equal(unreadReceiptCount([{...first,receipts:replyRows}]),1,'new work on the same session is still unread');
+  assert.equal(unreadReceiptCount([{...first,receipts:replyRows}],[replyRows[0].id]),0);
   assert.deepEqual(replyRows[1].replyTurn,{...noteRow.replyTurn,confirmed:true});
   assert.equal(confirmableNoteReply(continued,replyRows[1]),undefined, 'a historical answer can be read but cannot be accepted as the current reply');
   continuedSession.status='running';

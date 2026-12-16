@@ -1,3 +1,4 @@
+import {OutlineInbox,pendingOutlines} from '../projects/OutlineReview';
 import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import {AnswerCollection, AnswerBookmark} from './AnswerBookmark';
 import {AnswerDelete} from './AnswerDelete';
@@ -745,6 +746,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || shell.current?.contains(event.relatedTarget) || (readingLayout && event.relatedTarget instanceof Element && event.relatedTarget.closest('.qr-reading-page-head'))) return;
       record();
     }}>
+    <OutlineInbox projects={projects} noteId={note.id}/>
     {reviewAnswers && !drawerPassage && !followUpTarget && !ideaAnswer && launcher}
     <AnswerExperienceSelection noteId={note.id} answers={expansions} requests={requests} target={answerPassage}
       busy={busy} projects={discussionProjects} onAsk={askExcerpt}
@@ -1137,7 +1139,7 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
       onDelete={note => { setDeleteError(''); setDeleting(note); }}
-      badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)}/>}
+      badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">

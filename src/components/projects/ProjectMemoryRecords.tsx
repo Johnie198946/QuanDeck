@@ -1,3 +1,4 @@
+import type {Section} from './LedgerSections';
 import {AcceptedResultNextStep} from '../../../ui/workbench/AcceptedResultNextStep';
 import type {ProjectRegisterTable} from '../../data/projectLedgerTable';
 import {ProjectDispatchPreview,TaskSources} from './ProjectDispatchPreview';
@@ -98,7 +99,7 @@ function NoteReply({snapshot,fact}:{snapshot:Snapshot;fact:ProjectWorkFact}){
     <ProgressBody text={latest.reply} note={note?.id===noteId?note:undefined} runId={reply.runId}/></section>;
 }
 
-export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTable;annotate:boolean;fact:ProjectWorkFact;onBack:()=>void;onTask:(key:string)=>void}){
+export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTable;annotate:boolean;openSheet:(sheet:Section)=>void;fact:ProjectWorkFact;onBack:()=>void;onTask:(key:string)=>void}){
   const {row,snapshot,fact,onBack,onTask}=props;
   const {start,form}=useEdit(props);
   const c=snapshot.collaboration;
@@ -121,8 +122,13 @@ export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTa
   return <div className="qm-ctx-detail">
     <button type="button" className="qm-ctx-back" onClick={onBack}><Icon name="chevron-left" size={15}/>全部任务</button>
     <div className="qm-ctx-row"><small>{[fact.subproject?.name || '直属任务',owner,'要求 v'+row.specRevision].join(' · ')}</small>
-      <span className="qm-ctx-badge" data-state={fact.state}>{fact.label}</span></div>
+      <span className="qm-ctx-badge" data-state={entry?.reviewRequired?'pending':fact.state}>{entry?.reviewRequired?'待核对':fact.label}</span></div>
     <h3>{row.title}</h3>
+    {entry?.reviewRequired?<p className="qm-ctx-next">旧版拆分，尚待核对。可在项目的子项目区保留或归档。</p>:
+      <div className="qm-inline-tools">
+        <button type="button" onClick={()=>props.openSheet('fields')}><Icon name="pencil" size={13}/>核对任务要点</button>
+        {!!files.length&&<button type="button" onClick={()=>props.openSheet('files')}><Icon name="attachment" size={13}/>{files.length} 份材料</button>}
+      </div>}
     {row.spec.goal && row.spec.goal!==row.title && <ProgressBody text={row.spec.goal}/>}
     {!!row.spec.criteria.length && <details><summary>验收标准 · {row.spec.criteria.length}</summary>
       <ul>{row.spec.criteria.map((text,i)=><li key={i}>{text}</li>)}</ul></details>}
@@ -133,16 +139,11 @@ export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTa
     {incoming.map(t=><p className="qm-ctx-next" key={t.id}>{t.current?'承接已验收版本':'来源已变化，需重新核对'} · {c?.artifacts.find(a=>a.id===t.sourceArtifactId)?.title} · {date(t.at)}</p>)}
     {entry?.delivery && <details><summary>交付要求</summary><p>{entry.delivery}</p></details>}
     <TaskSources snapshot={snapshot} row={row}/>
-    {!!files.length && <details className="qm-register-index"><summary>材料索引 · {files.length}</summary>
-      {files.map(f=><div key={f.id}><strong>{f.name}</strong>
-        <small>{[f.evidence==='registered-attachment'?'已登记':'仅报告地址，未验证',f.type,f.size!=null?f.size+' 字节':''].filter(Boolean).join(' · ')}</small>
-        <small>{f.path||f.location.address||('附件编号 '+f.location.attachmentId)}</small>
-        {f.sha256 && <small>SHA-256　{f.sha256}</small>}</div>)}</details>}
-    <ProjectDispatchPreview snapshot={snapshot} row={row}/>
+    {!entry?.reviewRequired&&<ProjectDispatchPreview snapshot={snapshot} row={row}/>}
     {fact.returned && <section><h4>最新退回意见</h4><ProgressBody text={fact.returned.note}/></section>}
     {row.blockReason && <section><h4>需要处理</h4><p>{row.blockReason}</p></section>}
     {fact.nextStep && <p className="qm-ctx-next">下一步　{fact.nextStep}</p>}
-    {!row.archived && <section>
+    {!row.archived && !entry?.reviewRequired && <section>
       <div className="qm-ctx-row"><h4>交接批注</h4>
         {!form && <button type="button" className="qm-ctx-action"
           onClick={()=>start({field:'note',row,text:mine?.text??'',revision:mine?.revision??0})}>

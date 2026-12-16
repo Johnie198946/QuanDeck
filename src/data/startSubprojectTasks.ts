@@ -1,0 +1,43 @@
+import type {WorkdeckDataSource} from './repository';
+import type {RuntimeCommands} from './runtimeContracts';
+import type {Snapshot} from './types';
+import {needsSplitReview} from './splitReview';
+
+export function startableSplit(s:Snapshot,id:string) {
+  const task=s.tasks[id],state=s.collaboration?.tasks[id];
+  if(!task?.subprojectId || !state || state.archived || state.status!=='ready'||state.activeRunId||
+    state.dependencies.length||state.latestSubmissionId||state.acceptedArtifactId||task.sessionIds.length||
+    task.manualClosure||task.completion||task.firstExecutionAt||task.scheduleDispatch||task.noteWork||
+    s.orchestrations?.[task.id]||needsSplitReview(s,task))return;
+  if(task.personalChecklist && state.owner==='me')return {owner:'me' as const,version:state.version};
+  if(task.plannedAgentId && state.owner==='agent')return {owner:'agent' as const,agent:task.plannedAgentId,version:state.version};
+}
+
+// Each operation keeps its normal acknowledgement and version checks. Don't
+// translate "started" to "completed", and never replay successful siblings.
+export async function startSubprojectTasks(api:Pick<WorkdeckDataSource,'listProjects'|'collaborate'>&Partial<Pick<RuntimeCommands,'dispatchProjectTask'>>,
+  before:Snapshot,ids:string[],onChange?:(count:number)=>void){
+  const selected=[...new Set(ids)];
+  const projectId=before.project.id;
+  const failed:{id:string;message:string}[]=[];
+  const started:string[]=[];
+  if(!selected.length||selected.length>64)throw Error('一次可开始 1 到 64 项任务。');
+  for(const id of selected){
+    try{
+      const prior=startableSplit(before,id);
+      const snapshot=(await api.listProjects()).find(p=>p.project.id===projectId&&!p.project.deletedAt);
+      const now=snapshot&&startableSplit(snapshot,id);
+      if(!prior||!now||prior.owner!==now.owner||prior.version!==now.version||
+          prior.agent!==now.agent||snapshot?.tasks[id].subprojectId!==before.tasks[id].subprojectId||
+          snapshot.tasks[id].title!==before.tasks[id].title)
+        throw Error('任务已变化或已开始，请核对。');
+      const result=now.owner==='me'?await api.collaborate({projectId,taskId:id,expectedVersion:now.version,
+        type:'set_task_state',idempotencyKey:'start-'+id+'-'+now.version,payload:{status:'running'}})
+        :await api.dispatchProjectTask?.(projectId,id,now.agent);
+      if(!result?.ok)throw Error(result?.message||'未收到任务受理结果，请在详情中核对。');
+      started.push(id);
+    }catch(e){failed.push({id,message:e instanceof Error?e.message:'暂时无法开始。'});}
+    onChange?.(started.length+failed.length);
+  }
+  return {started,failed};
+}

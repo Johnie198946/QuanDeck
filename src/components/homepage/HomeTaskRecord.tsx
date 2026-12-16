@@ -1,18 +1,23 @@
 import { boardDate } from '../../../ui/workbench/boardDateData';
 import { Icon } from '../ui/Icon';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
-import { boardCardStatus, type BoardCard } from '../../data/projections/homeBoardData';
+import { boardCardStatus, cardTakeaway, type BoardCard } from '../../data/projections/homeBoardData';
 
-export function HomeTaskRecord({card, inLane = false, open}: {
+export function HomeTaskRecord({card, inLane = false, showContext, open}: {
   card: BoardCard;
   inLane?: boolean;
+  showContext?: boolean;
   open: (card: BoardCard) => void;
 }) {
   const day = boardDate(card);
+  const update=showContext ? cardTakeaway(card) : undefined;
   const description = [boardCardStatus(card), card.priority && '优先级 '+card.priority, card.project,card.subproject, day].filter(Boolean).join('，');
   return <button type="button" className="qh-record-row qh-task-record" data-home-card={card.key}
     aria-label={'查看任务 '+card.title} aria-description={description} aria-haspopup="dialog" title={card.title} onClick={()=>open(card)}>
-    <span className="qh-record-title">{card.title}{card.subproject && <small className="q-work-progress-subtitle">{card.subproject}</small>}</span>
+    <span className="qh-record-title">{card.title}
+      {(card.subproject || update) && <small className="qh-record-context" title={update?.text}>
+        {[card.subproject,update?.text].filter(Boolean).join(' · ')}
+      </small>}</span>
     <TaskPriorityPill priority={card.priority}/>
     {!inLane && <>
       {card.projectId && <span className="qh-record-meta qh-task-project" title={card.project}>{card.project}</span>}

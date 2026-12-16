@@ -1,6 +1,6 @@
 import type { LedgerRow } from './collaboration';
 import type { Snapshot } from './types';
-import { currentRelayReply, noteQueryOutcome, replyIncludesNoteInput } from './relayReply';
+import { currentRelayReply, noteQueryOutcome, relayTaskProgress, replyIncludesNoteInput } from './relayReply';
 import { planRoots, writtenProgress, type ProgressPoint } from './projections/projectProgress';
 import { currentChangeRequest } from './deliveryReview';
 import { hashText } from './contentHash';
@@ -109,6 +109,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     const query=root && reply ? noteQueryOutcome(snapshot,row.taskId) : undefined;
     const queryDone=!!query?.confirmed;
     const live=row.status==='running' && row.run && liveRun.has(row.run.status) ? row.run : undefined;
+    const relay=!row.workItemId && row.status==='ready' && !reply && sessions.length ? relayTaskProgress(snapshot,row.taskId) : undefined;
     let state:string=row.status;
     if(row.archived)state='archived';
     else if(task?.manualClosure)state='closed';
@@ -121,6 +122,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
     else if(returned)state='changes_requested';
     else if(queryDone)state='query_complete';
     else if(reply)state=reply.confirmed?'reply_confirmed':'reply_pending';
+    else if(relay)state=relay.state;
     else if((latest || checkpoint) && (state==='ready' || state==='draft'))state='updated';
     const settled=closed || queryDone || (row.status==='done' && !stale);
     const group=task?.subprojectId && groups.get(task.subprojectId);

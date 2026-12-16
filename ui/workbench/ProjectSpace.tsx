@@ -1,3 +1,4 @@
+import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
 import {ProjectSubprojects} from './ProjectSubprojects';
 import {previewTitle} from './previewText';
 import { FormatGlyph, formatsFor, materialFormat } from './collectionPresentation';
@@ -16,7 +17,7 @@ import {useNoteCover} from './coverStore';
 import {analysisNoteId} from './projectAnalysisNotes';
 import {directorySummary} from './projectDirectorySummary';
 import {buildProjectBranches} from '../../src/data/projections/projectBranches';
-import {ProjectSpaceTaskDrawer} from './ProjectSpaceTasks';
+import {LinkedTaskDialog} from '../../src/components/projects/LinkedTaskDialog';
 import {readTripPlan} from './tripPlanStore';
 import {tripWithCollection} from './tripCollectionGuide';
 import {TripPlanner} from './TripPlanner';
@@ -131,6 +132,7 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
           {tab.id==='collection'&&ready&&<small>{items.length}</small>}
         </button>)}
       </nav>
+      {view==='overview'&&<div className="qd-header-end qm-space-memory"><ProjectMemoryButton snapshot={snapshot}/></div>}
       {view==='guide' && showTrip && <div className="qd-header-end" ref={setMapButtonHost}/>}
     </header>
     <div className="qspace-inner">
@@ -205,7 +207,9 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
           onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>
       </section> : <ProjectSpaceGuide canOrganize template={template} snapshot={snapshot} onOpenWorkflow={openTask} onOpenMaterial={id=>choose('collection',id)}/>)}
       {creating && <HomeTaskDialog projects={[snapshot]} initialProject={project.id} projectLocked onClose={()=>setCreating(false)}/>}
-      {sourceBranch && <ProjectSpaceTaskDrawer cover={cover} snapshot={snapshot} branch={sourceBranch}
+      {sourceBranch && <LinkedTaskDialog key={sourceBranch.key} cover={cover} projects={[snapshot]}
+        target={{projectId:snapshot.project.id,taskId:sourceBranch.taskId,itemId:sourceBranch.itemId}}
+        onAttention={onHandleReminder} onOpenNote={onOpenNote} initialTab={0}
         onClose={()=>setSourceKey(undefined)}/>}
     </div>
   </main>;

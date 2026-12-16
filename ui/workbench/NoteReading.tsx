@@ -1,3 +1,4 @@
+import {useReadingRoute} from './map/useReadingRoute';
 import {noteIdeaCards} from './NoteBlocks';
 import { LoadingDots } from '../../src/components/ui/LoadingDots';
 import { preferredReadingLocation, rememberReadingLocation } from './map/noteLocationSession';
@@ -9,7 +10,7 @@ import { KNOWLEDGE_FILES } from '../../src/data/knowledgeNotes';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { readNoteFilePreview } from '../../src/data/noteFilePreview';
 import { downloadOutputFile, fileSize } from '../../src/data/outputFiles';
-import { isCommentReceipt, type ReceiptAnchor } from '../../src/data/noteReceipts';
+import { isCommentReceipt, isUnreadReceipt, type ReceiptAnchor } from '../../src/data/noteReceipts';
 import type { OutputAttachment, Snapshot } from '../../src/data/types';
 import { Icon } from '../../src/components/ui/Icon';
 import { notePassage } from '../../src/components/knowledge/noteSelectionRange';
@@ -167,7 +168,17 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     }
     return [...byRoute.values()];
   },[routes,commentRoutes,selectedRoute,mapView?.routeOnly]);
-  const focusRoute=selectedRoute ?? commentRoutes[0]?.route;
+  const routeReader=useReadingRoute(main,note.id);
+  const readingRoute=routeReader.active;
+  const focusRoute=selectedRoute ?? readingRoute?.route ?? commentRoutes[0]?.route;
+  const lastCard=useRef<string>(undefined);
+  useLayoutEffect(()=>{
+    if(!readingRoute)return;
+    const prior=lastCard.current;
+    lastCard.current=readingRoute.key;
+    if(prior && prior!==readingRoute.key && !mapExpanded && mapView?.routeOnly &&
+      mapView.presentation==='map' && selectedRoute && mapRequest(selectedRoute)!==readingRoute.key)setMapView(undefined);
+  },[readingRoute,mapView,mapExpanded,selectedRoute]);
   const emptyMap=!sidebarRoutes.length && !focusRoute && !hasReceiptMap && !location.place;
   const {position,refresh:refreshLocation}=useNoteDeviceLocation(note.id,emptyMap);
   const currentLabel=useMemo(()=>position.status==='ready' ? deviceLocationLabel(position) : '',[position]);
@@ -269,7 +280,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const [receiptError,setReceiptError]=useState('');
   function selectReceipt(receipt:NonNullable<typeof updates[number]['receipt']>) {
     setShownReceipt(shownReceipt===receipt.id?undefined:receipt.id);
-    if (!receipt.silent) markReceiptRead(receipt.id);
+    if (isUnreadReceipt(receipt,note.readReceiptIds)) markReceiptRead(receipt.id);
   }
   function markReceiptRead(receiptId:string) {
     if (note.readReceiptIds?.includes(receiptId)) return;
@@ -337,7 +348,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     const quotes=new Map<string,string>();
     for(const anchor of anchors)for(const receipt of anchor.receipts)quotes.set(receipt.id,anchor.quote);
     return updates.flatMap(({receipt,line})=>receipt?[{
-      receipt,line,quote:quotes.get(receipt.id),unread:!receipt.silent && !read.has(receipt.id)
+      receipt,line,quote:quotes.get(receipt.id),unread:isUnreadReceipt(receipt,read)
     }]:[]);
   },[updates,note.readReceiptIds,anchors]);
   function locateReceipt(id:string,source:HTMLElement){
@@ -353,7 +364,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     setShownReceipt(undefined);
   }
   const visibleMessages=view.kind==='messages' && view.receiptIds ? messages.filter(update=>view.receiptIds!.includes(update.receipt?.id ?? update.id)) : messages;
-  return <ReadingDetailContext.Provider value={{open,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
+  return <ReadingDetailContext.Provider value={{open,routeReader,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
     {receiptError && <p role="alert" className="qr-reply-error">{receiptError}</p>}
     <div ref={root} className="qr-reading-layout" data-open={isOpen || undefined} data-cover={!!cover || undefined}
       onClickCapture={event=>{
@@ -463,7 +474,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
               : <p className="qr-reading-empty qr-location-status" role="status">{position.status==='locating' && <LoadingDots/>}{positionMessage(position)}
                 {position.status!=='locating' && <button type="button" onClick={refreshLocation}>{position.status==='idle'?'使用当前位置':'重新定位'}</button>}
               </p>
-              : <DocumentMap replyPlaces={mapView?.routeOnly ? undefined : receiptMap.places} replyRoutes={mapView?.routeOnly ? undefined : receiptMap.routes} noteId={note.id} key={mapVisit} routes={mapRows} focusRoute={focusRoute} focusStop={mapView?.stopIndex} cameraRevision={mapView?.routeOnly?cameraRevision:undefined}
+              : <DocumentMap replyPlaces={mapView?.routeOnly ? undefined : receiptMap.places} replyRoutes={mapView?.routeOnly ? undefined : receiptMap.routes} noteId={note.id} key={mapVisit} routes={mapRows} readingKey={readingRoute?.key} focusRoute={focusRoute} focusStop={mapView?.stopIndex} cameraRevision={mapView?.routeOnly?cameraRevision:undefined}
               onPlace={(place,mapRoute,stopIndex,location)=>open({kind:'place',place,mapRoute,stopIndex,presentation:'guide',
                 itinerary:location?.itinerary,readOnly:!location,routeOnly:mapView?.routeOnly})}/>}
           </div>}
@@ -522,10 +533,10 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
             if (!receipt) return update.answer && <ReadingAnswerMessage onInsert={onInsertAnswer} key={update.id} answer={update.answer} noteId={note.id} imageUrls={urls} files={files}
               expanded={shownReceipt===update.id} onSelect={()=>setShownReceipt(current=>current===update.id?undefined:update.id)}/>;
             return <NoteReceiptDetails key={receipt.id} message row={receipt} expanded={shownReceipt===receipt.id}
-            unread={!receipt.silent && !note.readReceiptIds?.includes(receipt.id)} project={projects.find(p=>p.project.id===receipt.projectId)}
+            unread={isUnreadReceipt(receipt,note.readReceiptIds)} project={projects.find(p=>p.project.id===receipt.projectId)}
             onComment={isCommentReceipt(receipt) ? el=>{
               open({kind:'comments',id:'receipt:'+receipt.id,reveal:true},el);
-              if(!receipt.silent)markReceiptRead(receipt.id);
+              if(isUnreadReceipt(receipt,note.readReceiptIds))markReceiptRead(receipt.id);
             } : undefined}
             onOpen={onOpenReceipt} onSelect={()=>selectReceipt(receipt)}/>;})}</ol>
 

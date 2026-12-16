@@ -7,6 +7,7 @@ import type { ReadingLocation } from '../../src/data/maps/readingPlace';
 export type ReadingView = {kind:'comments'; id?:string;reveal?:boolean} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
   {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
+  routeReader?:ReturnType<typeof import('./map/useReadingRoute').useReadingRoute>;
   routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];
   stageRouteCard?:(key:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;
   open:(view:ReadingView,trigger?:HTMLElement)=>void; toggle:(source:HTMLElement)=>void; panelId:string; cover?:string; title:string; setTitle:(title:string)=>void;

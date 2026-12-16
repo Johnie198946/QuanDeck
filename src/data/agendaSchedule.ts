@@ -1,3 +1,4 @@
+import {needsSplitReview} from './splitReview';
 import {planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
 import { noteDueEndsDay } from './noteTodos';
@@ -92,7 +93,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
     const resolvePlan=planRoots(project);
     const parents = new Set(project.plans.flatMap(plan => plan.follows && !plan.cancelled ? [plan.follows.parentId] : []));
     for (const plan of project.plans) {
-      if (plan.cancelled) continue;
+      if (plan.cancelled || (plan.taskId && (project.collaboration?.tasks[plan.taskId]?.archived || needsSplitReview(project,project.tasks[plan.taskId])))) continue;
       let at: number;
       try { at = taskScheduleAt(project,plan); }
       catch { continue; } // One obsolete time, including a skipped DST hour, cannot hide other items.

@@ -392,8 +392,8 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
   </button>;
 }
 
-function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
-  snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;onError:(text:string)=>void;
+function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifact,onError}:{
+  snapshot:Snapshot;branch:ProjectBranch;reportTab:boolean;reportId?:string;selectedArtifact?:string;onError:(text:string)=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const [busy,setBusy]=useState(false);
@@ -403,9 +403,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
   const submission=ledger?.submissions.find(row=>row.key===key && row.id===ledger.tasks[key]?.latestSubmissionId);
   const report=useMemo(()=>reportTab ? selectedTaskReport(projectSpaceTaskReports(snapshot,branch.taskId,branch.itemId),reportId) : undefined,
     [reportTab,snapshot,branch.taskId,branch.itemId,reportId]);
-  const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : submission?.artifactId;
+  const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,artifactId);
-  const reply = (!reportTab || !report) && !view?.reviewable && (branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
+  const reply = !selectedArtifact && (!reportTab || !report) && !view?.reviewable && (branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
   const disabled=busy || !!branch.task.manualClosure || (reply ? reply.confirmed : !view?.reviewable);
   async function accept() {
     if (disabled || lock.current || (!artifactId && !reply)) return;
@@ -431,15 +431,16 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,onError}:{
   </button>;
 }
 
-export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,initialTab=0,initialReportId,recordActions,management }: Pick<Props,'snapshot'> & {
-  management?:ReactNode; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
+export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,initialTab=0,initialReportId,recordActions,management,managementArtifact }: Pick<Props,'snapshot'> & {
+  management?:ReactNode; managementArtifact?:string; recordActions?: ReactNode; initialTab?:number; initialReportId?:string; branch: ProjectBranch; run?: AnalysisTaskRun; onClose: () => void; cover?:string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPress=useRef(false);
   const title = useId();
   const tabs = ['进展记录', '任务成果', '验收标准', ...(management ? ['任务处理'] : [])];
   const stream=useTaskStream(branch);
-  const [active, setActive] = useState(()=>stream.running && !initialReportId && initialTab===1 ? 0 : initialTab);
+  const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && initialTab===1 ? 0 : initialTab);
+  const active=selectedTab===3 && !management ? 0 : selectedTab;
   const [setupMessage,setSetupMessage]=useState('');
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
@@ -505,7 +506,13 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
     (ledgerTask?.status==='blocked' || branch.row.group==='attention' || branch.tone==='interrupted');
   const rejectedEvidence=issue?.includes('验收方案执行记录');
   return createPortal(<dialog ref={dialog} className="qps-task-drawer" data-executing={stream.running || undefined} data-home-record-modal={recordModal || undefined} data-wide={recordModal && wideRecord || undefined} style={recordModal ? undefined : {width:sizing.width}} aria-labelledby={title}
-    onCancel={event => { if(event.target===event.currentTarget){event.preventDefault();onClose();} }}
+    onCancel={event => {
+      if(event.target!==event.currentTarget)return;
+      event.preventDefault();
+      if(active!==1 || !expanded)onClose();
+      else if(recordModal)setWideRecord(false);
+      else sizing.setWidth(sizing.min);
+    }}
     onPointerDown={event=>{
       const rect=event.currentTarget.getBoundingClientRect();
       backdropPress.current=event.target===event.currentTarget && (event.clientX<rect.left || event.clientX>=rect.right ||
@@ -526,7 +533,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       </div>
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
-        <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} onError={setSetupMessage}/>
+        <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>
         <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>
       </div>
       <div className="qps-task-facts qd-header-controls"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
@@ -541,7 +548,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
     </header>
     {editingPlan && <ProjectSpacePlanning branch={branch} onClose={()=>setEditingPlan(false)}/>}
     {!hasRequest && <TaskCardConfirmation snapshot={snapshot} taskId={task.id} itemId={item?.id}/>}
-    {requestSession && <ActivityReply key={requestSession.runtime?.runId} requestsOnly projectDialog
+    {requestSession && active!==3 && <ActivityReply key={requestSession.runtime?.runId} requestsOnly projectDialog
       session={requestSession} snapshot={snapshot} onOpen={()=>openSourceSession(requestSession.id)}/>}
     {setupMessage && <p className="qps-task-issue" role="status">{plainDeliveryIssue(setupMessage)}</p>}
     {!!pendingReview?.unresolved.length && <details className="qps-task-issue qi-review-remaining" open>
@@ -549,7 +556,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       <ul>{pendingReview.unresolved.map((item,i)=><li key={i}>{plainDeliveryIssue(item)}</li>)}</ul>
       {publicResearchStatus(snapshot,pendingReview) && <p>{publicResearchStatus(snapshot,pendingReview)}</p>}
     </details>}
-    {needsAttention && !pendingReview && <section className="qps-task-issue" role="status" aria-label="任务遇阻提示">
+    {needsAttention && !pendingReview && !hasRequest && (active!==3 || rejectedEvidence) && <section className="qps-task-issue" role="status" aria-label="任务遇阻提示">
       <strong>{rejectedEvidence?'成果未入库':'任务需要处理'}</strong>
       <p>{issue && plainDeliveryIssue(rejectedEvidence ? issue.replace(/^成果未入库[：:]\s*/,'') : issue)}</p>
       {rejectedEvidence && <button type="button" onClick={()=>setActive(2)}>查看验收标准 <Icon name="arrow-right" size={12}/></button>}

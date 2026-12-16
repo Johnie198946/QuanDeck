@@ -1,4 +1,4 @@
-dialog.qm-context.qm-wide {width:min(1010px,calc(100vw - 36px));height:auto;min-height:min(448px,85dvh);max-height:min(750px,calc(100dvh - 56px))}
+
 .qm-context .qm-ctx-head {position:relative}
 .qm-register-download {position:absolute;top:54px;right:18px;z-index:3;display:grid;gap:2px;background:white;box-shadow:0 6px 24px #0002;border:1px solid var(--line);border-radius:16px;padding:6px}
 .qm-context .qm-register-download button {padding:8px 10px;text-align:start;font-size:13px;border-radius:10px}
@@ -6,8 +6,6 @@ dialog.qm-context.qm-wide {width:min(1010px,calc(100vw - 36px));height:auto;min-
 .qm-wide .qm-ctx-ledger {height:auto}
 .qm-register {padding:22px clamp(16px,3vw,32px) 30px;min-width:0}
 .qm-register-tools {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
-.qm-register-tools h3 {font-size:22px;letter-spacing:-.5px;font-weight:680}
-.qm-register-tools h3 small {margin-left:10px;letter-spacing:0}
 .qm-register-tools label {border:1px solid var(--line);border-radius:22px;padding:9px 13px;display:flex;align-items:center;gap:9px;color:var(--muted);max-width:100%;width:260px}
 .qm-register-tools label:focus-within {border-color:var(--ink)}
 .qm-register-tools input {min-width:0;flex:1;border:0;outline:0!important;font:inherit;font-size:13px;color:var(--ink);padding:0}
@@ -35,14 +33,14 @@ dialog.qm-context.qm-wide {width:min(1010px,calc(100vw - 36px));height:auto;min-
 .qm-register button.qm-remark svg {color:var(--muted);margin-top:3px}
 .qm-register .qm-ctx-badge {display:inline-block}
 .qm-register p[role=status] {margin:45px auto;text-align:center}
-.qm-register-index>div {display:grid;gap:4px;margin-top:12px}
-.qm-register-index>div small {overflow-wrap:anywhere}
 .qm-context .qm-ctx-detail .qmr-next-trigger {display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;border-radius:24px;padding:9px 16px;color:white;background:var(--ink);margin-top:14px}
 @media(max-width:780px){
  .qm-register table,.qm-register tbody {display:block}
  .qm-register thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
  .qm-register tbody tr {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;border-top:1px solid var(--line);padding:16px 0}
  .qm-register tbody :is(th,td) {display:block;padding:0;width:auto;border:0}
+ .qm-register tbody tr th:nth-child(1) {width:auto;min-width:0}
+ .qm-register tbody tr button.qm-register-files {display:flex}
  .qm-register tbody td:nth-child(2) {text-align:right}
  .qm-register tbody td[data-name] {grid-column:1/-1;display:grid;grid-template-columns:42px minmax(0,1fr)}
  .qm-register td[data-name]::before {content:attr(data-name);color:var(--muted);font-size:12px}

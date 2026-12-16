@@ -16,6 +16,7 @@ try{
    localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,decisions:[],notes:[{id:'rain',title:'周末行程研讨',body:'1. 周六上午去公园。\n2. '+phrase+'\n3. 傍晚按原计划集合。',revision:1,updatedAt:now,createdAt:now,attachments:[],history:[],expansions:[]}]}));
  },phrase);
  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+ await page.getByText('周末行程研讨',{exact:true}).first().click();
  const editor=page.getByRole('textbox',{name:'笔记正文'});
  await editor.waitFor(); await page.waitForFunction(()=>document.querySelector('.qd-note-title')?.value==='周末行程研讨');
  const answer='**先换室内活动，接驳车前十分钟再确认。 **\n\n## 备选安排\n\n| 情况 | 去哪里 | 怎么走 | 最晚出发 |\n| --- | --- | --- | --- |\n| 下小雨 | 植物温室 | 东门步行 | 10:30 |\n| 有雷雨 | 市立博物馆 | 免费接驳 | 11:00 |\n\n1. 出发前看一次天气。\n2. 在接驳车站确认等候人数。';
@@ -31,24 +32,27 @@ try{
    while(walker.nextNode()){const n=walker.currentNode,at=n.textContent.indexOf(phrase);if(at<0)continue;
      const r=document.createRange();r.setStart(n,at);r.setEnd(n,at+phrase.length);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);break;}
  },{phrase,answer});
- await page.getByRole('button',{name:'询问 AI',exact:true}).click({timeout:4500}).catch(async()=>{
-   await page.locator('.qd-passage-trigger').first().click();
- });
- await page.getByRole('textbox',{name:'补充问题'}).fill('给我两种走法');
- await page.getByRole('button',{name:'问 AI 并追加'}).click();
- const card=page.locator('[data-answer-id]').first();await card.locator('table').waitFor();
- await page.waitForFunction(()=>!!document.querySelector('[data-answer-id][data-anchored]'));
+ await page.getByRole('button',{name:'就这段提问',exact:true}).click();
+ const form=page.getByRole('dialog',{name:'就这段提问'});
+ await form.getByRole('textbox',{name:'补充问题'}).fill('给我两种走法');
+ await form.getByRole('button',{name:'发送问题'}).click();
+ const card=page.getByRole('dialog',{name:'选段回答'});
+ await card.getByRole('table').first().waitFor();
  assert.ok(!(await page.locator('.qd-note-edit-head').innerText()).includes('室内活动'));
  assert.equal(await card.locator('strong').filter({hasText:'先换室内活动'}).count(),1);
- await page.evaluate(()=>window.finishSyntheticAnswer());await card.getByRole('button',{name:'追问'}).waitFor();
- for(const width of [1320,390]){
+ await page.evaluate(()=>window.finishSyntheticAnswer());await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.some(n=>n.expansions?.some(e=>e.answer.includes('室内活动'))));
+ for(const width of [1320,390,320]){
    await page.setViewportSize({width,height:840});await card.scrollIntoViewIfNeeded();
-   const start=await editor.locator('li').nth(1).boundingBox(), after=await editor.locator('li').nth(2).boundingBox();
+   assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    const box=await card.boundingBox(),table=await card.getByRole('region',{name:'回答表格'}).boundingBox();
-   assert.ok(start.y+start.height<=box.y+1 && box.y+box.height<=after.y+1,'answer must sit between selected and following list items');
+   assert.ok((await editor.innerText()).includes(phrase));
    assert.ok(table.x>=box.x && table.x+table.width<=box.x+box.width+1);
    assert.ok(box.x>=0 && box.x+box.width<=width+1);
    await page.screenshot({path:path.join(out,'answer-'+width+'.png')});
  }
+ await page.keyboard.press('Escape');
+ await card.waitFor({state:'hidden'});
+ const entry=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.at(-1));
+ assert.equal(entry.selection.quote,phrase);
  assert.deepEqual(errors,[]);console.log('Passed: streaming and final answers stay with the quote, formatted Markdown and table containment on wide and narrow screens.');
 }finally{await browser.close();}

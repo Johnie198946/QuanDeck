@@ -125,7 +125,9 @@ test('note drawer uses a desktop-only Google frame and exchanges validated route
 
 function frameDOM(){
   class Element {
-    children=[]; textContent=''; hidden=false; classList={add(){}};
+    children=[]; textContent=''; hidden=false; classList={add(){}};style={};
+    removeEventListener(k){delete this['on'+k];}
+    remove(){this.removed=true;}
     append(...nodes){this.children.push(...nodes);}
     replaceChildren(...nodes){this.children=nodes;}
     setAttribute(k,v){this[k]=v;}
@@ -176,6 +178,64 @@ test('the map fits the chosen route and retains its camera when the same route o
   assert.equal(views.length,fitted+1,'choosing the day again fits every stop');
   marks[1].content.onclick();assert.equal(messages.at(-1).stop,1);
   assert.equal(document.getElementById('status').hidden,true);
+});
+
+test('sequence cards reuse one styled base, retire old paths and reject stale or unrelated route messages',async()=>{
+  const {noteMapPage,noteMapRequest}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),lines=[],maps=[],marks=[],events={},messages=[],requests=[];
+  document.createElementNS=document.createElement;
+  const stops=[{...from,glyph:'train'},{...to,glyph:'bed'}];
+  const noteMap=noteMapRequest({from,to,stops,legs:[{from:0,to:1,mode:'walking'}],mode:'walking',showSequence:true});
+  const world={document,location:{hash:'#token',pathname:'/note'},history:{replaceState(){}},setTimeout,clearTimeout,AbortSignal,URLSearchParams,
+    fetch:async url=>{requests.push(url);return Response.json({key:exampleKey,noteMap});},
+    parent:{postMessage:m=>messages.push(m)},addEventListener:(key,fn)=>{events[key]=fn;},
+    google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {
+      constructor(div,options){maps.push(options);}addListener(){return {remove(){}};}fitBounds(){}getZoom(){return 8;}
+    }}:{AdvancedMarkerElement:class {constructor(){throw Error('unexpected map ID marker');}}},
+    OverlayView:class {
+      static preventMapHitsFrom(){}
+      getProjection(){return null;}
+      getPanes(){return {overlayMouseTarget:{append:node=>marks.push(node)}};}
+      setMap(value){this.base=value;if(value){this.onAdd();this.draw();}else this.onRemove();}
+      getMap(){return this.base;}
+    },LatLngBounds:class {extend(){}},Polyline:class {constructor(options){lines.push(this);this.options=options;}setMap(v){this.options.map=v;}}}}};
+  world.window=world;document.head={append(){world.readyMap();}};
+  await script.runInNewContext(world);
+  const send=(data,origin='quandeck://app',source=world.parent)=>events.message({data,origin,source});
+  assert.equal(maps.length,1);
+  assert.ok(maps[0].styles.length>2);
+  assert.equal(maps[0].clickableIcons,false);
+  assert.equal(maps[0].mapId,undefined);
+  assert.ok(messages.some(m=>m.mapReady&&m.replaceable));
+  assert.deepEqual(marks.map(m=>m['data-glyph']),['train','bed']);
+  const journeys=[{routes:[{polyline:{geoJsonLinestring:{coordinates:[[20,10],[27,15],[40,30]]}}}]}];
+  send({journeys});
+  const live=()=>lines.filter(line=>line.options.map);
+  assert.equal(live().length,2);
+  assert.equal(lines[0].options.map,null,'remove the pending connector after receiving a path');
+  const replaceRoute={...noteMap,stops:[{...from,glyph:'shopping-bag'},{...to,glyph:'fork-knife'}]};
+  const change={replaceRoute,routeToken:'sequence-2'};
+  send(change,'https://other.example');send(change,'quandeck://app',{});
+  send({...change,replaceRoute:{...replaceRoute,legs:[{from:1,to:99,mode:'walking'}]}});
+  send({...change,replaceRoute:{...replaceRoute,purpose:'search'}});
+  assert.equal(marks.length,2);
+  assert.equal(live().length,2);
+  const old=lines.slice();
+  send(change);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(old.every(line=>line.options.map===null));
+  assert.ok(marks.slice(0,2).every(node=>node.removed));
+  assert.equal(maps.length,1);
+  assert.deepEqual(marks.slice(2).map(m=>m['data-glyph']),['shopping-bag','fork-knife']);
+  send({journeys});send({journeys,routeToken:'sequence-0'});send(change);
+  assert.equal(live().length,1,'only a pending connector until the new path arrives');
+  send({journeys,routeToken:change.routeToken});
+  assert.equal(live().length,2);
+  marks[3].onclick();
+  assert.equal(messages.at(-1).routeToken,change.routeToken);
+  assert.equal(messages.at(-1).stop,1);
+  assert.deepEqual(requests,['/session'],'coordinates avoid unnecessary Places and thumbnail lookups');
 });
 
 test('the right-hand map includes separate receipt attractions in the camera and draws only the supplied road geometry',async()=>{

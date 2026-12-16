@@ -3,7 +3,7 @@ import {useLayoutEffect,useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../../src/integration/desktop';
 import {RouteMap} from '../TaskResultRouteMap';
-import {lastNoteMapView,pruneNoteMaps} from './noteMapSession';
+import {chosenRoute,lastNoteMapView,pruneNoteMaps,rememberRoute} from './noteMapSession';
 import {GoogleNoteMap} from './GoogleNoteMap';
 import type {ReadingLocation} from '../../../src/data/maps/readingPlace';
 import {mapRequest,type DocumentMapRoute} from '../../../src/data/maps/documentMapRoutes';
@@ -17,21 +17,28 @@ interface Props {
   replyRoutes?:readonly GoogleNoteRoute[];
   noteId:string;
   routes:DocumentMapRoute[];
+  readingKey?:string;
   focusRoute?:GoogleNoteRoute;
   focusStop?:number;
   cameraRevision?:number;
   onPlace:(place:GoogleNotePoint,route:GoogleNoteRoute,index:number,location?:ReadingLocation)=>void;
 }
 
-export function DocumentMap({noteId,routes,focusRoute,focusStop,cameraRevision,onPlace,replyPlaces=noPlaces,replyRoutes=noRoutes}:Props) {
+export function DocumentMap({noteId,routes,readingKey,focusRoute,focusStop,cameraRevision,onPlace,replyPlaces=noPlaces,replyRoutes=noRoutes}:Props) {
   const options=useMemo(()=>documentMapOptions(routes,focusRoute,replyPlaces,replyRoutes),[routes,focusRoute,replyPlaces,replyRoutes]);
   const focusKey=focusRoute && mapRequest(focusRoute);
   const initial=focusKey && options.find(row=>row.key===focusKey || row.originalKey===focusKey)?.key;
-  const [choice,setChoice]=useState<{key:string;focus?:GoogleNoteRoute}>(()=>{
+  const directed=!!readingKey||cameraRevision!==undefined||focusStop!==undefined;
+  const [choice,setChoice]=useState<{key:string;focus?:string}>(()=>{
+    const explicit=!directed && chosenRoute(noteId,options);
     const previous=!focusRoute && lastNoteMapView(noteId);
-    return {key:previous ? previous.routeKey : initial ?? '',focus:focusRoute};
+    return {key:explicit || (previous ? previous.routeKey : initial ?? ''),focus:focusKey};
   });
-  const selectedRoute=choice.focus===focusRoute ? choice.key : initial;
+  const selectedRoute=choice.focus===focusKey ? choice.key : initial;
+  useLayoutEffect(()=>{
+    if(choice.focus!==focusKey)setChoice({key:initial??'',focus:focusKey});
+    if(directed)rememberRoute(noteId);
+  },[noteId,directed,focusKey,choice.focus,initial]);
   useLayoutEffect(()=>{
     pruneNoteMaps(noteId,new Set(options.map(row=>row.key)));
   },[noteId,options]);
@@ -45,12 +52,15 @@ export function DocumentMap({noteId,routes,focusRoute,focusStop,cameraRevision,o
   const cameraMode=cameraRevision===undefined?undefined:targeted?'stop':'overview';
   return <section className="qr-document-map" data-public-route={!!current.variants || undefined} aria-label="行程地图">
     {options.length>1 && <label className="qr-document-route"><Icon name="map" size={15}/>选择路线
-      <select value={current.key} onChange={event=>setChoice({key:event.target.value,focus:focusRoute})}>
+      <select value={current.key} onChange={event=>{
+        rememberRoute(noteId,event.target.value);
+        setChoice({key:event.target.value,focus:focusKey});
+      }}>
         {options.map((row,index)=><option key={row.key} value={row.key}>{index+1}. {row.title}</option>)}
       </select></label>}
     <div className="qr-document-map-canvas">
       {current.variants ? <RouteMap noteMapView={view} key={current.key} routes={current.variants} onPlace={(index,place)=>onPlace(place,route,index)}/> :
-        <GoogleNoteMap view={view} route={route} selected={selected} cameraMode={cameraMode} cameraRevision={cameraRevision}
+        <GoogleNoteMap view={view} preferLive={readingKey===current.key} route={route} selected={selected} cameraMode={cameraMode} cameraRevision={cameraRevision}
           onSelect={(index,resolved)=>{
             const location=current.location;
             const saved=location?.itinerary?.stops ?? (location?.place?[location.place]:[]);

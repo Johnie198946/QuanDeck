@@ -53,7 +53,6 @@
 .qr-directions-actions button {margin-inline-start:auto; font-weight:600; color:var(--qr-ink)}
 .qr-directions-actions :is(a,button):hover {text-decoration:underline}
 
-.qr-directions-map[data-live] {height:clamp(232px,34vh,322px)}
 .qr-directions-map[data-live] .qd-route-outline {grid-template-rows:auto minmax(0,1fr) auto}
 .qr-directions-map[data-live] .qd-route-outline > header {position:static;pointer-events:auto}
 .qr-directions .qr-directions-open {
@@ -63,3 +62,10 @@
 .qr-directions .qr-directions-open:hover {opacity:.84;text-decoration:none}
 .qnr-route-art {font-size:12px;color:var(--qr-muted);margin-block:6px 14px}
 .qnr-route-art summary {cursor:pointer;width:max-content}
+
+.qr-directions-legs li > :is(button,strong) > svg {flex:none; color:var(--qr-ink)}
+.qr-directions-legs li > button {min-height:30px; padding:0; border-radius:10px; line-height:1.4}
+.qr-directions-legs li > button:hover {text-decoration:underline; text-underline-offset:3px}
+.qr-directions[data-reading-route] {border-color:#c5c5c5; box-shadow:0 2px 8px #00000008}
+/* Keep the scroll anchor still as the visible receipt acquires the live layer. */
+.qnr-inline-receipt .qr-directions-map,.qr-directions-map[data-live] {height:clamp(224px,31vh,296px)}

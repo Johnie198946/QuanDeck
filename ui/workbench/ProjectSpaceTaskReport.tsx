@@ -1,3 +1,4 @@
+import {inboxHeading} from '../../src/data/taskDisplayTitle';
 import { TaskReportAnnotationThread } from './TaskReportAnnotationThread';
 import { currentRelayReply } from '../../src/data/relayReply';
 import { insertProjectRouteInNote } from './projectNoteWriteback';
@@ -53,6 +54,7 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
   if(!report)return <section className="qps-report-empty"><Icon name="box" size={25}/>
     <h3>尚无任务成果</h3><p>提交的交付物会出现在这里。可在进展记录中查看本轮回复。</p></section>;
   const {delivery,record,author,agentId,state,sourceTitles,version}=report;
+  const title=inboxHeading(record.title)??branch.title;
   const agent=snapshot.agents.find(entry=>entry.id===agentId);
   const files=record.attachments??[];
   const pictures=record.outputId ? files.filter(file=>/\.(png|jpe?g|gif|webp)$/i.test(file.name)) : [];
@@ -69,14 +71,14 @@ export function ProjectSpaceTaskReport({branch,reportId,select,expanded,toggle,o
   return <TaskReportAnnotationThread branch={branch} resultId={delivery.artifact?.id ?? delivery.result?.artifactId ?? record.id} source={source}><div className="qps-report-page">
     <div className="qps-report-tools">
       {reports.length>1 && <label>交付记录<select aria-label="选择任务交付" value={delivery.id} onChange={e=>select(e.target.value)}>{reports.map(row=>
-        <option key={row.delivery.id} value={row.delivery.id}>{row.record.title} · {row.state}{row.version?' · v'+row.version:''}</option>)}</select></label>}
+        <option key={row.delivery.id} value={row.delivery.id}>{inboxHeading(row.record.title)??branch.title} · {row.state}{row.version?' · v'+row.version:''}</option>)}</select></label>}
       {toggle && <button type="button" onClick={toggle} aria-pressed={expanded}><Icon name={expanded?'contract':'expand'} size={14}/>{expanded?'收起阅读':'展开阅读'}</button>}
     </div>
-    <article key={delivery.id} className="qps-report" aria-label={'任务成果报告 · '+record.title}>
+    <article key={delivery.id} className="qps-report" aria-label={'任务成果报告 · '+title}>
       <div className="qps-report-front" data-illustrated={displayPictures.length>0}><header className="qps-report-mast">
         <div className="qps-report-byline"><span className="qps-report-status" data-accepted={state==='已验收'}>{state}</span>
           {version!==undefined && <span>v{version}</span>}<time dateTime={delivery.at}>{formatInboxTime(delivery.at)}</time></div>
-        <h3>{record.title}</h3>
+        <h3>{title}</h3>
         <p>{snapshot.project.name} <span aria-hidden="true"> / </span> {branch.title}</p>
         <span className="qps-report-author">{agent && <AgentLogo agent={agent} tool={agentId} size={18}/>} {author}</span>
       </header>{displayPictures[0] && figure(displayPictures[0])}</div>

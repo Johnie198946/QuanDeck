@@ -15,12 +15,13 @@ try {
   await seedNoteAgentSession(page, {received:true, taskTitle:'源代码：/local/travel/worktrees/' + 'route-planning-'.repeat(8)});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
-  await page.getByRole('complementary', { name: '笔记列表' }).getByRole('button', { name: /旅行准备/ }).waitFor();
+  await page.getByRole('button', { name: /旅行准备/ }).first().click();
+  await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
   const directory = '/fixture/旅行文档/换乘资料';
   await page.evaluate(path => { window.quandeckDesktop.chooseDirectory = async () => path; }, directory);
   const capsule = page.locator('.qnr-layer .qnr-pill');
   await capsule.click();
-  const reader = page.getByRole('dialog', { name: '笔记任务回执' });
+  const reader = page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'任务处理'})});
   await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
   const form = reader.getByRole('form', { name: '回复成果' });
   assert(await form.isHidden());
@@ -35,18 +36,23 @@ try {
     if ((await base.load()).project.id !== other || Object.keys((await base.getProjectSnapshot(other)).tasks).length) throw Error('修改影响了另一个项目');
     await finish(runs[1], 'v2', '第二版：早上九点从京都站出发。');
   }, feedback);
-  const unread = reader.locator('.qnr-record-head').filter({ has: page.getByLabel('未读', { exact: true }) });
-  await unread.first().waitFor();
+  const returnedVersions=reader.getByRole('combobox',{name:'选择成果记录'});
+  await returnedVersions.waitFor();
+  assert.match(await returnedVersions.locator('option:checked').textContent(),/^v1/);
   await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
-  await unread.first().click();
+  assert.match(await returnedVersions.locator('option').first().textContent(),/^v2 · 待验收/);
+  assert(await reader.getByRole('button',{name:'验收',exact:true}).isDisabled(),'阅读 v1 时不能验收 v2');
+  await returnedVersions.selectOption({index:0});
+  assert(await reader.getByRole('button',{name:'验收',exact:true}).isEnabled());
   await reader.getByText('第二版：早上九点从京都站出发。', { exact: true }).waitFor();
-  await reader.getByRole('button', { name: '关闭回执' }).click();
+  await reader.getByRole('button', { name: '关闭任务面板' }).click();
   await capsule.waitFor();
+  await page.waitForFunction(()=>document.querySelector('.qnr-selection-result')?.dataset.unread==='false');
   const evidence = await page.evaluate(async () => {
     const { projectId, taskId, base, other } = window.inboxTest;
     const source = await base.getProjectSnapshot(projectId);
     return {
-      quote: [...CSS.highlights.get('qd-returned-passage')][0].toString(),
+      quote: source.tasks[taskId].inputs[0].noteSource.selection.quote,
       bodies: source.collaboration.artifacts.map(a => a.body),
       foreignTasks: Object.keys((await base.getProjectSnapshot(other)).tasks).length,
       taskStillPresent: !!source.tasks[taskId],
@@ -116,7 +122,7 @@ try {
     const open = selectProductAttention([updated]);
     const blocker = open.find(alert=>alert.blockedSessionId === sender.id);
     if (!blocker) throw Error('Structured blocker hidden by '+JSON.stringify(open.map(row=>[row.kind,row.label,row.title])));
-    const {inboxRows} = await import('/src/components/projects/agentInboxData.ts');
+    const {inboxRows} = await import('/src/data/projections/agentInboxData.ts');
     const visible = inboxRows([updated]).find(row=>row.task.id===taskId);
     const handled = inboxRows([updated],undefined,{[blocker.id]:{action:'handled',at:Date.now()}}).find(row=>row.task.id===taskId);
     if (visible?.group !== 'attention' || handled?.group !== 'returned' || handled.problem ||
@@ -127,13 +133,10 @@ try {
       origin:item.origin, phase:item.dispatchPhase, task:updated.collaboration.tasks[taskId]?.status,
     }));
   }, reason);
-  const alert = reader.locator('.qnr-record').filter({ has: page.getByText('等待补充',{exact:true}) });
-  await alert.locator('.qnr-record-head').click();
-  await alert.getByText(reason, {exact:true}).waitFor();
-  await alert.getByRole('button',{name:'在帮你管中查看任务'}).click();
-  const inbox=page.getByRole('main',{name:'Agent 任务收件箱'});
-  const detail=inbox.getByRole('region',{name:'任务详情'});
-  const row=inbox.getByRole('button',{expanded:true}).first();
+  const detail=reader.getByRole('tabpanel',{name:'任务处理'});
+  const alert=detail;
+  await alert.locator('.qi-problem').filter({hasText:reason}).first().waitFor();
+  const row=reader.getByRole('heading',{name:/京都|路线/}).first();
   const filesForm=detail.getByRole('form',{name:'补充任务材料'});
   await detail.waitFor();
   assert.doesNotMatch(await row.innerText(), /源代码|worktrees/);
@@ -142,8 +145,7 @@ try {
   assert.match(await detail.locator('.qi-problem').innerText(), /已经核对了前两版路线/);
   assert.doesNotMatch(await detail.locator('.qi-problem').innerText(), /health_check/);
   await detail.getByRole('button',{name:'标记提醒已处理'}).click();
-  await row.getByText('已退回',{exact:true}).waitFor();
-  await inbox.getByRole('button',{name:/需处理\s*0/}).waitFor();
+  await detail.getByRole('button',{name:'标记提醒已处理'}).waitFor({state:'hidden'});
   assert.equal(await detail.getByText(reason,{exact:true}).isVisible(),false);
   const history=detail.locator('summary').filter({hasText:'查看已处理的提醒'});
   const restore=detail.getByRole('button',{name:'恢复提醒'});
@@ -164,39 +166,35 @@ try {
   await history.focus();
   await page.keyboard.press('Enter');
   await restore.click();
-  await inbox.getByRole('button',{name:/需处理\s*1/}).waitFor();
-  await page.getByRole('button',{name:/返回.*笔记|返回.*帮你记/}).click();
-  await alert.getByText(reason,{exact:true}).waitFor();
-  const technical = alert.getByLabel('执行记录原文');
+  await alert.getByRole('button',{name:'标记提醒已处理'}).waitFor();
+  await reader.getByRole('button',{name:'关闭任务面板'}).click();
+  await capsule.click();
+  await alert.locator('.qi-problem').filter({hasText:reason}).first().waitFor();
+  const technical = alert.locator('.qi-message p');
   assert.equal(await technical.isVisible(), false);
   await page.setViewportSize({width:1440,height:900});
-  await reader.getByText('成果 · v1', {exact:true}).waitFor();
-  await reader.getByText('成果 · v2', {exact:true}).waitFor();
+  assert.match(await versions.innerText(),/v1/);
+  assert.match(await versions.innerText(),/v2/);
   await page.screenshot({path:path.join(output,'blocked-desktop.png')});
   await page.setViewportSize({width:320,height:780});
-  const repair = alert.locator('summary').filter({hasText:'补充材料并继续原任务'});
-  await repair.focus();
-  await page.keyboard.press('Enter');
-  await alert.getByRole('form',{name:'补充任务材料'}).waitFor();
+  await filesForm.waitFor();
   const moreMaterials = alert.locator('summary').filter({hasText:'附加材料'});
   await moreMaterials.click();
   await alert.getByLabel('换乘路线.png').waitFor();
   await alert.getByLabel('换乘路线.png').check();
   await page.screenshot({path:path.join(output,'blocked-mobile.png')});
   assert(await reader.evaluate(el=>el.scrollWidth <= el.clientWidth + 1), 'mobile drawer overflows: ' + await reader.evaluate(el=>Array.from(el.querySelectorAll('*')).filter(node=>node.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map(node=>node.tagName+'.'+node.className).join(' ')));
-  await repair.press('Enter');
-  const logs = alert.locator('summary').filter({hasText:'执行记录'});
+  const logs = alert.locator('summary').filter({hasText:'完整说明'});
   await logs.focus();
   await page.keyboard.press('Space');
   await technical.waitFor();
   assert.match(await technical.innerText(), /health_check: 未运行/);
   assert(await reader.evaluate(el=>el.scrollWidth <= el.clientWidth + 1), 'long path overflows');
   await logs.press('Enter');
-  await repair.press('Enter');
   const supplement = '请基于第二版和附图补充换乘步行时间。';
   await alert.getByRole('textbox').fill(supplement);
-  if (!await alert.getByRole('combobox').isVisible()) await moreMaterials.click();
-  await alert.getByRole('combobox').selectOption({index:1});
+  if (!await filesForm.getByRole('combobox').isVisible()) await moreMaterials.click();
+  await filesForm.getByRole('combobox').selectOption({index:1});
   const pickDirectory = alert.getByRole('button',{name:'引用资料文件夹'});
   await pickDirectory.click();
   await alert.getByText(directory,{exact:true}).waitFor();
@@ -225,13 +223,13 @@ try {
     await api.flushRuntime();
   });
   await capsule.click();
-  const permission=reader.locator('.qnr-record').filter({hasText:'待授权'}).first();
-  if (await permission.locator('.qnr-record-head').getAttribute('aria-expanded')!=='true') await permission.locator('.qnr-record-head').click();
-  await permission.getByRole('button',{name:'处理提醒'}).click();
-  const approval=page.locator('.qd-product-monitor-card.is-selected');
-  await approval.getByRole('button',{name:'查看授权'}).click();
+  const permission=reader.getByRole('button',{name:'前往权限设置'});
+  await permission.click();
+  const approval=page.getByRole('dialog',{name:'我的设置'});
   await approval.getByText('测试执行需要用户确认',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'返回笔记',exact:true}).click();
+  await approval.getByRole('button',{name:'关闭我的设置'}).click();
+  await capsule.waitFor();
+  if(!await reader.isVisible())await capsule.click();
   await permission.waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS: inline revision, prior versions, live blocker, keyboard disclosures, mobile layout, original screenshot, chosen result and document folder returned to the original session.');

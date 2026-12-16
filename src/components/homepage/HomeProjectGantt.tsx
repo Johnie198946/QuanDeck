@@ -56,20 +56,26 @@ function chartRows(cards: BoardCard[], project: Snapshot | undefined) {
     const timing: Timing = { first:dateDay(plan.start), last:dateDay(plan.end ?? task?.due?.date), milestone:plan.milestone, priority:plan.priority };
     if (card.taskId) timing.startedAt = starts?.get(taskKey(card.taskId, itemId));
     const created = Date.parse(task?.createdAt ?? '');
-    const deadline = scheduled[0]?.end ?? scheduled[0]?.at;
+    // The default execution slot belongs to this task, even after a note
+    // transfer. Keep independent appointments, never infer a match by title.
+    const primary = task && scheduled.find(entry=>'planId' in entry &&
+      entry.planId===task.schedulePlanId && entry.taskId===task.id && !entry.followup);
+    const deadline = (primary??scheduled[0])?.end ?? (primary??scheduled[0])?.at;
     const duration = task?.estimate && task.estimate>0 ? Math.min(1440, task.estimate)*60_000 : 86_400_000;
     const estimate = task && card.owners.includes('agent') && Number.isFinite(created)
       ? {at:created,until:Math.min(created+duration,deadline!==undefined && deadline>created ? deadline : created+duration)} : undefined;
     const row = { card, key, title, state, itemId, nested:!!itemId, planned:timing,estimate };
-    if (scheduled.length === 1) {
+    if(primary){
+      rows.push({...row,appointment:primary});
+      scheduled=scheduled.filter(entry=>entry!==primary);
+    }else if (scheduled.length === 1) {
       const entry = scheduled[0];
       rows.push({...row, state:entry.done ? 'done' : state === 'done' ? 'pending' : state, appointment:entry});
-    } else {
-      rows.push(row);
-      for (const entry of scheduled) rows.push({...row, key:entry.key, title:entry.title, nested:true,
+      return;
+    } else rows.push(row);
+    for (const entry of scheduled) rows.push({...row, key:entry.key, title:entry.title, nested:true,
         state:entry.done ? 'done' : entry.progress?.length ? 'running' : 'pending',
         appointment:entry, planned:{priority:plan.priority}, estimate:undefined});
-    }
   }
   for (const card of cards) {
     const itemIds = new Set(card.steps.map(step => step.id));
@@ -144,8 +150,8 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
       rows = rows.flatMap((row): Row[] => {
         const entry = row.appointment;
         const occurrence = entry && scheduleOccurrence(entry, selectedDate, date, zone);
-        if (row.estimate) return row.estimate.at < dayAxis.end && row.estimate.until >= dayAxis.start ? [{...row,occurrence}] : [];
-        if (occurrence) return [{...row, occurrence}];
+        if (row.estimate && row.estimate.at < dayAxis.end && row.estimate.until >= dayAxis.start) return [{...row,occurrence}];
+        if (occurrence) return [{...row, occurrence, estimate:undefined}];
         const {first,last,milestone} = row.planned;
         const to = last ?? first, from = milestone ? to : first ?? last;
         if (from !== undefined && to !== undefined && from <= selectedDay && selectedDay <= to)
@@ -258,14 +264,17 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
               const slot=row.estimate ? {...row.estimate,dayEnd:false,closed:false} : appointment && chartSlot(appointment,date,zone,row.occurrence);
               const at=slot?.at;
               const stamp=at!==undefined ? dateInZone(slot?.dayEnd ? at-1 : at,zone).slice(5)+' '+(slot?.dayEnd ? '24:00' : timeInZone(at,zone)) : '';
-              const source=cardSource(card);
+              const source=row.nested && appointment && 'noteId' in appointment ? {kind:'agenda',label:'日程待办'} : cardSource(card);
               const started = row.planned.startedAt;
               const executionStamp = started !== undefined
                 ? '开始执行 '+dateInZone(started,zone).slice(5)+' '+timeInZone(started,zone)
                 : card.owners.includes('agent') && !row.nested ? '暂无执行开始记录' : '';
               const result = taskScope ? (row.key===(row.itemId ? JSON.stringify([card.key,row.itemId]) : card.key) && card.results.find(entry=>entry.itemId===row.itemId)) : !row.nested && card.results[0];
               function openRow() {
-                if (appointment && at!==undefined) onOpenSchedule?.(appointment.key,slot?.dayEnd ? at-1 : at);
+                if (appointment && at!==undefined) {
+                  const focus = row.estimate ? chartSlot(appointment,date,zone,row.occurrence) : slot!;
+                  onOpenSchedule?.(appointment.key,focus.dayEnd ? focus.at-1 : focus.at);
+                }
                 else if (project && card.taskId) onOpenBoardTask(project.id,card.taskId,row.itemId);
                 else if (card.noteId) onOpenNote(card.noteId,card.todoId);
                 else if (project) onOpenProject(project.id);

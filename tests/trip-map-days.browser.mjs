@@ -84,6 +84,14 @@ try {
   await toggle.click();
   await toggle.click();
   assert.equal(await page.evaluate(()=>window.tripMapRequests),1,'reopening during initialization reuses the pending request');
+  // Leaving the reader must preserve its pending request and single-use frame.
+  const reopen=async()=>{
+    await page.getByRole('button',{name:'总览',exact:true}).click();
+    await page.getByRole('button',{name:'成果笔记',exact:true}).click();
+    await toggle.click();
+  };
+  await reopen();
+  assert.equal(await page.evaluate(()=>window.tripMapRequests),1,'reopening the trip reader preserves the pending request');
   await page.evaluate(()=>window.finishTripMap());
   await map.contentFrame().getByText('地图已加载').waitFor();
   await map.contentFrame().locator('body').evaluate(el=>{el.dataset.viewport='manual-zoom';});

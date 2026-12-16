@@ -1,7 +1,7 @@
 import type {AgendaEntry} from './agendaSchedule';
 import {automaticReceiptRepair} from './automaticReceiptRepair';
 import {deliveryPresentation, deliverySlotEntry} from './deliveryPresentation';
-import type {KnowledgeNote} from './knowledgeNotes';
+import type {KnowledgeNote, NoteSelection} from './knowledgeNotes';
 import {isCommentReceipt, projectNoteReceipts, type NoteReceipt} from './noteReceipts';
 import {noteTravelReplyFields} from './noteTravelContext';
 import {currentRelayReply} from './relayReply';
@@ -17,6 +17,9 @@ export interface AgendaSource {
   key: string;
   note: KnowledgeNote;
   quote: string;
+  todoId?: string;
+  lineIndex: number;
+  selection?: NoteSelection;
 }
 export interface AgendaEntryResults {
   sources: AgendaSource[];
@@ -47,7 +50,7 @@ export function agendaEntryResults(entry: AgendaEntry, notes: KnowledgeNote[], p
   if ('noteId' in entry) {
     const note = notes.find(n => n.id === entry.noteId);
     const todo = note?.todos?.find(t => t.id === entry.todoId);
-    if (note && todo) sources.push({key:entry.key, note, quote:todo.text});
+    if (note && todo) sources.push({key:entry.key, note, quote:todo.text, todoId:todo.id, lineIndex:todo.lineIndex});
   }
   if (!scope) return {sources, replies:[]};
   const {project, taskId, itemId} = scope;
@@ -57,8 +60,8 @@ export function agendaEntryResults(entry: AgendaEntry, notes: KnowledgeNote[], p
   for (const note of notes) for (const anchor of anchored.get(note.id) ?? []) {
     if (!anchor.sources?.some(source => source.projectId === project.project.id && source.taskId === taskId)) continue;
     hasTaskAnchor = true;
-    if (!itemId && !sources.some(s => s.note.id === note.id && s.quote === anchor.quote))
-      sources.push({key:anchor.key, note, quote:anchor.quote});
+    if (!itemId && !sources.some(s => s.note.id === note.id && s.quote === anchor.quote && s.lineIndex === anchor.lineIndex && (s.key === anchor.key || !!s.todoId)))
+      sources.push({key:anchor.key, note, quote:anchor.quote, lineIndex:anchor.lineIndex, selection:anchor.selection});
     for (const receipt of anchor.receipts) {
       if (receipt.projectId !== project.project.id || receipt.taskId !== taskId || receipt.itemId !== itemId ||
           !isCommentReceipt(receipt) || receipt.silent || rows.has(receipt.id)) continue;

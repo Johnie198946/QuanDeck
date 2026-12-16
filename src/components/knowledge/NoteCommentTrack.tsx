@@ -15,7 +15,7 @@ import {TravelReceiptContent} from './TravelReceiptContent';
 import {TaskCommentConversation} from './TaskCommentConversation';
 import {ReplyConfirmation} from './NoteReceiptDetails';
 import type {Snapshot} from '../../data/types';
-import { confirmableNoteReply, isCommentReceipt, noteReplyStatus, receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
+import { confirmableNoteReply, isCommentReceipt, isUnreadReceipt, noteReplyStatus, receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
 import { locateRevisionQuote } from '../../data/noteRevision';
 import type { KnowledgeLibrary, NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
 import { Icon } from '../ui/Icon';
@@ -93,7 +93,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   })),[comments,body]);
   const projectById=useMemo(()=>new Map(projects.map(project=>[project.project.id,project])),[projects]);
   const open=reading.commentsActive;
-  const unread=new Set(comments.filter(row=>row.receipt && !row.receipt.silent && !note?.readReceiptIds?.includes(row.receipt.id)).map(row=>row.id));
+  const unread=new Set(comments.filter(row=>row.receipt && isUnreadReceipt(row.receipt,note?.readReceiptIds)).map(row=>row.id));
   const filtered=comments.filter(item=>reading.commentFilter==='mine' ? item.manual : reading.commentFilter==='ai' ? !item.manual : true);
   // A fold belongs to this open request and this version of the thread only.
   // Reopening the same turn from the note or receiving another turn reveals it.
@@ -155,7 +155,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
     }
     reading.open({kind:'comments',id},el);
     const receipt=comments.find(item=>item.id===id)?.receipt;
-    if(receipt && !receipt.silent)onRead(receipt.id);
+    if(receipt && isUnreadReceipt(receipt,note?.readReceiptIds))onRead(receipt.id);
   }
   const selectRef=useRef(activate);
   useLayoutEffect(()=>{selectRef.current=activate;});

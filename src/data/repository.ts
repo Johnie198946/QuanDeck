@@ -1,6 +1,7 @@
+import {editOutline} from './projectOutlines';
 import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
-import {checkOrganization,editSubproject,placeTask,registerNotePlan,type NoteOrganization} from './subprojects';
+import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
 import type {TaskInputOptions} from './types';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
@@ -1018,7 +1019,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         continue;
       }
       if (task.manualClosure || task.completion || record?.archived || record?.status === 'cancelled' || record?.status === 'done') continue;
-      if (task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
+      if (!task.splitApproval && !task.personalChecklist && task.owner !== 'agent' && record?.owner !== 'agent' && !task.inputs?.some(input=>input.noteSource) &&
           !task.sessionIds.some(id=>draft.sessions[id]?.runtime?.purpose==='execution' && !draft.sessions[id]?.linkedAsHistory)) continue;
       const prior=plans.find(plan=>!plan.cancelled) ?? plans.find(plan=>plan.cancelled);
       if (prior) task.schedulePlanId=prior.id;
@@ -1092,11 +1093,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       if(organization) {
         try {
           if(!source)throw Error('请重新选择原文。');
-          if(organization.breakdown) {
-            let receipt:NoteDispatchRegistration={ok:false};
-            this.update(d=>{receipt=registerNotePlan(d,fromNote!,text,validated);});
-            return receipt;
-          }
+          if('breakdown' in organization)throw Error('请先核对拆分草案，确认后再创建任务。');
           if(organization.personal && (fromNote.dispatch || fromNote.analyzeOnArrival || fromNote.continuation))throw Error('个人任务不自动派发。');
           checkOrganization(this.state,organization);
         } catch(error){return {ok:false,message:error instanceof Error?error.message:'保存子项目失败。'};}
@@ -3550,8 +3547,8 @@ export class LocalWorkdeckDataSource {
         const eventId = uid('event');
         let key: string | undefined;
         let detail: string;
-        if (edit.kind==='subproject') {
-          detail=editSubproject(snapshot,edit,eventId);
+        if (edit.kind==='subproject'||edit.kind==='outline') {
+          detail=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
           planning=snapshot.projectPlanning!;
           c=ensureCollaboration(snapshot);
         } else if (edit.kind === 'order') {
