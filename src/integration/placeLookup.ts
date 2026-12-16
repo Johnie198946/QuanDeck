@@ -33,7 +33,7 @@ export function lookupPlaces(host:MapBridge|undefined,query:string,show:(rows:Re
   const controller=new AbortController();
   const timers:ReturnType<typeof setTimeout>[]=[];
   const later=(fn:()=>void,ms:number)=>timers.push(setTimeout(fn,ms));
-  let active=true,expired=false,shown=false,empty=false,primaryDone=false,secondaryStarted=false,secondaryDone=false;
+  let active=true,shown=false,empty=false,primaryDone=false,secondaryStarted=false,secondaryDone=false;
   function stop() {
     active=false;
     timers.forEach(clearTimeout);
@@ -63,8 +63,16 @@ export function lookupPlaces(host:MapBridge|undefined,query:string,show:(rows:Re
       else failed(reason);
     }
   }
+  // The previous browser request may finish during debounce, or after the
+  // Google request starts but before its fallback timer fires.
+  function reuseCompleted() {
+    const entry=cache?.get(key);
+    if(!entry || entry.until<=Date.now())return false;
+    publish(entry.results,true);
+    return true;
+  }
   function fallback(reason?:unknown) {
-    if(!active || shown)return;
+    if(!active || shown || reuseCompleted())return;
     if(!host?.searchEgoNotePlaces || secondaryDone){
       if(primaryDone)finish(reason);
       return;
@@ -72,16 +80,17 @@ export function lookupPlaces(host:MapBridge|undefined,query:string,show:(rows:Re
     if(secondaryStarted)return;
     secondaryStarted=true;
     void browserSearch(host,key,query).then(rows=>{
-      // External searches cannot be aborted. Warm the next lookup after a
-      // deadline, but never paint late or replace an already delivered list.
-      if(expired && !shown && (cache?.get(key)?.until??0)<=Date.now())remember(rows);
+      // External searches cannot be aborted. Keep their final results after
+      // closing or timing out, but never paint late or displace a newer list.
+      if(!active && !shown && (cache?.get(key)?.until??0)<=Date.now())remember(rows);
       if(!active || shown)return;
       if(rows.length)publish(rows,true);
       else {secondaryDone=true;empty=true;if(primaryDone)finish(reason);}
     },error=>{secondaryDone=true;if(primaryDone)finish(error);});
   }
   later(()=>{
-    later(()=>{expired=true;finish(Error('地点服务响应较慢，请稍后再试。'));},limit);
+    if(reuseCompleted())return;
+    later(()=>finish(Error('地点服务响应较慢，请稍后再试。')),limit);
     if(!host?.googleNoteMapFrame){primaryDone=true;fallback(Error('Google 地点查询不可用。'));return;}
     later(fallback,hedge);
     void Promise.resolve().then(()=>google(host.googleNoteMapFrame!,query,controller.signal,rows=>{

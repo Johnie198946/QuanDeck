@@ -1,28 +1,41 @@
 import assert from 'node:assert/strict';
 import {lookupPlaces} from '../src/integration/placeLookup';
 import type {PlaceSearchResult} from '../src/data/noteMap';
-import {setTimeout as wait} from 'node:timers/promises';
+import {setImmediate as flush, setTimeout as wait} from 'node:timers/promises';
 
 async function exercise() {
   let calls=0;
+  let started!:()=>void, release!:()=>void;
+  const running=new Promise<void>(resolve=>{started=resolve;});
+  const ready=new Promise<void>(resolve=>{release=resolve;});
   const slow={googleNoteMapFrame:async()=>'unused',searchEgoNotePlaces:async(query:string)=>{
-    calls++;await wait(15);return [{url:'https://example.org/',label:query}];
+    calls++;started();await ready;return [{url:'https://example.org/',label:query}];
   }};
-  const options={delay:1,hedge:6,limit:150,google:async(_:unknown,__:string,signal:AbortSignal)=>
+  const options={delay:1,hedge:6,limit:2000,google:async(_:unknown,__:string,signal:AbortSignal)=>
     new Promise<PlaceSearchResult[]>((_,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted'))))};
   const labels:string[]=[];
   function display(rows:PlaceSearchResult[]){labels.push(rows[0]?.label||'none');}
   const stop=lookupPlaces(slow,'城门',display,()=>assert.fail(),options);
-  await wait(12);
+  await running;
   stop();
-  await new Promise<void>(resolve=>lookupPlaces(slow,'城门',rows=>{display(rows);resolve();},()=>assert.fail(),options));
+  let googleRestarts=0;
+  const next=new Promise<void>(resolve=>lookupPlaces(slow,'城门',rows=>{display(rows);resolve();},()=>assert.fail(),{
+    ...options,google:async()=>{googleRestarts++;return [];},
+  }));
+  // Finish after the second subscription, before its debounce. No reliance on
+  // the scheduler hitting a particular millisecond on Windows.
+  release();
+  await next;
+  assert.equal(googleRestarts,0);
   lookupPlaces(slow,' 城门 ',display,()=>assert.fail(),options);
   assert.deepEqual(labels,['城门','城门']);
   assert.equal(calls,1);
-  lookupPlaces(slow,'天台',display,()=>assert.fail(),{...options,google:async(_a,_b,_signal,show)=>{
+  await new Promise<void>(resolve=>lookupPlaces(slow,'天台',rows=>{
+    display(rows);
+    if(rows[0].label==='天台＋图片')resolve();
+  },()=>assert.fail(),{...options,google:async(_a,_b,_signal,show)=>{
     show([{url:'https://example.org/',label:'天台'}]);await wait(18);return [{url:'https://example.org/',label:'天台＋图片'}];
-  }});
-  await wait(50);
+  }}));
   assert.deepEqual(labels.slice(2),['天台','天台＋图片']);
   assert.equal(calls,1);
   await new Promise<void>(resolve=>lookupPlaces({...slow,searchEgoNotePlaces:()=>new Promise(()=>{})},'慢',()=>assert.fail(),()=>{
@@ -35,10 +48,38 @@ async function exercise() {
   const late={searchEgoNotePlaces:()=>new Promise<PlaceSearchResult[]>(resolve=>{complete=resolve;misses++;})};
   await new Promise<void>(resolve=>lookupPlaces(late,'神户',()=>assert.fail('late paint'),()=>resolve(),{delay:1,limit:15}));
   complete([{label:'神户',url:'https://example.org/'}]);
-  await wait(5);
+  await flush();
   lookupPlaces(late,'神户',display,()=>assert.fail(),options);
   assert.equal(labels.at(-1),'神户');
   assert.equal(misses,1);
+  // Also cover the two sides of the fallback timer. A still-running browser
+  // request is shared. A completed one is reused without a second IPC call.
+  for(const when of ['pending','during-primary'] as const){
+    let finish!:(rows:PlaceSearchResult[])=>void, count=0;
+    let notify!:()=>void;
+    const inFlight=new Promise<void>(resolve=>{notify=resolve;});
+    const result=[{label:when,url:'https://example.org/'}];
+    const host={googleNoteMapFrame:slow.googleNoteMapFrame,
+      searchEgoNotePlaces:()=>{count++;return new Promise<PlaceSearchResult[]>(resolve=>{finish=resolve;notify();});}};
+    const quick={...options,google:async()=>[]};
+    const cancel=lookupPlaces(host,when,()=>assert.fail('cancelled picker painted'),()=>assert.fail(),quick);
+    await inFlight;
+    cancel();
+    const second=new Promise<void>(resolve=>lookupPlaces(host,when,rows=>{
+      assert.deepEqual(rows,result);resolve();
+    },()=>assert.fail(),{...options,google:async()=>{
+      if(when==='pending'){
+        // The fallback runs in a microtask before the shared result resolves.
+        setImmediate(()=>finish(result));
+        return [];
+      }
+      finish(result);
+      await flush();
+      return [];
+    }}));
+    await second;
+    assert.equal(count,1);
+  }
   let close:()=>void;
   await new Promise<void>(resolve=>{
     close=lookupPlaces(slow,'大阪',()=>{close();resolve();},()=>assert.fail(),{...options,google:async(_a,_b,_signal,show)=>{
@@ -50,4 +91,8 @@ async function exercise() {
   }));
   assert.equal(labels.at(-1),'大阪＋图片');
 }
-void exercise();
+const guard=setTimeout(()=>assert.fail('place lookup did not settle'),10_000);
+void exercise().then(()=>{
+  clearTimeout(guard);
+  console.log('Place lookup: in-flight, debounce, fallback, timeout and progressive images passed.');
+});
