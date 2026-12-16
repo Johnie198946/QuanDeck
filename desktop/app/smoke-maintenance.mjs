@@ -31,10 +31,18 @@ export async function checkMaintenance(core, store, webContents) {
   const exported = await invoke('exportProject', current);
   require(exported.projectId === current && JSON.stringify([...exported.files].sort()) === JSON.stringify(['blackboard.md', 'ledger.md', 'project-memory.json', 'project-memory.md']), 'renderer IPC business-memory export result');
   const memory = readFileSync(path.join(exported.generation, 'project-memory.md'), 'utf8');
-  require(memory.includes('项目记忆') && memory.includes('为什么做') && memory.includes('去哪里查'), 'native readable project brief with source guidance');
+  const brief = JSON.parse(readFileSync(path.join(exported.generation, 'project-memory.json'), 'utf8'));
+  const board = readFileSync(path.join(exported.generation, 'blackboard.md'), 'utf8');
+  require(brief.project.id === current && memory.includes(brief.project.name + ' · 项目记忆') &&
+    memory.includes('## 项目目标\n' + (brief.project.goal || '待补充')) &&
+    memory.includes('## 去哪里查') && memory.includes('任务台账') && memory.includes('协作黑板'),
+    'native project brief matches the structured goal and names both sources');
+  require(board.includes(brief.project.name + ' · 协作黑板'), 'native blackboard has the same project');
+  require(brief.entries.every(row => memory.includes('来源：任务 ' + row.key)),
+    'native project brief retains the task keys used for handoff');
   require(!existsSync(path.join(exported.generation, 'export.json')), 'default projection excludes private audit export');
   const original = readFileSync(path.join(exported.generation, 'ledger.md'), 'utf8');
-  require(original.includes('台帐'), 'native ledger file');
+  require(original.includes(brief.project.name + ' · 项目台帐'), 'native ledger has the same project');
   writeFileSync(path.join(exported.generation, 'ledger.md'), 'changed export');
   const repaired = await invoke('exportProject', current);
   require(readFileSync(path.join(repaired.generation, 'ledger.md'), 'utf8').includes('台帐'), 'explicit IPC export repairs generated text');
