@@ -57,9 +57,19 @@ try {
     check(state(first).text==='第一条' && state(second).text==='第二条','isolate streams');
     third.stop();await finish(third,'已取消的迟到数据');
     check(stops[0]===third.id && !activeNoteQuestion(session,third.answerId),'cancel only third');
-    requests.get(failed.id).reject(Error('断开'));await settle();
-    check(state(failed).status==='failed','failed row');
-    state(failed).retry();
+    let attempt=failed;
+    for (const [reason,expected] of [
+      ["Error invoking remote method 'expand': Error: 源端 account/read 超时，受理结果未知",'暂时无法确认 Codex 的登录状态，问题还没发出'],
+      ['请先在设置中连接 Agent','回答助手未连接，问题还没发出'],
+      ['Agent 连接准备超时（initialize）','助手暂时没有响应'],
+      ['源端 turn/start 超时，受理结果未知','暂时无法确认助手是否收到问题'],
+      ['图片选区已变化','图片选区已变化']
+    ]) {
+      requests.get(attempt.id).reject(Error(reason));await settle();
+      check(state(attempt).status==='failed' && state(attempt).message.startsWith(expected),reason);
+      state(attempt).retry();
+      attempt=activeNoteQuestion(session,failed.answerId);
+    }
     const retry=activeNoteQuestion(session,failed.answerId);
     emit(failed,'旧进度');
     check(retry.id!==failed.id && !state(retry).text && state(first).text==='第一条','retry identity');
@@ -70,8 +80,9 @@ try {
     writeError=true;
     await finish(first,'先答');
     check(state(first).status==='failed' && state(first).answer.answer==='先答','save retry');
+    const beforeSaveRetry=requests.size;
     state(first).retry();await settle();
-    check(requests.size===5,'failed write did not ask twice');
+    check(requests.size===beforeSaveRetry,'failed write did not ask twice');
     let releaseWrite;
     holdWrite=new Promise(resolve=>{releaseWrite=resolve;});
     await finish(retry,'重试成功');

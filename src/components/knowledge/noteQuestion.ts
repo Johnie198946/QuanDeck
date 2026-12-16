@@ -223,9 +223,24 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
     } catch (error) {
       if (!current()) return;
       if (agenda) setAgendaQuestion(agenda,false);
-      update(requestId, { status: 'failed', message: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '') : '提问未完成', retry: () => void send(requestId) });
+      update(requestId, { status: 'failed', message: questionFailureMessage(error), retry: () => void send(requestId) });
     } finally { unsubscribe?.(); }
   }
   void send();
   return activeNoteQuestion(session,answerId);
+}
+
+function questionFailureMessage(error: unknown) {
+  if (!(error instanceof Error)) return '提问未完成';
+  const message = error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '');
+  // Discovery runs before turn/start. A timeout here says nothing about sign-in validity.
+  if (/^源端 account\/read 超时，受理结果未知$/.test(message))
+    return '暂时无法确认 Codex 的登录状态，问题还没发出。请稍后重试。如果多次失败，请在「设置 → Agent 管理」检查连接。';
+  if (/^(?:源端 (?:config\/read|model\/list) 超时，受理结果未知|Agent 连接准备超时（[^）]+）)$/.test(message))
+    return '助手暂时没有响应，问题还没发出。请稍后重试。';
+  if (/^(?:原回答的 Agent 已断开，|请先在设置中连接 Agent$|用户列表第一项连接已失效，)/.test(message))
+    return '回答助手未连接，问题还没发出。请先在「设置 → Agent 管理」连接助手，再重试。';
+  if (/^源端 (?:turn\/start|session\/prompt) 超时，受理结果未知$/.test(message))
+    return '暂时无法确认助手是否收到问题。请稍等片刻，避免重复发送。';
+  return message;
 }
