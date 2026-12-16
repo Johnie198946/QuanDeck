@@ -72,18 +72,40 @@ try {
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   await page.evaluate(()=>{
     window.tripMapRequests=0;
-    window.quandeckDesktop={googleNoteMapFrame:()=>new Promise(resolve=>{
-      const url=location.origin+'/trip-map-reopen-frame/'+(++window.tripMapRequests);
-      window.finishTripMap=()=>resolve(url);
-    })};
+    // Keep the same note store when the delayed desktop bridge appears.
+    // Day-card hydration can still finish between opening and closing the map.
+    const key='quandeck.personal-knowledge.v1';
+    window.tripFrameCalls=[];
+    window.tripGuideCalls=[];
+    window.quandeckDesktop={
+      readKnowledge:async()=>localStorage.getItem(key),
+      compareKnowledge:async(before,after)=>{
+        if(before!==localStorage.getItem(key))return false;
+        localStorage.setItem(key,after);
+        return true;
+      },
+      googleNoteMapFrame:async input=>{
+        // A pending day-cover lookup can arrive after we attach the host.
+        // It must neither count as a map nor consume its one-shot resolver.
+        if(input.purpose==='guide'){
+          window.tripGuideCalls.push(input.from.label);
+          throw Error('No photos available in this fixture');
+        }
+        window.tripFrameCalls.push({purpose:input.purpose||'map',stops:input.stops?.map(p=>p.label),from:input.from?.label});
+        const url=location.origin+'/trip-map-reopen-frame/'+(++window.tripMapRequests);
+        return new Promise(resolve=>{window.finishTripMap=()=>resolve(url);});
+      },
+    };
   });
   const toggle=page.getByRole('button',{name:'地图',exact:true});
   await toggle.click();
   const map=editor.locator('iframe[data-note-map-frame]');
-  await page.waitForFunction(()=>window.tripMapRequests===1);
+  await page.waitForFunction(()=>window.tripMapRequests>=1);
   await toggle.click();
   await toggle.click();
-  assert.equal(await page.evaluate(()=>window.tripMapRequests),1,'reopening during initialization reuses the pending request');
+  assert.deepEqual(await page.evaluate(()=>window.tripFrameCalls),[
+    {purpose:'map',stops:['海岸公园','海边咖啡馆'],from:'海岸公园'},
+  ],'reopening during initialization reuses the pending request');
   // Leaving the reader must preserve its pending request and single-use frame.
   const reopen=async()=>{
     await page.getByRole('button',{name:'总览',exact:true}).click();
@@ -98,6 +120,7 @@ try {
   const selectedDay=await strip.getByRole('button',{pressed:true}).textContent();
   const requestsBefore=await page.evaluate(()=>window.tripMapRequests);
   const loadsBefore=frameLoads;
+  assert.equal(loadsBefore,1,'the one-use URL loaded only once');
   for (const close of [editor.getByRole('button',{name:'返回行程',exact:true}),toggle]) {
     await close.click();
     await map.waitFor({state:'hidden'});
@@ -108,5 +131,8 @@ try {
     assert.equal(frameLoads,loadsBefore);
     assert.equal(await strip.getByRole('button',{pressed:true}).textContent(),selectedDay);
   }
+  const guides=await page.evaluate(()=>window.tripGuideCalls);
+  assert.deepEqual(guides,[...new Set(guides)],'day-cover queries are deduplicated as well');
+  assert.ok(guides.every(label=>['海岸公园','海边咖啡馆','海湾博物馆','海湾酒店'].includes(label)));
   console.log('PASS day scope, sticky navigation, route endpoint focus, empty day, restoring the day overview, and retaining both pending and loaded maps');
 } finally {await browser.close();}

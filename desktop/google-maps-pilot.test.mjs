@@ -125,7 +125,7 @@ test('note drawer uses a desktop-only Google frame and exchanges validated route
 
 function frameDOM(){
   class Element {
-    children=[]; textContent=''; hidden=false; classList={add(){}};style={};
+    children=[]; textContent=''; hidden=false; classList={add(){}};style={setProperty(k,v){this[k]=v;}};
     removeEventListener(k){delete this['on'+k];}
     remove(){this.removed=true;}
     append(...nodes){this.children.push(...nodes);}
@@ -191,14 +191,19 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
     fetch:async url=>{requests.push(url);return Response.json({key:exampleKey,noteMap});},
     parent:{postMessage:m=>messages.push(m)},addEventListener:(key,fn)=>{events[key]=fn;},
     google:{maps:{importLibrary:async lib=>lib==='maps'?{Map:class {
-      constructor(div,options){maps.push(options);}addListener(){return {remove(){}};}fitBounds(){}getZoom(){return 8;}
+      constructor(div,options){maps.push(options);}getDiv(){return {clientWidth:480,clientHeight:220};}addListener(){return {remove(){}};}fitBounds(){}getZoom(){return 8;}
     }}:{AdvancedMarkerElement:class {constructor(){throw Error('unexpected map ID marker');}}},
-    OverlayView:class {
+    LatLng:class {},OverlayView:class {
       static preventMapHitsFrom(){}
-      getProjection(){return null;}
+      getProjection(){
+        // Intentionally project the two different stops to one pixel.
+        const point=()=>({x:380,y:70});
+        return {fromLatLngToContainerPixel:point,fromLatLngToDivPixel:point};
+      }
       getPanes(){return {overlayMouseTarget:{append:node=>marks.push(node)}};}
-      setMap(value){this.base=value;if(value){this.onAdd();this.draw();}else this.onRemove();}
-      getMap(){return this.base;}
+      // Like the live SDK, the overlay owns the map property.
+      setMap(value){this.map=value;if(value){this.onAdd();this.draw();}else this.onRemove();}
+      getMap(){return this.map;}
     },LatLngBounds:class {extend(){}},Polyline:class {constructor(options){lines.push(this);this.options=options;}setMap(v){this.options.map=v;}}}}};
   world.window=world;document.head={append(){world.readyMap();}};
   await script.runInNewContext(world);
@@ -208,7 +213,11 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
   assert.equal(maps[0].clickableIcons,false);
   assert.equal(maps[0].mapId,undefined);
   assert.ok(messages.some(m=>m.mapReady&&m.replaceable));
+  assert.ok(!messages.some(m=>m.mapFailed),document.getElementById("status").textContent);
   assert.deepEqual(marks.map(m=>m['data-glyph']),['train','bed']);
+  assert.equal(marks[0].style.left,marks[1].style.left,'do not change the map coordinate');
+  assert.equal(marks[0].style['--anchor-x'],'0px');
+  assert.equal(marks[1].style['--anchor-x'],'42px','nearby hotel remains visible and points to its position');
   const journeys=[{routes:[{polyline:{geoJsonLinestring:{coordinates:[[20,10],[27,15],[40,30]]}}}]}];
   send({journeys});
   const live=()=>lines.filter(line=>line.options.map);
@@ -228,6 +237,7 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
   assert.ok(marks.slice(0,2).every(node=>node.removed));
   assert.equal(maps.length,1);
   assert.deepEqual(marks.slice(2).map(m=>m['data-glyph']),['shopping-bag','fork-knife']);
+  assert.equal(marks[2].style['--anchor-x'],'0px','retired route no longer occupies space');
   send({journeys});send({journeys,routeToken:'sequence-0'});send(change);
   assert.equal(live().length,1,'only a pending connector until the new path arrives');
   send({journeys,routeToken:change.routeToken});
@@ -235,6 +245,18 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
   marks[3].onclick();
   assert.equal(messages.at(-1).routeToken,change.routeToken);
   assert.equal(messages.at(-1).stop,1);
+  send({replaceRoute,routeToken:'station-hotel'});
+  const snapped=[[20,10.00022],[27,15],[40,30.00033]];
+  send({journeys:[{routes:[{polyline:{geoJsonLinestring:{coordinates:snapped}}}]}],routeToken:'station-hotel'});
+  assert.equal(live().length,4,'two stroke layers and two separate access gaps');
+  assert.equal(live().filter(line=>line.options.icons?.[0].repeat==='8px').length,2);
+  assert.match(document.getElementById('pending-count').textContent,/灰点线为接驳示意/);
+  const snapshot=messages.filter(m=>m.drawing && m.routeToken==='station-hotel').at(-1).drawing;
+  assert.equal(JSON.stringify(snapshot.journeys[0].routes[0].polyline.geoJsonLinestring.coordinates),JSON.stringify(snapped));
+  const previous=live();
+  send({replaceRoute,routeToken:'return'});
+  assert.ok(previous.every(line=>!line.options.map));
+  assert.doesNotMatch(document.getElementById('pending-count').textContent,/接驳示意/);
   assert.deepEqual(requests,['/session'],'coordinates avoid unnecessary Places and thumbnail lookups');
 });
 

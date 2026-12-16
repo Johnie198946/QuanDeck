@@ -41,7 +41,18 @@ try {
     await card.getByRole('button',{name:'选择'+label}).click();
     const input=card.getByRole('combobox',{name:'搜索地点或地址'});
     if(label==='起点') {
+      const begin=await page.evaluate(()=>performance.now());
       await input.fill('京都站');
+      const cover=card.locator('[role=option] img[alt="京都站"]');
+      await cover.waitFor({timeout:2500});
+      const stats=await cover.evaluate(async (node,start)=>{
+        await node.decode();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return {width:node.naturalWidth,local:new URL(node.src).origin===location.origin||node.src.startsWith('data:'),ms:Math.round(performance.now()-start)};
+      },begin);
+      assert.ok(stats.local && stats.width>0);
+      assert.equal(await card.locator('.qr-place-photo-credits').count(),1);
+      console.log('Decoded local station photo and attribution while offline',stats);
       await card.getByRole('status').filter({hasText:'Google 地点查询不可用'}).waitFor();
       const options=card.locator('.qr-place-search').getByRole('option');
       assert.equal(await options.count(),1);

@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {seedManagePrototype} from './fixtures/manage-prototype.mjs';
+// Keep the historical reader assertions separate from the production desktop checks.
+async function openCompatibilityReader(page) {
+  await page.evaluate(()=>{ delete document.documentElement.dataset.workbench; });
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
+  await openProjectTools(page);
+}
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
 const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4374';
 const output=process.env.QUANDECK_UI_OUTPUT||'output/manage-prototype';
@@ -33,7 +39,40 @@ try {
   },ids);
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
-  await openProjectTools(page);
+  await page.getByRole('button',{name:'打开项目：TokenOps 海外演讲 PPT'}).click();
+  await page.getByRole('button',{name:'查看任务 演讲准备',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('table').getByText('场景开场',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'定位进展记录'}).click();
+  await dialog.getByRole('tab',{name:'进展记录',selected:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"查看任务 PPT 设计与制作",exact:true}).click();
+  const delivery=dialog.getByRole('combobox',{name:'选择任务交付'});
+  assert.equal(await delivery.getByRole('option').count(),2);
+  await delivery.selectOption({index:1});
+  await dialog.getByRole('article',{name:/任务成果报告 · 演示稿初稿/}).waitFor();
+  assert.match(await dialog.innerText(),/已退回/);
+  await delivery.selectOption({index:0});
+  const downloadAsset=page.waitForEvent('download');
+  await dialog.getByRole('button',{name:/演示稿页序.csv/}).click();
+  const file=await downloadAsset;
+  assert.equal(file.suggestedFilename(),'演示稿页序.csv');
+  assert.match(await (await import('node:fs/promises')).readFile(await file.path(),'utf8'),/2,路由演示,9/);
+  await dialog.getByRole('tab',{name:'进展记录'}).click();
+  const taskComposer=dialog.getByRole('textbox',{name:'记录进展或补充任务要求'});
+  await taskComposer.fill('请确认演示稿页序');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'查看任务 演讲准备',exact:true}).click();
+  await dialog.getByRole('tab',{name:'进展记录'}).click();
+  assert.equal(await taskComposer.inputValue(),'');
+  await taskComposer.fill('请确定排练时间');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'查看任务 PPT 设计与制作',exact:true}).click();
+  await dialog.getByRole('tab',{name:'进展记录'}).click();
+  assert.equal(await taskComposer.inputValue(),'请确认演示稿页序');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await openCompatibilityReader(page);
   const tabs=page.getByRole('navigation',{name:'项目页签'});
   await tabs.getByRole('button',{name:'成果',exact:true}).click();
   const index=page.getByRole('navigation',{name:'交付件地图'});
@@ -59,7 +98,7 @@ try {
   assert.equal(await index.getByRole('button').count(),1);
   await page.getByLabel('按任务查看成果').selectOption('');
   await page.getByRole('button',{name:'提交成果',exact:true}).click();
-  await page.getByRole('region',{name:'选择提交成果的任务'}).getByRole('button',{name:'智能路由页面'}).click();
+  await page.locator('.qm-submit-options[aria-label="选择提交成果的任务"]').getByText('智能路由页面',{exact:true}).click();
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   await tabs.getByRole('button',{name:'记忆',exact:true}).click();
@@ -109,7 +148,21 @@ try {
   await page.setViewportSize({width:1440,height:900});
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
-  await openProjectTools(page);
+  await page.getByRole('button',{name:'打开项目：TokenOps 海外演讲 PPT'}).click();
+  await page.getByRole('button',{name:'查看任务 演讲准备',exact:true}).click();
+  const detail=page.getByRole('dialog',{name:'演讲准备',exact:true});
+  await detail.getByRole('tab',{name:'进展记录'}).click();
+  for (const sender of ['Codex','Claude Code']) {
+    const row=detail.getByRole('listitem').filter({hasText:sender+' 提交的演讲修订稿'});
+    assert.equal(await row.locator('strong').first().innerText(),sender);
+  }
+  assert.equal(await detail.getByRole('textbox',{name:'记录进展或补充任务要求'}).inputValue(),'请确定排练时间');
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
+  await page.setViewportSize({width:1440,height:900});
+  await page.reload();
+  console.log('PASS desktop task report, previous delivery, CSV contents, scoped drafts across reload and two reply authors');
+  await openCompatibilityReader(page);
   await tabs.getByRole('button',{name:'成果',exact:true}).click();
   await index.getByRole('button',{name:/Codex 演讲稿/}).click();
   const reader=page.getByRole('article',{name:'成果：Codex 演讲稿'});

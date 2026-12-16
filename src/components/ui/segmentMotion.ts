@@ -4,7 +4,7 @@ import './segment-motion.css';
 // Only view selectors and exclusive control groups own a moving selection surface.
 const tracks = ':is(' + [
   '[data-segment-control]', '[role="tablist"]', '.qd-seg[role="radiogroup"]',
-  '.qh-schedule-views', '.qhp-view-mode', '.qht-scales', '.qpb-search-scope', '.qh-shelf-bar>[role="group"]',
+  '.qh-schedule-views', '.qhp-view-mode', '.qht-scales', '.qh-shelf-bar>[role="group"]',
   '.qp-segments', '.qm-project-filters', '.qm-inspector-nav', '.qm-views', '.qp-tabs', '.qi-filters',
   '.qd-idea-detail-tabs', '.qd-method-tabs', '.qd-memory-views', '.qd-dashboard-dimensions', '.qd-map-view-switch',
   '.qd-project-toolbar>nav', '.qd-overview-scope nav', '.qd-results-sections', '.qr-tabs', '.qd-filters[role="toolbar"]',

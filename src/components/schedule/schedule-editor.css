@@ -1,12 +1,9 @@
 .qd-schedule-trigger { flex-shrink: 0; }
 .qd-task-actions .qd-task-entry { font-size: 12px; white-space: nowrap; }
-.qd-upcoming .qd-up-title.qd-link { text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qd-plan-table .qd-schedule-trigger { margin-left: 8px; vertical-align: middle; }
 @media(max-width:520px) { .qd-task-actions {flex-wrap:wrap} }
 .qd-schedule-project-name { display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin:12px 0 0; }
 .qd-schedule-project-name > span { width:7px;height:7px;border-radius:2px; }
-.qd-upcoming li.qd-schedule-upcoming-item { display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px;align-items:start; }
-.qd-schedule-upcoming-item > div { display:grid;gap:5px;min-width:0; }
 .qd-daily-project { display:inline-flex;align-items:center;gap:6px;font-size:11px;line-height:1.5;color:var(--muted,#69717b); }
 .qd-daily-project:before { content:'';width:7px;height:7px;flex-shrink:0;background:var(--project-color);border-radius:2px; }
 .qd-daily-sheet { width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;margin:auto;padding:28px;background:var(--surface,#fff);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 60px #20232726; }
@@ -54,11 +51,6 @@
 .qd-capacity-conflicts summary{text-align:left}
 @media(max-width:480px){.qd-capacity-head{gap:8px}.qd-capacity-head small{flex-basis:100%}.qd-capacity-conflicts li,.qd-capacity-preview li{flex-wrap:wrap}}
 
-.qd-schedule-upcoming-item .qd-up-title { grid-column: auto; display: flex; align-items: center; gap: 5px; }
-.qd-schedule-upcoming-item .qd-up-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.qd-schedule-upcoming-item .qd-daily-project { min-width: 0; }
-.qd-schedule-upcoming-item .qd-daily-project > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qd-schedule-upcoming-item .qd-up-dur { grid-row: auto; }
 
 .qd-pending-schedule { margin:0 0 24px; }
 .qd-pending-schedule > header { display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap; }

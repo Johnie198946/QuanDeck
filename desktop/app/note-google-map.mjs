@@ -49,6 +49,37 @@ export function noteMapRequest(input,glyphs=travelSymbols) {
 // Passed to the isolated browser as source. Route pins are keyboard-operable
 // buttons above a styled raster map. Other surfaces keep their original map ID.
 export function routeOverlay(maps) {
+  // A station and a hotel can be a pixel apart on an airport-scale map.
+  // Offset only their buttons. Leave the real path and locations intact.
+  const visible=new Set();
+  let scheduled=false;
+  function arrange(){
+    scheduled=false;
+    const placed=[];
+    for(const pin of visible){
+      if(!pin.pixel)continue;
+      const {x,y,width,height}=pin.pixel;
+      const step=x<width/2 ? 42 : -42;
+      const shift=[0,step,-step,2*step,-2*step].find(dx=>
+        (!dx || x+dx>=22 && x+dx<width-22) &&
+        placed.every(p=>Math.abs(p.x-x-dx)>=40 || Math.abs(p.y-y)>=40)) ?? 0;
+      placed.push({x:x+shift,y});
+      const side=x+shift>width*.58?'left':x+shift<width*.42?'right':'center';
+      const below=y<Math.min(158,height*.4);
+      if(pin.offset!==shift){
+        pin.offset=shift;
+        pin.node.style.transform='translate(-50%,-50%) translateX('+shift+'px)';
+        pin.node.style.setProperty('--anchor-x',-shift+'px');
+      }
+      if(pin.side!==side){pin.side=side;pin.node.setAttribute('data-side',side);}
+      if(pin.below!==below){pin.below=below;pin.node.setAttribute('data-below',String(below));}
+    }
+  }
+  function refresh(){
+    if(scheduled)return;
+    scheduled=true;
+    void Promise.resolve().then(arrange);
+  }
   return class RouteMarker extends maps.OverlayView {
     constructor({map,position,content,zIndex}){
       super();
@@ -60,25 +91,26 @@ export function routeOverlay(maps) {
     }
     onAdd(){
       this.getPanes().overlayMouseTarget.append(this.node);
+      visible.add(this);
       maps.OverlayView.preventMapHitsFrom(this.node);
     }
     draw(){
       const projection=this.getProjection();
       if(!projection)return;
-      const coords=projection.fromLatLngToDivPixel(new maps.LatLng(this.point.lat,this.point.lng));
+      const point=new maps.LatLng(this.point.lat,this.point.lng);
+      const coords=projection.fromLatLngToDivPixel(point);
       if(!coords)return;
       this.node.style.left=Math.round(coords.x)+'px';
       this.node.style.top=Math.round(coords.y)+'px';
-      const pixel=projection.fromLatLngToContainerPixel(new maps.LatLng(this.point.lat,this.point.lng));
+      const pixel=projection.fromLatLngToContainerPixel(point);
       if(pixel){
-        const {clientWidth:w,clientHeight:h}=this.getMap().getDiv();
-        this.node.setAttribute('data-side',pixel.x>w*.58?'left':pixel.x<w*.42?'right':'center');
-        this.node.setAttribute('data-below',String(pixel.y<Math.min(158,h*.4)));
+        const {clientWidth:width,clientHeight:height}=this.getMap().getDiv();
+        this.pixel={x:pixel.x,y:pixel.y,width,height};
+        refresh();
       }
     }
-    onRemove(){this.node.remove();}
+    onRemove(){visible.delete(this);this.node.remove();refresh();}
     set position(next){this.point=next;if(this.getMap())this.draw();}
-    set map(value){this.setMap(value);}
     set zIndex(z){this.node.style.zIndex=String(z);}
   };
 }
@@ -344,6 +376,12 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
     }
     const quiet=noteMap.showSequence && typeof google.maps.OverlayView==='function';
     const Marker=quiet ? overlay(google.maps) : AdvancedMarkerElement;
+    // OverlayView.setMap writes its own map property. A setter on the
+    // subclass would call setMap again on every attach and removal.
+    function detachMarker(marker){
+      if(quiet)marker.setMap(null);
+      else marker.map=null;
+    }
     const appearance=quiet ? {clickableIcons:false,gestureHandling:'cooperative',
       styles:[
         {featureType:'poi',stylers:[{visibility:'off'}]},
@@ -414,6 +452,23 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       // Mark the sequence while the routing service is pending or has no
       // geometry. A dotted connector is never published as provider geometry.
       const connectors=new Map();
+      // A station POI and its public pedestrian access can be tens of
+      // metres apart. Show this gap without extending the provider path.
+      const accessPoints=new Map(),gaps=new Map();
+      function drawAccessLinks(){
+        for(const [id,{index,access}] of accessPoints){
+          const point=marks.get(index)?.position,old=gaps.get(id);
+          if(point && old && old.point.lat===point.lat && old.point.lng===point.lng)continue;
+          if(old){old.line.setMap(null);gaps.delete(id);}
+          if(!point)continue;
+          const metres=111195*Math.hypot(point.lat-access.lat,(point.lng-access.lng)*Math.cos(access.lat*Math.PI/180));
+          if(metres<8 || metres>250)continue;
+          const line=new google.maps.Polyline({map,path:[point,access],strokeOpacity:0,clickable:false,zIndex:1,
+            icons:[{icon:{path:google.maps.SymbolPath?.CIRCLE ?? 'M 0,-1 0,1',strokeColor:'#fff',strokeWeight:1,
+              strokeOpacity:1,fillOpacity:1,fillColor:'#586772',scale:2.5},offset:'0',repeat:'8px'}]});
+          gaps.set(id,{point,line});
+        }
+      }
       function drawConnections(){
         if(!noteMap.showSequence || noteMap.nativeJourneys)return;
         for(const [index,leg] of legs.entries()){
@@ -431,18 +486,20 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       }
       function updatePendingLayers() {
         drawConnections();
+        drawAccessLinks();
         const pending=document.getElementById('pending-layers');
         const missing=located ? stops.flatMap((stop,i)=>marks.has(i)?[]:[stop.label]) : [];
         const segments=received ? legs.flatMap((leg,i)=>drawn.has(i)?[]:[stops[leg.from].label+' → '+stops[leg.to].label]) : [];
         const roadCount=journeyReplies?.filter(item=>item?.roadReference).length??0;
-        pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount;
+        pending.hidden=!missing.length && !segments.length && !connectors.size && !roadCount && !gaps.size;
         if(pending.hidden)return;
         const unavailable=segments.length-connectors.size;
-        const counts=[roadCount && '橙线为道路参考',missing.length && missing.length+' 处地点待定位',
+        const counts=[roadCount && '橙线为道路参考',gaps.size && '灰点线为接驳示意',missing.length && missing.length+' 处地点待定位',
           unavailable>0 && unavailable+' 段路线暂无路径',
           connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
         document.getElementById('pending-count').textContent=counts.join(' · ');
         document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
+          ...(gaps.size?['灰点线连接地点标记与步行路线端点，仅示意两者的间隔。站内通道、出入口请以现场标识为准。']:[]),
           ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
       }
       function report(onPositioned) {
@@ -466,6 +523,14 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           } else {
             const bounds=new google.maps.LatLngBounds();
             points.forEach(p=>bounds.extend(p));
+            // Leave a little street context around very short walks. The
+            // user can still zoom in to inspect the building manually.
+            if(quiet && area.clientWidth>102 && legs.some(leg=>leg.mode==='walking')){
+              const center=bounds.getCenter();
+              const span=(area.clientWidth-102)*180/(256*2**18.5);
+              bounds.extend({lat:center.lat(),lng:center.lng()-span});
+              bounds.extend({lat:center.lat(),lng:center.lng()+span});
+            }
             map.fitBounds(bounds,quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
           }
         } else if(onPositioned) onPositioned(false);
@@ -497,9 +562,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         drag?.remove();
         area.removeEventListener('wheel',userMovedMap);
         area.removeEventListener('pointerdown',userMovedMap);
-        for(const pin of new Set(marks.values()))pin.marker.map=null;
+        for(const pin of new Set(marks.values()))detachMarker(pin.marker);
         for(const path of paths)path.setMap(null);
         for(const {line} of connectors.values())line.setMap(null);
+        for(const {line} of gaps.values())line.setMap(null);
         info.hidden=true;
         document.getElementById('sources').replaceChildren();
         document.getElementById('pending-layers').open=false;
@@ -567,6 +633,10 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
             pin(legs[i].from,firstPoint,1);
             pin(legs[i].to,lastPoint,1);
             const leg=legs[i], walking=leg.mode==='walking';
+            if(quiet && walking && !journey.roadReference){
+              accessPoints.set(i+'-from',{index:leg.from,access:firstPoint});
+              accessPoints.set(i+'-to',{index:leg.to,access:lastPoint});
+            }
             const transit=route?.legs?.flatMap(part=>part.steps||[]).find(step=>step.transitDetails?.transitLine)?.transitDetails?.transitLine;
             const label=journey.roadReference?'道路参考 · 非巴士轨迹':leg.label || transit?.nameShort || transit?.name || (walking?'步行':'');
             const mins=/^\d+(?:\.\d+)?s$/.test(route?.duration || '') ? Math.round(parseFloat(route.duration)/60) : undefined;
@@ -642,7 +712,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         const shared=identity && pinsById.get(identity);
         if(shared && shared!==slot){
           // Route geometry may have created a provisional endpoint before Places resolved its ID.
-          if(slot)slot.marker.map=null;
+          if(slot)detachMarker(slot.marker);
           marks.set(i,shared);
           slot=shared;select(selected);
         }
@@ -892,6 +962,8 @@ export function noteMapPage(nonce) {
     .route-stop[aria-pressed=true] .photo{background:#202124;color:#fff}
     .route-stop[aria-pressed=true] .name{outline:none}
     .route-focus .pin.route-stop{border-radius:50%;width:34px;height:34px;padding:0;border:2px solid white;box-shadow:0 1px 6px #0003;cursor:pointer}
+    .route-focus .pin.route-stop:before{content:'';position:absolute;z-index:-1;pointer-events:none;height:1px;background:#2229;
+      left:calc(50% + min(0px,var(--anchor-x,0px)));right:calc(50% - max(0px,var(--anchor-x,0px)));top:50%}
     .route-focus .pin .photo{width:30px;height:30px;background:white;overflow:visible}
     .route-focus .pin[aria-pressed=true] .photo{background:#171717;color:white}
     .route-focus .pin .stop-number{position:absolute;right:-4px;top:-5px;border:1px solid white;background:#181818;color:#fff;border-radius:99px;font-size:9px;min-width:15px;line-height:13px}

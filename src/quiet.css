@@ -1,13 +1,6 @@
 /* Reading-first workbench. Same QuanDeck tokens; progressive detail replaces repeated cards. */
 .qd-grid { grid-template-columns: 232px minmax(0, 1fr) 304px; }
 .qd-col-schedule { background: #fafbfc; border-right-color: transparent; }
-.qd-dial { width: min(216px, 100%); margin: 20px auto; }
-.qd-ring { stroke-width: 2; stroke: #e3e7eb; }
-.qd-ring.thin { stroke-width: 1; }
-.qd-arc-plan { stroke-width: 3; }
-.qd-arc-actual { stroke-width: 3.5; }
-.qd-arc-agent { stroke-width: 2.5; }
-.qd-clock-label { font-size: 10px; }
 .qd-col-rail { border-left-color: var(--qd-line-soft); }
 .qd-topbar { border-bottom-color: var(--qd-line-soft); }
 .qd-runtime-notice { display: flex; gap: 12px; justify-content: center; padding: 8px 16px; font-size: 12px; color: var(--qd-wait); background: var(--qd-wait-soft); }

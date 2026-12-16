@@ -69,10 +69,13 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
   const active=Math.max(0,highlight ? options.findIndex(item=>optionKey(item)===highlight) : 0);
   const current=options[active];
   const select=(index:number)=>setHighlight(options[index] && optionKey(options[index]));
-  const photoFor=(item:PlaceChoice)=>{
-    const bundled=placesOnly ? undefined : landmarkPhoto(item.place);
-    const photo:PlacePhoto|undefined=bundled ?? (item.photo ? {...item.photo,caption:item.place.label} :
-      placesOnly ? undefined : articlePhotos.get(photoKey(item.place)) ?? cachedPlacePhoto(item.place));
+  const photoFor=(item:PlaceChoice):PlacePhoto|undefined=>{
+    // A packaged, coordinate-checked thumbnail is available even in the
+    // compact route and calendar pickers. Do not wait for an online photo.
+    const bundled=landmarkPhoto(item.place);
+    if(bundled && !failedPhotos.has(bundled.url))return bundled;
+    if(item.photo && !failedPhotos.has(item.photo.url))return {...item.photo,caption:item.place.label};
+    const photo=placesOnly ? undefined : articlePhotos.get(photoKey(item.place)) ?? cachedPlacePhoto(item.place);
     return photo && !failedPhotos.has(photo.url) ? photo : undefined;
   };
   const displayedPhotos=[...new Map(options.flatMap(item=>{
@@ -182,7 +185,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
         </li>;})}
       </ul>
       {allowText && (!placesOnly || displayedPhotos.length>0) && <div className="qr-place-online">
-        {placesOnly ? <span>Google Maps</span> : <PlaceMapLinks place={{label:trimmed}}/>}
+        {placesOnly ? <span>{options.some(item=>item.origin==='online') ? 'Google Maps' : '本地地图'}</span> : <PlaceMapLinks place={{label:trimmed}}/>}
         {displayedPhotos.length>0 && <details className="qr-place-photo-credits"><summary>照片来源</summary>
           {displayedPhotos.map(p=><p key={p.source}><a href={p.source} target="_blank" rel="noreferrer">{p.caption} · {p.credit}</a>
             {p.license && <> · <a href={p.licenseUrl} target="_blank" rel="noreferrer">{p.license}</a>（缩略图）</>}</p>)}</details>}
