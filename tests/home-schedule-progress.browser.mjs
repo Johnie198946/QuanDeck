@@ -39,6 +39,12 @@ try {
     const createdAt='2026-11-20T10:00:00+08:00';
     const progress=[{id:'seed',text:longProgress,at:'2026-11-25T15:40:00+08:00'}];
     const todos=titles.map((text,lineIndex)=>({id:'t-'+lineIndex,text,lineIndex,dueAt:dates[lineIndex],createdAt,...(lineIndex===1?{progress}:{})}));
+    const linked=todos[2];
+    const saved=await api.createTaskWithAttachments(linked.text,[],projectId,{
+      key:noteTaskKey('kyoto',linked.lineIndex,linked.text),title:linked.text,sourceDueAt:linked.dueAt,
+      noteSource:{noteId:'kyoto',lineIndex:linked.lineIndex,todoId:linked.id},
+    });
+    if(!saved.ok) throw Error(saved.message);
     localStorage.setItem('quandeck.personal-knowledge.v1',JSON.stringify({schema:1,notes:[
       {id:'kyoto',title:'京都行前准备',body:titles.join('\n'),createdAt,updatedAt:createdAt,revision:1,attachments:[],expansions:[],history:[],todos}],decisions:[]}));
   },longProgress);
@@ -60,6 +66,8 @@ try {
     return detail(title);
   }
   await row('汇总行程预算').waitFor();
+  assert.deepEqual(await items.filter({hasText:'汇总行程预算'}).evaluateAll(rows=>rows.map(e=>e.dataset.agendaKey)),
+    ['note:kyoto:t-2'],'a checkbox and its automatic personal reminder share the original appointment');
   assert.deepEqual(await items.locator('time').allTextContents(),['09:00','10:30','13:30','16:15','18:00']);
   assert.equal(await items.filter({hasText:'联系京都向导'}).getAttribute('data-delay'),'orange');
   assert.equal(await items.filter({hasText:'确认温泉旅馆'}).getAttribute('data-delay'),'red');

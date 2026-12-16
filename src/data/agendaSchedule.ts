@@ -1,4 +1,4 @@
-import {planRoots,pathLabel,taskScope,writtenProgress} from './projections/projectProgress';
+import {planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
 import { noteDueEndsDay } from './noteTodos';
 import type { KnowledgeNote } from './knowledgeNotes';
@@ -22,6 +22,9 @@ export type AgendaEntry = {
   timeSource?: Exclude<AgentReminder['source'], 'default'>;
   remindAt?: number;
   reminderSourceKey?: string;
+  /** A personal note transfer may carry a reminder without reserving an additional appointment. */
+  noteMirror?: true;
+  mirroredPlanKey?: string;
   startedAt?: number;
   createdAt?: number;
   done: boolean;
@@ -35,9 +38,34 @@ export type AgendaEntry = {
   taskUpdate?: {status:string; text:string; artifactId?:string};
 } & ({ noteId: string; todoId: string } | { projectId: string; planId: string; taskId?: string });
 
+/** Also used after Electron combines its independently cached note and project projections. */
+export function combineNoteAppointments(entries: AgendaEntry[]): AgendaEntry[] {
+  if (!entries.some(row => row.noteMirror)) return entries;
+  const notes = new Map<string, AgendaEntry | null>();
+  const mirrors = new Map<string, AgendaEntry | null>();
+  for (const row of entries) {
+    if ('noteId' in row) notes.set(row.key, notes.has(row.key) ? null : row);
+    if (row.noteMirror && row.reminderSourceKey) {
+      const key = row.reminderSourceKey;
+      mirrors.set(key, mirrors.has(key) ? null : row);
+    }
+  }
+  const merged = new Map<AgendaEntry, AgendaEntry>();
+  const hidden = new Set<AgendaEntry>();
+  for (const [key, plan] of mirrors) {
+    const note = notes.get(key);
+    if (!note || !plan || plan.at !== note.at) continue;
+    hidden.add(plan);
+    merged.set(note, {...note, mirroredPlanKey:plan.key,
+      progress:mergeScheduleProgress(note.progress, plan.progress)});
+  }
+  return hidden.size ? entries.filter(row => !hidden.has(row)).map(row => merged.get(row) ?? row) : entries;
+}
+
 export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): AgendaEntry[] {
   const entries: AgendaEntry[] = [];
   const dayEndNotes = new Map<string,number>();
+  let ownerOf: ReturnType<typeof taskForTodo> | undefined;
   for (const note of notes) {
     for (const todo of Array.isArray(note.todos) ? note.todos : []) {
       if (!todo?.id || typeof todo.text !== 'string') continue;
@@ -62,6 +90,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
     const closeouts = project.plans.some(plan=>isAgentTaskPlan(project,plan)) ? taskCloseouts(project) : undefined;
     const agentProgress = closeouts && agentScheduleProgress(project.collaboration);
     const resolvePlan=planRoots(project);
+    const parents = new Set(project.plans.flatMap(plan => plan.follows && !plan.cancelled ? [plan.follows.parentId] : []));
     for (const plan of project.plans) {
       if (plan.cancelled) continue;
       let at: number;
@@ -91,8 +120,25 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       const completedAt = completion && /^\d{4}-\d\d-\d\dT/.test(completion) && Number.isFinite(Date.parse(completion)) ? completion : undefined;
       const reminder = plan.timing === 'immediate' ? (task ? taskReminder(project,task,plan) : plan.reminder) : undefined;
       const sourceKey = reminder?.source === 'note' ? reminder.sourceKey : undefined;
+      // Require the persisted source AND unique task ownership. A renamed, rescheduled,
+      // delegated or independently worked appointment must keep its own controls.
+      let noteMirror = false;
+      if (sourceKey && task?.owner === 'me' && task.schedulePlanId === plan.id && !isAgentTaskPlan(project,plan) &&
+        !plan.workItemId && !plan.follows && !parents.has(plan.id) && !plan.minutes && !plan.calendarEvent &&
+        !plan.scheduleTitle && !plan.scheduleDayEndAt && !plan.progress?.length && !plan.outcomeText &&
+        !plan.manualStartedAt && !plan.manualActual?.length && !plan.actual?.length && !cancelled && !completion) {
+        const ref = task.inputs?.find(input => {
+          const src = input.noteSource;
+          return src?.todoId && 'note:' + src.noteId + ':' + src.todoId === sourceKey;
+        })?.noteSource;
+        if (ref?.todoId) {
+          ownerOf ??= taskForTodo(projects);
+          const owner = ownerOf(ref.noteId,ref.todoId);
+          noteMirror = owner?.project === project.project.id && owner.task === task.id;
+        }
+      }
       const dayEnd = Date.parse(plan.scheduleDayEndAt ?? '') === at || (sourceKey && dayEndNotes.get(sourceKey) === at);
-      entries.push({ ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
+      entries.push({ ...(noteMirror && {noteMirror:true as const}), ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
         ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
         ...(reminder && reminder.source !== 'default' && {remindAt:at,timeSource:reminder.source,reminderSourceKey:sourceKey}),
@@ -102,7 +148,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
         ...(cancelled && {cancelled: true as const}), done: !!plan.completedAt || (current ? (current.accepted || !!current.query?.confirmed || legacyDone) : planFinished(plan, project)), completedAt, progress: mergeScheduleProgress(plan.progress, [...additions,...(current && task ? agentProgress?.get(task.id)??[] : [])]) });
     }
   }
-  return entries.sort((a, b) => Number(a.done) - Number(b.done) || a.at - b.at || a.key.localeCompare(b.key));
+  return combineNoteAppointments(entries).sort((a, b) => Number(a.done) - Number(b.done) || a.at - b.at || a.key.localeCompare(b.key));
 }
 
 export function overdueScheduleDays(at: number, now: number, zone: string) {

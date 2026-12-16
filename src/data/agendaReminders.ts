@@ -1,4 +1,4 @@
-import type { AgendaEntry } from './agendaSchedule';
+import { combineNoteAppointments, type AgendaEntry } from './agendaSchedule';
 import { dateInZone, instant, nextDate } from './timeline';
 
 type Phase = 'warning' | 'due' | 'overdue';
@@ -13,6 +13,7 @@ function reminderTime(entry: AgendaEntry) {
  * per item, even if several slots elapsed. Ledger entries survive relaunch and are bounded by
  * unfinished schedule items. A changed original deadline starts a fresh reminder sequence. */
 export function agendaReminders(entries: AgendaEntry[], previous: ReminderLedger, now: number, zone: string) {
+  entries = combineNoteAppointments(entries);
   const ledger: ReminderLedger = Object.create(null);
   const alerts: AgendaAlert[] = [];
   let nextAt = Infinity;

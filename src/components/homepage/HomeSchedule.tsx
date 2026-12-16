@@ -123,9 +123,13 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
       records.push({ id: 'activity:' + day.date + ':' + row.id, text: row.details.join('\n'), at: row.at, source: 'activity' });
       progress.set(row.target, records);
     }
-    return scheduled.map(entry => progress.has(entry.key) ? { ...entry,
-      progress: [...entry.progress ?? [], ...progress.get(entry.key)!].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
-    } : entry);
+    return scheduled.map(entry => {
+      const activity = progress.get(entry.key);
+      const mirrored = entry.mirroredPlanKey ? progress.get(entry.mirroredPlanKey) : undefined;
+      if (!activity && !mirrored) return entry;
+      return { ...entry, progress: [...entry.progress ?? [], ...activity ?? [], ...mirrored ?? []]
+        .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)) };
+    });
   }, [notes, projects, review]);
   const readingDetail = detailKey !== undefined;
   const findMaterials = useMemo(() => readingDetail ? createMaterialRecall(notes, projects.map(p => p.project)) : undefined, [readingDetail, notes, projects]);
@@ -148,7 +152,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
   }
   useEffect(() => {
     if (!focusRequest || lastRequest.current === focusRequest.nonce) return;
-    const entry = entries.find(e => e.key === focusRequest.key);
+    const entry = entries.find(e => e.key === focusRequest.key || e.mirroredPlanKey === focusRequest.key);
     if (!entry) return;
     lastRequest.current = focusRequest.nonce;
     visit(entry, focusRequest.nonce, focusRequest.at);

@@ -93,6 +93,45 @@ assert.equal(agendaReminders([linked],shared.ledger,due,zone).alerts.length,0,'r
 assert.deepEqual(agendaReminders([{...linked,remindAt:due+7200000},entry],shared.ledger,due+7200000,zone).alerts.filter(row=>row.entry.key===linked.key).map(row=>row.phase),['due']);
 
 
+// Saving an existing checkbox as my own task creates a reminder, not another calendar slot.
+{
+  const dueAt='2026-11-26T08:00:00Z', at=Date.parse(dueAt);
+  const todo={id:'t',text:'联系旅馆',dueAt};
+  const note={id:'n',title:'准备',todos:[todo]} as unknown as KnowledgeNote;
+  const plan={id:'p',taskId:'root',title:todo.text,timing:'immediate',minutes:0,actual:[],
+    reminder:{source:'note',sourceKey:'note:n:t',at:dueAt}};
+  const task={id:'root',title:todo.text,owner:'me',schedulePlanId:'p',sessionIds:[],
+    inputs:[{id:'in',noteSource:{noteId:'n',todoId:'t'}}],personalRecords:[
+      {id:'update',at:dueAt,text:'已取得电话',progressOrigin:{kind:'project'}},
+    ]};
+  const sample={project:{id:'proj',name:'行程',timeZone:zone},sessions:{},tasks:{root:task},plans:[plan]} as unknown as Snapshot;
+  const rows=scheduleEntries([note],[sample]);
+  assert.deepEqual(rows.map(row=>[row.key,row.mirroredPlanKey,row.progress?.[0].text]),
+    [['note:n:t','plan:proj:p','已取得电话']]);
+  const [standalone]=scheduleEntries([],[sample]);
+  assert.equal(standalone.key,'plan:proj:p','the project calendar still has its stored plan');
+  assert.equal(scheduleEntries([note],[sample])[0].progress?.length,1,'projection does not mutate saved history');
+  const [personal]=scheduleEntries([note],[]);
+  assert.equal(agendaReminders([standalone,{...personal,done:true}],{},at,zone).alerts.length,0,
+    'separate cached projections cannot replay the reminder after the note is complete');
+  assert.deepEqual(agendaReminders([standalone,personal],{},at,zone).alerts.map(a=>a.entry.key),['note:n:t']);
+  const independent=(patch:object)=>scheduleEntries([note],[{...sample,plans:[{...sample.plans[0],...patch}]}]);
+  for (const patch of [{minutes:30},{scheduleTitle:'单独约见'},{completedAt:dueAt},{calendarEvent:{place:'酒店'}},
+    {progress:[{id:'u',text:'独立记录',at:dueAt}]},{reminder:{...plan.reminder,source:'manual'}},
+    {reminder:{...plan.reminder,at:'2026-11-27T08:00:00Z'}}])
+    assert.equal(independent(patch).length,2,'keep a separate appointment with '+JSON.stringify(patch));
+  const other={...note,id:'other'};
+  assert.equal(scheduleEntries([other],[sample]).length,2,'identical words and time in another note cannot match');
+  const unlinked={...sample,tasks:{root:{...sample.tasks.root,inputs:[]}}};
+  assert.equal(scheduleEntries([note],[unlinked]).length,2,'a reminder key alone cannot conceal a task');
+  const twin={...sample,project:{...sample.project,id:'twin'}};
+  assert.equal(scheduleEntries([note],[sample,twin]).length,3,'ambiguous assignments are not folded together');
+  const delegated={...sample,tasks:{root:{...sample.tasks.root,owner:'agent' as const}}};
+  assert.equal(scheduleEntries([note],[delegated]).length,2,'a delegated appointment keeps its own execution controls');
+  const followup={...sample.plans[0],id:'follow',follows:{parentId:'p',progressId:'u'}};
+  assert.equal(scheduleEntries([note],[{...sample,plans:[...sample.plans,followup]}]).length,3,'preserve the parent of a follow-up');
+}
+
 // The notebook and its Agent share a point in time. “今晚24:00” also states which calendar day owns it.
 {
   const dueAt = '2026-11-27T16:00:00.000Z', key = 'note:notebook:night';
