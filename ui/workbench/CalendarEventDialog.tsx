@@ -72,7 +72,7 @@ export function CalendarEventDialog({slot,zone,onClose,onSave,choices,selected,r
       </div>}
       {pickingExisting && itemId && !selected && <button type="button" className="qtrip-sub" onClick={()=>setItemId(undefined)}>更换条目</button>}
       {mode==='search' && choosing&&<div className="qpa-calendar-place">
-        <ReadingPlaceSearch inline placesOnly={quickPlace} places={places} onDirty={setSearching} onChoose={value=>{
+        <ReadingPlaceSearch placesOnly={quickPlace} places={places} onDirty={setSearching} onChoose={value=>{
           setPlace(value);setTitle(value.label);setSearching(false);
           if(quickPlace && !undatedDays)void save({date,start,title:value.label,minutes,place:value});
         }}/>

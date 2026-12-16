@@ -425,8 +425,13 @@ try {
   await openNote('随手记录');
   await page.clock.install();
 
-  await editor.click();
-  await page.keyboard.press('End');
+  // Extend the existing line. A click in the empty editor area creates another line.
+  await editor.focus();
+  await editor.evaluate(el=>{
+    const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode();
+    if(text?.nodeValue!=='在空白处写下一句话。')throw Error('unexpected initial paragraph');
+    getSelection().collapse(text,text.length);
+  });
   await page.keyboard.insertText('后来补充了第二句。');
   await stop('随手记录的起点').waitFor({state:'detached'});
   await page.clock.fastForward(119_000);
@@ -494,6 +499,16 @@ try {
     if (viewport.width===390) await shot('story-map-long-titles', map);
   }
   await page.setViewportSize(desktopViewport);
+  // Capture screenshots after the retry check. Reloading removes the in-memory test host.
+  await openList();
+  await page.evaluate(() => { window.quandeckDesktop = window.storyHost; window.failStoryRequest = true; });
+  await openNote('出发前的旅行手记');
+  await stop('市场分析').focus();
+  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).waitFor();
+  await tip.getByRole('status').getByText('摘要暂不可用，请重试。').waitFor();
+  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).getByRole('button',{name:'重试'}).click();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes
+    .find(note => note.id === 'story-sample-1').storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   if (output) {
     await openList();
     const featureTitle = '内容发现产品研究';
@@ -525,15 +540,6 @@ try {
     await shot('story-map-desktop');
     await shot('story-map-scene', map);
   }
-  await openList();
-  await page.evaluate(() => { window.quandeckDesktop = window.storyHost; window.failStoryRequest = true; });
-  await openNote('出发前的旅行手记');
-  await stop('市场分析').focus();
-  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).waitFor();
-  await tip.getByRole('status').getByText('摘要暂不可用，请重试。').waitFor();
-  await page.getByRole('alert').filter({hasText:'测试 Agent 暂时断开'}).getByRole('button',{name:'重试'}).click();
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).notes
-    .find(note => note.id === 'story-sample-1').storyMapPlan?.plan?.sections?.length === 5, libraryKey);
   assert.deepEqual(errors, []);
   console.log('Passed story-map interactions, automatic Agent summaries, note cache and retry.');
 } finally {

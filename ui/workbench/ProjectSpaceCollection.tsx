@@ -1,3 +1,5 @@
+import {collectionCopy} from '../../src/data/collectionCopy';
+import inn from '../../src/assets/route-landmarks/machiya-inn.webp';
 import {CollectionReading} from './CollectionReading';
 import {previewTitle} from './previewText';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
@@ -22,7 +24,7 @@ import { fileSize } from '../../src/data/outputFiles';
 import {makeSelection, type KnowledgeLibrary, type NoteSelection} from '../../src/data/knowledgeNotes';
 import type { Snapshot } from '../../src/data/types';
 import { downloadMaterialFile, MaterialFileBody } from './MaterialPreview';
-import { FormatGlyph, formatsFor, materialFormat, singleLink } from './collectionPresentation';
+import { CollectionGlyph, FormatGlyph, formatsFor, materialFormat, singleLink } from './collectionPresentation';
 import { ProjectCollectionFileSample } from './ProjectCollectionFileSample';
 import { ProjectMaterialInsightLabel, ProjectMaterialInsights } from './ProjectMaterialInsights';
 import {
@@ -54,6 +56,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
   const href=!place && singleLink(item);
   const body=href?item.text.trim().split('\n').slice(1).join('\n').trim():item.text;
   const date=formatDate(item.at);
+  const copy=collectionCopy(item);
   function openSource() {
     const source=library.notes.find(note=>note.id===item.noteId);
     if(!item.noteId || !onOpenNote)return;
@@ -67,10 +70,11 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
     onOpenNote(item.noteId,undefined,filing?.lineIndex,filing?.text,record?.selection ?? fallback);
   }
   return <article className="qsc-reader" aria-label="资料阅读">
-    <header className="qsc-reader-head">
+    <header className="qsc-reader-head" data-stays={copy.stays || undefined}>
+      {copy.stays && <img src={inn} alt="" className="qcr-inn"/>}
       <button type="button" className="qsc-reader-back" onClick={onBack}><Icon name="chevron-left" size={14}/>资料列表</button>
-      <div className="qsc-reader-byline"><span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span>{date && <time dateTime={item.at}>{date}</time>}</div>
-      <h3 title={item.title}>{item.flight?item.title:previewTitle(item.title)}</h3>
+      <div className="qsc-reader-byline"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span>{date && <time dateTime={item.at}>{date}</time>}</div>
+      <h3>{copy.title}</h3>
       <div className="qsc-attribution">
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
@@ -78,7 +82,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
         {!item.flight && <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>}
       </div>
     </header>
-    <div className="qsc-reading-body">
+    <div className="qsc-reading-body" hidden={copy.summary===''}>
       {href && <><LinkCard url={href} label={new URL(href).hostname}/><SavedDirectionsMap text={href}/></>}
       {(body || item.flight) && <CollectionReading item={item} body={body} related={related} choose={choose}/>}
       {files.length>1 && <label className="qsc-file-chooser">附件<select value={fileIndex} onChange={event=>{setFileIndex(Number(event.target.value));setDownloadError('');}}>
@@ -91,7 +95,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
       </section>}
       {!body && !href && !files.length && <p className="qsc-muted">这份资料只有标题。</p>}
     </div>
-    <details className="qcr-insights" open={item.answerSnapshot || /\|[ :]*-{2,}/.test(item.text)?undefined:true}><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
+    <details className="qcr-insights"><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
   </article>;
 }
 
@@ -222,11 +226,14 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
         {visible.length>0?<div className={folderId?'qsc-split':'qsc-card-preview'}>
           <div className={folderId?'qsc-browser':undefined}><ul className="qsc-list" aria-label={folderId?'资料列表':'资料卡片'}>{visible.slice(0,limit).map(item=>{
             const file=item.files?.[0];
+            const copy=collectionCopy(item);
             const ticket=!folderId && item.flight;
             return <li key={item.id} className={ticket?'qsc-flight':undefined} data-selected={!!folderId && item.id===active?.id}>
               <button type="button" className="qsc-item" onClick={()=>choose(item)} aria-current={(!!folderId && item.id===active?.id) || undefined}>
-                <span className="qsc-card-meta"><span><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</span><time dateTime={item.at}>{formatDate(item.at)}</time></span>
-                <strong title={item.title}>{item.flight?item.title:previewTitle(item.title)}</strong>{!ticket && !file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
+                <span className="qsc-card-meta"><span>{copy.stays?<><CollectionGlyph name="bed" size={15}/>住宿</>:<><FormatGlyph format={formatsFor(item)[0]}/>{materialFormat(item)}</>}</span><time dateTime={item.at}>{formatDate(item.at)}</time></span>
+                <strong title={copy.title}>{copy.title}</strong>
+                {copy.summary!==undefined ? copy.summary && <span className="qsc-sample-prose">{copy.summary}</span>
+                  : !ticket && !file && <CollectionTextPreview text={item.text} title={item.title} quote={!!item.quoteId} sample/>}
               </button>
               {ticket && <FlightItineraryCard fields={ticket}/>}
               {file && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,file)}/>}
@@ -246,7 +253,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       days={readTripPlan(library,snapshot.project.id,snapshot.project.name).days} onClose={()=>setComposeTrip(false)}
       onSaved={destination=>{setComposeTrip(false);onOpenTrip(destination);}}/>}
     {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={()=>{go(folderId);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
-    {removal && createPortal(<ConfirmDialog className="qcl-confirm" destructive title={removal.kind==='folder'?'删除收藏夹？':'移出项目收藏？'} subject={removal.kind==='folder'?removal.folder.name:removal.item.title}
+    {removal && createPortal(<ConfirmDialog className="qcl-confirm" destructive title={removal.kind==='folder'?'删除收藏夹？':'移出项目收藏？'} subject={removal.kind==='folder'?removal.folder.name:collectionCopy(removal.item).title}
       text={removal.kind==='folder'?'夹内资料仍可在「全部资料」中查看。':'仅移除这份资料在本项目中的收藏，来源内容会保留。'} confirmLabel={removal.kind==='folder'?'确认删除':'确认移除'}
       error={removeError} busy={removing} onClose={()=>setRemoval(undefined)} onConfirm={()=>void remove()}/>,document.body)}
     {panel && <CollectionOrganizer key={panel.mode} panel={panel} setPanel={setPanel} items={items} index={index} project={snapshot.project}/>}

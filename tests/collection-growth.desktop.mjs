@@ -91,4 +91,39 @@ try{
  await again.locator('article summary').first().press('Enter');
  await again.locator('.qr-directions').waitFor();
  console.log('PASS SQLite restart, route, keyboard expand, undo, preserved edits',folder);
+
+ const original='听涛旅馆：海湾温泉附近，客房露天浴池需确认。\n溪岸旅店：小河老街附近，步行 8 分钟。';
+ await page.evaluate(async body=>{
+   const h=window.quandeckDesktop;
+   const old=await h.readKnowledge(),library=JSON.parse(old);
+   const note=library.notes.find(n=>n.id==='fixture');
+   note.records.push({id:'stays',createdAt:new Date().toISOString(),project:note.records[0].project,body,title:body.split('\n')[0]});
+   if(!await h.compareKnowledge(old,JSON.stringify(library)))throw Error('fixture conflict');
+ },original);
+ await page.reload();
+ await openProject();await btn(/资料收藏/).click();await btn('笔记预览').click();
+ await btn(/2 家住宿备选/).click();
+ await btn('小河老街').click();
+ assert.equal(await page.locator('.qcr-shortlist li h4').innerText(),'溪岸旅店');
+ await page.locator('.qcr-prose summary').press('Enter');
+ assert.equal(await page.locator('.qcr-prose blockquote').textContent(),original);
+ await btn('帮你记').click();await btn('接驳测试笔记').click();
+ await btn('配置地点 · 未记录地点').click();
+ const picker=page.locator('dialog.qr-place-picker[open]');
+ const search=picker.getByRole('combobox',{name:'搜索地点或地址'});
+ await search.click();await search.press('ArrowDown');
+ assert.equal(await picker.getByRole('listbox').count(),0);
+ await search.fill('35, 135');
+ await picker.getByRole('option').first().click();
+ await btn('保存',picker).click();await picker.waitFor({state:'detached'});
+ await btn(/查看地点或路线 · 35, 135/).waitFor();
+ await close();await launch();
+ const restored=await read();
+ assert.equal(restored.find(r=>r.id==='stays').body,original);
+ await btn('帮你记').click();await btn('接驳测试笔记').click();
+ await btn(/查看地点或路线 · 35, 135/).waitFor();
+ await openProject();await btn(/资料收藏/).click();await btn('笔记预览').click();
+ await btn(/2 家住宿备选/).click();
+ assert.equal(await page.locator('.qcr-shortlist li').count(),2);
+ console.log('PASS native shortlist, original text, typed place, save, reopen, unchanged SQLite source');
 } catch(e){console.error(e);console.error((await page?.locator('body').innerText())?.slice(-700));process.exitCode=1}finally{if(child?.exitCode===null)await close()}

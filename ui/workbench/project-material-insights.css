@@ -88,3 +88,6 @@
   .qmi-feature {gap:12px;padding:14px;}
   .qmi-sections {margin-inline:14px;}
 }
+
+.qmi-panel>.qmi-sections:first-child {border-top:0}
+.qmi-sections>.qmi-category {justify-self:start}

@@ -46,7 +46,7 @@ function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string
   const sourceLabel=cached?.provider==='示例解读'?'示例解读':cached ? 'AI 整理 · '+cached.provider : undefined;
   const date = Number.isFinite(Date.parse(item.at)) ? materialDate.format(new Date(item.at)) : undefined;
   return <section className="qmi-panel" aria-label="资料解读" aria-busy={pending}>
-    <header className="qmi-feature">
+    {!!item.files?.length && <header className="qmi-feature">
       <div className="qmi-feature-image" aria-hidden="true">
         <FormatGlyph format={formatsFor(item)[0]}/>
         {image && <ProjectCollectionFileSample source={collectionFile(snapshot.project.id,item,image)}/>}
@@ -59,8 +59,9 @@ function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string
         </div>
         {cached?.category && <span className="qmi-tag qmi-category">{cached.category}</span>}
       </div>
-    </header>
+    </header>}
     <div className="qmi-sections">
+      {!item.files?.length && cached?.category && <span className="qmi-tag qmi-category">{cached.category}</span>}
       {cached ? <>
         <section aria-label="要点">
           <div className="qmi-section-title">
@@ -80,10 +81,10 @@ function Insight({item,snapshot,library,fingerprint}:Props & {fingerprint:string
         {cached.retryableFiles && host?.distillProjectMaterial && <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}>
           {pending?'正在读取…':'重试读取附件'}</button>}
       </> : <>
-        {excerpt && <section aria-label="原文摘录"><h5>原文摘录</h5><blockquote>{excerpt}</blockquote></section>}
+        {!!item.files?.length && excerpt && <section aria-label="原文摘录"><h5>原文摘录</h5><blockquote>{excerpt}</blockquote></section>}
         <div className="qmi-generate">
           {host?.distillProjectMaterial ? <>
-            <p className="qmi-muted">根据正文和附件文字提取要点与建议用途。</p>
+            <p className="qmi-muted">{item.files?.length?'从正文和附件中提取要点，整理可用之处。':'从这条收藏中提取要点，整理可用之处。'}</p>
             <button type="button" className="qmi-action" disabled={pending} onClick={()=>void generate()}><Icon name="ask-ai" size={14}/>
               {pending?'正在整理…':error?'重试整理':'AI 整理'}</button>
           </> : <p className="qmi-muted">在桌面端连接 Agent 后，可整理这条资料。</p>}

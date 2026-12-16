@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../src/components/ui/Icon';
 import { ReadingPlaceSearch, PlaceThumb } from './ReadingPlaceSearch';
@@ -18,13 +18,15 @@ interface DraftStop {id:string; place:ReadingStop}
 
 export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) {
   const [places,setPlaces] = useState<ReadingPlace[]>([]);
-  useEffect(()=>{
-    let active=true;
+  const requested=useRef(false);
+  function searchChanged(changed:boolean,query:string) {
+    setDirty(changed);
+    if(!changed || requested.current || !query.trim())return;
+    requested.current=true;
     void readKnowledge().then(library=>{
-      if (active) setPlaces(library.notes.filter(note=>!note.archivedAt).flatMap(note=>notePlaces(note.body)));
-    }).catch(()=>{});
-    return ()=>{active=false;};
-  },[]);
+      setPlaces(library.notes.filter(note=>!note.archivedAt).flatMap(note=>notePlaces(note.body)));
+    }).catch(()=>{requested.current=false;});
+  }
   const [rows,setRows]=useState<DraftStop[]>(()=>(value?.stops||[]).map((place,i)=>({id:'saved-'+i,place:{...place}})));
   const [editingStop,setEditingStop]=useState<string|undefined>(()=>
     initialStop!==undefined && value?.stops[initialStop] ? 'saved-'+initialStop : undefined);
@@ -116,13 +118,13 @@ export function ReadingPlacePicker({value,initialStop,onConfirm,onClose}:Props) 
             </div>
           </li>;
         })}</ol>}
-        {searching && <ReadingPlaceSearch key={editingStop??'new'} initialQuery={originalPlace?.label} places={places} onDirty={setDirty} onChoose={choose}/>}
-        <div className="qr-place-actions">
-          {searching ? rows.length>0 && <button className="qr-place-add" type="button" onClick={()=>{setSearching(false);setDirty(false);setEditingStop(undefined);focusList.current=true;}}>{editingStop?'保留原地点':'取消添加'}</button>
+        {searching && <ReadingPlaceSearch picker key={editingStop??'new'} initialQuery={originalPlace?.label} places={places} onDirty={searchChanged} onChoose={choose}/>}
+        {rows.length>0 && <div className="qr-place-actions">
+          {searching ? <button className="qr-place-add" type="button" onClick={()=>{setSearching(false);setDirty(false);setEditingStop(undefined);focusList.current=true;}}>{editingStop?'保留原地点':'取消添加'}</button>
             : <button ref={add} className="qr-place-add" type="button" onClick={()=>{setExpanded(undefined);setSearching(true);}}><Icon name="plus" size={14}/>添加地点</button>}
-        </div>
+        </div>}
         {error && <p className="qr-place-error" role="alert">{error}</p>}
-        <button type="submit" className="qr-place-save" disabled={saving||!rows.length||dirty||invalid||rows.some(r=>!r.place.label.trim())}>{saving?'保存中…':'保存'}</button>
+        {rows.length>0 && <button type="submit" className="qr-place-save" disabled={saving||dirty||invalid||rows.some(r=>!r.place.label.trim())}>{saving?'保存中…':'保存'}</button>}
       </fieldset>
     </form>
   </dialog>,document.body);

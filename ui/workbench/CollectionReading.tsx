@@ -1,3 +1,5 @@
+import {collectionCopy} from '../../src/data/collectionCopy';
+import {CollectionProse} from './CollectionProse';
 import {useState} from 'react';
 import {collectionSections,collectionTopic} from '../../src/data/collectionReading';
 import type {ProjectCollectionItem} from './projectSpaceCollectionData';
@@ -33,7 +35,7 @@ function SavedCards({item}:{item:ProjectCollectionItem}){
 }
 
 export function collectionLabel(item:ProjectCollectionItem){
-  return item.flight?'航班':item.answerSnapshot?.cards?.some(c=>c.kind==='route')?'路线':collectionTopic(item.text)||item.noteTitle||'其他收藏';
+  return item.flight?'航班':collectionCopy(item).stays?'住宿':item.answerSnapshot?.cards?.some(c=>c.kind==='route')?'路线':collectionTopic(item.text)||item.noteTitle||'其他收藏';
 }
 
 function OsakaSketch({minutes}:{minutes?:string}){
@@ -53,6 +55,8 @@ function OsakaSketch({minutes}:{minutes?:string}){
 
 export function CollectionReading({item,body=item.text,related=[],choose}:{item:ProjectCollectionItem;body?:string;related?:ProjectCollectionItem[];choose?:(item:ProjectCollectionItem)=>void}){
   if(item.flight)return <FlightItineraryCard fields={item.flight}/>;
+  const copy=body===item.text ? collectionCopy(item) : undefined;
+  if(copy?.rows || copy?.paragraphs)return <CollectionProse copy={copy} original={body}/>;
   const cards=item.answerSnapshot?.cards;
   const rich=item.answerSnapshot || /\|[ :]*-{2,}/.test(body);
   if(!rich)return <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>;

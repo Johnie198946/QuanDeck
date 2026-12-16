@@ -18,24 +18,52 @@ const nearby = catalog.rows.map(([rawName,rawLat,rawLon,category,alias]) => {
   return {choice:{place,detail,origin:'local'} as PlaceChoice, search:normalize([label, alias,kind,'上海市'].join(' '))};
 });
 export function keyOfPlace(p: ReadingPlace) {
-  return p.lat !== undefined && p.lon !== undefined ? `${p.lat.toFixed(5)}:${p.lon.toFixed(5)}` : p.url || normalize(p.label);
+  return p.placeId || (p.lat !== undefined && p.lon !== undefined ? JSON.stringify([normalize(p.label),p.lat.toFixed(5),p.lon.toFixed(5)]) : p.url || JSON.stringify([normalize(p.label),normalize(p.address || p.label)]));
 }
 export function describePlace(p: ReadingPlace) {
   if (p.address && p.address !== p.label) return p.address;
   if (p.lat !== undefined && p.lon !== undefined) return `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
   return p.url ? '地图链接' : '手动地址 · 未定位';
 }
+// A literal match wins over a loose abbreviation. Match whole query tokens
+// before trying a short gap inside a single name (京站 → 京都站).
+const fold = (text:string) => normalize(text).normalize('NFD').replace(/(?<=\p{Script=Latin})\p{M}+/gu,'').normalize('NFC').replace(/[\s,，、·\-_.]+/gu,'');
+function nearName(name:string,term:string) {
+  if(term.length<2 || term.length>48)return false;
+  for(let start=name.indexOf(term[0]);start>=0;start=name.indexOf(term[0],start+1)){
+    let cursor=start+1;
+    for(let i=1;i<term.length;i++){
+      const index=name.indexOf(term[i],cursor);
+      if(index<0 || index-start-i>3)break;
+      if(i===term.length-1)return true;
+      cursor=index+1;
+    }
+  }
+  return false;
+}
+
+function relevance(place:ReadingPlace,terms:string[],extra='') {
+  const name=fold(place.label),query=terms.join('');
+  if(name===query)return 0;
+  if(name.startsWith(query))return 1;
+  if(name.includes(query))return 2;
+  if(terms.every(t=>name.includes(t)))return 3;
+  const address=fold(place.address||'');
+  if(terms.every(t=>address.includes(t)||name.includes(t)||extra.includes(t)))return 4;
+  return terms.every(t=>name.includes(t)||nearName(name,t))?5:6;
+}
+const termsOf=(text:string)=>normalize(text).split(/\s+/).map(fold).filter(Boolean);
+
 export function localChoices(query:string, places:ReadingPlace[] = [],includeNearby=true):PlaceChoice[] {
-  const search = normalize(query);
-  const terms = search.split(/\s+/).filter(Boolean);
+  const terms=termsOf(query);
+  if(!terms.length)return [];
   const known = places.map(place=>({
-    choice:{place,detail:describePlace(place),origin:'local'} as PlaceChoice,
-    search:normalize([place.label,place.address].filter(Boolean).join(' ')),
+    choice:{place,detail:describePlace(place),origin:'local'} as PlaceChoice,search:'',
   }));
-  const matches = (includeNearby ? [...known,...nearby] : known).filter(item=>terms.every(term=>item.search.includes(term)));
-  if (search) matches.sort((a,b)=>Number(normalize(b.choice.place.label)===search)-Number(normalize(a.choice.place.label)===search)
-    || Number(normalize(b.choice.place.label).startsWith(search))-Number(normalize(a.choice.place.label).startsWith(search)));
-  return uniqueChoices(matches.map(i=>i.choice)).slice(0,7);
+  const ranked=(includeNearby ? [...known,...nearby] : known).map(({choice,search})=>({
+    choice,score:relevance(choice.place,terms,search && fold(search)),
+  })).filter(row=>row.score<6).sort((a,b)=>a.score-b.score);
+  return uniqueChoices(ranked.map(row=>row.choice)).slice(0,7);
 }
 export function uniqueChoices(choices:PlaceChoice[]) {
   const seen = new Set<string>();
@@ -45,6 +73,48 @@ export function uniqueChoices(choices:PlaceChoice[]) {
     seen.add(key);
     return true;
   });
+}
+
+function plainName(p:ReadingPlace) {
+  return !p.placeId && !p.url && p.lat===undefined && (!p.address || fold(p.address)===fold(p.label));
+}
+function sameSuggestion(a:ReadingPlace,b:ReadingPlace) {
+  if(keyOfPlace(a)===keyOfPlace(b))return true;
+  if(a.placeId && b.placeId)return false;
+  if(fold(a.label)===fold(b.label)) {
+    if(plainName(a)||plainName(b))return true;
+    if(a.lat!==undefined && b.lat!==undefined && a.lon!==undefined && b.lon!==undefined)
+      return Math.hypot(a.lat-b.lat,a.lon-b.lon)<0.00025;
+    return !!a.address && !!b.address && fold(a.address)===fold(b.address);
+  }
+  // A manual "city + station" alias can be folded into a precise result
+  // only if that city is also present in its name or address.
+  const [manual,located]=plainName(a) && (!plainName(b)||a.label.length>b.label.length)?[a,b]:[b,a];
+  if(!plainName(manual))return false;
+  const parts=manual.label.trim().match(/^(.+?[市区县])\s+(.+)$/u);
+  if(!parts||fold(parts[2])!==fold(located.label))return false;
+  const city=fold(parts[1].slice(0,-1));
+  return city.length>=2 && (fold(located.label).startsWith(city)||fold(located.address||'').includes(city));
+}
+
+export function placeMatches(query:string,remote:PlaceChoice[],local:PlaceChoice[]) {
+  const terms=termsOf(query);
+  if(!terms.length)return [];
+  const combined:PlaceChoice[]=[];
+  for(const item of [...remote,...local]){
+    const index=combined.findIndex(row=>sameSuggestion(row.place,item.place));
+    if(index<0)combined.push(item);
+    else {
+      const current=combined[index].place;
+      if(plainName(current) && (!plainName(item.place)||item.place.label.length<current.label.length))combined[index]=item;
+      else if(!current.address && item.place.address && !plainName(item.place) && keyOfPlace(current)===keyOfPlace(item.place)) {
+        // Search can return a thumbnail before the address. Reuse only a verified match.
+        combined[index]={...combined[index],place:{...current,address:item.place.address},detail:item.place.address};
+      }
+    }
+  }
+  // Preserve provider ranking among translated results with no literal hit.
+  return combined.sort((a,b)=>relevance(a.place,terms)-relevance(b.place,terms));
 }
 const pairPattern = /^([+-]?\d+(?:\.\d+)?)\s*[,，]\s*([+-]?\d+(?:\.\d+)?)$/;
 function coordinates(s:string) {

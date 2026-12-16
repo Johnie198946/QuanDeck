@@ -1,0 +1,26 @@
+/* Keep the title, source and thumbnail together, even in the narrow reader. */
+.qsc-reader-head[data-stays] {position:relative; padding-inline-end:clamp(86px,11cqi,136px); min-height:120px}
+.qcr-inn {position:absolute; inset-inline-end:0; top:0; width:clamp(78px,10cqi,120px); aspect-ratio:1; object-fit:contain; pointer-events:none}
+.qsc-reader .qsc-reader-byline>span,.qsc-item .qsc-card-meta>span {display:inline-flex;gap:6px;align-items:center}
+.qcr-prose {color:var(--qr-ink);overflow-wrap:anywhere;container-type:inline-size}
+.qcr-prose p {margin:0; font-size:15px; line-height:1.8; color:color-mix(in srgb,var(--qr-ink) 80%,var(--qr-surface))}
+.qcr-prose>p+p {margin-top:12px}
+.qcr-areas {display:flex;gap:7px;flex-wrap:wrap;margin:0 0 6px}
+.qcr-prose .qcr-areas button {border:1px solid var(--qr-line);color:var(--qr-ink);background:var(--qr-surface);font:inherit;font-size:13px;line-height:1.4;font-weight:550;min-height:33px;padding:6px 14px;cursor:pointer;border-radius:99px;transition:background .16s}
+.qcr-prose .qcr-areas button:hover {background:var(--qr-hover)}
+.qcr-prose .qcr-areas button[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface);border-color:var(--qr-ink)}
+.qcr-shortlist ol {padding:0; margin:0; list-style:none}
+.qcr-shortlist li {display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:baseline;padding:17px 0}
+.qcr-shortlist li+li {border-top:1px solid var(--qr-line)}
+.qcr-shortlist li>span {font-size:13px;font-weight:550;text-align:center;font-variant-numeric:tabular-nums;color:var(--qr-muted)}
+.qcr-shortlist h4 {margin:0 0 4px;color:var(--qr-ink);font-size:17px;font-weight:650;line-height:1.45}
+.qcr-prose>details>summary,.qcr-insights>summary {display:flex;align-items:center;gap:6px;width:fit-content;list-style:none;cursor:pointer;font-size:13px;color:var(--qr-muted);padding:8px 0}
+.qcr-prose>details>summary::after,.qcr-insights>summary::after {content:'';width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-1px) rotate(45deg)}
+.qcr-prose>details[open]>summary::after,.qcr-insights[open]>summary::after {transform:translateY(1px) rotate(225deg)}
+.qcr-prose blockquote {font-size:14px;line-height:1.8;white-space:pre-wrap;color:var(--qr-muted);padding-left:14px;border-left:2px solid var(--qr-line);margin:6px 0 16px}
+.qsc-reader .qcr-insights {margin-top:8px;border-top:1px solid var(--qr-line);padding-top:8px}
+.qsc-reader .qcr-insights>summary {font-size:13px}
+@container (max-width:420px){
+  .qcr-shortlist li {gap:6px;grid-template-columns:21px minmax(0,1fr)}
+  .qcr-prose .qcr-areas button {padding:5px 10px}
+}

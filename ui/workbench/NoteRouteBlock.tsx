@@ -179,7 +179,7 @@ export function NoteRouteBlock({noteId,blockId,versionId,title,onSave,onRemove}:
               <button type="button" aria-label={'移除'+label} onClick={()=>setRows(previous=>previous.filter(r=>r.id!==row.id))}><Icon name="close" size={14}/></button>
             </div>}
           </div>
-          {picker?.id===row.id && <ReadingPlaceSearch inline placesOnly places={noPlaces} initialQuery={picker.initialQuery} onChoose={(p,query)=>choose(row,p,query)}
+          {picker?.id===row.id && <ReadingPlaceSearch placesOnly places={noPlaces} initialQuery={picker.initialQuery} onChoose={(p,query)=>choose(row,p,query)}
               onDirty={(_,query)=>{
                 setRows(previous=>previous.map(item=>item.id===row.id && query!==(item.place?.label ?? item.query) ? {...item,place:undefined,query}:item));
                 setError('');
