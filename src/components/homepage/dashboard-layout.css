@@ -93,10 +93,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules {
   .qh-entry-origin .qh-schedule-links > button[aria-label] { width: 26px; padding: 0; justify-content: center; border-radius: 5px; }
   .qh-entry-origin .qh-schedule-links > button:hover { background: var(--qr-hover); }
   .qh-entry-title:focus-visible { outline-color: var(--qr-accent); }
-  .qh-log-actions .qr-write-progress {
-    background: var(--qr-surface); color: var(--qr-ink); border: 1px solid var(--qr-line);
-  }
-  .qh-log-actions .qr-write-progress:hover { background: var(--qr-hover); }
 
   .qhp-controls { padding-bottom: 12px; margin-bottom: 12px; border-color: var(--qr-line); }
   .qhb-lanes { align-items: start; scrollbar-color: var(--qr-line) transparent; }

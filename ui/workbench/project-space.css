@@ -167,3 +167,9 @@
   .qspace-top .qd-header-end {grid-column:2;grid-row:1;}
   .qspace-top .qspace-nav {grid-column:1 / -1;grid-row:2;}
 }
+
+.qspace-answers {display:grid;gap:10px;padding:18px;border:1px solid var(--qs-line);border-radius:var(--qs-radius);background:var(--qs-surface)}
+.qspace-answers>strong {font-size:14px}
+.qspace-answers>button:not(.qspace-guide-open) {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;text-align:left;overflow-wrap:anywhere}
+.qspace-answers>button:not(.qspace-guide-open):hover span {text-decoration:underline}
+.qspace-answers>button>svg {flex:none}

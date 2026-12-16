@@ -1,3 +1,4 @@
+import {ObsidianLogo} from '../ui/ObsidianLogo';
 import {MarkdownVaultSettings} from './MarkdownVaultSettings';
 import { testsModelReply } from '../../integration/contracts';
 import { refreshWorkBuddyReceipt } from '../../integration/agentConnectionReplacement';
@@ -213,7 +214,7 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
         setSection(sections[next].id); setMessage('');
         tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
       }}>
-        {sections.map(item => <button type="button" role="tab" key={item.id} id={`${id}-${item.id}-tab`} aria-selected={section === item.id} aria-controls={`${id}-${item.id}-panel`} tabIndex={section === item.id ? 0 : -1} className={section === item.id ? 'is-active' : ''} onClick={() => { setSection(item.id); setMessage(''); }}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}
+        {sections.map(item => <button type="button" role="tab" key={item.id} id={`${id}-${item.id}-tab`} aria-selected={section === item.id} aria-controls={`${id}-${item.id}-panel`} tabIndex={section === item.id ? 0 : -1} className={section === item.id ? 'is-active' : ''} onClick={() => { setSection(item.id); setMessage(''); }}>{item.id==='library'?<ObsidianLogo/>:<Icon name={item.icon} size={17} />}<span>{item.label}</span></button>)}
       </div>
       <small className="qd-settings-version">QuanDeck {appVersion}</small>
     </aside>

@@ -1,3 +1,4 @@
+import {currentRelayReply,replyIncludesNoteInput} from '../relayReply';
 import {progressByTask,taskScope,taskForTodo} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
@@ -43,14 +44,14 @@ export interface BoardCard {
 }
 
 export function boardLanes(cards: readonly BoardCard[]) {
-  const hasReply = cards.some(card => card.queryLabel === '回复待确认');
+  const hasReply = cards.some(card => card.queryLabel === '回复待确认'||card.reason==='回复待确认');
   return (Object.keys(boardStates) as BoardState[]).map(state => [
     state, state === 'review' && hasReply ? '待处理' : boardStates[state],
   ] as const);
 }
 
 export function boardCardStatus(card: BoardCard) {
-  return card.queryLabel ?? boardStates[card.state];
+  return card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'?card.reason:boardStates[card.state]);
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -83,6 +84,13 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
   }
   if (node.workBucket === 'attention' || record?.status === 'blocked' || node.waitingForPeer)
     return {state:'blocked',reason:node.waitingForPeer ? '等待任务分工' : '执行受阻'};
+  if(!node.itemId && node.taskId && record?.status==='ready' && !record.latestSubmissionId && !record.requiresRevalidation){
+    const task=snapshot.tasks[node.taskId],answer=task?.inputs?.some(i=>i.noteSource) && currentRelayReply(snapshot,node.taskId);
+    if(answer && task.sessionIds.includes(answer.session.id) &&
+      task.inputs?.some(i=>i.noteSource && replyIncludesNoteInput(answer.session.runtime!,i.id,answer.round.at)) &&
+      !task.inputs.some(i=>!i.autoReviewCheckpointId && i.at>answer.round.at))
+      return answer.confirmed?{state:'running',reason:'已确认回复 · 待交付'}:{state:'review',reason:'回复待确认'};
+  }
   const running = node.workBucket === 'running' || record?.status === 'running' || attention?.kind === 'stalled';
   return {state:running ? 'running' : 'pending',reason:attention?.label,attention};
 }

@@ -766,6 +766,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {fileNotice && <p className="qd-writer-brush-hint" role="status">{fileNotice}</p>}
     <NoteWriter revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
       busy,
+      sending:(id,text)=>requests.some(r=>r.ideaId===id && r.state.status!=='failed' && r.question.trim()===text),
       ask:({id,question})=>{
         if (session.discarded) return '笔记已关闭，请重新打开再提问。';
         const body=session.view.body;
@@ -1132,7 +1133,7 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
       text="这篇笔记、待办提醒、关联的灵感与笔记附件将一起删除。已发到项目的独立任务和其他笔记共用的附件会保留。"
       confirmLabel="删除笔记" onConfirm={()=>void confirmDelete()} onClose={()=>{if(!deleteBusy)setDeleting(undefined);}} busy={deleteBusy} error={deleteError}/>}
     {reviewLayout && !inEditor ? <LibraryReview
-      mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory searchSlot={searchSlot} state={directory} onChange={setDirectory}
+      mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}
       onDelete={note => { setDeleteError(''); setDeleting(note); }}

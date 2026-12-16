@@ -511,6 +511,7 @@ export interface Snapshot {
   project: { id: string; name: string;
     /** A note selection proposed at creation is a reference until deliberately adopted. */
     goalSource?: 'selection' | 'human';
+    creationRecord?: import('./projectOrigins').CreationRecord;
     goalRevision?: number;
     goalHistory?: { revision:number; text:string; source?:'selection'|'human'; at:string }[];
     outcomeNoteTemplate?: import("./outcomeNoteTemplate").OutcomeNoteTemplate; memoryLocations?: { sourceDirectory?: string; repositoryUrl?: string; repositorySource?: { kind: 'human-review'|'task-input'|'task'|'project-description'|'git-origin'; recordId: string } }; notebookMemory?: import('./projectRelayMemory').ProjectNotebookMemory; creationFingerprint?: string; understanding?: import('./projectUnderstanding').ProjectUnderstanding; workspacePath?: string; workspaceIssues?: string[]; deletedAt?: string; timeZone?: string; description?: string; color?: string; createdAt?: string; deadline?: string; ownerName?: string; attachments?: OutputAttachment[] };

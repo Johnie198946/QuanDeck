@@ -1,3 +1,5 @@
+import {AcceptedResultNextStep} from '../../../ui/workbench/AcceptedResultNextStep';
+import type {ProjectRegisterTable} from '../../data/projectLedgerTable';
 import {ProjectDispatchPreview,TaskSources} from './ProjectDispatchPreview';
 import {useEffect,useState} from 'react';
 import type {Snapshot} from '../../data/types';
@@ -96,7 +98,7 @@ function NoteReply({snapshot,fact}:{snapshot:Snapshot;fact:ProjectWorkFact}){
     <ProgressBody text={latest.reply} note={note?.id===noteId?note:undefined} runId={reply.runId}/></section>;
 }
 
-export function TaskRecord(props:Editor & {row:LedgerRow;fact:ProjectWorkFact;onBack:()=>void;onTask:(key:string)=>void}){
+export function TaskRecord(props:Editor & {row:LedgerRow;table:ProjectRegisterTable;annotate:boolean;fact:ProjectWorkFact;onBack:()=>void;onTask:(key:string)=>void}){
   const {row,snapshot,fact,onBack,onTask}=props;
   const {start,form}=useEdit(props);
   const c=snapshot.collaboration;
@@ -104,6 +106,13 @@ export function TaskRecord(props:Editor & {row:LedgerRow;fact:ProjectWorkFact;on
   const active=new Set(taskAnnotationContext(snapshot,row.key).pins.map(pin=>pin.id));
   const annotations=c?.taskAnnotations?.filter(entry=>active.has(entry.id))??[];
   const mine=annotations.find(note=>note.author===LOCAL_PRINCIPAL);
+  const {table,annotate}=props;
+  const entry=table.rows.find(r=>r.key===row.key);
+  const incoming=table.transfers.filter(t=>t.targetTaskKey===row.key);
+  const files=table.files.filter(f=>entry?.fileIds.includes(f.id));
+  useEffect(()=>{
+    if(annotate && !row.archived)start({field:'note',row,text:mine?.text??'',revision:mine?.revision??0});
+  },[]);
   const updates=fact.updates;
   const previous=supersededProgress(updates);
   const read=c?.contextPackages.filter(item=>item.key===row.key && item.projectIndexHash).at(-1);
@@ -119,7 +128,16 @@ export function TaskRecord(props:Editor & {row:LedgerRow;fact:ProjectWorkFact;on
       <ul>{row.spec.criteria.map((text,i)=><li key={i}>{text}</li>)}</ul></details>}
     {!!row.dependencies.length && <div className="qm-ctx-links">前置任务
       {row.dependencies.map(key=><button type="button" key={key} onClick={()=>onTask(key)}>{c?.tasks[key]?.title??'来源已移除'}</button>)}</div>}
+    {!!entry?.following.length && <div className="qm-ctx-links">后续任务
+      {entry.following.map(key=><button type="button" key={key} onClick={()=>onTask(key)}>{c?.tasks[key]?.title??'历史任务'}</button>)}</div>}
+    {incoming.map(t=><p className="qm-ctx-next" key={t.id}>{t.current?'承接已验收版本':'来源已变化，需重新核对'} · {c?.artifacts.find(a=>a.id===t.sourceArtifactId)?.title} · {date(t.at)}</p>)}
+    {entry?.delivery && <details><summary>交付要求</summary><p>{entry.delivery}</p></details>}
     <TaskSources snapshot={snapshot} row={row}/>
+    {!!files.length && <details className="qm-register-index"><summary>材料索引 · {files.length}</summary>
+      {files.map(f=><div key={f.id}><strong>{f.name}</strong>
+        <small>{[f.evidence==='registered-attachment'?'已登记':'仅报告地址，未验证',f.type,f.size!=null?f.size+' 字节':''].filter(Boolean).join(' · ')}</small>
+        <small>{f.path||f.location.address||('附件编号 '+f.location.attachmentId)}</small>
+        {f.sha256 && <small>SHA-256　{f.sha256}</small>}</div>)}</details>}
     <ProjectDispatchPreview snapshot={snapshot} row={row}/>
     {fact.returned && <section><h4>最新退回意见</h4><ProgressBody text={fact.returned.note}/></section>}
     {row.blockReason && <section><h4>需要处理</h4><p>{row.blockReason}</p></section>}
@@ -146,6 +164,10 @@ export function TaskRecord(props:Editor & {row:LedgerRow;fact:ProjectWorkFact;on
       {([['已完成',handoff.content.completed],['工作决定',handoff.content.decisions],['剩余事项',handoff.content.remaining],['提交时的建议',handoff.content.nextSteps]] as const)
         .map(([label,lines])=>lines.length?<details key={label}><summary>{label}</summary>{lines.map((line,i)=><ProgressBody key={i} text={line}/>)}</details>:null)}
     </section>}
+    {fact.accepted && !form && entry?.artifact && <AcceptedResultNextStep s={snapshot} target={{
+      row:{projectId:snapshot.project.id,taskId:row.taskId,itemId:row.workItemId},scope:row.key,
+      submission:entry.submissionId??undefined,artifact:entry.artifact.id,version:entry.artifact.version,hash:entry.artifact.hash,
+    }} onOpenTask={(_,id)=>onTask(id)}/>}
     {read && <details className="qm-ctx-trace"><summary>最近一次派发 · {date(read.createdAt)}</summary>
       <p>要求 v{read.specRevision} · {read.sources.length} 份交付来源</p>
       {displayed && <p>当时的目标　{displayed.goal||'未填写'}</p>}
@@ -162,9 +184,11 @@ export function ProjectRules(props:Editor & {rules:ProjectMemory;onTask:(key:str
   const {start,form,edit}=useEdit(props);
   const ledger=snapshot.collaboration;
   return <div className="qm-ctx-board qm-ctx-rules">
+    <p className="qm-ctx-muted">母项目与子项目共享这些约定。每次派发都会带上适用的版本，新加入的 Agent 首次接手时即可读取。无需群发，也不会改写 Agent 的全局配置。</p>
     <section><div className="qm-ctx-row"><h3>已确认条件</h3>
       {!form && <button className="qm-ctx-action" type="button" onClick={()=>start({field:'rule',text:'',revision:0})}>
         <Icon name="plus" size={15}/>增加项目条件</button>}</div>
+      {form && ledger && <p className="qm-ctx-muted" role="status">本次调整涉及 {Object.values(ledger.tasks).filter(t=>t.activeRunId).length} 项执行和 {ledger.artifacts.length} 份历史成果，已保存的版本可追溯。</p>}
       {!edit?.rule && form}
       {!rules.constraints.length && !form && <p className="qm-ctx-muted">项目条件会随每项任务传递。单项说明可以写在任务台账的交接批注里。</p>}
       {rules.constraints.map(item=>{

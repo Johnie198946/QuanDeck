@@ -85,6 +85,8 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
     return {title:plan.title,count:all.length,excerpt:all.slice(0,3).map(item=>previewTitle(itineraryDisplayText(item.title))).join('、')};
   },[plan]);
   const showTrip=!!trip;
+  const answered=tasks.filter(card=>card.taskId && card.state==='done' && card.queryLabel==='已完成')
+    .sort((a,b)=>b.at.localeCompare(a.at));
   const index=projectCollectionIndex(library,project.id);
   const activeItemIds=new Set(items.map(item=>item.id));
   const activeFolders=index.folders.filter(folder=>folder.itemIds.some(id=>activeItemIds.has(id)));
@@ -158,7 +160,12 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
         <div className="qspace-side">
           <section className="qspace-exhibit">
             <div className="qspace-section-heading"><h2>成果笔记</h2><Icon name="list-bullets" size={16}/></div>
-            <button type="button" className="qspace-guide-link" onClick={()=>choose('guide')}>
+            {!showTrip && !guide.chapterCount && !guide.published && answered.length>0?<div className="qspace-answers">
+              <strong>已确认问答 · {answered.length}</strong>
+              {answered.slice(0,4).map(card=><button key={card.key} type="button" onClick={()=>openTask(card.taskId!)}>
+                <span>{card.title}</span><Icon name="chevron-right" size={14}/></button>)}
+              <button type="button" className="qspace-guide-open" onClick={()=>choose('guide')}>阅读成果笔记<Icon name="arrow-right" size={14}/></button>
+            </div>:<button type="button" className="qspace-guide-link" onClick={()=>choose('guide')}>
               <span className="qspace-guide-cover">
                 {cover && <img alt="" src={cover}/>}
                 <span className="qspace-guide-status"><Icon name="bookmark" size={12}/>{showTrip?'行程攻略':guide.published?'已发布':guide.confirmedBriefingCount ? (guide.confirmedBriefingCount===guide.chapterCount?'已确认汇报':'项目成果') : guide.chapterCount?'已验收':'待交付'}</span>
@@ -169,7 +176,7 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
                 <span className="qspace-guide-excerpt">{trip?.excerpt || (showTrip?items.slice(0,3).map(item=>previewTitle(item.title)).join('、'):'') || guide.excerpt || '任务交付后，在这里阅读成果'}</span>
                 <span className="qspace-guide-open">阅读成果笔记<Icon name="arrow-right" size={14}/></span>
               </span>
-            </button>
+            </button>}
           </section>
           <section className="qspace-recent-section">
             <CollectionPreviewHeader section title="最近收藏" onPreview={mode=>choose('collection',undefined,mode)}>

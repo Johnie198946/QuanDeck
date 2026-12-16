@@ -14,11 +14,13 @@ const blank = { situation: "", action: "", outcome: "", limitation: "" };
 export function ProjectReflection({
   snapshot,
   fixedArtifactId,
+  matchLesson,
 }: {
+  matchLesson?:string;
   snapshot: Snapshot;
   fixedArtifactId?: string;
 }) {
-  const { api } = useWorkdeck();
+  const { api,refreshProjects } = useWorkdeck();
   const [edit, setEdit] = useState<ProjectMemoryNote>();
   const [form, setForm] = useState(() => {
     if (!fixedArtifactId) return blank;
@@ -107,11 +109,12 @@ export function ProjectReflection({
       });
       if (!result.ok) throw new Error(result.message || "保存失败");
       pending.current = undefined;
+      await refreshProjects();
       setMessage(
         status === "withdrawn"
           ? "已撤回，历史版本仍可追溯"
           : status === "confirmed"
-            ? "已确认适用经验；不会改变项目规范"
+            ? "已确认适用经验，项目规范保持不变"
             : "已保存候选经验",
       );
       setEdit(undefined);
@@ -265,7 +268,8 @@ export function ProjectReflection({
       {!fixedArtifactId && !notes.length && (
         <p>尚无复盘经验。任务完成后，可从具体成果中提炼下一次能用的做法。</p>
       )}
-      {sortedNotes.slice(0, limit).map((note) => (
+      {matchLesson&&!notes.some(n=>n.noteId===matchLesson)&&<p>该条复盘已撤回。</p>}
+      {(matchLesson?sortedNotes.filter(n=>n.noteId===matchLesson):sortedNotes.slice(0, limit)).map((note) => (
         <article key={note.id}>
           <header>
             <strong>{note.situation}</strong>
@@ -362,7 +366,7 @@ export function ProjectReflection({
           )}
         </article>
       ))}
-      {notes.length > limit && (
+      {!matchLesson && notes.length > limit && (
         <button
           type="button"
           className="qd-btn ghost"

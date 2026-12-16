@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom';
 import type { Snapshot } from '../../src/data/types';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { Icon } from '../../src/components/ui/Icon';
-import type { ReviewTarget } from './monitorAnnotations';
-import { acceptedNextStepSource, nextStepRequestKey, type AcceptedNextSource } from '../../src/data/projections/acceptedNextStepSource';
+
+import { acceptedNextStepSource, nextStepRequestKey, type AcceptedNextSource, type AcceptedTarget } from '../../src/data/projections/acceptedNextStepSource';
 import './accepted-next-step.css';
 
 type OpenTask=(projectId:string,taskId:string)=>void;
-interface Props {s:Snapshot;target:ReviewTarget;onOpenTask?:OpenTask}
+interface Props {s:Snapshot;target:AcceptedTarget;onOpenTask?:OpenTask}
 
 export function AcceptedResultNextStep({s,target,onOpenTask}:Props) {
   const [editing,setEditing]=useState<AcceptedNextSource>();
@@ -21,7 +21,7 @@ export function AcceptedResultNextStep({s,target,onOpenTask}:Props) {
 }
 
 function NextStepDialog({source,current,snapshot,close,openTask}:{source:AcceptedNextSource;current?:AcceptedNextSource;snapshot:Snapshot;close:()=>void;openTask?:OpenTask}) {
-  const {api}=useWorkdeck();
+  const {api,refreshProjects}=useWorkdeck();
   const [goal,setGoal]=useState(''),[step,setStep]=useState<'goal'|'preview'|'saved'>('goal');
   const [result,setResult]=useState<{id:string;replayed:boolean}>();
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -49,6 +49,7 @@ function NextStepDialog({source,current,snapshot,close,openTask}:{source:Accepte
       const response=await api.createTaskFromHandoff(source.projectId,input);
       if(!response.ok||!response.taskId)throw Error(response.message||'暂未收到任务编号，可以重试。');
       setResult({id:response.taskId,replayed:!!response.replayed});setStep('saved');
+      void refreshProjects().catch(()=>setError('任务已创建，重新打开项目即可查看。'));
     } catch(cause) {setError(cause instanceof Error?cause.message:'未能创建下一步任务，请重试。');}
     finally {pending.current=false;setBusy(false);}
   }

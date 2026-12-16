@@ -1452,6 +1452,10 @@ if (ownsInstance) app.whenReady().then(async () => {
         !await (await ensureCore()).getProjectSnapshot(project)) throw Error('找不到来源或目标项目');
     return store.importDispatchFile(project, source, {name:path.basename(source), size, type:type || 'application/octet-stream'});
   });
+  handle('attachment-verify', (project, id) => {
+    if (maintenanceActive || typeof project !== 'string' || project === knowledgeFiles) throw Error('项目暂不可用');
+    return store.verifyProjectAttachment(project, id);
+  });
   handle('attachment-remove', (project, id) => {
     if (project === knowledgeFiles && knowledgeAttachment(readKnowledge(), undefined, id)) throw new Error('附件仍在笔记中');
     if (project === knowledgeFiles) graphFiles.forget(id);

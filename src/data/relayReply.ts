@@ -44,7 +44,7 @@ export function currentRelayReply(snapshot: Snapshot, taskId: string, itemId?: s
 }
 
 export function replyIncludesNoteInput(runtime: RuntimeExecutionMeta, inputId: string, at: string) {
-  const delivery = runtime.controlDeliveries?.['input:' + inputId];
+  const delivery = runtime.controlDeliveries?.[(runtime.workItemId?'item-input:':'input:') + inputId];
   return runtime.taskInputIds?.includes(inputId) ||
     (delivery?.status === 'sent' && Date.parse(at) >= Date.parse(delivery.sentAt || delivery.at));
 }
@@ -93,12 +93,14 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   const record = ledger?.tasks[taskId];
   if (!task?.inputs?.some(input => input.noteSource) || task.noteIntakeRequested || task.noteWork?.waitsFor.length) return;
   if (record && (record.archived || record.activeRunId || record.latestSubmissionId || record.requiresRevalidation ||
+      record.legacyCompletion || record.acceptedArtifactId || record.blockReason ||
       record.dependencies.length || !['ready','draft','paused'].includes(record.status))) return;
   if (Object.keys(snapshot.orchestrations?.[taskId]?.items ?? {}).length || currentDeliverySlots(snapshot,taskId).length) return;
   const reply = currentRelayReply(snapshot,taskId);
   if (!reply) return;
   const runtime = reply.session.runtime!;
-  if (task.inputs.some(input => !input.autoReviewCheckpointId && input.at > reply.round.at)) return;
+  if (!task.sessionIds.includes(reply.session.id) || task.inputs.some(input =>
+      !input.autoReviewCheckpointId && Date.parse(input.at) > Date.parse(reply.round.at))) return;
   let confirmedAt: string | undefined;
   if (declaredOutcomeTemplate({},[task]) === 'briefing') {
     if (Object.values(snapshot.outputs ?? {}).some(output => output.taskId === taskId)) return;
@@ -108,12 +110,27 @@ export function noteQueryOutcome(snapshot: Snapshot, taskId: string) {
   } else {
     if (!task.inputs.some(input => input.noteSource && !input.noteSource.answerRef &&
         replyIncludesNoteInput(runtime,input.id,reply.round.at))) return;
-    const deliverable = task.brief?.deliverable || snapshot.projectPlanning?.tasks[taskId]?.deliverable;
-    if (deliverable && deliverable !== noteReplyDelivery && deliverable !== noteDefaultDelivery) return;
+    const contracts=[task.brief?.deliverable,snapshot.projectPlanning?.tasks[taskId]?.deliverable].filter(Boolean);
+    if(contracts.some(value=>value!==noteDefaultDelivery&&value!==noteReplyDelivery))return;
+    const deliverable=contracts[0];
+    if(task.inputs.some(i=>i.noteSource?.answerRef) || Object.values(snapshot.outputs??{}).some(o=>o.taskId===taskId))return;
+    if(record && record.specRevision>1 && deliverable!==noteReplyDelivery)return;
+    if(task.inputs.some(i=>!i.autoReviewCheckpointId && !i.noteSource &&
+      ![noteReplyDelivery,noteDefaultDelivery].includes(noteRequirement(i.text).deliverable)))return;
     const spec = ledger?.specs.find(row => row.key === taskId && row.revision === record?.specRevision);
     const requirement = spec?.goal || task.originalTitle || task.title;
-    if (deliverable !== noteReplyDelivery && noteRequirement(requirement).deliverable !== noteReplyDelivery) return;
+    // Older paper-plane tasks stored the generic delivery and cloned the goal
+    // into criteria. The reviewed round is the result when there is no separate
+    // contract. Never infer completion for an edited specification or a file.
+    const inferred = noteRequirement(requirement).deliverable;
+    if (inferred !== noteReplyDelivery && inferred !== noteDefaultDelivery) return;
+    if (deliverable===noteDefaultDelivery || (!deliverable && inferred!==noteReplyDelivery)) {
+      if (deliverable !== noteDefaultDelivery || task.owner !== 'agent' ||
+          spec?.reason !== 'note-requirement' || spec.revision !== 1 ||
+          spec.criteria.join('\n') !== spec.goal) return;
+    }
     confirmedAt = replyConfirmationTime(snapshot,taskId,reply);
+    if(reply.confirmed && !confirmedAt && ledger?.events.some(e=>e.type==='relay_reply_confirmed' && e.taskKey===taskId))return;
   }
   return {confirmed:reply.confirmed, confirmedAt, label:reply.confirmed ? '已完成' as const : '回复待确认' as const,
     text:reply.round.reply, at:reply.round.at};

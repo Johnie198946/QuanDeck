@@ -148,6 +148,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   importNoteFile?(file: File): Promise<OutputAttachment | null>;
   saveAttachment(projectId: string, file: { name: string; type: string; bytes: ArrayBuffer; contentAddressed?: boolean }): Promise<OutputAttachment>;
   downloadAttachment(projectId: string, attachment: OutputAttachment): Promise<boolean>;
+  verifyProjectAttachment?(projectId:string, id:string):Promise<{sha256:string;verified:boolean}>;
   removeAttachment(projectId: string, id: string): Promise<void>;
   openRun(runId: string, targetSessionId?: string): Promise<void>;
   getRun(runId: string): Promise<RuntimeRunView>;

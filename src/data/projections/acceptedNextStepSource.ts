@@ -23,7 +23,8 @@ export function matchesAcceptedSource(snapshot:Snapshot, memory:TaskHandoffView,
     record.artifactId===expected.artifactId && record.artifactHash===expected.artifactHash && artifact.version===expected.version;
 }
 
-export function acceptedNextStepSource(snapshot:Snapshot,target:ReviewTarget) {
+export type AcceptedTarget=Omit<ReviewTarget,'row'> & {row:Pick<ReviewTarget['row'],'projectId'|'taskId'|'itemId'>};
+export function acceptedNextStepSource(snapshot:Snapshot,target:AcceptedTarget) {
   if(target.row.projectId!==snapshot.project.id || !target.artifact || target.version===undefined || !target.hash || !target.submission)return;
   const memory=getTaskHandoff(snapshot,target.scope,target.artifact);
   if(!memory?.reviewId || memory.record.taskId!==target.row.taskId ||

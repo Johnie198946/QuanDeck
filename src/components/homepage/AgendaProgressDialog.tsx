@@ -1,0 +1,79 @@
+import {useId,useLayoutEffect,useRef,type ReactNode} from 'react';
+import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
+import {ExperienceHint} from '../../../ui/workbench/ExperienceHint';
+import {ProgressCount} from '../projects/ProgressControls';
+import {ModalDialog,DialogCloseButton} from '../ui/ModalDialog';
+import {Icon} from '../ui/Icon';
+import type {AgendaEntry} from '../../data/agendaSchedule';
+import {ProjectMemoryButton} from '../projects/ProjectMemoryDialog';
+import type {Snapshot} from '../../data/types';
+import './agenda-progress.css';
+
+type Props={
+  entry:AgendaEntry; rows:{entry:AgendaEntry}[]; date:string; project?:Snapshot;
+  select:(key:string)=>void;onClose:()=>void;children:ReactNode;
+  experience?:{projectId?:string;sourceId?:string;text:string};
+};
+function sourceKey(row:AgendaEntry){
+  return 'noteId' in row?'note:'+row.noteId:JSON.stringify([row.projectId,row.subproject]);
+}
+export function AgendaProgressDialog({entry,rows,date,project,select,onClose,experience,children}:Props){
+  const heading=useRef<HTMLDivElement>(null);
+  const titleId=useId(),tree=useRef<HTMLDivElement>(null);
+  const sources=new Map<string,AgendaEntry[]>();
+  for(const {entry:item} of rows){
+    if(item.cancelled && item.key!==entry.key)continue;
+    const key=sourceKey(item),items=sources.get(key)??[];
+    if(!items.some(row=>row.key===item.key))items.push(item);
+    sources.set(key,items);
+  }
+  const selected=sourceKey(entry);
+  const all=[...sources.values()].flat().filter(row=>!row.cancelled);
+  useLayoutEffect(()=>{
+    const active=tree.current?.querySelector<HTMLButtonElement>('.q-work-progress-tasks button[aria-pressed=true]');
+    if(active && tree.current){
+      const a=active.getBoundingClientRect(),b=tree.current.getBoundingClientRect();
+      if(a.top<b.top||a.bottom>b.bottom)tree.current.scrollTop+=a.top-b.top-44;
+    }
+  },[entry.key]);
+  return <ModalDialog className="q-work-progress-dialog qh-agenda-dialog qa-progress" aria-labelledby={titleId}
+    onDismiss={onClose} dismissOnBackdrop>
+    <div className="q-progress-layout" data-extended>
+      <div className="q-progress-project">
+        <div className="q-progress-overview">
+          <div className="q-progress-eyebrow">日程进展
+            {project && 'taskId' in entry && entry.taskId && <ProjectMemoryButton snapshot={project} taskId={entry.taskId}/>}
+          </div>
+          <div className="q-progress-select"><strong>{Number(date.slice(5,7))} 月 {Number(date.slice(8))} 日</strong></div>
+          <ProgressCount done={all.filter(row=>row.done).length} total={all.length} label="当日日程完成度"/>
+        </div>
+        <div className="q-progress-tree" role="group" aria-label="当天的项目与笔记" ref={tree}>
+          {[...sources].map(([key,items])=><div key={key} data-selected={key===selected}>
+            <button type="button" className="q-progress-branch" aria-pressed={key===selected}
+              onClick={()=>{if(key!==selected)select((items.find(row=>!row.done)??items[0]).key);}}>
+              <Icon name={key===selected?'chevron-down':'chevron-right'} size={15}/>
+              <span>{items[0].source||'个人日程'}</span><small>{items.filter(row=>row.done).length}/{items.length}</small>
+            </button>
+            {key===selected && <div className="q-work-progress-tasks" role="group" aria-label="切换日程">
+              {items.map(row=><button key={row.key} type="button" title={row.title} aria-pressed={row.key===entry.key}
+                onClick={()=>select(row.key)}>
+                <i aria-hidden="true" data-done={row.done}>{row.done && <Icon name="check" size={10}/>}</i>
+                <span>{row.title}</span>
+              </button>)}
+            </div>}
+          </div>)}
+        </div>
+        <ProgressTrail done={all.filter(row=>row.done).length} total={all.length}/>
+      </div>
+      <div className="q-progress-page">
+        <header><span><Icon name={'noteId' in entry?'pencil':'folder'} size={15}/>{entry.source}</span>
+          <DialogCloseButton label="关闭详情" onClick={onClose}/></header>
+        <div className="q-progress-body" ref={heading} key={entry.key}>
+          <h2 id={titleId}>{entry.title}</h2>
+          {experience && <ExperienceHint host={heading} selector="h2" titleSelector="h2" title={entry.title} {...experience}/>}
+          {children}
+        </div>
+      </div>
+    </div>
+  </ModalDialog>;
+}

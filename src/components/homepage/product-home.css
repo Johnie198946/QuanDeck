@@ -79,26 +79,9 @@
 .qh-log-actions { display:flex; align-items:center; gap:12px; }
 .qh-log-actions button { display:inline-flex; align-items:center; gap:4px; min-height:24px; color:var(--qh-muted); font-size:12px; }
 .qh-log-actions button:hover,.qh-log-actions button[aria-expanded=true] { color:var(--qh-blue); }
-.qh-log-latest,.qh-log-history li { display:flex; align-items:baseline; gap:8px; }
-.qh-log-latest { margin-top:4px; font-size:13px; }
-.qh-log time { flex:none; color:var(--qh-muted); font-size:11px; font-variant-numeric:tabular-nums; }
-.qh-log-latest p { margin:0; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.qh-log-actions button[aria-expanded=true]:nth-child(2) svg { transform:rotate(180deg); }
-.qh-schedule-list > li:has(.qh-log-history, .qh-log-form) { align-items:start; }
-.qh-schedule-list > li:has(.qh-log-history, .qh-log-form) > input { margin-top:2px; }
-.qh-log-form { display:grid; gap:5px; margin:5px 0; max-width:48rem; }
-.qh-log-form textarea { resize:vertical; min-height:54px; padding:7px 9px; border:1px solid var(--qh-edge); border-radius:5px; color:var(--qh-ink); background:var(--qd-surface,white); font-size:13px; }
-.qh-log-form > div { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
-.qh-log-form button { padding:3px 9px; font-size:12px; border-radius:4px; }
-.qh-log-form button[type=submit] { color:white; background:var(--qh-blue); }
-.qh-log-form button:disabled { opacity:.55; }
-.qh-log-form small { margin-right:auto; color:var(--qd-error); }
-.qh-log-history { display:grid; gap:8px; margin:6px 0 0; padding:8px 0 4px 10px; list-style:none; border-left:1px solid var(--qh-edge); }
-.qh-log-history p { margin:0; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
 @media(max-width:580px) {
   .qh-schedule-list > li { column-gap:8px; }
   .qh-entry-copy { padding-left:8px; }
-  .qh-log-history li { flex-direction:column; gap:1px; }
 }
 
 /* Keep dashboard typography regular across shared controls and record lists. */

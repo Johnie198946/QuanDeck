@@ -106,7 +106,8 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
       ...(source?.noteSource && {noteId:source.noteSource.noteId, inputId:source.id}),
       confirmed:answer.confirmed, hash:hashText(answer.round.reply), excerpt:memoryExcerpt(answer.round.reply),
     }:undefined;
-    const queryDone=!!(root && reply?.confirmed && noteQueryOutcome(snapshot,row.taskId)?.confirmed);
+    const query=root && reply ? noteQueryOutcome(snapshot,row.taskId) : undefined;
+    const queryDone=!!query?.confirmed;
     const live=row.status==='running' && row.run && liveRun.has(row.run.status) ? row.run : undefined;
     let state:string=row.status;
     if(row.archived)state='archived';
@@ -127,7 +128,7 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
       (state==='updated' || state==='running' || state==='reply_confirmed') ? latest?.nextStep : undefined;
     return {key:row.key,state,label:workStateNames[state]??state,settled,accepted,stale,
       ...(group && {subproject:{id:task!.subprojectId!,name:group}}),
-      updates,latest,reply,nextStep,checkpoint,returned,live,
+      updates,latest,reply:reply && {...reply,confirmedAt:query?.confirmedAt},nextStep,checkpoint,returned,live,
       plans:(schedules.get(row.key)??[]).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)),
       next:settled ? undefined : workActions[state]??'await_progress'};
   }

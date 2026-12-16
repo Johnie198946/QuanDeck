@@ -1,6 +1,11 @@
+import {fieldBasis,currentFields,readFieldDraft,checkReplacement,type LedgerFields} from './ledgerFields';
+import {inputStamp,taskInputs} from './ledgerInputs';
+import {verifyTaskUse,type VerifiedUse} from './ledgerMappings';
+import {projectEdition} from './projectOrigins';
+import {projectLedgerTable} from './projectLedgerTable';
 import { projectProfile } from './projectUnderstanding';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
-import { currentRelayReply } from './relayReply';
+import { currentRelayReply, noteQueryOutcome } from './relayReply';
 import {gapStatements,needsUserDecision} from './publicResearch';
 import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
@@ -59,6 +64,8 @@ export type CollaborationRunStatus =
   | "cancelled"
   | "lost";
 export interface CollaborationTask {
+  /** Version actually present when the task was registered, never guessed for imports. */
+  originRevision?:number;
   key: string;
   taskId: string;
   workItemId?: string;
@@ -223,6 +230,12 @@ export interface CollaborationContext {
   projectMemory?: ProjectMemory;
   /** Project-local immutable index for paging a large dispatch snapshot. */
   projectIndexHash?: string;
+  projectInputPin?: {
+    projectId:string; revision:number|null; goalRevision:number; hasGoal?:boolean; taskRevision?:number; indexHash?:string; specId:string|null; specVersion:number|null;
+    rules:{id:string;revision:number}[]; fieldIds:string[]; inputIds:string[]; fileIds:string[];
+    taskKey?:string; inputPins?:{id:string;hash:string}[]; handoffs?:{id:string;artifactId:string;hash:string}[];
+    annotationIds?:string[];
+  };
   /** Location of the fully transmitted project memory inside the immutable dispatch prompt. */
   projectMemorySpan?: { start: number; length: number };
   projectArtifactPins?: { id: string; key: string; hash: string }[];
@@ -316,6 +329,8 @@ export interface CollaborationState {
   memoryNotes?: ProjectMemoryNote[];
   memoryObservations?: MemoryObservation[];
   memoryFeedback?: MemoryFeedback[];
+  ledgerFields?:LedgerFields[];
+  verifiedUses?:VerifiedUse[];
   taskAnnotations?: import("./annotationHistory").TaskAnnotationRevision[];
   annotationJudgments?: AnnotationJudgment[];
   handoffTransfers?: TaskHandoffTransfer[];
@@ -342,6 +357,8 @@ export type CollaborationCommandType =
   | "shared_decision"
   | "record_decision"
   | "record_memory_observation"
+  | "save_ledger_fields"
+  | "verify_ledger_use"
   | "write_task_annotation"
   | "review_annotation_pair"
   | "record_memory_feedback"
@@ -595,6 +612,7 @@ export function ensureCollaboration(snapshot: Snapshot): CollaborationState {
       if (!c.tasks[unit.key]) {
         c.tasks[unit.key] = {
           key: unit.key,
+          ...(!initial && {originRevision:projectEdition(snapshot.project)??undefined}),
           taskId: unit.taskId,
           workItemId: unit.workItemId,
           title: unit.title,
@@ -828,16 +846,19 @@ export function deriveLedger(snapshot: Snapshot, taskKeys?: readonly string[]): 
   });
 }
 export function deriveBlackboard(snapshot: Snapshot, rows = deriveLedger(snapshot)): Blackboard {
+  // Acknowledged queries are settled for the user, never accepted artifacts.
+  // Do not mutate the collaboration state used to authorize a handoff.
+  const replies=new Map(rows.filter(t=>!t.workItemId).map(t=>[t.key,noteQueryOutcome(snapshot,t.taskId)]));
   const c = ensureCollaboration(structuredClone(snapshot)),
     runs = Object.values(c.runs);
   return {
     projectSpec: projectSpecPin(snapshot),
     handoffs: rows.flatMap(row => row.handoff ? [row.handoff] : []),
     running: rows.filter((t) => t.status === "running"),
-    review: rows.filter((t) => t.status === "in_review"),
+    review: rows.filter((t) => t.status === "in_review" || replies.get(t.key)?.confirmed===false),
     blocked: rows.filter((t) => t.status !== "cancelled" && (t.status === "blocked" || t.requiresRevalidation)),
-    ready: rows.filter((t) => t.status === "ready"),
-    completed: rows.filter((t) => t.status === "done"),
+    ready: rows.filter((t) => t.status === "ready" && !replies.get(t.key)),
+    completed: rows.filter((t) => t.status === "done" || replies.get(t.key)?.confirmed),
     policy: c.policy,
     spentTokens: runs.reduce((sum, r) => sum + (r.actualTokens ?? 0), 0),
     reservedTokens: runs.reduce(
@@ -1241,6 +1262,8 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   end_task: ["note"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
+  save_ledger_fields:["inputId","basis","expectedRevision","values","metrics","supersedesId"],
+  verify_ledger_use:["expectedRevision","outputId","hash","inputs","sources","reason","locator"],
   write_task_annotation: ["text", "expectedRevision"],
   review_annotation_pair: ['pairId','verdict','note','expectedRevision'],
   record_memory_observation: ['text'],
@@ -1306,7 +1329,7 @@ const humanOnly = new Set<CollaborationCommandType>([
   "revise_task",
   "set_task_state",
   "archive_task",
-  "record_decision", "shared_decision",
+  "record_decision", "shared_decision", "save_ledger_fields", "verify_ledger_use",
   "write_task_annotation", "review_annotation_pair", "record_memory_note", "record_memory_observation", "record_memory_feedback",
   "review",
   "continue_partial",
@@ -1321,6 +1344,7 @@ const humanOnly = new Set<CollaborationCommandType>([
 const taskCommands = new Set<CollaborationCommandType>([
   "confirm_relay_reply",
   "end_task",
+  "verify_ledger_use",
   "write_task_annotation",
   "revise_task",
   "set_task_state",
@@ -1509,6 +1533,7 @@ function createTask(s: Snapshot, c: CollaborationState, p: Record<string, unknow
   };
   s.journal.blocks.push({ id: id("block"), kind: "task", taskId });
   const task: CollaborationTask = {
+    originRevision:projectEdition(s.project)??undefined,
     key: taskId,
     taskId,
     title,
@@ -1583,7 +1608,7 @@ function execute(
     fail("TASK_ARCHIVED", "任务已归档");
   if (t && s.tasks[t.taskId]?.manualClosure &&
       !(command.type === 'reopen' && !t.workItemId) &&
-      !['archive_task','build_context','run_status','write_task_annotation'].includes(command.type))
+      !['archive_task','build_context','run_status','write_task_annotation','verify_ledger_use'].includes(command.type))
     fail('TASK_ENDED', '这项任务已由用户结束。');
   const needsCas =
     t &&
@@ -1788,6 +1813,29 @@ function execute(
       }
       event(c,'shared_decision_'+p.action,undefined,label,change.id);
       result.resourceId=change.id;
+      break;
+    }
+    case "save_ledger_fields": {
+      const inputId=p.inputId===undefined?undefined:text(p.inputId,"补充标识",512);
+      const basis=fieldBasis(s,key,inputId),previous=currentFields(s,key,inputId);
+      if (p.expectedRevision!==(previous?.revision??0) || basis!==p.basis)
+        fail("VERSION_CONFLICT","项目、输入或任务要求已更新，请核对后重试。");
+      const fields=readFieldDraft(p);
+      const supersedesId=checkReplacement(s,key,inputId,p.supersedesId,fields.values.reason);
+      const record:LedgerFields={id:id('fields'),projectId:s.project.id,key,inputId,revision:(previous?.revision??0)+1,
+        author:actor.principalId??LOCAL_PRINCIPAL,at:time(),basis,...fields,...(supersedesId&&{supersedesId})};
+      (c.ledgerFields??=[]).push(record);
+      event(c,'ledger_fields_saved',key,label,record.id);
+      result.resourceId=record.id;
+      break;
+    }
+    case "verify_ledger_use": {
+      const checked=verifyTaskUse(s,t!,p);
+      const record:VerifiedUse={id:id('verified-use'),key:t!.key,projectId:s.project.id,
+        author:actor.principalId??LOCAL_PRINCIPAL,at:time(),...checked};
+      (c.verifiedUses??=[]).push(record);
+      event(c,'ledger_use_verified',t!.key,label,record.id);
+      result.resourceId=record.id;
       break;
     }
     case "record_decision": {
@@ -2611,12 +2659,30 @@ export function advanceAuthorizedPlans(snapshot: Snapshot): CollaborationResult 
 
 
 /** The complete same-project ledger and current board ride on every managed business turn. */
-export function dispatchProjectMemory(snapshot: Snapshot, context?: CollaborationContext, focusKey?:string) {
+export function dispatchProjectMemory(snapshot: Snapshot, context?: Partial<Pick<CollaborationContext,
+    'key'|'discussionTarget'|'projectInputPin'|'projectIndexHash'|'projectArtifactPins'>>, focusKey?:string) {
   const focus=focusKey ?? context?.discussionTarget?.key ?? context?.key;
   const records=projectDispatchRecords(snapshot,focus);
   const document = renderProjectRelayMemory(records);
   if (context) {
     context.projectIndexHash = hashText(document);
+    const current=records.ledger;
+    const task=focus && snapshot.collaboration?.tasks[focus];
+    const localInputs=task?taskInputs(snapshot,task):[];
+    context.projectInputPin={
+      projectId:snapshot.project.id,revision:projectEdition(snapshot.project),goalRevision:current.project.goalRevision,hasGoal:!!current.project.goal,
+      specId:current.projectSpec?.id??null,specVersion:current.projectSpec?.version??null,
+      rules:[...current.humanRequirements,...current.humanPreferences].map(row=>({id:row.decisionId,revision:row.revision})),
+      fieldIds:current.dimensions.map(row=>row.id),
+      taskKey:focus,taskRevision:task?task.specRevision:undefined,indexHash:context.projectIndexHash,
+      inputIds:localInputs.map(input=>input.id),
+      inputPins:localInputs.map(input=>({id:input.id,hash:inputStamp(input)})),
+      annotationIds:current.annotations.map(row=>row.id),
+      handoffs:current.handoffs.filter(row=>task && task.dependencies.includes(row.key) &&
+        current.artifacts.some(a=>a.id===row.artifactId&&a.authority==='accepted'))
+        .map(row=>({id:row.id,artifactId:row.artifactId,hash:row.artifactHash})),
+      fileIds:current.files.map(file=>file.id),
+    };
     context.projectArtifactPins = records.ledger.artifacts.filter(row=>row.authority!=="stale" && row.authority!=="historical").map(({id, key, hash}) => ({id, key, hash}));
   }
   return document;
@@ -2633,6 +2699,8 @@ export function exportCollaboration(snapshot: Snapshot, options: { includeAudit?
   const memory = buildProjectBrief(snapshot, rows), document = renderProjectBriefDocument(memory);
   const { sourceSequence: _sequence, ...businessMemory } = memory;
   const lessons = projectMemoryNotes(snapshot).filter(note => note.status === 'confirmed' && !note.stale);
+  const relay = buildProjectRelayMemory(snapshot, snapshot.project.id);
+  const taskRegister = projectLedgerTable(relay);
   // Machine recovery is an explicit private export, never the default Agent material.
   const json = options.includeAudit ? JSON.stringify({
     schema: "quandeck.collaboration.export.v1", schema_version: 1, generated: true,
@@ -2641,8 +2709,8 @@ export function exportCollaboration(snapshot: Snapshot, options: { includeAudit?
     project: snapshot.project, collaboration: snapshot.collaboration, integration: snapshot.integration,
     integration_seq: snapshot.integration?.sequence ?? 0,
     hash: hashText(stable({ collaboration: snapshot.collaboration, integration: snapshot.integration })),
-  }, null, 2) : JSON.stringify({ generated: true, ...businessMemory, lessons: lessons.slice(0, 20), lessonCoverage: { included: Math.min(20, lessons.length), total: lessons.length } }, null, 2);
-  return { json, memory: document, ...projectRelayDocuments(buildProjectRelayMemory(snapshot, snapshot.project.id)) };
+  }, null, 2) : JSON.stringify({ generated: true, ...businessMemory, taskRegister, lessons: lessons.slice(0, 20), lessonCoverage: { included: Math.min(20, lessons.length), total: lessons.length } }, null, 2);
+  return { json, memory: document, ...projectRelayDocuments(relay, taskRegister) };
 }
 
 /** Source lifecycle observation for a discovered child, without fabricating a dispatch or context. */

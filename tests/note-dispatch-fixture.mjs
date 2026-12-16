@@ -77,6 +77,14 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
         return Uint8Array.from(atob(window.testNotePng),c=>c.charCodeAt(0));
       },
       copyCanvasFile:async(owner,fileId,project)=>{
+        if(owner==='picture-feedback'||owner==='screenshot-caption'){
+          const notes=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes;
+          const ref=notes.find(n=>n.id===owner)?.attachments.find(a=>a.id===fileId);
+          if(!ref) throw Error('所属笔记或所选图片不一致');
+          const bytes=await window.quandeckDesktop.readKnowledgeImage(owner,fileId);
+          if(bytes.byteLength!==ref.size) throw Error('图片内容已经变化');
+          return window.storeNotePicture(project,{name:ref.name,type:ref.type,bytes,contentAddressed:true});
+        }
         if(owner!=='file-note'||!['budget','appendix'].includes(fileId)) throw Error('所属笔记或所选文件不一致');
         const file=fileId==='budget' ? {name:'budget.csv',type:'text/csv',bytes:new TextEncoder().encode('sum\n')} :
           {name:'appendix.pdf',type:'application/pdf',bytes:new TextEncoder().encode('%PDF-1.4')};

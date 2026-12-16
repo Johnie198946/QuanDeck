@@ -5,15 +5,13 @@
 .qh-schedule-links button, .qh-other-drafts button { min-height: 24px; max-width: 100%; overflow-wrap: anywhere; }
 .qh-schedule-links button[aria-label] { padding-inline: 4px; }
 .qh-log .qh-progress-link { padding: 2px 5px; border-radius: 4px; background: #edf2ef; color: #395b47; white-space: nowrap; justify-self: start; }
-.qh-log-latest .qh-progress-link { flex: none; }
-.qh-log-form .qh-progress-link { margin-right: auto; }
-.qh-log-form .qh-mark-done, .qh-reschedule-preview label { display:inline-flex; flex-flow:row; gap:5px; align-items:center; font-size:12px; white-space:nowrap; }
-.qh-log-form .qh-reschedule-preview { justify-content:flex-start; flex-wrap:wrap; padding:7px 8px; background:#f1f6fa; color:#354c65; border-inline-start:2px solid #7095b3; }
+.q-progress-editor .qh-mark-done, .qh-reschedule-preview label { display:inline-flex; flex-flow:row; gap:5px; align-items:center; font-size:12px; white-space:nowrap; }
+.q-progress-editor .qh-reschedule-preview { justify-content:flex-start; flex-wrap:wrap; padding:7px 8px; background:#f1f6fa; color:#354c65; border-inline-start:2px solid #7095b3; }
 .qh-reschedule-preview input[type="datetime-local"] { font:inherit; border:1px solid #c6d5e2; border-radius:4px; padding:2px 4px; }
 .qh-outcome-inline { margin-top:8px; border-inline-start:2px solid #799c8c; padding:8px 12px; background:#f6f9f7; min-width:0; }
 .qh-outcome-inline footer { display:flex; align-items:center; justify-content:flex-end; gap:12px; font-size:12px; }
 .qh-outcome-dialog details > summary { font-size:13px; color:#395974; cursor:pointer; padding:6px 0; }
-.qh-log-form input[type="checkbox"] { accent-color:#375d79; width:14px; height:14px; }
+.q-progress-editor input[type="checkbox"] { accent-color:#375d79; width:14px; height:14px; }
 
 .qh-file-picker { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; padding: .5rem 0; }
 .qh-file-picker[data-dragging] { outline: 2px dashed var(--qd-accent, #225aca); outline-offset: 2px; }
@@ -36,8 +34,7 @@
 .qh-time-choices button[aria-pressed=true], .qh-reschedule-preview > button[aria-pressed=true] { border-color:#5277ad; background:#e3edfc; color:#193c75; }
 .qh-chosen-time { align-self:center; font-size:12px; font-variant-numeric:tabular-nums; }
 @media (max-width:640px) {
-  .qh-log-latest:has(.qh-progress-applied) { flex-wrap:wrap; }
-  .qh-log-form .qh-reschedule-preview label { flex-wrap:wrap; max-width:100%; }
+  .q-progress-editor .qh-reschedule-preview label { flex-wrap:wrap; max-width:100%; }
   .qh-reschedule-preview input { min-width:0; max-width:100%; }
 }
 

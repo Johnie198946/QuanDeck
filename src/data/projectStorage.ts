@@ -5,6 +5,8 @@ import { MAX_ATTACHMENT_BYTES, MAX_TASK_ATTACHMENTS } from './taskAttachments';
 export const LOCAL_PROJECTS_KEY = 'quandeck.projects.v1';
 export interface ProjectFileInput { name: string; type: string; bytes: ArrayBuffer }
 export interface ProjectSetup {
+  origin?:import('./projectOrigins').CreationQuote;
+  backgroundParts?:{context:string;supplement:string};
   requestId: string;
   background?: string;
   understanding?: import('./projectUnderstanding').ProjectUnderstanding;
@@ -34,6 +36,7 @@ export async function projectCreationFingerprint(input: ProjectInput) {
   const content = {
     name: input.name.trim(), ...(input.goalSource && {goalSource:input.goalSource}), outcomeNoteTemplate: input.outcomeNoteTemplate, description: input.description?.trim() || '', owner: input.ownerName?.trim() || '',
     deadline: input.deadline || '', color: input.color || '#075AF2', workspacePath: input.workspacePath || '',
+    origin:input.setup?.origin,backgroundParts:input.setup?.backgroundParts,
     hasSetup: !!input.setup, background: input.setup?.background?.trim() || '', tasks: input.setup?.tasks ?? [], understanding: input.setup?.understanding,
     files: await Promise.all(files.map(async file=>({name:file.name,type:file.type,hash:await sha256(file.bytes)}))),
   };

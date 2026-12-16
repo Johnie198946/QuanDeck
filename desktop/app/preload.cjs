@@ -190,6 +190,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   },
   saveAttachment: (project, input) => ipcRenderer.invoke('attachment-save', project, input),
   downloadAttachment: (project, file) => ipcRenderer.invoke('attachment-download', project, file),
+  verifyProjectAttachment: (project, id) => ipcRenderer.invoke('attachment-verify', project, id),
   removeAttachment: (project, id) => ipcRenderer.invoke('attachment-remove', project, id),
   openRun: (id, target) => ipcRenderer.invoke('run-open', id, target), getRun: id => ipcRenderer.invoke('run-read', id),
   controlRun: (id, action, payload) => ipcRenderer.invoke('run-control', id, action, payload),

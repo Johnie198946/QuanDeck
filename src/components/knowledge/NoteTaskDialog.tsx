@@ -301,6 +301,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       let id = projectId;
       if (!id) {
         const input = await projectDraftInput(draftForCreation(projectDraft.current),directory);
+        if(input.setup)input.setup.origin={noteId,title:source.noteTitle,text:selection?.quote||source.text,
+          line:lineIndex,offset:selection?.offset,bodyHash:selection?.originalBodyHash,todoId,answerId:answerRef?.id};
         // Preserve the original selection with the task. It is not yet a confirmed project-wide goal.
         const created = await api.createProject(input.description?.trim() === brief.goal.slice(0,2500).trim()
           ? {...input,goalSource:'selection'} : input);

@@ -1,3 +1,6 @@
+import type {Snapshot} from '../../src/data/types';
+import {ProjectReflection} from '../../src/components/projects/ProjectReflection';
+import {projectMemoryNotes} from '../../src/data/projectMemoryNotes';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { listExperiences, reviseExperience, subscribeExperiences, type ExperienceEntry, type ExperienceSource } from '../../src/data/experienceStore';
@@ -10,7 +13,7 @@ import './experience-directory.css';
 const pageSize = 12;
 const baseScenes = ['住宿', '交通', '会议', '报价', '交付'];
 const aliases = [['退订', '取消', '退房政策'], ['订房', '饭店', '旅馆', '酒店', '住宿'], ['换站', '换乘', '转车', '接驳'], ['会议', '开会'], ['报价', '比价', '价格'], ['交付', '验收']];
-export type DirectoryState = { scene: string; page: number; open: string };
+export type DirectoryState = { projectId?:string; scene: string; page: number; open: string };
 export const initialDirectory: DirectoryState = { scene: '', page: 1, open: '' };
 
 function sourceLabel(source: ExperienceSource) {
@@ -91,7 +94,38 @@ function ExperienceDetail({entry, linkFor, openSource}: Pick<Props,'linkFor'|'op
   </>;
 }
 
-export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openSource}: Props) {
+// Both entry points render the original project records and use their existing
+// revision checks. Never copy project-only text into the device-wide store.
+export function ProjectExperienceDirectory({snapshot}:{snapshot:Snapshot}){
+  const [state,onChange]=useState(initialDirectory);
+  return <DirectoryRows key={snapshot.project.id} snapshot={snapshot} state={state} onChange={onChange}
+    searchSlot={null} linkFor={()=>undefined} openSource={()=>{}}/>;
+}
+
+export function ExperienceDirectory({projects,...props}:Props&{projects:readonly Snapshot[]}){
+  const available=projects.filter(s=>!s.project.deletedAt&&s.project.id);
+  const snapshot=available.find(s=>s.project.id===props.state.projectId);
+  return <>
+    {!!available.length && <div className="qdx-scope">
+      <label><Icon name="folder" size={16}/>经验范围
+        <select value={snapshot?.project.id??''} aria-label="经验范围"
+          onChange={e=>props.onChange({...initialDirectory,projectId:e.target.value||undefined})}>
+          <option value="">本机通用</option>
+          <optgroup label="项目复盘与笔记">
+            {available.map(s=><option value={s.project.id} key={s.project.id}>{s.project.name}</option>)}
+          </optgroup>
+        </select>
+      </label>
+      <small>{snapshot?'仅在选定项目内使用，母项目和子项目共享。':'切换项目可查看复盘与该项目的笔记经验。'}</small>
+    </div>}
+    <DirectoryRows {...props} key={snapshot?.project.id??''} snapshot={snapshot}/>
+  </>;
+}
+
+function DirectoryRows({state,onChange,searchSlot,linkFor,openSource,snapshot}:Props&{snapshot?:Snapshot}) {
+  const projectId=snapshot?.project.id;
+  const lessons=useMemo(()=>snapshot?projectMemoryNotes(snapshot).filter(r=>r.status!=='withdrawn'):[],[snapshot]);
+  const [matchLesson,setMatchLesson]=useState<string>();
   const {scene, page, open} = state;
   const [rows, setRows] = useState<ExperienceEntry[]>();
   const [error, setError] = useState('');
@@ -110,9 +144,10 @@ export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openS
     const refresh = async () => {
       const request = ++latest;
       try {
-        const entries = await listExperiences();
+        const entries = await listExperiences({projectId});
         if (request === latest) {
-          setRows(entries.filter(entry => entry.scope === 'device' && entry.status !== 'withdrawn'));
+          setRows(entries.filter(entry => entry.status !== 'withdrawn' && (projectId?
+            entry.scope==='project' && entry.projectId===projectId:entry.scope==='device')));
           setError('');
         }
       } catch (cause) {
@@ -122,7 +157,7 @@ export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openS
     const stop = subscribeExperiences(() => void refresh());
     void refresh();
     return () => { latest++; stop(); };
-  }, [retry]);
+  }, [retry,projectId]);
   const scenes = useMemo(() => Array.from(new Set([...baseScenes, ...(rows ?? []).map(row => row.scene).filter(Boolean)])), [rows]);
   const found = (rows ?? []).filter(entry => !scene || entry.scene === scene);
   const pages = Math.max(1, Math.ceil(found.length/pageSize));
@@ -144,7 +179,7 @@ export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openS
     setDeleteBusy(true);
     setDeleteError('');
     try {
-      await reviseExperience({ experienceId: deleting.id, change: 'withdraw', expectedRevision: deleting.revision });
+      await reviseExperience({ experienceId: deleting.id, projectId:deleting.projectId, change: 'withdraw', expectedRevision: deleting.revision });
       const index = found.findIndex(entry => entry.id === deleting.id);
       restore.current = (found[index + 1] ?? found[index - 1])?.id ?? '';
       focusPage.current = !restore.current;
@@ -173,16 +208,30 @@ export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openS
       <ReviewSearch title="搜索经验" inputLabel="筛选经验" placeholder="搜索经验、关键词或来源"
         noMatches="当前筛选条件下没有匹配的经验" empty="当前筛选条件下没有经验"
         open={searchOpen} onOpen={setSearchOpen} query={term} onQuery={setTerm} selectedId={open}
-        entries={searchOpen ? found.filter(entry => findText(entry, normalize(term))).map(entry => ({
+        entries={searchOpen ? [...lessons.filter(row=>normalize([row.situation,row.action,row.outcome,row.limitation].join(' ')).includes(normalize(term)))
+          .map(row=>({id:'lesson:'+row.noteId,title:row.situation,meta:'项目复盘',excerpt:row.action})),...found.filter(entry => findText(entry, normalize(term))).map(entry => ({
           id:entry.id, title:entry.text, meta:entry.scene, excerpt:entry.sources.map(s => s.title).join(' · ')
-        })) : []}
+        }))] : []}
         onSelect={id => {
+          if(id.startsWith('lesson:')){
+            setMatchLesson(id.slice(7));
+            return;
+          }
+          setMatchLesson(undefined);
           const index = found.findIndex(entry => entry.id === id);
           if (index < 0) return;
           restore.current = id;
           onChange({...state, page:Math.floor(index/pageSize)+1, open:id});
         }}/>, searchSlot)}
-    <div className="qdx-sheet"><div className="qdx-facetbar"><span className="qdx-label">适用场景</span>
+    {snapshot && <div className="qdx-project">
+      <header><h3>项目复盘 <small>{lessons.length}</small></h3>
+        {matchLesson&&<button type="button" onClick={()=>setMatchLesson(undefined)}>查看全部复盘</button>}
+      </header>
+      <ProjectReflection snapshot={snapshot} matchLesson={matchLesson}/>
+    </div>}
+    {(!snapshot||error||!!rows?.length) && <div className="qdx-sheet">
+    {snapshot && <h3>笔记与任务经验</h3>}
+    <div className="qdx-facetbar"><span className="qdx-label">适用场景</span>
       <div className="qdx-facets" role="group" aria-label="适用场景">{['',...scenes].map(item =>
         <button type="button" key={item} data-qdx-scene={item || '全部'} aria-pressed={item === scene} onClick={() => filter({scene:item})}>{item || '全部'}</button>)}</div>
       {rows && <span className="qdx-match" aria-live="polite" data-qdx-count>{found.length} 条</span>}
@@ -213,9 +262,9 @@ export function ExperienceDirectory({state, onChange, searchSlot, linkFor, openS
       <span>{current} / {pages}</span>
       <button type="button" disabled={current === pages} data-qdx-page="next" onClick={() => {focusPage.current=true; onChange({...state,page:current+1,open:''});}}>下一页<Icon name="chevron-right" size={12}/></button>
     </nav>}
-    </div>
+    </div>}
     {deleting && createPortal(<ConfirmDialog destructive title="删除经验？" subject={deleting.text}
       text="这条经验将从目录和后续提醒中移除，来源记录会保留。" confirmLabel="删除经验"
-      busy={deleteBusy} error={deleteError} onClose={() => setDeleting(undefined)} onConfirm={() => void confirmDelete()}/>, document.body)}
+      busy={deleteBusy} error={deleteError} onClose={() => setDeleting(undefined)} onConfirm={() => void confirmDelete()}/>, sheet.current?.closest('dialog')??document.body)}
   </section>;
 }

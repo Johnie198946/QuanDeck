@@ -84,6 +84,11 @@ try {
     const record=await open(title);
     await record.getByRole('button',{name:'写进展'}).click();
     await record.getByRole('textbox').fill(text);
+    if(title==='确认温泉旅馆'){
+      await record.getByRole('group',{name:'当天的项目与笔记'}).waitFor();
+      await record.getByRole('list',{name:'进展记录'}).waitFor();
+      await record.screenshot({path:path.join(out,'agenda-editor.png')});
+    }
     await record.getByRole('button',{name:'保存进展'}).click();
     await record.getByText(text,{exact:true}).waitFor();
   }

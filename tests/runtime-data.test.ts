@@ -1,3 +1,4 @@
+import {taskOutputMap} from '../src/data/ledgerMappings';
 import {projectNoteActivity} from '../src/data/noteReceipts';
 import {readAgentTravelReply} from '../src/data/agentTravelCards';
 import { projectGuideData } from '../ui/workbench/projectSpaceGuideData';
@@ -1074,6 +1075,11 @@ async function testTaskRelay() {
     const branch = () => buildProjectBranches(snapshot).find(row => row.taskId === task)!;
     const finalRound = currentRelayReply(snapshot, task)!;
     assert.equal(finalRound.round.reply, secondRaw);
+    const mapping=taskOutputMap(snapshot,task).find(row=>row.roundId===finalRound.round.id);
+    assert.ok(mapping);
+    assert.equal(mapping.pin?.taskKey,task);
+    assert.equal(mapping.pin?.projectId,project);
+    assert.deepEqual(mapping.sent,snapshot.tasks[task].inputs?.map(item=>item.id));
     assert.equal(branch().status, '回复待确认');
     assert.equal(branch().tone, 'warning');
     const paused = structuredClone(snapshot);

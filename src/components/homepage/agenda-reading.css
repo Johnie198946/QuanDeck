@@ -1,6 +1,8 @@
 .qh-record-dialog.qh-agenda-dialog {width: min(640px, calc(100vw - 32px)); border-radius: 16px}
 .qh-agenda-dialog:has(.qh-reading-replies, .qh-entry-detail) {
   width: min(clamp(760px, 75vw, 1120px), calc(100vw - 32px));
+}
+.qh-record-dialog.qh-agenda-dialog:has(.qh-reading-replies, .qh-entry-detail) {
   max-height: 90dvh;
 }
 .qh-agenda-dialog > .qh-record-dialog-head {padding: 16px 24px; align-items: center}
@@ -39,7 +41,7 @@
 .qh-reading-past {margin: 8px 0 16px}
 .qh-agenda-dialog .qh-reading-tools {padding: 12px 24px; border-top: 1px solid var(--qr-line); background: var(--qr-surface); min-width: 0}
 .qh-reading-tools:empty {display: none}
-.qh-agenda-dialog .qh-reading-tools:has(.qh-log-actions):not(:has(.qh-log-latest,form,.qh-log-history,.qr-saved-plan-result,.qh-entry-completion)) {position: sticky; z-index: 1; bottom: 0}
+.qh-agenda-dialog .qh-reading-tools:has(.qh-log-actions):not(:has(.q-work-progress-history,form,.qr-saved-plan-result,.qh-entry-completion)) {position: sticky; z-index: 1; bottom: 0}
 .qh-agenda-dialog .qh-reading-tools .qh-log {margin: 0}
 .qh-reading-project {display: flex; align-items: center; gap: 6px; color: var(--qr-muted); font-size: 12px}
 .qh-agenda-dialog .qh-reading-nav {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
@@ -51,9 +53,7 @@
 .qh-agenda-dialog .qfc-inline-preview > header time {display: inline; margin-inline-start: auto; color: var(--qr-muted); font-size: 12px}
 .qh-agenda-dialog .qnr-inline-original {margin: 0; padding: 0}
 .qh-agenda-dialog .qnr-inline-original > summary {display: flex; width: 100%; color: var(--qr-muted)}
-html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-agenda-dialog .qh-reading-tools .qh-log-actions > .qr-write-progress {
-  border-radius: 999px; border-color: var(--qr-ink); background: var(--qr-ink); color: var(--qr-surface); padding: 4px 12px;
-}
+
 
 @media (max-width: 520px) {
   .qh-record-dialog.qh-agenda-dialog {width: calc(100vw - 24px); max-height: 88dvh}

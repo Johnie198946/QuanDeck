@@ -882,12 +882,13 @@ class RuntimeSource {
       if (!latest || taskConnection(latest,taskId,agentId,itemId)?.connectionId !== connection.connectionId || this.removingProjects.has(projectId) || latest.tasks[taskId]?.manualClosure ||
           JSON.stringify(sourceOwner(latest,taskId,itemId)) !== JSON.stringify(currentOwner))
         return {ok:false,message:'任务在发送前已更新，请重试'};
-      const prompt = [...parts,dispatchProjectMemory(latest,undefined,taskKey(taskId,itemId))].filter(Boolean).join('\n\n');
+      const memory:Pick<CollaborationContext,'projectInputPin'>={};
+      const prompt = [...parts,dispatchProjectMemory(latest,memory,taskKey(taskId,itemId))].filter(Boolean).join('\n\n');
       this.base.mutateRuntimeProject(projectId, d => {
         d.sessions[sessionId] = {id:sessionId,agentId,title,taskId,origin:'dispatch',dispatchId,dispatchPhase:'submitting',
           status:'pending',startedAt:null,lastActivity:at,tokens:null,step:null,rounds:[],subAgents:[],
           runtime:{relay:true,dispatchId,projectId,taskId,workItemId:itemId,connection,purpose:'execution',
-            taskInputIds:inputs.map(input=>input.id),context:{taskTitle:title,prompt,capturedAt:at},sequence:-1,eventIds:[]}};
+            projectInputPin:memory.projectInputPin,taskInputIds:inputs.map(input=>input.id),context:{taskTitle:title,prompt,capturedAt:at},sequence:-1,eventIds:[]}};
         d.tasks[taskId].sessionIds.push(sessionId);
       });
       const receipt = await this.driver.run({relay:true,dispatchId,projectId,taskId,workItemId:itemId,agentId,connectionId:connection.connectionId,prompt,title,purpose:'execution',
@@ -2042,6 +2043,7 @@ class RuntimeSource {
     }
     try {
       let forwarded = payload;
+      const turn:Pick<CollaborationContext,'projectInputPin'>={};
       if (displayPrompt !== undefined && !payload?.requestId) {
         let attachmentText = '';
         if (inputId) {
@@ -2064,13 +2066,13 @@ class RuntimeSource {
         const latest = await this.locateSession(session.id);
         if (latest?.session.runtime?.runId !== runId || latest.snapshot.tasks[rt.taskId]?.manualClosure)
           throw Error('任务或会话在发送前已更新');
-        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,undefined,taskKey(rt.taskId,rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
+        forwarded = {prompt:[displayPrompt,attachmentText,travel,dispatchProjectMemory(latest.snapshot,turn,taskKey(rt.taskId,rt.workItemId))].filter(Boolean).join('\n\n'),displayPrompt};
       }
       const saveReceipt = (status:'sending'|'sent'|'failed'|'unknown', error?:string) => {
         if (!key) return;
         this.base.mutateRuntimeProject(projectId,d=>{
           const live = d.sessions[session.id]?.runtime;
-          if (live?.runId === runId) (live.controlDeliveries ??= {})[key] = {fingerprint,status,
+          if (live?.runId === runId) (live.controlDeliveries ??= {})[key] = {fingerprint,status,projectInputPin:turn.projectInputPin,
             at:status==='sent' && live.controlDeliveries?.[key]?.at || new Date().toISOString(),
             ...(status==='sent' && {sentAt:new Date().toISOString()}),error};
         });
@@ -2243,6 +2245,7 @@ class RuntimeSource {
       }
       let turnMemory: ReturnType<typeof assembleLessonExcerpt> | undefined;
       let annotations: ReturnType<typeof taskAnnotationContext> | undefined;
+      const turnIndex:Pick<CollaborationContext,'projectInputPin'>={};
       let projectMemory = '';
       let obsoleteLessons = '';
       let sharedDecisions = '';
@@ -2253,7 +2256,7 @@ class RuntimeSource {
         const plan = rt.planId && current?.ideaPlans?.[rt.planId] || undefined;
         const context = current?.collaboration?.contextPackages.find(pack => pack.id === rt.collaboration?.contextPackageId);
         const message = typeof payload?.prompt === 'string' && payload.prompt.trim() ? payload.prompt : '请继续尚未完成的任务。';
-        if (current) projectMemory = dispatchProjectMemory(current,undefined,
+        if (current) projectMemory = dispatchProjectMemory(current,turnIndex,
           context?.discussionTarget?.key ?? taskKey(rt.taskId,rt.workItemId));
         if (current && context && rt.collaboration) {
           let topic: string | undefined = message;
@@ -2339,7 +2342,7 @@ class RuntimeSource {
           const issue = checkResultReply(d,resultTarget);
           if (issue) throw Error(issue);
         }
-        (d.sessions[sessionId].runtime!.controlDeliveries ??= {})[receiptKey] = {fingerprint:deliveryFingerprint,...(resultTarget ? {resultRoundId:resultTarget.roundId} : {}),status:'sending',at:new Date().toISOString(), ...(turnMemory ? {memoryLessons:turnMemory.pins} : {}), ...(annotations?.pins.length ? {taskAnnotationPins:annotations.pins} : {})}; });
+        (d.sessions[sessionId].runtime!.controlDeliveries ??= {})[receiptKey] = {projectInputPin:turnIndex.projectInputPin,fingerprint:deliveryFingerprint,...(resultTarget ? {resultRoundId:resultTarget.roundId} : {}),status:'sending',at:new Date().toISOString(), ...(turnMemory ? {memoryLessons:turnMemory.pins} : {}), ...(annotations?.pins.length ? {taskAnnotationPins:annotations.pins} : {})}; });
       if (chatContract && !rt.workbenchContract)
         this.base.mutateRuntimeProject(located.snapshot.project.id,d=>{
           const active=d.sessions[sessionId]?.runtime;

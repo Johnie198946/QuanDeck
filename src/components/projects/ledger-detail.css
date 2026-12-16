@@ -1,0 +1,91 @@
+.qm-context .qm-ctx-ledger,.qm-ctx-ledger .qm-ctx-detail {height:auto;overflow:visible}
+.ql-nav {display:flex;flex-wrap:wrap;gap:6px;padding:20px clamp(14px,3vw,28px) 0}
+.qm-context .ql-nav button {display:flex;flex:1 0 135px;align-items:center;text-align:left;gap:10px;border-radius:15px;padding:11px 10px}
+.qm-context .ql-nav button:hover {background:var(--hover)}
+.qm-context .ql-nav button>svg {margin-left:auto;color:var(--muted)}
+.ql-nav i,.ql-file i {width:34px;height:34px;display:grid;place-items:center;border-radius:50%;flex:none;background:#f4ecff}
+.ql-nav button:nth-last-child(3) i {background:#ffedc7}
+.ql-nav button:nth-last-child(2) i {background:#e4f0e4}
+.ql-nav button:last-child i {background:#e7effb}
+.ql-nav small,.ql-page small {display:block;margin-top:3px}
+.ql-nav b {font-size:14px;font-weight:630}
+.ql-page {max-width:780px;padding:20px clamp(16px,3vw,32px) 25px;margin:0 auto;min-width:0;overflow-wrap:anywhere}
+.ql-page .qm-ctx-back+small {display:inline-block;margin:0 0 12px 12px}
+.ql-page h3,.ql-page .qm-ctx-row h3 {font-weight:680;font-size:22px;line-height:1.45;letter-spacing:-.4px}
+.ql-page h4 {font-weight:640;font-size:15px}
+.ql-page p {line-height:1.7;margin:6px 0;white-space:pre-wrap}
+.ql-page>section,.ql-page .ql-dimensions section {margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.ql-page summary {font-size:13px;font-weight:580;line-height:1.6;padding:9px 0}
+.ql-page summary small {display:inline;margin-left:5px}
+.ql-page .qd-progress-article {margin-top:8px}
+.ql-page details {min-width:0}
+.ql-page .ql-file {display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.ql-file>div {min-width:0}
+.ql-file code {font-size:11px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;user-select:text}
+.ql-file summary {padding:4px 0;font-size:12px;color:var(--muted)}
+.ql-page .ql-tools {display:flex;gap:6px;flex:none;margin-left:auto;align-items:center}
+.ql-page .ql-tools button,.ql-page .ql-suggestion button,.ql-page .ql-text,.ql-page .ql-solid,
+.ql-page form footer button,.ql-page fieldset button {display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ font-weight:550;border-radius:24px;font-size:13px;line-height:1.5;min-height:33px;padding:6px 12px;background:#f5f5f5}
+.ql-page :is(.ql-tools button,.ql-text,fieldset button):hover {background:#eaeaea}
+.ql-page .ql-solid,.ql-page form footer .ql-solid {background:#111;color:#fff;padding-inline:17px}
+.ql-page .ql-solid:hover,.ql-page form footer .ql-solid:hover {background:#343434}
+.ql-page .ql-compare {display:grid;grid-template-columns:minmax(64px,1fr) repeat(2,minmax(0,3fr));line-height:1.6;gap:0 16px}
+.ql-page .ql-compare div {display:contents}
+.ql-compare span,.ql-compare>b {border-bottom:1px solid #eee;padding:9px 0;white-space:pre-wrap}
+.ql-compare span:first-child {color:var(--muted);font-size:13px}
+.ql-page dl {margin:8px 0 12px;font-size:13px;line-height:1.65}
+.ql-page dl div {display:grid;grid-template-columns:90px minmax(0,1fr);padding:5px 0;gap:12px}
+.ql-page dt {color:var(--muted)}
+.ql-page dd {margin:0;white-space:pre-wrap}
+.ql-page form footer {display:flex;flex-wrap:wrap;gap:10px;position:sticky;bottom:0;justify-content:flex-end;padding:12px 0;background:white;border-top:1px solid var(--line);align-items:center}
+.ql-page form footer [role] {margin-right:auto}
+.ql-page .ql-suggestion,.ql-page .ql-open {display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;padding:14px 0;text-align:left;border-bottom:1px solid var(--line)}
+.ql-suggestion>p {margin:0;flex:1}
+.ql-page .ql-open:hover strong {text-decoration:underline}
+.ql-page :is(label,legend) {font-size:13px;line-height:1.5}
+.ql-page :is(textarea,input:not([type=checkbox])) {box-sizing:border-box;display:block;min-width:0;width:100%;max-width:100%;margin:5px 0 0;color:var(--ink);font:inherit;padding:9px 12px;border-radius:12px;background:#fff;border:1px solid #ddd;resize:vertical}
+.ql-page .qm-ctx-row select {display:inline-flex;align-items:center;gap:10px;max-width:min(185px,100%);width:auto;resize:none;margin:0;padding:5px 12px;color:var(--ink);background-color:white;border:1px solid var(--line);border-radius:20px;font-size:13px;min-height:34px}
+.ql-page .ql-tools {flex-wrap:wrap}
+.ql-page .ql-file>div:first-of-type {flex:1}
+.ql-page :is(button,summary,textarea,select,input) {scroll-margin-block:28px 65px}
+.ql-page input.ql-search {margin:15px 0;border-radius:25px;padding:10px 15px}
+.ql-page fieldset {border:0;padding:12px 0;min-width:0;margin:10px 0}
+.ql-page .ql-metric-editor,.ql-field-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:10px 0}
+.ql-page .ql-metric-editor {grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+.ql-page form details {border-top:1px solid var(--line);padding:4px 0}
+.ql-page form legend {font-weight:600}
+.ql-page .ql-pick {display:flex;align-items:flex-start;gap:9px;margin-bottom:14px}
+.ql-pick input {flex:none;accent-color:#111;margin-top:3px}
+.ql-page .ql-output {padding:18px 0;border-bottom:1px solid var(--line)}
+.ql-page .ql-output p {font-size:14px}
+.ql-metrics {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin:12px 0}
+.ql-metrics article {background:#f7f7f7;border-radius:14px;padding:14px}
+.ql-metrics article div {display:flex;align-items:center;gap:8px;font-size:17px;margin-top:5px}
+.ql-page .ql-warn {color:#875710;font-size:13px}
+@media(max-width:650px){
+ .ql-nav {gap:0;padding:10px 9px 0}
+ .ql-nav i {width:29px;height:29px}
+ .qm-context .ql-nav button {gap:7px;flex-basis:50%;box-sizing:border-box;padding:8px}
+ .ql-nav b {font-size:13px}
+ .ql-nav small {font-size:11px}
+ .ql-page .ql-metric-editor {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ql-field-grid {grid-template-columns:1fr}
+ .ql-page .ql-file {flex-wrap:wrap}
+ .ql-file>div:first-of-type {flex:1}
+ .ql-page dl div {grid-template-columns:68px minmax(0,1fr);gap:8px}
+}
+
+.ql-page .ql-field-scope {margin:16px 0 10px}
+.ql-page .ql-field-scope label {font-weight:600}
+.ql-page fieldset label:has(input:not([type=checkbox])) {display:block;margin-bottom:8px}
+.ql-page .ql-output .qd-progress-article p {white-space:normal}
+
+.ql-page .ql-coverage {margin-top:12px;border-top:1px solid var(--line);padding-top:6px}
+.ql-coverage .ql-open[aria-pressed=true] {background:#f3f5f2;border-radius:12px}
+.ql-page .ql-coverage .ql-open {font-size:13px;padding:10px;line-height:1.5}
+.ql-coverage .ql-open>span {overflow-wrap:anywhere;min-width:0}
+.ql-page .ql-coverage .ql-open svg {flex:none}
+.ql-page .ql-files-filter {margin:14px 0;gap:5px;display:flex;flex-wrap:wrap}
+.ql-page .ql-files-filter button {padding:7px 12px;border-radius:22px;background:#f4f4f4;color:#171717;font-size:13px}
+.ql-page .ql-files-filter button[aria-pressed=true] {background:#111;color:white}

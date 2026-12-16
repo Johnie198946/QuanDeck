@@ -43,8 +43,10 @@ export async function saveOutputFile(projectId: string, file: File, contentAddre
     const digest = await crypto.subtle.digest('SHA-256', await material.arrayBuffer());
     id = 'delivery-' + Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
   }
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
+    n=>n.toString(16).padStart(2,'0')).join('');
   await transaction('readwrite', store => store.put(file, `${projectId}:${id}`));
-  return { id, name: file.name, type: file.type || 'application/octet-stream', size: file.size };
+  return { id, name: file.name, type: file.type || 'application/octet-stream', size: file.size, sha256 };
 }
 export async function removeOutputFile(projectId: string, id: string) {
   const host = desktopHost();

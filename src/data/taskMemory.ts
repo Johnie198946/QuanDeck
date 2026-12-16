@@ -1,3 +1,4 @@
+import type {TaskAnnotationRevision} from './annotationHistory';
 import { projectWorkFacts } from './projectMemoryFacts';
 import { pinTaskHandoff, type TaskHandoffPin } from "./taskHandoff";
 import type { Snapshot } from "./types";
@@ -78,6 +79,12 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
     if (id && review.verdict === "accepted") artifactReviews.set(id, review.id);
   }
   const work=projectWorkFacts(snapshot,rows);
+  const annotations = new Map<string,Map<string,TaskAnnotationRevision>>();
+  for(const entry of c?.taskAnnotations??[]) {
+    const authors=annotations.get(entry.key)??new Map();
+    if(entry.revision>(authors.get(entry.author)?.revision??0))authors.set(entry.author,entry);
+    annotations.set(entry.key,authors);
+  }
   const cards = rows.map((row) => {
     const record=work.get(row.key)!;
     const accepted = row.acceptedArtifactId ? artifacts.get(row.acceptedArtifactId) : undefined;
@@ -115,7 +122,7 @@ export function buildTaskMemoryIndex(snapshot: Snapshot) {
     ])
       if (id) put(byId, normalize(id), card.key);
     // Index accepted/candidate body once; query responses never copy that full body into context.
-    bodies.set(card.key, [card.title, card.group??"",row.spec.goal,artifact?.body??"",record.reply?.excerpt??"",...record.updates.map(p=>p.text+" "+(p.nextStep??""))].join(" "));
+    bodies.set(card.key, [card.title, card.group??"",card.label, ...Array.from(annotations.get(row.key)?.values()??[],n=>n.text),row.spec.goal,artifact?.body??"",record.reply?.excerpt??"",...record.updates.map(p=>p.text+" "+(p.nextStep??""))].join(" "));
     return card;
   });
   const now = Date.now();

@@ -62,3 +62,20 @@ html[data-workbench=desktop] .qd-product-shell .qr-library-page .qd-directory-he
   html[data-workbench=desktop] .qd-product-shell .qr-library-page .qd-directory-header {grid-template-columns:auto minmax(0,1fr) auto}
   html[data-workbench=desktop] .qd-product-shell .qr-library-page .qd-directory-header .qr-new-note {padding-inline:7px;width:auto;min-width:0;white-space:nowrap}
 }
+
+.qdx-scope,.qdx-project {max-width:1120px;margin-inline:auto;padding:16px clamp(14px,3vw,36px) 0;box-sizing:border-box;min-width:0}
+.qdx-scope,.qdx-scope label,.qdx-project>header {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.qdx-scope label {max-width:100%;font-size:13px;font-weight:570}
+.qdx-scope small,.qdx-project h3 small {font-size:12px;color:var(--muted,#686868);font-weight:400}
+.qdx-scope label select {min-width:0;max-width:min(60vw,280px);background-color:var(--qr-surface,#fff);border-radius:99px;border:1px solid #ddd;font:inherit;padding:8px 30px 8px 14px;color:#161616}
+.qdx-project>header {justify-content:space-between;margin:0 0 14px}
+.qdx-project>header button {font-size:13px;text-decoration:underline}
+.qdx .qdx-project h3,.qdx .qdx-sheet>h3 {font-size:17px;font-weight:660;letter-spacing:-.3px}
+.qdx .qdx-project h3 small {margin-inline-start:4px}
+.qdx .qdx-project+.qdx-sheet {padding-block-start:28px}
+.qm-context .qdx .qdx-project,.qm-context .qdx .qdx-sheet {padding-inline:0}
+.qdx .qd-memory-reflection article {min-width:0;overflow-wrap:anywhere}
+.qdx .qd-memory-reflection pre {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.qdx .qd-memory-reflection .qd-btn {border-radius:999px}
+.qdx .qd-memory-reflection .qd-btn.primary {background:#111;color:#fff}
+.qdx .qd-memory-reflection .qd-btn.ghost {color:#141414;background:#f4f4f4}

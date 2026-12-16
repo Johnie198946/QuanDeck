@@ -426,3 +426,56 @@ test('note workbook import retains exact originals through export, restart and b
   await restored.exportAttachment(owner, file.id, destination);
   assert.deepEqual(fingerprintFile(destination), expected);
 }));
+
+
+test('project intake, field edits and input use survive reopen and reject mutation or reordered revisions', () => fixture(async (_directory, open) => {
+  const data = library(), s = data.projects.real;
+  s.project = {id:'real',creationRecord:{projectId:'real', original:'initial', editions:[{revision:0,name:'Before'}]}};
+  s.collaboration.ledgerFields = [{id:'field-1',revision:1,projectId:'real',values:{problem:'latency'}}];
+  s.collaboration.verifiedUses = [{id:'use-1',revision:1,projectId:'real',key:'t',outputId:'a',inputs:[]}];
+  const db = open();
+  db.write(key,data);
+  const again = open();
+  assert.deepEqual(again.read(key),data);
+  for (const change of [
+    v => v.project.creationRecord.original = 'rewritten',
+    v => v.project.creationRecord.editions[0].name = 'changed',
+    v => v.collaboration.ledgerFields[0].values.problem = 'changed',
+    v => v.collaboration.verifiedUses.length = 0,
+    v => v.collaboration.ledgerFields.push({id:'later',projectId:'other',revision:2}),
+    v => v.collaboration.verifiedUses.push({id:'u3',projectId:'real',key:'t',outputId:'a',revision:3}),
+  ]) {
+    const tampered = structuredClone(data);
+    change(tampered.projects.real);
+    assert.throws(()=>again.write(key,tampered),/历史协作记录|归属或修订顺序/);
+    assert.deepEqual(again.read(key),data);
+  }
+  s.project.creationRecord.editions.push({revision:1,name:'After'});
+  s.collaboration.ledgerFields.push({id:'field-2',revision:2,projectId:'real',values:{problem:'new'}});
+  s.collaboration.verifiedUses.push({id:'use-2',revision:2,projectId:'real',key:'t',outputId:'a',inputs:[]});
+  again.write(key,data);
+  assert.deepEqual(again.read(key),data);
+}));
+
+
+test('ledger verification only reads registered material and validates historical content-addressed images', () => fixture(async (directory, open) => {
+  const data = library(), s = data.projects.real, store = open();
+  const image = await store.saveAttachment('real',{name:'sample.png',type:'image/png',bytes:Buffer.from('abc'),contentAddressed:true});
+  const file = await store.saveAttachment('real',{name:'sample.md',type:'text/markdown',bytes:Buffer.from('# draft')});
+  const {sha256, ...oldImage} = image;
+  s.project = {id:'real',attachments:[file]};
+  s.tasks = {a:{inputs:[{attachments:[oldImage]}]}};
+  store.write(key,data);
+  assert.deepEqual(await store.verifyProjectAttachment('real',image.id),{verified:true,sha256});
+  assert.equal((await store.verifyProjectAttachment('real',file.id)).verified,true);
+  await assert.rejects(store.removeAttachment('real',image.id),/关联任务/);
+  await assert.rejects(store.removeAttachment('real',file.id),/建项资料/);
+  await assert.rejects(store.verifyProjectAttachment('other',image.id),/未找到/);
+  await assert.rejects(store.verifyProjectAttachment('real','../x'),/未找到/);
+  await writeFile(path.join(directory,'attachments','real',image.id),'xyz');
+  await assert.rejects(store.verifyProjectAttachment('real',image.id),/不一致/);
+  const legacy = {...file,sha256:undefined};
+  s.project.attachments=[legacy];
+  store.write(key,data);
+  assert.equal((await store.verifyProjectAttachment('real',file.id)).verified,false);
+}));

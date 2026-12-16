@@ -83,6 +83,24 @@ try {
   }
   await page.keyboard.press('Escape');
   assert.equal(await entry.evaluate(node => node === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('button',{name:'经验',exact:true}).click();
+  const scope=page.getByLabel('经验范围');
+  const sameRevision=page.getByText('已确认经验 · v2',{exact:true});
+  assert.equal(await scope.inputValue(),'');
+  assert.equal(await sameRevision.count(),0);
+  await scope.selectOption({label:name});
+  await sameRevision.waitFor();
+  for(const width of [1440,375]){
+    await page.setViewportSize({width,height:900});
+    await page.screenshot({path:path.join(output,'history-shared-'+width+'.png')});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  }
+  await page.setViewportSize({ width:1440,height:1000 });
+  await scope.selectOption('');
+  await sameRevision.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'首页',exact:true}).click();
   await page.reload(); memory = await openMemory();
   await memory.getByRole('button', { name: '复盘经验', exact: true }).click();
   await memory.getByText('已确认经验 · v2', { exact: true }).waitFor();

@@ -2,6 +2,11 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/obsidian-logo-gradient.svg",
+      "sha256": "50e8a3956052e47fc8b8eab376cdcf86c76dfb87ad181524e6bda3b1b6dcaefb",
+      "category": "product-brand"
+    },
+    {
       "path": "desktop/icons/QuanDeck.icns",
       "sha256": "812b3b37f39b10da7b5a3d92a3633e9d43b6f30c3d7de168b9e00f4dc50836b5",
       "category": "product-brand"

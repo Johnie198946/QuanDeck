@@ -132,3 +132,9 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - `NoteReplyInbox`、笔记库角标与正文定位使用同一回执身份。打开列表不清除未读，选中具体项后定位对应轮次。失去原文锚点的回执仍可读。纸飞机管理任务的三种模式共用来源选段和目标项目。
 - `SharedLinkCard` 优先使用剪贴板中的原始资料，按需获取允许站点的公开元信息。预览在隔离窗口内打开，选中后使用现有派工入口。预览失败仍能操作原始链接。
 - 地图和批注共用同一条回答的路线卡。公交结果缺失时，橙色道路参考单独标识并排除在班次、票价和行程计算之外。点线只表明站点顺序。重进先显示已保存的几何图形，主动打开交互底图后复用可用分段。
+
+## 台账、进展和经验目录
+
+- ProjectMemoryDialog 同时用于帮你记、首页和项目。任务台账展示全量任务和独立建项资料。LedgerTable 的批注列位于状态与最新记录之间，LedgerFieldView 按项目、任务或单次输入编辑。LedgerLinks 允许从输入、指标和验收项追溯输出。LedgerFiles 将本地原件与仅报告地址分开统计。没有任务时仍可查看建项信息。
+- AgendaProgressDialog 与 ProjectProgress 复用 ProgressTrail、进展编辑器和记录样式。日程以日期和来源分组，项目以子项目和任务分组。窄屏将任务树置顶，长内容在正文区滚动，关闭后焦点回到入口。
+- 帮你记的经验页从本机通用经验切换到项目后，复用项目记忆中的 ProjectExperienceDirectory。保存修订或撤回后两个入口都读取同一项目。MarkdownVaultSettings 与设置导航共用 ObsidianLogo，保留本地 Markdown 文件夹的文字说明。

@@ -64,9 +64,13 @@ try {
  assert.equal(status.folder,root);
  assert.equal(status.count,1);
  await page.getByLabel('试搜本地笔记').fill(code);await btn('查看摘录').click();
- await page.locator('.qd-vault-matches details').first().waitFor();
- await page.locator('.qd-vault-matches summary').filter({hasText:code}).first().click();
- assert.ok((await page.locator('.qd-vault-matches').innerText()).includes('只用于本机双向连接测试'));
+ const excerpt=page.locator('.qd-vault-matches details').filter({hasText:code}).first();
+ await excerpt.locator('p').waitFor({state:'visible'});
+ assert.ok((await excerpt.innerText()).includes('只用于本机双向连接测试'));
+ await excerpt.locator('summary').click();
+ await excerpt.locator('p').waitFor({state:'hidden'});
+ await excerpt.locator('summary').click();
+ await excerpt.locator('p').waitFor({state:'visible'});
  console.log('verified local retrieval without Agent or network');
  const refs=await page.evaluate(async({code,token})=>{
   const h=window.quandeckDesktop;

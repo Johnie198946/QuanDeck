@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
 const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
 const noteTitle = '阿布扎比旅行';
-const taskTitles = ['查询好玩的地方并附照片','核实公告并交付 HTML 汇报'];
+const fromHome=process.env.QUANDECK_CONFIRM_FROM_HOME==='1';
+const taskTitles = [fromHome?'使用互联网核实这些价格':'查询好玩的地方并附照片','核实公告并交付 HTML 汇报'];
 const browser = await chromium.launch({channel:'chrome',headless:true});
 
 try {
@@ -25,8 +26,9 @@ try {
 
   // Seed persisted relay records, including an acknowledged reply from the previous app version.
   // The other reply is acknowledged through the real note control below.
-  await page.evaluate(async ({repository,noteTitle,taskTitles})=>{
+  await page.evaluate(async ({repository,noteTitle,taskTitles,fromHome})=>{
     const {localDataSource:api} = await import(repository);
+    const {noteDefaultDelivery}=await import('/src/data/noteRequirement.ts');
     const {noteSelectionTaskKey} = await import('/src/data/noteTaskSource.ts');
     if (window.quandeckDesktop || (await api.listProjects()).length) throw Error('Expected an isolated browser profile');
     const noteId = 'abu-dhabi-itinerary';
@@ -58,16 +60,25 @@ try {
         const rid = 'reply-'+index;
         const task = project.tasks[taskId];
         task.sessionIds = [sid];
+        if(fromHome && !index){
+          const spec=project.collaboration.specs.find(s=>s.key===taskId);
+          if(!spec)throw Error('Task requirement is missing');
+          spec.reason='note-requirement';
+          spec.goal=title;
+          spec.criteria=[title];
+          task.owner='agent';
+          task.brief={background:'',plan:'',criteria:[],deliverable:noteDefaultDelivery};
+        }
         project.sessions[sid] = {id:sid,taskId,agentId:'codex',origin:'dispatch',title,
           tokens:null,step:null,subAgents:[],status:'paused',startedAt:at,lastActivity:at,
           dispatchPhase:'acknowledged',rounds:[{id:rid,reply:index ? '[阅读汇报](briefing.html)' : itinerary,at}],
           runtime:{runId:'run-'+index,relay:true,purpose:'execution',projectId,taskId,
             reviewWaitInterrupted:true,stoppedConfirmed:true,finalReplyId:rid,
-            ...(index===0 && {confirmedReplyId:rid}),taskInputIds:[task.inputs[0].id]},
+            ...(index===0 && !fromHome && {confirmedReplyId:rid}),taskInputIds:[task.inputs[0].id]},
         };
       });
     }
-  },{repository,noteTitle,taskTitles});
+  },{repository,noteTitle,taskTitles,fromHome});
   await page.reload();
   const navigation = page.getByRole('navigation',{name:'主导航'});
   const states = board.getByRole('navigation',{name:'筛选任务状态'});
@@ -113,6 +124,16 @@ try {
     }
     await navigation.getByRole('button',{name:'首页',exact:true}).click();
   }
+  if(fromHome){
+    await filter('待处理');
+    await boardRow(taskTitles[0]).click();
+    const card=page.locator('dialog.qps-task-drawer');
+    await card.getByRole('button',{name:'确认回复',exact:true}).click();
+    await card.getByRole('button',{name:'已确认',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await card.waitFor({state:'hidden'});
+    await page.reload();
+  }
   await checkHome(1);
   // Open an actual completed relay task and resize the same reading dialog.
   const entry = schedule.getByRole('button',{name:'查看日程 '+taskTitles[0],exact:true});
@@ -128,7 +149,7 @@ try {
     await page.setViewportSize({width,height:640});
     const box=await dialog.boundingBox();
     assert.ok(box.width < desktop.width && box.x>=10 && box.y>=10 && box.x+box.width<=width-10);
-    const body=dialog.locator('.qh-record-dialog-body');
+    const body=dialog.locator('.q-progress-body');
     assert.ok(await body.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     const top=(await close.boundingBox()).y;
     const end=dialog.getByText('请保留预约凭证。',{exact:true});
@@ -159,6 +180,15 @@ try {
   await page.reload();
   await checkProject(2);
   await checkHome(2);
+  const snapshot=await page.evaluate(async(repository)=>{
+    const {localDataSource:api}=await import(repository);
+    const {exportCollaboration}=await import('/src/data/collaboration.ts');
+    const [s]=await api.listProjects();
+    const register=JSON.parse(exportCollaboration(s).json).taskRegister;
+    return {open:register.openKeys.length,states:register.rows.map(r=>[r.state,r.accepted]),
+      confirmations:s.collaboration.events.filter(e=>e.type==='relay_reply_confirmed').length};
+  },repository);
+  assert.deepEqual(snapshot,{open:0,states:[['query_complete',false],['query_complete',false]],confirmations:fromHome?2:1});
   // Follow a registered relay link from the project task, then check the same draft in its report tab.
   const html = '<html><body><h1>核对范围</h1><p>参展变化</p><p id="target">参展变化</p></body></html>';
   await page.evaluate(html=>{

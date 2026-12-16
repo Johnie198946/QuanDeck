@@ -2,7 +2,7 @@ import {useNoteCover} from './coverStore';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {readKnowledge} from '../../src/data/knowledgeStore';
 import {ProgressTrail} from './ProgressTrail';
-import {ProgressBody} from '../../src/components/projects/ProgressBody';
+import {ProgressCount,ProgressEditor,ProgressEvent} from '../../src/components/projects/ProgressControls';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
 import {memoryExcerpt,projectWorkFacts} from '../../src/data/projectMemoryFacts';
 import {deriveLedger} from '../../src/data/collaboration';
@@ -20,7 +20,7 @@ import {DialogCloseButton,ModalDialog} from '../../src/components/ui/ModalDialog
 import {TaskScheduleButton,TaskScheduleDialog} from '../../src/components/schedule/TaskScheduleButton';
 import './project-progress.css';
 
-const stamp=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+
 const labels={home:'首页',note:'帮你记',project:'帮你管',schedule:'日程',agent:'Agent',todo:'笔记待办'};
 const emptyNotes:KnowledgeNote[]=[];
 type Target={projectId:string;taskId:string};
@@ -163,12 +163,7 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
               {choices.map(({project:{project}})=><option value={project.id} key={project.id}>{project.name}</option>)}
             </select>
           </label>
-          <div className="q-progress-count">
-            <div role="progressbar" aria-label={scoped?'关联任务完成度':'项目完成度'} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-              {total<=16 ? Array.from({length:total},(_,i)=><i key={i} data-done={i<done}/>) : <i data-done="true" style={{width:100*done/total+'%'}}/>}
-            </div>
-            <span>{scoped?'本篇完成':'已完成'} {done} / {total}</span>
-          </div>
+          <ProgressCount done={done} total={total} scoped={!!scoped}/>
         </div>
         <div className="q-progress-tree" role="group" aria-label="进展所属子项目">
           {groups.map(g=><div key={g.id} data-selected={group===g}>
@@ -219,24 +214,17 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
             <span><Icon name={active.owner==='agent'?'ask-ai':'user'} size={14}/>{active.owner==='agent'?'Agent':'我负责'}</span>
             {!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
-          <form onSubmit={e=>{e.preventDefault();void post();}} onKeyDown={e=>{
-            if(e.key==='Enter' && !e.nativeEvent.isComposing && (e.metaKey||e.ctrlKey)){e.preventDefault();void post();}
-          }}>
-            <textarea key={key} aria-label="写项目进展" ref={input} value={value} rows={2} disabled={saving} maxLength={2000}
-              placeholder={active.done?'补充这项任务的复盘…':'记录'+(active.task.title.length<=14?'「'+active.task.title+'」的':'')+'新进展…'} onChange={e=>editDraft({text:e.target.value})}/>
+          <ProgressEditor key={key} label="写项目进展" field={input} value={value} busy={saving}
+            submit={saving&&!updating?'记录中…':'记录进展'} save={()=>void post()} change={text=>editDraft({text})}
+            placeholder={active.done?'补充这项任务的复盘…':'记录'+(active.task.title.length<=14?'「'+active.task.title+'」的':'')+'新进展…'}
+            actions={next===undefined ? <button type="button" disabled={saving} className="q-progress-add" onClick={()=>editDraft({next:''})}>
+                <Icon name="plus" size={15}/>下一步</button> : <small>一起记入工作汇报</small>}>
             {next!==undefined && <label className="q-progress-next"><Icon name="arrow-right" size={15}/>
               <input aria-label="下一步" autoFocus placeholder="下一步打算做什么？" disabled={saving}
                 maxLength={240} value={next} onChange={e=>editDraft({next:e.target.value})}/>
               {!next && <button type="button" aria-label="移除下一步" disabled={saving} onClick={()=>{editDraft({next:undefined});input.current?.focus();}}><Icon name="close" size={14}/></button>}
             </label>}
-            <footer>
-              {next===undefined ? <button type="button" disabled={saving} className="q-progress-add" onClick={()=>editDraft({next:''})}>
-                <Icon name="plus" size={15}/>下一步</button> : <small>一起记入工作汇报</small>}
-              <button type="submit" className="q-work-progress-submit qr-primary-action" disabled={saving||!value.trim()} aria-label={saving&&!updating?'记录中…':'记录进展'} title="记录进展（⌘ / Ctrl + Enter）">
-                {saving&&!updating?'记录中…':'记录进展'}
-              </button>
-            </footer>
-          </form>
+          </ProgressEditor>
           {issue && <p role="alert">{issue}</p>}
           <section className="q-work-progress-history" key={key} aria-label="进展记录">
             <div className="q-progress-tabs" role="group" aria-label="浏览进展">
@@ -244,14 +232,13 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
               {nextSteps.length>0 && <button type="button" aria-pressed={onlyNext} onClick={()=>filterNext(true)}>下一步 <small>{nextSteps.length}</small></button>}
             </div>
             {history.length ? <ol key={onlyNext?'next':history[0]?.id}>{(onlyNext?nextSteps:history).map((event:ProgressPoint)=>
-              <li key={event.id} data-origin={event.origin}>
-                <i><Icon name={event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
-                  event.origin==='home'?'home':event.origin==='project'?'folder':event.origin==='todo'?'check-square':'pencil'} size={14}/></i>
-                <div><div className="q-progress-event"><b>{labels[event.origin]}</b><time dateTime={event.at}>{stamp.format(new Date(event.at))}</time></div>
-                  <ProgressBody text={onlyNext?event.nextStep!:event.text} runId={event.runId}
-                    note={event.noteId?notes.find(note=>note.id===event.noteId && !note.archivedAt):undefined}/>{!onlyNext && event.nextStep && <small className="q-progress-follow"><Icon name="arrow-right" size={14}/>{event.nextStep}</small>}
-                </div>
-              </li>)}</ol> : <div className="q-progress-empty"><Icon name="pencil" size={16}/><p>记下第一条进展，写工作汇报时就能回顾。</p></div>}
+              <ProgressEvent key={event.id} at={event.at} label={labels[event.origin]} origin={event.origin}
+                icon={event.origin==='agent'?'ask-ai':event.origin==='schedule'?'calendar':
+                  event.origin==='home'?'home':event.origin==='project'?'folder':event.origin==='todo'?'check-square':'pencil'}
+                text={onlyNext?event.nextStep!:event.text} runId={event.runId}
+                note={event.noteId?notes.find(note=>note.id===event.noteId && !note.archivedAt):undefined}>
+                {!onlyNext && event.nextStep && <small className="q-progress-follow"><Icon name="arrow-right" size={14}/>{event.nextStep}</small>}
+              </ProgressEvent>)}</ol> : <div className="q-progress-empty"><Icon name="pencil" size={16}/><p>记下第一条进展，写工作汇报时就能回顾。</p></div>}
           </section>
         </div>
       </div>

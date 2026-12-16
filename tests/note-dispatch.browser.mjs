@@ -119,8 +119,14 @@ async function checkConflictDispatch() {
     const dialog = testPage.getByRole('dialog',{name:'发送到帮你管'});
     const openPlane = async selected => {
       if (selected) await line.click({clickCount:3});
-      else await line.hover();
-      await testPage.getByRole('button',{name:selected ? '发送选段到帮你管' : '发送此行到帮你管'}).click();
+      else {
+        // A plain desktop line has a selection action. The separate row button is only on todos.
+        await line.click();
+        await testPage.keyboard.press('Meta+ArrowLeft');
+        await testPage.keyboard.press('Meta+Shift+ArrowRight');
+        assert.equal(await testPage.evaluate(()=>getSelection().toString()),quote);
+      }
+      await testPage.getByRole('button',{name:'发送选段到帮你管'}).click();
       await dialog.waitFor().catch(async error => {
         throw Error(error.message+'\n'+await testPage.locator('.qd-note-save-state').innerText());
       });
@@ -154,7 +160,7 @@ async function checkConflictDispatch() {
     assert.equal(sent.tasks[0].inputs[0].noteSource.selection.quote,quote);
     assert.ok(sent.calls[0].prompt.includes(quote));
     for(const excluded of [privateLine,otherVersion]) assert.ok(!sent.calls[0].prompt.includes(excluded));
-    // A second confirmation from the line button should resolve the same saved task.
+    // A second confirmation from a keyboard line selection should resolve the same saved task.
     await openPlane(false);
     await dialog.getByRole('button',{name:/发给 Codex/}).click();
     await receipt(testPage).waitFor();
@@ -163,7 +169,7 @@ async function checkConflictDispatch() {
     assert.equal(repeated.calls.length,1);
     assert.deepEqual(repeated.stored,latest);
     assert.equal(repeated.draft.body,cancelled.draft.body);
-    console.log('PASS conflict dispatch: both paper planes open the local quote, cancel keeps both versions, send targets the source note, repeat never starts another run.');
+    console.log('PASS conflict dispatch: pointer and keyboard selections open the local quote, cancel keeps both versions, send targets the source note, repeat never starts another run.');
   } finally {
     await testPage.close();
   }
@@ -183,12 +189,12 @@ async function checkIntakeAndRecall() {
     const openManagementDraft=async()=>{
       await nav.getByRole('button',{name:'帮你管',exact:true}).click();
       await testPage.getByRole('button',{name:'创建项目',exact:true}).click();
-      await testPage.getByRole('group',{name:'项目信息'}).waitFor();
+      await testPage.getByPlaceholder('项目名称',{exact:true}).waitFor();
     };
     await openManagementDraft();
-    await testPage.getByLabel('项目名称',{exact:true}).fill(existingDraft);
-    await testPage.getByRole('button',{name:'保存草稿'}).click();
-    await testPage.getByText('草稿已保存',{exact:true}).waitFor();
+    await testPage.getByPlaceholder('项目名称',{exact:true}).fill(existingDraft);
+    // Guided project creation persists the draft when leaving the form.
+    await testPage.getByRole('button',{name:'返回帮你管'}).click();
     await nav.getByRole('button',{name:'帮你记',exact:true}).click();
     await testPage.evaluate(quote=>{
       const key='quandeck.personal-knowledge.v1';
@@ -207,6 +213,8 @@ async function checkIntakeAndRecall() {
     },quote);
     const dialog=testPage.getByRole('dialog',{name:'发送到帮你管'});
     const openPlane=async()=>{
+      const back=testPage.getByRole('button',{name:'返回笔记库',exact:true});
+      if(await back.isVisible()) await back.click();
       await testPage.getByRole('button',{name:/展柜交互需求/}).first().click();
       const line=testPage.getByRole('textbox',{name:'笔记正文'}).getByText(quote,{exact:true});
       await line.click({clickCount:3});
@@ -269,7 +277,7 @@ async function checkIntakeAndRecall() {
     assert.equal(tasks[0].inputs[0].noteSource.selection.quote,quote);
     assert.deepEqual(await readReceipt(),originalReceipt);
     await openManagementDraft();
-    assert.equal(await testPage.getByLabel('项目名称',{exact:true}).inputValue(),existingDraft);
+    assert.equal(await testPage.getByPlaceholder('项目名称',{exact:true}).inputValue(),existingDraft);
     console.log('PASS: irrelevant materials hidden, traceable quote explicitly adopted, cancellation preserves sources, both project forms share fields, files and isolated drafts, one project and one note task.');
   } finally {await testPage.close();}
 }
@@ -327,11 +335,11 @@ async function checkResultContinuation({single = false} = {}) {
       };
       return [result.id,second.id];
     });
-    const receiptButton=tab.getByRole('button',{name:/查看.*条任务回执/}).first();
+    const receiptButton=tab.getByRole('button',{name:/查看任务回复与成果/}).first();
     await receiptButton.click();
-    const priorReceipt=tab.getByRole('dialog',{name:'笔记任务回执'});
+    const priorReceipt=tab.getByRole('dialog',{name:/未读动态|任务动态/});
     assert.equal(await priorReceipt.getByRole('button',{name:'引用这版发新任务'}).count(),0);
-    await priorReceipt.getByRole('button',{name:'关闭回执'}).click();
+    await priorReceipt.getByRole('button',{name:'关闭任务动态'}).click();
     await openPlane();
     await dialog.getByLabel('引用已有成果').check();
     const picker = dialog.getByRole('group',{name:'来源成果与版本'});
@@ -485,12 +493,16 @@ async function checkCopiedAnswerSelection() {
     await tab.keyboard.press(shortcut+'+v');
     await tab.keyboard.press(shortcut+'+a');
     await plane.waitFor();
-    const result = await plane.evaluate(el => {
+    // Selecting a receipt also shows a plane. Wait for the editor selection to take over.
+    await tab.waitForFunction(()=>{
+      const el=document.querySelector('button[aria-label="发送选段到帮你管"]');
+      if(!el || !getSelection()?.rangeCount)return false;
       const r=el.getBoundingClientRect();
-      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === el ||
-        el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) &&
+        document.querySelector('[aria-label="笔记正文"]')?.contains(getSelection().anchorNode) &&
+        el.closest('[data-note-prompt]')?.textContent.includes('to do');
     });
-    assert.ok(result,'visible and clickable at the current scroll position after selecting all');
+    await plane.click({trial:true});
     if(screenshot) await tab.screenshot({path:path.join(output,screenshot),animations:'disabled'});
     await plane.click();
     await dialog.waitFor();
@@ -517,8 +529,8 @@ async function checkCopiedAnswerSelection() {
     await tab.locator('.qn-comment-pin[data-comment-id="answer:copy-fixture"]').click();
     await card.getByRole('button',{name:'回答详情'}).click();
     const followUp=tab.getByRole('dialog',{name:'选段回答'});
-    await followUp.getByRole('textbox',{name:'追问'}).waitFor();
     await followUp.getByRole('button',{name:'关闭回答面板'}).click();
+    await card.getByRole('textbox',{name:'追问'}).waitFor();
     assert.equal(await card.getByRole('button',{name:/发到帮你管|发送选中回答/}).count(),0);
     await card.getByRole('button',{name:'复制回答',exact:true}).click();
     await card.getByRole('button',{name:'已复制',exact:true}).waitFor();
@@ -559,7 +571,9 @@ async function checkCopiedAnswerSelection() {
     assert.equal(await tab.evaluate(()=>getSelection().toString()),phrase);
     await tab.keyboard.press(shortcut+'+c');
     assert.equal(await tab.evaluate(()=>navigator.clipboard.readText()),phrase);
-    assert.equal(await plane.count(),0,'selecting the answer does not show editor actions');
+    // Answers are selectable for dispatch. They must never be mistaken for editable note text.
+    await plane.waitFor();
+    assert.equal(await tab.getByRole('button',{name:'选段添加组件'}).count(),0,'receipt selection cannot edit the note');
     const part=await pasteAndPreview();
     assert.ok(part===phrase || part==='**'+phrase+'**','the partial transfer contains just the selected words and optional bold formatting');
     assert.equal(await editor.innerText(),phrase);
@@ -649,10 +663,8 @@ async function checkNoteLinks() {
     assert.ok(await source.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth));
     await tab.screenshot({path:path.join(output,'note-linked-tasks.png'),animations:'disabled'});
     await source.focus();await source.press('Enter');
-    const inbox=tab.getByRole('main',{name:'Agent 任务收件箱'});
-    const selectedTask=inbox.getByRole('button',{name:new RegExp(ordinaryTitle)});
-    await selectedTask.waitFor();
-    assert.equal(await selectedTask.getAttribute('aria-expanded'),'true');
+    const inbox=tab.locator('dialog.qps-task-drawer:modal');
+    await inbox.getByText(ordinaryTitle,{exact:true}).first().waitFor();
     await inbox.getByText('截止日期 2020-01-01，任务仍未完成。',{exact:true}).waitFor();
     assert.equal(await tab.evaluate(()=>window.noteDispatchCalls.length),0);
     console.log('PASS keyboard paper-plane/cancel, nine linked desktop reminders, 410px details and keyboard navigation to original task without dispatch.');
@@ -721,15 +733,15 @@ try {
   await dialog.waitFor();
   await page.waitForFunction(()=>document.querySelector('.qd-handoff-dialog select option[value=codex]'),null,{timeout:5000}).catch(async()=>{throw Error(await dialog.innerText());});
   assert.equal(await dialog.getByLabel('交给谁').inputValue(),'codex');
-  assert.ok(!await dialog.getByRole('textbox',{name:'执行思路'}).isVisible());
+  assert.ok(!await dialog.getByRole('combobox',{name:'执行思路'}).isVisible());
   assert.ok(!await dialog.getByRole('group',{name:'工作文件夹'}).isVisible());
   assert.ok(await dialog.getByRole('button',{name:'发给 Codex',exact:true}).isVisible());
   assert.ok(await dialog.locator('.qd-note-recipient img').evaluate(img=>img.complete && img.naturalWidth>0));
   await dialog.screenshot({path:path.join(output,'compact-dispatch.png')});
   await openOptions(dialog);
-  const search=dialog.getByRole('textbox',{name:'执行思路'});
+  const search=dialog.getByRole('combobox',{name:'执行思路'});
   await search.fill('预约');
-  await dialog.getByRole('button',{name:'预算约束 → 上限检查',exact:true}).click();
+  await dialog.getByRole('option',{name:'预算约束 → 上限检查',exact:true}).click();
   await dialog.getByRole('button',{name:'移除思路 预算约束 → 上限检查'}).waitFor();
   await search.fill(customTag);
   await search.press('Enter');
@@ -744,17 +756,22 @@ try {
   assert.equal(data.calls.length,1);
   const task=Object.values(data.tasks)[0];
   assert.equal(task.inputs[0].noteSource.selection.quote,action+'\n\n'+next);
-  const noteList = page.getByRole('complementary',{name:'笔记列表'});
+  const switchNote=async name=>{
+    const back=page.getByRole('button',{name:'返回笔记库',exact:true});
+    if(await back.isVisible()) await back.click();
+    await page.getByRole('button',{name}).first().click();
+  };
   await receipt(page).getByRole('button',{name:'关闭发送回执'}).click();
-  await noteList.getByRole('button',{name:/换乘核对/}).click();
-  const linkedTask = page.getByRole('group',{name:'关联任务'}).getByRole('button');
+  await switchNote(/换乘核对/);
+  const linkedTask = page.getByRole('button',{name:'查看任务',exact:true});
   assert.equal(await linkedTask.count(),0, 'the other note has no link to this task');
-  await noteList.getByRole('button',{name:/关西路线研讨/}).click();
+  await switchNote(/关西路线研讨/);
   await linkedTask.click();
-  await page.getByRole('heading',{name:'帮你管',exact:true}).first().waitFor();
+  const linkDrawer=page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'进展记录'})});
+  await linkDrawer.getByText('关西旅行',{exact:true}).first().waitFor();
+  await linkDrawer.getByText(customTag,{exact:true}).first().waitFor();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1, 'opening the existing task does not dispatch again');
-  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
-  await noteList.getByRole('button',{name:/关西路线研讨/}).click();
+  await linkDrawer.getByRole('button',{name:'关闭任务面板'}).click();
   assert.equal(task.inputs[0].noteLogic[0].detail,method);
   assert.ok(task.noteWork);
   const prompt=data.calls[0].prompt;
@@ -764,11 +781,13 @@ try {
   assert.deepEqual(task.inputs[0].noteCustomTags,[customTag]);
   assert.ok(prompt.includes(action));
   assert.ok(prompt.includes(next));
-  assert.ok(prompt.includes('只执行以下认领事项'));
+  assert.ok(prompt.includes('只完成本次认领事项'));
   assert.ok(!prompt.includes(hidden));
   assert.ok(!prompt.includes('一段无关的换乘备忘'));
   assert.ok(!prompt.includes('提交协议 quandeck.runtime.v1'));
-  const taskBrief = prompt.split('\n\n项目记忆（供参考，')[0];
+  // Measure the task brief independently of shared travel and provenance schemas.
+  const taskBrief = prompt.split(/\n\n(?:涉及互联网事实核验时|项目记忆（供参考，)/)[0];
+  assert.ok(prompt.includes('按用户要求执行，在最终回复中给出结果。'));
   assert.equal(taskBrief.split(action).length,2,'selected work appears only once in the task brief');
   assert.ok(taskBrief.length<1400,'lightweight instructions: '+taskBrief.length+' characters');
   assert.ok(prompt.includes('项目台账') && prompt.includes('协作黑板'));
@@ -834,7 +853,9 @@ try {
   await dialog.getByRole('button',{name:'仅保存任务'}).click();
   const confirmation = receipt(page).filter({hasText:'尚未派发'});
   await confirmation.waitFor();
-  await page.getByRole('group',{name:'关联任务'}).getByRole('button',{name:new RegExp(projectName)}).waitFor();
+  await confirmation.getByRole('button',{name:'打开任务继续反馈'}).click();
+  await linkDrawer.getByText(projectName,{exact:true}).first().waitFor();
+  await linkDrawer.getByRole('button',{name:'关闭任务面板'}).click();
   const afterRetry = await projects();
   assert.equal(afterRetry.length,2,'retry reuses the created project');
   const savedProject = afterRetry.find(p=>p.project.id===provisional.project.id);
@@ -848,12 +869,15 @@ try {
 
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
-  await noteList.getByRole('button',{name:/关西路线研讨/}).click();
-  const associatedTasks = page.getByRole('group',{name:'关联任务'});
-  assert.equal(await associatedTasks.getByRole('button').count(),1);
-  await associatedTasks.getByText('另 1 项',{exact:true}).waitFor();
-  await associatedTasks.getByRole('button',{name:new RegExp(projectName)}).click();
-  await page.getByRole('heading',{name:'帮你管',exact:true}).first().waitFor();
+  await switchNote(/关西路线研讨/);
+  const attached=page.locator('.qnr-inline-receipt');
+  await attached.filter({hasText:'已发到帮你管'}).first().waitFor();
+  assert.equal(await attached.count(),2,'the quote retains the original and new project tasks');
+  await page.locator('.q-work-progress-trigger:visible').first().click();
+  const progressDialog=page.getByRole('dialog',{name:'项目进展'});
+  await progressDialog.getByLabel('进展所属项目').selectOption({label:projectName});
+  await progressDialog.getByRole('heading',{name:savedTask.title,exact:true}).waitFor();
+  await progressDialog.getByRole('button',{name:'关闭项目进展'}).click();
   assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),0,'opening after reload does not start another run');
 
   const retryPage=await browser.newPage({viewport:{width:1380,height:880}});
@@ -889,6 +913,7 @@ try {
   const retryTitle='地形图勘查';
   const retryBackground=retryDialog.getByLabel('项目背景（可选）');
   await retryName.fill(retryTitle);
+  await openOptions(retryDialog);
   await retryBackground.fill('南岸步道已开放。');
   await loseNextAcknowledgement(retryPage,'createProject');
   await retryCreate.click();
@@ -950,8 +975,9 @@ try {
       console.log('Passed: conflicting legacy profiles offer save only and do not reuse a historical workspace.');
       continue;
     }
+    await openOptions(profileDialog);
     const intake=profileDialog.getByRole('group',{name:'项目信息'});
-    assert.deepEqual(await intake.locator('label').evaluateAll(labels=>labels.map(label=>label.firstChild.textContent)),['新项目名称','项目背景（可选）','项目目标']);
+    assert.deepEqual(await intake.locator('label').evaluateAll(labels=>labels.map(label=>label.firstChild.textContent)),['项目背景（可选）','项目目标']);
     assert.ok(await intake.getByLabel('项目背景（可选）').isVisible());
     assert.ok(await intake.getByRole('button',{name:'添加参考资料'}).isVisible());
     await profileDialog.getByLabel('项目目标').fill('整理春节期间的跨城换乘方案');
@@ -994,6 +1020,13 @@ try {
       assert.ok(run.calls[0].prompt.includes('/isolated/attachments/换乘条件.txt'));
     }
     assert.equal(created.project.description,'整理春节期间的跨城换乘方案');
+    const creation=created.project.creationRecord;
+    assert.equal(creation.quote.text,action+'\n\n'+next);
+    assert.equal(creation.quote.noteId,'route');
+    assert.equal(creation.context,'同行者有大件行李，只选带升降机的车站。');
+    assert.equal(creation.original,created.project.description);
+    assert.deepEqual(creation.fileIds,(created.project.attachments??[]).map(file=>file.id));
+    assert.ok(!JSON.stringify(creation).includes(hidden));
     assert.ok(run.calls[0].prompt.includes(created.project.description));
     assert.ok(run.calls[0].prompt.includes('同行者有大件行李，只选带升降机的车站。'));
     assert.equal(created.project.workspacePath,workspacePath);
@@ -1040,7 +1073,8 @@ try {
     const snapshots=await window.noteDispatchStore.listProjects();
     return snapshots.some(snapshot=>Object.values(snapshot.tasks).some(task=>task.inputs?.some(input=>input.text===text)));
   },'请加上托运行李限制。');
-  await savedOnlyPage.getByRole('button',{name:'帮你记',exact:true}).click();
+  await savedOnlyPage.locator('dialog.qps-task-drawer').getByRole('button',{name:'关闭任务面板'}).click();
+  await savedOnlyPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   console.log('PASS note feedback included in the Agent prompt and opens the same task feedback composer.');
   assert.deepEqual(savedRun.choices,[]);
   assert.equal(savedRun.snapshot.project.workspacePath,'/isolated/managed/'+savedOnly);
@@ -1059,13 +1093,14 @@ try {
   await savedOnlyPage.getByRole('button',{name:'发送选段到帮你管'}).click();
   assert.equal(await savedDialog.getByLabel('目标项目').inputValue(),savedOnly);
   assert.equal(await savedDialog.getByLabel('交给谁').inputValue(),'codex');
-  assert.ok(!await savedDialog.getByRole('textbox',{name:'执行思路'}).isVisible());
+  assert.ok(!await savedDialog.getByRole('combobox',{name:'执行思路'}).isVisible());
   await savedDialog.getByRole('button',{name:'取消'}).click();
   assert.equal(await savedOnlyPage.evaluate(()=>window.noteDispatchCalls.length),1);
   console.log('Passed: another note remembers the previous successful destination without sending or inheriting its method tags.');
   const featurePage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(featurePage,{projectName:'帮你记页面优化',profileKind:'application'});
   await featurePage.evaluate(()=>{window.chosenWorkspace='/isolated/materials';});
+  await featurePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   await featurePage.getByRole('button',{name:/编辑器反馈/}).first().click();
   const featureText=featurePage.getByRole('textbox',{name:'笔记正文'}).getByText(feature,{exact:true});
   await featureText.click();
@@ -1083,12 +1118,11 @@ try {
   await featureDialog.getByText(verification,{exact:false}).waitFor();
   await featureDialog.screenshot({path:path.join(output,'feature-task.png'),animations:'disabled'});
   await featureDialog.getByRole('button',{name:'发给 Codex'}).click();
-  await featurePage.getByRole('group',{name:'关联任务'}).getByRole('button').first().click();
-  const inbox = featurePage.getByRole('main',{name:'Agent 任务收件箱'});
-  await inbox.getByRole('button',{name:new RegExp(feature)}).waitFor();
-  const detail = inbox.getByRole('region',{name:'任务详情'});
-  await detail.getByText('原始需求',{exact:true}).click();
-  await detail.getByText(feature,{exact:true}).waitFor();
+  await receipt(featurePage).getByRole('button',{name:'打开任务继续反馈'}).click();
+  const detail = featurePage.locator('dialog.qps-task-drawer:modal');
+  await detail.waitFor();
+  await detail.getByText('任务资料',{exact:true}).first().waitFor();
+  await detail.getByText(feature,{exact:true}).first().waitFor();
   const derived=await featurePage.evaluate(async()=>{
     const s=await window.noteDispatchStore.load();
     const [t]=Object.values(s.tasks);
@@ -1098,8 +1132,29 @@ try {
   assert.equal(derived.calls[0].projectId,derived.project);
   assert.equal(derived.calls[0].taskId,derived.task.id);
   assert.equal(derived.calls[0].noteSourceTask,true);
-  assert.match(derived.calls[0].prompt, /提交协议 quandeck\.runtime\.v1.*以 <\/quandeck-submission> 结束/);
-  assert.match(derived.calls[0].prompt, /先核对当前项目文件夹和实际随附的资料/);
+  // A direct final message is collected under this task's pinned context.
+  assert.ok(derived.calls[0].prompt.includes('按用户要求执行，在最终回复中给出结果。'));
+  assert.ok(derived.calls[0].prompt.includes('任务附件') && derived.calls[0].prompt.includes('项目台账'));
+  const featureReceipt=await featurePage.evaluate(async()=>{
+    window.noteDispatchEmit({id:'feature-final',sequence:1,sessionId:'isolated-session',runId:'isolated-run',at:new Date().toISOString(),
+      status:'done',turnCompleted:true,reply:{id:'feature-result',text:'已经完成复制验证。'}});
+    await window.noteDispatchRuntime.flushRuntime();
+    const s=await window.noteDispatchStore.load();
+    const {exportCollaboration}=await import('/src/data/collaboration.ts');
+    return JSON.parse(exportCollaboration(s).json).taskRegister;
+  });
+  const featureRow=featureReceipt.rows.find(row=>row.taskId===derived.task.id);
+  assert.equal(featureRow.accepted,false);
+  assert.equal(featureRow.inputs.length,1);
+  assert.equal(featureRow.paths.length,1);
+  // The managed driver collects the final once as a candidate artifact.
+  assert.equal(featureRow.evidence.length,1);
+  const [candidate]=featureRow.evidence;
+  assert.equal(candidate.kind,'artifact');
+  assert.equal(candidate.authority,'candidate');
+  assert.deepEqual(candidate.sent,[featureRow.inputs[0].id]);
+  assert.deepEqual(featureRow.inputs[0].sentTo,[candidate.id]);
+  assert.deepEqual(candidate.used,[]);
   assert.equal(derived.task.sourceDirectory.path,'/isolated/materials');
   assert.ok(derived.calls[0].prompt.includes('/isolated/attachments/brief.txt'));
   assert.equal(derived.spec.goal,feature);
@@ -1109,6 +1164,7 @@ try {
   for (const includeAppendix of [false,true]) {
     const documentPage=await browser.newPage();
     await openNote(documentPage,{profileKind:'application'});
+    await documentPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
     await documentPage.getByRole('button',{name:/资料整理/}).first().click();
     const reportLine=documentPage.getByRole('textbox',{name:'笔记正文'}).getByText('请整理预算表。',{exact:false}).last();
     await reportLine.scrollIntoViewIfNeeded();
@@ -1146,15 +1202,20 @@ try {
   console.log('Passed: selected note document bytes forwarded on the default workspace, unrelated file left out.');
   const picturePage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(picturePage);
+  await picturePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   await picturePage.getByRole('button',{name:/图片反馈/}).first().click();
   const pickPicture=async()=>{
-    const line=picturePage.getByRole('textbox',{name:'笔记正文'}).getByText('描述本条的配图',{exact:true});
+    const line=picturePage.getByRole('textbox',{name:'笔记正文'}).locator('li[data-note-line="2"]').filter({hasText:'描述本条的配图'});
     await line.scrollIntoViewIfNeeded();
     // The list item also contains two pictures. Select its actual text rather than clicking the centre image.
     const points=await line.evaluate(element=>{
-      const text=element.firstChild, length='描述本条的配图'.length;
+      const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+      const value='描述本条的配图',length=value.length;
+      let text;
+      while(walker.nextNode())if(walker.currentNode.data.includes(value)){text=walker.currentNode;break;}
+      if(!text)throw Error('选段已变化');
       return [0,length-1].map((offset,index)=>{
-        const part=new Range();part.setStart(text,offset);part.setEnd(text,offset+1);
+        const part=new Range(),start=text.data.indexOf(value)+offset;part.setStart(text,start);part.setEnd(text,start+1);
         const box=part.getBoundingClientRect();
         return {x:index ? box.right-1 : box.left+1,y:box.top+box.height/2};
       });
@@ -1190,6 +1251,7 @@ try {
   console.log('Passed: selected item 14, excluded one of its two pictures, sent no neighbor images, and reused the same task and picture after retry and repeat.');
   const captionPage=await browser.newPage({viewport:{width:1380,height:880}});
   await openNote(captionPage);
+  await captionPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   await captionPage.getByRole('button',{name:/普通配图说明/}).first().click();
   const captionText='如图对应帮你管的成果，我想继续开发';
   const caption=captionPage.getByRole('textbox',{name:'笔记正文'}).getByText(captionText,{exact:true});
@@ -1212,6 +1274,7 @@ try {
   const numberedPage=await browser.newPage({viewport:{width:1380,height:880}});
   numberedPage.on('pageerror',e=>errors.push(e.message));
   await openNote(numberedPage);
+  await numberedPage.getByRole('button',{name:'返回笔记库',exact:true}).click();
   await numberedPage.getByRole('button',{name:/编号反馈/}).first().click();
   const item=numberedPage.getByRole('textbox',{name:'笔记正文'}).getByText(numberedRequest,{exact:true});
   await item.click({clickCount:3});
@@ -1241,6 +1304,7 @@ try {
   if(process.env.QUANDECK_UI_NOTE_SELECTION) {
     const sourcePage=await browser.newPage();
     await openNote(sourcePage);
+    await sourcePage.getByRole('button',{name:'返回笔记库',exact:true}).click();
     await sourcePage.getByRole('button',{name:/隔离选段/}).first().click();
     await sourcePage.getByRole('textbox',{name:'笔记正文'}).click();
     await sourcePage.keyboard.press('Meta+a');

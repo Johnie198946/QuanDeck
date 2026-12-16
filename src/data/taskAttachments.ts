@@ -24,6 +24,11 @@ export function validateTaskAttachments(files: OutputAttachment[]): OutputAttach
   return files.map(file => {
     if (!file || typeof file.id !== 'string' || !/^[\w-]{1,160}$/.test(file.id) || ids.has(file.id) || typeof file.name !== 'string' || !file.name.trim() || file.name.length > 255 || /[\0\r\n]/.test(file.name) || typeof file.type !== 'string' || file.type.length > 255 || !Number.isSafeInteger(file.size) || file.size < 0 || (file.size > MAX_ATTACHMENT_BYTES && !/^delivery-[a-f0-9]{64}$/.test(file.id))) throw new Error('附件信息无效或超过 25 MB');
     ids.add(file.id);
-    return { id: file.id, name: file.name, type: file.type, size: file.size };
+    // Keep the original digest when binding a stored file to a task. Older
+    // references may lack a digest and must not acquire one by inference.
+    if (file.sha256 !== undefined && (typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256))) {
+      throw new Error('附件校验值无效，请重新添加');
+    }
+    return { id: file.id, name: file.name, type: file.type, size: file.size, ...(file.sha256 && {sha256:file.sha256}) };
   });
 }

@@ -104,11 +104,18 @@ export function NoteAnswerCopyButton({answer,iconOnly=false,noteId,projectId,out
         const [markup,bitmap]=await Promise.all([html,png]);
         await host.copyKnowledgeRich({plain,html:await markup.text(),png:await bitmap?.arrayBuffer()});
       } else if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),
-          'text/html':html,...(images.length && {'image/png':png.then(bitmap=>{
-            if(!bitmap)throw Error('未找到图片');
-            return bitmap;
-          })})})]);
+        try {
+          await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),
+            'text/html':html,...(images.length && {'image/png':png.then(bitmap=>{
+              if(!bitmap)throw Error('未找到图片');
+              return bitmap;
+            })})})]);
+        } catch(error) {
+          // A text-only host can still preserve all words and table cells.
+          // Never claim that copying an image succeeded after dropping it.
+          if(images.length || !navigator.clipboard.writeText)throw error;
+          await navigator.clipboard.writeText(plain);
+        }
       } else if (!images.length) {
         await navigator.clipboard.writeText(plain);
       } else throw Error('当前环境无法写入图文');

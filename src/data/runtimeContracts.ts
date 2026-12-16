@@ -124,6 +124,8 @@ export interface RuntimeExecutionMeta {
   taskWorkspace?:TaskWorkspaceReceipt;
   /** Exact scoped task inputs included in this execution. Older sessions may have no binding. */
   taskInputIds?:string[];
+  /** Direct relay dispatches do not allocate a managed collaboration run. */
+  projectInputPin?:CollaborationContext['projectInputPin'];
   preparedInputs?:{id:string;path:string;sha256:string}[];
   initialDirectionMessage?: { id: string; hash: string; length?: number; conclusionId?: string };
   protocol?: string;
@@ -152,7 +154,7 @@ export interface RuntimeExecutionMeta {
   directReply?: boolean;
   sequence: number; eventIds: string[]; request?: RuntimeEvent['request'];
   requests?: Record<string, NonNullable<RuntimeEvent['request']>>;
-  controlDeliveries?: Record<string,{ fingerprint:string; resultRoundId?:string; status:'sending'|'sent'|'failed'|'unknown'; at:string; sentAt?:string; error?:string; memoryLessons?: CollaborationContext['memoryLessons']; taskAnnotationPins?: CollaborationContext['taskAnnotationPins'] }>;
+  controlDeliveries?: Record<string,{ projectInputPin?:CollaborationContext['projectInputPin']; fingerprint:string; resultRoundId?:string; status:'sending'|'sent'|'failed'|'unknown'; at:string; sentAt?:string; error?:string; memoryLessons?: CollaborationContext['memoryLessons']; taskAnnotationPins?: CollaborationContext['taskAnnotationPins'] }>;
   controlPending?: RuntimeAction; disconnected?: boolean;
   /** True only after the driver has verified this owned execution stopped. */
   stoppedConfirmed?: boolean;

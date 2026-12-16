@@ -76,7 +76,7 @@ export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?
   return {
     name:draft.name.trim(),description:draft.goal.trim(),ownerName:draft.owner.trim(),deadline:draft.deadline,
     ...(workspacePath && {workspacePath}),
-    setup:{requestId:draft.id,tasks,background,files:await projectFileInputs(draft.files),
+    setup:{requestId:draft.id,tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),
       ...(analysis && {understanding:{summary:analysis.summary,sourceId:analysis.sourceId,attachments:analysis.attachments ?? [],
         recommendations:(analysis.recommendations ?? []).filter(row=>!draft.omitted?.includes(row.id))}})},
   };

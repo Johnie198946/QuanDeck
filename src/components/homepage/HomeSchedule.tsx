@@ -6,6 +6,7 @@ import {TaskCardConfirmation} from '../ui/TaskCardConfirmation';
 import { TaskPriorityStatus } from '../ui/TaskPriorityStatus';
 import { ActivityMonth } from './ActivityReview';
 import { HomePanelToolbar } from './HomePanelToolbar';
+import {AgendaProgressDialog} from './AgendaProgressDialog';
 import { HomeRecordDialog } from './HomeRecordDialog';
 import type { ActivityReview } from '../../data/activityReview';
 import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
@@ -299,8 +300,8 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     const overdue = !createdOnly && isToday && !entry.done && !entry.cancelled && (entry.end ?? entry.at) <= now;
     const lateDays = overdue ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
     const reviewArtifactId = 'projectId' in entry && entry.taskId ? entry.taskUpdate?.artifactId : undefined;
-    return <HomeRecordDialog key={entry.key} title={entry.title} experience={entry.cancelled || entry.done?undefined:{projectId,sourceId:'noteId' in entry?entry.noteId:undefined,
-      text:entry.progress?.at(-1)?.text ?? entry.taskUpdate?.text ?? ''}} onClose={() => setDetailKey(undefined)} className="qh-agenda-dialog">
+    return <AgendaProgressDialog entry={entry} rows={rows} project={project} select={setDetailKey} date={date} experience={entry.cancelled || entry.done?undefined:{projectId,sourceId:'noteId' in entry?entry.noteId:undefined,
+      text:entry.progress?.at(-1)?.text ?? entry.taskUpdate?.text ?? ''}} onClose={() => setDetailKey(undefined)}>
       <div className="qh-agenda-detail">
         <div className="qh-reading-main">
           <div className="qh-agenda-facts">
@@ -343,7 +344,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
             <button type="button" className="qr-result-action qh-pending-review" aria-haspopup="dialog"
               onClick={()=>openSource(() => onOpenResult(entry.projectId,entry.taskId!,plan?.workItemId,reviewArtifactId))}>
               <Icon name="check-square" size={13}/>去验收</button>}
-          {!entry.cancelled && <ScheduleProgressLog key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
+          {!entry.cancelled && <ScheduleProgressLog sourceNote={sourceNote} key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
             markComplete={entry.taskUpdate && !entry.done ? <button type="button" onClick={()=>void update(entry)}><Icon name="check-circle" size={13}/>记录完成</button> : undefined}
             completedAction={!(reading?.replies.length && entry.taskUpdate) && document.documentElement.dataset.workbench === 'desktop' && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
               record={record} openPlan={setPlanDialog} openResult={(...args) => openSource(() => onOpenResult(...args))}/> : undefined}
@@ -365,7 +366,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           {completionControl}
         </div>
       </div>
-    </HomeRecordDialog>;
+    </AgendaProgressDialog>;
   }
 
   return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>

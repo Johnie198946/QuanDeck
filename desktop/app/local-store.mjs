@@ -92,6 +92,13 @@ function factsOf(value, { projects, memo } = {}) {
         add(indexedCollection, record.id, record);
       }
     }
+    if (snapshot.project?.creationRecord) {
+      const {editions, ...creation} = snapshot.project.creationRecord;
+      if (creation.projectId !== project || snapshot.project.id !== project || !Array.isArray(editions) ||
+          !editions.length || editions.some((row,index) => row?.revision !== index)) throw new Error('建项资料的归属或修订顺序无效');
+      add('creation', project, creation);
+      for (const row of editions) add('projectEditions', String(row.revision), row);
+    }
     const c = snapshot.collaboration;
     if (!c) continue;
     for (const decision of c.sharedDecisions?.items ?? []) {
@@ -121,6 +128,15 @@ function factsOf(value, { projects, memo } = {}) {
     append('executionLinks', c.executionLinks ?? []);
     append('handoffs', c.handoffs ?? []);
     append('handoffTransfers', c.handoffTransfers ?? []);
+    for (const collection of ['ledgerFields', 'verifiedUses']) {
+      const rows = c[collection] ?? [], versions = new Map();
+      append(collection, rows);
+      for (const row of rows) {
+        const scope = JSON.stringify([row.key, collection === 'verifiedUses' ? row.outputId : row.inputId]);
+        if (row.projectId !== project || row.revision !== (versions.get(scope) ?? 0) + 1) throw new Error('台账记录的归属或修订顺序无效');
+        versions.set(scope, row.revision);
+      }
+    }
     for (const field of ['memoryNotes', 'memoryObservations', 'memoryFeedback']) append(field, c[field] ?? []);
     for (const collection of FACTS) {
       if (!Array.isArray(c[collection])) throw new Error(`协作记录格式无效：${collection}`);
@@ -495,6 +511,20 @@ export function createLocalStore(directory) {
     async attachment(projectId, id) {
       return readFile(existingAttachment(projectId, id));
     },
+    // Only registered project references are verifiable. Do not accept a path,
+    // filename, size or expected digest from the renderer. Stream on demand.
+    async verifyProjectAttachment(projectId, id) {
+      const s = readStoredProject(db, projectId);
+      if (!s?.project || s.project.id !== projectId || s.project.deletedAt || !safe(id)) throw Error('未找到当前项目的附件');
+      const units = [...Object.values(s.tasks ?? {}), ...Object.values(s.orchestrations ?? {}).flatMap(o=>Object.values(o.items ?? {}))];
+      const owners = [s.project, ...units, ...units.flatMap(t=>t.inputs ?? []), ...Object.values(s.outputs ?? {}),
+        ...s.collaboration?.artifacts ?? [], ...s.collaboration?.reviews ?? []];
+      const refs = owners.flatMap(row=>row.attachments ?? []).filter(f=>f.id === id);
+      const ref = refs.find(row=>row.sha256) ?? refs[0];
+      if (!ref || refs.some(r=>r.size !== ref.size || (r.sha256 && r.sha256 !== ref.sha256))) throw Error('附件引用缺失或校验值冲突');
+      const result = await inspectAttachment(existingAttachment(projectId,id),ref);
+      return {sha256:result.sha256, verified:Boolean(ref.sha256 || id.startsWith('delivery-'))};
+    },
     async exportAttachment(projectId, id, destination) {
       return copyFile(existingAttachment(projectId, id), destination);
     },
@@ -507,7 +537,9 @@ export function createLocalStore(directory) {
       }
       const project = readStoredProject(db,projectId);
       const targets = [...Object.values(project?.tasks ?? {}), ...Object.values(project?.deletedTasks ?? {}).map(value => value.task), ...Object.values(project?.deletedWorkItems ?? {}).map(value => value.item), ...Object.values(project?.orchestrations ?? {}).flatMap(value => Object.values(value.items ?? {}))];
-      if (targets.some(value => value.attachments?.some(file => file.id === id))) throw new Error('此附件仍关联任务，请先移除引用');
+      if (project?.project?.attachments?.some(file=>file.id===id) || project?.project?.creationRecord?.fileIds?.includes(id))
+        throw new Error('此附件仍关联建项资料');
+      if (targets.some(value => value.attachments?.some(file => file.id === id) || value.inputs?.some(input=>input.attachments?.some(file=>file.id===id)))) throw new Error('此附件仍关联任务，请先移除引用');
       for (const row of db.prepare("SELECT payload FROM immutable_facts WHERE project=? AND collection IN ('artifacts','reviews')").all(projectId)) {
         if (JSON.parse(row.payload).attachments?.some(file => file.id === id)) throw new Error('此附件已进入成果历史，请保留原版本并提交新版');
       }

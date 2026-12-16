@@ -61,6 +61,12 @@ function PreviewContent({packet}:{packet:ReturnType<typeof projectDispatchRecord
       <dt>项目目标</dt><dd>{ledger.project.goal || '尚未填写'}</dd>
       {!!ledger.projectSpec && <><dt>项目规范</dt><dd>{ledger.projectSpec.title} · v{ledger.projectSpec.version}</dd></>}
       {!!rules.length && <><dt>生效条件</dt><dd>{rules.map(rule=><p key={rule.id}>{rule.text}</p>)}</dd></>}
+      {!!ledger.dimensions.length && <><dt>已核对字段</dt><dd>{ledger.dimensions.map(d=>
+        <div key={d.id}><small>{d.inputId?'输入':d.key?'任务':'项目'} · v{d.revision}</small>
+          {Object.entries(d.values).map(([field,value])=><p key={field}>{field}　{value}</p>)}
+          {d.metrics.map(m=><p key={m.name}>{m.name}　目标 {m.target}{m.unit}{m.actual && ' · 实测 '+m.actual+m.unit}</p>)}</div>)}</dd></>}
+      {!!ledger.outputLinks.length && <><dt>采用依据</dt><dd>已核对 {ledger.outputLinks.length} 份输出</dd></>}
+      {!!ledger.transfers.length && <><dt>上游交接</dt><dd>{ledger.transfers.length} 条有效交接</dd></>}
       <dt>任务范围</dt><dd>{selected.map(item=><p key={item.key}>{item.key===current?'本次 · ':''}{item.title} · v{item.specRevision}</p>)}</dd>
       {active && <><dt>当前状态</dt><dd>{workStateNames[active.state]??active.state}</dd></>}
       {progress && <><dt>最近进展</dt><dd>{memoryExcerpt(progress.text)}</dd></>}

@@ -1,7 +1,8 @@
 import {captureSpokenExperience} from '../../data/experienceEvidence';
 import {classifyExperienceIntent} from '../../data/experienceIntent';
 import {ExperienceSavedNotice} from '../../../ui/workbench/ExperienceSavedNotice';
-import { useProgressDismiss } from '../../../ui/workbench/useProgressDismiss';
+import type {KnowledgeNote} from '../../data/knowledgeNotes';
+import {ProgressEditor,ProgressEvent} from '../projects/ProgressControls';
 import type { AgendaProgress } from '../../data/agentScheduleProgress';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { progressTimeIntent, type ProgressMove, type ScheduleProgress } from '../../data/scheduleProgress';
@@ -38,7 +39,8 @@ export function clearProgressDraft(key: string, id: string) {
   if (progressDraft(key)?.id === id) localStorage.removeItem(draftKey(key));
 }
 
-export function ScheduleProgressLog({ entryKey, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+export function ScheduleProgressLog({ entryKey,sourceNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+  sourceNote?:KnowledgeNote;
   experienceSource: {title:string; projectId?:string; noteId?:string; taskId?:string};
   entryKey: string; date: string; records?: AgendaProgress[];
   dueAt: number; deadline?: number; done: boolean;
@@ -82,10 +84,6 @@ export function ScheduleProgressLog({ entryKey, experienceSource, date, records 
   const unclear = intent.kind === 'clarify';
   const needsChoice = unclear && !override;
   const moving = override === 'skip' || done ? undefined : override || proposed;
-  useProgressDismiss(review && editing && !closing && !busy, trigger, () => {
-    setPlanning(undefined);
-    setEditing(false);
-  });
   function hideResult() {
     setClosing(false);
   }
@@ -124,7 +122,7 @@ export function ScheduleProgressLog({ entryKey, experienceSource, date, records 
       if (!previous) {
         void remember(id,value);
         if (progressDraft(entryKey)?.id === id) localStorage.removeItem(draftKey(entryKey));
-        setText(''); setEditing(false); requestId.current = undefined; trigger.current?.focus();
+        setText(''); setEditing(false); requestId.current = undefined; requestAnimationFrame(()=>trigger.current?.focus());
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : '进展未能保存，请重试'); }
     finally { locked.current = false; setBusy(false); }
@@ -156,31 +154,27 @@ export function ScheduleProgressLog({ entryKey, experienceSource, date, records 
   }
 
   return <div className="qh-log">
-    {latest && !history && <div className="qh-log-latest">
-      <time dateTime={latest.at}><span className="qh-log-label">最新进展</span>{stamp.format(new Date(latest.at))}{latest.source && ' · ' + receiptLabel[latest.source]}</time>
-      <p data-progress-source={latest.source}>{latest.text}</p>
-    </div>}
     <div className="qh-log-actions">
-      {review && done ? completedAction : <button type="button" className={review ? "qr-write-progress" : undefined} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); setEditing(!editing); if (!review && !editing && completionDraft) setClosing(true); }}>
-        <Icon name="pencil" size={12}/>{!review && completionDraft && !editing ? '继续写结果' : '写进展'}
+      {review && done ? completedAction : <button type="button" className="qa-write" hidden={editing} ref={trigger} aria-controls={formId} aria-expanded={editing} onClick={() => { setPlanning(undefined); if(!editing)setHistory(true); setEditing(!editing); if (!review && !editing && completionDraft) setClosing(true); }}>
+        <Icon name="pencil" size={12}/>{!review && completionDraft?'继续写结果':'写进展'}
       </button>}
       {receipt && <ExperienceSavedNotice key={receipt.id} receiptId={receipt.id} label={receipt.label} dismiss={()=>setReceipt(undefined)}/>}
       {retry && <button type="button" onClick={()=>void remember(retry.id,retry.text)}>进展已保存 · 重试记录经验</button>}
       <div className="qh-log-more">
-        {latest && !history && rescheduleAction(latest)}
         {markComplete}
-        {latest && <button type="button" className="qh-progress-history-toggle" aria-controls={historyId} aria-expanded={history} onClick={() => setHistory(!history)}>
-          全部 {records.length} 条<Icon name="chevron-down" size={12}/>
-        </button>}
       </div>
     </div>
-    {editing && <><form id={formId} className="qh-log-form" onSubmit={event => { event.preventDefault(); if (!closing) void save(false); }}>
-      <textarea autoFocus={!initial} aria-label="进展内容" placeholder="写下做到哪了，或下一步要做什么…" maxLength={2000}
-        rows={2} value={text} disabled={busy} onChange={event => change(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
-            event.preventDefault(); if (!closing) void save(false);
-          }
-        }}/>
+    {editing && <><ProgressEditor id={formId} autoFocus={!initial} label="进展内容"
+      placeholder="写下做到哪了，或下一步要做什么…" value={text} change={change} save={()=>void save(false)}
+      busy={busy} disabled={needsChoice||closing}
+      submit={closing?'':busy?'保存中…':needsChoice?'请选择时间':moving?'保存进展并改期':'保存进展'}
+      actions={<>
+        <button type="button" disabled={busy} onClick={()=>{setPlanning(undefined);setEditing(false);setClosing(false);
+          requestAnimationFrame(()=>trigger.current?.focus());}}>收起</button>
+        {!review && !done && renderResult && <label className="qh-mark-done"><input type="checkbox" checked={closing}
+         onChange={e=>{ setPlanning(undefined); setClosing(e.target.checked); }}/>完成日程</label>}
+        {!closing && !done && text.trim() && !proposed && !moving && !unclear &&
+          <button type="button" onClick={() => chooseTime(new Date(Math.max(dueAt,Date.now()+3600_000)).toISOString())}>调整时间</button>}</>}>
       {!closing && (proposed || moving || unclear) && <div className="qh-reschedule-preview">
         {unclear ? <TimeChoices intent={intent} selected={moving} choose={chooseTime}/>
           : <label><input type="checkbox" checked={!!moving} onChange={e => chooseTime(e.target.checked ? proposed ?? new Date(deadline).toISOString() : 'skip')}/>更新本条日程</label>}
@@ -194,14 +188,7 @@ export function ScheduleProgressLog({ entryKey, experienceSource, date, records 
         {unclear && <button type="button" aria-pressed={override === 'skip'} onClick={()=>chooseTime('skip')}>仅记进展</button>}
         {!moving && override === 'skip' && <span>保留原时间</span>}
       </div>}
-      <div>{!review && !done && renderResult && <label className="qh-mark-done"><input type="checkbox" checked={closing}
-         onChange={e=>{ setPlanning(undefined); setClosing(e.target.checked); }}/>完成日程</label>}
-        {!closing && !done && text.trim() && !proposed && !moving && !unclear &&
-          <button type="button" onClick={() => chooseTime(new Date(Math.max(dueAt,Date.now()+3600_000)).toISOString())}>调整时间</button>}
-        {!review && <button type="button" disabled={busy} onClick={() => { setPlanning(undefined); setEditing(false); trigger.current?.focus(); }}>收起</button>}
-        {!closing && <button type="submit" disabled={!text.trim() || busy || needsChoice}>{busy ? '保存中…' : needsChoice ? '请选择时间' : moving ? '保存进展并改期' : '保存进展'}</button>}
-      </div>
-    </form>{closing && renderResult?.(hideResult,finish)}</>}
+    </ProgressEditor>{closing && renderResult?.(hideResult,finish)}</>}
     {planning && <form className="qh-follow-preview" aria-label={planning.kind === 'correct' ? '纠正已保存时间' : '确认改期'} onSubmit={event => { event.preventDefault(); void save(true); }}>
       {planning.clarification && <TimeChoices intent={planning.clarification} selected={planning.request.dueAt}
         choose={dueAt=>setPlanning({...planning,request:{...planning.request,dueAt}})}/>}
@@ -218,8 +205,19 @@ export function ScheduleProgressLog({ entryKey, experienceSource, date, records 
         <button type="submit" disabled={busy || !planning.request.dueAt || (planning.kind === 'correct' && Date.parse(planning.request.dueAt) === deadline)}>{planning.kind === 'correct' ? '保存更正' : '确认改期'}</button></div>
     </form>}
     {error && <small role="alert">{error}</small>}
-    {history && latest && <ol id={historyId} className="qh-log-history" aria-label="进展记录">{[...records].reverse().map(record =>
-      <li key={record.id}><time dateTime={record.at}>{stamp.format(new Date(record.at))}{record.source && ' · ' + receiptLabel[record.source]}</time><p data-progress-source={record.source}>{record.text}</p>{rescheduleAction(record)}</li>
-    )}</ol>}
+    {latest && <section className="q-work-progress-history">
+      <div className="q-progress-tabs">
+        <span>{history?'进展记录':'最新进展'}</span>
+        <button type="button" aria-label={'全部 '+records.length+' 条'} aria-controls={historyId} aria-expanded={history}
+          onClick={()=>setHistory(!history)}>全部 {records.length} 条 <Icon name="chevron-down" size={12}/></button>
+      </div>
+      <ol id={historyId} aria-label="进展记录">{(history?[...records].reverse():[latest]).map(record =>
+        <ProgressEvent key={record.id} at={record.at} text={record.text} note={sourceNote}
+          label={record.source?receiptLabel[record.source]:'我'} origin={record.source||'home'}
+          icon={record.source==='progress'?'folder':record.source?'ask-ai':'pencil'}>
+          {rescheduleAction(record)}
+        </ProgressEvent>
+      )}</ol>
+    </section>}
   </div>;
 }

@@ -1,12 +1,17 @@
+import {LedgerOrigin,LedgerFiles,LedgerNav,type Section} from './LedgerSections';
+import {LedgerLinks} from './LedgerLinks';
+import {LedgerFieldView} from './LedgerFieldView';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {Snapshot} from '../../data/types';
 import {deriveLedger} from '../../data/collaboration';
 import {buildProjectBrief,buildProjectMemory,renderProjectBriefDocument,renderTaskMemoryDetail} from '../../data/projectMemory';
-import {buildTaskMemoryIndex,queryTaskMemory} from '../../data/taskMemory';
+import {buildProjectRelayMemory} from '../../data/projectRelayMemory';
+import {projectLedgerTable,renderLedgerTable} from '../../data/projectLedgerTable';
+import {LedgerTable} from './ProjectLedgerTable';
 import {projectWorkFacts} from '../../data/projectMemoryFacts';
 import {useWorkdeck} from '../../state/WorkdeckContext';
-import {ProjectReflection} from './ProjectReflection';
+import {ProjectExperienceDirectory} from '../../../ui/workbench/ExperienceDirectory';
 import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
 import {Icon} from '../ui/Icon';
 import {MemoryGoal,TaskRecord,ProjectRules,MemoryChanges} from './ProjectMemoryRecords';
@@ -30,9 +35,11 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
   const snapshot=[initial,snap,...projectSnapshots].reduce((best,row)=>
     row.project.id===initial.project.id && row.version>best.version ? row : best);
   const [view,setView]=useState<View>(taskId?'tasks':'brief');
+  const [sheet,setSheet]=useState<Section>();
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState<string|undefined>(taskId);
-  const [cursors,setCursors]=useState<(string|undefined)[]>([undefined]);
+  const [annotate,setAnnotate]=useState(false);
+  const [downloadMenu,toggleDownload]=useState(false);
   const [message,setMessage]=useState('');
   const [pending,setPending]=useState(false);
   const [editing,setEditing]=useState(false);
@@ -49,14 +56,8 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
     return {rows,facts,brief,completed};
   },[snapshot]);
   const {brief,facts,rows,completed}=data;
-  const index=useMemo(()=>view==='tasks'?buildTaskMemoryIndex(snapshot):undefined,[snapshot,view]);
-  useEffect(()=>setCursors([undefined]),[query,index?.identity]);
-  const matches=useMemo(()=>{
-    if(!index)return;
-    const request={projectId:project.id,query,limit:12,includeArchived:true};
-    try{return queryTaskMemory(snapshot,{...request,cursor:cursors.at(-1)},index);}
-    catch{return queryTaskMemory(snapshot,request,index);}
-  },[snapshot,project.id,index,query,cursors]);
+  const table=useMemo(()=>view==='tasks'?projectLedgerTable(buildProjectRelayMemory(snapshot,project.id)):undefined,[snapshot,project.id,view]);
+  useEffect(()=>{body.current?.scrollTo({top:0});},[selected,sheet]);
   const row=rows.find(item=>item.key===selected);
   const rules=useMemo(()=>view==='sources'?buildProjectMemory(snapshot,[]):undefined,[snapshot,view]);
   function guard(action:()=>void){
@@ -64,29 +65,40 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
     if(editing){setDiscard(true);setNav(()=>action);return;}
     action();
   }
+  function openSheet(page?:Section,target?:string){
+    guard(()=>{setAnnotate(false);setSheet(page);if(target)setSelected(target);setMessage('');toggleDownload(false);});
+  }
   function change(tab:View,target?:string){
-    if(view===tab && !target)return;
+    if(view===tab && !target && !selected && !sheet)return;
     guard(()=>{
-      setView(tab);setMessage('');setSelected(target);setQuery('');
+      setView(tab);setSheet(undefined);setMessage('');setSelected(target);setAnnotate(false);toggleDownload(false);if(tab!==view)setQuery('');
       body.current?.scrollTo({top:0});
     });
   }
   function showTask(key:string){change('tasks',key);}
   const editor={snapshot,setPending,setEditing,pending};
-  function download(){
-    const current=view==='tasks' && row;
-    const text=current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):renderProjectBriefDocument(brief);
-    const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
-    link.href=url;link.download=(project.name+'-'+(current?current.title+'-交接':'项目记忆')).replace(/[\\/:*?"<>|]/g,'-').slice(0,120)+'.md';
+  function download(json=false){
+    const current=view==='tasks' && !sheet && row;
+    const text=json?JSON.stringify(table,null,2):current?'# '+project.name+' · 任务交接\n\n'+renderTaskMemoryDetail(snapshot,current.key):
+      table?'# '+project.name+'\n\n'+renderLedgerTable(table):renderProjectBriefDocument(brief);
+    const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:json?'application/json':'text/markdown;charset=utf-8'}));
+    const label=current?current.title+'-交接':table?'任务台账':'项目简报';
+    link.href=url;link.download=(project.name+'-'+label).replace(/[\\/:*?"<>|]/g,'-').slice(0,120)+(json?'.json':'.md');
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    setMessage(current?'已导出所选任务的完整交接':'已导出当前项目记忆');
+    setMessage('已导出'+label);toggleDownload(false);
   }
-  return createPortal(<ModalDialog className="qm-context" aria-labelledby={titleId} busy={pending}
-      onDismiss={()=>discard?setDiscard(false):guard(onClose)}>
+  return createPortal(<ModalDialog className={table&&(!row||!!sheet)?"qm-context qm-wide":"qm-context"} aria-labelledby={titleId} busy={pending}
+      onDismiss={()=>downloadMenu?toggleDownload(false):discard?setDiscard(false):guard(onClose)}>
     <header className="qm-ctx-head"><DialogCloseButton className="qm-ctx-icon" label="关闭项目记忆" onClick={()=>guard(onClose)}/>
       <h2 id={titleId}>项目记忆</h2>
-      <button type="button" className="qm-ctx-export" aria-label={view==='tasks' && row?'导出这项交接':'导出项目简报'} onClick={download}>
-        <Icon name="external" size={15}/>导出</button>
+      {(table||view==='brief') && <button type="button" className="qm-ctx-export" aria-label={table?row&&!sheet?'导出这项交接':'导出任务台账':'导出项目简报'}
+        aria-expanded={table&&(!row||!!sheet)?downloadMenu:undefined} onClick={()=>table&&(!row||!!sheet)?toggleDownload(!downloadMenu):download()}>
+        <Icon name="external" size={15}/>导出</button>}
+      {downloadMenu && <div className="qm-register-download" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggleDownload(false);}}>
+        <button type="button" autoFocus onClick={()=>download()}>Markdown 表格</button>
+        <button type="button" onClick={()=>download(true)}>JSON 数据与关联</button>
+        <small>包含建项资料、业务字段、全部任务与材料路径</small>
+      </div>}
     </header>
     <nav aria-label="记忆内容">{views.map(([id,label,title])=><button key={id} type="button"
       title={label} aria-label={title} aria-pressed={view===id} onClick={()=>change(id)}>{title}</button>)}</nav>
@@ -116,29 +128,28 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
             <span><strong>{item.title}</strong><span className="qm-ctx-summary">{facts.get(item.key)?.reply?.excerpt || item.handoff?.record.content.summary}</span></span>
             <span className="qm-ctx-badge" data-state="done">{facts.get(item.key)?.label}</span><Icon name="chevron-right" size={15}/></button>)}</section>}
         <button type="button" className="qm-ctx-jump" onClick={()=>change('tasks')}>查看全部任务交接 <Icon name="arrow-right" size={15}/></button>
-        {brief.coverage.omittedTasks>0 && <p className="qm-ctx-muted">简报列出 {brief.coverage.taskIncluded}/{brief.coverage.actionableTotal} 项待推进或需核对任务。全部 {brief.coverage.taskTotal} 项任务的完整交接可按需查阅。</p>}
+        {brief.coverage.actionableTotal>brief.entries.length && <p className="qm-ctx-muted">简报列出 {brief.coverage.taskIncluded}/{brief.coverage.actionableTotal} 项待推进或需核对任务。全部 {brief.coverage.taskTotal} 项任务的完整交接可按需查阅。</p>}
       </div>}
-      {view==='tasks' && <section className="qm-ctx-ledger" aria-label="本项目任务交接" data-reading={!!row}>
-        <aside>
-          <h3>{project.name}</h3>
-          <label><Icon name="search" size={16}/><input type="search" value={query} aria-label="查找任务或结论"
-            onChange={e=>setQuery(e.target.value)} placeholder="搜索任务、进展或结论"/></label>
-          <small>{matches?.total??0} 项匹配</small>
-          {matches?.items.map(item=><button key={item.key} type="button" aria-label={item.title+' '+item.label}
-            aria-pressed={row?.key===item.key} onClick={()=>{if(row?.key!==item.key)guard(()=>{setSelected(item.key);setMessage('');});}}>
-            <strong>{item.title}</strong><small>{[item.group,item.label].filter(Boolean).join(' · ')}</small>
-          </button>)}
-          {!!matches && (matches.nextCursor || cursors.length>1) && <div className="qm-ctx-pager">
-            <button type="button" disabled={cursors.length===1} onClick={()=>setCursors(a=>a.slice(0,-1))}>上一页</button>
-            <button type="button" disabled={!matches.nextCursor} onClick={()=>setCursors(a=>[...a,matches.nextCursor])}>下一页</button>
-          </div>}
-        </aside>
-        {row?<TaskRecord key={row.key} {...editor} row={row} fact={facts.get(row.key)!} onBack={()=>guard(()=>setSelected(undefined))} onTask={showTask}/>:
-          <div className="qm-ctx-prompt"><Icon name="bookmark" size={26}/><strong>查看任务交接</strong>
-            <span>选择一项任务，查看要求、最新进展和交付依据。</span></div>}
+      {table && <section className="qm-ctx-ledger" aria-label="本项目任务交接">
+        {sheet?<div className="ql-page" key={sheet}>
+          <button type="button" className="qm-ctx-back" onClick={()=>openSheet()}><Icon name="chevron-left" size={15}/>
+            {row?'返回任务':'返回台账'}</button>
+          <small>{row?.title||project.name}</small>
+          {sheet==='origin' && <LedgerOrigin table={table} onTask={showTask}/>}
+          {sheet==='fields' && <LedgerFieldView {...editor} table={table} entry={table.rows.find(t=>t.key===row?.key)}/>}
+          {sheet==='files' && <LedgerFiles table={table} entry={table.rows.find(t=>t.key===row?.key)}/>}
+          {sheet==='map' && <LedgerLinks key={row?.key??'project'} {...editor} table={table}
+            entry={table.rows.find(t=>t.key===row?.key)} onTask={key=>openSheet('map',key)}/>}
+        </div>:<>
+          <LedgerNav table={table} entry={table.rows.find(t=>t.key===row?.key)} open={openSheet}/>
+          {row?<TaskRecord key={row.key} {...editor} row={row} table={table} annotate={annotate} fact={facts.get(row.key)!}
+            onBack={()=>change('tasks')} onTask={showTask}/>:
+            <LedgerTable table={table} snapshot={snapshot} query={query} onSearch={setQuery}
+              onOpen={(key,edit)=>{setSelected(key);setAnnotate(!!edit);setMessage('');toggleDownload(false);}}/>}
+        </>}
       </section>}
       {rules && <ProjectRules {...editor} rules={rules} onTask={showTask}/>}
-      {view==='reflection' && <div className="qm-ctx-board"><ProjectReflection snapshot={snapshot}/></div>}
+      {view==='reflection' && <div className="qm-ctx-board"><ProjectExperienceDirectory snapshot={snapshot}/></div>}
     </div>
     <footer className="qm-ctx-foot"><span role="status">{message || (view==='tasks'?'台账保留版本与来源。下一次交接使用当前有效记录。':'子项目共用这份项目记忆。任务批注仅在适用范围内传递。')}</span>
       <MemoryChanges snapshot={snapshot}/></footer>

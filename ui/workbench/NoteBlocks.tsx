@@ -154,6 +154,7 @@ function EditField({label,value,change,multi=false,type='text'}:{label:string;va
 export type IdeaCardActions={
   ask:(source:{id:string; question:string})=>string|void;
   busy:boolean;
+  sending?:(id:string,text:string)=>boolean;
   renderStatus:(id:string)=>ReactNode;
   renderAnswers:(id:string)=>ReactNode;
   renderFlow?:(id:string)=>ReactNode;
@@ -166,6 +167,7 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
   const [open,setOpen]=useState(()=>node.dataset.openCheckFlight==='true'),[editing,setEditing]=useState<number>(),[question,setQuestion]=useState(''),[error,setError]=useState('');
   const latest=useRef(data);
   const {kind,fields:f,steps}=data;
+  const sending=kind==='idea' && ideaActions?.sending?.(data.id,question.trim()||f.text?.trim()||'');
   const detail=useReadingDetail();
   const isFlight=kind==='flight' || (kind==='booking' && (!f.category || f.category==='航班'));
   function closeFlight() {delete node.dataset.openCheckFlight;setOpen(false);}
@@ -221,13 +223,13 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
         event.preventDefault();
         event.stopPropagation();
         const idea=latest.current.fields.text?.trim();
-        if(!idea || !ideaActions || ideaActions.busy)return;
+        if(!idea || !ideaActions || ideaActions.busy || sending)return;
         const result=ideaActions.ask({id:latest.current.id,question});
         setError(result ?? '');
         if (!result) setQuestion('');
       }}><input aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
         onKeyDown={event=>{if(event.key==='Enter' && event.nativeEvent.isComposing)event.preventDefault();}}/>
-        <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>}
+        <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy || sending} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>}
       {ideaActions?.renderStatus(data.id)}</>}
     {kind==='path' && steps.map((s,i)=><div className="qnb-step" key={i} onClick={event=>{
       if (event.target===event.currentTarget) event.currentTarget.querySelector<HTMLButtonElement>('.qnb-step-face')?.focus();

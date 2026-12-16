@@ -1,3 +1,4 @@
+import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,registerNotePlan,type NoteOrganization} from './subprojects';
 import type {TaskInputOptions} from './types';
@@ -580,6 +581,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       return {ok:false,message:'项目目标已更新，请重新打开后核对。'};
     if (fields.description !== undefined && typeof fields.description !== 'string') return {ok:false,message:'项目目标格式无效'};
     this.update(d => {
+      const previousProject={...d.project};
       if (fields.description !== undefined && (fields.description.trim() !== (d.project.description ?? '').trim() ||
           (goalSource === 'human' && d.project.goalSource !== 'human'))) {
         const revision = d.project.goalRevision ?? 0;
@@ -594,6 +596,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       d.project = { ...d.project, ...fields, name: fields.name?.trim() ?? d.project.name };
       if (outcomeNoteTemplate !== undefined) d.project.outcomeNoteTemplate=outcomeNoteTemplate;
       if (patch.deadline !== undefined) d.project.deadline = deadline;
+      recordProjectEdit(previousProject,d.project);
     });
     return { ok: true };
   }
@@ -3523,6 +3526,8 @@ export class LocalWorkdeckDataSource {
         savedFiles.push(saved);
       }
       if (savedFiles.length) snapshot.project.attachments = savedFiles;
+      snapshot.project.creationRecord=sealProjectCreation(snapshot.project,input.setup,tasks);
+      for(const task of Object.values(snapshot.collaboration?.tasks??{}))task.originRevision=0;
       if (workspace && Object.values(this.library.projects).some(project => !project.project.deletedAt && project.project.workspacePath === workspace.workspacePath))
         throw Error('此文件夹已用于其他项目，请选择独立文件夹');
       registerTaskPriorities(snapshot);

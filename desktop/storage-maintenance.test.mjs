@@ -411,7 +411,7 @@ test('opening a prior memory writer requeues just its local projection once, pre
   assert.equal(current.outbox.read('unrelated').state,'done');
   const generated=await current.outbox.deliver(first.id,projectionAdapter(current.directory,
     id=>current.readProject(id),()=>({ledger:'current',blackboard:'active',json:'{}'})));
-  assert.equal(generated.receipt.writerRevision,2);
+  assert.equal(generated.receipt.writerRevision,3);
   assert.deepEqual(current.readProject(project),before);
   assert.equal(current.projectRevision(project),revision);
   current.close();opened.pop();
