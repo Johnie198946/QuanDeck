@@ -145,3 +145,12 @@ export async function readGuidePhoto(file:File) {
     return coverDataUrl(await canvasWebp(canvas,.81));
   } finally {bitmap.close();}
 }
+
+export function editCollectionEntry(project:Project,id:string,previous:string|undefined,memo:string,adopted:boolean){
+  return mutateKnowledge(library=>{
+    const note=guideOwner(library,project);
+    const entries=note.collectionEdits??={};
+    if(entries[id]?.revision!==previous)throw Error('这条资料已更新，请重新打开后再试。');
+    entries[id]={memo,adopted,revision:crypto.randomUUID()};
+  },analysisNoteId(project.id));
+}

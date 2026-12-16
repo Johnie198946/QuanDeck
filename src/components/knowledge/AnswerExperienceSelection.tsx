@@ -1,3 +1,4 @@
+import {excerptMarkdown} from './excerptMarkdown';
 import { useCallback, useEffect } from 'react';
 import { usePassageToolbar } from './usePassageToolbar';
 import type { NoteExpansion, NoteSelection } from '../../data/knowledgeNotes';
@@ -6,7 +7,7 @@ import {NoteSelectionPrompt} from './NoteSelectionPrompt';
 import type {QuestionMaterials} from '../../data/knowledgeNotes';
 
 const answerRegion = '[data-experience-answer][data-experience-note]';
-export type IdeaExcerpt = {answerId?:string; ideaId?:string; live?:boolean; selection:NoteSelection};
+export type IdeaExcerpt = {markdown?:string; whole?:boolean; answerId?:string; ideaId?:string; live?:boolean; selection:NoteSelection};
 type Picked = IdeaExcerpt & {range:Range};
 function pick(noteId: string, answers: readonly NoteExpansion[]): Picked | undefined {
   const pickField=():Picked|undefined=>{
@@ -100,5 +101,5 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target, proj
     onDismiss={dismiss} onSaveExperience={picked.live ? undefined : ()=>{onSave(picked);dismiss();window.getSelection()?.removeAllRanges();}}
     onAsk={(question,materials)=>{onAsk(picked,question,materials);dismiss();window.getSelection()?.removeAllRanges();}}
     onSend={async()=>{const error=await onSend(picked);if(!error)dismiss();return error;}}
-    onCollect={()=>{onCollect(picked);dismiss();}}/>;
+    onCollect={()=>{onCollect({...picked,markdown:excerptMarkdown(picked.range)});dismiss();}}/>;
 }

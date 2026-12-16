@@ -526,7 +526,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     if (!latest) throw Error('来源笔记已关闭，请重新打开。');
     if ('excerpt' in favoritePassage) {
       const source=favoritePassage.excerpt;
-      const label=source.selection.quote;
+      const label=source.markdown || source.selection.quote;
       const answer=source.answerId && latest.expansions.find(item=>item.id===source.answerId);
       const card=source.ideaId && findIdeaPassage(latest.body,source.ideaId);
       if(!source.live && !answer && (!card || locateSelection(card.idea,source.selection)===undefined))throw Error('来源选段已变化，请重新选择。');
@@ -536,8 +536,11 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         if(!source.live && answer && !saved.expansions.some(item=>item.id===answer.id && item.answer===answer.answer))throw Error('来源回答已变化。');
         if(card && findIdeaPassage(saved.body,source.ideaId!)?.markdown!==card.markdown)throw Error('来源想法已变化。');
         for(const project of targets) {
-          if(saved.records?.some(record=>record.project?.id===project.id && record.body===label))continue;
-          (saved.records ??= []).unshift({id:crypto.randomUUID(), title:label.trim().split('\n')[0].slice(0,100), body:label,
+          const cards=source.whole && !source.live && answer ? answer.travelCards : undefined;
+          if(saved.records?.some(record=>record.project?.id===project.id && record.body===label && record.answerSnapshot?.id===source.answerId &&
+            JSON.stringify(record.answerSnapshot?.cards)===JSON.stringify(cards)))continue;
+          (saved.records ??= []).unshift({id:crypto.randomUUID(), title:label.trim().split('\n')[0].replace(/^#+\s*|\*\*/g,'').slice(0,100), body:label,
+            ...(source.answerId && {answerSnapshot:{id:source.answerId,cards,live:source.live}}),
             project:{id:project.id,name:project.name},createdAt:new Date().toISOString()});
         }
       },latest.id);

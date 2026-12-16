@@ -1,3 +1,4 @@
+import {recoverCollectionText} from '../collectionReading';
 import { KNOWLEDGE_FILES, type KnowledgeLibrary } from '../knowledgeNotes';
 import type { GoogleNotePoint, GoogleNoteRoute } from '../noteMap';
 import { projectNoteReceipts } from '../noteReceipts';
@@ -66,6 +67,7 @@ export function collectTripSources(library:KnowledgeLibrary,projectId:string,sna
 
 export type CollectionSource = 'project' | 'note' | 'chat' | 'result';
 export interface ProjectCollectionItem {
+  answerSnapshot?:import('../knowledgeNotes').NoteRecord['answerSnapshot'];
   flight?:Record<string,string>;
   tripMap?:GoogleNoteRoute;
   tripPictures?:TripSource['images'];
@@ -142,7 +144,8 @@ export function getProjectSpaceCollection(library:KnowledgeLibrary,projectId:str
       const item:ProjectCollectionItem={
         id:'record:'+JSON.stringify([note.id,record.id]), sourceId:record.id, recordId:record.id,
         title:record.title.trim() || record.body.trim().split('\n')[0]?.slice(0,100) || record.attachments?.[0]?.name || '未命名记录',
-        text:record.body, at:record.createdAt, source:direct?'project':'note',
+        text:record.answerSnapshot || direct || record.receiptSource ? record.body : recoverCollectionText(record.body,note.expansions??[]),
+        answerSnapshot:record.answerSnapshot, at:record.createdAt, source:direct?'project':'note',
         noteId:note.id, noteTitle:direct?undefined:note.title, files:record.attachments,
         ...(map && {tripMap:map,tripPictures:clipMapPictures(map)}),
       };

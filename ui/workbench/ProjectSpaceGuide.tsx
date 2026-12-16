@@ -1,3 +1,4 @@
+import {GrowingCollection} from './GrowingCollection';
 import {isOutcomeNoteTemplate, type OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
 import { itineraryDisplayText } from '../../src/data/maps/itineraryText';
 import { guideTitleFont } from './guideTitleFont';
@@ -97,11 +98,13 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const flights=(!travelPlan && editionTemplate!=='briefing' || !!note?.projectFlights?.length) && !versionId &&
     <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
       allowNew={!travelPlan && editionTemplate!=='briefing'} onOpenWorkflow={onOpenWorkflow}/>;
+  const growth=!version && !chosenEdition && !splitDayId && <GrowingCollection items={Array.from(materials.values())} project={snapshot.project} note={note} open={onOpenMaterial}/>;
   if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
     {error && <p role="alert">{error}</p>}
     <BriefingWorkspace key={editionKey} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
       title={title} controls={<>{picker}{versionSelect}</>} organize={organize} materials={materials} id={id}
       onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
+    {growth}
     {flights}
   </div>;
   return <div className="qsg-reader" data-template={editionTemplate}>
@@ -122,6 +125,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     {error && <p role="alert">{error}</p>}
 
     {versionSelect}
+    {growth}
     {flights}
     {chapters.length>0?<div className="qsg-layout" key={editionKey} data-day-strip={!!(livePlan && splitDayId) || undefined}>
       {!(livePlan && splitDayId) && <nav className="qsg-toc" aria-label="成果目录"><h3>目录</h3><ol>{chapters.map((chapter,index)=>{

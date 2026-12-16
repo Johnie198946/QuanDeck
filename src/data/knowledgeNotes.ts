@@ -157,6 +157,7 @@ export interface KnowledgeNote {
     innovation?:boolean;
     presentation?:{name:string; html:string};
   };
+  collectionEdits?:Record<string,{revision:string;memo:string;adopted:boolean}>;
   projectGuideEdits?: Record<string, GuideChapterEdit>;
   projectOutcome?: import('./outcomeGuide').OutcomeGuide;
   /** Read old saved results in the official guide until they are regenerated. */
@@ -196,6 +197,7 @@ export interface ReceiptClipSource {
   offset: number;
 }
 export interface NoteRecord {
+  answerSnapshot?: {id:string;live?:boolean;cards?:import('./agentTravelCards').AgentTravelCard[]};
   tripMap?:import('../integration/desktop').GoogleNoteRoute;
   receiptSource?: ReceiptClipSource;
   selection?: NoteSelection;

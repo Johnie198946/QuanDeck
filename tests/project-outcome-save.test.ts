@@ -16,13 +16,13 @@ const note:ChatNote=guideOwner(library,project);
 const owner=new Map([[analysisNoteId(project.id),project.id]]);
 const changes=(before:typeof library)=>changedOutcomeProjects(before,library,owner);
 const empty=structuredClone(library);
-note.records=Array.from({length:13},(_,i)=>({id:String(i),project,title:'园林'+i,body:'古典园林',createdAt:at}));
+note.records=Array.from({length:30},(_,i)=>({id:String(i),project,title:'园林'+i,body:'古典园林',createdAt:at}));
 assert.deepEqual(changes(empty),['garden']);
 const first:OutcomeGuide={id:'one',template:'notebook',at,title:'景点概览',body:'原始说明',sources:[
   {id:'S1',title:'古典园林',materialId:'record:'+JSON.stringify([note.id,'9']),status:'收藏资料',at},
 ]};
 const original=applyProjectOutcome(library,snapshot,undefined,first);
-assert.equal(outcomeGuideSources(snapshot,library).sources.length,13);
+assert.equal(outcomeGuideSources(snapshot,library).sources.length,30);
 assert.equal(original.sourceKey,outcomeGuideSources(snapshot,library).sourceKey);
 const stored=structuredClone(library);
 const key=guideChapterKey(undefined,'organized-outcome');
@@ -30,9 +30,15 @@ note.projectGuideEdits={[key]:{revision:'r1',sourceHash:outcomeSourceHash(origin
 note.coverId='changed';
 assert.deepEqual(changes(stored),[]);
 const saved=applyProjectOutcome(library,snapshot,'one',{...first,id:'two',title:'行程概览',body:'更新后的原件',sources:[]});
-assert.equal(outcomeGuideSources(snapshot,library).sources.length,12);
+assert.equal(outcomeGuideSources(snapshot,library).sources.length,30);
 assert.equal(saved.sourceKey,outcomeGuideSources(snapshot,library).sourceKey);
-assert.notEqual(saved.sourceKey,original.sourceKey);
+// A changed citation no longer drops the thirteenth or older collection item.
+assert.equal(saved.sourceKey,original.sourceKey);
+const annotated=structuredClone(library);
+const savedId='record:'+JSON.stringify([note.id,'29']);
+guideOwner(annotated,project).collectionEdits={[savedId]:{revision:'rev',memo:'保留原选择',adopted:true}};
+assert.deepEqual(changedOutcomeProjects(library,annotated,owner),['garden']);
+assert.match(JSON.stringify(outcomeGuideSources(snapshot,annotated).sources),/保留原选择/);
 const view=chapterView(note,undefined,{id:'organized-outcome',title:saved.title,text:saved.body});
 assert.equal(view.title,saved.title);
 assert.equal(view.text,'亲手补充的说明');

@@ -68,14 +68,15 @@ function inputRows(library:KnowledgeLibrary,owners:ReadonlyMap<string,string>) {
   }
   for(const note of library.notes as ChatNote[]){
     if(note.archivedAt)continue;
+    const projectId=owners.get(note.id);
+    if(projectId && note.collectionEdits)add(projectId,note.collectionEdits);
     const images=(files:OutputAttachment[]=[])=>files.filter(file=>file.type.startsWith('image/')).map(file=>
       [fileKey(file),note.pictureGallery?.pictures[file.id]?.title]);
     for(const record of note.records??[])if(record.project?.id)
-      add(record.project.id,[note.id,record.id,record.title,record.body,record.createdAt,images(record.attachments),routePhotos(record.tripMap)]);
+      add(record.project.id,[note.id,record.id,record.title,record.body,record.answerSnapshot,record.createdAt,images(record.attachments),routePhotos(record.tripMap)]);
     const attachments=note.projectQuotes?.length ? images(note.attachments) : undefined;
     for(const quote of note.projectQuotes??[])
       add(quote.projectId,[note.id,note.title,quote.id,quote.markdown||quote.text,quote.at,attachments]);
-    const projectId=owners.get(note.id);
     if(!projectId)continue;
     const ids=new Set(note.projectCollectedReplies);
     if(ids.size){

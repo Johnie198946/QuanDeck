@@ -115,3 +115,7 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - 首页、项目任务、执行侧栏和笔记的任务入口共用 `ProjectSpaceTaskDrawer` 原生模态框。跨页面链接由 `LinkedTaskDialog` 按项目、任务和子任务定位当前数据。关闭后回到入口，打开弹窗不切换项目，不发送新请求给 Agent。指定的成果版本和待处理事项保留单独的操作入口。
 - 进展记录使用 `ProjectSpaceTaskStream`、`AgentLogo`、`LoadingDots` 和 `ProgressIndicator`。实时回复以纯文本显示。切换页签保持订阅，关闭弹窗释放订阅。完成后以正式回执为准。无总量的进度只显示活动状态。
 - 笔记原文旁优先展示最新回执的摘要，旧回复单行显示，历史按需展开。追问时显示当前进度，上一条标为上次回复。右栏继续承载选择、收藏和确认操作。
+
+### 收藏阅读
+
+回答摘录按选区保留表头和选中的单元格。整条回答保存原文与旅行卡快照。收藏和主题资料共用 CollectionReading，发车时段可切换，DirectionsCard 读取已保存的路线。地理插画仅用于对应区域的站点示意。打开资料不会自动发起核验。

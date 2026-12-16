@@ -1,3 +1,4 @@
+import {CollectionReading} from './CollectionReading';
 import {previewTitle} from './previewText';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { CollectionFolderCard, CollectionOrganizer, TagChip, allMaterials, unfiledMaterials, type OrganizerPanel } from './ProjectCollectionOrganizer';
@@ -35,6 +36,7 @@ const formatDate=(at:string)=>Number.isFinite(Date.parse(at))?dateLabel.format(n
 export type OpenCollectionNote=(id:string,todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection)=>void;
 
 interface ReaderProps {
+  related:ProjectCollectionItem[];choose:(item:ProjectCollectionItem)=>void;
   item:ProjectCollectionItem;
   snapshot:Snapshot;
   library:KnowledgeLibrary;
@@ -44,7 +46,7 @@ interface ReaderProps {
   onBack:()=>void;
 }
 
-function CollectionReader({item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove}:ReaderProps) {
+function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove}:ReaderProps) {
   const [fileIndex,setFileIndex]=useState(0),[downloadError,setDownloadError]=useState('');
   const files=item.files??[], activeFile=files[fileIndex];
   const data=activeFile?collectionFile(snapshot.project.id,item,activeFile):undefined;
@@ -78,7 +80,7 @@ function CollectionReader({item,snapshot,library,onOpenNote,onOpenTask,onBack,on
     </header>
     <div className="qsc-reading-body">
       {href && <><LinkCard url={href} label={new URL(href).hostname}/><SavedDirectionsMap text={href}/></>}
-      {item.flight ? <FlightItineraryCard fields={item.flight}/> : body && <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>}
+      {(body || item.flight) && <CollectionReading item={item} body={body} related={related} choose={choose}/>}
       {files.length>1 && <label className="qsc-file-chooser">附件<select value={fileIndex} onChange={event=>{setFileIndex(Number(event.target.value));setDownloadError('');}}>
         {files.map((file,index)=><option key={file.id} value={index}>{file.name}</option>)}</select></label>}
       {data && <section className="qsc-document" aria-label={'附件预览 · '+data.file.name}>
@@ -89,7 +91,7 @@ function CollectionReader({item,snapshot,library,onOpenNote,onOpenTask,onBack,on
       </section>}
       {!body && !href && !files.length && <p className="qsc-muted">这份资料只有标题。</p>}
     </div>
-    <ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/>
+    <details className="qcr-insights" open={item.answerSnapshot || /\|[ :]*-{2,}/.test(item.text)?undefined:true}><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
   </article>;
 }
 
@@ -232,7 +234,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
                 {itemTags(item.id).slice(0,2).map(tag=><TagChip key={tag.id} tag={tag}/>)}</div>
             </li>;
           })}</ul>{visible.length>limit && <button type="button" className="qsc-more" onClick={()=>setLimit(n=>n+30)}>加载更多 · 还有 {visible.length-limit} 份</button>}</div>
-          {folderId && active && <CollectionReader key={active.id} item={active} library={library} snapshot={snapshot} onOpenNote={onOpenNote} onOpenTask={onOpenTask}
+          {folderId && active && <CollectionReader related={visible} choose={choose} key={active.id} item={active} library={library} snapshot={snapshot} onOpenNote={onOpenNote} onOpenTask={onOpenTask}
             onRemove={()=>{setRemoveError('');setRemoval({kind:'item',item:active});}} onBack={()=>{setReading(false);requestAnimationFrame(()=>section.current?.querySelector<HTMLButtonElement>('.qsc-item[aria-current="true"]')?.focus());}}/>}
         </div>:null}
         {!visible.length && (folderId || !cards.length) && <div className="qsc-empty"><p>{!folderId || folderId===allMaterials?'项目中还没有资料':'收藏夹中还没有资料'}</p>
