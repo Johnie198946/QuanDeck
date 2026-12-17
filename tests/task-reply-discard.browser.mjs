@@ -1,0 +1,208 @@
+import {seedRelayReceipts} from './relay-receipts.fixture.mjs';
+import {seedNoteAgentSession} from './fixtures/note-agent-session.mjs';
+import assert from 'node:assert/strict';
+
+const {chromium} = await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
+const origin = process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173';
+const noteTitle = '阿布扎比旅行';
+const taskTitles = ['使用互联网核实这些价格','核实公告并交付 HTML 汇报'];
+const browser = await chromium.launch({channel:'chrome',headless:true});
+
+try {
+  const page = await browser.newPage({
+    viewport:{width:1440,height:900}, timezoneId:'Asia/Dubai', locale:'zh-CN',
+  });
+  page.setDefaultTimeout(6500);
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  let repository;
+  page.on('request',request=>{
+    if (new URL(request.url()).pathname === '/src/data/repository.ts') repository = request.url();
+  });
+  await page.clock.setFixedTime(new Date('2026-12-11T18:10:00+04:00'));
+  await page.goto(origin);
+  const schedule = page.getByRole('region',{name:'日程',exact:true});
+  const board = page.getByRole('region',{name:'任务管理',exact:true});
+  await schedule.waitFor();
+
+  await seedRelayReceipts(page,{repository,noteTitle,taskTitles,fromHome:true});
+  const navigation=page.getByRole('navigation',{name:'主导航'});
+  const go=name=>navigation.getByRole('button',{name,exact:true}).click();
+  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+  const row=(scope,index=0)=>button(scope,'查看任务 '+taskTitles[index]);
+  const filter=label=>board.getByRole('navigation',{name:'筛选任务状态'}).getByRole('button',{name:new RegExp('^'+label)}).click();
+  const drawer=page.locator('dialog.qps-task-drawer[open]');
+  const modal=page.getByRole('dialog',{name:'废止任务？',exact:true});
+  const actions=scope=>scope.getByRole('group',{name:'处理任务回复'});
+  const discard=scope=>button(actions(scope),'废止任务');
+  async function checkActions(scope) {
+    const pair=actions(scope);
+    await discard(scope).waitFor();
+    assert.equal(await pair.count(),1);
+    const buttons=pair.getByRole('button');
+    assert.deepEqual(await buttons.allTextContents(),[await pair.getAttribute('data-surface')==='receipt'?'确认这次回复':'确认回复','废止任务']);
+    const [first,second]=await buttons.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+    assert.ok(Math.abs(first.y-second.y)<1,'both buttons stay on one line during focus transitions');
+    assert.ok(Math.abs(first.height-second.height)<1);
+    assert.ok(first.x+first.width<second.x && second.x+second.width<=page.viewportSize().width);
+    assert.equal(await scope.getByText('查看相关任务',{exact:true}).count(),0);
+  }
+  async function checkCancel(scope,escape=false) {
+    await checkActions(scope);
+    const trigger=discard(scope);
+    if (escape) await trigger.press('Enter');
+    else await trigger.click();
+    await modal.getByText(taskTitles[0],{exact:true}).waitFor();
+    await button(modal,'取消').and(page.locator(':focus')).waitFor();
+    assert.equal(await modal.getByRole('button').count(),2);
+    assert.equal(await modal.getByRole('alert').count(),0);
+    assert.equal(await button(modal,'确认废止').isEnabled(),true);
+    if (escape) await page.keyboard.press('Escape');
+    else await button(modal,'取消').click();
+    await modal.waitFor({state:'hidden'});
+    await trigger.and(page.locator(':focus')).waitFor();
+  }
+  const entry=button(schedule,'查看日程 '+taskTitles[0]);
+  await entry.click();
+  const reading=page.getByRole('dialog',{name:taskTitles[0],exact:true});
+  await checkCancel(reading);
+  await page.keyboard.press('Escape');
+  await reading.waitFor({state:'hidden'});
+  await filter('待处理');
+  await row(board).click();
+  await checkCancel(drawer,true);
+  for(const width of [320,390,540,1440]) {
+    await page.setViewportSize({width,height:width===1440?900:700});
+    await checkActions(drawer);
+    if (width===320) await checkCancel(drawer);
+  }
+  await page.setViewportSize({width:900,height:740});
+  await page.evaluate(()=>{document.documentElement.style.zoom='1.5';});
+  await checkActions(drawer);
+  await discard(drawer).click();
+  await modal.waitFor();
+  for(const region of [drawer,modal]) {
+    const box=await region.boundingBox();
+    assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=900 && box.y+box.height<=740,JSON.stringify(box));
+  }
+  await button(modal,'取消').click();
+  await page.evaluate(()=>{document.documentElement.style.zoom='1';});
+  await page.setViewportSize({width:1440,height:900});
+  await drawer.getByRole('tab',{name:'任务处理'}).click();
+  await checkActions(drawer);
+  assert.equal(await button(drawer,'结束任务').count(),0);
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  const comment=page.locator('.qn-comment-card[data-active="true"]');
+  const receipt=page.getByRole('region',{name:'任务回执 · '+taskTitles[0],exact:true});
+  async function openNote() {
+    await go('帮你记');
+    await button(page,noteTitle).click();
+    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await receipt.locator('.qnr-record-head').click();
+    await comment.waitFor();
+  }
+  await openNote();
+  await checkCancel(comment,true);
+  await checkCancel(receipt);
+  await button(comment,'查看任务详情').click();
+  const messages=page.locator('.qr-message-list');
+  await checkActions(messages);
+  await discard(messages).click();
+  await modal.getByRole('textbox',{name:'废止说明（可选）'}).fill('  报价已过期  ');
+  await button(modal,'确认废止').click();
+  await modal.waitFor({state:'hidden'});
+  await messages.getByText('已废止',{exact:true}).waitFor();
+  assert.equal(await actions(messages).count(),0);
+  await page.reload();
+  await filter('已完成');
+  await row(board).getByText('已废止',{exact:true}).waitFor();
+  await entry.getByText('已废止',{exact:true}).waitFor();
+  await row(board).click();
+  await drawer.getByText('已废止',{exact:true}).first().waitFor();
+  assert.equal(await actions(drawer).count(),0);
+  await drawer.getByRole('tab',{name:'任务处理'}).click();
+  await drawer.getByText('废止记录',{exact:true}).waitFor();
+  await drawer.getByText('报价已过期',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  await filter('待处理');
+  assert.equal(await row(board).count(),0);
+  await row(board,1).getByText('回复待确认',{exact:true}).waitFor();
+  await go('帮你管');
+  await page.locator('.qr-project-open').filter({hasText:noteTitle}).click();
+  const progress=page.getByRole('region',{name:'任务进展',exact:true});
+  const finished=progress.getByRole('region',{name:'已完成',exact:true});
+  await row(finished).waitFor();
+  assert.match(await row(finished).getAttribute('aria-description'),/已废止/);
+  await row(progress,1).click();
+  await checkActions(drawer);
+  await discard(drawer).click();
+  await button(modal,'确认废止').press('Enter');
+  await modal.waitFor({state:'hidden'});
+  await drawer.getByText('已废止',{exact:true}).first().waitFor();
+  await page.keyboard.press('Escape');
+  await drawer.waitFor({state:'hidden'});
+  await row(finished,1).waitFor();
+  assert.match(await row(finished,1).getAttribute('aria-description'),/已废止/);
+  await openNote();
+  await comment.getByText('已废止',{exact:true}).waitFor();
+  assert.equal(await comment.locator('.qn-receipt-new').count(),0);
+  assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0);
+  assert.equal(await page.getByText('查看相关任务',{exact:true}).count(),0);
+  await receipt.getByText('请保留预约凭证。',{exact:true}).waitFor();
+  const stored=await page.evaluate(()=>{
+    const [project]=Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects);
+    return [0,1].map(index=>{
+      const session=project.sessions['session-'+index],id=session.taskId;
+      const task=project.tasks[id],ledger=project.collaboration;
+      return {closure:task.manualClosure,accepted:!!ledger.tasks[id].acceptedArtifactId,completed:!!task.completion,
+        confirmed:!!session.runtime.confirmedReplyId,status:ledger.tasks[id].status,
+        events:ledger.events.filter(e=>e.taskKey===id && ['relay_reply_confirmed','task_ended'].includes(e.type)).map(e=>e.type)};
+    });
+  });
+  for (const [index,{closure,...state}] of stored.entries()) {
+    assert.deepEqual(state,{accepted:false,completed:false,confirmed:false,status:'cancelled',events:['task_ended']});
+    assert.deepEqual(closure.discardedReply,{sessionId:'session-'+index,runId:'run-'+index,roundId:'reply-'+index});
+    assert.equal(closure.note,index===0?'报价已过期':undefined);
+  }
+  // The native bridge can have a live process behind a finished reply. A failed
+  // stop must leave the user's draft intact for an explicit retry on that turn.
+  const live=await browser.newPage({viewport:{width:1280,height:850}});
+  live.setDefaultTimeout(8000);
+  live.on('pageerror',error=>errors.push(error.message));
+  await seedNoteAgentSession(live,{received:true,relayTasks:true});
+  await live.goto(origin);
+  const home=live.getByRole('region',{name:'任务管理',exact:true});
+  await home.getByRole('button',{name:/^查看任务 /}).click();
+  const panel=live.locator('dialog.qps-task-drawer[open]');
+  await discard(panel).click();
+  const confirmation=live.getByRole('dialog',{name:'废止任务？',exact:true});
+  await confirmation.getByText(/本轮会话将停止/).waitFor();
+  await live.evaluate(()=>{
+    const test=window.inboxTest;
+    test.controls=[];
+    test.beforeControl=(id,action,payload)=>{
+      test.controls.push([id,action,payload.discardReplyId]);
+      if (test.controls.length===1) throw Error('会话临时离线');
+    };
+  });
+  const description=confirmation.getByRole('textbox');
+  await description.fill('行程取消');
+  await button(confirmation,'确认废止').click();
+  await confirmation.getByRole('alert').filter({hasText:'会话临时离线'}).waitFor();
+  assert.equal(await description.inputValue(),'行程取消');
+  await button(confirmation,'确认废止').click();
+  await confirmation.waitFor({state:'hidden'});
+  await panel.getByText('已废止',{exact:true}).first().waitFor();
+  const execution=await live.evaluate(async()=>{
+    const {base,projectId,taskId,controls,runs}=window.inboxTest;
+    const snapshot=await base.getProjectSnapshot(projectId);
+    return {controls,runs:runs.length,note:snapshot.tasks[taskId].manualClosure.note};
+  });
+  assert.deepEqual(execution,{controls:[['run0','stop','v1'],['run0','stop','v1']],runs:1,note:'行程取消'});
+  assert.deepEqual(errors,[]);
+  console.log('PASS: 回复操作并排、键盘取消与焦点、消息及项目废止、保留回复、刷新与未读状态');
+} finally {
+  await browser.close();
+}

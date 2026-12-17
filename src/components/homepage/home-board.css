@@ -148,8 +148,8 @@ html[data-workbench=desktop] dialog[data-home-record-modal] {
   margin: auto;
   width: min(680px, calc(100vw - 32px));
   min-width: 0;
-  max-width: none;
-  max-height: min(80dvh, 740px);
+  max-width: calc(100% - 32px);
+  max-height: min(80dvh, 740px, 100% - 32px);
   border: 1px solid var(--qr-line);
   border-radius: 16px;
   box-shadow: 0 16px 64px rgb(0 0 0 / 14%);

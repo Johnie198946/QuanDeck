@@ -30,6 +30,24 @@ test('Codex previews only stream public execution deltas for the current thread 
     } finally { await driver.close(); }
   }
 });
+test('discard stops only the matching idle relay and preserves its final reply',async()=>{
+  const driver=make({connection:{tool:'codex'}});
+  try {
+    const {runId,sessionId}=await driver.run({...input,relay:true,agentId:'codex',purpose:'execution',prompt:'stream-public-reply'});
+    await wait(()=>driver.read(runId).events.some(event=>event.turnCompleted));
+    const reply=driver.read(runId).events.findLast(event=>event.reply).reply;
+    const target={projectId:input.projectId,taskId:input.taskId,sourceSessionId:sessionId,discardReplyId:reply.id};
+    for (const key of Object.keys(target)) {
+      await assert.rejects(driver.control(runId,'stop',{...target,[key]:'stale'}),/会话已更新/);
+      assert.equal(driver.read(runId).status,'waiting_reply');
+    }
+    const stopped=await driver.control(runId,'stop',target);
+    assert.equal(stopped.status,'paused');
+    assert.equal(stopped.stoppedConfirmed,true);
+    assert.equal(stopped.events.at(-1).reviewWaitInterrupted,true);
+    assert.equal(stopped.events.findLast(event=>event.reply).reply.text,'正在核对');
+  } finally { await driver.close(); }
+});
 test('closing the application preserves an idle review wait without turning an explicit stop into one',async()=>{
   for (const manualStop of [false,true]) {
     const driver = make();

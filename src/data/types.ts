@@ -141,7 +141,7 @@ export interface Task {
   schedulePlanId?: string;
   firstExecutionAt?: string;
   scheduleDispatch?: {agentId:string; sourceDirectory?:string};
-  manualClosure?: {at: string; note?: string};
+  manualClosure?: {at: string; note?: string; discardedReply?: import('./relayReply').RelayReplyRef};
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   noteWork?: import("./noteWorkSharing").NoteWork;
   /** User-authored context, delivered with the next dispatch and retained in task history. */

@@ -53,7 +53,7 @@ export function TaskCloseoutRow({taskId, model}:{taskId:string;model:TaskCloseou
   const firstChild=children.find(c=>c.artifactTitle);
   const summary=closure ? closure.note || '' : root.artifactTitle?root.summary:firstChild?firstChild.title+'：'+firstChild.summary:root.settled?'已记录完成，尚无交付正文。':root.summary;
   const excerpt = summary?.split(/[；;]/u,1)[0].match(/^[^。！？\n]+[。！？]?/u)?.[0].trim() || summary;
-  const mark = root.accepted ? 'check-circle' : root.pending ? 'check-square' : root.needsUpdate ? 'alert' : 'check';
+  const mark = closure?.discardedReply ? 'x-circle' : root.accepted ? 'check-circle' : root.pending ? 'check-square' : root.needsUpdate ? 'alert' : 'check';
   return <article ref={node} tabIndex={-1} data-task={taskId} className={'qd-closeout-row qd-result-card'+(withImage?' has-cover':'')+(locatedTask===taskId?' is-located':'')}>
     <header className="qd-result-meta">
       <span className="qd-result-kind" title={root.title}><TaskIcon snapshot={snap} taskId={taskId} size={15}/><span>{root.title !== displayTitle ? root.title : root.artifactTitle ? '交付成果' : '任务'}</span></span>

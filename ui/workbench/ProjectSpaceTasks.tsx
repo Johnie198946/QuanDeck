@@ -35,7 +35,8 @@ import { AgentLogo } from '../../src/components/ui/AgentLogo';
 import { Icon, type IconName } from '../../src/components/ui/Icon';
 import { TaskPriorityStatus } from '../../src/components/ui/TaskPriorityStatus';
 import { planningTask } from '../../src/data/projectPlanning';
-import { confirmRelayReplyCommand, taskDependencyReady, taskKey } from '../../src/data/collaboration';
+import { taskDependencyReady, taskKey } from '../../src/data/collaboration';
+import { TaskReplyActions } from '../../src/components/projects/TaskReplyActions';
 import { useWorkdeck } from '../../src/state/WorkdeckContext';
 import { MediaRowButton } from '../../src/components/ui/MediaRowButton';
 import { StoredPicture } from '../../src/components/outputs/ArtifactThumbnail';
@@ -137,7 +138,7 @@ function TaskAgentPicker({snapshot,branch,value,select,busy}:{snapshot:Snapshot;
 
 function TaskStatus({ branch }: { branch: ProjectBranch }) {
   const {label,running} = projectSpaceExecutionState(branch);
-  const tone = branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
+  const tone = branch.task.manualClosure?.discardedReply ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
   return <span className="qps-task-status" data-tone={tone}>
     <i aria-hidden="true"/>{label}
   </span>;
@@ -405,16 +406,19 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,artifactId);
   const reply = !selectedArtifact && (!reportTab || !report) && !view?.reviewable && (branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
-  const disabled=busy || !!branch.task.manualClosure || (reply ? reply.confirmed : !view?.reviewable);
+  if (branch.task.manualClosure?.discardedReply) return null;
+  if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
+    reply={reply} surface="task" onError={onError}/>;
+  const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
   async function accept() {
-    if (disabled || lock.current || (!artifactId && !reply)) return;
+    if (disabled || lock.current || !artifactId) return;
     lock.current=true;
     setBusy(true);
     onError('');
     try {
-      const result = reply ? await api.collaborate(confirmRelayReplyCommand(snapshot,branch.taskId,branch.itemId,reply)) : await api.collaborate(directAcceptanceCommand(snapshot,artifactId!,'',[],true));
+      const result = await api.collaborate(directAcceptanceCommand(snapshot,artifactId,'',[],true));
       if (!result.ok) throw Error(result.message || '确认未成功，请重试。');
-      toast(reply ? '已确认这次回复' : '已验收通过');
+      toast('已验收通过');
     } catch(cause) {
       onError(cause instanceof Error ? cause.message : '验收未成功，请重试。');
     } finally {
@@ -424,9 +428,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
     }
   }
   return <button className="qps-task-accept" type="button" disabled={disabled} aria-busy={busy || undefined}
-    title={branch.task.manualClosure?'任务已结束':reply?'确认这次 Agent 回复':view?.reason || (view?'验收当前成果 v'+view.artifact.version:'暂无待验收成果')}
+    title={branch.task.manualClosure?'任务已结束':view?.reason || (view?'验收当前成果 v'+view.artifact.version:'暂无待验收成果')}
     data-activity-control="action.accept" onClick={()=>void accept()}>
-    <Icon name="check-circle" size={15}/>{reply ? (busy ? '确认中…' : reply.confirmed ? '已确认' : '确认回复') : busy?'验收中…':view?.accepted?'已验收':view?.reviewable && view.submission?.unresolved.length?'按现状验收':'验收'}
+    <Icon name="check-circle" size={15}/>{busy?'验收中…':view?.accepted?'已验收':view?.reviewable && view.submission?.unresolved.length?'按现状验收':'验收'}
   </button>;
 }
 
@@ -533,7 +537,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
         <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>
-        <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>
+        {!task.manualClosure?.discardedReply && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
       <div className="qps-task-facts qd-header-controls"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
         busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}/>

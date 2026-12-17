@@ -14,7 +14,7 @@ import type { useReadingDetail } from '../../../ui/workbench/ReadingDetailContex
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import {TravelReceiptContent} from './TravelReceiptContent';
 import {TaskCommentConversation} from './TaskCommentConversation';
-import {ReplyConfirmation} from './NoteReceiptDetails';
+import {TaskReplyActions} from '../projects/TaskReplyActions';
 import type {Snapshot} from '../../data/types';
 import { confirmableNoteReply, isCommentReceipt, isUnreadReceipt, noteReplyStatus, receiptSelection, type NoteReceipt, type ReceiptAnchor } from '../../data/noteReceipts';
 import { locateRevisionQuote } from '../../data/noteRevision';
@@ -362,7 +362,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
           <time dateTime={item.at}>{new Date(item.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
           {item.adopted && <small>已采纳</small>}
           {current && showTaskComposer && replyStatus==='待确认' && reply && item.receipt && project
-            ? <ReplyConfirmation project={project} row={item.receipt} reply={reply} compact/>
+            ? <TaskReplyActions project={project} taskId={item.receipt.taskId} itemId={item.receipt.itemId} reply={reply} surface="comment"/>
             : replyStatus && !(grouped && replyStatus==='历史回复') && <span className="qnr-badge-state" data-state={replyStatus}>{replyStatus==='已确认'?'已确认回复':replyStatus}</span>}
           {!item.manual && <div className="qn-comment-tools">
             {item.answer && <>

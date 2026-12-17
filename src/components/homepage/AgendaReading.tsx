@@ -2,6 +2,8 @@ import {useState} from 'react';
 import type {agendaEntryResults} from '../../data/agendaEntryResults';
 import {Icon} from '../ui/Icon';
 import {AgendaResultPreview} from './AgendaResultPreview';
+import {confirmableNoteReply, noteReplyStatus} from '../../data/noteReceipts';
+import {TaskReplyActions} from '../projects/TaskReplyActions';
 
 const replyDate = new Intl.DateTimeFormat('zh-CN', {
   year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
@@ -23,8 +25,13 @@ export function AgendaReplies({replies}: Pick<ReturnType<typeof agendaEntryResul
   const [historyOpen, setHistoryOpen] = useState(false);
   const [latest, ...earlier] = replies;
   if (!latest) return null;
+  const {project,receipt}=latest;
+  const reply=confirmableNoteReply(project,receipt);
   return <section className="qh-reading-replies" aria-label="任务结果">
-    <div className="qh-reading-caption"><strong>{latest.receipt.kind === '成果' ? '成果' : '任务回复'}</strong><ReplyStamp at={latest.receipt.at}/></div>
+    <div className="qh-reading-caption">
+      <strong>{receipt.kind === '成果' ? '成果' : '任务回复'}</strong><ReplyStamp at={receipt.at}/>
+      {reply && noteReplyStatus(receipt,reply)==='待确认' && <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} reply={reply} surface="agenda"/>}
+    </div>
     <AgendaResultPreview key={latest.receipt.id} result={latest}/>
     {earlier.length > 0 && <details className="qh-reading-disclosure" onToggle={e=>{
       if (e.target === e.currentTarget) setHistoryOpen(e.currentTarget.open);

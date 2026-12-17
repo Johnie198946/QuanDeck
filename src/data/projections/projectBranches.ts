@@ -1,5 +1,6 @@
 import {taskDisplayTitle} from '../taskDisplayTitle';
 import { currentRelayReply } from '../relayReply';
+import { closureLabel } from '../taskClosure';
 import {plainDeliveryIssue} from '../publicResearch';
 import { inboxRows, inboxRowStatus, type InboxRow } from './agentInboxData';
 import {pendingReviewSubmission} from '../deliveryReview';
@@ -77,7 +78,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
       const submitted = pendingReviewSubmission(snapshot,taskKey(task.id,item?.id));
       const reply = currentRelayReply(snapshot,task.id,item?.id);
       if (node.query) return {...base,status:node.query.label,tone:node.query.confirmed ? 'done' : 'warning',started:true};
-      const status = finished ? (task.manualClosure ? '已结束' : '已完成') : cancelled ? '已取消' :
+      const status = finished ? (task.manualClosure ? closureLabel(task.manualClosure) : '已完成') : cancelled ? '已取消' :
         failed ? '执行中断' : request ? (request.kind === 'permission' ? '待授权' : '待回复') : submitted ? '待验收' :
         reply ? (reply.confirmed ? '已确认回复' : '回复待确认') : inboxRowStatus(row);
       const tone:BranchTone = finished ? 'done' : failed ? 'interrupted' :

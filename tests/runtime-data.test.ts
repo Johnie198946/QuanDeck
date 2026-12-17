@@ -1,12 +1,12 @@
 import {taskOutputMap} from '../src/data/ledgerMappings';
-import {projectNoteActivity} from '../src/data/noteReceipts';
+import {isUnreadReceipt, noteReplyStatus, projectNoteActivity, sourceReplies} from '../src/data/noteReceipts';
 import {readAgentTravelReply} from '../src/data/agentTravelCards';
 import { projectGuideData } from '../ui/workbench/projectSpaceGuideData';
 import { homeBoardCards } from '../src/data/projections/homeBoardData';
 import { planFinished } from '../src/data/timeline';
 import { scheduleEntries } from '../src/data/agendaSchedule';
 import { taskCloseouts } from '../src/data/taskCloseout';
-import { noteQueryOutcome, currentRelayReply } from '../src/data/relayReply';
+import { noteQueryOutcome, currentRelayReply, relayReplyRef } from '../src/data/relayReply';
 import { buildProjectBranches } from '../src/data/projections/projectBranches';
 import { projectSpaceTaskActivity, taskInputReceipt } from '../src/data/projections/projectSpaceTaskActivity';
 import { sendProjectSpaceTaskInput } from '../src/data/projectTaskInput';
@@ -73,7 +73,11 @@ class Driver implements RuntimeDriver {
   async control(runId: string, action: RuntimeAction, payload?: Record<string, unknown>) {
     this.controls.push({ runId, action, payload });
     if (this.controlError) throw new Error('request was not accepted');
-    if (action === 'stop') { this.emit(runId, { status: 'paused', stoppedConfirmed: this.stopConfirmed }); await this.onStop?.(); }
+    if (action === 'stop') {
+      this.emit(runId, { status: 'paused', stoppedConfirmed: this.stopConfirmed,
+        ...(this.stopConfirmed && payload?.discardReplyId && {reviewWaitInterrupted:true}) });
+      await this.onStop?.();
+    }
     if (action === 'resume') this.emit(runId, { status: 'running', stoppedConfirmed: false });
     if (action === 'cancel') this.emit(runId, { status: 'cancelled', stoppedConfirmed: this.stopConfirmed });
     if (action === 'archive') this.emit(runId, { status: 'done', stoppedConfirmed: this.stopConfirmed });
@@ -1032,6 +1036,92 @@ async function managedHealthIntegration() {
   assert.equal(driver.calls.length, beforeContext + 1, 'legacy context limits do not block handoff');
   source.dispose();
 }
+async function testDiscardReply() {
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const driver=Object.assign(new Driver(),{relayTasks:true});
+  const source=createRuntimeDataSource(base,driver);
+  try {
+    const projectId=(await source.createProject({name:'回复处理'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'relay',projectPath:'/project'});
+    const taskId=(await source.createTaskWithAttachments('核实参观时间',[],projectId)).taskId!;
+    await source.addTaskInput(projectId,taskId,'列出博物馆开放时间','hours');
+    const {sessionId}=await source.dispatchProjectTask(projectId,taskId,'codex');
+    const {runId,sessionId:sourceSessionId}=driver.records[0];
+    const read=async()=> (await base.getProjectSnapshot(projectId))!;
+    const answer=async(id:string)=>{
+      driver.emit(runId,{reply:{id,text:'周二开放'},status:'waiting_reply',turnCompleted:true});
+      await source.flushRuntime();
+      return relayReplyRef(currentRelayReply(await read(),taskId)!);
+    };
+    const old=await answer('earlier');
+    const ref=await answer('latest');
+    const version=(await read()).collaboration!.tasks[taskId].version;
+    const discard=()=>source.endTask(projectId,taskId,'  行程有变  ',version,ref);
+    assert.equal((await source.endTask(projectId,taskId,'',version,old)).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',version,{...ref,runId:'wrong-run'})).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',version+1,ref)).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',undefined,ref)).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',version)).ok,false,'ordinary closure still requires a verified stop');
+    assert.equal((await base.endTask(projectId,taskId,'',version,ref)).ok,false,'the ledger rejects a live run');
+    base.mutateRuntimeProject(projectId,d=>{
+      const session=d.sessions[sessionId!];
+      d.sessions.other={...structuredClone(session),id:'other',status:'running'};
+    });
+    assert.equal((await discard()).ok,false,'another execution must be resolved first');
+    base.mutateRuntimeProject(projectId,d=>{delete d.sessions.other;});
+    assert.equal(driver.controls.length,0);
+    driver.controlError=true;
+    assert.equal((await discard()).ok,false);
+    assert.equal((await read()).tasks[taskId].manualClosure,undefined);
+    driver.controlError=false;
+    const [result,repeated]=await Promise.all([discard(),discard()]);
+    assert(result.ok,result.message);
+    assert.equal(repeated.ok,false);
+    assert((await discard()).ok,'identical retries do not write a second closure');
+    assert.equal((await source.endTask(projectId,taskId,'替换说明',version,ref)).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'行程有变',version,old)).ok,false);
+    assert.equal(driver.controls.length,2);
+    assert.deepEqual(driver.controls.at(-1),{runId,action:'stop',payload:{sourceSessionId,discardReplyId:ref.roundId,projectId,taskId}});
+    const snapshot=await read();
+    const task=snapshot.tasks[taskId], ledger=snapshot.collaboration!, session=snapshot.sessions[sessionId!];
+    assert.deepEqual(task.manualClosure?.discardedReply,ref);
+    assert.equal(task.manualClosure?.note,'行程有变');
+    assert.equal(task.completion,null);
+    assert.equal(ledger.tasks[taskId].status,'cancelled');
+    assert.equal(ledger.tasks[taskId].acceptedArtifactId,undefined);
+    assert.equal(ledger.events.filter(e=>e.type==='task_ended').length,1);
+    assert.equal(ledger.events.filter(e=>e.type==='relay_reply_confirmed').length,0);
+    assert.equal(session.runtime?.confirmedReplyId,undefined);
+    assert.equal(session.runtime?.stoppedConfirmed,true);
+    assert.equal(currentRelayReply(snapshot,taskId),undefined);
+    assert.equal(buildProjectBranches(snapshot).find(row=>row.taskId===taskId)?.status,'已废止');
+    assert.equal(taskCloseouts(snapshot).get(taskId)?.root.label,'已废止');
+    assert.equal(projectTaskReminders(snapshot,[]).length,0);
+    const rows=sourceReplies(snapshot,session,taskId,'hours');
+    const last=rows.find(row=>row.replyTurn?.roundId===ref.roundId)!;
+    assert.equal(last.text,'周二开放');
+    assert.equal(noteReplyStatus(last,undefined),'已废止');
+    assert.equal(isUnreadReceipt(last),false);
+    assert.equal(isUnreadReceipt(rows.find(row=>row.replyTurn?.roundId===old.roundId)!),true);
+    for (const scenario of ['no-receipt','new-reply']) {
+      const id=(await source.createTaskWithAttachments(scenario,[],projectId)).taskId!;
+      await source.dispatchProjectTask(projectId,id,'codex');
+      const run=driver.records.at(-1)!.runId;
+      driver.emit(run,{reply:{id:'first',text:'第一版'},status:'waiting_reply',turnCompleted:true});
+      await source.flushRuntime();
+      const before=await read();
+      driver.stopConfirmed=scenario!=='no-receipt';
+      driver.onStop=async()=>{
+        if (scenario==='new-reply') driver.emit(run,{reply:{id:'second',text:'更新'},status:'waiting_reply',turnCompleted:true});
+      };
+      const failed=await source.endTask(projectId,id,'',before.collaboration!.tasks[id].version,relayReplyRef(currentRelayReply(before,id)!));
+      assert.equal(failed.ok,false,scenario);
+      assert.equal((await read()).tasks[id].manualClosure,undefined);
+    }
+  } finally { source.dispose(); }
+}
 async function testTaskRelay() {
   memory.clear();
   const base = new LocalWorkdeckDataSource();
@@ -1101,6 +1191,8 @@ async function testTaskRelay() {
     assert((await source.collaborate(command)).ok, 'safe retry');
     snapshot = (await base.getProjectSnapshot(project))!;
     assert.equal(currentRelayReply(snapshot, task)?.confirmed, true);
+    assert.equal((await source.endTask(project,task,'',snapshot.collaboration!.tasks[task].version,command.payload)).ok,false);
+    assert.equal(driver.controls.length,0,'cannot discard a confirmed reply');
     assert.equal(branch().status, '已确认回复');
     assert.equal(noteQueryOutcome(snapshot,task),undefined,'acknowledging a prototype discussion does not complete the task');
     const queryProject = structuredClone(snapshot);
@@ -1317,4 +1409,4 @@ async function testTravelRelayReply() {
     assert.equal(readAgentTravelReply(answer('示例',[card])+'\n后面仍有原文').travelCards,undefined);
   } finally {source.dispose();}
 }
-main().then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });
+main().then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });

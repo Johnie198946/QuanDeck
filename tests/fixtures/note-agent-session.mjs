@@ -1,5 +1,5 @@
-export async function seedNoteAgentSession(page, { received = false, prepareSources = false, readEvidence = false, activityReview, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
-  await page.addInitScript(({ received, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody }) => {
+export async function seedNoteAgentSession(page, { received = false, relayTasks = false, prepareSources = false, readEvidence = false, activityReview, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
+  await page.addInitScript(({ received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody }) => {
     if (aiTitle) localStorage.setItem('quandeck.configured-agents.v1', JSON.stringify([{tool:'codex', agentId:'codex', connectionId:'test'}]));
     const key = 'quandeck.personal-knowledge.v1';
     const quote = '比较京都到和歌山的路线。';
@@ -26,6 +26,7 @@ export async function seedNoteAgentSession(page, { received = false, prepareSour
       }
       // Only the external process is simulated. Its events enter the real runtime/repository.
       const api = createRuntimeDataSource(base, {
+        relayTasks,
         subscribe(callback) { listener = callback; return () => {}; },
         listRuns: () => runs, scan: async () => [],
         ...(aiTitle && {async assist(input) {
@@ -42,6 +43,7 @@ export async function seedNoteAgentSession(page, { received = false, prepareSour
           await window.inboxTest?.beforeControl?.(id, action, payload);
           const stoppedConfirmed = action === 'stop';
           emit(runs.find(r => r.runId === id), { status: stoppedConfirmed ? 'paused' : 'running', stoppedConfirmed,
+            ...(stoppedConfirmed && payload?.discardReplyId && {reviewWaitInterrupted:true}),
             ...(action === 'reply' && payload?.requestId && { requestResolved: payload.requestId }) });
           return { stoppedConfirmed };
         },
@@ -118,5 +120,5 @@ export async function seedNoteAgentSession(page, { received = false, prepareSour
       },
       savePreference: async (k, value) => localStorage.setItem(k, value),
     };
-  }, { received, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody });
+  }, { received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody });
 }

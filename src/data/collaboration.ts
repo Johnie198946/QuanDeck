@@ -5,13 +5,13 @@ import {projectEdition} from './projectOrigins';
 import {projectLedgerTable} from './projectLedgerTable';
 import { projectProfile } from './projectUnderstanding';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
-import { currentRelayReply, noteQueryOutcome } from './relayReply';
+import { currentRelayReply, matchesRelayReply, noteQueryOutcome, relayReplyRef } from './relayReply';
 import {gapStatements,needsUserDecision} from './publicResearch';
 import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
 import { buildProjectRelayMemory, renderProjectRelayMemory, projectDispatchRecords } from './projectRelayMemory';
-import { taskEndIssue } from './taskClosure';
+import { changedReply, pendingDiscardReply, taskEndIssue } from './taskClosure';
 import { boundClientInstallRequired, validClientInstallReceipt, type ClientInstallReceipt } from './clientInstallEvidence';
 import { assertCriterionEvidenceReady, criterionEvidenceRequirements, criterionReviewHash, verifyCriterionEvidence,
   type CriterionEvidenceReceipt, type CriterionVisualReview, type ReadableEvidence } from './evidencePreflight';
@@ -448,7 +448,7 @@ export function confirmRelayReplyCommand(project:Snapshot, taskId:string, workIt
   return {
     projectId:project.project.id, type:'confirm_relay_reply', taskId, workItemId,
     expectedVersion:project.collaboration?.tasks[taskKey(taskId,workItemId)]?.version ?? 1,
-    idempotencyKey:crypto.randomUUID(), payload:{sessionId:reply.session.id,runId:reply.session.runtime!.runId,roundId:reply.round.id},
+    idempotencyKey:crypto.randomUUID(), payload:{...relayReplyRef(reply)},
   };
 }
 export function continuationPins(selection: ResultContinuationInput): ResultContinuationPin[] {
@@ -1259,7 +1259,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
   confirm_relay_reply: ["sessionId","runId","roundId"],
-  end_task: ["note"],
+  end_task: ["note","discardedReply"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
   save_ledger_fields:["inputId","basis","expectedRevision","values","metrics","supersedesId"],
@@ -1624,8 +1624,7 @@ function execute(
   switch (command.type) {
     case 'confirm_relay_reply': {
       const reply = currentRelayReply(s, t!.taskId, t!.workItemId);
-      if (['done','cancelled','in_review'].includes(t!.status) || !reply || reply.session.id !== p.sessionId ||
-          reply.session.runtime!.runId !== p.runId || reply.round.id !== p.roundId)
+      if (['done','cancelled','in_review'].includes(t!.status) || !reply || !matchesRelayReply(reply,p))
         fail('STALE_REPLY','这次回复或任务状态已更新，请查看当前回复。');
       if (!reply.confirmed) {
         reply.session.runtime!.confirmedReplyId = reply.round.id;
@@ -2516,17 +2515,19 @@ function execute(
     }
     case "end_task": {
       if (t!.workItemId) fail('INVALID_SCOPE', '请选择整个任务。');
+      const reply = p.discardedReply === undefined ? undefined : pendingDiscardReply(s,t!.taskId,p.discardedReply);
+      if (p.discardedReply !== undefined && !reply) fail('STALE_REPLY',changedReply);
       const issue = taskEndIssue(s, t!.taskId);
       if (issue) fail('INVALID_STATE', issue);
       const note = p.note === undefined ? '' : text(p.note, '结束说明', 10000);
-      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note})};
+      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note}), ...(reply && {discardedReply:relayReplyRef(reply)})};
       // Fence stopped claims but leave candidate submissions, reviews and accepted child results intact.
       for (const scope of Object.values(c.tasks).filter(scope => scope.taskId === t!.taskId && scope.activeRunId)) {
         fenceRun(c, scope, '用户结束任务');
       }
       t!.status = 'cancelled';
       t!.version++;
-      event(c, 'task_ended', t!.key, label, note || '用户结束任务');
+      event(c, 'task_ended', t!.key, label, note || (reply ? '用户废止任务' : '用户结束任务'));
       break;
     }
     case "reopen": {

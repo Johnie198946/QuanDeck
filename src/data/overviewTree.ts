@@ -1,4 +1,5 @@
 import {projectGoal} from './projectGoal';
+import {closureLabel} from './taskClosure';
 import { deriveProjectActivity, needsAttention } from './projectActivity';
 import { reviewWaitPresentation } from './reviewWaitPresentation';
 import { workItemPresentation } from './workItemPresentation';
@@ -79,7 +80,7 @@ export function overviewProject(snapshot: Snapshot): OverviewNode {
     // Keep malformed imported history reachable, without claiming a valid parent relation.
     for (const item of items) if (!seen.has(item.id)) nested.push(build(item, true));
     if (task.manualClosure) return {key:overviewNodeKey(projectId,task.id), kind:'task' as const, projectId, taskId:task.id,
-      title:task.title, state:'已结束', bucket:'done' as const, detail:task.manualClosure.note, children:nested};
+      title:task.title, state:closureLabel(task.manualClosure), bucket:'done' as const, detail:task.manualClosure.note, children:nested};
     const workflow = projectWorkflow(snapshot, task.id);
     const executionView = taskExecutionPresentation(snapshot, task.id);
     const attention = executionView.attention;

@@ -1,4 +1,5 @@
 import {relayTaskProgress} from '../relayReply';
+import {closureLabel} from '../taskClosure';
 import {progressByTask,taskScope,taskForTodo} from './projectProgress';
 import {publishedMaterials} from './publishedMaterial';
 import { taskDisplayTitle } from '../taskDisplayTitle';
@@ -51,7 +52,7 @@ export function boardLanes(cards: readonly BoardCard[]) {
 }
 
 export function boardCardStatus(card: BoardCard) {
-  return card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'?card.reason:boardStates[card.state]);
+  return card.queryLabel ?? (card.reason==='回复待确认'||card.reason==='已确认回复 · 待交付'||card.reason==='已废止'?card.reason:boardStates[card.state]);
 }
 
 export function needsHandoff(card: BoardCard) {
@@ -64,7 +65,8 @@ interface BoardSignal {
   attention?: ProductAttention;
 }
 function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSignal {
-  if (node.taskId && snapshot.tasks[node.taskId]?.manualClosure) return {state:'done',reason:'已结束'};
+  const closure = node.taskId && snapshot.tasks[node.taskId]?.manualClosure;
+  if (closure) return {state:'done',reason:closureLabel(closure)};
   if (node.query) return {state:node.query.confirmed ? 'done' : 'review',reason:node.query.label};
   const attention = node.attention;
   const record = snapshot.collaboration?.tasks[taskKey(node.taskId!, node.itemId)];

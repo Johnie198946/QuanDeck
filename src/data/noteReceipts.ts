@@ -7,7 +7,7 @@ import { todoLineText } from './noteTodos';
 import { selectProductAttention } from './productAttention';
 import { taskDisplayTitle } from './taskDisplayTitle';
 import type { PresentedResult } from './resultPresentation';
-import { currentRelayReply, relayReplyRound, replyIncludesNoteInput } from './relayReply';
+import { currentRelayReply, matchesRelayReply, relayReplyRound, replyIncludesNoteInput, type RelayReplyRef } from './relayReply';
 import { taskKey } from './collaboration';
 import type { Session, Snapshot } from './types';
 
@@ -17,7 +17,7 @@ export const resultReceiptId=(projectId:string,taskId:string,record:{id:string;a
   JSON.stringify([projectId,taskId,'result',record.id,record.at]);
 
 export interface NoteReceipt extends NoteTravelReplyFields {
-  replyTurn?: {sessionId:string; runId:string; roundId:string; confirmed:boolean};
+  replyTurn?: RelayReplyRef & {confirmed:boolean; discarded?:boolean};
   requestSessionId?: string;
   silent?: boolean;
   id: string; kind: '成果' | '提醒' | '分工' | '回复'; title: string; text: string; at: string;
@@ -52,11 +52,12 @@ export function confirmableNoteReply(project:Snapshot, row:NoteReceipt) {
   const unit = project.collaboration?.tasks[taskKey(row.taskId,row.itemId)];
   if (unit?.archived || (unit && ['done','cancelled','in_review'].includes(unit.status))) return;
   const current = currentRelayReply(project,row.taskId,row.itemId);
-  if (current?.session.id === ref.sessionId && current.session.runtime?.runId === ref.runId && current.round.id === ref.roundId) return current;
+  if (current && matchesRelayReply(current,ref)) return current;
 }
 
 export function noteReplyStatus(row:NoteReceipt, current:ReturnType<typeof confirmableNoteReply>) {
   if (!row.replyTurn) return;
+  if (row.replyTurn.discarded) return '已废止';
   if (current?.confirmed || row.replyTurn.confirmed) return '已确认';
   return current ? '待确认' : '历史回复';
 }
@@ -65,6 +66,7 @@ export function noteReplyStatus(row:NoteReceipt, current:ReturnType<typeof confi
 export function sourceReplies(snapshot: Snapshot, session: Session, taskId: string, inputId: string, confirmations?: ReadonlySet<string>): NoteReceipt[] {
   if (session.taskId !== taskId || session.linkedAsHistory) return [];
   const currentFinal = relayReplyRound(session)?.id;
+  const discarded = snapshot.tasks[taskId]?.manualClosure?.discardedReply;
   return [session, ...(session.previousTurns ?? [])].flatMap(turn => {
     const runtime = turn.runtime;
     if (!runtime?.relay || runtime.purpose !== 'execution' || runtime.workItemId ||
@@ -75,7 +77,8 @@ export function sourceReplies(snapshot: Snapshot, session: Session, taskId: stri
       const confirmed = !!runtime.runId && !!confirmations?.has(JSON.stringify([session.id,runtime.runId,reply.id]));
       if ((!confirmed && reply.id !== finalId && !runtime.publicReplyIds?.includes(reply.id)) || !reply.reply.trim() || !replyIncludesNoteInput(runtime,inputId,reply.at)) return [];
       return [{
-        ...(runtime.runId && {replyTurn:{sessionId:session.id,runId:runtime.runId,roundId:reply.id,confirmed:confirmed || runtime.confirmedReplyId===reply.id}}),
+        ...(runtime.runId && {replyTurn:{sessionId:session.id,runId:runtime.runId,roundId:reply.id,confirmed:confirmed || runtime.confirmedReplyId===reply.id,
+          ...(discarded?.sessionId===session.id && discarded.runId===runtime.runId && discarded.roundId===reply.id && {discarded:true})}}),
         ...noteTravelReplyFields(snapshot.tasks[taskId],session,runtime,reply),
         kind:'回复' as const, id:JSON.stringify([snapshot.project.id,taskId,'reply',session.id,reply.id]),
         title:taskDisplayTitle(snapshot.tasks[taskId], []), text:reply.reply, at:reply.at,
@@ -207,7 +210,7 @@ export function projectNoteReceipts(projects: Snapshot[], notes: KnowledgeNote[]
 // acknowledges that exact turn only. Keep the receipt available to map,
 // agenda and history readers, even when this device never opened it.
 export function isUnreadReceipt(row: NoteReceipt, read?: readonly string[] | ReadonlySet<string>) {
-  if (row.silent || row.replyTurn?.confirmed) return false;
+  if (row.silent || row.replyTurn?.confirmed || row.replyTurn?.discarded) return false;
   return !read || !('has' in read ? read.has(row.id) : read.includes(row.id));
 }
 

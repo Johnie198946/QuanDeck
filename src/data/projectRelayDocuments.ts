@@ -1,4 +1,5 @@
 import {projectLedgerTable,renderLedgerTable} from './projectLedgerTable';
+import {closureLabel} from './taskClosure';
 import type { buildProjectRelayMemory } from './projectRelayMemory';
 
 type Memory = ReturnType<typeof buildProjectRelayMemory>;
@@ -26,7 +27,7 @@ export function projectRelayDocuments({ledger, blackboard}: Memory,table=project
   const book = ['# ' + ledger.project.name + ' · 项目台帐', renderLedgerTable(table), ...sections.map(([name,value]) => {
     if (name !== 'tasks') return '## ' + (ledgerSections[name] ?? name) + '\n\n' + record(value);
     return '## 任务要求\n\n' + ledger.tasks.map(task => ['### ' + task.title +
-      (task.archived ? ' · 已归档' : '') + (task.manualClosure ? ' · 已结束' : ''), record(task)].join('\n\n')).join('\n\n');
+      (task.archived ? ' · 已归档' : '') + (task.manualClosure ? ' · '+closureLabel(task.manualClosure) : ''), record(task)].join('\n\n')).join('\n\n');
   })];
   const grouped = new Map<string, string[]>();
   const tasks = new Map(ledger.tasks.map(task => [task.key, task.title]));

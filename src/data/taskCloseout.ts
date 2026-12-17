@@ -1,4 +1,5 @@
 import { noteQueryOutcome, relayTaskProgress } from './relayReply';
+import { closureLabel } from './taskClosure';
 import { isCollaborationArtifactFresh, taskKey, type CollaborationTask } from './collaboration';
 import { currentChangeRequest } from './deliveryReview';
 import { resultExcerpt } from './resultExcerpt';
@@ -63,7 +64,7 @@ export function taskCloseouts(s: Snapshot) {
     const children=(groups.get(task.id)??[]).map(child=>entry(task.id,child));
     if (task.manualClosure) {
       result.set(task.id, {
-        root: {...root, label:'已结束', summary:task.manualClosure.note || root.summary,
+        root: {...root, label:closureLabel(task.manualClosure), summary:task.manualClosure.note || root.summary,
           pending:false, returned:false, needsUpdate:false, settled:true},
         children, done:true, quiet:true,
       });

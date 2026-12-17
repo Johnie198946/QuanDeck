@@ -1,4 +1,5 @@
 import { noteQueryOutcome } from '../relayReply';
+import { closureLabel } from '../taskClosure';
 import { referenceCorrectionRunning } from '../resultReferenceRepair';
 import { partialDeliveryPresentation } from '../sessionDelivery';
 import { currentReceiptRepair } from '../automaticReceiptRepair';
@@ -75,7 +76,7 @@ export function inboxPausedExecution(row: InboxRow): { available: boolean; reaso
 }
 
 export function inboxRowStatus(row: InboxRow) {
-  if (row.task.manualClosure) return '已结束';
+  if (row.task.manualClosure) return closureLabel(row.task.manualClosure);
   const query = !row.item && noteQueryOutcome(row.snapshot,row.task.id);
   if (query) return query.label;
   if (row.session?.runtime?.relay && row.session.status==='waiting_reply' && !pendingSessionStatus(row.session)) return 'Agent 已回复';
@@ -222,7 +223,7 @@ export function inboxRows(snapshots: Snapshot[], target?: InboxTarget, reminders
       const agent = snapshot.agents.find(a=>a.id===agentId)?.name || agentId || 'Agent';
       const at = [task.createdAt,task.manualClosure?.at || '',results[0]?.record.at || '',...ordered.map(s=>s.lastActivity)].sort().at(-1)!;
       const completed = itemId ? item?.status === 'done' : !!task.completion || snapshot.collaboration?.tasks[taskKey(task.id)]?.status==='done';
-      const state = task.manualClosure ? {status:'已结束', group:results.length ? 'returned' as const : 'all' as const} : handledBlocker
+      const state = task.manualClosure ? {status:closureLabel(task.manualClosure), group:results.length ? 'returned' as const : 'all' as const} : handledBlocker
         ? {status: '提醒已处理', group: results.length ? 'returned' as const : 'all' as const}
         : !attention && referenceCorrectionRunning(session) ? {status:'纠正引用中', group:'running' as const}
         : receiptRepair && receiptRepair.state !== 'needs_help' && !attention

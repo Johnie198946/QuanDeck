@@ -48,13 +48,7 @@
 .qnr-badge-state:is([data-state="待补齐"],[data-state="已退回"],[data-state="待复核"],[data-state="等待补充"]) { color: #825018; background: #fff2da; }
 .qnr-badge-state:is([data-state="已验收"],[data-state="已确认"]) { color: #246347; background: #e8f4ed; }
 .qnr-badge-state[data-state="需处理"] { color: #993735; background: #ffedeb; }
-.qnr-confirm-reply {
-  display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:3px 10px; border-radius:999px;
-  color:var(--qd-run); border:1px solid var(--qn-kind-edge); background:var(--qr-surface,#fff);
-  font-size:12px; line-height:1.5; font-weight:600; white-space:nowrap; cursor:pointer;
-}
-.qnr-confirm-reply:is(:hover,:focus-visible):enabled { color:white; background:var(--qd-run); }
-.qnr-confirm-reply:disabled { cursor:wait; opacity:.65; }
+.qnr-badge-state[data-state="已废止"] { color:var(--qr-muted,var(--qd-muted)); background:var(--qr-hover,var(--qd-hover)); }
 .qn-comment-chat .qr-note-chat-composer > .qfc-light { margin-block-end:10px; }
 .qnr-project { overflow-wrap: anywhere; }
 .qnr-meta time { font-variant-numeric: tabular-nums; }

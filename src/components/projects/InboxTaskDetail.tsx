@@ -27,6 +27,7 @@ interface DetailProps {
   itemId?: string;
   resultId?: string;
   inlinePermissions?: boolean;
+  replyActionsInHeader?: boolean;
   onArtifact?: (id?:string)=>void;
   onReadResult?: (record:{id:string;at:string})=>void;
   actionFooter?: HTMLElement | null;
@@ -37,7 +38,7 @@ interface DetailProps {
   onAttention: (id:string)=>void;
 }
 
-export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true}: DetailProps) {
+export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAttention,inlinePermissions,onArtifact,onReadResult,actionFooter,renderHeading,showHistory=true,replyActionsInHeader}: DetailProps) {
   const {api,refreshProjects,openSourceSession,switchProject,snap} = useWorkdeck();
   const runtime = api as typeof api & Partial<RuntimeCommands>;
   const [version,setVersion] = useState(resultId);
@@ -165,7 +166,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
   const materialForm = session && recoverable && <BlockedTaskMaterials key={session.id} snapshot={row.snapshot} session={session} onDraftChange={rememberContinuation}/>;
   const recovery = materialForm && (blocked ? <div className="qi-blocked-reply">{materialForm}</div> :
     <details className="qi-continue"><summary><Icon name="reply" size={14}/>继续原任务</summary>{materialForm}</details>);
-  const endAction = !itemId && !closure && <TaskEndAction snapshot={row.snapshot} taskId={row.task.id} onConfirmationChange={setConfirmingEnd} draft={()=>recoverable ? continuationDraft.current : resultDraft.current}/>;
+  const endAction = !itemId && !closure && (!replyActionsInHeader || confirmingEnd) && <TaskEndAction snapshot={row.snapshot} taskId={row.task.id} onConfirmationChange={setConfirmingEnd} draft={()=>recoverable ? continuationDraft.current : resultDraft.current}/>;
   const decisions = <div className="qi-task-decisions" aria-label="任务操作">
     {endAction}
     <div ref={setReviewActionHost} className="qi-review-action" hidden={confirmingEnd}/>
@@ -175,7 +176,7 @@ export function InboxTaskDetail({row,itemId,resultId,onShowTask,onOpenNote,onAtt
     <button type="button" className="qi-link" onClick={onShowTask}>查看当前任务</button></section>;
   return <section aria-label="任务详情" className="qi-detail" data-ending={(confirmingEnd && !closure) || undefined}>
     {heading}
-    {closure && <p className="qi-end-note"><strong>结束记录</strong> <time dateTime={closure.at}>{formatInboxTime(closure.at)}</time>{closure.note && <span>{closure.note}</span>}</p>}
+    {closure && <p className="qi-end-note"><strong>{closure.discardedReply?'废止记录':'结束记录'}</strong> <time dateTime={closure.at}>{formatInboxTime(closure.at)}</time>{closure.note && <span>{closure.note}</span>}</p>}
     {itemId && <header className="qi-scope">
       <div><small>子任务</small><h2>{row.item?.title ?? '原子任务已不可用'}</h2>
         {row.item && <p>{WORK_LABEL[row.item.status]}{row.item.statusReason && ' · ' + row.item.statusReason}</p>}</div>

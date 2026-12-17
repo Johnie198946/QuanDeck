@@ -9,9 +9,9 @@
   box-sizing:border-box;
   position:fixed;
   inset:0;
-  max-width:calc(100vw - 32px);
+  max-width:calc(100% - 32px);
   width:min(860px,calc(100vw - 32px));
-  max-height:calc(100dvh - 32px);
+  max-height:min(100dvh - 32px,100% - 32px);
   height:min(86dvh,850px);
   margin:auto;
   padding:0;

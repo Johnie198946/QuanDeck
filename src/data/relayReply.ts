@@ -86,7 +86,16 @@ function localHtmlFile(address:string) {
   return path.split('/').at(-1);
 }
 
-type RelayReply = NonNullable<ReturnType<typeof currentRelayReply>>;
+export type RelayReply = NonNullable<ReturnType<typeof currentRelayReply>>;
+export interface RelayReplyRef { sessionId:string; runId:string; roundId:string }
+
+export function relayReplyRef(reply:RelayReply): RelayReplyRef {
+  return {sessionId:reply.session.id,runId:reply.session.runtime!.runId!,roundId:reply.round.id};
+}
+
+export function matchesRelayReply(reply:RelayReply, ref:Partial<RelayReplyRef>) {
+  return reply.session.id===ref.sessionId && reply.session.runtime!.runId===ref.runId && reply.round.id===ref.roundId;
+}
 
 function replyConfirmationTime(snapshot: Snapshot, taskId: string, reply: RelayReply) {
   if (!reply.confirmed) return;

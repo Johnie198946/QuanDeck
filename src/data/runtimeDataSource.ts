@@ -1,9 +1,10 @@
 import {needsSplitReview} from './splitReview';
-import {preservePublicRelayReply} from './relayReply';
+import {preservePublicRelayReply, type RelayReplyRef} from './relayReply';
+import {changedReply, discardReplyIssue} from './taskClosure';
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
 import {taskConfirmationHoldsSchedule} from './projectPlanning';
-import {LOCAL_PRINCIPAL} from './governance';
+import {assertProjectRole, LOCAL_PRINCIPAL} from './governance';
 import {researchableGaps, lookupInstructions} from './publicResearch';
 import { frozenWorkbenchContract, workbenchCheckInstructions, workbenchCoverage } from './workbenchDeliveryChecks';
 import { sessionProgress } from './executionProgress';
@@ -2022,6 +2023,39 @@ class RuntimeSource {
       });
       return { ...receipt, data: { feedback } };
     } finally { this.feedbackSending.delete(key); }
+  }
+  async endTask(projectId:string,taskId:string,note?:string,version?:number,discardedReply?:RelayReplyRef):Promise<CommandResult> {
+    const save=()=>this.base.endTask(projectId,taskId,note,version,discardedReply);
+    if (!discardedReply || !this.driver.relayTasks) return save();
+    const {sessionId,runId,roundId}=discardedReply;
+    if (this.controls.has(sessionId)) return {ok:false,message:'上一操作正在等待源端回执。'};
+    this.controls.add(sessionId);
+    try {
+      await this.flushEvents(runId);
+      const snapshot=await this.base.getProjectSnapshot(projectId);
+      if (!snapshot || snapshot.tasks[taskId]?.manualClosure) return await save();
+      if (this.removingProjects.has(projectId) || version!==(snapshot.collaboration?.tasks[taskId]?.version ?? 1))
+        return {ok:false,message:changedReply};
+      if (note!==undefined && (typeof note!=='string' || note.trim().length>10000)) return {ok:false,message:'废止说明无效。'};
+      const issue=discardReplyIssue(snapshot,taskId,discardedReply,true);
+      if (issue) return {ok:false,message:issue};
+      const session=snapshot.sessions[sessionId];
+      if (!session.runtime?.stoppedConfirmed) {
+        // A final reply can still have a live process waiting for a follow-up.
+        // Never stop another turn, another task, or a pending permission request.
+        if (snapshot.collaboration) assertProjectRole(snapshot.collaboration,LOCAL_PRINCIPAL,['owner','editor']);
+        const receipt=await this.driver.control(runId,'stop',{
+          sourceSessionId:session.source?.sessionId,discardReplyId:roundId,projectId,taskId,
+        }) as {stoppedConfirmed?:boolean}|undefined;
+        await this.flushEvents(runId);
+        if (receipt?.stoppedConfirmed!==true) return {ok:false,message:'还未收到停止回执，任务未废止。'};
+      }
+      return await save();
+    } catch (error) {
+      return {ok:false,message:message(error)};
+    } finally {
+      this.controls.delete(sessionId);
+    }
   }
   async controlSession(sessionId: string, action: RuntimeAction, payload?: Record<string, unknown>): Promise<CommandResult> {
     return this.controlWithLock(sessionId, action, payload);

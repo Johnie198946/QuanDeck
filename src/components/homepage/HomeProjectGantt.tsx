@@ -13,7 +13,7 @@ import type { Snapshot } from '../../data/types';
 import { Icon } from '../ui/Icon';
 import './home-gantt.css';
 import type { BoardProps } from './HomeBoard';
-import { agendaDisplayAt, boardStates, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
+import { agendaDisplayAt, boardCardStatus, boardStates, cardSource, type BoardCard } from '../../data/projections/homeBoardData';
 
 const shortDate = (day: number) => dayText(day).slice(5).replace('-', '/');
 type Timing = {priority?:TaskPriority; first?: number; last?: number; milestone?: boolean; startedAt?: number };
@@ -283,7 +283,7 @@ export function HomeProjectGantt({projects, notes, cards, today, onOpenBoardTask
                 <div><button type="button" className="qht-row-action" onClick={openRow} title={appointment ? '打开日程 '+stamp : row.title}>
                   <span className="qht-source" data-kind={source.kind}>{source.label}</span>
                   <span className="qht-row-copy"><strong>{row.title}</strong>
-                    <small><span data-state={row.state}>{!row.nested && row.card.queryLabel ? row.card.queryLabel : boardStates[row.state]}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
+                    <small><span data-state={row.state}>{row.nested ? boardStates[row.state] : boardCardStatus(row.card)}</span><TaskPriorityPill priority={row.planned.priority}/>{stamp && (row.estimate ? ' · 创建 ' : executionStamp ? ' · 排期 ' : ' · ')+stamp}{executionStamp && ' · '+executionStamp}</small></span>
                 </button>
                 {result && project && card.taskId && <button type="button" className="qd-link" onClick={()=>onOpenBoardTask(project.id,card.taskId!,result.itemId,result.id)}>看成果</button>}
                 </div>{daily ? <DayTrack axis={dayAxis} estimate={!!row.estimate} pointLabel={appointment?.timing==='immediate' && !appointment.timeSource?'创建':appointment?.timeSource==='manual'?'提醒':appointment?.timing==='scheduled'?'开始':undefined} at={at} until={slot?.until} closed={slot?.closed} state={row.state}

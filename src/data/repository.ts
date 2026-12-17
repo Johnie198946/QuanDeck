@@ -1,4 +1,5 @@
 import {editOutline} from './projectOutlines';
+import type {RelayReplyRef} from './relayReply';
 import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
@@ -178,7 +179,7 @@ export interface WorkdeckDataSource {
   retryDispatch(sessionId: string, workbenchBrief?: boolean, continuation?:string): Promise<CommandResult>;
   /** Explicitly hand unfinished work to another configured Agent after stopping the old execution. */
   handoffSession(sessionId: string, targetAgentId: string, pendingSubmissionId?: string): Promise<CommandResult & { sessionId?: string }>;
-  endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number): Promise<CommandResult>;
+  endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, discardedReply?: RelayReplyRef): Promise<CommandResult>;
   completeTask(taskId: string): Promise<void>;
   reopenTask(taskId: string): Promise<void>;
   resumeAutoFollow(taskId: string): Promise<void>;
@@ -1522,15 +1523,20 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok: false, message: '请在桌面版连接真实 Agent 后交接任务' };
   }
 
-  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number): Promise<CommandResult> {
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, discardedReply?: RelayReplyRef): Promise<CommandResult> {
     if (this.state.project.id !== projectId || this.state.project.deletedAt || !this.state.tasks[taskId]) return {ok:false, message:'项目或任务已不可用。'};
     if (note !== undefined && typeof note !== 'string') return {ok:false,message:'结束说明需要使用文字。'};
     const closure = this.state.tasks[taskId].manualClosure;
     const wording = note?.trim() ?? '';
-    if (closure) return (closure.note ?? '') === wording ? {ok:true} : {ok:false,message:'任务已结束，原有结束说明已保留。'};
+    if (closure) {
+      const prior=closure.discardedReply;
+      const same=prior?.sessionId===discardedReply?.sessionId && prior?.runId===discardedReply?.runId && prior?.roundId===discardedReply?.roundId;
+      return same && (closure.note ?? '') === wording ? {ok:true} : {ok:false,message:'任务已结束，原有结束说明已保留。'};
+    }
+    if (discardedReply !== undefined && expectedVersion === undefined) return {ok:false,message:'请刷新任务后再废止。'};
     const version = expectedVersion ?? this.state.collaboration?.tasks[taskId]?.version ?? 1;
     return this.collaborate({projectId, taskId, type:'end_task', expectedVersion:version,
-      idempotencyKey:uid('end-task'), payload:wording ? {note:wording} : {}});
+      idempotencyKey:uid('end-task'), payload:{...(wording && {note:wording}), ...(discardedReply !== undefined && {discardedReply})}});
   }
 
   async completeTask(taskId: string) {
@@ -3030,10 +3036,10 @@ export class LocalWorkdeckDataSource {
     if(!this.library.projects[command.projectId])return {ok:false,code:'NOT_FOUND',message:'项目不存在'};
     return this.engine(command.projectId).collaborate(command);
   }
-  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number) {
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, discardedReply?: RelayReplyRef) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return {ok:false, message:'项目已不可用。'};
-    return this.engine(projectId).endTask(projectId,taskId,note,expectedVersion);
+    return this.engine(projectId).endTask(projectId,taskId,note,expectedVersion,discardedReply);
   }
   /** Project-bound atomic mutation used by verified local Runtime adapters. */
   mutateRuntimeProject(projectId: string, mutator: (snapshot: Snapshot) => void) {

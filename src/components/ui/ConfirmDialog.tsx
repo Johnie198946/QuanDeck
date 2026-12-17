@@ -6,7 +6,7 @@ interface ConfirmDialogProps {
   title: string; text: string; confirmLabel: string;
   onConfirm: () => void; onClose: () => void;
   busy?: boolean; error?: string; subject?: string; children?: ReactNode;
-  confirmDisabled?: boolean; destructive?: boolean; outcome?: boolean; className?: string;
+  confirmDisabled?: boolean; destructive?: boolean | 'discard'; outcome?: boolean; className?: string;
 }
 
 export function ConfirmDialog({
@@ -15,9 +15,9 @@ export function ConfirmDialog({
   const titleId = useId(), detailId = useId();
   return <ModalDialog className={['qd-discussion-dialog', destructive && 'qd-delete-task-dialog', outcome && 'qr-outcome-modal', className].filter(Boolean).join(' ')}
     aria-labelledby={titleId} aria-describedby={text ? detailId : undefined} onDismiss={onClose}
-    busy={busy} dismissOnBackdrop={destructive} initialFocus={outcome ? 'textarea' : destructive ? 'footer .ghost' : undefined}>
-    {destructive && <span className="qd-delete-emblem" aria-hidden="true"><Icon name="trash" size={20}/></span>}
-    <header>{(outcome || destructive) && <DialogCloseButton label={destructive ? '关闭删除确认' : '关闭结果窗口'} size={17}
+    busy={busy} dismissOnBackdrop={!!destructive} initialFocus={outcome ? 'textarea' : destructive ? 'footer .ghost' : undefined}>
+    {destructive === true && <span className="qd-delete-emblem" aria-hidden="true"><Icon name="trash" size={20}/></span>}
+    <header>{(outcome || destructive === true) && <DialogCloseButton label={destructive ? '关闭删除确认' : '关闭结果窗口'} size={17}
       className={destructive ? 'qd-delete-dialog-close' : 'qr-outcome-close'} disabled={busy} onClick={onClose}/>}
       <h2 id={titleId}>{title}</h2></header>
     {subject && <p className="qd-delete-subject">{subject}</p>}

@@ -12,9 +12,9 @@ import { automaticReceiptRepair } from '../../data/automaticReceiptRepair';
 import { deliveryReview } from '../../data/deliveryReview';
 import { blockedTaskSession } from '../../data/blockedTask';
 import { confirmableNoteReply, noteReplyStatus, type NoteReceipt } from '../../data/noteReceipts';
-import { confirmRelayReplyCommand } from '../../data/collaboration';
+import { TaskReplyActions } from '../projects/TaskReplyActions';
+import { closureLabel } from '../../data/taskClosure';
 import { executionQuestion, pendingSessionStatus } from '../../data/derive';
-import { useWorkdeck } from '../../state/WorkdeckContext';
 import { ActivityReply } from '../deck/ActivityReply';
 import { ReceiptTextEdit } from './ReceiptTextEdit';
 import { receiptNarrative } from '../../data/receiptNarrative';
@@ -175,42 +175,10 @@ function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' | 'proj
   </>;
 }
 
-export function ReplyConfirmation({project,row,reply,compact=false}:{compact?:boolean;project:Snapshot;row:NoteReceipt;reply:NonNullable<ReturnType<typeof confirmableNoteReply>>}) {
-  const {api,refreshProjects,toast} = useWorkdeck();
-  const pending = useRef(false);
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  async function confirm() {
-    if (pending.current || reply.confirmed) return;
-    pending.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await api.collaborate(confirmRelayReplyCommand(project,row.taskId,row.itemId,reply));
-      if (!result.ok) throw Error(result.message || '结果确认未保存，请重试。');
-      toast('已确认这次回复');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '结果确认未保存，请重试。');
-    } finally {
-      await refreshProjects().catch(() => toast('任务状态暂未刷新。','error'));
-      pending.current = false;
-      setBusy(false);
-    }
-  }
-  if (noteReplyStatus(row,reply)==='已确认') return null;
-  return <>
-    <button type="button" className={compact?'qnr-confirm-reply':'qd-btn primary'} disabled={busy}
-      aria-busy={busy || undefined} aria-label={compact && !busy?'确认这次回复':undefined} onClick={()=>void confirm()}>
-      {compact && !busy && <Icon name="check" size={14}/>}
-      {busy ? '确认中…' : compact ? '确认回复' : '确认这次回复'}
-    </button>
-    {error && <p role="alert">{error}</p>}
-  </>;
-}
-
 function resultState(project: Snapshot, row: NoteReceipt) {
   const entry = row.entry!;
-  if (project.tasks[row.taskId]?.manualClosure) return '已结束';
+  const closure=project.tasks[row.taskId]?.manualClosure;
+  if (closure) return closureLabel(closure);
   const view = deliveryReview(project, entry.artifactId);
   if (!view) return entry.status;
   const repair = automaticReceiptRepair(project, entry.artifactId);
@@ -268,7 +236,7 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
   // accessible without repeating it as a second heading above the answer.
   const compact=!!inline && row.kind==='回复';
   const label=previous ? '上次回复' : (latest?'最新':'')+row.kind;
-  const showStatus=!compact || (expanded && (status==='待确认' || status==='已确认'));
+  const showStatus=!compact || status==='已废止' || (expanded && (status==='待确认' || status==='已确认'));
   const stamp=compact && date && new Date(row.at).toDateString()===new Date().toDateString()
     ? new Date(row.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}) : date;
   const preview=compact ? expanded || (latest && !previous) ? 'featured' : 'compact' : undefined;
@@ -289,10 +257,10 @@ export function NoteReceiptDetails({ row, expanded, unread, project, message, in
       {canRespond && <ActivityReply key={row.id} session={requestSession} snapshot={project} onOpen={()=>onOpen(row)}
         projectDialog confirmTask sourceLabel="在帮你管中查看请求"/>}
       {row.kind !== '成果' && <footer className="qnr-footer">
-        {reply && project && <ReplyConfirmation project={project} row={row} reply={reply}/>}
-        <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
-          {row.blockedSessionId ? '在帮你管中查看任务' : row.kind === '提醒' ? '处理提醒' : '查看相关任务'} <Icon name="external" size={12}/>
-        </button>
+        {reply && project && status==='待确认' && <TaskReplyActions project={project} taskId={row.taskId} itemId={row.itemId} reply={reply} surface="receipt"/>}
+        {(row.blockedSessionId || row.kind==='提醒') && <button className="qd-link qnr-source-link" type="button" onClick={() => onOpen(row)}>
+          {row.blockedSessionId ? '在帮你管中查看任务' : '处理提醒'} <Icon name="external" size={12}/>
+        </button>}
       </footer>}
   </NoteResultCard>;
 }

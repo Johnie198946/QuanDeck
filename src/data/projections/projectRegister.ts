@@ -32,7 +32,7 @@ export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRe
     }
     const children = node.children.map(projectNode);
     if (node.taskId && snapshot.tasks[node.taskId]?.manualClosure && !node.itemId) {
-      return {...node, workBucket:'done',bucket:'done',state:'已结束',awaitingReview:false,children};
+      return {...node, workBucket:'done',bucket:'done',awaitingReview:false,children};
     }
     const attention = byKey.get(node.key);
     if (attention) return { ...node, workBucket:source.bucket, bucket:'attention', state:attention.label, attention, children };
