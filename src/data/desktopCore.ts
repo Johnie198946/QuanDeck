@@ -25,6 +25,7 @@ export { projectAnalysisSchema, readProjectAnalysis } from './projectAnalysis';
 export { savedTaskBriefInput } from './taskBrief';
 export { savedProjectBriefInput, savedProjectDiscussion } from './projectBriefAgentInput';
 export { reconcileRecapRows } from './dailyRecap';
+export { dailyRecapEvidence } from './projections/dailyRecapEvidence';
 export { scheduleEntries } from './agendaSchedule';
 export { agendaReminders } from './agendaReminders';
 export { recallMaterials } from './materialRecall';

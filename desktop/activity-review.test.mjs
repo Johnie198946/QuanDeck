@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createActivityReview, monthlyMetrics, stripActivitySources, validateGroups } from './app/activity-review.mjs';
+import { briefInput, briefLimit, readDailyBrief } from './app/daily-brief.mjs';
+import { createActivityReview, dailyFacts, monthlyMetrics, stripActivitySources, validateGroups } from './app/activity-review.mjs';
 
 const day = '2026-12-31', next = '2027-01-01';
 const offset = 8 * 3600_000;
@@ -27,7 +28,9 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
       const output = request.outputSchema.properties.groups ? { groups: [
         { facts: [0, 1], target: 0, title: '原登记', progress: '已改完第一部分' },
         { facts: [2], target: -1, title: '梳理流程', progress: '新增操作步骤' },
-      ] } : { work: '改稿并梳理流程', strengths: '有可核对的进展', gaps: '复查记录不足', next: '补一次复查' };
+      ] } : request.outputSchema.properties.pending ? {work:'修改项目稿并梳理流程。', result:'完成第一部分。', pending:'',
+          highlights:{work:'修改项目稿',result:'完成第一部分',pending:''}}
+        : { work: '改稿并梳理流程', strengths: '有可核对的进展', gaps: '复查记录不足', next: '补一次复查' };
       return { ...request, output, sourceSessionId: 'fixture', contextPolicy: 'new-isolated-session', toolPolicy: 'read-only-isolated' };
     },
   };
@@ -50,8 +53,9 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
   scan = createActivityReview(options);
   try {
     await Promise.all([scan.check(), scan.check()]);
-    assert.equal(calls.length, 2);
-    const monthInput = JSON.parse(calls[1].prompt.split('\n').at(-1));
+    assert.equal(calls.length, 3);
+    assert.equal(scan.published().days[day].brief.result, '完成第一部分。');
+    const monthInput = JSON.parse(calls[2].prompt.split('\n').at(-1));
     assert.equal(monthInput.evidenceCoverage.reportedRows, 2);
     assert.ok(monthInput.dailyEvidence[0].rows.some(row => row.progress === '已改完第一部分'));
     assert.equal(scan.published().usage[day].notes.seconds, 25);
@@ -66,7 +70,7 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
     const previousReads = libraryReads;
     await scan.check();
     assert.equal(libraryReads, previousReads);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
 
     const scrubbed = JSON.parse(stripActivitySources(JSON.stringify(stored), ['plan:p', 'project:p']));
     assert.equal(scrubbed.days[day].rows.length, 1);
@@ -110,7 +114,9 @@ test('a first open on the DST spring boundary summarizes the preceding calendar 
     assist: async request => {
       prompts.push(request.prompt);
       return {...request, sourceSessionId:'fixture',contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',
-        output:{groups:[{title:'核对索引',progress:'昨日校对原文。',target:-1,facts:[0]}]}};
+        output: request.outputSchema.properties.pending ? {work:'核对了索引。',result:'已校对原文。',pending:'',
+          highlights:{work:'索引',result:'已校对原文',pending:''}}
+          : {groups:[{title:'核对索引',progress:'昨日校对原文。',target:-1,facts:[0]}]}};
     },
   });
   try {
@@ -149,4 +155,218 @@ test('wake-up publishes yesterday before retrying an older monthly report; compl
     assert.equal(scan.published().reports['2026-12'],undefined);
     assert.deepEqual(scan.published().days['2026-12-31'].rows,[]);
   } finally { scan.stop(); }
+});
+
+const recapDate = '2026-12-16';
+const at = '2026-12-16T15:59:59.999Z';
+const after = '2026-12-16T16:00:00.000Z';
+const connection = {connectionId:'test', tool:'codex'};
+const narrative = {work:'复核了酒店接驳。',result:'末班车时间已核实。',pending:'尚需确认行李寄存。',
+  highlights:{work:'酒店接驳',result:'时间已核实',pending:'确认行李寄存'}};
+const source = {ref:'note:n',title:'出行准备',detail:'末班车时间已核实。',module:'notes',at};
+const savedRow = {id:'old',at,title:'出行准备',details:['核对末班车'],sources:[source]};
+function archive(rows = [savedRow]) {
+  return {start:'2026-12-15',usage:{},reports:{},canvas:{},days:Object.fromEntries(['2026-12-15',recapDate]
+    .map(date=>[date,{date,rows:structuredClone(rows),agenda:[],evidence:{notes:rows.length}}]))};
+}
+function setup(t, initial, options = {}) {
+  const db = {value:initial};
+  const requests = [];
+  const receive = (request,output) => ({...request,output,sourceSessionId:'fixture',contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated'});
+  const scan = createActivityReview({
+    now:()=>Date.parse(after), zone:()=> 'Asia/Shanghai', dateInZone:localDate, nextDate:shift, dayBounds:bounds,
+    store:{read:(_,fallback)=>structuredClone(db.value??fallback),write:(_,value)=>{db.value=structuredClone(value);}},
+    boards:()=>[], projects:async()=>[], entries:()=>[], enabled:()=>true, changed:()=>{},
+    connection:()=>connection, readLibrary:()=>({notes:[]}),
+    ...options,
+    assist:async request=>{
+      requests.push(request);
+      if (options.assist) return options.assist(request,receive);
+      if (request.outputSchema.properties.groups) {
+        const batch = JSON.parse(request.prompt.split('\n').at(-1)).evidence;
+        return receive(request,{groups:[{target:-1,title:'接驳',progress:'核实班次',facts:batch.map(item=>item.index)}]});
+      }
+      return receive(request,narrative);
+    },
+  });
+  t.after(()=>scan.stop());
+  return {scan,db,requests};
+}
+
+test('first online after midnight reads yesterday only, once, across wakeups and a restart', async t=>{
+  let online=false;
+  const options={
+    online:()=>online,
+    readLibrary:()=>({notes:[
+      {id:'n',title:'出行准备',body:'今日正文',updatedAt:after,changes:[
+        {at:after,field:'正文',after:'今日补充'},{at,field:'正文',after:'末班车时间已核实。'}]},
+      {id:'private',archivedAt:at,title:'已移除的内容',updatedAt:at,body:'已移除的内容'}]}),
+    projects:async()=>[{project:{id:'p',name:'行程'},tasks:{t:{id:'t',title:'接驳',createdAt:at,
+      inputs:[{id:'q',at,text:'联系酒店'},{id:'x',at:after,text:'今日任务'}]}},
+      collaboration:{artifacts:[{key:'k',id:'a',title:'行李',body:'寄存窗口说明'}],
+        submissions:[{id:'s',key:'k',at,artifactId:'a',unresolved:['还未确认代收'],nextSteps:['电话确认']}],
+        reviews:[{id:'r',key:'k',at,submissionId:'s',verdict:'rejected',note:'未提供营业时间'}]}}],
+  };
+  const {scan,db,requests}=setup(t,undefined,options);
+  await scan.check();
+  assert.equal(requests.length,0);
+  assert.match(scan.published().retryReason,/联网/);
+  online=true;
+  await Promise.all([scan.reconnect(),scan.reconnect(),scan.check()]);
+  assert.equal(requests.length,2,'a grouping batch and a single daily paragraph');
+  const input=JSON.parse(requests[1].prompt.split('\n').at(-1));
+  assert.equal(input.day,recapDate);
+  assert.match(JSON.stringify(input.notes),/末班车时间已核实/);
+  assert.match(JSON.stringify(input.tasks),/联系酒店/);
+  assert.match(JSON.stringify(input.results),/待解决 还未确认代收.*下一步 电话确认.*寄存窗口说明.*退回修改.*未提供营业时间/);
+  for(const request of requests) assert.doesNotMatch(request.prompt,/今日正文|今日任务|今日补充|已移除的内容/);
+  assert.equal(scan.published().retryReason,'');
+  assert.deepEqual(scan.published().days[recapDate].brief,narrative);
+  scan.stop();
+  const restarted=setup(t,db.value,options);
+  await restarted.scan.check();
+  assert.equal(restarted.requests.length,0);
+  assert.deepEqual(restarted.scan.published().days[recapDate].brief,narrative);
+});
+
+test('upgrade keeps older groups intact, supplements only yesterday, and purges a linked outcome',async t=>{
+  let linked=true;
+  const extra={ref:'project:p:outcome:g',at,noteRef:'note:g',title:'行李',detail:'成果笔记已更新 · 代收待核实'};
+  const {scan,db,requests}=setup(t,archive(),{extraFacts:()=>linked?[extra]:[]});
+  await scan.check();
+  assert.equal(requests.length,1);
+  assert.match(requests[0].prompt,/代收待核实/);
+  assert.ok(!requests[0].outputSchema.properties.groups);
+  const day=scan.published().days[recapDate];
+  assert.deepEqual(day.rows,[savedRow]);
+  assert.deepEqual(day.brief,narrative);
+  assert.ok(!('briefRefs' in day),'internal source links stay out of renderer payload');
+  assert.equal(scan.published().days['2026-12-15'].brief,undefined);
+  linked=false;
+  db.value=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:g']));
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+  await scan.reconnect();
+  assert.doesNotMatch(requests.at(-1).prompt,/代收待核实/);
+  const clean=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:n']));
+  assert.deepEqual(clean.days[recapDate].rows,[]);
+  assert.equal(clean.days[recapDate].brief,undefined);
+  assert.equal(clean.days[recapDate].briefRefs,undefined);
+});
+
+test('keeps groups while invalid drafts retry; never clips a long answer and enforces the analysis receipt',async t=>{
+  let attempt=0;
+  const {requests,scan}=setup(t,undefined,{
+    readLibrary:()=>({notes:[{id:'n',title:'候车',updatedAt:at,body:'核实班次'}]}),
+    assist:async (request,receive)=>{
+      if(request.outputSchema.properties.groups)return receive(request,{groups:[{target:-1,facts:[0],title:'接驳',progress:'核实班次'}]});
+      attempt++;
+      if(attempt<3)return receive(request,{...narrative,work:'测'.repeat(briefLimit)});
+      if(attempt===3)return {...receive(request,narrative),requestId:'stale'};
+      return receive(request,narrative);
+    },
+  });
+  await scan.check();
+  assert.equal(requests.length,3);
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+  assert.equal(scan.published().days[recapDate].briefPending,true);
+  assert.equal(scan.published().days[recapDate].rows.length,1);
+  assert.match(scan.published().retryReason,/重试/);
+  await scan.check();
+  assert.equal(requests.length,3,'cooldown');
+  await scan.reconnect();
+  assert.equal(scan.published().days[recapDate].brief,undefined,'wrong request receipt must not publish');
+  await scan.reconnect();
+  assert.equal(requests.filter(req=>req.outputSchema.properties.groups).length,1);
+  assert.deepEqual(scan.published().days[recapDate].brief,narrative);
+  assert.equal(scan.published().days[recapDate].briefPending,undefined);
+});
+
+test('a stale completion cannot overwrite an edit or restore a source removed while writing',async t=>{
+  let title='初稿';
+  const {scan,db}=setup(t,archive(),{
+    readLibrary:()=>({notes:[{id:'n',title,body:'核实班次',updatedAt:at}]}),
+    assist:async (request,receive)=>{
+      if(title==='初稿') title='二稿';
+      else db.value=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:n']));
+      return receive(request,narrative);
+    },
+  });
+  await scan.check();
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+  await scan.reconnect();
+  assert.deepEqual(scan.published().days[recapDate].rows,[]);
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+});
+
+test('empty days do not call the Agent; an old empty day can gain its first published outcome once', async t=>{
+  const blank=setup(t);
+  await blank.scan.check();
+  assert.equal(blank.requests.length,0);
+  assert.deepEqual(blank.scan.published().days[recapDate].rows,[]);
+  const extra = [{ref:'project:p:outcome:g',at,title:'研究记录',detail:'核对了第一批数据'}];
+  const {scan,requests}=setup(t,archive([]),{extraFacts:()=>extra});
+  await scan.check();
+  await scan.reconnect();
+  assert.equal(requests.length,2);
+  assert.deepEqual(scan.published().days[recapDate].brief,narrative);
+});
+
+test('daily prose is bounded in Unicode characters; empty follow-ups, privacy and input budgets',()=>{
+  const paragraph=(work,phrase=Array.from(work).slice(0,2).join(''))=>readDailyBrief({work,result:'',pending:'',
+    highlights:{work:phrase,result:'',pending:''}});
+  assert.equal(paragraph('1.2 万元的报价已核对。','1.2 万元').highlights.work,'1.2 万元');
+  assert.equal(paragraph('1,200,000 元已核对。','1,200,000 元').work,'1,200,000 元已核对。');
+  assert.equal(paragraph('报价 1.2 万元已核对。','2 万元'),undefined);
+  assert.equal(paragraph('还未验收。','验收'),undefined);
+  assert.equal(paragraph('已付 1200 元。','200 元'),undefined);
+  assert.equal(paragraph('继续对比房型。','已经预订'),undefined);
+  for(const work of ['① 查价','1、查价 2、预订','1，2，3，4','(1) 查价'])assert.equal(paragraph(work),undefined);
+  assert.equal(readDailyBrief({...narrative,highlights:undefined}),undefined);
+  assert.equal(paragraph('核对了到站时间').work,'核对了到站时间。');
+  assert.equal(paragraph('🌿'.repeat(briefLimit-1)).pending,'');
+  for(const bad of ['测'.repeat(briefLimit),'1. 列表','工作：改稿','**草案**','重复\n换行','https://invalid','...',''])assert.equal(paragraph(bad),undefined);
+  assert.equal(readDailyBrief({...narrative,result:narrative.work}),undefined);
+  const notes=Array.from({length:250},(_,i)=>({...source,ref:'note:'+i,detail:'[链接](https://invalid) '+ '文'.repeat(600)}));
+  const {data}=briefInput(recapDate,[savedRow],[...notes,
+    {ref:'review:p:r',module:'projects',title:'结果',at,detail:'已退回，请补齐材料。'}]);
+  assert.match(JSON.stringify(data.results),/退回/);
+  assert.doesNotMatch(JSON.stringify(data),/https:|note:n/);
+  assert.ok(JSON.stringify(data).length < 25000);
+  assert.deepEqual(dailyFacts(recapDate,{notes:[]},[],[],localDate,[{at:after,ref:'project:p',title:'今日'}]),[]);
+});
+
+test('an app left running at midnight automatically reviews the previous local day before the next poll', async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  let time=Date.parse(after)-100;
+  const {scan,requests}=setup(t,undefined,{
+    now:()=>time,dayBounds:day=>[...bounds(day),...bounds(shift(day))],
+    readLibrary:()=>({notes:[{id:'n',title:'接驳',body:'酒店接驳时间',updatedAt:at}]}),
+  });
+  await scan.check();
+  assert.equal(requests.length,0);
+  time+=130;
+  t.mock.timers.tick(130);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(scan.published().days[recapDate].brief,narrative);
+  assert.equal(requests.length,2);
+  assert.equal(scan.published().days['2026-12-17'],undefined);
+});
+
+test('a malformed summary does not block the monthly report, and only the summary is retried',async t=>{
+  const initial=archive();
+  initial.start=day;
+  initial.days={[day]:{...initial.days[recapDate],date:day}};
+  let valid=false;
+  const {scan,requests}=setup(t,initial,{now:()=>Date.parse(next),
+    assist:async (req,receive)=>receive(req,req.outputSchema.properties.pending?
+      (valid?narrative:{work:'1、现场安排'}):{work:'核实接驳',strengths:'晚班车',gaps:'寄存',next:'联系酒店'}),
+  });
+  await scan.check();
+  assert.ok(scan.published().reports['2026-12']);
+  assert.equal(scan.published().retryDay,day);
+  assert.ok(!scan.published().days[day].brief);
+  valid=true;
+  await scan.reconnect();
+  assert.equal(requests.filter(r=>r.outputSchema.properties.strengths).length,1);
+  assert.deepEqual(scan.published().days[day].brief,narrative);
 });

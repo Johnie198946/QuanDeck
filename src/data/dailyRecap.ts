@@ -18,7 +18,7 @@ export function reconcileRecapRows(rows: DailyActivityRow[], projects: Snapshot[
     for (const task of Object.values(snapshot.tasks)) {
       const ref = 'task:' + projectId + ':' + task.id;
       const work = JSON.stringify([projectId, task.id]);
-      for (const suffix of ['', ':start', ':complete']) workByRef.set(ref + suffix, work);
+      for (const suffix of ['', ':start', ':complete', ':close']) workByRef.set(ref + suffix, work);
       for (const input of task.inputs ?? []) workByRef.set(ref + ':input:' + input.id, work);
     }
     for (const [kind, records] of [
@@ -31,7 +31,8 @@ export function reconcileRecapRows(rows: DailyActivityRow[], projects: Snapshot[
   }
   const groups = new Map<string, DailyActivityRow[]>();
   for (const row of rows) {
-    const work = new Set(row.sources.map(source => workByRef.get(source.ref)).filter((id): id is string => !!id));
+    const work = new Set(row.sources.map(source => workByRef.get(source.ref) ??
+      workByRef.get(source.ref.replace(/:(?:event|output):.*$/, ''))).filter((id): id is string => !!id));
     if (work.size !== 1) continue;
     const [key] = work;
     const group = groups.get(key);

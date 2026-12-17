@@ -1,3 +1,6 @@
+import {dailyRecapEvidence} from '../src/data/projections/dailyRecapEvidence';
+import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
+import type {KnowledgeLibrary} from '../src/data/knowledgeNotes';
 import {weeklyWorkFacts} from '../src/data/weeklyWorkFacts';
 import {progressByTask} from '../src/data/projections/projectProgress';
 import assert from 'node:assert/strict';
@@ -86,6 +89,23 @@ for(const rows of across()){
   assert.doesNotMatch(JSON.stringify(rows),/PRIVATE/);
 }
 assert.deepEqual(progressByTask(transfer,{includeAgent:true}).get('t')?.map(p=>p.text),['PUBLIC','OLD']);
+const guide = {id:'guide',at:earlier,title:'交通',template:'notebook' as const,body:'成果正文',sources:[]};
+const library:KnowledgeLibrary = {schema:1,decisions:[],notes:[{
+  id:analysisNoteId('p'),title:'成果',createdAt:earlier,updatedAt:earlier,revision:1,body:'',attachments:[],history:[],expansions:[],
+  projectOutcome:guide,projectOutcomeDraft:{...guide,body:'PRIVATE_OUTCOME_DRAFT'},
+}]};
+const recapProject = structuredClone(transfer);
+recapProject.outputs['out']={id:'out',taskId:'t',title:'站点',body:'已核对站台',origin:'human',status:'published',links:[],createdAt:earlier,updatedAt:later};
+recapProject.outputs['draft']={...recapProject.outputs['out'],id:'draft',body:'PRIVATE_DRAFT',status:'draft'};
+recapProject.tasks.t.personalRecords=[{id:'memo',at:earlier,text:'PRIVATE_MEMO'}];
+const stable=structuredClone(recapProject);
+const evidence = dailyRecapEvidence(date,'Asia/Shanghai',library,[recapProject]);
+assert.deepEqual(recapProject,stable);
+assert.ok(evidence.some(x=>x.detail.includes('任务公开回复') && x.detail.includes('PUBLIC')));
+assert.ok(evidence.some(x=>x.detail.includes('成果正文') && x.noteRef==='note:'+analysisNoteId('p')));
+assert.ok(evidence.some(x=>x.detail.includes('已核对站台')));
+assert.doesNotMatch(JSON.stringify(evidence),/PRIVATE/);
+assert.deepEqual(dailyRecapEvidence('2027-01-07','Asia/Shanghai',library,[recapProject]),[]);
 runtime.taskInputIds = ['another'];
 for(const rows of across())assert(!rows.some(row=>row.action==='reply'));
 assert.equal(dailyWorkReport(workReport([transfer],[],undefined,date,date,'Asia/Shanghai',true)).progress.length,0);

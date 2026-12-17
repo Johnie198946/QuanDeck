@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAnalysisReceipt } from './assistant-protocol.mjs';
+import { briefInput, composeDailyBrief } from './daily-brief.mjs';
 
 const modules = ['home', 'notes', 'ideas', 'projects', 'search', 'monitor'];
 export const activityReviewKey = 'quandeck.activity-review.v1';
@@ -18,29 +19,31 @@ const reportSchema = {
   properties: { work: string, strengths: string, gaps: string, next: string },
 };
 
-export function dailyFacts(day, library, projects, canvasChanges, date) {
+export function dailyFacts(day, library, projects, canvasChanges, date, extra = []) {
   const facts = new Map();
-  function add(ref, module, at, title, detail) {
+  function add(ref, module, at, title, detail, noteRef) {
     if (!Number.isFinite(Date.parse(at)) || date(Date.parse(at)) !== day || !clean(title)) return;
     const previous = facts.get(ref);
     const text = clean(detail, 500);
-    if (previous && previous.at > at) return;
-    facts.set(ref, { ref, module, at, title: clean(title, 100), detail: text || previous?.detail || '' });
+    if (previous && Date.parse(previous.at) > Date.parse(at)) return;
+    facts.set(ref, { ref, module, at, title: clean(title, 100), detail: text || previous?.detail || '', ...(noteRef && {noteRef}) });
   }
   for (const note of library.notes) {
     if (note.archivedAt) continue;
     if (Array.isArray(note.projectAnalysisChat)) {
       for (const turn of note.projectAnalysisChat) if (turn.status === 'answered' && !turn.execution)
-        add('project-chat:' + note.id + ':' + turn.id, 'projects', turn.at, note.title, [turn.question, turn.reply?.text].filter(Boolean).join(' · '));
+        add('project-chat:' + note.id + ':' + turn.id, 'projects', turn.at, note.title,
+          ['项目提问 ' + clean(turn.question, 120), '回复 ' + clean(turn.reply?.text, 350)].join(' · '));
       continue;
     }
     const versions = [...note.history ?? [], { at: note.updatedAt, title: note.title, body: note.body }];
-    const changes = (note.changes ?? []).filter(change => Number.isFinite(Date.parse(change.at)) && date(Date.parse(change.at)) === day);
+    const changes = (note.changes ?? []).filter(change => Number.isFinite(Date.parse(change.at)) && date(Date.parse(change.at)) === day)
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     if (changes.length) {
-      const excerpts = changes.map(change => change.field + '：' + (clean(change.after, 200) || '移除 ' + clean(change.before, 150)));
-      add('note:' + note.id, 'notes', changes.map(change => change.at).sort().at(-1), note.title, excerpts.slice(-8).join(' · '));
+      const excerpts = changes.slice(-8).map(change => change.field + '：' + (clean(change.after, 150) || '移除 ' + clean(change.before, 80)));
+      add('note:' + note.id, 'notes', changes.at(-1).at, note.title, excerpts.join(' · ').slice(-500));
     } else {
-      for (const v of versions) add('note:' + note.id, 'notes', v.at, v.title, v.body);
+      for (const v of versions) add('note:' + note.id, 'notes', v.at, v.title || note.title, v.body);
     }
     for (const todo of note.todos ?? []) {
       add('note-todo:' + note.id + ':' + todo.id, 'notes', todo.completedAt, todo.scheduleTitle ?? todo.text, '记录完成');
@@ -48,7 +51,8 @@ export function dailyFacts(day, library, projects, canvasChanges, date) {
         add('note-progress:' + note.id + ':' + progress.id, 'notes', progress.at, todo.scheduleTitle ?? todo.text, progress.text);
     }
     for (const answer of note.expansions ?? [])
-      add('note-answer:' + note.id + ':' + answer.id, 'notes', answer.at, note.title, [answer.question, answer.answer].join(' · '));
+      add('note-answer:' + note.id + ':' + answer.id, 'notes', answer.at, note.title,
+        ['笔记提问 ' + clean(answer.question, 120), '回复 ' + clean(answer.answer, 350)].join(' · '));
   }
   for (const change of canvasChanges)
     add(change.ref, 'ideas', change.at, change.title, change.detail);
@@ -57,11 +61,21 @@ export function dailyFacts(day, library, projects, canvasChanges, date) {
     const p = project.project.id;
     add('project:' + p, 'projects', project.project.createdAt, project.project.name, project.project.description);
     for (const task of Object.values(project.tasks)) {
+      if (task.id.startsWith('planning:')) continue;
       const ref = 'task:' + p + ':' + task.id;
-      add(ref, 'projects', task.createdAt, task.title, task.brief?.background);
+      add(ref, 'projects', task.createdAt, task.title, ['新建任务', task.brief?.background].filter(Boolean).join(' · '));
       add(ref + ':start', 'projects', task.firstExecutionAt, task.title, '启动执行');
-      add(ref + ':complete', 'projects', task.completion?.at, task.title, '记录完成');
-      for (const input of task.inputs ?? []) add(ref + ':input:' + input.id, 'projects', input.at, task.title, input.text);
+      add(ref + ':complete', 'projects', task.completion?.at, task.title, '任务已标记完成');
+      if (task.manualClosure) {
+        const label = task.manualClosure.discardedReply ? '用户已废止任务，未确认该回复' : '用户手动结束任务';
+        add(ref + ':close', 'projects', task.manualClosure.at, task.title,
+          [label, clean(task.manualClosure.note)].filter(Boolean).join(' · '));
+      }
+      for (const input of task.inputs ?? []) {
+        if (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference || !clean(input.text)) continue;
+        add(ref + ':input:' + input.id, 'projects', input.at, task.title, '用户补充 · ' + input.text,
+          input.noteSource?.noteId && 'note:' + input.noteSource.noteId);
+      }
     }
     for (const plan of project.plans ?? []) {
       const ref = 'plan:' + p + ':' + plan.id;
@@ -72,20 +86,28 @@ export function dailyFacts(day, library, projects, canvasChanges, date) {
     const ledger = project.collaboration;
     for (const point of ledger?.checkpoints ?? [])
       add('checkpoint:' + p + ':' + point.id, 'projects', point.at, ledger.tasks[point.key]?.title ?? project.project.name,
-        [...point.completed, point.note].join(' · '));
+        [...point.completed, point.note, ...(point.remaining ?? []).map(text => '待完成 ' + text)].filter(Boolean).join(' · '));
     const artifacts = new Map((ledger?.artifacts ?? []).map(item => [item.id, item]));
     const submitted = new Map((ledger?.submissions ?? []).map(item => [item.id, item]));
     for (const item of submitted.values()) {
       const result = artifacts.get(item.artifactId);
-      add('submission:' + p + ':' + item.id, 'projects', item.at, result?.title ?? project.project.name, '提交成果');
+      if (result && result.key !== item.key) continue;
+      add('submission:' + p + ':' + item.id, 'projects', item.at, result?.title ?? project.project.name,
+        ['提交成果，待验收', ...(item.unresolved ?? []).map(text => '待解决 ' + text),
+          ...(item.nextSteps ?? []).map(text => '下一步 ' + text), clean(result?.body)].filter(Boolean).join(' · '));
     }
     for (const review of ledger?.reviews ?? []) {
-      const result = artifacts.get(submitted.get(review.submissionId)?.artifactId);
+      const submission = submitted.get(review.submissionId);
+      const result = artifacts.get(submission?.artifactId);
+      if (submission?.key !== review.key || (result && result.key !== review.key)) continue;
       add('review:' + p + ':' + review.id, 'projects', review.at, result?.title ?? project.project.name,
-        (review.verdict === 'accepted' ? '验收通过' : '退回修改') + ' · ' + clean(review.note));
+        [review.verdict === 'accepted' ? '验收通过' : '退回修改', clean(review.note),
+          ...(review.acknowledgedRemaining ?? []).map(text => '已知遗留 ' + text), clean(result?.body)].filter(Boolean).join(' · '));
     }
   }
-  return [...facts.values()].sort((a, b) => a.at.localeCompare(b.at) || a.ref.localeCompare(b.ref));
+  for (const source of extra) add(source.ref, 'projects', source.at, source.title, source.detail, source.noteRef);
+  // Stable order keeps the review after its submission when their timestamps match.
+  return [...facts.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 export function validateGroups(output, count, targets) {
@@ -135,9 +157,12 @@ export function stripActivitySources(raw, prefixes) {
   const match = ref => typeof ref === 'string' && prefixes.some(prefix => ref === prefix || ref.startsWith(prefix + ':'));
   let changed = false;
   for (const day of Object.values(state.days)) {
-    const rows = day.rows.filter(row => !match(row.target) && !row.sources.some(source => match(source.ref)));
+    const rows = day.rows.filter(row => !match(row.target) && !row.sources.some(source => match(source.ref) || match(source.noteRef)));
     const agenda = day.agenda.filter(row => !match(row.key));
-    if (rows.length === day.rows.length && agenda.length === day.agenda.length) continue;
+    if (rows.length === day.rows.length && agenda.length === day.agenda.length && !day.briefRefs?.some(match)) continue;
+    day.briefPending = rows.length > 0 && !!(day.brief || day.briefPending);
+    delete day.brief;
+    delete day.briefRefs;
     day.rows = rows;
     day.agenda = agenda;
     day.evidence = {};
@@ -146,6 +171,9 @@ export function stripActivitySources(raw, prefixes) {
     }
     delete state.reports[day.date.slice(0, 7)];
     changed = true;
+  }
+  for (const rows of Object.values(state.canvas ?? {})) {
+    for (const ref of Object.keys(rows)) if (match(ref)) { delete rows[ref]; changed = true; }
   }
   for (const [month, report] of Object.entries(state.reports)) if (report.agendaKeys?.some(match)) {
     delete state.reports[month];
@@ -160,23 +188,31 @@ export function projectActivityPrefixes(ids) {
 }
 
 export function createActivityReview({ store, readLibrary, boards, projects, entries, dateInZone, nextDate, dayBounds, scheduleDate,
-  reconcileRows = rows => rows, connection, assist, enabled, changed, now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone }) {
+  reconcileRows = rows => rows, extraFacts = () => [], online = () => true, connection, assist, enabled, changed,
+  now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone }) {
   const dayAt = value => dateInZone(value, zone());
   const yesterdayOf = day => dayAt(dayBounds(day, zone())[0] - 1);
   const initial = yesterdayOf(dayAt(now()));
-  let running, stopped = false;
+  let running, stopped = false, wakeRequested = false, waitingForNetwork = false;
+  const offlineReason = '等待联网后自动总结';
+  const agentReason = '等待连接 Agent 后自动归纳';
   const read = () => store.read(activityReviewKey, { start: initial, days: {}, reports: {}, usage: {}, canvas: {} });
   // Initialize the cursor even when there has been no click before the first midnight.
   const existing = read();
   // Older installs may have initialized the cursor today before their first review.
   if (existing.start > initial) existing.start = initial;
+  // An upgrade can find yesterday already grouped. Keep its row identities and counts.
+  const previous = existing.days[initial];
+  if (previous?.rows.length && !previous.brief) previous.briefPending = true;
   store.write(activityReviewKey, existing);
   let retryAt = 0;
   let retryReason = '';
   let retryDay;
   const published = () => {
     const saved = read();
-    return { start: saved.start, retryDay, days: Object.fromEntries(Object.entries(saved.days).map(([date, day]) => [date, {date, rows: day.rows}])),
+    return { start: saved.start, retryDay, days: Object.fromEntries(Object.entries(saved.days).map(([date, day]) => [date, {
+      date, rows: day.rows, ...(day.brief && {brief: day.brief}), ...(day.briefPending && {briefPending: true}),
+    }])),
       usage: saved.usage, reports: Object.fromEntries(Object.entries(saved.reports).map(([month, {agendaKeys, ...report}]) => [month, report])), retryReason };
   };
   function record(module, seconds, control) {
@@ -229,16 +265,23 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
     if (dirty) store.write(activityReviewKey, state);
   }
   async function ask(prompt, outputSchema) {
+    if (stopped || !enabled()) throw Error('归纳暂停');
+    if (!online()) throw Error(offlineReason);
     const agent = connection();
-    if (!agent) throw Error('等待连接 Agent 后自动归纳');
+    if (!agent) throw Error(agentReason);
     const request = { requestId: randomUUID(), projectId: 'personal-knowledge', connectionId: agent.connectionId,
       tool: agent.tool, kind: 'activity-review', timeoutMs: 120000, prompt, outputSchema };
     const receipt = await assist(request);
-    if (!isAnalysisReceipt(receipt, request)) throw Error('归纳结果无法核对，稍后自动重试');
+    if (stopped || !enabled() || connection()?.connectionId !== agent.connectionId ||
+        !isAnalysisReceipt(receipt, request)) throw Error('归纳结果无法核对，稍后自动重试');
     return receipt.output;
   }
+  function gather(day, library, snapshots, state) {
+    return dailyFacts(day, library, snapshots, Object.values(state.canvas[day] ?? {}), dayAt,
+      extraFacts(day, zone(), library, snapshots));
+  }
   async function reviewDay(day, today, library, snapshots, state) {
-    const facts = dailyFacts(day, library, snapshots, Object.values(state.canvas[day] ?? {}), dayAt);
+    const facts = gather(day, library, snapshots, state);
     const agenda = entries(library.notes, snapshots).filter(row => !row.cancelled &&
       (scheduleDate(row, zone()) === day || (row.completedAt && dayAt(Date.parse(row.completedAt)) === day) ||
         row.progress?.some(progress => dayAt(Date.parse(progress.at)) === day)));
@@ -273,16 +316,41 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       }
     }
     if (stopped || !enabled() || dayAt(now()) < today) return;
-    const currentLibrary = readLibrary();
     const currentProjects = await projects();
-    const freshFacts = dailyFacts(day, currentLibrary, currentProjects, Object.values(read().canvas[day] ?? {}), dayAt);
+    const freshFacts = gather(day, readLibrary(), currentProjects, read());
     if (digest(facts) !== digest(freshFacts)) throw Error('归纳资料已更新');
     if (stopped || !enabled()) return;
     const fresh = read();
-    fresh.days[day] = { date: day, evidence, rows: reconcileRows([...rows.values()], currentProjects),
+    fresh.days[day] = { date: day, evidence, briefPending: rows.size > 0, rows: reconcileRows([...rows.values()], currentProjects),
       agenda: agenda.map(({key, title, done}) => ({ key, title: clean(title, 100), done })) };
     delete fresh.canvas[day];
     store.write(activityReviewKey, fresh);
+    changed();
+  }
+  async function summarizeDay(day) {
+    // Include dated outcomes/replies even if yesterday was saved by an older client.
+    // Re-read after the asynchronous call so a purge or edit cannot restore old text.
+    async function input() {
+      const snapshots = await projects();
+      const state = read();
+      const archive = state.days[day];
+      if (!archive?.rows.length || archive.brief || day >= dayAt(now()) || stopped || !enabled()) return;
+      const facts = gather(day, readLibrary(), snapshots, state);
+      return {state, payload: briefInput(day, archive.rows, facts)};
+    }
+    const initial = await input();
+    if (!initial) return;
+    const brief = await composeDailyBrief(initial.payload.data, ask);
+    const latest = await input();
+    if (!latest || stopped || !enabled()) return;
+    const state = read();
+    if (digest(latest.payload) !== digest(initial.payload) || digest(state.days[day]) !== digest(latest.state.days[day]))
+      throw Error('日报资料已更新');
+    const saved = state.days[day];
+    saved.brief = brief;
+    saved.briefRefs = latest.payload.refs;
+    delete saved.briefPending;
+    store.write(activityReviewKey, state);
     changed();
   }
   async function finishMonth(month, day, state, library, snapshots) {
@@ -338,16 +406,33 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   }
   async function run() {
     const moment = now(), today = dayAt(moment);
-    if (!enabled() || (moment < retryAt && dayAt(retryAt - 5 * 60_000) === today)) return;
+    if (stopped || !enabled()) return;
+    if (moment < retryAt && dayAt(retryAt - 5 * 60_000) === today && !(waitingForNetwork && online())) return;
+    waitingForNetwork = false;
     let state = read();
     const yesterday = yesterdayOf(today);
-    let library, snapshots;
+    let library, snapshots, briefFailure;
     async function archive(day) {
-      if (state.days[day] || stopped || !enabled()) return;
+      if (stopped || !enabled()) return;
+      const saved = state.days[day];
+      // Old empty days had no project outcome projection. Check yesterday once on upgrade.
+      if (!saved || (day === yesterday && !saved.rows.length && saved.briefPending === undefined)) {
+        retryDay = day;
+        library ??= readLibrary();
+        snapshots ??= await projects();
+        await reviewDay(day, today, library, snapshots, state);
+        state = read();
+      }
+      const archived = state.days[day];
+      if (briefFailure || !archived?.rows.length || archived.brief || (day !== yesterday && !archived.briefPending)) return;
       retryDay = day;
-      library ??= readLibrary();
-      snapshots ??= await projects();
-      await reviewDay(day, today, library, snapshots, state);
+      try {
+        await summarizeDay(day);
+      } catch (error) {
+        // A bad paragraph must not hold up other days' evidence or close-of-month reporting.
+        if (!online() || !connection()) throw error;
+        briefFailure = {day, error};
+      }
       state = read();
     }
     // The day shown on Home has priority over missed days and monthly reports.
@@ -365,18 +450,51 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       snapshots ??= await projects();
       await finishMonth(day.slice(0, 7), day, read(), library, snapshots);
     }
+    if (briefFailure) {
+      retryDay = briefFailure.day;
+      throw briefFailure.error;
+    }
+    retryAt = 0;
     if (retryReason) { retryReason = ''; changed(); }
   }
   function check() {
     if (running || stopped) return running;
     running = run().catch(error => {
+      if (stopped) return;
+      waitingForNetwork = error?.message === offlineReason || !online();
       retryAt = now() + 5 * 60_000;
-      retryReason = error.message === '等待连接 Agent 后自动归纳' ? error.message : '归纳暂未完成，稍后自动重试';
+      retryReason = waitingForNetwork ? offlineReason : error?.message === agentReason
+        ? agentReason : '归纳暂未完成，稍后自动重试';
       changed();
-    }).finally(() => { running = undefined; });
+    }).finally(() => {
+      running = undefined;
+      if (wakeRequested && !stopped) {
+        wakeRequested = false;
+        return reconnect();
+      }
+    });
     return running;
   }
+  function reconnect() {
+    if (running) { wakeRequested = true; return running; }
+    retryAt = 0;
+    return check();
+  }
+  let midnightTimer;
+  function scheduleMidnight() {
+    const moment = now();
+    const end = dayBounds(dayAt(moment), zone())[1];
+    if (!(end > moment) || stopped) return;
+    midnightTimer = setTimeout(() => {
+      scheduleMidnight();
+      void reconnect();
+    }, end - moment + 25);
+    midnightTimer.unref();
+  }
+  scheduleMidnight();
+  // Retain the light polling fallback for timezone changes and a sleeping renderer.
   const timer = setInterval(check, 30_000);
   timer.unref();
-  return { check, stop() { stopped = true; clearInterval(timer); }, record, published, knowledgeChanged };
+  return { check, reconnect, stop() { stopped = true; clearInterval(timer); clearTimeout(midnightTimer); },
+    record, published, knowledgeChanged };
 }

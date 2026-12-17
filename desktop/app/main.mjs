@@ -327,14 +327,14 @@ async function ensureCore() {
       activityReview = createActivityReview({
         store, readLibrary: () => store.read('quandeck.personal-knowledge.v1', { notes: [], decisions: [] }),
         boards: module.methodBoards, projects: () => core.listProjects(), entries: module.scheduleEntries,
-        reconcileRows: module.reconcileRecapRows,
+        reconcileRows: module.reconcileRecapRows, extraFacts: module.dailyRecapEvidence, online: () => net.isOnline(),
         dateInZone: module.dateInZone, dayBounds: module.dayBounds, nextDate: module.nextDate, scheduleDate: module.scheduleDate,
-        connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
+        connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections(), store.defaultAgentId() || undefined),
         assist: request => service.runtime.assist(request),
         enabled: () => !quitting && !maintenanceActive && !deletingProjects.size,
         changed: () => broadcast('activity-review-changed', null),
       });
-      electron.powerMonitor.on('resume', activityReview.check);
+      electron.powerMonitor.on('resume', activityReview.reconnect);
       void activityReview.check();
     }
     outcomeOrganizer = createProjectOutcomeOrganizer({
@@ -598,6 +598,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       startIntake(args[2],result.taskId);
     return result;
   });
+  handle('activity-review-online', () => { void activityReview?.reconnect(); });
   handle('activity-review', async () => { await ensureCore(); return activityReview?.published(); });
   ipcMain.handle('activity-usage', (event, module, seconds, control) => {
     requireTrusted(event);
@@ -608,13 +609,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (!preferenceKeys.includes(key) || typeof value !== 'string' || value.length > 1024 * 1024) throw new Error('配置项无效');
     JSON.parse(value); store.storage.setItem(key, value);
     if (key === 'quandeck.preferences.v1') agendaNotifier?.check();
-    else outcomeOrganizer?.reconnect();
+    else { outcomeOrganizer?.reconnect(); void activityReview?.reconnect(); }
   });
   handle('preference-compare', (key, expected, value) => {
     if (key !== 'quandeck.configured-agents.v1' || typeof expected !== 'string' || typeof value !== 'string' || value.length > 1024 * 1024) throw new Error('配置项无效');
     if ((store.storage.getItem(key) ?? '[]') !== expected) return false;
     if (!Array.isArray(JSON.parse(value))) throw new Error('配置项无效');
-    store.storage.setItem(key, value); outcomeOrganizer?.reconnect(); return true;
+    store.storage.setItem(key, value); outcomeOrganizer?.reconnect(); void activityReview?.reconnect(); return true;
   });
   let workBuddySetup;
   ipcMain.handle('workbuddy-connect', async event => {
@@ -881,7 +882,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const previousLibrary = expected ? JSON.parse(expected) : { notes: [], decisions: [] };
     const previous = previousLibrary.notes;
     const noteSources = (library.deletedNoteIds ?? []).filter(id => !(previousLibrary.deletedNoteIds ?? []).includes(id))
-      .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'followup:' + id, 'project-chat:' + id]);
+      .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'followup:' + id, 'project-chat:' + id, 'canvas:' + id]);
     const oldActivity = noteSources.length ? store.storage.getItem(activityReviewKey) : null;
     const nextActivity = stripActivitySources(oldActivity, noteSources);
     const linkedProjects = changedRecordProjects(previous,library.notes);

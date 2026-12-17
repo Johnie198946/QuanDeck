@@ -44,6 +44,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
   sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery): Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
+  resumeActivityReview?(): Promise<void>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
   recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;

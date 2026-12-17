@@ -1,5 +1,13 @@
 export type ActivityModule = 'home' | 'notes' | 'ideas' | 'projects' | 'search' | 'monitor';
 
+/** Sentences in reading order. A missing conclusion or follow-up stays empty. */
+export interface DailyBrief {
+  work: string;
+  result: string;
+  pending: string;
+  highlights?: { work?: string; result?: string; pending?: string };
+}
+
 export interface DailyActivityRow {
   id: string;
   target?: string;
@@ -36,7 +44,7 @@ export type ActivityUsage = Record<string, Partial<Record<ActivityModule, { seco
 
 export interface ActivityReview {
   usage?: ActivityUsage;
-  days: Record<string, { date: string; rows: DailyActivityRow[] }>;
+  days: Record<string, { date: string; rows: DailyActivityRow[]; brief?: DailyBrief; briefPending?: boolean }>;
   reports: Record<string, MonthlyActivityReport>;
   start?: string;
   retryDay?: string;

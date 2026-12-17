@@ -34,6 +34,8 @@ export function useActivityUsage(module: ActivityModule) {
       void record?.(module, 0, id).catch(() => {});
     }
     const timer = window.setInterval(sample, 15_000);
+    const reconnect = () => { void desktopHost()?.resumeActivityReview?.().catch(() => {}); };
+    window.addEventListener('online', reconnect);
     window.addEventListener('focus', visibility);
     window.addEventListener('blur', visibility);
     document.addEventListener('visibilitychange', visibility);
@@ -42,6 +44,7 @@ export function useActivityUsage(module: ActivityModule) {
     return () => {
       sample();
       window.clearInterval(timer);
+      window.removeEventListener('online', reconnect);
       window.removeEventListener('focus', visibility);
       window.removeEventListener('blur', visibility);
       document.removeEventListener('visibilitychange', visibility);

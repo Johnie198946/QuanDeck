@@ -1,5 +1,5 @@
-import { useId, useMemo, useState } from 'react';
-import type { ActivityModule, ActivityReview } from '../../data/activityReview';
+import { useId, useMemo, useRef, useState } from 'react';
+import type { ActivityModule, ActivityReview, DailyBrief } from '../../data/activityReview';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { reconcileRecapRows, workCategory, type WorkCategory } from '../../data/dailyRecap';
@@ -8,6 +8,7 @@ import { kindLabels, workReport } from '../../data/workReport';
 import { desktopHost } from '../../integration/desktop';
 import { Icon, type IconName } from '../ui/Icon';
 import { activityModuleNames } from './ActivityReview';
+import '../knowledge/note-answer.css';
 import './daily-recap.css';
 
 interface Props {
@@ -54,15 +55,28 @@ function openArchiveSource(ref: string, { notes, projects, onNote, onQuestion, o
       const plan = plans.find(plan => tail.startsWith(plan.id + ':'));
       if (plan?.taskId) return () => onTask(project.id, plan.taskId!);
     }
-    if (['checkpoint', 'submission', 'review', 'plan'].includes(kind)) return () => onProject(project.id);
+    if (['checkpoint', 'submission', 'review', 'plan', 'project'].includes(kind)) return () => onProject(project.id);
   }
 }
 
-function RecapItem({ item }: { item: Item }) {
+function BriefParagraph({ brief }: { brief: DailyBrief }) {
+  const tones = { work: 'blue', result: 'jade', pending: 'amber' };
+  return <p className="qh-recap-prose qd-answer-content" aria-label="工作概述">
+    {(['work', 'result', 'pending'] as const).map(field => {
+      const text = brief[field];
+      const phrase = brief.highlights?.[field];
+      if (!text || !phrase || !text.includes(phrase)) return text;
+      const start = text.indexOf(phrase);
+      return <span key={field}>{text.slice(0, start)}<strong data-answer-highlight={tones[field]}>{phrase}</strong>{text.slice(start + phrase.length)}</span>;
+    })}
+  </p>;
+}
+
+function RecapItem({ item, expanded }: { item: Item; expanded?: boolean }) {
   const modules = new Set(item.sources.map(source => source.module));
   const category = modules.size === 1 ? item.sources[0].module : undefined;
   return <article className="qh-recap-item">
-    <details>
+    <details open={expanded}>
       <summary>
         <span className="qh-recap-glyph" data-module={category} aria-hidden="true">
           <Icon name={category ? moduleIcons[category] : 'link'} size={16}/>
@@ -84,44 +98,86 @@ function RecapItem({ item }: { item: Item }) {
   </article>;
 }
 
-function RecapOverview({ items, unit }: { items: Item[]; unit: string }) {
-  const [filter, setFilter] = useState<WorkCategory>();
+function RecapOverview({ items, unit, brief, status }: { items: Item[]; unit: string; brief?: DailyBrief; status: string }) {
+  type Filter = WorkCategory | 'all' | { item: string };
+  const [filter, setFilter] = useState<Filter>();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const all = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   const restId = useId();
   const categories = { ...activityModuleNames, mixed: '跨模块', unknown: '未归类' };
   const sourceCount = new Set(items.flatMap(item => item.sources.map(source => source.ref))).size;
-  const counts = new Map<WorkCategory, number>();
+  const groups = new Map<WorkCategory, Item[]>();
   for (const item of items) {
     const category = workCategory(item.sources);
-    counts.set(category, (counts.get(category) ?? 0) + 1);
+    const group = groups.get(category);
+    if (group) group.push(item);
+    else groups.set(category, [item]);
   }
-  const distribution = Array.from(counts).sort((a, b) => b[1] - a[1]);
-  const active = filter && counts.has(filter) ? filter : undefined;
-  const visible = active ? items.filter(item => workCategory(item.sources) === active) : items;
-  return <div className="qh-recap-overview">
+  const distribution = Array.from(groups).sort((a, b) => b[1].length - a[1].length);
+  const single = typeof filter === 'object' ? items.find(item => item.id === filter.item) : undefined;
+  const active = typeof filter === 'string' && (filter === 'all' || groups.has(filter)) ? filter : undefined;
+  const visible = single ? [single] : active && active !== 'all' ? groups.get(active)! : items;
+  const showing = !!(single || active);
+  function toggle(key: Filter, button: HTMLButtonElement) {
+    trigger.current = button;
+    const same = typeof key === 'string' ? active === key : single?.id === key.item;
+    setFilter(same ? undefined : key);
+  }
+  function close() {
+    setFilter(undefined);
+    (trigger.current?.isConnected ? trigger.current : all.current)?.focus({preventScroll: true});
+  }
+  const total = {
+    'aria-pressed': active === 'all', 'aria-controls': panelId,
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => toggle('all', event.currentTarget),
+  };
+  return <div className="qh-recap-overview" onKeyDown={event => {
+    if (event.key === 'Escape' && showing) { event.stopPropagation(); close(); }
+  }}>
     <div className="qh-recap-figure">
-      <div className="qh-recap-count"><strong>{items.length}</strong><span>{unit}</span></div>
-      {items.length > 0 && <>
-        <div className="qh-recap-chart-label">{unit === '项工作' ? '工作分布' : '记录分布'} {unit === '项工作' && <span>{sourceCount} 条原始记录</span>}</div>
-        <div className="qh-recap-strip" aria-hidden="true">
-          {distribution.map(([module, count]) => <i key={module} data-module={module} style={{flexGrow: count}}>
-            {items.length <= 20 && Array.from({length: count}, (_, index) => <span key={index}/>)}
-          </i>)}
-        </div>
-        <div className="qh-recap-legend" role="group" aria-label="按来源筛选工作">
-          {distribution.map(([module, count]) => <button key={module} type="button" data-module={module}
-            aria-pressed={active === module} onClick={() => setFilter(active === module ? undefined : module)}>
-            <i aria-hidden="true"/>{categories[module]} <b>{count}</b>
-          </button>)}
-        </div>
-      </>}
+      <button ref={all} type="button" className="qh-recap-count" {...total}>
+        <strong>{items.length}</strong><span>{unit}</span><Icon name="chevron-right" size={15}/>
+      </button>
+      <button type="button" className="qh-recap-chart-label" {...total}>
+        {unit === '项工作' ? '工作分布' : '记录分布'}{unit === '项工作' && <span>{sourceCount} 条原始记录</span>}
+      </button>
+      <div className="qh-recap-strip" role="group" aria-label="工作分布色块">
+        {distribution.map(([module, group]) => items.length <= 8
+          ? group.map(item => <button type="button" key={item.id} data-module={module}
+            aria-label={categories[module] + ' · ' + item.title} title={item.title} aria-controls={panelId}
+            aria-pressed={single?.id === item.id} onClick={event => toggle({item: item.id}, event.currentTarget)}/>)
+          : <button type="button" key={module} data-module={module} style={{flexGrow: group.length}}
+            aria-label={categories[module] + ' ' + group.length + ' ' + unit} aria-controls={panelId}
+            aria-pressed={active === module} onClick={event => toggle(module, event.currentTarget)}/>)}
+      </div>
+      <div className="qh-recap-legend" role="group" aria-label="按来源筛选工作">
+        {distribution.map(([module, group]) => <button key={module} type="button" data-module={module}
+          aria-controls={panelId} aria-pressed={active === module} onClick={event => toggle(module, event.currentTarget)}>
+          <i aria-hidden="true"/>{categories[module]} <b>{group.length}</b>
+        </button>)}
+      </div>
     </div>
-    <div className="qh-recap-items" key={active ?? 'all'}>
-      {active && <div className="qh-recap-filter"><span>{categories[active]} · {visible.length} {unit}</span>
-        <button type="button" onClick={() => setFilter(undefined)}>显示全部</button></div>}
-      {visible.slice(0, 3).map(item => <RecapItem item={item} key={item.id}/>)}
-      {visible.length > 3 && <details className="qh-recap-rest"><summary aria-controls={restId}>
-        其余 {visible.length - 3} {unit}<Icon name="chevron-down" size={13}/>
-      </summary><div id={restId}>{visible.slice(3).map(item => <RecapItem item={item} key={item.id}/>)}</div></details>}
+    <div id={panelId} className="qh-recap-reading">
+      {!showing ? brief
+        ? <BriefParagraph brief={brief}/>
+        : <div className="qh-recap-placeholder">
+          <p role="status" className="qh-recap-status">{status || '这天仅保存了工作明细。'}</p>
+          <button type="button" onClick={() => setFilter('all')}>查看明细<Icon name="chevron-right" size={14}/></button>
+        </div>
+        : <>
+          <div className="qh-recap-filter">
+            <span role="status">{single ? '工作详情' : active && active !== 'all' ? categories[active] : '全部'} · {visible.length} {unit}</span>
+            {active !== 'all' && <button type="button" onClick={() => { setFilter('all'); all.current?.focus({preventScroll:true}); }}>显示全部</button>}
+            <button type="button" onClick={close}>{brief ? '返回概述' : '收起明细'}</button>
+          </div>
+          <div className="qh-recap-items" key={single?.id ?? active}>
+            {visible.slice(0, 3).map(item => <RecapItem item={item} expanded={!!single} key={item.id}/>)}
+            {visible.length > 3 && <details className="qh-recap-rest"><summary aria-controls={restId}>
+              其余 {visible.length - 3} {unit}<Icon name="chevron-down" size={13}/>
+            </summary><div id={restId}>{visible.slice(3).map(item => <RecapItem item={item} key={item.id}/>)}</div></details>}
+          </div>
+        </>}
     </div>
   </div>;
 }
@@ -147,8 +203,8 @@ export function DailyRecap(props: Props) {
   const trackedDate = !review?.start || date >= review.start;
   let status = '';
   if (failed) status = '暂时无法读取归档总结。';
-  else if (!archive && native && trackedDate) status = review?.retryReason && review.retryDay === date
-    ? review.retryReason : '正在等待当日归纳。';
+  else if ((!archive || archive.briefPending) && native && trackedDate) status = review?.retryReason && review.retryDay === date
+    ? review.retryReason : archive?.briefPending ? '正在整理这一天的进展和结论…' : '正在等待当日归纳。';
   else if (!archive && !ready) status = '正在读取工作记录…';
   else if (!archive && error) status = '部分工作记录读取失败。';
   else if (!items.length) status = '这一天没有可核对的工作记录。';
@@ -167,8 +223,9 @@ export function DailyRecap(props: Props) {
       </nav>
     </header>
     <div key={date} className="qh-recap-body">
-      {status && <p role="status" className="qh-recap-status">{status}{items.length > 0 && ' 以下为现有工作记录。'}</p>}
-      {items.length > 0 && <RecapOverview items={items} unit={archive ? '项工作' : '条记录'}/>}
+      {items.length > 0
+        ? <RecapOverview items={items} unit={archive ? '项工作' : '条记录'} brief={archive?.brief} status={status}/>
+        : <p role="status" className="qh-recap-status">{status}</p>}
     </div>
   </section>;
 }
