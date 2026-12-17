@@ -47,3 +47,28 @@ test('manual removal survives the next refinement and questions can precede a co
   assert.doesNotMatch(next.requests[0].prompt,/必须恰好生成 3 组/);
   await assert.rejects(planNoteSubprojects({...base,assist:async()=>({projectId:'other'})}),/未能核对/);
 });
+
+test('an adjustment reuses the scoped report, actual arrival night, unbooked flight and decisions',async()=>{
+  const original={...plan(0),questions:['请提供现有行程，尤其是第一天的出发地和到达时间。']};
+  const memory={projectPlan:{outcome:{body:'旅行报告'},days:[{day:2,date:'2031-03-05',report:'原计划住大阪两晚'}],
+    dates:{first:'2031-03-05',last:'2031-03-14'}},savedFlights:[{text:'08:20 抵达 · 未预订'}],
+    blackboard:{collectionChoices:[{topic:'首晚住宿',selected:'京都'}]}};
+  const input={...base,source:'首晚改去京都，返程前购物',instruction:'只拆住宿变更',memory,
+    previous:{...original,history:[]},answer:'沿用项目资料'};
+  const retry=simulation(original,plan(2));
+  const updated=await planNoteSubprojects({...input,assist:retry.assist});
+  assert.equal(updated.groups.length,2);
+  assert.equal(retry.requests.length,2);
+  assert.notEqual(retry.requests[0].requestId,retry.requests[1].requestId);
+  for(const {prompt} of retry.requests){
+    assert.match(prompt,/旅行报告/);assert.match(prompt,/原计划住大阪两晚/);
+    assert.match(prompt,/03-14/);assert.match(prompt,/08:20 抵达 · 未预订/);
+    assert.match(prompt,/collectionChoices.*京都/);assert.doesNotMatch(prompt,/无关的旧任务/);
+  }
+  const unknown=simulation({...original,questions:['第二天是否必须参加大阪早会？']});
+  assert.equal((await planNoteSubprojects({...input,assist:unknown.assist})).questions.length,1);
+  assert.equal(unknown.requests.length,1);
+  const fresh=simulation(original);
+  await planNoteSubprojects({...input,memory:{},assist:fresh.assist});
+  assert.equal(fresh.requests.length,1);
+});

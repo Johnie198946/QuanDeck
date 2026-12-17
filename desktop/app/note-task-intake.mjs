@@ -233,6 +233,8 @@ export async function planNoteSubprojects({snapshot,agent,source,instruction,fil
     tool:agent.tool,connectionId:agent.connectionId,timeoutMs:120000,outputSchema:planSchema,...(images.length&&{images}),
     prompt:[
       '帮用户理解本次目标，再拟定可编辑的项目草案。只覆盖用户当前选择的内容和本轮补充。尊重项目已确认的条件、指标和已发布的规范，与本次要求有冲突时先提问。项目背景和已有分组只用于消歧，不扩展到整篇笔记或旧项目的其他事项。不要把建议当作用户的决定或授权。',
+      (memory?.projectPlan||memory?.savedFlights?.length) &&
+        '先读同一项目台账 projectPlan 的成品 outcome、日期 dates、逐日安排 days、收藏 selections、候选航班 savedFlights 以及黑板 blackboard。沿用未涉及的日程，用户已选只在对应议题和日期优先于旧报告、收藏和上轮问题，手动安排优先于推断。不可把建议视作预订。遇到用户拟调整或多份收藏相冲突时，按差异拟可编辑草案，不重复索取已有行程或要求用户先选才能比较。在 understanding 简要带出原方案、依据、变化和建议。需要比较的情况可以直接分配比较任务，仅对真正阻断拆分的缺口提问。首晚按抵达目的地的当地日期识别，返程前一晚按返程起飞地日期判断，不能机械套用空白 Day 1。区分换店次数、行李、次日目的地、早到休息与返程风险。未核实的票价、房态或时间写明待核实。',
       '先用 understanding 简述理解的目标、范围和完成标准，最多 500 字。如果只说要升级、改进、筹备某事，缺少具体对象、背景、范围或交付标准以致无法可靠划分，先返回 questions 中 1 到 3 个具体的澄清问题，groups 为 []，不要靠猜测生成计划。已经明确的内容不要重复问。当已给出明确的工作方向、可区分的产出或分工，足以拟定草案，就直接拆分，questions 必须是 []。细节、截止日、人员或比较维度等未明但不影响划分的，列为相应任务 goal 里的待核对条件，勿反复追问。用户给出多个明确方向时，逐一对应分组，避免扩大范围。',
       '此时 groups 按明确范围分组，name 为短名称，tasks 的 title 是行动，goal 写清可核验的完成条件。决策、授权、实地操作由 me 负责，适合由 Agent 处理的分析和产出用 agent，用户指定的负责人优先。每组至少一项，最多 16 组、总计 64 项。名称不超过 80 字，标题 160 字内，目标 1800 字内。',
       '这是待确认草案，不能声称已派发、完成或验收。追问时以正在核对的草案为准，包含用户手动调整后的组数和分工。保留用户已编辑且未要求改变的内容，把澄清结论写回同一份完整草案。只返回符合结构的 JSON。',
@@ -245,7 +247,12 @@ export async function planNoteSubprojects({snapshot,agent,source,instruction,fil
     if(!isAnalysisReceipt(receipt,input))throw Error('未能核对本次拆分的回复，请重试。');
     return readPlan(receipt.output);
   }
-  const plan=await generate(request);
+  let plan=await generate(request);
+  const hasItinerary=memory?.projectPlan?.days?.length || memory?.savedFlights?.length;
+  if(hasItinerary && plan.questions?.some(q=>/(?:提供|发来|补充|告诉|贴出|给我).{0,16}(?:现有|已有|完整|原有|当前|之前的|原来).{0,5}行程/u.test(q))){
+    plan=await generate({...request,requestId:randomUUID(),prompt:request.prompt+
+      '\n上次提问重复索取已有行程。请复用资料中的日期、成品与候选航班。可比较的直接出草案；如确有阻碍，仅指出哪天哪个具体信息缺失。'});
+  }
   if(!expected||plan.questions?.length||plan.groups.length===expected)return plan;
   const corrected=await generate({...request,requestId:randomUUID(),prompt:request.prompt+
     '\n上次草案返回 '+plan.groups.length+' 个分组。请按原话校正为 '+expected+' 组，不要扩展范围。'});

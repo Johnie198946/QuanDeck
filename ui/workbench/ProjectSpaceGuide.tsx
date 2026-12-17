@@ -1,3 +1,4 @@
+import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {projectGoal} from '../../src/data/projectGoal';
 import {GrowingCollection} from './GrowingCollection';
 import {isOutcomeNoteTemplate, type OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
@@ -17,7 +18,7 @@ import {ProjectNoteFlights} from './ProjectNoteFlights';
 import { ProjectGuideCoverDialog } from './ProjectGuideCoverDialog';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/data/noteMap';
 import type {TripPlan} from '../../src/data/tripPlan';
-import {tripDayLabel} from '../../src/data/tripSchedule';
+import {itineraryChapter} from '../../src/data/guideChapter';
 import type {GuideChapter} from './projectSpaceGuideData';
 import { ProjectGuideChapter } from './ProjectGuideChapter';
 import {OrganizeProjectOutcome} from './ProjectOutcomeNote';
@@ -65,15 +66,9 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const currentTemplate=snapshot.project.outcomeNoteTemplate ?? (template==='briefing' ? template : outcome?.template ?? template);
   const liveBriefing=!chosenEdition && currentTemplate==='briefing' && !travelPlan;
   const version = livePlan || currentNote || liveBriefing ? undefined : publishedVersion;
-  const dayGuides=new Map(outcome?.travel?.days.map(row=>[row.dayId,row]));
   const plannedChapters = livePlan ? livePlan.days.flatMap((day,index) => {
-    const guide=dayGuides.get(day.id);
-    const text=guide?.text;
-    if (splitDayId ? day.id!==splitDayId : !day.items.length && !text) return [];
-    const startDate=outcome?.travel?.startDate;
-    const heading = tripDayLabel(livePlan,index,text ? startDate : undefined);
-    const chapter:GuideChapter = {id:'itinerary-'+day.id,title:day.title ? heading+' · '+day.title : heading,
-      at:'',tasks:[],text:text ?? '',pictureIds:guide?.pictureIds};
+    const chapter:GuideChapter={...itineraryChapter(livePlan,index,outcome?.travel),at:'',tasks:[]};
+    if(splitDayId ? day.id!==splitDayId : !day.items.length && !chapter.text && !chapterView(note,version?.id,chapter).text)return [];
     return [{chapter,day}];
   }) : [];
   const itinerary = new Map(plannedChapters.map(item=>[item.chapter.id,item]));
@@ -99,9 +94,11 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const flights=(!travelPlan && editionTemplate!=='briefing' || !!note?.projectFlights?.length) && !versionId &&
     <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
       allowNew={!travelPlan && editionTemplate!=='briefing'} onOpenWorkflow={onOpenWorkflow}/>;
+  const choices=!version&&!chosenEdition && <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={onOpenMaterial}/>;
   const growth=!version && !chosenEdition && !splitDayId && <GrowingCollection items={Array.from(materials.values())} project={snapshot.project} note={note} open={onOpenMaterial}/>;
   if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
     {error && <p role="alert">{error}</p>}
+    {choices}
     <BriefingWorkspace key={editionKey} snapshot={snapshot} library={library} note={note} chapters={chapters} versionId={version?.id}
       title={title} controls={<>{picker}{versionSelect}</>} organize={organize} materials={materials} id={id}
       onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>
@@ -128,6 +125,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     {versionSelect}
     {growth}
     {flights}
+    {choices}
     {chapters.length>0?<div className="qsg-layout" key={editionKey} data-day-strip={!!(livePlan && splitDayId) || undefined}>
       {!(livePlan && splitDayId) && <nav className="qsg-toc" aria-label="成果目录"><h3>目录</h3><ol>{chapters.map((chapter,index)=>{
         const entry=chapterView(note,version?.id,chapter);

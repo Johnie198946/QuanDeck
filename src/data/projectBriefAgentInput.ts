@@ -33,6 +33,7 @@ export function savedProjectDiscussion(snapshot: Snapshot, notes: KnowledgeNote[
   const sourceNoteIds = [...new Set([
     ...(notebook.todoUpdates??[]).flatMap(row=>row.noteId?[row.noteId]:[]),
     ...(memory.ledger.recentNoteReplies ?? []).map(row=>row.sourceNoteId),
+    ...(notebook.projectPlan?.sourceNoteIds ?? []),
     ...(notebook.savedFlights ?? []).flatMap(row=>row.noteId ? [row.noteId] : []),
     ...(notebook.analysis ? [notebook.analysis.noteId] : []),
     ...(notebook.chat ?? []).map(row => row.noteId),

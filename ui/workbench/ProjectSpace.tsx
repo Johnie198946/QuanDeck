@@ -1,3 +1,4 @@
+import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {ProjectMemoryButton} from '../../src/components/projects/ProjectMemoryDialog';
 import {ProjectSubprojects} from './ProjectSubprojects';
 import {previewTitle} from './previewText';
@@ -184,6 +185,7 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
             <CollectionPreviewHeader section title="最近收藏" onPreview={mode=>choose('collection',undefined,mode)}>
               <button className="qsc-header-action" type="button" onClick={()=>choose('collection',undefined,'cards')}>查看全部</button>
             </CollectionPreviewHeader>
+            <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={id=>choose('collection',id,'notes')}/>
             {error?<p role="alert">{error}</p>:!ready?<p role="status">正在加载收藏…</p>:items.length?<ul className="qspace-recent">{
               items.slice(0,3).map(item=>{
                 const insight=cachedMaterialInsight(library,project.id,item);

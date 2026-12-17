@@ -92,6 +92,10 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 - `projectDispatchRecords` 为任务派发和预览生成相同的项目记忆。当前任务可用本项目的生效规则、相关任务及依赖的交接信息。其他任务提供索引和成果摘要。历史修订、撤回项和未确认的经验不作为执行要求。后续会话按内容变化更新。
 - 本地导出文件用于查看和追溯。升级导出格式时重生成旧版文件，保留源项目和修订号。外部 Markdown 库只提供检索参考。
 
+`projectPlanContext` 从当前项目编号对应的分析笔记及有效收藏建立有限摘要。只带来源笔记标识、有效章节、逐日行程、收藏节选与按事项的选择。`projectDiscussionRecords` 将其写入台账 `notebook.projectPlan`，候选航班沿用 `savedFlights`。协作黑板 `collectionChoices` 与拆分、对话和派发读同一份取舍。普通笔记正文、同名项目和已撤回来源不会通过收藏传递。打开工作区、保存资料和写入成果笔记时同步。输入输出映射留在后台。
+
+拆分从桌面端按项目重读资料，记录 `planRevision`，在收到结果后复查。只在已有行程或候选航班且仍被索取整份行程时补发一次校正。具体缺口仍可询问。旧草稿能沿用同一来源、编辑和版本，选择收藏不会创建或启动任务。
+
 `tests/project-memory-governance.test.ts` 验证写入、范围和交接。`tests/project-context.browser.mjs` 核对预览原文，覆盖表格、图片、隔离的 HTML 预览和内嵌排期。
 
 ## 项目进展、知识库与行程地图

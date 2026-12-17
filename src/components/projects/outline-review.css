@@ -83,3 +83,16 @@ dialog.qo-dialog.qo-small {width:min(516px,calc(100vw - 24px))}
   .qo-dialog .qo-tree li {gap:2px;grid-template-columns:minmax(0,1fr) minmax(65px,auto) 30px}
   .qo-dialog .qo-tree select {max-width:89px}
 }
+
+.qo-basis {border:1px solid var(--qo-border);padding:12px 14px;border-radius:15px;margin:12px 0;color:var(--qo-secondary);font-size:12px}
+.qo-basis summary {display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--qo-fg);font-size:13px;list-style:none}
+.qo-basis summary span {flex:1;min-width:0}
+.qo-basis :is(p,p span,small) {display:block;margin:6px 0 0;line-height:1.65;white-space:pre-line;font-size:12px;overflow-wrap:anywhere}
+.qo-basis details[open] summary svg:last-child {transform:rotate(180deg)}
+.qo-thinking .qo-history summary {cursor:pointer}
+.qo-basis small {display:flex;flex-wrap:wrap;gap:3px 14px;font-variant-numeric:tabular-nums}
+.qo-basis small span {white-space:nowrap}
+.qo-basis details details {margin-top:12px}
+.qo-basis details details > summary {display:list-item;list-style:disclosure-closed inside;font-size:12px}
+.qo-basis details details[open] > summary {list-style-type:disclosure-open}
+.qo-basis > details[open] + small {margin-top:12px}

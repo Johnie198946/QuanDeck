@@ -1,3 +1,4 @@
+import {MemoryChoices} from './ProjectChoices';
 import {LedgerOrigin,LedgerFiles,type Section} from './LedgerSections';
 import {LedgerFieldView} from './LedgerFieldView';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -127,6 +128,7 @@ function ProjectMemoryDialog({snapshot:initial,taskId,onClose}:{snapshot:Snapsho
     <nav aria-label="记忆内容">{views.map(([id,label,title])=><button key={id} type="button"
       title={label} aria-label={title} aria-pressed={view===id} onClick={()=>change(id)}>{title}</button>)}</nav>
     <div ref={body} className="qm-ctx-scroll" key={JSON.stringify([scope,view])}>
+      {(view==='brief'||(view==='tasks'&&!row&&!sheet))&&<MemoryChoices key={scope} snapshot={snapshot}/>}
       {view==='brief' && <div className="qm-ctx-board">
         <MemoryGoal {...editor}/>
         <section className="qm-ctx-section" aria-label="当前分工">

@@ -19,7 +19,7 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
       return;
     }
     setError('');
-    setStatus(event.stage==='saved'?'已自动更新成果笔记。':'正在根据新资料整理成果笔记…');
+    setStatus(event.stage==='review'?'有不同方案待核对，已保留原笔记。':event.stage==='saved'?'已自动更新成果笔记。':'正在根据新资料整理成果笔记…');
   }),[snapshot.project.id]);
 
   async function generate() {
@@ -37,7 +37,8 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
         setStatus(event.stage==='responding'?'Agent 正在整理…':event.stage==='reconnecting'?'正在重新连接 Agent…':'等待 Agent 回复…');
       });
       const next=await host.generateOutcomeGuide(snapshot.project.id,id);
-      if(next.id===current?.id) setStatus('资料没有变化，已显示最近一次整理结果。');
+      if(next.reviewPending)setStatus('请先核对不同方案，原笔记已保留。');
+      else if(next.id===current?.id) setStatus('资料没有变化，已显示最近一次整理结果。');
       else {
         setStatus('正在保存成果笔记…');
         await saveProjectOutcome(snapshot,current?.id,next);

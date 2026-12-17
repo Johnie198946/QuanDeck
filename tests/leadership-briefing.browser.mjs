@@ -147,8 +147,12 @@ try {
       },
       generateOutcomeGuide:async (projectId, requestId) => {
         if (projectId !== project.id) throw Error('Unexpected project');
+        const [{LOCAL_PROJECTS_KEY},{readKnowledge},{outcomeGuideSources}]=await Promise.all([
+          import('/src/data/projectStorage.ts'),import('/src/data/knowledgeStore.ts'),import('/src/data/outcomeGuide.ts')]);
+        const snapshot=JSON.parse(localStorage.getItem(LOCAL_PROJECTS_KEY)).projects[projectId];
+        const {sourceKey}=outcomeGuideSources(snapshot,await readKnowledge());
         return {
-          id:requestId, sourceKey:'pilot-example', at:'2026-12-15T02:00:00Z', template:'briefing',
+          id:requestId, sourceKey, at:'2026-12-15T02:00:00Z', template:'briefing',
           title:'客服分流试点 · 阶段性业务汇报', body,
           sources:[{id:'S1', at:'2026-12-14T08:00:00Z', title:'客服试点台账（示例）', status:'收藏资料', materialId:'example'}],
         };

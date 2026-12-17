@@ -1,3 +1,4 @@
+import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {collectionCopy} from '../../src/data/collectionCopy';
 import inn from '../../src/assets/route-landmarks/machiya-inn.webp';
 import {CollectionReading} from './CollectionReading';
@@ -214,6 +215,10 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       {onOpenTrip && tripItems.length>0 && <button type="button" className="qsc-header-action" onClick={()=>setComposeTrip(true)}>合成行程攻略</button>}
       <CollectionAddMenu onAdd={newMaterials} onNewFolder={()=>setPanel({mode:'folder'})} onManageTags={()=>setPanel({mode:'tags'})}/>
     </CollectionPreviewHeader>
+    <ProjectChoices snapshot={snapshot} library={library} onOpenMaterial={id=>{
+      const item=items.find(row=>row.id===id);
+      if(item){setFolderId(allMaterials);choose(item);}
+    }}/>
     <div className="qsc-preview-body">
       {error?<p role="alert">{error}</p>:!ready?<p className="qsc-empty" role="status">正在读取资料…</p>:<>
         {folderId && folderId!==allMaterials && <div className="qsc-folder-toolbar">

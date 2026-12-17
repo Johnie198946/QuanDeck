@@ -1,4 +1,9 @@
-import {createContext,useContext,useState,useRef,type ReactNode} from 'react';
+import {ProjectChoices} from './ProjectChoices';
+import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
+import {planningContext} from '../../data/projectOutlines';
+import {monthDay} from '../../data/stayChoices';
+import {itineraryDisplayText} from '../../data/maps/itineraryText';
+import {createContext,useContext,useState,useRef,useMemo,type ReactNode} from 'react';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {desktopHost} from '../../integration/desktop';
 import {canAttemptAgentDispatch} from '../../integration/agentProfiles';
@@ -153,6 +158,10 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
   </ModalDialog>;
 }
 
+function preview(text:string){
+  return itineraryDisplayText(text).replace(/^(?:#{1,5}|[-*])\s+/gmu,'').replace(/\[S\d+\]|\*\*/gu,'').trim();
+}
+
 function OutlineEditor({draft,close,save,note,group}:{
   draft:ProjectOutline;close:()=>void;save:(change:OutlineInput)=>Promise<void>;note:(ref:NoteSourceRef)=>void;group:()=>void;
 }){
@@ -171,8 +180,21 @@ function OutlineEditor({draft,close,save,note,group}:{
   const project=snapshot?.project.name;
   const agent=snapshot?.agents.find(row=>row.id===agentId)?.name||agentId;
   const question=questions.length>0;
+  const {library,ready}=useKnowledgeLibrary();
+  const memory=useMemo(()=>snapshot&&ready?planningContext(snapshot,library):undefined,[snapshot,library,ready]);
+  const plan=memory?.projectPlan;
+  const dates=plan?.dates;
+  const hasBasis=!!(plan?.outcome||plan?.days?.length||memory?.savedFlights?.length||plan?.total);
+  const changed=!!memory && !!content.planRevision && content.planRevision!==memory.revision;
+  const repeated=questions.some(q=>/(?:提供|发来|补充|告诉|贴出|给我).{0,16}(?:现有|已有|完整|原有|当前|之前的|原来).{0,5}行程/u.test(q));
+  const historic=question && (changed || (hasBasis && repeated));
+  const reuse=hasBasis?'沿用本项目现有资料和已确认的取舍，按原选段继续拆分。未定方案先比较，保留其他安排。':'按项目最新资料重新核对这份拆分。';
+  const canReuse=hasBasis||changed;
+  const facts=[plan?.outcome&&'成果笔记',plan?.total&&plan.total+' 份收藏',memory?.savedFlights?.length&&memory.savedFlights.length+' 份候选航班'].filter(Boolean).join(' · ');
+  const keyDates=[dates?.first&&monthDay(dates.first)+(dates.arrival?' '+dates.arrival.slice(11,16)+' 抵达':' 开始'),
+    dates?.last&&monthDay(dates.last)+' 返程前一晚',dates?.departure&&monthDay(dates.departure.slice(0,10))+' '+dates.departure.slice(11,16)+' 返程',dates?.arrival&&'航班未预订'].filter(Boolean);
   const dismiss=()=>{if(abandon)ask(undefined);else if(answer.trim()||dirty)ask('close');else close();};
-  async function submit(kind:'ask'|'save'|'confirm'|'dismiss'){
+  async function submit(kind:'ask'|'save'|'confirm'|'dismiss',message=answer.trim()){
     if(waiting.current)return;
     waiting.current=true;setBusy(true);setError('');
     try{
@@ -180,12 +202,12 @@ function OutlineEditor({draft,close,save,note,group}:{
         await save({action:'dismiss',id,version});
       }else if(kind==='ask'){
         const host=desktopHost();
-        if(!answer.trim()||!host?.planNoteSubprojects)throw Error('请在桌面端连接 Agent 并输入补充说明。');
+        if(!message||!host?.planNoteSubprojects)throw Error('请在桌面端连接 Agent 并输入补充说明。');
         const previous=readOutlineContent(content);
         const response=readOutlineResponse(await host.planNoteSubprojects({projectId,source:text,instruction,
-          agentId,attachments,previous,answer:answer.trim()}));
+          agentId,attachments,previous,answer:message}));
         const next={...response,groups:response.groups.length?response.groups:previous.groups,
-          history:[...history,{question:questions.join('\n'),answer:answer.trim()}]};
+          history:[...history,{question:questions.join('\n'),answer:message}]};
         await save({action:'save',id,version,content:next});
         toast(response.questions.length?'还需补充背景':'已更新原拆分方案');
       }else{
@@ -200,7 +222,7 @@ function OutlineEditor({draft,close,save,note,group}:{
   return <ModalDialog busy={busy} className={'qo-dialog'+(question?' qo-small':'')} aria-label={question?'明确项目范围':'确认拆分方案'}
     onDismiss={dismiss} initialFocus={question?'textarea[aria-label="补充背景"]':'[data-qd-dismiss]'}>
     <header><DialogCloseButton label="关闭草案" disabled={busy} onClick={dismiss}/>
-      <h2>{question?'先了解一下你的项目':'确认拆分方案'}</h2>
+      <h2>{question?(historic?'继续拆分项目':'先了解一下你的项目'):'确认拆分方案'}</h2>
       <button className="qo-icon" type="button" aria-label="删除草稿" disabled={busy} onClick={()=>ask('discard')}><Icon name="trash" size={16}/></button>
     </header>
     <div className="qo-body">
@@ -211,11 +233,27 @@ function OutlineEditor({draft,close,save,note,group}:{
       </div>
       <details className="qo-scope"><summary title={text}>{text}</summary><p>{text}</p>
         {attachments.length>0&&<p>{attachments.map(file=>file.name).join('、')}</p>}</details>
+      {canReuse&&<section className="qo-basis" aria-label="已有项目资料">
+        <details>
+          <summary><Icon name="bookmark" size={15}/><span>{changed?'项目资料已更新':facts||'已读取项目行程'}</span><Icon name="chevron-down" size={13}/></summary>
+          {memory?.savedFlights?.map((flight,index)=><p key={index}>{flight.text}</p>)}
+          {!!plan?.outcome&&<details><summary>{plan.outcome.title}{plan.outcome.edited?' · 已手动编辑':''}</summary>
+            <p>{preview(plan.outcome.body)}</p></details>}
+          {plan?.days?.map(day=><p key={day.day}><strong>{day.date??'Day '+day.day} {day.title}</strong>{[day.arranged,day.report].filter(Boolean).map((t,i)=><span key={i}>{preview(t)}</span>)}</p>)}
+          {!!plan?.selections.length&&<details><summary>项目收藏 · {plan.total}</summary>
+            {plan.selections.map((item,i)=><p key={i}><strong>{item.title}</strong><span>{preview(item.text)}</span></p>)}</details>}
+        </details>
+        {!!keyDates.length&&<small>{keyDates.map(item=><span key={String(item)}>{item}</span>)}</small>}
+      </section>}
+      {snapshot&&ready&&<ProjectChoices snapshot={snapshot} library={library} disabled={busy}/>}
       <div className="qo-thinking">
         <span><Icon name="ask-ai" size={17}/></span>
-        <div><strong>{agent} · {question?'需要你的补充':'对目标的理解'}</strong>
+        <div><strong>{agent} · {historic?'上次拆分记录':question?'需要你的补充':'对目标的理解'}</strong>
           {understanding&&<p>{understanding}</p>}
-          {question&&<ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol>}
+          {historic?<details className="qo-history"><summary>查看上次的 {questions.length} 个问题</summary>
+            <ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol></details>:
+            question&&<ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol>}
+          {changed&&!question&&<button type="button" className="qd-btn ghost" disabled={busy||!!answer.trim()} onClick={()=>void submit('ask',reuse)}>按最新资料更新草案</button>}
         </div>
       </div>
       {history.length>0&&<details className="qo-history"><summary>已补充 {history.length} 次</summary>{history.map((item,i)=>
@@ -224,7 +262,7 @@ function OutlineEditor({draft,close,save,note,group}:{
     </div>
     <div className="qo-refine">
       <textarea aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
-        placeholder={question?'写下范围、希望交付的成果和分工…':'提问或调整方案，结果会更新到上面…'}
+        placeholder={question&&canReuse?'想补充的变化或偏好（可选）':question?'写下范围、希望交付的成果和分工…':'提问或调整方案，结果会更新到上面…'}
         onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing&&answer.trim()){e.preventDefault();void submit('ask');}}}/>
       <button type="button" aria-label={question?'发送背景':'发送追问并更新方案'} title="发送并更新方案" className="qo-send" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>
     </div>
@@ -234,8 +272,9 @@ function OutlineEditor({draft,close,save,note,group}:{
       <button className="qd-btn primary" disabled={busy} type="button" onClick={()=>abandon==='discard'?void submit('dismiss'):close()}>{abandon==='discard'?'删除草稿':'放弃修改'}</button></footer>:
     <footer>
       <button type="button" className="qd-btn ghost" disabled={busy||!!answer.trim()} onClick={()=>dirty?void submit('save'):close()}>{dirty?'保存草稿':'稍后继续'}</button>
-      <small role="status">{busy?'正在处理…':question?'补充后生成草案':'确认只创建任务，稍后可批量开始'}</small>
-      {question?<button type="button" className="qd-btn primary" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}>补充并继续</button>:
+      <small role="status">{busy?'正在处理…':question?(canReuse?'可直接继续':'补充后生成草案'):changed?'资料已变化，请核对':'确认只创建任务，稍后可批量开始'}</small>
+      {question?<button type="button" className="qd-btn primary" disabled={busy||(!answer.trim()&&!canReuse)} onClick={()=>void submit('ask',answer.trim()||reuse)}>
+        {!answer.trim()&&canReuse?'沿用现有资料继续':'补充并继续'}</button>:
         <button type="button" className="qd-btn primary" disabled={busy||!!answer.trim()||!count} onClick={()=>void submit('confirm')}>确认创建 {count} 项任务</button>}
     </footer>}
   </ModalDialog>;

@@ -1,3 +1,4 @@
+import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import { createPortal } from 'react-dom';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
 import {useEffect,useId,useMemo,useState} from 'react';
@@ -53,6 +54,7 @@ export function ProjectCollectionDrawer({snapshot,entry,onClose,onRemove,initial
           </p>
         </div>
       </div>
+      <ProjectChoices snapshot={snapshot} library={library}/>
       <div className="qpa-collection-tabs qpa-collection-header-tabs" role="tablist" aria-label="收藏视图">
         {tabs.map(({id:key,title},index)=><button type="button" key={key} id={id+'-'+key} role="tab"
           aria-selected={tab===key} aria-controls={id+'-panel'} tabIndex={tab===key?0:-1} onClick={()=>setTab(key)}

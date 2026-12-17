@@ -1,3 +1,4 @@
+import {ProjectChoices} from '../projects/ProjectChoices';
 import {OutlineInbox,pendingOutlines} from '../projects/OutlineReview';
 import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
 import {AnswerCollection, AnswerBookmark} from './AnswerBookmark';
@@ -177,6 +178,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     return answer ? previewAnswerSelection(note.body, answer) : undefined;
   }, [initialAnswerId, note.body, note.expansions]);
   const [followUpTarget,followUp]=useState<NoteExpansion>();
+  const [collectionNotice,notice]=useState<{ids:string[];previous:string[]}>();
   const [agendaReceipt,setAgendaReceipt] = useState<{text:string}>();
   useEffect(()=>{
     if (!agendaReceipt) return;
@@ -552,6 +554,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       const map=clipMap(body,receiptSource,sectionText,places.length===1?places[0].label:undefined);
       await collectReceiptSelection(targets,latest.id,receiptSource,body,map);
     } else await collectNoteSelection(targets, latest.id, favoritePassage.selection, favoritePassage.label);
+    notice({ids:targets.map(row=>row.id),previous:(latest.records??[]).map(row=>row.id)});
     setAgendaReceipt({text: targets.length === 1 ? '已收藏到「' + targets[0].name + '」' : '已收藏到 ' + targets.length + ' 个项目'});
     setFavoritePassage(undefined);
     window.getSelection()?.removeAllRanges();
@@ -857,6 +860,9 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       <button type="button" onClick={() => onOpenReceipt(dispatchReceipt)}>{dispatchReceipt.openGroup?'查看子项目':'打开任务继续反馈'}</button>
       <button data-qd-dismiss type="button" aria-label="关闭发送回执" onClick={()=>setDispatchReceipt(undefined)}><Icon name="close" size={14}/></button>
     </div>}
+    {collectionNotice&&!favoritePassage&&!dispatchReceipt&&<div className="qchoice-notices">{projects.filter(row=>!row.project.deletedAt&&collectionNotice.ids.includes(row.project.id))
+      .map(snapshot=><ProjectChoices key={snapshot.project.id} snapshot={snapshot} library={library}
+        receipt={{noteId:note.id,previous:collectionNotice.previous,close:()=>notice({...collectionNotice,ids:collectionNotice.ids.filter(id=>id!==snapshot.project.id)})}}/>)}</div>}
     {favoritePassage && <NoteFavoriteDialog noteId={note.id} excerpt={favoritePassage.label} library={library} projects={projects}
       onClose={()=>setFavoritePassage(undefined)} onSave={collectSelection}/>}
     {passage && !drawerPassage && !favoritePassage && <NoteSelectionPrompt openBlocks={writer.current?.openBlocks && ((range,trigger,label)=>{

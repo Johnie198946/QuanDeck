@@ -1,4 +1,6 @@
-import {hashText} from './contentHash';
+import {appliedChoices,collectionReview,materialBasis,oppositeStay,optionId,unresolved,type ReviewItem} from './collectionChoices';
+import {projectSources} from './projections/projectPlanContext';
+import {guideChapterKey,guideSourceHash,itineraryChapter} from './guideChapter';
 import type {KnowledgeLibrary} from './knowledgeNotes';
 import type {ChatNote} from './projectChatRecords';
 import {analysisNoteId} from './projectAnalysisIdentity';
@@ -8,12 +10,11 @@ import type {Snapshot,OutputAttachment} from './types';
 import {routeStops,type GoogleNotePoint,type GoogleNoteRoute} from './noteMap';
 import type {TripItem} from './tripPlan';
 
-export const guideChapterKey=(versionId:string|undefined,chapterId:string)=>JSON.stringify([versionId??null,chapterId]);
-export const guideSourceHash=(chapter:{title:string;text:string})=>hashText(JSON.stringify([chapter.title,chapter.text]));
+export {guideChapterKey,guideSourceHash};
 const organizedChapter=guideChapterKey(undefined,'organized-outcome');
 export const outcomeSourceHash=(guide:OutcomeGuide)=>guideSourceHash({title:guide.title,text:guide.body});
 
-export function guideOwner(library:KnowledgeLibrary, project:Pick<Snapshot['project'],'id'|'name'>) {
+export function guideOwner(library:KnowledgeLibrary, project:Pick<Snapshot['project'],'id'|'name'>):ChatNote {
   const id=analysisNoteId(project.id);
   let note=library.notes.find(row=>row.id===id);
   if (note?.archivedAt || library.deletedNoteIds?.includes(id)) throw Error('项目笔记已移除。');
@@ -25,28 +26,82 @@ export function guideOwner(library:KnowledgeLibrary, project:Pick<Snapshot['proj
   return note;
 }
 
+// Checked again on every compare-and-swap retry. No global adoption or mutation
+// of the source material, manual itinerary, flight, or a published edition.
+export function applyCollectionChoice(library:KnowledgeLibrary,snapshot:Snapshot,expected:Pick<ReviewItem,'key'|'fingerprint'>,
+  choice:string|'parallel'|'reopen') {
+  if(snapshot.project.deletedAt)throw Error('项目已移除。');
+  const {issues}=projectSources(library,snapshot);
+  const row=issues.find(r=>r.key===expected.key);
+  if(!row||row.fingerprint!==expected.fingerprint)throw Error('方案已更新，请按最新资料重新核对。');
+  const compared=row.options.map(optionId).sort();
+  if(choice!=='parallel' && choice!=='reopen' && !compared.includes(choice))throw Error('请从当前方案中选择。');
+  const note=guideOwner(library,snapshot.project);
+  (note.collectionChoices??={})[row.key]={at:new Date().toISOString(),revision:crypto.randomUUID(),compared,
+    ...(choice==='parallel'?{parallel:true}:choice==='reopen'?{}:{selected:choice})};
+}
+
 /** Both paths commit against the latest library in one transaction. */
 export function applyProjectOutcome(library:KnowledgeLibrary,snapshot:Snapshot,previous:string|undefined,guide:OutcomeGuide) {
   const note=guideOwner(library,snapshot.project);
   const current=note.projectOutcome ?? note.projectOutcomeDraft;
   if(note.projectOutcome?.id===guide.id && note.projectOutcome.sourceKey===guide.sourceKey)return note.projectOutcome;
   if(current?.id!==previous)throw Error('成果笔记已在另一窗口更新，请重新打开。');
+  if((guide.sourceKey || guide.travel) && guide.sourceKey!==outcomeGuideSources(snapshot,library).sourceKey)
+    throw Error('行程或资料已更新，请重新整理。');
+  const {items,stamps,basis,issues,dates}=projectSources(library,snapshot);
+  const mismatch=oppositeStay(issues,dates,guide.travel);
+  if(mismatch)throw Error(mismatch.topic+'与已选的'+mismatch.selected!.value+'不符。原报告已保留，请重新整理。');
+  // New AI wording can refine the advice, never revoke a decision or reassign a citation.
+  const previousPairs=note.collectionReview?.comparisons.filter(row=>row.options.every(o=>stamps.get(o.id)===o.stamp))??[];
+  const comparisons=previousPairs.map(row=>({...row,
+    advice:note.collectionReview?.basis && basis!==note.collectionReview.basis?
+      '请按两份收藏的适用范围和生效日期核对。':row.advice}));
+  for(const row of guide.comparisons??[]){
+    const prior=comparisons.find(other=>other.night===row.night && other.options.length===row.options.length &&
+      other.options.every(o=>row.options.some(newer=>newer.id===o.id && (row.night||o.value===newer.value))));
+    if(prior)prior.advice=row.advice;
+    else if(comparisons.length<32)comparisons.push(row);
+  }
+  const review={sourceKey:guide.sourceKey??'',comparisons,basis};
+  const pending=collectionReview(items,{...note,collectionReview:review}).issues.some(unresolved);
+  if(guide.comparisons || comparisons.length || pending)note.collectionReview={...review,held:!!(pending&&current)};
+  else delete note.collectionReview;
+  // Keep the visible edition (including user edits) while the choice is open.
+  if(pending && current)return {...current,reviewPending:true};
+  guide={...guide};
+  delete guide.comparisons;
+  delete guide.reviewPending;
+  const previousPlan=note.projectTripPlan;
   if(guide.travel){
-    if(guide.sourceKey!==outcomeGuideSources(snapshot,library).sourceKey)throw Error('行程或资料已更新，请重新整理。');
     const travel=bindOutcomeDays(note,snapshot.project.name,guide.travel);
     guide={...guide,travel};
   }
-  const edit=note.projectGuideEdits?.[organizedChapter];
-  if(current && edit && edit.sourceHash===outcomeSourceHash(current)){
-    // Keep user changes visible while unedited fields follow the new original.
-    if(edit.title===current.title)edit.title=guide.title;
-    if(edit.text===current.body)edit.text=guide.body;
-    edit.sourceHash=outcomeSourceHash(guide);
+  // Only rebase a live edit. Never assign edits from a removed day to another day.
+  function retainEdit(key:string,from:{title:string;text:string},to:{title:string;text:string}){
+    const edit=note.projectGuideEdits?.[key];
+    if(!edit||edit.sourceHash!==guideSourceHash(from))return;
+    if(edit.title===from.title)edit.title=to.title;
+    if(edit.text===from.text)edit.text=to.text;
+    edit.sourceHash=guideSourceHash(to);
   }
-  note.projectOutcome={...guide};
+  if(current)retainEdit(organizedChapter,{title:current.title,text:current.body},{title:guide.title,text:guide.body});
+  const plan=note.projectTripPlan;
+  if(plan && previousPlan && note.projectGuideEdits && guide.travel){
+    previousPlan.days.forEach((day,index)=>{
+      const next=plan.days.findIndex(item=>item.id===day.id);
+      if(next<0)return;
+      const old=itineraryChapter(previousPlan,index,current?.travel);
+      retainEdit(guideChapterKey(undefined,old.id),old,itineraryChapter(plan,next,guide.travel));
+    });
+  }
+  const applied=appliedChoices(issues);
+  note.projectOutcome={...guide,...(items.length&&{materialBasis:materialBasis(items,note)}),...(applied&&{appliedChoices:applied})};
   delete note.projectOutcomeDraft;
   // A new citation set or added day slots can change the available inputs.
   note.projectOutcome.sourceKey=outcomeGuideSources(snapshot,library).sourceKey;
+  if(note.collectionReview)note.collectionReview={...note.collectionReview,
+    sourceKey:note.projectOutcome.sourceKey,basis:collectionReview(items,note).basis};
   return note.projectOutcome;
 }
 
@@ -70,6 +125,7 @@ function inputRows(library:KnowledgeLibrary,owners:ReadonlyMap<string,string>) {
     if(note.archivedAt)continue;
     const projectId=owners.get(note.id);
     if(projectId && note.collectionEdits)add(projectId,note.collectionEdits);
+    if(projectId && note.collectionChoices)add(projectId,note.collectionChoices);
     const images=(files:OutputAttachment[]=[])=>files.filter(file=>file.type.startsWith('image/')).map(file=>
       [fileKey(file),note.pictureGallery?.pictures[file.id]?.title]);
     for(const record of note.records??[])if(record.project?.id)

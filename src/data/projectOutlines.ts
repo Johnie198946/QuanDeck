@@ -1,3 +1,6 @@
+import type {KnowledgeLibrary} from './knowledgeNotes';
+import {projectDiscussionRecords} from './projectRelayMemory';
+import {planRevision} from './projections/projectPlanContext';
 import {visibleSubprojects} from './businessTasks';
 import {workingFields,fieldNames} from './ledgerFields';
 import {confirmedConstraints} from './projectMemory';
@@ -17,7 +20,7 @@ export type OutlineSource={
   text:string; instruction:string; agentId:string; attachments:OutputAttachment[];
   origin?:Pick<NoteTaskOrigin,'title'|'key'|'noteSource'|'logic'|'customTags'|'noteImageIds'>;
 };
-export type OutlineResponse=SubprojectPlan & {understanding:string;questions:string[]};
+export type OutlineResponse=SubprojectPlan & {understanding:string;questions:string[];planRevision?:string};
 export type OutlineContent=OutlineResponse & {history:{question:string;answer:string}[]};
 export type ProjectOutline=OutlineSource & OutlineContent & {
   id:string;version:number;updatedAt:string;projectId:string;
@@ -48,7 +51,8 @@ export function readOutlineResponse(value:unknown):OutlineResponse {
     throw Error('拆分结构无效，请重新生成。');
   const understanding=checked(raw.understanding??'',2000,true);
   const groups=questions.length&&!raw.groups.length?[]:readSubprojectPlan(raw).groups;
-  return {understanding,groups,questions:questions.map(q=>checked(q,600))};
+  const planRevision=typeof raw.planRevision==='string'&&/^[a-f0-9]{64}$/.test(raw.planRevision)?raw.planRevision:undefined;
+  return {understanding,groups,...(planRevision&&{planRevision}),questions:questions.map(q=>checked(q,600))};
 }
 export function readOutlineContent(raw:OutlineContent):OutlineContent {
   if(!Array.isArray(raw?.history)||raw.history.length>24)throw Error('请先整理补充要求，再继续拆分。');
@@ -76,14 +80,26 @@ export function outlineKey(projectId:string,source:OutlineSource) {
   return 'outline-'+hashText(JSON.stringify([projectId,source.origin?.key??source.text,source.instruction.trim(),
     source.attachments.map(f=>[f.name,f.size,f.type])]));
 }
-export function planningContext(snapshot:Snapshot){
+export function planningContext(snapshot:Snapshot,library?:KnowledgeLibrary){
+  const notebook=library?projectDiscussionRecords(snapshot.project.id,library.notes,snapshot):snapshot.project.notebookMemory;
+  const projectPlan=notebook?.projectPlan;
+  const savedFlights=notebook?.savedFlights;
+  const revision=planRevision(projectPlan,savedFlights);
+  const decisions=(snapshot.collaboration?.sharedDecisions?.items??[]).flatMap(row=>{
+    if(row.closed||row.taskKeys?.length||!row.selectedOptionId)return [];
+    const selected=row.options.find(option=>option.id===row.selectedOptionId)?.text;
+    return selected?[{title:row.title,selected}]:[];
+  });
   // An existing task or discussion is not a request to create it again.
   const profile=projectProfile(snapshot);
   const policy=currentProjectSpec(snapshot);
   const approved=workingFields(snapshot).find(row=>!row.key&&!row.inputId&&!row.stale&&!row.replacedBy);
   // Only current, project-wide decisions may constrain a new outline. Do not
   // revive withdrawn rules or disclose the contents of other work streams.
-  return {name:snapshot.project.name,goal:profile.goal,background:projectUnderstandingPrompt(snapshot),
+  return {name:snapshot.project.name,goal:profile.goal,
+    ...(revision&&{revision,projectPlan,savedFlights}),
+    ...((decisions.length||projectPlan?.choices.length)&&{blackboard:{decisions,collectionChoices:projectPlan?.choices}}),
+    background:projectUnderstandingPrompt(snapshot),
     constraints:confirmedConstraints(snapshot,new Set()).map(({kind,text})=>({kind,text})),
     ...(policy&&{policy:policy.sections.map(({title,body})=>({title,body}))}),
     ...(approved&&{fields:Object.fromEntries(Object.entries(approved.values).map(([key,v])=>[fieldNames.get(key)??key,v])),metrics:approved.metrics}),

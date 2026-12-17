@@ -91,7 +91,12 @@ export function createProjectOutcomeOrganizer({
       if(job)return;
       throw Error('先收藏项目资料或取得任务结果，再整理成果笔记。');
     }
-    if(note?.projectOutcome?.sourceKey===input.sourceKey)return note.projectOutcome;
+    if(note?.collectionReview?.held && note.collectionReview.sourceKey===input.sourceKey)
+      return {...(note.projectOutcome??note.projectOutcomeDraft),reviewPending:true};
+    // A manual refresh may review an existing edition created before comparisons were added.
+    // Background updates keep their existing source identity and never relaunch on every startup.
+    const needsReview=input.stamps?.size>1 && note?.collectionReview?.sourceKey!==input.sourceKey;
+    if(note?.projectOutcome?.sourceKey===input.sourceKey && (!needsReview || job))return note.projectOutcome;
     if(job){
       if(failed.get(id)===input.sourceKey)return;
       const previous=job.key??(job.before && domain.outcomeGuideSources(job.before,library).sourceKey);
@@ -141,9 +146,9 @@ export function createProjectOutcomeOrganizer({
       const latest=readCurrent();
       const guide=domain.readOutcomeGuide(receipt.output,requestId,input);
       const saved=domain.applyProjectOutcome(latest.library,latest.snapshot,previous,guide);
-      writeKnowledge(latest.library);
+      writeKnowledge(latest.library,id);
       failed.delete(id);
-      notify('saved');
+      notify(saved.reviewPending?'review':'saved');
       return saved;
     }).catch(error=>{
       if(!stopped && !lifetime.aborted){

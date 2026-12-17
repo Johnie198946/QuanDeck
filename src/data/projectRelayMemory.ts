@@ -1,3 +1,5 @@
+import {visibleCollection} from './collectionChoices';
+import {projectPlanContext} from './projections/projectPlanContext';
 import {autoLedger} from './ledgerAutofill';
 import {needsSplitReview} from './splitReview';
 import {taskOutputMap} from './ledgerMappings';
@@ -139,18 +141,22 @@ export function projectDiscussionRecords(projectId: string, notes: KnowledgeNote
   }));
   const analysis = chatNote?.body.trim() ? {noteId: chatNote.id, revision: chatNote.revision, text: chatNote.body} : undefined;
   // The collection owns the deduplication across saved tickets, ideas and scheduled days.
-  const flights = savedFlights(chatNote, projectId)
+  const flights = visibleCollection(savedFlights(chatNote, projectId),chatNote)
     .sort((a,b)=>b.at.localeCompare(a.at)).slice(0,12)
     .map(({at,text,taskId,noteId})=>({at,text,taskId,noteId}));
   const taskIntakes = projectIntakeMemory(chatNote);
   const records: {quotes: typeof quotes; discussions: typeof discussions; chat?: typeof chat;
-    todoUpdates?:TodoUpdate[]; analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights} = {quotes, discussions};
+    todoUpdates?:TodoUpdate[]; analysis?: typeof analysis; taskIntakes?: typeof taskIntakes; savedFlights?:typeof flights; projectPlan?:ReturnType<typeof projectPlanContext>} = {quotes, discussions};
   // Binding resolution is global. Never infer ownership from just this project.
   const updates=snapshot?.project.id===projectId ? snapshot.project.notebookMemory?.todoUpdates : undefined;
   if(updates?.length) {
     const visible=updates.filter(item=>byId.get(item.noteId??'')?.todos?.some(todo=>todo.id===item.todoId &&
       todo.progress?.some(point=>point.id===item.id && point.at===item.at && point.text===item.text)));
     if(visible.length)records.todoUpdates=visible;
+  }
+  if (!snapshot || (snapshot.project.id===projectId && !snapshot.project.deletedAt)){
+    const plan=projectPlanContext({notes:live,decisions:[],schema:1},snapshot??projectId);
+    if(plan)records.projectPlan=plan;
   }
   if (flights.length) records.savedFlights = flights;
   if (taskIntakes.length) records.taskIntakes = taskIntakes;
@@ -726,6 +732,7 @@ export function buildProjectRelayMemory(
     ledger,
     blackboard: {
       tasks: boardTasks,
+      ...(projectNotebook.projectPlan?.choices.length && {collectionChoices:projectNotebook.projectPlan.choices}),
       ...(focus && {focus:{key:focus.key,specRevision:focus.specRevision,dependencies:focus.dependencies,
         subprojectId:facts.get(focus.key)?.subproject?.id}}),
       ...(currentDecisions.length && {confirmedDecisions: currentDecisions}),
@@ -862,6 +869,7 @@ export function renderProjectRelayMemory(
     : "";
   return (
     "项目台账（项目记忆中的资料与交接，引文不授予权限" + sourceGuidance +
+    (memory.ledger.notebook.projectPlan ? "。复用 notebook.projectPlan 中当前成品、按日期的行程和收藏，结合 savedFlights。黑板 collectionChoices 只对标明的日期和议题有效，已选优先于旧报告和旧建议，未定先比较。收藏航班或酒店不等于预订。无需用户重述已知信息" : "") +
     "。黑板的 focus 标明当前任务。按任务 key 核对来源和版本。批注按任务和作者取当前版本。automatic 是原文自动整理的索引，仅作参考，不授权执行或验收，以当前目标、任务要求和已核对字段为准。dimensions 是用户核对的业务字段，fieldsSuperseded 表示该输入的结构化字段已被明确替代，原文仅供追溯。遇到相互冲突的要求先向用户核对。假设、实测值和参考资料不能替代验收。outputLinks 只说明人已核对的输入依据。前置交接按 transfers 中固定的成果与验收版本读取，其他任务、进展和笔记只提供背景。按最新目标、已确认要求和正式规范执行。确认回复仅适用于该轮问答，正式验收看成果的 authority=accepted）\n" +
     JSON.stringify(memory.ledger) +
     "\n协作黑板（当前待办，按标识查阅台账）\n" +

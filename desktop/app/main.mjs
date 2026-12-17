@@ -22,7 +22,7 @@ import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
-import { changedTodoProgress, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
+import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
 import { createTransitPlanner } from './google-transit-planner.mjs';
@@ -346,10 +346,13 @@ async function ensureCore() {
       connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
       assist: (request, progress, options) => service.runtime.assist(request, progress, options),
       progress: update => broadcast('project-outcome-progress', update),
-      writeKnowledge: library => {
+      writeKnowledge: (library,projectId) => {
         const raw=JSON.stringify(library);
         if(Buffer.byteLength(raw)>25*1024*1024)throw Error('笔记文本空间不足，请导出后重试。');
         store.storage.setItem(knowledgeKey,raw);
+        const updated=store.readProject(projectId);
+        if(updated && !updated.project.deletedAt)
+          syncNotebookMemory(updated,library.notes,module.projectDiscussionRecords,(id,change)=>core.mutateRuntimeProject(id,change));
         broadcast('knowledge-changed',null);
       },
     });
@@ -821,10 +824,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     const files=await intakeAttachments(selected,{readBytes:key=>store.attachment(id,key),filePath:key=>store.attachmentFilePath(id,key),
       visualPreview:agent?.tool==='codex'?async file=>previewIntakeImage(file,await store.attachmentFilePath(id,file.id),
         (filename,size)=>nativeImage.createThumbnailFromPath(filename,size)):undefined});
-    return planNoteSubprojects({snapshot,agent,source:input.source,instruction:input.instruction,files,
-      memory:planningContext(snapshot),readPlan:readOutlineResponse,
+    const memory=planningContext(snapshot,readKnowledge());
+    const response=await planNoteSubprojects({snapshot,agent,source:input.source,instruction:input.instruction,files,
+      memory,readPlan:readOutlineResponse,
       previous:input.previous?readOutlineContent(input.previous):undefined,answer:input.answer,
       assist:request=>service.runtime.assist(request,undefined,{signal:graphShutdown.signal,askAgentPermission})});
+    const latest=await (await ensureCore()).getProjectSnapshot(id);
+    if(!latest || latest.project.deletedAt || deletingProjects.has(id) ||
+        JSON.stringify(memory)!==JSON.stringify(planningContext(latest,readKnowledge())))
+      throw Error('拆分期间项目资料有变化，请按最新资料重试。');
+    return {...response,planRevision:memory.revision};
   });
   handle('note-task:analyze',(project,id)=>intakeAnalyzer(project,id,true));
   const deletedNoteQuestions = new Set(readKnowledge().deletedNoteIds ?? []);
@@ -875,7 +884,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'followup:' + id, 'project-chat:' + id]);
     const oldActivity = noteSources.length ? store.storage.getItem(activityReviewKey) : null;
     const nextActivity = stripActivitySources(oldActivity, noteSources);
-    const linkedProjects = new Set();
+    const linkedProjects = changedRecordProjects(previous,library.notes);
     for (const note of [...previous, ...library.notes]) {
       for (const quote of note.projectQuotes ?? []) linkedProjects.add(quote.projectId);
       for (const answer of note.expansions ?? []) if (answer.discussionProjectId) linkedProjects.add(answer.discussionProjectId);

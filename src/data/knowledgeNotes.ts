@@ -157,6 +157,8 @@ export interface KnowledgeNote {
     innovation?:boolean;
     presentation?:{name:string; html:string};
   };
+  collectionChoices?:import('./collectionChoices').CollectionDecisions;
+  collectionReview?:import('./collectionChoices').CollectionReview;
   collectionEdits?:Record<string,{revision:string;memo:string;adopted:boolean}>;
   projectGuideEdits?: Record<string, GuideChapterEdit>;
   projectOutcome?: import('./outcomeGuide').OutcomeGuide;

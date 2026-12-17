@@ -100,6 +100,27 @@ export function projectMemoryLocations(snapshot,sourceDirectory,gitOrigin) {
     : undefined;
 }
 
+// Text edits outside a clipping must not rescan every collection on each save.
+// Legacy clippings can recover formatting from expansions on their source note.
+export function changedRecordProjects(before,after) {
+  const collect=notes=>{
+    const records=new Map();
+    for(const note of notes) {
+      if(note.archivedAt || !note.records?.length)continue;
+      const ids=new Set(note.records.map(record=>record.project?.id).filter(Boolean));
+      for(const id of ids){
+        if(!records.has(id))records.set(id,[]);
+        const selected=note.records.filter(record=>record.project?.id===id);
+        const restore=selected.some(record=>!record.answerSnapshot && !record.receiptSource && record.origin!=='project');
+        records.get(id).push([note.id,selected,restore?note.expansions:undefined]);
+      }
+    }
+    return records;
+  };
+  const previous=collect(before), next=collect(after);
+  return new Set([...previous.keys(),...next.keys()].filter(id=>JSON.stringify(previous.get(id))!==JSON.stringify(next.get(id))));
+}
+
 // Limit projection writes to the owner of an edited or removed project analysis.
 export function changedAnalysisNotes(before, after) {
   const analyses = rows => new Map(rows.filter(note => !note.archivedAt && note.id.startsWith('project-analysis-'))
@@ -111,6 +132,8 @@ export function changedAnalysisNotes(before, after) {
     if (a?.body !== b?.body || a?.revision !== b?.revision ||
         JSON.stringify(a?.projectAnalysisChat) !== JSON.stringify(b?.projectAnalysisChat) ||
         JSON.stringify(a?.projectFlights) !== JSON.stringify(b?.projectFlights) ||
+        ['projectOutcome','projectOutcomeDraft','projectGuideEdits','collectionReview','collectionChoices','collectionEdits',
+          'projectCollectedReplies','projectCollectionNames'].some(key=>JSON.stringify(a?.[key])!==JSON.stringify(b?.[key])) ||
         JSON.stringify(a?.projectTripPlan) !== JSON.stringify(b?.projectTripPlan) ||
         JSON.stringify(a?.projectTaskIntakes) !== JSON.stringify(b?.projectTaskIntakes)) changed.add(id);
   }
@@ -121,7 +144,7 @@ export function changedAnalysisNotes(before, after) {
 export function syncNotebookMemory(snapshot, notes, projectDiscussionRecords, mutate) {
   const {id, notebookMemory} = snapshot.project;
   const records = projectDiscussionRecords(id, notes, snapshot);
-  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
+  const next = records.quotes.length || records.discussions.length || records.chat?.length || records.analysis || records.savedFlights?.length || records.projectPlan || records.taskIntakes?.length || records.todoUpdates?.length ? records : undefined;
   if (JSON.stringify(notebookMemory) === JSON.stringify(next)) return;
   mutate(id, draft => {
     if (next) draft.project.notebookMemory = next;

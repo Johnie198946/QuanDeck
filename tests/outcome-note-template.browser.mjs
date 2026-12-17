@@ -46,7 +46,11 @@ try {
       },
       generateOutcomeGuide:async(projectId,requestId)=>{
     if(projectId!=='edition-reader')throw Error('unexpected project');
-    return generated ??= {id:requestId,sourceKey:'same-input',at:'2026-12-14T10:00:00Z',template:'research',title:'合成测试成果',
+    const [{LOCAL_PROJECTS_KEY},{readKnowledge},{outcomeGuideSources}]=await Promise.all([
+      import('/src/data/projectStorage.ts'),import('/src/data/knowledgeStore.ts'),import('/src/data/outcomeGuide.ts')]);
+    const snapshot=JSON.parse(localStorage.getItem(LOCAL_PROJECTS_KEY)).projects[projectId];
+    const {sourceKey}=outcomeGuideSources(snapshot,await readKnowledge());
+    return generated ??= {id:requestId,sourceKey,at:'2026-12-14T10:00:00Z',template:'research',title:'合成测试成果',
       body:'## 汇总结论\n\n根据 **收藏资料**、**任务结果** 和 **待确认信息** 整理。 [S1]',
       sources:[{id:'S1',at:'2026-12-14T09:00:00Z',title:'测试收藏',status:'收藏资料',materialId:'example'}]};
   }};});

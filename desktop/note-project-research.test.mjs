@@ -24,7 +24,7 @@ test('note relay sends the complete recorded memory once and never inserts sourc
   assert.throws(() => projectResearchPrompt({name:'Missing'}),/项目记忆/);
 });
 
-import { changedTodoProgress, changedAnalysisNotes, githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
+import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, githubRepository, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './app/project-memory-sync.mjs';
 test('managed repository addresses exclude transport credentials and share links only to the repository', async () => {
   assert.equal(githubRepository('https://alice:example@github.com/org/repo.git?token=example#readme'),'https://github.com/org/repo');
   assert.equal(githubRepository('git@github.com:org/repo.git'),'https://github.com/org/repo');
@@ -295,4 +295,24 @@ test('progress memory sync ignores unrelated edits and clears archived or unboun
   assert.equal(changedTodoProgress(before,[{id:'note',todos:[{...todo,progress:[{id:'p',text:'更正'}]}]}]),true);
   const p={id:'p',goalSource:'selection',description:'https://github.com/org/example'};
   assert.equal(projectMemoryLocations({project:p})?.repositoryUrl,undefined);
+});
+
+test('a moved or withdrawn collection refreshes both affected ledgers, not unrelated typing',()=>{
+  const note={id:'n',records:[{id:'c',project:{id:'one'},body:'first'}]};
+  assert.deepEqual([...changedRecordProjects([note],[{...note,body:'typing'}])],[]);
+  assert.deepEqual([...changedRecordProjects([],[note])],['one']);
+  assert.deepEqual([...changedRecordProjects([note],[{...note,archivedAt:'now'}])],['one']);
+  assert.deepEqual([...changedRecordProjects([note],[])],['one']);
+  assert.deepEqual([...changedRecordProjects([note],[{...note,records:[{...note.records[0],project:{id:'two'}}]}])],['one','two']);
+  const id='project-analysis-test',base={id,revision:1};
+  for(const key of ['collectionChoices','collectionReview','projectOutcome','projectGuideEdits','projectTripPlan'])
+    assert.deepEqual([...changedAnalysisNotes([base],[{...base,[key]:{new:true}}])],[id]);
+  const snapshot={project:{id:'one'}};
+  let writes=0;
+  const refresh=notes=>syncNotebookMemory(snapshot,notes,(_,items)=>({quotes:[],discussions:[],
+    ...(items.length&&{projectPlan:{total:items.length}})}),(_,change)=>{writes++;change(snapshot);});
+  refresh([note]); refresh([note]); assert.equal(writes,1);
+  assert.equal(snapshot.project.notebookMemory.projectPlan.total,1);
+  refresh([]); assert.equal(writes,2);
+  assert.equal(snapshot.project.notebookMemory,undefined);
 });

@@ -136,6 +136,8 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 ## 台账、进展和经验目录
 
 - ProjectMemoryDialog 在帮你记、首页和项目内打开，默认进入任务台账。按项目编号切换已有项目，各页跟随同一选择。LedgerTable 在状态和最新记录之间显示批注，按需查看项目沿革、核对要点和资料。LedgerFieldView 区分自动整理、冲突与已核对内容。LedgerFiles 可定位桌面原件，保留外部地址为线索。技术性输入输出对应表留在后台。
+- ProjectChoices 在保存笔记选段、项目收藏、当前成果笔记、项目记忆与拆分草案中展示同一事项。打开比较后可读来源、建议，单选采用或并列，支持稍后决定和撤回。用原生对话框、键盘单选和焦点返回。界面不展示内部映射。历史出版物不显示当前取舍。
+- OutlineReview 可以展开项目资料和具体日期。原有草稿中的重复问题可折叠查阅，继续拆分会更新原草稿。更换资料后允许按最新内容调整。
 - NoteTaskDialog 提供派发与拆分两种操作。个人待办通过负责人选择。「拆子项目」进入 OutlineReview，同一草稿在来源笔记、项目和首页打开。OutlineTree 提供子项目、任务、负责人和完成条件的编辑。关闭前提示未存修改，确认后可从 ProjectSubprojects 多选、开始、管理任务。动画遵从减少动态效果设置。
 - DirectionsCard 与 DocumentMap 按当前正文卡片联动，保留手选路线和站点定位。地图用地点分类图标标站，默认只展开选中站名。缺少底图授权或离线时明确标注预览性质。真实公交线与道路参考不能混用。
 - AgendaProgressDialog 与 ProjectProgress 复用 ProgressTrail、进展编辑器和记录样式。日程以日期和来源分组，项目以子项目和任务分组。窄屏将任务树置顶，长内容在正文区滚动，关闭后焦点回到入口。
