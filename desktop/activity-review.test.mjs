@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { briefInput, briefLimit, readDailyBrief, composeDailyBrief } from './app/daily-brief.mjs';
+import { briefInput, briefLimit, readDailyBrief, composeDailyBrief, briefPages, composeBriefPages } from './app/daily-brief.mjs';
 import { createActivityReview, dailyFacts, monthlyMetrics, stripActivitySources, validateGroups } from './app/activity-review.mjs';
 
 const day = '2026-12-31', next = '2027-01-01';
@@ -541,7 +541,7 @@ test('long days retain all groups and stable drill-down IDs across summary batch
   const {scan}=setup(t,undefined,{readLibrary:()=>({notes}),assist:async(req,receive)=>{
     const data=JSON.parse(req.prompt.split('\n').at(-1));
     if(data.evidence)return receive(req,{groups:data.evidence.map(e=>({target:-1,title:e.title,progress:e.detail,facts:[e.index]}))});
-    assert.ok(data.groups.length<=16);
+    assert.ok(data.groups.length<=32);
     return receive(req,{topics:data.groups.map(({id,facts})=>{
       const mention=data.notes.find(([n])=>n===facts[0])[1];
       return {title:mention,summary:'已核对材料。',highlight:'核对材料',kind:'work',coverage:[{group:id,mention}]};
@@ -618,4 +618,138 @@ test('autosaved clause stays with the sentence and attachment names stay out of 
     {at,field:'附件',after:'private-file-name.png'}]}];
   assert.deepEqual(dailyFacts(recapDate,{notes},[],[],localDate).map(f=>f.detail),
     ['正文：更新发布材料，12 月 31 日出评审稿。','附件：更新附件']);
+});
+
+// A long project and short unrelated items straddle both the old and new page limits.
+test('a late manual decision survives routine changes and a conflicting generated report across pages',async()=>{
+  const make=(i,projectId='private-trip')=>({id:'r'+i,sources:[{ref:'task:'+projectId+':'+i,
+    at,module:'projects',projectName:projectId==='private-trip'?'晨风行程':'南门工程',projectId,
+    title:'行李寄存',detail:'参考资料'}]});
+  const rows=Array.from({length:44},(_,i)=>make(i));
+  rows[14]=make(14,'private-site');
+  const first=rows[0].sources[0],last=rows.at(-1).sources[0];
+  rows[0].sources.unshift({...first,ref:'plan:private-trip:a:progress:x',detail:'我选择松柏旅馆，尚未预订。'});
+  rows[1].sources.push(...Array.from({length:70},(_,i)=>({...first,ref:'task:private-trip:r'+i,detail:'更新参考价格'})));
+  rows.at(-1).sources.push({...last,ref:'project:private-trip:outcome:report',detail:'新版手册仍写首晚酒店未定。'});
+  const facts=rows.flatMap(r=>r.sources);
+  const {pages,refs}=briefPages(recapDate,rows,facts);
+  assert.equal(pages.length,2);
+  assert.equal(refs.length,facts.length);
+  let requests=0;
+  const answer=await composeBriefPages(recapDate,pages,rows,facts,async prompt=>{
+    const input=JSON.parse(prompt.split('\n').at(-1));
+    requests++;
+    assert.doesNotMatch(prompt,/private-trip|private-site/);
+    if (input.part===1 || input.consolidate) {
+      assert.ok(input.tasks.some(([n,,detail])=>input.progress.includes(n)&&detail.includes('我选择松柏旅馆')));
+    }
+    if (input.consolidate) {
+      assert.doesNotMatch(prompt,/只在中间稿|南门工程/);
+      assert.match(prompt,/新版手册仍写首晚酒店未定/);
+    }
+    const topics=[...new Set(input.groups.map(g=>g.project))].map(project=>{
+      const summary=input.consolidate?'已选择松柏旅馆，尚未预订。':'只在中间稿。';
+      return {title:project,summary,highlight:input.consolidate?'尚未预订':'中间稿',kind:'pending',
+        coverage:input.groups.filter(g=>g.project===project).map(g=>({group:g.id,mention:project}))};
+    });
+    return {topics};
+  });
+  assert.equal(requests,3);
+  assert.equal(answer.topics.length,2);
+  assert.equal(answer.topics[0].summary,'已选择松柏旅馆，尚未预订。');
+  assert.deepEqual(answer.topics[1].rowIds,['r14']);
+  assert.deepEqual(answer.topics.flatMap(t=>t.rowIds).sort(),rows.map(r=>r.id).sort());
+  assert.doesNotMatch(JSON.stringify(answer),/coverage|sources|group|private-/);
+});
+
+test('anonymous scope numbers restarting on another page cannot mix identically named projects',async()=>{
+  const rows=Array.from({length:34},(_,i)=>({id:'r'+i,sources:[{ref:'task:'+i,
+    at,module:'projects',title:'已安排复测',detail:'复测',projectName:'测试项目',projectId:i<32?'site':'app'}]}));
+  const facts=rows.flatMap(r=>r.sources);
+  const {pages}=briefPages(recapDate,rows,facts);
+  let calls=0;
+  const result=await composeBriefPages(recapDate,pages,rows,facts,async prompt=>{
+    const data=JSON.parse(prompt.split('\n').at(-1));
+    assert.equal(data.groups[0].scope,1);
+    calls++;
+    return {topics:[{title:'测试项目',summary:'已安排复测。',highlight:'复测',kind:'work',
+      coverage:data.groups.map(g=>({group:g.id,mention:'复测'}))}]};
+  });
+  assert.equal(calls,2);
+  assert.deepEqual(result.topics.map(t=>t.rowIds),[rows.slice(0,32),rows.slice(32)].map(section=>section.map(r=>r.id)));
+});
+
+test('upgrading yesterday keeps every dated row and prior day, replaces only the v3 multi-page brief, and runs once',async t=>{
+  const notes=Array.from({length:24},(_,i)=>({id:'n'+i,title:'旅行手册',changes:[{field:'正文',after:'校对行程安排',at}]}));
+  const rows=notes.map(n=>({id:'row'+n.id,at,title:n.title,sources:[{...source,ref:'note:'+n.id}]}));
+  const old=archive(rows);
+  const historical=structuredClone(old.days['2026-12-15']);
+  Object.assign(old.days[recapDate],{recapVersion:3,briefRefs:['note:n0'],brief:{topics:[
+    {title:'同一行程',summary:'旧稿一'},{title:'同一行程',summary:'旧稿二'}]}});
+  let online=false;
+  const options={online:()=>online,readLibrary:()=>({notes}),assist:async(req,reply)=>{
+    const data=JSON.parse(req.prompt.split('\n').at(-1));
+    assert.doesNotMatch(req.prompt,/旧稿/);
+    assert.equal(data.groups.length,24);
+    return reply(req,{topics:[{title:'旅行手册',summary:'校对行程安排。',kind:'work',highlight:'行程安排',
+      coverage:data.groups.map(g=>({group:g.id,mention:'行程安排'}))}]});
+  }};
+  const {scan,requests,db}=setup(t,old,options);
+  await scan.check();
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+  assert.deepEqual(scan.published().days[recapDate].rows,rows);
+  online=true;
+  await scan.check();
+  assert.equal(requests.length,1);
+  assert.equal(db.value.days[recapDate].recapVersion,4);
+  assert.equal(db.value.days[recapDate].brief.topics.length,1);
+  assert.deepEqual(db.value.days[recapDate].brief.topics[0].rowIds,rows.map(r=>r.id));
+  assert.deepEqual(db.value.days['2026-12-15'],historical);
+  const again=setup(t,db.value,options);
+  await again.scan.check();
+  assert.equal(again.requests.length,0);
+  const short=archive();
+  Object.assign(short.days[recapDate],{recapVersion:3,brief:narrative});
+  const single=setup(t,short,options);
+  await single.scan.check();
+  assert.equal(single.requests.length,0);
+  assert.deepEqual(single.scan.published().days[recapDate].brief,narrative);
+});
+
+test('one umbrella project can keep different lines of work separate across batches',async()=>{
+  const rows=Array.from({length:36},(_,i)=>({id:'r'+i,sources:[{ref:'task:'+i,
+    at,module:'projects',title:i%2?'门禁工程':'客户端开发',detail:'安排复测',projectName:'园区更新',projectId:'p'}]}));
+  const facts=rows.flatMap(r=>r.sources);
+  const {pages}=briefPages(recapDate,rows,facts);
+  let merged=0;
+  const result=await composeBriefPages(recapDate,pages,rows,facts,async prompt=>{
+    const data=JSON.parse(prompt.split('\n').at(-1));
+    if(data.consolidate==='project')merged++;
+    const titles=new Map(data.tasks.map(([n,title])=>[n,title]));
+    return {topics:['门禁工程','客户端开发'].map(title=>({title,summary:'安排复测。',highlight:'复测',kind:'work',
+      coverage:data.groups.filter(g=>titles.get(g.facts[0])===title).map(g=>({group:g.id,mention:title}))}))};
+  });
+  assert.equal(merged,1);
+  assert.equal(result.topics.length,2);
+  for(const topic of result.topics)
+    assert.deepEqual(topic.rowIds,rows.filter(r=>r.sources[0].title===topic.title).map(r=>r.id));
+});
+
+test('a long list or an ungrounded mention is retried with explicit advice to use a shared project name', async()=>{
+  const rows=Array.from({length:30},(_,i)=>({id:'r'+i,sources:[{ref:'task:'+i,
+    at,module:'projects',title:'备忘'+i,detail:'路线资料',projectName:'晨风行程',projectId:'trip'}]}));
+  const {data}=briefInput(recapDate,rows);
+  const coverage=data.groups.map(g=>({group:g.id,mention:'晨风行程'}));
+  const topic={title:'晨风行程',summary:'整理了路线资料。',highlight:'路线资料',kind:'work',coverage};
+  for(const invalid of [{...topic,summary:'整理了路线资料，'+'重复内容'.repeat(16)+'。'},
+    {...topic,coverage:coverage.map(pair=>pair.group===1?{group:1,mention:'并无此词'}:pair)}]){
+    let calls=0;
+    const result=await composeDailyBrief(data,async prompt=>{
+      if(!calls++)return {topics:[invalid]};
+      assert.match(prompt,/共同关键词|共同使用原项目名/);
+      return {topics:[topic]};
+    });
+    assert.equal(calls,2);
+    assert.equal(result.topics[0].rows.length,30);
+  }
 });

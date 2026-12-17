@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAnalysisReceipt } from './assistant-protocol.mjs';
-import { authoredSections, briefInput, composeDailyBrief, excerpt } from './daily-brief.mjs';
+import { authoredSections, briefPages, composeBriefPages, excerpt } from './daily-brief.mjs';
 
-// V3 separates work topics and dates saves independently of the original reply.
-export const recapVersion = 3;
+// V4 reconciles topics and decisions across summary pages.
+export const recapVersion = 4;
 const modules = ['home', 'notes', 'ideas', 'projects', 'search', 'monitor'];
 export const activityReviewKey = 'quandeck.activity-review.v1';
 const clean = (value, limit = 600) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -275,7 +275,16 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   // Only migrate yesterday. Keep old details available offline, but withhold
   // the superseded paragraph until the corrected sources have been grouped.
   const previous = existing.days[initial];
-  if (previous?.rows.length && (previous.recapVersion ?? 0) < recapVersion) {
+  if (previous?.recapVersion === 3 && !previous.rebuild) {
+    // V3 already has the right dated rows. Only multi-page summaries
+    // could have missed a decision elsewhere in the same project.
+    if (previous.rows.length > 16 && previous.brief) {
+      previous.briefPending = true;
+      delete previous.brief;
+      delete previous.briefRefs;
+    }
+    previous.recapVersion = recapVersion;
+  } else if (previous?.rows.length && (previous.recapVersion ?? 0) < recapVersion) {
     previous.briefPending = true;
     // Some legacy imports contain only detached groups, with no underlying
     // records to rebuild. Keep those groups until there is source evidence.
@@ -450,20 +459,9 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       const archive = state.days[day];
       if (!archive?.rows.length || archive.brief || day >= dayAt(now()) || stopped || !enabled()) return;
       const facts = gather(day, readLibrary(), snapshots, state);
-      // Cap each writing request by work groups. A busy day must not lose
-      // groups at the per-source limit, even when every record is a note.
-      const pages = [];
       const rows = archive.rows;
-      for (let start = 0; start < rows.length; start += 16) {
-        const slice = rows.slice(start, start + 16);
-        const ids = new Set(slice.flatMap(row => row.sources.map(s => s.ref)));
-        const sources = rows.length <= 16 ? facts : facts.filter(s => ids.has(s.ref));
-        const page = briefInput(day, slice, sources);
-        if (!page.refs.length) continue;
-        if (rows.length > 16) page.data.part = pages.length + 1;
-        pages.push({ ...page, rowIds: slice.map(row => row.id) });
-      }
-      return {state, payload: {pages, refs: [...new Set(pages.flatMap(page => page.refs))]}};
+      const payload = briefPages(day, rows, facts);
+      return {state, rows, facts, payload, revision: digest([archive, facts])};
     }
     const initial = await input();
     if (!initial) return;
@@ -474,19 +472,11 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
       changed();
       return;
     }
-    let brief;
-    const topics = [];
-    for (const page of initial.payload.pages) {
-      const part = await composeDailyBrief(page.data, ask);
-      if (!part.topics) brief = part;
-      else for (const { rows, ...topic } of part.topics)
-        topics.push({ ...topic, rowIds: rows.map(index => page.rowIds[index]) });
-    }
-    if (topics.length) brief = { topics };
+    const brief = await composeBriefPages(day, initial.payload.pages, initial.rows, initial.facts, ask);
     const latest = await input();
     if (!latest || stopped || !enabled()) return;
     const state = read();
-    if (digest(latest.payload) !== digest(initial.payload) || digest(state.days[day]) !== digest(latest.state.days[day]))
+    if (latest.revision !== initial.revision || digest(state.days[day]) !== digest(latest.state.days[day]))
       throw Error('日报资料已更新');
     const saved = state.days[day];
     saved.recapVersion = recapVersion;

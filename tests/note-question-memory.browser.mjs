@@ -18,8 +18,8 @@ await page.route('**/*', route=>new URL(route.request().url()).origin===origin ?
 try {
   await page.exposeFunction('askTestAgent',async(input,db)=>{
     sent.push(input);
-    return relayNoteQuestion(input,{projectId:'personal-knowledge',connection:{connectionId:'synthetic',tool:'codex'},readLibrary:()=>db,
-      assist:async request=>{prompts.push(request);return {...request,sourceSessionId:'verified-stub',contextPolicy:'new-isolated-session',toolPolicy:'read-only-isolated',noteConversation:input.parentAnswerId?'replayed':'new',output:{answer:input.parentAnswerId?'先集合，再确认时间。':'先按预算筛选，再核对时间。'}}}});
+    return relayNoteQuestion(input,{selectionOnly:true,agentRelay:true,projectId:'personal-knowledge',connection:{connectionId:'synthetic',tool:'codex'},readLibrary:()=>db,
+      assist:async request=>{prompts.push(request);return {...request,sourceSessionId:'verified-stub',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',noteConversation:'new',output:{answer:input.parentAnswerId?'先集合，再确认时间。':'先按预算筛选，再核对时间。'}}}});
   });
   await page.goto(origin);
   await page.getByRole('navigation',{name:'主导航'}).waitFor();
@@ -31,35 +31,60 @@ try {
     window.dispatchEvent(new Event('quandeck:personal-knowledge'));
   },library);
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记',exact:true}).click();
+  await page.getByRole('button',{name:'排练安排',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});await editor.filter({hasText:first}).waitFor();
   await editor.evaluate((el,text)=>{el.focus();const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
     while(w.nextNode()){const n=w.currentNode,k=n.textContent.indexOf(text);if(k<0)continue;const r=document.createRange();r.setStart(n,k);r.setEnd(n,k+text.length);
     const s=window.getSelection();s.removeAllRanges();s.addRange(r);return;}throw Error('synthetic selection missing');
   },first);
-  await page.locator('.qd-passage-trigger').first().click();
-  await page.getByRole('textbox',{name:'补充问题'}).fill('按资料选一种走法');
-  await page.getByText('补充背景与参考',{exact:true}).click();
-  await page.getByRole('textbox',{name:'补充背景',exact:true}).fill('同行两人');
-  const source=page.getByRole('combobox',{name:'引用',exact:true});
-  await page.getByRole('checkbox',{name:'附上原文前后文'}).check();
-  await source.selectOption('n:whole');
-  await page.getByRole('button',{name:'引用整篇笔记'}).click();
-  await source.selectOption('n:memo');
-  const field=page.getByRole('textbox',{name:'划选要引用的文字'});
-  await field.focus();await field.press('Home');
-  for(let i=0;i<3;i++)await field.press('ArrowRight');
-  for(let i=0;i<6;i++)await field.press('Shift+ArrowRight');
-  await page.getByRole('button',{name:'加入这段参考'}).click();
-  await source.selectOption('i:choice');await page.getByRole('button',{name:'加入这段参考'}).click();
+  await page.getByRole('button',{name:'就这段提问'}).click();
+  await page.getByRole('textbox',{name:'补充问题'}).fill('同行两人，按资料选择一种走法');
+
+  await page.getByRole('form',{name:'就这段提问'}).getByRole('button',{name:'发送问题'}).click();
+  const chat=page.getByRole('dialog',{name:'选段回答'});
+  await chat.getByText('先按预算筛选，再核对时间。',{exact:true}).first().waitFor();
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].selection.quote,first);
+  assert.match(sent[0].noteContext.before,/集合点是西门/);
+  assert.match(sent[0].noteContext.after,/五分钟/);
+  assert.match(prompts[0].prompt,/同行两人/);
+  assert.doesNotMatch(prompts[0].prompt,/预算150元|隐私|无需分享|蓝色通道已开|先排除超预算项/);
   await page.screenshot({path:path.join(output,'question-materials.png')});
-  await page.getByRole('button',{name:'问 AI 并追加'}).click();
-  const firstCard=page.locator('[data-answer-id]').filter({hasText:'先按预算筛选'});
-  await firstCard.getByRole('button',{name:'追问'}).click();
-  await page.getByRole('dialog',{name:'追问这个回答'}).getByRole('textbox',{name:'追问',exact:true}).fill('下一步呢？');
-  await page.getByRole('button',{name:'发送追问'}).click();
-  await page.getByText('先集合，再确认时间。',{exact:true}).first().waitFor();
-  assert.equal(sent.length,2);assert.equal(sent[0].selection.quote,first);assert.deepEqual(sent[0].memoryRefs.map(r=>r.kind),['passage','passage','idea']);assert.equal(sent[0].background,'同行两人');
-  assert.match(prompts[0].prompt,/蓝色通道已开/);assert.match(prompts[0].prompt,/集合点是西门/);assert.match(prompts[0].prompt,/五分钟/);assert.match(prompts[0].prompt,/预算150元/);assert.match(prompts[0].prompt,/先排除超预算项/);assert.match(prompts[0].prompt,/同行两人/);assert.doesNotMatch(prompts[0].prompt,/隐私|无需分享/);
-  assert.equal(prompts[1].noteThread.parentRequestId,sent[0].requestId);assert.match(prompts[1].noteThread.history,/先按预算筛选/);
-  assert.deepEqual(errors,[]);console.log('PASS selection → explicit preceding/following lines + whole selected note + exact excerpt + idea card + own background → real relay prompt → answered card → follow-up linked to first request. Other note text absent. Agent inference stubbed.');
+  await chat.getByRole('button',{name:'在批注中继续'}).click();
+  await chat.waitFor({state:'hidden'});
+  await page.locator('.qn-comment-card[data-active=true]').getByRole('button',{name:'继续对话'}).click();
+  const thread=page.getByRole('region',{name:'笔记对话'});
+  const follow=thread.getByRole('textbox',{name:'追问'});
+  await follow.fill('下一步呢？');
+  await follow.press('Enter');
+  await thread.getByText('先集合，再确认时间。',{exact:true}).waitFor();
+  assert.equal(sent.length,2);
+  assert.deepEqual(sent[1].noteContext,sent[0].noteContext);
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(n=>n.id==='home').expansions);
+  assert.equal(saved.find(item=>item.id===sent[1].parentAnswerId)?.questionRequestId,sent[0].requestId);
+  assert.match(prompts[1].prompt,/先按预算筛选/);
+  assert.match(prompts[0].prompt,/集合点是西门/);
+  assert.match(prompts[0].prompt,/五分钟/);
+  assert.doesNotMatch(prompts[1].prompt,/预算150元|隐私|无需分享|蓝色通道已开|先排除超预算项/);
+
+  // Explicit references remain supported by the relay. The selection composer
+  // does not add these private notes and ideas to the user's request.
+  const [,whole,memo]=library.notes;
+  const start=memo.body.indexOf('预算150元');
+  const memoryRefs=[{kind:'passage',noteId:whole.id,revision:1,start:0,end:whole.body.length},
+    {kind:'passage',noteId:memo.id,revision:1,start,end:start+'预算150元'.length},
+    {kind:'idea',nodeId:'choice',title:'先排除超预算项',detail:'再比较时间'}];
+  let explicit;
+  await relayNoteQuestion({...sent[0],question:'按资料选一种走法',background:'同行两人',surrounding:sent[0].noteContext,memoryRefs},
+    {projectId:'personal-knowledge',connection:{connectionId:'synthetic',tool:'codex'},readLibrary:()=>library,
+      assist:async request=>{
+        explicit=request;
+        return {...request,sourceSessionId:'selected-stub',contextPolicy:'new-isolated-session',
+          toolPolicy:'read-only-isolated',noteConversation:'new',output:{answer:'先从西门集合。'}};
+      }});
+  for(const phrase of ['蓝色通道已开','集合点是西门','五分钟','预算150元','先排除超预算项','同行两人'])
+    assert.ok(explicit.prompt.includes(phrase),phrase);
+  assert.doesNotMatch(explicit.prompt,/隐私|无需分享/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS selected text and linked follow-up, unselected memory stays private, explicit relay references are scoped. Inference stubbed.');
 } finally {await browser.close()}
