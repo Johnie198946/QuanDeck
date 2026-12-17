@@ -85,5 +85,41 @@ try{
  await region.getByRole('button',{name:'返回概述'}).click();
  await region.locator('.qh-recap-count').click();
  assert.equal(await region.locator('.qh-recap-title').count(),data.rows.length);
+ await page.keyboard.press('Escape');
+ // A flex item can wrap its digits without ever overflowing its box.
+ // Check text fragments and containment on both sides of the column switch.
+ for(const total of [99,142,1000]){
+  await page.evaluate(async count=>{
+   const host=window.quandeckDesktop;
+   const review=structuredClone(await host.readActivityReview());
+   host.readActivityReview=async()=>review;
+   const archive=Object.values(review.days)[0];
+   while(archive.rows.length<count){
+    const id='trip-'+archive.rows.length;
+    const copy=structuredClone(archive.rows.find(r=>r.id==='stay'));
+    copy.id=id;
+    copy.sources[0].ref='entry:'+id;
+    archive.rows.push(copy);
+    archive.brief.topics[0].rowIds.push(id);
+   }
+   window.dispatchEvent(new Event('fixture-activity-change'));
+  },total);
+  const count=region.locator('.qh-recap-count');
+  await count.getByText(String(total),{exact:true}).waitFor();
+  for(const width of [1512,1440,1366,1280,1100,1080,1072,920,480,390,320]){
+   await page.setViewportSize({width,height:900});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   const result=await count.evaluate(el=>{
+    const figure=el.parentElement.getBoundingClientRect();
+    return [...el.querySelectorAll('strong,span')].map(node=>{
+     const range=document.createRange();
+     range.selectNodeContents(node);
+     const box=range.getBoundingClientRect();
+     return {parts:range.getClientRects().length,inside:box.left>=figure.left && box.right<=figure.right};
+    });
+   });
+   assert.deepEqual(result,[{parts:1,inside:true},{parts:1,inside:true}],total+' items at '+width+'px');
+  }
+ }
  assert.deepEqual(errors,[]);
 }finally{await browser.close()}

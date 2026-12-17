@@ -161,7 +161,7 @@ function RecapOverview({ items, unit, brief, status }: { items: Item[]; unit: st
     if (event.key === 'Escape' && showing) { event.stopPropagation(); close(); }
   }}>
     <div className="qh-recap-figure">
-      <button ref={all} type="button" className="qh-recap-count" {...total}>
+      <button ref={all} type="button" className="qh-recap-count" data-many={items.length >= 100 || undefined} {...total}>
         <strong>{items.length}</strong><span>{unit}</span><Icon name="chevron-right" size={15}/>
       </button>
       <button type="button" className="qh-recap-chart-label" {...total}>
