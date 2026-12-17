@@ -1,7 +1,7 @@
 import {isShareCover,linkPassage,readShare,sharedPaste} from './sharedLinks';
 import { observeSelectionGesture } from '../ui/selectionGesture';
 import { receiptPassage } from './receiptPassage';
-import { answerEmphasis } from './answerEmphasis';
+import { answerEmphasis, noteBlankLines } from './answerEmphasis';
 import { NoteWriterFigures, isAnswerFigure } from './NoteWriterFigures';
 import { legacyAnswerRoutes, itineraryKey } from '../../data/maps/noteRoutePins';
 import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,isCardCode,NoteBlocks,type BlockKind,type IdeaCardActions} from '../../../ui/workbench/NoteBlocks';
@@ -93,11 +93,19 @@ function codeWithIdeas(node:HTMLElement) {
   return output.join(block ? '\n\n' : '<!-- -->');
 }
 
+// Native edits can leave separate formatting runs touching after a deletion.
+// Keep their delimiters distinct without adding any selectable characters.
+function joinMarkdown(left: string, right: string) {
+  const marker = right[0];
+  const separate = (marker === '*' || marker === '~' || marker === '`') &&
+    left.endsWith(marker) && !left.endsWith('\\' + marker);
+  return separate ? left + '<!-- -->' + right : left + right;
+}
+
 function markdown(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeText(node.textContent ?? '');
   if (!(node instanceof HTMLElement) && !(node instanceof DocumentFragment)) return '';
-  const content = () => Array.from(node.childNodes).map(markdown).reduce((previous,next) =>
-    previous+(previous.endsWith('`') && next.startsWith('`') ? '<!-- -->' : '')+next,'');
+  const content = () => Array.from(node.childNodes).map(markdown).reduce(joinMarkdown, '');
   if (node instanceof DocumentFragment) return content();
   if(node.hasAttribute('data-note-result-tray'))return '';
   if(node.dataset.noteFigure)return '\n\n' + (node.dataset.figureOriginal ?? node.dataset.noteFigure) + '\n\n';
@@ -123,12 +131,15 @@ function markdown(node: Node): string {
     case 'BR': return '\n';
     case 'P': case 'DIV': return '\n\n' + content().trimEnd() + '\n\n';
     case 'H1': case 'H2': case 'H3': case 'H4': case 'H5': case 'H6': return '\n\n' + '#'.repeat(Number(tag.slice(1))) + ' ' + content().trim() + '\n\n';
-    case 'B': case 'STRONG': return '**' + content() + '**';
-    case 'EM': case 'I': return '*' + content() + '*';
-    case 'S': case 'STRIKE': case 'DEL': {
-      // GFM delimiters must touch non-whitespace on each side.
+    case 'B': case 'STRONG': case 'EM': case 'I': case 'S': case 'STRIKE': case 'DEL': {
+      // Chromium keeps the typing style around a <br> on Enter. Markdown
+      // delimiters need real text at both ends or the index counts them as text.
       const value = content();
-      return value.trim() ? value.replace(/^(\s*)([\s\S]*?\S)(\s*)$/, '$1~~$2~~$3') : value;
+      const text = value.trim();
+      if (!text) return value;
+      const mark = tag === 'B' || tag === 'STRONG' ? '**' : tag === 'EM' || tag === 'I' ? '*' : '~~';
+      const start = value.length - value.trimStart().length;
+      return value.slice(0,start) + mark + text + mark + value.slice(start + text.length);
     }
     case 'BLOCKQUOTE': return '\n\n' + content().trim().split('\n').map(line => '> ' + line).join('\n') + '\n\n';
     case 'OL': case 'UL': return '\n\n' + Array.from(node.children).filter(item => item.tagName === 'LI').map((item, index) => {
@@ -159,6 +170,7 @@ function markdown(node: Node): string {
 }
 export const writerBody = (editor: HTMLElement) => markdown(editor).replace(/\n{3,}/g, '\n\n').trim();
 export const plainNoteBody = (value: string) => value
+  .replace(/(?<=[*~])<!-- -->(?=[*~])/gu, '')
   .replace(/\[([^\]]*)\]\(<(https?:\/\/[^>]+)> "预览卡片"\)/g, '$1（$2）')
   .replace(/(?<!!)\[([^\]]*)\]\(attachment:[^)]+\)/g, '[附件 $1]')
   .replace(/!\[([^\]]*)\]\(attachment:[^)]+\)/g, (_, title: string) => '[图片 ' + title + ']')
@@ -168,7 +180,7 @@ export const plainNoteBody = (value: string) => value
 
 // The editor already contains the live text. Parse its Markdown only when the source index changes.
 const NoteSource = memo(function NoteSource({ text, legacyRoutes, answerStarts }: { text: string; legacyRoutes: ReadonlyMap<string,string>; answerStarts:ReadonlySet<string> }) {
-  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis, {starts:answerStarts}]]} rehypePlugins={[[markNoteSource,{isCardCode}]]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : key==='href' ? allowNoteHref(url) : allowLink(url)}
+  return (<ReactMarkdown skipHtml remarkPlugins={[remarkGfm, noteBlankLines, [answerEmphasis, {starts:answerStarts}]]} rehypePlugins={[[markNoteSource,{isCardCode}]]} urlTransform={(url, key) => (key === 'src' || key === 'href') && inlineId(url) ? url : key==='href' ? allowNoteHref(url) : allowLink(url)}
         components={{
           table: ({children,node,...props}) => <div className="qd-answer-table" data-note-block-end={node?.position?.end.offset}><table {...props}>{children}</table></div>,
           pre: ({children,node,...props}) => {

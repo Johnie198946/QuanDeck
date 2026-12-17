@@ -49,6 +49,17 @@ export function noteTaskKey(noteId: string, lineIndex: number, text: string) {
   return 'note-' + hashText(JSON.stringify([noteId, lineIndex, text]));
 }
 
+// A selection can start inside one emphasis run and end outside another.
+// Only use the visible prose when the source differs solely by formatting.
+// Keep links, code, attachments and structured Markdown with their targets.
+export function selectedTaskText(quote: string, visible?: string) {
+  if (!visible || (!quote.includes('<!-- -->') && !(quote.includes('\n') && quote.includes('**')))) return quote;
+  if (/^[ \t]*\*[ \t]/mu.test(quote)) return quote;
+  const text = visible.trim().replace(/\u00a0/gu, ' ').replace(/\n{3,}/gu, '\n\n');
+  const content = quote.replace(/(?<=[*~])<!-- -->(?=[*~])|\*+|~~|\s/gu, '');
+  return content && content === text.replace(/\s/gu, '') ? text : quote;
+}
+
 /** Separate two equal phrases selected at different points in the same line. */
 export function noteSelectionTaskKey(source: NoteSourceRef, text: string) {
   if (source.ideaRun) return 'note-'+hashText(JSON.stringify(['idea-card',source.noteId,source.ideaRun.cardId,

@@ -4,11 +4,24 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {answerEmphasis} from '../src/components/knowledge/answerEmphasis.ts';
+import {answerEmphasis, noteBlankLines} from '../src/components/knowledge/answerEmphasis.ts';
 
 function render(markdown) {
   return renderToStaticMarkup(createElement(ReactMarkdown, {remarkPlugins:[remarkGfm, answerEmphasis], skipHtml:true}, markdown));
 }
+
+test('only a standalone empty bold paragraph in a saved note is a blank line',()=>{
+  const note = source => renderToStaticMarkup(createElement(ReactMarkdown, {
+    remarkPlugins:[remarkGfm, noteBlankLines, answerEmphasis], skipHtml:true,
+  }, source));
+  for (const gap of ['**\n**', '**\r\n**']) {
+    assert.match(note('**开场**\n\n'+gap+'\n\n**结束**'), /<\/strong><\/p>\s*<p><br\s*\/>\s*<\/p>\s*<p><strong/);
+  }
+  for (const literal of ['\\*\\*\n\\*\\*','```md\n**\n**\n```','`**`','段落\n**\n**','**换行\n继续**','---']) {
+    assert.equal(note(literal),render(literal));
+  }
+  assert.match(render('**\n**'), /\*\*\n\*\*/);
+});
 
 test('short emphasized phrases become colored highlights while heading and long emphasis stay readable',()=>{
   const long = '这是一个比较长的段落。'.repeat(6);

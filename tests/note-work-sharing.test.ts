@@ -15,9 +15,25 @@ import {
 } from "../src/data/collaboration";
 import { noteWorkGuard, renderNoteWorkBoundary } from "../src/data/noteWorkSharing";
 import { noteRequirement, noteReplyDelivery } from "../src/data/noteRequirement";
-import { noteSelectionTaskKey, noteTaskKey } from "../src/data/noteTaskSource";
+import { noteSelectionTaskKey, noteTaskKey, selectedTaskText } from "../src/data/noteTaskSource";
 import { findNoteLogicGroups, noteLogicPrompt, validNoteDispatch, type NoteLogicStep } from "../src/data/noteDispatchLogic";
 import type { Snapshot } from "../src/data/types";
+
+{
+  const label = '会场安排：\n\n\n\n先联系讲者。\u00a0请重新排期';
+  const quote = '会场安排：**\n\n**\n**\n\n**先联系讲者。** 请重新排期';
+  assert.equal(selectedTaskText(quote, label), '会场安排：\n\n先联系讲者。 请重新排期');
+  assert.equal(selectedTaskText('甲**<!-- -->*乙', '甲乙'), '甲乙');
+  assert.equal(selectedTaskText(quote), quote);
+  assert.equal(selectedTaskText(quote, '错误的段落'), quote);
+  for (const [raw, displayed] of [
+    ['请读**\n\n[链接](https://example.org)', '请读\n\n链接'],
+    ['资料**\n\n![照片](attachment:pic)', '资料'],
+    ['**清单**\n\n* 讲台\n* 桌子', '清单\n讲台\n桌子'],
+    ['**代码**\n\n`**`', '代码\n\n**'],
+    ['**表格**\n\n| 项目 |\n| --- |\n| 数量 |', '表格\n\n项目\n数量'],
+  ]) assert.equal(selectedTaskText(raw, displayed), raw);
+}
 
 const memory = new Map<string, string>();
 let failSave = false;

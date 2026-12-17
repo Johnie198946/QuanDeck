@@ -66,6 +66,21 @@ function repair(node: AnswerNode, source: string): AnswerNode[] {
   return parts;
 }
 
+// Older writers saved <strong><br></strong> as a paragraph made of two
+// lines of **. Keep the original offsets, including for text after the gap.
+export function noteBlankLines() {
+  return (root: AnswerNode, file: { toString(): string }) => {
+    const source = file.toString();
+    for (const block of root.children ?? []) {
+      if (block.type !== 'paragraph' || !block.position) continue;
+      const {start, end} = block.position;
+      if (start.line + 1 === end.line && /^\*\*\r?\n\*\*$/u.test(source.slice(start.offset, end.offset))) {
+        block.children = [{type:'break'}];
+      }
+    }
+  };
+}
+
 export function answerEmphasis(options?: {starts?: ReadonlySet<string>}) {
   return (root: AnswerNode, file: { toString(): string }) => {
     const source = file.toString();

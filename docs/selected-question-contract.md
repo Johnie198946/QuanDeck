@@ -24,6 +24,8 @@
 
 ## 派工及兼容
 
+正文中的空格式行不产生可见字符。旧编辑器保存的独立空加粗段在编辑和全屏阅读时还原为空行，保留后续字符的原始偏移。跨段加粗或相邻格式的选区，派工时核对可见文字与原文，只有差异限于格式符和空白时才使用可见文字。来源仍保留精确的 Markdown 选段。链接、附件及表格保留原始内容。
+
 `src/data/noteTaskSource.ts` 的 `dispatchSourceKey` 是新登记的笔记与项目分析入口使用的共同来源键生成规则。整行、选段、回答与回执沿用既有指纹，历史登记继续通过 `matchesNoteTaskSource` 核对，重复文字按来源及位置区分。项目分析可批量生成任务并返回部分成功的编号。笔记可设置工作目录、Agent、排期和执行方式，经 `sendNoteDispatch` 认领后调用 `dispatchProjectTask`。重试前核对认领模式及已有执行的受理或停止状态。
 
 回归覆盖见 `desktop/assistant-protocol.test.mjs`、`desktop/knowledge-source.test.mjs`、`desktop/note-project-research.test.mjs`、`scripts/runtime/system-assistance.test.mjs` 和 `tests/note-work-sharing.test.ts`。

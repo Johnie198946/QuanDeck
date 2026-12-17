@@ -15,7 +15,7 @@ import { LinkCard, NoteFileCard, safeNoteUrl } from './NoteInlineCards';
 import { DeferredNoteImage } from './NoteThumbnail';
 import { NoteResultTray } from './NoteResultTray';
 import { NoteAnswerFigure } from './NoteAnswerBody';
-import { answerEmphasis } from './answerEmphasis';
+import { answerEmphasis, noteBlankLines } from './answerEmphasis';
 import { NoteAnswerCopyButton } from './NoteAnswerCopyButton';
 import { NoteCompletionChart } from './NoteWorkspaceAnswer';
 import { NotePictureTools } from './NotePictureTools';
@@ -236,7 +236,7 @@ export function NoteReader({ library, tableSizes, noteId, title, body, files, in
         return url ? <img src={url} data-note-image={fileId(typeof src === 'string' ? src : undefined)} alt={alt || '笔记插图'} /> : <span>{alt || '图片'}</span>;
       },
     };
-    return <ReaderAnswers.Provider value={answerCard}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm, [answerEmphasis,{starts:new Set(expansions?.map(a=>a.answer.trim().split('\n',1)[0]))}]]} rehypePlugins={[answerPlacement(value, expansions ?? [])]} components={components}
+    return <ReaderAnswers.Provider value={answerCard}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm, noteBlankLines, [answerEmphasis,{starts:new Set(expansions?.map(a=>a.answer.trim().split('\n',1)[0]))}]]} rehypePlugins={[answerPlacement(value, expansions ?? [])]} components={components}
       urlTransform={url => fileId(url) ? url : safeNoteUrl(url)}>{value}</ReactMarkdown></ReaderAnswers.Provider>;
   }
 

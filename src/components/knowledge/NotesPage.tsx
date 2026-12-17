@@ -59,7 +59,7 @@ import { addNoteTodo, collectNoteSelection, collectReceiptSelection, deleteKnowl
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
 import { noteDispatchFileChoices } from '../../data/noteDispatchPictures';
-import {noteAnswerTaskSource} from '../../data/noteTaskSource';
+import {noteAnswerTaskSource, selectedTaskText} from '../../data/noteTaskSource';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
 import { Icon } from '../ui/Icon';
@@ -454,7 +454,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     const prefix = year === new Date().getFullYear() ? '' : year+'年';
     setAgendaReceipt({text:'已加入日程 · '+prefix+month+'月'+day+'日 '+time});
   });
-  async function prepareDispatch(selection: NoteSelection, capturedBody: string, visibleLine?: string) {
+  async function prepareDispatch(selection: NoteSelection, capturedBody: string, {line, passageText}: {line?: string; passageText?: string} = {}) {
     let stored: KnowledgeNote | undefined;
     let localDraft = false;
     try {
@@ -495,7 +495,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       const url = !stored.attachments.some(saved => saved.id === file.id) && session.previews.get(file.id);
       return url ? [[file.id,url] as const] : [];
     })), noteId: stored.id, noteTitle: localDraft ? noteDisplayTitle(session.view.title,body) : stored.title,
-      text: visibleLine ?? quote, lineIndex, selection: anchor, selected: visibleLine === undefined, localDraft, todoId, sourceDueAt:todoId ? stored.todos?.find(todo=>todo.id===todoId)?.dueAt : undefined });
+      text: line ?? selectedTaskText(quote, passageText), lineIndex, selection: anchor, selected: line === undefined, localDraft, todoId, sourceDueAt:todoId ? stored.todos?.find(todo=>todo.id===todoId)?.dueAt : undefined });
     dismissPassage();
   }
 
@@ -504,7 +504,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     const line = lines[lineIndex];
     if (!line?.trim() || line !== expected) throw new Error('原行已变化，请重新选择');
     const offset = lines.slice(0,lineIndex).reduce((total,value) => total + value.length + 1, 0);
-    await prepareDispatch(makeSelection(body,offset,offset + line.length),body,text);
+    await prepareDispatch(makeSelection(body,offset,offset + line.length),body,{line:text});
   });
 
   const sendSelection = () => action(async () => {
@@ -521,7 +521,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         lineIndex:at===undefined ? anchor.lineIndex : saved.body.slice(0,at).split('\n').length-1,
         selection:anchor.selection ?? receiptSelection(anchor,saved.body),receiptSource:source});
       dismissPassage();
-    } else await prepareDispatch(passage.selection,view.body);
+    } else await prepareDispatch(passage.selection,view.body,{passageText:passage.label});
   });
 
   async function collectSelection(targets: Snapshot['project'][]) {
