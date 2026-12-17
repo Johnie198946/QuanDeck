@@ -51,8 +51,10 @@ export function DocumentMap({noteId,routes,readingKey,focusRoute,focusStop,camer
   const selected=targeted?focusStop:0;
   const cameraMode=cameraRevision===undefined?undefined:targeted?'stop':'overview';
   return <section className="qr-document-map" data-public-route={!!current.variants || undefined} aria-label="行程地图">
-    {options.length>1 && <label className="qr-document-route"><Icon name="map" size={15}/>选择路线
-      <select value={current.key} onChange={event=>{
+    {options.length>1 && <label className="qr-document-route" title={current.title}>
+      <Icon name="map" size={15}/><span aria-hidden="true">路线 {options.indexOf(current)+1}/{options.length}</span>
+      <Icon name="chevron-down" size={14}/>
+      <select aria-label="选择路线" value={current.key} onChange={event=>{
         rememberRoute(noteId,event.target.value);
         setChoice({key:event.target.value,focus:focusKey});
       }}>
@@ -60,7 +62,7 @@ export function DocumentMap({noteId,routes,readingKey,focusRoute,focusStop,camer
       </select></label>}
     <div className="qr-document-map-canvas">
       {current.variants ? <RouteMap noteMapView={view} key={current.key} routes={current.variants} onPlace={(index,place)=>onPlace(place,route,index)}/> :
-        <GoogleNoteMap view={view} preferLive={readingKey===current.key} route={route} selected={selected} cameraMode={cameraMode} cameraRevision={cameraRevision}
+        <GoogleNoteMap view={view} route={route} selected={selected} cameraMode={cameraMode} cameraRevision={cameraRevision}
           onSelect={(index,resolved)=>{
             const location=current.location;
             const saved=location?.itinerary?.stops ?? (location?.place?[location.place]:[]);

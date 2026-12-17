@@ -55,11 +55,11 @@ function positionLabels(pins:(Point|undefined)[],names:string[],width:number,hei
 
 const noGuides:Record<number,PlaceGuide> = {};
 
-export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,retryLabel='重试底图',showPhotos=true}:{
+export function RouteOutline({route,journeys,guides=noGuides,notice,segments,external,selected,onSelect,onRetry,centerSelected=false,showPhotos=true}:{
   /** Receipt-only labels and shapes. With just two endpoints the preview is a schematic, never navigation. */
   segments?:{caption:string;coordinates?:Point[]}[];
   route:GoogleNoteRoute;journeys?:JourneyReply[];guides?:Record<number,PlaceGuide>;showPhotos?:boolean;centerSelected?:boolean;notice:string;external?:{url:string;label:string};selected:number;
-  onSelect?:(i:number)=>void;onRetry?:()=>void;retryLabel?:string;
+  onSelect?:(i:number,point?:GoogleNotePoint)=>void;onRetry?:()=>void;
 }) {
   const area=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({width:400,height:300});
@@ -142,7 +142,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
   return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
-    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>{retryLabel}</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
+    <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
       <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
         points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke={t.roadReference?'#bb6417':segments?"var(--qr-ink,#000)":"var(--qr-accent)"} strokeDasharray={t.schematic?'1 7':t.walk?'5 4':undefined}
@@ -167,7 +167,7 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
         const label=labels[i];if(!label)return null;
         const photo=s.photo ?? guides[i]?.photos.find(p=>p.source?.startsWith('https://commons.wikimedia.org/'));
         return <button key={i} className="qd-outline-pin" type="button" aria-label={s.label} aria-pressed={i===selected} title={s.label}
-          style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i)}>
+          style={{left:label.x,top:label.y,width:label.w}} onClick={()=>onSelect?.(i,stops[i])}>
           {showPhotos && photo?<img src={photo.url} alt="" onError={e=>{e.currentTarget.hidden=true;}}/>:<small>{i+1}</small>}
           <Icon name={placeIcon(s.kind,s.label)} size={12}/><span>{s.label}</span>
         </button>;
@@ -178,11 +178,11 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
         {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
       </details>}
       {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
-        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
+        {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div></details>}
       {missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
         <small>尚未定位的地点</small>
-        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i)}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
+        {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div>}
       <small>{journeys?.some(j=>j.source==='Google Maps') && <span translate="no">Google Maps </span>}{rail && <><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html" target="_blank" rel="noreferrer">日本国土交通省铁路数据（裁剪）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small>
       {stops.some((s,i)=>s.photo || guides[i]?.photos.length) && <details><summary>照片来源</summary>{stops.map((s,i)=>{

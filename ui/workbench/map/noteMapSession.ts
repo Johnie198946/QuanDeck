@@ -3,20 +3,38 @@ import {createRoot, type Root} from 'react-dom/client';
 
 export type NoteMapView={noteId:string;routeKey:string;variant?:string;inline?:boolean;sequence?:boolean};
 type MapSession={node:HTMLDivElement;root:Root;view:NoteMapView;generation:number};
-const maxParked=2; // one side map and one active card
+// Inline cards come and go while reading. They must not displace a sidebar
+// when the reader returns from another note or from the library.
+const maxSidebars=2;
+const maxInline=1;
 const parked=new Map<string,MapSession>();
-// A transient frame (loading, quota or offline) must not lose a user's route choice.
-// Remember just the digest within this window, never stop names or directions.
+// Remember only explicit choices across launches. Never persist a frame URL,
+// coordinates, credentials or a note's text as a UI preference.
+const selectionKey='quandeck.note-map-selection.v1';
 const selected=new Map<string,string>();
+try {
+  const entries:unknown=JSON.parse(localStorage.getItem(selectionKey) ?? '[]');
+  if(Array.isArray(entries))for(const row of entries.slice(-64)){
+    if(Array.isArray(row) && row.length===2 && row.every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)))
+      selected.set(row[0],row[1]);
+  }
+} catch { /* Map selection still works in memory. */ }
+function saveSelections(){
+  try {
+    if(selected.size)localStorage.setItem(selectionKey,JSON.stringify([...selected]));
+    else localStorage.removeItem(selectionKey);
+  } catch { /* Local preferences may be disabled. */ }
+}
 export function rememberRoute(noteId:string,routeKey?:string){
-  selected.delete(noteId);
-  if(!routeKey)return;
-  selected.set(noteId,hashText(routeKey));
+  const id=hashText(noteId);
+  if(!selected.delete(id) && !routeKey)return;
+  if(routeKey)selected.set(id,hashText(routeKey));
   if(selected.size>64)selected.delete(selected.keys().next().value!);
+  saveSelections();
 }
 export function chosenRoute(noteId:string,options:readonly {key:string}[]) {
-  const selection=selected.get(noteId);
-  return selection&&options.find(item=>hashText(item.key)===selection)?.key;
+  const selection=selected.get(hashText(noteId));
+  return selection && options.find(item=>hashText(item.key)===selection)?.key;
 }
 let generation=0;
 const listeners=new Set<()=>void>();
@@ -28,15 +46,15 @@ export function subscribeNoteMapGeneration(change:()=>void) {
 export function invalidateNoteMaps() {
   generation++;
   selected.clear();
+  saveSelections();
   for(const key of parked.keys())evict(key);
   for(const change of listeners)change();
 }
-export function retainedNoteMap(key:string) {return parked.has(key);}
 export function lastNoteMapView(noteId:string) {
   return Array.from(parked.values()).reverse().find(session=>!session.view.inline && session.view.noteId===noteId)?.view;
 }
 export function pruneNoteMaps(noteId:string,routeKeys?:ReadonlySet<string>) {
-  if(!routeKeys)selected.delete(noteId);
+  if(!routeKeys)rememberRoute(noteId);
   for(const [key,{view}] of parked)
     if(view.noteId===noteId && (!routeKeys || !view.inline && !routeKeys.has(view.routeKey)))evict(key);
 }
@@ -92,5 +110,12 @@ export function releaseNoteMap(key:string,session:MapSession) {
   body.moveBefore(session.node,null);
   evict(key);
   parked.set(key,session);
-  if(parked.size>maxParked)evict(parked.keys().next().value!);
+  const inline=!!session.view.inline;
+  const peers=Array.from(parked).filter(([,entry])=>!!entry.view.inline===inline);
+  if(peers.length>(inline?maxInline:maxSidebars)){
+    // A note may have several non-replaceable views. Prefer the most
+    // recent view of each note before giving a second slot to any one.
+    const duplicate=peers.find(([,older],i)=>peers.slice(i+1).some(([,newer])=>older.view.noteId===newer.view.noteId));
+    evict((duplicate ?? peers[0])[0]);
+  }
 }

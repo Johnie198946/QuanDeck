@@ -4,7 +4,7 @@ import './place-map.css';
 import {useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {useOnline} from '../../../src/components/layout/useOnline';
 import {desktopHost, type GoogleNoteRoute, type GoogleNotePoint, type PlaceGuide} from '../../../src/integration/desktop';
-import {retainedNoteMap,attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
+import {attachNoteMap,noteMapGeneration,releaseNoteMap,subscribeNoteMapGeneration,type NoteMapView} from './noteMapSession';
 import {RouteOutline} from './RouteOutline';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {hashText} from '../../../src/data/contentHash';
@@ -44,7 +44,7 @@ function queries(route:GoogleNoteRoute):JourneyQuery[] {
 let baseLayerQuotaUntil=0;
 
 type CameraMode='overview'|'stop';
-type Props={defer?:boolean;preferLive?:boolean;cameraMode?:CameraMode;cameraRevision?:number;view?:NoteMapView;route:GoogleNoteRoute;selected?:number;onSelect?:(index:number,point?:GoogleNotePoint)=>void;publicDirections?:string};
+type Props={defer?:boolean;cameraMode?:CameraMode;cameraRevision?:number;view?:NoteMapView;route:GoogleNoteRoute;selected?:number;onSelect?:(index:number,point?:GoogleNotePoint)=>void;publicDirections?:string};
 
 export function GoogleNoteMap(props:Props) {
   const note=useContext(ReceiptNote);
@@ -63,16 +63,16 @@ export function GoogleNoteMap(props:Props) {
     snapshotOwner={noteId} request={request} retentionKey={retentionKey}/>;
 }
 
-function Viewport({view,defer,preferLive,route,selected=0,onSelect,publicDirections,cameraMode,cameraRevision,saved,request,snapshotOwner,retentionKey}:
+function withSavedPins(route:GoogleNoteRoute,saved?:SavedMap) {
+  if(!saved)return route;
+  const stops=routeStops(route).map((stop,i)=>({...stop,...saved.pins[i]}));
+  return {...route,stops};
+}
+
+function Viewport({view,defer,route,selected=0,onSelect,publicDirections,cameraMode,cameraRevision,saved,request,snapshotOwner,retentionKey}:
   Props & {saved?:SavedMap;request:string;snapshotOwner?:string;retentionKey?:string}) {
-  // A live, parked iframe keeps its camera. After process restart the saved
-  // drawing is the default. Never swap a live map out as its snapshot arrives.
-  const [live,setLive]=useState(()=>!!preferLive || !saved || !!retentionKey && retainedNoteMap(retentionKey));
-  // A switch from a comment to the sidebar releases the previous frame
-  // during commit, after the next surface's render.
-  useLayoutEffect(()=>{
-    if(preferLive || retentionKey && retainedNoteMap(retentionKey))setLive(true);
-  },[retentionKey,preferLive]);
+  // A snapshot supplies the drawing, never the decision to open the base map.
+  // Keep the sidebar live and only activate inline maps near the viewport.
   const container=useRef<HTMLDivElement>(null);
   const [inViewport,setInViewport]=useState(false);
   const primary=!!view && !defer;
@@ -104,17 +104,11 @@ function Viewport({view,defer,preferLive,route,selected=0,onSelect,publicDirecti
       document.removeEventListener('visibilitychange',update);
       setInViewport(false);
     };
-  },[online,primary,live]);
-  if(saved && (!online || !live)) {
-    const stops=routeStops(route).map((stop,i)=>({...stop,...saved.pins[i]}));
-    return <div className="qd-note-map-viewport">
-      <RouteOutline centerSelected={cameraMode==='stop'} showPhotos={false} route={{...route,stops}}
-        selected={selected} onSelect={index=>onSelect?.(index,stops[index])} journeys={saved.journeys}
-        notice={online?'已保存的地图':'离线地图'} onRetry={online ? ()=>setLive(true) : undefined} retryLabel="打开交互地图"/>
-    </div>;
-  }
+  },[online,primary]);
   return <div ref={container} className="qd-note-map-viewport">
-    {!online ? <RouteOutline centerSelected={cameraMode==='stop'} showPhotos={false} route={route} selected={selected} onSelect={onSelect} notice="当前离线，可以查看已保存的地点和路线顺序。"/>
+    {!online ? <RouteOutline centerSelected={cameraMode==='stop'} showPhotos={false} route={withSavedPins(route,saved)}
+        selected={selected} onSelect={onSelect} journeys={saved?.journeys}
+        notice={saved?'离线地图':'当前离线，可以查看已保存的地点和路线顺序。'}/>
       : visible && documentVisible && view && retentionKey ? <NoteMapSurface saved={saved} view={view} snapshotOwner={snapshotOwner} key={retentionKey} retentionKey={retentionKey} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : visible && documentVisible ? <MapContents saved={saved} snapshotOwner={snapshotOwner} cameraMode={cameraMode} cameraRevision={cameraRevision} request={request} selected={selected} onSelect={onSelect} publicDirections={publicDirections}/>
       : <div className="qr-place-prompt" role="status"><LoadingDots/>正在打开行程地图…</div>}
@@ -161,7 +155,7 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
   const nativeDirections=!!publicDirections && !initial?.journeys.some(leg=>leg.routes.length);
 
   const frame=useRef<HTMLIFrameElement>(null);
-  const [state,setState]=useState<{url?:string;error?:string;access?:'missing'|'unavailable';routeReady?:boolean;retryable?:boolean;fallback?:'quota'|'authorization'|'unavailable'}>({});
+  const [state,setState]=useState<{url?:string;ready?:boolean;error?:string;access?:'missing'|'unavailable';routeReady?:boolean;retryable?:boolean;fallback?:'quota'|'authorization'|'unavailable'}>({});
   const [saveFailed,setSaveFailed]=useState(false);
   const [journeyData,setJourneyData]=useState<JourneyReply[] | undefined>(initial?.journeys);
   const [guides,setGuides]=useState<Record<number,PlaceGuide>>({});
@@ -171,8 +165,7 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
   selection.current={selected,onSelect,cameraMode};
   useEffect(()=>{
     let active=true;
-    const route=JSON.parse(request) as GoogleNoteRoute;
-    if(initial)route.stops=routeStops(route).map((stop,i)=>({...stop,...initial.pins[i]}));
+    const route=withSavedPins(JSON.parse(request) as GoogleNoteRoute,initial);
     const host=desktopHost();
     const mapKey=hashText(request);
     let drawing:SavedMap=initial ?? {pins:{},journeys:[]};
@@ -262,6 +255,7 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
       } else if(msg?.mapReady===true){
         clearTimeout(timer);
         ready=true;
+        setState(previous=>previous.ready?previous:{...previous,ready:true});
         if(msg.replaceable && route.showSequence && frame.current)frame.current.dataset.replaceable='1';
         if(available)post({journeys:available});
         post({focusStop:selection.current.selected,camera:selection.current.cameraMode});
@@ -371,7 +365,7 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
   const fallbackReason=saveFailed?'地图保存失败。':state.error ?? (state.fallback==='quota'?'Google 底图今日额度已用完。':
     state.fallback==='authorization'?'Google 未授权显示底图。':'暂时无法连接 Google 底图。');
   if(state.fallback) {
-    const route=JSON.parse(request) as GoogleNoteRoute;
+    const route=withSavedPins(JSON.parse(request) as GoogleNoteRoute,initial);
     return <RouteOutline centerSelected={cameraMode==='stop'} route={route} journeys={journeyData} guides={guides} selected={selected} onSelect={onSelect}
       notice={fallbackReason} external={publicDirections?undefined:navigationLink(route,selected)}
       onRetry={!state.access && desktopHost()?.googleNoteMapFrame?retry:undefined}/>;
@@ -385,7 +379,14 @@ function MapContents({saved,snapshotOwner,request,selected,onSelect,publicDirect
     <iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 行程地图"
       src={state.url} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>
   </div>;
-  if(state.url)return <>{warning}<iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 地图" src={state.url}
-    sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/></>;
+  if(state.url || initial)return <div className="qd-route-map-swap">
+    {warning}
+    {state.url && <iframe ref={frame} data-note-map-frame className="qd-google-note-frame" title="Google 地图" src={state.url}
+      sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"/>}
+    {initial && !state.ready && <div data-map-opening className="qd-map-restoring">
+      <RouteOutline centerSelected={cameraMode==='stop'} route={withSavedPins(JSON.parse(request),initial)}
+        selected={selected} onSelect={onSelect} journeys={initial.journeys} showPhotos={false} notice="正在恢复 Google 地图…"/>
+    </div>}
+  </div>;
   return <div className="qr-place-prompt" data-map-opening role="status"><LoadingDots/>正在打开行程地图…</div>;
 }

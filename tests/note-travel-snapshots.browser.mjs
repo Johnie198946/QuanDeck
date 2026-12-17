@@ -27,10 +27,10 @@ try {
   },{title,key});
   await page.route('**/fixture-travel-map',route=>route.fulfill({contentType:'text/html',
     body:'<script>parent.postMessage({mapReady:true},location.origin);parent.postMessage({drawing:{pins:[[130,30],[131,31]]}},location.origin)</script>'}));
-  async function open() {
+  async function open(delayBase=false) {
     await page.reload();
     await library.click();
-    await page.evaluate(key=>{
+    await page.evaluate(({key,delayBase})=>{
       window.calls={checks:[],maps:0,routes:0,guides:0,artwork:0};
       window.quandeckDesktop={
         readKnowledge:async()=>localStorage.getItem(key),
@@ -47,12 +47,18 @@ try {
           const facts=name==='海滨酒店'?[{kind:'hours',text:'下午三点可入住。',title:name,url:'https://example.org/inn'}]:[];
           return {answer:JSON.stringify({name,facts}),sourceIds:[]};
         },
-        googleNoteMapFrame:async()=>{window.calls.maps++;return location.origin+'/fixture-travel-map';},
+        googleNoteMapFrame:async()=>{
+          window.calls.maps++;
+          if(delayBase && window.calls.maps===1)await new Promise((resolve,reject)=>{
+            window.failBase=()=>reject(new Error('Temporary map failure'));
+          });
+          return location.origin+'/fixture-travel-map';
+        },
         noteRouteChoices:async()=>{window.calls.routes++;return {routes:[{polyline:{geoJsonLinestring:{coordinates:[[130,30],[131,31]]}}}]};},
         notePlaceGuide:async()=>{window.calls.guides++;throw Error('Unexpected automatic check');},
         atlasArtGuides:async()=>{window.calls.artwork++;return [];},
       };
-    },key);
+    },{key,delayBase});
     await page.getByRole('button',{name:title,exact:true}).click();
   }
   const map=page.getByRole('tab',{name:'地图',exact:true});
@@ -63,6 +69,9 @@ try {
     await comments.click();
     await page.locator('[data-comment-id="answer:inns"].qn-comment-card').getByRole('button',{name:'回答详情'}).click();
     await answer.locator('.qtrip-receipt-places').waitFor();
+    await answer.locator('iframe[data-note-map-frame]').waitFor();
+    assert.equal(await page.locator('.qd-writer-content iframe[data-note-map-frame]').count(),0,
+      'choosing comments must not start an unrelated authored route in the editor');
   }
   await open();
   await map.click();
@@ -76,14 +85,17 @@ try {
   assert.equal((await calls()).checks.length,3);
   await open();
   await map.click();
-  await page.getByRole('button',{name:'打开交互地图',exact:true}).first().waitFor();
-  await page.getByRole('tabpanel',{name:'地图',exact:true}).locator('polyline').first().waitFor({state:'attached'});
+  const panel=page.getByRole('tabpanel',{name:'地图',exact:true});
+  const frame=panel.locator('iframe[data-note-map-frame]');
+  await frame.waitFor();
+  assert.deepEqual(await calls(),{checks:[],maps:1,routes:0,guides:0,artwork:0});
+  assert.equal(await panel.getByRole('button',{name:'打开交互地图'}).count(),0);
   await openAnswer();
   await answer.getByText('已保存 1 条资料').click();
   await answer.getByText('下午三点可入住。').waitFor();
   await answer.getByText('上次未找到可核实的信息。').waitFor();
   await answer.getByText('上次查验未完成。').waitFor();
-  assert.deepEqual(await calls(),{checks:[],maps:0,routes:0,guides:0,artwork:0});
+  assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
   if(out)await answer.screenshot({path:out+'/note-snapshots.png'});
   await page.evaluate(()=>{window.forceError=true;});
   await answer.getByRole('button',{name:'重新查验 海滨酒店'}).click();
@@ -93,12 +105,25 @@ try {
   await openAnswer();
   await answer.getByText('已保存 1 条资料').click();
   await answer.getByText('下午三点可入住。').waitFor();
-  assert.deepEqual(await calls(),{checks:[],maps:0,routes:0,guides:0,artwork:0});
+  assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
+  await answer.locator('iframe[data-note-map-frame]').evaluate(el=>{el.contentWindow.currentZoom=14;});
   await page.keyboard.press('Escape');
   await map.click();
-  await page.getByRole('button',{name:'打开交互地图',exact:true}).first().click();
-  await page.waitForFunction(()=>window.calls.maps>0);
-  assert.equal((await calls()).maps,1);
+  await frame.waitFor();
+  assert.equal((await calls()).maps,2,
+    'the sidebar and answer each opened once; returning to the sidebar reuses it');
+  assert.equal(await frame.evaluate(el=>el.contentWindow.currentZoom),14,'the selected answer keeps its own live view');
+  // A slow or failed SDK must keep the saved route visible the entire time.
+  await open(true);
+  await panel.getByText('正在恢复 Google 地图…').waitFor();
+  await panel.locator('polyline').first().waitFor({state:'attached'});
+  await page.evaluate(()=>window.failBase());
+  await panel.getByText('暂时无法连接 Google 底图。',{exact:false}).waitFor();
+  assert.equal(await panel.locator('polyline').count(),1);
+  await panel.getByRole('button',{name:'重试底图'}).click();
+  await frame.waitFor();
+  await panel.locator('.qd-route-outline').waitFor({state:'detached'});
+  assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
   assert.deepEqual(errors,[]);
-  console.log('PASS note-owned place results, empty and failed checks, explicit retry, saved map and no automatic lookups on restart.');
+  console.log('PASS note-owned place results, empty and failed checks, explicit retry, live map restored on restart, fallback and retry without new route or place requests.');
 } finally {await browser.close();}

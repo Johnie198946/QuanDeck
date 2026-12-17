@@ -43,11 +43,12 @@ try{
     });
     return {projectId,taskId};
   },{title,body,repository});
-  async function start(){
+  async function start(online=true){
     await page.reload();
     await btn('帮你记').click();
     await open.waitFor();
-    await page.evaluate(emptyTransit=>{
+    await page.evaluate(({emptyTransit,online})=>{
+      Object.defineProperty(navigator,'onLine',{configurable:true,value:online});
       const key='quandeck.personal-knowledge.v1';
       window.layers=[];
       window.addEventListener('message',event=>{if(event.data?.fixtureLayer)window.layers.push(event.data.fixtureLayer);});
@@ -67,9 +68,10 @@ try{
           return {source:'Google Maps',routes:[{polyline:{geoJsonLinestring:{coordinates:[[a.lon,a.lat],[(a.lon+b.lon)/2,(a.lat+b.lat)/2],[b.lon,b.lat]]}}}]};
         },
       };
-    },emptyTransit);
+    },{emptyTransit,online});
     await open.click();
   }
+  const documentId=()=>frame.evaluate(node=>node.contentWindow.documentId??=crypto.randomUUID());
   await start();
   await comments.click();
   await page.evaluate(async({projectId,taskId,repository,names})=>{
@@ -88,6 +90,7 @@ try{
   await frame.contentFrame().getByText('paths 2').waitFor();
   const calls=()=>page.evaluate(()=>window.calls);
   const first=await calls();
+  const firstDocument=await documentId();
   assert.equal(first.frames.length,1);
   assert.deepEqual(first.frames[0].stops.map(p=>p.label),names);
   assert.equal(first.frames[0].showSequence,true);
@@ -107,18 +110,57 @@ try{
   await open.click();
   await frame.waitFor();
   assert.deepEqual(await calls(),first);
+  assert.equal(await documentId(),firstDocument,'the document itself survived the move');
   await start();
-  await map.getByText(/已保存的地图/).first().waitFor();
+  // A renderer restart has no iframe to unpark. Restore the live layer
+  // without a manual opt-in and reuse both saved segments, including road references.
+  await frame.contentFrame().getByText('paths 2').waitFor();
+  assert.equal(await map.getByRole('button',{name:'打开交互地图'}).count(),0);
+  assert.equal(await map.getByRole('combobox').count(),0,'one route needs no switcher');
+  assert.equal((await calls()).frames.length,1);
+  assert.deepEqual((await calls()).legs,[]);
+  const restoredDocument=await documentId();
+  assert.notEqual(restoredDocument,firstDocument);
+  await page.screenshot({path:path.join(out,'reply-route-restart.png')});
+  await comments.click();
+  const commentFrame=comment.locator('iframe[data-note-map-frame]');
+  await commentFrame.contentFrame().getByText('paths 2').waitFor();
+  assert.equal(await commentFrame.evaluate(node=>node.contentWindow.documentId),restoredDocument);
+  await page.getByRole('tab',{name:'地图',exact:true}).click();
+  await frame.contentFrame().getByText('paths 2').waitFor();
+  assert.equal(await documentId(),restoredDocument);
+  assert.equal((await calls()).frames.length,1);
+  assert.deepEqual((await calls()).legs,[]);
+  // An interrupted save left only the last walk missing. Never request
+  // the bus segment again, even when it was saved as a road reference.
+  const bus=await page.evaluate(()=>{
+    const key='quandeck.personal-knowledge.v1';
+    const data=JSON.parse(localStorage.getItem(key));
+    const route=Object.values(data.notes[0].travelSnapshots.maps).find(item=>item.journeys.length===2);
+    route.journeys[1]={routes:[]};
+    localStorage.setItem(key,JSON.stringify(data));
+    return route.journeys[0];
+  });
+  await start();
+  await frame.contentFrame().getByText('paths 2').waitFor();
+  const repaired=await page.waitForFunction(()=>{
+    const maps=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].travelSnapshots.maps;
+    return Object.values(maps).find(item=>item.journeys.length===2 && item.journeys[1].routes.length);
+  });
+  assert.deepEqual((await repaired.jsonValue()).journeys[0],bus);
+  assert.deepEqual((await calls()).legs.map(leg=>leg.mode),['walking']);
+  assert.equal((await calls()).frames.length,1);
+  await start(false);
+  await map.getByText(/离线地图/).first().waitFor();
   assert.equal(await map.locator('polyline').count(),2);
   assert.equal(await map.getByText(/橙线为道路参考/).count(),emptyTransit?1:0);
   assert.deepEqual(await calls(),{frames:[],legs:[]});
-  await page.screenshot({path:path.join(out,'reply-route-restart.png')});
-  await comments.click();
-  await comment.locator('.qd-route-outline').waitFor();
-  assert.deepEqual(await calls(),{frames:[],legs:[]});
-  await btn('打开交互地图',comment).click();
-  await comment.locator('iframe[data-note-map-frame]').waitFor();
-  await comment.frameLocator('iframe[data-note-map-frame]').getByText('paths 2').waitFor();
+  await page.screenshot({path:path.join(out,'saved-offline.png')});
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+    window.dispatchEvent(new Event('online'));
+  });
+  await frame.contentFrame().getByText('paths 2').waitFor();
   assert.equal((await calls()).frames.length,1);
   assert.deepEqual((await calls()).legs,[]);
   assert.deepEqual(first.frames[0].stops.map(p=>p.glyph),['airplane','train','bed']);
@@ -173,9 +215,47 @@ try{
   await cards.first().getByRole('button',{name:'查看路线',exact:true}).click();
   await frame.contentFrame().getByText('paths 1').waitFor();
   assert.equal((await calls()).legs.length,count);
+  // The manual selector shows a short counter but keeps the full accessible
+  // option labels. Restore the selection even after the renderer is gone.
+  await start();
+  const chooser=map.getByRole('combobox',{name:'选择路线'});
+  await chooser.waitFor();
+  const labels=await chooser.locator('option').allTextContents();
+  const destination=labels.find(text=>text.endsWith(targets[2]));
+  assert.ok(destination);
+  await chooser.selectOption({label:destination});
+  await frame.contentFrame().getByText('paths 1').waitFor();
+  const preference=await page.evaluate(()=>localStorage.getItem('quandeck.note-map-selection.v1'));
+  assert.match(preference,/^\[\["[a-f0-9]{64}","[a-f0-9]{64}"\]\]$/);
+  await start();
+  await frame.contentFrame().getByText('paths 1').waitFor();
+  assert.equal(await selected.textContent(),destination);
+  assert.equal((await calls()).frames.length,1);
+  assert.equal((await calls()).frames[0].to.label,targets[2]);
+  assert.deepEqual((await calls()).legs,[]);
+  const finalId=await documentId();
+  const control=map.locator('.qr-document-route');
+  for(const width of [1440,1060,390,320]){
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await chooser.focus();
+    const visible=await control.evaluate(el=>{
+      const r=el.getBoundingClientRect(), target=el.querySelector('select');
+      return r.width<=145 && r.top>=0 && r.right<=innerWidth &&
+        document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===target;
+    });
+    assert.ok(visible,'compact switcher is reachable at '+width);
+    await page.screenshot({path:path.join(out,'routes-'+width+'.png')});
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await btn('展开地图').click();
+  await btn('退出全屏地图').click();
+  assert.equal(await documentId(),finalId);
+  assert.equal((await calls()).frames.length,1);
+  assert.deepEqual((await calls()).legs,[]);
   assert.deepEqual(failures,[]);
   console.log('PASS four routes, shared journey per active card, five POI categories, auto focus and explicit tab preference');
-  console.log('PASS receipt + Maps link + tab switch + note revisit: 1 map and '+first.legs.length+' provider calls. Reload: 2 persisted paths, 0 new calls.');
+  console.log('PASS receipt + Maps link + tab switch + note revisit: 1 map and '+first.legs.length+' provider calls. Restart and reconnect each restored 1 live map, 2 persisted paths, 0 new route queries.');
 } catch(e){
   for(const page of browser.contexts().flatMap(context=>context.pages())){
     console.error(await page.evaluate(()=>[...document.querySelectorAll('.qnr-record,.qr-directions,.qr-document-route')].map(el=>[el.className,el.getAttribute('data-expanded'),el.getAttribute('data-reading-route'),el.innerText.slice(0,56)])));

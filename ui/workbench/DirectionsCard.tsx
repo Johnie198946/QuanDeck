@@ -40,18 +40,26 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
   const root=useRef<HTMLElement>(null);
   const watch=detail?.routeReader?.watch;
   const active=!!root.current && detail?.routeReader?.active?.node===root.current;
-  const [inBody,setInBody]=useState(false);
+  const [surface,setSurface]=useState<'body'|'comment'|'answer'>();
+  const commentHost=detail?.commentHost;
   useEffect(()=>{
     const node=root.current;
-    // An authored timetable already belongs to DocumentMap. Reinterpreting
-    // its stops as a new directions reply can undo a manual route choice.
-    const remove=canSwitch && !inline && node && (detailed||node.closest('.qnr-inline-receipt')) ? watch?.(node,map) : undefined;
-    setInBody(!!remove);
+    // Activating the comments tab must not start other maps in the editor.
+    // A timetable in the text already has a map in the sidebar.
+    if(!node || !canSwitch || inline)return;
+    if(node.closest('dialog.qr-answer-panel')){setSurface('answer');return;}
+    if(commentHost?.contains(node)){setSurface('comment');return;}
+    const remove=detailed||node.closest('.qnr-inline-receipt') ? watch?.(node,map) : undefined;
+    setSurface(remove?'body':undefined);
     return remove;
-  },[canSwitch,inline,watch,routeKey,detailed]);
+  },[canSwitch,inline,watch,routeKey,detailed,commentHost]);
+  const inBody=surface==='body';
+  // The dialog and comment are alternate views of the sidebar route. Only
+  // the card in the text needs a second map alongside the sidebar.
   const view=note && {noteId:note.id,routeKey,...(inBody && {inline:true})};
   const canDraw=canSwitch && !!desktopHost()?.googleNoteMapFrame && !inline;
-  const live=interactive ?? (canDraw && (inBody?active:!!detail?.commentsActive && !detail.current));
+  const live=interactive ?? (canDraw && (inBody?active:surface==='answer' ||
+    surface==='comment' && !!detail?.commentsActive && !detail.current));
   const showFull=(source:HTMLElement,index?:number)=>detail?.open({
     kind:'place',presentation:'map',routeOnly:true,readOnly:true,mapRoute:map,place:map.stops?.[index??0],stopIndex:index,
   },source);
@@ -63,7 +71,7 @@ export function DirectionsCard({route}:{route:AtlasRouteInput}) {
       ].filter(Boolean).join(' · ')}</span>}
     </div>
     {(preview || live || mapped) && <div className="qr-directions-map" data-live={live||undefined}>
-      {live ? <GoogleNoteMap view={view} defer preferLive={inBody} route={map} selected={selected} onSelect={index=>{
+      {live ? <GoogleNoteMap view={view} defer route={map} selected={selected} onSelect={index=>{
           select(index);
           if(inBody && root.current)showFull(root.current,index);
         }}/> :

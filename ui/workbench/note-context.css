@@ -145,9 +145,14 @@
 .qr-note-context .qr-document-map[data-public-route] :is(.qd-google-note-frame,.qr-place-prompt) {
   flex: 1; height: auto; min-height: 0;
 }
-.qr-note-context .qr-document-route select { max-width: 165px; background: none; text-overflow: ellipsis; }
+.qr-note-context .qr-document-route:hover { background: var(--qr-hover); }
 .qr-note-context .qd-route-outline > header { padding-top: 59px; }
-.qr-note-context .qr-document-map:has(.qr-document-route) .qd-route-outline > header { padding-top: 94px; }
+@container map-panel (min-width: 480px) {
+  .qr-note-context:not([data-guide]) .qr-document-route { top: 15px; left: auto; right: 60px; }
+}
+@container map-panel (max-width: 479.99px) {
+  .qr-note-context .qr-document-map:has(.qr-document-route) .qd-route-outline > header { padding-top: 94px; }
+}
 @container editor-workspace (max-width: 420px) {
   .qr-context-bar { padding:8px; gap:6px; }
   .qr-context-switch button { padding:2px 7px; min-height:27px; font-size:13px; }

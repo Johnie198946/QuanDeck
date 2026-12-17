@@ -78,13 +78,13 @@ export function RouteMap({noteMapView,routes,onInsert,onPlace}: {noteMapView?:No
     {routeTools(()=>setExpanded(true))}
     {insertIssue && <p role="alert">{insertIssue}</p>}
     {map(noteMapView)}
-    <small>地图按打开时的路况和班次更新。</small>
+    <small>最新路况和班次请在 Google 地图中查看。</small>
     {expanded && <ReviewDialogFrame title="路线地图" caption={selected.stops[0]+' → '+selected.stops.at(-1)}
       large className="qps-route-map-dialog" close={()=>setExpanded(false)}>
       <div className="qps-route-map-detail">
         {routeTools()}
         <div className="qps-route-map-canvas">{map()}</div>
-        <small>地图按打开时的路况和班次更新。</small>
+        <small>最新路况和班次请在 Google 地图中查看。</small>
       </div>
     </ReviewDialogFrame>}
   </section>;
