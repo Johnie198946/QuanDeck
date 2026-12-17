@@ -2,7 +2,7 @@ import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/proje
 import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot } from './types';
 import { legacyNoteSources } from './noteTaskSource';
-import type { KnowledgeNote } from './knowledgeNotes';
+import { reportNoteEdits, type KnowledgeNote } from './knowledgeNotes';
 import type { ActivityReview } from './activityReview';
 
 export type ReportPeriod = 'day' | 'week' | 'month';
@@ -161,11 +161,10 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
   for (const note of notes) {
     if (note.archivedAt || 'projectAnalysisChat' in note) continue;
     const source = { date: '', title: note.title, note: note.id };
-    for (const [index, change] of (note.changes ?? []).entries()) {
-      const detail = (change.after || change.before || '').trim();
+    for (const [index, change] of reportNoteEdits(note).entries()) {
+      const detail = (change.after || (change.before ? '删除了' + change.field + '内容' : '')).trim();
       if (detail) add({ ...source, id: 'note:' + note.id + ':' + change.at + ':' + index, kind: 'note', detail: detail.slice(0, 650) }, change.at);
     }
-    if (!note.changes?.length) add({ ...source, id: 'note:' + note.id, kind: 'note', detail: note.body.trim().slice(0, 650) }, note.updatedAt);
     for (const todo of note.todos ?? []) {
       const owner=lookup(note.id,todo.id);
       for (const point of todo.progress ?? []) add({ ...source,...owner,...(owner&&{progressSource:'todo' as const}), id: 'todo:' + note.id + ':' + point.id, title: todo.text, todoId: todo.id,

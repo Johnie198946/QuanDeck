@@ -411,6 +411,22 @@ function bodyDeltas(before: string, after: string) {
   return result.length ? result : [textDelta(before, after)];
 }
 
+// A note's updatedAt also advances on read receipts, covers and todo progress.
+// Older snapshots are trustworthy only at their own revision times.
+export function reportNoteEdits(note: KnowledgeNote): NoteChange[] {
+  if (note.changes?.length) return note.changes;
+  const versions = note.history ?? [];
+  const first = versions[0];
+  const start = first ?? note;
+  const at = first?.at ?? note.createdAt;
+  const edits: NoteChange[] = [];
+  if (at && (first || note.revision === 1 || note.createdAt === note.updatedAt))
+    edits.push({at, field: '正文', before: '', after: start.body || start.title});
+  for (let i = 1; i < versions.length; i++)
+    edits.push(...changesBetween(versions[i-1], versions[i], versions[i].at));
+  return edits;
+}
+
 export function noteChanges(note: KnowledgeNote): NoteChange[] {
   if (Array.isArray(note.changes)) return note.changes;
   return note.history.flatMap((version, index) => {

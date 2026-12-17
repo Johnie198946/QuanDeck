@@ -35,7 +35,9 @@ const displayTime = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: 
 
 function openArchiveSource(ref: string, { notes, projects, onNote, onQuestion, onTask, onProject }: Props) {
   for (const note of notes) {
-    if (ref === 'note:' + note.id || ref === 'canvas:' + note.id) return () => onNote(note.id);
+    if (ref === 'note:' + note.id || ref === 'canvas:' + note.id || ref.startsWith('note:' + note.id + ':edit:') ||
+        ref.startsWith('note-record:' + note.id + ':')) return () => onNote(note.id);
+    if (ref.startsWith('note-outcome:' + note.id + ':')) return () => onNote(note.id, ref.slice(('note-outcome:' + note.id + ':').length));
     if (ref.startsWith('note-todo:' + note.id + ':')) return () => onNote(note.id, ref.slice(('note-todo:' + note.id + ':').length));
     if (ref.startsWith('note-answer:' + note.id + ':')) return () => onQuestion(note.id, ref.slice(('note-answer:' + note.id + ':').length));
     if (ref.startsWith('note-progress:' + note.id + ':') || ref.startsWith('project-chat:' + note.id + ':')) return () => onNote(note.id);

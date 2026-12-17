@@ -1,6 +1,6 @@
 import {dailyRecapEvidence} from '../src/data/projections/dailyRecapEvidence';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
-import type {KnowledgeLibrary} from '../src/data/knowledgeNotes';
+import type {KnowledgeLibrary, KnowledgeNote} from '../src/data/knowledgeNotes';
 import {weeklyWorkFacts} from '../src/data/weeklyWorkFacts';
 import {progressByTask} from '../src/data/projections/projectProgress';
 import assert from 'node:assert/strict';
@@ -109,4 +109,15 @@ assert.deepEqual(dailyRecapEvidence('2027-01-07','Asia/Shanghai',library,[recapP
 runtime.taskInputIds = ['another'];
 for(const rows of across())assert(!rows.some(row=>row.action==='reply'));
 assert.equal(dailyWorkReport(workReport([transfer],[],undefined,date,date,'Asia/Shanghai',true)).progress.length,0);
+
+const writing: KnowledgeNote = {id:'weekly',title:'项目进度',body:'周一确认',history:[],createdAt:'2027-01-03T03:00:00Z',updatedAt:earlier,
+  attachments:[],expansions:[],revision:1,todos:[{id:'progress',text:'约评审',lineIndex:0,dueAt:later,createdAt:'2027-01-03T03:00:00Z',
+    progress:[{id:'p1',at:earlier,text:'约好时间'}]}]};
+const dayRows=workReport([], [writing], undefined, date, date, 'Asia/Shanghai', true);
+assert.equal(dayRows.filter(row=>row.kind==='note').length,0,'progress does not redraft an older note');
+assert.ok(dayRows.some(row=>row.detail==='约好时间'));
+assert.ok(workReport([], [writing], undefined, '2027-01-03','2027-01-03','Asia/Shanghai').some(row=>row.detail==='周一确认'));
+const changed={...writing,revision:2,changes:[{field:'正文' as const,at:earlier,before:'',after:'周三修订'}]};
+assert.deepEqual(workReport([], [changed], undefined, date, date,'Asia/Shanghai').filter(row=>row.kind==='note').map(row=>row.detail),['周三修订']);
+
 console.log('PASS Daily report grouping, chronological evidence, public replies, disclosure, explicit next steps and time zone.');

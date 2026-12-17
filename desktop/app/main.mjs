@@ -327,7 +327,8 @@ async function ensureCore() {
       activityReview = createActivityReview({
         store, readLibrary: () => store.read('quandeck.personal-knowledge.v1', { notes: [], decisions: [] }),
         boards: module.methodBoards, projects: () => core.listProjects(), entries: module.scheduleEntries,
-        reconcileRows: module.reconcileRecapRows, extraFacts: module.dailyRecapEvidence, online: () => net.isOnline(),
+        reconcileRows: module.reconcileRecapRows, extraFacts: module.dailyRecapEvidence, noteEdits: module.reportNoteEdits,
+        online: () => net.isOnline(),
         dateInZone: module.dateInZone, dayBounds: module.dayBounds, nextDate: module.nextDate, scheduleDate: module.scheduleDate,
         connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections(), store.defaultAgentId() || undefined),
         assist: request => service.runtime.assist(request),
@@ -882,7 +883,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const previousLibrary = expected ? JSON.parse(expected) : { notes: [], decisions: [] };
     const previous = previousLibrary.notes;
     const noteSources = (library.deletedNoteIds ?? []).filter(id => !(previousLibrary.deletedNoteIds ?? []).includes(id))
-      .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'followup:' + id, 'project-chat:' + id, 'canvas:' + id]);
+      .flatMap(id => ['note:' + id, 'note-answer:' + id, 'note-todo:' + id, 'note-progress:' + id, 'note-record:' + id, 'note-outcome:' + id, 'followup:' + id, 'project-chat:' + id, 'canvas:' + id]);
     const oldActivity = noteSources.length ? store.storage.getItem(activityReviewKey) : null;
     const nextActivity = stripActivitySources(oldActivity, noteSources);
     const linkedProjects = changedRecordProjects(previous,library.notes);

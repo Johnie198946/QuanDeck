@@ -296,7 +296,7 @@ async function measureCapacity(card, limit) {
       };
       const sameHeight=capacity(false),pillLimit=capacity(true);
       const tested = {};
-      for (const n of [60,85,limit,120,160]) {
+      for (const n of [60,85,96,120,limit,160]) {
         probe(n,true);
         tested[n] = lines();
         fits &&= inside() && paragraph.textContent.length===n;

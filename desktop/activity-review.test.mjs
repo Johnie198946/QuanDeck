@@ -17,7 +17,7 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
   const options = {
     now: () => time, zone: () => 'Asia/Shanghai', dateInZone: localDate, nextDate: shift, dayBounds: bounds,
     store: { read: (_, fallback) => stored ? structuredClone(stored) : fallback, write: (_, value) => { stored = structuredClone(value); } },
-    readLibrary: () => { libraryReads++; return { notes: [{ id: 'a', title: '项目稿', body: '改完第一部分', updatedAt: noteAt }] }; },
+    readLibrary: () => { libraryReads++; return { notes: [{ id: 'a', title: '项目稿', body: '改完第一部分', changes: [{at:noteAt,field:'正文',after:'改完第一部分'}], updatedAt: noteAt }] }; },
     boards: library => library.boards ?? [],
     projects: async () => [{ project: { id: 'p', name: '项目稿', createdAt: noteAt }, tasks: {} }],
     entries: () => [{key: 'plan:p:s', title: '项目稿', done: true, at: Date.parse(noteAt)}],
@@ -29,6 +29,7 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
         { facts: [0, 1], target: 0, title: '原登记', progress: '已改完第一部分' },
         { facts: [2], target: -1, title: '梳理流程', progress: '新增操作步骤' },
       ] } : request.outputSchema.properties.pending ? {work:'修改项目稿并梳理流程。', result:'完成第一部分。', pending:'',
+          coverage:[{group:0,mention:'项目稿'},{group:1,mention:'梳理流程'}],
           highlights:{work:'修改项目稿',result:'完成第一部分',pending:''}}
         : { work: '改稿并梳理流程', strengths: '有可核对的进展', gaps: '复查记录不足', next: '补一次复查' };
       return { ...request, output, sourceSessionId: 'fixture', contextPolicy: 'new-isolated-session', toolPolicy: 'read-only-isolated' };
@@ -246,7 +247,8 @@ test('upgrade keeps older groups intact, supplements only yesterday, and purges 
   db.value=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:g']));
   assert.equal(scan.published().days[recapDate].brief,undefined);
   await scan.reconnect();
-  assert.doesNotMatch(requests.at(-1).prompt,/代收待核实/);
+  assert.equal(requests.length,1,'after the last verifiable source is removed no empty request is sent');
+  assert.equal(scan.published().days[recapDate].brief,undefined);
   const clean=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:n']));
   assert.deepEqual(clean.days[recapDate].rows,[]);
   assert.equal(clean.days[recapDate].brief,undefined);
@@ -256,7 +258,7 @@ test('upgrade keeps older groups intact, supplements only yesterday, and purges 
 test('keeps groups while invalid drafts retry; never clips a long answer and enforces the analysis receipt',async t=>{
   let attempt=0;
   const {requests,scan}=setup(t,undefined,{
-    readLibrary:()=>({notes:[{id:'n',title:'候车',updatedAt:at,body:'核实班次'}]}),
+    readLibrary:()=>({notes:[{id:'n',title:'候车',updatedAt:at,body:'核实班次',changes:[{at,field:'正文',after:'核实班次'}]}]}),
     assist:async (request,receive)=>{
       if(request.outputSchema.properties.groups)return receive(request,{groups:[{target:-1,facts:[0],title:'接驳',progress:'核实班次'}]});
       attempt++;
@@ -284,7 +286,7 @@ test('keeps groups while invalid drafts retry; never clips a long answer and enf
 test('a stale completion cannot overwrite an edit or restore a source removed while writing',async t=>{
   let title='初稿';
   const {scan,db}=setup(t,archive(),{
-    readLibrary:()=>({notes:[{id:'n',title,body:'核实班次',updatedAt:at}]}),
+    readLibrary:()=>({notes:[{id:'n',title,body:'核实班次',updatedAt:at,changes:[{at,field:'正文',after:'核实班次'}]}]}),
     assist:async (request,receive)=>{
       if(title==='初稿') title='二稿';
       else db.value=JSON.parse(stripActivitySources(JSON.stringify(db.value),['note:n']));
@@ -309,6 +311,108 @@ test('empty days do not call the Agent; an old empty day can gain its first publ
   await scan.reconnect();
   assert.equal(requests.length,2);
   assert.deepEqual(scan.published().days[recapDate].brief,narrative);
+});
+
+
+test('Wednesday uses authored changes, dated progress and clippings, never a touched Monday body', () => {
+  const monday = '2026-12-14T02:00:00Z';
+  const note = {id:'report',title:'周会记录',body:'周一已经开会并确认交付',createdAt:monday,updatedAt:at,
+    changes:[{at:monday,field:'正文',after:'周一已经开会并确认交付'}],
+    todos:[{id:'one',text:'评审安排',createdAt:monday,progress:[{id:'p',at,text:'联系了评审人'}]},
+      {id:'two',text:'演示手册',createdAt:at}],records:[{id:'a',title:'交通换乘',body:'接驳资料',createdAt:at}]};
+  const library={notes:[note,{id:'old',title:'旧文',createdAt:monday,updatedAt:at,body:'上周结论'}]};
+  const facts=dailyFacts(recapDate,library,[],[],localDate);
+  assert.deepEqual(facts.map(s=>s.ref).sort(),['note-progress:report:p','note-record:report:a','note-todo:report:two']);
+  assert.doesNotMatch(JSON.stringify(facts),/周一|上周结论/);
+  assert.match(JSON.stringify(facts),/联系了评审人/);
+  assert.match(JSON.stringify(facts),/收藏资料/);
+  assert.match(JSON.stringify(facts),/新建待办/);
+  assert.match(JSON.stringify(dailyFacts('2026-12-14',library,[],[],localDate)),/周一已经开会/);
+  note.changes.push({at,field:'正文',before:'已签约',after:''},{at:after,field:'标题',before:'周会记录',after:'次日新版'});
+  note.title='次日新版';
+  const wednesday=JSON.stringify(dailyFacts(recapDate,library,[],[],localDate));
+  assert.match(wednesday,/删除了正文内容/);
+  assert.doesNotMatch(wednesday,/已签约|次日新版/);
+});
+
+test('upgrade repairs stale detail and overview together, keeps Monday and canvas, and requires each group in the prose',async t=>{
+  const old=archive();
+  const monday='2026-12-14T03:00:00Z';
+  const stale={...source,detail:'旧的会议已汇报'};
+  const prior=old.days[recapDate];
+  prior.rows=[{...savedRow,details:['旧结论仍在等待'],sources:[stale]},
+    {id:'canvas',title:'场地',details:['已整理'],sources:[{ref:'canvas:board',module:'ideas',at,title:'场地',detail:'场地路线'}]}];
+  prior.brief={...narrative,work:'旧的会议已汇报。'};
+  prior.briefRefs=[stale.ref];
+  const before=structuredClone(old.days['2026-12-15']);
+  let available=false,round=0;
+  const notes=[{id:'n',title:'会议',createdAt:monday,body:'旧的会议已汇报',updatedAt:at,
+    changes:[{at:monday,field:'正文',after:'旧的会议已汇报'}],todos:[
+      {id:'t',createdAt:monday,text:'评审',progress:[{id:'p',at,text:'约定了评审时间'}]},
+      {id:'d',createdAt:at,text:'演示手册'}]}];
+  const good={work:'沟通了评审时间，梳理了演示手册和场地路线。',result:'取得了算力报价。',pending:'',
+    highlights:{work:'评审时间',result:'算力报价',pending:''},
+    coverage:['评审','演示手册','场地','算力报价'].map((mention,group)=>({mention,group}))};
+  const options={online:()=>available,readLibrary:()=>({notes}),
+    extraFacts:()=>[{ref:'task:p:t:event:1',title:'算力报价',detail:'任务公开回复 · 算力报价',at}],
+    assist:async (req,reply)=>{
+      assert.doesNotMatch(req.prompt,/旧的会议|旧结论/);
+      const data=JSON.parse(req.prompt.split('\n').at(-1));
+      if(req.outputSchema.properties.groups) {
+        assert.equal(data.evidence.length,4);
+        return reply(req,{groups:good.coverage.map(({mention})=>({title:mention,progress:'已记录'+mention,
+          target:-1,facts:data.evidence.filter(f=>f.title.includes(mention)).map(f=>f.index)}))});
+      }
+      assert.equal(data.groups.length,4);
+      assert.ok(req.outputSchema.properties.coverage);
+      if(!round++)return reply(req,{...good,work:'沟通了评审时间。'});
+      return reply(req,good);
+    },
+  };
+  const {scan,db,requests}=setup(t,old,options);
+  await scan.check();
+  assert.equal(requests.length,0);
+  assert.equal(scan.published().days[recapDate].brief,undefined);
+  assert.equal(scan.published().days[recapDate].rows.length,2,'details remain available offline');
+  available=true;
+  await scan.reconnect();
+  assert.equal(requests.length,3);
+  assert.match(requests.at(-1).prompt,/未能在概述/);
+  const updated=scan.published().days[recapDate];
+  assert.equal(updated.brief.work,good.work);
+  assert.equal(updated.rows.length,4);
+  assert.equal(updated.brief.coverage,undefined);
+  assert.doesNotMatch(JSON.stringify(updated),/旧的会议|旧结论/);
+  assert.deepEqual(db.value.days['2026-12-15'],before);
+  scan.stop();
+  const second=setup(t,db.value,options);
+  await second.scan.check();
+  assert.equal(second.requests.length,0);
+  assert.deepEqual(second.scan.published().days[recapDate],updated);
+});
+
+test('long days preserve the last edit and hide attachment paths from the model',()=>{
+  const note={id:'write',title:'记录',changes:Array.from({length:20},(_,i)=>({at,field:'正文',after:'修订'+i+'文'.repeat(50)}))};
+  note.changes.push({at,field:'正文',after:'最后确认 ![图](attachment:private-note-file)'});
+  const facts=dailyFacts(recapDate,{notes:[note]},[],[],localDate);
+  assert.ok(facts.length>1);
+  assert.match(facts[0].detail,/修订0/);
+  assert.match(facts.at(-1).detail,/最后确认/);
+  assert.doesNotMatch(JSON.stringify(facts),/private-note-file/);
+  assert.equal(new Set(facts.map(s=>s.ref)).size,facts.length);
+});
+
+test('current evidence replaces stale inferences, and an active thread cannot crowd out another topic',()=>{
+  const many=Array.from({length:80},(_,i)=>({...source,ref:'note:item'+i,title:'后续',detail:'追加说明'}));
+  const early={...source,ref:'note:first',title:'独立验证',detail:'设计稿已经验收'};
+  const {data}=briefInput(recapDate,[
+    {...savedRow,title:'昨日待确认',details:['旧判断未验收'],sources:[early,source]},
+    {...savedRow,title:'后续',sources:many}
+  ],[early,...many]);
+  assert.equal(data.groups.length,2);
+  assert.equal(data.notes.length,40);
+  assert.match(JSON.stringify(data),/设计稿已经验收/);
+  assert.doesNotMatch(JSON.stringify(data),/旧判断|昨日待确认|末班车/);
 });
 
 test('daily prose is bounded in Unicode characters; empty follow-ups, privacy and input budgets',()=>{
@@ -340,7 +444,7 @@ test('an app left running at midnight automatically reviews the previous local d
   let time=Date.parse(after)-100;
   const {scan,requests}=setup(t,undefined,{
     now:()=>time,dayBounds:day=>[...bounds(day),...bounds(shift(day))],
-    readLibrary:()=>({notes:[{id:'n',title:'接驳',body:'酒店接驳时间',updatedAt:at}]}),
+    readLibrary:()=>({notes:[{id:'n',title:'接驳',body:'酒店接驳时间',updatedAt:at,changes:[{at,field:'正文',after:'酒店接驳时间'}]}]}),
   });
   await scan.check();
   assert.equal(requests.length,0);
@@ -358,6 +462,7 @@ test('a malformed summary does not block the monthly report, and only the summar
   initial.days={[day]:{...initial.days[recapDate],date:day}};
   let valid=false;
   const {scan,requests}=setup(t,initial,{now:()=>Date.parse(next),
+    extraFacts:()=>[{ref:'task:p:t',title:'接驳',at:noteAt,detail:'首班安排'}],
     assist:async (req,receive)=>receive(req,req.outputSchema.properties.pending?
       (valid?narrative:{work:'1、现场安排'}):{work:'核实接驳',strengths:'晚班车',gaps:'寄存',next:'联系酒店'}),
   });
