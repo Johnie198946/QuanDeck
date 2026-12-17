@@ -1,0 +1,101 @@
+.qr-report .q-work-progress-review .q-review-agent {display:flex; align-items:center; gap:4px; color:var(--qr-review); font-weight:560}
+.qr-report .q-work-progress-review .q-review-agent button {font-size:12px; color:var(--qr-review); padding:1px 4px; font-weight:550}
+.qr-report .q-work-progress-review .q-review-agent button[aria-pressed=false] {color:var(--review-muted)}
+.q-review-summary {
+  padding:15px 21px; margin:0 0 19px; border:1px solid color-mix(in srgb,var(--qr-review) 16%,white); border-radius:14px;
+  font-size:14px; background:linear-gradient(130deg, color-mix(in srgb,var(--qr-review) 5%,white),color-mix(in srgb,var(--qr-info) 3%,white));
+}
+.qr-report[data-period=month] .q-review-summary {border-radius:10px; margin-bottom:14px; background:var(--qr-surface)}
+.q-review-summary .q-review-heading {margin-bottom:4px}
+.qr-report .q-review-summary .q-review-heading h3,.qr-report .q-review-summary .q-review-heading h3 svg {font-size:15px; color:var(--qr-review)}
+.qr-report .q-work-progress-review .q-review-heading button.q-review-personal {color:var(--review-muted); font-size:12px; margin-left:auto}
+.q-review-summary p {line-height:1.8; white-space:pre-wrap; margin:5px 0}
+.qr-report .q-work-progress-review .q-review-summary button.q-review-line {font-size:14px; line-height:1.72; padding:4px 0; width:100%; gap:12px; font-weight:430}
+.qr-report[data-period=month] .q-work-progress-review .q-review-summary button.q-review-line {font-size:13px}
+.q-work-progress-review .q-review-line > small {display:inline-flex; align-items:center; color:var(--review-tone); font-weight:580; padding:3px 9px; gap:4px; font-size:11px;
+  border-radius:999px; background:color-mix(in srgb,currentColor 9%,white); flex:none}
+.q-review-line > span {flex:1}
+.q-review-line > svg {color:var(--review-muted)}
+.q-review-metrics {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:22px}
+.q-review-metrics section {min-width:0; border:1px solid var(--review-rule); border-radius:11px; padding:14px 18px}
+.qr-report .q-review-metrics h4 {display:flex; align-items:center; gap:7px; font-weight:620; font-size:14px; margin:0}
+.q-review-metrics h4 small,.q-review-metrics h4 button {margin-left:auto}
+.qr-report .q-work-progress-review .q-review-metrics h4 button,.qr-report .q-work-progress-review .q-review-metrics .q-review-number {
+  color:var(--review-muted); font-size:12px; line-height:1.4; min-height:22px; gap:4px;
+}
+.qr-report .q-work-progress-review .q-review-metrics .q-review-number {display:inline-flex; align-items:baseline; line-height:1.2; gap:8px; margin-block:9px 13px}
+.q-review-number b {font-size:33px; font-weight:640; color:var(--qr-info); font-variant-numeric:tabular-nums}
+.q-review-metrics section:nth-child(2) .q-review-number b {color:var(--qr-success)}
+.q-review-bars,.q-review-legend {display:flex; gap:3px}
+.q-review-legend {gap:4px 18px; flex-wrap:wrap; margin-top:7px; align-items:center}
+.q-review-metrics button {--bar:color-mix(in srgb,var(--qr-info) 80%,white)}
+.q-review-metrics button:nth-child(2) {--bar:color-mix(in srgb,var(--qr-success) 60%,white)}
+.q-review-metrics button:nth-child(3) {--bar:color-mix(in srgb,var(--qr-info) 28%,white)}
+.q-review-metrics button[data-tone=jade] {--bar:color-mix(in srgb,var(--qr-success) 83%,white)}
+.q-review-metrics button[data-tone=amber] {--bar:color-mix(in srgb,var(--qr-warning) 42%,#ffcb60)}
+.qr-report .q-work-progress-review .q-review-metrics .q-review-bars button {
+  position:relative; flex:1; min-height:22px; border-radius:3px; background:transparent;
+}
+.q-review-bars button::after {content:""; position:absolute; inset:5px 0; background:var(--bar); border-radius:3px}
+.q-review-bars button:hover::after {filter:brightness(.88)}
+.qr-report .q-work-progress-review .q-review-metrics .q-review-legend button {color:var(--review-muted); font-size:12px; min-height:22px}
+.q-review-legend b {color:var(--qr-ink); font-weight:610}
+.q-review-legend button::before {content:""; flex:none; width:7px; height:7px; background:var(--bar); border-radius:2px}
+
+.q-review-changes {margin-top:21px}
+.qr-report .q-review-changes .qd-header-controls {overflow:auto}
+.qr-report .q-review-changes .qd-header-controls button {min-height:27px; flex:none; padding:4px 11px; font-size:12px; line-height:1.45}
+.q-review-fish {display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,20%); gap:17px; padding:16px;
+  border:1px solid var(--review-rule); border-radius:14px}
+.q-review-fish > div {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,1fr); grid-auto-flow:column;
+  position:relative; gap:24px 0; padding-inline:12px; min-width:0;
+}
+.q-review-fish > div[data-count="2"] {grid-template-columns:1fr; padding-left:14%}
+.q-review-fish > div::before {content:""; position:absolute; left:0; right:0; top:50%; height:1.5px; background:#a1aec3}
+.q-review-fish > div::after {content:""; position:absolute; top:50%; right:0; height:9px; width:9px;
+  border-right:2px solid #a1aec3; border-top:2px solid #a1aec3; transform:translateY(-40%) rotate(45deg)}
+.qr-report .q-work-progress-review .q-review-fish > div button {
+  display:grid; align-self:stretch; align-content:center; position:relative; margin-left:10%; margin-right:23%;
+  padding:4px 6px; gap:4px; font-weight:490; font-size:13px; line-height:1.6;
+}
+.q-work-progress-review .q-review-fish small {display:flex; align-items:center; gap:5px; color:var(--review-tone); font-size:12px; font-weight:600}
+.q-review-fish > div button::after {content:""; position:absolute; right:-28%; width:26%; height:calc(62% + 12px); top:38%;
+  background:linear-gradient(to top right,transparent 48%,var(--review-tone) 49%,var(--review-tone) 51%,transparent 52%); opacity:.65}
+.q-review-fish > div button:nth-child(even)::after {top:-12px; transform:scaleY(-1)}
+.q-review-fish > div button:nth-child(odd)::before {content:""; position:absolute; width:9px; height:9px; background:white;
+  border:2px solid var(--qr-info); border-radius:50%; right:calc(-28% - 4px); bottom:-17px; z-index:1}
+.qr-report .q-work-progress-review .q-review-fish button.q-review-result {display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:15px 12px; gap:8px; border-radius:12px; font-size:12px; line-height:1.5; color:var(--qr-info);
+  background:color-mix(in srgb,currentColor 6%,white)}
+.q-review-result strong {font-size:16px; line-height:1.4; font-weight:650}
+.qr-report .q-work-progress-review .q-review-fish button.q-review-result:hover {background:color-mix(in srgb,currentColor 10%,white)}
+@container report-reading (max-width:800px) {
+  .q-review-metrics {grid-template-columns:minmax(0,1fr)}
+  .q-review-fish {grid-template-columns:minmax(0,1fr); padding:14px; gap:12px}
+  .qr-report .q-review-fish > div,.qr-report .q-review-fish > div[data-count] {grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-auto-flow:row; padding:0 0 0 18px; gap:8px}
+  .q-review-fish > div::before {top:0; bottom:-8px; height:auto; width:1px; left:5px}
+  .q-review-fish > div::after {top:auto; bottom:-8px; left:1px; transform:rotate(135deg)}
+  .qr-report .q-work-progress-review .q-review-fish > div button {margin:0; padding:6px 2px}
+  .q-review-fish > div button:nth-child(n)::after {display:none}
+  .q-review-fish > div button:nth-child(n)::before {content:""; position:absolute; width:9px; height:9px; border-radius:50%; background:white; border:2px solid var(--review-tone); top:11px; left:-17px}
+}
+@container report-reading (max-width:540px) {
+  .q-review-summary {padding:12px}
+  .q-review-heading .q-review-personal {order:3; flex-basis:100%}
+  .q-review-metrics section {padding:12px}
+  .q-review-heading > small {max-width:100%}
+}
+.q-review-checks {margin-top:22px}
+.qr-report .q-review-checks h3 {align-items:center; font-size:16px; margin-bottom:8px}
+.q-review-checks svg {color:var(--qr-warning)}
+.qr-report .q-work-progress-review .q-review-checks button {display:grid; grid-template-columns:22% minmax(0,1fr) auto auto;
+  width:100%; gap:12px; align-items:start; padding:12px 14px; margin-block:7px; border-radius:12px;
+  background:color-mix(in srgb,var(--qr-warning) 5%,var(--qr-surface))}
+.q-review-checks button > span {display:grid; gap:5px}
+.q-review-checks button > small {align-self:center}
+.q-review-checks button > svg {align-self:center}
+@container report-reading (max-width:600px) {
+  .qr-report .q-work-progress-review .q-review-checks button {grid-template-columns:minmax(0,1fr) auto auto; gap:6px}
+  .q-review-checks button > span {grid-area:2 / 1 / auto / -1}
+}

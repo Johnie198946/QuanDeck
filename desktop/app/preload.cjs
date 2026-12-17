@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   compareKnowledge: (expected, value, reason) => ipcRenderer.invoke('knowledge-compare', expected, value, reason),
   onAgendaReminderClick,
   resumeActivityReview: () => ipcRenderer.invoke('activity-review-online'),
+  generateReportBrief: input => ipcRenderer.invoke('activity-report-brief', input),
   readActivityReview: () => ipcRenderer.invoke('activity-review'),
   onActivityReviewChange: callback => on('activity-review-changed', callback),
   recordActivityUsage: (module, seconds, control) => ipcRenderer.invoke('activity-usage', module, seconds, control),

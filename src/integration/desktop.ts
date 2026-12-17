@@ -1,5 +1,6 @@
 import type { AssistantQuestionBridge } from './assistantQuestions';
 export type WorkBuddyConnectionStage = 'installing' | 'checking' | 'authorizing' | 'waiting';
+import type { BriefInput } from '../data/reportBrief';
 import type { ActivityModule, ActivityReview } from '../data/activityReview';
 import type { Snapshot, OutputAttachment } from '../data/types';
 import type { GatewaySettings, AgentIncident } from './contracts';
@@ -45,6 +46,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;title?:string;description?:string;image?:string}>;
   lookupFlightReferences?(query: FlightQuery): Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
   resumeActivityReview?(): Promise<void>;
+  generateReportBrief?(input: BriefInput): Promise<unknown>;
   readActivityReview?(): Promise<ActivityReview | undefined>;
   onActivityReviewChange?(listener: () => void): () => void;
   recordActivityUsage?(module: ActivityModule, seconds: number, control?: string): Promise<void>;

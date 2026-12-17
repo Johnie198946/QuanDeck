@@ -14,7 +14,6 @@ type OpenEvidence = (rows: WeeklyFact[], button: HTMLButtonElement) => void;
 
 type WeeklyReportViewProps = {
   model: WeeklyReport;
-  summary?: string;
   open: OpenEvidence;
   feedback?: Partial<Record<WeeklyCard['kind'], WeeklyFeedback>>;
   onFeedback?: (kind: WeeklyCard['kind'], value: WeeklyFeedback) => void;
@@ -165,21 +164,16 @@ function CardChart({ card, open }: { card: WeeklyCard; open: OpenEvidence }) {
   }
 }
 
-export function WeeklyReportView({ model, summary, open, feedback, onFeedback }: WeeklyReportViewProps) {
+export function WeeklyReportView({ model, open, feedback, onFeedback }: WeeklyReportViewProps) {
   const cards = model.cards.filter(card => feedback?.[card.kind] !== 'ignored');
   const suppressed = model.cards.filter(card => feedback?.[card.kind] === 'ignored');
-  const summaryLines = summary?.trim() ? [summary.trim()] : model.summary;
   const metrics = model.metrics ?? [];
-  if (!cards.length && !suppressed.length && !summaryLines.length && !model.recommendations.length) return null;
+  if (!cards.length && !suppressed.length && !metrics.length && !model.recommendations.length) return null;
   return <div className="qr-week-view">
-    {summaryLines.length > 0 && <section className="qr-week-overview" aria-labelledby="qr-week-summary">
-      <h2 id="qr-week-summary">本周总结</h2>
-      <div>{summaryLines.map((line, index) => <p key={index}>{line}</p>)}</div>
-      {metrics.length > 0 && <ul className="qr-week-metrics">{metrics.map(metric =>
+    {metrics.length > 0 && <ul className="qr-week-metrics">{metrics.map(metric =>
         <li key={metric.label}><EvidenceButton rows={metric.evidence} open={open} className="qr-week-metric">
           <strong>{metric.value}</strong><span>{metric.label}</span>
         </EvidenceButton></li>)}</ul>}
-    </section>}
     {cards.length > 0 && <div className="qr-week-grid">
       {cards.map(card => <section className="qr-week-card" key={card.kind} aria-labelledby={'qr-week-' + card.kind}>
         <h3 id={'qr-week-' + card.kind}><Icon name={cardIcons[card.kind]} size={19}/>{card.title}</h3>

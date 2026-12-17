@@ -1,15 +1,3 @@
-.qr-report[data-period="week"] .qr-report-page {
-  padding-inline: clamp(16px, 2.4cqi, 36px);
-  padding-top: 12px;
-}
-.qr-report[data-period="week"] .qr-report-top {
-  height: 38px;
-  padding-inline: clamp(16px, 2.4cqi, 36px);
-}
-.qr-report[data-period="week"] .qr-report-tabs { margin-top: 14px; }
-.qr-report[data-period="week"] .qr-report-date { margin-block: 12px 20px; }
-.qr-report[data-period="week"] .qr-report-date-picker > span { text-wrap: balance; }
-
 .qr-week-view {
   --week-accent: var(--qr-info, #22599c);
   --week-soft: color-mix(in srgb, var(--week-accent) 7%, white);
@@ -21,16 +9,6 @@
   display: grid;
   gap: 14px;
 }
-.qr-week-overview {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 18px;
-  padding: 16px 20px;
-  border-radius: 14px;
-  background: var(--week-soft);
-}
-.qr-report .qr-week-overview h2,
 .qr-report .qr-week-next h2 {
   margin: 0;
   color: var(--week-ink);
@@ -38,18 +16,6 @@
   line-height: 1.5;
   letter-spacing: -.018em;
 }
-.qr-week-overview > div {
-  min-width: 0;
-  border-inline-start: 1px solid color-mix(in srgb, var(--week-accent) 19%, white);
-  padding-inline-start: 18px;
-}
-.qr-week-overview p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.58;
-  white-space: pre-wrap;
-}
-.qr-week-overview p + p { margin-top: 4px; }
 .qr-week-metrics { display: flex; flex-wrap: wrap; align-self: center; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
 .qr-week-metrics > li { padding-inline-start: 10px; border-inline-start: 1px solid color-mix(in srgb, var(--week-accent) 19%, white); }
 .qr-report .qr-week-view .qr-week-metric {
@@ -353,7 +319,6 @@
 }
 
 @container report-reading (max-width: 920px) {
-  .qr-week-overview { grid-template-columns: auto minmax(0, 1fr); }
   .qr-week-metrics { grid-column: 1 / -1; }
   .qr-week-metrics > li:first-child { padding-inline-start: 0; border-inline-start: 0; }
 }
@@ -362,9 +327,6 @@
   .qr-week-grid .qr-week-card:nth-child(n) { grid-column: 1; }
 }
 @container report-reading (max-width: 480px) {
-  .qr-report[data-period="week"] .qr-report-date-picker { font-size: 16px; }
-  .qr-week-overview { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px; }
-  .qr-week-overview > div { border: 0; padding: 0; }
   .qr-week-metrics { gap: 4px; }
   .qr-week-metrics > li { padding-inline-start: 4px; }
   .qr-report .qr-week-view .qr-week-metric { padding-inline: 4px; font-size: 11px; }

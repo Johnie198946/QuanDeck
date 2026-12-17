@@ -557,5 +557,5 @@ export function createActivityReview({ store, readLibrary, boards, projects, ent
   const timer = setInterval(check, 30_000);
   timer.unref();
   return { check, reconnect, stop() { stopped = true; clearInterval(timer); clearTimeout(midnightTimer); },
-    record, published, knowledgeChanged };
+    record, published, knowledgeChanged, reportBrief: ({prompt, schema}) => ask(prompt, schema) };
 }

@@ -1,33 +1,41 @@
 import {useEffect, useState} from 'react';
 import type {ReportFact} from '../../data/workReport';
+import {isPlace, type Claim} from '../../data/reportBrief';
+import {InsightText, places, type OpenEvidence as OpenSource} from './ReportClaim';
 import {dailyHeadings, dailyLabel, dailyReportSections, type DailyReport, type DailyDraft, type DailySection, type DailyTopic} from '../../data/dailyWorkReport';
 import {Icon, type IconName} from '../ui/Icon';
 import {StatusPill} from '../ui/StatusPill';
 import './daily-report.css';
 
 const symbols = {delivered: 'check-circle', progress: 'clock', decisions: 'check-square', attention: 'alert', next: 'arrow-right', context: 'folder'} as const satisfies Record<DailySection, IconName>;
-type OpenSource = (rows: ReportFact[], button: HTMLButtonElement) => void;
-function Topic({item, open}: {item: DailyTopic; open: OpenSource}) {
+function Topic({item, open, claims}: {item: DailyTopic; open: OpenSource; claims: Claim[]}) {
   const {rows, title, section, label} = item;
   const status = section === 'attention' ? 'waiting_reply' : section === 'progress' ? 'running'
     : rows[0].kind === 'submission' ? 'acknowledged' : 'done';
   const isNext = section === 'next';
-  return <button type="button" className="qr-day-topic" onClick={event => open(rows, event.currentTarget)}>
+  const related = claims.filter(claim => claim.rows.some(source => rows.some(row => source.id === row.id)));
+  const topic = related.find(claim => claim.kind === 'topic' && claim.text === item.detail && claim.title === title);
+  const place = related.find(isPlace);
+  const icon = place ? places[place.kind].icon : /航班|机场|飞机/.test(title) ? 'airplane' : symbols[section];
+  return <button type="button" className="qr-day-topic" onClick={event => open(rows, event.currentTarget, topic)}>
+    <span className="qr-day-icon"><Icon name={icon} size={18}/></span>
     <span className="qr-day-body">
       <span className="qr-day-subject">
         <strong>{isNext ? item.detail : title}</strong>
         {!isNext && section !== 'context' && section !== 'decisions' && <StatusPill view={status} label={label}/>}
       </span>
-      {!isNext && item.detail && <span className="qr-day-detail">{item.detail}</span>}
+      {!isNext && item.detail && <span className="qr-day-detail">{topic ? <InsightText claim={topic}/> : item.detail}</span>}
       <span className="qr-day-meta">
-        {[item.project !== title && item.project, isNext && title, section === 'context' && label, rows.length + ' 条记录'].filter(Boolean).join(' · ')}
+        {[item.project !== title && item.project, isNext && title, section === 'context' && label,
+          !topic && !isNext && item.detail && '记录摘录', rows.length + ' 条记录'].filter(Boolean).join(' · ')}
       </span>
     </span>
     <Icon name="chevron-right" size={15}/>
   </button>;
 }
 
-export function DailyReportView({model, draft, open, edit, finalized}: {
+export function DailyReportView({model, draft, open, edit, finalized, claims}: {
+  claims: Claim[];
   model: DailyReport; draft: DailyDraft; open: OpenSource; edit: () => void; finalized: boolean;
 }) {
   function section(key: DailySection, extra?: string) {
@@ -38,7 +46,7 @@ export function DailyReportView({model, draft, open, edit, finalized}: {
         {topics.length > 0 && !extra?.trim() && <small>{topics.length}</small>}
       </h3>
       {extra?.trim() && <p className="qr-report-copy">{extra}</p>}
-      {topics.map(item => <Topic key={item.id} item={item} open={open}/>)}
+      {topics.map(item => <Topic key={item.id} item={item} open={open} claims={claims}/>)}
     </section>;
   }
   const outcomes = section('delivered'), progress = section('progress');
@@ -57,7 +65,7 @@ export function DailyReportView({model, draft, open, edit, finalized}: {
     </div>}
     {model.context.length > 0 && <details className="qr-day-context">
       <summary>其他记录 · {model.context.length} 项</summary>
-      {model.context.map(item => <Topic key={item.id} item={item} open={open}/>)}
+      {model.context.map(item => <Topic key={item.id} item={item} open={open} claims={claims}/>)}
     </details>}
   </div>;
 }
@@ -87,7 +95,7 @@ export function CopyDailyReport({text, disabled}: {text: string; disabled: boole
   }}><Icon name={message === '已复制' ? 'check' : 'copy'} size={15}/>{message || '复制日报'}</button>;
 }
 
-export function dailyReportHtml(date: string, model: DailyReport, draft: DailyDraft, evidence: boolean) {
+export function dailyReportHtml(date: string, model: DailyReport, draft: DailyDraft, evidence: boolean, review = '') {
   const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const heading = '工作日报 · ' + date;
   const rows = new Map<string, ReportFact>();
@@ -100,6 +108,6 @@ export function dailyReportHtml(date: string, model: DailyReport, draft: DailyDr
     '<h1>' + escape(heading) + '</h1>' +
     body.map(({heading, lines}) => '<article>' + (heading ? '<h2>' + escape(heading) + '</h2>' : '') +
       lines.map(line => '<p>' + escape(line) + '</p>').join('') + '</article>').join('') +
-    (evidence && rows.size ? '<details><summary>证据摘录</summary>' + [...rows.values()].map(row => '<article><b>' +
+    review + (evidence && rows.size ? '<details><summary>证据摘录</summary>' + [...rows.values()].map(row => '<article><b>' +
       escape(row.title) + ' · ' + dailyLabel(row) + '</b><p>' + escape(row.detail) + '</p></article>').join('') + '</details>' : '') + '</html>';
 }

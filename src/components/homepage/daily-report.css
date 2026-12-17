@@ -1,22 +1,14 @@
 /* The daily brief reads as one page, with follow-ups beside the day's work. */
-.qr-report[data-period=day] .qr-report-page {
-  max-width: 1240px;
-  margin-inline: auto;
-  padding-top: clamp(18px, 2.7cqi, 34px);
-}
-.qr-report[data-period=day] .qr-report-date { margin-block: 10px 25px; }
-.qr-report[data-period=day] .qr-report-date-picker { font-size: 15px; color: var(--report-muted); font-weight: 500; }
-.qr-report[data-period=day] .qr-report-actions button { min-height: 34px; padding: 6px 13px; font-size: 13px; }
 .qr-day-final { color: var(--qr-success); font-size: 13px; font-weight: 600; }
 .qr-day { border-top: 1px solid var(--report-line); padding-top: 26px; }
 .qr-day-lead {
   max-width: 48em; margin: 0 0 28px; white-space: pre-wrap;
   font-size: clamp(17px, 2cqi, 22px); font-weight: 590; line-height: 1.65; letter-spacing: -.02em;
 }
-.qr-day-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(34px, 6cqi, 76px); }
+.qr-day-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .qr-day-grid > div { min-width: 0; }
 .qr-day-grid > div:empty { display: none; }
-.qr-day-grid > div:has(+ div:empty), .qr-day-grid > div:empty + div { grid-column: 1 / -1; }
+
 .qr-day-section { margin-bottom: 30px; min-width: 0; }
 .qr-day-section h3 { align-items: center; gap: 9px; margin: 0 0 8px; font-size: 18px; }
 .qr-day-section h3 small { font-size: 13px; min-width: 22px; padding-inline: 6px; background: var(--qr-hover, #f2f2f2); color: var(--report-muted); font-weight: 550; border-radius: 30px; text-align: center; line-height: 22px; }
@@ -27,11 +19,13 @@
 .qr-report .qr-day-topic {
   position: relative; box-sizing: border-box; width: calc(100% + 24px); margin-inline: -12px;
   border: 0; border-radius: 14px; padding: 15px 12px; justify-content: space-between;
-  gap: 16px; line-height: 1.5; text-align: left; font-weight: 400; background: transparent;
+  gap: 13px; line-height: 1.5; text-align: left; font-weight: 400; background: transparent;
 }
 .qr-day-topic + .qr-day-topic::before { content: ''; position: absolute; inset: 0 12px auto; border-top: 1px solid var(--report-line); }
 .qr-day-topic > svg { flex: none; color: var(--report-muted); }
-.qr-day-body { display: grid; min-width: 0; gap: 6px; overflow-wrap: anywhere; }
+.qr-day-icon { display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:11px;
+  align-self:flex-start; color:var(--day-color, var(--qr-info)); background:color-mix(in srgb,currentColor 8%, white); }
+.qr-day-body { flex:1; display: grid; min-width: 0; gap: 6px; overflow-wrap: anywhere; }
 .qr-day-subject { display: flex; align-items: baseline; gap: 5px 10px; flex-wrap: wrap; }
 .qr-day-subject strong { font-size: 16px; font-weight: 620; line-height: 1.55; }
 .qr-day-subject .qd-pill {
@@ -57,13 +51,8 @@
 }
 .qr-day-select input { accent-color: var(--report-ink); width: 16px; height: 16px; }
 .qr-day-select small { display: block; margin-bottom: 2px; color: var(--report-muted); font-size: 12px; font-weight: 400; }
-.qr-report[data-period=day] .qr-report-source-content h2 { font-size: 21px; }
 @container report-reading (max-width: 865px) {
   .qr-day-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .qr-report[data-period=day] .qr-report-page { grid-template-columns: minmax(0,1fr); grid-template-areas: 'heading' 'date' 'actions' 'panel'; }
-  .qr-report[data-period=day] .qr-report-date { margin-block: 9px 14px; flex-wrap: wrap; gap: 3px; }
-  .qr-report[data-period=day] .qr-report-actions { justify-content: flex-start; gap: 6px; margin-bottom: 20px; }
-  .qr-report[data-period=day] .qr-report-actions button { font-size: 12px; padding: 6px 10px; gap: 5px; }
   .qr-day { padding-top: 20px; }
   .qr-day-section { margin-bottom: 20px; }
 }

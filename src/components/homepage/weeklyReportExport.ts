@@ -52,7 +52,7 @@ function evidenceList(rows: ReportFact[], excerpts: boolean) {
   }).join('') + '</ul>';
 }
 
-export function weeklyReportHtml(range: string, through: string, end: string, text: Text, report: WeeklyReport, rows: ReportFact[], options: Options) {
+export function weeklyReportHtml(range: string, through: string, end: string, text: Text, report: WeeklyReport, rows: ReportFact[], options: Options, review = '') {
   const delivery = report.cards.find(card => card.kind === 'delivery');
   const legacyDelivery = rows.filter(row => !isWeekly(row) && isDelivery(row));
   const selected = report.cards.filter(card => card.kind === 'delivery' ? options.names : options.behavior);
@@ -77,5 +77,5 @@ export function weeklyReportHtml(range: string, through: string, end: string, te
     'table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #e1e1e1;text-align:left;padding:5px}' +
     'caption{text-align:left;color:#555}meter{max-inline-size:70px;width:65%}li{margin-bottom:.8rem}</style></head>' +
     '<body><h1>周报</h1><p>' + escape(range) + (through < end ? ' · 截至 ' + escape(through) : '') + '</p>' +
-    body + deliveryTotals(delivery, legacyDelivery) + charts + (legacy ? '<section><h2>原定稿记录</h2>' + legacy + '</section>' : '') + next + '</body></html>';
+    body + (options.names && options.behavior ? review : '') + deliveryTotals(delivery, legacyDelivery) + charts + (legacy ? '<section><h2>原定稿记录</h2>' + legacy + '</section>' : '') + next + '</body></html>';
 }

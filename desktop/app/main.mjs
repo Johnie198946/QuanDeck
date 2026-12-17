@@ -599,6 +599,12 @@ if (ownsInstance) app.whenReady().then(async () => {
       startIntake(args[2],result.taskId);
     return result;
   });
+  handle('activity-report-brief', async input => {
+    await ensureCore();
+    if (!activityReview) throw Error('工作汇报暂不可用');
+    const {reportBriefRequest} = await import('./workdeck-core.mjs');
+    return activityReview.reportBrief(reportBriefRequest(input));
+  });
   handle('activity-review-online', () => { void activityReview?.reconnect(); });
   handle('activity-review', async () => { await ensureCore(); return activityReview?.published(); });
   ipcMain.handle('activity-usage', (event, module, seconds, control) => {
