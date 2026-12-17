@@ -39,6 +39,13 @@ for (const change of [
 ]) assert.equal(readBrief(scope, {items: [{...claim, ...change}]}), undefined, JSON.stringify(change));
 assert.equal(readBrief(scope, {items: [claim, {...claim, refs: [42]}]})?.items.length, 1);
 assert.equal(readBrief(scope, {items: [{...claim, highlight: '不存在'}]})?.items[0].highlight, '');
+for (const highlight of ['待核对', '核对', '房型待核对', '']) {
+  const pending = readBrief(scope, {items: [{...claim, text: '云杉酒店房型待核对。', highlight}]})!.items[0];
+  assert.equal(pending.tone, 'amber');
+  assert(pending.highlight.includes('待核对'));
+}
+assert.equal(readBrief(scope, {items: [{...claim, text: '选择了云杉酒店，房型待核对。'}]})!.items[0].tone, 'jade');
+assert.equal(readBrief(scope, {items: [{...claim, text: '无需预订。', highlight: '无需预订'}]})!.items[0].tone, 'jade');
 assert.equal(readBrief(scope, {items: [null, false, 'hi']}), undefined);
 assert.equal(readBrief(scope, {items: Array(500).fill(claim)}), undefined);
 assert.equal(readBrief(scope, {items: [{...claim, kind: 'hotel', title: '云杉酒店'}]})?.items.length, 1);

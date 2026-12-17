@@ -85,7 +85,7 @@ try {
       add('step','周五签收样品','先检查外观，再确认批次。','检查外观','blue',sample);
       if (input.period === 'day') {
         add('topic','首日接驳与住宿','从京都站出发，入住日期尚待核对。','入住日期尚待核对','amber',travel);
-        add('hotel','苍松旅馆','已选择苍松旅馆，尚未预订。','尚未预订','amber',travel);
+        add('hotel','苍松旅馆','已选择苍松旅馆，尚未预订。','预订','jade',travel);
         add('place','京都站','上午在京都站抵达。','上午','blue',travel);
         add('food','河畔街','午餐待选店。','待选店','amber',travel);
         add('play','庭院漫步','下午可选庭院漫步。','可选','blue',travel);
@@ -126,7 +126,7 @@ try {
   await button('复制日报').click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /先确认抵达时间/);
   await report.locator('.q-review-place').first().click();
-  await source.getByText('尚未预订',{exact:true}).first().waitFor();
+  await source.locator('[data-answer-highlight="amber"]').filter({hasText:'尚未预订'}).first().waitFor();
   await source.locator('summary').filter({hasText:'原文摘录'}).click();
   await source.locator('.qn-note-excerpt strong').filter({hasText:'已选择苍松旅馆'}).first().waitFor();
   await screenshot('source');
