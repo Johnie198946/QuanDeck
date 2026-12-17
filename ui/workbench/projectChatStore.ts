@@ -44,6 +44,7 @@ export function updateChatTurn(projectId: string, id: string, attempt: string, p
   return write(projectId, rows => {
     const turn = rows.find(row => row.id === id);
     if (!turn || turn.attempt !== attempt) throw Error('这条消息已在另一个窗口更新。');
+    if (patch.status === 'answered' && turn.status !== 'answered') turn.answeredAt = new Date().toISOString();
     Object.assign(turn, patch);
   });
 }
@@ -66,10 +67,12 @@ export function saveReplyCollection(projectId:string,id:string,collected:boolean
         if(!folder)throw Error('目标收藏夹已移除，请重新选择。');
         folder.itemIds=[...new Set([...folder.itemIds,'saved:'+id])];
       }
+      if (!ids.has(id)) note.projectCollectionTimes={...note.projectCollectionTimes,[id]:new Date().toISOString()};
       ids.add(id);
       if(name?.trim()) note.projectCollectionNames={...note.projectCollectionNames,[id]:name.trim()};
     } else {
       ids.delete(id);
+      if(note.projectCollectionTimes) delete note.projectCollectionTimes[id];
       if(note.projectCollectionIndex){
         for(const folder of note.projectCollectionIndex.folders)folder.itemIds=folder.itemIds.filter(key=>key!=='saved:'+id);
         delete note.projectCollectionIndex.itemTags['saved:'+id];

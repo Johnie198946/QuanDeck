@@ -58,12 +58,13 @@ try{
   const row=schedule.getByRole('list',{name:'日程事项'}).getByRole('listitem').filter({hasText:'AI 核对报告'});
   await row.getByRole('button',{name:'查看日程 AI 核对报告',exact:true}).click();
   const detail=page.getByRole('dialog',{name:'AI 核对报告',exact:true});
-  await detail.getByRole('button',{name:'记录完成',exact:true}).click();
-  const completion=page.getByRole('dialog',{name:'记录结果'});
-  await completion.getByLabel('结果说明').fill('人工跟进结束');
-  await completion.getByRole('button',{name:'保存并完成日程'}).click();
+  await detail.getByRole('button',{name:'完成任务 · AI 核对报告',exact:true}).click();
+  const completion=page.getByRole('dialog').filter({has:page.getByRole('button',{name:'确认完成'})});
+  await completion.getByLabel(/完成说明/).fill('人工跟进结束');
+  await completion.getByRole('button',{name:'确认完成'}).click();
   await completion.waitFor({state:'detached'});
-  assert.equal(await detail.getByRole('button',{name:'记录完成'}).count(),0);
+  await detail.getByRole('button',{name:'重新打开 · AI 核对报告',exact:true}).waitFor();
+  assert.equal(await detail.getByRole('button',{name:'完成任务 · AI 核对报告'}).count(),0);
   await detail.getByRole('button',{name:'关闭详情'}).click();
   await taskArea.getByRole('button',{name:'甘特图',exact:true}).click();
   const gantt=page.locator('.qhg-task').filter({hasText:'AI 核对报告'});

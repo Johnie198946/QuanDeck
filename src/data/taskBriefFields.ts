@@ -1,3 +1,16 @@
+import { hashText } from './contentHash';
+import type { ProjectCollectionItem } from './projections/projectSpaceCollection';
+
+/** Copy only the visible excerpt. Files stay in the collection. A title match
+ * alone cannot attribute a task to one of several similar saved items. */
+export function collectionTaskReference(projectId: string, item: Pick<ProjectCollectionItem, 'id' | 'title' | 'text' | 'files'>) {
+  const title = item.title.trim().slice(0, 160).replace(/[\uD800-\uDBFF]$/, '') || '未命名资料';
+  const text = item.text.trim().replace(/!?\[([^\]]*)\]\((?:attachment:|data:|blob:)[^)]*\)/gi, '$1');
+  const excerpt = text.length > 5000 ? text.slice(0, 5000).replace(/[\uD800-\uDBFF]$/, '') + '…（节选）' : text;
+  const background = ['来自项目收藏《' + title + '》', excerpt, item.files?.length ? '附件保留在项目收藏中。' : ''].filter(Boolean).join('\n');
+  return { background, fingerprint: hashText(JSON.stringify([projectId, item.id, background])) };
+}
+
 export const automaticAcceptanceCriterion = '根据任务目标拟定可核验的标准，逐项核对成果并说明依据。';
 
 export function isDefaultAcceptanceCriterion(text: string) {
@@ -10,6 +23,7 @@ export interface TaskBriefFields {
   plan: string;
   deliverable: string;
   criteria: string[];
+  collectionFingerprint?: string;
 }
 
 export function readTaskBriefFields(input: unknown): TaskBriefFields {
@@ -21,7 +35,9 @@ export function readTaskBriefFields(input: unknown): TaskBriefFields {
   };
   if (!Array.isArray(value.criteria) || value.criteria.length > 50 ||
       value.criteria.some(item => typeof item !== 'string' || item.length > 2000)) throw Error('验收标准最多 50 条，每条最多 2000 字。');
-  return {background:field('background'),plan:field('plan'),deliverable:field('deliverable'),
+  const ref = value.collectionFingerprint;
+  return {...(typeof ref === 'string' && /^[a-f0-9]{64}$/.test(ref) && {collectionFingerprint:ref}),
+    background:field('background'),plan:field('plan'),deliverable:field('deliverable'),
     criteria:value.criteria.map(item=>item.trim()).filter(Boolean)};
 }
 

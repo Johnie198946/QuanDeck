@@ -1,5 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react';
-import type { ActivityModule, ActivityReview, DailyBrief } from '../../data/activityReview';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ActivityModule, ActivityReview, DailyBrief, DailyParagraph, DailyTopic } from '../../data/activityReview';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
 import type { Snapshot } from '../../data/types';
 import { reconcileRecapRows, workCategory, type WorkCategory } from '../../data/dailyRecap';
@@ -33,7 +33,9 @@ const moduleIcons: Record<ActivityModule, IconName> = {
 const displayDate = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short', timeZone: 'UTC' });
 const displayTime = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-function openArchiveSource(ref: string, { notes, projects, onNote, onQuestion, onTask, onProject }: Props) {
+function openArchiveSource(ref: string, { notes, projects, onNote, onQuestion, onTask, onProject }: Props, owner?: string) {
+  if (owner && (ref.startsWith('note-record:') || ref.startsWith('project-chat:') || ref.startsWith('note:project-analysis-')) &&
+      projects.some(({ project }) => project.id === owner && !project.deletedAt)) return () => onProject(owner);
   for (const note of notes) {
     if (ref === 'note:' + note.id || ref === 'canvas:' + note.id || ref.startsWith('note:' + note.id + ':edit:') ||
         ref.startsWith('note-record:' + note.id + ':')) return () => onNote(note.id);
@@ -61,16 +63,19 @@ function openArchiveSource(ref: string, { notes, projects, onNote, onQuestion, o
   }
 }
 
-function BriefParagraph({ brief }: { brief: DailyBrief }) {
-  const tones = { work: 'blue', result: 'jade', pending: 'amber' };
+const tones = { work: 'blue', result: 'jade', pending: 'amber' };
+
+function Highlight({ text, phrase, kind }: { text: string; phrase?: string; kind: DailyTopic['kind'] }) {
+  if (!phrase || !text.includes(phrase)) return text;
+  const start = text.indexOf(phrase);
+  return <>{text.slice(0, start)}<strong data-answer-highlight={tones[kind]}>{phrase}</strong>{text.slice(start + phrase.length)}</>;
+}
+
+function BriefParagraph({ brief }: { brief: DailyParagraph }) {
   return <p className="qh-recap-prose qd-answer-content" aria-label="工作概述">
-    {(['work', 'result', 'pending'] as const).map(field => {
-      const text = brief[field];
-      const phrase = brief.highlights?.[field];
-      if (!text || !phrase || !text.includes(phrase)) return text;
-      const start = text.indexOf(phrase);
-      return <span key={field}>{text.slice(0, start)}<strong data-answer-highlight={tones[field]}>{phrase}</strong>{text.slice(start + phrase.length)}</span>;
-    })}
+    {(['work', 'result', 'pending'] as const).map(field =>
+      <Highlight key={field} text={brief[field]} phrase={brief.highlights?.[field]} kind={field}/>
+    )}
   </p>;
 }
 
@@ -101,7 +106,12 @@ function RecapItem({ item, expanded }: { item: Item; expanded?: boolean }) {
 }
 
 function RecapOverview({ items, unit, brief, status }: { items: Item[]; unit: string; brief?: DailyBrief; status: string }) {
-  type Filter = WorkCategory | 'all' | { item: string };
+  type Filter = WorkCategory | 'all' | { item: string } | { topic: number };
+  const topics = brief && 'topics' in brief ? brief.topics : undefined;
+  const [expandedTopics, setExpandedTopics] = useState(false);
+  const topicButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const back = useRef<HTMLButtonElement>(null);
+  const restore = useRef<number | undefined>(undefined);
   const [filter, setFilter] = useState<Filter>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const all = useRef<HTMLButtonElement>(null);
@@ -117,17 +127,30 @@ function RecapOverview({ items, unit, brief, status }: { items: Item[]; unit: st
     else groups.set(category, [item]);
   }
   const distribution = Array.from(groups).sort((a, b) => b[1].length - a[1].length);
-  const single = typeof filter === 'object' ? items.find(item => item.id === filter.item) : undefined;
+  const single = typeof filter === 'object' && 'item' in filter ? items.find(item => item.id === filter.item) : undefined;
+  const topic = typeof filter === 'object' && 'topic' in filter ? topics?.[filter.topic] : undefined;
   const active = typeof filter === 'string' && (filter === 'all' || groups.has(filter)) ? filter : undefined;
-  const visible = single ? [single] : active && active !== 'all' ? groups.get(active)! : items;
-  const showing = !!(single || active);
+  const visible = topic ? items.filter(item => topic.rowIds.includes(item.id))
+    : single ? [single] : active && active !== 'all' ? groups.get(active)! : items;
+  const showing = !!(topic || single || active);
+  useLayoutEffect(() => {
+    if (topic) back.current?.focus({ preventScroll: true });
+    if (!showing && restore.current !== undefined) {
+      (topicButtons.current[restore.current] ?? all.current)?.focus({ preventScroll: true });
+      restore.current = undefined;
+    }
+  }, [topic, showing]);
   function toggle(key: Filter, button: HTMLButtonElement) {
     trigger.current = button;
-    const same = typeof key === 'string' ? active === key : single?.id === key.item;
+    const same = typeof key === 'string' ? active === key : 'item' in key && single?.id === key.item;
     setFilter(same ? undefined : key);
   }
   function close() {
     setFilter(undefined);
+    if (typeof filter === 'object' && 'topic' in filter) {
+      restore.current = filter.topic;
+      return;
+    }
     (trigger.current?.isConnected ? trigger.current : all.current)?.focus({preventScroll: true});
   }
   const total = {
@@ -161,20 +184,36 @@ function RecapOverview({ items, unit, brief, status }: { items: Item[]; unit: st
       </div>
     </div>
     <div id={panelId} className="qh-recap-reading">
-      {!showing ? brief
-        ? <BriefParagraph brief={brief}/>
+      {!showing ? topics
+        ? <div className="qh-recap-topics" role="group" aria-label="按主题阅读工作概述">
+          {topics.slice(0, expandedTopics ? undefined : 4).map((section, index) =>
+            <button type="button" className="qh-recap-topic" key={section.rowIds.join('|')}
+              ref={node => { topicButtons.current[index] = node; }}
+              onClick={event => toggle({topic: index}, event.currentTarget)}>
+              <span className="qd-answer-content"><b>{section.title}</b>
+                <Highlight text={section.summary} phrase={section.highlight} kind={section.kind}/>
+              </span>
+              <Icon name="chevron-right" size={14}/>
+            </button>
+          )}
+          {topics.length > 4 && <button type="button" className="qh-recap-more" aria-expanded={expandedTopics}
+            onClick={() => setExpandedTopics(!expandedTopics)}>
+            {expandedTopics ? '收起更多主题' : '再看 ' + (topics.length - 4) + ' 个主题'}<Icon name="chevron-down" size={14}/>
+          </button>}
+        </div>
+        : brief && !('topics' in brief) ? <BriefParagraph brief={brief}/>
         : <div className="qh-recap-placeholder">
           <p role="status" className="qh-recap-status">{status || '这天仅保存了工作明细。'}</p>
           <button type="button" onClick={() => setFilter('all')}>查看明细<Icon name="chevron-right" size={14}/></button>
         </div>
         : <>
           <div className="qh-recap-filter">
-            <span role="status">{single ? '工作详情' : active && active !== 'all' ? categories[active] : '全部'} · {visible.length} {unit}</span>
+            <span role="status">{topic ? topic.title : single ? '工作详情' : active && active !== 'all' ? categories[active] : '全部'} · {visible.length} {unit}</span>
             {active !== 'all' && <button type="button" onClick={() => { setFilter('all'); all.current?.focus({preventScroll:true}); }}>显示全部</button>}
-            <button type="button" onClick={close}>{brief ? '返回概述' : '收起明细'}</button>
+            <button ref={back} type="button" onClick={close}>{brief ? '返回概述' : '收起明细'}</button>
           </div>
-          <div className="qh-recap-items" key={single?.id ?? active}>
-            {visible.slice(0, 3).map(item => <RecapItem item={item} expanded={!!single} key={item.id}/>)}
+          <div className="qh-recap-items" key={topic?.rowIds.join('|') ?? single?.id ?? active}>
+            {visible.slice(0, 3).map(item => <RecapItem item={item} expanded={!!single || (!!topic && visible.length === 1)} key={item.id}/>)}
             {visible.length > 3 && <details className="qh-recap-rest"><summary aria-controls={restId}>
               其余 {visible.length - 3} {unit}<Icon name="chevron-down" size={13}/>
             </summary><div id={restId}>{visible.slice(3).map(item => <RecapItem item={item} key={item.id}/>)}</div></details>}
@@ -193,9 +232,12 @@ export function DailyRecap(props: Props) {
   const archive = review?.days[date];
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const facts = useMemo(() => archive ? [] : workReport(projects, notes, undefined, date, date, zone), [archive, projects, notes, date, zone]);
-  const rows = useMemo(() => archive ? reconcileRecapRows(archive.rows, projects) : [], [archive, projects]);
+  // Topic links refer to the reconciled archive. Later task changes must not
+  // regroup those IDs and orphan the links in an existing daily summary.
+  const rows = useMemo(() => !archive ? [] : archive.brief && 'topics' in archive.brief
+    ? archive.rows : reconcileRecapRows(archive.rows, projects), [archive, projects]);
   const items: Item[] = archive ? rows.map(row => ({ ...row,
-    sources: row.sources.map(source => ({ ...source, label: activityModuleNames[source.module], open: openArchiveSource(source.ref, props) })),
+    sources: row.sources.map(source => ({ ...source, label: [activityModuleNames[source.module], source.projectName].filter(Boolean).join(' · '), open: openArchiveSource(source.ref, props, source.projectId) })),
   })) : facts.map(fact => ({ id: fact.id, title: fact.title, details: [fact.detail || kindLabels[fact.kind]],
     sources: [{ ref: fact.id, module: fact.note ? 'notes' : 'projects', title: fact.title, label: [kindLabels[fact.kind], fact.projectName].filter(Boolean).join(' · '),
       open: fact.task && fact.project ? () => onTask(fact.project!, fact.task!, fact.item, fact.output)

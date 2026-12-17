@@ -7,7 +7,10 @@ import {readTaskBriefFields} from '../../data/taskBriefFields';
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,onClose}:{projects:Snapshot[];initialProject?:string;projectLocked?:boolean;onClose:()=>void}) {
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,material,onClose}:{
+  projects:Snapshot[];initialProject?:string;projectLocked?:boolean;
+  material?:{background:string;fingerprint:string};onClose:()=>void;
+}) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const projectFocus=useRef<HTMLSelectElement>(null);
   const titleFocus=useRef<HTMLInputElement>(null);
@@ -20,7 +23,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
   const [created,setCreated]=useState<string>();
   const [step,setStep]=useState(projectLocked && initialProject ? 2 : 1);
   const [title,setTitle]=useState('');
-  const [fields,setFields]=useState({background:'',plan:'',deliverable:'',criteria:''});
+  const [fields,setFields]=useState({background:material?.background ?? '',plan:'',deliverable:'',criteria:''});
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   useEffect(()=>{(step===1 ? projectFocus.current : titleFocus.current)?.focus();},[step]);
@@ -30,7 +33,9 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
     if(pending.current || !canContinue || !title.trim())return;
     pending.current=true;setBusy(true);setError('');
     try{
-      const brief=readTaskBriefFields({...fields,criteria:fields.criteria.split(/\r?\n/u)});
+      const brief=readTaskBriefFields({...fields,
+        ...(material && fields.background.includes(material.background) && {collectionFingerprint:material.fingerprint}),
+        criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
       if(!id){
         const result=await api.createProject({name:projectName.trim(),description:goal.trim(),outcomeNoteTemplate:template??suggestOutcomeTemplate(projectName,goal),requestId:requestId.current});

@@ -3,6 +3,7 @@ import { createEmptySnapshot } from '../src/data/projectStorage';
 import { emptyKnowledge, parseKnowledge, type KnowledgeNote } from '../src/data/knowledgeNotes';
 import { cachedMaterialInsight, materialCacheKey, materialFingerprint } from '../src/data/materialInsight';
 import { getProjectSpaceCollection } from '../ui/workbench/projectSpaceCollectionData';
+import { collectionTaskReference, readTaskBriefFields } from '../src/data/taskBriefFields';
 import { projectMaterialUsage } from '../ui/workbench/projectMaterialUsage';
 
 const at='2026-01-01T09:00:00Z';
@@ -22,6 +23,22 @@ assert.deepEqual(projectMaterialUsage(selected,snapshot,library).map(x=>x.id),['
 assert.deepEqual(projectMaterialUsage(other,snapshot,library),[]);
 snapshot.tasks.walk.inputs![0].noteSource!.lineIndex=1;
 assert.deepEqual(projectMaterialUsage(selected,snapshot,library).map(x=>x.id),['reader']);
+
+// A task created from a saved item has a traceable excerpt, even when
+// another saved item has exactly the same title and text.
+const ref=collectionTaskReference('trip',selected);
+const brief=readTaskBriefFields({background:ref.background+'\n补充要求',plan:'',deliverable:'',criteria:[],collectionFingerprint:ref.fingerprint});
+snapshot.tasks.filed={...snapshot.tasks.walk,id:'filed',inputs:[],brief};
+const taskCitations=()=>projectMaterialUsage(selected,snapshot,library).filter(x=>x.id==='filed');
+assert.deepEqual(taskCitations().map(x=>x.detail),['任务背景']);
+assert.equal(projectMaterialUsage({...selected,id:'different'},snapshot,library).some(x=>x.id==='filed'),false);
+assert.notEqual(ref.fingerprint,collectionTaskReference('different',selected).fingerprint);
+brief.background='只保留自己的说明';
+assert.deepEqual(taskCitations(),[]);
+const attachment=collectionTaskReference('trip',{...selected,text:'![原图](attachment:private-id)'+ '文'.repeat(6200)});
+assert.doesNotMatch(attachment.background,/private-id/);
+assert.ok(attachment.background.length<6000 && attachment.background.includes('节选'));
+delete snapshot.tasks.filed;
 
 snapshot.orchestrations={walk:{taskId:'walk',label:'路线',startedAt:at,syncedAt:at,coordinationTokens:null,
   phases:[],executors:{},attempts:{},itemOrder:['step'],capabilities:{subAgents:false,steps:true,tokens:false,permissionEvents:false},

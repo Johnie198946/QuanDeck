@@ -85,6 +85,25 @@
   text-wrap: pretty;
 }
 .qh-recap-prose strong[data-answer-highlight] { white-space: nowrap; margin-inline: .08em; }
+.qh-recap-topics { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.qh-recap-topic {
+  display: flex; align-items: center; justify-content: space-between; gap: 7px;
+  width: 100%; padding: 8px 3px; text-align: left; font-size: 14px; line-height: 1.65;
+  color: var(--qh-ink); cursor: pointer; overflow-wrap: anywhere;
+}
+.qh-recap-topic:first-child { padding-top: 1px; }
+.qh-recap-topic + .qh-recap-topic { border-top: 1px solid var(--qh-edge); }
+.qh-recap-topic > span { min-width: 0; text-wrap: pretty; }
+.qh-recap-topic > svg { color: var(--qh-muted); flex: none; }
+.qh-recap-topic:hover { background: var(--qr-hover); }
+.qh-recap-topic b { display: inline-block; margin-inline-end: .65em; font-weight: 650; }
+.qh-recap-topic strong[data-answer-highlight] { white-space: nowrap; margin-inline: .08em; }
+.qh-recap-more {
+  display: inline-flex; width: fit-content; align-items: center; gap: 4px; min-height: 30px;
+  margin-top: 3px; padding-inline: 10px; border-radius: 24px; font-size: 12px; background: var(--qr-canvas);
+}
+.qh-recap-more[aria-expanded=true] svg { transform: rotate(180deg); }
+.qh-recap-more:hover { background: var(--qr-hover); }
 .qh-recap-placeholder button { display: inline-flex; align-items: center; gap: 3px; min-height: 30px; font-size: 13px; }
 .qh-recap-items { max-height: min(38dvh, 290px); min-width: 0; overflow: auto; scrollbar-width: thin; }
 .qh-recap-items summary { list-style: none; cursor: pointer; }

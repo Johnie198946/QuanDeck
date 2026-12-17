@@ -233,7 +233,7 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
   .qr-agenda .qh-week-day:hover strong { box-shadow: none; }
   .qr-agenda .qh-schedule-summary { margin: 8px 0 0; }
   .qh-empty-day { padding: 16px 0 8px; color: var(--qr-muted); font-size: 13px; }
-  .qh-daily-recap { min-height: 0; gap: 8px; }
+  .qh-daily-recap { min-height: min-content; gap: 8px; }
   .qh-recap-header { gap: 4px 10px; }
   .qh-recap-heading h2 { font-size: 16px; font-weight: 620; }
 }

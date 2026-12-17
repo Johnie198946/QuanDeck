@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { briefInput, briefLimit, readDailyBrief } from './app/daily-brief.mjs';
+import { briefInput, briefLimit, readDailyBrief, composeDailyBrief } from './app/daily-brief.mjs';
 import { createActivityReview, dailyFacts, monthlyMetrics, stripActivitySources, validateGroups } from './app/activity-review.mjs';
 
 const day = '2026-12-31', next = '2027-01-01';
@@ -28,9 +28,10 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
       const output = request.outputSchema.properties.groups ? { groups: [
         { facts: [0, 1], target: 0, title: '原登记', progress: '已改完第一部分' },
         { facts: [2], target: -1, title: '梳理流程', progress: '新增操作步骤' },
-      ] } : request.outputSchema.properties.pending ? {work:'修改项目稿并梳理流程。', result:'完成第一部分。', pending:'',
-          coverage:[{group:0,mention:'项目稿'},{group:1,mention:'梳理流程'}],
-          highlights:{work:'修改项目稿',result:'完成第一部分',pending:''}}
+      ] } : request.outputSchema.properties.topics ? {topics:[
+        {title:'项目稿',summary:'完成第一部分。',kind:'result',highlight:'第一部分',coverage:[{group:0,mention:'项目稿'}]},
+        {title:'梳理流程',summary:'新增了操作步骤。',kind:'work',highlight:'操作步骤',coverage:[{group:1,mention:'梳理流程'}]},
+      ]}
         : { work: '改稿并梳理流程', strengths: '有可核对的进展', gaps: '复查记录不足', next: '补一次复查' };
       return { ...request, output, sourceSessionId: 'fixture', contextPolicy: 'new-isolated-session', toolPolicy: 'read-only-isolated' };
     },
@@ -55,7 +56,7 @@ test('midnight catch-up matches existing agenda, creates unmatched entries, and 
   try {
     await Promise.all([scan.check(), scan.check()]);
     assert.equal(calls.length, 3);
-    assert.equal(scan.published().days[day].brief.result, '完成第一部分。');
+    assert.equal(scan.published().days[day].brief.topics[0].summary, '完成第一部分。');
     const monthInput = JSON.parse(calls[2].prompt.split('\n').at(-1));
     assert.equal(monthInput.evidenceCoverage.reportedRows, 2);
     assert.ok(monthInput.dailyEvidence[0].rows.some(row => row.progress === '已改完第一部分'));
@@ -350,9 +351,8 @@ test('upgrade repairs stale detail and overview together, keeps Monday and canva
     changes:[{at:monday,field:'正文',after:'旧的会议已汇报'}],todos:[
       {id:'t',createdAt:monday,text:'评审',progress:[{id:'p',at,text:'约定了评审时间'}]},
       {id:'d',createdAt:at,text:'演示手册'}]}];
-  const good={work:'沟通了评审时间，梳理了演示手册和场地路线。',result:'取得了算力报价。',pending:'',
-    highlights:{work:'评审时间',result:'算力报价',pending:''},
-    coverage:['评审','演示手册','场地','算力报价'].map((mention,group)=>({mention,group}))};
+  const keywords=['评审','演示手册','场地','算力报价'];
+  const topics=keywords.map((title,group)=>({title,summary:'整理了'+title+'。',kind:'work',highlight:title,coverage:[{mention:title,group}]}));
   const options={online:()=>available,readLibrary:()=>({notes}),
     extraFacts:()=>[{ref:'task:p:t:event:1',title:'算力报价',detail:'任务公开回复 · 算力报价',at}],
     assist:async (req,reply)=>{
@@ -360,13 +360,13 @@ test('upgrade repairs stale detail and overview together, keeps Monday and canva
       const data=JSON.parse(req.prompt.split('\n').at(-1));
       if(req.outputSchema.properties.groups) {
         assert.equal(data.evidence.length,4);
-        return reply(req,{groups:good.coverage.map(({mention})=>({title:mention,progress:'已记录'+mention,
+        return reply(req,{groups:keywords.map(mention=>({title:mention,progress:'已记录'+mention,
           target:-1,facts:data.evidence.filter(f=>f.title.includes(mention)).map(f=>f.index)}))});
       }
       assert.equal(data.groups.length,4);
-      assert.ok(req.outputSchema.properties.coverage);
-      if(!round++)return reply(req,{...good,work:'沟通了评审时间。'});
-      return reply(req,good);
+      assert.ok(req.outputSchema.properties.topics);
+      if(!round++)return reply(req,{topics:topics.slice(0,1)});
+      return reply(req,{topics});
     },
   };
   const {scan,db,requests}=setup(t,old,options);
@@ -379,9 +379,10 @@ test('upgrade repairs stale detail and overview together, keeps Monday and canva
   assert.equal(requests.length,3);
   assert.match(requests.at(-1).prompt,/未能在概述/);
   const updated=scan.published().days[recapDate];
-  assert.equal(updated.brief.work,good.work);
+  assert.deepEqual(updated.brief.topics.map(topic=>topic.title),keywords);
   assert.equal(updated.rows.length,4);
-  assert.equal(updated.brief.coverage,undefined);
+  assert.deepEqual(updated.brief.topics.flatMap(topic=>topic.rowIds),updated.rows.map(row=>row.id));
+  assert.doesNotMatch(JSON.stringify(updated.brief),/coverage|mention/);
   assert.doesNotMatch(JSON.stringify(updated),/旧的会议|旧结论/);
   assert.deepEqual(db.value.days['2026-12-15'],before);
   scan.stop();
@@ -474,4 +475,147 @@ test('a malformed summary does not block the monthly report, and only the summar
   await scan.reconnect();
   assert.equal(requests.filter(r=>r.outputSchema.properties.strengths).length,1);
   assert.deepEqual(scan.published().days[day].brief,narrative);
+});
+
+test('home todos, follow-up progress, note questions and filed material have dated evidence without component markup',()=>{
+  const monday='2026-12-14T03:00:00Z';
+  const home={id:'schedule-note-2026-12-16-day',title:'日程待办',changes:[
+    {at,field:'正文',after:'工程联调'},{at,field:'正文',after:'\n\n清点消防栓'},
+    {at,field:'正文',after:'工程资料已送达'}],todos:[
+      {id:'one',createdAt:at,text:'工程联调',progress:[{id:'x',at,text:'共复检 8 台'}]},
+      {id:'two',createdAt:at,text:'清点消防栓',followup:{progress:[{id:'y',at,text:'待换线'}]}}]};
+  const note={id:'travel',title:'出行',createdAt:monday,body:'周一开会',changes:[
+    {at,field:'正文',after:'\x60quandeck-idea:{"id":"block","kind":"idea","fields":{"text":"住宿预算"}}\x60'},
+    {at,field:'正文',after:'\x60quandeck-idea:{"id":"part","kind":"idea","fields":{"text":"'},
+    {at,field:'正文',after:'"},"steps":[]}\x60'}],
+    expansions:[
+      {id:'a',at,sourceIdeaId:'block',question:'房费结余',answer:'还剩 80 元',selection:{quote:'不应携带组件元数据'}},
+      {id:'b',at,question:'核算费用',answer:'接驳 126 元',selection:{quote:'每人 42 元'}},
+      {id:'c',at:after,question:'午夜前问',answer:'次日收到'}],
+    projectQuotes:[{id:'q',at,projectId:'p',text:'行程片段'}]};
+  const project={id:'project-chat',title:'项目分析',projectAnalysisChat:[
+    {id:'late',at:monday,answeredAt:at,status:'answered',question:'进度',reply:{text:'已校对'}},
+    {id:'waiting',at,answeredAt:after,status:'answered',question:'出片',reply:{text:'午夜后答复'}}],
+    records:[{id:'file',createdAt:at,project:{id:'p'},title:'调试手册',body:'先关缓存'}]};
+  const facts=dailyFacts(recapDate,{notes:[home,note,project]},[{project:{id:'p',name:'星舟'},tasks:{}}],[],localDate);
+  assert.equal(facts.filter(f=>f.module==='home').length,4);
+  assert.deepEqual(facts.filter(f=>f.ref==='note:'+home.id).map(f=>f.detail),['正文：工程资料已送达']);
+  assert.equal(facts.filter(f=>f.ref.startsWith('note-record:') && f.projectId==='p').length,2);
+  const text=JSON.stringify(facts);
+  assert.match(text,/想法提问.*80 元/);
+  assert.match(text,/选段提问.*每人 42 元.*126 元/);
+  assert.match(text,/住宿预算/);
+  assert.match(text,/已校对/);
+  assert.match(text,/待换线/);
+  assert.doesNotMatch(text,/周一开会|quandeck-idea|steps|不应携带|次日收到|午夜后答复/);
+});
+
+test('topics require unique traceable groups, prevent cross-project mixing and reject borrowed numbers',async()=>{
+  const rows=['松风住宿','松风接驳','工程换线','星舟回归','用量说明'].map((title,i)=>({
+    id:'row'+i,sources:[{ref:'x'+i,module:'projects',at,title,projectName:'内部重名',
+      projectId:['p','p','q','r','s'][i],detail:['余80元','共126元','2台待换线','通过9项','截图待更新'][i]}],
+  }));
+  const {data}=briefInput(recapDate,rows);
+  const topic=(title,summary,highlight,kind,...ids)=>({title,summary,highlight,kind,
+    coverage:ids.map(group=>({group,mention:rows[group].sources[0].detail}))});
+  const topics=[topic('松风行程','住宿余80元，接驳共126元。','余80元','result',0,1),
+    topic('工程','消防联调2台待换线。','2台待换线','pending',2),
+    topic('星舟','回归通过9项。','通过9项','result',3),
+    topic('材料更新','用量说明截图待更新。','截图待更新','work',4)];
+  const brief=await composeDailyBrief(data,async()=>({topics}));
+  assert.equal(brief.topics.length,4);
+  assert.deepEqual(brief.topics.flatMap(group=>group.rows),[0,1,2,3,4]);
+  assert.doesNotMatch(JSON.stringify(brief),/coverage|mention|scope/);
+  for(const bad of [
+    topics.slice(1),
+    [...topics,{...topics[2],title:'开发副本'}],
+    [topics[0],topic('工程和开发','2台待换线，通过9项。','通过9项','result',2,3),topics[3]],
+    [topics[0],{...topics[1],summary:'2台待换线，另有126台待检查。'},...topics.slice(2)],
+    [{...topics[0],highlight:'已预订'},...topics.slice(1)],
+    [{...topics[0],summary:'1、住宿余80元，接驳共126元。'},...topics.slice(1)],
+  ]) await assert.rejects(composeDailyBrief(data,async()=>({topics:bad})),/核验/);
+});
+
+test('long days retain all groups and stable drill-down IDs across summary batches',async t=>{
+  const notes=Array.from({length:45},(_,i)=>({id:'n'+i,title:'事项'+i,changes:[{field:'正文',after:'核对材料'+i,at}]}));
+  const {scan}=setup(t,undefined,{readLibrary:()=>({notes}),assist:async(req,receive)=>{
+    const data=JSON.parse(req.prompt.split('\n').at(-1));
+    if(data.evidence)return receive(req,{groups:data.evidence.map(e=>({target:-1,title:e.title,progress:e.detail,facts:[e.index]}))});
+    assert.ok(data.groups.length<=16);
+    return receive(req,{topics:data.groups.map(({id,facts})=>{
+      const mention=data.notes.find(([n])=>n===facts[0])[1];
+      return {title:mention,summary:'已核对材料。',highlight:'核对材料',kind:'work',coverage:[{group:id,mention}]};
+    })});
+  }});
+  await scan.check();
+  const result=scan.published().days[recapDate];
+  assert.equal(result.rows.length,45);
+  assert.deepEqual(result.brief.topics.flatMap(item=>item.rowIds),result.rows.map(row=>row.id));
+});
+
+test('two projects with the same task name cannot be grouped under a shared target',async t=>{
+  const projects=['工程','软件'].map((name,i)=>({project:{id:'internal-'+i,name},tasks:{t:{id:'t',title:'复测',createdAt:at,brief:{background:name+'复测'}}}}));
+  let pass=0;
+  const {scan}=setup(t,undefined,{projects:async()=>projects,assist:async(req,reply)=>{
+    assert.doesNotMatch(req.prompt,/internal-/);
+    const data=JSON.parse(req.prompt.split('\n').at(-1));
+    if(data.evidence) {
+      if(!pass++)return reply(req,{groups:[{facts:[0,1],target:-1,title:'复测',progress:'各自待复测'}]});
+      return reply(req,{groups:data.evidence.map(e=>({target:-1,title:e.project,facts:[e.index],progress:'已安排复测'}))});
+    }
+    return reply(req,{topics:data.groups.map(g=>({title:g.project,summary:'已安排复测。',highlight:'安排复测',kind:'work',coverage:[{group:g.id,mention:g.project}]}))});
+  }});
+  await scan.check();
+  assert.equal(pass,2);
+  assert.deepEqual(scan.published().days[recapDate].brief.topics.map(topic=>topic.title),['工程','软件']);
+});
+
+test('one edited note exposes each distinct paragraph or numbered item without bringing back Monday',()=>{
+  const lines=['夏令营确认行李寄存','场馆复验 1.2 米消防通道','客户端 v2.1 修复闪退','用量截图已更换'];
+  for(const body of [lines.join('\n\n'),lines.map((s,i)=>(i+1)+'、'+s).join('。'),
+    lines.map((s,i)=>'（'+(i+1)+'）'+s).join('\n'),lines.map(s=>'- '+s).join('\n')]){
+    const note={id:'scratch',title:'随手记',body:'周一已开会\n'+body,changes:[
+      {at:'2026-12-14T03:00:00Z',field:'正文',after:'周一已开会'},
+      {at,field:'正文',after:body+'\n```\n1. PRIVATE_CODE\n```'}]};
+    const facts=dailyFacts(recapDate,{notes:[note]},[],[],localDate);
+    assert.deepEqual(facts.map(f=>f.detail.replace(/^正文：|。$/gu,'')),lines);
+    assert.equal(new Set(facts.map(f=>f.ref)).size,lines.length);
+    assert.doesNotMatch(JSON.stringify(facts),/周一|PRIVATE_CODE/);
+  }
+  const long={id:'long',title:'修订',changes:[{at,field:'正文',after:'起因'+'文'.repeat(420)+'末尾待审批'}]};
+  const [first]=dailyFacts(recapDate,{notes:[long]},[],[],localDate);
+  assert.match(first.detail,/起因.*末尾待审批/);
+});
+
+test('known agenda project rejects a namesake in another project and repairs missing evidence once',async t=>{
+  for (const empty of [false,true]) {
+    let tries=0;
+    const {scan}=setup(t,undefined,{
+      projects:async()=>[{project:{id:'private-id',name:'行程'},tasks:{t:{id:'t',title:'接驳',createdAt:at}}}],
+      entries:()=>[{title:'接驳',key:'plan:other',projectId:'other-id',source:'项目'}],
+      scheduleDate:()=>recapDate,
+      assist:async(req,reply)=>{
+        if(!req.outputSchema.properties.groups) return reply(req,narrative);
+        const {candidates,evidence}=JSON.parse(req.prompt.split('\n').at(-1));
+        assert.equal(evidence.length,1);
+        assert.ok(candidates[0].scope && candidates[0].scope!==evidence[0].scope);
+        assert.doesNotMatch(req.prompt,/private-id|other-id/);
+        const first=tries++===0;
+        if (!first) assert.match(req.prompt,empty?/遗漏/:/不同项目/);
+        return reply(req,{groups:first&&empty?[]:[{target:first?0:-1,title:'接驳',progress:'安排接驳',facts:[0]}]});
+      },
+    });
+    await scan.check();
+    assert.equal(tries,2);
+    assert.equal(scan.published().days[recapDate].rows[0].target,undefined);
+  }
+});
+
+test('autosaved clause stays with the sentence and attachment names stay out of summaries',()=>{
+  const notes=[{id:'n',title:'随笔',changes:[
+    {at:'2026-12-16T03:00:00Z',field:'正文',after:'更新发布材料'},
+    {at:'2026-12-16T03:00:30Z',field:'正文',after:'，12 月 31 日出评审稿。\n>\n----'},
+    {at,field:'附件',after:'private-file-name.png'}]}];
+  assert.deepEqual(dailyFacts(recapDate,{notes},[],[],localDate).map(f=>f.detail),
+    ['正文：更新发布材料，12 月 31 日出评审稿。','附件：更新附件']);
 });

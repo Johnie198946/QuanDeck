@@ -26,7 +26,7 @@ export async function verifySelectionReply(page, origin) {
     localStorage.setItem(storageKey,JSON.stringify({schema:1,decisions:[],notes:[note]}));
   },{storageKey,noteTitle,quote});
   await reopen();
-  const details = page.getByRole('complementary',{name:'笔记详情分栏'});
+  const details = page.getByRole('dialog',{name:'笔记日历'});
   const columns = () => page.locator('.qr-reading-layout').evaluate(layout =>
     [...layout.querySelectorAll('.qr-reading-main,.qr-note-context')].map(node => {
       const {x,width} = node.getBoundingClientRect();
@@ -45,11 +45,11 @@ export async function verifySelectionReply(page, origin) {
       return workspace.style.getPropertyValue('--qr-context-width')===Math.round(Math.max(min,Math.min(max,available*.5)))+'px';
     });
     const before = await columns();
-    await page.getByRole('button',{name:'展开右侧分栏',exact:true}).click();
+    await page.getByRole('button',{name:'查看日历',exact:true}).click();
     await details.waitFor();
     assert.deepEqual(await columns(),before,'details must overlay without changing the workspace columns');
-    assert.equal(await details.locator('..').evaluate(node=>getComputedStyle(node).position),'fixed');
-    await details.getByRole('button',{name:'收起右侧分栏'}).click();
+    await page.keyboard.press('Escape');
+    await details.waitFor({state:'hidden'});
     assert.deepEqual(await columns(),before);
   }
   await page.setViewportSize({width:1440,height:900});
@@ -94,7 +94,7 @@ export async function verifySelectionReply(page, origin) {
     selection.addRange(range);
   });
   await page.getByRole('button', {name:'就这段提问',exact:true}).click();
-  const composer = page.getByRole('dialog',{name:'就这段提问'});
+  const composer = page.getByRole('form',{name:'就这段提问'});
   await composer.getByRole('textbox',{name:'补充问题'}).fill(question);
   await composer.getByRole('button',{name:'发送问题'}).click();
   const chat = page.getByRole('dialog',{name:'选段回答'});
@@ -166,7 +166,8 @@ export async function verifySelectionReply(page, origin) {
   await chat.getByRole('button',{name:'在批注中继续'}).click();
   await chat.waitFor({state:'hidden'});
   const card = page.locator('.qn-comment-card[data-active=true]');
-  const thread = card.getByRole('region',{name:'批注对话'});
+  await card.getByRole('button',{name:'继续对话'}).click();
+  const thread = page.getByRole('region',{name:'笔记对话'});
   const follow = thread.locator('.qpc-composer').getByRole('textbox',{name:'追问'});
   await follow.click();
   assert.deepEqual(await follow.evaluate(field=>{
@@ -185,18 +186,18 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(next.parentAnswerId,saved.note.expansions[0].id);
   assert.deepEqual(next.noteContext,request.noteContext);
   assert.match(next.question,/地标。\n顺便说明/);
-  await card.getByText('南出口',{exact:true}).waitFor();
+  await thread.getByText('南出口',{exact:true}).waitFor();
   await thread.getByText('等待回答',{exact:false}).waitFor();
   await emit('responding','经过蓝色招牌。');
   await thread.getByText('经过蓝色招牌。',{exact:true}).waitFor();
   assert.equal(await thread.getByText('思考中',{exact:true}).count(),0);
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
-  const turns=page.locator('.qn-question-turns .qn-question-turn');
+  const turns=thread.locator('.qn-chat-history > article');
   await turns.nth(1).getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
   assert.equal(await turns.count(),2);
   await turns.first().getByText('南出口',{exact:true}).waitFor();
-  await turns.nth(1).getByRole('textbox',{name:'追问'}).waitFor();
-  assert.equal(await turns.locator('.qn-comment-turn').count(),0,'saved answers replace temporary streaming turns');
+  await follow.waitFor();
+  assert.equal(await turns.getByRole('button',{name:'定位正文与批注'}).count(),2,'saved answers replace temporary streaming turns');
   assert.equal(await chat.count(),0);
   await reopen();
   const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
@@ -207,7 +208,7 @@ export async function verifySelectionReply(page, origin) {
     await cdp.send('Network.overrideNetworkState',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     const offline=page.getByRole('status').filter({hasText:'当前离线，仍可在本机编辑和保存笔记、灵感及任务。'});
     await offline.waitFor();
-    await page.locator('.qn-comment-connector').waitFor({state:'attached'});
+    await page.getByRole('button',{name:/查看批注.*地标/}).first().waitFor();
     for (const name of ['帮你想','帮你管','帮你记']) {
       await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
       assert.equal(await page.getByText('笔记暂时无法显示。',{exact:true}).count(),0);

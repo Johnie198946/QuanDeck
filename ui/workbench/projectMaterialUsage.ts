@@ -1,3 +1,4 @@
+import { collectionTaskReference } from '../../src/data/taskBriefFields';
 import type { KnowledgeLibrary, KnowledgeNote, FiledNoteQuote } from '../../src/data/knowledgeNotes';
 import type { ChatNote } from '../../src/data/projectChatRecords';
 import type { Snapshot, Task } from '../../src/data/types';
@@ -13,7 +14,7 @@ function samePassage(text:string,note:KnowledgeNote,quote?:FiledNoteQuote) {
   return note.body.indexOf(text)!==-1 && note.body.indexOf(text)===note.body.lastIndexOf(text);
 }
 
-/** Only a saved selection, an attachment reference, or a pinned artifact proves reuse. */
+/** Reuse needs a stored reference to the excerpt, attachment or artifact. */
 export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapshot,library:KnowledgeLibrary):MaterialUse[] {
   const used = new Map<string,MaterialUse>();
   const source = library.notes.find(note=>note.id===item.noteId && !note.archivedAt);
@@ -38,13 +39,17 @@ export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapsho
         snapshot.collaboration?.artifacts.some(artifact=>artifact.id===pin.artifactId && artifact.hash===pin.hash))) return '任务输入';
     }
   }
+  let reference: ReturnType<typeof collectionTaskReference> | undefined;
   for (const task of Object.values(snapshot.tasks)) {
     if (snapshot.collaboration?.tasks[task.id]?.archived) continue;
     const children=Object.values(snapshot.orchestrations?.[task.id]?.items ?? {});
     for (const owner of [task,...children]) {
       const itemId=owner===task ? undefined : owner.id;
       if (itemId && snapshot.collaboration?.tasks[task.id+'::'+itemId]?.archived) continue;
-      const detail=findInputUse(owner.inputs);
+      if (!reference && task.brief?.collectionFingerprint) reference=collectionTaskReference(snapshot.project.id,item);
+      const excerpt=!itemId && reference && task.brief?.collectionFingerprint===reference.fingerprint &&
+        task.brief.background.includes(reference.background);
+      const detail=excerpt ? '任务背景' : findInputUse(owner.inputs);
       if (detail) used.set(JSON.stringify([task.id,itemId]),{kind:'task',id:task.id,itemId,title:owner.title,detail});
     }
   }

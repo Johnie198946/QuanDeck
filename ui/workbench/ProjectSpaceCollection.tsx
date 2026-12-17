@@ -1,3 +1,5 @@
+import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
+import {collectionTaskReference} from '../../src/data/taskBriefFields';
 import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {collectionCopy} from '../../src/data/collectionCopy';
 import inn from '../../src/assets/route-landmarks/machiya-inn.webp';
@@ -50,6 +52,7 @@ interface ReaderProps {
 }
 
 function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove}:ReaderProps) {
+  const [taskMaterial,setTaskMaterial]=useState<ReturnType<typeof collectionTaskReference>>();
   const [fileIndex,setFileIndex]=useState(0),[downloadError,setDownloadError]=useState('');
   const files=item.files??[], activeFile=files[fileIndex];
   const data=activeFile?collectionFile(snapshot.project.id,item,activeFile):undefined;
@@ -80,6 +83,9 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
           : <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
+        <button type="button" className="qsc-create-task" onClick={()=>setTaskMaterial(collectionTaskReference(snapshot.project.id,item))}>
+          <Icon name="check-square" size={14}/>用此资料建任务
+        </button>
         {!item.flight && <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>}
       </div>
     </header>
@@ -96,6 +102,8 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
       </section>}
       {!body && !href && !files.length && <p className="qsc-muted">这份资料只有标题。</p>}
     </div>
+    {taskMaterial && <HomeTaskDialog projects={[snapshot]} projectLocked initialProject={snapshot.project.id}
+      material={taskMaterial} onClose={()=>setTaskMaterial(undefined)}/>}
     <details className="qcr-insights"><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
   </article>;
 }

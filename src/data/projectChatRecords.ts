@@ -41,6 +41,7 @@ export interface ProjectChatTurn {
   quote?: ProjectChatQuote;
   materials?: ChatMaterial[];
   at: string;
+  answeredAt?: string;
   status: 'guide' | 'working' | 'answered' | 'failed' | 'stopped';
   error?: string;
   activity?: string[];
@@ -57,6 +58,8 @@ export type ChatNote = KnowledgeNote & {
   projectTripPlan?: import('./tripPlan').TripPlan;
   projectTaskIntakes?: Record<string, IntakeRecord>;
   projectCollectedReplies?:string[];
+  /** First save of a currently collected reply or task result. Legacy saves are undated. */
+  projectCollectionTimes?:Record<string,string>;
   projectCollectionNames?:Record<string, string>;
   projectAnalysisChat?: ProjectChatTurn[];
   projectChatDraftMaterials?: ChatMaterial[];

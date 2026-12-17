@@ -1,3 +1,4 @@
+import type {ChatNote} from '../src/data/projectChatRecords';
 import {dailyRecapEvidence} from '../src/data/projections/dailyRecapEvidence';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import type {KnowledgeLibrary, KnowledgeNote} from '../src/data/knowledgeNotes';
@@ -106,6 +107,21 @@ assert.ok(evidence.some(x=>x.detail.includes('成果正文') && x.noteRef==='not
 assert.ok(evidence.some(x=>x.detail.includes('已核对站台')));
 assert.doesNotMatch(JSON.stringify(evidence),/PRIVATE/);
 assert.deepEqual(dailyRecapEvidence('2027-01-07','Asia/Shanghai',library,[recapProject]),[]);
+// The save belongs to its own day, regardless of when the agent replied.
+// Undated legacy saves and removed items do not become today's work.
+const legacy='2027-01-04T05:00:00Z';
+const input=structuredClone(library);
+const owner:ChatNote=input.notes[0];
+owner.projectAnalysisChat=['answer','undated','removed'].map(id=>({
+  id,attempt:'a',at:legacy,status:'answered',question:'复核站点',reply:{source:'desktop',text:'复核说明 '+id},
+}));
+owner.projectCollectedReplies=['answer','undated'];
+owner.projectCollectionTimes={answer:later,removed:later};
+const saves=(day:string)=>dailyRecapEvidence(day,'Asia/Shanghai',input,[recapProject]).filter(f=>f.ref.includes(':saved:'));
+assert.deepEqual(saves('2027-01-04'),[]);
+assert.deepEqual(saves(date).map(f=>[f.ref,f.at]),[['project:p:saved:answer',later]]);
+assert.match(saves(date)[0].detail,/收藏项目回复.*仅供参考.*复核说明 answer/);
+assert.deepEqual(saves('2027-01-07'),[]);
 runtime.taskInputIds = ['another'];
 for(const rows of across())assert(!rows.some(row=>row.action==='reply'));
 assert.equal(dailyWorkReport(workReport([transfer],[],undefined,date,date,'Asia/Shanghai',true)).progress.length,0);

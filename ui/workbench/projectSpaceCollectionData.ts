@@ -223,6 +223,7 @@ export function removeCollectionMaterial(project:Snapshot['project'],item:Projec
       const chat=owner as import('../../src/data/projectChatRecords').ChatNote;
       const id=item.source==='result'?'result:'+item.sourceId:item.sourceId;
       chat.projectCollectedReplies=chat.projectCollectedReplies?.filter(key=>key!==id);
+      if(chat.projectCollectionTimes)delete chat.projectCollectionTimes[id];
       if(chat.projectCollectionNames)delete chat.projectCollectionNames[id];
     }
     if(owner?.projectCollectionIndex){

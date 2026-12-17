@@ -2,7 +2,7 @@ import type {KnowledgeLibrary} from '../knowledgeNotes';
 import {dayBounds} from '../timeline';
 import type {Snapshot} from '../types';
 import {workReport} from '../workReport';
-import {projectTripNote} from './projectSpaceCollection';
+import {collectTripSources, projectTripNote} from './projectSpaceCollection';
 
 interface RecapEvidence {
   ref: string;
@@ -38,6 +38,19 @@ export function dailyRecapEvidence(day: string, zone: string, library: Knowledge
   for (const snapshot of active) {
     const id = snapshot.project.id;
     const note = projectTripNote(library, id);
+    // Saving yesterday's answer today is an action today. Its content is
+    // reference material, never proof of a new decision, delivery or booking.
+    if (note?.projectCollectionTimes && Object.values(note.projectCollectionTimes).some(within)) {
+      for (const source of collectTripSources(library, id, snapshot)) {
+        if (source.kind === 'note') continue; // Filed excerpts carry their own dates.
+        const key = source.kind === 'result' ? 'result:' + source.sourceId : source.sourceId;
+        const at = note.projectCollectionTimes[key];
+        if (!at || !within(at)) continue;
+        evidence.push({ref:'project:' + id + ':saved:' + key, at,
+          title:source.title || snapshot.project.name, noteRef:'note:' + note.id,
+          detail:(source.kind === 'result' ? '收藏任务成果' : '收藏项目回复') + '（仅供参考） · ' + source.text});
+      }
+    }
     const guide = note?.projectOutcome;
     if (guide && note && within(guide.at)) {
       evidence.push({ref:'project:' + id + ':outcome:' + guide.id, at:guide.at,

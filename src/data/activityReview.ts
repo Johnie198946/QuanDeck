@@ -1,12 +1,22 @@
 export type ActivityModule = 'home' | 'notes' | 'ideas' | 'projects' | 'search' | 'monitor';
 
 /** Sentences in reading order. A missing conclusion or follow-up stays empty. */
-export interface DailyBrief {
+export interface DailyParagraph {
   work: string;
   result: string;
   pending: string;
   highlights?: { work?: string; result?: string; pending?: string };
 }
+
+export interface DailyTopic {
+  title: string;
+  summary: string;
+  highlight: string;
+  kind: 'work' | 'result' | 'pending';
+  rowIds: string[];
+}
+
+export type DailyBrief = DailyParagraph | { topics: DailyTopic[] };
 
 export interface DailyActivityRow {
   id: string;
@@ -14,7 +24,7 @@ export interface DailyActivityRow {
   title: string;
   at: string;
   details: string[];
-  sources: { ref: string; title: string; module: ActivityModule; at?: string; detail?: string }[];
+  sources: { ref: string; title: string; module: ActivityModule; projectId?: string; projectName?: string; at?: string; detail?: string }[];
 }
 
 export interface MonthlyActivityReport {
