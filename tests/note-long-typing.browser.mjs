@@ -16,6 +16,7 @@ try {
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4394');
   const nav = name => page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'展览运行手册',exact:true}).click();
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   await editor.getByText('开场准备',{exact:true}).last().waitFor({state:'attached'});
   await editor.evaluate(node => {
@@ -29,12 +30,27 @@ try {
       requestAnimationFrame(() => window.inputFrames.push(performance.now() - start));
     }, true);
   });
+  const last=editor.getByText('开场准备',{exact:true}).last();
+  const y=async()=>Math.round((await last.boundingBox()).y);
+  const initial=await y();
+  await page.getByRole('button',{name:'专注写作',exact:true}).click();
+  await page.waitForFunction(()=>!!document.querySelector('.qr-reading-layout[data-writing]'));
+  const delta=(await y())-initial;
+  assert(Math.abs(delta)<140,'Last paragraph should stay in view when switching layouts: '+delta);
+  assert(await editor.evaluate(node=>document.activeElement===node && node.lastElementChild.contains(getSelection().focusNode)));
+  await editor.evaluate(node=>node.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,isComposing:true})));
+  assert.equal(await page.locator('.qr-reading-layout[data-writing]').count(),1);
   const edited = '加入收场后的设备检查和现场人员确认名单。';
   const samples = Array.from(edited);
   for (let i=0;i<samples.length;i++) {
     await page.keyboard.insertText(samples[i]);
     await page.waitForFunction(n => window.inputFrames.length > n, i);
   }
+  await page.getByRole('status').filter({hasText:'编辑中'}).first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.qr-reading-layout[data-writing]').waitFor({state:'detached'});
+  assert(await editor.evaluate(node=>document.activeElement===node && node.lastElementChild.contains(getSelection().focusNode)));
+  assert(Math.abs(await y()-initial)<160,'Returning to the note should not lose the last paragraph');
   const times = await page.evaluate(() => window.inputFrames);
   const ordered = [...times].sort((a,b)=>a-b);
   console.log(JSON.stringify({characters:body.length,paragraphs:paragraphs.length,inputs:times.length,

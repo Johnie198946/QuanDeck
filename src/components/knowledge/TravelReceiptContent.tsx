@@ -1,3 +1,6 @@
+import {CompactStayList} from '../../../ui/workbench/StayExplorer';
+import {resultExcerpt} from '../../data/resultPresentation';
+import {isStayList} from '../../data/maps/stayInfo';
 import {Icon} from '../ui/Icon';
 import {receiptFlightInput,receiptFlightKey,type TravelReply} from '../../data/noteFlightReferences';
 import {createContext, useContext, useMemo, type ReactNode} from 'react';
@@ -23,9 +26,11 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
   reply:TravelReply; body:string; edited?:boolean; answerFirst?:boolean; children:ReactNode;
 }) {
   const note=useContext(ReceiptNote), inline=useContext(InlineReceiptPreview), lookup=useContext(ReceiptFlightLookup);
+  const compact=useContext(CompactStayList);
   const saveFlight=useContext(SaveReceiptFlight);
   const projection=useMemo(()=>{
     const authored=!edited && Array.isArray(reply.travelCards) ? reply.travelCards : undefined;
+    const foldMaps=compact && authored?.some(card=>card.kind==='places' && isStayList(card));
     const request=reply.travelRequest || reply.title;
     const flightInput=receiptFlightInput(reply,body,note?.title);
     const cards:ReactNode[]=[];
@@ -44,7 +49,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     const itineraries:ReplyPlan[]=[];
     const references:FlightReferenceRow[]=[];
     const knownFlights=new Set<string>();
-    let hasRoute=false, hasFlights=false, hasPlaces=false;
+    let hasRoute=false, hasFlights=false, hasPlaces=false, hasStays=false;
     function addFlight(input:ReturnType<typeof receiptFlightResults>,index:number) {
       if(!input)return;
       const key=receiptFlightKey(reply,index);
@@ -75,12 +80,15 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
         addFlight(receiptFlightResults({...flightInput,structured:card}),index);
       if(card.kind==='places'){
         const places=readReceiptPlaces(card);
-        if(places){cards.push(<ReceiptPlacesCard key={'places'+index} card={places}/>);hasPlaces=true;}
+        if(places){hasStays ||= isStayList(places);cards.push(<ReceiptPlacesCard key={'places'+index} card={places}/>);hasPlaces=true;}
       }
       if(card.kind==='route'){
         const route=readReceiptRoute(card);
         if(route){
-          (hasDirections(route)?directions:cards).push(<ReceiptRouteCard key={'route'+index} route={route}/>);
+          const element=<ReceiptRouteCard key={'route'+index} route={route}/>;
+          if(foldMaps)cards.push(<details className="qs-stay-route-fold" key={'route'+index}>
+            <summary>{route.title||'查看路线'}</summary>{element}</details>);
+          else (hasDirections(route)?directions:cards).push(element);
           hasRoute=true;
         }
       }
@@ -106,11 +114,11 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     if(!hasPlaces){
       const continuation=/^(?:请|麻烦|那)?(?:列出来|列一下|列出它们|还有哪些|其他的|还有呢|list them|what else)[！!？?。\s]*$/iu.test(request.trim());
       const places=legacyReceiptPlaces(body,continuation ? [request,reply.travelContext].filter(Boolean).join('\n') : request);
-      if(places){cards.push(<ReceiptPlacesCard key="places" card={places}/>);hasPlaces=true;}
+      if(places){hasStays ||= isStayList(places);cards.push(<ReceiptPlacesCard key="places" card={places}/>);hasPlaces=true;}
     }
-    return {cards,directions,hasRoute,foldOriginal:!hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
+    return {cards,directions,hasRoute,hasStays,foldOriginal:hasStays && !hasRoute && body.trim().length>260 || !hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
       (hasFlights && !authored?.length && /^\s*\|.*\|\s*$/mu.test(body)))};
-  },[edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
+  },[compact,edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
   if(!projection.cards.length && !projection.directions.length)return <>{children}</>;
   // Keep text and tab order together. Flight comparisons already put the
   // offers first and expose the original prose through their disclosure.
@@ -126,6 +134,7 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     data-experience-note={answerFirst ? note?.id : undefined} data-experience-answer={answerFirst ? reply.id : undefined}>
     {projection.directions}
     {lead && prose}
+    {projection.hasStays && projection.foldOriginal && children && <p className="qs-stay-lead">{resultExcerpt(body.split(/\n\s*\n/u)[0],135)}</p>}
     {projection.cards}
     {!lead && prose}
   </div>;

@@ -1,3 +1,5 @@
+import {isStayList} from '../../src/data/maps/stayInfo';
+import {StayExplorer} from './StayExplorer';
 import {useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {MediaRowButton} from '../../src/components/ui/MediaRowButton';
@@ -14,6 +16,7 @@ import './receipt-places.css';
 export function ReceiptPlacesCard({card}:{card:ReceiptPlaces}) {
   const detail=useReadingDetail();
   const [opened,setOpened]=useState<string>();
+  if(isStayList(card))return <StayExplorer card={card}/>;
   const title=card.title||'推荐游玩点';
   return <section className="qtrip qtrip-scheduled qtrip-receipt-places" aria-label={title}>
     <h4 className="qtrip-wishlist-heading">{title}<small>{card.places.length} 处</small></h4>

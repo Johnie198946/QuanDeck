@@ -127,6 +127,28 @@ test('an HTML follow-up sends the selected document version, exact range, quote 
   await assert.rejects(relayNoteQuestion({...request,htmlAnnotationContext},options),/HTML 批注无效/);
 });
 
+test('short lodging follow-ups keep only the ordered properties of the chosen answer',async()=>{
+  const stay={name:'Morning Inn',address:'17 Hill Road'};
+  const parent={id:'one',question:'帮我看看',answer:'候选见卡片',selection:request.selection,
+    travelCards:[{kind:'places',places:[stay]}]};
+  const note={id:request.noteId,expansions:[parent,{...parent,id:'other',travelCards:[{kind:'places',places:[{name:'Excluded Inn'}]}]}]};
+  await relayNoteQuestion({...request,question:'还有更好的吗？',parentAnswerId:parent.id},{
+    projectId,connection,selectionOnly:true,readLibrary:()=>({notes:[note]}),
+    noteStayHistory:cards=>cards?.[0]?.places,
+    noteTravelCardInstructions:text=>{
+      assert.match(text,/住宿/);
+      return 'lodging-comparison';
+    },
+    assist:input=>{
+      assert.match(input.prompt,/Morning Inn/);
+      assert.match(input.prompt,/17 Hill Road/);
+      assert.match(input.prompt,/lodging-comparison/);
+      assert.doesNotMatch(input.prompt,/Excluded Inn/);
+      return webReceipt;
+    },
+  });
+});
+
 test('desktop follow-up forwards the chosen answer chain with a fresh Agent session', async () => {
   const parent = {id:'chosen', question:'第一轮问题', answer:'选中的上一轮回答', selection:request.selection};
   const note = {id:request.noteId, expansions:[parent,{...parent,id:'other',answer:'NEIGHBOR-ANSWER'}]};

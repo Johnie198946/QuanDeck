@@ -68,7 +68,10 @@ try {
   async function openAnswer(){
     await comments.click();
     await page.locator('[data-comment-id="answer:inns"].qn-comment-card').getByRole('button',{name:'回答详情'}).click();
-    await answer.locator('.qtrip-receipt-places').waitFor();
+    await answer.locator('.qs-stay-explorer').waitFor();
+    assert.equal(await answer.locator('.qs-stay-tile').count(),3);
+    // The map should only start when the reader reaches the directions.
+    await answer.locator('.qr-directions').scrollIntoViewIfNeeded();
     await answer.locator('iframe[data-note-map-frame]').waitFor();
     assert.equal(await page.locator('.qd-writer-content iframe[data-note-map-frame]').count(),0,
       'choosing comments must not start an unrelated authored route in the editor');

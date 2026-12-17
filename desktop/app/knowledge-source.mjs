@@ -389,7 +389,7 @@ async function storySourceEvidence({noteId,revision,selection,readLibrary,readAt
   return {images,sources};
 }
 
-export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorBinding, assist, readLibrary, readAttachment, readDiscussionProject, readSource = readPublicKnowledgeSource, selectionOnly = false, agentRelay = false, noteBrowserPrompt, noteTravelCardInstructions, readAgentTravelReply }) {
+export async function relayNoteQuestion(input, { projectId, connection, findConnection, priorBinding, assist, readLibrary, readAttachment, readDiscussionProject, readSource = readPublicKnowledgeSource, selectionOnly = false, agentRelay = false, noteBrowserPrompt, noteTravelCardInstructions, noteStayHistory, readAgentTravelReply }) {
   const { requestId, noteId, revision, question } = input ?? {};
   let selection = input?.selection;
   const placeCheck = selectionOnly && input?.notePurpose === 'place-check';
@@ -523,7 +523,7 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
     noteId,title:noteContext.title,before:noteContext.before,after:noteContext.after,recent,
   });
   const selectedConversation = selectionOnly ? chain.slice(-8).map(item => ({
-    question: item.question, answer: item.answer.slice(0, 4000),
+    question: item.question, answer: item.answer.slice(0, 4000), stays:noteStayHistory?.(item.travelCards),
     ...(item.travelCards?.some(card=>card.kind==='route') && {routes:item.travelCards.filter(card=>card.kind==='route').slice(0,4)
       .map(({title,stops,legs})=>({title,stops:stops?.slice(0,12).map(p=>p.label),legs:legs?.slice(0,11).map(({mode,label,minutes})=>({mode,label,minutes}))}))}),
     ...(item.travelCards?.some(card=>card.kind==='flights') && {flightSearch:item.travelCards.filter(card=>card.kind==='flights')
@@ -532,7 +532,7 @@ export async function relayNoteQuestion(input, { projectId, connection, findConn
   const noteAgentWeb = !agentRelay && selectionOnly && ['codex','claude'].includes(connection.tool);
   const travelGuide = placeCheck
     ? [noteBrowserPrompt, '请核实这一个地点，返回 JSON 对象。name 保持输入原文，facts 每项含 kind（experience、access、hours、booking 之一）、text（简短中文事实）、url（公开 HTTPS 原页）、title（来源标题）。没有可核实资料时返回空 facts 数组并用 reason 简述原因。'].join('\n')
-    : noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer].filter(Boolean).join(' '),
+    : noteTravelCardInstructions?.([question,selection.quote,last?.question,last?.answer,selectedConversation.at(-1)?.stays && '住宿'].filter(Boolean).join(' '),
     new Date().toISOString(),Intl.DateTimeFormat().resolvedOptions().timeZone,selectionOnly && !agentRelay);
   const agentToolGuide = agentRelay ? (!travelGuide && [noteBrowserPrompt,
     '按用户指定的格式作答。需要展开时先给结论，再用简短的小标题和有序步骤组织正文，仅列确有影响的待核实项。'].filter(Boolean).join('\n')) : noteAgentWeb

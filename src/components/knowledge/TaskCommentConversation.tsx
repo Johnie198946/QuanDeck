@@ -1,3 +1,4 @@
+import {isStayList} from '../../data/maps/stayInfo';
 import {useMemo} from 'react';
 import {fareReferences,isFlightQuery} from '../../data/receiptFlightResults';
 import {needsFlightFormat} from '../../data/flightReplyFormats';
@@ -9,6 +10,8 @@ import type {Snapshot} from '../../data/types';
 import {ResultContent} from '../results/ResultDocument';
 import {TravelReceiptContent} from './TravelReceiptContent';
 
+const moreStays={icon:'bed' as const,label:'多找几家旅馆',
+  text:'沿用这次的日期、人数、预算和交通要求，补充到 3–5 家不同旅馆。比较客房风格和实拍、天然温泉、早晚餐、接送与总价。若没有足够符合条件的选择，请说明差距，另列备选。'};
 const checkFlights={icon:'airplane' as const,label:'查看当天全部航班',
   text:'请用浏览器打开订票页，按原需求的日期和航线查价，把当天各程能查到的全部航班列出来，包括暂无报价的班次。请标出我提到的航司，列明航空公司、航班号、当地起降时间、票价、币种及来源。若只查到部分班次，请说明覆盖范围。'};
 const formatFlight={icon:'airplane' as const,label:'请 Agent 整理成航班卡',
@@ -18,7 +21,9 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
   const turns=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
-    event.at>row.at && (event.kind==='submission' || event.kind==='reply' || event.kind==='delivery')),
+    // Non-final relay messages are live execution updates. Public rounds
+    // already have their own annotated turn; only append independent results.
+    event.at>row.at && (event.kind==='submission' || event.kind==='delivery' || event.kind==='reply' && !event.relay)),
     [project,row.taskId,row.itemId,row.at]);
   const suggestion=useMemo(()=>{
     const latest=turns.at(-1);
@@ -26,6 +31,7 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
     const message=latest?.body ?? row.text;
     const request=[row.title,row.travelRequest,latest?.travelRequest].filter(Boolean).join(' ');
     const cards=latest?latest.travelCards:row.travelCards;
+    if(cards?.some(card=>card.kind==='places' && card.places.length<3 && isStayList(card)))return moreStays;
     const flights=cards?.filter(card=>card.kind==='flights');
     if(flights?.some(card=>card.references?.length || card.offers?.length))return checkFlights;
     if(!isFlightQuery(request) || !message.trim())return;
@@ -42,7 +48,7 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
           </TravelReceiptContent>
         : turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
       {!!turn.files?.length && <p>{turn.files.map(file=>file.name).join('、')}</p>}
-      {turn.status && <small>{turn.status}</small>}
+      {turn.status && <small role="status" className="qn-input-state">{turn.status}</small>}
     </section>)}
     {branch && !branch.task.manualClosure && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment suggestion={suggestion}/>}
   </section>;

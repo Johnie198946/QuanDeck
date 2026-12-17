@@ -257,6 +257,23 @@ test('sequence cards reuse one styled base, retire old paths and reject stale or
   send({replaceRoute,routeToken:'return'});
   assert.ok(previous.every(line=>!line.options.map));
   assert.doesNotMatch(document.getElementById('pending-count').textContent,/接驳示意/);
+  // An independent list must be able to replace an itinerary in the retained
+  // frame without drawing routes or falling back to long overlapping labels.
+  const hotels=Array.from({length:5},(_,i)=>({label:'Stay '+i,kind:'hotel',glyph:'bed',lat:10+i*.0001,lon:20}));
+  send({replaceRoute:{from:hotels[0],stops:hotels,mode:'walking',showSequence:true,legs:[]},routeToken:'hotels'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(maps.length,1);
+  assert.equal(live().length,0);
+  const pins=marks.filter(node=>!node.removed);
+  assert.equal(pins.length,5);
+  assert.equal(new Set(pins.map(pin=>pin.style['--anchor-x'])).size,5);
+  assert.ok(pins.every(pin=>pin['data-glyph']==='bed'));
+  pins[4].onclick();
+  assert.equal(messages.at(-1).stop,4);
+  assert.equal(messages.at(-1).routeToken,'hotels');
+  send({replaceRoute,routeToken:'back-to-route'});
+  assert.ok(pins.every(pin=>pin.removed));
+  assert.equal(live().length,1);
   assert.deepEqual(requests,['/session'],'coordinates avoid unnecessary Places and thumbnail lookups');
 });
 
@@ -625,4 +642,38 @@ test('an unresolved itinerary has a labelled sequence that real provider geometr
   assert.equal(lines.filter(line=>line.options.map).length,2,'one outlined path without double drawing');
   assert.deepEqual(structuredClone(lines.at(-1).options.path),coords.map(([lng,lat])=>({lat,lng})));
   assert.equal(document.getElementById('pending-layers').hidden,true);
+});
+
+test('hotel maps keep precise pins under Places quota, reject a town or partial match, and show the missing selection',async()=>{
+  const {noteMapPage}=await import('./app/note-google-map.mjs');
+  const script=new Script(noteMapPage('test').match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1]);
+  const document=frameDOM(),pins=[],events={},requests=[],centers=[];
+  const stops=[{label:'Wood Inn',lat:25,lon:65},{label:'Lake Hotel',address:'15 North St'},
+    {label:'Cedar Inn',address:'20 West St'},{label:'City Inn',address:'Port'}].map(point=>({...point,kind:'hotel'}));
+  const world={document,location:{hash:'#test',pathname:'/note'},history:{replaceState(){}},parent:{postMessage(){}},
+    setTimeout,clearTimeout,AbortSignal,URLSearchParams,addEventListener:(key,fn)=>{events[key]=fn;},
+    google:{maps:{importLibrary:async lib=>{
+      if(lib==='maps')return {Map:class{addListener(){}setCenter(p){centers.push([p.lat,p.lng]);}getZoom(){return 12;}setZoom(){}fitBounds(){}}};
+      if(lib==='marker')return {AdvancedMarkerElement:class{constructor(options){pins.push(options);}}};
+      if(lib==='geocoding')return {Geocoder:class{async geocode({address}){
+        requests.push(address);
+        return {results:[{types:[/^\d/.test(address)?'street_address':'locality'],partial_match:address==='20 West St',
+          geometry:{location_type:'ROOFTOP',location:{lat:()=>26,lng:()=>66}}}]};
+      }}};
+    },LatLngBounds:class{extend(){}}}},
+    fetch:async url=>url==='/session'?Response.json({key:exampleKey,noteMap:{from:stops[0],stops,mode:'walking',showSequence:true,legs:[]}}):
+      new Response(null,{status:429})};
+  document.head={append(){world.readyMap();}};world.window=world;
+  await script.runInNewContext(world);
+  assert.deepEqual(pins.map(p=>p.title),['Wood Inn','Lake Hotel']);
+  assert.equal(requests.includes('Wood Inn'),false);
+  assert.equal(requests.includes('15 North St'),true);
+  const select=i=>events.message({source:world.parent,origin:'quandeck://app',data:{focusStop:i,camera:'stop'}});
+  select(1);
+  assert.deepEqual(centers.at(-1),[26,66]);
+  select(2);
+  assert.match(document.getElementById('pending-count').textContent,/Cedar Inn.*待定位/);
+  select(0);
+  assert.deepEqual(centers.at(-1),[25,65]);
+  assert.doesNotMatch(document.getElementById('pending-count').textContent,/Cedar Inn/);
 });

@@ -695,8 +695,10 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         <div className="qd-note-title-field">
           <input aria-label="笔记标题" className="qd-note-title" value={view.title === '未命名' ? '' : view.title}
             maxLength={100} placeholder={readingLayout && view.body.trim() ? noteDisplayTitle(view.title,view.body) : "笔记标题"} onChange={event => editDraft(session, { title: event.target.value })} />
-          <div className="qd-note-meta-row"><small className="qd-note-save-state" data-state={issue?"error":view.saving||view.dirty?"pending":"saved"} role="status">
-            {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? '正在编辑，停顿 30 秒后保存' : saved ? (document.documentElement.dataset.workbench === 'desktop' ? '已保存' : '已保存 · ' + editedAt(saved.updatedAt)) : '新笔记')}
+          <div className="qd-note-meta-row"><small className="qd-note-save-state"
+            title={issue || (view.dirty && !view.saving && !agendaReceipt?.text ? '停止输入 30 秒后自动保存' : undefined)}
+            data-state={issue?"error":view.saving||view.dirty?"pending":"saved"} role="status">
+            {issue || agendaReceipt?.text || (view.saving ? '正在保存…' : view.dirty ? (readingLayout ? '编辑中' : '正在编辑，停顿 30 秒后保存') : saved ? (document.documentElement.dataset.workbench === 'desktop' ? '已保存' : '已保存 · ' + editedAt(saved.updatedAt)) : '新笔记')}
           </small>
           </div>
           {!readingLayout && currentTask && <div className="qd-note-task-links" role="group" aria-label="关联任务">

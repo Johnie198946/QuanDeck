@@ -1,8 +1,9 @@
+import type {ReceiptPlace} from '../../../src/data/maps/receiptPlaces';
 import {useLayoutEffect,useMemo,useState,type RefObject} from 'react';
 import type {GoogleNoteRoute} from '../../../src/data/noteMap';
 import {mapRequest} from '../../../src/data/maps/documentMapRoutes';
 
-type Card={node:HTMLElement;key:string;route:GoogleNoteRoute};
+type Card={node:HTMLElement;key:string;route:GoogleNoteRoute;stays?:ReceiptPlace[]};
 
 // Only the main text drives the adjacent map. The same receipt may also be
 // mounted in a portal for comments, in a dialog or in an agenda preview.
@@ -34,9 +35,9 @@ export function useReadingRoute(host:RefObject<HTMLElement|null>,noteId:string){
       window.clearTimeout(timer);
       timer=window.setTimeout(choose,130);
     }
-    function watch(node:HTMLElement,route:GoogleNoteRoute){
-      if(!host.current?.contains(node))return;
-      cards.set(node,{node,route,key:mapRequest(route)});
+    function watch(node:HTMLElement,route:GoogleNoteRoute,stays?:ReceiptPlace[]){
+      if(!host.current?.contains(node) || node.closest('dialog'))return;
+      cards.set(node,{node,route,stays,key:mapRequest(route)});
       observer??=new IntersectionObserver(entries=>{
         for(const entry of entries){
           if(entry.isIntersecting && cards.has(entry.target))visible.add(entry.target);

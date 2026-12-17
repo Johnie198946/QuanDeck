@@ -1,3 +1,8 @@
+import type {GoogleNoteRoute} from '../../src/data/noteMap';
+import {useWritingMode} from './useWritingMode';
+import './note-writing.css';
+import {latestStays,stayOverview} from '../../src/data/maps/stayOverview';
+import {StayNavigation,StaySelectionPanel,type StaySelection} from './StaySelectionPanel';
 import {useReadingRoute} from './map/useReadingRoute';
 import {noteIdeaCards} from './NoteBlocks';
 import { LoadingDots } from '../../src/components/ui/LoadingDots';
@@ -83,14 +88,17 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const [mapVisit,setMapVisit]=useState(0);
   const [cameraRevision,setCameraRevision]=useState(0);
   const [chosenTab,setTab]=useState<typeof contextTabs[number]>();
-  const [mapView,setMapView]=useState<PlaceView>();
+  const [manualMapView,setMapView]=useState<PlaceView>();
+  const [dismissed,setDismissed]=useState<string>();
   const [commentTarget,setCommentTarget]=useState<{id:string;reveal?:boolean}>();
   const [commentHost,setCommentHost]=useState<HTMLDivElement|null>(null);
   const [storyControls,setStoryControls]=useState<HTMLDivElement|null>(null);
   const split=useRef<HTMLDivElement>(null), contextPane=useRef<HTMLElement>(null);
   const contextTrigger=useRef<HTMLElement|null>(null);
+  const stayCommentTrigger=useRef<HTMLElement|null>(null);
   const [shownReceipt,setShownReceipt]=useState<string>();
   const main=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLElement>(null),closeButton=useRef<HTMLButtonElement>(null);
+  const focusMode=useWritingMode(main);
   const trigger=useRef<HTMLElement|null>(null);
   const focusPanel=useRef(false);
   const caret=useRef<{editor:HTMLElement;range:Range;backward:boolean;scroll:[Element,number][]}|undefined>(undefined);
@@ -128,7 +136,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const cover=useNoteCover(note.coverId);
   const heroPicture=useMemo(()=>pictureGroups(body,files,urls).flat().find(picture=>picture.file)?.file,[body,files,urls]);
   const [placeEdit,setPlaceEdit]=useState<{location:ReadingLocation;id:string;source:HTMLElement}>();
-  const location=useMemo(()=>preferredReadingLocation(note.id,body),[note.id,body,mapView,placeEdit]);
+  const location=useMemo(()=>preferredReadingLocation(note.id,body),[note.id,body,manualMapView,placeEdit]);
   function configurePlace(source:HTMLElement) {
     const target=contextPane.current?.contains(source) && mapView?.place ? mapView : location;
     setPlaceEdit({location:target,id:target.itinerary?.id ?? crypto.randomUUID(),source});
@@ -139,26 +147,36 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const id=useId();
   const routes=useMemo(()=>documentMapRoutes(body,note.expansions,note.routeCards),[body,note.expansions,note.routeCards]);
   const receiptMap=useMemo(()=>receiptMapData(anchors,location.place?.label,note.receiptEdits),[anchors,location.place?.label,note.receiptEdits]);
+  const routeReader=useReadingRoute(main,note.id);
+  const readingRoute=routeReader.active;
+  const suggested=useMemo(()=>latestStays(anchors,note.expansions,note.receiptEdits),[anchors,note.expansions,note.receiptEdits]);
+  const autoList=readingRoute?readingRoute.stays:suggested;
+  const autoView=useMemo(()=>autoList?.length?stayOverview(autoList,location.place?.label):undefined,[autoList,location.place?.label]);
+  const autoKey=autoView && mapRequest(autoView.mapRoute);
+  const mapView:PlaceView|undefined=manualMapView ?? (dismissed===autoKey ? undefined : autoView);
   const hasReceiptMap=receiptMap.places.length>0 || receiptMap.routes.length>0;
   // Only newly arrived geographic content should take the user back from comments.
   // Reading or confirming a receipt may rebuild its object without changing its map.
   const geography = useMemo(()=>JSON.stringify([
+    ...(suggested?[suggested.map(p=>[p.name,p.address,p.lat,p.lon])]:[]),
     ...routes.map(row=>mapRequest(row.route)), ...receiptMap.routes.map(mapRequest),
     ...receiptMap.places.map(({label,placeId,lat,lon})=>[label,placeId,lat,lon]),
-  ]),[routes,receiptMap]);
+  ]),[routes,receiptMap,suggested]);
   const priorMap = useRef<{noteId:string;geography:string}>(undefined);
   useLayoutEffect(()=>{
     const previous = priorMap.current;
     priorMap.current = {noteId:note.id,geography};
     if (geography==='[]' || previous?.noteId===note.id && previous.geography===geography) return;
+    if(focusMode.writing)return;
     if (previous?.noteId === note.id && (chosenTab === 'story' || chosenTab === 'comments' && !!commentRequest)) return;
     setTab('map');
+    setDismissed(undefined);
     setMapView(undefined);
     setPanes(previous=>previous.narrow || previous.wide ? {wide:false,narrow:false} : previous);
   },[note.id,geography,chosenTab,commentRequest]);
   const selectedRoute=useMemo(()=>mapView?.mapRoute ?? (mapView && mapForLocation(mapView)),[mapView]);
   const sidebarRoutes=useMemo(()=>{
-    if(mapView?.routeOnly && selectedRoute)return [{title:selectedRoute.from.label+' → '+selectedRoute.to?.label,route:selectedRoute}];
+    if(mapView?.routeOnly && selectedRoute)return [{title:mapView.stayList?'推荐住宿':selectedRoute.from.label+' → '+selectedRoute.to?.label,route:selectedRoute}];
     if(selectedRoute || !commentRoutes.length)return routes;
     const byRoute=new Map(routes.map(row=>[mapRequest(row.route),row]));
     for(const row of commentRoutes){
@@ -167,16 +185,14 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
       if(!existing || (row.variants?.length ?? 0)>(existing.variants?.length ?? 0))byRoute.set(key,row);
     }
     return [...byRoute.values()];
-  },[routes,commentRoutes,selectedRoute,mapView?.routeOnly]);
-  const routeReader=useReadingRoute(main,note.id);
-  const readingRoute=routeReader.active;
+  },[routes,commentRoutes,selectedRoute,mapView?.routeOnly,mapView?.stayList]);
   const focusRoute=selectedRoute ?? readingRoute?.route ?? commentRoutes[0]?.route;
   const lastCard=useRef<string>(undefined);
   useLayoutEffect(()=>{
     if(!readingRoute)return;
     const prior=lastCard.current;
     lastCard.current=readingRoute.key;
-    if(prior && prior!==readingRoute.key && !mapExpanded && mapView?.routeOnly &&
+    if(prior && prior!==readingRoute.key && !mapExpanded && !mapView?.stayList && mapView?.routeOnly &&
       mapView.presentation==='map' && selectedRoute && mapRequest(selectedRoute)!==readingRoute.key)setMapView(undefined);
   },[readingRoute,mapView,mapExpanded,selectedRoute]);
   const emptyMap=!sidebarRoutes.length && !focusRoute && !hasReceiptMap && !location.place;
@@ -202,6 +218,38 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const hasComments=runningTasks.length>0 || !!note.removedFollowUps?.length || !!note.annotations?.length || note.expansions?.some(answer=>answer.answer?.trim())
     || anchors.some(anchor=>anchor.receipts.some(isCommentReceipt));
   const tab=chosenTab ?? (!emptyMap ? 'map' : hasComments ? 'comments' : 'story');
+  const stays:StaySelection|undefined=tab==='map' && mapView?.stayList?.length ? {
+    fromComments:!!manualMapView && !!stayCommentTrigger.current,
+    list:mapView.stayList,index:mapView.stopIndex,rooms:mapView.staySection==='rooms',
+    choose(index,staySection){
+      const place=mapView.mapRoute?.stops?.[index??0];
+      if(!place)return;
+      setMapView({...mapView,stopIndex:index,place,staySection});
+      if(staySection==='map')setCameraRevision(n=>n+1);
+    },
+    close(){
+      setMapExpanded(false);
+      const source=manualMapView && stayCommentTrigger.current;
+      stayCommentTrigger.current=null;
+      setMapView(undefined);setDismissed(autoKey);
+      if(source){
+        setTab('comments');
+        requestAnimationFrame(()=>source.isConnected?source.focus({preventScroll:true}):focusContext('comments'));
+        return;
+      }
+      requestAnimationFrame(()=>contextTrigger.current?.isConnected?contextTrigger.current.focus({preventScroll:true}):focusContext('map'));
+    },
+  }:undefined;
+  // Filters also apply to a manually focused map. Retain an open room
+  // only when the same property survives the filter and renumber the pins.
+  function filterStays(route:GoogleNoteRoute,list:NonNullable<PlaceView['stayList']>){
+    if(!list.length || !manualMapView?.stayList || !stays || !selectedRoute || mapRequest(route)!==mapRequest(selectedRoute))return;
+    const prior=stays.index===undefined?undefined:stays.list[stays.index];
+    const index=prior?list.findIndex(p=>p.name===prior.name && p.address===prior.address && p.placeId===prior.placeId):-1;
+    const next=stayOverview(list,location.place?.label);
+    setMapView(index<0?next:{...next,stopIndex:index,staySection:manualMapView.staySection,place:next.mapRoute.stops![index]});
+    setCameraRevision(n=>n+1);
+  }
   function startAnnotation() {
     const editor=main.current?.querySelector<HTMLElement>('.qd-writer-content');
     const seed=main.current?.querySelector<HTMLElement>('[data-note-source]');
@@ -233,6 +281,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     if (next!=='map')setMapExpanded(false);
     else if(tab!=='map') {
       setMapView(undefined);
+      stayCommentTrigger.current=null;
       setMapVisit(visit=>visit+1);
     }
     setTab(next);
@@ -241,6 +290,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     document.getElementById(id+'-tab-'+which)?.focus({preventScroll:true});
   }
   function showContext(which:typeof tab,source?:HTMLElement) {
+    focusMode.exit();
     const fromDetails = source && panel.current?.contains(source);
     if (source && !fromDetails && !contextPane.current?.contains(source)) contextTrigger.current=source;
     if (isOpen) setPanes(previous=>({...previous,[compact?'narrow':'wide']:false}));
@@ -248,6 +298,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     if (source && !contextPane.current?.contains(source)) requestAnimationFrame(()=>focusContext(which));
   }
   function expand(source?:HTMLElement) {
+    focusMode.exit();
     if(source && !panel.current?.contains(source)) trigger.current=source;
     if(!isOpen) {
       focusPanel.current=true;
@@ -266,6 +317,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     if(next.kind==='place') {
       const target=next.place ? next : {...next,...preferredReadingLocation(note.id,body)};
       if(!target.readOnly)rememberReadingLocation(note.id,target);
+      stayCommentTrigger.current=target.stayList && source && commentHost?.contains(source)?source:null;
       if(target.routeOnly)setCameraRevision(revision=>revision+1);
       setMapView(target);
       showContext('map',source);
@@ -364,9 +416,12 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     setShownReceipt(undefined);
   }
   const visibleMessages=view.kind==='messages' && view.receiptIds ? messages.filter(update=>view.receiptIds!.includes(update.receipt?.id ?? update.id)) : messages;
-  return <ReadingDetailContext.Provider value={{open,routeReader,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
+  return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,toggleWriting:()=>{
+      if(isOpen)setPanes({wide:false,narrow:false});
+      setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
+    },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,commentHost,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined,panelId:id+'-drawer',toggle:source=>isOpen?close(source):expand(source)}}>
     {receiptError && <p role="alert" className="qr-reply-error">{receiptError}</p>}
-    <div ref={root} className="qr-reading-layout" data-open={isOpen || undefined} data-cover={!!cover || undefined}
+    <div ref={root} className="qr-reading-layout" data-writing={focusMode.writing||undefined} data-open={isOpen || undefined} data-cover={!!cover || undefined}
       onClickCapture={event=>{
         if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
         const link=event.target instanceof Element && event.target.closest<HTMLAnchorElement>('[data-note-result-tray] a[href], .qnr-records a[href], .qnr-content a[href], .qn-comment-body a[href], .qnr-travel-content a[href]');
@@ -384,7 +439,11 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
       onPointerDownCapture={e=>{if(!panel.current?.contains(e.target as Node))caret.current=undefined;rememberPosition(e.target);}}
       onKeyDownCapture={e=>{if(e.key==='Enter' || e.key===' ')rememberPosition(e.target);}}
       onKeyDown={e=>{
-        if(e.key!=='Escape' || e.defaultPrevented)return;
+        if(e.key!=='Escape' || e.defaultPrevented || e.nativeEvent.isComposing)return;
+        if(focusMode.writing && !(e.target as Element).closest('dialog,[role=menu],.qd-writer-link')){
+          e.stopPropagation();e.preventDefault();focusMode.toggle();return;
+        }
+        if(stays && contextPane.current?.contains(e.target as Node) && !mapExpanded){e.preventDefault();stays.close();return;}
         if(mapExpanded && contextPane.current?.contains(e.target as Node)){e.preventDefault();setMapExpanded(false);return;}
         if(isOpen && panel.current?.contains(e.target as Node)) {e.preventDefault();close();}
         else if(contextPane.current?.contains(e.target as Node)) {
@@ -436,7 +495,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
       }}>{children}</SplitRouteContext.Provider><NoteTripGuides key={note.id} trips={trips}/></div>
       <ExperienceHint host={main} selector=".qd-writer-content" titleSelector=".qd-note-title" text={body} title={title} sourceId={note.id} disabled={isOpen && compact}/>
       {indexed && <ReadingUpdateMarks host={main} body={body} updates={inlineEdits} openKey={isOpen && view.kind==='updates'?view.pin:undefined} open={(pin,el)=>open({kind:'updates',line:pin.line,pin:pin.key,updateIds:pin.ids},el)}/>}
-      <aside ref={contextPane} className="qr-note-context" data-context={tab} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记地图与批注" inert={compact && isOpen}>
+      <aside ref={contextPane} className="qr-note-context" data-context={tab} data-stays={!!stays || undefined} data-stay-open={!!stays && !!manualMapView?.stayList || undefined} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记地图与批注" inert={compact && isOpen}>
         <ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>
         <div className="qr-context-bar">
           <div className="qr-context-switch" role="tablist" aria-label="笔记辅助内容">
@@ -462,22 +521,24 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
             </select></label>
             <button type="button" onMouseDown={event=>event.preventDefault()} onClick={startAnnotation}><Icon name="plus" size={16}/>添加批注</button>
           </div>}
-          {tab==='map' && !showingGuide && (hasReceiptMap || mapRows.length>0 || !!focusRoute || (emptyMap && position.status==='ready')) && <button className="qr-map-expand" type="button" aria-label={mapExpanded?'退出全屏地图':'展开地图'}
+          {tab==='map' && !stays?.rooms && !showingGuide && (hasReceiptMap || mapRows.length>0 || !!focusRoute || (emptyMap && position.status==='ready')) && <button className="qr-map-expand" type="button" aria-label={mapExpanded?'退出全屏地图':'展开地图'}
             onClick={()=>setMapExpanded(!mapExpanded)}><Icon name={mapExpanded?'contract':'expand'} size={17}/></button>}
           {tab==='map' && showingGuide &&
             <button className="qr-context-back" type="button" onClick={returnToMap}><Icon name="chevron-left" size={14}/>返回地图</button>}
         </div>
         <div role="tabpanel" tabIndex={0} className="qr-context-map" id={id+'-map-panel'} aria-labelledby={id+'-tab-map'} hidden={tab!=='map'}>
-          {tab==='map' && <div className="qr-context-map-frame" data-with-guide={showingGuide || undefined}>
+          {stays && <StayNavigation {...stays}/>}
+          {tab==='map' && <div className="qr-context-map-frame" data-room-view={stays?.rooms || undefined} data-with-guide={showingGuide || undefined}>
             {emptyMap ? position.status==='ready'
               ? <DeviceLocationMap fix={position} label={currentLabel} refresh={refreshLocation}/>
               : <p className="qr-reading-empty qr-location-status" role="status">{position.status==='locating' && <LoadingDots/>}{positionMessage(position)}
                 {position.status!=='locating' && <button type="button" onClick={refreshLocation}>{position.status==='idle'?'使用当前位置':'重新定位'}</button>}
               </p>
               : <DocumentMap replyPlaces={mapView?.routeOnly ? undefined : receiptMap.places} replyRoutes={mapView?.routeOnly ? undefined : receiptMap.routes} noteId={note.id} key={mapVisit} routes={mapRows} readingKey={readingRoute?.key} focusRoute={focusRoute} focusStop={mapView?.stopIndex} cameraRevision={mapView?.routeOnly?cameraRevision:undefined}
-              onPlace={(place,mapRoute,stopIndex,location)=>open({kind:'place',place,mapRoute,stopIndex,presentation:'guide',
+              onPlace={(place,mapRoute,stopIndex,location)=>stays?stays.choose(stopIndex,'map'):open({kind:'place',place,mapRoute,stopIndex,presentation:'guide',
                 itinerary:location?.itinerary,readOnly:!location,routeOnly:mapView?.routeOnly})}/>}
           </div>}
+          {stays && <StaySelectionPanel {...stays}/>}
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
         </div>
         <div className="qr-context-story" role="tabpanel" id={id+'-story-panel'} aria-labelledby={id+'-tab-story'} hidden={tab!=='story'}>

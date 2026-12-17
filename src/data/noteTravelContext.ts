@@ -1,3 +1,4 @@
+import {isStayList,stayContract,stayTopic} from './maps/stayInfo';
 import {flightBrowserInstructions} from './publicResearch';
 import type {AgentTravelCard} from './agentTravelCards';
 import type {RuntimeExecutionMeta} from './runtimeContracts';
@@ -72,20 +73,30 @@ export function noteTravelReplyFields(task:Task|undefined,session:Session,rt:Run
     ...(round.travelCards?.length && {travelCards:round.travelCards})};
 }
 
+// A short follow-up may refer to a property only by its ordinal. Keep the
+// original order and scope. Do not resend photographs or old rates as facts.
+export function noteStayHistory(cards?:readonly AgentTravelCard[]) {
+  const stays=cards?.flatMap(c=>c?.kind==='places' && Array.isArray(c.places) && c.places.every(p=>p && typeof p.name==='string') && isStayList(c)
+    ? c.places.slice(0,8).map(({name,address,sourceUrl})=>({name,address,sourceUrl})) : []).slice(0,8);
+  return stays?.length?stays:undefined;
+}
+
 export function noteTravelFollowup(task:Task,session:Session,rt:RuntimeExecutionMeta,text:string,zone?:string) {
   const inputs=(task.inputs ?? []).filter(i=>rt.taskInputIds?.includes(i.id) || rt.controlDeliveries?.['input:'+i.id]?.status==='sent');
   if(!inputs.some(i=>i.noteSource))return '';
   const previous=session.rounds.at(-1);
   const prior=previous && noteTravelReplyFields(task,session,rt,previous);
   const requestedAt=new Date().toISOString();
-  const guide=noteDispatchGuide([task.title,...inputs.map(i=>i.text),previous?.reply,text].join(' '),requestedAt,zone);
-  if(!guide)return '';
-  const original=inputs.find(i=>i.noteSource);
   const currentTurn=Date.parse(rt.context?.capturedAt || rt.acceptedAt || session.startedAt || '');
   const priorInRun=previous && Number.isFinite(currentTurn) && Date.parse(previous.at)>=currentTurn;
+  const stays=priorInRun ? noteStayHistory(previous.travelCards) : undefined;
+  const guide=noteDispatchGuide([task.title,...inputs.map(i=>i.text),priorInRun?previous.reply:'',stays?.length?'住宿':'',text].join(' '),requestedAt,zone);
+  if(!guide)return '';
+  const original=inputs.find(i=>i.noteSource);
   const reference={original:original && {at:original.at,text:noteInputText(original).slice(0,3000)},
     previousRequest:priorInRun ? prior?.travelRequest?.slice(0,1500) : undefined,
     previousAnswer:priorInRun ? previous.reply.slice(0,4500) : undefined,
+    previousStays:stays,
     previousRoutes:priorInRun ? previous.travelCards?.filter(c=>c.kind==='route').slice(0,4).map(c=>({
       title:c.title,stops:c.stops.slice(0,12).map(s=>s.label),legs:c.legs.slice(0,11).map(({mode,label,minutes})=>({mode,label,minutes})),
     })) : undefined,
@@ -121,13 +132,15 @@ export function noteDispatchGuide(text:string,requestedAt?:string,zone?:string) 
 export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?:string,alwaysSendContract=false) {
   const flightQuery=flightTopic(text);
   const directions=wayfinding.test(text);
-  const planning=connectionPlan.test(text);
+  const lodging=stayTopic.test(text) && (!directions || /推荐|比較|比较|找|筛选|有哪些|选哪|看[看下]?酒店|住宿|房型|客房|旅宿|住哪|订房|recommend|compare|find|stay at/iu.test(text));
+  const planning=connectionPlan.test(text) || lodging;
   if (!alwaysSendContract && !flightQuery && !directions && !planning && !travelTopic.test(text)) return '';
   const flightOnly = !directions && !planning && !alwaysSendContract && flightQuery
     && !/路线|路線|线路|景点|景點|游玩|遊玩|攻略|行程规划|itinerary|places|sights|route\b/i.test(text);
   return [
     noteBrowserPrompt, noteContextGuide,
     planning && planTemplate,
+    lodging && stayContract,
     directions && directionsGuide,
     flightQuery && ((!planning && !directions) || /查票|票价|订票|查航班|比价/.test(text)) && flightBrowserInstructions,
     'QuanDeck 卡片格式（仅用于展示）：正文后的 quandeck-travel Markdown 围栏，JSON 为 {"version":1,"cards":[...]}。仅含本轮结果，未知字段省略。',

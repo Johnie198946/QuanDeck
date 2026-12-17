@@ -1,10 +1,11 @@
+import {isStay,readStay,stayTopic,type StayInfo} from './stayInfo';
 import type {GoogleNotePoint} from '../noteMap';
 import {markdownFileReferences} from '../projectFilePath';
 import {noteMarkdownSections} from './noteMarkdownSections';
 import {linkedPlace} from './readingPlace';
 
 export interface ReceiptPlace {
-  name:string; description?:string; address?:string; placeId?:string; sourceUrl?:string; photoUrl?:string; lat?:number; lon?:number;
+  name:string; stay?:StayInfo; description?:string; address?:string; placeId?:string; sourceUrl?:string; photoUrl?:string; lat?:number; lon?:number;
 }
 export interface ReceiptPlaces {kind:'places';title?:string;places:ReceiptPlace[]}
 
@@ -30,11 +31,14 @@ export function readReceiptPlaces(input:unknown):ReceiptPlaces|undefined {
     const name=stringField(raw.name,150);
     if(!name)continue;
     const point:ReceiptPlace={name};
+    const stay=readStay(raw.stay);
+    if(stay)point.stay=stay;
     const description=stringField(raw.description,1200),address=stringField(raw.address,420),id=stringField(raw.placeId,256);
     if(description)point.description=description;
     if(address)point.address=address;
     if(id&&/^[\w-]+$/.test(id))point.placeId=id;
-    if(typeof raw.lat==='number'&&typeof raw.lon==='number'&&Number.isFinite(raw.lat)&&Number.isFinite(raw.lon)&&Math.abs(raw.lat)<=90&&Math.abs(raw.lon)<=180){point.lat=raw.lat;point.lon=raw.lon;}
+    const longitude=raw.lon??raw.lng;
+    if(typeof raw.lat==='number'&&typeof longitude==='number'&&Number.isFinite(raw.lat)&&Number.isFinite(longitude)&&Math.abs(raw.lat)<=90&&Math.abs(longitude)<=180 && (raw.lat!==0 || longitude!==0)){point.lat=raw.lat;point.lon=longitude;}
     const source=webUrl(raw.sourceUrl),photo=webUrl(raw.photoUrl,true);
     if(source)point.sourceUrl=source;
     if(photo)point.photoUrl=photo;
@@ -46,7 +50,7 @@ export function readReceiptPlaces(input:unknown):ReceiptPlaces|undefined {
 }
 export function receiptPlacePoint(place:ReceiptPlace,region?:string):GoogleNotePoint {
   const map=place.sourceUrl&&linkedPlace(place.sourceUrl);
-  return {...(map||{}),label:place.name,
+  return {...(map||{}),label:place.name,...(isStay(place)&&{kind:'hotel'}),
     ...(place.placeId&&{placeId:place.placeId}),...(place.lat!==undefined&&place.lon!==undefined&&{lat:place.lat,lon:place.lon}),
     ...(place.address?{address:place.address}:region&&!map&&!place.placeId&&place.lat===undefined&&{address:region}),
     ...(place.photoUrl&&{receiptPhotos:[place.photoUrl]})};
@@ -57,7 +61,7 @@ function legacyPlace(nameRaw:string,description:string,block:string,explicit:boo
   const name=bare(nameRaw);
   if(name.length<2||name.length>100||exclude.test(name)||/[。!?！？；;→]|https?:|[\[\]<>]/u.test(name))return;
   const refs=markdownFileReferences(block),photo=refs.find(ref=>ref.image&&webUrl(ref.address,true));
-  if(!explicit&&!venue.test(name)&&!photo?.label.toLocaleLowerCase().includes(name.toLocaleLowerCase()))return;
+  if(!explicit&&!venue.test(name)&&!/(?:酒店|旅[馆館]|民宿|hotel|ryokan)$/iu.test(name)&&!photo?.label.toLocaleLowerCase().includes(name.toLocaleLowerCase()))return;
   const source=refs.find(ref=>!ref.image&&webUrl(ref.address));
   const point:ReceiptPlace={name,description:bare(description).slice(0,400)||undefined,sourceUrl:source?.address,photoUrl:photo?.address};
   return point;
@@ -67,20 +71,29 @@ function legacyPlace(nameRaw:string,description:string,block:string,explicit:boo
 export function legacyReceiptPlaces(body:string,context=''):ReceiptPlaces|undefined {
   if(body.length>180_000)return;
   const text=[...noteMarkdownSections(body)].filter(s=>s.kind==='text').map(s=>s.text).join('\n');
-  if(!travel.test(context+'\n'+text))return;
+  const lodging=stayTopic.test(context+'\n'+text);
+  const sightseeing=travel.test(context+'\n'+text);
+  if(!sightseeing && !lodging)return;
   const lines=text.split(/\r?\n/u), places:ReceiptPlace[]=[];
   const marker=/^\s*(?:#{1,6}\s+|[-+*]\s+|\d{1,2}[.)、]\s*)/u;
   for(let i=0;i<lines.length&&places.length<80;i++) {
     const line=lines[i].trim();
     if(line.includes('|')&&/^\s*\|?\s*:?-{3,}:?\s*\|/u.test(lines[i+1]??'')) {
       const cells=(v:string)=>v.replace(/^\s*\||\|\s*$/gu,'').split(/(?<!\\)\|/u).map(s=>s.trim());
-      const columns=cells(line),name=columns.findIndex(c=>/^(?:景点|游玩点|打卡点|地标|地点(?:名称)?|attraction|place|sight)$/iu.test(c));
+      const columns=cells(line),name=columns.findIndex(c=>/^(?:景点|游玩点|打卡点|地标|地点(?:名称)?|酒店(?:名称)?|旅馆(?:名称)?|住宿(?:名称)?|旅館|民宿|hotel|ryokan|attraction|place|sight)$/iu.test(c));
       const info=columns.findIndex(c=>/玩法|特色|看点|亮点|推荐理由|简介|description|highlights?/iu.test(c));
       let j=i+2;
       for(;j<lines.length&&lines[j].includes('|');j++){
         if(name<0||places.length>=80)continue;
         const cols=cells(lines[j]),p=legacyPlace(cols[name]??'',cols[info]??'',lines[j],true);
-        if(p)places.push(p);
+        if(p){
+          if(/酒店|旅馆|住宿|旅館|民宿|hotel|ryokan/iu.test(columns[name])) {
+            const field=(name:RegExp)=>bare(cols[columns.findIndex(c=>name.test(c))]??'');
+            p.stay=readStay({room:field(/房型|客房|房间|room/iu),bath:field(/浴|温泉|湯|onsen|bath/iu),
+              meals:field(/餐|膳|食事|meal/iu),price:field(/价|费用|价格|price/iu),access:field(/交通|接送|access/iu),spring:'unknown'});
+          }
+          places.push(p);
+        }
       }
       i=j-1;continue;
     }
@@ -96,7 +109,7 @@ export function legacyReceiptPlaces(body:string,context=''):ReceiptPlaces|undefi
     const next=lines.slice(i+1,end).find(l=>l.trim()&&!/^[!\[|]/u.test(l.trim()));
     const explicit=!!(tail||bold)&&/^(?:\d{1,2}[.)、]|[-+*]\s|#{1,6}\s+\d{1,2}[.)、])/u.test(line)&&!/[。；，,]/u.test(label);
     const p=legacyPlace(label,tail||next||'',lines.slice(i,end).join('\n'),explicit);
-    if(p)places.push(p);
+    if(p && (sightseeing || isStay({name:p.name}) && !/^(?:住宿|推荐酒店|酒店|旅[馆館]|温泉酒店|选择酒店|酒店推荐|住宿建议|推荐旅[馆館])$/u.test(p.name)))places.push(p);
   }
   return readReceiptPlaces({places});
 }

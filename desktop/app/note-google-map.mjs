@@ -60,7 +60,7 @@ export function routeOverlay(maps) {
       if(!pin.pixel)continue;
       const {x,y,width,height}=pin.pixel;
       const step=x<width/2 ? 42 : -42;
-      const shift=[0,step,-step,2*step,-2*step].find(dx=>
+      const shift=[0,step,-step,2*step,-2*step,3*step,-3*step,4*step,-4*step].find(dx=>
         (!dx || x+dx>=22 && x+dx<width-22) &&
         placed.every(p=>Math.abs(p.x-x-dx)>=40 || Math.abs(p.y-y)>=40)) ?? 0;
       placed.push({x:x+shift,y});
@@ -226,10 +226,20 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       try {
         geocoder ??= google.maps.importLibrary('geocoding').then(({Geocoder})=>new Geocoder());
         const request=place.placeId ? {placeId:place.placeId} : {address:addressQuery(place)};
-        const {results}=await (await geocoder).geocode(request);
-        const matches=results.filter(row=>!row.partial_match && (place.placeId
-          ? row.place_id===place.placeId
-          : row.types?.some(t=>['point_of_interest','establishment','tourist_attraction','premise','street_address','park','natural_feature'].includes(t))));
+        const service=await geocoder;
+        let results;
+        try {({results}=await service.geocode(request));} catch {results=[];}
+        const venue=row=>!row.partial_match && (place.placeId ? row.place_id===place.placeId :
+          row.types?.some(t=>['point_of_interest','establishment','premise','subpremise','street_address',
+            ...(place.kind==='hotel'?['lodging']:['tourist_attraction','park','natural_feature'])].includes(t)));
+        let matches=results.filter(venue);
+        // A unique building fix for a separately supplied address can recover
+        // when a query with the property name resolves to just the town.
+        if(!matches.length && place.kind==='hotel' && !place.placeId && /\d/.test(place.address||'') && request.address!==place.address){
+          const postal=await service.geocode({address:place.address});
+          matches=postal.results.filter(row=>venue(row) && row.geometry?.location_type==='ROOFTOP' &&
+            row.types.some(type=>['premise','subpremise','street_address'].includes(type)));
+        }
         const match=matches.length===1 ? matches[0] : undefined;
         const p=match?.geometry?.location;
         if(p && Number.isFinite(p.lat()) && Number.isFinite(p.lng()))
@@ -253,7 +263,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         }
       } catch {candidates=[];}
       const trusted=place.placeId ? candidates[0] : matchPlace(place,candidates);
-      const match=trusted ?? candidates[0];
+      const match=trusted ?? (place.kind==='hotel'?undefined:candidates[0]);
       const location=match?.location;
       const providerPosition=Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude)
         ? {lat:location.latitude,lng:location.longitude}:undefined;
@@ -417,7 +427,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(typeof routeToken!=='string'||!/^[a-z0-9-]{1,80}$/i.test(routeToken)||routeToken===tokenForLayer)return;
         let next;
         try {next=normalize(replaceRoute,symbols);}catch{return;}
-        if(!next.showSequence || next.nativeJourneys || !next.legs?.length || !next.stops?.length)return;
+        const stays=next.legs?.length===0 && !next.to && next.stops?.every(stop=>stop.kind==='hotel');
+        if(!next.showSequence || next.nativeJourneys || !next.stops?.length || (!next.legs?.length && !stays))return;
         retire();
         tokenForLayer=routeToken;
         void paint(next,routeToken).catch(()=>{
@@ -441,7 +452,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       const drawn=new Set(), retried=new Set();
       let journeyReplies;
 
-      let selected=0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
+      const stays=noteMap.showSequence && !legs.length && stops.every(stop=>stop.kind==='hotel');
+      let selected=stays?-1:0, manual=false,received=false,located=false,fit=false,fittedCount=0,drawnLegs=0;
       const info=document.getElementById('credits');
       function credit(name,url) {
         if(!name || credits.has(name))return;
@@ -497,7 +509,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         const counts=[roadCount && '橙线为道路参考',gaps.size && '灰点线为接驳示意',missing.length && missing.length+' 处地点待定位',
           unavailable>0 && unavailable+' 段路线暂无路径',
           connectors.size && (received && !journeyReplies?.some(entry=>entry.pending)?connectors.size+' 段仅示意':'正在查路线')+' · 点线非导航'].filter(Boolean);
-        document.getElementById('pending-count').textContent=counts.join(' · ');
+        document.getElementById('pending-count').textContent=stays && located && selected>=0 && !marks.has(selected)
+          ? stops[selected].label+' · 位置待定位' : counts.join(' · ');
         document.getElementById('pending-names').textContent=[...(roadCount?['Google 没有返回公交路径。橙线显示两站间的驾车路线，巴士实际走向可能不同。']:[]),...missing,...segments,
           ...(gaps.size?['灰点线连接地点标记与步行路线端点，仅示意两者的间隔。站内通道、出入口请以现场标识为准。']:[]),
           ...(connectors.size?['点线仅连接站点。查到的行驶路线为实线，步行为短虚线。']:[])].join('\n');
@@ -531,7 +544,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
               bounds.extend({lat:center.lat(),lng:center.lng()-span});
               bounds.extend({lat:center.lat(),lng:center.lng()+span});
             }
-            map.fitBounds(bounds,quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
+            map.fitBounds(bounds,stays ? {top:56,left:48,bottom:58,right:54}:quiet ? {top:area.clientHeight>=410?132:40,left:48,bottom:72,right:54}:{top:35,left:30,bottom:38,right:Math.min(145,Math.round(area.clientWidth*.3))});
           }
         } else if(onPositioned) onPositioned(false);
         if(!onPositioned && !(noteMap.nativeJourneys && drawnLegs))notice.hidden=true;
@@ -575,7 +588,8 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(Number.isInteger(event.data?.focusStop)){
           const i=event.data.focusStop;
           if(i<0 || i>=stops.length)return;
-          select(i);
+          select(stays && event.data.camera==='overview' ? -1 : i);
+          if(stays)updatePendingLayers();
           if(event.data.camera==='stop'){
             manual=true;cameraStop=i;centeredPosition=undefined;centerRequestedStop();
           } else if(event.data.camera==='overview'){
@@ -717,7 +731,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
           slot=shared;select(selected);
         }
         if(!slot){
-          const node=document.createElement('button');node.type='button';node.className=stops.length>1?'pin route-stop':'pin';
+          const node=document.createElement('button');node.type='button';node.className=stops.length>1||quiet?'pin route-stop':'pin';
           const disc=document.createElement('span');disc.className='photo';disc.setAttribute('aria-hidden','true');
           const number=document.createElement('span');number.className='stop-number';number.textContent=String(i+1);
           if(noteMap.showSequence && document.createElementNS) {

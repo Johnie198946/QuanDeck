@@ -53,7 +53,8 @@ try {
     await page.setViewportSize({width,height:960});
     const sheet=panel.locator('.qr-answer-panel-scroll');
     const travel=sheet.locator('.qnr-travel-content');
-    await travel.locator('.qtrip-receipt-places').waitFor();
+    await travel.locator('.qs-stay-explorer').waitFor();
+    assert.equal(await travel.locator('.qs-stay-tile').count(),1);
     const geometry=await travel.evaluate(node=>{
       const {width}=node.getBoundingClientRect();
       return [...node.children].map(child=>{
@@ -62,18 +63,18 @@ try {
       });
     });
     if(width!==320)await panel.screenshot({path:path.join(out,'drawer-'+width+'.png')});
-    assert.equal(await travel.locator('.qtrip-receipt-places').count(),1);
+    assert.equal(await travel.locator('.qs-stay-explorer').count(),1);
     assert.equal(await travel.locator('.qd-answer-reading').count(),1);
     assert.ok(geometry.length>=3);
     assert.ok(geometry.every((item,i)=>item.ratio>.94 && (!i||item.y>=geometry[i-1].bottom-1)),JSON.stringify(geometry));
     assert.equal(geometry.filter(item=>item.prose).length,1);
     assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await travel.locator('.qtrip-receipt-places').scrollIntoViewIfNeeded();
+    await travel.locator('.qs-stay-explorer').scrollIntoViewIfNeeded();
     if(width!==320)await panel.screenshot({path:path.join(out,'drawer-cards-'+width+'.png')});
     await sheet.evaluate(el=>el.scrollTop=0);
   }
   await page.setViewportSize({width:1440,height:960});
-  await panel.getByRole('button',{name:/查看地点攻略/}).press('Enter');
+  await panel.getByRole('button',{name:'地图定位：港湾站东口花园酒店'}).press('Enter');
   await panel.waitFor({state:'hidden'});
   await page.getByRole('tab',{name:'地图',selected:true,exact:true}).waitFor();
   await page.getByRole('tab',{name:'批注',exact:true}).click();

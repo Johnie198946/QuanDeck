@@ -264,9 +264,15 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     const root = document.documentElement;
     const measure = () => root.style.setProperty('--qd-note-header-height', header.offsetHeight + 'px');
     measure();
-    const observer = new ResizeObserver(measure);
+    // The variable also sizes ancestors of the toolbar. Wait for the next
+    // frame to avoid re-entering ResizeObserver as the controls wrap.
+    let frame=0;
+    const observer = new ResizeObserver(()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(measure);
+    });
     observer.observe(header);
-    return () => {observer.disconnect();root.style.removeProperty('--qd-note-header-height');};
+    return () => {cancelAnimationFrame(frame);observer.disconnect();root.style.removeProperty('--qd-note-header-height');};
   }, []);
   const initialFocus = useRef(focusOnMount);
   const seed = useRef<HTMLDivElement>(null);

@@ -1,3 +1,5 @@
+import {withStayReference} from './stayReferences';
+import {isStayList} from './stayInfo';
 import {routeWaypoint} from './routeWaypoints';
 import type {ReceiptAnchor} from '../noteReceipts';
 import {markdownFileReferences} from '../projectFilePath';
@@ -21,7 +23,7 @@ export function directionsMap({stops:labels,mode,source}: ResultRoute):GoogleNot
     legs:stops.slice(1).map((_,i)=>({from:i,to:i+1,mode}))};
 }
 
-const travelSubject=/景点|地标|地点|旅行|旅游|景区|行程|攻略|游玩|好玩|观光|参观|游览|attractions?|landmarks?|sightseeing|itinerary|places to visit/i;
+const travelSubject=/住宿|酒店|旅[馆館]|hotel|ryokan|景点|地标|地点|旅行|旅游|景区|行程|攻略|游玩|好玩|观光|参观|游览|attractions?|landmarks?|sightseeing|itinerary|places to visit/i;
 const namedVenue=/(?:博物馆|美术馆|纪念馆|展览馆|清真寺|大教堂|寺庙|神社|宫殿|总统府|卢浮宫|遗址|城堡|海滩|沙滩|公园|广场|花园|乐园|世界|大厦|市场|酒店|码头|车站|机场|瀑布|古镇|古城|山|湖|岛|宫|寺|桥|塔)$|\b(?:museum|mosque|palace|beach|park|garden|cathedral|temple|gallery|castle|plaza|square|hotel|market|shrine|falls|island|station|tower|bridge)\b/i;
 
 // Older replies often paired a named sight in a heading with a photo but no map link.
@@ -122,7 +124,10 @@ export function receiptMapData(anchors:readonly ReceiptAnchor[], context?:string
     const body=edits?.[row.id] ?? receiptNarrative(row.text).body;
     const cards=edits?.[row.id]===undefined?row.travelCards:undefined;
     for(const card of cards??[]) {
-      if(card.kind==='places')for(const p of card.places)addPoint(receiptPlacePoint(p,context));
+      if(card.kind==='places'){
+        const stays=isStayList(card);
+        for(const p of card.places)addPoint(stays?{...receiptPlacePoint(withStayReference(p),context),kind:'hotel'}:receiptPlacePoint(p,context));
+      }
       // AMap uses a different coordinate system. Its saved directions are drawn in the receipt itself.
       if(card.kind==='route' && card.provider!=='amap')addRoute(atlasNoteMap(card));
     }
@@ -139,7 +144,7 @@ export function receiptMapData(anchors:readonly ReceiptAnchor[], context?:string
       for(const point of headings)addPoint(point);
       const named=new Set([...headings,...places].map(place=>place.label.toLocaleLowerCase()));
       for(const p of legacyReceiptPlaces(text,anchor.quote+' '+row.title)?.places??[]) {
-        if(!named.has(p.name.toLocaleLowerCase()))addPoint(receiptPlacePoint(p,context));
+        if(!named.has(p.name.toLocaleLowerCase()))addPoint(receiptPlacePoint(withStayReference(p),context));
       }
     }
   }

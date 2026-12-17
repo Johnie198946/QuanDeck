@@ -92,7 +92,8 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
         delivered=true;
         for(const mark of annotations?.marks ?? [])annotations?.remove(mark.id);
       }
-      if(alive.current)setNotice(send?'已收到执行回执。':'个人记录已保存。');
+      // The submitted input owns its durable receipt state in the conversation.
+      if(!send && alive.current)setNotice('个人记录已保存。');
     }catch(cause){
       if(alive.current){
         const message=cause instanceof Error?cause.message:'操作未完成。';

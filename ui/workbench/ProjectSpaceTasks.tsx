@@ -212,7 +212,6 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
     lock.current=true;setBusy(inputId);setFeedback('');
     try {
       await sendProjectSpaceTaskInput(api,snapshot.project.id,branch.taskId,branch.itemId,inputId);
-      setFeedback('已收到执行回执。');
     }
     catch(error){setFeedback(error instanceof Error ? error.message : '发送未完成。');}
     finally{lock.current=false;setBusy(undefined);await refreshProjects().catch(()=>{});}

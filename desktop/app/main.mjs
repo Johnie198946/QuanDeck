@@ -1266,7 +1266,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     if (deletedNoteQuestions.has(input.noteId)) throw Error('原笔记已删除');
     // Admit the request before the first await so stopping immediately after send cannot miss it.
     const answer = async signal => {
-      const {noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
+      const {noteBrowserPrompt,noteTravelCardInstructions,noteStayHistory,readAgentTravelReply,reusableAgentProfiles}=await import('./workdeck-core.mjs');
       signal?.throwIfAborted();
       const storyMap = input.notePurpose === 'story-map' || input.notePurpose === 'story-map-source';
       const connection = storyMap
@@ -1275,7 +1275,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       if (storyMap && !input.agentConnectionId && !connection)
         throw Error('请在设置中将已连接的 Codex、Claude Code 或 DeepSeek Harness 设为默认 Agent 来总结章节。');
       return relayNoteQuestion(input, {
-        noteBrowserPrompt,noteTravelCardInstructions,readAgentTravelReply,
+        noteBrowserPrompt,noteTravelCardInstructions,noteStayHistory,readAgentTravelReply,
         selectionOnly:true, agentRelay:!storyMap,
         connection, findConnection,
         projectId: knowledgeFiles,
