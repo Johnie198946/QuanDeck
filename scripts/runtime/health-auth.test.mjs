@@ -20,11 +20,16 @@ async function withPeer(accountReply, check) {
   finally { await service.runtime.close(); await rm(directory, { recursive: true, force: true }); }
 }
 
-test('protocol initialization timeout is retryable; a timed-out submitted turn needs reconciliation', async () => {
+test('metadata timeouts precede dispatch while a timed-out submitted turn needs reconciliation', async () => {
   const client = createRpcProcess({binary:process.execPath, args:['-e', 'process.stdin.resume()']});
   try {
-    await assert.rejects(client.call('initialize', {}, 20), error => classifyIncident(error).code === 'connection_timeout');
-    await assert.rejects(client.call('turn/start', {}, 20), error => classifyIncident(error).code === 'unknown_acceptance');
+    for (const method of ['initialize','config/read','account/read','model/list']) {
+      await assert.rejects(client.call(method, {}, 20), error =>
+        classifyIncident(error).code === 'connection_timeout' && !error.message.includes('受理结果未知'));
+    }
+    for (const method of ['turn/start','session/prompt']) {
+      await assert.rejects(client.call(method, {}, 20), error => classifyIncident(error).code === 'unknown_acceptance');
+    }
   } finally { await client.close(); }
 });
 

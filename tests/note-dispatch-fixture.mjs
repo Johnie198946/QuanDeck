@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -40,6 +40,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       window.noteDispatchCalls=[];
       const records=[];
       const runtime=createRuntimeDataSource(base,{
+        relayTasks,
         subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async()=>({}),
         prepareAttachments:async({projectId,ids,imageIds=[]})=>ids.map(id=>{
           const file=referenceFiles.get(projectId+':'+id);
@@ -50,9 +51,10 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
           window.receivedPictureIds=images?.map(f=>f.id);
           window.noteDispatchCalls.push(input);
           if(window.rejectNextDispatch){
+            const reason=window.rejectNextDispatch;
             window.rejectNextDispatch=false;
             records.push({...input,runId:'stopped-run',acceptance:'rejected',stoppedConfirmed:true,status:'failed',events:[]});
-            throw Error('连接暂时不可用');
+            throw Error(typeof reason==='string' ? reason : '连接暂时不可用');
           }
           const taskIndex = window.noteDispatchCalls.findIndex(call => call.taskId === input.taskId);
           const suffix = taskIndex ? '-' + taskIndex : '';
@@ -97,5 +99,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName});
+  },{withProject,profileKind,projectName,relayTasks});
 }

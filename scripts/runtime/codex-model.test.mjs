@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { codexAccountModel, confirmCodexModel } from './codex-model.mjs';
+import { codexAccountModel, codexTaskModel, confirmCodexModel } from './codex-model.mjs';
+
+test('Codex discovery shares a deadline with paginated model reads and never refreshes credentials', async t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const calls = [];
+  const rpc = {async call(method, params, timeout) {
+    calls.push([method,timeout]);
+    if (method === 'config/read') { now += 4000; return {config:{}}; }
+    if (method === 'account/read') {
+      assert.equal(params.refreshToken,false);
+      now += 11000;
+      return {account:{type:'chatgpt'}};
+    }
+    if (!params.cursor) {
+      now += 6000;
+      return {data:[{model:'first'}],nextCursor:'next'};
+    }
+    now += timeout;
+    throw Error('request timed out');
+  }};
+  await assert.rejects(codexTaskModel(rpc, '/project', 'another'), /连接准备超时（model\/list）/);
+  assert.deepEqual(calls,[['config/read',5000],['account/read',12000],['model/list',7000],['model/list',4000]]);
+  assert.equal(now,25000);
+});
 
 test('stock ChatGPT uses an accessible inherited model or the catalog default; an explicit choice is authoritative', async () => {
   const calls=[];

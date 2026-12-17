@@ -14,6 +14,8 @@ import { sessionSubmissionIssue } from '../src/data/sessionDelivery';
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
 import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
 import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
+import { taskEndIssue } from '../src/data/taskClosure';
+import { analysisAdmission } from '../src/data/projections/analysisTaskExecution';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
 import { createRuntimeDataSource, readAgentConclusion } from '../src/data/runtimeDataSource';
@@ -1036,6 +1038,83 @@ async function managedHealthIntegration() {
   assert.equal(driver.calls.length, beforeContext + 1, 'legacy context limits do not block handoff');
   source.dispose();
 }
+async function testRelayAdmissionTimeout() {
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const driver=Object.assign(new Driver(),{relayTasks:true});
+  const source=createRuntimeDataSource(base,driver);
+  try {
+    const projectId=(await source.createProject({name:'会场准备'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'relay',projectPath:'/project'});
+    const taskId=(await source.createTaskWithAttachments('核实入场时间',[],projectId)).taskId!;
+    await source.addTaskInput(projectId,taskId,'请按修改后的时间整理','time');
+    const current=async()=> (await base.getProjectSnapshot(projectId))!;
+    const run=driver.run.bind(driver);
+    const legacy='源端 account/read 超时，受理结果未知';
+    driver.run=async input=>{
+      driver.rejectNext='serialized';
+      try { return await run(input); } catch {
+        driver.records.at(-1)!.sessionId='runtime-container';
+        throw Error('Agent 连接准备超时（account/read）');
+      }
+    };
+    const result=await source.dispatchProjectTask(projectId,taskId,'codex');
+    assert.equal(result.ok,false);
+    const sessionId=result.sessionId!;
+    const record=driver.records[0];
+    const verify=async()=>{
+      const state=await current(), session=state.sessions[sessionId];
+      assert.equal(session.runtime?.runId,record.runId);
+      assert.equal(session.runtime?.stoppedConfirmed,true);
+      assert.equal(session.dispatchPhase,'rejected');
+      assert.equal(session.source,undefined);
+      assert.equal(session.runtime?.acceptedAt,undefined);
+      assert.match(session.failure!,/Codex.*账户.*超时.*未发送/);
+      assert.doesNotMatch(session.failure!,/account\/read|受理结果未知/);
+      assert.ok(canRetryDispatch(session));
+      assert.equal(taskEndIssue(state,taskId),undefined);
+      assert.equal(analysisAdmission(state,state.tasks[taskId]).retrySession?.id,sessionId);
+      const branch=buildProjectBranches(state).find(b=>b.taskId===taskId)!;
+      assert.equal(branch.status,'未发送');
+      assert.equal(branch.row.problem,session.failure);
+    };
+    await verify();
+    assert.equal(result.message,(await current()).sessions[sessionId].failure);
+    // Startup reconciliation repairs the old record only with a matching stop receipt.
+    base.mutateRuntimeProject(projectId,d=>{
+      const session=d.sessions[sessionId];
+      delete session.runtime!.runId;
+      delete session.runtime!.stoppedConfirmed;
+      session.failure=legacy;
+    });
+    const saved=structuredClone(record);
+    for (const change of [{stoppedConfirmed:false},{acceptance:'unknown' as const},{connectionId:'another'},{taskId:'another'},{acceptedAt:new Date().toISOString()}]) {
+      Object.assign(record,saved,change);
+      await source.syncRuntime();
+      const state=await current();
+      assert.equal(canRetryDispatch(state.sessions[sessionId]),false);
+      assert.ok(taskEndIssue(state,taskId));
+      assert.equal((await source.retryDispatch(sessionId)).ok,false);
+      assert.equal(driver.calls.length,1);
+    }
+    Object.assign(record,saved);
+    await source.syncRuntime();
+    await source.syncRuntime();
+    await verify();
+    assert.equal(driver.calls.length,1,'recovery does not submit user content');
+    driver.run=run;
+    const retries=await Promise.all([source.retryDispatch(sessionId),source.retryDispatch(sessionId)]);
+    assert.ok(retries.every(response=>response.ok));
+    assert.equal(driver.calls.length,2);
+    assert.equal(driver.calls[1].taskId,taskId);
+    assert.match(driver.calls[1].prompt,/请按修改后的时间整理/);
+    assert.notEqual(driver.calls[1].dispatchId,driver.calls[0].dispatchId);
+    assert.equal(driver.calls[1].sourceSessionId,undefined);
+    assert.equal((await source.retryDispatch(sessionId)).ok,false,'a stale retry cannot race a new accepted attempt');
+    assert.equal(driver.calls.length,2);
+  } finally {source.dispose();}
+}
 async function testDiscardReply() {
   memory.clear();
   const base=new LocalWorkdeckDataSource();
@@ -1409,4 +1488,4 @@ async function testTravelRelayReply() {
     assert.equal(readAgentTravelReply(answer('示例',[card])+'\n后面仍有原文').travelCards,undefined);
   } finally {source.dispose();}
 }
-main().then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });
+main().then(testRelayAdmissionTimeout).then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });

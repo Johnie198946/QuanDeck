@@ -16,7 +16,7 @@ html[data-workbench="desktop"] {
     --qr-state-fg: #2e6747; --qr-state-bg: #e6f2e9;
   }
 
-  :is(.qhb-dialog,.qi-inbox,.qp-hub,.qp-create,.qd-project-dialog,.qd-product-dispatch-dialog,.qd-task-attachments-dialog,.qd-note-send,.qh-outcome-dialog) {
+  :is(.qhb-dialog,.qi-inbox,.qps-task-drawer .qi-detail,.qp-hub,.qp-create,.qd-project-dialog,.qd-product-dispatch-dialog,.qd-task-attachments-dialog,.qd-note-send,.qh-outcome-dialog) {
     --qd-text: var(--qr-ink,#212322); --qd-muted: #61645e; --qd-bg: #fff;
     --qd-inset: #f6f6f4; --qd-brand: var(--qd-text); --qd-brand-soft: var(--qr-selected,#eeeeeb);
     --qd-line: #d6d8d2; --qd-line-soft: #e4e5e0;

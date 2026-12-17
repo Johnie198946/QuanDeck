@@ -714,7 +714,7 @@ export function createBridgeService(deps = {}) {
       };
       let inspection;
       try { inspection = await handshake(); } catch (failure) {
-        if (deadline - Date.now() < 2000 || !/workspace routing discovery timed out|Agent 连接准备超时（initialize）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
+        if (deadline - Date.now() < 2000 || !/workspace routing discovery timed out|Agent 连接准备超时（(?:initialize|account\/read|config\/read|model\/list)）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
         inspection = await handshake();
       }
       const {account, effectiveModel} = inspection;

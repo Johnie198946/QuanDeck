@@ -1,4 +1,5 @@
 import {taskDisplayTitle} from '../taskDisplayTitle';
+import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { currentRelayReply } from '../relayReply';
 import { closureLabel } from '../taskClosure';
 import {plainDeliveryIssue} from '../publicResearch';
@@ -79,7 +80,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
       const reply = currentRelayReply(snapshot,task.id,item?.id);
       if (node.query) return {...base,status:node.query.label,tone:node.query.confirmed ? 'done' : 'warning',started:true};
       const status = finished ? (task.manualClosure ? closureLabel(task.manualClosure) : '已完成') : cancelled ? '已取消' :
-        failed ? '执行中断' : request ? (request.kind === 'permission' ? '待授权' : '待回复') : submitted ? '待验收' :
+        rejectedAdmissionStopped(session) ? '未发送' : failed ? '执行中断' : request ? (request.kind === 'permission' ? '待授权' : '待回复') : submitted ? '待验收' :
         reply ? (reply.confirmed ? '已确认回复' : '回复待确认') : inboxRowStatus(row);
       const tone:BranchTone = finished ? 'done' : failed ? 'interrupted' :
         request || submitted || (reply && !reply.confirmed) || (!reply && phase === 'paused') ? 'warning' : 'neutral';

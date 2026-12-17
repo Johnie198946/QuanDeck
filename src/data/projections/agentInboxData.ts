@@ -1,4 +1,5 @@
 import { noteQueryOutcome } from '../relayReply';
+import { rejectedAdmissionStopped } from '../dispatchRecovery';
 import { closureLabel } from '../taskClosure';
 import { referenceCorrectionRunning } from '../resultReferenceRepair';
 import { partialDeliveryPresentation } from '../sessionDelivery';
@@ -141,6 +142,8 @@ export function inboxResultVersions(row: InboxRow, itemId?:string, pinnedId?:str
 
 function statusOf(session: Session | undefined, attention: ProductAttention | undefined, hasResult: boolean, completed: boolean, guard?: string): Pick<InboxRow, 'status'|'group'|'problem'> {
   if (session?.dispatchPhase === 'unknown') return {status:'受理待核实', group:'attention', problem:'尚未收到 Agent 的受理回执。'};
+  if (session?.runtime?.relay && rejectedAdmissionStopped(session))
+    return {status:'未发送', group:'attention', problem:session.failure || 'Agent 未受理任务，请重试发送。'};
   if (attention) return {status:attention.label, group:'attention', problem:attention.entry?.detail || attention.detail};
   if (session?.status === 'failed' || session?.dispatchPhase === 'rejected') return {status:'发送或执行失败', group:'attention', problem:session.failure || 'Agent 未能完成这次执行。'};
   if (session?.status === 'waiting_permission') return {status:'待授权', group:'attention', problem:session.waitingReason || 'Agent 需要工具授权。'};

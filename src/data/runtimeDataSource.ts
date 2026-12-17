@@ -26,7 +26,7 @@ import { isIndependentNoteTask, renderNoteWorkBoundary } from './noteWorkSharing
 import { noteLogicPrompt } from './noteDispatchLogic';
 import { reconcileProjectAssembly, refreshProjectAssemblyInputs, assemblySubmissionInputs, prepareAssemblyForDispatch } from './projectAssembly';
 import { currentDeliverySlots, hasVerifiedPrototypeFiles, type VerifiedDeliveryFile } from './deliveryContract';
-import { admissionAttemptState, canRetryDispatch, ownedAdmissionRecord, rejectedAdmissionStopped, rejectedDirectionDraft } from "./dispatchRecovery";
+import { admissionAttemptState, canRestoreRejection, canRetryDispatch, ownedAdmissionRecord, rejectedAdmissionStopped, rejectedDirectionDraft, rejectionMessage } from "./dispatchRecovery";
 import { isDirectionRetrospective, isGeneratedDiscussionSummary } from './discussionAuthority';
 import type { CreateTaskFromHandoffInput, CreateTaskFromHandoffResult } from './taskHandoffTransfer';
 import { readAgentConclusion } from "./discussionConclusion";
@@ -837,10 +837,13 @@ class RuntimeSource {
     const projectId = snapshot.project.id;
     const owner = sourceOwner(snapshot, taskId, itemId);
     if (!owner || snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'任务不存在或已手动结束'};
-    const previous = retryOf && snapshot.sessions[retryOf] || Object.values(snapshot.sessions).reverse().find(session =>
+    const latest = Object.values(snapshot.sessions).reverse().find(session =>
       session.taskId === taskId && session.agentId === agentId && !session.linkedAsHistory &&
       session.runtime?.purpose === 'execution' && session.runtime.workItemId === itemId);
-    if (previous && previous.dispatchPhase !== 'rejected') {
+    const previous = retryOf && snapshot.sessions[retryOf] || latest;
+    if (retryOf && previous?.dispatchPhase === 'rejected' && latest?.id !== retryOf)
+      return {ok:false,message:'这项任务已有新的执行记录，请查看最新进展。'};
+    if (previous && !rejectedAdmissionStopped(previous)) {
       if (previous.dispatchPhase !== 'acknowledged') return {ok:false,sessionId:previous.id,message:'等待原 Agent 的受理回执'};
       if (retryOf || continuation) {
         const result = await this.controlSession(previous.id, continuation ? 'reply' : 'resume', continuation ? {prompt:continuation} : undefined);
@@ -904,7 +907,11 @@ class RuntimeSource {
       const existing = (await this.base.getProjectSnapshot(projectId))?.sessions[sessionId];
       if (!existing) return {ok:false,message:message(error)};
       const admission = (await Promise.resolve(this.driver.listRuns?.()).catch(()=>undefined))?.find(record=>ownedAdmissionRecord(existing,record));
-      const rejected = admission?.acceptance === 'rejected' && admission.stoppedConfirmed === true || !!error && typeof error === 'object' && 'rejected' in error && error.rejected === true;
+      // Keep the same stop proof on immediate failure and on startup recovery.
+      // The driver's container ID is never an admitted source session.
+      const restored = admission && this.restoreRejectedAdmission(snapshot,existing,admission,message(error));
+      if (restored) return {ok:false,sessionId,message:restored};
+      const rejected = !admission && !!error && typeof error === 'object' && 'rejected' in error && error.rejected === true;
       this.base.mutateRuntimeProject(projectId,d=>{
         const session = d.sessions[sessionId];
         if (session?.dispatchPhase === 'submitting') {
@@ -2687,24 +2694,30 @@ class RuntimeSource {
     if (!rt) return { ok: false, message: '没有可核对的派发记录' };
     const runs = await this.driver.listRuns?.() ?? [];
     const receipt = runs.find(r => r.dispatchId === rt.dispatchId);
-    if (located && receipt?.acceptance === 'rejected' && receipt.stoppedConfirmed === true && located.session.dispatchPhase !== 'acknowledged' && (!located.session.source?.sessionId || rt.resumeFromRunId) && !rt.acceptedAt && ownedAdmissionRecord(located.session, receipt)) { this.restoreRejectedAdmission(located.snapshot,located.session,receipt); this.queueGoals(); return {ok:true,message:'已确认 Agent 未受理且已停止，可重新派发此任务'}; }
+    if (located && receipt && this.restoreRejectedAdmission(located.snapshot,located.session,receipt)) {
+      this.queueGoals();
+      return {ok:true,message:'已确认 Agent 未受理且已停止，可重新派发此任务'};
+    }
     if (!receipt || receipt.acceptance !== 'acknowledged') return { ok: false, message: '暂未找到源端受理凭据，保留当前记录，未重复派发' };
     try { await this.accept(sessionId, receipt); }
     catch (error) { return { ok: false, message: `源端受理凭据尚未核对通过：${message(error)}` }; }
     for (const event of receipt.events ?? []) await this.receive(event);
     return { ok: true, message: '已核对源端会话' };
   }
-  private restoreRejectedAdmission(snapshot: Snapshot, session: Session, record: import('./runtimeContracts').RuntimeRunRecord) {
-    if(!ownedAdmissionRecord(session,record)||record.acceptance!=='rejected'||record.stoppedConfirmed!==true||session.dispatchPhase==='acknowledged'||(session.source?.sessionId&&!session.runtime?.resumeFromRunId)||session.runtime?.acceptedAt)return;
+  private restoreRejectedAdmission(snapshot: Snapshot, session: Session, record: import('./runtimeContracts').RuntimeRunRecord, failure?:string) {
+    if(!canRestoreRejection(session,record))return;
+    let restored:string|undefined;
     this.base.mutateRuntimeProject(snapshot.project.id,d=>{
       const s=d.sessions[session.id];
-      if(s.dispatchPhase==='acknowledged'||(s.source?.sessionId&&!s.runtime?.resumeFromRunId)||s.runtime?.acceptedAt)return;
+      if(!s || !canRestoreRejection(s,record))return;
       applyRunConnection(d,s,record);
       Object.assign(s.runtime!,{runId:record.runId,stoppedConfirmed:true});s.dispatchPhase='rejected';s.status='failed';
-      s.failure??='Agent 未受理此次派发，可以修复连接后重试';
+      s.failure=rejectionMessage(s,failure ?? s.failure);
+      restored=s.failure;
       if(s.runtime!.attemptId){const o=d.orchestrations?.[s.runtime!.taskId],attempt=o?.attempts[s.runtime!.attemptId];if(attempt){attempt.status='failed';attempt.note=s.failure;if(o!.items[attempt.workItemId]?.attemptIds.at(-1)===attempt.id)o!.items[attempt.workItemId].status='failed';}}
       this.recordManagedStatus(d,s,'failed',`admission:${s.runtime!.dispatchId}`,undefined,s.failure);
     });
+    return restored;
   }
   async syncRuntime(): Promise<CommandResult> {
     if (this.recovering) return this.recovering;

@@ -18,6 +18,30 @@ export function rejectedAdmissionStopped(session?: Session | null): boolean {
   return session?.dispatchPhase === 'rejected' && session.runtime?.stoppedConfirmed === true &&
     (!session.source?.sessionId || !!session.runtime.resumeFromRunId) && !session.runtime.acceptedAt;
 }
+
+/** Neither a local error nor a failed status proves that the provider stopped. */
+export function canRestoreRejection(session: Session, record: RuntimeRunRecord): boolean {
+  const rt = session.runtime;
+  return !!rt && ownedAdmissionRecord(session,record) && record.acceptance === 'rejected' &&
+    record.stoppedConfirmed === true && !record.acceptedAt && !rt.acceptedAt &&
+    (!rt.runId || rt.runId === record.runId) && (!record.purpose || record.purpose === rt.purpose) &&
+    (!record.agentId || record.agentId === session.agentId || record.agentId === rt.fallback?.fromAgentId) &&
+    (!record.tool || record.tool === rt.connection.tool || record.fallback?.acceptanceNotSent === true) &&
+    session.dispatchPhase !== 'acknowledged' && (!session.source?.sessionId || !!rt.resumeFromRunId);
+}
+
+/** Translate old and current discovery diagnostics only after matching a stopped rejection. */
+export function rejectionMessage(session:Session, failure?:string) {
+  if (session.runtime?.connection.tool === 'codex' && failure) {
+    const method = /^源端 (account\/read|config\/read|model\/list) 超时，受理结果未知$/.exec(failure)?.[1] ??
+      /^Agent 连接准备超时（(account\/read|config\/read|model\/list)）$/.exec(failure)?.[1];
+    if (method) {
+      const field = method === 'account/read' ? '账户信息' : method === 'model/list' ? '模型列表' : '配置';
+      return '读取 Codex ' + field + '超时，任务尚未发送。请稍后重试。';
+    }
+  }
+  return failure || 'Agent 未受理此次派发，可以修复连接后重试';
+}
 export function admissionAttemptState(session?: Session | null): 'sent' | 'failed' | 'unknown' {
   if (session?.dispatchPhase === 'acknowledged') return 'sent';
   if (rejectedAdmissionStopped(session)) return 'failed';

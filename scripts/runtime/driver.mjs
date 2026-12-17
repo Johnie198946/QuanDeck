@@ -1,4 +1,4 @@
-import { codexAccountModel, confirmCodexModel, optionalCodexMetadata } from './codex-model.mjs';
+import { codexTaskModel, confirmCodexModel } from './codex-model.mjs';
 import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { codexApprovalPolicy, checkCodexApprovalReceipt } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
@@ -44,6 +44,8 @@ function resumeIssue(run) {
   if (!['paused', 'failed'].includes(run.status)) return '任务当前没有暂停，不能重复恢复。';
 }
 const runtimeControls = run => {
+  if (run.acceptance === 'rejected' && run.stoppedConfirmed && !run.acceptedAt)
+    return { canResume: false, canReply: false, reason: 'Agent 未受理此次派发，可从原任务重试发送。' };
   const terminal = ['done', 'cancelled'].includes(run.status);
   const live = run.rpc && !run.rpc.closed && !run.stopping;
   const legacy = (run.protocol ?? run.connection.protocol) === 'legacy-rc2';
@@ -90,7 +92,7 @@ export function createRpcProcess(invocation, { cwd, spawnProcess = spawn, onNoti
         const id = ++sequence;
         const timer = timeout ? setTimeout(() => {
           pending.delete(id);
-          const setup = ['initialize', 'thread/start', 'thread/resume', 'session/new', 'session/load', 'session/resume'].includes(method);
+          const setup = ['initialize', 'config/read', 'account/read', 'model/list', 'thread/start', 'thread/resume', 'session/new', 'session/load', 'session/resume'].includes(method);
           reject(new Error(setup ? `Agent 连接准备超时（${method}）` : `源端 ${method} 超时，受理结果未知`));
         }, timeout) : null;
         pending.set(id, { resolve, reject, timer });
@@ -510,9 +512,9 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         let route = {};
         let model = run.connection.model;
         if (isCodex) {
-          const effective = await rpc.call('config/read', { includeLayers: false, cwd: run.connection.projectPath }, 5000).catch(optionalCodexMetadata);
-          model = await codexAccountModel(rpc, effective?.config, model);
-          if (run.input.noteSourceTask === true || run.input.noteTextTask === true) route = await codexNoteStreamOptions(rpc, effective?.config);
+          const effective = await codexTaskModel(rpc, run.connection.projectPath, model);
+          model = effective.model;
+          if (run.input.noteSourceTask === true || run.input.noteTextTask === true) route = await codexNoteStreamOptions(rpc, effective.config);
         }
         response = await rpc.call(resume ? 'thread/resume' : 'thread/start', {
           ...route,
@@ -701,6 +703,16 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     // Older builds recorded Codex's willRetry notice as an open owner incident.
     // Preserve the history and only reclassify a notice we can identify from its own receipt.
     const previous = run.health.incident;
+    // Old metadata timeouts were labeled like lost turn receipts. Require the
+    // original stopped rejection and retain the unmodified event for diagnosis.
+    if (connection.tool === 'codex' && run.acceptance === 'rejected' && !run.acceptedAt &&
+        run.stoppedConfirmed && run.status === 'failed' && previous?.code === 'unknown_acceptance' && previous.status === 'open') {
+      const last = run.events.at(-1);
+      const method = /^源端 (account\/read|config\/read|model\/list) 超时，受理结果未知$/.exec(last?.diagnostic)?.[1];
+      if (method && last.runId === run.runId && last.sessionId === run.sessionId && last.status === 'failed' &&
+          last.stoppedConfirmed && last.sequence === run.sequence && last.incident?.id === previous.id)
+        run.health.incident = { ...previous, ...classifyIncident('', 'connection_timeout') };
+    }
     if (previous?.kind === 'attention' && previous.status === 'open') {
       const retry = run.events.find(event => event.incident?.id === previous.id && event.notice?.includes('Codex 正在重试'));
       if (retry) {

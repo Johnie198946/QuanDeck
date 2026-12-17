@@ -119,7 +119,8 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
       if(key && !seenEvent.has(receiptKey)){
         seenEvent.add(receiptKey);
         const received=!!rt.acceptedAt || turn.dispatchPhase==='acknowledged';
-        const title=received?'已受理任务':turn.dispatchPhase==='rejected'?'执行请求被拒绝':'执行请求尚无受理回执';
+        const title=received?'已受理任务':turn.dispatchPhase==='rejected' ?
+          (rt.relay && rt.stoppedConfirmed ? '任务未发送' : '执行请求被拒绝') : '执行请求尚无受理回执';
         const at=rt.acceptedAt || rt.context?.capturedAt || session.lastActivity;
         if(bound.length)recordReceipt(bound,title,at,agentId);
         else events.push({id:receiptKey,at,actor:received?'agent':'system',agentId,tool,kind:'receipt',title});
@@ -148,7 +149,9 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
       historicalRound(session.id,round,agentId,session.runtime?.connection?.tool,undefined,session.linkedAsHistory,session.runtime?.relay,turn?.runtime?.runId,travel);
     }
     if(session.waitingQuestion)events.push({id:'question:'+session.id,at:session.lastActivity,kind:'question',title:'需要你答复',actor:'agent',agentId,body:session.waitingQuestion});
-    if(session.failure)events.push({id:'failed:'+session.id,at:session.lastActivity,kind:'failure',title:'执行遇到问题',actor:'system',body:session.failure});
+    if(session.failure)events.push({id:'failed:'+session.id,at:session.lastActivity,kind:'failure',
+      title:session.runtime?.relay && session.dispatchPhase==='rejected' && session.runtime.stoppedConfirmed ? '发送失败' : '执行遇到问题',
+      actor:'system',body:session.failure});
     for(const update of session.runtime?.progressUpdates??[]) events.push({id:'progress:'+session.id+':'+update.id,actor:'agent',agentId,at:update.at,kind:'progress',title:update.stage||update.label,body:update.amount});
   }
   if(itemId) {

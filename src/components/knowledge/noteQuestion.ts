@@ -234,7 +234,7 @@ function questionFailureMessage(error: unknown) {
   if (!(error instanceof Error)) return '提问未完成';
   const message = error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '');
   // Discovery runs before turn/start. A timeout here says nothing about sign-in validity.
-  if (/^源端 account\/read 超时，受理结果未知$/.test(message))
+  if (/^(?:源端 account\/read 超时，受理结果未知|Agent 连接准备超时（account\/read）)$/.test(message))
     return '暂时无法确认 Codex 的登录状态，问题还没发出。请稍后重试。如果多次失败，请在「设置 → Agent 管理」检查连接。';
   if (/^(?:源端 (?:config\/read|model\/list) 超时，受理结果未知|Agent 连接准备超时（[^）]+）)$/.test(message))
     return '助手暂时没有响应，问题还没发出。请稍后重试。';

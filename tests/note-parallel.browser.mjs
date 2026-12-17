@@ -60,6 +60,7 @@ try {
     let attempt=failed;
     for (const [reason,expected] of [
       ["Error invoking remote method 'expand': Error: 源端 account/read 超时，受理结果未知",'暂时无法确认 Codex 的登录状态，问题还没发出'],
+      ['Agent 连接准备超时（account/read）','暂时无法确认 Codex 的登录状态，问题还没发出'],
       ['请先在设置中连接 Agent','回答助手未连接，问题还没发出'],
       ['Agent 连接准备超时（initialize）','助手暂时没有响应'],
       ['源端 turn/start 超时，受理结果未知','暂时无法确认助手是否收到问题'],

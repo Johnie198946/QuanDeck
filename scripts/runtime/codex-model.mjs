@@ -1,8 +1,41 @@
+import { classifyIncident } from './health.mjs';
+
+const timedOut = failure => /timed?\s*out|timeout|超时|ETIMEDOUT/i.test(failure?.message || '');
+
 export function optionalCodexMetadata(failure) {
   // Older app-servers may lack discovery. A timed-out modern server has not
   // confirmed a default; silently inheriting its global model can dispatch elsewhere.
-  if (/timed?\s*out|timeout|超时/i.test(failure?.message || '')) throw failure;
+  if (timedOut(failure) || classifyIncident(failure).code === 'login') throw failure;
   return null;
+}
+
+// Read-only discovery on the exact client that will own the turn. Share one
+// retry and a single deadline across configuration, account and catalog pages.
+// Thread creation, resumption and prompt delivery are deliberately outside it.
+export async function codexTaskModel(rpc, cwd, explicit) {
+  const deadline = Date.now() + 25000;
+  let retried = false;
+  const read = async (method, params, timeout) => {
+    const limit = method === 'account/read' ? 12000 : timeout;
+    const expired = () => new Error('Agent 连接准备超时（' + method + '）');
+    for (;;) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw expired();
+      try {
+        const result = await rpc.call(method, params, Math.min(limit, remaining));
+        if (method === 'account/read' && !result?.account && result?.requiresOpenaiAuth)
+          throw new Error('请先在 Codex 中登录');
+        return result;
+      } catch (failure) {
+        if (!timedOut(failure) || classifyIncident(failure).code === 'login') throw failure;
+        if (retried || rpc.closed || deadline - Date.now() < 2000) throw expired();
+        retried = true;
+      }
+    }
+  };
+  const effective = await read('config/read', {includeLayers:false, cwd}, 5000).catch(optionalCodexMetadata);
+  const config = effective?.config;
+  return {config, model:await codexAccountModel({call:read}, config, explicit)};
 }
 
 export function confirmCodexModel(requested, received) {

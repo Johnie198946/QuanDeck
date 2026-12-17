@@ -6,7 +6,7 @@ import { createRuntimeDriver } from './driver.mjs';
 
 // A silent App Server peer: after an answer it deliberately emits no progress event.
 // This reproduces the native UI bug that ordinary fast-finishing fixtures conceal.
-async function harness({relay=false}={}) {
+async function harness({relay=false, failure, expectFailure=false}={}) {
   const writes = [];
   let child, onAnswer;
   const driver = createRuntimeDriver({
@@ -21,6 +21,12 @@ async function harness({relay=false}={}) {
       child.stdin = new Writable({ write(chunk, _encoding, done) {
         const message = JSON.parse(chunk.toString());
         writes.push(message);
+        const error = failure?.(message.method, writes);
+        if (error) {
+          send({id:message.id, error});
+          done();
+          return;
+        }
         if (message.method === 'initialize') send({ id: message.id, result: {} });
         if (message.method === 'config/read') send({ id: message.id, result: { config: {} } });
         if (message.method === 'account/read') send({ id: message.id, result: { account: {type:'chatgpt'} } });
@@ -39,7 +45,14 @@ async function harness({relay=false}={}) {
     },
   });
   function send(message) { child.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n'); }
-  const run = await driver.run({ relay, dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
+  const attempt = driver.run({ relay, dispatchId: 'dispatch', connectionId: 'connection', projectId: 'project', taskId: 'task', prompt: 'Create the requested guide' });
+  if (expectFailure) {
+    try {
+      await assert.rejects(attempt);
+      return {run:driver.listRuns()[0],writes};
+    } finally { await driver.close(); }
+  }
+  const run = await attempt;
   return {
     driver, writes, child, runId: run.runId,
     read: () => driver.read(run.runId),
@@ -51,6 +64,68 @@ async function harness({relay=false}={}) {
     close: () => driver.close(),
   };
 }
+
+const timeout = {code:-32000, message:'workspace routing discovery timed out'};
+test('startup corrects only matching, stopped preflight diagnostics without changing the historical event', async () => {
+  const incident = {id:'old',status:'open',kind:'failure',code:'unknown_acceptance'};
+  const event = {runId:'run',sessionId:'container',status:'failed',sequence:1,stoppedConfirmed:true,incident,
+    diagnostic:'源端 account/read 超时，受理结果未知'};
+  const run = {...event,dispatchId:'dispatch',connectionId:'connection',acceptance:'rejected',health:{incident},events:[event]};
+  for (const override of [{},{acceptance:'unknown'},{acceptedAt:'2026-01-01T04:00:00Z'},{stoppedConfirmed:false},
+    {events:[{...event,runId:'other'}]},{events:[{...event,diagnostic:'源端 turn/start 超时，受理结果未知'}]}]) {
+    const record = {...run,...override};
+    const driver = createRuntimeDriver({getConnection:()=>({connectionId:'connection',tool:'codex'}),initialRuns:[record]});
+    try {
+      const [recovered]=driver.listRuns();
+      assert.deepEqual(recovered.events,record.events);
+      assert.equal(recovered.health.incident.code,Object.keys(override).length ? 'unknown_acceptance' : 'connection_timeout');
+      if (!Object.keys(override).length) {
+        assert.equal(recovered.controls.canReply,false);
+        assert.equal(recovered.controls.canResume,false);
+      }
+    } finally {await driver.close();}
+  }
+});
+
+test('a slow Codex account read retries only discovery and submits the original task once', async () => {
+  let attempts=0;
+  const h=await harness({relay:true,failure:method => method==='account/read' && ++attempts===1 && timeout});
+  try {
+    const calls=method=>h.writes.filter(m=>m.method===method);
+    assert.equal(attempts,2);
+    assert.ok(calls('account/read').every(m=>m.params.refreshToken===false));
+    for (const method of ['initialize','config/read','model/list','thread/start','turn/start']) assert.equal(calls(method).length,1,method);
+    assert.equal(calls('turn/start')[0].params.model,'fixture-model');
+    assert.equal(calls('turn/start')[0].params.input[0].text,'Create the requested guide');
+    assert.equal(h.read().acceptance,'acknowledged');
+  } finally {await h.close();}
+});
+
+test('discovery shares one retry, never sends on persistent timeout or explicit credential rejection', async () => {
+  for (const methods of [['account/read'],['config/read'],['model/list'],['config/read','account/read']]) {
+    let failures=0;
+    const {run,writes}=await harness({relay:true,expectFailure:true,failure:method=>{
+      if (method===methods[Math.min(failures,methods.length-1)]) { failures++; return timeout; }
+    }});
+    assert.equal(failures,2);
+    assert.equal(run.acceptance,'rejected');
+    assert.equal(run.stoppedConfirmed,true);
+    assert.equal(run.health.incident.code,'connection_timeout');
+    assert.ok(!writes.some(m=>['thread/start','turn/start'].includes(m.method)));
+  }
+  const {run,writes}=await harness({relay:true,expectFailure:true,failure:method=>method==='account/read' && {code:401,message:'Authentication required'}});
+  assert.equal(writes.filter(m=>m.method==='account/read').length,1);
+  assert.ok(!writes.some(m=>m.method==='turn/start'));
+  assert.equal(run.health.incident.code,'login');
+});
+
+test('a lost turn receipt cannot trigger discovery retries or a duplicate prompt', async () => {
+  const {run,writes}=await harness({relay:true,expectFailure:true,
+    failure:method=>method==='turn/start' && {code:-32000,message:'源端 turn/start 超时，受理结果未知'}});
+  assert.equal(writes.filter(m=>m.method==='turn/start').length,1);
+  assert.equal(run.acceptance,'unknown');
+  assert.equal(run.health.incident.code,'unknown_acceptance');
+});
 
 test('a note relay forwards the original prompt and resumes only the live request after browser interaction', async () => {
   const h = await harness({relay:true});

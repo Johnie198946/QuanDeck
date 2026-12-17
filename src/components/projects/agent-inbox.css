@@ -1,4 +1,4 @@
-.qi-inbox, .qhb-dialog {
+.qi-inbox, .qhb-dialog, .qps-task-drawer .qi-detail {
   --qi-line:var(--qd-line-soft,#dce3ed);
   --qi-blue:var(--qd-brand,#245bc6);
   --qp-blue:var(--qi-blue);
