@@ -18,7 +18,10 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     if (!remove?.getAttribute('aria-label')?.includes(open.querySelector('.qr-project-name').textContent.trim()) || remove.disabled)
       throw Error('Project directory is missing its named delete action');
     open.click();
-    await wait(() => document.querySelector('.qspace'), 'project space');
+    await wait(() => document.querySelector('.qspace[data-project-view="guide"] .qspace-nav [data-view="guide"][aria-current="page"]'), 'project opens on its outcome');
+    const plan = await wait(() => document.querySelector('.qspace-nav [data-view="overview"]'), 'project plan entry');
+    plan.click();
+    await wait(() => plan.getAttribute('aria-current') === 'page', 'project plan selected');
     const taskLabel = '查看任务 ' + ${JSON.stringify(expected.task)};
     const task = await wait(() => [...document.querySelectorAll('.qspace button[aria-label]')]
       .find(button => button.getAttribute('aria-label') === taskLabel), 'persisted task');
@@ -40,6 +43,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
     document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');
+    await wait(() => document.querySelector('nav[aria-label="最近项目成果笔记"] button[aria-label^="打开成果笔记："]'), 'Home outcome entry');
     const tools = await wait(() => document.querySelector('[aria-label="任务管理"] button[aria-label="新建任务"]'), 'Home task-management entry');
     tools.click();
     const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
@@ -49,8 +53,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     const directoryRow = await wait(() => [...document.querySelectorAll('.qr-project-open')].find(button => button.dataset.projectId === id), 'project directory after task modal');
     directoryRow.click();
     await wait(() => document.querySelector('.qspace'), 'project space after Home');
-    const guide=await wait(()=>document.querySelector('.qspace-nav [data-view="guide"]'),'project guide entry');
-    guide.click();
+    await wait(()=>document.querySelector('.qspace-nav [data-view="guide"][aria-current="page"]'),'project guide entry');
     if(document.querySelector('button[aria-label="打开项目工具"], nav[aria-label="项目页签"]'))
       throw Error('Desktop navigation returned to the retired project tools');
   })()`);

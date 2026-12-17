@@ -68,7 +68,13 @@ try{
   await btn('保存安排').click();
   await btn(/调整日程.*内部洞察/,progress).waitFor();
   const state=progress.getByLabel('修改任务状态');
-  await state.selectOption('running');
+  assert.equal(await state.locator('select').count(),0);
+  await btn('待协作',state).click();
+  await progress.getByLabel('阻塞原因').fill('等候报价');
+  await btn('记录阻碍',progress).click();
+  await progress.locator('.q-progress-status[data-state=blocked]').waitFor();
+  await progress.getByText('等候报价',{exact:true}).waitFor();
+  await btn('进行中',state).click();
   await progress.locator('.q-progress-status[data-state=running]').waitFor();
   await shot('from-home');
   const draft='补充两组报价，周五一起评审。';

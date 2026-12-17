@@ -76,6 +76,14 @@ WorkdeckDataSource                    DesktopHost
 
 `ProjectSpaceGuide` 和 `ProjectGuideChapter` 是成果笔记的原阅读器。普通笔记继续使用原有封面、目录、图文章节、来源和版本编辑。旅行嵌入现有行程；工作汇报支持受限 HTML 预览；研究报告采用文字优先的章节。任务或项目通过枚举声明模板，正式版本固定选择，提供方仍按现有交付契约提交正文和附件。完整交付版本的 `IntegrationReader` 和逐项验收的交付阅读器保留各自入口。
 
+### 项目管理与资料续做
+
+- 首页、目录和项目空间共用项目快照、分析笔记和 `currentOutcomeText` 的章节选择规则。固定项目 ID 只写偏好，项目正文留在知识库。项目对话继续使用原有编辑器和执行会话。
+- `managementOverview` 从首页任务投影、验收记录和项目计划读取证据。`managementAgenda` 按项目时区算到期日、依赖和首次排期偏移。时钟只影响界面提示。`projectLog` 用 `updateProjectPlanning` 追加事项修订，同时校验计划修订号和上一条事件。处理事项不代替任务验收。
+- `projectTaskMaterials` 在提交时重新读取项目资料并校验选择的版本。项目文件走 `verifyProjectAttachment`，笔记原件走 `copyCanvasFile`。客户端分别用 `createTaskWithAttachments` 和 `addTaskInput` 登记新任务及补充内容。创建请求和输入有各自的稳定标识。续做前还要核对任务版本、执行会话和运行标识。
+- `sendProjectSpaceTaskInput` 经原任务的回复、成果反馈或重试通道发送，按输入标识查询受理回执。保存和发送是两个动作。缺少执行条件或连接失败时，已保存输入留在原任务。
+- `desktop/app/project-outcome.mjs` 复用资料读取和自动整理队列。`managementRevisions` 比较两次整理的稳定来源键和内容散列。当前编号只用于当前稿的引用。对照稿与已保存人工稿各自使用绑定的来源。
+
 ## HTML 选段与任务完成状态
 
 笔记回执、原文批注和项目成果通过同一个 `HtmlPreview` 读取 HTML。标记保留预览源的 SHA-256、文件身份、选中的原文及注释。选段起点和终点同时记录相对文档正文的 DOM 节点路径、节点内偏移和正文 UTF-16 偏移。同一段文字多次出现时，按选中的范围定位。发送前可从输入框上方移除单条标记；发送时由回答所属的笔记追问或任务回复入口携带位置和文档版本。正式验收沿用交付版本的批注记录。

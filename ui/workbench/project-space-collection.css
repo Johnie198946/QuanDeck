@@ -272,7 +272,7 @@
   margin-inline:auto;
   padding:0 clamp(16px,3.5vw,54px) 64px;
 }
-.qspace-recent-section {min-width:0;container-type:inline-size;}
+
 .qsc-preview-toolbar, .qsc-embedded-toolbar {
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);

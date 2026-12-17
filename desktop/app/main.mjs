@@ -1813,9 +1813,12 @@ if (ownsInstance) app.whenReady().then(async () => {
     const projectWorkspace = await window.webContents.executeJavaScript(`(async () => {
       for (let attempt = 0; attempt < 100; attempt++) {
         const chat = document.querySelector('.qsg-reader');
-        const delivery = [...(chat?.querySelectorAll('.qsg-pages') ?? [])].find(result => result.textContent.includes('保留预算 5000 元'));
+        const delivery = [...(chat?.querySelectorAll('.qsg-pages, .qpm-paper, .qpm-side') ?? [])].find(result => result.textContent.includes('保留预算 5000 元'));
         if (delivery) throw Error('A delivery awaiting revalidation appeared in the guide');
-        if(chat?.querySelector('.qsg-empty')) return {agentInbox:true, retiredToolsRemoved:true, reviewedTaskDelivery:true};
+        const recheck=chat?.querySelector('.qpm-recheck');
+        if (recheck?.textContent.includes('交付需重新核对') && recheck.querySelector('button')?.textContent.includes('核对人工成果') &&
+            chat.querySelector('.qpm-stats')?.textContent.includes('已验收 0'))
+          return {agentInbox:true, retiredToolsRemoved:true, reviewedTaskDelivery:true, revalidationNotice:true};
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       throw Error('Project guide did not reflect the outstanding revalidation');

@@ -141,13 +141,11 @@ try {
   await calendar.getByRole('button',{name:'清除日期',exact:true}).click();
   await dateTrigger.waitFor();
   await planner.getByText('5 项行程',{exact:true}).waitFor();
-  // Use the actual note details drawer, independently of the inline guide.
+  // Open the note calendar independently of the inline guide.
   await toggle.click();
-  await page.getByRole('button',{name:'展开右侧分栏',exact:true}).last().click();
-  const drawer=page.getByRole('complementary',{name:'笔记详情分栏'});
-  const detailTabs=drawer.getByRole('tablist',{name:'详情内容'});
-  assert.deepEqual((await detailTabs.getByRole('tab').allTextContents()).slice(-2),['附件','日历']);
-  await detailTabs.getByRole('tab',{name:'日历',exact:true}).click();
+  await page.getByRole('button',{name:'查看日历',exact:true}).click();
+  const drawer=page.getByRole('dialog',{name:/日历/});
+  await drawer.getByRole('group',{name:'日历范围'}).getByRole('button',{name:'行程日历'}).click();
   const grid=page.getByRole('region',{name:'行程日历'});
   const slot=grid.getByRole('button',{name:'2026-12-10 11:00 添加事件',exact:true});
   const event=page.getByRole('dialog',{name:'新增日历事件'});
@@ -166,6 +164,7 @@ try {
   await event.getByRole('button',{name:'添加事件',exact:true}).click();
   await drawer.getByRole('button',{name:'出发日期 2026-12-09',exact:true}).waitFor();
   await grid.getByRole('button',{name:/11:00.*11:45.*海边花园/}).waitFor();
+  await drawer.getByRole('button',{name:/关闭.*日历/}).click();
   await openProjectGuide();
   await planner.getByRole('tab',{name:'日历',exact:true}).click();
   const booked=grid.getByRole('button',{name:/11:00.*11:45.*海边花园/});

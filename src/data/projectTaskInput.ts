@@ -1,3 +1,4 @@
+import type {Snapshot} from './types';
 import { taskKey } from './collaboration';
 import { hashText } from './contentHash';
 import { analysisAdmission, assignedAgent } from './projections/analysisTaskExecution';
@@ -9,8 +10,15 @@ import type { RuntimeCommands } from './runtimeContracts';
 
 type Commands = WorkdeckDataSource & Partial<Pick<RuntimeCommands,'dispatchProjectTask'|'controlSession'>>;
 
+export function currentTaskExecution(snapshot:Snapshot,taskId:string,itemId?:string) {
+  const scoped=Object.values(snapshot.sessions).filter(s=>!s.linkedAsHistory&&s.taskId===taskId&&s.runtime?.purpose==='execution'&&
+    s.runtime.projectId===snapshot.project.id&&s.runtime.taskId===taskId&&s.runtime.workItemId===itemId);
+  const session=scoped.sort((a,b)=>(b.runtime?.context?.capturedAt||b.lastActivity).localeCompare(a.runtime?.context?.capturedAt||a.lastActivity))[0];
+  return {session,identity:session?JSON.stringify([session.id,session.agentId,session.runtime?.runId]):undefined};
+}
+
 /** Re-read the task for each action. A successful command alone is not a receipt for this input. */
-export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,taskId:string,itemId:string|undefined,inputId:string) {
+export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,taskId:string,itemId:string|undefined,inputId:string,expectedExecution?:string) {
   const read = async () => {
     const snapshot=(await api.listProjects()).find(s=>s.project.id===projectId && !s.project.deletedAt);
     if(!snapshot || !snapshot.tasks[taskId] || !sourceOwner(snapshot,taskId,itemId))throw Error('任务已移除。');
@@ -24,10 +32,8 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
   if(delivery==='unconfirmed')throw Error('这次提交的回执尚待核对。');
   if(api.mode!=='live')throw Error('输入已保存在任务中。请在已连接 Agent 的桌面端发送。');
   if(task.manualClosure) throw Error('任务已手动结束');
-  const scoped = Object.values(snapshot.sessions).filter(s=>!s.linkedAsHistory && s.taskId===taskId && s.runtime?.purpose==='execution' &&
-    s.runtime.projectId===projectId && s.runtime.taskId===taskId && s.runtime.workItemId===itemId);
-  const mostRecent = scoped.sort((a,b)=>(b.runtime?.context?.capturedAt||b.lastActivity).localeCompare(a.runtime?.context?.capturedAt||a.lastActivity))[0];
-  const session = mostRecent;
+  const {session,identity}=currentTaskExecution(snapshot,taskId,itemId);
+  if(expectedExecution&&identity!==expectedExecution)throw Error('执行会话已变化，请核对任务后重新发送。');
   const source=input.annotationSource;
   if(source && (session?.id!==source.sessionId || source.runId && session.runtime?.runId!==source.runId))
     throw Error('此批注对应的原执行已变化，请查看最新回复。');
@@ -55,6 +61,7 @@ export async function sendProjectSpaceTaskInput(api:Commands,projectId:string,ta
     result=await api.retryDispatch(admission.retrySession.id);
   } else if(admission.mayStart && api.dispatchProjectTask) {
     const agentId=assignedAgent(snapshot,taskId,itemId);
+    if(expectedExecution&&agentId!==session?.agentId)throw Error('执行者已更改，请核对任务后重新发送。');
     if(!agentId)throw Error('请先为任务配置执行 Agent。');
     result=await api.dispatchProjectTask(projectId,taskId,agentId,itemId);
   } else {

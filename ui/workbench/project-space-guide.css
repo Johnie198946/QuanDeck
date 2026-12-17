@@ -94,7 +94,7 @@ button.qsg-chip:hover {border-color:currentColor;}
   .qsg-chapter-head>div {flex-wrap:wrap;justify-content:end;max-width:110px;}
 }
 
-.qsg-reader .qsg-ink-title,.qspace-guide-link .qsg-ink-title {
+.qsg-reader .qsg-ink-title {
   font-family:"Journey Ink Acceptance",var(--font-sans);font-weight:400;font-synthesis:none;letter-spacing:0;
 }
 .qsg-cover h2.qsg-ink-title {font-size:clamp(38px,4.9cqi,65px);line-height:1.32;}
@@ -188,3 +188,12 @@ button.qsg-chip:hover {border-color:currentColor;}
 .qsg-organize {margin-top:14px;}
 .qsg-organize p {margin:6px 0 0;font-size:12px;}
 .qsg-organize [role=alert] {color:#853d38;}
+
+.qsg-body .qd-answer-content .qsg-citation {display:inline-flex;align-items:center;justify-content:center;min-width:1.6em;height:1.6em;padding:0 .35em;margin-inline:1px;vertical-align:.26em;color:var(--qr-muted);border-radius:99px;background:var(--qr-hover);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums}
+.qsg-body .qd-answer-content button.qsg-citation:is(:hover,:focus-visible) {background:var(--qr-ink);color:var(--qr-surface)}
+.qsg-compare-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px}
+.qsg-compare {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:20px}
+.qsg-compare section {min-width:0;border-top:1px solid var(--qr-line);padding-block:14px;overflow-wrap:anywhere}
+.qsg-compare section>small {font-size:12px;font-weight:550;color:var(--qr-muted)}
+.qsg-compare section:last-child>small {color:var(--qr-success)}
+.qsg-compare h4 {font-size:18px;margin:8px 0 14px;font-weight:640}

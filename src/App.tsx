@@ -80,7 +80,7 @@ function Workbench() {
   type ReturnPoint = { page: MainPage; scroll: number; focus: HTMLElement | null };
   const [trail, setTrail] = useState<ReturnPoint[]>([]);
   const restoring = useRef<ReturnPoint | null>(null);
-  const [homeReview,setHomeReview]=useState<ResultReviewSelection>();
+  const [resultReview,setResultReview]=useState<ResultReviewSelection>();
   const [homeTask,setHomeTask] = useState<HomeTaskFocus>();
 
   const [linkedTask,setLinkedTask]=useState<LinkedTask>();
@@ -205,7 +205,7 @@ function Workbench() {
   const inspectReminder = (id:string) => {
     navigationId.current++;
     const alert=attention.find(item=>item.id===id);
-    if(activePage==='home' && alert?.kind==='review' && alert.taskId){
+    if((activePage==='home'||activePage==='projects') && alert?.kind==='review' && alert.taskId){
       const project=projects.find(item=>item.project.id===alert.projectId);
       const submission=project?.collaboration?.submissions.find(row=>row.id===project.collaboration?.tasks[taskKey(alert.taskId!,alert.itemId)]?.latestSubmissionId);
       if(submission){void openBoard(alert.projectId,alert.taskId,alert.itemId,submission.artifactId);return;}
@@ -363,9 +363,9 @@ function Workbench() {
       return;
     }
     const project=projects.find(snapshot=>snapshot.project.id===projectId && !snapshot.project.deletedAt);
-    if (activePage==='home' && !fromNote && project) {
+    if (!fromNote && project && (activePage==='home'||activePage==='projects'&&resultId)) {
       const selection=selectTaskResultReview(project,taskId,itemId,resultId);
-      if(selection){setHomeReview(selection);return;}
+      if(selection){setResultReview(selection);return;}
       if(resultId){toast('这版成果已不可用。','info');return;}
     }
     if (document.documentElement.dataset.workbench === 'desktop') {
@@ -458,16 +458,20 @@ function Workbench() {
     navigate('home');
     setReportOpen(true);
   }
-  const reviewProject=homeReview && projects.find(p=>p.project.id===homeReview.projectId && !p.project.deletedAt);
+  const reviewProject=resultReview && projects.find(p=>p.project.id===resultReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
-  return <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:undefined)}
+  const renderDiscussion=(back:()=>void)=><ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
+                onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
+                renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
+                onBack={back}/>;
+  return <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:'')}
     note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
     <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
     {externalExcerpt && <ExternalNoteCollect content={externalExcerpt} onClose={() => setExternalExcerpt(undefined)}
       onCollected={(id, selection) => {setExternalExcerpt(undefined); openNote(id,undefined,undefined,undefined,selection);}}/>}
     {linkedTask && <LinkedTaskDialog key={JSON.stringify(linkedTask)} target={linkedTask} projects={projects} onClose={()=>setLinkedTask(undefined)}
       onOpenNote={openNote} onAttention={inspectReminder}/>}
-    {activePage==='home' && homeReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={homeReview} close={()=>setHomeReview(undefined)}/>}
+    {resultReview && reviewProject && <SelectedResultDialog snapshot={reviewProject} selection={resultReview} close={()=>setResultReview(undefined)}/>}
     <a className="qd-skip-nav" href="#qd-page-content">跳到页面内容</a>
     {reviewDesign ? <ReviewRail navigation={navigation} previousAction={activePage === 'projects' && previous && !workspace ? {label:'返回'+pageNames[previous.page], onClick:goBack} : undefined} onSearch={hideProductHeader ? openSearch : undefined} /> : navigation}
     <div className="qd-product-main">
@@ -483,20 +487,17 @@ function Workbench() {
           {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
-          }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
+          }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={id=>void openProject(id,'space')} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}
 
           {keep('ideas') && <Activity mode={mode('ideas')}><IdeasPage flow={selectedIdea?.flow} boardId={selectedIdea?.boardId} templateId={selectedIdea?.templateId} canvas={selectedIdea?.canvas} noteId={selectedIdea?.noteId} onOpenNote={openNote} /></Activity>}
           {keep('search') && <Activity mode={mode('search')}><SearchPage key={search.revision} initialQuery={search.query} focusSearch onOpenNote={openNote} onOpenProject={id => void openProject(id)} /></Activity>}
           {keep('monitor') && <Activity mode={mode('monitor')}><ProductMonitor onOpenSourceTask={openMonitoredTask} onOpenTask={openBoard} selectedAttentionId={selectedAttention} /></Activity>}
           {keep('projects') && <Activity mode={mode('projects')}>{projectView === 'create'
-            ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id)} />
-            : projectView === 'space' && snap.project.id ? <ProjectSpace initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
+            ? <ProjectCreatePage onCancel={() => setProjectView('hub')} onCreated={id => void openProject(id,reviewDesign?'space':'hub')} />
+            : projectView === 'space' && snap.project.id ? <ProjectSpace renderDiscussion={renderDiscussion} initialSubproject={initialSubproject} key={snap.project.id} snapshot={snap}
                 onBack={returnFromProject} reminders={projectReminders.filter(row=>row.projectId===snap.project.id)} onHandleReminder={inspectReminder}
                 onOpenSchedule={openProjectSchedule} onOpenNote={openNote} onOpenWorkflow={(taskId,itemId,resultId)=>void openBoard(snap.project.id,taskId,itemId,resultId)}/>
-            : projectView === 'analysis' && snap.project.id ? <ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
-                onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
-                renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
-                onBack={returnFromProject}/>
+            : projectView === 'analysis' && snap.project.id ? renderDiscussion(returnFromProject)
               : projectView === 'results' && snap.project.id
               ? <ResultsGallery onNew={() => setProjectView('hub')} />
               : projectView === 'legacy' && snap.project.id

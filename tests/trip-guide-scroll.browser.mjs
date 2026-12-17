@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE || 'playwright');
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 try {
-  const page=await browser.newPage({viewport:{width:1200,height:530},locale:'zh-CN'});
+  const page=await browser.newPage({viewport:{width:1200,height:405},locale:'zh-CN'});
   page.setDefaultTimeout(6500);
   const placeTitles=['第一站海岸','第二站街区','第三站展馆'];
   const name='海岸与城市旅行';
@@ -61,7 +61,7 @@ try {
   await waitUntilReachable(third,'a real wheel gesture over the embedded planner reveals the third idea');
   await third.click();
   await planner.getByText('我的收藏 第三站展馆',{exact:true}).waitFor();
-  await project.getByRole('button',{name:'总览',exact:true}).click();
+  await project.getByRole('button',{name:'任务计划',exact:true}).click();
   await guide.click();
   const wanted=planner.getByRole('tab',{name:'想去',exact:true});
   await wanted.click();

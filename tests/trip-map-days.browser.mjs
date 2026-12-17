@@ -68,7 +68,7 @@ try {
   await strip.getByRole('button',{name:'Day 2',exact:true}).click();
   assert.deepEqual(await options(),['1. 海湾酒店','2. 海湾博物馆']);
   // Start with a fresh reader so its first map uses the delayed desktop response.
-  await page.getByRole('button',{name:'总览',exact:true}).click();
+  await page.getByRole('button',{name:'任务计划',exact:true}).click();
   await page.getByRole('button',{name:'成果笔记',exact:true}).click();
   await page.evaluate(()=>{
     window.tripMapRequests=0;
@@ -108,7 +108,7 @@ try {
   ],'reopening during initialization reuses the pending request');
   // Leaving the reader must preserve its pending request and single-use frame.
   const reopen=async()=>{
-    await page.getByRole('button',{name:'总览',exact:true}).click();
+    await page.getByRole('button',{name:'任务计划',exact:true}).click();
     await page.getByRole('button',{name:'成果笔记',exact:true}).click();
     await toggle.click();
   };

@@ -302,3 +302,20 @@ html[data-workbench="desktop"] .qh-panel-projects :is(
   }
 }
 .qhb-lanes:focus-visible { outline: 2px solid var(--qr-ink); outline-offset: -2px; }
+
+/* Keep the same work states on the home board and its project-scoped view. */
+html[data-workbench=desktop] :is(.qspace,.qd-product-home) .qh-panel-projects {
+  .qhb-lane.pending {--column-surface:#f6f4f2}
+  .qhb-lane.running {--column-surface:#f4f6f9}
+  .qhb-lane.blocked {--column-surface:var(--qr-cream)}
+  .qhb-lane.review {--column-surface:#f8f3f9}
+  .qhb-lane.done {--column-surface:var(--qr-peach)}
+  :is(.qhb-lane.done,.qhb-dot.done,[data-state=done]) {--qr-state-fg:var(--qr-coral);--qr-state-bg:var(--qr-peach);--lane-color:var(--qr-coral)}
+  .qh-home-toolbar h2 svg {color:var(--qr-review)}
+}
+html[data-workbench=desktop] .qspace .qh-panel-projects .qhb-lane,
+html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qh-panel-projects .qhb-lane {
+  background:var(--column-surface);border-color:transparent;border-radius:13px;
+  >h3 {background:transparent}
+}
+html[data-workbench=desktop] .qd-home-shell .qd-product-home .qh-modules .qh-panel-projects .qhb-lane {padding:6px 9px 10px}

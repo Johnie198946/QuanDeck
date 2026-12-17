@@ -15,17 +15,16 @@ export function ProjectPurpose({name,goal,value,onChange,disabled}:{
 }){
   const suggestion=suggestOutcomeTemplate(name,goal);
   const active=value??suggestion;
-  return <div className="qp-purpose" data-management={active==='management'||undefined}>
-    <span><Icon name={active?descriptions[active][0]:'folder'} size={19}/></span>
-    <div><strong>{active?templateLabels[active]:'按资料自动分类'}</strong>
+  return <div className="qp-purpose" role="group" aria-label="项目用途">
+    <div><button type="button" className="qp-purpose-auto" disabled={disabled} aria-pressed={!value} onClick={()=>onChange(undefined)}>自动选择</button>
+      <strong>{active?templateLabels[active]:'按资料自动分类'}</strong>
       {!value&&active&&<small>根据目标推荐</small>}
-      <p>{active?descriptions[active][1]:'项目有了资料后，由 Agent 选择成果笔记的版式。'}</p>
+      <p>{active?descriptions[active][1]:'可以先选用途，或在添加资料后由 Agent 建议成果笔记的版式。'}</p>
     </div>
-    <label>更换<Icon name="chevron-down" size={13}/>
-      <select aria-label="项目用途" value={value??''} disabled={disabled} onChange={e=>onChange((e.target.value||undefined) as OutcomeNoteTemplate|undefined)}>
-        <option value="">自动选择{suggestion?' · '+templateLabels[suggestion]:''}</option>
-        {Object.entries(templateLabels).map(([key,text])=><option value={key} key={key}>{text}</option>)}
-      </select>
-    </label>
+    <div className="qp-purpose-options">
+      {(Object.keys(descriptions) as OutcomeNoteTemplate[]).map(key=><button type="button" key={key} disabled={disabled}
+        aria-label={templateLabels[key]} title={descriptions[key][1]} aria-pressed={active===key}
+        onClick={()=>onChange(key)}><Icon name={descriptions[key][0]} size={15}/>{key==='briefing'?'业务汇报':templateLabels[key]}</button>)}
+    </div>
   </div>;
 }

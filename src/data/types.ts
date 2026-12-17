@@ -122,7 +122,7 @@ export interface Session {
 
 export interface TaskAnnotationSource {sessionId:string;runId?:string}
 export type TaskProgressOrigin = {kind:'note';noteId:string} | {kind:'home'|'project';noteId?:undefined};
-export interface TaskInputOptions {progressOrigin?:TaskProgressOrigin;nextStep?:string;itemId?:string;personal?:boolean;annotationSource?:TaskAnnotationSource}
+export interface TaskInputOptions {materialRefs?:string[];expectedTaskVersion?:number;progressOrigin?:TaskProgressOrigin;nextStep?:string;itemId?:string;personal?:boolean;annotationSource?:TaskAnnotationSource}
 export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin;nextStep?:string; id:string; text:string; at:string; attachments?:OutputAttachment[] }
 
 export interface Task {
@@ -145,7 +145,7 @@ export interface Task {
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   noteWork?: import("./noteWorkSharing").NoteWork;
   /** User-authored context, delivered with the next dispatch and retained in task history. */
-  inputs?: { id: string; annotationSource?:TaskAnnotationSource; blockedSessionId?: string; resultReference?: string; autoReviewCheckpointId?: string; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; sourceDirectory?: string; referenceDirectory?: string; text: string; at: string; attachments?: OutputAttachment[]; noteSource?: import('./noteTaskSource').NoteSourceRef; noteLogic?: import('./noteDispatchLogic').NoteLogicStep[]; noteCustomTags?: string[] }[];
+  inputs?: { id: string; materialRefs?:string[]; annotationSource?:TaskAnnotationSource; blockedSessionId?: string; resultReference?: string; autoReviewCheckpointId?: string; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; sourceDirectory?: string; referenceDirectory?: string; text: string; at: string; attachments?: OutputAttachment[]; noteSource?: import('./noteTaskSource').NoteSourceRef; noteLogic?: import('./noteDispatchLogic').NoteLogicStep[]; noteCustomTags?: string[] }[];
   /** Full original wording retained when AI condenses the title. */
   originalTitle?: string;
   titleRevision?: number;

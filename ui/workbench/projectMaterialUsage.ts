@@ -1,4 +1,4 @@
-import { collectionTaskReference } from '../../src/data/taskBriefFields';
+import { collectionTaskReference,compactTaskExcerpt } from '../../src/data/taskBriefFields';
 import type { KnowledgeLibrary, KnowledgeNote, FiledNoteQuote } from '../../src/data/knowledgeNotes';
 import type { ChatNote } from '../../src/data/projectChatRecords';
 import type { Snapshot, Task } from '../../src/data/types';
@@ -25,8 +25,10 @@ export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapsho
     const result=taskResultEntries(snapshot,item.taskId,item.itemId??null).find(entry=>entry.record.id===item.sourceId);
     if (result?.artifactId) cited.add(result.artifactId);
   }
+  const reference=collectionTaskReference(snapshot.project.id,item);
   function findInputUse(inputs:Task['inputs']) {
     for (const input of inputs ?? []) {
+      if(input.materialRefs?.includes(reference.fingerprint)&&input.text.includes(reference.background))return '补充资料';
       const ref=input.noteSource;
       if (item.source==='note' && ref && source?.id===ref.noteId && (!filed || filed.lineIndex===ref.lineIndex)) {
         const text=ref.selection?.quote || input.text.slice(input.text.indexOf('\n')+1);
@@ -39,16 +41,16 @@ export function projectMaterialUsage(item:ProjectCollectionItem,snapshot:Snapsho
         snapshot.collaboration?.artifacts.some(artifact=>artifact.id===pin.artifactId && artifact.hash===pin.hash))) return '任务输入';
     }
   }
-  let reference: ReturnType<typeof collectionTaskReference> | undefined;
   for (const task of Object.values(snapshot.tasks)) {
     if (snapshot.collaboration?.tasks[task.id]?.archived) continue;
     const children=Object.values(snapshot.orchestrations?.[task.id]?.items ?? {});
     for (const owner of [task,...children]) {
       const itemId=owner===task ? undefined : owner.id;
       if (itemId && snapshot.collaboration?.tasks[task.id+'::'+itemId]?.archived) continue;
-      if (!reference && task.brief?.collectionFingerprint) reference=collectionTaskReference(snapshot.project.id,item);
-      const excerpt=!itemId && reference && task.brief?.collectionFingerprint===reference.fingerprint &&
-        task.brief.background.includes(reference.background);
+      const excerpt=!itemId && task.brief && [reference,reference.previous].some(ref=>
+        task.brief?.collectionFingerprint===ref.fingerprint&&task.brief.background.includes(ref.background)||
+        task.brief?.materialRefs?.includes(ref.fingerprint)&&
+        (task.brief.background.includes(ref.background)||task.brief.background.includes(compactTaskExcerpt(ref.background))));
       const detail=excerpt ? '任务背景' : findInputUse(owner.inputs);
       if (detail) used.set(JSON.stringify([task.id,itemId]),{kind:'task',id:task.id,itemId,title:owner.title,detail});
     }

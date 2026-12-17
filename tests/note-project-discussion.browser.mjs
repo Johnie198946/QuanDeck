@@ -205,10 +205,12 @@ try {
   await answerCard.getByRole('button', { name: '回答详情' }).click();
   const panel = page.getByRole('dialog', { name: '选段回答' });
   await panel.getByRole('button', { name: '在批注中继续' }).click();
-  await projectButton(answerCard).waitFor();
-  assert.equal(await projectButton(answerCard).innerText(), projectName);
-  await answerCard.getByRole('textbox', { name: '追问', exact: true }).fill('前面的方案要怎么验收？');
-  await answerCard.getByRole('button', { name: '发送追问' }).click();
+  await answerCard.getByRole('button', { name: '继续对话' }).click();
+  const follow = page.getByRole('region', {name:'笔记对话'});
+  await projectButton(follow).waitFor();
+  assert.equal(await projectButton(follow).innerText(), projectName);
+  await follow.getByRole('textbox', { name: '追问', exact: true }).fill('前面的方案要怎么验收？');
+  await follow.getByRole('button', { name: '发送追问' }).click();
   await page.getByText(followAnswer, { exact: true }).first().waitFor();
   assert.equal(inputs[1].parentAnswerId, parent.id);
   assert.equal(inputs[1].workspaceEvidence, undefined);

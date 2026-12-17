@@ -15,7 +15,7 @@ import type { Snapshot } from '../../src/data/types';
 import { ProjectCover } from '../../src/components/projects/ProjectOverview';
 import { Icon } from '../../src/components/ui/Icon';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
-import { useNoteCover } from './coverStore';
+import { projectCoverId, useNoteCover } from './coverStore';
 import { analysisNoteId } from './projectAnalysisNotes';
 import { projectGuideData } from './projectSpaceGuideData';
 import { chapterView } from './projectGuideEdits';
@@ -40,6 +40,8 @@ export { projectGuideSummary } from './projectSpaceGuideData';
 
 interface Props {
   canOrganize?:boolean;
+  onPlan?:()=>void;
+  onShowPanel?:()=>void;
   template:OutcomeNoteTemplate;
   snapshot:Snapshot;
   tripPlan?:TripPlan;
@@ -56,7 +58,7 @@ interface Props {
 
 export function ProjectSpaceGuide(props:Props) {return <Guide key={props.snapshot.project.id} {...props}/>;}
 
-function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
+function Guide({canOrganize,onPlan,onShowPanel,template,snapshot,onOpenWorkflow,onOpenMaterial,onEditDay,onConfirmRoute,onFlight,onRetryDay,tripPlan,splitDayId,onChooseEdition,onLocate}:Props) {
   const [webVersion,view]=useState<string>();
   const [brokenCovers,fallback]=useState<Set<string>>(()=>new Set());
   const [versionId,setVersionId]=useState<string>(),[choosing,setChoosing]=useState(false);
@@ -66,7 +68,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const ownerId=analysisNoteId(snapshot.project.id);
   const note=library.notes.find(row=>row.id===ownerId&&!row.archivedAt);
   const outcome=note?.projectOutcome ?? note?.projectOutcomeDraft;
-  const cover=useNoteCover(note?.coverId??'mist-2');
+  const cover=useNoteCover(note?.coverId??projectCoverId(snapshot.project.id));
   const materials=useMemo(()=>new Map(getProjectSpaceCollection(library,snapshot.project.id,snapshot).map(item=>[item.id,item])),[library,snapshot]);
   const id=useId();
   const travelPlan = template==='travel' ? tripPlan : undefined;
@@ -76,6 +78,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
   const currentNote = !chosenEdition && !!outcome;
   const currentTemplate=snapshot.project.outcomeNoteTemplate ?? (template==='briefing' ? template : outcome?.template ?? template);
   const liveManagement=!chosenEdition&&currentTemplate==='management'&&!travelPlan;
+  const liveNotebook=!!onPlan&&!chosenEdition&&!travelPlan&&!publishedVersion&&!snapshot.project.outcomeNoteTemplate&&currentTemplate==='notebook';
   const liveBriefing=!chosenEdition && currentTemplate==='briefing' && !travelPlan;
   const version = liveManagement || livePlan || currentNote || liveBriefing ? undefined : publishedVersion;
   const plannedChapters = livePlan ? livePlan.days.flatMap((day,index) => {
@@ -84,7 +87,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     return [{chapter,day}];
   }) : [];
   const itinerary = new Map(plannedChapters.map(item=>[item.chapter.id,item]));
-  const regular=livePlan ? plannedChapters.map(item=>item.chapter) : (currentNote || liveBriefing) && publishedVersion ? [] : deliveryChapters;
+  const regular=livePlan ? plannedChapters.map(item=>item.chapter) : (currentNote || liveBriefing || liveManagement) && publishedVersion ? [] : deliveryChapters;
   const chapters:GuideChapter[]=currentNote && outcome && !splitDayId
     ? [{id:'organized-outcome',title:outcome.title,text:outcome.body,at:outcome.at,tasks:[],outcome,pictureIds:outcome.travel?.pictureIds},...regular]
     : regular;
@@ -101,7 +104,7 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
         {(travelPlan || outcome || currentTemplate==='briefing'||currentTemplate==='management') && acceptedEdition && <option value="accepted">已验收成果</option>}
         {publications.map(row=><option value={row.id} key={row.id}>{row.title} · v{row.version}</option>)}
       </select></label>;
-  const picker=canOrganize && !splitDayId && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate}
+  const picker=canOrganize && !splitDayId && <TemplateSelect projectId={snapshot.project.id} template={currentTemplate} suggestManagement={!!onPlan&&!chosenEdition&&currentTemplate==='notebook'&&!travelPlan}
     onChange={()=>{setVersionId(undefined);onChooseEdition?.(false);}}/>;
   const flights=(!travelPlan && editionTemplate!=='briefing' || !!note?.projectFlights?.length) && !versionId &&
     <ProjectNoteFlights project={snapshot.project} flights={note?.projectFlights}
@@ -121,18 +124,20 @@ function Guide({canOrganize,template,snapshot,onOpenWorkflow,onOpenMaterial,onEd
     <OutcomeWeb key={webKey} snapshot={snapshot} library={library} note={note} versionId={version?.id} places={places}
       chapters={chapters} title={title} kind={outcomeGuideFormats[editionTemplate].label} date={coverDate} management={liveManagement}/>
   </Suspense>;
-  if(liveManagement)return <div className="qsg-reader" data-template="management">
+  if(liveManagement||liveNotebook)return <div className="qsg-reader" data-template={currentTemplate}>
     {error&&<p role="alert">{error}</p>}
-    {choices}
-    <div className="qgp-actions">{picker}{mode}{versionSelect}{organize}</div>
+    {web&&<div className="qgp-actions">{picker}{mode}{versionSelect}{organize}</div>}
     {preview}
-    <div hidden={web}><ProjectManagementView snapshot={snapshot} library={library} materials={materials} controls={null}
-      organize={null} onMaterial={onOpenMaterial} onTask={onOpenWorkflow}>
-      {chapters.length>0?chapters.map((chapter,index)=>
-        <ProjectGuideChapter key={chapter.id} headingId={id+'-chapter-'+index} index={index} template="management"
+    <div hidden={web}><ProjectManagementView snapshot={snapshot} library={library} materials={materials} onShowPanel={onShowPanel}
+      controls={web?null:<>{picker}{mode}{versionSelect}</>} choices={choices} management={liveManagement} onPlan={onPlan}
+      organize={web?null:organize} onMaterial={onOpenMaterial} onTask={onOpenWorkflow}>
+      {chapters.length>0?onLog=>chapters.map((chapter,index)=>
+        <ProjectGuideChapter key={chapter.id} onLog={onLog} headingId={id+'-chapter-'+index} index={index} template={currentTemplate}
           snapshot={snapshot} chapter={chapter} library={library} note={note} materialById={materials}
           onOpenWorkflow={onOpenWorkflow} onOpenMaterial={onOpenMaterial}/>):null}
-    </ProjectManagementView></div>
+    </ProjectManagementView>
+      {liveNotebook&&<>{growth}{flights}</>}
+    </div>
   </div>;
   if(editionTemplate==='briefing') return <div className="qsg-reader" data-template="briefing">
     {error && <p role="alert">{error}</p>}

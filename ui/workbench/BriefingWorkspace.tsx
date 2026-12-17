@@ -91,7 +91,7 @@ export function BriefingWorkspace({snapshot,note,library,chapters,versionId,titl
           question={schedule[i].question} guidance={schedule[i].guidance} onSelect={()=>choose(i)}/>)}
         {showSections && <details className="qbr-extra"><summary>附录与来源</summary>
           <BriefingEditor {...shared} item={briefingEntry(note,versionId,'附录',content.appendix)} guidance="技术原理、原始数据、测试报告和任务台账可放在这里。"/>
-          {organized?.outcome && <ProjectOutcomeContent outcome={organized.outcome} text="" onTask={onOpenWorkflow} onMaterial={onOpenMaterial}/>}
+          {organized?.outcome && <ProjectOutcomeContent sources={original?.edit?.sourceEdition?.sources??organized.outcome.sources} text="" onTask={onOpenWorkflow} onMaterial={onOpenMaterial}/>}
         </details>}
         {other.length>0 && <div className="qbr-sources"><h3>{live?'项目原文与交付':'汇报原文'}</h3>
           {other.map((chapter,i)=><ProjectGuideChapter key={chapter.id} index={i} headingId={id+'-report-'+i} template="briefing"
@@ -106,7 +106,7 @@ export function BriefingWorkspace({snapshot,note,library,chapters,versionId,titl
       <aside className="qbr-right" aria-label="演示与节奏">
         <BriefingStage selected={selected} select={select} project={snapshot} chapters={documents} uploaded={settings?.presentation} preferSlides={populated}
           onSave={live?presentation=>saveBriefingSettings(project,settings?.revision,{presentation}).then(()=>undefined):undefined}
-          slides={<BriefingSlides sources={organized?.outcome?.sources??[]} title={title} pages={slides} index={index} schedule={schedule} onTurn={turn}/>} onTurn={turn}/>
+          slides={<BriefingSlides sources={original?.edit?.sourceEdition?.sources??organized?.outcome?.sources??[]} title={title} pages={slides} index={index} schedule={schedule} onTurn={turn}/>} onTurn={turn}/>
         {showSections && <BriefingAgenda schedule={schedule} current={current} onChoose={section=>{
           choose(section);
           left.current?.querySelector('[data-part="'+(section+1)+'"]')?.scrollIntoView({block:'nearest'});

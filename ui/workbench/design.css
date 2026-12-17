@@ -14,6 +14,11 @@ html[data-workbench="desktop"] {
   --qr-review: #704897;
   --qr-success: #24704d;
   --qr-danger: #b23830;
+  --qr-apricot: #fff0e2;
+  --qr-cream: #fbf4e8;
+  --qr-peach: #fdf1ec;
+  --qr-copper: #984421;
+  --qr-coral: #b34534;
   --qr-panel-inset: clamp(17px, 2.1vw, 32px);
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", system-ui, "Microsoft YaHei", sans-serif;
 }

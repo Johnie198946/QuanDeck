@@ -32,10 +32,14 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
   const plan=note?.projectTripPlan;
   const guide=note?.projectOutcome??note?.projectOutcomeDraft;
   const materialIds=new Set(items.map(row=>row.id));
-  const available=guide?.materialBasis&&new Set(materialBasis(items,note));
+  const edit=note?.projectGuideEdits?.[guideChapterKey(undefined,'organized-outcome')];
+  const pinned=guide&&edit?.sourceHash===guideSourceHash({title:guide.title,text:guide.body})?edit.sourceEdition:undefined;
+  const available=(guide?.materialBasis||pinned?.materialBasis)&&new Set(materialBasis(items,note));
   const usable=guide && !guide.sources?.some(row=>row.materialId&&!materialIds.has(row.materialId))
     && !guide.materialBasis?.some(stamp=>!available?.has(stamp));
-  const report=usable ? chapter(note,'organized-outcome',guide.title,guide.body):undefined;
+  const visible=!pinned?.sources.some(row=>row.materialId&&!materialIds.has(row.materialId))&&
+    !pinned?.materialBasis?.some(stamp=>!available?.has(stamp));
+  const report=usable&&visible ? chapter(note,'organized-outcome',guide.title,guide.body):undefined;
   const travel=usable?guide.travel:undefined;
   const rows=plan?.days.map((day,index)=>{
     const section=itineraryChapter(plan,index,travel);
@@ -69,7 +73,7 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
     choices.length?'已选事项以用户取舍为准，报告可能仍在更新':'按现有资料整理，未代表预订或授权';
   const sourceNoteIds=[...new Set([note?.id,...items.map(item=>item.noteId)].filter((id):id is string=>!!id))];
   return {projectId:typeof snapshot==='string'?snapshot:snapshot.project.id,status,sourceNoteIds,
-    ...(report&&{outcome:{title:excerpt(report.title,160),body:excerpt(report.text,5000),edited:report.edited,at:guide!.at}}),
+    ...(report&&{outcome:{title:excerpt(report.title,160),body:excerpt(report.text,5000),edited:report.edited||guide!.manual,at:pinned?.at??guide!.at}}),
     ...(days.length||dates.first||dates.last?{dates,days}:{}),
     selections,total:material.length,choices};
 }

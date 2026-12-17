@@ -58,7 +58,7 @@ try {
   await reader.locator('.qsg-pages').getByRole('heading',{name:'汇总结论'}).waitFor();
   assert.equal(await reader.locator('strong[data-answer-highlight]').count(),3);
   assert.equal(await page.getByText('成果笔记草稿',{exact:true}).count(),0);
-  await reader.getByRole('button',{name:'S1 · 测试收藏 · 收藏资料'}).waitFor();
+  await reader.getByRole('button',{name:'S1 · 测试收藏 · 收藏资料',exact:true}).waitFor();
   await reader.getByRole('button',{name:'重新整理成果笔记'}).click();
   await reader.getByRole('status').filter({hasText:'资料没有变化'}).waitFor();
   assert.equal(await page.evaluate(()=>window.outcomeWrites()),1,'unchanged outcome does not rewrite the note');

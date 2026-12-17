@@ -73,7 +73,7 @@ try {
     await page.getByRole('button',{name:title,exact:true}).click();
     await page.getByRole('tab',{name:'批注',exact:true}).click();
   };
-  const plans=page.locator('[data-comment-kind="task"] .qn-comment-body .qfp-plans');
+  const plans=page.locator('.qfp-plans:visible');
   const readOwner=()=>page.evaluate(async owner=>{
     const {readKnowledge}=await import('/src/data/knowledgeStore.ts');
     return (await readKnowledge()).notes.find(note=>note.id===owner);
@@ -117,6 +117,7 @@ try {
 
   await navigate('帮你管');
   await page.getByRole('button',{name:'打开项目：'+title,exact:true}).click();
+  await page.getByRole('button',{name:'任务计划',exact:true}).click();
   const recent=page.locator('.qspace-recent').getByRole('button',{name:'ICN → PVG · PEK → ICN'});
   await recent.waitFor();
   await page.getByRole('button',{name:/^资料收藏/}).click();

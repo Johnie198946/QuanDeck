@@ -3,7 +3,7 @@ import { createEmptySnapshot } from '../src/data/projectStorage';
 import { emptyKnowledge, parseKnowledge, type KnowledgeNote } from '../src/data/knowledgeNotes';
 import { cachedMaterialInsight, materialCacheKey, materialFingerprint } from '../src/data/materialInsight';
 import { getProjectSpaceCollection } from '../ui/workbench/projectSpaceCollectionData';
-import { collectionTaskReference, readTaskBriefFields } from '../src/data/taskBriefFields';
+import { collectionTaskReference, compactTaskExcerpt, readTaskBriefFields } from '../src/data/taskBriefFields';
 import { projectMaterialUsage } from '../ui/workbench/projectMaterialUsage';
 
 const at='2026-01-01T09:00:00Z';
@@ -33,11 +33,22 @@ const taskCitations=()=>projectMaterialUsage(selected,snapshot,library).filter(x
 assert.deepEqual(taskCitations().map(x=>x.detail),['任务背景']);
 assert.equal(projectMaterialUsage({...selected,id:'different'},snapshot,library).some(x=>x.id==='filed'),false);
 assert.notEqual(ref.fingerprint,collectionTaskReference('different',selected).fingerprint);
+brief.collectionFingerprint=ref.previous.fingerprint;
+assert.deepEqual(taskCitations().map(x=>x.detail),['任务背景']);
 brief.background='只保留自己的说明';
 assert.deepEqual(taskCitations(),[]);
 const attachment=collectionTaskReference('trip',{...selected,text:'![原图](attachment:private-id)'+ '文'.repeat(6200)});
 assert.doesNotMatch(attachment.background,/private-id/);
 assert.ok(attachment.background.length<6000 && attachment.background.includes('节选'));
+const longItem={...selected,text:'跨部门的交付说明'.repeat(850)};
+const longRef=collectionTaskReference('trip',longItem);
+brief.materialRefs=[longRef.fingerprint];
+brief.background=[compactTaskExcerpt(longRef.background),ref.background].join('\n\n');
+const longUses=()=>projectMaterialUsage(longItem,snapshot,library).filter(entry=>entry.id==='filed');
+assert.deepEqual(longUses().map(x=>x.detail),['任务背景']);
+assert.equal(projectMaterialUsage({...longItem,text:longItem.text+'新版本'},snapshot,library).some(x=>x.id==='filed'),false);
+brief.background='已移除原来的节选';
+assert.deepEqual(longUses(),[]);
 delete snapshot.tasks.filed;
 
 snapshot.orchestrations={walk:{taskId:'walk',label:'路线',startedAt:at,syncedAt:at,coordinationTokens:null,

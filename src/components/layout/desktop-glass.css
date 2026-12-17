@@ -114,7 +114,7 @@ html[data-workbench="desktop"] .qd-product-shell .qr-library-rail {
 }
 html[data-workbench="desktop"] .qd-product-shell .qr-library-rail nav button {font-weight:500; margin:0;}
 html[data-workbench="desktop"] .qd-product-shell .qr-library-rail nav button[aria-current] {
-  color:var(--qr-ink);font-weight:650;background:transparent;
+  color:var(--qr-ink);font-weight:650;background:var(--qr-selected);
 }
 html[data-workbench="desktop"] .qd-product-shell .qpc-composer {
   background:var(--qr-surface);border:1px solid var(--qr-line);box-shadow:0 2px 8px color-mix(in srgb,var(--qr-ink) 5%,transparent);

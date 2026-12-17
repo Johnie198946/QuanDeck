@@ -1,6 +1,6 @@
-export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false}) {
+export async function installNoteBridge(page,{withProject=true,profileKind,projectName,relayTasks=false,multiTurn=false}) {
   // Run the desktop frontend's real command bridge and repository in this isolated browser.
-  await page.addInitScript(({withProject,profileKind,projectName,relayTasks})=>{
+  await page.addInitScript(({withProject,profileKind,projectName,relayTasks,multiTurn})=>{
     let ready;
     async function backend(){
       const {LocalWorkdeckDataSource}=await import('/src/data/repository.ts');
@@ -41,7 +41,7 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       const records=[];
       const runtime=createRuntimeDataSource(base,{
         relayTasks,
-        subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async()=>({}),
+        subscribe:callback=>{window.noteDispatchEmit=callback;return ()=>{};},listRuns:()=>records,scan:async()=>({sessions:[]}),control:async(_,action)=>multiTurn?{stoppedConfirmed:action==='stop'}:{},
         prepareAttachments:async({projectId,ids,imageIds=[]})=>ids.map(id=>{
           const file=referenceFiles.get(projectId+':'+id);
           if(!file) throw Error('缺少当前项目附件');
@@ -58,7 +58,8 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
           }
           const taskIndex = window.noteDispatchCalls.findIndex(call => call.taskId === input.taskId);
           const suffix = taskIndex ? '-' + taskIndex : '';
-          return {runId:'isolated-run'+suffix,sessionId:'isolated-session'+suffix,connectionId:input.connectionId,acceptedAt:new Date().toISOString()};}
+          const index=window.noteDispatchCalls.length-1;
+          return {runId:'isolated-run'+(multiTurn&&index?'-'+index:suffix),sessionId:(multiTurn&&input.sourceSessionId)||'isolated-session'+suffix,connectionId:input.connectionId,acceptedAt:new Date().toISOString()};}
       });
       // A Vite reload may bootstrap the same isolated browser context again.
       if (withProject && !(await base.listProjects()).some(entry=>entry.project.name===projectName)) {
@@ -99,5 +100,5 @@ export async function installNoteBridge(page,{withProject=true,profileKind,proje
       compareKnowledge:async(old,next)=>{const key='quandeck.personal-knowledge.v1';if(localStorage.getItem(key)!==old)return false;localStorage.setItem(key,next);return true;},
       savePreference:async(key,value)=>localStorage.setItem(key,value)
     };
-  },{withProject,profileKind,projectName,relayTasks});
+  },{withProject,profileKind,projectName,relayTasks,multiTurn});
 }

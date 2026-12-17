@@ -90,8 +90,13 @@ try {
   await header.getByRole('button',{name:/资料收藏/}).click();
   await back.click();
   assert.equal(await planner.getByRole('tab',{name:'想去',exact:true}).getAttribute('aria-selected'),'true');
+  await header.getByRole('button',{name:'任务计划',exact:true}).click();
+  assert.equal(await header.getByRole('button',{name:'任务计划',exact:true}).getAttribute('aria-current'),'page');
   await back.click();
-  assert.equal(await header.getByRole('button',{name:'总览',exact:true}).getAttribute('aria-current'),'page');
+  assert.equal(await header.getByRole('button',{name:'成果笔记',exact:true}).getAttribute('aria-current'),'page');
+  await back.click();
+  await planner.getByRole('tab',{name:'每日行程',exact:true}).waitFor();
+  assert.equal(await planner.getByRole('tab',{name:'每日行程',exact:true}).getAttribute('aria-selected'),'true');
   await back.click();
   const directory=page.getByRole('button',{name:'打开项目：'+name,exact:true});
   await directory.waitFor();

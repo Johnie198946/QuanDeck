@@ -58,6 +58,7 @@ try {
   async function checkProject(done) {
     await navigation.getByRole('button',{name:'帮你管',exact:true}).click();
     await page.locator('.qr-project-open').filter({hasText:noteTitle}).click();
+    await page.getByRole('button',{name:'任务计划',exact:true}).click();
     const progress=page.getByRole('region',{name:'任务进展',exact:true});
     assert.equal(await progress.locator('.qhb-filters').count(),0);
     for (const [index,title] of taskTitles.entries()) {

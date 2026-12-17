@@ -130,8 +130,8 @@ export function noteDispatchPictures(note: KnowledgeNote, selection: NoteSelecti
 }
 
 /** Freeze the user's selections into this project's attachment storage before registering a task. */
-export async function copyNoteDispatchFiles(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>, gallery?:PictureGallery): Promise<OutputAttachment[]> {
-  const hasPictures=files.some(file=>/^image\//i.test(file.type));
+export async function copyNoteDispatchFiles(projectId: string, noteId: string, files: readonly OutputAttachment[], draftUrls?: ReadonlyMap<string,string>, gallery?:PictureGallery, originalFiles=false): Promise<OutputAttachment[]> {
+  const hasPictures=!originalFiles&&files.some(file=>/^image\//i.test(file.type));
   const meta=gallery??(hasPictures?(await readKnowledge()).notes.find(note=>note.id===noteId&&!note.archivedAt)?.pictureGallery:undefined);
   const copied = new Map<string,OutputAttachment>();
   for (const file of files) {
@@ -144,7 +144,7 @@ export async function copyNoteDispatchFiles(projectId: string, noteId: string, f
       copied.set(saved.id,saved);
       continue;
     }
-    if (isApplePhoto(file) && host?.platform==='darwin' && host.readKnowledgePicturePreview && !draftUrl?.startsWith('blob:')) {
+    if (!originalFiles && isApplePhoto(file) && host?.platform==='darwin' && host.readKnowledgePicturePreview && !draftUrl?.startsWith('blob:')) {
       const bytes = Uint8Array.from(await host.readKnowledgePicturePreview(noteId,file.id,true));
       const name = file.name.replace(/\.hei[cf]$/i,'')+'.jpg';
       const saved = await saveOutputFile(projectId,new File([bytes],name,{type:'image/jpeg'}),true,true);

@@ -191,6 +191,7 @@ try {
   const state = await task.locator('.qh-record-status').innerText();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
   await page.locator('.qr-project-open').filter({hasText:'京都冬日行程'}).click();
+  await page.getByRole('button',{name:'任务计划',exact:true}).click();
   const progress = page.getByRole('region',{name:'任务进展',exact:true});
   const record = progress.getByRole('button',{name:'查看任务 '+taskTitle,exact:true});
   await progress.getByRole('button',{name:'新建任务',exact:true}).waitFor();

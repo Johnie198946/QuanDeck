@@ -37,3 +37,10 @@ export function useNoteCover(id?: string) {
   }, [id, current]);
   return current ?? (id && restored?.id === id ? restored.url : undefined);
 }
+
+/** A project keeps one built-in cover across entry points until the user chooses a photo. */
+export function projectCoverId(id:string) {
+  let index=0;
+  for(const ch of id)index=(index*31+ch.charCodeAt(0))>>>0;
+  return builtins[index%builtins.length]?.id;
+}

@@ -1,3 +1,4 @@
+import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {OutcomePictures} from './OutcomePictures';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {ProjectOutcomeContent} from './ProjectOutcomeNote';
@@ -35,7 +36,7 @@ import type { ProjectCollectionItem } from './projectSpaceCollectionData';
 
 interface ChapterProps {
   snapshot:Snapshot;chapter:GuideChapter;onOpenWorkflow?:(id:string,itemId?:string)=>void;
-  material?:ProjectCollectionItem;onOpenMaterial?:(id:string)=>void;
+  onLog?:(id:string)=>void;material?:ProjectCollectionItem;onOpenMaterial?:(id:string)=>void;
 }
 function Sources({chapter,material,onOpenWorkflow,onOpenMaterial}:ChapterProps) {
   if (!chapter.tasks.length && !material) return null;
@@ -91,11 +92,13 @@ export function PendingGuideContent(props:ChapterProps) {
   return <><GuideContent {...props} text={props.chapter.text}/><Sources {...props}/></>;
 }
 
-interface EditProps {fixedTitle?:boolean;library:KnowledgeLibrary;chapter:GuideChapter;project:Snapshot['project'];entry:ReturnType<typeof chapterView>;materials:Map<string,ProjectCollectionItem>;onDone:()=>void}
-export function ChapterEditor({chapter,project,entry,materials,library,onDone,fixedTitle}:EditProps) {
-  const [sourceHash]=useState(()=>guideSourceHash(chapter));
+interface EditProps {initialTemplate?:'management'|'notebook';fixedTitle?:boolean;library:KnowledgeLibrary;chapter:GuideChapter;project:Snapshot['project'];entry:ReturnType<typeof chapterView>;materials:Map<string,ProjectCollectionItem>;onDone:()=>void}
+export function ChapterEditor({initialTemplate,chapter,project,entry,materials,library,onDone,fixedTitle}:EditProps) {
+  const [sourceHash]=useState(()=>guideSourceHash(chapter)),[edition]=useState(chapter.outcome?.id);
+  const [comparing,compare]=useState(false);
   const [base]=useState(entry),[title,setTitle]=useState(entry.title),[text,setText]=useState(entry.text);
   const [figure,setFigure]=useState<GuideFigure|null|undefined>(entry.edit?.figure),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const changed=!!initialTemplate&&library.notes.some(n=>n.id===analysisNoteId(project.id)&&(n.projectOutcome||n.projectOutcomeDraft))||sourceHash!==guideSourceHash(chapter)||edition!==chapter.outcome?.id||entry.revision!==base.revision;
   const uploadRef=useRef<HTMLInputElement>(null);
   const displayFigure=figure===undefined?base.figure:figure;
   async function upload(file:File) {
@@ -105,16 +108,28 @@ export function ChapterEditor({chapter,project,entry,materials,library,onDone,fi
     finally {setBusy(false);}
   }
   async function save() {
+    if(busy)return;
     setBusy(true);setError('');
     try {
-      if (sourceHash!==guideSourceHash(chapter)) throw Error('章节原件有更新，请保留修改，重新打开编辑。');
-      await saveGuideChapter(project,base.key,base.revision,{title,text,figure,sourceHash});
+      if (changed) throw Error('章节原件有更新，请保留修改，重新打开编辑。');
+      await saveGuideChapter(project,base.key,base.revision,{title,text,figure,sourceHash},edition,initialTemplate);
       onDone();
     } catch(e){setError(e instanceof Error?e.message:'章节保存失败。');setBusy(false);}
   }
-  return <form className="qsg-editor qd-form-fields" aria-label="编辑章节" onSubmit={e=>{e.preventDefault();void save();}}>
-    {!fixedTitle && <label>章节标题<input value={title} disabled={busy} required autoFocus onChange={e=>setTitle(e.target.value)}/></label>}
-    <label>正文<textarea autoFocus={fixedTitle} rows={8} value={text} disabled={busy} onChange={e=>setText(e.target.value)}/></label>
+  return <form className="qsg-editor qd-form-fields" aria-label="编辑章节" aria-busy={busy} onSubmit={e=>{e.preventDefault();void save();}}>
+    {changed&&<p role="status">另一处已更新，修改仍在这里。请复制需要保留的文字，再打开新版。</p>}
+    {(chapter.outcome||initialTemplate)&&<div className="qsg-compare-actions">
+      <button type="button" disabled={busy} aria-pressed={comparing} onClick={()=>compare(value=>!value)}>
+        <Icon name={comparing?'pencil':'list-bullets'} size={15}/>{comparing?'继续编辑':initialTemplate?'预览笔记':'预览与对照'}</button>
+      {changed&&<button type="button" onClick={()=>navigator.clipboard.writeText(title+'\n\n'+text)
+        .then(()=>setError('已复制当前修改。'),()=>setError('请在编辑区选中文字后复制。'))}>复制修改</button>}
+    </div>}
+    {comparing?<div className="qsg-compare" aria-label="对照修改">
+      {!initialTemplate&&<section><small>{chapter.outcome?.manual?'最初的手稿':'当前整理稿'}</small><h4>{chapter.title}</h4><AgentAnswerMarkdown text={chapter.text}/></section>}
+      <section><small>我的修改</small><h4>{title}</h4><AgentAnswerMarkdown text={text}/></section>
+    </div>:<>
+    {!fixedTitle && <label>{initialTemplate?'笔记标题':'章节标题'}<input value={title} disabled={busy} required maxLength={chapter.outcome||initialTemplate?160:undefined} autoFocus={!initialTemplate} onChange={e=>setTitle(e.target.value)}/></label>}
+    <label>正文<textarea aria-label="正文" placeholder={initialTemplate?'写下项目目标、当前结论和待核对的依据…':undefined} autoFocus={fixedTitle||!!initialTemplate} rows={8} value={text} disabled={busy} onChange={e=>setText(e.target.value)}/></label>
     {displayFigure && <div className="qsg-editor-photo"><img src={displayFigure.url} alt="当前章节配图"/><label>图片说明
       <input value={displayFigure.caption} disabled={busy} onChange={e=>setFigure({...displayFigure,caption:e.target.value})}/></label></div>}
     {displayFigure && materials.size>0 && <label>配图来源
@@ -125,10 +140,10 @@ export function ChapterEditor({chapter,project,entry,materials,library,onDone,fi
       <GuidePictureChoices materials={materials} library={library} busy={busy} onBusy={setBusy} onChoose={setFigure} onError={setError}/>
       <input type="file" hidden ref={uploadRef} accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={e=>{
         const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file);
-      }}/></div>
+      }}/></div></>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={busy} onClick={onDone}>取消</button>
-      <button className="qsg-primary" type="submit" disabled={busy||!title.trim()}>{busy?'处理中…':'保存章节'}</button></footer>
+      <button className="qsg-primary" type="submit" disabled={busy||!title.trim()||changed||!!initialTemplate&&!text.trim()}>{busy?'处理中…':initialTemplate?'保存笔记':'保存章节'}</button></footer>
   </form>;
 }
 
@@ -196,6 +211,8 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
   const editTrigger=useRef<HTMLButtonElement>(null);
   const title=original?chapter.title:entry.title,text=original?chapter.text:entry.text;
   const figure=original?entry.figure:entry.displayFigure;
+  const pinned=entry.edit?.sourceEdition;
+  const newer=!!pinned&&pinned.id!==chapter.outcome?.id;
   const photo=figure && isGuidePhoto(figure.url) ? figure : undefined;
   const file=!photo && (original || entry.edit?.figure!==null) && chapter.outputId
     ? chapter.attachments?.find(file=>/^image\/(?:png|jpe?g|webp|gif)$/i.test(file.type) && !text.includes(file.id) && !text.includes(file.name)) : undefined;
@@ -204,15 +221,16 @@ export function ProjectGuideChapter({template,library,note,versionId,headingId,i
     {chapter.confirmedBriefing && <small className="qsg-edit-state">已确认汇报</small>}
     <header className="qsg-chapter-head"><h3 className={itinerary ? undefined : guideTitleFont(title)} id={headingId} tabIndex={-1}>{title}</h3>
       {itinerary ? itinerary.onEdit && <div><button type="button" className="qsg-inline-action" onClick={itinerary.onEdit}><Icon name="pencil" size={14}/>编辑行程</button></div> :
-        !editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':'查看原件'}</button>}
+        !editing && <div>{entry.edit && <button onClick={()=>setOriginal(!original)}>{original?'查看编辑稿':chapter.outcome?.manual?'查看初稿':chapter.outcome?'查看整理稿':'查看原件'}</button>}
         <button type="button" ref={editTrigger} aria-label={'编辑章节「'+entry.title+'」'} onClick={()=>{setOriginal(false);setEditing(true);}}>
           <Icon name="pencil" size={14}/>编辑</button></div>}</header>
     {itinerary ? <>
       {text && <div className="qsg-body qsg-day-details"><AgentAnswerMarkdown text={text}/></div>}
       {(!text || itinerary.items.length>0) && <ItineraryVisits onOpenWorkflow={props.onOpenWorkflow} onFlight={itinerary.onFlight} dayCard={itinerary.dayCard} onRetryDay={itinerary.onRetryDay} items={itinerary.items} project={snapshot.project.id} onConfirmRoute={itinerary.onConfirmRoute} onLocate={itinerary.onLocate} onOverview={itinerary.onOverview}/>}
     </> : editing ? <ChapterEditor library={library} chapter={chapter} project={snapshot.project} entry={entry} materials={materialById} onDone={done}/> : <>
-      {entry.edit && <small className="qsg-edit-state">{original?(versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件'):'章节编辑稿'}</small>}
-      <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent outcome={chapter.outcome} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
+      {entry.edit && <small className="qsg-edit-state">{original?(chapter.outcome?.manual?'最初的手稿':chapter.outcome?'Agent 整理稿':versionId?'发布原件':chapter.confirmedBriefing?'确认回复原件':'验收原件')
+        :newer?(pinned?.manual?'手写稿 · Agent 已整理，可切换核对':'编辑稿 · Agent 已更新，正文与引用保留在原版本'):'章节编辑稿'}</small>}
+      <div className="qsg-spread"><div className="qsg-body">{chapter.outcome ? <ProjectOutcomeContent sources={(!original&&pinned?pinned:chapter.outcome).sources} onLog={props.onLog} text={text} onTask={props.onOpenWorkflow} onMaterial={props.onOpenMaterial}/> : <GuideContent template={template} chapter={chapter} snapshot={snapshot} text={text} omit={file?.id}/>}</div>
         {(photo||file) && <figure data-uncropped={photo?.fullFrame || undefined}>{photo?<img src={photo.url} alt={photo.caption} loading="lazy"/>:
           <StoredPicture projectId={snapshot.project.id} outputId={chapter.outputId!} file={file!} publishedAttachment={chapter.publishedAttachment}/>}
           {(photo?.caption||file?.name) && <figcaption>{photo?.caption||file?.name}</figcaption>}</figure>}</div>

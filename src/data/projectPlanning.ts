@@ -30,6 +30,7 @@ export interface PriorityAssessment {
 }
 
 export interface ProjectPlanning {
+  log?:import('./projectLog').ProjectLogEntry[];
   outlines?:import('./projectOutlines').ProjectOutline[];
   approvedOutlines?:import('./projectOutlines').ApprovedOutline[];
   subprojects?:import('./subprojects').Subproject[];
@@ -48,6 +49,7 @@ export function taskConfirmationHoldsSchedule(snapshot:Snapshot,taskId:string) {
 }
 
 export type PlanningEdit =
+  | import('./projectLog').ProjectLogEdit
   | import('./projectOutlines').OutlineEdit
   | import('./subprojects').SubprojectEdit
   | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; expectedSpecRevision?: number; criteria?: string[]; deadline?: { expected: TaskDue | null; time?: string } }

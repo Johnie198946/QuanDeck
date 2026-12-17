@@ -99,6 +99,7 @@
 @media (max-width: 600px) {
   .qd-product-shell:has(> .qr-library-rail) { --qr-rail-width: 58px; }
   .qr-library-rail { padding: 0 4px 10px; }
+  .qr-library-rail .qd-rail-report { padding-inline: 0; font-size: 11px; }
   .qd-product-shell .qr-library-rail .qd-product-brand { align-self: center; min-height: 44px; padding: 0; }
   .qd-product-shell .qr-library-rail .qd-product-brand .qd-wordmark,
   .qd-product-shell .qr-library-rail .qd-profile-label,
@@ -145,7 +146,6 @@ html[data-workbench="desktop"] .qr-library-rail .qd-product-avatar {
   .qd-product-shell .qr-library-rail {background:white;padding-inline:10px;}
   .qd-product-shell .qr-library-rail nav {gap:4px;margin-top:16px;padding-block:7px;}
   .qd-product-shell .qr-library-rail nav button {border-radius:10px;min-height:40px;gap:10px;}
-  .qd-product-shell .qr-library-rail nav button[aria-current] {background:#f3f3f1;color:#121311;}
   .qd-product-shell .qr-library-rail .qd-product-settings {margin-top:8px;border-top:1px solid #dededb;border-radius:0;padding-top:12px;}
 }
 html[data-workbench=desktop] .qr-library-rail .qd-product-brand .qd-wordmark {font-size:16px;}

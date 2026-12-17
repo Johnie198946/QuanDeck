@@ -21,8 +21,8 @@ async function open(){
   const enter=btn('打开项目：'+project);
   await enter.or(btn('成果笔记')).first().waitFor();
   if(await enter.isVisible())await enter.click();
-  await btn('成果笔记').click();
   await desk.waitFor();
+  assert.equal(await btn('成果笔记').getAttribute('aria-current'),'page');
 }
 const source=()=>page.evaluate(async()=>{
   const {LOCAL_PROJECTS_KEY}=await import('/src/data/projectStorage.ts');
@@ -81,9 +81,9 @@ try{
   assert.notEqual(stored.hash,later.hash);
   assert.deepEqual(stored.files,[[true,'场馆复核.txt'],[false,'策展需求.txt']]);
   await shot('files');
-  await btn('最新进展',desk).click();
+  await btn('动态',desk).click();
   await desk.locator('.qpm-recent').getByText(change).waitFor();
-  await btn('任务进度',desk).click();
+  await btn('进度',desk).click();
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   await shot('board');
   await btn(task,desk.locator('.qpm-row')).click();

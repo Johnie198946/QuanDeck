@@ -1,5 +1,4 @@
-import {HomeTaskDialog} from '../../src/components/homepage/HomeTaskDialog';
-import {collectionTaskReference} from '../../src/data/taskBriefFields';
+import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {ProjectChoices} from '../../src/components/projects/ProjectChoices';
 import {collectionCopy} from '../../src/data/collectionCopy';
 import inn from '../../src/assets/route-landmarks/machiya-inn.webp';
@@ -52,7 +51,6 @@ interface ReaderProps {
 }
 
 function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpenTask,onBack,onRemove}:ReaderProps) {
-  const [taskMaterial,setTaskMaterial]=useState<ReturnType<typeof collectionTaskReference>>();
   const [fileIndex,setFileIndex]=useState(0),[downloadError,setDownloadError]=useState('');
   const files=item.files??[], activeFile=files[fileIndex];
   const data=activeFile?collectionFile(snapshot.project.id,item,activeFile):undefined;
@@ -83,9 +81,7 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
         {item.noteId && item.source==='note' && onOpenNote?<button type="button" onClick={openSource} title="打开来源笔记"><Icon name="pencil" size={14}/>{item.noteTitle || '来源笔记'}<Icon name="external" size={12}/></button>
           : item.taskId && onOpenTask ? <button type="button" onClick={()=>onOpenTask(item.taskId!,item.itemId)}><Icon name="check-square" size={14}/>{snapshot.tasks[item.taskId]?.title || '来源任务'}<Icon name="external" size={12}/></button>
           : <span>{item.flight?'任务收藏':collectionSourceLabels[item.source]}</span>}
-        <button type="button" className="qsc-create-task" onClick={()=>setTaskMaterial(collectionTaskReference(snapshot.project.id,item))}>
-          <Icon name="check-square" size={14}/>用此资料建任务
-        </button>
+        <ProjectMaterialActions snapshot={snapshot} items={[item]} onTask={onOpenTask}/>
         {!item.flight && <button type="button" className="qsc-remove-item" onClick={onRemove} aria-label="移出项目收藏" title="移出项目收藏"><Icon name="trash" size={14}/></button>}
       </div>
     </header>
@@ -102,13 +98,11 @@ function CollectionReader({related,choose,item,snapshot,library,onOpenNote,onOpe
       </section>}
       {!body && !href && !files.length && <p className="qsc-muted">这份资料只有标题。</p>}
     </div>
-    {taskMaterial && <HomeTaskDialog projects={[snapshot]} projectLocked initialProject={snapshot.project.id}
-      material={taskMaterial} onClose={()=>setTaskMaterial(undefined)}/>}
     <details className="qcr-insights"><summary>整理与引用</summary><ProjectMaterialInsights item={item} snapshot={snapshot} library={library} onOpenNote={onOpenNote} onOpenTask={onOpenTask}/></details>
   </article>;
 }
 
-function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:()=>void}) {
+function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved}:{snapshot:Snapshot;mode:DraftKind;folder?:CollectionFolder;onClose:()=>void;onSaved:(ids?:string[])=>void}) {
   const isLink=mode==='link' || mode==='place';
   const isText=!isLink && mode!=='file';
   const [title,setTitle]=useState(''),[body,setBody]=useState(''),[link,setLink]=useState(''),[note,setNote]=useState('');
@@ -125,7 +119,7 @@ function NewCollectionRecord({snapshot,mode,folder,onClose,onSaved}:{snapshot:Sn
     if(saving.current)return;
     saving.current=true;setBusy(true);setError('');setProgress(0);
     try{
-      if(mode==='file') await uploadProjectCollectionFiles(snapshot.project,files,setProgress,folder?.id);
+      if(mode==='file')return onSaved(await uploadProjectCollectionFiles(snapshot.project,files,setProgress,folder?.id));
       else if(isLink){
         if(!href)throw Error('请输入有效的 http 或 https 链接。');
         const place=collectionPlace(href);
@@ -184,6 +178,8 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
   const [removal,setRemoval]=useState<{kind:'item';item:ProjectCollectionItem}|{kind:'folder';folder:CollectionFolder}>();
   const [removing,setRemoving]=useState(false),[removeError,setRemoveError]=useState('');
   const [composeTrip,setComposeTrip]=useState(false);
+  const [uploaded,remember]=useState<string[]>([]);
+  const batch=items.filter(item=>uploaded.includes(item.id));
   const section=useRef<HTMLElement>(null);
   const assigned=useMemo(()=>new Set(index.folders.flatMap(folder=>folder.itemIds)),[index]);
   const itemTags=(id:string)=>index.tags.filter(tag=>index.itemTags[id]?.includes(tag.id));
@@ -191,7 +187,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
   const visible=folder ? items.filter(item=>folder.itemIds.includes(item.id))
     : folderId===unfiledMaterials ? unfiled : items;
   const tripItems=visible.filter(isTripMaterial);
-  const active=visible.find(item=>item.id===selected) ?? visible[0];
+  const active=selected?visible.find(item=>item.id===selected):visible[0];
   const system=(id:string,name:string,entries:ProjectCollectionItem[])=>({id,name,icon:'folder' as const,items:entries,itemIds:entries.map(item=>item.id),tagIds:[],builtin:true});
   const cards=[...index.folders.map(folder=>({...folder,items:items.filter(item=>folder.itemIds.includes(item.id)),builtin:false})),
     ...(unfiled.length && index.folders.length?[system(unfiledMaterials,'待归档',unfiled)]:[])];
@@ -227,8 +223,15 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
       const item=items.find(row=>row.id===id);
       if(item){setFolderId(allMaterials);choose(item);}
     }}/>
+    {batch.length>0&&batch.length===uploaded.length&&<div className="qpm-uploaded">
+      <span role="status"><Icon name="check-circle" size={16}/>已加入 {batch.length} 份资料</span>
+      <ProjectMaterialActions snapshot={snapshot} items={batch} onTask={onOpenTask} onDone={()=>remember([])}/>
+      <button type="button" onClick={()=>remember([])}>仅收藏</button>
+    </div>}
     <div className="qsc-preview-body">
       {error?<p role="alert">{error}</p>:!ready?<p className="qsc-empty" role="status">正在读取资料…</p>:<>
+        {selected&&!active&&<p role="status" className="qsc-empty">这份资料已移出项目，原引用已保留。
+          <button type="button" onClick={()=>go(allMaterials)}>查看现有资料</button></p>}
         {folderId && folderId!==allMaterials && <div className="qsc-folder-toolbar">
           <h2 title={folder?.name}>{previewTitle(folder?.name ?? '待归档')}</h2>
           {folder && <><button type="button" className="qcf-secondary" onClick={()=>setPanel({mode:'items',folder})}><Icon name="folder" size={14}/>管理资料</button>
@@ -265,7 +268,7 @@ export function ProjectSpaceCollection({snapshot,initialItemId,initialMode,title
     {composeTrip && onOpenTrip && <CollectionTripDialog snapshot={snapshot} items={tripItems}
       days={readTripPlan(library,snapshot.project.id,snapshot.project.name).days} onClose={()=>setComposeTrip(false)}
       onSaved={destination=>{setComposeTrip(false);onOpenTrip(destination);}}/>}
-    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={()=>{go(folderId);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
+    {creating && <NewCollectionRecord snapshot={snapshot} mode={creating} folder={folder} onClose={()=>setCreating(undefined)} onSaved={ids=>{go(folderId);remember(ids??[]);setCreating(undefined);setMessage('已添加到'+(folder?.name??'项目资料')+'。');}}/>}
     {removal && createPortal(<ConfirmDialog className="qcl-confirm" destructive title={removal.kind==='folder'?'删除收藏夹？':'移出项目收藏？'} subject={removal.kind==='folder'?removal.folder.name:collectionCopy(removal.item).title}
       text={removal.kind==='folder'?'夹内资料仍可在「全部资料」中查看。':'仅移除这份资料在本项目中的收藏，来源内容会保留。'} confirmLabel={removal.kind==='folder'?'确认删除':'确认移除'}
       error={removeError} busy={removing} onClose={()=>setRemoval(undefined)} onConfirm={()=>void remove()}/>,document.body)}

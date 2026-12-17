@@ -153,12 +153,11 @@ function branch(s: Snapshot, draftId: string) {
     originals,
     "integration never rewrites source artifacts",
   );
-  assert(integrationMarkdown(s, first.versionId!).includes("原文约束不得丢失"));
-  assert(integrationMarkdown(s, first.versionId!).includes("2026-12-01"));
-  assert(
-    !integrationMarkdown(s, first.versionId!).includes("09:00"),
-    "date-only never invents a clock",
-  );
+  const markdown = integrationMarkdown(s, first.versionId!);
+  assert(markdown.includes("原文约束不得丢失"));
+  // The publication timestamp has a clock of its own. Both schedule lines must be dates only.
+  assert.match(markdown, /^2026-12-01$/m);
+  assert.match(markdown, /^2026-12-02$/m);
 }
 {
   const s = project(),

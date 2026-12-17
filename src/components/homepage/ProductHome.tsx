@@ -7,6 +7,7 @@ import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
 import { useScheduleClock } from '../schedule/useScheduleClock';
 import type { HomeTaskFocus } from './HomeBoard';
 import { HomeProjects, useTaskBoardData } from './HomeProjects';
+import {HomeProjectOutcomes} from './HomeProjectOutcomes';
 import { HomeTaskDialog } from './HomeTaskDialog';
 import { DailyRecap } from './DailyRecap';
 import { useActivityArchive } from './ActivityReview';
@@ -18,6 +19,7 @@ import './dashboard-layout.css';
 import './home-records.css';
 
 interface Props {
+  onOpenOutcome:(projectId:string)=>void;
   reportOpen: boolean;
   onCloseReport: () => void;
   taskFocus?:HomeTaskFocus;
@@ -37,7 +39,7 @@ interface Props {
 
 type Section = 'projects' | 'schedule';
 
-export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [taskDialog,setTaskDialog]=useState<{project?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
@@ -106,6 +108,7 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
           setSelection(undefined);
         }
       }}>
+      {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       {!desktop && !expanded && recap}
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule review={review} onOpenBoard={openBoard} focusRequest={focusRequest}

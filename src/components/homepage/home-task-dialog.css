@@ -18,3 +18,9 @@
 .qh-task-error { color: #a42e23; padding: 0 24px 8px; margin: 0; }
 
 .qh-task-dialog form[data-fixed-project] { grid-template-rows: auto minmax(0,1fr) auto auto; }
+
+.qh-task-originals {display:grid;gap:6px;background:var(--qr-canvas);padding:12px;border-radius:12px}
+.qh-task-originals :is(div,label) {display:flex;gap:8px;align-items:center;min-width:0}
+.qh-task-originals label input {width:auto;accent-color:var(--qr-ink)}
+.qh-task-originals span {flex:1;overflow-wrap:anywhere;font-size:13px}
+.qh-task-originals small {color:var(--qr-muted);font-size:12px}

@@ -4,7 +4,7 @@ import type {OutcomeNoteTemplate} from '../../src/data/outcomeNoteTemplate';
 import {briefingAudiences,type BriefingAudience} from '../../src/data/leadershipBriefing';
 import {Icon} from '../../src/components/ui/Icon';
 
-export function TemplateSelect({projectId,template,onChange}:{projectId:string;template:OutcomeNoteTemplate;onChange:()=>void}) {
+export function TemplateSelect({projectId,template,onChange,suggestManagement}:{projectId:string;template:OutcomeNoteTemplate;onChange:()=>void;suggestManagement?:boolean}) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const [busy,setBusy]=useState(false);
   async function change(outcomeNoteTemplate:OutcomeNoteTemplate) {
@@ -17,7 +17,7 @@ export function TemplateSelect({projectId,template,onChange}:{projectId:string;t
     } catch(error){toast(error instanceof Error?error.message:'模板切换失败。','error');}
     finally {setBusy(false);}
   }
-  return <label className="qbr-picker"><Icon name="list-bullets" size={15}/>
+  return <><label className="qbr-picker"><Icon name="list-bullets" size={15}/>
     <select aria-label="成果模板" disabled={busy} value={template} onChange={e=>void change(e.target.value as OutcomeNoteTemplate)}>
       <option value="management">项目管理</option>
       <option value="travel">旅行攻略</option>
@@ -25,7 +25,10 @@ export function TemplateSelect({projectId,template,onChange}:{projectId:string;t
       <option value="briefing">阶段性业务汇报</option>
       <option value="research">研究笔记</option>
     </select>
-  </label>;
+  </label>
+  {suggestManagement&&<button type="button" disabled={busy} className="qpm-turn-on" onClick={()=>void change('management')}>
+    <Icon name="chart" size={15}/>开启项目管理</button>}
+  </>;
 }
 
 export function BriefingOptions({audience,innovation,disabled,save}:{

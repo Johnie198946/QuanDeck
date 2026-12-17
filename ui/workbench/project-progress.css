@@ -26,7 +26,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-dialog :is(h2,p,ol) {margin:0;padding:0}
 .q-work-progress-dialog :is(button,select) {font:inherit;cursor:pointer;background:none;color:inherit;border:0;padding:0;min-width:0}
 .q-work-progress-dialog button:disabled {cursor:default;opacity:.55}
-.q-work-progress-dialog button:focus-visible,.q-progress-status:focus-within {outline:2px solid #222;outline-offset:1px}
+.q-work-progress-dialog button:focus-visible {outline:2px solid #222;outline-offset:1px}
 .q-progress-layout {display:grid;grid-template-columns:284px minmax(0,1fr);height:min(568px,calc(100dvh - 40px))}
 .q-progress-layout[data-extended] {height:min(686px,calc(100dvh - 40px))}
 .q-progress-project {display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--rule);background:var(--qr-canvas,#fafafa)}
@@ -42,7 +42,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-select:focus-within {outline:2px solid var(--ink);outline-offset:3px}
 .q-progress-select strong {min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:21px;line-height:1.35;letter-spacing:-.5px;font-weight:675}
 .q-progress-select svg,.q-progress-tree svg {flex:none}
-.q-progress-select select,.q-progress-status select {appearance:none;outline:none;position:absolute;inset:0;width:100%;height:100%;opacity:0;color:black}
+.q-progress-select select {appearance:none;outline:none;position:absolute;inset:0;width:100%;height:100%;opacity:0;color:black}
 .q-progress-count {color:var(--muted);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums;font-size:12px}
 .q-progress-count>div {flex:1;height:5px;display:flex;gap:3px;border-radius:4px;overflow:hidden}
 .q-progress-count>div:has(i:only-child),.q-progress-count i {background:#e3e3e3}
@@ -54,7 +54,8 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-tree .q-progress-branch {padding:12px 8px;font-size:14px;font-weight:600}
 .q-progress-tree button:hover:enabled,.q-work-progress-filter:hover:enabled,.q-progress-byline>*:is(button,:has(select)):hover {background:#f6f6f6}
 .q-progress-tree small {color:var(--muted);font-size:12px;font-weight:450;font-variant-numeric:tabular-nums}
-.q-progress-tree span {flex:1;min-width:0}
+.q-progress-tree button>span:not(.qd-agent-logo,.qd-logo-fallback) {flex:1;min-width:0}
+.q-progress-tree button :is(.qd-agent-logo,.qd-logo-fallback) {flex:none}
 .q-work-progress-tasks {display:grid;gap:5px;margin:0 0 4px 18px}
 .q-work-progress-tasks button {padding:10px 12px;gap:10px;font-size:13px;border-radius:24px}
 .q-work-progress-tasks button[aria-pressed=true] {background:#ebebeb;font-weight:610}
@@ -74,12 +75,30 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-byline>span,.q-progress-byline button {gap:6px;padding:8px 12px;font-size:12px;line-height:16px;min-height:16px}
 .q-progress-byline>*+* {border-left:1px solid var(--rule)}
 .q-progress-byline>button {border-radius:0;border-left:1px solid var(--rule)}
-.q-progress-status {position:relative}
-.q-progress-status:focus-within {outline-offset:-2px;border-radius:18px 0 0 18px}
+.q-progress-states,.q-progress-confirm {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 16px}
+.q-progress-states button,.q-progress-confirm button {display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:570;min-height:32px;padding:6px 10px;border-radius:99px;background:var(--qr-surface);border:1px solid var(--qr-line)}
+.q-progress-states:has([aria-pressed]) {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.q-progress-states button {--state-color:var(--qr-muted)}
+.q-progress-states button[aria-pressed] {position:relative;flex-direction:column;min-height:62px;gap:5px;padding:6px 2px;border-radius:12px}
+.q-progress-states button[aria-pressed=true] .q-progress-active {position:absolute;top:4px;right:4px;border-radius:50%;padding:1px;background:var(--state-color);color:white}
+@media(max-width:450px){.q-progress-states:has([aria-pressed]){gap:4px}.q-progress-states button[aria-pressed=true] .q-progress-active{top:3px;right:2px}}
+@media(max-height:600px){.q-progress-states button[aria-pressed]{min-height:48px;gap:2px}}
+.q-progress-states button svg {color:var(--state-color)}
+.q-progress-states [data-state=running] {--state-color:var(--qr-info)}
+.q-progress-states [data-state=blocked] {--state-color:var(--qr-warning)}
+.q-progress-states [data-state=paused] {--state-color:var(--qr-review,#7544b3)}
+.q-progress-states [data-state=done] {--state-color:var(--qr-coral)}
+.q-progress-states button:is([aria-pressed=true],:hover) {color:var(--state-color);border-color:currentColor;background:color-mix(in srgb,currentColor 6%,var(--qr-surface))}
+.q-progress-confirm,.q-progress-reason {padding:10px;background:var(--qr-canvas);border-radius:12px;font-size:13px}
+.q-progress-confirm :is(input,span) {min-width:0;flex:1 1 180px}
+.q-progress-confirm input {font-size:13px;padding:7px 10px;background:var(--qr-surface);border:1px solid var(--qr-line);border-radius:8px}
+.q-progress-confirm button:last-child {background:var(--qr-ink);color:var(--qr-surface)}
+.q-progress-reason {margin-bottom:10px;color:var(--qr-warning);overflow-wrap:anywhere}
+.q-progress-status[data-state=in_review] i {background:var(--qr-review)}
 .q-progress-byline i {width:7px;height:7px;border-radius:50%;background:#b8b8b8}
-.q-progress-status:is([data-state=running],[data-state=recorded]) i {background:var(--ink)}
-.q-progress-status[data-state=done] i {background:var(--qr-success,#24704d)}
-.q-progress-status[data-state=blocked] i {background:var(--qr-danger,#b23830)}
+.q-progress-status:is([data-state=running],[data-state=recorded]) i {background:var(--qr-info)}
+.q-progress-status[data-state=done] i {background:var(--qr-coral,#b34534)}
+.q-progress-status[data-state=blocked] i {background:var(--qr-warning)}
 .q-work-progress-history {margin-top:16px;flex:1;min-height:132px;display:flex;flex-direction:column}
 .q-progress-tabs {display:flex;gap:24px;border-bottom:1px solid var(--rule);padding:0 2px}
 .q-progress-tabs button {color:var(--muted);display:flex;gap:6px;align-items:center;font-size:14px;padding:10px 0;border-bottom:2px solid transparent;margin-bottom:-1px}

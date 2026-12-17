@@ -1,5 +1,5 @@
 import type {OutcomeGuide} from '../../src/data/outcomeGuide';
-import {applyProjectOutcome,guideOwner,guideChapterKey,guideSourceHash,outcomeSourceHash} from '../../src/data/projectOutcome';
+import {applyProjectOutcome,guideOwner,guideChapterKey,guideSourceHash,outcomeSourceHash,sourceEdition} from '../../src/data/projectOutcome';
 import type {GuideChapterEdit,GuideCrop,KnowledgeNote} from '../../src/data/knowledgeNotes';
 import {mutateKnowledge,readKnowledge} from '../../src/data/knowledgeStore';
 import type { Snapshot } from '../../src/data/types';
@@ -49,6 +49,14 @@ export function chapterView(note:KnowledgeNote|undefined,versionId:string|undefi
     text:current?.text??chapter.text,displayFigure:current?.figure===undefined?figure:current.figure??undefined};
 }
 
+/** Home and directory show the same saved text as the chapter reader. */
+export function currentOutcomeText(note?:KnowledgeNote){
+  const report=note?.projectOutcome??note?.projectOutcomeDraft;
+  if(!report||!note||note.archivedAt)return;
+  const view=chapterView(note,undefined,{id:'organized-outcome',title:report.title,text:report.body});
+  return {title:view.title,text:view.text,at:view.edit?.sourceEdition?.at??report.at};
+}
+
 /** Save a single priced itinerary in the current outcome. Match the airport's local
  * departure date against the latest plan on every CAS retry. A quote never moves
  * the user's trip dates, reserves a calendar slot or changes a ground route. */
@@ -80,17 +88,27 @@ export function updateProjectFlight(project:Project,id:string,revision:string|un
   },analysisNoteId(project.id));
 }
 
-export function saveGuideChapter(project:Project,key:string,previous:string|undefined,edit:Omit<GuideChapterEdit,'revision'>) {
+export function saveGuideChapter(project:Project,key:string,previous:string|undefined,edit:Omit<GuideChapterEdit,'revision'|'sourceEdition'>,editionId?:string,initialTemplate?:'management'|'notebook') {
   if (!edit.title.trim()) throw Error('请填写章节标题。');
   const revision=crypto.randomUUID();
   return mutateKnowledge(library=>{
     const note=guideOwner(library,project);
     const current=note.projectOutcome??note.projectOutcomeDraft;
-    if(key===guideChapterKey(undefined,'organized-outcome') && (!current || outcomeSourceHash(current)!==edit.sourceHash))
+    if(initialTemplate){
+      if(current||key!==guideChapterKey(undefined,'organized-outcome'))throw Error('这份笔记已更新，请保留修改并核对新版。');
+      if(!edit.text.trim())throw Error('请填写笔记正文。');
+      note.projectOutcomeDraft={id:revision,template:initialTemplate,manual:true,title:edit.title.trim(),body:edit.text,
+        at:new Date().toISOString(),sources:[]};
+      if(edit.figure)(note.projectGuideFigures??={})[key]=edit.figure;
+      return;
+    }
+    if(key===guideChapterKey(undefined,'organized-outcome') && (!current || outcomeSourceHash(current)!==edit.sourceHash || (editionId&&current.id!==editionId)))
       throw Error('章节原件有更新，请保留修改，重新打开编辑。');
     const edits=note.projectGuideEdits??={};
     if (edits[key]?.revision!==previous) throw Error('这章已在其他窗口保存。请保留修改，重新打开编辑。');
-    edits[key]={...edit,title:edit.title.trim(),revision};
+    const pin=key===guideChapterKey(undefined,'organized-outcome') && current && edit.text!==current.body
+      ? edits[key]?.sourceEdition??sourceEdition(current) : undefined;
+    edits[key]={...edit,title:edit.title.trim(),revision,...(pin&&{sourceEdition:pin})};
   },analysisNoteId(project.id));
 }
 

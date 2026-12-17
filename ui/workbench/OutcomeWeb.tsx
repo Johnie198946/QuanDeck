@@ -56,7 +56,7 @@ async function buildPage({snapshot,library,note,versionId,places,chapters,title,
   let available=12*1024*1024,omitted=0;
   for(const chapter of chapters){
     signal.throwIfAborted();
-    const {title:heading,text,displayFigure}=chapterView(note,versionId,chapter);
+    const {title:heading,text,displayFigure,edit}=chapterView(note,versionId,chapter);
     const images:VenuePhoto[]=[];
     if(displayFigure&&isGuidePhoto(displayFigure.url))images.push({url:displayFigure.url,caption:displayFigure.caption||heading});
     for(const id of chapter.pictureIds??[]){
@@ -78,7 +78,7 @@ async function buildPage({snapshot,library,note,versionId,places,chapters,title,
         }catch{omitted++;}
       }
     }
-    pages.push({title:heading,text,images,sources:chapter.outcome?.sources??[]});
+    pages.push({title:heading,text,images,sources:edit?.sourceEdition?.sources??chapter.outcome?.sources??[]});
   }
   const cache=await publicationPictures(used,signal);
   const gallery=[...places.flatMap(row=>row.photos),...pages.flatMap(p=>p.images)];

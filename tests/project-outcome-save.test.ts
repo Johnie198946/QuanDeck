@@ -42,6 +42,14 @@ assert.match(JSON.stringify(outcomeGuideSources(snapshot,annotated).sources),/�
 const view=chapterView(note,undefined,{id:'organized-outcome',title:saved.title,text:saved.body});
 assert.equal(view.title,saved.title);
 assert.equal(view.text,'亲手补充的说明');
+assert.equal(view.edit?.sourceEdition?.id,'one');
+assert.equal(view.edit?.sourceEdition?.sources[0].materialId,first.sources[0].materialId);
+const alternate=structuredClone(library);
+const revised=applyProjectOutcome(alternate,snapshot,'two',{...first,id:'three',body:'新版本的 S1 指向另一条收藏 [S1]',
+  sources:[{...first.sources[0],materialId:'record:'+JSON.stringify([note.id,'10'])}]});
+const revisedView=chapterView(guideOwner(alternate,project),undefined,{id:'organized-outcome',title:revised.title,text:revised.body});
+assert.equal(revisedView.edit?.sourceEdition?.id,'one');
+assert.notEqual(revisedView.edit?.sourceEdition?.sources[0].materialId,revised.sources[0].materialId);
 assert.equal(note.projectOutcome?.body,'更新后的原件');
 assert.throws(()=>applyProjectOutcome(library,snapshot,'one',{...first,id:'conflict'}),/另一窗口/);
 assert.equal(note.projectOutcome?.id,'two');

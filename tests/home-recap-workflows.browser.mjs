@@ -155,6 +155,11 @@ try{
  await create.getByLabel('输出物').fill('首屏时延对照表');
  await button('创建任务',create).click();
  await create.waitFor({state:'hidden'});
+ const opened=dialog('复测星舟首屏');
+ await opened.getByRole('region',{name:'任务目标'}).getByText(/对比缓存开启/).waitFor();
+ assert.equal(await page.evaluate(()=>window.noteDispatchCalls.length),1);
+ await button('关闭任务面板',opened).click();
+ await target.getByRole('article',{name:'资料阅读'}).getByRole('heading',{name:'星舟问题定位手册'}).waitFor();
  await target.locator('.qcr-insights summary').click();
  await target.locator('.qmi-usage').getByText('复测星舟首屏').first().waitFor();
  await at('13:40');

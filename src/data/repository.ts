@@ -5,6 +5,7 @@ import {isDiscarded,matchesInterruptedDispatch, type TaskEndTarget} from './task
 import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
+import {readMaterialRefs} from './taskBriefFields';
 import type {TaskInputOptions} from './types';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import { isOutcomeNoteTemplate } from './outcomeNoteTemplate';
@@ -55,6 +56,7 @@ import { readAndRecordContextEvidence, type ContextEvidenceRequest, type Evidenc
 import { estimateTokens, hashText } from './collaboration';
 import { createEmptySnapshot, readProjectLibrary, persistProjectLibrary, projectCreationFingerprint, type ProjectCreateResult, type ProjectInput, type ProjectFileInput, type ProjectLibrary } from "./projectStorage";
 import { registerTaskPriorities } from './taskPriority';
+import { recordProjectLog, logKinds } from './projectLog';
 import { optionalDate, rescheduleAppointment, setPlanningDeadline, validatePlannedTask, type PlanningEdit } from './projectPlanning';
 import { readConfirmedUnderstanding, type ProjectUnderstanding } from './projectUnderstanding';
 import { memoryTaskScope } from './projectMemory';
@@ -1071,6 +1073,14 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     if (projectId !== this.state.project.id || !text.trim()) return { ok: false, message: '项目或任务内容无效' };
     const validated = validateTaskAttachments(attachments), taskId = uid('task');
     const brief = fields && readTaskBriefFields(fields);
+    if(brief?.materialRequestId&&!fromNote){
+      const prior=Object.values(this.state.tasks).find(task=>task.brief?.materialRequestId===brief.materialRequestId);
+      if(prior){
+        const same=prior.originalTitle===briefOriginal(text.trim(),brief)&&
+          JSON.stringify(prior.brief)===JSON.stringify(brief)&&JSON.stringify(prior.attachments??[])===JSON.stringify(validated);
+        return same?{ok:true,taskId:prior.id}:{ok:false,message:'这次创建已保存，请在任务列表确认。'};
+      }
+    }
     if (fromNote) {
       if (fromNote.sourceDueAt!==undefined && (!fromNote.noteSource?.todoId || !noteReminder(fromNote.noteSource.noteId,fromNote.noteSource.todoId,fromNote.sourceDueAt)))
         return {ok:false,message:'来源待办时间无效，请重新打开笔记。'};
@@ -1219,6 +1229,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       taskId.startsWith('planning:') || this.state.collaboration?.tasks[taskId]?.archived))
       return {ok:false,message:'请选择可记录的任务，进展限 1 到 2000 字。'};
     const progressOrigin=origin && (origin.kind==='note'?{kind:origin.kind,noteId:origin.noteId}:{kind:origin.kind});
+    let materialRefs:string[]|undefined;
+    try{materialRefs=readMaterialRefs(options.materialRefs);}catch{return {ok:false,message:'项目资料引用无效。'};}
     const annotationSource=options.annotationSource;
     if(annotationSource){
       const session=this.state.sessions[annotationSource.sessionId];
@@ -1229,14 +1241,21 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const previous = (options.personal ? owner.personalRecords : owner.inputs)?.find(input => input.id === inputId);
     if (previous) {
       const same = previous.text === content &&
+        JSON.stringify('materialRefs' in previous?previous.materialRefs:undefined)===JSON.stringify(materialRefs)&&
         ('nextStep' in previous ? previous.nextStep : undefined)===nextStep &&
         JSON.stringify('progressOrigin' in previous ? previous.progressOrigin : undefined)===JSON.stringify(progressOrigin) &&
         JSON.stringify('annotationSource' in previous ? previous.annotationSource : undefined) === JSON.stringify(annotationSource) && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);
       return { ok:same, message:same ? '已保存到任务' : '这条输入已变化，请重新保存' };
     }
+    if(materialRefs){
+      const record=this.state.collaboration?.tasks[taskId];
+      if(options.itemId||options.personal||this.state.tasks[taskId].manualClosure||record?.archived||
+        record?.status==='done'||record?.status==='cancelled'||record?.version!==options.expectedTaskVersion)
+        return {ok:false,message:'任务状态已变化，请重新选择要继续的任务。'};
+    }
     this.update(d => {
       const entity = target(d)!;
-      const entry = {id:inputId,text:content,at:new Date().toISOString(),...(progressOrigin && {progressOrigin}),...(nextStep && {nextStep}),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
+      const entry = {id:inputId,text:content,...(materialRefs&&{materialRefs}),at:new Date().toISOString(),...(progressOrigin && {progressOrigin}),...(nextStep && {nextStep}),...(annotationSource && {annotationSource}),...(files.length ? {attachments:structuredClone(files)} : {})};
       if(progressOrigin){
         const c=ensureCollaboration(d);
         c.events.push({id:uid('event'),sequence:++c.sequence,type:'task_progress_recorded',taskKey:taskId,
@@ -3584,7 +3603,11 @@ export class LocalWorkdeckDataSource {
         const eventId = uid('event');
         let key: string | undefined;
         let detail: string;
-        if (edit.kind==='subproject'||edit.kind==='outline') {
+        if(edit.kind==='log'){
+          const entry=recordProjectLog(snapshot,edit,eventId,new Date().toISOString());
+          key=entry.taskId;
+          detail=(edit.operation==='resolve'?'已处理':edit.operation==='reopen'?'重新跟进':'记录')+logKinds[entry.kind];
+        } else if (edit.kind==='subproject'||edit.kind==='outline') {
           detail=edit.kind==='outline'?editOutline(snapshot,edit):editSubproject(snapshot,edit,eventId);
           planning=snapshot.projectPlanning!;
           c=ensureCollaboration(snapshot);

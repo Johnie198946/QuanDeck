@@ -12,6 +12,10 @@ import type {TripItem} from './tripPlan';
 
 export {guideChapterKey,guideSourceHash};
 const organizedChapter=guideChapterKey(undefined,'organized-outcome');
+export function sourceEdition({id,at,sources,materialBasis,manual}:OutcomeGuide){
+  return {id,at,materialBasis,manual,sources:sources.map(({id,title,status,at,materialId,taskId,itemId,logId})=>
+    ({id,title,status,at,materialId,taskId,itemId,logId}))};
+}
 export const outcomeSourceHash=(guide:OutcomeGuide)=>guideSourceHash({title:guide.title,text:guide.body});
 
 export function guideOwner(library:KnowledgeLibrary, project:Pick<Snapshot['project'],'id'|'name'>):ChatNote {
@@ -81,11 +85,18 @@ export function applyProjectOutcome(library:KnowledgeLibrary,snapshot:Snapshot,p
   function retainEdit(key:string,from:{title:string;text:string},to:{title:string;text:string}){
     const edit=note.projectGuideEdits?.[key];
     if(!edit||edit.sourceHash!==guideSourceHash(from))return;
-    if(edit.title===from.title)edit.title=to.title;
-    if(edit.text===from.text)edit.text=to.text;
+    if(edit.title===from.title&&!edit.sourceEdition?.manual)edit.title=to.title;
+    if(edit.text===from.text&&!edit.sourceEdition)edit.text=to.text;
+    else if(current&&key===organizedChapter)edit.sourceEdition??=sourceEdition(current);
     edit.sourceHash=guideSourceHash(to);
   }
-  if(current)retainEdit(organizedChapter,{title:current.title,text:current.body},{title:guide.title,text:guide.body});
+  if(current?.manual){
+    const edits=note.projectGuideEdits??={};
+    const existing=edits[organizedChapter];
+    const manual=existing?.sourceHash===outcomeSourceHash(current)?existing:undefined;
+    edits[organizedChapter]={title:manual?.title??current.title,text:manual?.text??current.body,
+      figure:manual?.figure,revision:crypto.randomUUID(),sourceHash:outcomeSourceHash(guide),sourceEdition:sourceEdition(current)};
+  }else if(current)retainEdit(organizedChapter,{title:current.title,text:current.body},{title:guide.title,text:guide.body});
   const plan=note.projectTripPlan;
   if(plan && previousPlan && note.projectGuideEdits && guide.travel){
     previousPlan.days.forEach((day,index)=>{

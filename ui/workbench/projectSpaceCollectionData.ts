@@ -184,6 +184,7 @@ export async function addProjectCollectionRecord(project:Snapshot['project'],tit
 export async function uploadProjectCollectionFiles(project:Snapshot['project'],files:File[],onProgress?:(done:number)=>void,folderId?:string) {
   if (!files.length) throw Error('请选择文件。');
   const records:NoteRecord[]=[];
+  const itemIds=()=>records.map(record=>'record:'+JSON.stringify([analysisNoteId(project.id),record.id]));
   try {
     for (const file of files) {
       const stored=await saveOutputFile(KNOWLEDGE_FILES,file);
@@ -191,6 +192,7 @@ export async function uploadProjectCollectionFiles(project:Snapshot['project'],f
       onProgress?.(records.length);
     }
     await storeRecords(project,records,folderId);
+    return itemIds();
   } catch (cause) {
     if (records.length) {
       // A desktop write may have succeeded before its acknowledgement was lost.
@@ -198,7 +200,7 @@ export async function uploadProjectCollectionFiles(project:Snapshot['project'],f
       const latest=await readKnowledge().catch(()=>undefined);
       if (latest) {
         const retained=new Set(latest.notes.flatMap(note=>note.records?.map(record=>record.id) ?? []));
-        if (records.length===files.length && records.every(record=>retained.has(record.id))) return;
+        if (records.length===files.length && records.every(record=>retained.has(record.id))) return itemIds();
         await Promise.allSettled(records.filter(record=>!retained.has(record.id)).map(record=>
           removeOutputFile(KNOWLEDGE_FILES,record.attachments![0].id)));
       }

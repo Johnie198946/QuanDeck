@@ -135,7 +135,11 @@ export interface NoteChange {
   after: string;
 }
 export interface GuideFigure {url:string;caption:string;materialId?:string;fullFrame?:boolean}
-export interface GuideChapterEdit {title:string;text:string;figure?:GuideFigure|null;revision:string;sourceHash:string}
+export interface GuideChapterEdit {
+  title:string;text:string;figure?:GuideFigure|null;revision:string;sourceHash:string;
+  /** Source numbers belong to the edition whose prose the author revised. */
+  sourceEdition?:Pick<import('./outcomeGuide').OutcomeGuide,'id'|'at'|'sources'|'materialBasis'|'manual'>;
+}
 export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 

@@ -56,7 +56,7 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
   }
   return <div className="qsg-organize">
     <button className="qr-primary-action" type="button" disabled={!!running.current||disabled} onClick={()=>void generate()}>
-      {running.current?'正在整理…':current?'重新整理成果笔记':'整理成果笔记'}
+      {running.current?'正在整理…':current&&!current.manual?'重新整理成果笔记':'整理成果笔记'}
     </button>
     {status && <p role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
@@ -65,24 +65,26 @@ export function OrganizeProjectOutcome({snapshot,current,disabled,onSaved}:{
 
 export const OutcomeMarkdown=AgentAnswerMarkdown;
 
-export function ProjectOutcomeContent({outcome,text,onTask,onMaterial}:{
-  outcome:OutcomeGuide;text:string;onTask?:(id:string,itemId?:string)=>void;onMaterial?:(id:string)=>void;
+export function ProjectOutcomeContent({sources,text,onTask,onMaterial,onLog}:{
+  sources:OutcomeGuide['sources'];text:string;onTask?:(id:string,itemId?:string)=>void;onMaterial?:(id:string)=>void;onLog?:(id:string)=>void;
 }) {
+  const byId=new Map(sources.map(source=>[source.id,source]));
+  function reference(id:string,inline=false){
+    const source=byId.get(id);
+    if(!source)return;
+    const {logId,taskId,itemId,materialId,title,status}=source;
+    const label=[id,title,status].filter(Boolean).join(' · ');
+    const open=logId&&onLog?()=>onLog(logId):materialId&&onMaterial?()=>onMaterial(materialId)
+      :taskId&&onTask?()=>onTask(taskId,itemId):undefined;
+    const className=inline?'qsg-citation':'qsg-chip';
+    const content=inline?id.slice(1):label;
+    return open?<button type="button" key={id} className={className} aria-label={inline?'查看来源 '+label:label}
+      title={label} onClick={open}>{content}</button>:<span key={id} className={className} title={label} aria-label={label}>{content}</span>;
+  }
   return <>
-    {text && <OutcomeMarkdown text={text}/>}
-    <footer className="qsg-sources" aria-label="整理来源">
-      {outcome.sources.map(source=>{
-        const label=source.id+' · '+source.title+' · '+source.status;
-        if (source.taskId && onTask) {
-          const taskId=source.taskId;
-          return <button type="button" key={source.id} className="qsg-chip" onClick={()=>onTask(taskId,source.itemId)}>{label}</button>;
-        }
-        if (source.materialId && onMaterial) {
-          const materialId=source.materialId;
-          return <button type="button" key={source.id} className="qsg-chip" onClick={()=>onMaterial(materialId)}>{label}</button>;
-        }
-        return <span key={source.id} className="qsg-chip">{label}</span>;
-      })}
-    </footer>
+    {text && <OutcomeMarkdown text={text} citation={id=>reference(id,true)}/>}
+    {!!sources.length&&<footer className="qsg-sources" aria-label="整理来源">
+      {sources.map(source=>reference(source.id))}
+    </footer>}
   </>;
 }

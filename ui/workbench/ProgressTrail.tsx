@@ -138,10 +138,15 @@ function chooseScene(){
   const choice=Math.floor(Math.random()*remaining);
   return lastScene>=0 && choice>=lastScene?choice+1:choice;
 }
-export function ProgressTrail({done,total}:{done:number;total:number}){
-  // Mount once per visit, even as the user changes project, task or draft.
-  const [scene]=useState(chooseScene);
-  useLayoutEffect(()=>{lastScene=scene;},[scene]);
+export function ProgressTrail({done,total,projectId}:{done:number;total:number;projectId?:string}){
+  // The progress editor varies per visit. Directory illustrations remain stable.
+  const [scene]=useState(()=>{
+    if(!projectId)return chooseScene();
+    let hash=0;
+    for(const ch of projectId)hash=(hash*31+ch.charCodeAt(0))>>>0;
+    return hash%scenes.length;
+  });
+  useLayoutEffect(()=>{if(!projectId)lastScene=scene;},[scene,projectId]);
   const {name,Art,path}=scenes[scene];
   const ref=useRef<SVGPathElement>(null);
   const fraction=total?Math.min(done/total,1):0;
@@ -153,7 +158,7 @@ export function ProgressTrail({done,total}:{done:number;total:number}){
     setSpot({x,y});
   },[fraction]);
   return <svg data-scene={name} className="q-progress-trail" viewBox="0 -9 262 119" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
-    <Art finished={done===total}/>
+    <Art finished={!!total&&done===total}/>
     <path d={path} stroke="#fdf9ee" strokeWidth="6"/>
     <path d={path} stroke="#4c5d43" strokeWidth="1.55" strokeDasharray="3 4"/>
     <path d={path} ref={ref} stroke="#1c2724" strokeWidth="3" pathLength="1" strokeDasharray={fraction+' 1'}/>
