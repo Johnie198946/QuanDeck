@@ -37,7 +37,7 @@ function taskScope(entry: AgendaEntry, projects: Snapshot[]) {
   // A note todo can share its wording or even its line with another task.
   // The dispatch's explicit todo identity connects this particular reminder.
   const matches = projects.filter(p => !p.project.deletedAt).flatMap(project =>
-    Object.values(project.tasks).filter(task => task.inputs?.some(input =>
+    Object.values(project.tasks).filter(task => !project.collaboration?.tasks[task.id]?.archived && task.inputs?.some(input =>
       input.noteSource?.noteId === entry.noteId && input.noteSource.todoId === entry.todoId))
       .map(task => ({project, taskId:task.id, itemId:undefined})));
   return matches.length === 1 ? matches[0] : undefined;

@@ -1,6 +1,6 @@
 import {ProjectReview} from '../../../ui/workbench/ProjectReview';
 import {bindBrief, briefScope, isPlace, summarizeDay, type Brief, type Claim} from '../../data/reportBrief';
-import {deliveryReview, reviewProjects, taskCount, visibleReportRows} from '../../data/reportReview';
+import {deliveryReview, reviewProjects, showsProgress, taskCount, visibleReportRows} from '../../data/reportReview';
 import {ClaimDetail, type OpenEvidence} from './ReportClaim';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
 import {useReportBrief} from './useReportBrief';
@@ -254,7 +254,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   const admitted = useMemo(() => visibleReportRows(rows, day), [rows, day]);
   const projects = useMemo(() => reviewProjects(admitted), [admitted]);
   const scope = useMemo(() => briefScope(period, start, reportEnd, day ? visibleReportRows(rows, {...day, context: [], next: []}) : rows,
-    !!draft.dailyOmitted?.length), [period, start, reportEnd, day, rows, draft.dailyOmitted]);
+    !!draft.dailyOmitted?.length, final?.brief?.key), [period, start, reportEnd, day, rows, draft.dailyOmitted, final?.brief?.key]);
   const agent = useReportBrief(scope, editing, !!draft.finalizedAt, final?.brief);
   const claims = useMemo(() => bindBrief(scope, agent.brief), [scope, agent.brief]);
   const daily = useMemo(() => day && summarizeDay(day, claims), [day, claims]);
@@ -269,7 +269,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   const {accepted, submitted} = deliveryReview(monthlyRows);
   const acceptedDeliveries = accepted.length;
   const submittedDeliveries = submitted.length;
-  const advanced = unique(monthlyRows.filter(row => ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind)));
+  const advanced = unique(monthlyRows.filter(showsProgress));
   const keys = new Map<string, { name: string; facts: ReportFact[] }>();
   for (const row of monthlyRows) if (row.task && row.project) {
     const key = row.project + ':' + row.task;
@@ -277,7 +277,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
     entry.facts.push(row); keys.set(key, entry);
   }
   const activityByProject = new Map<string, { name: string; total: number }>();
-  for (const entry of keys.values()) if (entry.facts.some(row => ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind))) {
+  for (const entry of keys.values()) if (entry.facts.some(showsProgress)) {
     const id = entry.facts[0].project!;
     const count = activityByProject.get(id) ?? { name: entry.name, total: 0 };
     activityByProject.set(id, { ...count, total: count.total + 1 });

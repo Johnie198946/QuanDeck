@@ -9,7 +9,8 @@ const changed = '日期刚有变化，请重新打开日历';
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function noteEntry(card: BoardCard) {
-  return card.schedule?.find(entry => 'noteId' in entry && (card.noteId
+  return card.schedule?.find(entry => !!entry.linkedTask?.plan && entry.linkedTask.task===card.taskId &&
+    entry.linkedTask.project===card.projectId) ?? card.schedule?.find(entry => 'noteId' in entry && (card.noteId
     ? entry.noteId === card.noteId && entry.todoId === card.todoId
     : entry.key === card.key && entry.followup && !entry.linkedId));
 }
@@ -47,7 +48,9 @@ export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, ap
     const fields = planningTask(project, taskId);
     const expectedRevision = project.projectPlanning?.revision ?? 0;
     const due=project.tasks[taskId]?.due;
-    const time=due?.date===existing && due.precision==='time' ? due.time || '' : '';
+    const linked=noteEntry(card);
+    const time=linked?.linkedTask?.plan ? (linked.dayEnd?'':timeInZone(linked.at,localZone()))
+      : due?.date===existing && due.precision==='time' ? due.time || '' : '';
     return { value:!existing && fields.start && fields.start>value ? fields.start : value, time, min: fields.start, async save(end, newTime) {
       if (!api.updateProjectPlanning) throw Error('任务日期暂不可编辑');
       const edit={kind:'task' as const, taskId, expectedRevision, fields:{...fields,end},

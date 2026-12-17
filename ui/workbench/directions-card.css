@@ -69,3 +69,13 @@
 .qr-directions[data-reading-route] {border-color:#c5c5c5; box-shadow:0 2px 8px #00000008}
 /* Keep the scroll anchor still as the visible receipt acquires the live layer. */
 .qnr-inline-receipt .qr-directions-map,.qr-directions-map[data-live] {height:clamp(224px,31vh,296px)}
+
+.q-map-static {min-height:210px;background:var(--qr-canvas,#f5f6f1);border-radius:14px;overflow:hidden}
+.q-map-static[data-located=false]{height:auto;min-height:0}
+.q-map-static[data-located=false] .qd-route-outline{height:auto;display:block}
+.q-map-static[data-located=false] .qd-route-outline>header{display:none}
+.q-map-static[data-located=false] .qd-route-outline .qr-unlocated-stops {padding:10px 14px;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.q-map-static[data-located=false] .qr-unlocated-stops button {display:inline-flex;align-items:center;gap:5px;border-radius:18px;padding:6px 10px;background:var(--qr-surface,#fff);font-size:12px}
+.q-map-static .qd-route-outline-area{background-color:#eaf1e9;background-image:radial-gradient(circle at 1px 1px,#c6d3c4 .8px,transparent 1px)}
+.qr-directions .qr-directions-actions>.q-map-tools{margin-inline-end:auto}
+.qr-directions .qr-directions-actions>:is(a,button){min-height:36px;padding-inline:13px;border-radius:999px}

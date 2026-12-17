@@ -766,3 +766,15 @@ test('overlapping note selections and ideas own separate sessions, stop individu
     assert.equal((await ask('after',deny)).sourceSessionId,saved.sourceSessionId);
   } finally { hold(); await driver.close(); }
 });
+
+test('guide media lookup receives native public web only, no workspace context and a structured answer',async()=>{
+  const driver=createRuntimeDriver({getConnection:()=>connection,markdownContext:()=>{throw Error('project notes should not be read');}});
+  try{
+    const result=await driver.assist({...input,kind:'guide-photos',prompt:'CHECK_GUIDE_PHOTOS',outputSchema:{
+      type:'object',properties:{photos:{type:'array',items:{type:'string'}}}}});
+    assert.equal(result.toolPolicy,'native-web-search');
+    assert.equal(result.webLookupCompleted,true);
+    assert.deepEqual(result.output,{photos:[]});
+    assert.equal(result.contextPolicy,'new-isolated-session');
+  }finally{await driver.close();}
+});

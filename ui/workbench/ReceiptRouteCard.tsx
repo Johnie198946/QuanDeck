@@ -1,6 +1,7 @@
 import {queueUnownedNoteFiles} from '../../src/data/noteArtworkFiles';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
 import {useContext,useMemo,useState} from 'react';
+import {TravelCardActions} from './TravelCardActions';
 import {DirectionsCard} from './DirectionsCard';
 import {ReadOnlyReceiptRoute} from './ReadOnlyReceiptRoute';
 import {InlineReceiptPreview,ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
@@ -25,7 +26,8 @@ export function ReceiptRouteCard({route}:{route:AtlasRouteInput}) {
     return <><DirectionsCard route={route}/>{note && !inline &&
       <details className="qnr-route-art"><summary>路线插画</summary><NoteReceiptRoute route={route}/></details>}</>;
   }
-  return inline ? <ReadOnlyReceiptRoute route={route} note={note}/> : <NoteReceiptRoute route={route}/>;
+  return <>{inline?<ReadOnlyReceiptRoute route={route} note={note}/>:<NoteReceiptRoute route={route}/>}
+    <TravelCardActions card={{...route,kind:'route'}}/></>;
 }
 
 function NoteReceiptRoute({route}:{route:AtlasRouteInput}) {

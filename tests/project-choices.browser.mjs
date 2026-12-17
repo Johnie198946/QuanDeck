@@ -103,7 +103,8 @@ try{
   await button('关闭收藏提醒').click();
   await button('首页').click();await notice.click();await old.waitFor();
   assert.match(await old.innerText(),/3 月 5 日 08:20 抵达/);
-  assert.doesNotMatch(await old.innerText(),/请提供现有行程/);
+  assert.match(await old.getByRole('region',{name:'需要确认的问题'}).innerText(),/请提供现有行程/);
+  assert.equal(await old.locator('.qo-send').count(),0);
   await fit(old,320);await fit(old,1440);await shot('outline');
   const basis=old.locator('.qo-basis');
   await basis.locator('details > summary').first().click();

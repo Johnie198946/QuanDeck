@@ -197,7 +197,7 @@ try {
   await page.reload();await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();
   card=await openReceipt();
-  assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),0);
+  assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),1,'正文内可修订，无需打开消息面板');
   await page.getByRole('tab',{name:'批注',exact:true}).click();
   const comment=page.locator('article[data-result-kind="task"][data-comment-id]').filter({hasText:scene.ask});
   await comment.getByRole('button',{name:'查看任务详情'}).click();

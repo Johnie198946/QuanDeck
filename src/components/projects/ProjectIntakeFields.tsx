@@ -1,3 +1,4 @@
+import {ProjectPurpose} from './ProjectPurpose';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ProjectIntake } from '../../data/projectIntake';
 import { fileSize } from '../../data/outputFiles';
@@ -22,7 +23,11 @@ function ReferenceFile({file,onRemove}: {file: File; onRemove: () => void}) {
 
 interface Props {
   value: ProjectIntake;
-  update: { (key: Exclude<keyof ProjectIntake,'files'>, value: string): void; (key: 'files', value: File[]): void };
+  update: {
+    (key:Exclude<keyof ProjectIntake,'files'|'template'>,value:string):void;
+    (key:'files',value:File[]):void;
+    (key:'template',value:ProjectIntake['template']):void;
+  };
   onError: (message: string) => void;
   compact?: boolean;
   nameLabel?: string;
@@ -31,8 +36,7 @@ interface Props {
   disabled?: boolean;
 }
 
-export function ProjectIntakeFields({value,update,onError,nameLabel='项目名称',destinationAction,hideName=false,compact=false,disabled=false}: Props) {
-  const nameId = useId();
+export function ProjectFiles({value,update,onError,disabled}:Props){
   const fileInput = useRef<HTMLInputElement>(null);
   const addFiles = (files: File[]) => {
     if (disabled || !files.length) return;
@@ -44,18 +48,7 @@ export function ProjectIntakeFields({value,update,onError,nameLabel='项目名�
     update('files',all);
     onError('');
   };
-  return <fieldset className="qp-intake" disabled={disabled} aria-label="项目信息">
-    {!hideName && <div className="qp-intake-field">
-      <div className="qd-destination-heading"><label htmlFor={nameId}>{nameLabel}</label>{destinationAction}</div>
-      <input id={nameId} autoFocus={!!destinationAction} required maxLength={80} value={value.name} onChange={event=>update('name',event.target.value)}/>
-    </div>}
-    <label className="qp-intake-field">项目背景（可选）<textarea rows={2} maxLength={16000} value={value.context} onChange={event=>update('context',event.target.value)} placeholder="为什么做这件事？有哪些已知情况或限制？"/></label>
-    <label className="qp-intake-field">项目目标<textarea required rows={2} maxLength={2500} value={value.goal} onChange={event=>update('goal',event.target.value)}/></label>
-    {!compact && <div className="qp-intake-meta">
-      <label className="qp-intake-field">截止日期<input type="date" value={value.deadline} onChange={event=>update('deadline',event.target.value)}/></label>
-      <label className="qp-intake-field">负责人<input maxLength={40} value={value.owner} onChange={event=>update('owner',event.target.value)}/></label>
-    </div>}
-    <div className="qp-create-files">
+  return <div className="qp-create-files">
       <strong>附件 / 参考资料</strong>
       <div className="qp-create-file-list" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();addFiles(Array.from(event.dataTransfer.files));}}>
         <button type="button" className="qp-upload-button" aria-label="添加参考资料" onClick={()=>fileInput.current?.click()}>
@@ -64,7 +57,24 @@ export function ProjectIntakeFields({value,update,onError,nameLabel='项目名�
         <input ref={fileInput} aria-label="附件 / 参考文件" hidden multiple type="file" onChange={event=>{addFiles(Array.from(event.target.files ?? []));event.target.value='';}}/>
         {value.files.map((file,index)=><ReferenceFile key={index} file={file} onRemove={()=>update('files',value.files.filter((_,i)=>i!==index))}/>)}
       </div>
-    </div>
+    </div>;
+}
+
+export function ProjectIntakeFields({value,update,onError,nameLabel='项目名称',destinationAction,hideName=false,compact=false,disabled=false}: Props) {
+  const nameId = useId();
+  return <fieldset className="qp-intake" disabled={disabled} aria-label="项目信息">
+    {!hideName && <div className="qp-intake-field">
+      <div className="qd-destination-heading"><label htmlFor={nameId}>{nameLabel}</label>{destinationAction}</div>
+      <input id={nameId} autoFocus={!!destinationAction} required maxLength={80} value={value.name} onChange={event=>update('name',event.target.value)}/>
+    </div>}
+    <label className="qp-intake-field">项目背景（可选）<textarea rows={2} maxLength={16000} value={value.context} onChange={event=>update('context',event.target.value)} placeholder="为什么做这件事？有哪些已知情况或限制？"/></label>
+    <label className="qp-intake-field">项目目标<textarea required rows={2} maxLength={2500} value={value.goal} onChange={event=>update('goal',event.target.value)}/></label>
+    <ProjectPurpose name={value.name} goal={value.goal} value={value.template} onChange={v=>update('template',v)} disabled={disabled}/>
+    {!compact && <div className="qp-intake-meta">
+      <label className="qp-intake-field">截止日期<input type="date" value={value.deadline} onChange={event=>update('deadline',event.target.value)}/></label>
+      <label className="qp-intake-field">负责人<input maxLength={40} value={value.owner} onChange={event=>update('owner',event.target.value)}/></label>
+    </div>}
+    <ProjectFiles value={value} update={update} onError={onError} disabled={disabled}/>
   </fieldset>;
 }
 

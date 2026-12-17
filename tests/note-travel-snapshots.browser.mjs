@@ -12,7 +12,7 @@ try {
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4173');
   const library=page.getByRole('button',{name:'帮你记',exact:true});
   await library.waitFor();
-  await page.evaluate(({title,key})=>{
+  await page.evaluate(async ({title,key})=>{
     const body='去港湾古城，住在哪里？',at=new Date().toISOString();
     const places=['海滨酒店','山景酒店','河谷酒店'].map((name,i)=>({name,description:'旅馆介绍',lat:30+i,lon:130+i}));
     const route={kind:'route',title:'机场至酒店',stops:[{id:'a',label:'海滨机场'},{id:'b',label:'海滨酒店'}],
@@ -20,6 +20,10 @@ try {
     const note={id:'harbour',title,body,revision:1,createdAt:at,updatedAt:at,attachments:[],history:[],
       expansions:[{id:'inns',at,selection:{quote:body,offset:0},question:body,answer:'先选择住宿地点。',
         travelCards:[{kind:'places',title:'住宿参考',places},route],sourceIds:[]}]};
+    const {placeCheckKey,combinePlaceCheck}=await import('/src/data/noteTravelSnapshots.ts');
+    note.travelSnapshots={places:{
+      [placeCheckKey({label:'海滨酒店',lat:30,lon:130})]:combinePlaceCheck(undefined,{facts:[{kind:'hours',text:'下午三点可入住。',title:'海滨酒店',url:'https://example.org/inn'}]}),
+    }};
     note.body+='\n\n~~~quandeck-route\n'+JSON.stringify({version:1,title:'机场至城区',
       stops:[{id:'a',label:'海滨机场',kind:'station',lat:30,lon:130},{id:'b',label:'海滨酒店',kind:'place',lat:31,lon:131}],
       legs:[{from:'a',to:'b',mode:'walking'}]})+'\n~~~';
@@ -39,14 +43,7 @@ try {
           localStorage.setItem(key,next);
           return true;
         },
-        expandKnowledge:async input=>{
-          if(input.notePurpose!=='place-check')throw Error('Unexpected purpose');
-          const {name}=JSON.parse(input.selection.quote);
-          window.calls.checks.push([input.noteId,name]);
-          if(name==='河谷酒店'||window.forceError)throw Error('Agent unavailable');
-          const facts=name==='海滨酒店'?[{kind:'hours',text:'下午三点可入住。',title:name,url:'https://example.org/inn'}]:[];
-          return {answer:JSON.stringify({name,facts}),sourceIds:[]};
-        },
+        expandKnowledge:async input=>{window.calls.checks.push(input.notePurpose);throw Error('Unexpected Agent call');},
         googleNoteMapFrame:async()=>{
           window.calls.maps++;
           if(delayBase && window.calls.maps===1)await new Promise((resolve,reject)=>{
@@ -70,52 +67,39 @@ try {
     await page.locator('[data-comment-id="answer:inns"].qn-comment-card').getByRole('button',{name:'回答详情'}).click();
     await answer.locator('.qs-stay-explorer').waitFor();
     assert.equal(await answer.locator('.qs-stay-tile').count(),3);
-    // The map should only start when the reader reaches the directions.
-    await answer.locator('.qr-directions').scrollIntoViewIfNeeded();
-    await answer.locator('iframe[data-note-map-frame]').waitFor();
-    assert.equal(await page.locator('.qd-writer-content iframe[data-note-map-frame]').count(),0,
-      'choosing comments must not start an unrelated authored route in the editor');
+    await answer.locator('.qr-directions .q-map-static').scrollIntoViewIfNeeded();
+    assert.equal(await answer.locator('iframe[data-note-map-frame]').count(),0);
+    assert.equal(await page.locator('.qd-writer-content iframe[data-note-map-frame]').count(),0);
+    assert.equal(await answer.getByRole('button',{name:/查验/}).count(),0);
+    await answer.getByText('已保存 1 条资料').click();
+    await answer.getByText('下午三点可入住。').waitFor();
+    const before=await calls();
+    for(let i=0;i<5;i++){
+      await answer.locator('.qs-stay-tile').first().scrollIntoViewIfNeeded();
+      await answer.locator('.qr-directions').scrollIntoViewIfNeeded();
+    }
+    assert.deepEqual(await calls(),before);
   }
   await open();
   await map.click();
   await page.waitForFunction(key=>Object.values(JSON.parse(localStorage.getItem(key)).notes[0].travelSnapshots?.maps??{}).some(d=>d.pins[0] && d.journeys[0]?.routes?.length),key);
   await openAnswer();
   assert.deepEqual((await calls()).checks,[]);
-  for(const name of ['海滨酒店','山景酒店','河谷酒店'])await answer.getByRole('button',{name:'请 Agent 查验 '+name}).click();
-  await answer.getByText('已保存 1 条资料').waitFor();
-  await answer.getByText('上次未找到可核实的信息。').waitFor();
-  await answer.getByText('上次查验未完成。').waitFor();
-  assert.equal((await calls()).checks.length,3);
   await open();
   await map.click();
   const panel=page.getByRole('tabpanel',{name:'地图',exact:true});
   const frame=panel.locator('iframe[data-note-map-frame]');
   await frame.waitFor();
+  await frame.evaluate(el=>{el.contentWindow.currentZoom=14;});
   assert.deepEqual(await calls(),{checks:[],maps:1,routes:0,guides:0,artwork:0});
   assert.equal(await panel.getByRole('button',{name:'打开交互地图'}).count(),0);
   await openAnswer();
-  await answer.getByText('已保存 1 条资料').click();
-  await answer.getByText('下午三点可入住。').waitFor();
-  await answer.getByText('上次未找到可核实的信息。').waitFor();
-  await answer.getByText('上次查验未完成。').waitFor();
-  assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
   if(out)await answer.screenshot({path:out+'/note-snapshots.png'});
-  await page.evaluate(()=>{window.forceError=true;});
-  await answer.getByRole('button',{name:'重新查验 海滨酒店'}).click();
-  await answer.getByText(/已保留原资料/).waitFor();
-  assert.deepEqual((await calls()).checks,[['harbour','海滨酒店']]);
-  await open();
-  await openAnswer();
-  await answer.getByText('已保存 1 条资料').click();
-  await answer.getByText('下午三点可入住。').waitFor();
-  assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
-  await answer.locator('iframe[data-note-map-frame]').evaluate(el=>{el.contentWindow.currentZoom=14;});
   await page.keyboard.press('Escape');
   await map.click();
   await frame.waitFor();
-  assert.equal((await calls()).maps,2,
-    'the sidebar and answer each opened once; returning to the sidebar reuses it');
-  assert.equal(await frame.evaluate(el=>el.contentWindow.currentZoom),14,'the selected answer keeps its own live view');
+  assert.deepEqual(await calls(),{checks:[],maps:1,routes:0,guides:0,artwork:0});
+  assert.equal(await frame.evaluate(el=>el.contentWindow.currentZoom),14,'the sidebar keeps its own live view');
   // A slow or failed SDK must keep the saved route visible the entire time.
   await open(true);
   await panel.getByText('正在恢复 Google 地图…').waitFor();
@@ -128,5 +112,5 @@ try {
   await panel.locator('.qd-route-outline').waitFor({state:'detached'});
   assert.deepEqual(await calls(),{checks:[],maps:2,routes:0,guides:0,artwork:0});
   assert.deepEqual(errors,[]);
-  console.log('PASS note-owned place results, empty and failed checks, explicit retry, live map restored on restart, fallback and retry without new route or place requests.');
+  console.log('PASS note-owned place results, read-only evidence without Agent controls, offline static cards, live map restored on restart, fallback and retry without new route or place requests.');
 } finally {await browser.close();}

@@ -79,6 +79,7 @@ const accommodation=/(?:旅[馆館]|酒店|客[棧栈]|宾馆|賓館|民宿|旅�
 export function isStay(place:ReceiptPlace) {
   if(place.stay)return true;
   if(nonLodging.test(place.name))return false;
+  if(place.category)return place.category==='hotel';
   return accommodation.test(place.name) ||
     /(?:旅[馆館]|酒店|民宿|和洋室|客房|房型|入住|hotel|ryokan)/iu.test(place.description||'');
 }

@@ -1,3 +1,5 @@
+import {TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
+import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {OutlineInbox,useOutlineReview,useTaskAgents} from '../../src/components/projects/OutlineReview';
 import {ReviewSplitTasks} from './ReviewSplitTasks';
 import {startableSplit,startSubprojectTasks} from '../../src/data/startSubprojectTasks';
@@ -106,6 +108,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
         onChange={event=>edit({...draft,value:event.target.value})} onKeyDown={event=>{if(event.key==='Escape')edit(undefined);}}/>
       {mode==='task'&&<>
         <input aria-label="完成条件" placeholder="完成条件" value={draft.goal??''} maxLength={1800} disabled={busy} onChange={e=>edit({...draft,goal:e.target.value})}/>
+        <TaskOwnerMark snapshot={snapshot} id={draft.agentId} agent={!!draft.agentId}/>
         <select aria-label="任务负责人" value={draft.agentId||''} disabled={busy} onChange={e=>edit({...draft,agentId:e.target.value})}>
           <option value="">我 · 个人待办</option>
           {draft.agentId&&!available.has(draft.agentId)&&<option value={draft.agentId}>{draft.agentId}</option>}
@@ -126,11 +129,11 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
           checked={chosen.some(r=>r.task.id===task.id)} onChange={e=>check(e.target.checked?[...checked,task.id]:checked.filter(id=>id!==task.id))}/>:
         personal?<button type="button" className="qsub-mark" role="checkbox" aria-checked={done} aria-label={task.title}
         disabled={busy} onClick={()=>progress(row,done?'reopen':'done')}>{done&&<Icon name="check" size={14}/>}</button>
-        :<Icon name={done?'check':owner==='agent'?'plane':'user'} size={16}/>}
+        :done?<Icon name="check" size={16}/>:<Icon name={owner==='agent'?'plane':'user'} size={16}/>}
       <button type="button" className="qsub-read" onClick={()=>openTask(task.id)}>
         <strong>{task.title}</strong>
         {latest && <span className="q-work-progress-last" title={latest.text}><small>{latest.text}</small></span>}
-        <span>{owner==='agent'?agent:owner==='me'?'我':'待分配'}<b>·</b>{label}{goal && goal!==task.title && <small title={goal}>{goal}</small>}</span>
+        <span>{owner==='agent'?<TaskOwnerMark snapshot={snapshot} task={task} withName/>:owner==='me'?'我':'待分配'}<b>·</b>{label}{goal && goal!==task.title && <small title={goal}>{goal}</small>}</span>
       </button>
       <div className="qsub-actions">
         {!manage && <ProgressButton projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
@@ -139,7 +142,8 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
         {!picking && !manage && personal && !done && <button type="button" className="qsub-action" disabled={busy} onClick={()=>progress(row,state?.status==='running'?'paused':'running')}>
           {state?.status==='running'?'暂停':state?.status==='paused'?'继续':'开始'}</button>}
         {!picking && !manage && !done && owner==='agent' && planned && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&
-          <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(()=>runtime.dispatchProjectTask!(projectId,task.id,planned))}>交给 {agent}</button>}
+          <button type="button" className="qsub-action" disabled={busy} onClick={()=>void perform(()=>runtime.dispatchProjectTask!(projectId,task.id,planned))}><TaskOwnerMark snapshot={snapshot} id={planned} size={15}/>交给 {agent}</button>}
+        {!picking&&!manage&&!done&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={busy}/>}
         {manage && state && startableSplit(snapshot,task.id) && <>
           <button disabled={busy} aria-label={'编辑 '+task.title} type="button" onClick={()=>edit({mode:'task',scope:current.id,id:task.id,version:state.version,value:task.title,goal,agentId:planned})}><Icon name="pencil" size={14}/>编辑</button>
           {removing===task.id?<><button disabled={busy} type="button" onClick={()=>remove(undefined)}>取消</button>

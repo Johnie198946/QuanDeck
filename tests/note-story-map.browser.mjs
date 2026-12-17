@@ -115,10 +115,11 @@ try {
   await page.goto(origin);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记' }).click({timeout:30000});
   await openNote(title);
-  assert.deepEqual(await page.getByRole('tablist', { name: '笔记辅助内容' }).getByRole('tab').allTextContents(), ['叙事地图', '批注', '地图']);
+  assert.deepEqual(await page.getByRole('tablist', { name: '笔记辅助内容' }).getByRole('tab').allTextContents(), ['叙事地图', '批注', '对话', '地图']);
   assert.equal(await tab('叙事地图').getAttribute('aria-selected'), 'true');
   await tab('叙事地图').press('End'); await page.getByRole('tabpanel', { name: '地图', exact: true }).waitFor();
-  await tab('地图').press('ArrowLeft'); await page.getByRole('tabpanel', { name: '批注', exact: true }).waitFor();
+  await tab('地图').press('ArrowLeft'); await page.getByRole('tabpanel',{name:'对话',exact:true}).waitFor();
+  await tab('对话').press('ArrowLeft'); await page.getByRole('tabpanel', { name: '批注', exact: true }).waitFor();
   await tab('批注').press('Home'); await atlas.waitFor();
   assert.equal(await page.getByRole('button', { name: /^(上一节|下一节|开始演示|生成摘要)$/ }).count(), 0);
   await active('市场分析');

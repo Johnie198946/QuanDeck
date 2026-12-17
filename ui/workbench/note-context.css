@@ -180,3 +180,16 @@
 .qr-device-online summary {cursor: pointer;}
 .qr-device-online p {margin: 7px 0;}
 .qr-device-online button {text-decoration: underline;}
+
+.qr-map-actions {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  border-top: 1px solid var(--qr-line); gap: 10px; padding: 9px 14px;
+  background: var(--qr-surface); color: var(--qr-ink); min-width: 0;
+}
+.qr-map-actions > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 580; }
+.qr-map-actions .q-map-tools { flex: none; }
+.qr-note-context:is([data-guide],[data-stays]) .qr-map-actions { display: none; }
+@container map-panel (max-width: 380px) {
+  .qr-map-actions { justify-content: center; gap: 0; padding: 5px 0; }
+  .qr-map-actions > span { display: none; }
+}

@@ -141,7 +141,7 @@ export interface Task {
   schedulePlanId?: string;
   firstExecutionAt?: string;
   scheduleDispatch?: {agentId:string; sourceDirectory?:string};
-  manualClosure?: {at: string; note?: string; discardedReply?: import('./relayReply').RelayReplyRef; discardedDispatch?: import('./taskClosure').InterruptedDispatch};
+  manualClosure?: {at: string; note?: string; manual?: 'complete'|'discard'; discardedReply?: import('./relayReply').RelayReplyRef; discardedDispatch?: import('./taskClosure').InterruptedDispatch};
   sourceDirectory?: import("./taskSourceDirectory").TaskSourceDirectory;
   noteWork?: import("./noteWorkSharing").NoteWork;
   /** User-authored context, delivered with the next dispatch and retained in task history. */
@@ -377,6 +377,8 @@ export interface ChatTurn {
 
 export interface TaskDraft {
   key: string;
+  goal?:string;
+  criteria?:string[];
   title: string;
   expected: string;
   deps: string[];

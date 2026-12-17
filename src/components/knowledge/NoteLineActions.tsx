@@ -8,6 +8,7 @@ export interface NoteLineActionProps {
   todos: NoteTodo[];
   targetTodo?: string;
   onAddTodo: (index: number) => void;
+  onEditTodo?: (id:string)=>void;
   onRemoveTodo: (id: string) => void;
   onCompleteTodo: (id: string, completed: boolean) => void;
   onSendLine: (index: number, text: string, expected: string) => Promise<string | undefined>;
@@ -62,7 +63,7 @@ type Options = NoteLineActionProps & {
   body: string; disabled: boolean;
 };
 
-export function NoteLineActions({ content, seed, body, disabled, todos, targetTodo, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: Options) {
+export function NoteLineActions({ content, seed, body, disabled, todos, targetTodo, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: Options) {
   const menuPrefix = useId();
   const overlay = useRef<HTMLDivElement>(null);
   const pointerY = useRef<number | undefined>(undefined);
@@ -297,7 +298,7 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
       return <div key={index} className="qd-note-line-row" data-note-row={index}>
         {failure?.index === index && failure.raw === raw && <small role="alert" className="qd-line-send-error" style={{left:startX, top:y + 12}}>{failure.reason}</small>}
         {todo && <button className="qd-note-line-check" type="button" role="checkbox" aria-checked={!!todo.completedAt}
-          aria-label={(todo.completedAt ? '重新打开待办' : '完成待办') + ' · ' + text} data-todo-id={todo.id}
+          aria-label={(todo.completedAt ? '重新打开待办' : '完成待办') + ' · ' + (todo.scheduleTitle||text)} title={todo.scheduleTitle||text} data-todo-id={todo.id}
           style={{ left: startX, top: startY }} disabled={disabled}
           onMouseDown={event => event.preventDefault()} onClick={() => onCompleteTodo(todo.id, !todo.completedAt)}>
           {todo.completedAt && <Icon name="check" size={12}/>}
@@ -308,6 +309,14 @@ export function NoteLineActions({ content, seed, body, disabled, todos, targetTo
             <span className="qd-note-time-date" aria-hidden="true"><span>{dateText}</span></span><time dateTime={todo.dueAt}>{timeText}</time>
           </button>}
           {todo && <div popover="auto" style={{ positionAnchor: anchor }} className="qd-todo-options" id={menuId} role="group" aria-label="待办操作">
+            {todo.scheduleTitle&&todo.scheduleTitle!==text&&<strong className="qd-todo-title">{todo.scheduleTitle}</strong>}
+            {onEditTodo&&<button type="button" className="qd-note-line-edit" disabled={disabled}
+              onClick={event=>{
+                const row=event.currentTarget.closest('.qd-note-line-row');
+                event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+                row?.querySelector<HTMLElement>('.qd-note-time')?.focus({preventScroll:true});
+                onEditTodo(todo.id);
+              }}><Icon name="pencil" size={13}/>编辑日程</button>}
             <button type="button" className="qd-note-line-remove" disabled={disabled}
               title="还原为普通文字，并从首页日程移除" onClick={() => onRemoveTodo(todo.id)}>取消待办</button>
             {sendButton}

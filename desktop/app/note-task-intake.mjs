@@ -215,7 +215,7 @@ export function requestedGroups(...passages) {
   }
   return expected;
 }
-const planSchema=object({understanding:str,questions:list(str),groups:list(object({name:str,tasks:list(object({title:str,goal:str,owner:{type:'string',enum:['me','agent']}}))}))});
+const planSchema=object({understanding:str,questions:list(str),groups:list(object({name:str,tasks:list(object({title:str,goal:str,deliverable:str,criteria:list(str),owner:{type:'string',enum:['me','agent']}}))}))});
 /** A note user explicitly requests organization. Only the checked business
  * command creates tasks. Nothing here dispatches the planned work. */
 export async function planNoteSubprojects({snapshot,agent,source,instruction,files,memory,previous,answer,assist,readPlan}) {
@@ -236,7 +236,7 @@ export async function planNoteSubprojects({snapshot,agent,source,instruction,fil
       (memory?.projectPlan||memory?.savedFlights?.length) &&
         '先读同一项目台账 projectPlan 的成品 outcome、日期 dates、逐日安排 days、收藏 selections、候选航班 savedFlights 以及黑板 blackboard。沿用未涉及的日程，用户已选只在对应议题和日期优先于旧报告、收藏和上轮问题，手动安排优先于推断。不可把建议视作预订。遇到用户拟调整或多份收藏相冲突时，按差异拟可编辑草案，不重复索取已有行程或要求用户先选才能比较。在 understanding 简要带出原方案、依据、变化和建议。需要比较的情况可以直接分配比较任务，仅对真正阻断拆分的缺口提问。首晚按抵达目的地的当地日期识别，返程前一晚按返程起飞地日期判断，不能机械套用空白 Day 1。区分换店次数、行李、次日目的地、早到休息与返程风险。未核实的票价、房态或时间写明待核实。',
       '先用 understanding 简述理解的目标、范围和完成标准，最多 500 字。如果只说要升级、改进、筹备某事，缺少具体对象、背景、范围或交付标准以致无法可靠划分，先返回 questions 中 1 到 3 个具体的澄清问题，groups 为 []，不要靠猜测生成计划。已经明确的内容不要重复问。当已给出明确的工作方向、可区分的产出或分工，足以拟定草案，就直接拆分，questions 必须是 []。细节、截止日、人员或比较维度等未明但不影响划分的，列为相应任务 goal 里的待核对条件，勿反复追问。用户给出多个明确方向时，逐一对应分组，避免扩大范围。',
-      '此时 groups 按明确范围分组，name 为短名称，tasks 的 title 是行动，goal 写清可核验的完成条件。决策、授权、实地操作由 me 负责，适合由 Agent 处理的分析和产出用 agent，用户指定的负责人优先。每组至少一项，最多 16 组、总计 64 项。名称不超过 80 字，标题 160 字内，目标 1800 字内。',
+      '此时 groups 按明确范围分组，name 为短名称，tasks 的 title 是行动，goal 用一句话写清要解决的具体问题和范围，deliverable 写出用户可以直接使用的成果、格式和数量（600 字内），criteria 逐条给出 1–6 项可复核的验收标准（每项 300 字内）。三者各写不同信息，不用“完成任务”之类的空话。保留手工修改，未知事实明确列为待核对。决策、授权、实地操作由 me 负责，适合由 Agent 处理的分析和产出用 agent，用户指定的负责人优先。每组至少一项，最多 16 组、总计 64 项。名称不超过 80 字，标题 160 字内，目标 1800 字内。',
       '这是待确认草案，不能声称已派发、完成或验收。追问时以正在核对的草案为准，包含用户手动调整后的组数和分工。保留用户已编辑且未要求改变的内容，把澄清结论写回同一份完整草案。只返回符合结构的 JSON。',
       expected?'用户指定 '+expected+' 个方向，资料足够时必须恰好生成 '+expected+' 组，沿用用户命名。跨组评审、验收、准备工作放在所属组内，禁止另起一组。':'每组都须能指向选段或用户补充的原话。不要另建通用规划、评审或收尾分组。',
       '用户要求\n'+instruction,

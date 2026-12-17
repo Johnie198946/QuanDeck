@@ -1,3 +1,7 @@
+import {ReadingMapActions} from './map/ReadingMapActions';
+import {TravelCardActions} from './TravelCardActions';
+import {mapCardForRoute} from '../../src/data/maps/travelCardClip';
+import {StaticMapCard,useStaticMap} from './map/StaticMapCard';
 import { ReviewDialogFrame } from './ReviewDialogFrame';
 import { Icon } from '../../src/components/ui/Icon';
 import { useRef, useState } from 'react';
@@ -21,6 +25,15 @@ export function TaskResultRouteMap({text, links, onInsert}: {text:string; links?
 export function SavedDirectionsMap({text}:{text:string}) {
   const prose=Array.from(noteMarkdownSections(text)).filter(s=>s.kind==='text').map(s=>s.text).join('\n');
   return <TaskResultRouteMap text={prose}/>;
+}
+
+function SavedPreview({route,source,stop,choose}:{route:ReturnType<typeof directionsMap>;source:string;stop:number;choose:(index:number)=>void}){
+  const snapshot=useStaticMap(route);
+  const title=route.stops![0].label+' → '+route.stops!.at(-1)!.label;
+  return <>
+    <StaticMapCard snapshot={snapshot} selected={stop} onSelect={choose} notice={snapshot.points?'站点分布':'路线站点'}/>
+    <TravelCardActions card={mapCardForRoute(snapshot.route,title,source)} map={snapshot.route}/>
+  </>;
 }
 
 export function RouteMap({noteMapView,routes,onInsert,onPlace}: {noteMapView?:NoteMapView;routes:ResultRoute[];onPlace?:(index:number,point:GoogleNotePoint)=>void;onInsert?:(routes:readonly ResultRoute[])=>Promise<void>}) {
@@ -77,7 +90,12 @@ export function RouteMap({noteMapView,routes,onInsert,onPlace}: {noteMapView?:No
   return <section className="qps-result-route" aria-label={onInsert?'任务路线地图':'路线地图'}>
     {routeTools(()=>setExpanded(true))}
     {insertIssue && <p role="alert">{insertIssue}</p>}
-    {map(noteMapView)}
+    {noteMapView?map(noteMapView):<SavedPreview route={route} source={selected.source} stop={stop} choose={index=>{
+      setStop(index);setPoint(stops[index]);
+      if(reading)reading.open({kind:'place',place:stops[index],mapRoute:route,stopIndex:index,presentation:'map',routeOnly:true,readOnly:true});
+      else setExpanded(true);
+    }}/>}
+    {noteMapView&&<ReadingMapActions route={route} source={selected.source} title={stops[0].label+' → '+stops.at(-1)!.label}/>}
     <small>最新路况和班次请在 Google 地图中查看。</small>
     {expanded && <ReviewDialogFrame title="路线地图" caption={selected.stops[0]+' → '+selected.stops.at(-1)}
       large className="qps-route-map-dialog" close={()=>setExpanded(false)}>

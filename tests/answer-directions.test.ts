@@ -14,6 +14,12 @@ for(const q of ['停靠站和酒店步行几分钟？如果我想坐大巴车怎
     assert.doesNotMatch(prompt,/去程和返程|住宿建议/);
   }
 }
+for(const request of ['第一次去京都，建议去哪里合适？','推荐去哪里玩','附近值得去的餐厅']){
+  const prompt=noteDispatchGuide(request);
+  assert.match(prompt,/逐个放入 places 卡/);
+  assert.match(prompt,/"kind":"places"/);
+  assert.match(prompt,/原始来源页 sourceUrl/);
+}
 assert.equal(noteDispatchGuide('把这段文字改短'), '');
 assert.match(noteDispatchGuide('按刚才的飞机安排第一天接驳和住宿'), /行程依据.*接驳安排.*住宿建议/);
 

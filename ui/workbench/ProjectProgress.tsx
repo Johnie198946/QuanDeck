@@ -1,3 +1,5 @@
+import {TaskOwnerMark} from '../../src/components/projects/TaskOwnerMark';
+import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {useNoteCover} from './coverStore';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {readKnowledge} from '../../src/data/knowledgeStore';
@@ -182,7 +184,7 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
                   <i aria-hidden="true" data-running={row.state?.status==='running'} data-done={row.done}>
                     {row.done && <Icon name="check" size={10}/>}
                   </i><span>{row.task.title}</span>
-                  {touched ? <small>草稿</small> : row.owner==='agent'?<Icon name="ask-ai" size={15}/>:null}
+                  {touched ? <small>草稿</small> : row.owner==='agent'?<TaskOwnerMark task={row.task} snapshot={snapshot}/>:null}
                 </button>;
               })}
             </div>}
@@ -211,7 +213,8 @@ function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onD
                   </>}
                 </select></>}
             </span>
-            <span><Icon name={active.owner==='agent'?'ask-ai':'user'} size={14}/>{active.owner==='agent'?'Agent':'我负责'}</span>
+            <span><TaskOwnerMark task={active.task} snapshot={snapshot} agent={active.owner==='agent'} withName/></span>
+            {!active.done&&!active.personal&&<TaskDispositionButton snapshot={snapshot} taskId={taskId} action="complete" disabled={saving}/>}
             {!active.done && <TaskScheduleButton progress openEditor={schedule} taskId={taskId} projectId={projectId} date={date}/>}
           </div>
           <ProgressEditor label="写项目进展" field={input} value={value} busy={saving}
@@ -258,7 +261,7 @@ export function ProgressButton(props:Omit<Props,'onDismiss'>){
   return <>
     <button type="button" className="q-work-progress-trigger" data-from={origin.kind} aria-haspopup="dialog"
       aria-label={initial?'写进展 · '+projects.find(s=>s.project.id===initial.projectId)?.tasks[initial.taskId]?.title:'写项目进展'}
-      title="项目进展" onClick={()=>setOpen(true)}>
+      title="记录已做的事和下一步，同步到任务台账与工作汇报" onClick={()=>setOpen(true)}>
       <Icon name="pencil" size={14}/><span>写进展</span>
     </button>
     {open && createPortal(<ProgressDialog {...props} onDismiss={()=>setOpen(false)}/>,document.body)}

@@ -5,15 +5,15 @@ import { prepareHtmlPreview } from './sanitizeHtmlDocument';
 import { useHtmlAnnotations } from './HtmlAnnotationContext';
 import { htmlAnnotationRange, htmlVersion, selectedHtmlPassage, type HtmlDocumentIdentity } from './htmlAnnotation';
 
-type Props = Omit<HtmlDocumentIdentity,'version'> & { html: string; onMarked?: () => void };
+type Props = Omit<HtmlDocumentIdentity,'version'> & { html: string; showSourcePhotos?:boolean; onMarked?: () => void };
 type Passage = NonNullable<ReturnType<typeof selectedHtmlPassage>>;
 
-export function HtmlPreview({ html, name, path, artifactId, runId, onMarked }: Props) {
+export function HtmlPreview({ html, name, path, artifactId, runId, onMarked,showSourcePhotos=false }: Props) {
   const { controls, scale } = usePreviewZoom('网页');
   const annotations = useHtmlAnnotations();
   const enabled = Boolean(annotations);
   const canMark = enabled && !annotations?.readOnly;
-  const [network, setNetwork] = useState(false), [map, setMap] = useState<number | null>(null);
+  const [network, setNetwork] = useState(showSourcePhotos), [map, setMap] = useState<number | null>(null);
   const frameKey = useMemo(() => crypto.randomUUID(), [html, enabled]);
   const [frame, setFrame] = useState<{key:string; document:Document}>();
   const loaded = frame?.key === frameKey ? frame.document : null;

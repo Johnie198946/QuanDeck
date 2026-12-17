@@ -93,7 +93,12 @@
 .qp-question-layout .qp-question-progress {order:1;margin:auto 0 0;padding-top:28px}
 .qp-question-layout footer {order:2;justify-content:space-between}
 .qp-question-layout button[type=submit] {margin-left:auto}
-.qp-question-art {border-radius:16px;background:center/cover url('../../../ui/workbench/covers/mist-1.webp')}
-.qp-question-art.step-2 {background-image:url('../../../ui/workbench/covers/mist-3.webp')}
-.qp-question-art.step-3 {background-image:url('../../../ui/workbench/covers/mist-5.webp')}
+.qp-question-art {position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(152deg,#faeed8,#fff6e8 45%,#dfebdc)}
+.qp-question-art.step-2 {background:linear-gradient(155deg,#dfefec,#f3f6eb 57%,#fbe6c5)}
+.qp-question-art.step-3 {background:linear-gradient(150deg,#fce2cf,#fff5e6 47%,#e3efe6)}
+.qp-question-art .qo-landscape{position:absolute;left:7%;bottom:24%;display:block;width:86%;height:auto}
+.qp-question-art.step-1 .qo-landscape{transform:translateY(12%)}
+.qp-question-art.step-2 .qo-landscape{transform:scale(1.23) translateY(5%)}
+.qp-question-art.step-3 .qo-landscape{transform:scale(1.58) translateX(7%)}
+@media(prefers-reduced-motion:no-preference){.qp-question-art .qo-landscape{transition:transform .72s cubic-bezier(.22,.8,.32,1)}}
 @media(max-width:700px){.qp-question-layout {grid-template-columns:1fr}.qp-question-art{display:none}}

@@ -38,7 +38,7 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
     if(!needsFlightFormat(request,message,cards) || fareReferences(message).length)return checkFlights;
     return formatFlight;
   },[turns,row]);
-  return <section className="qn-comment-chat" aria-label="批注对话">
+  return <section className="qn-comment-chat" aria-label="任务对话">
     {turns.map(turn=><section className="qn-comment-turn" key={turn.id}>
       <h3>{turn.actor==='user'?'我':turn.title}</h3>
       {turn.kind==='reply' || turn.kind==='delivery'
@@ -50,6 +50,6 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
       {!!turn.files?.length && <p>{turn.files.map(file=>file.name).join('、')}</p>}
       {turn.status && <small role="status" className="qn-input-state">{turn.status}</small>}
     </section>)}
-    {branch && !branch.task.manualClosure && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment suggestion={suggestion}/>}
+    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment suggestion={suggestion}/>}
   </section>;
 }

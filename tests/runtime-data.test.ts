@@ -1,3 +1,5 @@
+import {settleTask,pendingTaskSessions} from '../src/data/taskDisposition';
+import {linkedTasks} from '../src/data/projections/taskLinks';
 import {taskOutputMap} from '../src/data/ledgerMappings';
 import {isUnreadReceipt, noteReplyStatus, projectNoteActivity, sourceReplies} from '../src/data/noteReceipts';
 import {readAgentTravelReply} from '../src/data/agentTravelCards';
@@ -1584,4 +1586,59 @@ async function testTravelRelayReply() {
     assert.equal(readAgentTravelReply(answer('示例',[card])+'\n后面仍有原文').travelCards,undefined);
   } finally {source.dispose();}
 }
-main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });
+async function testHomeRelayDisposition(){
+  for(const action of ['complete','discard','unconfirmed'] as const){
+    memory.clear();
+    const base=new LocalWorkdeckDataSource();
+    const driver=Object.assign(new Driver(),{relayTasks:true});
+    const source=createRuntimeDataSource(base,driver);
+    try{
+      const project=(await source.createProject({name:'日程任务'})).projectId!;
+      await source.registerAgent({id:'codex',name:'Codex',short:'C',color:'#123456'});
+      await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'schedule',projectPath:'/project'});
+      const task=(await source.createTaskWithAttachments('查看展位',[],project)).taskId!;
+      await source.addTaskInput(project,task,'展位平面图','note-review');
+      base.mutateRuntimeProject(project,s=>{
+        s.tasks[task].inputs![0].noteSource={noteId:'note',lineIndex:1,todoId:'todo'};
+      });
+      const session=(await source.dispatchProjectTask(project,task,'codex')).sessionId!;
+      const runId=driver.records[0].runId;
+      driver.emit(runId,{reply:{id:'raw',text:'已确认东侧入口。还需要查看哪层？'},status:'waiting_reply',turnCompleted:true});
+      await source.flushRuntime();
+      const before=(await base.getProjectSnapshot(project))!;
+      assert.equal(before.sessions[session].status,'waiting_reply');
+      assert.equal(pendingTaskSessions(before,task).length,1);
+      if(action==='unconfirmed'){
+        driver.stopConfirmed=false;
+        await assert.rejects(settleTask(source,before,task,'complete'),/停止/);
+        assert.equal((await base.getProjectSnapshot(project))!.tasks[task].manualClosure,undefined);
+        continue;
+      }
+      await settleTask(source,before,task,action,'现场已确认');
+      const pinned=action==='discard'&&currentRelayReply(before,task);
+      assert.deepEqual(driver.controls.map(row=>[row.action,row.runId]),[[pinned?'stop':'cancel',runId]]);
+      const state=(await new LocalWorkdeckDataSource().getProjectSnapshot(project))!;
+      assert(state.sessions[session].runtime?.stoppedConfirmed);
+      assert.equal(state.sessions[session].rounds.at(-1)?.reply,'已确认东侧入口。还需要查看哪层？');
+      const link=linkedTasks([state]).resolve('note','todo')!;
+      assert.equal(link.done,action==='complete');
+      assert.equal(link.archived,action==='discard');
+      assert.ok(state.tasks[task].manualClosure);
+      assert.equal(state.tasks[task].manualClosure?.note,'现场已确认');
+      assert.equal(taskCloseouts(state).get(task)?.root.label,action==='complete'?'已手动完成':'已废止');
+      assert.equal(state.collaboration?.tasks[task].acceptedArtifactId,undefined);
+      assert.equal(state.collaboration?.submissions.length,0);
+      assert.equal((await source.controlSession(session,'resume')).ok,false);
+      if(action==='complete'){
+        await settleTask(source,state,task,'reopen');
+        const open=(await base.getProjectSnapshot(project))!;
+        assert.equal(taskCloseouts(open).get(task)?.done,false);
+        assert.equal(linkedTasks([open]).resolve('note','todo')?.done,false);
+        assert.equal(driver.controls.length,1,'reopening cannot automatically start the Agent');
+      }
+    }finally{source.dispose();}
+  }
+  console.log('PASS home close/discard of a waiting relay needs a stop receipt; links and evidence survive reload.');
+}
+main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testTaskRelay)
+  .then(testTravelRelayReply).then(testHomeRelayDisposition).catch(error => { console.error(error); process.exitCode = 1; });

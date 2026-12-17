@@ -161,6 +161,17 @@ export function addProjectReceiptRecord(project:Snapshot['project'],id:string,ti
     receiptSource:{...source,quote:body.trim(),offset:0}}]);
 }
 
+export function addTravelMapRecord(project:Snapshot['project'],record:NoteRecord,sourceNoteId?:string) {
+  if(record.project?.id!==project.id||!record.tripMap)throw Error('所选项目或地图已变化。');
+  if(!sourceNoteId)return storeRecords(project,[{...record,origin:'project'}]);
+  return mutateKnowledge(library=>{
+    const note=library.notes.find(n=>n.id===sourceNoteId&&!n.archivedAt);
+    if(!note)throw Error('来源笔记已移除，请重新打开。');
+    const records=note.records??=[];
+    if(!records.some(r=>r.id===record.id))records.unshift(record);
+  },sourceNoteId);
+}
+
 export async function addProjectCollectionRecord(project:Snapshot['project'],title:string,body:string,folderId?:string) {
   const text=body.trim();
   if (!text) throw Error('请填写资料内容。');

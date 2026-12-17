@@ -4,13 +4,14 @@ import type { Session, Snapshot, Task } from './types';
 
 export type InterruptedDispatch = {sessionId:string; dispatchId:string};
 export type DiscardTarget = RelayReplyRef | InterruptedDispatch;
+export type TaskEndTarget = DiscardTarget | {manual:'complete'|'discard'};
 
 export function isDiscarded(closure:Task['manualClosure']) {
-  return !!(closure?.discardedReply || closure?.discardedDispatch);
+  return !!(closure?.discardedReply || closure?.discardedDispatch || closure?.manual==='discard');
 }
 
 export function closureLabel(closure:NonNullable<Task['manualClosure']>) {
-  return isDiscarded(closure) ? '已废止' : '已结束';
+  return isDiscarded(closure) ? '已废止' : closure.manual==='complete'?'已手动完成':'已结束';
 }
 
 export const changedReply = '回复或任务已更新，请查看最新回复后再操作。';

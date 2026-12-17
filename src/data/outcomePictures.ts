@@ -18,13 +18,13 @@ function label(raw:string) {
   return text.slice(0,44);
 }
 
-function publicImageLink(raw?:string) {
-  if (!raw || raw.length>2048) return;
+export function publicImageLink(raw?:string) {
+  if (typeof raw!=='string'||!raw || raw.length>2048) return;
   try {
     const url=new URL(raw);
     if (url.protocol!=='https:' || url.username || url.password || url.port ||
-        !url.hostname.includes('.') || /(?:^|\.)(?:local|localhost|internal|lan|\d+)\.?$/i.test(url.hostname) ||
-        [...url.searchParams.keys()].some(key=>/^(?:key|api_key|token|access_token|signature|x-amz-.+)$/i.test(key))) return;
+        !url.hostname.includes('.') || /(?:^|\.)(?:local|localhost|internal|lan|localdomain|home|corp|intranet|\d+)\.?$/i.test(url.hostname) ||
+        [...url.searchParams.keys()].some(key=>/^(?:key|api_key|api-key|apikey|token|secret|password|session|auth|access_token|signature|x-amz-.+|x-goog-.+)$/i.test(key))) return;
     return url.href;
   } catch { return; }
 }
@@ -51,13 +51,14 @@ export function outcomePictureSources(library:KnowledgeLibrary,snapshot:Snapshot
     const filename=/(?:https?:|blob:|data:|attachment:)/i.test(name) ? '' : name.split(/[/\\]/).pop();
     if (!sources.has(id)) sources.set(id,{id,title:caption(context,title || filename || ''),file:source});
   }
-  function remote(context:string,image:TripImage,point?:GoogleNotePoint) {
+  function remote(context:string,image:TripImage,point?:GoogleNotePoint,sourcePage?:string) {
     const url=publicImageLink(image.url);
     if (!url) return;
     const id=idFor(['url',url]);
     const photo=point?.photo;
-    if (!sources.has(id) || photo) sources.set(id,{id,title:caption(context,image.name),url,
-      ...(photo && {credit:photo.credit,source:publicImageLink(photo.source)})});
+    const source=publicImageLink(photo?.source??sourcePage);
+    if (!sources.has(id) || photo || source) sources.set(id,{id,title:caption(context,image.name),url,
+      ...(photo && {credit:photo.credit}),...(source&&{source})});
   }
   function place(context:string,point:GoogleNotePoint) {
     if (point.photo) remote(context,{url:point.photo.url,name:point.label},point);
@@ -97,6 +98,15 @@ export function outcomePictureSources(library:KnowledgeLibrary,snapshot:Snapshot
       else if (item.source==='chat') local(context,file.name,{storage:project,file,owner:{kind:'message',id:item.sourceId}});
       else if (item.taskId) local(context,file.name,{storage:project,file,outputId:item.outputId,
         owner:{kind:'result',id:item.sourceId,taskId:item.taskId,itemId:item.itemId}});
+    }
+    for (const card of item.answerSnapshot?.cards??[])if(card.kind==='places'){
+      for(const p of card.places){
+        if(p.photoUrl)remote(context,{url:p.photoUrl,name:p.name},undefined,p.sourceUrl);
+        for(const photo of p.stay?.photos??[]){
+          const category=({property:'外观',room:'客房',bath:'浴场',meal:'餐食'} as const)[photo.kind];
+          remote(label(p.name),{url:photo.url,name:[category,photo.caption].filter(Boolean).join(' · ')},undefined,photo.sourceUrl||p.sourceUrl);
+        }
+      }
     }
     if (item.tripMap) for (const point of routeStops(item.tripMap)) place(context,point);
     for (const image of item.tripPictures ?? []) remote(context,image);

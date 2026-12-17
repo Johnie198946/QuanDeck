@@ -117,9 +117,17 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 
 `tests/project-memory-governance.test.ts` 验证写入、范围和交接。`tests/project-context.browser.mjs` 核对预览原文，覆盖表格、图片、隔离的 HTML 预览和内嵌排期。
 
+## 同一条任务在四个入口的状态
+
+首页日程、任务管理、帮你管和帮你记都用 `projections/taskLinks` 按笔记 ID、待办 ID 和项目内任务 ID 关联。项目任务的状态由台账决定。单一对应的原始待办和零时长提醒共用标题、时间和进展，笔记正文保留原文。独立预约、后续日程和子任务保留各自的时间。一个来源拆出多项任务时显示整体完成数，不能用一次点击批量结束所有任务。未关联项目的待办继续由笔记持有。
+
+`linkedTodoSchedule` 在项目写入事务中同步日程提醒和截止日期，区分当日 24:00 与次日 00:00。项目编辑带上原排期版本，日程改名和改期核对原标题与时刻。桌面提醒合并后按同一日程身份去重。变更项目时重新读取当前任务和来源，避免同名任务串联。
+
+`taskDisposition` 复用已有协作命令。手动完成、废止和正式验收分别留痕。结束派发之前核对任务版本、会话、运行轮次和停止回执，有未确认的执行时保留当前任务。废止不会确认回复或触发重发。个人清单和可重开的手动完成任务支持重新打开。待验收的成果仍走验收流程。
+
 ## 项目进展、知识库与行程地图
 
-`projectPlanning.outlines` 保存按项目、原始选段和本次要求标识的拆分草稿。`projectOutlines` 验证来源、历史、版本和提问状态。`planNoteSubprojects` 只能生成结构化建议。创建任务只能走已核对的 `confirm`，一次校验和写入子项目、任务、首次要求、材料引用和草稿版本。保留的 `approvedOutlines` 让每个任务按 `splitApproval.outlineId` 追溯用户补充。任务用 `subprojectId` 关联 `projectPlanning.subprojects`。`startSubprojectTasks` 按任务重读当前版本，分别调用个人任务与实际 Agent 派发命令，返回每项受理结果。
+`projectPlanning.outlines` 保存按项目、原始选段和本次要求标识的拆分草稿。`projectOutlines` 验证来源、历史、版本和提问状态。`planNoteSubprojects` 只能生成结构化建议。创建任务只能走已核对的 `confirm`，一次校验和写入子项目、任务、首次要求、材料引用和草稿版本。保留的 `approvedOutlines` 让每个任务按 `splitApproval.outlineId` 追溯用户补充。确认方案同时写入用户修改的目标、预期成果、验收标准和负责人。未确认的输入按项目、来源与草稿版本暂存在本机，恢复时复核项目版本。任务用 `subprojectId` 关联 `projectPlanning.subprojects`。`startSubprojectTasks` 按任务重读当前版本，分别调用个人任务与实际 Agent 派发命令，返回每项受理结果。
 
 `needsSplitReview` 判断旧版尚未开始的拆分任务。读取时保留台账记录，日程、工作看板、派发和执行上下文排除待核对项。保留和归档使用原任务版本，不能覆盖另一窗口的进展。
 
@@ -129,6 +137,8 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 
 本地知识库由桌面主进程 `markdown-vault.mjs` 管理。路径和启用状态保存在本机资料目录。索引只在内存中构建。跨项目查询只传递问题相关的文件名和片段，台账与黑板仍按项目隔离。任务写入取 `markdownResults` 的公开文字，导出到所选库内的 `QuanDeck/任务成果`，断开后停止检索和自动保存。历史成果可由用户在任务中手动保存。
 
-地点搜索按输入取消过期操作并限制结果缓存。地图会话复用已打开的交互视图。地点与线路快照经笔记存储的比较写入保存，重启后从几何数据生成预览，并在联网后自动打开底图，避免重新提交已有线路。仅地图显示层调用 `mapJourney` 取得巴士缺线时的道路参考。`useReadingRoute` 以正文内的可见路线和手动选择决定联动。`GoogleNoteMap` 让卡片与侧栏共用同一笔记的分段请求，已保存的几何优先。`noteMapSession` 对支持 `moveBefore` 的窗口分别保留至多两个暂离的侧栏视图和一个正文预览。手动选择用笔记与路线的摘要在本机保留最近 64 条。更换地图密钥时清空视图和选择。切线重用就绪底图，按来源窗口、域和路线标识排除迟到事件。`travel-symbols.json` 由应用和本机地图共享，地图不接受外部传入的图标路径。
+地点搜索按输入取消过期操作并限制结果缓存。地图会话复用已打开的交互视图。地点与线路快照经笔记存储的比较写入保存，重启后从几何数据生成预览，并在联网后自动打开底图，避免重新提交已有线路。仅地图显示层调用 `mapJourney` 取得巴士缺线时的道路参考。正文 `StaticMapCard` 从原回执快照绘制地点与线形。滚动不会改变已选路线，显式选择才切换侧栏。复制提供图像、文字和链接，收藏按来源与地点去重。`GoogleNoteMap` 让卡片与侧栏共用同一笔记的分段请求，已保存的几何优先。`noteMapSession` 对支持 `moveBefore` 的窗口分别保留至多两个暂离的侧栏视图和一个正文预览。手动选择用笔记与路线的摘要在本机保留最近 64 条。更换地图密钥时清空视图和选择。切线重用就绪底图，按来源窗口、域和路线标识排除迟到事件。`travel-symbols.json` 由应用和本机地图共享，地图不接受外部传入的图标路径。
 
-浏览器回归覆盖 `guided-projects`、`project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。
+日、周、月报共用一次 `activity-report-brief` 分析。个人备忘不参与分析，任务前后变化优先，手动结束或废止不能作为验收证据。`guide:photos` 只接收项目与地点标识，主进程从当前资料重建公开查询并核对来源。
+
+浏览器回归覆盖 `task-links`、`project-management`、`report-review`、`note-workspace`、`guide-places`、`guided-projects`、`project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。

@@ -1,3 +1,4 @@
+import {outlineFailure} from '../projects/outlineRecovery';
 import {useOutlineReview,useTaskAgents} from '../projects/OutlineReview';
 import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
 import {coverFile,sharedMaterial} from './sharedLinks';
@@ -41,6 +42,7 @@ export interface NoteTaskSource extends NoteSourceRef {
   draftUrls?: ReadonlyMap<string,string>;
   continueFrom?: {projectId:string; artifactId:string};
   sourceDueAt?:string;
+  sourceDayEnd?:boolean;
 }
 
 interface SendPreference { projectId:string; agentId:string; methodId?:string; methodIds?:string[]; customTags?:string[]; customSource?:string }
@@ -153,13 +155,13 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     if (projectId && !target && createdProject?.id !== projectId) return '原项目已不可用，请选择目标项目。';
     if (creating && (!name.trim() || !goal.trim())) return '请填写项目名称和项目目标。';
     if (planning && (!agentId || !host?.planNoteSubprojects)) return '拆分需要连接 Agent。也可以直接记为个人待办。';
-    if (planning && scheduleLater) return '请先取消定时执行，再拆分项目。';
+
     if (!planning && !continuing && newScope && !scopeName.trim()) return '请填写子项目名称。';
     if (continuing && continuation.issue) return continuation.issue;
     if (continuing && !agentId) return '请选择接收成果的 Agent。';
-    if (scheduleLater && (!chosenDate || !scheduleTime || duration && (!Number.isInteger(Number(duration)) || Number(duration)<1 || Number(duration)>1440))) return '请选择开始时间，预计分钟可留空。';
+    if (!planning && scheduleLater && (!chosenDate || !scheduleTime || duration && (!Number.isInteger(Number(duration)) || Number(duration)<1 || Number(duration)>1440))) return '请选择开始时间，预计分钟可留空。';
     if (agentId && !available.has(agentId)) return 'Agent 连接已变化，请重新选择。';
-    return methodState === 'loading' ? '正在读取执行思路…' : '';
+    return !planning && methodState === 'loading' ? '正在读取执行思路…' : '';
   }
   const blockReason = sendBlockReason();
   const changeProject = (id:string) => {
@@ -178,7 +180,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     setError('');
     if(id) previousProject.current=id;
   };
-  const selected = methodIds.flatMap(id => methods.filter(group => group.id === id));
+  const selected = planning ? [] : methodIds.flatMap(id => methods.filter(group => group.id === id));
   const logic = selected.flatMap(group => group.steps);
   const matches = findNoteLogicGroups(methods.filter(group => !methodIds.includes(group.id)),tagQuery);
   const addMethod = (id:string) => {
@@ -294,7 +296,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         selectCreated(id,input.name);
         if (projectDraft.current) await clearProjectDraft(draftKey).catch(()=>{});
       }
-      const includedTags = [...new Set([...customTags, tagQuery.trim()].filter(Boolean))];
+      const includedTags = planning ? [] : [...new Set([...customTags, tagQuery.trim()].filter(Boolean))];
       const latestLibrary = selected.length ? await readKnowledge() : undefined;
       const latestGroups = latestLibrary ? noteLogicGroups(latestLibrary) : [];
       const chosen = selected.map(group => {
@@ -339,7 +341,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       }
       const requirement = fixed?.origin.requirement || assignment.trim() || includedTags.join('\n');
       const origin = {key,analyzeOnArrival,organization,...(independent && {assignment:{requirement}}),title:source.noteTitle,noteSource,logic,customTags:instructions,
-        ...(source.todoId && source.sourceDueAt && {sourceDueAt:source.sourceDueAt}),
+        ...(source.todoId && source.sourceDueAt && {sourceDueAt:source.sourceDueAt,sourceDayEnd:source.sourceDayEnd}),
         ...(scheduleLater && {schedule:{date:chosenDate,start:scheduleTime,...(duration && {minutes:Number(duration)})}}),
         ...(fixed && {continuation:fixed.origin}), ...(canvasFiles.length && {canvasFileIds:[...new Set(canvasFiles.map(file=>file.id))]}),
         ...(fixed && ordinaryFileIds.length && {noteFileIds:ordinaryFileIds}),
@@ -372,7 +374,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           retryable:'retryable' in result && result.retryable === true,message});
       }
       void refreshProjects().catch(() => toast('任务记录刷新失败，请重新打开帮你管查看。','error'));
-    } catch (cause) { dialog.current?.showModal(); setError(cause instanceof Error ? cause.message : '未收到保存结果，请重试'); }
+    } catch (cause) { dialog.current?.showModal(); setError(planning?outlineFailure(cause):cause instanceof Error ? cause.message : '未收到保存结果，请重试'); }
     finally { pending.current = false; setBusy(false); }
   }
 
@@ -495,12 +497,16 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             }}/>不附配图</label>}
           </fieldset>}
         {missingAgent && !planning && !manual && <p className="qd-method-hint">当前没有可执行任务的 Agent。可在「设置 → Agent 管理」连接。</p>}
-        <details className="qd-note-send-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
+        {planning?<div className="qd-plan-files">
+          {creating&&<ProjectIntakeFields compact hideName value={intake} update={updateIntake} onError={setError} disabled={busy}/>}
+          <label className="qd-handoff-field">补充资料（可选）<input aria-label="添加任务文件" type="file" multiple disabled={busy}
+            onChange={e=>{setExtraFiles(Array.from(e.target.files??[]));setError('');}}/></label>
+        </div>:<details className="qd-note-send-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}>
           <summary>{creating?'项目资料与更多设置':'思路与设置'}{selected.length+customTags.length>0 && <small>{selected.length+customTags.length} 个思路</small>}</summary>
           {creating && <div className="qd-note-project-intake">
             <ProjectIntakeFields compact hideName value={intake} update={updateIntake} onError={setError} disabled={busy}/>
           </div>}
-          {!manual && (!planning || scheduleLater) && <label className="qd-handoff-field">执行时间<select value={scheduleLater?'scheduled':'now'} disabled={busy}
+          {!manual && <label className="qd-handoff-field">执行时间<select value={scheduleLater?'scheduled':'now'} disabled={busy}
             onChange={event=>setScheduleLater(event.target.value==='scheduled')}><option value="now">{host?.retryNoteTaskAnalysis && !continuing ? '分析后手动开始' : '立即执行'}</option><option value="scheduled">指定开始时间</option></select></label>}
           {scheduleLater && <div className="qd-note-schedule-fields">
             <label className="qd-handoff-field">开始日期<input type="date" value={chosenDate} disabled={busy} required onChange={event=>setScheduleDate(event.target.value)}/></label>
@@ -545,8 +551,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
           </details>
           <label className="qd-handoff-field">添加文件<input aria-label="添加任务文件" type="file" multiple disabled={busy}
             onChange={e=>{ setExtraFiles(Array.from(e.target.files ?? [])); setError(''); }}/></label>
-          {!planning && directoryField}
-        </details>
+          {directoryField}
+        </details>}
       </>}
       {error && <p role="alert" className="qd-handoff-error">{error}</p>}
       {creationConflict && <ProjectConflictActions disabled={busy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{

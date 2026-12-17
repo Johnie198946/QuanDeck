@@ -7,6 +7,7 @@ import { captureExternalSelection, collectAccelerator, readCopiedContent } from 
 import { macTrayMenu } from './macos-tray.mjs';
 import { measureStorage } from './storage-footprint.mjs';
 import { lookupFlightReferences } from './flight-booking.mjs';
+import {findGuidePhotos} from './guide-photos.mjs';
 import { activityReviewKey, createActivityReview, stripActivitySources } from './activity-review.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -344,6 +345,7 @@ async function ensureCore() {
       savePending: ids=>store.write('runtime.pending-outcomes',ids),
       available: id => !quitting && !maintenanceActive && !deletingProjects.has(id) && store.hasLiveProject(id),
       readProject: id => store.readProject(id), readKnowledge,
+      readAttachment:(projectId,isKnowledge,fileId)=>store.attachment(isKnowledge?'personal-knowledge':projectId,fileId),
       connection: () => configuredAnalysisConnection(store.read('quandeck.configured-agents.v1', []), service.exportConnections()),
       assist: (request, progress, options) => service.runtime.assist(request, progress, options),
       progress: update => broadcast('project-outcome-progress', update),
@@ -1219,6 +1221,19 @@ if (ownsInstance) app.whenReady().then(async () => {
   ipcMain.handle('assistant-stop', (event, id) => {
     requireTrusted(event);
     return assistantRequests.stop(event.sender.id, id);
+  });
+  ipcMain.handle('guide:photos',(event,projectId,ids,requestId)=>{
+    requireTrusted(event);
+    return assistantRequests.run(event.sender.id,requestId,async signal=>{
+      await ensureCore();
+      return findGuidePhotos({projectId,ids,requestId,signal,domain:await import('./workdeck-core.mjs'),
+        connection:()=>configuredAnalysisConnection(store.read('quandeck.configured-agents.v1',[]),service.exportConnections()),
+        read:id=>{
+          if(maintenanceActive||deletingProjects.has(id)||quitting)throw Error('项目正在维护。');
+          return {snapshot:store.readProject(id),library:readKnowledge()};
+        },assist:(...args)=>service.runtime.assist(...args),
+      });
+    });
   });
   ipcMain.handle('project-outcome-guide', (event, projectId, requestId) => {
     requireTrusted(event);

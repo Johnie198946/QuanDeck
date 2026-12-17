@@ -15,6 +15,7 @@ type Props={
   experience?:{projectId?:string;sourceId?:string;text:string};
 };
 function sourceKey(row:AgendaEntry){
+  if(row.linkedTask)return JSON.stringify([row.linkedTask.project,row.subproject]);
   return 'noteId' in row?'note:'+row.noteId:JSON.stringify([row.projectId,row.subproject]);
 }
 export function AgendaProgressDialog({entry,rows,date,project,select,onClose,experience,children}:Props){
@@ -28,6 +29,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
     sources.set(key,items);
   }
   const selected=sourceKey(entry);
+  const taskId=entry.linkedTask?.task??('taskId' in entry?entry.taskId:undefined);
   const all=[...sources.values()].flat().filter(row=>!row.cancelled);
   useLayoutEffect(()=>{
     const active=tree.current?.querySelector<HTMLButtonElement>('.q-work-progress-tasks button[aria-pressed=true]');
@@ -42,7 +44,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
       <div className="q-progress-project">
         <div className="q-progress-overview">
           <div className="q-progress-eyebrow">日程进展
-            {project && 'taskId' in entry && entry.taskId && <ProjectMemoryButton snapshot={project} taskId={entry.taskId}/>}
+            {project && taskId && <ProjectMemoryButton snapshot={project} taskId={taskId}/>}
           </div>
           <div className="q-progress-select"><strong>{Number(date.slice(5,7))} 月 {Number(date.slice(8))} 日</strong></div>
           <ProgressCount done={all.filter(row=>row.done).length} total={all.length} label="当日日程完成度"/>

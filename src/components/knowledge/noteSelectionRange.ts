@@ -110,6 +110,17 @@ export function notePassage(editor: HTMLElement, seed: HTMLElement, body: string
   const fragment = range.cloneContents();
   if(range.startContainer===range.endContainer && range.endOffset===range.startOffset+1){
     const single=range.startContainer.childNodes[range.startOffset];
+    if(single instanceof HTMLElement && single.dataset.noteFile){
+      // A selected card is one source reference. The contentEditable=false
+      // preview contains buttons and extracted text that must never be saved.
+      const id=single.dataset.noteFile;
+      const peers=Array.from(editor.querySelectorAll<HTMLElement>('[data-note-file]'))
+        .filter(el=>el.dataset.noteFile===id&&!el.closest('[data-note-result-tray]'));
+      const matches=[...body.matchAll(/(?<!!)\[([^\]\n]*)\]\(attachment:([a-z0-9-]{1,80})\)/giu)].filter(m=>m[2]===id);
+      const chosen=matches[peers.indexOf(single)];
+      if(!chosen||peers.length!==matches.length)return;
+      return {selection:makeSelection(body,chosen.index!,chosen.index!+chosen[0].length),label:chosen[1]||'附件',range:range.cloneRange()};
+    }
     if(single instanceof HTMLElement && single.dataset.noteLink){
       const selected=linkPassage(editor,body,single);
       if(selected)return selected;

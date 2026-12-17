@@ -1,10 +1,11 @@
+import {readOutcomeMaterials} from './outcome-materials.mjs';
 import {randomUUID} from 'node:crypto';
 import {isAnalysisReceipt} from './assistant-protocol.mjs';
 
 // One worker per project, independent of which view or desktop window is open.
 // readProject/readKnowledge/writeKnowledge are synchronous local-store operations.
 export function createProjectOutcomeOrganizer({
-  domain, readProject, readKnowledge, writeKnowledge, connection, assist, available,
+  domain, readProject, readKnowledge, writeKnowledge, readAttachment, connection, assist, available,
   progress, resume=[], savePending, automatic=true, delay=12_000, schedule=setTimeout, cancel=clearTimeout,
 }) {
   const pending=new Map(), running=new Map(), failed=new Map(), offline=new Set(), owners=new Map();
@@ -54,7 +55,7 @@ export function createProjectOutcomeOrganizer({
 
   function knowledgeChanged(previous,latest) {
     if(stopped || !automatic)return;
-    for(const id of domain.changedOutcomeProjects(previous,latest,owners)){
+    for(const id of domain.changedOutcomeProjects(previous,latest,owners,projects)){
       if(!available(id))continue;
       const job=pending.get(id);
       if(job?.key){enqueue(id);continue;}
@@ -96,7 +97,8 @@ export function createProjectOutcomeOrganizer({
     // A manual refresh may review an existing edition created before comparisons were added.
     // Background updates keep their existing source identity and never relaunch on every startup.
     const needsReview=input.stamps?.size>1 && note?.collectionReview?.sourceKey!==input.sourceKey;
-    if(note?.projectOutcome?.sourceKey===input.sourceKey && (!needsReview || job))return note.projectOutcome;
+    const retryFiles=!job&&note?.projectOutcome?.coverage?.some(entry=>entry.status==='failed');
+    if(note?.projectOutcome?.sourceKey===input.sourceKey && (!needsReview || job)&&!retryFiles)return note.projectOutcome;
     if(job){
       if(failed.get(id)===input.sourceKey)return;
       const previous=job.key??(job.before && domain.outcomeGuideSources(job.before,library).sourceKey);
@@ -113,8 +115,6 @@ export function createProjectOutcomeOrganizer({
     const controller=new AbortController();
     const lifetime=signal ? AbortSignal.any([controller.signal,signal]) : controller.signal;
     const notify=stage=>progress({projectId:id,requestId,automatic:!!job,stage});
-    const request={kind:'project-outcome-guide',requestId,projectId:id,tool:selected.tool,
-      connectionId:selected.connectionId,timeoutMs:120000,...domain.outcomeGuideRequest(snapshot.project,input)};
     const done=Promise.resolve().then(async()=>{
       lifetime.throwIfAborted();
       notify('started');
@@ -132,6 +132,15 @@ export function createProjectOutcomeOrganizer({
         }
         return latest;
       }
+      let excerpts;
+      if(input.attachments?.length){
+        if(!readAttachment)throw Error('暂时无法读取项目附件，请稍后再试。');
+        excerpts=await readOutcomeMaterials(input.attachments,(knowledge,fileId)=>readAttachment(id,knowledge,fileId),lifetime);
+        lifetime.throwIfAborted();
+        readCurrent();
+      }
+      const request={kind:'project-outcome-guide',requestId,projectId:id,tool:selected.tool,
+        connectionId:selected.connectionId,timeoutMs:120000,...domain.outcomeGuideRequest(snapshot.project,input,excerpts)};
       let receipt=await ask(request);
       const missing=domain.incompleteCalendarDays(receipt.output);
       if(missing.length){
@@ -145,6 +154,7 @@ export function createProjectOutcomeOrganizer({
       // No await between re-reading the sources and committing into the latest library.
       const latest=readCurrent();
       const guide=domain.readOutcomeGuide(receipt.output,requestId,input);
+      if(excerpts?.length)guide.coverage=excerpts.map(({sourceId,name,status})=>({sourceId,name,status}));
       const saved=domain.applyProjectOutcome(latest.library,latest.snapshot,previous,guide);
       writeKnowledge(latest.library,id);
       failed.delete(id);

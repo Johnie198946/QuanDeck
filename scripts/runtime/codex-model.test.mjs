@@ -58,3 +58,22 @@ test('transient catalog timeouts and source model changes cannot silently dispat
   confirmCodexModel('requested','requested');
   confirmCodexModel('requested',undefined);
 });
+
+test('cold account discovery retries only its read and never starts another turn', async () => {
+  const calls=[];
+  const rpc={async call(method, params, ms){
+    calls.push([method,ms]);
+    if(method==='config/read')return {config:{}};
+    if(calls.length===2) throw Error('源端 account/read 超时，受理结果未知');
+    if(method==='account/read')return {account:{type:'chatgpt'}};
+    return {data:[{model:'chosen',isDefault:true}]};
+  }};
+  assert.equal((await codexTaskModel(rpc,'/project')).model,'chosen');
+  assert.deepEqual(calls,[['config/read',5000],['account/read',12000],['account/read',12000],['model/list',7000]]);
+  let attempts=0;
+  await assert.rejects(codexTaskModel({call:async method=>{
+    if(method==='config/read')return {config:{}};
+    attempts++;throw Error('timeout');
+  }},'/project'),/Agent 连接准备超时（account\/read）/);
+  assert.equal(attempts,2);
+});

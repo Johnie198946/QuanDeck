@@ -505,6 +505,14 @@ export function runContinuationReference(s: Snapshot, context: CollaborationCont
 }
 const id = (prefix: string) => prefix + "-" + globalThis.crypto.randomUUID();
 const time = () => new Date().toISOString();
+
+function stopTaskClocks(snapshot:Snapshot,id:string,at:string){
+  for(const plan of snapshot.plans){
+    if(plan.taskId!==id||!plan.manualStartedAt)continue;
+    if(Date.parse(plan.manualStartedAt)<Date.parse(at))(plan.manualActual??=[]).push([plan.manualStartedAt,at]);
+    delete plan.manualStartedAt;
+  }
+}
 function fail(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
 }
@@ -535,6 +543,7 @@ function event(
   key: string | undefined,
   actor: string,
   detail: string,
+  at = time(),
 ) {
   c.events.push({
     id: id("event"),
@@ -542,7 +551,7 @@ function event(
     type,
     taskKey: key,
     actor,
-    at: time(),
+    at,
     detail,
   });
 }
@@ -1259,7 +1268,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
   confirm_relay_reply: ["sessionId","runId","roundId"],
-  end_task: ["note","discardedReply","discardedDispatch"],
+  end_task: ["note","discardedReply","discardedDispatch","manual"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
   save_ledger_fields:["inputId","basis","expectedRevision","values","metrics","supersedesId"],
@@ -1788,6 +1797,7 @@ function execute(
       if (p.status === "running" && t!.dependencies.some((dep) => !dependencyReady(s, dep)))
         fail("DEPENDENCIES_NOT_READY", "前置任务尚未验收");
       t!.status = p.status as CollaborationStatus;
+      if(finishing)stopTaskClocks(s,t!.taskId,time());
       t!.blockReason = p.status === "blocked" ? text(p.reason, "阻塞原因", 2000) : undefined;
       t!.version++;
       event(c, "human_task_state", t!.key, label, String(p.status));
@@ -2519,17 +2529,23 @@ function execute(
       if (p.discardedReply !== undefined && !reply) fail('STALE_REPLY',changedReply);
       const dispatch = p.discardedDispatch === undefined ? undefined : interruptedDispatch(s,t!.taskId);
       if (p.discardedDispatch !== undefined && (reply || !matchesInterruptedDispatch(dispatch,p.discardedDispatch))) fail('STALE_DISPATCH',changedDispatch);
+      if (p.manual!==undefined && (reply || dispatch || (p.manual!=='complete' && p.manual!=='discard')))
+        fail('INVALID_SCOPE','任务操作无效，请刷新后重试。');
+      if (p.manual==='complete' && t!.status==='in_review')fail('INVALID_STATE','已有待验收的成果，请先核对。');
       const issue = taskEndIssue(s, t!.taskId);
       if (issue) fail('INVALID_STATE', issue);
       const note = p.note === undefined ? '' : text(p.note, '结束说明', 10000);
-      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note}), ...(reply && {discardedReply:relayReplyRef(reply)}), ...(dispatch && {discardedDispatch:dispatch})};
+      const closedAt = time();
+      s.tasks[t!.taskId].manualClosure = {at: closedAt, ...(note && {note}), ...(p.manual==='complete'||p.manual==='discard' ? {manual:p.manual} : {}), ...(reply && {discardedReply:relayReplyRef(reply)}), ...(dispatch && {discardedDispatch:dispatch})};
+      delete s.tasks[t!.taskId].scheduleDispatch;
+      stopTaskClocks(s,t!.taskId,closedAt);
       // Fence stopped claims but leave candidate submissions, reviews and accepted child results intact.
       for (const scope of Object.values(c.tasks).filter(scope => scope.taskId === t!.taskId && scope.activeRunId)) {
         fenceRun(c, scope, '用户结束任务');
       }
       t!.status = 'cancelled';
       t!.version++;
-      event(c, 'task_ended', t!.key, label, note || (reply || dispatch ? '用户废止任务' : '用户结束任务'));
+      event(c, 'task_ended', t!.key, label, note || (reply || dispatch || p.manual==='discard' ? '用户废止任务' : p.manual==='complete'?'用户手动完成任务':'用户结束任务'), closedAt);
       break;
     }
     case "reopen": {

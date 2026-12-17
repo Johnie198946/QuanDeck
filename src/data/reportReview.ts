@@ -10,6 +10,8 @@ export type ReviewProject = {
 
 export const factTime = (row: ReportFact) => Date.parse(row.at || row.date) || 0;
 export const weeklyKind = (row: ReportFact) => (row as Partial<WeeklyFact>).weeklyKind;
+export const showsProgress = (row: ReportFact) => !row.discarded && !row.manual && !row.privateMemo &&
+  !['plan', 'created', 'started'].includes(row.action ?? '') && ['progress', 'submission', 'accepted', 'revision', 'done'].includes(row.kind);
 export const taskCount = (rows: ReportFact[]) =>
   new Set(rows.filter(row => row.task && row.project).map(row => JSON.stringify([row.project, row.task]))).size;
 
@@ -23,6 +25,7 @@ export function visibleReportRows(rows: ReportFact[], day?: DailyReport) {
 function needsCheck(row: ReportFact, recent: ReportFact[]) {
   if (row.kind !== 'block' && row.kind !== 'revision') return false;
   return !recent.some(other => {
+    if ((other.discarded || other.manual) && !other.item && factTime(other) >= factTime(row)) return true;
     if (row.delivery && row.delivery !== other.delivery) return false;
     if (row.item && other.item && row.item !== other.item) return false;
     if (other.kind === 'block' || other.kind === 'revision') return true;
@@ -89,6 +92,8 @@ export function nextCheck(row: ReportFact) {
 }
 
 export function shortEvent(row: ReportFact) {
+  if (row.discarded) return '已废止';
+  if (row.manual) return '手动结束';
   return row.action === 'created' ? '新建任务' : row.action === 'started' ? '启动执行'
     : row.action === 'reply' ? '任务回复' : kindLabels[row.kind];
 }

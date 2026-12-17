@@ -33,8 +33,8 @@ export const projectAnalysisSchema = {
   properties:{
     summary:text, questions:{type:'array',items:text},
     tasks:{type:'array',items:{type:'object',additionalProperties:false,
-      required:['key','title','expected','deps','parentKey'],
-      properties:{key:text,title:text,expected:text,parentKey:text,deps:{type:'array',items:text}}}
+      required:['key','title','goal','expected','criteria','deps','parentKey'],
+      properties:{key:text,title:text,goal:text,expected:text,criteria:{type:'array',items:text,minItems:1,maxItems:6},parentKey:text,deps:{type:'array',items:text}}}
     }
   }
 };

@@ -34,6 +34,15 @@ const delegated = records.locator(':scope > li[data-agenda-key^="plan:"]');
 const homeLine = text => personal.getByRole('button', { name: '查看日程 '+text, exact: true });
 async function completeAtHome(text) {
   if (!await agendaDetail(text).isVisible()) await homeLine(text).click();
+  const linked=agendaDetail(text).getByRole('button',{name:'完成任务 · '+text});
+  if(await linked.count()){
+    await linked.click();
+    const dialog=page.locator('dialog.qd-task-disposition:modal');
+    await dialog.getByLabel(/完成说明/).fill('民宿已确认入住安排');
+    await dialog.getByRole('button',{name:'确认完成'}).click();
+    await dialog.waitFor({state:'hidden'});
+    return;
+  }
   await checkboxAtHome(text).click();
   const result = page.getByRole('dialog',{name:/^(记录结果|编辑结果)$/});
   await result.getByLabel('结果说明').fill('民宿已确认入住安排');
@@ -124,7 +133,8 @@ try {
     await localDataSource.switchProject(projectId);
     await localDataSource.setTaskOwner(taskId,'agent');
   },{taskId:task.id,projectId:project.project.id,url:repositoryUrl});
-  await delegated.first().waitFor();
+  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects).some(p=>Object.values(p.tasks).some(t=>t.owner==='agent')));
+  assert.equal(await delegated.count(),0,'同一待办转交后仍然只有一个日程入口');
   await homeLine(lines[1]).waitFor();
   assert.equal(await personal.getByRole('button',{name:/^查看日程 /}).count(), 4);
   const buttons = await personal.allTextContents();
@@ -137,19 +147,20 @@ try {
   await card.getByRole('button',{name:'关闭详情'}).click();
   assert.ok(await last.isVisible());
 
-  const aiEntry=delegated.filter({hasText:lines[1]});
+  const aiEntry=personal.filter({hasText:lines[1]});
   await aiEntry.getByRole('button').first().click();
   const aiRow=page.getByRole('dialog',{name:lines[1],exact:true});
   await aiRow.waitFor();
   assert(await records.isVisible());
   assert.doesNotMatch(await aiRow.innerText(),/至 24:00/);
   await aiRow.getByRole('button',{name:'写进展'}).click();
-  await aiRow.getByRole('button',{name:'记录完成',exact:true}).waitFor();
+  await aiRow.getByRole('button',{name:/^完成任务 · /}).waitFor();
+  assert.equal(await aiRow.locator('.qh-reading-tools').evaluate(el=>getComputedStyle(el).position),'static');
   await aiRow.getByRole('textbox',{name:'进展内容'}).fill('已记录车站联络方式。');
   await aiRow.getByRole('button',{name:'保存进展',exact:true}).click();
   await aiRow.getByText('已记录车站联络方式。',{exact:true}).waitFor();
   const noteBefore=await notes();
-  assert.ok(!noteBefore.find(n=>n.title===noteName).todos[1].progress?.length,'同名笔记待办不受 AI 日程进展影响');
+  assert.ok(!noteBefore.find(n=>n.title===noteName).todos[1].progress?.length,'进展由项目保存，不重复写入原文');
   assert.equal(await records.getByRole('heading').count(),0);
   assert.ok(await aiRow.isVisible());
   assert.ok(await last.isVisible());
@@ -168,23 +179,33 @@ try {
   const stillSaved=await page.evaluate(id=>Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects)
     .flatMap(p=>Object.values(p.tasks)).find(t=>t.id===id),task.id);
   assert.deepEqual(stillSaved.sessionIds,[],'编辑 AI 日程不会触发一次新的执行');
-  await aiRow.getByRole('button',{name:'关闭详情'}).click();
-  await schedule.getByRole('button',{name:'回到今天',exact:true}).click();
+  await aiRow.getByTitle('打开笔记「'+noteName+'」').click();
+  await page.getByRole('button',{name:/11:00，查看待办操作/}).waitFor();
+  await nav('首页').click();
+  if(!await homeLine(lines[1]).isVisible())await schedule.getByRole('button',{name:/^2026-11-27/}).click();
+  await homeLine(lines[1]).click();
+  await aiRow.getByRole('button',{name:'写进展'}).click();
+  await aiRow.getByRole('textbox',{name:'进展内容'}).fill('回到原定时间');
+  await aiRow.getByRole('button',{name:'调整时间',exact:true}).click();
+  await aiRow.getByLabel('调整后的截止时间').fill('2026-11-26T16:00');
+  await aiRow.getByRole('button',{name:'保存进展并改期'}).click();
+  await aiRow.locator('.qh-entry-time time').getByText('16:00',{exact:true}).or(aiRow.locator('.qh-entry-time time').filter({hasText:'16:00'})).first().waitFor();
   await completeAtHome(lines[1]);
-  await schedule.getByRole('checkbox', {name:'重新打开「' + lines[1] + '」'}).waitFor();
+  await aiRow.getByRole('button',{name:'重新打开 · '+lines[1]}).waitFor();
   await page.reload();
   await schedule.waitFor();
   await homeLine(lines[1]).click();
-  assert(await checkboxAtHome(lines[1]).isChecked());
+  await aiRow.getByRole('button',{name:'重新打开 · '+lines[1]}).waitFor();
   await aiRow.getByTitle('打开笔记「'+noteName+'」').click();
   const original = page.getByRole('checkbox', { name: '重新打开待办 · ' + lines[1] });
   await original.waitFor(); assert(await original.isChecked());
   await page.waitForFunction(() => document.activeElement?.hasAttribute('data-todo-id'));
   await original.click();
+  await page.locator('dialog.qd-task-disposition:modal').getByRole('button',{name:'重新打开',exact:true}).click();
   await page.getByRole('checkbox', { name: '完成待办 · ' + lines[1] }).waitFor();
   await nav('首页').click();
   await homeLine(lines[1]).click();
-  assert(!await checkboxAtHome(lines[1]).isChecked());
+  await aiRow.getByRole('button',{name:'完成任务 · '+lines[1]}).waitFor();
 
   // Completing a todo leaves it on the schedule. Removing that state keeps the note text.
   await completeAtHome(lines[1]);

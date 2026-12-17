@@ -1,3 +1,4 @@
+import {isDiscarded} from './taskClosure';
 import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
 import type { Snapshot } from './types';
@@ -14,7 +15,7 @@ export const kindLabels: Record<Kind, string> = {
 export type ReportFact = {
   id: string; date: string; title: string; detail: string; kind: Kind;
   project?: string; projectName?: string; task?: string; item?: string; note?: string;
-  subproject?:string;subprojectName?:string;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent';
+  subproject?:string;subprojectName?:string;manual?:boolean;discarded?:boolean;privateMemo?:boolean;progressSource?:'home'|'note'|'project'|'schedule'|'todo'|'status'|'agent';
   version?: number; output?: string; delivery?: string; goal?: string;
   at?: string; taskTitle?: string; todoId?: string; action?: 'created' | 'started' | 'reply' | 'waiting' | 'plan';
   nextSteps?: string[]; unresolved?: string[];
@@ -70,14 +71,17 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
       const source = { date: '', title: task.title,...taskScope(snapshot,task), goal: task.brief?.background };
       add({ ...source, id: project + ':created:' + task.id, kind: 'progress', detail: '新建任务', action: 'created' }, task.createdAt);
       add({ ...source, id: project + ':started:' + task.id, kind: 'progress', detail: '启动执行', action: 'started' }, task.firstExecutionAt);
-      if (task.completion) add({ ...source, id: project + ':done:' + task.id, kind: 'done', detail: task.manualClosure?.note || '任务已标记完成' }, task.completion.at);
+      if (isDiscarded(task.manualClosure)) add({...source,id:project+':discard:'+task.id,kind:'progress',discarded:true,
+        detail:'已废止，不计为完成'+(task.manualClosure?.note?'。'+task.manualClosure.note:'')},task.manualClosure?.at);
+      else if (task.completion||task.manualClosure) add({ ...source, id: project + ':done:' + task.id, kind: 'done',
+        ...(task.manualClosure&&{manual:true}),detail: task.manualClosure?.note || (task.manualClosure?'手动结束任务，未验收':'任务已标记完成') }, task.manualClosure?.at??task.completion?.at);
       for (const input of task.inputs ?? []) {
         if (daily && (input.autoReviewCheckpointId || input.blockedSessionId || input.resultReference)) continue;
         if (input.text.trim()) add({ ...source, id: project + ':input:' + input.id, kind: 'request', detail: input.text }, input.at);
       }
       for (const note of task.personalRecords ?? []) {
         if ((daily||note.progressOrigin) && note.text.trim()) add({ ...source, id: project + ':record:' + task.id + ':' + note.id, kind: 'progress', detail: note.text,
-          ...(note.progressOrigin && {progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}) }, note.at);
+          ...(!note.progressOrigin&&{privateMemo:true}),...(note.progressOrigin && {progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}) }, note.at);
       }
       if (!daily) continue;
       for (const id of task.sessionIds) {
@@ -117,7 +121,7 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
     const submissions = new Map(ledger.submissions.map(item => [item.id, item]));
     for (const point of ledger.checkpoints) {
       const detail = [...point.completed, point.note, ...point.remaining.map(item => '待完成 · ' + item)].filter(Boolean).join('\n');
-      const planOnly = daily && !point.completed.some(line => line.trim()) && !point.note?.trim();
+      const planOnly = !point.completed.some(line => line.trim()) && !point.note?.trim();
       if (detail) taskFact(point.key, 'checkpoint:' + point.id, point.at, 'progress', detail,
         { nextSteps: point.remaining, ...(planOnly && {action:'plan'}) });
     }

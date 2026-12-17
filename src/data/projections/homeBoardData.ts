@@ -1,3 +1,4 @@
+import {linkedTasks} from './taskLinks';
 import {relayTaskProgress} from '../relayReply';
 import {closureLabel} from '../taskClosure';
 import {progressByTask,taskScope,taskForTodo} from './projectProgress';
@@ -33,7 +34,7 @@ export interface BoardResult {
 }
 export interface BoardCard {
   key: string; projectId?: string; taskId?: string; todoId?: string; noteId?: string;
-  project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string;
+  project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
   schedule?: AgendaEntry[];
@@ -132,6 +133,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   const byNote = new Map(notes.map(note => [note.id, note]));
   const represented = new Set<string>();
   const ownerOf=taskForTodo(projects,legacy);
+  const links=linkedTasks(projects,legacy);
   for (const snapshot of projects) {
     if (snapshot.project.deletedAt) continue;
     const register = projectRegister(snapshot, now);
@@ -139,7 +141,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
     const progressIndex = progressByTask(snapshot,{notes,lookup:ownerOf});
     const project = snapshot.project.name, projectId = snapshot.project.id;
     for (const node of register.children) {
-      if (!node.taskId || node.bucket === 'cancelled') continue;
+      if (!node.taskId || node.bucket === 'cancelled' || snapshot.collaboration?.tasks[node.taskId]?.archived) continue;
       const task = snapshot.tasks[node.taskId];
       const progress:ScheduleProgress[] = [...(progressIndex.get(task.id)??[])];
       const sources: BoardSource[] = [];
@@ -190,7 +192,8 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         (attentionItem?.executorId ? 'agent' : attention?.itemId ? undefined : task.owner);
       const owners = new Set<BoardOwner>();
       if (task.owner) owners.add(task.owner);
-      const agentId = node.agentId || task.noteWork?.agentId;
+      const agentId = node.agentId || task.noteWork?.agentId || task.plannedAgentId || task.scheduleDispatch?.agentId;
+      const agentIds = new Set<string>(agentId?[agentId]:[]);
       if (agentId) owners.add('agent');
       const agents = new Set<string>();
       if (agentId) agents.add(snapshot.agents.find(agent => agent.id === agentId)?.name || agentId);
@@ -198,6 +201,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
         const assigned = snapshot.orchestrations?.[task.id]?.items[child.itemId!]?.owner;
         if (assigned && assigned !== 'unassigned') owners.add(assigned);
         if (child.agentId) {
+          agentIds.add(child.agentId);
           owners.add('agent');
           agents.add(snapshot.agents.find(agent => agent.id === child.agentId)?.name || 'AI');
         }
@@ -206,7 +210,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       const ownerName = [owners.has('me') && '我', owners.has('agent') && ([...agents].join('、') || 'AI'), owners.has('unassigned') && '待分派'].filter(Boolean).join(' · ');
       const at = [task.createdAt, task.completion?.at, task.manualClosure?.at, node.query?.confirmedAt ?? node.query?.at, progress.at(-1)?.at, results[0]?.at].filter((s): s is string => !!s).sort().at(-1)!;
       const planning=planningTask(snapshot,task.id);
-      cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,state,owners:[...owners],ownerName,at,
+      cards.push({key:node.key,projectId,project,subproject:taskScope(snapshot,task).subprojectName,taskId:task.id,title:taskDisplayTitle(task, results.map(result=>result.title)),queryLabel:node.query?.label,state,owners:[...owners],ownerName,agentIds:[...agentIds],at,
         due:planning.end ?? task.due?.date,priority:planning.priority,reason,attention,attentionOwner,
         progress,sources,results,steps:children.map((child,index) => ({id:child.itemId!, title:child.title,state:child.state,bucket:signals[index+1].state,owner:child.owner,priority:planningTask(snapshot,task.id,child.itemId).priority}))});
     }
@@ -224,7 +228,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
   for (const note of notes) {
     for (const todo of note.todos ?? []) {
       const key = noteKey(note.id,todo.id);
-      if (represented.has(key)) continue;
+      if (represented.has(key)||links.resolve(note.id,todo.id)) continue;
       const progress = todo.progress ?? [];
       const outcome = todo.outcome;
       const noteResult = outcome && {at:outcome.at,text:outcome.text || outcome.files?.map(f=>f.name).join('、') || outcome.url || ''};
@@ -252,6 +256,10 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       : byKey.get(JSON.stringify([entry.projectId, 'plan', entry.planId]));
     if (parent) {
       (parent.schedule ??= []).push(entry);
+      if(entry.linkedTask?.task===parent.taskId&&entry.linkedTask?.project===parent.projectId&&entry.timeSource==='manual'&&entry.timing==='immediate')
+        parent.due=new Date(entry.at).toISOString();
+      if(entry.linkedTask?.plan&&entry.linkedTask.task===parent.taskId&&entry.linkedTask.project===parent.projectId)
+        parent.due=new Date(entry.at).toISOString();
     }
   }
   // A follow-up on a delegated note belongs beside its parent. Resolve by stable

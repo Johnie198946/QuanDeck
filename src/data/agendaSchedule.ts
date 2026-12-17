@@ -1,3 +1,4 @@
+import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
 import {planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
 import { isAgentTaskPlan, taskScheduleAt, taskReminder, type AgentReminder } from './agentScheduleTime';
@@ -7,11 +8,13 @@ import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } fro
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
 import type { PlanItem, Snapshot } from './types';
 import { taskCloseouts } from './taskCloseout';
-import { isDiscarded } from './taskClosure';
+import { closureLabel,isDiscarded } from './taskClosure';
 import { currentReceiptRepair } from './automaticReceiptRepair';
 
 export type AgendaEntry = {
   key: string;
+  linkedTask?:{project:string;task:string;plan?:string};
+  splitStatus?:string;
   title: string;
   source: string;
   subproject?: string;
@@ -40,7 +43,7 @@ export type AgendaEntry = {
   taskUpdate?: {status:string; text:string; artifactId?:string};
 } & ({ noteId: string; todoId: string } | { projectId: string; planId: string; taskId?: string });
 
-/** Also used after Electron combines its independently cached note and project projections. */
+/** Multiple schedule sources can describe the same uniquely identified reminder. */
 export function combineNoteAppointments(entries: AgendaEntry[]): AgendaEntry[] {
   if (!entries.some(row => row.noteMirror)) return entries;
   const notes = new Map<string, AgendaEntry | null>();
@@ -58,24 +61,35 @@ export function combineNoteAppointments(entries: AgendaEntry[]): AgendaEntry[] {
     const note = notes.get(key);
     if (!note || !plan || plan.at !== note.at) continue;
     hidden.add(plan);
+    const shared=note.linkedTask?.plan&&'planId' in plan&&note.linkedTask.plan===plan.planId&&note.linkedTask.project===plan.projectId;
     merged.set(note, {...note, mirroredPlanKey:plan.key,
-      progress:mergeScheduleProgress(note.progress, plan.progress)});
+      ...(shared&&{title:plan.title,taskUpdate:plan.taskUpdate??note.taskUpdate,subproject:plan.subproject,
+        source:plan.source,dayEnd:plan.dayEnd??note.dayEnd}),
+      progress:mergeScheduleProgress(note.progress, plan.progress?.filter(point=>!note.progress?.some(item=>item.id===point.id)))});
   }
   return hidden.size ? entries.filter(row => !hidden.has(row)).map(row => merged.get(row) ?? row) : entries;
 }
 
 export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): AgendaEntry[] {
   const entries: AgendaEntry[] = [];
+  const links=linkedTasks(notes.length?projects:[]);
+  const matched=new Map<string,string>();
   const dayEndNotes = new Map<string,number>();
   let ownerOf: ReturnType<typeof taskForTodo> | undefined;
   for (const note of notes) {
-    for (const todo of Array.isArray(note.todos) ? note.todos : []) {
+    for (const todo of links.todos(note.id,Array.isArray(note.todos)?note.todos.filter(t=>!!t?.id):[])) {
       if (!todo?.id || typeof todo.text !== 'string') continue;
       const at = Date.parse(todo.dueAt);
       if (!Number.isFinite(at)) continue;
       const dayEnd = noteDueEndsDay(todo,note.updatedAt);
       const key = 'note:' + note.id + ':' + todo.id;
       if (dayEnd) dayEndNotes.set(key,at);
+      const link=!todo.follows?links.resolve(note.id,todo.id):undefined;
+      if(link?.archived)continue;
+      const appointment=link?.appointment;
+      const single=link?.single;
+      const join=appointment&&single&&Date.parse(appointment.reminder?.at??'')===at?appointment.id:undefined;
+      if(join&&single)matched.set(JSON.stringify([single.snapshot.project.id,join]),key);
       const legacy = todo.followup;
       const history = legacy?.progress?.map(row => ({...row, id:'legacy:'+row.id})) ?? [];
       if (legacy?.note && todo.completedAt)
@@ -84,7 +98,10 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       entries.push({ ...(dayEnd && {dayEnd:true}), key, noteId: note.id, todoId: todo.id,
         ...(todo.follows && {followup: true, linkedId: todo.id, progressId: todo.follows.progressId,
           parentKey: (todo.follows.legacy ? 'followup:' : 'note:') + note.id + ':' + todo.follows.parentId}),
-        title: todo.scheduleTitle ?? todo.text, source: note.title || '未命名笔记', at, done: !!todo.completedAt, completedAt: todo.completedAt, progress: mergeScheduleProgress(todo.progress,history) });
+        title: todo.scheduleTitle ?? todo.text, source: note.title || '未命名笔记', at, done:link?link.done:!!todo.completedAt, completedAt:link?link.completedAt:todo.completedAt,
+        ...(link?.single?{linkedTask:{project:link.single.snapshot.project.id,task:link.single.task.id,plan:join},
+          taskUpdate:{status:link.status,text:link.single.task.manualClosure?.note??'',artifactId:link.single.artifactId}}:link?{splitStatus:link.status}:{}),
+        progress: mergeScheduleProgress(todo.progress,[...history,...links.progress(note.id,todo.id).map(({at,text,id})=>({at,text,id,source:'progress' as const}))]) });
     }
   }
   for (const project of projects) {
@@ -92,9 +109,12 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
     const closeouts = project.plans.some(plan=>isAgentTaskPlan(project,plan)) ? taskCloseouts(project) : undefined;
     const agentProgress = closeouts && agentScheduleProgress(project.collaboration);
     const resolvePlan=planRoots(project);
+    const rootCounts=new Map<string,number>();
+    for(const plan of project.plans)if(plan.taskId&&!plan.workItemId&&!plan.follows&&!plan.cancelled)
+      rootCounts.set(plan.taskId,1+(rootCounts.get(plan.taskId)??0));
     const parents = new Set(project.plans.flatMap(plan => plan.follows && !plan.cancelled ? [plan.follows.parentId] : []));
     for (const plan of project.plans) {
-      if (plan.cancelled || (plan.taskId && (project.collaboration?.tasks[plan.taskId]?.archived || needsSplitReview(project,project.tasks[plan.taskId])))) continue;
+      if (plan.cancelled || project.collaboration?.tasks[resolvePlan(plan)?.taskId??'']?.archived || (plan.taskId && (project.collaboration?.tasks[plan.taskId]?.archived || needsSplitReview(project,project.tasks[plan.taskId])))) continue;
       let at: number;
       try { at = taskScheduleAt(project,plan); }
       catch { continue; } // One obsolete time, including a skipped DST hour, cannot hide other items.
@@ -106,29 +126,31 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       const additions:AgendaProgress[]=parent?writtenProgress(parent).map(({id,at,text})=>({id,at,text,source:'progress'})):[];
       const current = task && closeouts && isAgentTaskPlan(project,plan) ? closeouts.get(task.id)?.root : undefined;
       const record = task && project.collaboration?.tasks[task.id];
-      const cancelled = task?.schedulePlanId===plan.id && !current?.accepted && (!!task?.manualClosure || record?.archived || record?.status === 'cancelled');
+      const closed=task&&!plan.workItemId&&!plan.follows?task.manualClosure:undefined;
+      const cancelled = isDiscarded(closed)||!closed && task?.schedulePlanId===plan.id && !current?.accepted && (record?.archived || record?.status === 'cancelled');
       const repair = current?.artifactId && !current.accepted && !cancelled ? currentReceiptRepair(project, task!.id) : undefined;
       const legacyDone=!!current && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
-      const status = plan.completedAt ? '日程已完成' : current?.query ? current.query.label : current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? (isDiscarded(task?.manualClosure) ? '已废止' : '已取消')
+      const status = closed ? closureLabel(closed) : plan.completedAt ? '日程已完成' : current?.query ? current.query.label : current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? '已取消'
         : repair?.state === 'needs_help' || record?.status === 'blocked' ? '受阻'
         : repair?.state === 'pending' || repair?.state === 'sent' ? '补齐中'
         : record?.status === 'running' ? '进行中' : current?.returned ? '待返工' : current?.label;
-      const fact = plan.completedAt ? plan.outcomeText ?? '' : current?.query ? current.query.text : cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';
+      const fact = closed ? closed.note??'' : plan.completedAt ? plan.outcomeText ?? '' : current?.query ? current.query.text : cancelled ? task?.manualClosure?.note ?? '' : repair?.reason || record?.blockReason || '';
       const item = plan.taskId && plan.workItemId ? project.orchestrations?.[plan.taskId]?.items[plan.workItemId] : undefined;
       if (plan.taskId && !task || plan.workItemId && !item || item?.status === 'cancelled') continue;
-      const completion = plan.completedAt ?? current?.query?.confirmedAt ?? (legacyDone ? task?.completion?.at : current ? current.accepted && project.collaboration?.reviews.find(review=>review.submissionId===record?.latestSubmissionId && review.verdict==='accepted')?.at || undefined : (item ? item.completedAt : task?.completion?.at));
+      const completion = closed?.at ?? plan.completedAt ?? current?.query?.confirmedAt ?? (legacyDone ? task?.completion?.at : current ? current.accepted && project.collaboration?.reviews.find(review=>review.submissionId===record?.latestSubmissionId && review.verdict==='accepted')?.at || undefined : (item ? item.completedAt : task?.completion?.at));
       // A legacy completion recorded only as HH:mm has no reliable calendar day.
       const completedAt = completion && /^\d{4}-\d\d-\d\dT/.test(completion) && Number.isFinite(Date.parse(completion)) ? completion : undefined;
       const reminder = plan.timing === 'immediate' ? (task ? taskReminder(project,task,plan) : plan.reminder) : undefined;
-      const sourceKey = reminder?.source === 'note' ? reminder.sourceKey : undefined;
+      const shared=matched.get(JSON.stringify([project.project.id,plan.id]));
+      const sourceKey = shared??(reminder?.source === 'note' ? reminder.sourceKey : undefined);
       // Require the persisted source AND unique task ownership. A renamed, rescheduled,
       // delegated or independently worked appointment must keep its own controls.
-      let noteMirror = false;
-      if (sourceKey && task?.owner === 'me' && task.schedulePlanId === plan.id && !isAgentTaskPlan(project,plan) &&
+      let noteMirror = !!shared;
+      if (!shared && sourceKey && task?.owner === 'me' && task.schedulePlanId === plan.id && !isAgentTaskPlan(project,plan) &&
         !plan.workItemId && !plan.follows && !parents.has(plan.id) && !plan.minutes && !plan.calendarEvent &&
         !plan.scheduleTitle && !plan.scheduleDayEndAt && !plan.progress?.length && !plan.outcomeText &&
-        !plan.manualStartedAt && !plan.manualActual?.length && !plan.actual?.length && !cancelled && !completion) {
+        !plan.manualStartedAt && !plan.manualActual?.length && !plan.actual?.length && !cancelled && !plan.completedAt) {
         const ref = task.inputs?.find(input => {
           const src = input.noteSource;
           return src?.todoId && 'note:' + src.noteId + ':' + src.todoId === sourceKey;
@@ -140,14 +162,16 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
         }
       }
       const dayEnd = Date.parse(plan.scheduleDayEndAt ?? '') === at || (sourceKey && dayEndNotes.get(sourceKey) === at);
-      entries.push({ ...(noteMirror && {noteMirror:true as const}), ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
+      const linkedTask=task&&!plan.workItemId&&!plan.follows&&(plan.id===task.schedulePlanId||!task.schedulePlanId&&rootCounts.get(task.id)===1)
+        ? {project:project.project.id,task:task.id}:undefined;
+      entries.push({ ...(linkedTask&&{linkedTask}), ...(noteMirror && {noteMirror:true as const}), ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
-        ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
+        ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (task?.schedulePlanId===plan.id&&!plan.workItemId?task.title:current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
         ...(reminder && reminder.source !== 'default' && {remindAt:at,timeSource:reminder.source,reminderSourceKey:sourceKey}),
         ...(plan.timing==='immediate' && task?.firstExecutionAt && {startedAt:Date.parse(task.firstExecutionAt)}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
         ...(current && plan.timing === 'immediate' && task && {createdAt: Date.parse(task.createdAt)}),
-        ...(current && status && {taskUpdate:{status,text:fact.split(/[。！？\n]/u)[0].slice(0,80),artifactId:!repair && (current.pending || current.accepted) ? current.artifactId : undefined}}),
-        ...(cancelled && {cancelled: true as const}), done: !!plan.completedAt || (current ? (current.accepted || !!current.query?.confirmed || legacyDone) : planFinished(plan, project)), completedAt, progress: mergeScheduleProgress(plan.progress, [...additions,...(current && task ? agentProgress?.get(task.id)??[] : [])]) });
+        ...((current||closed) && status && {taskUpdate:{status,text:fact.split(/[。！？\n]/u)[0].slice(0,80),artifactId:current && !closed && !repair && (current.pending || current.accepted) ? current.artifactId : undefined}}),
+        ...(cancelled && {cancelled: true as const}), done: !!closed || !!plan.completedAt || (current ? (current.accepted || !!current.query?.confirmed || legacyDone) : planFinished(plan, project)), completedAt, progress: mergeScheduleProgress(plan.progress, [...additions,...(current && task ? agentProgress?.get(task.id)??[] : [])]) });
     }
   }
   return combineNoteAppointments(entries).sort((a, b) => Number(a.done) - Number(b.done) || a.at - b.at || a.key.localeCompare(b.key));

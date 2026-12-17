@@ -5,7 +5,7 @@ import type {OutputAttachment,Snapshot,Task} from './types';
 import type {NoteDispatchRegistration} from './noteWorkSharing';
 
 export interface Subproject {id:string;name:string}
-export interface SubprojectTask {title:string;goal:string;owner:'me'|'agent'}
+export interface SubprojectTask {title:string;goal:string;owner:'me'|'agent';deliverable?:string;criteria?:string[]}
 export interface SubprojectPlan {groups:{name:string;tasks:SubprojectTask[]}[]}
 export interface NoteOrganization {
   expectedRevision:number;
@@ -43,7 +43,11 @@ export function readSubprojectPlan(data:unknown):SubprojectPlan {
       if(titles.has(fold(title)))throw Error('「'+name+'」中有同名任务，请合并后重试。');
       titles.add(fold(title));
       if(task.owner!=='me' && task.owner!=='agent')throw Error('请标明每项任务由自己还是 Agent 负责。');
-      return {title,goal:line(task.goal,'任务目标',1800),owner:task.owner};
+      if(task.criteria!==undefined&&(!Array.isArray(task.criteria)||task.criteria.length<1||task.criteria.length>6))
+        throw Error('请为「'+title+'」填写 1 到 6 条验收标准。');
+      return {title,goal:line(task.goal,'任务目标',1800),owner:task.owner,
+        ...(task.deliverable!==undefined&&{deliverable:line(task.deliverable,'预期成果',600)}),
+        ...(task.criteria!==undefined&&{criteria:task.criteria.map(item=>line(item,'验收标准',300))})};
     });
     return {name,tasks};
   });
@@ -93,11 +97,12 @@ export function placeTask(snapshot:Snapshot,task:Task,settings:NoteOrganization)
 function createItem(snapshot:Snapshot,name:string,spec:SubprojectTask,request:string) {
   const scope=scopeOf(snapshot,name);
   const created=applyCollaboration(snapshot,{type:'create_task',projectId:snapshot.project.id,idempotencyKey:request,
-    payload:{title:spec.title,goal:spec.goal,owner:spec.owner}},{kind:'human'});
+    payload:{title:spec.title,goal:spec.goal,owner:spec.owner,...(spec.criteria&&{criteria:spec.criteria})}},{kind:'human'});
   if(!created.ok || !created.resourceId)throw Error(created.message || '未能创建子任务。');
   const task=snapshot.tasks[created.resourceId];
   if(!task)throw Error('该任务已移除，请核对项目。');
   task.subprojectId=scope.id;
+  if(spec.deliverable||spec.criteria)task.brief={background:spec.goal,plan:'',deliverable:spec.deliverable??'',criteria:spec.criteria??[]};
   if(spec.owner==='me')task.personalChecklist=true;
   return task;
 }
@@ -121,6 +126,7 @@ export function editSubproject(snapshot:Snapshot,edit:SubprojectEdit,eventId:str
     if(!result.ok)throw Error(result.message||'任务未更新。');
     const saved=snapshot.tasks[edit.taskId];
     saved.title=title;
+    if(saved.brief)saved.brief={...saved.brief,background:goal};
     snapshot.collaboration!.tasks[saved.id].title=title;
     if(agentId){saved.plannedAgentId=agentId;delete saved.personalChecklist;}
     else {saved.personalChecklist=true;delete saved.plannedAgentId;}
@@ -187,7 +193,8 @@ export function createSplitTasks(snapshot:Snapshot,origin:Pick<NoteTaskOrigin,'k
       ...(files.length && {attachments:structuredClone(files)}),...(origin.noteImageIds && {noteImageIds:origin.noteImageIds}),
       ...(origin.logic?.length && {noteLogic:structuredClone(origin.logic)}),
       ...(origin.customTags?.length && {noteCustomTags:structuredClone(origin.customTags)}),
-      text:[origin.noteSource?'来自笔记《'+origin.title+'》':'项目拆分 · '+origin.title,text,'子项目 · '+group.name,'本项任务 · '+spec.title,spec.goal].join('\n')}];
+      text:[origin.noteSource?'来自笔记《'+origin.title+'》':'项目拆分 · '+origin.title,text,'子项目 · '+group.name,'本项任务 · '+spec.title,spec.goal,
+        spec.deliverable&&'交付：'+spec.deliverable,spec.criteria&&'验收标准：'+spec.criteria.join('；')].filter(Boolean).join('\n')}];
     tasks.push(task.id);
   }
   return {ok:true,taskId:tasks[0],createdCount:tasks.length,groupCount:plan.groups.length,

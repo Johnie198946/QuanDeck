@@ -9,7 +9,7 @@ export function configuredAnalysisConnection(profiles, connections, agentId) {
 export function isAnalysisReceipt(receipt, request, contextPolicy = 'new-isolated-session') {
   const linkPolicies = {codex:'native-web-search', claude:'native-web-fetch'};
   const selection = request.kind === 'note-question' && request.noteThread?.selectionSession;
-  const search = request.kind === 'flight-lookup' || (selection && request.noteAgentWeb);
+  const search = request.kind === 'guide-photos' || request.kind === 'flight-lookup' || (selection && request.noteAgentWeb);
   const expectedPolicy = request.agentRelay ? 'agent-defaults' : search && request.tool !== 'dsh'
     ? 'native-web-search' : selection && request.noteLinks?.length
     ? linkPolicies[request.tool] ?? policies[request.tool] : policies[request.tool];

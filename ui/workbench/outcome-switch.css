@@ -1,0 +1,5 @@
+.qo-choice {display:inline-flex;align-items:center;gap:2px;box-shadow:inset 0 0 0 1px var(--qr-line,#e8e8e6);border-radius:22px;padding:3px;background:var(--qr-surface,#fff);width:max-content;max-width:100%}
+.qo-choice>button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 13px;border-radius:19px;font-size:13px;font-weight:570;line-height:1.4;color:var(--qr-muted,#666);white-space:nowrap}
+.qo-choice>button:hover{background:var(--qr-hover,#f5f6f4)}
+.qo-choice>button[aria-pressed=true]{background:var(--qr-ink,#191b19);color:var(--qr-surface,#fff)}
+@media(max-width:450px){.qo-choice>button{padding-inline:10px}}

@@ -85,3 +85,23 @@
 .qn-turn-picker label {max-width:235px;margin-right:auto;}
 .qn-turn-picker + .qn-question-turns .qn-comment-meta time,
 .qn-turn-picker + .qn-question-turns [data-result-kind="task"] .qn-comment-author {display:none;}
+
+/* The editor holds the narrative. The margin keeps its key points and anchors. */
+.qr-reading-main [data-note-result-tray] .qnr-record[data-expanded=true] {
+  color:var(--qr-ink);background:var(--qr-surface,#fff);border:1px solid var(--qr-line);border-radius:18px;
+}
+.qr-reading-main [data-note-result-tray] .qnr-record[data-expanded=true] .qnr-record-body {
+  border-top:0;padding-top:0;margin:0 clamp(16px,2cqi,28px);line-height:1.8;
+}
+.qr-reading-main [data-note-result-tray] .qnr-record[data-expanded=true] .qnr-record-head {
+  padding:16px clamp(16px,2cqi,28px) 7px;color:var(--qr-muted);
+}
+.qr-reading-main .qnr-record .qnr-reading-actions {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:16px}
+.qr-reading-main .qnr-record .qnr-reading-actions:empty {display:none}
+.qr-reading-main .qnr-record .qnr-reading-actions>.qnr-text-edit{flex-basis:100%;order:2}
+.qr-reading-main .qnr-record .qnr-reading-actions>button {font-size:13px;margin:0;color:var(--qr-muted);display:inline-flex;align-items:center;gap:5px;min-height:30px}
+.qr-reading-main [data-note-result-tray] .qnr-record .qr-message-comment {display:inline-flex;align-items:center;gap:5px;padding:5px 13px;background:#edf4ee;color:#24573e;font-size:13px;border-radius:999px;margin-inline-start:auto}
+.qr-reading-main [data-note-result-tray] .qnr-record .qr-message-comment:hover{background:#dbeade}
+.qr-reading-main .qnr-record :is(.qd-result-prose,.qd-answer-body){font-size:15px;line-height:1.83;overflow-wrap:anywhere}
+.qr-reading-main .qnr-record :is(.qd-result-prose,.qd-answer-body) :is(h1,h2,h3,h4){font-size:17px;line-height:1.5;margin-block:1.4em .5em;letter-spacing:-.01em}
+.qr-reading-main .qnr-record :is(.qd-result-prose,.qd-answer-body) :is(li+li){margin-block-start:.38em}

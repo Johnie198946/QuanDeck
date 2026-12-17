@@ -1,3 +1,5 @@
+import {ProjectPurpose} from '../projects/ProjectPurpose';
+import {suggestOutcomeTemplate,type OutcomeNoteTemplate} from '../../data/outcomeNoteTemplate';
 import {useEffect,useRef,useState} from 'react';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import type {Snapshot} from '../../data/types';
@@ -12,6 +14,8 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
   const requestId=useRef(crypto.randomUUID());
   const pending=useRef(false);
   const [project,setProject]=useState(initialProject ?? (projects.length ? '' : 'new'));
+  const [goal,describe]=useState('');
+  const [template,chooseTemplate]=useState<OutcomeNoteTemplate>();
   const [projectName,setProjectName]=useState('');
   const [created,setCreated]=useState<string>();
   const [step,setStep]=useState(projectLocked && initialProject ? 2 : 1);
@@ -29,7 +33,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
       const brief=readTaskBriefFields({...fields,criteria:fields.criteria.split(/\r?\n/u)});
       let id=created ?? chosen?.project.id;
       if(!id){
-        const result=await api.createProject({name:projectName.trim(),requestId:requestId.current});
+        const result=await api.createProject({name:projectName.trim(),description:goal.trim(),outcomeNoteTemplate:template??suggestOutcomeTemplate(projectName,goal),requestId:requestId.current});
         if(!result.ok || !result.projectId)throw Error(result.message || '项目创建失败。');
         id=result.projectId;setCreated(id);
       }
@@ -52,6 +56,10 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,onCl
           <option value="new">＋ 新建项目</option>
         </select></label>
         {project==='new' && <label>项目名称<input value={projectName} disabled={!!created} required maxLength={100} onChange={event=>setProjectName(event.currentTarget.value)}/></label>}
+        {project==='new'&&<>
+          <label>想用这个项目做什么？<textarea placeholder="例如，跟踪进度并持续整理交付资料" maxLength={500} rows={2} disabled={!!created} value={goal} onChange={e=>describe(e.target.value)}/></label>
+          <ProjectPurpose name={projectName} goal={goal} value={template} onChange={chooseTemplate} disabled={!!created}/>
+        </>}
       </div> : <div className="qh-task-fields">
         <label>任务名称<input ref={titleFocus} value={title} required maxLength={120} onChange={event=>setTitle(event.currentTarget.value)}/></label>
         {([['background','任务背景'],['plan','方案'],['deliverable','输出物'],['criteria','交付标准']] as const).map(([key,label])=>

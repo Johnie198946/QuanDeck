@@ -41,7 +41,7 @@ async function send(text){
 }
 
 const fixture=process.env.QUANDECK_OUTLINE_FIXTURE;
-const task=(title,owner='agent')=>({title,goal:title+'，限定为软件体验。',owner});
+const task=(title,owner='agent')=>({title,goal:title+'，限定为软件体验。',owner,deliverable:'带截图的体验记录',criteria:['包含测试设备和步骤','标明复核结果']});
 const groups=[
   {name:'视觉体验升级',tasks:[task('编制界面优化清单'),task('评审界面优化清单','me')]},
   {name:'竞品对比',tasks:[task('准备竞品对比表'),task('复核对比表','me')]},
@@ -84,6 +84,10 @@ try{
     }]}));
     document.addEventListener('DOMContentLoaded',()=>{
       window.quandeckDesktop.planNoteSubprojects=async request=>{
+        if(window.simulateTimeout){
+          window.simulateTimeout=false;
+          throw Error("Error invoking remote method 'note-task:plan': Error: 源端 account/read 超时，受理结果未知");
+        }
         const calls=JSON.parse(sessionStorage.getItem('planning-requests')||'[]');
         sessionStorage.setItem('planning-requests',JSON.stringify([...calls,request]));
         return answers[request.previous?request.previous.history.length+1:0];
@@ -100,7 +104,15 @@ try{
   assert.equal(await clarify.locator('.qo-thinking li').count(),3);
   await fit(clarify);await screenshot('questions');
   await clarify.getByLabel('补充背景').fill(background);
-  await button('发送背景',clarify).click();
+  assert.equal(await clarify.locator('.qo-send').count(),0);
+  await page.evaluate(()=>{window.simulateTimeout=true;});
+  await button('补充并继续',clarify).click();
+  await clarify.getByRole('alert').getByText(/检查 Agent 连接/).or(clarify.locator('p[role=alert]').filter({hasText:'检查 Agent 连接'})).first().waitFor();
+  assert.doesNotMatch(await clarify.innerText(),/note-task:plan|account\/read|受理结果未知/);
+  await page.keyboard.press('Escape');
+  await notice.click();
+  assert.equal(await clarify.getByLabel('补充背景').inputValue(),background);
+  await button('补充并继续',clarify).click();
   await review.waitFor();
   assert.equal(await review.getByLabel(/^任务名称 /).count(),6);
   await button('稍后继续',review).click();
@@ -120,6 +132,13 @@ try{
   await button('移除子项目 暂存',review).click();
   await button('添加任务',review).click();
   await button('移除任务 1.3',review).click();
+  await review.getByLabel('任务名称 1.1').fill('');
+  await review.getByLabel('预期成果 1.1').fill('复核表与截图');
+  await review.getByLabel('验收标准 1.1').fill('覆盖两个设备\n附上截图');
+  await review.getByLabel('修订拆分目标').fill('聚焦首次体验');
+  await page.reload();await button('首页').click();await notice.click();
+  assert.equal(await review.getByLabel('任务名称 1.1').inputValue(),'');
+  assert.equal(await review.getByLabel('修订拆分目标').inputValue(),'聚焦首次体验');
   await review.getByLabel('任务名称 1.1').fill('核对首屏体验');
   await review.getByLabel('负责人 1.1').selectOption('me');
   await review.getByLabel('完成条件 1.1').fill('留存人工复核结论');
@@ -132,11 +151,15 @@ try{
   await button('升级记录',review).click();await editor.getByText(paragraph,{exact:true}).waitFor();
   await notice.click();
   await button('确认创建 8 项任务',review).click();
+  await button('查看任务台账').waitFor();
   await button('查看子项目').click();await group.waitFor();
   const after=await snapshot();
   assert.deepEqual([after.drafts,after.groups,after.tasks,after.calls,after.sessions],[0,3,8,0,0]);
   assert.ok(after.messages.every(text=>text.includes('不改硬件')&&!text.includes('出差凭证')));
   assert.equal(after.board.length,8);
+  const edited=after.messages.find(text=>text.includes('核对首屏体验'));
+  assert.match(edited,/用户修订的目标\n聚焦首次体验/);
+  assert.match(edited,/交付：复核表与截图\n验收标准：覆盖两个设备；附上截图/);
   assert.equal(after.agenda.length,8);
   const requests=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('planning-requests')));
   assert.equal(requests.length,3);
@@ -144,6 +167,18 @@ try{
   assert.equal(requests[2].answer,refinement);
   assert.equal(requests[0].source,paragraph);
   await button(/三分钟演示/,group).click();await current.waitFor();
+  if(!fixture){
+    const card=current.locator('.qsub-read').first();
+    assert.equal(await card.locator('.qd-agent-logo img').count(),1);
+    await card.click();
+    const taskView=page.locator('dialog.qps-task-drawer:modal');
+    await taskView.getByRole('tab',{name:'目标与验收',selected:true}).waitFor();
+    assert.equal(await taskView.getByRole('tab',{name:'进展记录'}).count(),0);
+    await taskView.getByText('带截图的体验记录',{exact:true}).waitFor();
+    await taskView.getByText('包含测试设备和步骤',{exact:true}).first().waitFor();
+    await screenshot('before-start');
+    await button('关闭任务面板',taskView).click();
+  }
   await button('管理',project).click();
   await button('添加任务',project).click();
   await project.getByLabel('任务名称',{exact:true}).fill('汇总截图');
@@ -172,6 +207,19 @@ try{
   assert.equal(started.sessions,2);
   assert.equal(started.states.filter(([,state])=>state==='running').length,4);
   await screenshot('started');
+  if(!fixture){
+    const discard=button('废止任务 · 彩排三分钟演示',current);
+    await discard.click();
+    const confirmation=page.getByRole('dialog',{name:'废止任务？'});
+    await button('取消',confirmation).click();
+    assert.equal((await snapshot()).board.length,8);
+    await discard.click();
+    await button('确认废止',confirmation).click();
+    await discard.waitFor({state:'detached'});
+    const dropped=await snapshot();
+    assert.deepEqual([dropped.board.length,dropped.agenda.length,dropped.tasks],[8,8,9]);
+    assert.equal(dropped.states.find(([title])=>title==='彩排三分钟演示')[1],'cancelled');
+  }
   await page.evaluate(async()=>{
     window.noteDispatchEmit({id:'draft-finished',sequence:1,sessionId:'isolated-session',runId:'isolated-run',
       at:new Date().toISOString(),status:'done',turnCompleted:true,reply:{id:'draft-1',text:'三分钟演示的首稿已完成，请检查切换过程。'}});

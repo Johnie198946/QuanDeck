@@ -100,7 +100,8 @@ async function test(){
       const group=subprojectOverview(copy).groups[0];
       const row=group.tasks.find(x=>x.task.id===taskId)!;
       const card=homeBoardCards([copy],[],new Map(),Date.now()).find(x=>x.taskId===taskId)!;
-      const slot=scheduleEntries([],[copy]).find(x=>x.title===task.title||x.title===title)!;
+      const slot=scheduleEntries([],[copy]).find(x=>'taskId' in x&&x.taskId===taskId)!;
+      assert.equal(slot.title,copy.tasks[taskId].title,'日程跟随当前任务标题');
       const ledger=JSON.parse(exportCollaboration(copy).json).taskRegister.rows.find((x:{key:string})=>x.key===taskId);
       return [row.label,card.state,slot.taskUpdate?.status,ledger.state,slot.done,row.done,group.running];
     }

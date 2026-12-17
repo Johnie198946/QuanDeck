@@ -1,3 +1,4 @@
+import {TaskDispositionButton} from '../../src/components/projects/TaskDispositionButton';
 import {SaveTaskToLibrary} from '../../src/components/settings/MarkdownVaultSettings';
 import { DeleteWorkButton } from '../../src/components/projects/DeleteWorkButton';
 import { ProjectSpacePlanning } from './ProjectSpacePlanning';
@@ -390,10 +391,10 @@ function TaskExecutionButton({snapshot,branch,agentChoice,onSetup,onExecuting,cl
       onExecuting(false);
     }
   }
-  return <button className="qps-task-execution" type="button" aria-label={label}
+  return <button className="qps-task-execution" data-start={!branch.started && action?.kind==='start'||undefined} type="button" aria-label={label}
     title={available?label:api.mode!=='live'?'请在已连接 Agent 的桌面端操作':'当前状态下不可操作'}
     disabled={busy || !available} aria-busy={busy || undefined} onClick={()=>void run()}>
-    <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={18}/>
+    <Icon name={running && action?.kind!=='handoff'?'pause':'play'} size={16}/>{!branch.started&&action?.kind==='start'&&<span>开始任务</span>}
   </button>;
 }
 
@@ -447,10 +448,15 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPress=useRef(false);
   const title = useId();
-  const tabs = ['进展记录', '任务成果', '验收标准', ...(management ? ['任务处理'] : [])];
+  const labels = ['进展记录', '任务成果', '目标与验收', '任务处理'];
   const stream=useTaskStream(branch);
   const [selectedTab, setActive] = useState(()=>stream.running && !initialReportId && initialTab===1 ? 0 : initialTab);
-  const active=selectedTab===3 && !management ? 0 : selectedTab;
+  const failedDispatch=!branch.itemId&&interruptedDispatch(snapshot,branch.taskId);
+  const started=branch.started||stream.running||!!initialReportId||!!failedDispatch;
+  const pinnedReply=!branch.itemId&&currentRelayReply(snapshot,branch.taskId);
+  const hasDiscardAction=!!failedDispatch || (pinnedReply && !pinnedReply.confirmed);
+  const tabs=[2,...(started?[0,1]:[]),...(management?[3]:[])];
+  const active=tabs.includes(selectedTab)?selectedTab:started?0:2;
   const [setupMessage,setSetupMessage]=useState('');
   const [agentChoice,setAgentChoice]=useState('');
   const [editingPlan,setEditingPlan]=useState(false);
@@ -543,7 +549,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       </div>
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
-        <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>
+        {started&&<TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>}
         {!isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
       <div className="qps-task-facts qd-header-controls"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
@@ -553,6 +559,10 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         </button>
         <SaveTaskToLibrary projectId={snapshot.project.id} taskId={task.id} itemId={item?.id}/>
         <TaskPriorityStatus snapshot={snapshot} taskId={task.id} itemId={item?.id}/>
+        {!item&&<>
+          <TaskDispositionButton key={task.id} snapshot={snapshot} taskId={task.id} action={branch.tone==='done'?'reopen':'complete'} disabled={executing}/>
+          {branch.tone!=='done'&&!hasDiscardAction&&<TaskDispositionButton snapshot={snapshot} taskId={task.id} disabled={executing} onSaved={onClose}/>}
+        </>}
         <DeleteWorkButton projectId={snapshot.project.id} taskId={task.id} workItemId={item?.id} title={branch.title}/>
       </div>
     </header>
@@ -576,16 +586,16 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       }}>补充要求并发给 AI <Icon name="arrow-right" size={12}/></button>}
     </section>}
     <div className="qps-task-tabs" role="tablist" aria-label="任务详情">
-      {tabs.map((label,index) => <button type="button" key={label} id={title+'-tab-'+index} role="tab"
+      {tabs.map((index,pos) => <button type="button" key={index} id={title+'-tab-'+index} role="tab"
         aria-selected={active===index} tabIndex={active===index?0:-1} aria-controls={title+'-panel'}
         onClick={() => setActive(index)} onKeyDown={event => {
-          const next = {ArrowLeft:(index+tabs.length-1)%tabs.length, ArrowRight:(index+1)%tabs.length, Home:0, End:tabs.length-1};
+          const next = {ArrowLeft:(pos+tabs.length-1)%tabs.length, ArrowRight:(pos+1)%tabs.length, Home:0, End:tabs.length-1};
           if (!(event.key in next) || event.altKey || event.ctrlKey || event.metaKey) return;
           event.preventDefault();
-          const nextIndex = next[event.key as keyof typeof next];
+          const nextIndex = tabs[next[event.key as keyof typeof next]];
           setActive(nextIndex);
           document.getElementById(title+'-tab-'+nextIndex)?.focus();
-        }}>{label}</button>)}
+        }}>{labels[index]}</button>)}
     </div>
     <div key={active} className="qps-task-drawer-body" id={title+'-panel'} role="tabpanel" tabIndex={0} aria-labelledby={title+'-tab-'+active}>
       {active===3 && management}
@@ -593,10 +603,6 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       {active===0 && <ActivityList stream={stream} key={branch.key} snapshot={snapshot} branch={branch} events={events} prefix={prefix} onMark={setMarkedEvent} openReport={openReport} cover={cover}/>}
       {active===1 && <ProjectSpaceTaskReport branch={branch} reportId={reportId} select={setReportId} expanded={expanded} toggle={recordModal ? ()=>setWideRecord(wide=>!wide) : sizing.max>sizing.min ? ()=>sizing.setWidth(expanded?sizing.min:sizing.max) : undefined} openRecord={openRecord}/>}
       {active===2 && <article className="qps-report qps-criteria-report" aria-label="任务验收标准">
-        <div className="qps-report-front"><header className="qps-report-mast">
-          <div className="qps-report-byline"><span className="qps-report-status">验收标准</span></div>
-          <h3>{branch.title}</h3><p>{snapshot.project.name}</p>
-        </header></div>
         <div className="qps-report-body">
           <TaskBriefCards snapshot={snapshot} task={task} item={item} row={row} run={run}
             renderCriteria={criteria=><ProjectSpaceCriteria criteria={criteria} scope={scope} projectId={snapshot.project.id} projectName={snapshot.project.name}/>}/>

@@ -173,9 +173,14 @@ function sendOnEnter(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
   if (send && !send.disabled) form?.requestSubmit(send);
 }
 
-export function NoteFollowUp({independent,onDraft,answer,projects,onDismiss,onAsk,previewComposer,busy}:{previewComposer?:boolean;independent?:boolean;onDraft?:(hasText:boolean)=>void;answer:Pick<NoteExpansion,'question'|'agentConnectionId'|'discussionProjectId'>;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
+export function NoteFollowUp({chatKey,independent,onDraft,answer,projects,onDismiss,onAsk,previewComposer,busy}:{chatKey?:string;previewComposer?:boolean;independent?:boolean;onDraft?:(hasText:boolean)=>void;answer:Pick<NoteExpansion,'question'|'agentConnectionId'|'discussionProjectId'>;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
-  const [question,setQuestion]=useState('');
+  const key=chatKey&&'quandeck.note-chat.'+chatKey;
+  const [question,setValue]=useState(()=>{try{return key&&sessionStorage.getItem(key)||'';}catch{return '';}});
+  function setQuestion(value:string){
+    setValue(value);
+    if(key)try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* Keep the live draft if storage is unavailable. */ }
+  }
   const annotations=useHtmlAnnotations();
   const {materials,picker,unavailableProject,projectId}=useQuestionContext(projects,answer.discussionProjectId,answer.agentConnectionId);
   const sameProject=projectId===(answer.discussionProjectId ?? '');
@@ -192,13 +197,13 @@ export function NoteFollowUp({independent,onDraft,answer,projects,onDismiss,onAs
   }
   const project = <>{picker}{unavailableProject && <small role="alert">请重新选择项目背景。</small>}</>;
   const field = {
-    'aria-label':independent?'另问一个问题':'追问', placeholder:independent?'就原文另问一个问题…':'还想问什么？', value:question,
+    'aria-label':chatKey&&independent?'新问题':independent?'另问一个问题':'追问', placeholder:chatKey&&independent?'想了解什么？':independent?'就原文另问一个问题…':'还想问什么？', value:question,
     onChange:(event:React.ChangeEvent<HTMLTextAreaElement>)=>{setQuestion(event.target.value);onDraft?.(!!event.target.value);},
   };
   if (previewComposer) return <div className="qpc-chat qr-note-chat-composer">
     <ChatComposer onSend={send} field={field} actions={project}
       before={<>{sameProject && <HtmlAnnotationChips disabled={busy}/>}{overflow && <p role="alert">所选批注超过 5000 个字符，请移除部分批注。</p>}</>}
-      send={<ChatSendButton aria-label={independent?'同时发送':'发送追问'} disabled={!canSend}/>}/>
+      send={<ChatSendButton aria-label={chatKey&&independent?'发送问题':independent?'同时发送':'发送追问'} disabled={!canSend}/>}/>
   </div>;
   return <dialog ref={ref} className="qd-handoff-dialog qd-followup" aria-label="追问这个回答" onCancel={onDismiss}>
     <form onSubmit={event=>{event.preventDefault();send();}}>

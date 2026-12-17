@@ -21,11 +21,11 @@ export type OutlineSource={
   origin?:Pick<NoteTaskOrigin,'title'|'key'|'noteSource'|'logic'|'customTags'|'noteImageIds'>;
 };
 export type OutlineResponse=SubprojectPlan & {understanding:string;questions:string[];planRevision?:string};
-export type OutlineContent=OutlineResponse & {history:{question:string;answer:string}[]};
+export type OutlineContent=OutlineResponse & {summary?:string;history:{question:string;answer:string}[]};
 export type ProjectOutline=OutlineSource & OutlineContent & {
   id:string;version:number;updatedAt:string;projectId:string;
 };
-export type ApprovedOutline=Pick<ProjectOutline,'id'|'projectId'|'version'|'text'|'instruction'|'agentId'|'history'|'understanding'|'groups'> & {
+export type ApprovedOutline=Pick<ProjectOutline,'id'|'projectId'|'version'|'text'|'instruction'|'agentId'|'history'|'understanding'|'summary'|'groups'> & {
   approvedAt:string;sourceNoteId?:string;sourceLine?:number;goalRevision:number;
 };
 type OutlineChange=
@@ -56,7 +56,7 @@ export function readOutlineResponse(value:unknown):OutlineResponse {
 }
 export function readOutlineContent(raw:OutlineContent):OutlineContent {
   if(!Array.isArray(raw?.history)||raw.history.length>24)throw Error('请先整理补充要求，再继续拆分。');
-  return {...readOutlineResponse(raw),history:raw.history.map(item=>({
+  return {...readOutlineResponse(raw),...(raw.summary!==undefined&&{summary:checked(raw.summary,2000,true)}),history:raw.history.map(item=>({
     question:checked(item.question,3200,true),answer:checked(item.answer,4000)
   }))};
 }
@@ -155,7 +155,8 @@ export function editOutline(snapshot:Snapshot,edit:OutlineEdit):string {
   if(edit.action!=='confirm'||draft.questions.length||content.questions.length)throw Error('请先回答拆分问题。');
   const origin=draft.origin??{key:draft.id,title:snapshot.project.name};
   const context=content.history.map(item=>item.answer).join('\n');
-  const original=[draft.text,'拆分要求\n'+draft.instruction,context&&'用户补充与追问\n'+context].filter(Boolean).join('\n\n');
+  const original=[draft.text,'拆分要求\n'+draft.instruction,context&&'用户补充与追问\n'+context,
+    content.summary&&content.summary!==content.understanding&&'用户修订的目标\n'+content.summary].filter(Boolean).join('\n\n');
   const result=createSplitTasks(snapshot,origin,original,draft.attachments,
     {instruction:draft.instruction,agentId:draft.agentId,plan:content},planning.revision,draft.id);
   if(!result.ok)throw Error(result.message||'这批任务未能创建。');
@@ -165,7 +166,7 @@ export function editOutline(snapshot:Snapshot,edit:OutlineEdit):string {
   (snapshot.projectPlanning!.approvedOutlines??=[]).push({
     id:draft.id,projectId,version:draft.version,approvedAt:at,agentId:draft.agentId,
     text:draft.text,instruction:draft.instruction,sourceNoteId:source?.noteId,sourceLine:source?.lineIndex,
-    goalRevision:projectProfile(snapshot).revision,history:content.history,understanding:content.understanding,groups:content.groups,
+    goalRevision:projectProfile(snapshot).revision,history:content.history,understanding:content.understanding,...(content.summary!==undefined&&{summary:content.summary}),groups:content.groups,
   });
   return result.message??'已确认子项目';
 }

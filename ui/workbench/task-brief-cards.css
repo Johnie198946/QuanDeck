@@ -33,8 +33,6 @@
 .qbc-acceptance .qbc-empty{margin:0}
 .qbg-card>.qdc-header .qbc-edit{background:transparent;color:#686a68;border-radius:5px}
 .qbg-card>.qdc-header .qbc-edit:hover{background:#f0f0ee;color:#272826}
-.qat-detail .qbg-card>.qbg-title{font:600 16px/1.45 var(--font-sans,sans-serif);letter-spacing:-.012em;color:#222322;margin:4px var(--qdc-inset) 12px;overflow-wrap:anywhere}
-.qbg-card>.qbg-title:last-child{margin-bottom:20px}
 .qbg-card>.qbc-empty,.qbg-copy{margin:0 var(--qdc-inset) 16px}
 .qbg-card[data-brief-section=plan]>.qbg-copy,.qbg-card[data-brief-section=plan]>.qbc-empty{padding-top:4px}
 .qbg-copy{color:#31322f;font:400 14px/1.65 var(--font-sans,sans-serif);overflow-wrap:anywhere}

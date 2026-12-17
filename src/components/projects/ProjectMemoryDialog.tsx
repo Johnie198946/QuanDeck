@@ -22,10 +22,10 @@ type View='brief'|'tasks'|'sources'|'reflection';
 const views=[['tasks','任务交接','任务台账'],['brief','项目简报','协作黑板'],['sources','方向与规范','方向与规范'],['reflection','复盘经验','复盘经验']] as const;
 const labels:Record<string,string>={me:'我',human:'我',agent:'Agent'};
 
-export function ProjectMemoryButton({snapshot,taskId}:{snapshot:Snapshot;taskId?:string}){
+export function ProjectMemoryButton({snapshot,taskId,label='项目记忆'}:{snapshot:Snapshot;taskId?:string;label?:string}){
   const [open,setOpen]=useState(false);
   return <><button type="button" className="qd-link" onClick={()=>setOpen(true)}>
-    <Icon name="bookmark" size={15}/>项目记忆</button>
+    <Icon name="bookmark" size={15}/>{label}</button>
     {open && <ProjectMemoryDialog key={snapshot.project.id} snapshot={snapshot} taskId={taskId} onClose={()=>setOpen(false)}/>}</>;
 }
 

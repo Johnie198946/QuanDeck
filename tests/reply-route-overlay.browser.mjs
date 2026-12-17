@@ -97,13 +97,16 @@ try{
   assert.deepEqual(first.legs.map(leg=>[leg.mode,leg.transitMode??null]),[['transit','BUS'],['walking',null],...(emptyTransit?[['driving',null]]:[])]);
   assert.ok(first.legs.every(leg=>[leg.from,leg.to].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))));
   await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].travelSnapshots?.maps??{}).some(x=>x.journeys.length===2 && x.journeys.every(leg=>leg.routes.length)));
-  const comment=page.locator('.qn-comment-body').filter({hasText:'巴士到 OCAT'}).first();
+  const receipt=page.locator('.qnr-inline-receipt .qnr-record').filter({hasText:'巴士到 OCAT'}).first();
+  const preview=receipt.locator('.q-map-static').first();
   await comments.click();
-  await comment.locator('iframe[data-note-map-frame]').waitFor();
-  await btn('查看路线',comment).click();
+  await preview.waitFor();
+  assert.equal(await receipt.locator('iframe').count(),0,'the main note renders a saved figure without a second live map');
+  assert.equal(await preview.locator('polyline').count(),2);
+  await btn('查看路线',receipt).click();
   await frame.waitFor();
   await comments.click();
-  await comment.getByRole('link',{name:'打开 Google 地图查看路线'}).click();
+  await receipt.getByRole('link',{name:'打开 Google 地图查看路线'}).click();
   await frame.waitFor();
   assert.deepEqual(await calls(),first);
   await btn('返回笔记库').click();
@@ -123,9 +126,9 @@ try{
   assert.notEqual(restoredDocument,firstDocument);
   await page.screenshot({path:path.join(out,'reply-route-restart.png')});
   await comments.click();
-  const commentFrame=comment.locator('iframe[data-note-map-frame]');
-  await commentFrame.contentFrame().getByText('paths 2').waitFor();
-  assert.equal(await commentFrame.evaluate(node=>node.contentWindow.documentId),restoredDocument);
+  await preview.waitFor();
+  assert.equal(await preview.locator('polyline').count(),2);
+  assert.equal(await preview.locator('iframe').count(),0);
   await page.getByRole('tab',{name:'地图',exact:true}).click();
   await frame.contentFrame().getByText('paths 2').waitFor();
   assert.equal(await documentId(),restoredDocument);
@@ -183,20 +186,28 @@ try{
     });
   },{...ids,repository,targets,startLabel});
   const latest=page.locator('.qnr-inline-receipt .qnr-record[data-latest]').first();
-  await latest.locator('.qnr-record-head').click();
+  await latest.filter({hasText:'大阪站周边的步行路线'}).waitFor();
+  if(await latest.getAttribute('data-expanded')!=='true')await latest.locator('.qnr-record-head').click();
   const cards=latest.locator('.qr-directions');
   const selected=map.getByRole('combobox').locator('option:checked');
   const focus=async i=>{
     const card=cards.nth(i);
+    await card.locator('.q-map-static').waitFor();
+    assert.equal(await card.locator('iframe').count(),0);
+    const previous=await selected.textContent();
+    const old=await calls();
     await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-    await card.locator('iframe[data-note-map-frame]').contentFrame().getByText('paths 1').waitFor();
+    await page.waitForTimeout(260);
+    assert.equal(await selected.textContent(),previous,'scrolling does not change an explicitly chosen map');
+    assert.deepEqual(await calls(),old,'a cached figure cannot trigger map requests');
+    await card.getByRole('button',{name:'查看路线',exact:true}).click();
     await page.waitForFunction(label=>document.querySelector('.qr-document-route option:checked')?.textContent.includes(label),targets[i]);
     await frame.contentFrame().getByText('paths 1').waitFor();
     assert.ok((await selected.innerText()).includes(targets[i]));
     const state=await calls();
     const views=[...state.frames,...await page.evaluate(()=>window.layers)].filter(f=>f.to?.label===targets[i]);
     assert.ok(views.length>0);
-    assert.ok(state.frames.length<=2,'at most a sidebar and a visible card: '+state.frames.length);
+    assert.equal(state.frames.length,1,'one interactive layer shared by all saved cards');
     assert.equal(state.legs.filter(leg=>leg.to.label===targets[i]).length,1,'do not bill a second route query');
     assert.deepEqual(views[0].stops.map(stop=>stop.glyph),['train',['bed','shopping-bag','star','fork-knife'][i]]);
   };
@@ -254,7 +265,7 @@ try{
   assert.equal((await calls()).frames.length,1);
   assert.deepEqual((await calls()).legs,[]);
   assert.deepEqual(failures,[]);
-  console.log('PASS four routes, shared journey per active card, five POI categories, auto focus and explicit tab preference');
+  console.log('PASS cached routes, five POI categories, explicit activation and manual tab preference');
   console.log('PASS receipt + Maps link + tab switch + note revisit: 1 map and '+first.legs.length+' provider calls. Restart and reconnect each restored 1 live map, 2 persisted paths, 0 new route queries.');
 } catch(e){
   for(const page of browser.contexts().flatMap(context=>context.pages())){

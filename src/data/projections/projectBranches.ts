@@ -71,6 +71,7 @@ export function buildProjectBranches(snapshot:Snapshot,runs:Readonly<Record<stri
     const ledger=snapshot.collaboration?.tasks[taskKey(task.id,item?.id)],state=ledger?.status;
     const session=row.session,phase=session?.status;
     const source=session && sessionProgress(session);
+    if(!item&&task.manualClosure)return {...base,status:closureLabel(task.manualClosure),tone:'done',started:true};
     if (session?.runtime?.relay) {
       const finished = !!task.manualClosure || !!task.completion || state === 'done' || item?.status === 'done';
       const cancelled = state === 'cancelled' || phase === 'cancelled' || item?.status === 'cancelled';

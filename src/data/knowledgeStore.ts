@@ -1,6 +1,6 @@
 import { collectMapPhoto } from './maps/tripCoverPhotos';
 import { applyNoteAction } from './noteActions';
-import { outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraft';
+import { outcomeDraftKey, outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraft';
 import type { OutputAttachment } from './types';
 import { validateTaskAttachments } from './taskAttachments';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
@@ -178,7 +178,7 @@ export async function createNoteTodo(text:string,lineIndex:number):Promise<NoteT
   return {id:crypto.randomUUID(),text,lineIndex,dueAt,createdAt,...(matchesDayEnd(text,createdAt,dueAt) && {dayEnd:true})};
 }
 
-export async function addNoteTodo(noteId: string, lineIndex: number, expectedBody: string): Promise<NoteTodo> {
+export async function addNoteTodo(noteId: string, lineIndex: number, expectedBody: string, replaceArchivedId?:string): Promise<NoteTodo> {
   const line = expectedBody.split('\n')[lineIndex];
   const text = line === undefined ? '' : todoLineText(line);
   if (!Number.isSafeInteger(lineIndex) || !text) throw new Error('请先在这行写下待办内容');
@@ -187,9 +187,33 @@ export async function addNoteTodo(noteId: string, lineIndex: number, expectedBod
     const note = library.notes.find(item => item.id === noteId);
     if (!note || note.body !== expectedBody) throw new Error('笔记刚有改动，请在最新的一行添加待办');
     const todos = note.todos ??= [];
-    if (!todos.some(todo => todo.lineIndex === lineIndex)) todos.push(candidate);
+    const existing=todos.find(todo=>!todo.follows&&todo.lineIndex===lineIndex);
+    if(!existing)todos.push(candidate);
+    else if(replaceArchivedId&&existing.id===replaceArchivedId){
+      // New assignment, same note evidence. Never revive the discarded project task.
+      Object.assign(existing,candidate);
+      delete existing.completedAt;
+      delete existing.scheduleTitle;
+      if(candidate.dayEnd===undefined)delete existing.dayEnd;
+      for(const child of todos)if(child.follows?.parentId===replaceArchivedId)child.follows.parentId=candidate.id;
+    }
   },noteId);
-  return library.notes.find(item => item.id === noteId)!.todos!.find(todo => todo.lineIndex === lineIndex)!;
+  const saved=library.notes.find(item=>item.id===noteId)!.todos!.find(todo=>!todo.follows&&todo.lineIndex===lineIndex)!;
+  if(replaceArchivedId&&saved.id===candidate.id){
+    for(const prefix of ['note:','followup:']){
+      const key=(id:string)=>prefix+noteId+':'+id;
+      const drafts=(id:string)=>[outcomeDraftKey(key(id),prefix==='note:'?'record':'receive'),'quandeck.agenda-progress-draft.v1.'+key(id)];
+      const destinations=drafts(saved.id);
+      drafts(replaceArchivedId).forEach((from,index)=>{
+        const draft=localStorage.getItem(from);
+        if(draft&&!localStorage.getItem(destinations[index])){
+          localStorage.setItem(destinations[index],draft);
+          localStorage.removeItem(from);
+        }
+      });
+    }
+  }
+  return saved;
 }
 
 export async function editScheduleTodo(noteId: string, todoId: string, edit: ScheduleEdit) {
@@ -336,24 +360,33 @@ export async function saveNoteCover(noteId: string, original: string | undefined
   }, noteId);
 }
 
-export async function createScheduleTodo(title: string, date: string, time: string, zone: string) {
+export async function createScheduleTodo(title: string, date: string, time: string, zone: string, id:string=crypto.randomUUID()) {
   const dueAt = instant(time || '24:00', date, zone);
   const text = todoLineText(title);
   if (!text) throw new Error('请填写待办内容。');
   const createdAt = new Date().toISOString();
-  const id = crypto.randomUUID();
+  let noteId='';
   const group = 'schedule-note-' + date + '-';
   const newId = group + crypto.randomUUID();
   await mutateKnowledge(library => {
+    const existing=library.notes.find(n=>n.todos?.some(todo=>todo.id===id));
+    if(existing){
+      const todo=existing.todos!.find(todo=>todo.id===id)!;
+      if(existing.archivedAt||todo.dueAt!==dueAt||todo.text!==text)throw Error('已保存的待办有变化，请从日程中编辑。');
+      noteId=existing.id;
+      return;
+    }
     const index = library.notes.findIndex(n => n.id.startsWith(group) && !n.archivedAt);
     const previous = library.notes[index];
     const body = previous?.body ? previous.body + '\n\n' + title : title;
     const note: KnowledgeNote = previous ? updateNote(previous, { title: previous.title, body }, createdAt) :
       { id: newId, title: '日程待办 · ' + date, body, revision: 1, createdAt, updatedAt: createdAt, attachments: [], expansions: [], history: [] };
     note.todos = [...(note.todos ?? []), { id, text, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time }];
+    noteId=note.id;
     if (previous) library.notes[index] = note;
     else library.notes.unshift(note);
   });
+  return {noteId,todoId:id};
 }
 
 export async function saveNoteDate(id:string, original:string|undefined, date:string, seed:KnowledgeNote) {

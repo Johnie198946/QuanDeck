@@ -1,3 +1,4 @@
+import {TaskDispositionButton} from '../projects/TaskDispositionButton';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import {OutlineInbox} from '../projects/OutlineReview';
 import {ProjectDay} from '../../../ui/workbench/ProjectProgress';
@@ -12,11 +13,11 @@ import {AgendaProgressDialog} from './AgendaProgressDialog';
 import { HomeRecordDialog } from './HomeRecordDialog';
 import type { ActivityReview } from '../../data/activityReview';
 import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
-import { NewScheduleTodo, ScheduleTodoComposer } from '../../../ui/workbench/ScheduleTodoComposer';
+import { NewScheduleTodo, EditScheduleTodo } from '../../../ui/workbench/ScheduleTodoComposer';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
-import { addNoteTodoProgress, editScheduleTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
-import { dateInZone, dayBounds, instant, nextDate, timeInZone } from '../../data/timeline';
+import { addNoteTodoProgress, setNoteTodoCompleted } from '../../data/knowledgeStore';
+import { dateInZone, dayBounds, nextDate, timeInZone } from '../../data/timeline';
 import type { Snapshot } from '../../data/types';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
@@ -57,7 +58,7 @@ function AgendaStatus({label, id}: {label:string; id?:string}) {
 }
 
 function entryStatus(entry: AgendaEntry) {
-  return entry.taskUpdate?.status ?? (entry.cancelled ? '已取消' : entry.done ? '已完成' : '待办');
+  return entry.splitStatus ?? entry.taskUpdate?.status ?? (entry.cancelled ? '已取消' : entry.done ? '已完成' : '待办');
 }
 
 function RecordButton({title, label, at, time, status, onClick, path}: {
@@ -165,6 +166,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     const moved = entries.find(entry => entry.key === moveFocus.key && (entry.end ?? entry.at) === moveFocus.dueAt);
     if (!moved) return;
     visit(moved,performance.now(),moved.at);
+    setDetailKey(moved.key);
     const namedDate = scheduleDate(moved,zone);
     const message = moved.dayEnd && namedDate !== dateInZone(moved.at,zone)
       ? namedDate + ' 24:00' : new Date(moveFocus.dueAt).toLocaleString('zh-CN');
@@ -279,15 +281,17 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     const todo = note ? todoIndex.get(JSON.stringify([entry.noteId,entry.todoId])) : undefined;
     const sourceNote = 'noteId' in entry ? noteIndex.get(entry.noteId) : undefined;
     const linked = new Set(sourceNote?.projectQuotes?.filter(q => q.lineIndex === todo?.lineIndex && q.text === todo?.text).map(q => q.projectId));
-    const projectId = 'projectId' in entry ? entry.projectId : linked.size === 1 ? [...linked][0] : undefined;
-    const project = 'projectId' in entry ? projects.find(p=>p.project.id===entry.projectId) : undefined;
-    const plan = 'planId' in entry ? project?.plans.find(p=>p.id===entry.planId) : undefined;
-    const task = plan?.taskId ? project?.tasks[plan.taskId] : undefined;
+    const projectId = 'projectId' in entry ? entry.projectId : entry.linkedTask?.project ?? (linked.size === 1 ? [...linked][0] : undefined);
+    const project = 'projectId' in entry || entry.linkedTask ? projects.find(p=>p.project.id===projectId) : undefined;
+    const planId='planId' in entry?entry.planId:entry.linkedTask?.plan;
+    const plan=planId?project?.plans.find(p=>p.id===planId):undefined;
+    const taskId=plan?.taskId??entry.linkedTask?.task;
+    const task = taskId ? project?.tasks[taskId] : undefined;
     const item = task && plan?.workItemId ? project?.orchestrations?.[task.id]?.items[plan.workItemId] : undefined;
     const owner = item ?? task;
     const picture = project && task && owner && [...owner.attachments??[],...(owner.inputs??[]).flatMap(input=>input.attachments??[])]
       .map(file=>({storage:project.project.id,file,owner:{kind:'task' as const,taskId:task.id,itemId:item?.id}})).find(isBriefImage);
-    const canChangeCompletion = !entry.cancelled && (!entry.done || note || !!plan?.completedAt);
+    const canChangeCompletion = !entry.cancelled && !entry.linkedTask && !entry.splitStatus && (!entry.done || note || !!plan?.completedAt);
     const status = entryStatus(entry);
     const completionControl = canChangeCompletion && (!entry.taskUpdate || entry.done) && <label className="qh-entry-completion">
       <input type="checkbox" checked={saving.get(entry.key) ?? entry.done} disabled={saving.has(entry.key)}
@@ -305,7 +309,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     const completionDay = entry.done && at !== entry.at && at === Date.parse(entry.completedAt ?? '');
     const overdue = !createdOnly && isToday && !entry.done && !entry.cancelled && (entry.end ?? entry.at) <= now;
     const lateDays = overdue ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
-    const reviewArtifactId = 'projectId' in entry && entry.taskId ? entry.taskUpdate?.artifactId : undefined;
+    const reviewArtifactId=task?entry.taskUpdate?.artifactId:undefined;
     return <AgendaProgressDialog entry={entry} rows={rows} project={project} select={setDetailKey} date={date} experience={entry.cancelled || entry.done?undefined:{projectId,sourceId:'noteId' in entry?entry.noteId:undefined,
       text:entry.progress?.at(-1)?.text ?? entry.taskUpdate?.text ?? ''}} onClose={() => setDetailKey(undefined)}>
       <div className="qh-agenda-detail">
@@ -335,24 +339,16 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
                 aria-haspopup="dialog" onClick={() => setEditing(entry)}><Icon name="pencil" size={13}/>编辑日程</button>}
             </div>
           </div>
-          {reading && <AgendaReplies replies={reading.replies}/>}
-          {!reading?.replies.length && entry.taskUpdate?.text && <p className="qh-entry-detail">{entry.taskUpdate.text}</p>}
-          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote} selection={source.selection}
-            onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}
-          {!reading?.sources.length && <div className="qh-reading-project"><Icon name="folder" size={13}/>{entry.source}</div>}
-          <RelatedMaterials materials={materials} onOpenNote={(id, todoId) => openSource(() => onOpenNoteTodo(id, todoId))} target={target}/>
-          {parent && <div className="qh-reading-nav qh-schedule-links">
-            <button type="button" onClick={() => openSource(() => visit(parent))} title={parent.title}>
-              <Icon name="reply" size={12}/>原事项 · {parent.title}</button>
-          </div>}
         </div>
         <div className="qh-reading-tools">
-          {!entry.done && !entry.cancelled && reviewArtifactId && 'projectId' in entry && entry.taskId &&
+          {!entry.done && !entry.cancelled && reviewArtifactId && project && task &&
             <button type="button" className="qr-result-action qh-pending-review" aria-haspopup="dialog"
-              onClick={()=>openSource(() => onOpenResult(entry.projectId,entry.taskId!,plan?.workItemId,reviewArtifactId))}>
+              onClick={()=>openSource(() => onOpenResult(project.project.id,task.id,plan?.workItemId,reviewArtifactId))}>
               <Icon name="check-square" size={13}/>去验收</button>}
           {!entry.cancelled && <ScheduleProgressLog sourceNote={sourceNote} key={entry.key + (entry.done ? ':done' : ':open')} dueAt={entry.at} deadline={entry.end ?? entry.at} done={entry.done}
-            markComplete={entry.taskUpdate && !entry.done ? <button type="button" onClick={()=>void update(entry)}><Icon name="check-circle" size={13}/>记录完成</button> : undefined}
+            markComplete={entry.linkedTask&&task&&project&&!reviewArtifactId
+              ? <TaskDispositionButton key={task.id} snapshot={project} taskId={task.id} action={entry.done?'reopen':'complete'}/>
+              : undefined}
             completedAction={!(reading?.replies.length && entry.taskUpdate) && document.documentElement.dataset.workbench === 'desktop' && entry.done ? <CompletedScheduleAction entry={entry} todo={todo} plan={plan}
               record={record} openPlan={setPlanDialog} openResult={(...args) => openSource(() => onOpenResult(...args))}/> : undefined}
             renderResult={(close,finish) => note && todo && 'noteId' in entry
@@ -363,7 +359,8 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
             experienceSource={{title:entry.title,projectId,...('noteId' in entry?{noteId:entry.noteId}:{projectId:entry.projectId,taskId:entry.taskId})}}
             entryKey={entry.key} date={date} records={entry.progress}
             submit={async (id, text, move) => {
-              if ('noteId' in entry) await addNoteTodoProgress(entry.noteId, entry.todoId, id, text, move);
+              if (entry.linkedTask?.plan) {await api.addPlanProgress(entry.linkedTask.plan,id,text,entry.linkedTask.project,move);await refreshProjects();}
+              else if ('noteId' in entry) await addNoteTodoProgress(entry.noteId, entry.todoId, id, text, move);
               else { await api.addPlanProgress(entry.planId, id, text, entry.projectId, move); await refreshProjects(); }
               if (move) setMoveFocus({key:entry.key,dueAt:Date.parse(move.dueAt)});
             }}/>}
@@ -371,6 +368,19 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
             <button type="button" onClick={()=>record(entry.noteId,todo)}>{todo.outcome ? '编辑结果' : '补上材料'}</button>
           </div>}
           {completionControl}
+          {entry.splitStatus&&<span className="qh-reading-project">已拆分为多项任务 · {entry.splitStatus}，可在看板逐项处理</span>}
+        </div>
+        <div className="qh-reading-main qh-reading-content">
+          {reading && <AgendaReplies replies={reading.replies}/>}
+          {!reading?.replies.length && entry.taskUpdate?.text && <p className="qh-entry-detail">{entry.taskUpdate.text}</p>}
+          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote} selection={source.selection}
+            onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}
+          {!reading?.sources.length && <div className="qh-reading-project"><Icon name="folder" size={13}/>{entry.source}</div>}
+          <RelatedMaterials materials={materials} onOpenNote={(id, todoId) => openSource(() => onOpenNoteTodo(id, todoId))} target={target}/>
+          {parent && <div className="qh-reading-nav qh-schedule-links">
+            <button type="button" onClick={() => openSource(() => visit(parent))} title={parent.title}>
+              <Icon name="reply" size={12}/>原事项 · {parent.title}</button>
+          </div>}
         </div>
       </div>
     </AgendaProgressDialog>;
@@ -426,19 +436,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
         {answer?.selection?.quote && questionNote && <AgendaQuote title={questionNote.title} quote={answer.selection.quote} selection={answer.selection}/>}
       </div></div>
     </HomeRecordDialog>}
-    {editing && <ScheduleTodoComposer date={scheduleDate(editing,zone)}
-      initial={{title:editing.title, time:dueTime(editing,zone).replace('24:00','')}}
-      allowAllDay={editing.end === undefined} close={() => setEditing(undefined)}
-      onSave={async (title, day, time) => {
-        const timeChanged = day !== scheduleDate(editing,zone) || (time || '24:00') !== dueTime(editing,zone);
-        const at = timeChanged ? Date.parse(instant(time || '24:00', day, zone)) : editing.at;
-        const edit = {title, at, dayEnd:!time, timeChanged, expectedAt:editing.at, expectedTitle:editing.title};
-        if ('noteId' in editing) await editScheduleTodo(editing.noteId, editing.todoId, edit);
-        else { await api.editAgendaPlan(editing.planId, edit, editing.projectId); await refreshProjects(); }
-        setEditing(undefined);
-        if (timeChanged) select(day);
-        toast('日程已保存');
-      }}/>}
+    {editing && <EditScheduleTodo entry={editing} close={()=>setEditing(undefined)} onMove={select}/>}
     {planDialog && <ScheduleOutcomeDialog title={planDialog.title} entryKey={planDialog.key} currentResult={projects.find(p=>p.project.id===planDialog.projectId)?.plans.find(p=>p.id===planDialog.planId)?.outcomeText ?? ""} completed={document.documentElement.dataset.workbench === 'desktop' && planDialog.done}
       projects={projects} submitPlan={savePlanResult(planDialog)} onClose={()=>setPlanDialog(undefined)}/>}
     {dialog && <ScheduleOutcomeDialog {...dialog} projects={projects} onClose={()=>setDialog(undefined)}/>}

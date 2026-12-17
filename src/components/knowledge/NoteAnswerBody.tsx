@@ -217,7 +217,7 @@ export const NoteAnswerBody = memo(function NoteAnswerBody({
   );
   if(!expansion)return original;
   const history=library?.notes.find(n=>n.id===noteId)?.expansions ?? (note?.id===noteId ? note?.expansions : undefined);
-  return <TravelReceiptContent reply={{id:expansion.id,at:expansion.at,title:expansion.question,
+  return <TravelReceiptContent reply={{id:expansion.id,at:expansion.at,title:expansion.question,projectId:expansion.discussionProjectId,
     ...noteExpansionTravelFields(expansion,history)
   }} body={text} answerFirst>{original}</TravelReceiptContent>;
 });

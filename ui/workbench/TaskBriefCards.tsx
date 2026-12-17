@@ -92,9 +92,9 @@ function BriefText({text}:{text:string}){
       <a href={url} target="_blank" rel="noopener noreferrer">{children}</a>:<>{children}</>;}}}>{formatBriefLists(text)}</ReactMarkdown></div>;
 }
 
-type EditProps={section:BriefSection;sectionLabel?:string;taskTitle:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
+type EditProps={section:BriefSection;sectionLabel?:string;snapshot:Snapshot;owner:string;base:string;taskId:string;itemId?:string;inherited:MaterialFile[];part:BriefPart;
   candidates:MaterialFile[];sources:BriefSource[];ready:boolean};
-function EditableCard({section,sectionLabel,taskTitle,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
+function EditableCard({section,sectionLabel,snapshot,owner,base,taskId,itemId,inherited,part,candidates,sources,ready}:EditProps) {
   const project=snapshot.project.id,name=sectionLabel??names[section],focus=useRef<HTMLButtonElement>(null);
   const [draft,setDraft]=useState<BriefDraft>(),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const lock=useRef(false);
@@ -120,13 +120,12 @@ function EditableCard({section,sectionLabel,taskTitle,snapshot,owner,base,taskId
   }
   const begin=()=>{setError('');setDraft({text,files,refs,uploads:[],expected:part.version});};
   const background=section==='background';
-  return <TaskDetailCard label={name} icon={background?'check-square':section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
+  return <TaskDetailCard label={background?'任务目标':section==='deliverable'?'预期成果':name} icon={background?'check-square':section==='deliverable'?'box':'list-numbers'} className="qbc-card qbg-card" data-brief-section={section}
     action={<button data-qd-dismiss={!!draft || undefined} className="qbc-edit" ref={focus} type="button" aria-label={(draft?'取消编辑':'编辑')+name}
       title={(draft?'取消编辑':'编辑')+name} disabled={!ready||saving} onClick={draft?finish:begin}><Icon name={draft?'close':'pencil'} size={14}/></button>}>
-    {background&&text.trim()===taskTitle.trim()&&<h4 className="qbg-title">{taskTitle}</h4>}
     {draft?<TaskBriefEditor label={name} draft={draft} setDraft={setDraft} candidates={candidates} sources={sources}
       saving={saving} error={error} onCancel={finish} onSubmit={save}/>:<>
-      {text.trim()&&(!background||text.trim()!==taskTitle.trim())&&(text.length>460||text.split('\n').length>8?<details><summary>查看完整{name}</summary><BriefText text={text}/></details>:<BriefText text={text}/>)}
+      {text.trim()&&(text.length>460||text.split('\n').length>8?<details><summary>查看完整{name}</summary><BriefText text={text}/></details>:<BriefText text={text}/>)}
       {!text.trim()&&!files.length&&!refs.length&&<p className="qbc-empty">{section==='plan'?'执行时由 AI 选择核对步骤。':'尚未记录'+name+'。'}</p>}
       {(files.length>0||refs.length>0)&&<BriefBindings label={name} files={files} refs={refs} sources={sources} snapshot={snapshot}/>}
     </>}
@@ -209,10 +208,8 @@ export function TaskBriefCards({snapshot,task,item,row,run,runs,children,renderC
     criteria={original.criteria.filter(text=>!isDefaultAcceptanceCriterion(text))} renderList={renderCriteria}>{children}</CriteriaCard>;
   return <div className="qat-info-cards qbc-cards">
     {readError&&<p role="alert">{readError}</p>}
-    {renderCriteria && criteriaCard}
-    {(['background','plan','deliverable'] as const).map(section=><EditableCard key={JSON.stringify([project,owner,section])} section={section} taskTitle={(item??task).title} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
+    {(['background','deliverable','criteria','plan'] as const).map(section=>section==='criteria'?criteriaCard:<EditableCard key={JSON.stringify([project,owner,section])} section={section} taskId={task.id} itemId={item?.id} snapshot={snapshot} owner={owner}
       ready={ready&&!readError} base={original[section]} inherited={section==='background'?original.files:[]}
       candidates={candidates} sources={sources} part={book[owner]?.[section]??blankPart}/>)}
-    {!renderCriteria && criteriaCard}
   </div>;
 }

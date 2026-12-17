@@ -20,8 +20,8 @@ export function NoteResultCard({resultKind,label,icon='message',title,contextTit
   </li>;
 }
 
-export function ContinueInComments({onOpen}:{onOpen:(trigger:HTMLButtonElement)=>void}) {
+export function ContinueInChat({onOpen}:{onOpen:(trigger:HTMLButtonElement)=>void}) {
   return <button type="button" className="qr-message-comment" onClick={event=>onOpen(event.currentTarget)}>
-    <Icon name="message" size={14}/>在批注中继续
+    <Icon name="message" size={14}/>继续对话
   </button>;
 }

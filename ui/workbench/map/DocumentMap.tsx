@@ -1,3 +1,4 @@
+import {ReadingMapActions} from './ReadingMapActions';
 import {routeStops} from '../../../src/data/noteMap';
 import {useLayoutEffect,useMemo,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -26,8 +27,9 @@ interface Props {
 
 export function DocumentMap({noteId,routes,readingKey,focusRoute,focusStop,cameraRevision,onPlace,replyPlaces=noPlaces,replyRoutes=noRoutes}:Props) {
   const options=useMemo(()=>documentMapOptions(routes,focusRoute,replyPlaces,replyRoutes),[routes,focusRoute,replyPlaces,replyRoutes]);
-  const focusKey=focusRoute && mapRequest(focusRoute);
-  const initial=focusKey && options.find(row=>row.key===focusKey || row.originalKey===focusKey)?.key;
+  const requestedKey=focusRoute && mapRequest(focusRoute);
+  const focusKey=requestedKey&&JSON.stringify([requestedKey,cameraRevision]);
+  const initial=focusKey && options.find(row=>row.key===requestedKey || row.originalKey===requestedKey)?.key;
   const directed=!!readingKey||cameraRevision!==undefined||focusStop!==undefined;
   const [choice,setChoice]=useState<{key:string;focus?:string}>(()=>{
     const explicit=!directed && chosenRoute(noteId,options);
@@ -69,5 +71,6 @@ export function DocumentMap({noteId,routes,readingKey,focusRoute,focusStop,camer
             onPlace({...stops[index],...resolved},route,index,saved[index]?.label===stops[index].label ? location : undefined);
           }}/>}
     </div>
+    {!current.variants&&<ReadingMapActions route={route} title={current.title}/>}
   </section>;
 }

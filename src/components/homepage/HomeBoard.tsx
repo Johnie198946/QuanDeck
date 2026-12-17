@@ -1,3 +1,4 @@
+import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import { HomeTaskRecord } from './HomeTaskRecord';
 import {HomeCardQuestions} from './HomeCardQuestions';
 import { selectTaskResultReview } from '../../../ui/workbench/ResultReviewEntry';
@@ -40,7 +41,7 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
     <strong>{card.title}</strong>
     <HomeCardQuestions card={card} projects={projects}/>
     {update && <span className="qhb-update" title={update.text}><span>{update.label}</span>{update.text}</span>}
-    <span className="qhb-tile-meta"><span><Icon name={card.owners.includes('agent')?'flask':'user'} size={12}/>{card.ownerName}</span>
+    <span className="qhb-tile-meta"><span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span>
       {card.reason && <small className="qhb-reason" title={card.attention?.detail}>{card.queryLabel ?? (card.state === 'review' ? card.reason==='回复待确认'?card.reason:'待你验收' : card.attention?.kind === 'blocked' && card.attentionOwner === 'agent' ? '执行端 · ' + card.reason : card.reason)}</small>}
       {card.due && (desktop ? <BoardDateChip card={card}/> : <small><Icon name="calendar" size={11}/>{dueDate(card.due)}</small>)}</span>
   </article>;

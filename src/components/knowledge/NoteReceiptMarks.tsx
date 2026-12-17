@@ -1,3 +1,4 @@
+import {noteQuestionThreads} from '../../data/noteQuestionThreads';
 import {HtmlAnnotationScope,receiptAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import { buildProjectBranches } from '../../data/projections/projectBranches';
 import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
@@ -88,12 +89,13 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
   onRead:(id:string)=>void; onOpen:OpenNoteReceipt;
 }) {
   const [open,setOpen]=useState<{id:string;latest?:string}>();
-  const expanded=open?.id;
   const [history,setHistory]=useState<Record<string,string|undefined>>({});
   const group=useRef<HTMLElement>(null);
   const follow=useRef<'scroll'|'focus'|undefined>(undefined);
   const reading=useReadingDetail();
   const records=uniqueReceipts(anchors).reverse();
+  const primary=reading&&latestId?records.find(row=>row.id===latestId):undefined;
+  const expanded=open?.id??(primary&&(primary.text.length>72||primary.travelCards?.length||primary.kind==='成果')?primary.id:undefined);
   const current=records.find(row=>row.id===expanded);
   const newest=current?.kind==='回复' ? records.filter(row=>row.kind==='回复' &&
     row.projectId===current.projectId && row.taskId===current.taskId).at(-1) : undefined;
@@ -110,14 +112,16 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
   // Follow a new turn only when the user was reading this task in the viewport.
   // Reopening an older turn explicitly is stable until the next reply arrives.
   useLayoutEffect(()=>{
-    if(!follow.current && (!newest || newest.id===open?.latest))return;
+    // Remember the visible turn so a later arrival cannot steal a typing caret.
+    if(!open&&expanded&&newest){setOpen({id:expanded,latest:newest.id});return;}
+    if(!follow.current && (!open || !newest || newest.id===open.latest))return;
     const card=group.current?.querySelector<HTMLElement>('.qnr-record[data-expanded=true]');
     const scroller=card?.closest<HTMLElement>('.qr-reading-main');
     const bounds=card?.getBoundingClientRect(), view=scroller?.getBoundingClientRect();
     if(newest && newest.id!==open?.latest) {
       const editing=document.activeElement?.matches('textarea,input,[contenteditable=true]');
       const visible=bounds && view && bounds.bottom>view.top && bounds.top<view.bottom;
-      if(!visible || editing || !window.getSelection()?.isCollapsed) {setOpen(undefined);return;}
+      if(!visible || editing || !window.getSelection()?.isCollapsed) {setOpen({id:''});return;}
       follow.current=card?.contains(document.activeElement)?'focus':'scroll';
       setOpen({id:newest.id,latest:newest.id});
       if(reading?.commentsActive && !reading.current && reading.commentTarget?.id==='receipt:'+expanded)
@@ -181,7 +185,7 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
         </span> : (!task.received || !replies.length) && <span className="qnr-input-state"><Icon name={task.received?'check':'inbox'} size={13}/>
           {task.received?'Agent 已接收任务信息':'已发到帮你管'}</span>}
         {!!older.length && <button type="button" className="qnr-history" aria-expanded={showHistory} onClick={()=>{
-          if(older.some(row=>row.id===expanded))setOpen(undefined);
+          if(older.some(row=>row.id===expanded))setOpen({id:latest||'',latest});
           setHistory(prev=>({...prev,[key]:showHistory?undefined:latest}));
         }}>
           <Icon name={showHistory?'chevron-down':'chevron-right'} size={13}/>历史回复 {older.length}
@@ -190,12 +194,13 @@ function InlineTaskReceipts({anchors, projects, includeDeliveries, latestId, rea
       </header>}
       {!!visible.length && <ul className="qnr-records">{visible.map(row=>
         <HtmlAnnotationScope key={row.id} scope={reading && isCommentReceipt(row) && project && !project.tasks[row.taskId]?.manualClosure ? receiptAnnotationScope(row) : undefined}
-          onAdd={()=>reading?.open({kind:'comments',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message
+          onAdd={()=>reading?.open({kind:'chat',id:'receipt:'+row.id})}><NoteReceiptDetails row={row} project={project} message
           inline={row.id===latestId?'latest':'normal'} previous={!!live && row.id===latest} expanded={expanded===row.id}
           unread={isUnreadReceipt(row,read)} onOpen={onOpen}
+          onComment={reading&&isCommentReceipt(row)?trigger=>reading.open({kind:'chat',id:'receipt:'+row.id},trigger):undefined}
           onSelect={()=>{
             if(isUnreadReceipt(row,read))onRead(row.id);
-            if(expanded===row.id){setOpen(undefined);return;}
+            if(expanded===row.id){setOpen({id:''});return;}
             setOpen({id:row.id,latest});
             if(reading?.commentsActive && isCommentReceipt(row))reading.open({kind:'comments',id:'receipt:'+row.id});
           }}/></HtmlAnnotationScope>
@@ -209,6 +214,10 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const hasCommentDrawer=!!reading;
   const applied=library.notes.find(note=>note.id===noteId)?.commentEdits;
   const [expandedAnswer,setExpandedAnswer]=useState<string>();
+  const answerTarget=reading?.commentTarget;
+  useLayoutEffect(()=>{
+    if(answerTarget?.reveal&&answerTarget.id.startsWith('answer:'))setExpandedAnswer(answerTarget.id.slice(7));
+  },[answerTarget]);
   const applyRevision:NoteRevisionTarget['apply']=revisionEdit.apply;
   const [pins,setPins]=useState<Pin[]>([]);
   const [trays,setTrays]=useState<Tray[]>([]);
@@ -256,12 +265,14 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
         // A selection can include a fenced block's closing delimiter or a table divider.
         for(let line=last;line>=first;line--)if(lines.has(line))return lines.get(line);
       }
-      for(const answer of answers) {
+      const groups=hasCommentDrawer?noteQuestionThreads(answers):answers.map(answer=>({first:answer,turns:[answer]}));
+      for(const group of groups) {
+        const answer=group.turns.find(a=>a.id===expandedAnswer)??group.turns.at(-1)!;
         if(answer.sourceIdeaId || !answer.answer.trim()) continue;
         // Once written into the note, the reply remains available via its
         // margin pin and history. Do not repeat its preview in the prose.
-        if(hasCommentDrawer && (answer.parentAnswerId || answer.insertedIntoBodyAt || applied?.['answer:'+answer.id]))continue;
-        const selection=previewAnswerSelection(body, answer);
+        if(hasCommentDrawer && (answer.insertedIntoBodyAt || applied?.['answer:'+answer.id]))continue;
+        const selection=previewAnswerSelection(body,group.first);
         const line=endingLine(selection);
         if(!selection || !line) continue;
         entries(line.lineIndex).answers.push({answer,selection});
@@ -341,7 +352,7 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
     mutation.observe(editor,{childList:true,characterData:true,subtree:true,attributeFilter:['style','src']});
     root.addEventListener('load',queue,true);
     return ()=>{clearEmphasis();cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();root.removeEventListener('load',queue,true);if(!hasCommentDrawer)globalThis.CSS?.highlights?.delete(tone);};
-  },[anchors,answers,body,indexed,noteId,sheet,hasCommentDrawer,applied]);
+  },[anchors,answers,body,indexed,noteId,sheet,hasCommentDrawer,applied,expandedAnswer]);
 
   useEffect(()=>{
     if(!opened) return;
@@ -417,6 +428,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const replies=uniqueReceipts(inlineTrays.flatMap(tray=>tray.anchors)).filter(row=>
     !row.silent && (row.kind==='回复' || (hasCommentDrawer && isCommentReceipt(row))));
   const latest=replies[0];
+  const latestAnswer=inlineTrays.flatMap(t=>t.answers.map(a=>a.answer)).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  const showAnswer=expandedAnswer??(latestAnswer&&(latestAnswer.answer.length>72||latestAnswer.travelCards?.length)&&(!latest||latestAnswer.at>=latest.at)?latestAnswer.id:undefined);
   const latestTray=latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
   return <>
     {latestTray && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}
@@ -426,8 +439,8 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
           <ReadingAnswerMessage inline key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}
-            imageUrls={imageUrls} expanded={expandedAnswer===answer.id} onInsert={reading.insertCommentAnswer}
-            onSelect={()=>setExpandedAnswer(previous=>previous===answer.id?undefined:answer.id)}/>
+            imageUrls={imageUrls} expanded={showAnswer===answer.id} onInsert={reading.insertCommentAnswer}
+            onSelect={()=>setExpandedAnswer(showAnswer===answer.id?'':answer.id)}/>
         )}</ul> : questions.map(({answer,selection})=><NoteResultTray key={answer.id} noteId={noteId} answer={answer}
           library={library} imageUrls={imageUrls} files={library.notes.find(n=>n.id===noteId)?.attachments}
           revision={{selection,apply:applyRevision}} open={()=>onOpenAnswer(answer.id)}/>)}

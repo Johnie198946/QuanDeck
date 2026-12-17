@@ -55,6 +55,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   readCoverAlbum?: () => Promise<{id:string;url:string}[]>;
   distillTaskBrief?(cardKey: string, projectId: string | undefined, revision: string): Promise<import('../data/taskBrief').TaskBriefResult>;
   onOutcomeGuideProgress?(listener:(progress:{requestId:string;stage:string;projectId?:string;automatic?:boolean})=>void):()=>void;
+  findGuidePhotos?(projectId:string,ids:string[],requestId:string):Promise<import('../data/projections/guidePlaces').PlacePhotoResult[]>;
   generateOutcomeGuide?(projectId:string,requestId:string):Promise<import('../data/outcomeGuide').OutcomeGuide>;
   distillProjectBrief?(projectId: string, evidenceKey: string): Promise<import('../data/projectBriefInsight').ProjectBriefInsight>;
   resolveNoteTodoDue?(text: string): Promise<string>;

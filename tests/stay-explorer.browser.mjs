@@ -135,17 +135,16 @@ try{
   await pane.getByRole('button',{name:'上一轮',exact:true}).click();
   await pane.locator('.qn-comment-body').getByText(/上一轮去机场/).first().waitFor();
   await pane.getByRole('button',{name:'回到最新',exact:true}).click();
-  const summary=pane.locator('.qs-stay-summary').first();
-  await summary.waitFor();
+  await pane.locator('.qn-key-points').first().waitFor();
   assert.equal(await pane.locator('.qs-stay-grid').count(),0);
-  await summary.click();
-  const fromComment=pane.getByRole('button',{name:/住宿详情/}).first();
-  await fromComment.click();
-  await facts.waitFor();
-  await pane.getByRole('button',{name:'返回批注',exact:true}).click();
-  await picker.waitFor();
-  await summary.waitFor();
-  if(await summary.getAttribute('aria-expanded')==='true')await summary.click();
+  await pane.getByRole('button',{name:'在正文查看'}).click();
+  await grid.waitFor();
+  await capture('annotation');
+  await pane.getByRole('button',{name:'继续对话'}).click();
+  const chat=pane.getByRole('region',{name:'笔记对话'});
+  await chat.waitFor();
+  assert.equal(await chat.locator('article[data-turn]').count(),2);
+  assert.equal(await pane.getByRole('tab',{name:'对话'}).getAttribute('aria-selected'),'true');
   await page.evaluate(async ({projectId,taskId,repository})=>{
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,p=>{
@@ -159,7 +158,9 @@ try{
   await pane.getByText('已收到回执',{exact:true}).waitFor();
   assert.equal(await pane.getByText(/已收到(执行)?回执/).count(),1);
   assert.equal(await pane.getByText(/临时进度|返回了一条回复/).count(),0);
-  await capture('annotation');
+  await capture('chat');
+  await comments.click();
+  await picker.waitFor();
   await page.evaluate(()=>{delete window.quandeckDesktop;});
   const focus=page.getByRole('button',{name:'专注写作',exact:true});
   await editor.evaluate(editor=>{

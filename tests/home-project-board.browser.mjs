@@ -86,7 +86,9 @@ try {
   await board.screenshot({path:path.join(output,'home-project-board.png')});
   await page.screenshot({path:path.join(output,'home-with-board.png'),fullPage:true});
   await tile('确认摄影授权').click();
-  await dialog.getByRole('tab',{name:'进展记录'}).click();
+  await dialog.getByRole('tab',{name:'目标与验收',selected:true}).waitFor();
+  assert.equal(await dialog.getByRole('tab',{name:'进展记录'}).count(),0,'before execution the task opens on its brief');
+  await dialog.getByLabel('任务目标',{exact:true}).getByText('确认摄影授权',{exact:true}).waitFor();
   await dialog.getByRole('heading',{name:'确认摄影授权',exact:true}).waitFor();
   assert.equal(await page.getByRole('main',{name:'Agent 任务收件箱'}).count(),0,'manual task stays on the home board');
   await dialog.getByRole('button',{name:'关闭任务面板'}).click();

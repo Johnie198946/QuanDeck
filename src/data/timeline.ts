@@ -288,7 +288,7 @@ export function planFinished(plan: PlanItem,s: Snapshot) {
   if (plan.taskId && plan.workItemId) return s.orchestrations?.[plan.taskId]?.items[plan.workItemId]?.status === 'done';
   if (plan.taskId && s.tasks[plan.taskId]) {
     const task = s.tasks[plan.taskId];
-    return !!task.completion || (task.schedulePlanId === plan.id && !!noteQueryOutcome(s,task.id)?.confirmed);
+    return !!task.manualClosure || !!task.completion || (task.schedulePlanId === plan.id && !!noteQueryOutcome(s,task.id)?.confirmed);
   }
   return plan.actual.length>0;
 }

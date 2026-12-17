@@ -64,6 +64,7 @@ function noteRouteChoices(input) {
 contextBridge.exposeInMainWorld('quandeckDesktop', {
   ...(process.platform === 'darwin' && {noteDeviceLocation: () => ipcRenderer.invoke('note-device-location')}),
   resolveNoteTodoDue: text => ipcRenderer.invoke('knowledge-todo-due', text),
+  findGuidePhotos: (projectId,ids,requestId) => ipcRenderer.invoke('guide:photos',projectId,ids,requestId),
   generateOutcomeGuide: (projectId,requestId) => ipcRenderer.invoke('project-outcome-guide',projectId,requestId),
   readCoverAlbum: () => ipcRenderer.invoke('workbench-cover-album'),
   readKnowledge: () => ipcRenderer.invoke('knowledge-read'),

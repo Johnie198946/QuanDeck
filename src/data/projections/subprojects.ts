@@ -1,3 +1,4 @@
+import {isDiscarded} from '../taskClosure';
 import {businessTasks,visibleSubprojects} from '../businessTasks';
 import {taskCloseouts} from '../taskCloseout';
 import type {Snapshot} from '../types';
@@ -5,7 +6,7 @@ import type {Snapshot} from '../types';
 /** One projection for the directory and the project. Children remain ordinary
  * tasks in the parent project. Pending review never counts as completion. */
 export function subprojectOverview(snapshot:Snapshot) {
-  const tasks=businessTasks(snapshot);
+  const tasks=businessTasks(snapshot).filter(task=>!isDiscarded(task.manualClosure));
   const groups=visibleSubprojects(snapshot,tasks);
   const ids=new Set(groups.map(group=>group.id));
   const closeouts=taskCloseouts(snapshot);

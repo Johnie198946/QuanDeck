@@ -1,3 +1,4 @@
+import {PlanIllustration} from './PlanIllustration';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { desktopHost } from '../../integration/desktop';
@@ -6,7 +7,8 @@ import {
   clearProjectDraft, emptyProjectDraft, projectDraftInput, projectFileInputs, readProjectDraft, storeProjectDraft,
   type CreationDraft, type CreationStep, type SavedProjectDraft,
 } from '../../data/projectIntake';
-import { ProjectConflictActions, ProjectIntakeFields } from './ProjectIntakeFields';
+import {ProjectPurpose} from './ProjectPurpose';
+import { ProjectConflictActions, ProjectIntakeFields, ProjectFiles } from './ProjectIntakeFields';
 import { Icon } from '../ui/Icon';
 import './project-create.css';
 import type { TaskDraft } from '../../data/types';
@@ -24,7 +26,7 @@ function removeDraft(tasks: TaskDraft[], key: string) {
 }
 function tryDraftTree(tasks: TaskDraft[]) {
   // An unfinished title or acceptance field can be entered after arranging the tree.
-  const valid = readPlanTasks(tasks.map(task => ({...task,title:task.title || '未命名任务',expected:task.expected || '待填写'})));
+  const valid = readPlanTasks(tasks.map(task => ({...task,title:task.title || '未命名任务',goal:task.goal?.trim()||undefined,criteria:undefined,expected:task.expected || '待填写'})));
   const byKey = new Map(tasks.map(task => [task.key,task]));
   return (valid ?? []).map(task=>byKey.get(task.key)!);
 }
@@ -248,11 +250,15 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
         <label key={question.field}><small>{step} / 3</small><h1>{question.title}</h1>
           {step===1?<input autoFocus required maxLength={100} value={draft.name} placeholder={question.placeholder} onChange={e=>update('name',e.target.value)}/>:
             <textarea autoFocus required={step===2} maxLength={step===3?16000:2000} value={draft[question.field]} placeholder={question.placeholder} onChange={e=>update(question.field,e.target.value)}/>}</label>
+        {step===3&&<>
+          <ProjectPurpose name={draft.name} goal={draft.goal} value={draft.template} onChange={v=>update('template',v)} disabled={isBusy}/>
+          <ProjectFiles value={draft} update={update} disabled={isBusy} onError={setError}/>
+        </>}
         {error && <p role="alert">{error}</p>}
         {creationConflict && <ProjectConflictActions disabled={isBusy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{update('id',crypto.randomUUID());setCreationConflict(undefined);setError('');}}/>}
         <footer>{step>1 && <button type="button" disabled={isBusy} onClick={()=>showStep(step===3?2:1)}>上一步</button>}
           <button type="submit" disabled={isBusy || step!==3 && !draft[question.field].trim()}>{step===3?'创建项目':'继续'}<Icon name="arrow-right" size={15}/></button></footer>
-      </form><div className={"qp-question-art step-"+step} aria-hidden="true"/></div></main>;
+      </form><div className={"qp-question-art step-"+step} aria-hidden="true"><PlanIllustration/></div></div></main>;
   }
   return <main className="qp-create">
     <header className="qp-head"><button className="qp-icon" type="button" ref={backRef} aria-label={backLabel} title={backLabel} onClick={back} disabled={isBusy}><Icon name="chevron-left" size={19}/></button><h1 id="qp-create-heading">新建项目</h1></header>
@@ -318,7 +324,9 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
           </div>
           {current && <div className="qp-draft-detail qp-form"><h3><Icon name="folder" size={18}/>{current.title || '未命名任务'}</h3>
             <label>任务名称<input value={current.title} maxLength={200} onChange={event=>edit(current.key,{title:event.target.value})}/></label>
-            <label>验收标准<textarea rows={3} maxLength={2000} value={current.expected} onChange={event=>edit(current.key,{expected:event.target.value})}/></label>
+            <label>任务目标<textarea rows={2} placeholder="这项任务要解决什么问题？" maxLength={2000} value={current.goal??''} onChange={event=>edit(current.key,{goal:event.target.value||undefined})}/></label>
+            <label>预期成果<textarea rows={2} maxLength={2000} placeholder="交付什么，包含哪些内容？" value={current.expected} onChange={event=>edit(current.key,{expected:event.target.value})}/></label>
+            <label>验收标准<textarea rows={4} maxLength={12000} placeholder="每行一条可核对的条件" value={current.criteria?.join('\n')??''} onChange={event=>edit(current.key,{criteria:event.target.value?event.target.value.split('\n'):undefined})}/></label>
             <label>上级任务<select value={current.parentKey??''} onChange={event=>setTasks(draft.tasks.map(task=>task.key===current.key?{...task,parentKey:event.target.value||undefined}:task))}>
               <option value="">主任务</option>{draft.tasks.filter(task=>task.key!==current.key).map(task=><option key={task.key} value={task.key}>{task.title||'未命名任务'}</option>)}
             </select></label>
@@ -326,7 +334,7 @@ export function ProjectCreatePage({onCancel,onCreated,dispatch,collectionNoteId}
               <button type="button" className="qp-quiet" onClick={()=>add(current.key)}>拆出子任务</button>
               <button type="button" className="qp-quiet" disabled={draft.tasks[0]===current} onClick={()=>{
                 const before = draft.tasks[draft.tasks.indexOf(current)-1];
-                if(before) {setTasks(removeDraft(draft.tasks,current.key).map(task=>task.key===before.key?{...task,title:[task.title,current.title].filter(Boolean).join(' / '),expected:[task.expected,current.expected].filter(Boolean).join('\n')}:task)); setSelected(before.key);}
+                if(before) {setTasks(removeDraft(draft.tasks,current.key).map(task=>task.key===before.key?{...task,title:[task.title,current.title].filter(Boolean).join(' / '),expected:[task.expected,current.expected].filter(Boolean).join('\n'),goal:[task.goal,current.goal].filter(Boolean).join('\n')||undefined,criteria:task.criteria||current.criteria?[...(task.criteria??[]),...(current.criteria??[])]:undefined}:task)); setSelected(before.key);}
               }}>并入上一项</button>
               <button type="button" className="qp-quiet" onClick={()=>{setTasks(removeDraft(draft.tasks,current.key));setSelected('');}}>移除</button>
             </div>

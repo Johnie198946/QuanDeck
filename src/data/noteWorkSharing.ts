@@ -1,3 +1,4 @@
+import {isDiscarded} from './taskClosure';
 import { latestRootExecution } from './dispatchRecovery';
 import { hashText } from "./contentHash";
 import { noteMethodMaterials, type NoteDispatchSettings } from "./noteDispatchLogic";
@@ -311,7 +312,9 @@ export function registerNoteWork(
     ? [origin.key,origin.dispatch.agentId,origin.assignment.requirement.trim(),logicKey,directory,origin.schedule]
     : directory ? [origin.key,logicKey,directory] : [origin.key,logicKey]));
   const effectiveDirectory = directory ?? projectDirectory(s, origin.dispatch.agentId);
-  const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory);
+  const tasks = Object.values(s.tasks).filter(task => workDirectory(s, task) === effectiveDirectory &&
+    (!isDiscarded(task.manualClosure)||!origin.noteSource?.todoId||task.inputs?.some(input=>
+      input.noteSource?.noteId===origin.noteSource?.noteId&&input.noteSource?.todoId===origin.noteSource?.todoId)));
   const started = tasks.find((task) => task.noteWork?.request === request && (!origin.analyzeOnArrival || task.noteIntakeRequested));
   const prior = s.noteWorkChanges?.find(
     (change) => change.request === request && tasks.some(task => task.id === change.taskId),

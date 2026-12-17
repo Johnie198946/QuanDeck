@@ -34,7 +34,9 @@ try {
   await page.getByRole('button',{name:'海滨小城周末行',exact:true}).click();
   await page.getByRole('tab',{name:'批注',exact:true}).click();
   const comment=page.locator('[data-comment-id="answer:transit"].qn-comment-card');
-  await comment.locator('.qr-directions').waitFor();
+  await comment.locator('.qn-key-points').waitFor();
+  assert.equal(await comment.locator('.qr-directions').count(),0);
+  await page.getByRole('textbox',{name:'笔记正文'}).locator('.q-map-static').waitFor();
   await comment.getByRole('button',{name:'回答详情',exact:true}).click();
   const panel=page.getByRole('dialog',{name:'选段回答'});
   await panel.getByRole('heading',{name:'下车后步行'}).waitFor();
@@ -73,9 +75,10 @@ try {
   assert.equal(await card.first().locator('polyline[stroke-dasharray]').count(),2);
   assert.equal(await card.first().getByRole('link',{name:'高德地图'}).count(),1);
   assert.equal(await card.last().getByRole('listitem').count(),2);
-  assert.equal(await card.last().locator('.qd-route-outline').count(),0);
+  assert.equal(await card.last().locator('.qd-route-outline polyline').count(),0);
+  assert.equal(await card.last().locator('.q-map-static[data-located=false]').count(),1);
   assert.equal(await card.getByRole('button',{name:'打开交互地图'}).count(),0);
   assert.deepEqual(network.filter(url=>/googleapis|google\.com\/maps|amap\.com/.test(url)),[]);
   assert.deepEqual(errors,[]);
-  console.log('Saved directions in notes and drawer, including narrow widths and offline rendering, passed.');
+  console.log('Saved directions in notes and detail dialog, including narrow widths and offline rendering, passed.');
 } finally {await browser.close();}

@@ -1,5 +1,7 @@
 import {editOutline} from './projectOutlines';
-import {matchesInterruptedDispatch, type DiscardTarget} from './taskClosure';
+import {planningFromTodo,todoFromPlanning,todoReminder} from './linkedTodoSchedule';
+import {matchesDayEnd} from './noteTodoDue';
+import {isDiscarded,matchesInterruptedDispatch, type TaskEndTarget} from './taskClosure';
 import {sealProjectCreation,recordProjectEdit} from './projectOrigins';
 import { projectTodoProgress, todoLinksChanged } from './projectTodoMemory';
 import {checkOrganization,editSubproject,placeTask,type NoteOrganization} from './subprojects';
@@ -113,7 +115,7 @@ function sameAttachmentSelection(left: OutputAttachment[], right: OutputAttachme
 }
 
 export type TaskTitleSource = "requirement" | "manual";
-export interface NoteTaskOrigin { organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
+export interface NoteTaskOrigin { organization?:NoteOrganization; assignment?:{requirement:string}; analyzeOnArrival?:boolean; sourceDueAt?:string; sourceDayEnd?:boolean; schedule?:{date:string;start:string;minutes?:number}; noteFileIds?: string[]; canvasFileIds?: string[]; noteImageIds?: string[]; continuation?: import('./resultContinuation').ResultContinuationInput; key: string; title: string; sourceDirectory?: string; noteSource?: NoteSourceRef; dispatch?: NoteDispatchSettings; logic?: NoteLogicStep[]; customTags?: string[] }
 
 export interface WorkdeckDataSource {
   previewDeliveryChange(projectId:string,input:DeliveryChangeInput):Promise<DeliveryChangeResult>;
@@ -179,7 +181,7 @@ export interface WorkdeckDataSource {
   retryDispatch(sessionId: string, workbenchBrief?: boolean, continuation?:string): Promise<CommandResult>;
   /** Explicitly hand unfinished work to another configured Agent after stopping the old execution. */
   handoffSession(sessionId: string, targetAgentId: string, pendingSubmissionId?: string): Promise<CommandResult & { sessionId?: string }>;
-  endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: DiscardTarget): Promise<CommandResult>;
+  endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: TaskEndTarget): Promise<CommandResult>;
   completeTask(taskId: string): Promise<void>;
   reopenTask(taskId: string): Promise<void>;
   resumeAutoFollow(taskId: string): Promise<void>;
@@ -941,8 +943,20 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     title = title.trim();
     if (!title) throw new Error("请填写任务标题");
     this.update((d) => {
-      if (d.tasks[taskId]) { d.tasks[taskId].originalTitle ??= d.tasks[taskId].title; d.tasks[taskId].title = title; d.tasks[taskId].titleRevision = (d.tasks[taskId].titleRevision ?? 0) + 1; const current = ensureCollaboration(d).tasks[taskId]; current.title = title; current.version++; }
+      if (d.tasks[taskId]) this.renameTask(d,d.tasks[taskId],title);
     });
+  }
+
+  private renameTask(d:Snapshot,task:Task,title:string) {
+    const current=ensureCollaboration(d).tasks[task.id];
+    if (!current||current.archived) throw Error('任务已移除');
+    task.originalTitle??=task.title;
+    task.title=title;
+    task.titleRevision=(task.titleRevision??0)+1;
+    current.title=title;
+    current.version++;
+    const plan=d.plans.find(p=>p.id===task.schedulePlanId&&p.taskId===task.id&&!p.workItemId&&!p.follows);
+    if(plan) {plan.title=title;delete plan.scheduleTitle;}
   }
 
   private registerCreationTitle(d: Snapshot, task: Task, requirement: string) {
@@ -978,6 +992,11 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const from=origin.noteSource;
     const source=from?.todoId && origin.sourceDueAt ? noteReminder(from.noteId,from.todoId,origin.sourceDueAt) : undefined;
     SampleWorkdeckDataSource.makeTaskSchedule(draft, task, created, origin.schedule,source);
+    const plan=source&&todoReminder(task,draft.plans.find(row=>row.id===task.schedulePlanId));
+    if(plan){
+      if(origin.sourceDayEnd===true)plan.scheduleDayEndAt=source.at;
+      planningFromTodo(draft,plan,true);
+    }
   }
 
   static fillAgentSchedules(draft: Snapshot, previous?: Snapshot, historic?:()=>Map<string,AgentReminder>) {
@@ -1132,7 +1151,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         if (organization?.personal && (!task.personalChecklist || task.breakdownKey)) continue;
         if(organization?.name && this.state.projectPlanning?.subprojects?.find(row=>row.id===task.subprojectId)?.name!==organization.name.trim())continue;
         if(organization?.personal && !organization.name && task.subprojectId)continue;
-        if(task.breakdownKey || this.state.collaboration?.tasks[task.id]?.archived)continue;
+        if(task.breakdownKey || this.state.collaboration?.tasks[task.id]?.archived || isDiscarded(task.manualClosure))continue;
         const input = task.inputs?.find(row => row.id === noteKey ||
           (source?.todoId && row.noteSource?.noteId === source.noteId && row.noteSource.todoId === source.todoId));
         if (!input || JSON.stringify(input.noteImageIds) !== JSON.stringify(fromNote.noteImageIds) || JSON.stringify(input.continuation) !== JSON.stringify(fromNote.continuation) || !sameAttachmentSelection(input.attachments ?? [],validated) ||
@@ -1523,7 +1542,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     return { ok: false, message: '请在桌面版连接真实 Agent 后交接任务' };
   }
 
-  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: DiscardTarget): Promise<CommandResult> {
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: TaskEndTarget): Promise<CommandResult> {
     if (this.state.project.id !== projectId || this.state.project.deletedAt || !this.state.tasks[taskId]) return {ok:false, message:'项目或任务已不可用。'};
     if (note !== undefined && typeof note !== 'string') return {ok:false,message:'结束说明需要使用文字。'};
     if (target!==undefined && (!target || typeof target!=='object' || expectedVersion===undefined)) return {ok:false,message:'请刷新任务后再废止。'};
@@ -1531,7 +1550,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const wording = note?.trim() ?? '';
     if (closure) {
       const prior=closure.discardedReply;
-      const same=target===undefined ? !prior && !closure.discardedDispatch :
+      const same=target===undefined ? !prior && !closure.discardedDispatch && !closure.manual :
+        'manual' in target ? closure.manual===target.manual :
         'dispatchId' in target ? matchesInterruptedDispatch(closure.discardedDispatch,target) :
         !!prior && prior.sessionId===target.sessionId && prior.runId===target.runId && prior.roundId===target.roundId;
       return same && (closure.note ?? '') === wording ? {ok:true} : {ok:false,message:'任务已结束，原有结束说明已保留。'};
@@ -1539,7 +1559,7 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
     const version = expectedVersion ?? this.state.collaboration?.tasks[taskId]?.version ?? 1;
     return this.collaborate({projectId, taskId, type:'end_task', expectedVersion:version,
       idempotencyKey:uid('end-task'), payload:{...(wording && {note:wording}),
-        ...(target && ('dispatchId' in target ? {discardedDispatch:target} : {discardedReply:target}))}});
+        ...(target && ('manual' in target ? {manual:target.manual} : 'dispatchId' in target ? {discardedDispatch:target} : {discardedReply:target}))}});
   }
 
   async completeTask(taskId: string) {
@@ -1804,12 +1824,17 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const entry = scheduleEntries([], [project]).find(row => 'planId' in row && row.planId === planId);
       if (!plan || !entry || entry.cancelled) throw Error('日程不存在或已取消');
       checkScheduleEdit(edit, entry.title, entry.at);
-      if (edit.title !== entry.title) plan.scheduleTitle = edit.title;
+      if (edit.title !== entry.title) {
+        const task=plan.taskId&&project.tasks[plan.taskId];
+        if(task&&task.schedulePlanId===plan.id&&!plan.workItemId&&!plan.follows)this.renameTask(project,task,edit.title.trim());
+        else plan.scheduleTitle = edit.title;
+      }
       if (edit.timeChanged) {
         if (edit.dayEnd && entry.end !== undefined) throw Error('请为有时长的日程选择开始时间');
         setTaskScheduleAt(project, plan, edit.at);
         if (edit.dayEnd) plan.scheduleDayEndAt = new Date(edit.at).toISOString();
         else delete plan.scheduleDayEndAt;
+        planningFromTodo(project,plan);
       }
     });
   }
@@ -1846,6 +1871,9 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         checkProgressMove(move, start);
         const at = Date.parse(move.dueAt) - duration;
         setTaskScheduleAt(d,plan,at);
+        if(!duration&&matchesDayEnd(record.text,record.at,move.dueAt))plan.scheduleDayEndAt=move.dueAt;
+        else delete plan.scheduleDayEndAt;
+        planningFromTodo(d,plan);
         record.scheduledFor = move.dueAt;
         if (move.correctsProgressId) record.correctsProgressId = move.correctsProgressId;
       } else if (!move && !previous) record.keptTime = true;
@@ -3039,7 +3067,7 @@ export class LocalWorkdeckDataSource {
     if(!this.library.projects[command.projectId])return {ok:false,code:'NOT_FOUND',message:'项目不存在'};
     return this.engine(command.projectId).collaborate(command);
   }
-  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: DiscardTarget) {
+  async endTask(projectId: string, taskId: string, note?: string, expectedVersion?: number, target?: TaskEndTarget) {
     if (this.readError) throw this.readError;
     if (!this.library.projects[projectId]) return {ok:false, message:'项目已不可用。'};
     return this.engine(projectId).endTask(projectId,taskId,note,expectedVersion,target);
@@ -3600,6 +3628,8 @@ export class LocalWorkdeckDataSource {
           if (fields.priority && planning.priorityAssessments?.[key] && fields.priority!==planning.changes.at(-1)?.previous?.priority)
             delete planning.priorityAssessments[key];
           setPlanningDeadline(snapshot, edit, fields.end);
+          if(!edit.itemId&&fields.end&&(edit.deadline||fields.end!==planning.changes.at(-1)?.previous?.end))
+            todoFromPlanning(snapshot,edit.taskId,fields.end,edit.deadline?.time);
           detail = fields.start || fields.end ? '更新了任务计划日期或资料' : '更新了任务资料';
         } else if (edit.kind === 'appointment') {
           rescheduleAppointment(snapshot, edit);

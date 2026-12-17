@@ -1,3 +1,4 @@
+import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {HomeCardQuestions} from './HomeCardQuestions';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
 import { TaskStatusList } from '../../../ui/workbench/TaskStatusList';
@@ -56,7 +57,7 @@ export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,open
             <button className="qhw-row" type="button" aria-label={'查看任务 '+card.title} onClick={()=>openCard(card)}>
               <span className="qhw-title"><span className="qht-source" data-kind={source.kind}>{source.label}</span><strong>{card.title}</strong><TaskPriorityPill priority={card.priority}/></span>
               <span className="qhw-state"><i className={'qhb-dot '+card.state}/>{boardCardStatus(card)}</span>
-              <span>{card.ownerName}</span><span>{dateLabel(card.due)}</span>
+              <span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span><span>{dateLabel(card.due)}</span>
             </button>
             <HomeCardQuestions card={card} projects={projects}/>
             {card.steps.length>0 && card.projectId && card.taskId && <details className="qhw-steps">

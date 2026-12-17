@@ -59,6 +59,7 @@ export const travelOutcomeInstructions=[
   '起止时间均有依据时（含已知开始时刻加明确时长）timing 填 provided，任一时间需要估算都填 estimated，并在 note 简述估算依据或需核对的条件。不能用估算时间冒充官方班次、营业时间或已预约时间。手动项目保留原名称和时间，勿重复。冲突写入建议，备选线路保留在备选栏目。',
   'guides 各专页用简短 Markdown 步骤或比较表，不重复标题。只写适用且有资料的专页，保留来源和可点击的官方链接。',
   ...Object.entries(guides).map(([key,[title,rule]])=>key+'（'+title+'）'+rule),
+  '优先给具体景点、餐厅和酒店选图。按游览日和地点归属选择代表性的实景，酒店可分别用外观、房型与设施，图片和对应介绍放在同一天。to 只写具体目的地名称，描述放 activity 与 note。',
   'pictureIds 仅选 pictures 目录里归属明确的 ID，按顺序放在对应日或总览，可用多角度实景、地图、站内图、票据示意。目录只有名称，不能推断图片内容，不可编造链接。',
   '校验目标日期、逐日五项、换乘衔接、订房订餐、时间冲突、费用、导航、来源时效和现场图证。suggestions 按影响排序写具体哪天缺什么、如何核实、有什么替代，尤其是已有部分信息但仍不可执行的安排。界面会汇总空栏，无需重复。',
 ].join('\n');
@@ -91,11 +92,12 @@ export function travelContext(note?:ChatNote) {
   return {startDate,dayCount,days,ideas:plan?.ideas.map(tripDetails),flights};
 }
 
+export type GuideStop={name:string;category:'activity'|'food'|'stay';description:string;time:string};
 export type TravelOutcome={
   startDate?:string;
   dayCount:number;
   pictureIds?:string[];
-  days:{day:number;dayId?:string;text:string;pictureIds?:string[];marks?:GuideMark[]}[];
+  days:{day:number;dayId?:string;text:string;pictureIds?:string[];marks?:GuideMark[];places?:GuideStop[]}[];
 };
 
 // The calendar reads generated marks from the same edition as the daily text.
@@ -155,7 +157,7 @@ function externalLink(raw:string,label:string){
     return '['+label+'](<'+url.href+'>)';
   }catch{return '';}
 }
-function timeline(raw:unknown,marks:GuideMark[]) {
+function timeline(raw:unknown,marks:GuideMark[],places:GuideStop[]) {
   if(raw===undefined)return '';
   if(!Array.isArray(raw) || raw.length>100)throw Error('旅行攻略的分时行程无效，请重新整理。');
   const lines:string[]=[];
@@ -174,6 +176,10 @@ function timeline(raw:unknown,marks:GuideMark[]) {
     const main=[step.time && '**'+step.time+'**',duration,route,step.activity].filter(Boolean).join(' · ');
     if(!main)continue;
     if(mark.title)marks.push(mark);
+    if(['activity','food','stay'].includes(step.category)&&step.to.trim()&&step.to.length<=90){
+      places.push({name:step.to.trim(),category:step.category as GuideStop['category'],
+        description:step.activity.trim(),time:step.time});
+    }
     const other=[step.transit,step.cost,step.note,externalLink(step.navigation,'导航'),externalLink(step.booking,'预约／时刻')].filter(Boolean);
     lines.push('1. '+main+(other.length?'  \n   '+other.join(' · '):''));
   }
@@ -209,6 +215,7 @@ export function readTravelOutcome(value:unknown, context:ReturnType<typeof trave
   }
   const rows=new Map<number,Details>();
   const schedules=new Map<number,string>();
+  const destinations=new Map<number,GuideStop[]>();
   const calendar=new Map<number,GuideMark[]>();
   const images=new Map<number,string[]>();
   // Only an explicit trip length is a hard limit. A few planned visits can be part of a longer trip.
@@ -222,7 +229,9 @@ export function readTravelOutcome(value:unknown, context:ReturnType<typeof trave
     const fields=details(row);
     rows.set(day,fields);
     const marks:GuideMark[]=[];
-    const times=timeline(row.steps,marks);
+    const places:GuideStop[]=[];
+    const times=timeline(row.steps,marks,places);
+    if(places.length)destinations.set(day,places);
     if(!marks.length){
       const overview=[fields.destination,fields.activities].filter(Boolean).join(' · ') || fields.transport || fields.food || fields.stay;
       if(overview)marks.push(guideMark(overview));
@@ -253,7 +262,7 @@ export function readTravelOutcome(value:unknown, context:ReturnType<typeof trave
     if(!text && !pictureIds?.length)continue;
     const missing=keys.filter(key=>!row[key]).map(key=>columns[key][0]);
     const reminder=missing.length ? '待补充　'+missing.join('、') : '';
-    days.push({day,pictureIds,marks:calendar.get(day),text:[text,reminder].filter(Boolean).join('\n\n')});
+    days.push({day,pictureIds,...(destinations.has(day)&&{places:destinations.get(day)}),marks:calendar.get(day),text:[text,reminder].filter(Boolean).join('\n\n')});
   }
   if(!days.length && !count){
     gaps.push('**每日行程**　将已有线索对应到具体日期，再安排各站的先后顺序。');

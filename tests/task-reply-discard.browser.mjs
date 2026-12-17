@@ -99,7 +99,8 @@ try {
     await go('帮你记');
     await button(page,noteTitle).click();
     await page.getByRole('tab',{name:'批注',exact:true}).click();
-    await receipt.locator('.qnr-record-head').click();
+    const head=receipt.locator('.qnr-record-head');
+    if(await head.getAttribute('aria-expanded')!=='true')await head.click();
     await comment.waitFor();
   }
   await openNote();

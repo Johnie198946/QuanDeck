@@ -3,6 +3,7 @@ import {CollectionProse} from './CollectionProse';
 import {useState} from 'react';
 import {collectionSections,collectionTopic} from '../../src/data/collectionReading';
 import type {ProjectCollectionItem} from './projectSpaceCollectionData';
+import {ReceiptPlacesCard} from './ReceiptPlacesCard';
 import {DirectionsCard} from './DirectionsCard';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
 import {receiptFlightResults} from '../../src/data/receiptFlightResults';
@@ -28,7 +29,7 @@ function Timetable({rows,body}:{rows:string[][];body:string}){
 function SavedCards({item}:{item:ProjectCollectionItem}){
   return <>{item.answerSnapshot?.cards?.map((card,i)=>{
     if(card.kind==='route')return <DirectionsCard key={i} route={card}/>;
-    if(card.kind==='places')return <ul key={i}>{card.places.map((p,j)=><li key={j}><b>{p.name}</b> {p.address} {p.description}</li>)}</ul>;
+    if(card.kind==='places')return <ReceiptPlacesCard key={i} card={card}/>;
     const result=receiptFlightResults({body:'',structured:card,createdAt:item.at});
     return result && <ReceiptFlightCards key={i} result={result} inline/>;
   })}</>;
@@ -55,9 +56,10 @@ function OsakaSketch({minutes}:{minutes?:string}){
 
 export function CollectionReading({item,body=item.text,related=[],choose}:{item:ProjectCollectionItem;body?:string;related?:ProjectCollectionItem[];choose?:(item:ProjectCollectionItem)=>void}){
   if(item.flight)return <FlightItineraryCard fields={item.flight}/>;
+  const cards=item.answerSnapshot?.cards;
+  if(item.recordId?.startsWith('map-')&&cards?.length)return <div className="qcr"><SavedCards item={item}/></div>;
   const copy=body===item.text ? collectionCopy(item) : undefined;
   if(copy?.rows || copy?.paragraphs)return <CollectionProse copy={copy} original={body}/>;
-  const cards=item.answerSnapshot?.cards;
   const rich=item.answerSnapshot || /\|[ :]*-{2,}/.test(body);
   if(!rich)return <CollectionTextPreview text={body} quote={!!item.quoteId} title={item.title}/>;
   const sketch=!cards?.some(c=>c.kind==='route') && /关西(?:国际)?机场\s*(?:→|至|到)\s*难波\s*OCAT/i.test(body);

@@ -17,6 +17,8 @@ export type DailyReport = Record<DailySection, DailyTopic[]>;
 export type DailyDraft = {summary: string; decisions: string; next: string};
 
 export function dailyLabel(row: ReportFact) {
+  if (row.discarded) return '已废止';
+  if (row.manual) return '手动结束';
   if (row.action === 'plan') return '下一步';
   if (row.action === 'reply') return '任务回复';
   if (row.action === 'waiting') return '等待回应';
@@ -119,7 +121,7 @@ export function dailyWorkReport(facts: ReportFact[], omitted: readonly string[] 
       detail(lead) || (section === 'delivered' && backup ? detail(backup) : '')].filter(Boolean).join(' · ');
     add(section, lead, evidence, result);
     // Only use explicit actions from the most recent checkpoint/submission. Do not invent tomorrow's agenda.
-    if (lead.kind === 'done' || lead.kind === 'revision') continue;
+    if (lead.discarded || lead.manual || lead.kind === 'done' || lead.kind === 'revision') continue;
     const plan = rows.find(row => (row.nextSteps || row.unresolved) && (!lead.delivery || lead.delivery === row.delivery));
     if (!plan) continue;
     addSteps(plan);

@@ -1,6 +1,6 @@
 import {needsSplitReview} from './splitReview';
 import {preservePublicRelayReply} from './relayReply';
-import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type DiscardTarget} from './taskClosure';
+import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type TaskEndTarget} from './taskClosure';
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
 import {taskConfirmationHoldsSchedule} from './projectPlanning';
@@ -2031,9 +2031,9 @@ class RuntimeSource {
       return { ...receipt, data: { feedback } };
     } finally { this.feedbackSending.delete(key); }
   }
-  async endTask(projectId:string,taskId:string,note?:string,version?:number,target?:DiscardTarget):Promise<CommandResult> {
+  async endTask(projectId:string,taskId:string,note?:string,version?:number,target?:TaskEndTarget):Promise<CommandResult> {
     const save=()=>this.base.endTask(projectId,taskId,note,version,target);
-    if (!target || typeof target!=='object' || !this.driver.relayTasks) return save();
+    if (!target || typeof target!=='object' || 'manual' in target || !this.driver.relayTasks) return save();
     const {sessionId}=target;
     if (this.controls.has(sessionId)) return {ok:false,message:'上一操作正在等待源端回执。'};
     this.controls.add(sessionId);
@@ -2149,6 +2149,7 @@ class RuntimeSource {
         saveReceipt(notSent ? 'failed' : 'unknown',message(error));
         throw error;
       }
+      if(action==='cancel'||action==='archive')await this.flushEvents(runId);
       saveReceipt('sent');
       return {ok:true,message:action==='reply' ? 'Agent 已收到这条消息' : '已收到 Agent 回执'};
     } catch (error) {
@@ -2164,6 +2165,8 @@ class RuntimeSource {
       if(source && (source.sessionId!==s.id || source.runId && source.runId!==rt.runId))
         return {ok:false,message:'此批注对应的原执行已变化，请打开最新回复。'};
     }
+    if ((action === 'reply' || action === 'resume') && located.snapshot.collaboration?.tasks[rt.taskId]?.archived)
+      return {ok:false,message:'任务已归档，不再接收新要求。'};
     if ((action === 'reply' || action === 'resume') && located.snapshot.tasks[rt.taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     if (action === 'reply' && !payload?.requestId && (typeof payload?.prompt !== 'string' ||
         !(this.driver.relayTasks && rt.purpose==='execution' ? payload.prompt.trim() : hasDiscussionText(payload.prompt))))

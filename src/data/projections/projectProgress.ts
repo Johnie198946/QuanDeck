@@ -1,3 +1,4 @@
+import {isDiscarded} from '../taskClosure';
 import {sourceReplies} from '../noteReceipts';
 import type {KnowledgeNote} from '../knowledgeNotes';
 import type {PlanItem, Snapshot, Task, TaskProgressOrigin} from '../types';
@@ -41,7 +42,7 @@ export function taskForTodo(projects:Snapshot[],legacy?:ReadonlyMap<string,{note
   for(const project of projects){
     if(project.project.deletedAt)continue;
     for(const task of Object.values(project.tasks)){
-      if(task.id.startsWith('planning:'))continue;
+      if(task.id.startsWith('planning:')||project.collaboration?.tasks[task.id]?.archived||isDiscarded(task.manualClosure))continue;
       for(const input of task.inputs??[]){
         const ref=input.noteSource??legacy?.get(input.id);
         if(!ref?.todoId)continue;

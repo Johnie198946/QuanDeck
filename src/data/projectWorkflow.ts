@@ -23,7 +23,10 @@ export function readPlanTasks(value: unknown): TaskDraft[] | undefined {
     if (!/^[a-zA-Z0-9_-]+$/.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('任务键无效');
     if (!Array.isArray(x.deps) || !x.deps.every(d => typeof d === 'string')) throw new Error('任务依赖格式无效');
     if (x.owner !== undefined && !['me', 'agent', 'unassigned'].includes(String(x.owner))) throw new Error('负责人无效');
-    return { key, title: string(x.title, '任务标题', 200), expected: string(x.expected, '交付标准'), deps: [...new Set(x.deps as string[])], owner: (x.owner ?? 'agent') as TaskDraft['owner'], parentKey: x.parentKey == null ? undefined : string(x.parentKey, '父任务键', 100), phase: typeof x.phase === 'string' && x.phase.trim() ? x.phase.trim().slice(0, 100) : '执行', lineIds: [], include: true };
+    if (x.criteria!==undefined&&(!Array.isArray(x.criteria)||!x.criteria.length||x.criteria.length>50))throw Error('任务验收标准需有 1–50 条');
+    const goal=x.goal===undefined?undefined:string(x.goal,'任务目标');
+    const criteria=Array.isArray(x.criteria)?[...new Set(x.criteria.map(row=>string(row,'验收条件')))]:undefined;
+    return { key, ...(goal&&{goal}), ...(criteria&&{criteria}), title: string(x.title, '任务标题', 200), expected: string(x.expected, '交付标准'), deps: [...new Set(x.deps as string[])], owner: (x.owner ?? 'agent') as TaskDraft['owner'], parentKey: x.parentKey == null ? undefined : string(x.parentKey, '父任务键', 100), phase: typeof x.phase === 'string' && x.phase.trim() ? x.phase.trim().slice(0, 100) : '执行', lineIds: [], include: true };
   });
   const byKey = new Map(tasks.map(t => [t.key, t]));
   if (byKey.size !== tasks.length) throw new Error('任务键重复');
@@ -157,9 +160,15 @@ export function materializeGoalPlan(snapshot: Snapshot, plan: IdeaPlan, options:
     const required=[...draft.deps,...drafts.filter(d=>d.parentKey===draft.key).map(d=>d.key)];
     task.dependencies=[...new Set(required.map(key=>{const dep=bindings.find(b=>b.draftKey===key);if(!dep)throw Error('依赖任务未被采用');return dep.key;}))];
     const spec=c.specs.find(s=>s.key===binding.key&&s.revision===task.specRevision)!;
+    const goal=draft.goal??draft.expected,criteria=draft.criteria??[draft.expected];
+    const root=snapshot.tasks[binding.taskId];
+    const changedDeliverable=!binding.workItemId&&!!root.brief&&root.brief.deliverable!==draft.expected;
+    if(!binding.workItemId&&(draft.goal||draft.criteria))root.brief={
+      background:goal,deliverable:draft.expected,criteria:[...criteria],plan:root.brief?.plan??'',
+    };
     if(existingTaskKeys.has(binding.key)){
-      if(spec.goal!==draft.expected){task.specRevision++;task.version++;task.status='ready';c.specs.push({...spec,id:`goal-spec-${hashText(`${plan.id}:${version}:${binding.key}`).slice(0,24)}`,revision:task.specRevision,goal:draft.expected,criteria:[draft.expected],at:new Date().toISOString(),reason:'采用新的任务交付要求'});}
-    }else{spec.goal=draft.expected;spec.criteria=[draft.expected];}
+      if(spec.goal!==goal||JSON.stringify(spec.criteria)!==JSON.stringify(criteria)||changedDeliverable){task.specRevision++;task.version++;task.status='ready';c.specs.push({...spec,id:`goal-spec-${hashText(`${plan.id}:${version}:${binding.key}`).slice(0,24)}`,revision:task.specRevision,goal,criteria,at:new Date().toISOString(),reason:'采用新的任务交付要求'});}
+    }else{spec.goal=goal;spec.criteria=criteria;}
     binding.specRevision=task.specRevision;
     if(binding.workItemId)snapshot.orchestrations![binding.taskId].items[binding.workItemId].dependsOnTaskIds=task.dependencies.flatMap(key=>{const dep=bindings.find(b=>b.key===key);return dep?.taskId===binding.taskId&&dep.workItemId?[dep.workItemId]:[];});
   }

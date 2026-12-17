@@ -129,7 +129,7 @@ function inputRows(library:KnowledgeLibrary,owners:ReadonlyMap<string,string>) {
     const images=(files:OutputAttachment[]=[])=>files.filter(file=>file.type.startsWith('image/')).map(file=>
       [fileKey(file),note.pictureGallery?.pictures[file.id]?.title]);
     for(const record of note.records??[])if(record.project?.id)
-      add(record.project.id,[note.id,record.id,record.title,record.body,record.answerSnapshot,record.createdAt,images(record.attachments),routePhotos(record.tripMap)]);
+      add(record.project.id,[note.id,record.id,record.title,record.body,record.answerSnapshot,record.createdAt,record.attachments?.map(fileKey),images(record.attachments),routePhotos(record.tripMap)]);
     const attachments=note.projectQuotes?.length ? images(note.attachments) : undefined;
     for(const quote of note.projectQuotes??[])
       add(quote.projectId,[note.id,note.title,quote.id,quote.markdown||quote.text,quote.at,attachments]);
@@ -149,7 +149,28 @@ function inputRows(library:KnowledgeLibrary,owners:ReadonlyMap<string,string>) {
   return rows;
 }
 
-export function changedOutcomeProjects(previous:KnowledgeLibrary,latest:KnowledgeLibrary,owners:ReadonlyMap<string,string>){
+export function changedOutcomeProjects(previous:KnowledgeLibrary,latest:KnowledgeLibrary,owners:ReadonlyMap<string,string>,projects?:ReadonlyMap<string,Snapshot>){
   const before=inputRows(previous,owners),after=inputRows(latest,owners);
+  // A linked todo can receive a progress entry without a project-store write.
+  // Compare its own fields only, never the surrounding personal notebook.
+  if(projects){
+    const collect=(library:KnowledgeLibrary)=>{
+      const todos=new Map<string,unknown>();
+      for(const note of library.notes)if(!note.archivedAt)for(const todo of note.todos??[])
+        todos.set(JSON.stringify([note.id,todo.id]),[todo.dueAt,todo.scheduleTitle,todo.progress,todo.completedAt]);
+      return todos;
+    };
+    const prior=collect(previous),current=collect(latest);
+    for(const [id,snapshot] of projects){
+      if(snapshot.project.outcomeNoteTemplate!=='management')continue;
+      for(const task of Object.values(snapshot.tasks))for(const input of task.inputs??[]){
+        const ref=input.noteSource;
+        if(!ref?.todoId)continue;
+        const key=JSON.stringify([ref.noteId,ref.todoId]);
+        if(prior.has(key))before.set(id,[...(before.get(id)??[]),prior.get(key)]);
+        if(current.has(key))after.set(id,[...(after.get(id)??[]),current.get(key)]);
+      }
+    }
+  }
   return [...new Set([...before.keys(),...after.keys()])].filter(id=>JSON.stringify(before.get(id))!==JSON.stringify(after.get(id)));
 }

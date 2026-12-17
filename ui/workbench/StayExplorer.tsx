@@ -5,6 +5,7 @@ import {stayMap,stayPhotos,type StayPhoto} from '../../src/data/maps/stayInfo';
 import {nearbyStays,stayReference,withStayReference} from '../../src/data/maps/stayReferences';
 import {providerMapUrl} from '../../src/data/maps/readingPlace';
 import {useReadingDetail} from './ReadingDetailContext';
+import {TravelCardActions} from './TravelCardActions';
 import {PlaceWebEvidence} from './PlaceWebEvidence';
 import './stay-explorer.css';
 
@@ -124,7 +125,8 @@ export function StayExplorer({card}:{card:ReceiptPlaces}){
   const title=card.title?.replace(/\s*\d+\s*[家处]$/u,'')||'推荐住宿';
   return <section ref={container} className="qs-stay-explorer" aria-label={title} contentEditable={false}>
     <div className="qs-stay-heading"><strong>{title}</strong><small>{places.length} 家</small>
-      {detail && route && <button type="button" onClick={e=>show('map',e.currentTarget)}><Icon name="map" size={15}/>看地图</button>}</div>
+      {detail && route && <button type="button" onClick={e=>show('map',e.currentTarget)}><Icon name="map" size={15}/>看地图</button>}
+      {route&&<TravelCardActions card={{kind:'places',title,places}} map={route} compact/>}</div>
     {compact && <button className="qs-stay-summary" type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
       {!expanded && <span className="qs-stay-stack" aria-hidden="true">{places.slice(0,3).map((p,i)=>{
         const first=stayPhotos(p)[0];
@@ -164,6 +166,7 @@ export function StayExplorer({card}:{card:ReceiptPlaces}){
             <a href={providerMapUrl('google',points[i])} rel="noreferrer" data-external-map target="_blank"><Icon name="map-pin" size={14}/>位置</a>}
           <button type="button" aria-label={'住宿详情：'+place.name} aria-expanded={detail?undefined:local===i}
             onClick={e=>detail?show('rooms',e.currentTarget,i):setLocal(local===i?undefined:i)}>{!detail && local===i?'收起':'客房与设施'}</button>
+          <TravelCardActions compact card={{kind:'places',title:place.name,places:[place]}} region={region}/>
         </div>
         <PlaceWebEvidence point={points[i]} compact/>
         {!detail && local===i && <StayFacts place={place}/>}

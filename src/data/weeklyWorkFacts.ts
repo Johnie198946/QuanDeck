@@ -1,3 +1,4 @@
+import {isDiscarded} from './taskClosure';
 import {legacyNoteSources} from './noteTaskSource';
 import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import type { ActivityReview } from './activityReview';
@@ -74,13 +75,15 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
     const source = taskFields(task.id);
     add(source, 'created:' + task.id, 'created', task.createdAt, '新建任务');
     recordStart(source, 'started:' + task.id, task.firstExecutionAt);
-    if (task.completion) add(source, 'done:' + task.id, 'completed', task.completion.at, '任务已标记完成');
+    if(task.manualClosure&&isDiscarded(task.manualClosure))add(source,'discard:'+task.id,'cancelled',task.manualClosure.at,'已废止，不计为完成'+(task.manualClosure.note?'。'+task.manualClosure.note:''),{discarded:true});
+    else if (task.completion) add(source, 'done:' + task.id, 'completed', task.completion.at, '任务已标记完成');
+    else if(task.manualClosure)add(source,'closed:'+task.id,'closed',task.manualClosure.at,task.manualClosure.note||'手动结束任务，未验收',{manual:true});
     recordRequirements(source, task.inputs);
-    for (const note of task.personalRecords ?? []) add(source, 'task-note:' + note.id, 'progress', note.at, note.text, note.progressOrigin?{progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}:{});
+    for (const note of task.personalRecords ?? []) add(source, 'task-note:' + note.id, 'progress', note.at, note.text, note.progressOrigin?{progressSource:note.progressOrigin.kind,note:note.progressOrigin.noteId,...(note.nextStep && {nextSteps:[note.nextStep]})}:{privateMemo:true});
     for (const item of Object.values(snapshot.orchestrations?.[task.id]?.items ?? {})) {
       const itemSource = taskFields(task.id, item.id);
       recordRequirements(itemSource, item.inputs);
-      for (const note of item.personalRecords ?? []) add(itemSource, 'item-note:' + note.id, 'progress', note.at, note.text);
+      for (const note of item.personalRecords ?? []) add(itemSource, 'item-note:' + note.id, 'progress', note.at, note.text,{privateMemo:true});
     }
   }
 
@@ -152,14 +155,14 @@ function collectProjectFacts(snapshot: Snapshot, add: Add, until: number, zone: 
   for (const event of ledger.events) {
     const source = keyFields(event.taskKey);
     if (!source || source.task?.startsWith('planning:')) continue;
-    const task=source.task && snapshot.tasks[source.task];
+    const task=source.task?snapshot.tasks[source.task]:undefined;
     if(task && task.personalChecklist && event.type==='human_task_state'){
       if(event.detail==='done' && task.completion?.at!==event.at)add(source,'event:'+event.id,'completed',event.at,'已完成',{progressSource:'status'});
       if(event.detail==='paused')add(source,'event:'+event.id,'progress',event.at,'暂停推进',{progressSource:'status'});
     }
     if (event.type === 'task_reopened' && !source.item) add(source, 'event:' + event.id, 'reopened', event.at, event.detail);
     if ((event.type === 'task_cancelled' || event.type === 'cancel') && !source.item) add(source, 'event:' + event.id, 'cancelled', event.at, event.detail);
-    if (event.type === 'task_ended' && !source.item) add(source, 'event:' + event.id, 'closed', event.at, event.detail);
+    if (event.type === 'task_ended' && !source.item && task?.manualClosure?.at!==event.at) add(source, 'event:' + event.id, 'closed', event.at, event.detail);
     if (event.type === 'human_task_state' && event.detail === 'running') recordStart(source, 'event:' + event.id, event.at);
     if ((event.type === 'human_task_state' || event.type === 'dependency_state_changed') && event.detail === 'blocked') {
       add(source, 'event:' + event.id, 'blocked', event.at, event.type === 'dependency_state_changed' ? '等待前置任务' : '任务被标记为受阻');
@@ -312,8 +315,8 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
     for (const todo of note.todos ?? []) {
       const owner=lookup(note.id,todo.id);
       for (const progress of todo.progress ?? []) add({ ...source, title: todo.text }, 'note-todo:' + note.id + ':' + progress.id,
-        'progress', progress.at, progress.text,owner?{...owner,progressSource:'todo'}:{});
-      add({ ...source, title: todo.text }, 'note-todo-done:' + note.id + ':' + todo.id, 'todoCompleted', todo.completedAt, '笔记待办已完成',owner);
+        'progress', progress.at, progress.text,{todoId:todo.id,...(owner&&{...owner,progressSource:'todo'})});
+      add({ ...source, title: todo.text }, 'note-todo-done:' + note.id + ':' + todo.id, 'todoCompleted', todo.completedAt, '笔记待办已完成',{...owner,todoId:todo.id});
     }
   }
   for (const day of Object.values(archive?.days ?? {})) {

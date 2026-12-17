@@ -24,7 +24,7 @@
   height:clamp(145px,23cqi,236px);
   object-fit:contain;
 }
-.qsg-outcome-pictures figure:only-child img {height:auto;max-height:min(52vh,420px);}
+.qsg-outcome-pictures figure:only-child img {height:auto;min-height:clamp(135px,20cqi,230px);max-height:min(52vh,420px);}
 .qsg-outcome-pictures figcaption {
   margin-block-start:6px;
   font-size:12px;

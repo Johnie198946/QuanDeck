@@ -1,0 +1,7 @@
+.qd-task-dispose{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-height:32px;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:550;color:var(--qr-ink,var(--qd-text));background:var(--qd-bg);border:1px solid var(--qr-line,var(--qd-line))}
+.qd-task-dispose[data-action=discard]:hover{color:var(--qr-danger,#b23830);background:color-mix(in srgb,currentColor 6%,var(--qd-bg))}
+.qd-task-dispose[data-action=complete]:hover{color:var(--qr-success,#24704d);border-color:currentColor}
+.qd-task-disposition .qd-delete-subject{overflow-wrap:anywhere;max-height:6em;overflow:auto;font-weight:600}
+.qd-task-disposition label{display:grid;gap:6px;font-size:13px;margin:15px 0 0}
+.qd-task-disposition label textarea{width:100%;font-size:14px;resize:vertical;padding:10px 12px;border:1px solid var(--qr-line,var(--qd-line));border-radius:14px}
+.qd-task-disposition footer .qd-btn{border-radius:99px;padding:8px 16px}

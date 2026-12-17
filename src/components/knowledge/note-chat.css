@@ -1,0 +1,50 @@
+.qn-conversation-host[hidden]{display:none}
+.qn-conversation-host{flex:1;min-height:0;display:flex;flex-direction:column}
+.qn-chat {display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;padding:0 16px 16px;color:var(--qr-ink);font:14px/1.65 var(--font-sans,system-ui)}
+.qn-chat>header,.qn-chat header label,.qn-chat header button,.qn-chat article header,.qn-chat-locate,.qn-key-actions,.qn-key-actions button {display:flex;align-items:center;gap:8px}
+.qn-chat>header {justify-content:space-between;padding:8px 2px 14px;border-bottom:1px solid var(--qr-line)}
+.qn-chat>header label{position:relative;min-width:0;gap:9px}
+.qn-chat>header label svg{flex-shrink:0}
+.qn-chat>header strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:16px}
+.qn-chat>header select{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.qn-chat>header label:focus-within{outline:2px solid var(--qd-focus);outline-offset:4px}
+.qn-chat>header button,.qn-key-actions button{padding:6px 13px;min-height:33px;border-radius:999px;border:1px solid var(--qr-line);font-size:13px;font-weight:570;white-space:nowrap;flex:none}
+.qn-chat button:hover,.qn-key-actions button:hover{background:var(--qr-hover)}
+.qn-chat-history{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere;scroll-padding-block:20px;padding:0 3px 20px}
+.qn-chat-history article{margin-top:20px}
+.qn-chat-history .qn-chat-my{margin:0 0 16px auto;border-radius:18px 18px 5px 18px;background:#f7f2e8;color:#372c1e;padding:10px 15px;width:fit-content;max-width:87%;white-space:pre-wrap}
+.qn-chat-history article header{font-weight:600;margin:0 0 7px}
+.qn-chat article time{font-weight:400;font-size:12px;color:var(--qr-muted);margin-inline-end:auto}
+.qn-chat-history details>summary{cursor:pointer;list-style:none}
+.qn-chat-history summary small{color:var(--qr-muted);font-size:12px}
+.qn-chat-history details[open]>summary .qn-chat-excerpt,.qn-chat-history details:not([open])>summary .qn-chat-hide {display:none}
+.qn-chat-history :is(img,video,iframe){max-width:100%}
+.qn-chat-history :is(h1,h2,h3){font-size:16px;margin:10px 0 6px}
+.qn-chat-history p {margin:6px 0}
+.qn-chat-locate{margin-top:10px;padding:4px 0;color:#3c6754;font-size:12px}
+.qn-chat .qn-comment-chat{flex:none;max-height:45%;overflow:auto;margin-top:0;padding-top:12px}
+.qn-chat-welcome {text-align:center;max-width:28em;margin:clamp(50px,12vh,140px) auto 0;color:var(--qr-muted)}
+.qn-chat-welcome h3 {font-size:20px;color:var(--qr-ink)}
+.qn-chat-source,.qn-chat-rest{font-size:12px;line-height:1.6;color:var(--qr-muted);padding:0 3px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qn-key-points{display:grid;gap:7px;margin:0 0 12px;list-style:none;padding:0;line-height:1.65;font-size:14px;color:var(--qr-ink)}
+.qn-key-points li{display:flex;align-items:baseline;gap:9px}
+.qn-key-points li::before{content:'';display:block;flex:none;width:6px;height:6px;background:#3d755d;border-radius:50%;transform:translateY(-2px)}
+.qn-key-points li+li::before{background:#b9782b}
+.qn-key-actions{flex-wrap:wrap}
+.qn-key-actions button:last-child{background:#233d31;color:white;border-color:#233d31}
+.qn-key-actions button:last-child:hover{background:#345b48}
+@media(max-width:560px){.qn-chat{padding-inline:11px}.qn-chat>header strong{font-size:14px}}
+
+/* The composer keeps its context selectors on their own line, including in a narrow split. */
+html[data-workbench] .qd-product-shell .qn-chat .qn-comment-chat .qr-note-chat-composer .qpc-composer{
+  display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 13px 10px;
+}
+.qn-chat .qn-comment-chat .qr-note-chat-composer .qpc-composer-actions{display:flex;align-items:flex-end;min-width:0}
+.qn-chat .qn-comment-chat .qr-note-chat-composer textarea{display:block;max-height:min(12dvh,110px);padding:0;min-height:32px}
+.qn-chat .qn-context-row button{min-width:0;}
+.qn-chat .qn-context-row button+button{flex-shrink:1.4}
+.qn-chat .qn-context-row button span{min-width:0}
+.qn-chat .qn-context-row .qn-agent-identity i{flex:none}
+.qn-chat .qn-chat-history summary{color:var(--qr-ink);line-height:1.75}
+.qn-chat .qn-chat-history summary small{margin-left:4px;color:#39694d;text-decoration:underline;text-underline-offset:3px}
+body:has(.qn-conversation-host:not([hidden])) .qn-resume{display:none}

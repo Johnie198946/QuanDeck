@@ -1,3 +1,5 @@
+import {readOutcomeMaterials} from './app/outcome-materials.mjs';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setImmediate as tick} from 'node:timers/promises';
@@ -13,9 +15,9 @@ function fixture(options={}) {
     changedOutcomeProjects:(before,after)=>Object.keys(after.clips).filter(id=>before.clips[id]!==after.clips[id]),
     outcomeGuideSources:(snapshot,library)=>{
       const sourceKey=[snapshot.result,library.clips[snapshot.project.id]].join('/');
-      return {sources:sourceKey==='/'?[]:[sourceKey],sourceKey};
+      return {attachments:options.attachments,sources:sourceKey==='/'?[]:[sourceKey],sourceKey};
     },
-    outcomeGuideRequest:(_,input)=>({prompt:input.sourceKey}),
+    outcomeGuideRequest:(_,input,excerpts)=>({prompt:excerpts?JSON.stringify(excerpts):input.sourceKey}),
     readOutcomeGuide:(output,id,input)=>({id,body:output,sourceKey:input.sourceKey}),
     applyProjectOutcome(next,snapshot,previous,guide){
       const id=this.projectAnalysisNoteId(snapshot.project.id);
@@ -156,4 +158,42 @@ test('A missing calendar interval gets one correction from the Agent before the 
   const saved=await pending;
   assert.equal(saved.id,'missing-slots');
   assert.equal(f.writes.length,1);
+});
+
+test('management reads only selected file handles, reports corrupt and partial files, and enforces the budget',async()=>{
+  const bytes=Buffer.from('参考材料');
+  const file={id:'same',name:'初稿.txt',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  const reads=[];
+  const result=await readOutcomeMaterials([{sourceId:'S1',knowledge:false,files:[file,file,{...file,name:'未知.bin'}]},
+    {sourceId:'S2',knowledge:true,files:[file,{...file,id:'unknown',name:'未知.bin'},
+      ...Array.from({length:42},(_,i)=>({id:'big'+i,name:i+'.md',size:8000}))]}],async(knowledge,id)=>{
+        reads.push([knowledge,id]);
+        return id==='same'?(knowledge?Buffer.alloc(bytes.length):bytes):Buffer.alloc(8000,65);
+      });
+  assert.deepEqual(reads.slice(0,2),[[false,'same'],[true,'same']]);
+  assert.deepEqual(result.slice(0,4).map(item=>item.status),['read','failed','unsupported','partial']);
+  assert.equal(result[0].text,'参考材料');
+  assert.equal(result.at(-1).status,'not-read');
+  assert(result.reduce((sum,item)=>sum+(item.text?.length??0),0)<=36000);
+  assert(!JSON.stringify(result).includes(file.sha256));
+  const aborted=AbortSignal.abort();
+  await assert.rejects(readOutcomeMaterials([{sourceId:'S1',knowledge:false,files:[file]}],()=>bytes,aborted),{name:'AbortError'});
+});
+
+test('management supplies file excerpts to the isolated analysis only and persists the read status',async()=>{
+  const bytes=Buffer.from('工作底稿正文内容');
+  const file={id:'a-file',name:'底稿.md',size:bytes.length};
+  const {worker,requests,writes}=fixture({attachments:[{sourceId:'S1',knowledge:true,files:[file]}],
+    readAttachment:async(id,knowledge,fileId)=>{
+      assert.deepEqual([id,knowledge,fileId],['one',true,'a-file']);
+      return bytes;
+    }});
+  const pending=worker.generate('one','manual');
+  await tick();
+  assert.equal(JSON.parse(requests[0].request.prompt)[0].text,bytes.toString());
+  requests[0].finish('分析结果');
+  const guide=await pending;
+  assert.deepEqual(guide.coverage,[{sourceId:'S1',name:'底稿.md',status:'read'}]);
+  assert(!JSON.stringify(writes).includes(bytes.toString()));
+  worker.stop();
 });

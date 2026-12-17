@@ -108,6 +108,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
     const byAnchor = new Map<string, ReceiptAnchor>();
     for (const task of Object.values(snapshot.tasks)) {
       if (needsSplitReview(snapshot, task)) continue;
+      const archived=snapshot.collaboration?.tasks[task.id]?.archived;
       const noteIds = new Set<string>();
       for (const input of task.inputs ?? []) {
         const ref: NoteSourceRef | undefined = input.noteSource ?? legacy.get(input.id);
@@ -136,6 +137,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
             if (!anchor.receipts.some(row => row.id === reply.id)) anchor.receipts.push(reply);
           }
         }
+        if(archived)continue;
         if(acknowledged) anchor.acknowledged={projectId,taskId:task.id};
         const sent = anchor.sources ??= [];
         const source = sent.find(item => item.taskId === task.id);
@@ -145,6 +147,7 @@ export function projectNoteActivity(projects: Snapshot[], notes: KnowledgeNote[]
         if (!list.includes(anchor)) list.push(anchor);
         sources.set(task.id,list);
       }
+      if(archived)continue;
       for (const noteId of noteIds) {
         const links = tasksByNote.get(noteId) ?? [];
         links.push({ projectId, taskId: task.id, projectName, title: taskDisplayTitle(task, []), createdAt: task.createdAt });

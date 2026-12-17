@@ -163,7 +163,7 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
         <div className="qspace-side">
           <section className="qspace-exhibit">
             <div className="qspace-section-heading"><h2>成果笔记</h2><Icon name="list-bullets" size={16}/></div>
-            {!showTrip && !guide.chapterCount && !guide.published && answered.length>0?<div className="qspace-answers">
+            {template!=='management'&&!showTrip && !guide.chapterCount && !guide.published && answered.length>0?<div className="qspace-answers">
               <strong>已确认问答 · {answered.length}</strong>
               {answered.slice(0,4).map(card=><button key={card.key} type="button" onClick={()=>openTask(card.taskId!)}>
                 <span>{card.title}</span><Icon name="chevron-right" size={14}/></button>)}
@@ -171,12 +171,12 @@ export function ProjectSpace({snapshot,initialSubproject,reminders,onHandleRemin
             </div>:<button type="button" className="qspace-guide-link" onClick={()=>choose('guide')}>
               <span className="qspace-guide-cover">
                 {cover && <img alt="" src={cover}/>}
-                <span className="qspace-guide-status"><Icon name="bookmark" size={12}/>{showTrip?'行程攻略':guide.published?'已发布':guide.confirmedBriefingCount ? (guide.confirmedBriefingCount===guide.chapterCount?'已确认汇报':'项目成果') : guide.chapterCount?'已验收':'待交付'}</span>
+                <span className="qspace-guide-status"><Icon name="bookmark" size={12}/>{template==='management'?'项目管理':showTrip?'行程攻略':guide.published?'已发布':guide.confirmedBriefingCount ? (guide.confirmedBriefingCount===guide.chapterCount?'已确认汇报':'项目成果') : guide.chapterCount?'已验收':'待交付'}</span>
               </span>
               <span className="qspace-guide-caption">
-                <strong className={guideTitleFont(trip?.title || guide.title)}>{trip?.title || (showTrip?project.name:guide.chapterCount?guide.title:'项目成果')}</strong>
+                <strong className={guideTitleFont(trip?.title || guide.title)}>{trip?.title || (showTrip||template==='management'?project.name:guide.chapterCount?guide.title:'项目成果')}</strong>
                 {(trip || guide.chapterCount>0) && <small className="qspace-chapter-chip"><Icon name="list-bullets" size={12}/>{trip?trip.count+' 项安排':guide.chapterCount+' 个章节'}</small>}
-                <span className="qspace-guide-excerpt">{trip?.excerpt || (showTrip?items.slice(0,3).map(item=>previewTitle(item.title)).join('、'):'') || guide.excerpt || '任务交付后，在这里阅读成果'}</span>
+                <span className="qspace-guide-excerpt">{template==='management'?[tasks.filter(t=>t.state==='done').length+' / '+tasks.length+' 已完成',items.length+' 份收藏','查看里程碑与最新进展'].join(' · '):trip?.excerpt || (showTrip?items.slice(0,3).map(item=>previewTitle(item.title)).join('、'):'') || guide.excerpt || '任务交付后，在这里阅读成果'}</span>
                 <span className="qspace-guide-open">阅读成果笔记<Icon name="arrow-right" size={14}/></span>
               </span>
             </button>}

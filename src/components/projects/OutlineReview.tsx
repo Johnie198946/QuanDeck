@@ -1,3 +1,7 @@
+import {AgentLogo} from '../ui/AgentLogo';
+import {ProjectMemoryButton} from './ProjectMemoryDialog';
+import {PlanIllustration} from './PlanIllustration';
+import {outlineFailure,useOutlineRecovery} from './outlineRecovery';
 import {ProjectChoices} from './ProjectChoices';
 import {useKnowledgeLibrary} from '../knowledge/useKnowledgeLibrary';
 import {planningContext} from '../../data/projectOutlines';
@@ -10,7 +14,7 @@ import {canAttemptAgentDispatch} from '../../integration/agentProfiles';
 import {testForConfig,useConfiguredAgents} from '../../integration/configuredAgents';
 import type {RuntimeCommands} from '../../data/runtimeContracts';
 import type {Snapshot} from '../../data/types';
-import {outlineKey,readOutlineContent,readOutlineResponse,type OutlineSource,type OutlineInput,type ProjectOutline,type OutlineContent} from '../../data/projectOutlines';
+import {outlineKey,readOutlineContent,readOutlineResponse,type OutlineSource,type OutlineInput,type ProjectOutline} from '../../data/projectOutlines';
 import {projectProfile} from '../../data/projectUnderstanding';
 import type {NoteSourceRef} from '../../data/noteTaskSource';
 import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
@@ -76,7 +80,7 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
   const {api,refreshProjects,toast}=useWorkdeck();
   const [active,open]=useState<ProjectOutline>();
   const [creating,start]=useState<Snapshot>();
-  const [receipt,setReceipt]=useState<{draft:ProjectOutline;id:string;count:number;groups:number}>();
+  const [receipt,setReceipt]=useState<{draft:ProjectOutline;snapshot:Snapshot;id:string;count:number;groups:number}>();
   const pending=useRef(new Set<string>());
   async function latest(id:string){
     const snapshot=(await api.listProjects()).find(s=>s.project.id===id&&!s.project.deletedAt);
@@ -118,7 +122,7 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
         const updated=await write(active.projectId,change);
         if(change.action==='confirm'){
           const tasks=Object.values(updated.tasks).filter(task=>task.splitApproval?.outlineId===active.id&&!updated.collaboration?.tasks[task.id]?.archived);
-          if(tasks.length)setReceipt({draft:active,id:tasks[0].id,count:tasks.length,groups:new Set(tasks.map(t=>t.subprojectId)).size});
+          if(tasks.length)setReceipt({draft:active,snapshot:updated,id:tasks[0].id,count:tasks.length,groups:new Set(tasks.map(t=>t.subprojectId)).size});
           else toast('相同来源已拆分，请在项目中查看原任务。');
         }
         open(updated.projectPlanning?.outlines?.find(o=>o.id===active.id));
@@ -127,7 +131,8 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
     {receipt&&<ModalDialog className="qo-dialog qo-small" aria-label="已确认拆分" onDismiss={()=>setReceipt(undefined)}>
       <header><DialogCloseButton label="关闭" onClick={()=>setReceipt(undefined)}/><h2>已加入帮你管</h2></header>
       <div className="qo-done"><Icon name="check-square" size={26}/><strong>{receipt.groups} 个子项目 · {receipt.count} 项任务</strong>
-        <p>可以按分工批量开始，或稍后从项目中继续。</p></div>
+        <p>已按你确认的内容写入「{receipt.snapshot.project.name}」任务台账。还没有开始执行。</p>
+        <ProjectMemoryButton snapshot={receipt.snapshot} taskId={receipt.id} label="查看任务台账"/></div>
       <footer><button type="button" className="qd-btn ghost" onClick={()=>setReceipt(undefined)}>完成</button>
         <button className="qd-btn primary" onClick={()=>{setReceipt(undefined);group(receipt.draft.projectId,receipt.id);}}>查看子项目</button></footer>
     </ModalDialog>}
@@ -137,7 +142,10 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
 function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
   const {available,defaultId}=useTaskAgents(snapshot);
   const {propose}=useOutlineReview();
-  const [text,setText]=useState(()=>projectProfile(snapshot).goal||'');
+  const key='quandeck.new-outline.'+snapshot.project.id;
+  const [text,setText]=useState(()=>{
+    try{return localStorage.getItem(key)??projectProfile(snapshot).goal??'';}catch{return projectProfile(snapshot).goal||'';}
+  });
   const [agent,setAgent]=useState('');
   const [busy,wait]=useState(false);
   const [error,fail]=useState('');
@@ -145,15 +153,15 @@ function NewOutline({snapshot,close}:{snapshot:Snapshot;close:()=>void}){
     <header><DialogCloseButton label="关闭" onClick={close} disabled={busy}/><h2>拆子项目</h2></header>
     <div className="qo-body"><h3>{snapshot.project.name}</h3>
       <textarea rows={4} value={text} aria-label="本次目标" maxLength={8000} disabled={busy}
-        placeholder="这次想完成什么？" onChange={e=>setText(e.target.value)}/>
-      <label>规划助手<select value={agent||defaultId} disabled={busy} onChange={e=>setAgent(e.target.value)}>
+        placeholder="这次想完成什么？" onChange={e=>{setText(e.target.value);try{localStorage.setItem(key,e.target.value);}catch{fail('无法在本机暂存，请先保留填写内容。');}}}/>
+      <label>规划助手{(agent||defaultId)&&<AgentLogo size={20} agent={snapshot.agents.find(a=>a.id===(agent||defaultId))??{id:agent||defaultId,name:available.get(agent||defaultId)||'Agent',color:'#64748b'}}/>}<select value={agent||defaultId} disabled={busy} onChange={e=>setAgent(e.target.value)}>
         {Array.from(available,([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       {!available.size&&<p>请先在设置中连接 Agent。</p>}{error&&<p role="alert">{error}</p>}
     </div>
     <footer><button className="qd-btn primary" disabled={busy||!text.trim()||!available.has(agent||defaultId)} onClick={async()=>{
       fail('');wait(true);
-      try{await propose(snapshot,{text:text.trim(),attachments:[],agentId:agent||defaultId,instruction:'只拆解本次目标，范围不清请先询问。由我确认分工。'});}
-      catch(e){fail(e instanceof Error?e.message:'未能生成拆分。');}finally{wait(false);}
+      try{await propose(snapshot,{text:text.trim(),attachments:[],agentId:agent||defaultId,instruction:'只拆解本次目标，范围不清请先询问。由我确认分工。'});try{localStorage.removeItem(key);}catch{/* optional recovery */}}
+      catch(e){fail(outlineFailure(e));}finally{wait(false);}
     }}>{busy?'正在理解目标…':'生成拆分草案'}</button></footer>
   </ModalDialog>;
 }
@@ -165,20 +173,18 @@ function preview(text:string){
 function OutlineEditor({draft,close,save,note,group}:{
   draft:ProjectOutline;close:()=>void;save:(change:OutlineInput)=>Promise<void>;note:(ref:NoteSourceRef)=>void;group:()=>void;
 }){
-  const [content,edit]=useState<OutlineContent>(()=>readOutlineContent(draft));
-  const [answer,type]=useState('');
+  const {content,edit,answer,type,dirty,pending,failed,clear,restored}=useOutlineRecovery(draft);
   const [busy,setBusy]=useState(false);
   const waiting=useRef(false);
   const [error,setError]=useState('');
   const [abandon,ask]=useState<'discard'|'close'>();
-  const dirty=content.groups!==undefined&&JSON.stringify(content.groups)!==JSON.stringify(draft.groups);
   const {questions,groups,history,understanding}=content;
   const count=groups.reduce((n,g)=>n+g.tasks.length,0);
   const {id,version,projectId,instruction,text,agentId,attachments,origin}=draft;
   const {snap,projectSnapshots,toast}=useWorkdeck();
   const snapshot=[snap,...projectSnapshots].find(row=>row.project.id===projectId);
   const project=snapshot?.project.name;
-  const agent=snapshot?.agents.find(row=>row.id===agentId)?.name||agentId;
+  const agent=snapshot?.agents.find(row=>row.id===agentId)??{id:agentId,name:agentId,color:'#64748b'};
   const question=questions.length>0;
   const {library,ready}=useKnowledgeLibrary();
   const memory=useMemo(()=>snapshot&&ready?planningContext(snapshot,library):undefined,[snapshot,library,ready]);
@@ -193,7 +199,7 @@ function OutlineEditor({draft,close,save,note,group}:{
   const facts=[plan?.outcome&&'成果笔记',plan?.total&&plan.total+' 份收藏',memory?.savedFlights?.length&&memory.savedFlights.length+' 份候选航班'].filter(Boolean).join(' · ');
   const keyDates=[dates?.first&&monthDay(dates.first)+(dates.arrival?' '+dates.arrival.slice(11,16)+' 抵达':' 开始'),
     dates?.last&&monthDay(dates.last)+' 返程前一晚',dates?.departure&&monthDay(dates.departure.slice(0,10))+' '+dates.departure.slice(11,16)+' 返程',dates?.arrival&&'航班未预订'].filter(Boolean);
-  const dismiss=()=>{if(abandon)ask(undefined);else if(answer.trim()||dirty)ask('close');else close();};
+  const dismiss=()=>{if(abandon)ask(undefined);else if(failed&&pending)ask('close');else close();};
   async function submit(kind:'ask'|'save'|'confirm'|'dismiss',message=answer.trim()){
     if(waiting.current)return;
     waiting.current=true;setBusy(true);setError('');
@@ -206,7 +212,7 @@ function OutlineEditor({draft,close,save,note,group}:{
         const previous=readOutlineContent(content);
         const response=readOutlineResponse(await host.planNoteSubprojects({projectId,source:text,instruction,
           agentId,attachments,previous,answer:message}));
-        const next={...response,groups:response.groups.length?response.groups:previous.groups,
+        const next={...response,...(previous.summary!==undefined&&{summary:previous.summary}),groups:response.groups.length?response.groups:previous.groups,
           history:[...history,{question:questions.join('\n'),answer:message}]};
         await save({action:'save',id,version,content:next});
         toast(response.questions.length?'还需补充背景':'已更新原拆分方案');
@@ -215,11 +221,12 @@ function OutlineEditor({draft,close,save,note,group}:{
         await save({action:kind,id,version,content:readOutlineContent(content)});
         if(kind==='save'){toast('草稿已保留，可从首页继续');close();}
       }
-    }catch(e){setError(e instanceof Error?e.message:'更新失败，请重试。');ask(undefined);}
+      clear();
+    }catch(e){setError(outlineFailure(e));ask(undefined);}
     finally{waiting.current=false;setBusy(false);}
   }
   const ref=origin?.noteSource;
-  return <ModalDialog busy={busy} className={'qo-dialog'+(question?' qo-small':'')} aria-label={question?'明确项目范围':'确认拆分方案'}
+  return <ModalDialog busy={busy} className={'qo-dialog qo-review'+(question?' qo-clarify':'')} aria-label={question?'明确项目范围':'确认拆分方案'}
     onDismiss={dismiss} initialFocus={question?'textarea[aria-label="补充背景"]':'[data-qd-dismiss]'}>
     <header><DialogCloseButton label="关闭草案" disabled={busy} onClick={dismiss}/>
       <h2>{question?(historic?'继续拆分项目':'先了解一下你的项目'):'确认拆分方案'}</h2>
@@ -231,8 +238,22 @@ function OutlineEditor({draft,close,save,note,group}:{
         {ref&&<button type="button" disabled={busy||dirty||!!answer} onClick={()=>note(ref)}><Icon name="bookmark" size={14}/>{origin.title||'原笔记'}</button>}
         {!question&&<small>{groups.length} 个子项目 · {count} 项任务</small>}
       </div>
-      <details className="qo-scope"><summary title={text}>{text}</summary><p>{text}</p>
-        {attachments.length>0&&<p>{attachments.map(file=>file.name).join('、')}</p>}</details>
+      <section className="qo-scope">
+        <div><h3>{text}</h3>
+          {attachments.length>0&&<p>{attachments.map(file=>file.name).join('、')}</p>}</div>
+        <PlanIllustration/>
+      </section>
+      {question&&<section className="qo-thinking" aria-label="需要确认的问题">
+        <strong><AgentLogo agent={agent} size={18}/>{historic?'上次待确认':'请确认'} · {questions.length} 个问题</strong>
+        <ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol>
+        {historic&&<p>项目里已有相关资料。可以只补充变化，或直接沿用现有资料。</p>}
+      </section>}
+      {!question&&<div className="qo-summary"><label><AgentLogo agent={agent} size={17}/>{agent.name} 整理的目标
+        <Icon name="pencil" size={13}/>
+        <textarea aria-label="修订拆分目标" rows={2} value={content.summary??understanding} maxLength={2000} disabled={busy}
+          placeholder="补充这次的目标和边界" onChange={e=>edit({...content,summary:e.target.value})}/></label>
+        {changed&&<button type="button" className="qd-btn ghost" disabled={busy||!!answer.trim()} onClick={()=>void submit('ask',reuse)}>按最新资料更新草案</button>}
+      </div>}
       {canReuse&&<section className="qo-basis" aria-label="已有项目资料">
         <details>
           <summary><Icon name="bookmark" size={15}/><span>{changed?'项目资料已更新':facts||'已读取项目行程'}</span><Icon name="chevron-down" size={13}/></summary>
@@ -246,16 +267,7 @@ function OutlineEditor({draft,close,save,note,group}:{
         {!!keyDates.length&&<small>{keyDates.map(item=><span key={String(item)}>{item}</span>)}</small>}
       </section>}
       {snapshot&&ready&&<ProjectChoices snapshot={snapshot} library={library} disabled={busy}/>}
-      <div className="qo-thinking">
-        <span><Icon name="ask-ai" size={17}/></span>
-        <div><strong>{agent} · {historic?'上次拆分记录':question?'需要你的补充':'对目标的理解'}</strong>
-          {understanding&&<p>{understanding}</p>}
-          {historic?<details className="qo-history"><summary>查看上次的 {questions.length} 个问题</summary>
-            <ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol></details>:
-            question&&<ol>{questions.map((q,i)=><li key={i}>{q}</li>)}</ol>}
-          {changed&&!question&&<button type="button" className="qd-btn ghost" disabled={busy||!!answer.trim()} onClick={()=>void submit('ask',reuse)}>按最新资料更新草案</button>}
-        </div>
-      </div>
+      {question&&understanding&&<details className="qo-history"><summary>{agent.name} 对目标的理解</summary><p>{understanding}</p></details>}
       {history.length>0&&<details className="qo-history"><summary>已补充 {history.length} 次</summary>{history.map((item,i)=>
         <div key={i}>{item.question&&<small>{item.question}</small>}<p>{item.answer}</p></div>)}</details>}
       {!question&&<OutlineTree groups={groups} agent={agent} busy={busy} change={next=>edit({...content,groups:next})}/>}
@@ -264,15 +276,18 @@ function OutlineEditor({draft,close,save,note,group}:{
       <textarea aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
         placeholder={question&&canReuse?'想补充的变化或偏好（可选）':question?'写下范围、希望交付的成果和分工…':'提问或调整方案，结果会更新到上面…'}
         onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing&&answer.trim()){e.preventDefault();void submit('ask');}}}/>
-      <button type="button" aria-label={question?'发送背景':'发送追问并更新方案'} title="发送并更新方案" className="qo-send" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>
+      {!question&&<button type="button" aria-label="发送追问并更新方案" title="发送并更新方案" className="qo-send" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>}
     </div>
+    {failed&&<p role="alert">暂存失败。请先保存草稿或复制未发送的回答。</p>}
     {!!error&&<p role="alert">{error}</p>}
-    {abandon?<footer role="alert"><span>{abandon==='discard'?'删除当前未确认的草稿？':'放弃未保存的修改？'}</span>
+    {abandon?<footer role="alert"><span>{abandon==='discard'?'删除当前未确认的草稿？':'本机暂存失败，确定放弃未保存内容？'}</span>
       <button type="button" disabled={busy} onClick={()=>ask(undefined)}>继续编辑</button>
       <button className="qd-btn primary" disabled={busy} type="button" onClick={()=>abandon==='discard'?void submit('dismiss'):close()}>{abandon==='discard'?'删除草稿':'放弃修改'}</button></footer>:
     <footer>
-      <button type="button" className="qd-btn ghost" disabled={busy||!!answer.trim()} onClick={()=>dirty?void submit('save'):close()}>{dirty?'保存草稿':'稍后继续'}</button>
-      <small role="status">{busy?'正在处理…':question?(canReuse?'可直接继续':'补充后生成草案'):changed?'资料已变化，请核对':'确认只创建任务，稍后可批量开始'}</small>
+      <button type="button" className="qd-btn ghost" disabled={busy} onClick={()=>dirty&&!answer.trim()?void submit('save'):dismiss()}>{dirty&&!answer.trim()?'保存草稿':'稍后继续'}</button>
+      <small role="status">{busy?'正在处理…':<>
+        {pending&&!failed&&(restored?'已恢复并暂存 · ':'已暂存 · ')}
+        {question?'确认前不会创建任务':changed?'资料已变化，核对后写入台账':'确认后写入任务台账，稍后再开始'}</>}</small>
       {question?<button type="button" className="qd-btn primary" disabled={busy||(!answer.trim()&&!canReuse)} onClick={()=>void submit('ask',answer.trim()||reuse)}>
         {!answer.trim()&&canReuse?'沿用现有资料继续':'补充并继续'}</button>:
         <button type="button" className="qd-btn primary" disabled={busy||!!answer.trim()||!count} onClick={()=>void submit('confirm')}>确认创建 {count} 项任务</button>}

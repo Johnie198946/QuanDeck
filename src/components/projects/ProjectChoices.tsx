@@ -1,3 +1,4 @@
+import {PlanIllustration} from './PlanIllustration';
 import {useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {appliedChoices,optionId,unresolved,type ReviewItem} from '../../data/collectionChoices';
@@ -85,10 +86,10 @@ function ChoiceDialog({row,issues,sources,snapshot,held,choose,open}:{
       {issues.length>1&&<nav aria-label="需要核对的事项">{issues.map(issue=>
         <button type="button" key={issue.key} aria-pressed={issue.key===row.key} disabled={busy}
           onClick={()=>choose(issue.key)}>{issue.topic}{unresolved(issue)?'':' · 已处理'}</button>)}</nav>}
-      <h2>{row.night&&row.topic.endsWith('住宿')?row.topic.slice(0,-2)+'住哪里？':row.topic}</h2>
+      <div className="qchoice-title"><h2>{row.night&&row.topic.endsWith('住宿')?row.topic.slice(0,-2)+'住哪里？':row.topic}</h2><PlanIllustration/></div>
       <p>{held&&'报告仍为旧版。'}选择只影响这一项，原收藏都会保留。{row.night&&'不更改订单。'}</p>
       {row.options.length>1 && <aside><Icon name="bulb" size={18}/><div><strong>选择建议</strong><p>{row.advice}</p></div></aside>}
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy} data-pair={row.options.length===2}>
         <legend>选择用于项目的方案</legend>
         {row.options.map((option,index)=>{
           const id=optionId(option);
@@ -96,7 +97,7 @@ function ChoiceDialog({row,issues,sources,snapshot,held,choose,open}:{
           return <div key={id} className="qchoice-option" data-checked={id===value}>
             <label>
               <input type="radio" name="project-choice" checked={value===id} onChange={()=>select(id)} value={id} aria-label={option.value}/>
-              <span><strong>{option.value}{current===id&&<small>当前选择</small>}</strong>
+              <span className="qchoice-caption"><strong>{option.value}{current===id&&<small>当前选择</small>}</strong>
                 <span className="qchoice-evidence">{option.quote.replace(/\*\*|\[S\d+\]/gu,'')}</span></span>
             </label>
             {source&&<div className="qchoice-source">
@@ -106,7 +107,7 @@ function ChoiceDialog({row,issues,sources,snapshot,held,choose,open}:{
             </div>}
           </div>;
         })}
-        {row.options.length>1&&<div className="qchoice-option" data-checked={value==='parallel'}>
+        {row.options.length>1&&<div className="qchoice-option qchoice-parallel" data-checked={value==='parallel'}>
           <label><input type="radio" name="project-choice" value="parallel" checked={value==='parallel'} onChange={()=>select('parallel')}/>
             <span><strong>并列保留{row.parallel&&<small>当前选择</small>}</strong><span className="qchoice-evidence">报告列出差异，暂不确定采用哪一项。</span></span>
           </label>

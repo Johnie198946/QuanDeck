@@ -80,9 +80,11 @@ try {
   await previous.locator('.qnr-record-body').waitFor();
   const turns=rows.first().locator('.qn-question-turn');
   await turns.last().waitFor();
-  assert.equal(await turns.count(),2);
+  assert.equal(await turns.count(),1);
   assert.match(await turns.first().innerText(),/上一轮回复/);
-  assert.match(await turns.last().innerText(),/第一次查询/);
+  assert.equal(await rows.first().getByRole('combobox',{name:'选择历史回复'}).locator('option').count(),2);
+  await rows.first().getByRole('button',{name:'回到最新'}).click();
+  assert.match(await turns.first().innerText(),/第一次查询/);
   const summary=rows.first().locator('.qn-question-summary');
   await summary.click();
   assert.equal(await turns.count(),0);
@@ -94,6 +96,7 @@ try {
   assert.equal(await cards.count(),2);
   for(const marker of ['第一次查询','第二次查询']) {
     const head=cards.filter({hasText:marker}).locator('.qnr-record-head');
+    if(await head.getAttribute("aria-expanded")==="true")await head.click();
     await head.click();
     await page.locator('[data-comment-id][data-active=true]').filter({hasText:marker}).waitFor();
     await editor.locator('.qnr-record[data-expanded=true]').filter({hasText:marker}).locator('.qnr-record-head').click();

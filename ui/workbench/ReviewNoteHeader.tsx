@@ -5,7 +5,7 @@ import {saveNoteDate} from '../../src/data/knowledgeStore';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import { NoteCoverPicker } from './NoteCoverPicker';
 import { Icon } from '../../src/components/ui/Icon';
-import { ReadingToggle, useReadingDetail } from './ReadingDetailContext';
+import { useReadingDetail } from './ReadingDetailContext';
 import './note-header.css';
 
 export function ReviewNoteLead({ note, prepareCover }: { note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
@@ -50,7 +50,7 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
     </button>
     {place && <button type="button" aria-label={place.editable?'编辑笔记地点':'添加笔记地点'} title={place.editable?'编辑笔记地点':'添加笔记地点'}
       aria-haspopup="dialog" onClick={e=>ctx?.configurePlace(e.currentTarget)}><Icon name={place.editable?'pencil':'plus'} size={13}/></button>}
-    <button type="button" aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onClick={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={date.toISOString()}>{dateFormat.format(date)}</time>{!!ctx?.updates && <span className="qr-update-count">{ctx.updates}</span>}</button>
+    <button type="button" aria-label="选择笔记日期时间" title="选择笔记日期时间" aria-haspopup="dialog" onClick={()=>{original.current=note.noteDate;setValue(localTime(date));setError('');setEditing(true);}}><Icon name="clock" size={13} className="qr-head-clock"/><time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></button>
     {editing && <dialog ref={dialog} className="qr-note-date-dialog qnb-card" aria-label="笔记日期时间" onCancel={e=>{e.preventDefault();if(!busy)setEditing(false);}}>
       <header><strong>笔记日期时间</strong><button data-qd-dismiss type="button" aria-label="关闭" disabled={busy} onClick={()=>setEditing(false)}><Icon name="close" size={16}/></button></header>
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
@@ -64,7 +64,8 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
       </svg><span>{ctx.writing?'退出专注':'专注'}</span>
     </button>}
     {ctx?.taskReplies && <NoteReplyInbox inbox={ctx.taskReplies}/>}
-    {!!ctx && !ctx.cover && <ReadingToggle/>}
+    {ctx&&<button type="button" className="qr-note-calendar" aria-label="查看日历" title="查看日历" aria-haspopup="dialog"
+      onClick={event=>ctx.open({kind:'calendar'},event.currentTarget)}><Icon name="calendar" size={16}/></button>}
     {!!ctx?.files.length && <button type="button" aria-label="查看笔记附件" title="查看笔记附件" aria-pressed={ctx.current?.kind==='files'} onClick={e=>ctx.open({kind:'files'},e.currentTarget)}><Icon name="attachment" size={14}/></button>}
   </div>;
 }

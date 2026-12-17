@@ -261,7 +261,7 @@ function blankWritingLine(root: HTMLElement, y: number) {
   return edge;
 }
 
-export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
   const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
@@ -909,7 +909,7 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
         if(message)throw Error(message);
       }:undefined}/>
     <NoteLineActions content={content} seed={seed} body={text} disabled={disabled} todos={todos} targetTodo={targetTodo}
-      onAddTodo={onAddTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />
+      onAddTodo={onAddTodo} onEditTodo={onEditTodo} onRemoveTodo={onRemoveTodo} onCompleteTodo={onCompleteTodo} onSendLine={onSendLine} />
     </div>
   </>;
 }

@@ -119,3 +119,7 @@ html[data-workbench="desktop"] .qh-outcome-dialog footer button:not(.primary) {c
 .qr-agenda .qh-log-actions:has(.qr-saved-plan-result) { flex-wrap: wrap; }
 .qr-agenda .qh-log-actions .qr-saved-plan-result { order: 1; flex-basis: 100%; min-width: 0; margin-block: 3px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qr-agenda .qh-log-actions .qr-result-action:focus-visible { outline: 2px solid var(--qa-ink); outline-offset: 2px; }
+
+.qr-schedule-composer .qr-todo-project {display:grid;gap:7px}
+.qr-todo-project select{min-width:0;width:100%;height:39px;padding:0 12px;border:1px solid var(--qr-line);border-radius:12px;color:var(--qr-ink);font:inherit;background:var(--qr-surface)}
+.qr-todo-project small{color:var(--qr-success,#286144);font-size:12px;font-weight:400}

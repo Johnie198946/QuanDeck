@@ -58,7 +58,7 @@ try {
   const scroller=page.locator('.qr-reading-main');
   await history.click();
   assert.equal(await editor.locator('.qnr-inline-receipt > header .qnr-source-link').count(),0);
-  await latest.locator('.qnr-record-head').press('Enter');
+  assert.equal(await latest.locator('.qnr-record-head').getAttribute('aria-expanded'),'true','长回复直接在正文展开');
   await latest.getByText('第二份资料 20',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
   await deliver('第三份资料');
   await latest.locator('.qnr-record-body').getByText('第三份资料',{exact:true}).waitFor();

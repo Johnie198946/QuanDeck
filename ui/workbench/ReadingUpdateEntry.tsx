@@ -1,5 +1,5 @@
 import {answerAnnotationScope,HtmlAnnotationScope} from '../../src/components/runtime/HtmlAnnotationContext';
-import {NoteResultCard,ContinueInComments} from '../../src/components/knowledge/NoteResultCard';
+import {NoteResultCard,ContinueInChat} from '../../src/components/knowledge/NoteResultCard';
 import {NoteAnswerCopyButton} from '../../src/components/knowledge/NoteAnswerCopyButton';
 import {resultExcerpt} from '../../src/data/resultPresentation';
 import { useState } from 'react';
@@ -33,15 +33,15 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,.
   }
   const compact=inline && !expanded;
   const excerpt=resultExcerpt(answer.answer,72);
-  return <NoteResultCard resultKind="answer" data-kind="成果" icon="reply" expanded={expanded} onSelect={onSelect}
+  return <NoteResultCard resultKind="answer" data-answer-id={answer.id} data-kind="成果" icon="reply" expanded={expanded} onSelect={onSelect}
     data-preview={compact?'compact':undefined} contextTitle={compact?answer.question:undefined}
     label={answer.sourceIdeaId ? '想法回答' : '选段回答'} title={compact?'':answer.question} excerpt={excerpt || answer.question}
     metadata={<>{!compact && answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
       <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></>}>
       <NoteAnswerCopyButton answer={answer.answer} noteId={media.noteId} files={media.files}/>
-      {reading && !answer.sourceIdeaId && <ContinueInComments onOpen={trigger=>reading.open({kind:'comments',id:'answer:'+answer.id},trigger)}/>}
+      {reading && !answer.sourceIdeaId && <ContinueInChat onOpen={trigger=>reading.open({kind:'chat',id:'answer:'+answer.id},trigger)}/>}
       <HtmlAnnotationScope scope={reading && media.noteId && !answer.sourceIdeaId ? answerAnnotationScope(media.noteId,answer.id) : undefined}
-        onAdd={()=>reading?.open({kind:'comments',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
+        onAdd={()=>reading?.open({kind:'chat',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
       <div className="qr-answer-actions"><button type="button" className="qnr-answer-insert" disabled={saving || !!answer.insertedIntoBodyAt} onClick={()=>void addAnswer()}>
         <Icon name={answer.insertedIntoBodyAt?'check':'plus'} size={14}/>{answer.insertedIntoBodyAt?'已加入正文':'加入正文'}
       </button></div>{error && <p role="alert">{error}</p>}

@@ -1,3 +1,4 @@
+import {TravelCardSource,TravelCardLibrary} from '../../../ui/workbench/TravelCardActions';
 import {CompactStayList} from '../../../ui/workbench/StayExplorer';
 import {resultExcerpt} from '../../data/resultPresentation';
 import {isStayList} from '../../data/maps/stayInfo';
@@ -119,7 +120,10 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
     return {cards,directions,hasRoute,hasStays,foldOriginal:hasStays && !hasRoute && body.trim().length>260 || !hasPlaces && !hasRoute && Boolean(plans?.plans.length || references.length ||
       (hasFlights && !authored?.length && /^\s*\|.*\|\s*$/mu.test(body)))};
   },[compact,edited,reply.id,reply.taskId,reply.projectId,reply.at,reply.title,reply.travelCards,reply.travelRequest,reply.travelContext,reply.travelRequestedAt,reply.replyTurn?.sessionId,reply.replyTurn?.roundId,note?.title,body,saveFlight,inline,lookup]);
-  if(!projection.cards.length && !projection.directions.length)return <>{children}</>;
+  if(!projection.cards.length && !projection.directions.length){
+    const content=<TravelCardSource reply={reply}>{children}</TravelCardSource>;
+    return !note&&reply.projectId&&/maps|路线|地图/iu.test(body)?<TravelCardLibrary>{content}</TravelCardLibrary>:content;
+  }
   // Keep text and tab order together. Flight comparisons already put the
   // offers first and expose the original prose through their disclosure.
   const prose=<SuppressReceiptRouteFigures.Provider value={projection.hasRoute}>
@@ -129,13 +133,14 @@ export function TravelReceiptContent({reply, body, edited, answerFirst, children
           : '查看完整文字回复'}</summary>{children}</details>
         : children)}
     </SuppressReceiptRouteFigures.Provider>;
-  const lead=answerFirst && !projection.foldOriginal;
-  return <div className="qnr-travel-content" data-travel-reply={reply.id} aria-label="旅行查询结果"
+  const lead=(answerFirst||!projection.hasStays) && !projection.foldOriginal;
+  const content=<TravelCardSource reply={reply}><div className="qnr-travel-content" data-travel-reply={reply.id} aria-label="旅行查询结果"
     data-experience-note={answerFirst ? note?.id : undefined} data-experience-answer={answerFirst ? reply.id : undefined}>
     {projection.directions}
     {lead && prose}
     {projection.hasStays && projection.foldOriginal && children && <p className="qs-stay-lead">{resultExcerpt(body.split(/\n\s*\n/u)[0],135)}</p>}
     {projection.cards}
     {!lead && prose}
-  </div>;
+  </div></TravelCardSource>;
+  return !note&&reply.projectId?<TravelCardLibrary>{content}</TravelCardLibrary>:content;
 }

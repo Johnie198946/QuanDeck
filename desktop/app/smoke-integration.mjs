@@ -27,10 +27,16 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
       const buttons = [...document.querySelectorAll('dialog[open] .qps-task-tabs [role="tab"]')];
       return buttons.length===3 && buttons;
     }, 'task drawer tabs');
-    if(panels.map(b=>b.textContent.trim()).join('/')!=='进展记录/任务成果/验收标准') throw Error('Unexpected task drawer tabs');
-    panels[2].click();
+    if(panels.map(b=>b.textContent.trim()).join('/')!=='目标与验收/进展记录/任务成果') throw Error('Unexpected task drawer tabs');
+    const [brief,progress,delivery]=panels;
+    progress.click();
+    await wait(()=>progress.getAttribute('aria-selected')==='true' && document.querySelector('.qps-task-drawer-body')?.getAttribute('aria-labelledby')===progress.id,'task progress');
+    brief.click();
+    await wait(()=>['任务目标','预期成果','验收标准'].every(label=>
+      [...document.querySelectorAll('.qps-criteria-report section[aria-labelledby]')].some(el=>
+        document.getElementById(el.getAttribute('aria-labelledby'))?.textContent.trim()===label)),'task goal, deliverable and acceptance');
     await wait(()=>document.querySelector('.qps-task-drawer-body')?.textContent.includes(${JSON.stringify(expected.criterion)}),'persisted acceptance criteria');
-    panels[1].click();
+    delivery.click();
     await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
     document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');

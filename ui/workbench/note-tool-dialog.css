@@ -1,0 +1,25 @@
+.qn-tool-modal {width:min(760px,calc(100vw - 28px));max-width:none;max-height:90dvh;margin:auto;padding:0;overflow:hidden;background:var(--qr-surface,#fff);color:var(--qr-ink,#20231f);border:0;border-radius:24px;box-shadow:0 22px 80px #1b251d26;font:14px/1.6 var(--font-sans,system-ui)}
+.qn-tool-modal[open]{display:flex;flex-direction:column}
+.qn-tool-modal::backdrop{background:rgba(32,36,29,.36)}
+.qn-tool-modal>header {padding:16px 22px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--qr-line,#e8eae6)}
+.qn-tool-modal>header h2 {font-size:18px;font-weight:650;margin:0}
+.qn-tool-modal>header button {display:grid;place-items:center;width:34px;height:34px;border-radius:50%;margin-inline-start:auto}
+.qn-tool-modal button:hover{background:var(--qr-hover,#f5f5f3)}
+.qn-tool-modal>.qr-reading-detail-content {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px clamp(14px,3vw,28px) 28px;scrollbar-gutter:auto}
+.qn-tool-modal.is-calendar {width:min(1020px,calc(100vw - 30px));max-height:88dvh}
+.qn-tool-modal.is-calendar:has(.qn-note-days) {width:min(810px,calc(100vw - 30px))}
+.qn-tool-modal .qtrip {max-height:none}
+.qn-note-days {display:grid;grid-template-columns:minmax(290px,1.2fr) minmax(215px,1fr);gap:26px;align-items:start}
+.qn-note-days section {padding:22px;border-radius:18px;background:#f8f6ef;color:#2d352e;min-height:210px;overflow-wrap:anywhere}
+.qn-note-days h3 {font-size:24px;line-height:1.3;margin:0}
+.qn-note-days p,.qn-note-days small{display:block;color:#6b716b;margin:.35em 0}
+.qn-note-days p+p{margin-top:2em}
+.qn-note-days .qnb-month{width:100%;max-width:none;box-shadow:none;padding:6px}
+.qn-note-days .qnb-month>div button{position:relative;width:100%;height:42px;border-radius:16px}
+.qn-note-days button[data-count]::after{content:'';position:absolute;width:5px;height:5px;background:currentColor;bottom:3px;inset-inline-start:calc(50% - 2px);border-radius:50%}
+.qn-calendar-entry{display:grid;grid-template-columns:46px minmax(0,1fr);margin-top:16px;gap:12px;padding-top:12px;border-top:1px solid #dadfd3}
+.qn-calendar-entry time{color:#36714e;font-variant-numeric:tabular-nums}
+.qn-cal-tabs{display:flex;gap:3px;width:fit-content;margin:0 0 18px;padding:3px;background:var(--qr-hover);border-radius:99px}
+.qn-cal-tabs button{padding:6px 15px;font-weight:550;border-radius:99px}
+.qn-cal-tabs [aria-pressed=true]{color:var(--qr-surface,#fff);background:var(--qr-ink,#222)}
+@media(max-width:620px){.qn-note-days{grid-template-columns:1fr;gap:14px}.qn-note-days section{min-height:100px}.qn-tool-modal>header{padding:12px 16px}}

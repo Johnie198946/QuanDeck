@@ -1,9 +1,11 @@
+import {suggestOutcomeTemplate,type OutcomeNoteTemplate} from './outcomeNoteTemplate';
 import type { ProjectInput } from './projectStorage';
 import type { ProjectAnalysis } from './projectAnalysis';
 import type { TaskDraft } from './types';
 import { readPlanTasks } from './projectWorkflow';
 
 export interface ProjectIntake {
+  template?: OutcomeNoteTemplate;
   name: string;
   context: string;
   goal: string;
@@ -71,9 +73,14 @@ export async function projectDraftInput(draft: SavedProjectDraft, workspacePath?
   if (!draft.name.trim() || !draft.goal.trim()) throw Error('请填写项目名称和目标');
   const labels = new Map(draft.tasks.map(task=>[task.key,task]));
   const included = (task:TaskDraft):boolean => task.include && (!task.parentKey || !!labels.get(task.parentKey) && included(labels.get(task.parentKey)!));
-  const tasks = readPlanTasks(draft.tasks.filter(included).map(task=>({...task,expected:task.expected.trim() || '按任务标题核对交付'}))) ?? [];
+  const tasks = readPlanTasks(draft.tasks.filter(included).map(task=>{
+    const criteria=task.criteria?.map(c=>c.trim()).filter(Boolean);
+    return {...task,goal:task.goal?.trim()||task.title,criteria:criteria?.length?criteria:undefined,
+      expected:task.expected.trim()||criteria?.[0]||task.title};
+  })) ?? [];
   const analysis = draft.analysis;
   return {
+    outcomeNoteTemplate:draft.template??suggestOutcomeTemplate(draft.name,draft.goal),
     name:draft.name.trim(),description:draft.goal.trim(),ownerName:draft.owner.trim(),deadline:draft.deadline,
     ...(workspacePath && {workspacePath}),
     setup:{requestId:draft.id,tasks,background,backgroundParts:{context:draft.context.trim(),supplement:draft.supplement.trim()},files:await projectFileInputs(draft.files),

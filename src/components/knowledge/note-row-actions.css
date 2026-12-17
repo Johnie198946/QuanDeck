@@ -15,13 +15,37 @@
   position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
   margin: 5px 0;
   display: flex;
+  align-items:center;
+  flex-wrap:wrap;
+  max-width:min(270px, calc(100vw - 24px));
   gap: 4px;
-  padding: 4px;
+  padding: 6px;
   color: var(--qd-text);
   background: white;
   border: 1px solid var(--qd-line, #d7deea);
-  border-radius: 8px;
+  border-radius: 14px;
   box-shadow: 0 3px 12px #23334b18;
+}
+
+.qd-todo-title {
+  flex:1 0 100%;
+  min-width:0;
+  padding:6px;
+  font-size:13px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.qd-todo-options .qd-note-line-edit {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  width:auto;
+  min-height:30px;
+  padding:0 9px;
+  white-space:nowrap;
+  border-radius:999px;
+  color:var(--qd-text);
+  background:var(--qd-soft,#f4f5f3);
 }
 
 .qd-line-send-error {

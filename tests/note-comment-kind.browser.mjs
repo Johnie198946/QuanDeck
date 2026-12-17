@@ -78,7 +78,9 @@ try {
   await panel.locator('.qn-comment-card[data-comment-kind="task"] .qn-comment-head').click();
   await panel.getByText('海湾站离工作室步行约三分钟。',{exact:true}).waitFor();
   const task=panel.locator('.qn-comment-card[data-comment-kind="task"]');
-  icons.add(await task.locator('.qn-comment-author svg').innerHTML());
+  const logo=task.locator('.qn-comment-author img');
+  await logo.waitFor();
+  icons.add(await logo.getAttribute('src'));
   assert.equal(icons.size,3);
   assert.equal(await task.evaluate(card=>getComputedStyle(card).backgroundImage),'none');
   if(process.env.QUANDECK_COMMENT_KIND_SCREENSHOT)await panel.screenshot({path:process.env.QUANDECK_COMMENT_KIND_SCREENSHOT});

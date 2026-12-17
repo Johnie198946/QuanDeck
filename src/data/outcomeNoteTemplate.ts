@@ -1,9 +1,24 @@
 /** Persist semantic intent only. Components, HTML and executable templates are never command fields. */
-export const outcomeNoteTemplates = ['notebook', 'travel', 'briefing', 'research'] as const;
+export const outcomeNoteTemplates = ['notebook', 'travel', 'briefing', 'research', 'management'] as const;
 export type OutcomeNoteTemplate = typeof outcomeNoteTemplates[number];
 
 export function isOutcomeNoteTemplate(value: unknown): value is OutcomeNoteTemplate {
   return outcomeNoteTemplates.some(template => value === template);
+}
+
+export const templateLabels:Record<OutcomeNoteTemplate,string>={
+  management:'项目管理',travel:'旅行攻略',briefing:'阶段性业务汇报',research:'研究笔记',notebook:'通用笔记',
+};
+
+/** A visible suggestion while creating the project. Never reclassify an existing
+ * workspace from an imported file or an Agent response. */
+export function suggestOutcomeTemplate(name:string,goal:string):OutcomeNoteTemplate|undefined{
+  const intent=[goal.trim(),name.trim()].filter(Boolean).join(' ');
+  if(!intent||/(?:不用|无需|不要|不做|不必).{0,8}(?:管理|跟踪|追踪|汇报|研究|旅行)/u.test(intent))return;
+  if(/项目管理|进[度展程]跟[踪进]|[追跟]踪.{0,18}(?:项目|任务|进[度程展])|项目进[度展]管理|持续(?:跟进|跟踪|推进|更新)|里程碑|管[理好].{0,8}(?:任务|进度|待办)|(?:任务|资料).{0,8}(?:统筹|管理)|项目台账|project management|track (?:the )?progress/iu.test(intent))return 'management';
+  if(requestsHtmlBrief(goal)||/工作汇报|业务汇报|阶段汇报|管理层简报/u.test(intent))return 'briefing';
+  if(travelName.test(name)||/旅游攻略|旅行攻略|出游|行程规划|规划.{0,16}行程/u.test(goal))return 'travel';
+  if(/研究报告|研究笔记|课题研究|文献综述|市场调研|竞品调研/u.test(intent))return 'research';
 }
 
 interface TemplateOwner { outcomeNoteTemplate?: OutcomeNoteTemplate }

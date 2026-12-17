@@ -38,3 +38,12 @@ const text=(value:string):Block=>({type:'text',value});
 const tree={type:'root',children:[el('ul',el('li',text('旅馆 → 京都站 → 祇园')),el('li',text('清水寺值得拍照')))]};
 receiptRouteFigures()(tree,{value:'以下是游玩路线'});assert.equal(tree.children.filter(b=>b.tagName==='pre').length,1);
 console.log('Agent sightseeing cards, structured routes, legacy place lists, directions and map projections passed.');
+
+const clustered='**建议优先清水寺、伏见稻荷大社和二条城**\n\n1. 东山：清水寺 + 三年坂、二年坂 + 八坂神社\n2. **二条城**：看建筑';
+const question='第一次来这里，建议去哪里合适？';
+const highlights=legacyReceiptPlaces(clustered,question);
+assert.deepEqual(highlights?.places.map(p=>p.name),['清水寺','伏见稻荷大社','二条城','三年坂','二年坂','八坂神社']);
+assert.equal(highlights?.places[0].area,'东山');
+const guided=receiptMapData([{...anchor,quote:question,receipts:[{...anchor.receipts[0],text:clustered,travelCards:undefined}]}]);
+assert.deepEqual(guided.places.map(point=>point.label),highlights?.places.map(p=>p.name));
+assert.deepEqual(guided.routes,[]);

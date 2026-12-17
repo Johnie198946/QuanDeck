@@ -42,10 +42,10 @@ export function inheritedBrief(snapshot:Snapshot,task:Task,row?:InboxRow,run?:An
   const requirement=(entity.inputs??[]).map(input=>input.noteSource?.selection?.quote ?? input.text);
   const explicit=requirement.map(explicitNoteDeliverable).filter(Boolean).join('\n\n');
   const saved=!item ? task.brief : undefined;
-  const deliverable=saved?.deliverable || explicit || intake?.deliverable || snapshot.projectPlanning?.tasks[taskKey(task.id,item?.id)]?.deliverable ||
+  const deliverable=saved?.deliverable || item?.expected || explicit || intake?.deliverable || snapshot.projectPlanning?.tasks[taskKey(task.id,item?.id)]?.deliverable ||
     noteRequirement(requirement.join('\n') || entity.title).deliverable;
   return {background:saved?.background || intake?.background || background,plan:saved?.plan || intake?.acceptancePlan || plan,deliverable,files,
-    criteria:spec?.reason===criteriaEditReason ? spec.criteria : [...new Set([...(saved?.criteria??[]),...(intake?.criteria??[]),...method.criteria])]};
+    criteria:spec?.reason===criteriaEditReason ? spec.criteria : [...new Set([...(saved?.criteria??[]),...(intake?.criteria??[]),...(spec?.criteria??[]),...method.criteria])]};
 }
 export function briefSources(snapshot:Snapshot,runs:Readonly<Record<string,AnalysisTaskRun>>={}) {
   const branches=buildProjectBranches(snapshot,runs),names=new Map<string,string>(),sources:BriefSource[]=[],project=snapshot.project.id;

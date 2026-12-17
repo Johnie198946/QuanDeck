@@ -8,7 +8,7 @@ import {ActivityReply} from '../deck/ActivityReply';
 import type {OpenNoteReceipt} from './NoteReceiptMarks';
 import {ActiveProgress} from '../ui/ActiveProgress';
 import {Icon} from '../ui/Icon';
-import {noteCommentIcon} from './NoteCommentKind';
+import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 
 // A task can have several source notes, anchors and earlier runs. Show only
 // current executions that actually received an input belonging to this note.
@@ -18,7 +18,7 @@ export function noteTaskProgress(noteId:string, anchors:ReceiptAnchor[], project
   return [...sources.values()].flatMap(({projectId,taskId,title})=>{
     const project=projects.find(p=>p.project.id===projectId);
     const task=project?.tasks[taskId];
-    if(!project || project.project.deletedAt || !task || task.manualClosure || task.completion)return [];
+    if(!project || project.project.deletedAt || !task || project.collaboration?.tasks[taskId]?.archived || task.manualClosure || task.completion)return [];
     return task.sessionIds.flatMap(id=>{
       const session=project.sessions[id],runtime=session?.runtime;
       if(!runtime || session.linkedAsHistory || session.taskId!==taskId || runtime.taskId!==taskId ||
@@ -65,7 +65,7 @@ export function NoteTaskProgress({tasks,onOpen}:{tasks:ReturnType<typeof noteTas
     const open=()=>onOpen({projectId:project.project.id,taskId});
     return <article key={key} aria-label="笔记任务进度" className="qn-comment-card" data-comment-kind="task" data-result-kind="progress" data-active="true" data-author="ai">
       <header className="qn-comment-meta" role="status">
-        <strong className="qn-comment-author"><Icon name={noteCommentIcon('task')} size={16}/><span className="qn-idea-kind">任务</span></strong>
+        <strong className="qn-comment-author"><TaskOwnerMark snapshot={project} task={project.tasks[taskId]} id={session.agentId} size={18}/><span className="qn-idea-kind">任务</span></strong>
         <small>{agent} {pending ? progress.label : '已受理'}</small>
         {at && <time dateTime={at}>{new Date(at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time>}
         <button type="button" className="qn-comment-tools qd-link" onClick={open}>查看任务 <Icon name="external" size={14}/></button>

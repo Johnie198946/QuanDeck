@@ -19,6 +19,8 @@ export function TemplateSelect({projectId,template,onChange}:{projectId:string;t
   }
   return <label className="qbr-picker"><Icon name="list-bullets" size={15}/>
     <select aria-label="成果模板" disabled={busy} value={template} onChange={e=>void change(e.target.value as OutcomeNoteTemplate)}>
+      <option value="management">项目管理</option>
+      <option value="travel">旅行攻略</option>
       <option value="notebook">通用笔记</option>
       <option value="briefing">阶段性业务汇报</option>
       <option value="research">研究笔记</option>

@@ -212,7 +212,6 @@
   display:inline-grid; place-items:center; width:34px; height:34px; border:0; border-radius:50%; background:var(--qs-soft,#f4f5f6); color:var(--qs-ink,#171b20);
 }
 .qps-criteria-report .qdc-body { padding:0; }
-.qps-criteria-report .qbg-title { font:inherit; margin:0; }
 .qps-criteria-report :is(.qps-criterion-actions,.qbc-criteria-actions) .qd-btn,
 .qps-criteria-report .qbc-card .qbg-actions button {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:0 16px;
@@ -274,3 +273,34 @@
 .qps-task-drawer[data-executing] .qps-task-tabs button {font-size:13px;}
 .qps-task-drawer[data-executing] .qps-task-drawer-body {padding-block:16px;}
 @media(max-height:720px) { .qps-task-drawer[data-executing] {height:calc(100dvh - 32px);} }
+
+.qps-task-drawer .qps-task-title-line h2 {flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.qps-task-drawer .qps-task-title-line .qps-task-accept {border-radius:999px;padding:7px 14px}
+.qps-task-drawer .qps-criteria-report {padding:18px clamp(14px,4cqi,30px) 36px;max-width:880px;margin-inline:auto}
+.qps-task-drawer .qps-criteria-report .qps-report-body{margin:0}
+.qps-criteria-report .qbc-cards{counter-reset:brief-section}
+.qps-criteria-report .qbc-cards .qbc-card{padding:18px 16px;counter-increment:brief-section}
+.qps-criteria-report .qbc-card .qdc-header h3{display:flex;align-items:center;gap:10px}
+.qps-criteria-report .qbc-card .qdc-header h3:before{content:counter(brief-section,decimal-leading-zero);font-size:12px;color:#46735c;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.qps-criteria-report .qbc-cards [data-brief-section=background]{border-radius:18px;background:var(--qps-brief-ground,#fbf4e7);padding-block:16px 22px;color:#342718}
+.qps-criteria-report [data-brief-section=background] .qdc-header h3:before{color:#9b5b27}
+.qps-criteria-report [data-brief-section=background] .qdc-header button{background:rgba(255,255,255,.75)}
+.qps-criteria-report .qbc-card+[data-brief-section=deliverable]{border-top:none}
+.qps-criteria-report .qbc-card .qbc-copy{margin-top:0;font-size:15px;line-height:1.72}
+.qps-criteria-report .qbc-card[data-brief-section=background] .qbg-copy{font-size:17px;font-weight:550;line-height:1.65}
+.qps-criteria-report .qbc-card[data-brief-section=plan] .qdc-header h3{font-size:14px}
+.qps-criteria-report .qbc-card[data-brief-section=plan] .qbc-copy{font-size:14px}
+
+.qps-task-drawer .qps-task-drawer-body:has(>.qps-criteria-report){padding:10px 0}
+.qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]{display:inline-flex;align-items:center;gap:6px;height:36px;width:auto;padding:0 16px 0 12px;border-radius:999px;background:var(--qr-ink,#1f201e);color:var(--qr-surface,#fff);font-size:13px;font-weight:600}
+.qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]:disabled{opacity:.48}
+.qps-task-drawer .qps-task-title-line button.qps-task-execution[data-start]:hover:enabled{background:#305b45}
+.qps-task-drawer .qps-task-drawer-body>.qh-task-record-actions{margin:0 clamp(14px,4cqi,30px)}
+@media(max-width:480px){.qps-task-title-line .qps-task-execution span{display:none}}
+
+/* Long labels and browser zoom must keep every tab reachable within the dialog. */
+.qps-task-drawer .qps-task-tabs {flex-wrap:wrap;overflow:visible;row-gap:0;}
+@media(max-width:460px) {
+  .qps-task-drawer .qps-task-tabs,.qps-task-drawer[data-executing] .qps-task-tabs {padding-inline:8px;gap:0;}
+  .qps-task-drawer .qps-task-tabs button {padding-inline:4px;flex:1 0 max-content;}
+}

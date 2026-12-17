@@ -1,7 +1,7 @@
 // Owned by the main process so closing or throttling the renderer cannot stop reminders.
 export function createAgendaNotifier({ projectEntries, evaluate, readLedger, writeLedger, enabled, notify, onError,
   now = Date.now, zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone, timer = setTimeout, cancel = clearTimeout }) {
-  let notes = [], plans = [], projectsReady = false, stopped = false, wake;
+  let notes = [], projects = [], entries = [], projectsReady = false, stopped = false, wake;
   let ledger = readLedger();
   function check() {
     cancel(wake);
@@ -10,7 +10,7 @@ export function createAgendaNotifier({ projectEntries, evaluate, readLedger, wri
     try {
       if (enabled()) {
         const time = now();
-        const { alerts, ledger: next, changed, nextAt } = evaluate([...notes, ...plans], ledger, time, zone());
+        const { alerts, ledger: next, changed, nextAt } = evaluate(entries, ledger, time, zone());
         if (alerts.length) notify(alerts, time);
         if (changed) { writeLedger(next); ledger = next; }
         // Recheck if the wall clock, local time zone or notification settings changed.
@@ -21,8 +21,8 @@ export function createAgendaNotifier({ projectEntries, evaluate, readLedger, wri
     wake.unref?.();
   }
   return {
-    setNotes(values) { notes = projectEntries(values, []); check(); },
-    setProjects(values) { plans = projectEntries([], values); projectsReady = true; check(); },
+    setNotes(values) { notes = values; entries=projectEntries(notes,projects); check(); },
+    setProjects(values) { projects = values; entries=projectEntries(notes,projects); projectsReady = true; check(); },
     check,
     stop() { stopped = true; cancel(wake); },
   };

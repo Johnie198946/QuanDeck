@@ -161,6 +161,7 @@ export interface KnowledgeNote {
   collectionReview?:import('./collectionChoices').CollectionReview;
   collectionEdits?:Record<string,{revision:string;memo:string;adopted:boolean}>;
   projectGuideEdits?: Record<string, GuideChapterEdit>;
+  projectVenuePhotos?:Record<string,import('./projections/guidePlaces').VenuePhoto[]>;
   projectOutcome?: import('./outcomeGuide').OutcomeGuide;
   /** Read old saved results in the official guide until they are regenerated. */
   projectOutcomeDraft?: import('./outcomeGuide').OutcomeGuide;

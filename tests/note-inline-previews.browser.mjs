@@ -33,7 +33,7 @@ const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('butto
 const editor=page.getByRole('textbox',{name:'笔记正文'});
 const attachment=name=>page.getByRole('group',{name:'附件预览 · '+name,exact:true});
 try {
-  await page.goto(origin); await nav('帮你记').click();await page.getByRole('button',{name:'新建',exact:true}).click();
+  await page.goto(origin); await nav('帮你记').click();await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await page.getByLabel('笔记标题',{exact:true}).fill('展览现场手册');
   await editor.fill('周五开场前需要确认这些资料。');
   await editor.evaluate((el,items)=>{
@@ -67,15 +67,15 @@ try {
     const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
     el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
   });
-  await editor.getByRole('img',{name:'场地动线.png'}).waitFor();
+  await editor.locator('img[alt="场地动线.png"]').waitFor();
   await nav('首页').click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1'))?.notes.some(n=>n.body.includes('example.test')));
-  await page.reload();await nav('帮你记').click();
+  await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'展览现场手册',exact:true}).click();
   await attachment(files[0][0]).getByText('入场请走东门').waitFor();
   await editor.locator('a.qn-link-card[href="https://example.test/venue"]').waitFor();
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
   assert.equal(saved.attachments.length,5);
-  await editor.getByRole('img',{name:'场地动线.png'}).waitFor();
+  await editor.locator('img[alt="场地动线.png"]').waitFor();
   assert(!saved.body.includes('下载原件') && !saved.body.includes('灯光租赁'),'Card UI must never become note text');
   assert(saved.body.indexOf('展览说明.docx')<saved.body.indexOf('布展预算.xlsx'));
   assert.equal(await page.getByRole('region',{name:'附件',exact:true}).count(),0);
@@ -92,13 +92,13 @@ try {
     note.attachments.push({...picture,id:'old-copy',inline:false});
     localStorage.setItem(key,JSON.stringify(lib));
   });
-  await page.reload();await nav('帮你记').click();
+  await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'展览现场手册',exact:true}).click();
   await editor.getByRole('group',{name:'附件预览 · '+files[0][0]}).getByText('入场请走东门').waitFor();
   await page.waitForFunction(()=>document.querySelector('[aria-label="笔记正文"] img')?.naturalWidth===360);
   const allCards=page.getByRole('group',{name:/^附件预览 · /});
   assert.equal(await allCards.count(),1);
   await page.screenshot({path:path.join(output,'note-body-only.png'),animations:'disabled'});
-  await page.getByRole('button',{name:'全屏阅读',exact:true}).click();
+  await page.getByRole('button',{name:/^全屏(?:阅读)?$/}).click();
   const reader=page.getByRole('dialog',{name:'笔记全屏阅读'});
   await reader.getByRole('img',{name:'场地动线.png'}).waitFor();
   await reader.getByRole('group',{name:'附件预览 · '+files[0][0]}).waitFor();
@@ -125,15 +125,15 @@ try {
     note.body=['检查入场动线。',...[file,...other].map(item=>'['+item.name+'](attachment:'+item.id+')')].join('\n\n');
     localStorage.setItem(key,JSON.stringify(lib));
   });
-  await page.reload();await nav('帮你记').click();
+  await page.reload();await nav('帮你记').click();await page.getByRole('button',{name:'展览现场手册',exact:true}).click();
   await attachment(files[0][0]).getByText('入场请走东门').waitFor();
   const dropDocument=()=>editor.evaluate((el,[name,bytes])=>{
     const transfer=new DataTransfer();transfer.items.add(new File([new Uint8Array(bytes)],name));
     el.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
   },files[1]);
   const deleteCard=async()=>{
-    await editor.locator('[data-note-file]').first().evaluate(el=>{
-      const range=new Range(); range.selectNode(el);
+    await attachment(files[0][0]).evaluate(el=>{
+      const range=new Range(); range.selectNode(el.closest('[data-note-file]'));
       el.closest('[contenteditable="true"]').focus();
       const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
       document.execCommand('delete');
@@ -141,8 +141,12 @@ try {
     await attachment(files[0][0]).waitFor({state:'detached'});
   };
   await dropDocument();
-  await page.getByText(/每条笔记最多保存 20 个文件/).waitFor();
+  await attachment(files[1][0]).scrollIntoViewIfNeeded();
+  // Notes may grow beyond 20 materials. Existing attachments must survive a subsequent upload.
+  await attachment(files[1][0]).getByText('灯光租赁').waitFor();
+  assert.equal(await editor.locator('[data-note-file]').count(),21);
   await deleteCard();await page.keyboard.press('ControlOrMeta+z');
+  await attachment(files[0][0]).scrollIntoViewIfNeeded();
   await attachment(files[0][0]).getByText('入场请走东门').waitFor();
   await deleteCard();
   // Hold the IndexedDB completion callback to exercise a real pending-file line action.
@@ -157,19 +161,27 @@ try {
   });
   await dropDocument();
   const pending=editor.locator('[data-note-file^="pending-"]').first();
-  await pending.waitFor();await pending.hover();
-  const todo=page.getByRole('button',{name:'将此行设为待办'});
-  await todo.click({timeout:5000,force:true});
+  await pending.waitFor();
+  await pending.scrollIntoViewIfNeeded();
+  await pending.evaluate(el=>{
+    el.closest('[contenteditable="true"]').focus();
+    const range=new Range();range.selectNode(el);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  const todo=page.getByRole('button',{name:/^to do · 设为待办/});
+  await todo.click({timeout:5000});
   await page.waitForFunction(()=>typeof window.releaseFileWrite==='function');
   await page.evaluate(()=>window.releaseFileWrite());
   await page.waitForFunction(()=>{
     const note=JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0];
     return note.todos?.some(todo=>note.body.split('\n')[todo.lineIndex].includes('布展预算.xlsx'));
   });
-  await attachment(files[1][0]).getByText('灯光租赁').waitFor();
+  await attachment(files[1][0]).last().scrollIntoViewIfNeeded();
+  await attachment(files[1][0]).last().getByText('灯光租赁').waitFor();
   assert.equal(await page.getByText('原行已变化，请重新选择').count(),0);
   assert.deepEqual(errors,[]);
-  console.log('OK: four native-file previews from original bytes, expanded document, original download, link card, save/reload, ordered multi-drop, pasted image, legacy files displayed only at inserted positions in editor and reader, retained unplaced files, plain URL drops, visible-file quota, undo and conversion of a pending document to a todo.');
+  console.log('OK: four native-file previews from original bytes, expanded document, original download, link card, save/reload, ordered multi-drop, pasted image, legacy files displayed only at inserted positions in editor and reader, retained unplaced files, plain URL drops, more than twenty placed materials, undo and conversion of a pending document to a todo.');
 } catch(e) {
   console.error(await page.locator('main').innerText().catch(()=>'')); await page.screenshot({path:path.join(output,'note-preview-failure.png')}).catch(()=>{}); throw e;
 } finally {await browser.close();}
