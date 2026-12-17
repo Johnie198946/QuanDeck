@@ -49,6 +49,12 @@ export function PlaceCard({claim, open}: {claim: Claim; open?: OpenEvidence}) {
 }
 
 export function ClaimDetail({claim, related}: {claim: Claim; related?: Claim[]}) {
+  if (claim.quote) {
+    const highlight = claim.quote.length <= 24 ? claim.quote : claim.quote.includes(claim.text) ? claim.text : '';
+    return <div className="q-review-detail" data-tone={claim.tone}>
+      <p><InsightText claim={{...claim, text:claim.quote, highlight}}/></p>
+    </div>;
+  }
   return <div className="q-review-detail" data-tone={claim.tone}>
     <small><Icon name={claim.kind === 'step' ? 'arrow-right' : 'ask-ai'} size={15}/>
       {claim.kind === 'step' ? '建议下一步' : 'Agent 概述'}</small>

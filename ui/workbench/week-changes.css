@@ -1,0 +1,107 @@
+.q-review-changes {margin-top:21px; container:review-shift / inline-size}
+.qr-report .q-review-changes .qd-header-controls {vertical-align:middle}
+.qr-report .q-review-changes .qd-header-controls button {
+  min-height:29px; flex:none; padding:4px 12px; font-size:12px; line-height:1.5;
+}
+.q-review-fish,.q-shift-archive {border:1px solid var(--review-rule); border-radius:15px; padding:13px 19px 8px}
+.q-review-fish .q-review-heading {margin-bottom:0; justify-content:flex-start}
+.q-review-fish .q-review-heading > :last-child {margin-left:auto}
+.q-shift-name {font-size:13px; color:var(--review-muted); font-weight:510}
+.q-shift-name:last-child {color:var(--qr-ink); font-weight:600}
+.q-shift-selector {max-width:100%; min-width:0}
+.q-shift-selector .q-shift-compact select {
+  padding:4px 8px; max-width:100%; min-height:30px; border:0; color:var(--qr-ink); font:inherit;
+  background:transparent; border-radius:inherit; text-overflow:ellipsis;
+}
+.q-shift-selector[data-long=false] .q-shift-compact {display:none}
+@container review-shift (max-width:540px) {
+  .q-review-fish .q-review-heading h3 {width:100%}
+  .q-shift-selector[data-long=false] .qd-header-controls[role=group] {display:none}
+  .q-shift-selector[data-long=false] .q-shift-compact {display:inline-flex}
+}
+.qr-report .q-shift-archive h4 {font-size:14px; margin:0; line-height:24px}
+.q-shift-archive + .q-shift-archive {margin-top:10px}
+.qr-report .q-work-progress-review .q-shift-archive button {display:flex; width:100%; padding-block:6px; gap:16px}
+.q-shift-archive b {flex:none}
+.q-shift-archive svg {margin-left:auto}
+.q-shift-graph {
+  display:grid; grid-template-columns:minmax(0,22%) minmax(0,1fr) minmax(0,27%); gap:14px;
+  align-items:center; margin:4px 0 7px; --join:calc(35% + 24px);
+}
+.q-shift-graph[data-count="3"] {--join:calc(24% + 24px)}
+.q-shift-graph:is([data-count="0"],[data-count="1"]) {--join:50%}
+.qr-report .q-work-progress-review .q-shift-graph :is(.q-shift-before,.q-review-result) {
+  display:flex; align-items:flex-start; justify-content:center; flex-direction:column; padding:12px 5px;
+  border-radius:12px; gap:5px; color:var(--review-muted); line-height:1.5;
+}
+.q-review-fish .q-shift-graph small,.q-review-fish .q-shift-effect small {display:inline-flex; align-items:center; gap:5px; color:inherit; font-weight:550}
+.q-shift-graph strong {font-size:15px; font-weight:530; text-wrap:balance; max-width:100%}
+.qr-report .q-work-progress-review .q-shift-graph button.q-review-result {
+  background:color-mix(in srgb,var(--review-tone) 7%,var(--qr-surface)); padding:16px; color:var(--review-tone);
+}
+.qr-report .q-work-progress-review .q-shift-graph button.q-review-result:hover {
+  background:color-mix(in srgb,var(--review-tone) 12%,var(--qr-surface));
+}
+.q-review-result strong {font-size:16px; font-weight:650; color:var(--report-ink)}
+
+/* Both rows size to the taller chip. Each slant meets the axis at the end of its own 24px offset. */
+.q-shift-spine {
+  position:relative; display:grid; grid-template-rows:repeat(2,1fr); min-height:138px; margin-inline:5px;
+}
+[data-count="0"] > .q-shift-spine {min-height:108px}
+.q-shift-axis {position:absolute; inset:50% 0 auto; display:flex; align-items:center; color:var(--review-tone); transform:translateY(-50%)}
+.q-shift-axis i:first-child {width:var(--join); border-top:1.5px dashed var(--review-muted); opacity:.6}
+.q-shift-axis i:last-child {flex:1; height:2px; background:currentColor; opacity:.72}
+.q-shift-axis::before,.q-shift-branch::after {
+  content:""; position:absolute; box-sizing:border-box; height:9px; width:9px; border:2px solid currentColor;
+  background:var(--qr-surface); border-radius:50%; transform:translate(-50%,-50%);
+}
+.q-shift-axis::before {left:0; top:50%; color:var(--review-muted)}
+.q-shift-axis::after {content:""; position:absolute; right:0; width:9px; height:9px; transform:rotate(45deg);
+  border-top:2px solid; border-right:2px solid}
+.q-shift-pivot {display:grid; place-items:center; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  background:color-mix(in srgb,var(--review-tone) 10%,var(--qr-surface)); color:var(--review-tone);
+  box-shadow:0 0 0 4px var(--qr-surface); border-radius:50%; width:36px; height:36px}
+.q-shift-branch {
+  position:relative; display:flex; justify-content:center; align-items:flex-end; grid-area:1/1;
+  margin:0 30% 0 0; padding:4px 2px 36px; min-width:0; color:var(--review-tone);
+}
+.q-shift-branch[data-branch="1"] {grid-row:2; margin:0 0 0 18%; padding:36px 2px 4px; align-items:flex-start}
+.q-shift-branch[data-branch="2"] {margin:0 0 0 52%}
+[data-count="3"] > .q-shift-spine .q-shift-branch[data-branch="0"] {margin-right:52%}
+[data-count="1"] > .q-shift-spine .q-shift-branch {margin-right:48px}
+.q-shift-branch::before {content:""; position:absolute; width:2px; height:36px; bottom:0; left:50%;
+  transform-origin:top; transform:skewX(33.69deg); background:currentColor; opacity:.63}
+.q-shift-branch::after {top:100%; left:calc(50% + 24px)}
+.q-shift-branch[data-branch="1"]::before {top:0; transform-origin:bottom; transform:skewX(-33.69deg)}
+.q-shift-branch[data-branch="1"]::after {top:0}
+.qr-report .q-work-progress-review .q-shift-graph .q-shift-branch button {
+  max-width:100%; justify-content:center; padding:6px 9px 6px 12px; gap:6px; border-radius:18px;
+  font-weight:540; line-height:1.5; font-size:13px; color:inherit; background:color-mix(in srgb,currentColor 8%,var(--qr-surface));
+}
+.q-shift-branch button span,.q-shift-effect span {min-width:0; overflow-wrap:anywhere; text-wrap:balance}
+.qr-report .q-work-progress-review .q-shift-graph .q-shift-branch button:hover {background:color-mix(in srgb,currentColor 14%,var(--qr-surface))}
+.q-shift-foot {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; border-top:1px solid var(--review-rule);
+  padding-top:7px; gap:4px 10px}
+.q-review-fish .q-shift-effect small {flex:none; padding:3px 8px; border-radius:99px; color:var(--review-tone); background:color-mix(in srgb,currentColor 8%,var(--qr-surface))}
+.qr-report .q-work-progress-review .q-shift-foot button.q-shift-source {margin-left:auto; font-size:12px; gap:3px; color:var(--review-muted); padding:3px 5px}
+@container review-shift (max-width:670px) {
+  .q-review-fish,.q-shift-archive {padding:12px}
+  .q-shift-graph {grid-template-columns:minmax(0,1fr); gap:8px}
+  .qr-report .q-work-progress-review .q-shift-graph :is(button.q-shift-before,button.q-review-result) {
+    flex-direction:row; justify-content:flex-start; align-items:center; gap:10px; padding:10px; flex-wrap:wrap;
+  }
+  .q-shift-graph strong {font-size:14px}
+  .q-shift-graph .q-shift-spine {display:flex; flex-direction:column; gap:12px; padding:2px 0 16px; margin:0; min-height:0}
+  .q-shift-axis {inset:0 auto 0 18px; flex-direction:column; transform:translateX(-50%)}
+  .q-shift-axis i:first-child {width:0; height:31px; border:0; border-left:1.5px dashed var(--review-muted)}
+  .q-shift-axis i:last-child {width:2px; height:auto}
+  .q-shift-axis::before {left:50%; top:0}
+  .q-shift-axis::after {right:auto; bottom:0; transform:rotate(135deg)}
+  .q-shift-graph[data-count="0"] > .q-shift-spine {min-height:65px}
+  .q-shift-pivot {left:18px; width:30px; height:30px}
+  .q-shift-graph[data-count] > .q-shift-spine .q-shift-branch[data-branch] {margin:0 0 0 50px; padding:0; justify-content:flex-start; align-items:center}
+  .q-shift-graph .q-shift-branch[data-branch]::before {top:50%; left:-32px; width:32px; height:2px; transform-origin:right; transform:skewY(-26.565deg)}
+  .q-shift-graph .q-shift-branch[data-branch]::after {top:calc(50% + 16px); left:-32px}
+  .q-shift-archive b {flex:initial}
+}

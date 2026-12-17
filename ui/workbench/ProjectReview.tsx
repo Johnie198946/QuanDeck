@@ -3,9 +3,11 @@ import {dailyExcerpt} from '../../src/data/dailyWorkReport';
 import {kindLabels, type ReportFact, type ReportPeriod} from '../../src/data/workReport';
 import {factTime, nextCheck, shortEvent, weeklyKind, type ReviewProject} from '../../src/data/reportReview';
 import {isPlace, type Claim} from '../../src/data/reportBrief';
+import type {Shift} from '../../src/data/reportShifts';
 import {Icon, type IconName} from '../../src/components/ui/Icon';
 import {InsightText, japanTravel, PlaceCard, type OpenEvidence} from '../../src/components/homepage/ReportClaim';
-import {ReportSummary, ReportTotals, WeekChanges} from './ReviewHighlights';
+import {ReportSummary, ReportTotals} from './ReviewHighlights';
+import {WeekChanges} from './WeekChanges';
 import type {BriefState} from '../../src/components/homepage/useReportBrief';
 import corridor from '../../src/assets/receipt-scenes/gion-kifune-corridor.webp';
 import marina from '../../src/assets/receipt-scenes/marina.webp';
@@ -15,7 +17,7 @@ import './project-review.css';
 const location = {home: '首页', note: '帮你记', project: '帮你管', schedule: '日程', todo: '笔记待办', status: '任务状态', agent: 'Agent 回复'};
 type Props = {
   period: ReportPeriod; projects: ReviewProject[]; rows: ReportFact[]; open: OpenEvidence;
-  claims: Claim[]; agent: BriefState; summary: string; progressCount: number;
+  claims: Claim[]; shifts: Shift<Claim>[]; agent: BriefState; summary: string; progressCount: number;
 };
 function projectArt(project: ReviewProject, claims: Claim[]) {
   const travel = claims.some(isPlace) || /行程|旅行|旅遊|旅游|游览|出游|之旅|度假|酒店/.test(project.name);
@@ -136,7 +138,7 @@ function ProjectRow({project, period, open, claims, compact}: {
 }
 
 /** All interactive claims and counts are derived from this period's admitted evidence. */
-export function ProjectReview({projects, period, rows, claims, agent, summary, open, progressCount}: Props) {
+export function ProjectReview({projects, period, rows, claims, shifts, agent, summary, open, progressCount}: Props) {
   const [all, showAll] = useState(false), [checks, showChecks] = useState(false);
   const day = period === 'day', week = period === 'week', month = period === 'month';
   const flagged = projects.filter(project => project.checks.length);
@@ -148,7 +150,7 @@ export function ProjectReview({projects, period, rows, claims, agent, summary, o
   const count = projects.reduce((n, project) => n + project.tasks, 0);
   if (!projects.length && !rows.length && !summary) return null;
   return <section className="q-work-progress-review" aria-label="按项目回顾">
-    <ReportSummary period={period} claims={claims} summary={summary} agent={agent} open={open} rows={rows}/>
+    <ReportSummary period={period} claims={claims} hasShifts={!!shifts.length} summary={summary} agent={agent} open={open} rows={rows}/>
     {month && rows.length > 0 && <ReportTotals projects={projects} rows={rows} open={open}/>}
     {projects.length > 0 && <>
       {!day && <div className="q-review-heading">
@@ -168,7 +170,7 @@ export function ProjectReview({projects, period, rows, claims, agent, summary, o
       </div>
     </>}
     {week && mode === 'full' && <>
-      <WeekChanges projects={projects} claims={claims} open={open}/>
+      <WeekChanges projects={projects} claims={claims} shifts={shifts} open={open}/>
       {!!flagged.length && <section className="q-review-checks" aria-label="本周需要跟进">
         <h3><Icon name="clock" size={16}/>需要跟进</h3>
         {flagged.map(project => {

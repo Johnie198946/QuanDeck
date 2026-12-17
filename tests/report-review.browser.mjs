@@ -56,13 +56,15 @@ try {
       base.mutateRuntimeProject(project, snapshot => {
         const task = snapshot.tasks[id];
         task.createdAt = occurred;
-        task.personalRecords = [{id:'sample',at:occurred,text,progressOrigin:{kind:'project'}}];
+        task.personalRecords = [{id:'sample-'+id,at:occurred,text,progressOrigin:{kind:'project'}}];
         if (error) snapshot.collaboration.runs.issue = {id:'issue',key:id,purpose:'execution',status:'failed',error,
           lastHeartbeatAt:occurred,startedAt:occurred,executor:'agent',claimEpoch:1,specRevision:1,leaseExpiresAt:occurred,reservedTokens:0,actualTokens:null};
       });
     };
-    await create(other,'展架样品','磨砂玻璃样品已确认，周五送达。');
-    await create(projectId,'首日交通','抵达后先存行李，再步行到旅馆。','2027-01-05T04:00:00Z');
+    await create(other,'展架样品','原来用透明玻璃，因为反光影响阅读，已确认改用磨砂玻璃。周五送达。');
+    await create(projectId,'首日交通','原来打算抵达就去植物园。考虑到夜航抵达，因为带着行李，建议改为先存行李，再步行到旅馆。下午可以去植物园。','2027-01-05T04:00:00Z');
+    await create(projectId,'住宿区域','原先考虑住机场附近，已决定改为住车站附近。入住日期待核对。');
+    await create(projectId,'返程路线','原来准备直达机场，因为直达班次取消，需要携带大件行李，且末班车时间受限，现改为提前转车，车次待确认。');
     for (const name of ['场馆调研','展区标识','讲解手册','现场测试']) {
       const id = (await base.createProject({name})).projectId;
       await create(id, name+'安排', '确认了负责人。', '2027-01-02T04:00:00Z', name === '场馆调研' ? '场馆连接超时' : undefined);
@@ -75,7 +77,7 @@ try {
       const submitted = input.sources.find(row => row.event === '提交成果' && row.detail.includes('苍松旅馆'));
       const sample = input.sources.find(row => row.detail.includes('磨砂玻璃'));
       const luggage = input.sources.find(row => row.detail.includes('先存行李'));
-      const items = [];
+      const items = [], shifts = [];
       const add = (kind,title,text,highlight,tone,...sources) => {
         if (sources.every(Boolean)) items.push({kind,title,text,highlight,tone,refs:sources.map(row => row.ref)});
       };
@@ -95,20 +97,24 @@ try {
         add('milestone','确认寄存安排','先存行李。','先存行李','blue',luggage);
         add('milestone','已选旅馆','住宿已选，待确认。','住宿已选','jade',travel);
         add('milestone','确认材质','磨砂玻璃。','磨砂玻璃','jade',sample);
-        add('change','交通','上午到站，先寄存行李。','先寄存行李','blue',luggage);
-        add('change','午餐','区域已定，店名待选。','店名待选','amber',travel);
-        add('change','首晚住宿','已选苍松旅馆。','已选','jade',travel);
-        add('change','下午活动','庭院漫步可选。','可选','blue',travel);
-        add('result','抵达日安排','寄存行李后再出发。','寄存行李','jade',travel,luggage);
-        add('change','材质','确定使用磨砂玻璃。','磨砂玻璃','jade',sample);
-        add('change','时间','周五送达。','周五','blue',sample);
-        add('result','准备签收','周五收样。','周五','blue',sample);
+        const stay = input.sources.find(row => row.detail.includes('住机场附近'));
+        const train = input.sources.find(row => row.detail.includes('直达班次取消'));
+        const point = (source, text, quote=text) => ({ref:source.ref,text,quote});
+        if (luggage && stay && train && sample) shifts.push(
+          {topic:'首日安排',status:'suggested',before:point(luggage,'抵达就去植物园'),after:point(luggage,'先存行李，再步行到旅馆','建议改为先存行李，再步行到旅馆'),
+            reasons:[point(luggage,'夜航抵达','考虑到夜航抵达'),point(luggage,'带着行李','因为带着行李')],effects:[point(luggage,'下午可以去植物园')]},
+          {topic:'首晚住宿',status:'decided',before:point(stay,'住机场附近'),after:point(stay,'住车站附近','已决定改为住车站附近'),
+            reasons:[],effects:[point(stay,'入住日期待核对')]},
+          {topic:'返程路线',status:'pending',before:point(train,'直达机场'),after:point(train,'提前转车，车次待确认'),
+            reasons:[point(train,'直达班次取消','因为直达班次取消'),point(train,'携带大件行李','需要携带大件行李'),point(train,'末班车时间受限')],effects:[]},
+          {topic:'展架材质',status:'decided',before:point(sample,'透明玻璃'),after:point(sample,'磨砂玻璃','已确认改用磨砂玻璃'),
+            reasons:[point(sample,'反光影响阅读','因为反光影响阅读')],effects:[point(sample,'周五送达')]});
       } else {
         add('delivery','行程草案','已提交京都周末安排。','京都周末安排','jade',submitted);
         add('overview','项目进展','首日行程和展架样品都有进展。','展架样品','blue',travel,sample);
         add('follow','待确认','确认旅馆入住日期和房型。','房型','amber',travel);
       }
-      return {items};
+      return {items,shifts};
     };
     if (!taskId) throw Error('fixture incomplete');
   });
@@ -135,18 +141,79 @@ try {
   await tab('日报').focus();
   await key('ArrowRight');
   await report.locator('.q-review-fish').waitFor();
+  const changes = report.getByRole('region',{name:'思路与需求变化'});
+  const branches = changes.locator('.q-shift-branch button');
+  const result = changes.locator('.q-review-result');
+  const choose = name => changes.getByRole('button',{name,exact:true});
+  const checkGraph = async count => {
+    await changes.locator('.q-shift-graph[data-count="'+count+'"]').waitFor();
+    assert.equal(await branches.count(),count);
+    const overlap = await changes.locator('.q-shift-graph').evaluate(graph=>{
+      const rects = [...graph.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+      const area = graph.getBoundingClientRect();
+      return rects.some((a,i)=>a.left < area.left - 1 || a.right > area.right + 1 ||
+        rects.slice(i+1).some(b=>a.left<b.right && b.left<a.right && a.top<b.bottom && b.top<a.bottom));
+    });
+    assert.equal(overlap,false);
+    await checkWidth();
+  };
+  await checkGraph(2);
+  assert.equal(await changes.locator('.q-shift-graph').getAttribute('data-tone'),'blue');
+  assert(await branches.first().evaluate(button => getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)'));
   await checkWidth();
   await screenshot('week');
-  await report.locator('.q-review-changes').getByRole('button',{name:'工作安排'}).click();
-  await report.locator('.q-review-result').getByText('准备签收').waitFor();
-  await report.locator('.q-review-fish > div button').first().click();
-  await source.getByText('材质',{exact:true}).waitFor();
+  if (output) await changes.screenshot({path:join(output,'shift-advice.png')});
+  await branches.first().focus();
+  await key('Enter');
+  await source.locator('[data-answer-highlight="blue"]').filter({hasText:'考虑到夜航抵达'}).waitFor();
+  await source.locator('summary').filter({hasText:'原文摘录'}).click();
+  await source.locator('.qn-note-excerpt').filter({hasText:'考虑到夜航抵达'}).waitFor();
+  await screenshot('week-reason');
+  await key('Escape');
+  await page.waitForFunction(()=>document.activeElement.closest('.q-shift-branch'));
+  await branches.last().click();
+  await source.locator('[data-answer-highlight="blue"]').filter({hasText:'因为带着行李'}).waitFor();
+  assert.doesNotMatch(await source.locator('.q-review-detail').innerText(),/夜航/);
+  await key('Escape');
+  await choose('首晚住宿').click();
+  await checkGraph(0);
+  assert.match(await result.innerText(),/已决定/);
+  assert.doesNotMatch(await changes.innerText(),/夜航|植物园/);
+  await screenshot('week-no-reason');
+  if (output) await changes.screenshot({path:join(output,'shift-decision.png')});
+  await changes.locator('.q-shift-effect').click();
+  await source.getByText('住宿区域',{exact:true}).waitFor();
+  await key('Escape');
+  await choose('返程路线').click();
+  await checkGraph(3);
+  assert.match(await result.innerText(),/待核对/);
+  for (const width of [1512,1172,980,820,640,520,390,320]) {
+    await page.setViewportSize({width,height:900});
+    await checkGraph(3);
+    if (output) await changes.screenshot({path:join(output,'shift-'+width+'.png')});
+  }
+  await changes.getByRole('combobox',{name:'切换议题'}).selectOption({label:'首晚住宿'});
+  await checkGraph(0);
+  await changes.getByRole('combobox',{name:'切换项目'}).selectOption({label:'工作安排'});
+  await checkGraph(1);
+  await changes.getByRole('combobox',{name:'切换项目'}).selectOption({label:'旅行计划'});
+  await page.setViewportSize({width:1172,height:765});
+  await choose('工作安排').click();
+  await checkGraph(1);
+  await result.getByText('磨砂玻璃').waitFor();
+  await choose('查看原文').click();
+  await source.getByText('展架样品',{exact:true}).waitFor();
   await key('Escape');
   const safe = await exportHtml();
-  assert(!/京都|展架|旅馆|磨砂玻璃/.test(safe));
+  assert(!/京都|展架|旅馆|磨砂玻璃|夜航抵达|车次待确认/.test(safe));
   const named = await exportHtml(true);
   assert.match(named,/展架改用磨砂玻璃/);
-  assert.match(named,/寄存行李后再出发/);
+  assert.match(named,/先存行李，再步行到旅馆/);
+  assert.match(named,/直达班次取消/);
+  assert.match(named,/住车站附近/);
+  assert.doesNotMatch(named,/原来打算抵达就去植物园/);
+  await choose('旅行计划').click();
+  await checkGraph(2);
   await tab('月报').click();
   await report.locator('.q-review-line').first().waitFor();
   await checkWidth();
@@ -197,7 +264,7 @@ try {
   assert.equal(await page.evaluate(() => window.reviewInputs.length), calls);
   assert.doesNotMatch(await exportHtml(),/苍松旅馆/);
   await tab('周报').click();
-  await page.evaluate(() => { window.quandeckDesktop.generateReportBrief = input => new Promise(resolve => {
+  await page.evaluate(() => { window.savedReportAgent=window.quandeckDesktop.generateReportBrief; window.quandeckDesktop.generateReportBrief = input => new Promise(resolve => {
     window.replyToPrevious = () => resolve({items:[{kind:'overview', title:'前一期', text:'不得显示前一期的概述', highlight:'前一期', tone:'blue', refs:[1]}]});
   }); });
   await button('重新归纳').click();
@@ -205,6 +272,13 @@ try {
   await button('上一期').click();
   await page.evaluate(() => window.replyToPrevious());
   assert.equal(await report.getByText('不得显示前一期的概述').count(),0);
+  await page.evaluate(()=>{window.quandeckDesktop.generateReportBrief=window.savedReportAgent;});
+  await button('下一期').click();
+  // Returning to the original week restores its own response. Regenerate the illustrated fixture before freezing it.
+  await button('重新归纳').click();
+  await checkGraph(2);
+  await button('定稿').click();
+  await report.getByText('已定稿',{exact:true}).waitFor();
   await tab('日报').focus();
   await key('Home');
   assert.equal(await tab('日报').getAttribute('aria-selected'), 'true');
@@ -212,8 +286,18 @@ try {
   await nav.click();
   await report.getByText('确定展架材质',{exact:true}).waitFor();
   assert.equal(await report.locator('.q-review-place').count(),0);
+  await tab('周报').click();
+  await checkGraph(2);
+  await choose('首晚住宿').click();
+  await checkGraph(0);
+  await result.click();
+  await source.locator('[data-answer-highlight="jade"]').filter({hasText:'已决定改为住车站附近'}).waitFor();
+  await source.locator('summary').filter({hasText:'原文摘录'}).click();
+  await source.locator('.qn-note-excerpt').filter({hasText:'已决定改为住车站附近'}).waitFor();
+  await key('Escape');
+  assert.equal(await button('重新归纳').count(),0);
   assert.deepEqual(errors, []);
-  console.log('PASS Agent report summary, four categories, evidence, fishbone, month filter, resize, redaction, retry and freeze');
+  console.log('PASS Agent reports, 0–3 reasons, topics, projects, source focus, eight widths, private export, retry and frozen day/week reload');
 } catch (error) {
   await screenshot('error');
   console.error(errors, await page.evaluate(() => window.reviewInputs?.map(input => [input.period,input.sources.map(row => [row.title,row.event])])), error);

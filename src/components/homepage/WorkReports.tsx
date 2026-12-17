@@ -1,5 +1,5 @@
 import {ProjectReview} from '../../../ui/workbench/ProjectReview';
-import {bindBrief, briefScope, isPlace, summarizeDay, type Brief, type Claim} from '../../data/reportBrief';
+import {bindReview, briefScope, isPlace, summarizeDay, type Brief, type Claim} from '../../data/reportBrief';
 import {deliveryReview, reviewProjects, showsProgress, taskCount, visibleReportRows} from '../../data/reportReview';
 import {ClaimDetail, type OpenEvidence} from './ReportClaim';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
@@ -256,7 +256,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   const scope = useMemo(() => briefScope(period, start, reportEnd, day ? visibleReportRows(rows, {...day, context: [], next: []}) : rows,
     !!draft.dailyOmitted?.length, final?.brief?.key), [period, start, reportEnd, day, rows, draft.dailyOmitted, final?.brief?.key]);
   const agent = useReportBrief(scope, editing, !!draft.finalizedAt, final?.brief);
-  const claims = useMemo(() => bindBrief(scope, agent.brief), [scope, agent.brief]);
+  const {claims, shifts} = useMemo(() => bindReview(scope, agent.brief), [scope, agent.brief]);
   const daily = useMemo(() => day && summarizeDay(day, claims), [day, claims]);
   const open: OpenEvidence = (sources, trigger, claim) => showRecords(sources, trigger, claim, claim && !isPlace(claim) ?
     claims.filter(entry => isPlace(entry) && entry.rows.some(row => claim.rows.includes(row))) : undefined);
@@ -355,7 +355,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
           { ...draft, summary: options.has('behavior') ? summary : draft.summary },
           { ...weekly, cards: includedCards }, rows, {
             names: options.has('names'), behavior: options.has('behavior'), excerpts: options.has('sources'),
-          }, options.has('names') && options.has('behavior') ? reviewHtml(period, projects, claims, escapeHtml) : ''));
+          }, options.has('names') && options.has('behavior') ? reviewHtml(period, projects, claims, escapeHtml, shifts) : ''));
       } else {
         const charts = [...(chartSection.current?.querySelectorAll('.qr-report-chart') ?? [])].map(chart => chart.outerHTML).join('');
         exportReport(title + ' ' + range, range, { ...draft, summary }, rows, options.has('sources'), charts, reviewHtml(period, projects, claims, escapeHtml));
@@ -390,7 +390,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
     </form>}
     {missing && <p className="qr-report-muted">部分定稿来源已不可用，证据列表只展示现存记录。</p>}
     {!editing && <ProjectReview open={open} rows={admitted} period={period} projects={projects} progressCount={progressCount}
-      claims={claims} agent={agent} summary={daily ? '' : manualOrFallback}/>}
+      claims={claims} shifts={shifts} agent={agent} summary={daily ? '' : manualOrFallback}/>}
     {!daily && !editing && (draft.decisions || draft.next) && <section className="qr-report-section qr-report-week-notes">
       {draft.decisions && <><h3>我的判断</h3><p className="qr-report-copy">{draft.decisions}</p></>}
       {draft.next && <><h3>下一步与待拍板</h3><p className="qr-report-copy">{draft.next}</p></>}

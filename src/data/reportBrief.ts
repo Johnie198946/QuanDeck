@@ -1,6 +1,7 @@
 import {hashText} from './contentHash';
 import {dailyExcerpt, dailyLabel, dailyWorkReport, type DailyReport, type DailyTopic} from './dailyWorkReport';
 import {factTime, weeklyKind} from './reportReview';
+import {bindShift, readShifts, shiftInstructions, shiftSchema, type Shift} from './reportShifts';
 import {weeklyFactLabels, type WeeklyFact} from './weeklyWorkFacts';
 import {reportRange, type ReportFact, type ReportPeriod} from './workReport';
 
@@ -12,8 +13,8 @@ export type Insight = {
   kind: typeof kinds[number]; title: string; text: string; highlight: string;
   tone: typeof tones[number]; refs: number[];
 };
-export type Brief = {key: string; items: Insight[]};
-export type Claim = Insight & {rows: ReportFact[]};
+export type Brief = {key: string; items: Insight[]; shifts?: Shift[]};
+export type Claim = Insight & {rows: ReportFact[]; quote?: string};
 export const isPlace = <T extends Insight>(claim: T): claim is T & {kind: PlaceKind} => travel.some(type => type === claim.kind);
 
 type Source = {ref: number; day: string; sequence: number; topic: string; group: number; project: string; task: number; title: string; event: string; detail: string};
@@ -126,12 +127,17 @@ const properties = {
 const schema = {type: 'object', additionalProperties: false, required: ['items'], properties: {
   items: {type: 'array', items: {type: 'object', additionalProperties: false, required: Object.keys(properties), properties}},
 }};
+const weekSchema = {...schema, required:['items','shifts'], properties:{
+  items:{...schema.properties.items, items:{...schema.properties.items.items,
+    properties:{...properties, kind:{type:'string', enum:['overview','milestone','step']}}}},
+  shifts:shiftSchema,
+}};
 const directions = {
   day: '写日报。每个项目一条 project，标题必须是今天的具体变化或决定，不能重复项目名。text 补充限制和变更原因。' +
     '另外为每个 progress 编号写一条 topic，总结工作进展。再为 delivered、decisions 和 attention 各编号分别写 topic，最多 14 条。即便已写了 project 也要写 topic，优先长回复。只合并同栏目同主题，不能混合交付和未完成事项。' +
     '行程可另列 hotel 酒店、place 地点、food 餐厅、play 玩乐，各类优先一条。title 是原文里的名称，text 写状态、限制和安排。餐饮没有店名时仅写已提到的区域和待选店。',
   week: '写周报。overview 分项目各一句，含变化、原因、未定事项。每个项目用 milestone 列 1 至 3 个关键节点，每个引用一条来源，标题不超过 12 字。' +
-    '有取舍依据的项目，用 2 至 4 条 change 和一条 result 解释思路与需求变化。change 标题写因素，正文写前后变化或限制，result 写由此形成的选择。不可强凑因果。',
+    shiftInstructions,
   month: '写月报。各用一句 delivery、overview、follow 分别概括交付、进展、需跟进的具体结果。delivery 只能引用提交成果、任务完成、个人待办完成和验收通过，决定、要求和选品属于进展。每个项目写一条 project 说明本月变化。不要推算总数、比例或趋势。',
 };
 
@@ -157,12 +163,12 @@ export function reportBriefRequest(input: BriefInput) {
     '先回答本期实际实现了什么、有什么新进展、改变了什么条件。对同一 task 按 sequence 比较早期与最新证据，写清从哪里推进到哪里、由此能做什么。说明变化时同时引用前后依据。只有过程时写已查清的限制与尚未确定之处，不复述记录清单。',
     '计划和启动不算成果。手动结束只说明用户关闭任务，不代表通过验收。废止不计完成，后续未重新开启就不再列为待办。提交待验收必须保留状态。',
     '每个有依据的项目给一条 step。title 直接写建议的动作，text 写如何解决或核对，明确先后顺序。建议写给本人，明确具体要核对的日期、对象或条件，不写“请核对用户意愿”等套话。下单、付款或重试前，先确认是否需要、是否已经办过。历史受阻不能推断仍然失败，留意较晚的修订、撤回、废止与通过记录。',
-    '每条用 refs 列 1 至 6 个实际支持这句话的 ref 编号。除全期摘要外不得跨 group，0 是个人事项。每条独立可读，总计不超过 32 条。没有依据时省略。',
+    'items 中每条用 refs 列 1 至 6 个实际支持这句话的 ref 编号。除全期摘要外不得跨 group，0 是个人事项。每条独立可读，总计不超过 32 条。没有依据时省略。',
     'title 最多 20 字，text 最多 66 字，不复制长段、不写 Markdown。highlight 取 text 中最关键的连续短语，保留完整的否定词与待办状态。tone 选 jade 表示明确决定或交付，blue 表示进展或建议，amber 表示待核对。',
     '保留日期、金额、单位和否定词。计划、选择、预订、提交、验收严格区分。不要把选择当成已预订、报价当成实时可用。日期是记录日期，不代表出行日期。sequence 越大记录越晚。ref 只用于引用。',
     records,
   ].join('\n');
-  return {prompt, schema};
+  return {prompt, schema:input.period === 'week' ? weekSchema : schema};
 }
 
 function supported(item: Insight, sources: Source[]) {
@@ -220,12 +226,22 @@ export function readBrief(scope: BriefScope, value: unknown): Brief | undefined 
     if (items.some(other => other.kind === item.kind && other.title === title && other.refs[0] === refs[0])) continue;
     items.push({kind: item.kind, title, text, refs, ...emphasis(text, highlight, item.tone)});
   }
-  return items.length ? {key: scope.key, items} : undefined;
+  const shifts = readShifts(scope, (value as Brief).shifts, item => {
+    const prose = item.title + ' ' + item.text;
+    return prose.replace(privatePart, '') === prose && supported(item, [scope.input.sources[item.refs[0] - 1]]);
+  });
+  return items.length || shifts.length ? {key: scope.key, items, ...(shifts.length && {shifts})} : undefined;
+}
+
+export function bindReview(scope: BriefScope, brief?: Brief) {
+  const checked = brief?.key === scope.key ? readBrief(scope, brief) : undefined;
+  const claims = (checked?.items ?? []).map(item => ({...item, rows: item.refs.map(ref => scope.rows[ref - 1])}));
+  const shifts = (checked?.shifts ?? []).map(shift => bindShift(scope, shift));
+  return {claims, shifts};
 }
 
 export function bindBrief(scope: BriefScope, brief?: Brief): Claim[] {
-  if (!brief || scope.key !== brief.key) return [];
-  return (readBrief(scope, brief)?.items ?? []).map(item => ({...item, rows: item.refs.map(ref => scope.rows[ref - 1])}));
+  return bindReview(scope, brief).claims;
 }
 
 export function summarizeDay(day: DailyReport, claims: Claim[]): DailyReport {

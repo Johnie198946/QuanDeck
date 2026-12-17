@@ -1,5 +1,6 @@
 import {isPlace, type Claim} from '../../data/reportBrief';
 import {factTime, nextCheck, shortEvent, type ReviewProject} from '../../data/reportReview';
+import {archivedChoices, shiftLabels, type Shift} from '../../data/reportShifts';
 import type {ReportPeriod} from '../../data/workReport';
 
 const labels = {
@@ -19,16 +20,14 @@ export function dailyNextSteps(claims: Claim[]) {
 
 // Serialize the same admitted items independently of expansion, filtering or scroll position.
 // No DOM elements, external assets, native identifiers or source excerpts enter the export.
-export function reviewHtml(period: ReportPeriod, projects: ReviewProject[], claims: Claim[], escape: (text: string) => string) {
+export function reviewHtml(period: ReportPeriod, projects: ReviewProject[], claims: Claim[], escape: (text: string) => string, shifts: Shift<Claim>[] = []) {
   const week = period === 'week';
   const body = projects.map(project => {
     const own = within(project, claims);
     const projectClaim = own.find(item => item.kind === 'project');
     const nodes = own.filter(item => item.kind === 'milestone').sort((a, b) => factTime(a.rows[0]) - factTime(b.rows[0]));
-    const changes = own.filter(item => item.kind === 'change');
-    const choice = own.find(item => item.kind === 'result');
     const actions = own.filter(item => item.kind === 'step').slice(0, 1);
-    const list = week ? [...nodes.slice(0, 3), ...(choice && changes.length >= 2 ? [...changes.slice(0, 4), choice] : []), ...actions]
+    const list = week ? [...nodes.slice(0, 3), ...(!shifts.length ? archivedChoices(own) : []), ...actions]
       : period === 'day' ? own.filter(isPlace) : actions;
     if (period === 'day' && !list.length) return '';
     const recent = project.rows[0];
@@ -42,5 +41,14 @@ export function reviewHtml(period: ReportPeriod, projects: ReviewProject[], clai
         return '<p><b style="color:' + color + '">' + escape(label) + '</b>　' + escape(line(item)) + '</p>';
       }).join('') + (check ? '<p>待核对　' + escape(check) + '</p>' : '') + '</article>';
   }).join('');
-  return body ? '<section><h2>' + (period === 'day' ? '行程条目' : '项目回顾') + '</h2>' + body + '</section>' : '';
+  const review = body ? '<section><h2>' + (period === 'day' ? '行程条目' : '项目回顾') + '</h2>' + body + '</section>' : '';
+  if (!week || !shifts.length) return review;
+  return review + '<section><h2>思路与需求变化</h2>' + shifts.map(({topic, status, before, after, reasons, effects}) => {
+    const color = after.tone === 'jade' ? '#24704d' : after.tone === 'amber' ? '#805214' : '#22599c';
+    return '<article style="break-inside:avoid"><h3>' + escape(after.rows[0].projectName || '项目') + ' · ' + escape(topic) + '</h3>' +
+      '<p><span style="color:#626970">' + escape(before.text) + '</span> → <b style="color:' + color + '">' +
+      shiftLabels[status] + ' · ' + escape(after.text) + '</b></p>' +
+      (reasons.length ? '<p>考虑因素　' + reasons.map(point => escape(point.text)).join(' · ') + '</p>' : '') +
+      (effects.length ? '<p>后续变化　' + escape(effects[0].text) + '</p>' : '') + '</article>';
+  }).join('') + '</section>';
 }

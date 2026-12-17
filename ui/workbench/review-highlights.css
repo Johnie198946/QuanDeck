@@ -42,43 +42,8 @@
 .q-review-legend b {color:var(--qr-ink); font-weight:610}
 .q-review-legend button::before {content:""; flex:none; width:7px; height:7px; background:var(--bar); border-radius:2px}
 
-.q-review-changes {margin-top:21px}
-.qr-report .q-review-changes .qd-header-controls {overflow:auto}
-.qr-report .q-review-changes .qd-header-controls button {min-height:27px; flex:none; padding:4px 11px; font-size:12px; line-height:1.45}
-.q-review-fish {display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,20%); gap:17px; padding:16px;
-  border:1px solid var(--review-rule); border-radius:14px}
-.q-review-fish > div {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,1fr); grid-auto-flow:column;
-  position:relative; gap:24px 0; padding-inline:12px; min-width:0;
-}
-.q-review-fish > div[data-count="2"] {grid-template-columns:1fr; padding-left:14%}
-.q-review-fish > div::before {content:""; position:absolute; left:0; right:0; top:50%; height:1.5px; background:#a1aec3}
-.q-review-fish > div::after {content:""; position:absolute; top:50%; right:0; height:9px; width:9px;
-  border-right:2px solid #a1aec3; border-top:2px solid #a1aec3; transform:translateY(-40%) rotate(45deg)}
-.qr-report .q-work-progress-review .q-review-fish > div button {
-  display:grid; align-self:stretch; align-content:center; position:relative; margin-left:10%; margin-right:23%;
-  padding:4px 6px; gap:4px; font-weight:490; font-size:13px; line-height:1.6;
-}
-.q-work-progress-review .q-review-fish small {display:flex; align-items:center; gap:5px; color:var(--review-tone); font-size:12px; font-weight:600}
-.q-review-fish > div button::after {content:""; position:absolute; right:-28%; width:26%; height:calc(62% + 12px); top:38%;
-  background:linear-gradient(to top right,transparent 48%,var(--review-tone) 49%,var(--review-tone) 51%,transparent 52%); opacity:.65}
-.q-review-fish > div button:nth-child(even)::after {top:-12px; transform:scaleY(-1)}
-.q-review-fish > div button:nth-child(odd)::before {content:""; position:absolute; width:9px; height:9px; background:white;
-  border:2px solid var(--qr-info); border-radius:50%; right:calc(-28% - 4px); bottom:-17px; z-index:1}
-.qr-report .q-work-progress-review .q-review-fish button.q-review-result {display:flex; flex-direction:column; align-items:center; justify-content:center;
-  text-align:center; padding:15px 12px; gap:8px; border-radius:12px; font-size:12px; line-height:1.5; color:var(--qr-info);
-  background:color-mix(in srgb,currentColor 6%,white)}
-.q-review-result strong {font-size:16px; line-height:1.4; font-weight:650}
-.qr-report .q-work-progress-review .q-review-fish button.q-review-result:hover {background:color-mix(in srgb,currentColor 10%,white)}
 @container report-reading (max-width:800px) {
   .q-review-metrics {grid-template-columns:minmax(0,1fr)}
-  .q-review-fish {grid-template-columns:minmax(0,1fr); padding:14px; gap:12px}
-  .qr-report .q-review-fish > div,.qr-report .q-review-fish > div[data-count] {grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-auto-flow:row; padding:0 0 0 18px; gap:8px}
-  .q-review-fish > div::before {top:0; bottom:-8px; height:auto; width:1px; left:5px}
-  .q-review-fish > div::after {top:auto; bottom:-8px; left:1px; transform:rotate(135deg)}
-  .qr-report .q-work-progress-review .q-review-fish > div button {margin:0; padding:6px 2px}
-  .q-review-fish > div button:nth-child(n)::after {display:none}
-  .q-review-fish > div button:nth-child(n)::before {content:""; position:absolute; width:9px; height:9px; border-radius:50%; background:white; border:2px solid var(--review-tone); top:11px; left:-17px}
 }
 @container report-reading (max-width:540px) {
   .q-review-summary {padding:12px}

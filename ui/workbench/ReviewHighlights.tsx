@@ -1,4 +1,3 @@
-import {useState} from 'react';
 import {Icon} from '../../src/components/ui/Icon';
 import {InsightText, type OpenEvidence} from '../../src/components/homepage/ReportClaim';
 import type {BriefState} from '../../src/components/homepage/useReportBrief';
@@ -28,14 +27,14 @@ function AgentControl({agent, hasClaims}: {agent: BriefState; hasClaims: boolean
   </div>;
 }
 
-export function ReportSummary({period, claims, summary, agent, open, rows}: {
-  period: ReportPeriod; claims: Claim[]; summary: string; agent: BriefState; open: OpenEvidence; rows: ReportFact[];
+export function ReportSummary({period, claims, hasShifts, summary, agent, open, rows}: {
+  period: ReportPeriod; claims: Claim[]; hasShifts: boolean; summary: string; agent: BriefState; open: OpenEvidence; rows: ReportFact[];
 }) {
   const personal = rows.filter(row => weeklyKind(row) === 'todoCompleted');
   const day = period === 'day', month = period === 'month';
   const keyPoints = month ? (['delivery', 'overview', 'follow'] as const).flatMap(kind => claims.filter(item => item.kind === kind).slice(0, 1))
     : claims.filter(item => item.kind === 'overview').slice(0, 4);
-  const control = rows.length > 0 && <AgentControl agent={agent} hasClaims={!!claims.length}/>;
+  const control = rows.length > 0 && <AgentControl agent={agent} hasClaims={!!claims.length || hasShifts}/>;
   if (day) return <div className="q-review-heading">
     <h3><Icon name="folder" size={17}/>{rows.some(row => row.project && row.task) ? '项目回顾' : '今日回顾'}</h3>
     {control}
@@ -108,44 +107,4 @@ export function ReportTotals({projects, rows, open}: {projects: ReviewProject[];
       </>}
     </section>
   </div>;
-}
-
-const branchIcons = ['airplane', 'shopping-bag', 'bed', 'map-pin'] as const;
-function changeIcon(claim: Claim) {
-  const text = claim.title + claim.text;
-  const index = [/航班|航程|飞机|夜航/, /行李|购物/, /住宿|酒店|旅馆/, /地点|景点|游览/].findIndex(test => test.test(text));
-  return branchIcons[index] ?? (claim.tone === 'amber' ? 'alert' : claim.tone === 'jade' ? 'check-circle' : 'merge');
-}
-
-export function WeekChanges({projects, claims, open}: {projects: ReviewProject[]; claims: Claim[]; open: OpenEvidence}) {
-  const [selection, select] = useState('');
-  const available = projects.flatMap(project => {
-    const items = claims.filter(item => item.rows[0].project === project.id);
-    const changes = items.filter(item => item.kind === 'change').slice(0, 4);
-    const result = items.find(item => item.kind === 'result');
-    return result && changes.length >= 2 ? [{project, changes, result}] : [];
-  });
-  const selected = available.find(item => item.project.id === selection) ?? available[0];
-  if (!selected) return null;
-  const {changes, result} = selected;
-  return <section className="q-review-changes" aria-label="思路与需求变化">
-    <div className="q-review-heading">
-      <h3><Icon name="merge" size={17}/>思路与需求变化</h3>
-      {available.length === 1 ? <small>{selected.project.name}</small> : <div role="group" className="qd-header-controls" aria-label="切换项目">
-        {available.map(({project}) => <button key={project.id} type="button" aria-pressed={selected.project === project}
-          onClick={() => select(project.id)}>{project.name}</button>)}
-      </div>}
-    </div>
-    <div className="q-review-fish" aria-live="polite">
-      <div data-count={changes.length}>
-        {changes.map((claim, index) => <button type="button" key={index} data-tone={claim.tone} onClick={event => open(claim.rows, event.currentTarget, claim)}>
-          <small><Icon name={changeIcon(claim)} size={14}/>{claim.title}<Icon name="chevron-right" size={12}/></small>
-          <span><InsightText claim={claim}/></span>
-        </button>)}
-      </div>
-      <button type="button" className="q-review-result" onClick={event => open(result.rows, event.currentTarget, result)}>
-        <Icon name="check-square" size={22}/><strong>{result.title}</strong><span>{result.text}</span>
-      </button>
-    </div>
-  </section>;
 }
