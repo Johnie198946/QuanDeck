@@ -1,9 +1,9 @@
-export async function seedNoteAgentSession(page, { received = false, relayTasks = false, prepareSources = false, readEvidence = false, activityReview, aiTitle, taskTitle, returnedNote, resultBody = '第一版建议在大阪换乘。' } = {}) {
-  await page.addInitScript(({ received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody }) => {
+export async function seedNoteAgentSession(page, { received = false, relayTasks = false, prepareSources = false, readEvidence = false, activityReview, aiTitle, taskTitle, returnedNote, failedQuote, resultBody = '第一版建议在大阪换乘。' } = {}) {
+  await page.addInitScript(({ received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, failedQuote, resultBody }) => {
     if (aiTitle) localStorage.setItem('quandeck.configured-agents.v1', JSON.stringify([{tool:'codex', agentId:'codex', connectionId:'test'}]));
     const key = 'quandeck.personal-knowledge.v1';
-    const quote = '比较京都到和歌山的路线。';
-    const body = '旅行准备：' + quote;
+    const quote = failedQuote || '比较京都到和歌山的路线。';
+    const body = (failedQuote ? '**' : '旅行准备：') + quote;
     const at = new Date().toISOString();
     localStorage.setItem(key, JSON.stringify({ schema: 1, decisions: [], notes: [
       { id: 'route', title: '旅行准备', body, createdAt: at, updatedAt: at, revision: 1, attachments: [], expansions: [], history: [] },
@@ -56,6 +56,10 @@ export async function seedNoteAgentSession(page, { received = false, relayTasks 
           }
           const run = { ...input, runId: 'run' + n, sessionId: input.sourceSessionId || 'session' + n, acceptedAt: at, acceptance: 'acknowledged', events: [] };
           runs.push(run);
+          if (failedQuote && n===0) {
+            Object.assign(run,{acceptedAt:null,acceptance:'rejected',status:'failed',stoppedConfirmed:true});
+            throw Error('源端 account/read 超时，受理结果未知');
+          }
           return run;
         },
       });
@@ -78,8 +82,13 @@ export async function seedNoteAgentSession(page, { received = false, relayTasks 
         const origin = { key: noteSelectionTaskKey(ref, quote), title: '旅行准备', noteSource: ref, dispatch: { agentId: 'codex', logic: [] } };
         taskId = ok(await api.createTaskWithAttachments(quote, [], projectId, origin)).taskId;
         if (taskTitle) await base.updateTaskTitle(taskId, taskTitle);
-        ok(await api.dispatchProjectTask(projectId, taskId, 'codex'));
-        await finish(runs[0], 'v1', resultBody);
+        const attempt=await api.dispatchProjectTask(projectId, taskId, 'codex');
+        if (failedQuote) {
+          if (attempt.ok) throw Error('Expected a failed dispatch');
+        } else {
+          ok(attempt);
+          await finish(runs[0], 'v1', resultBody);
+        }
         if (returnedNote) {
           // An older client saved the review and stopped before it could dispatch the revision.
           const original = Object.values((await base.getProjectSnapshot(projectId)).sessions).find(session => session.taskId === taskId);
@@ -120,5 +129,5 @@ export async function seedNoteAgentSession(page, { received = false, relayTasks 
       },
       savePreference: async (k, value) => localStorage.setItem(k, value),
     };
-  }, { received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, resultBody });
+  }, { received, relayTasks, prepareSources, readEvidence, activityReview, aiTitle, taskTitle, returnedNote, failedQuote, resultBody });
 }

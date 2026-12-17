@@ -14,7 +14,7 @@ import { sessionSubmissionIssue } from '../src/data/sessionDelivery';
 import { submitAndReviewOutput } from './manual-acceptance.fixture';
 import { pendingHandoffSubmission } from '../src/data/reviewEvidence';
 import { canRetryDispatch, rejectedDirectionDraft } from '../src/data/dispatchRecovery';
-import { taskEndIssue } from '../src/data/taskClosure';
+import { interruptedDispatch, taskEndIssue } from '../src/data/taskClosure';
 import { analysisAdmission } from '../src/data/projections/analysisTaskExecution';
 import assert from 'node:assert/strict';
 import { LocalWorkdeckDataSource } from '../src/data/repository';
@@ -1115,6 +1115,102 @@ async function testRelayAdmissionTimeout() {
     assert.equal(driver.calls.length,2);
   } finally {source.dispose();}
 }
+async function testDiscardFailedRelay() {
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const driver=Object.assign(new Driver(),{relayTasks:true});
+  const source=createRuntimeDataSource(base,driver);
+  try {
+    const projectId=(await source.createProject({name:'中断任务'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'relay',projectPath:'/project'});
+    const read=async()=> (await base.getProjectSnapshot(projectId))!;
+    const taskId=(await source.createTaskWithAttachments('核实开放时间',[],projectId)).taskId!;
+    driver.rejectNext='serialized';
+    const failed=await source.dispatchProjectTask(projectId,taskId,'codex');
+    assert.equal(failed.ok,false);
+    const before=await read(),sessionId=failed.sessionId!,session=before.sessions[sessionId];
+    const record=driver.records[0],version=before.collaboration!.tasks[taskId].version;
+    assert.equal(session.status,'failed');
+    assert.equal(session.dispatchPhase,'rejected');
+    assert.equal(session.runtime!.runId,record.runId,'relay stores a stopped rejection without restarting');
+    assert.equal(session.runtime!.stoppedConfirmed,true);
+    assert.equal(session.source,undefined);
+    assert.equal(canRetryDispatch(session),true);
+    const target=interruptedDispatch(before,taskId)!;
+    assert.deepEqual(target,{sessionId,dispatchId:record.dispatchId});
+    const discard=()=>source.endTask(projectId,taskId,'  取消本次核实  ',version,target);
+    assert.equal((await source.endTask(projectId,taskId,'',version+1,target)).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',version,{...target,dispatchId:'old'})).ok,false);
+    assert.equal((await source.endTask(projectId,taskId,'',undefined,target)).ok,false);
+    // A 0.34.167 relay persisted the failure but left the stop receipt in the
+    // runtime store. In particular, the temporary container is not a source.
+    record.sessionId='temporary-runtime-container';
+    const legacy=()=>base.mutateRuntimeProject(projectId,d=>{
+      const s=d.sessions[sessionId];
+      s.failure='源端 account/read 超时，受理结果未知';
+      delete s.runtime!.runId;
+      delete s.runtime!.stoppedConfirmed;
+    });
+    legacy();
+    assert.equal((await base.endTask(projectId,taskId,'',version,target)).ok,false);
+    for (const invalid of [
+      {acceptance:'unknown' as const},{stoppedConfirmed:false},{taskId:'other'},{projectId:'other'},
+      {connectionId:'foreign'},{agentId:'other'},{workItemId:'child'},{status:'running' as const},
+      {acceptedAt:new Date().toISOString()},{dispatchId:'unrelated'},{runId:''},
+    ]) {
+      driver.records=[{...record,...invalid}];
+      assert.equal((await discard()).ok,false,'no proof from '+JSON.stringify(invalid));
+    }
+    driver.records=[record,{...record,runId:'second'}];
+    assert.equal((await discard()).ok,false,'ambiguous receipt');
+    driver.records=[];
+    assert.equal((await discard()).ok,false);
+    driver.records=[record];
+    const held=await read();
+    assert.equal(held.tasks[taskId].manualClosure,undefined);
+    assert.equal(held.sessions[sessionId].runtime!.stoppedConfirmed,undefined);
+    await source.syncRuntime();
+    const restored=await read();
+    assert.equal(restored.sessions[sessionId].runtime!.stoppedConfirmed,true);
+    assert.equal(restored.sessions[sessionId].source,undefined);
+    assert.equal(buildProjectBranches(restored).find(b=>b.taskId===taskId)?.status,'未发送');
+    assert.match(restored.sessions[sessionId].failure!,/账户信息超时，任务尚未发送/);
+    assert.equal(restored.tasks[taskId].manualClosure,undefined,'recovery alone is not consent to discard');
+    legacy();
+    base.mutateRuntimeProject(projectId,d=>{
+      const s=d.sessions[sessionId];
+      d.sessions.concurrent={...structuredClone(s),id:'concurrent',status:'running',dispatchPhase:'acknowledged'};
+      d.tasks[taskId].sessionIds.push('concurrent');
+    });
+    assert.equal((await discard()).ok,false,'do not end a later execution');
+    base.mutateRuntimeProject(projectId,d=>{
+      d.tasks[taskId].sessionIds.pop();
+      d.sessions.concurrent.runtime!.workItemId='child';
+    });
+    assert.equal((await discard()).ok,false,'a child is still active');
+    base.mutateRuntimeProject(projectId,d=>{delete d.sessions.concurrent;});
+    const result=await discard();
+    assert(result.ok,result.message);
+    assert((await discard()).ok,'repeat is idempotent');
+    assert.equal((await source.endTask(projectId,taskId,'取消本次核实',version)).ok,false);
+    const after=await read(),task=after.tasks[taskId],ledger=after.collaboration!;
+    assert.deepEqual(task.manualClosure?.discardedDispatch,target);
+    assert.equal(task.manualClosure?.discardedReply,undefined);
+    assert.equal(task.manualClosure?.note,'取消本次核实');
+    assert.equal(task.completion,null);
+    assert.equal(ledger.tasks[taskId].status,'cancelled');
+    assert.equal(ledger.events.filter(e=>e.type==='task_ended').length,1);
+    assert.equal(ledger.events.filter(e=>e.type==='relay_reply_confirmed').length,0);
+    assert.equal(deriveProjectActivity(after).entries.filter(e=>e.taskId===taskId).length,0);
+    assert.equal(buildProjectBranches(after).find(b=>b.taskId===taskId)?.status,'已废止');
+    assert.equal(driver.calls.length,1);
+    assert.equal(driver.controls.length,0,'never stop a provisional container or retry implicitly');
+    assert.equal((await source.retryDispatch(sessionId)).ok,false);
+    assert.equal(driver.calls.length,1);
+  } finally {source.dispose();}
+}
+
 async function testDiscardReply() {
   memory.clear();
   const base=new LocalWorkdeckDataSource();
@@ -1488,4 +1584,4 @@ async function testTravelRelayReply() {
     assert.equal(readAgentTravelReply(answer('示例',[card])+'\n后面仍有原文').travelCards,undefined);
   } finally {source.dispose();}
 }
-main().then(testRelayAdmissionTimeout).then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });
+main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testTaskRelay).then(testTravelRelayReply).catch(error => { console.error(error); process.exitCode = 1; });

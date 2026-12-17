@@ -337,7 +337,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           </div>
           {reading && <AgendaReplies replies={reading.replies}/>}
           {!reading?.replies.length && entry.taskUpdate?.text && <p className="qh-entry-detail">{entry.taskUpdate.text}</p>}
-          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote}
+          {reading?.sources.map(source => <AgendaQuote key={source.key} title={source.note.title} quote={source.quote} selection={source.selection}
             onOpen={() => openSource(() => onOpenNoteTodo(source.note.id,source.todoId,source.lineIndex,source.quote,source.selection))}/>)}
           {!reading?.sources.length && <div className="qh-reading-project"><Icon name="folder" size={13}/>{entry.source}</div>}
           <RelatedMaterials materials={materials} onOpenNote={(id, todoId) => openSource(() => onOpenNoteTodo(id, todoId))} target={target}/>
@@ -423,7 +423,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           <time dateTime={new Date(activeQuestion.at).toISOString()}>{dateLabel} {timeInZone(activeQuestion.at,zone)}</time>
         </div>
         {answer && questionNote && <AgendaAnswerPreview note={questionNote} answer={answer}/>}
-        {answer?.selection?.quote && questionNote && <AgendaQuote title={questionNote.title} quote={answer.selection.quote}/>}
+        {answer?.selection?.quote && questionNote && <AgendaQuote title={questionNote.title} quote={answer.selection.quote} selection={answer.selection}/>}
       </div></div>
     </HomeRecordDialog>}
     {editing && <ScheduleTodoComposer date={scheduleDate(editing,zone)}

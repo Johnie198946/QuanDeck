@@ -9,6 +9,7 @@ import { taskDeliveries, legacyDeliveryAgent, type TaskDelivery } from './projec
 type Actor = 'user' | 'agent' | 'system';
 export type TaskActivityKind = 'submission' | 'material' | 'record' | 'reply' | 'delivery' | 'progress' | 'receipt' | 'question' | 'failure' | 'completion';
 export interface TaskActivity extends NoteTravelReplyFields {
+  noteSource?:Input['noteSource'];
   relay?:boolean; runId?:string; replySource?:{sessionId:string;runId:string;roundId:string};
   id:string; at:string; actor:Actor; title:string; kind:TaskActivityKind;
   body?:string; files?:OutputAttachment[]; agentId?:string; tool?:string; status?:string;
@@ -71,7 +72,7 @@ export function projectSpaceTaskActivity(snapshot:Snapshot,taskId:string,itemId?
     const event:TaskActivity={id:'input:'+input.id,inputId:input.id,at:input.at,actor:input.autoReviewCheckpointId?'system':'user',
       kind:submittedId(input.id) && !input.autoReviewCheckpointId && !input.noteSource ? 'submission' : 'material',
       title:input.autoReviewCheckpointId?'关联复核材料':input.noteSource?'从笔记添加了原文':submittedId(input.id)?'提交了任务输入':'添加了任务资料',
-      body:material(input),files:input.attachments};
+      body:material(input),files:input.attachments,...(input.noteSource && {noteSource:input.noteSource})};
     inputEvents.set(input.id,event);
     events.push(event);
   }

@@ -24,6 +24,8 @@ export function canRestoreRejection(session: Session, record: RuntimeRunRecord):
   const rt = session.runtime;
   return !!rt && ownedAdmissionRecord(session,record) && record.acceptance === 'rejected' &&
     record.stoppedConfirmed === true && !record.acceptedAt && !rt.acceptedAt &&
+    (!rt.relay || !record.status || record.status==='failed') &&
+    (!session.dispatchId || session.dispatchId===rt.dispatchId) &&
     (!rt.runId || rt.runId === record.runId) && (!record.purpose || record.purpose === rt.purpose) &&
     (!record.agentId || record.agentId === session.agentId || record.agentId === rt.fallback?.fromAgentId) &&
     (!record.tool || record.tool === rt.connection.tool || record.fallback?.acceptanceNotSent === true) &&

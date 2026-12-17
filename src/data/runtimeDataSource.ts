@@ -1,6 +1,6 @@
 import {needsSplitReview} from './splitReview';
-import {preservePublicRelayReply, type RelayReplyRef} from './relayReply';
-import {changedReply, discardReplyIssue} from './taskClosure';
+import {preservePublicRelayReply} from './relayReply';
+import {changedDispatch, changedReply, discardDispatchIssue, discardReplyIssue, type DiscardTarget} from './taskClosure';
 import { markdownFileReferences, projectFilePath } from './projectFilePath';
 import {executionQuestion,executionQuestionKey} from './derive';
 import {taskConfirmationHoldsSchedule} from './projectPlanning';
@@ -2031,20 +2031,35 @@ class RuntimeSource {
       return { ...receipt, data: { feedback } };
     } finally { this.feedbackSending.delete(key); }
   }
-  async endTask(projectId:string,taskId:string,note?:string,version?:number,discardedReply?:RelayReplyRef):Promise<CommandResult> {
-    const save=()=>this.base.endTask(projectId,taskId,note,version,discardedReply);
-    if (!discardedReply || !this.driver.relayTasks) return save();
-    const {sessionId,runId,roundId}=discardedReply;
+  async endTask(projectId:string,taskId:string,note?:string,version?:number,target?:DiscardTarget):Promise<CommandResult> {
+    const save=()=>this.base.endTask(projectId,taskId,note,version,target);
+    if (!target || typeof target!=='object' || !this.driver.relayTasks) return save();
+    const {sessionId}=target;
     if (this.controls.has(sessionId)) return {ok:false,message:'上一操作正在等待源端回执。'};
     this.controls.add(sessionId);
     try {
-      await this.flushEvents(runId);
+      if ('runId' in target) await this.flushEvents(target.runId);
       const snapshot=await this.base.getProjectSnapshot(projectId);
       if (!snapshot || snapshot.tasks[taskId]?.manualClosure) return await save();
       if (this.removingProjects.has(projectId) || version!==(snapshot.collaboration?.tasks[taskId]?.version ?? 1))
-        return {ok:false,message:changedReply};
+        return {ok:false,message:'dispatchId' in target ? changedDispatch : changedReply};
       if (note!==undefined && (typeof note!=='string' || note.trim().length>10000)) return {ok:false,message:'废止说明无效。'};
-      const issue=discardReplyIssue(snapshot,taskId,discardedReply,true);
+      if ('dispatchId' in target) {
+        const issue=discardDispatchIssue(snapshot,taskId,target,true);
+        if (issue) return {ok:false,message:issue};
+        const session=snapshot.sessions[sessionId];
+        if (snapshot.collaboration) assertProjectRole(snapshot.collaboration,LOCAL_PRINCIPAL,['owner','editor']);
+        if (session.dispatchPhase==='rejected' && !rejectedAdmissionStopped(session)) {
+          const receipts=(await this.driver.listRuns?.() ?? []).filter(record=>record.dispatchId===target.dispatchId);
+          if (receipts.length!==1 || !canRestoreRejection(session,receipts[0])) {
+            return {ok:false,message:'暂时无法核实这次派发已停止。请检查 Agent 连接后重试。'};
+          }
+          this.restoreRejectedAdmission(snapshot,session,receipts[0]);
+        }
+        return await save();
+      }
+      const {runId,roundId}=target;
+      const issue=discardReplyIssue(snapshot,taskId,target,true);
       if (issue) return {ok:false,message:issue};
       const session=snapshot.sessions[sessionId];
       if (!session.runtime?.stoppedConfirmed) {

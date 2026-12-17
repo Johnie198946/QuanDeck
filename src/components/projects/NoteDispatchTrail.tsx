@@ -5,6 +5,7 @@ import type { Task } from '../../data/types';
 import type { BoardResult } from '../../data/projections/homeBoardData';
 import { resultExcerpt } from '../../data/resultExcerpt';
 import { Icon } from '../ui/Icon';
+import { NoteExcerpt } from '../knowledge/NoteExcerpt';
 
 export type OpenNoteSource = (id: string, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection) => void;
 
@@ -44,7 +45,7 @@ export function NoteDispatchTrail({task,results,onOpenNote,onResult}: Props) {
       const original=/^来自笔记《([^\n]*)》\n([\s\S]*)$/.exec(input.text);
       const quote=source.selection?.quote || original?.[2] || input.text;
       return <div key={input.id} className="qn-dispatch-fragment">
-        <blockquote>{quote}</blockquote>
+        <blockquote><NoteExcerpt text={quote} selection={source.selection}/></blockquote>
         {deleted.has(source.noteId) ? <small>原笔记已删除</small> : <button type="button" className="qn-source-link" onClick={() => onOpenNote(source.noteId,source.todoId,source.lineIndex,quote,source.selection)}>
           <Icon name="pencil" size={12}/>{original?.[1] || '原笔记'}<Icon name="external" size={12}/></button>}
         {!!input.noteCustomTags?.length && <div className="qd-method-tags" aria-label="发出时的用户补充">{input.noteCustomTags.map(tag=><span key={tag}>{tag}</span>)}</div>}

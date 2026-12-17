@@ -68,16 +68,18 @@ function repair(node: AnswerNode, source: string): AnswerNode[] {
 
 // Older writers saved <strong><br></strong> as a paragraph made of two
 // lines of **. Keep the original offsets, including for text after the gap.
-export function noteBlankLines() {
+export function noteBlankLines(options?:{compact?:boolean}) {
   return (root: AnswerNode, file: { toString(): string }) => {
     const source = file.toString();
-    for (const block of root.children ?? []) {
-      if (block.type !== 'paragraph' || !block.position) continue;
+    root.children = root.children?.filter(block => {
+      if (block.type !== 'paragraph' || !block.position) return true;
       const {start, end} = block.position;
       if (start.line + 1 === end.line && /^\*\*\r?\n\*\*$/u.test(source.slice(start.offset, end.offset))) {
+        if (options?.compact) return false;
         block.children = [{type:'break'}];
       }
-    }
+      return true;
+    });
   };
 }
 

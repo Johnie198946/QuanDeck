@@ -1,11 +1,50 @@
 import {currentRelayReply, matchesRelayReply, type RelayReplyRef} from './relayReply';
+import {latestRootExecution} from './dispatchRecovery';
 import type { Session, Snapshot, Task } from './types';
 
+export type InterruptedDispatch = {sessionId:string; dispatchId:string};
+export type DiscardTarget = RelayReplyRef | InterruptedDispatch;
+
+export function isDiscarded(closure:Task['manualClosure']) {
+  return !!(closure?.discardedReply || closure?.discardedDispatch);
+}
+
 export function closureLabel(closure:NonNullable<Task['manualClosure']>) {
-  return closure.discardedReply ? '已废止' : '已结束';
+  return isDiscarded(closure) ? '已废止' : '已结束';
 }
 
 export const changedReply = '回复或任务已更新，请查看最新回复后再操作。';
+export const changedDispatch = '执行状态已变更，请查看最新任务后再操作。';
+
+/** A failed dispatch may have no provider session and no reply. Pin the
+ * original dispatch, never a fabricated reply or a child execution. */
+export function interruptedDispatch(snapshot:Snapshot,taskId:string):InterruptedDispatch|undefined {
+  const task=snapshot.tasks[taskId], ledger=snapshot.collaboration?.tasks[taskId];
+  if (!task || task.completion || task.manualClosure || snapshot.project.deletedAt || ledger?.archived ||
+      ledger?.latestSubmissionId || ledger?.acceptedArtifactId || ledger?.activeRunId ||
+      (ledger && ['done','cancelled','in_review'].includes(ledger.status))) return;
+  const session=latestRootExecution(snapshot,taskId), rt=session?.runtime;
+  if (!session || !rt?.relay || !rt.dispatchId || (session.dispatchId && session.dispatchId!==rt.dispatchId) ||
+      session.origin!=='dispatch' || session.linkedAsHistory ||
+      session.taskId!==taskId || rt.taskId!==taskId || rt.projectId!==snapshot.project.id ||
+      session.status!=='failed' || rt.controlPending || rt.request || Object.keys(rt.requests??{}).length) return;
+  const rejected=session.dispatchPhase==='rejected' && !rt.acceptedAt && !session.source?.sessionId;
+  const stopped=session.dispatchPhase==='acknowledged' && rt.stoppedConfirmed===true;
+  if (rejected || stopped) return {sessionId:session.id,dispatchId:rt.dispatchId};
+}
+
+export function matchesInterruptedDispatch(current:InterruptedDispatch|undefined,ref:unknown) {
+  return !!current && !!ref && typeof ref==='object' && 'sessionId' in ref && 'dispatchId' in ref &&
+    !('runId' in ref) && !('roundId' in ref) && current.sessionId===ref.sessionId && current.dispatchId===ref.dispatchId;
+}
+
+// Older relays sometimes saved the rejection without its stop receipt. Only
+// the runtime can look up that exact receipt. The ledger never skips this check.
+export function discardDispatchIssue(snapshot:Snapshot,taskId:string,ref:InterruptedDispatch,canReconcile:boolean) {
+  if (!matchesInterruptedDispatch(interruptedDispatch(snapshot,taskId),ref)) return changedDispatch;
+  const session=snapshot.sessions[ref.sessionId];
+  return closureIssue(snapshot,taskId,canReconcile && session.dispatchPhase==='rejected' ? session : undefined);
+}
 
 /** Only a pending reply on this whole task can be discarded. A child reply never closes its parent. */
 export function pendingDiscardReply(snapshot:Snapshot,taskId:string,ref:unknown) {

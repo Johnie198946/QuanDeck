@@ -1,0 +1,15 @@
+.qn-note-excerpt { min-width:0; max-width:100%; line-height:1.65; white-space:normal; overflow-wrap:anywhere; }
+.qn-note-excerpt :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote,pre) { margin:0; font-size:inherit; line-height:inherit; }
+.qn-note-excerpt :is(p,li) { white-space:pre-line; }
+.qn-note-excerpt > * + :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote,pre,.qn-excerpt-table) { margin-block-start:.55em; }
+.qn-note-excerpt :is(strong,h1,h2,h3,h4,h5,h6) { font-weight:650; color:inherit; }
+.qn-note-excerpt :is(ul,ol) { padding-inline-start:1.5em; }
+.qn-note-excerpt ul { list-style:disc; }
+.qn-note-excerpt ol { list-style:decimal; }
+.qn-note-excerpt blockquote { padding-inline-start:.7em; border-inline-start:2px solid var(--qd-line); }
+.qn-note-excerpt a { color:inherit; text-decoration:underline; text-underline-offset:.2em; }
+.qn-note-excerpt pre { white-space:pre-wrap; }
+.qn-note-excerpt code { font-size:.94em; white-space:pre-wrap; }
+.qn-note-excerpt .qn-excerpt-table { overflow-x:auto; }
+.qn-note-excerpt table { border-collapse:collapse; min-width:100%; }
+.qn-note-excerpt :is(th,td) { padding:4px 8px; border:1px solid var(--qd-line); text-align:start; }

@@ -4,6 +4,8 @@ import {Icon} from '../ui/Icon';
 import {AgendaResultPreview} from './AgendaResultPreview';
 import {confirmableNoteReply, noteReplyStatus} from '../../data/noteReceipts';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
+import {NoteExcerpt} from '../knowledge/NoteExcerpt';
+import type {NoteSelection} from '../../data/knowledgeNotes';
 
 const replyDate = new Intl.DateTimeFormat('zh-CN', {
   year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
@@ -14,10 +16,10 @@ function ReplyStamp({at}: {at:string}) {
   return Number.isFinite(date) ? <time dateTime={at}>{replyDate.format(date)}</time> : null;
 }
 
-export function AgendaQuote({title, quote, onOpen}: {title:string; quote:string; onOpen?:()=>void}) {
+export function AgendaQuote({title, quote, selection, onOpen}: {title:string; quote:string; selection?:NoteSelection; onOpen?:()=>void}) {
   return <div className="qh-reading-origin"><details className="qh-reading-disclosure">
     <summary><Icon name="pencil" size={14}/><span>来自《{title || '未命名笔记'}》</span><Icon name="chevron-down" size={14}/></summary>
-    <blockquote>{quote}</blockquote>
+    <blockquote><NoteExcerpt text={quote} selection={selection}/></blockquote>
   </details>{onOpen && <button type="button" title={'打开笔记「'+title+'」'} onClick={onOpen}>回到笔记<Icon name="arrow-right" size={13}/></button>}</div>;
 }
 

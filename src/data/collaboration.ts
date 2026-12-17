@@ -11,7 +11,7 @@ import {automaticAcceptanceCriterion,isDefaultAcceptanceCriterion} from './taskB
 import { automaticRepairActor, repairInstruction } from './receiptRepairInstruction';
 import { projectRelayDocuments } from './projectRelayDocuments';
 import { buildProjectRelayMemory, renderProjectRelayMemory, projectDispatchRecords } from './projectRelayMemory';
-import { changedReply, pendingDiscardReply, taskEndIssue } from './taskClosure';
+import { changedDispatch, changedReply, interruptedDispatch, matchesInterruptedDispatch, pendingDiscardReply, taskEndIssue } from './taskClosure';
 import { boundClientInstallRequired, validClientInstallReceipt, type ClientInstallReceipt } from './clientInstallEvidence';
 import { assertCriterionEvidenceReady, criterionEvidenceRequirements, criterionReviewHash, verifyCriterionEvidence,
   type CriterionEvidenceReceipt, type CriterionVisualReview, type ReadableEvidence } from './evidencePreflight';
@@ -1259,7 +1259,7 @@ const payloadFields: Record<CollaborationCommandType, string[]> = {
   set_task_state: ["status", "reason"],
   archive_task: ["reason"],
   confirm_relay_reply: ["sessionId","runId","roundId"],
-  end_task: ["note","discardedReply"],
+  end_task: ["note","discardedReply","discardedDispatch"],
   shared_decision: ["action","decisionId","title","scope","taskKeys","suggestionId","text","taskKey","optionId","reason","expectedRevision"],
   record_decision: ["decisionId", "text", "kind", "withdrawn", "expectedRevision"],
   save_ledger_fields:["inputId","basis","expectedRevision","values","metrics","supersedesId"],
@@ -2517,17 +2517,19 @@ function execute(
       if (t!.workItemId) fail('INVALID_SCOPE', '请选择整个任务。');
       const reply = p.discardedReply === undefined ? undefined : pendingDiscardReply(s,t!.taskId,p.discardedReply);
       if (p.discardedReply !== undefined && !reply) fail('STALE_REPLY',changedReply);
+      const dispatch = p.discardedDispatch === undefined ? undefined : interruptedDispatch(s,t!.taskId);
+      if (p.discardedDispatch !== undefined && (reply || !matchesInterruptedDispatch(dispatch,p.discardedDispatch))) fail('STALE_DISPATCH',changedDispatch);
       const issue = taskEndIssue(s, t!.taskId);
       if (issue) fail('INVALID_STATE', issue);
       const note = p.note === undefined ? '' : text(p.note, '结束说明', 10000);
-      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note}), ...(reply && {discardedReply:relayReplyRef(reply)})};
+      s.tasks[t!.taskId].manualClosure = {at: time(), ...(note && {note}), ...(reply && {discardedReply:relayReplyRef(reply)}), ...(dispatch && {discardedDispatch:dispatch})};
       // Fence stopped claims but leave candidate submissions, reviews and accepted child results intact.
       for (const scope of Object.values(c.tasks).filter(scope => scope.taskId === t!.taskId && scope.activeRunId)) {
         fenceRun(c, scope, '用户结束任务');
       }
       t!.status = 'cancelled';
       t!.version++;
-      event(c, 'task_ended', t!.key, label, note || (reply ? '用户废止任务' : '用户结束任务'));
+      event(c, 'task_ended', t!.key, label, note || (reply || dispatch ? '用户废止任务' : '用户结束任务'));
       break;
     }
     case "reopen": {

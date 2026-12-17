@@ -1,4 +1,5 @@
 import { resultReceiptId } from '../../data/noteReceipts';
+import { interruptedDispatch } from '../../data/taskClosure';
 import { mutateKnowledge } from '../../data/knowledgeStore';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProjectSpaceTaskDrawer } from '../../../ui/workbench/ProjectSpaceTasks';
@@ -36,7 +37,8 @@ export function LinkedTaskDialog({target,projects,onClose,onAttention,onOpenNote
     return ()=>{stale=true;};
   },[branch,row,checked,refreshProjects]);
   const management=row && <InboxTaskDetail key={JSON.stringify(scope)} row={row} itemId={scope.itemId}
-    replyActionsInHeader={!artifact && branch?.status==='回复待确认'}
+    replyActionsInHeader={!!branch && ((!artifact && branch.status==='回复待确认') ||
+      (!scope.itemId && !!interruptedDispatch(row.snapshot,scope.taskId)))}
     onArtifact={setArtifact} onReadResult={record=>{
       if(!scope.originNoteId)return;
       const id=resultReceiptId(scope.projectId,scope.taskId,record);

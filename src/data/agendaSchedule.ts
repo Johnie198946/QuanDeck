@@ -7,6 +7,7 @@ import { agentScheduleProgress, mergeScheduleProgress, type AgendaProgress } fro
 import { dateInZone, dayBounds, instant, planFinished, timeInZone } from './timeline';
 import type { PlanItem, Snapshot } from './types';
 import { taskCloseouts } from './taskCloseout';
+import { isDiscarded } from './taskClosure';
 import { currentReceiptRepair } from './automaticReceiptRepair';
 
 export type AgendaEntry = {
@@ -109,7 +110,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       const repair = current?.artifactId && !current.accepted && !cancelled ? currentReceiptRepair(project, task!.id) : undefined;
       const legacyDone=!!current && !current.pending && !current.needsUpdate && !current.returned &&
         !cancelled && (!!record?.legacyCompletion || !!task?.completion && (!record || record.status==='done' && !current.artifactId));
-      const status = plan.completedAt ? '日程已完成' : current?.query ? current.query.label : current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? (task?.manualClosure?.discardedReply ? '已废止' : '已取消')
+      const status = plan.completedAt ? '日程已完成' : current?.query ? current.query.label : current?.accepted ? '已完成' : legacyDone ? '已记录完成' : cancelled ? (isDiscarded(task?.manualClosure) ? '已废止' : '已取消')
         : repair?.state === 'needs_help' || record?.status === 'blocked' ? '受阻'
         : repair?.state === 'pending' || repair?.state === 'sent' ? '补齐中'
         : record?.status === 'running' ? '进行中' : current?.returned ? '待返工' : current?.label;

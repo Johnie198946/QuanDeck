@@ -8,8 +8,10 @@ import {BriefAttachmentGallery, isBriefImage} from './BriefAttachmentGallery';
 import {MaterialFileBody} from './MaterialPreview';
 import type {MaterialFile} from '../../src/data/projections/outcomeMaterials';
 import { currentRelayReply } from '../../src/data/relayReply';
+import { interruptedDispatch, isDiscarded } from '../../src/data/taskClosure';
 import {ReplyResourceImage, ReplyResourceLink, safeResourceUrl} from '../../src/components/results/ReplyResourcePreview';
 import { ResultContent } from '../../src/components/results/ResultDocument';
+import { NoteExcerpt } from '../../src/components/knowledge/NoteExcerpt';
 import { HtmlAnnotationScope, resultAnnotationScope } from '../../src/components/runtime/HtmlAnnotationContext';
 import { standaloneHtml } from '../../src/components/runtime/htmlAnnotation';
 import { TaskResultRouteMap } from './TaskResultRouteMap';
@@ -138,7 +140,7 @@ function TaskAgentPicker({snapshot,branch,value,select,busy}:{snapshot:Snapshot;
 
 function TaskStatus({ branch }: { branch: ProjectBranch }) {
   const {label,running} = projectSpaceExecutionState(branch);
-  const tone = branch.task.manualClosure?.discardedReply ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
+  const tone = isDiscarded(branch.task.manualClosure) ? 'neutral' : branch.tone === 'neutral' ? (running?'running':'pending') : branch.tone;
   return <span className="qps-task-status" data-tone={tone}>
     <i aria-hidden="true"/>{label}
   </span>;
@@ -254,6 +256,9 @@ function ActivityList({snapshot,branch,events,prefix,openReport,cover,onMark,str
                 {event.relay && /<[a-z][^>]*>/i.test(event.body) && <details><summary>回复原文</summary><pre>{event.body}</pre></details>}
               </HtmlAnnotationScope>{event.kind==='delivery' && <TaskResultRouteMap text={event.body} links={result?.links}
               onInsert={routes=>insertProjectRouteInNote(snapshot,branch.taskId,branch.itemId,routes)}/>}</>
+            : event.noteSource ? (event.body.length>360
+              ? <details><summary>{resultExcerpt(event.body,105)}</summary><NoteExcerpt text={event.body} selection={event.noteSource.selection}/></details>
+              : <NoteExcerpt text={event.body} selection={event.noteSource.selection}/>)
             : event.body.length>360
               ? <details><summary>{event.body.slice(0,105)}…</summary><p>{event.body}</p></details>
               : <p>{event.body}</p>)}
@@ -406,7 +411,9 @@ function TaskAcceptanceButton({snapshot,branch,reportTab,reportId,selectedArtifa
   const artifactId=reportTab ? report?.record.artifactId ?? report?.delivery.artifact?.id : selectedArtifact ?? submission?.artifactId;
   const view=deliveryReview(snapshot,artifactId);
   const reply = !selectedArtifact && (!reportTab || !report) && !view?.reviewable && (branch.node.query || branch.status==='回复待确认' || branch.status==='已确认回复') ? currentRelayReply(snapshot,branch.taskId,branch.itemId) : undefined;
-  if (branch.task.manualClosure?.discardedReply) return null;
+  if (isDiscarded(branch.task.manualClosure)) return null;
+  const interrupted=!branch.itemId && !view?.reviewable && interruptedDispatch(snapshot,branch.taskId);
+  if (interrupted) return <TaskReplyActions project={snapshot} taskId={branch.taskId} interrupted={interrupted} surface="task" onError={onError}/>;
   if (reply) return <TaskReplyActions project={snapshot} taskId={branch.taskId} itemId={branch.itemId}
     reply={reply} surface="task" onError={onError}/>;
   const disabled=busy || !!branch.task.manualClosure || !view?.reviewable;
@@ -537,7 +544,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
       <div className="qps-task-title-line">
         <h2 id={title}>{branch.title}</h2>
         <TaskAcceptanceButton snapshot={snapshot} branch={branch} reportTab={active===1} reportId={reportId} selectedArtifact={active===3?managementArtifact:undefined} onError={setSetupMessage}/>
-        {!task.manualClosure?.discardedReply && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
+        {!isDiscarded(task.manualClosure) && <TaskExecutionButton key={branch.key} snapshot={snapshot} branch={branch} agentChoice={selectedAgent} onExecuting={setExecuting} clearAgentChoice={()=>setAgentChoice('')} onSetup={setup}/>}
       </div>
       <div className="qps-task-facts qd-header-controls"><TaskStatus branch={branch}/><TaskAgentPicker key={branch.key} snapshot={snapshot} branch={branch} value={selectedAgent}
         busy={executing} select={next=>{setAgentChoice(next);setSetupMessage('');}}/>

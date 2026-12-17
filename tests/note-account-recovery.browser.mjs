@@ -45,7 +45,7 @@ async function verify(retryInDrawer) {
     await drawer.getByText(reason,{exact:true}).first().waitFor();
     assert.ok(await button(drawer,'重试发送').isEnabled());
     assert.ok(await button(drawer,'重试任务').isEnabled());
-    assert.ok(await button(drawer,'结束任务').isEnabled());
+    assert.ok(await button(drawer,'废止任务').isEnabled());
     assert.match(await drawer.innerText(),/未发送/);
     assert.doesNotMatch(await drawer.innerText(),/account\/read|受理结果未知|请先停止|执行中断/);
     const retry=button(drawer,'重试发送');
