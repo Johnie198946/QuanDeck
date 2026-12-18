@@ -12,7 +12,7 @@ const min=x=>/^\d\d:\d\d$/.test(x)?Number(x.slice(0,2))*60+Number(x.slice(3)):Na
 const clean=s=>jp(s).replace(/\s+/g,'').replace(/(?:駅|站)$/u,'');
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!['ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!['ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{

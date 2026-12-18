@@ -13,10 +13,38 @@ function viewTimes(body,begin,finish){
  const until=latest==null?exitTime:exitTime===null?latest:Math.min(latest,exitTime);
  return {walk:begin==null?walk:ready-begin,ready,until,descent,exitTime}
 }
-export function cameraGoal(title,detail){
- const s=String(title||'');
- if(/确认|准备|检查|补给|寄存|联系|整理|预约|早餐|午餐|晚餐/.test(s)&&!/实拍|拍车|拍列车|拍火车/.test(s))return false;
- return /拍摄|拍车|取景|构图|摄影|机位|拍火车|拍列车|拍照|拍雪|拍.{0,10}桥|过桥|拍.{0,3}火車/.test(s+' '+(detail||''))
+// Keep the current visit distinct from plans for tomorrow and from
+// disclaimers that a station arrival is not a bridge passage.
+export function railPhotoVisit(title,detail,place){
+ const subject=String(title||'');
+ const now=String(detail||'').normalize('NFKC').split(/[。；，,;\n]/).filter(line=>
+   !/(?:明天|明早|翌日|明晨|隔天|次日|第二天|明日|为下次|前一晚|昨日|昨天)/.test(line)&&
+   !/(?:不是|不等于|不代表|并非|不同于|不要|非|勿将|不能当|不可代替).{0,10}(?:过桥|橋梁|桥梁|通过时间|通过时刻|通过表)/.test(line)
+ ).join('，');
+ const active=[subject,now].join(' ');
+ const photo=/拍摄|实拍|拍车|取景|构图|摄影|机位|拍(?:下行|上行|火车|列车|照|雪)|拍.{0,10}桥|过桥|拍.{0,3}火車/;
+ if(!photo.test(active)||!/列车|桥|橋|拍车|火车|火車|通过|上行|下行/.test(active))return;
+ if(!photo.test(subject)&&/确认|准备|检查|补给|寄存|联系|整理|预约|早餐|午餐|晚餐|休息|泡汤|温泉/.test(subject)&&
+    !/\d{1,2}:\d{2}\s*(?:左右)?过桥/.test(now))return;
+ if(/过桥|桥梁|橋梁|大桥|铁桥|观景台|撮影地点|ビューポイント/.test(subject+' '+place)||
+   /拍.{0,8}(?:大桥|铁桥|桥梁|橋梁)|过桥|桥上列车|桥梁通过|橋梁通過/.test(now))return {type:'passage',now};
+ if(/车站|站房|站前|站内|站台|站边|月台|站外|进站|出站|ホーム/.test(active)||/(?:駅|站)$/.test(place)){
+   if(!/拍车|拍.{0,8}(?:火车|列车|火車)|列车摄影|铁道摄影|进站.{0,4}摄影|离站.{0,4}摄影/.test(active))return;
+   return {type:'station',now};
+ }
+ return {type:'passage',now};
+}
+
+// Times without an arrival or departure cue may describe opening hours.
+export function stationPhotoWindow(body,start,end){
+ const times=[];
+ for(const line of body.split(/[。；，,;\n]/)){
+  if(/停运|取消|旧时刻|误将|并非|并不是/.test(line))continue;
+  for(const m of line.matchAll(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)\s*(?:左右|前后|頃|分)?\s*(?:到达?|抵达|停靠|发车?|开车|発|着|进站|出站|驶离)|(?:到站|进站|抵达|发车|出站|到达|停靠)\s*(?:时间|时刻)?\s*(?:约为|约|为|:|预计|在)?\s*([01]?\d|2[0-3]):([0-5]\d)/g)){
+   times.push((m[1]??m[3]).padStart(2,'0')+':'+(m[2]??m[4]));
+  }
+ }
+ return {within:times.some(time=>start<=time&&time<end),times};
 }
 export function descentRisk(body,start,end){
  if(![start,end].every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))return;

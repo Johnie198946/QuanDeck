@@ -434,3 +434,78 @@ test('terminal, station and hotel branch require separate, typed building matche
   const next=await publicStops(changed,[],true,japanStation,AbortSignal.timeout(3000),async()=>[],undefined,ok);
   assert.equal(next.find(p=>p.id==='h'),undefined);
 });
+
+test('train photography checks distinguish a station from a bridge, tomorrow and a bath',()=>{
+  const audit=(title,detail,point='雪浜駅')=>{
+    const photo=event('10:00','10:50','visit',title,detail);
+    photo[4]=photo[5]=point;
+    return planAudit({...base,days:[day('看雪',[photo])]},'拍火车').map(v=>v.kind);
+  };
+  assert.deepEqual(audit('温泉休息','住客泡汤。次日要拍桥梁列车，记得预约车辆。','宿'),[]);
+  assert.deepEqual(audit('拍车','上行 10:17 到，10:19 发。只供站内拍车参考，不是桥梁通过时间。'),[]);
+  assert.deepEqual(audit('拍站房','站前拍摄不等于桥梁拍摄。'),[]);
+  assert.deepEqual(audit('车站列车摄影','列车 11:01 到站。'),['stationPhoto']);
+  assert.deepEqual(audit('站内拍车','10:10 咖啡店开门，列车时间待核。'),['stationPhoto']);
+  assert.deepEqual(audit('拍列车','10:07 到站。','山中桥梁机位'),['passage']);
+  assert.deepEqual(audit('拍列车','上行 10:22 过桥。','山中桥梁机位'),[]);
+  assert.deepEqual(audit('拍摄大桥与列车','下行 10:04 过桥。','观景台'),['shootSetup']);
+  assert.deepEqual(audit('拍摄大桥与列车','上行 10:55 过桥。','观景台'),['passage']);
+  const again=event('11:30','12:30','visit','拍摄列车过桥','待核');
+  again[5]='桥梁机位';
+  assert.deepEqual(planAudit({...base,days:[day('第一天',[again]),day('重拍',[again])]},'拍火车').filter(v=>v.kind==='passage').map(v=>v.day),[1,2]);
+});
+
+test('a department store alias requires category, matching district and locality, never an in-store business',async()=>{
+  const name='北野花星',alias='花星北野店';
+  const shape={...base,places:[['s',name,'晴県野市','百货店','','s1',name]],profiles:[{id:'s',address:'晴県野市北野2-1-1'}],days:[],legs:[]};
+  const point=(name,city,locality,type='department_store')=>{
+    const r=geo(name,'晴県',55,[139,35],type);Object.assign(r.properties,{city,locality});return r;
+  };
+  const seen=[],run=(row)=>publicStops(shape,[],true,japanStation,AbortSignal.timeout(500),async word=>{
+    seen.push(word);return word===alias?[row]:[point('商场内咖啡','野市','北野','cafe')];
+  });
+  const target={name,area:'晴県野市',kind:'百货店',japan:true};
+  assert.equal(selectPublicPoint([point(name+'内コーヒー','野市','北野','cafe')],target),undefined);
+  assert.equal(selectPublicPoint([point(name,'野市','北野','museum')],target),undefined);
+  assert.equal(selectPublicPoint([point(name,'野市','北野')],target).matched,name);
+  const result=await run(point(alias,'野市','北野二丁目'));
+  assert.deepEqual(seen,[name,alias]);
+  assert.equal(result[0]?.matched,alias);assert.equal(result[0]?.name,name);
+  assert.deepEqual(await run(point(alias,'野市','北野','museum')),[]);
+  assert.deepEqual(await run(point(alias,'野市','南野')),[]);
+  assert.deepEqual(await run(point(alias,'明市','北野')),[]);
+  assert.deepEqual(await run(point('花星北野店地下','野市','北野')),[]);
+});
+
+test('chain stores need a matching public branch record, with bounded numeric lookups and a nearby station for a station hotel',async()=>{
+  const cafe='丘の珈琲店 晴浜南通り店',hotel='星空INN晴浜駅森町北口',area='青明県晴浜市';
+  const shape={...base,places:[['x',cafe,area,'咖啡店','','s1',cafe],['y',hotel,area,'酒店','','s1',hotel],['t','晴浜駅',area,'车站','','s1','晴浜駅']],
+    profiles:[{id:'y',address:'青明県晴浜市森町2-3-3'}],days:[],legs:[]};
+  const coffee=geo('丘の珈琲店','青明県',40,[139,36],'cafe');
+  const inn=geo('星空INN','青明県',51,[139.001,36.001],'hotel');
+  inn.properties.city=coffee.properties.city='晴浜市';
+  const rail=geo('晴浜駅','青明県',31,[139,36],'station');
+  const a={type:'node',id:40,tags:{name:'丘の珈琲店',branch:'晴浜南通り店',amenity:'cafe'}};
+  const b={type:'node',id:51,tags:{name:'星空INN',branch:'森町北口',tourism:'hotel'}};
+  const reads=[],words=[];
+  const run=(records,station=rail)=>publicStops(shape,[],true,japanStation,AbortSignal.timeout(500),async w=>{
+    words.push(w);
+    return w==='晴浜駅'?[station]:w==='星空INN 森町'?[inn]:w==='丘の珈琲店 晴浜'?[coffee]:[];
+  },async url=>{
+    if(url.includes('wikidata'))return {};
+    reads.push(new URL(url).searchParams.get('data'));
+    return records;
+  });
+  const confirmed=await run({elements:[b,a]});
+  assert.equal(confirmed.length,3);
+  assert.equal(confirmed.find(p=>p.id==='x').matched,'丘の珈琲店 晴浜南通り店');
+  assert.equal(confirmed.find(p=>p.id==='y').reference,'https://www.openstreetmap.org/node/51');
+  assert.equal(reads.length,1);
+  assert.ok(reads[0].includes('node(40);node(51);'));
+  assert.doesNotMatch(reads[0],/晴|宿|星|珈|森|県|2-3-3/);
+  assert.ok(!words.some(x=>x.includes('2-3-3')));
+  for(const result of [{elements:[a,b],remark:'timeout'},{elements:[b]},{elements:[a,a]},{elements:[{...a,tags:{...a.tags,branch:'西通り店'}},{...b,tags:{...b.tags,branch:'森町南口'}}]}]){
+    assert.deepEqual((await run(result)).map(p=>p.id),['t']);
+  }
+  assert.deepEqual((await run({elements:[a]},geo('晴浜駅','青明県',31,[139.5,36.4],'station'))).map(p=>p.id),['t','x']);
+});

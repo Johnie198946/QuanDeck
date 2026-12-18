@@ -8,7 +8,7 @@ import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
 import {dailyJourney,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
-import {publicTripLayers,usableOpenPoint} from '../src/data/maps/publicTrip';
+import {publicTripLayers,usableOpenPoint,stopSequence} from '../src/data/maps/publicTrip';
 import {availableTime,overlaps,plannedVisits,routeArrival} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
 import {travelMapsUrl} from '../src/data/travelRoute';
@@ -179,6 +179,23 @@ async function run(){
   assert.match(paper,/href="#site2"/);
   assert.doesNotMatch(paper,/NaN|Infinity/);
   assert.equal(printTrip(), '');
+  // Unresolved stops have a clickable order, not invented geography.
+  const unknown={label:'港口 <北> & 晴湾'};
+  const offline={from:unknown,mode:'walking' as const,showSequence:true,
+    stops:[unknown,{label:'</text><script>bad()</script>'},unknown],
+    legs:[{from:0,to:1,mode:'walking' as const}]};
+  assert.equal(printTrip({...offline,showSequence:false}),'');
+  assert.deepEqual(stopSequence(offline).map(p=>p.via),['','步行','']);
+  const sequence=printTrip(offline,{day:3,rows:[1,3,7]});
+  assert.match(sequence,/当日停靠顺序图/);
+  assert.equal((sequence.match(/<a href="#day3-item/g)||[]).length,3);
+  assert.match(sequence,/href="#day3-item7"/);
+  assert.match(sequence,/港口 &lt;北&gt; &amp; 晴湾/);
+  assert.doesNotMatch(sequence,/<script>|OpenStreetMap|Wikidata|>N</);
+  assert.equal((sequence.match(/stroke-dasharray/g)||[]).length,1);
+  assert.doesNotMatch(printTrip(offline,{day:3,rows:[-1]}),/href=/);
+  assert.match(paper,/aria-label="第 1 站 /);
+  assert.match(paper,/地图 ↗/);
   assert.doesNotMatch(exportStudio(current,'html'),/<script>/);
   assert.match(exportStudio(current,'csv'),/"'=SUM/);
   assert.match(exportStudio(current,'md'),/^# 海岸漫游/);

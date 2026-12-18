@@ -37,7 +37,11 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     const date=travelDay(start,i);
     const changeTime=firstRide&&date?'<small class="departure">首段公共交通计划 '+esc(date)+' '+esc(firstRide.visitTime?.start)+
       ' 出发。打开地图后，将「立即出发」改为相应日期和当地时间。</small>':'';
-    const key=stops.map(p=>'<li>'+link(p.label,travelMapsUrl(p))+'</li>').join('');
+    const key=stops.map((p,k)=>{
+      const target=rows[k];
+      const visit=target>=0?'<a href="#day'+i+'-item'+target+'" aria-label="第 '+(k+1)+' 站 '+esc(p.label)+'">'+esc(p.label)+'</a>':esc(p.label);
+      return '<li>'+visit+' <span>'+link('地图 ↗',travelMapsUrl(p))+'</span></li>';
+    }).join('');
     const parts=d.items.map((item,k)=>{
       const j=item.journey,t=item.visitTime,href=directions(item);
       const time=t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'待排';
@@ -102,7 +106,7 @@ header small{font-weight:700;letter-spacing:.08em;color:#9f4021}.links{display:f
 .route{display:flex;align-items:center;flex-wrap:wrap;gap:20px;break-inside:avoid}.locator{flex:1.6 1 345px}.locator svg{display:block;width:100%;border-radius:16px}
 .locator svg a:is(:hover,:focus) rect{fill:#b9431e}.locator svg a{text-decoration:none}section{scroll-margin-top:22px}
 section:target{background:#fff7e9;outline:8px solid #fff7e9;border-radius:6px}
-.locator small{font-size:10px;margin-top:4px}ol{font-size:14px;flex:1 1 205px;padding-left:2em}li::marker{font-weight:650}
+.locator small{font-size:10px;margin-top:4px}ol{font-size:14px;flex:1 1 205px;padding-left:2em}li::marker{font-weight:650}.route li{padding:3px 0;overflow-wrap:anywhere}.route li span{display:inline-block;padding-left:5px;font-size:12px;white-space:nowrap}.route li span a{color:#5d6b64}
 dl{display:grid;grid-template-columns:5em 1fr;gap:13px}dt{font-weight:650}dd{margin:0}
 .departure{margin:12px 0;font-size:13px}.risk{color:#96431e}aside.risk{background:#fef4e7}b{font-size:18px}
 a:hover{text-decoration-thickness:2px}.cover{border-radius:22px;background:#203532;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:end;

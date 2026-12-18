@@ -1,4 +1,5 @@
 import {placeIcon} from '../../../src/components/ui/TravelStopLabel';
+import {stopSequence} from '../../../src/data/maps/publicTrip';
 import {routeLegs, routeStops} from '../../../src/data/noteMap';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {GoogleNotePoint, GoogleNoteRoute, PlaceGuide} from '../../../src/integration/desktop';
@@ -116,6 +117,16 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
     dots++;
   }
   const points=[...pins.filter(valid),...tracks.flatMap(t=>t.points)];
+  const order=points.length?[]:stopSequence(route);
+  const activeStep=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{
+    const current=activeStep.current;
+    const list=current?.parentElement;
+    if(!list||!current)return;
+    const y=current.offsetTop,h=current.offsetHeight;
+    if(y<list.scrollTop)list.scrollTop=y;
+    else if(y+h>list.scrollTop+list.clientHeight)list.scrollTop=y+h-list.clientHeight;
+  },[selected,order.length]);
   const origin=points[0]?.[0]??0;
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
   for(const p of points){const [x,y]=project(p,origin);left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
@@ -143,6 +154,14 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
   return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
     <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
+    {order.length>0 && <div className="qd-route-order" role="group" aria-label="路线顺序">
+      <small>路线顺序　·　地点待定位</small>
+      {order.map(({index,label,via})=><button type="button" key={index} aria-pressed={index===selected}
+        aria-label={'第 '+(index+1)+' 站 '+label} data-linked={!!via||undefined}
+        ref={index===selected?activeStep:undefined} onClick={()=>onSelect?.(index,stops[index])}>
+        <b>{index+1}</b><span>{label}</span>{via&&<small>{via}</small>}
+      </button>)}
+    </div>}
     {points.length>0 && <div className="qd-route-outline-area" ref={area}>
       <svg width="100%" height="100%" aria-label={tracks.length+' 段线路'}>{tracks.map((t,i)=><polyline key={i}
         points={t.points.map(p=>screen(p).map(v=>v.toFixed(2)).join(',')).join(' ')} fill="none" stroke={t.roadReference?'#bb6417':segments?"var(--qr-ink,#000)":"var(--qr-accent)"} strokeDasharray={t.schematic?'1 7':t.walk?'5 4':undefined}
@@ -174,13 +193,13 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
       })}
     </div>}
     <footer>
-      {pendingLegs.length>0 && <details><summary>{pendingLegs.length} 段路线暂无路径</summary>
+      {!order.length&&pendingLegs.length>0 && <details><summary>{pendingLegs.length} 段路线暂无路径</summary>
         {pendingLegs.map((label,i)=><div key={i}>{label}</div>)}
       </details>}
       {crowded.length>0 && <details><summary>邻近地点（{crowded.length}）</summary><div className="qr-unlocated-stops">
         {crowded.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div></details>}
-      {missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
+      {!order.length&&missing.length>0 && <div className="qr-unlocated-stops" role="group" aria-label="尚未定位的地点">
         <small>尚未定位的地点</small>
         {missing.map(({stop,i})=><button type="button" key={i} onClick={()=>onSelect?.(i,stops[i])}><Icon name={placeIcon(stop.kind,stop.label)} size={12}/>{stop.label}</button>)}
       </div>}

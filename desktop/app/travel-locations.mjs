@@ -48,10 +48,15 @@ async function photon(term,rail,signal){
   return task;
 }
 
-export function selectPublicPoint(features,{name,area,japan,rail=false}){
+function shopType(kind){
+  if(/商场|商場|百货|百貨|デパート|department store/i.test(kind))return 'department_store';
+  if(/咖啡|カフェ|喫茶|café|cafe/i.test(kind))return 'cafe';
+}
+export function selectPublicPoint(features,{name,area,japan,rail=false,kind}){
+  const shop=japan&&!rail&&shopType(kind);
   const key=rail?station(name):normalize(name),region=regionKey(area);
   const terminal=!rail&&terminalKey(name),branch=!rail&&hotelBranch(name);
-  const exit=japan&&!rail&&exitParts(name);
+  const exit=japan&&!rail&&!/旅馆|旅館|酒店|住宿|ホテル|hotel|inn/i.test(kind)&&exitParts(name);
   const inn=japan&&!rail&&innName(name)!==key;
   const spot=viewpoint.test(name);
   const short=spot?normalize(name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'')):'';
@@ -61,6 +66,7 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
     if(!p?.name||!Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||Math.abs(xy[0])>180||Math.abs(xy[1])>85||(!xy[0]&&!xy[1]))continue;
     if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
     if(rail&&!['station','halt'].includes(p.osm_value))continue;
+    if(shop&&(p.osm_value!==shop||normalize(p.name)!==key))continue;
     if(terminal){
       const facility=terminalKey(p.name)||(/空港$/.test(p.locality)&&/^第?\d{1,2}(?:旅客)?ターミナル$/.test(normalize(p.name))&&terminalKey(p.locality+p.name));
       if(p.osm_value!=='terminal'||facility!==terminal)continue;
@@ -73,7 +79,8 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
     if(!rail&&airportName.test(name)&&!['airport','aerodrome','terminal'].includes(p.osm_value))continue;
     const label=rail?station(p.name):normalize(p.name);
     const same=[p.state,p.city,p.county,p.district].some(v=>v&&normalize(v).length>=2&&region.includes(normalize(v)));
-    if(inn&&area&&!same)continue;
+    if((inn||shop)&&area&&!same)continue;
+    if(shop&&p.state&&prefecture(region)&&!region.includes(regionKey(p.state)))continue;
     const match=label===key||terminal||branch||exit||inn?4:!rail&&key.length>=4&&label.includes(key)?3:
       !rail&&same&&label.length>=5&&key.endsWith(label)?2:
       spot&&same&&p.osm_value==='viewpoint'&&short.length>=3&&label.includes(short)?1:0;
@@ -93,6 +100,98 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
   if(candidates.some(q=>q.score===best.score&&Math.hypot(q.xy[0]-best.xy[0],q.xy[1]-best.xy[1])>.012))return;
   const {score,...point}=best;
   return point;
+}
+
+
+// Some Japanese branches are indexed by chain name alone. Only derive
+// alternate searches from the public name itself. The address and area
+// stay local and can veto (but never supply) a search word.
+const nearby=(a,b)=>Math.hypot((a[0]-b[0])*Math.cos(b[1]*Math.PI/180),a[1]-b[1])*111320;
+function localStore(q){
+  if(!q.japan||!q.id||q.rail||!q.kind||!q.area)return;
+  const name=q.name.normalize('NFKC').trim();
+  const area=regionKey(q.area);
+  if(shopType(q.kind)==='department_store'&&/^[\p{Script=Han}\p{Script=Katakana}ー]{4,18}$/u.test(name)){
+    // A district can precede a brand on its official sign and follow it
+    // on the map. The district must also appear in the local address.
+    for(let i=Math.min(8,name.length-2);i>=2;i--){
+      const district=name.slice(0,i);
+      if(!/^(?:\d|[一二三四五六七八九十]+丁目)/.test(area.split(district)[1]||''))continue;
+      return {category:'department_store',district,query:name.slice(i)+district+'店'};
+    }
+  }
+  if(/旅馆|旅館|酒店|住宿|ホテル|hotel|inn/i.test(q.kind)){
+    const m=name.match(/^([\p{Script=Han}\p{Script=Katakana}ー]{2,12}(?:INN|ホテル|イン))\s*([\p{Script=Han}\p{Script=Katakana}ー]{1,12}駅)\s*([\p{Script=Han}\p{Script=Katakana}ー]{2,12}?)([東西南北]?口)$/iu);
+    if(m)return {category:'hotel',brand:m[1],station:m[2],branch:m[3]+m[4],query:m[1]+' '+m[3]};
+  }
+  if(shopType(q.kind)==='cafe'){
+    const m=name.match(/^([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{2,18}店)\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{4,24}店)$/u);
+    if(!m)return;
+    for(let i=Math.min(8,m[2].length-2);i>=2;i--){
+      const city=m[2].slice(0,i);
+      if(area.includes(city+'市'))return {category:'cafe',brand:m[1],branch:m[2],query:m[1]+' '+city};
+    }
+  }
+}
+
+function storeCandidate(feature,q,rule,points){
+  const p=feature?.properties;
+  if(!p||p.osm_value!==rule.category||!p.name)return;
+  const area=regionKey(q.area);
+  const districts=[p.state,p.city,p.district].filter(n=>n&&/(?:県|都|市|区|府|道)$/.test(n)).map(regionKey);
+  if(!districts.length||!districts.every(v=>area.includes(v))||
+     !districts.some(v=>/[市区]$/.test(v)))return;
+  const key=normalize(p.name);
+  if(rule.category==='department_store'){
+    if(key!==normalize(rule.query)||!normalize(p.locality).startsWith(rule.district))return;
+  }else if(key!==normalize(rule.brand))return;
+  const point=selectPublicPoint([feature],{name:p.name,japan:true,area:q.area});
+  if(!point)return;
+  if(rule.station){
+    const origin=points.find(a=>a.name===rule.station&&a.reference);
+    const meters=origin?.xy&&nearby(origin.xy,point.xy);
+    if(!Number.isFinite(meters)||meters>1200)return;
+  }
+  return point;
+}
+
+async function confirmStores(jobs,points,read,signal){
+  const ids=new Map();
+  for(const {options} of jobs)for(const p of options){
+    const id=p.reference.match(/\/(node|way|relation)\/(\d+)$/);
+    if(id)ids.set(id[1]+'/'+id[2],id[1]+'('+id[2]+');');
+  }
+  if(!ids.size||ids.size>12||signal.aborted||!read)return;
+  // Only bounded numeric OSM ids leave the client. A brand-only label,
+  // nearest result or stale record is never enough to identify a branch.
+  const query='[out:json][timeout:4][maxsize:8388608];('+[...ids.values()].sort().join('')+');out tags 12;';
+  let rows;
+  for(const host of ['overpass-api.de','overpass.private.coffee']){
+    if(signal.aborted)return;
+    const url=new URL('https://'+host+'/api/interpreter');
+    url.searchParams.set('data',query);
+    try{
+      const data=await read(url.href,AbortSignal.any([signal,AbortSignal.timeout(4100)]));
+      if(!data?.remark&&Array.isArray(data?.elements)){
+        rows=data.elements;
+        break;
+      }
+    }catch{ /* Keep the itinerary on service failure. */ }
+  }
+  if(!rows||signal.aborted||rows.length!==ids.size||
+    new Set(rows.map(v=>v?.type+'/'+v?.id)).size!==ids.size||
+    !rows.every(v=>ids.has(v?.type+'/'+v?.id)))return;
+  for(const {q,rule,options} of jobs){
+    const matches=options.filter(p=>{
+      const record=rows.find(r=>p.reference.endsWith('/'+r.type+'/'+r.id));
+      const tags=record?.tags;
+      if(!tags||tags.disused==='yes'||tags.abandoned==='yes'||tags.end_date)return false;
+      if((rule.category==='hotel'?tags.tourism:tags.amenity)!==rule.category)return false;
+      if(![tags.name,tags.brand,tags['name:ja']].some(v=>normalize(v)===normalize(rule.brand)))return false;
+      return normalize(tags.branch)===normalize(rule.branch)||!!rule.station&&normalize(tags.branch)===normalize(rule.station+rule.branch);
+    });
+    if(matches.length===1)points.push({...matches[0],name:q.name,id:q.id,labels:q.labels,matched:matches[0].matched+' '+rule.branch});
+  }
 }
 
 // An arrival station, a terminal and a nearby hotel are distinct destinations.
@@ -158,19 +257,19 @@ async function addBuildings(work,events,points,signal,read){
 export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData,previous=[]){
   const queue=new Map(),points=[];
   const areas=[shape.area,...shape.profiles.map(p=>p.address)].join(' ');
-  const add=(label,rail,id,area)=>{
+  const add=(label,rail,id,area,kind)=>{
     if(!publicName(label))return;
     const name=rail&&japan?japanStation(label,shape.places)+'駅':label;
     if(!publicName(name))return;
     const key=(rail?'rail:':'poi:')+(rail?station(name):normalize(name));
     const old=queue.get(key);
     if(old){if(!old.labels.includes(label))old.labels.push(label);return}
-    queue.set(key,{id,name,labels:[label],rail,japan,area:area||areas});
+    queue.set(key,{id,name,labels:[label],rail,japan,area:area||areas,kind});
   };
   for(const [id,title,region,kind,,sources,local] of shape.places){
     if(!sources)continue;
     const name=local||title,rail=/駅$/.test(name)||stationKind.test(kind);
-    add(name,rail,id,region+' '+(shape.profiles.find(p=>p.id===id)?.address||''));
+    add(name,rail,id,region+' '+(shape.profiles.find(p=>p.id===id)?.address||''),kind);
   }
   const events=[...shape.days.flatMap(d=>d.events),...shape.legs];
   for(const e of events){
@@ -231,6 +330,19 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       if(resolved.has(name)&&!points.some(p=>p.name===name))points.push({name,id,labels,...resolved.get(name)});
     }
   }
+  const candidates=[];
+  const pending=work.filter(q=>!points.some(p=>p.name===q.name))
+    .map(q=>({q,rule:localStore(q)})).filter(({rule})=>rule&&publicName(rule.query)).slice(0,5);
+  for(const {q,rule} of pending){
+    if(signal.aborted)break;
+    const hits=await lookup(rule.query,false,signal).catch(()=>[]);
+    const options=hits.map(hit=>storeCandidate(hit,q,rule,points)).filter(Boolean);
+    if(!options.length)continue;
+    if(rule.category==='department_store'){
+      if(options.length===1)points.push({...options[0],name:q.name,id:q.id,labels:q.labels});
+    }else candidates.push({q,rule,options});
+  }
+  if(japan&&readData&&!signal.aborted)await confirmStores(candidates,points,readData,signal);
   if(japan&&readData&&!signal.aborted)await addBuildings(work,events,points,signal,readData).catch(()=>{});
   return points;
 }

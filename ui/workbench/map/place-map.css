@@ -178,3 +178,16 @@
 }
 .qd-public-trip .qr-map-marker .qr-map-pin-face{position:relative}
 .qd-public-trip .qr-map-marker[data-current=true] .qr-map-pin-face{background:var(--qr-ink);color:var(--qr-surface)}
+
+.qd-route-outline[data-unlocated]:has(.qd-route-order) {height:100%;background:var(--qr-canvas)}
+.qd-route-order {flex:1 1 auto;position:relative;overflow:auto;min-height:0;padding:14px;display:flex;flex-direction:column;justify-content:safe center}
+.qd-route-order > small {margin:0 10px 9px;color:var(--qr-muted)}
+.qd-route-order button {position:relative;flex:none;display:flex;align-items:center;gap:12px;min-height:48px;text-align:left;border-radius:12px;padding:8px 10px;color:var(--qr-ink);font:550 14px/1.45 var(--font-sans)}
+.qd-route-order button[data-linked]::before {content:'';position:absolute;bottom:calc(50% + 14px);height:calc(50% - 2px);left:23px;border-left:2px dotted var(--qr-muted)}
+.qd-route-order button b {flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;color:var(--qr-surface);background:var(--qr-muted);font-size:12px}
+.qd-route-order button span {flex:1;overflow-wrap:anywhere}
+.qd-route-order button small {color:var(--qr-muted)}
+.qd-route-order button[aria-pressed=true] {background:var(--qr-surface);box-shadow:inset 0 0 0 1px var(--qr-line)}
+.qd-route-order button[aria-pressed=true] b {background:var(--qr-accent)}
+.qd-route-order button:hover {background:var(--qr-hover)}
+.qd-route-order button:focus-visible {outline:2px solid var(--qd-focus);outline-offset:1px}

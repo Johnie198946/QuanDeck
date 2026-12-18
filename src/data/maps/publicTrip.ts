@@ -47,3 +47,16 @@ export async function publicPath(path:PublicPath):Promise<PublicPath>{
      !close(from,result[0])||!close(to,result[result.length-1]))return path;
   return {...path,points:result,schematic:false};
 }
+
+// Without coordinates only the recorded stop order is known. Do not infer a
+// connection between days, a distance, a travel mode or the shape of a road.
+export function stopSequence(route:GoogleNoteRoute){
+  if(!route.showSequence)return [];
+  const legs=new Map(routeLegs(route).filter(l=>l.to===l.from+1).map(l=>[l.to,l]));
+  return routeStops(route).map(({label},index)=>{
+    const leg=legs.get(index);
+    const via=!index||!leg?'':leg.mode==='walking'?'步行':leg.mode==='driving'?'驾车':
+      leg.mode==='bicycling'?'骑行':leg.transitMode==='BUS'?'公交':leg.transitMode==='RAIL'?'铁路':'公共交通';
+    return {index,label,via};
+  });
+}
