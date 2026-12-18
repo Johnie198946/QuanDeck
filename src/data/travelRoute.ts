@@ -83,9 +83,18 @@ export function readTravelRoute(value:unknown):TravelRoute {
   return {title:label(value.title,120) || '行程路线',...(subtitle && {subtitle}),...(tips.length && {tips}),stops,legs};
 }
 
-type MapUrlPoint = Pick<TravelStop,'label'|'lat'|'lon'|'placeId'> & {address?:string};
+type MapUrlPoint = Pick<TravelStop,'label'|'lat'|'lon'|'placeId'> & {address?:string;openSource?:string};
 export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:TravelMode='transit', waypoints:MapUrlPoint[]=[]) {
-  const location=(stop:MapUrlPoint)=>Number.isFinite(stop.lat) && Number.isFinite(stop.lon) ? `${stop.lat},${stop.lon}` : [stop.label,stop.address].filter(Boolean).join(' ');
+  const location=(stop:MapUrlPoint)=>{
+    // A coordinate inside a station may snap to a shop or restaurant on a
+    // different floor. Keep the pin, but open directions to the station itself.
+    if(stop.openSource&&!stop.placeId&&/駅$/u.test(stop.label.trim())){
+      const state=stop.address?.replace(/^(?:日本(?:国)?|〒[0-9０-９－ー-]+|[\s,，])+/u,'')
+        .match(/^(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
+      return [stop.label.trim(),state].filter(Boolean).join(' ');
+    }
+    return Number.isFinite(stop.lat)&&Number.isFinite(stop.lon)?`${stop.lat},${stop.lon}`:[stop.label,stop.address].filter(Boolean).join(' ');
+  };
   const url=new URL(destination?'https://www.google.com/maps/dir/':'https://www.google.com/maps/search/');
   url.searchParams.set('api','1');
   if(destination) {

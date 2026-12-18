@@ -31,7 +31,12 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
   const places=studio?studioPlaces(studio):[];
   const changed=plan&&dateNotice(plan,result);
   const chapters=plan?.days.map((d,i)=>{
-    const {stops,route}=dailyJourney(d.items);
+    const {stops,route,visitIds}=dailyJourney(d.items);
+    const rows=visitIds.map(id=>d.items.findIndex(item=>item.id===id));
+    const firstRide=d.items.find(v=>v.visitTime&&['train','bus'].includes(v.journey?.mode||''));
+    const date=travelDay(start,i);
+    const changeTime=firstRide&&date?'<small class="departure">首段公共交通计划 '+esc(date)+' '+esc(firstRide.visitTime?.start)+
+      ' 出发。打开地图后，将「立即出发」改为相应日期和当地时间。</small>':'';
     const key=stops.map(p=>'<li>'+link(p.label,travelMapsUrl(p))+'</li>').join('');
     const parts=d.items.map((item,k)=>{
       const j=item.journey,t=item.visitTime,href=directions(item);
@@ -41,7 +46,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
       const transfer=legNotice(item,d.items[k-1]);
       const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'',
         ...(j?.sources.map(([,name,url])=>link(name||'来源',url))||[])].filter(Boolean);
-      return '<section><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
+      return '<section id="day'+i+'-item'+k+'"><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
         (transfer?'<small class="'+(transfer.risk?'risk':'')+'">'+esc(transfer.text)+'</small>':'')+
         '<b>'+esc(item.title)+'</b>'+
         (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(item.body)+
@@ -51,7 +56,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     const advice=[d.advice?.food,d.advice?.base,d.advice?.tip].map(para).join('');
     return '<article id="day'+i+'"><header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>'+
       '<h2>'+esc(dayHeading(d,i,start))+'</h2>'+
-      (key?'<div class="route">'+printTrip(route)+'<ol>'+key+'</ol></div>':'')+
+      (key?'<div class="route">'+printTrip(route,{day:i,rows})+'<ol>'+key+'</ol></div>':'')+changeTime+
       (issues&&issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+parts+
       (advice?'<aside>'+advice+'</aside>':'')+'</article>';
   }).join('')||'';
@@ -93,9 +98,11 @@ img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12p
 article{padding-top:3em}header{display:flex;justify-content:space-between;align-items:center;font-size:13px}
 header small{font-weight:700;letter-spacing:.08em;color:#9f4021}.links{display:flex;gap:3px 18px;flex-wrap:wrap;font-size:13px}
 .route{display:flex;align-items:center;flex-wrap:wrap;gap:20px;break-inside:avoid}.locator{flex:1.6 1 345px}.locator svg{display:block;width:100%;border-radius:16px}
+.locator svg a:is(:hover,:focus) rect{fill:#b9431e}.locator svg a{text-decoration:none}section{scroll-margin-top:22px}
+section:target{background:#fff7e9;outline:8px solid #fff7e9;border-radius:6px}
 .locator small{font-size:10px;margin-top:4px}ol{font-size:14px;flex:1 1 205px;padding-left:2em}li::marker{font-weight:650}
 dl{display:grid;grid-template-columns:5em 1fr;gap:13px}dt{font-weight:650}dd{margin:0}
-.risk{color:#96431e}aside.risk{background:#fef4e7}b{font-size:18px}
+.departure{margin:12px 0;font-size:13px}.risk{color:#96431e}aside.risk{background:#fef4e7}b{font-size:18px}
 a:hover{text-decoration-thickness:2px}.cover{border-radius:22px;background:#203532;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:end;
  min-height:clamp(222px,26vw,326px);margin:1em 0 1.35em;padding:clamp(20px,3.6vw,38px);color:white;break-inside:avoid}
 .cover img,.cover:after{position:absolute;inset:0;height:100%;z-index:-2}.cover:after{content:"";background:linear-gradient(180deg,transparent 12%,#0b1a3055 50%,#061424df);z-index:-1}

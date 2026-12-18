@@ -218,7 +218,29 @@ test('verified station fallback retains terminal number, rejects ambiguous names
     return {entities:{Q2:entry('浜町駅'),Q3:entry('東空港第3ターミナル駅')}};
   };
   const pins=await publicStops(route,[],true,japanStation,AbortSignal.timeout(4000),async()=>[],read);
+  assert.deepEqual(pins.map(p=>p.region),['福島県','東京都']);
   assert.deepEqual(calls,['浜町駅','東空港第3ターミナル駅','甲駅']);
   assert.deepEqual(pins.map(v=>v.reference),['https://www.wikidata.org/wiki/Q2','https://www.wikidata.org/wiki/Q3']);
   assert.equal(regionalTitle('東山温泉','福岛县会津若松市',['東山温泉 (岐阜県)','東山温泉 (福島県)']),'東山温泉 (福島県)');
+});
+
+test('a street alias needs a matching city, facility type and official alternate label',async()=>{
+  const q='青木坂',name='青樹坂';
+  const shape={...base,places:[['p',q,'青野市','历史街道','','s1',q]],profiles:[],legs:[],days:[]};
+  async function lookup(description,registered=true){
+    const read=async href=>{
+      const u=new URL(href);
+      if(u.searchParams.get('action')==='wbsearchentities'){
+        return {search:[{id:'Q8',label:name,description,match:{type:'alias',language:'ja',text:q}}]};
+      }
+      const prop=value=>[{mainsnak:{datavalue:{value}}}];
+      return {entities:{Q8:{labels:{ja:{value:name}},aliases:{ja:registered?[{value:q}]:[]},claims:{
+        P17:prop({id:'Q17'}),P625:prop({globe:'https://www.wikidata.org/entity/Q2',longitude:140,latitude:36})}}}};
+    };
+    return await publicStops(shape,[],true,japanStation,AbortSignal.timeout(2000),async()=>[],read);
+  }
+  assert.equal((await lookup('青野市にある坂'))[0]?.matched,name);
+  assert.equal((await lookup('緑野市にある坂')).length,0);
+  assert.equal((await lookup('青野市にある商店')).length,0);
+  assert.equal((await lookup('青野市にある坂',false)).length,0);
 });

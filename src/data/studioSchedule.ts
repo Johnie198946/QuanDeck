@@ -9,6 +9,18 @@ export function plannedVisits(plan?:TripPlan,placeKey?:string){
     .map(item=>({day,item})));
 }
 
+// Arriving on a route is useful context even when the stop has no dedicated visit.
+export function routeArrival(plan?:TripPlan,placeKey?:string,preferred?:number){
+  if(!plan||!placeKey)return;
+  const arrivals=plan.days.flatMap((d,day)=>d.items.flatMap(item=>{
+    if(item.journey?.mode==='visit'||item.journey?.placeKey!==placeKey)return [];
+    const time=item.visitTime;
+    const min=time?clockMinutes(time.start)+time.minutes:NaN;
+    return [{item,day,at:Number.isFinite(min)&&min<1440?clockLabel(min):''}];
+  }));
+  return arrivals.find(r=>r.day===preferred)??arrivals[0];
+}
+
 export function overlaps(day:TripDay|undefined,id:string|undefined,start:string,minutes:number,gap=0) {
   const from=clockMinutes(start),end=from+minutes;
   return (day?.items??[]).filter(v=>v.id!==id&&v.visitTime&&

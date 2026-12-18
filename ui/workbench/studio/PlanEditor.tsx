@@ -3,7 +3,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {dateInZone} from '../../../src/data/timeline';
 import {travelDay,clockLabel,clockMinutes} from '../../../src/data/travelStudio';
-import {overlaps,availableTime,plannedVisits} from '../../../src/data/studioSchedule';
+import {overlaps,availableTime,plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {scheduleItem,setStudioPlan,removeItem} from '../../../src/data/studioStore';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {ReviewCalendarGrid} from '../ReviewDatePicker';
@@ -47,7 +47,10 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const [manual,setTime]=useState<string>();
   const [removing,confirm]=useState(false);
   const [base]=useState(note);
-  const time=manual??availableTime(plan?.days[day],item,duration);
+  const pass=item?.journey?.mode==='visit'&&!plannedVisits(plan,item.journey.placeKey).length?
+    routeArrival(plan,item.journey.placeKey,day):undefined;
+  const arrival=pass?.day===day?pass.at:'';
+  const time=manual??(arrival||availableTime(plan?.days[day],item,duration));
   const [body,edit]=useState(item?.body||'');
   const [title,name]=useState(item?.title||'');
   const [saving,setBusy]=useState(false);
@@ -96,6 +99,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
           <label>行程天数<input type="number" min={1} max={60} value={count||''} onChange={e=>days(Number(e.target.value))}/></label></>}
         {item&&<>
           {place&&<div className="qds-visual"><Picture photos={place.profile.photos} alt={place.name}/></div>}
+          {arrival&&<span className="qds-meta">{arrival} 途经这里。添加停留会保留后面的安排。</span>}
           <label>名称<input value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder="添加活动或地点"/></label>
           <div className="qds-pair">
             <label>开始时间<input type="time" value={time} onChange={e=>{warn('');setTime(e.target.value)}}/></label>

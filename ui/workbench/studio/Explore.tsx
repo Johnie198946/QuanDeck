@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
-import {plannedVisits} from '../../../src/data/studioSchedule';
+import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
 import {nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import {editStudio,setFavorite} from '../../../src/data/studioStore';
 import {publicImageLink} from '../../../src/data/outcomePictures';
@@ -23,21 +23,23 @@ function Favorite({place}:{place:StudioPlace}){
 export function PlaceTile({place}:{place:StudioPlace}){
   const {open,arrange,plan}=useStudio();
   const {photos,loading}=useGuide(place,!place.profile.photos.length);
-  const day=plannedVisits(plan,place.key)[0]?.day??-1;
+  const visit=plannedVisits(plan,place.key)[0];
+  const pass=!visit?routeArrival(plan,place.key):undefined;
+  const day=visit?.day??pass?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
   return <article className="qds-tile">
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
       <span className={'qds-visual'+(loading?' qds-wave':'')}>
         <Picture photos={photos} alt={place.name}/>
         {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
-        {day>=0&&<b>{date?date.slice(5).replace('-','/'):'第 '+(day+1)+' 天'} 已排</b>}
+        {day>=0&&<b>{date?date.slice(5).replace('-','/'):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}
       </span>
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
     </button>
     <Favorite place={place}/>
-    <button type="button" className="qds-round qds-add" aria-label={(day<0?'安排':'调整安排')+place.name} onClick={()=>arrange(placeItem(place))}><Icon name={day<0?'plus':'pencil'} size={15}/></button>
+    <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':visit?'调整安排':'安排')+place.name} onClick={()=>arrange(placeItem(place),pass?.day)}><Icon name={visit?'pencil':'plus'} size={15}/></button>
   </article>;
 }
 
@@ -101,6 +103,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const place=places.find(p=>p.key===current.place.key)||current.place;
   const {profile:p}=place;
   const scheduled=plannedVisits(plan,place.key).length>0;
+  const pass=scheduled?undefined:routeArrival(plan,place.key);
   const {photos,guide,loading}=useGuide(place,p.photos.length<5||!p.address);
   const more=nearbyPlaces(place,places,stack.map(s=>s.place.key));
   const box=useRef<HTMLDivElement>(null);
@@ -143,7 +146,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
       </div>
     </div>
     <footer><button type="button" className="qds-action" onClick={()=>{close();locate(place)}}><Icon name="map" size={16}/>地图定位</button>
-      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place))}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':'安排到哪天'}</button></footer>
+      <button type="button" className="qr-primary-action" onClick={()=>arrange(placeItem(place),pass?.day)}><Icon name={scheduled?'pencil':'plus'} size={16}/>{scheduled?'调整安排':pass?'添加停留':'安排到哪天'}</button></footer>
   </ModalDialog>;
 }
 

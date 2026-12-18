@@ -212,11 +212,18 @@ export function Transit(){
   const {plan,result,ask,busy,go,studio}=useStudio();
   const [fileError,fail]=useState('');
   const [picked,choose]=useState<JourneyMode>(),[from,setFrom]=useState<string>(),[to,setTo]=useState<string>();
-  const [query,select]=useState<TripItem>();
+  const [query,select]=useState<string>();
   const rows=plan?.days.flatMap(d=>d.items.filter(item=>item.journey&&item.journey.mode!=='visit'))||[];
-  const first=query||rows[0];
+  const first=rows.find(v=>v.id===query)??rows[0];
+  const when=(item:TripItem)=>{
+    const i=plan?.days.findIndex(d=>d.items.includes(item))??-1;
+    return i<0?'':[travelDay(plan?.schedule?.startDate,i)||'第 '+(i+1)+' 天',item.visitTime?.start].filter(Boolean).join(' ');
+  };
   const origin=from??first?.journey?.from??'',target=to??first?.journey?.to??'',method=picked??first?.journey?.mode??'train';
-  const url=origin&&target&&(transitUrl(method,origin,target)||travelMapsUrl({label:origin},{label:target},journeyMode(method)));
+  const planned=first&&origin===first.journey?.from&&target===first.journey.to;
+  const start=planned?when(first):'';
+  const url=origin&&target&&(transitUrl(method,origin,target)||travelMapsUrl(
+    (planned&&first.map?.from)||{label:origin},(planned&&first.map?.to)||{label:target},journeyMode(method)));
   async function images(files:FileList|null){
     if(!files?.length)return;
     fail('');
@@ -235,14 +242,15 @@ export function Transit(){
     {fileError&&<p role="alert">{fileError}</p>}
     <div className="qds-route-input">
       {rows.length>1&&<select aria-label="选行程中的路段" value={first?.id} onChange={e=>{
-        const item=rows.find(v=>v.id===e.target.value);select(item);setFrom(undefined);setTo(undefined);choose(item?.journey?.mode||'train');
-      }}>{rows.map(i=><option key={i.id} value={i.id}>{i.journey?.from} → {i.journey?.to}</option>)}</select>}
+        const item=rows.find(v=>v.id===e.target.value);select(item?.id);setFrom(undefined);setTo(undefined);choose(item?.journey?.mode||'train');
+      }}>{rows.map(i=><option key={i.id} value={i.id}>{when(i)}　{i.journey?.from} → {i.journey?.to}</option>)}</select>}
       <div className="qds-pair"><input aria-label="出发地" placeholder="出发地" value={origin} onChange={e=>setFrom(e.target.value)}/>
         <input aria-label="目的地" placeholder="目的地" value={target} onChange={e=>setTo(e.target.value)}/></div>
       <div className="qds-pills">{(['train','bus','flight','car','bike','walk','boat'] as const).map(m=>
         <button type="button" key={m} aria-pressed={method===m} onClick={()=>choose(m)}>{modeName[m]}</button>)}</div>
+      {start&&(method==='bus'||method==='train')&&<span className="qds-meta">计划 {start} 出发。打开地图后，把「立即出发」换为行程日期和当地时间。</span>}
       <div className="qds-actions">{url&&<a href={url} rel="noreferrer" target="_blank">在 Google 搜索<Icon name="external" size={13}/></a>}
-        <button type="button" className="qr-primary-action" disabled={!url||busy} onClick={()=>ask('consult','结合当前日程查 '+origin+' 到 '+target+' 的'+modeName[method]+'方案。核对时刻表、换乘、错过后的替代路线，列出适用日期和来源。')}>帮我查衔接</button>
+        <button type="button" className="qr-primary-action" disabled={!url||busy} onClick={()=>ask('consult','结合当前日程查 '+(start?start+'（出发地当地时间） ':'')+origin+' 到 '+target+' 的'+modeName[method]+'方案。核对时刻表、换乘、错过后的替代路线，列出适用日期和来源。')}>帮我查衔接</button>
       </div>
     </div>
     {[...studio.turns].reverse().map(t=>t.result&&t.result.shape.flights.length>0?<FlightReplies key={t.id} result={t.result}/>:null)}

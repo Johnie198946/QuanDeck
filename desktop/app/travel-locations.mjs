@@ -5,6 +5,7 @@ const normalize=s=>String(s||'').normalize('NFKC').toLowerCase()
   .replace(/[\s･・,._-]/g,'').replace(/三(?=橋|兄)/g,'3').replace(/橋\(兄\)/g,'兄');
 const station=s=>normalize(s).replace(/^(?:jr|鉄道)/,'').replace(/(?:車站|车站|駅|站|station)$/,'');
 const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}<>/\\]|(?:\d[- ]?){7}|^家$|住处|酒店附近|附近住宿|我的|住所|自宅|未定|待定|预留|候选|待确认|待查|未知|自选|未选择|自行选择|TBD|address|my home/i.test(s);
+const prefecture=description=>String(description??'').match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
 const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway station|train station)$/i;
 const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');
 const publicStation=/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,24}駅$/u;
@@ -61,15 +62,16 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
     if(!Number.isSafeInteger(+p.osm_id)||+p.osm_id<1)continue;
     const type=({N:'node',W:'way',R:'relation'})[p.osm_type];
     if(!type)continue;
-    candidates.push({score:match*3+(same?2:0),xy,reference:'https://www.openstreetmap.org/'+type+'/'+p.osm_id,matched:p.name});
+    const state=japan&&rail?prefecture(p.state):undefined;
+    candidates.push({score:match*3+(same?2:0),xy,...(state&&{region:state}),reference:'https://www.openstreetmap.org/'+type+'/'+p.osm_id,matched:p.name});
   }
   candidates.sort((a,b)=>b.score-a.score);
   const best=candidates[0];
   if(!best)return;
   // Several entrances to the same station are fine. Distant namesakes are not.
   if(candidates.some(q=>q.score===best.score&&Math.hypot(q.xy[0]-best.xy[0],q.xy[1]-best.xy[1])>.012))return;
-  const {xy,reference,matched}=best;
-  return {xy,reference,matched};
+  const {score,...point}=best;
+  return point;
 }
 
 export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData){
@@ -105,14 +107,14 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   // Resolve station names in parallel with the rate-limited POI queue. These
   // are also the transfer pins when the geocoder is unavailable.
   const resolved=new Map();
-  const rails=readData&&japan?stationEntities(work.filter(q=>q.rail&&!media.some(p=>p.id===q.id&&p.xy&&p.precise)),
+  const matches=readData&&japan?publicEntities(work.filter(q=>!media.some(p=>p.id===q.id&&p.xy&&p.precise)),
     readData,signal).then(hits=>{for(const [name,pt] of hits)resolved.set(name,pt)}).catch(()=>{}):undefined;
   for(const q of work){
     if(signal.aborted)break;
     const {name,id,labels,rail}=q;
     const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise);
     if(hit){points.push({name,id,labels,xy:hit.xy,reference:hit.geo||hit.reference,matched:hit.matched});continue}
-    if(rail&&rails)await rails;
+    if(rail&&matches)await matches;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
     const words=[name];
     if(viewpoint.test(name))words.push(name.replace(viewpoint,''));
@@ -124,8 +126,8 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       if(found){points.push({name,id,labels,...found});break}
     }
   }
-  if(rails){
-    await rails;
+  if(matches){
+    await matches;
     for(const {name,id,labels} of work){
       if(resolved.has(name)&&!points.some(p=>p.name===name))points.push({name,id,labels,...resolved.get(name)});
     }
@@ -133,33 +135,50 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   return points;
 }
 
-// Exact native station labels only. Keep the platform, terminal and airport
-// as distinct places. Several stations can legitimately share a name.
-async function stationEntities(queue,read,signal){
+// For stations require exact native labels. For sourced streets and sights,
+// an official alternate name is allowed only with matching city or prefecture
+// and type. A nearby district, brand or business is not a substitute.
+const sightKind=/(坂|温泉|公園|城|庭園|神社|美術館|水族館|動物園)$/;
+function sameDistrict(area,description){
+  const location=regionKey(description).replace(/^日本の?/,'');
+  const parts=location.match(/東京都|北海道|大阪府|京都府|[\p{Script=Han}]{2,3}県|[\p{Script=Han}]{2,5}(?:市|郡|町|村)/gu);
+  return parts?.some(d=>regionKey(area).includes(d));
+}
+async function publicEntities(queue,read,signal){
   const choices=new Map(),hits=new Map();
   const endpoint=params=>'https://www.wikidata.org/w/api.php?'+new URLSearchParams({format:'json',...params});
   const bounded=AbortSignal.any([signal,AbortSignal.timeout(7300)]);
-  const valid=queue.filter(q=>publicStation.test(q.name)||/^[\p{Script=Han}\p{Script=Katakana}ー]{1,15}空港第[1-9]ターミナル駅$/u.test(q.name));
-  for(const {name,area} of valid.slice(0,8)){
+  const valid=queue.filter(q=>q.rail?
+    publicStation.test(q.name)||/^[\p{Script=Han}\p{Script=Katakana}ー]{1,15}空港第[1-9]ターミナル駅$/u.test(q.name):
+    q.id&&sightKind.test(q.name)&&/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{2,28}$/u.test(q.name));
+  valid.sort((a,b)=>Number(b.rail)-Number(a.rail));
+  for(const {name,area,rail} of valid.slice(0,10)){
     if(bounded.aborted)break;
     const rows=await read(endpoint({action:'wbsearchentities',search:name,language:'ja',uselang:'ja',limit:'8'}),bounded).catch(()=>null);
-    const matches=(rows?.search||[]).filter(r=>r.label===name&&/^Q\d{1,11}$/.test(r.id)&&/駅/.test(r.description||'')&&!/廃駅|廃止/.test(r.description));
-    const same=matches.filter(r=>regionKey(r.description).match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.some(d=>regionKey(area).includes(d)));
-    const options=same.length?same:matches;
-    if(options.length===1)choices.set(name,options[0].id);
+    const matches=(rows?.search||[]).filter(r=>{
+      if(!r.label||!/^Q\d{1,11}$/.test(r.id)||/廃駅|廃止|旧称|通称|閉館/.test(r.description))return false;
+      if(rail)return r.label===name&&/駅/.test(r.description||'');
+      const alias=r.match?.type==='alias'&&r.match.language==='ja'&&r.match.text===name;
+      const kind=name.match(sightKind)[1];
+      return (r.label===name||alias)&&r.label.endsWith(kind)&&r.description?.includes(kind);
+    });
+    const same=matches.filter(r=>sameDistrict(area,r.description));
+    const options=rail&&!same.length?matches:same;
+    if(options.length===1)choices.set(name,options[0]);
   }
   if(choices.size&&!signal.aborted){
-    const data=await read(endpoint({action:'wbgetentities',ids:[...choices.values()].join('|'),props:'claims|labels',languages:'ja'}),signal);
-    for(const [name,id] of choices){
+    const data=await read(endpoint({action:'wbgetentities',ids:[...choices.values()].map(r=>r.id).join('|'),props:'claims|labels|aliases',languages:'ja'}),signal);
+    for(const [name,{id,label,description}] of choices){
       const entity=data.entities?.[id],claims=entity?.claims;
-      if(entity?.labels?.ja?.value!==name||!claims||claims.P576?.length||claims.P3999?.length)continue;
+      if(label!==name&&!entity?.aliases?.ja?.some(v=>v.value===name))continue;
+      if(entity?.labels?.ja?.value!==label||!claims||claims.P576?.length||claims.P3999?.length)continue;
       const records=prop=>(claims[prop]||[]).filter(p=>p.rank!=='deprecated').map(p=>p.mainsnak?.datavalue?.value);
       if(!records('P17').some(v=>v?.id==='Q17'))continue;
       const coords=records('P625').filter(v=>v?.globe?.endsWith('/Q2'));
       const c=coords[0];
       if(coords.length!==1||!Number.isFinite(c.longitude)||!Number.isFinite(c.latitude)||
           c.longitude<122||c.longitude>154||c.latitude<24||c.latitude>46)continue;
-      hits.set(name,{xy:[c.longitude,c.latitude],reference:'https://www.wikidata.org/wiki/'+id,matched:name});
+      hits.set(name,{xy:[c.longitude,c.latitude],region:prefecture(description),reference:'https://www.wikidata.org/wiki/'+id,matched:label});
     }
   }
   return hits;

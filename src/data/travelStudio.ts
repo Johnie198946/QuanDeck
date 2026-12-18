@@ -45,7 +45,7 @@ export interface StudioResult {
   review?:{issues:TravelIssue[];left:TravelIssue[];changed:number[];done:boolean;reason?:string;reply?:string};
   ground?:{
     at?:string; unavailable?:boolean;
-    points?:{id?:string;name:string;labels:string[];xy:[number,number];reference:string;matched:string}[];
+    points?:{id?:string;name:string;labels:string[];region?:string;xy:[number,number];reference:string;matched:string}[];
     media:{id:string;xy?:[number,number];precise:boolean;matched:string;reference:string;geo?:string}[];
     rail:(RailConnection & {i:number;k:number;forDay:string;exact:boolean;mismatch?:boolean;checkedRoute:boolean;options?:RailConnection[]})[];
     windows:{i:number;k:number;services:RailConnection[]}[];
@@ -151,7 +151,7 @@ function journeyPoint(name:string,r:StudioResult,rail:boolean):GoogleNotePoint{
   const list=r.ground?.points;
   const point=list?.find(p=>fold(p.name)===fold(name)||p.labels.some(label=>fold(label)===fold(name)))||
     ((rail||/駅$|站$/.test(name))&&list?.find(p=>/駅$|站$/.test(p.name)&&stationKey(p.name)===stationKey(name)));
-  return point?{label:point.name,lon:point.xy[0],lat:point.xy[1],openSource:point.reference,kind:rail?'station':undefined}:{label:name};
+  return point?{label:point.name,...(point.region&&{address:point.region}),lon:point.xy[0],lat:point.xy[1],openSource:point.reference,kind:rail?'station':undefined}:{label:name};
 }
 export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,places=resultPlaces(result)):TripItem{
   const [start,end,mode,title,from,to,detail,pid,refs,basis,fare,backup]=e;

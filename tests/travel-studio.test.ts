@@ -9,8 +9,19 @@ import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
 import {dailyJourney,legNotice,tripMapOverview} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint} from '../src/data/maps/publicTrip';
-import {availableTime,overlaps,plannedVisits} from '../src/data/studioSchedule';
+import {availableTime,overlaps,plannedVisits,routeArrival} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
+import {travelMapsUrl} from '../src/data/travelRoute';
+
+// Pointing into a station by coordinates can lead to a shop inside the building.
+const railPin={label:'甲野駅',address:'〒000-0000 福島県甲野市',lat:37,lon:140,openSource:'https://www.wikidata.org/wiki/Q1'};
+const mapURL=new URL(travelMapsUrl(railPin,{...railPin,label:'東空港第3ターミナル駅',address:undefined}));
+assert.equal(mapURL.searchParams.get('origin'),'甲野駅 福島県');
+assert.equal(mapURL.searchParams.get('destination'),'東空港第3ターミナル駅');
+assert.equal(mapURL.searchParams.get('travelmode'),'transit');
+assert.equal(new URL(travelMapsUrl({...railPin,label:'甲野駅カフェ'})).searchParams.get('query'),'37,140');
+assert.equal(new URL(travelMapsUrl({...railPin,placeId:'abc'})).searchParams.get('query_place_id'),'abc');
+assert.equal(new URL(travelMapsUrl({...railPin,openSource:undefined})).searchParams.get('query'),'37,140');
 
 const cache=new Map<string,string>();
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -95,9 +106,20 @@ async function run(){
   assert.match(current.body,/11:25/);
   const visits=()=>plannedVisits(current.projectTripPlan,points[2].key).filter(v=>v.item.id===item.id).map(v=>v.day);
   assert.deepEqual(visits(),[0]);
+  const passPlan=structuredClone(current.projectTripPlan!);
+  const through={...item,visitTime:{start:'12:15',minutes:15},journey:{...item.journey!,mode:'walk' as const}};
+  passPlan.days[0].items=[through,{...through,id:'nextWalk',visitTime:{start:'12:30',minutes:45},journey:{...through.journey,placeKey:'next'}}];
+  assert.equal(plannedVisits(passPlan,points[2].key).length,0);
+  const via=routeArrival(passPlan,points[2].key);
+  assert.equal(via?.day,0);assert.equal(via?.at,'12:30');
+  assert.equal(overlaps(passPlan.days[0],undefined,via!.at,15)[0]?.id,'nextWalk');
   const paper=exportStudio(current,'html');
   assert.match(paper,/&lt;script&gt;/);
   assert.match(paper,/当日路线位置示意/);
+  const different={...railPin,lat:37.0002,label:'乙野駅'};
+  const drawn=printTrip({from:railPin,mode:'transit',stops:[railPin,different,{...railPin,lat:36.6}]},{day:0,rows:[0,1,2]});
+  assert.equal((drawn.match(/<a href="#day0-item/g)||[]).length,3);
+  assert.match(drawn,/<circle/);
   assert.match(paper,/class="cover"/);
   assert.match(paper,/href="#day1"/);
   assert.doesNotMatch(paper,/#site-1/);
