@@ -75,6 +75,20 @@ try{
     return ids;
   },{body,title,line,key});
   await open();
+  // Close and open before the next paint, as in the desktop install check.
+  // A stale request to return focus must not steal the new input's caret.
+  await button('提问',work).click();
+  await work.locator('[aria-label="提出问题"] textarea:focus').waitFor();
+  const switched=await page.evaluate(async()=>{
+    document.querySelector('.qn-work [aria-label="收起提问"]').click();
+    await Promise.resolve();
+    document.querySelector('button[aria-label="添加批注"]').click();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    return document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent?.trim().slice(0,12);
+  });
+  assert.equal(switched,'批注内容');
+  await input.press('Escape');
+  await button('添加批注').and(page.locator(':focus')).waitFor();
   const three=page.getByRole('button',{name:'查看这段的 3 项记录',exact:true});
   await three.waitFor();
   assert.equal(await pins.count(),1,'count tasks, not all their turns');

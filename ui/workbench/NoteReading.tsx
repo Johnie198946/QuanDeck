@@ -81,6 +81,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
   const trips=useNoteTrips(note,anchors,projects);
   const [isOpen,showTool]=useState(false);
   const workTrigger=useRef<{node:HTMLElement;top:number}|null>(null);
+  const returnOnClose=useRef<{focus?:HTMLElement|null;offset?:number}|null>(null);
   const panel=useRef<HTMLDivElement>(null);
   const [target,selectWork]=useState<WorkTarget>();
   const groups=useMemo(()=>noteWorkGroups(note,projects,anchors),[note,projects,anchors]);
@@ -254,19 +255,25 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
     const focus=trigger?.node.isConnected?trigger.node:current;
     const offset=trigger?.node.isConnected?trigger.top:focus?.getBoundingClientRect().top;
     workTrigger.current=null;
+    returnOnClose.current=restore?{focus,offset}:null;
     selectWork(undefined);
     work.onRecall(undefined);
-    if(!restore)return;
-    requestAnimationFrame(()=>{
-      if(focus?.isConnected&&focus.getClientRects().length){
-        if(pane?.contains(focus)&&offset!==undefined){
-          const area=pane.getBoundingClientRect();
-          pane.scrollTop+=focus.getBoundingClientRect().top-Math.max(area.top,Math.min(offset,area.bottom-55));
-        }
-        focus.focus({preventScroll:true});
-      }else focusContext('work');
-    });
   }
+  // Restore during the commit that closed this item. A later frame can
+  // already belong to a new annotation, question, or task.
+  useLayoutEffect(()=>{
+    const back=returnOnClose.current;
+    returnOnClose.current=null;
+    if(!back||target||tab!=='work')return;
+    const {focus,offset}=back,pane=panel.current;
+    if(focus?.isConnected&&focus.getClientRects().length){
+      if(pane?.contains(focus)&&offset!==undefined){
+        const area=pane.getBoundingClientRect();
+        pane.scrollTop+=focus.getBoundingClientRect().top-Math.max(area.top,Math.min(offset,area.bottom-55));
+      }
+      focus.focus({preventScroll:true});
+    }else focusContext('work');
+  },[target,tab]);
   function chooseContext(next:typeof tab) {
     if(next!=='map')setMapExpanded(false);
     if(next==='work'&&tab==='work'&&target){collapse(false);panel.current?.scrollTo({top:0});}
