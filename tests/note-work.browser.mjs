@@ -518,6 +518,34 @@ try{
   const sent=(await readProject()).tasks[seed.tasks[3]].inputs;
   assert.equal(sent.length,3);
   assert.equal(sent.at(-1).text,'请以我修改后的内容为准，继续完善。\n\n'+revision+'\n\n'+moreFeedback);
+  // Editing the writer's copy cannot replace, bypass, or hide formal review.
+  await back.click();
+  const originalOutput='需要两位老师分别指导木工和陶艺。';
+  const published=await page.evaluate(async input=>{
+    const {localDataSource}=await import('/src/data/repository.ts');
+    const previous=(await localDataSource.load()).project.id;
+    await localDataSource.switchProject(input.projectId);
+    try{return await localDataSource.saveTaskOutput(input);}
+    finally{await localDataSource.switchProject(previous);}
+  },{projectId:seed.spring,taskId:derived.id,title:'讲师安排',body:originalOutput,status:'published'});
+  assert.ok(published.ok,published.message);
+  await page.reload();await home.click();await openNote();
+  await button('查看成果 · '+newRequirement,group).click();
+  assert.equal(await button('审阅成果',chat).count(),1);
+  await button('编辑回执',chat).click();
+  const localCopy='改为三位老师，增加一位现场助教。';
+  await editReceipt.fill(localCopy);await button('保存回执',chat).click();
+  await button('审阅原件',chat).click();
+  const review=dialog('验收成果');
+  await review.getByText(originalOutput,{exact:true}).first().waitFor();
+  assert.doesNotMatch(await review.innerText(),/增加一位现场助教/);
+  assert.equal((await readProject()).collaboration.tasks[derived.id].status,'in_review');
+  await button('验收通过',review).click();
+  await review.getByText(/v1 · 已验收/).first().waitFor();
+  await button('关闭弹窗',review).click();
+  await chat.getByText(localCopy,{exact:true}).first().waitFor();
+  await button('查看验收结果',chat).waitFor();
+  assert.equal((await readProject()).collaboration.tasks[derived.id].status,'done');
   assert.deepEqual(errors,[]);
   console.log('Daily work checks passed');
 } catch(error) {

@@ -4,6 +4,8 @@ import type {Snapshot} from '../../data/types';
 import type {NoteExpansion,NoteSelection} from '../../data/knowledgeNotes';
 import {confirmableNoteReply,type NoteReceipt} from '../../data/noteReceipts';
 import {TaskReplyActions} from '../projects/TaskReplyActions';
+import {deliveryReview} from '../../data/deliveryReview';
+import {ResultReviewEntry} from '../../../ui/workbench/ResultReviewEntry';
 import {readableBlocks} from '../../../ui/workbench/NoteBlocks';
 import {noteQuoteLabel} from '../../data/noteDispatchPictures';
 import {resultExcerpt} from '../../data/resultExcerpt';
@@ -60,6 +62,10 @@ export function NoteChat({threads,projects,noteId,selected,onSelect,onReveal,con
   const reply=receipt&&project&&confirmableNoteReply(project,receipt);
   const archived=receipt&&project?.collaboration?.tasks[receipt.taskId]?.archived;
   const closed=!!(archived||row?.done||receipt&&(project?.tasks[receipt.taskId]?.manualClosure||project?.tasks[receipt.taskId]?.completion));
+  // A formal delivery must go through its review dialog even when
+  // the writer has made a local copy. Keep the target mounted on approval.
+  const review=row&&project&&receipt?.entry?.artifactId?deliveryReview(project,receipt.entry.artifactId):null;
+  const showReview=review?.current&&(review.reviewable||review.accepted);
   const scope=answer?answerAnnotationScope(noteId,answer.id):receipt&&!closed&&project?receiptAnnotationScope(receipt):undefined;
   const restart=closed&&work&&receipt&&row?.latest?.id===receipt.id&&row.material&&
     workTaskSource(work.note,work.body,receipt.projectId,[row],[row.material],()=>work.back?.());
@@ -113,7 +119,7 @@ export function NoteChat({threads,projects,noteId,selected,onSelect,onReveal,con
           const body=turn.edited?turn.text:original;
           const message=item?.entry&&project?
             <NoteDelivery receipt={item} taskId={item.taskId} project={project} entry={item.entry} workingBody={turn.edited?body:undefined}
-              message inChat showReply={false} confirmResult={last&&!closed&&!turn.edited}/>:
+              message inChat showReply={false} confirmResult={last&&!closed&&!turn.edited&&!showReview}/>:
             item?<ReceiptMessage row={item} project={project} workingBody={turn.edited?body:undefined}/>:<ResultContent text={body}/>;
           const rendered=(edit?:ReactNode)=><>
             {!last&&body.length>260?<details>
@@ -149,7 +155,10 @@ export function NoteChat({threads,projects,noteId,selected,onSelect,onReveal,con
           <Icon name="check-square" size={14}/>{row.status}<Icon name="chevron-right" size={12}/>
         </button>
         {restart&&<button type="button" onClick={()=>work.onNew(restart)}>用这版再做</button>}
-        {!closed&&(!current?.edited&&reply&&!reply.confirmed?
+        {showReview&&receipt.entry&&<ResultReviewEntry snapshot={project} taskId={receipt.taskId} itemId={receipt.itemId} result={receipt.entry}>
+          {current?.edited&&review.reviewable?<><Icon name="check-square" size={14}/>审阅原件</>:undefined}
+        </ResultReviewEntry>}
+        {!closed&&!showReview&&(!current?.edited&&reply&&!reply.confirmed?
           <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} surface="comment" reply={reply} confirmOnly/>:
           !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
         <ProgressButton projects={[project]} origin={{kind:'note',noteId}} initial={{projectId:receipt.projectId,taskId:receipt.taskId}} prepare={work.prepare}/>
