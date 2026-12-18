@@ -20,13 +20,26 @@ try {
   });
   await page.goto(origin);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name:'帮你记', exact:true }).click();
+  await page.getByRole('button',{name:'展览准备',exact:true}).click();
   const editor = page.getByRole('textbox', { name: '笔记正文' });
-  const add = page.getByRole('button', { name: '将此行设为待办' });
-  const send = page.getByRole('button', { name: '发送此行到帮你管' });
+  const add = page.getByRole('button', { name: /^to do · 设为待办/ });
+  const send = page.getByRole('button', { name: '发送选段到帮你管' });
   const line = editor.getByText('准备观众提问', { exact: true });
-  const existing = page.getByRole('checkbox', { name: /核对活动场地/ });
+  const existing = page.getByRole('checkbox', { name: /完成待办.*核对活动场地/ });
 
+  async function selectLine(locator) {
+    await locator.evaluate(node=>{
+      const editor=node.closest('[contenteditable="true"]');
+      editor.focus({preventScroll:true});
+      const range=document.createRange();range.selectNodeContents(node);
+      getSelection().removeAllRanges();getSelection().addRange(range);
+    });
+    await send.waitFor();
+    await add.waitFor();
+    assert.equal(await page.getByRole('group',{name:'选段操作'}).count(),1);
+  }
   async function hidden() {
+    assert.equal(await page.locator('.qd-note-transient-tools').count(),0);
     assert.equal(await send.count(), 0);
     assert.equal(await add.count(), 0);
     assert(await existing.isVisible(), 'existing todo remains usable while editing');
@@ -39,11 +52,8 @@ try {
     await page.waitForTimeout(140);
     await hidden();
   }
-  await send.waitFor();
-  assert.equal(await send.count(), 1);
-  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  await page.waitForTimeout(1050);
   await hidden();
-  await add.waitFor();
   await page.mouse.move(4, 4);
   await page.waitForTimeout(1000);
   await hidden();
@@ -62,7 +72,8 @@ try {
   await page.waitForTimeout(1050);
   await hidden();
   await caret(-1);
-  await add.waitFor();
+  await page.waitForTimeout(1050);
+  await hidden();
   for (const text of ['和', '地', '点']) {
     await page.keyboard.insertText(text);
     await page.waitForTimeout(210);
@@ -75,24 +86,25 @@ try {
   await hidden();
   await editor.dispatchEvent('compositionend', {data:'确'});
   await hidden();
-  await send.waitFor();
-  // Tab past the existing todo into the transient buttons, then use Enter.
-  for (let i = 0; i < 5 && !await add.evaluate(button => button === document.activeElement); i++) await page.keyboard.press('Tab');
-  assert(await add.evaluate(button => button === document.activeElement), 'keyboard reaches row actions');
+  await selectLine(editor.getByText('与讲者确认时间和地点',{exact:true}));
+  await send.focus();
+  for(let i=0;i<5 && !await add.evaluate(button=>button===document.activeElement);i++) await page.keyboard.press('Tab');
+  assert(await add.evaluate(button=>button===document.activeElement),'keyboard reaches selected line actions');
   await page.keyboard.press('Enter');
-  await page.getByRole('checkbox', { name: /与讲者确认时间和地点/ }).waitFor();
-  assert.equal(await page.getByRole('checkbox').count(), 2);
-  await line.hover();
-  await send.waitFor();
+  await page.getByRole('checkbox', { name: /完成待办.*与讲者确认时间和地点/ }).waitFor();
+  assert.equal(await page.locator('button[data-todo-id]').count(), 2);
+  await selectLine(line);
   const target = await send.boundingBox();
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {steps: 15});
   await page.mouse.down();
   await page.mouse.up();
   await page.getByRole('dialog', {name:'发送到帮你管'}).waitFor();
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog',{name:'发送到帮你管'}).waitFor({state:'hidden'});
   const measurements = [];
   const samples = [
     { name: '普通正文', width: 1260, zoom: 1, text: '傍晚到东门集合' },
+    { name: '小窗口', width: 320, zoom: 1, text:'下周五参观展馆' },
     { name: '窄屏换行', width: 390, zoom: 1, text: '京都和大阪的行程需要一起安排，先确定车站与住宿，再确认集合时间。'.repeat(3) },
     { name: '放大正文', width: 1260, zoom: 1.25, text: '周六下午去看新展览' },
   ];
@@ -100,30 +112,20 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(zoom => { document.documentElement.style.zoom = String(zoom); }, zoom);
     await editor.fill(text);
-    await editor.evaluate(el => {
-      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
-      const range = new Range();
-      range.setStart(text, text.length); range.collapse(true);
-      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
-      document.dispatchEvent(new Event('selectionchange'));
+    await selectLine(editor);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const geometry=await editor.evaluate(el=>{
+      const selection=getSelection().getRangeAt(0);
+      const area=el.getBoundingClientRect();
+      const quote=selection.getBoundingClientRect(), tools=document.querySelector('.qd-passage-actions').getBoundingClientRect();
+      const bar=document.querySelector('.qd-writer-bar[data-floating]').getBoundingClientRect();
+      const clear=box=>box.bottom<=quote.top+1||box.top>=quote.bottom-1||box.right<=quote.left||box.left>=quote.right;
+      return {rows:selection.getClientRects().length,clear:clear(tools)&&clear(bar),
+        left:Math.min(tools.left,bar.left)-area.left,right:area.right-Math.max(tools.right,bar.right),
+        overlap:Math.min(Math.min(tools.bottom,bar.bottom)-Math.max(tools.top,bar.top),Math.min(tools.right,bar.right)-Math.max(tools.left,bar.left))};
     });
-    await add.waitFor();
-    const geometry = await editor.evaluate(el => {
-      const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
-      const range = new Range(); range.selectNodeContents(node);
-      const rects = Array.from(range.getClientRects());
-      const tail = rects.at(-1);
-      range.setStart(node,0); range.setEnd(node,2);
-      const twoGlyphs = range.getBoundingClientRect().width;
-      const add = document.querySelector('[aria-label="将此行设为待办"]').getBoundingClientRect();
-      const plane = document.querySelector('.qd-note-transient-tools [aria-label="发送此行到帮你管"]').getBoundingClientRect();
-      return { gap: add.left - tail.right, twoGlyphs, rows: rects.length,
-        shiftY: Math.abs((tail.top + tail.bottom - add.top - add.bottom) / 2),
-        planeRight: plane.right, editorRight: el.getBoundingClientRect().right };
-    });
-    assert(Math.abs(geometry.gap - geometry.twoGlyphs) < 1.5, name + JSON.stringify(geometry));
-    assert(geometry.shiftY < 2, '工具须在最后一行' + JSON.stringify(geometry));
-    assert(geometry.planeRight <= geometry.editorRight + 1, '纸飞机不能溢出编辑器');
+    assert(geometry.clear && geometry.overlap<=1,name+' 保留原文与按钮 '+JSON.stringify(geometry));
+    assert(geometry.left>=-1 && geometry.right>=-1,name+' 操作不应超出编辑器 '+JSON.stringify(geometry));
     if (width === 390) assert(geometry.rows > 1);
     measurements.push({ name, ...geometry });
     if (name === '普通正文' && process.env.QUANDECK_UI_OUTPUT) {
@@ -136,5 +138,5 @@ try {
   }
   console.log(measurements);
   assert.deepEqual(errors, []);
-  console.log('Passed quiet row actions: moving, typing and IME hide controls, idle shows one pair, persistent todo, keyboard conversion and paper-plane activation.');
+  console.log('Passed unobtrusive editing, explicit selection, keyboard to-do, dispatch and non-overlapping tools.');
 } finally { await browser.close(); }

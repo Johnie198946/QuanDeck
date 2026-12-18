@@ -17,22 +17,24 @@ try {
   await page.goto(origin);
   const nav=name=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true});
   const body=page.getByRole('textbox',{name:'笔记正文'});
-  const row=page.getByRole('complementary',{name:'笔记列表'}).getByRole('button',{name:/编辑记录/});
+  const row=page.getByRole('button',{name:'编辑记录',exact:true});
+  const open=async()=>{await nav('帮你记').click();await row.or(body).first().waitFor();if(await row.isVisible())await row.click();await body.waitFor();};
   const persisted=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
   await nav('帮你记').click();
   await row.getByText('08:45',{exact:true}).waitFor();
+  await row.click();
   await page.getByRole('checkbox',{name:/完成待办/}).click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].updatedAt!=='2026-11-27T00:45:00.000Z',key);
   assert.equal((await persisted()).revision,13,'todo state does not change text citation revision');
   await body.fill('连续编辑 0');
-  await row.getByText(/草稿/).waitFor();
+  await page.locator('.qr-reading-page-head').getByText('编辑中',{exact:true}).waitFor();
   for(let i=1;i<=6;i++){
     await page.clock.fastForward(20000);
     await body.fill('连续编辑 '+i);
   }
   assert.match((await persisted()).body,/连续编辑/,'continuous edits reach the store within two minutes');
   await nav('首页').click();
-  await nav('帮你记').click();
+  await open();
   await body.getByText('连续编辑 6',{exact:true}).waitFor();
   await body.evaluate(el=>{
     el.focus();
@@ -43,7 +45,7 @@ try {
   await page.getByRole('button',{name:'加粗',exact:true}).click();
   await nav('首页').click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].body.includes('**'),key);
-  await page.reload();await nav('帮你记').click();
+  await page.reload();await open();
   await body.locator('strong').getByText('连续编辑',{exact:true}).waitFor();
   assert((await persisted()).updatedAt>start);
   // Conflict across a dirty source and a newer stored revision. A retry must
@@ -58,8 +60,9 @@ try {
   await page.getByText('另一个窗口保存的内容',{exact:true}).waitFor();
   await page.getByRole('button',{name:'用当前草稿更新已核对版本'}).click();
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].body.includes('尚未保存的草稿'),key);
-  await page.reload();await nav('帮你记').click();
+  await page.reload();await open();
   await body.getByText('尚未保存的草稿',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'返回笔记库'}).click();
   assert.equal(await row.locator('time').getAttribute('datetime'),(await persisted()).updatedAt);
   console.log('Note timestamps: todo update, bounded continuous editing, formatting, archived note, clock display, conflict recovery and reload passed.');
 } finally {await browser.close();}

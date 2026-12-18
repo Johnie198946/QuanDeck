@@ -93,21 +93,21 @@ try {
   assert.equal(await button(drawer,'结束任务').count(),0);
   await page.keyboard.press('Escape');
   await drawer.waitFor({state:'hidden'});
-  const comment=page.locator('.qn-comment-card[data-active="true"]');
-  const receipt=page.getByRole('region',{name:'任务回执 · '+taskTitles[0],exact:true});
+  const result=page.getByRole('region',{name:'任务结果'});
   async function openNote() {
     await go('帮你记');
     await button(page,noteTitle).click();
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
-    const head=receipt.locator('.qnr-record-head');
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    const head=page.locator('.qn-work-row').filter({hasText:taskTitles[0]}).locator('.qn-work-open');
     if(await head.getAttribute('aria-expanded')!=='true')await head.click();
-    await comment.waitFor();
+    await result.waitFor();
   }
   await openNote();
-  await checkCancel(comment,true);
-  await checkCancel(receipt);
-  await button(comment,'查看任务详情').click();
+  await checkCancel(result,true);
+  await result.getByText('原文与反馈',{exact:true}).click();
+  await button(result,'查看回执').click();
   const messages=page.locator('.qr-message-list');
+  await checkCancel(messages);
   await checkActions(messages);
   await discard(messages).click();
   await modal.getByRole('textbox',{name:'废止说明（可选）'}).fill('  报价已过期  ');
@@ -133,6 +133,7 @@ try {
   await go('帮你管');
   await page.locator('.qr-project-open').filter({hasText:noteTitle}).click();
   const progress=page.getByRole('region',{name:'任务进展',exact:true});
+  await page.getByRole('navigation',{name:'项目空间页面'}).getByRole('button',{name:/任务计划/}).click();
   const finished=progress.getByRole('region',{name:'已完成',exact:true});
   await row(finished).waitFor();
   assert.match(await row(finished).getAttribute('aria-description'),/已废止/);
@@ -146,12 +147,18 @@ try {
   await drawer.waitFor({state:'hidden'});
   await row(finished,1).waitFor();
   assert.match(await row(finished,1).getAttribute('aria-description'),/已废止/);
-  await openNote();
-  await comment.getByText('已废止',{exact:true}).waitFor();
-  assert.equal(await comment.locator('.qn-receipt-new').count(),0);
+  await go('帮你记');
+  await button(page,noteTitle).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  assert.equal(await page.locator('.qn-work-row[data-comment-kind=task]').count(),0,'discarded tasks leave the active work list');
   assert.equal(await page.getByRole('button',{name:/新动态/}).count(),0);
-  assert.equal(await page.getByText('查看相关任务',{exact:true}).count(),0);
-  await receipt.getByText('请保留预约凭证。',{exact:true}).waitFor();
+  await page.locator('.qr-reply-trigger').click();
+  await page.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
+  const retained=messages.locator('.qnr-record').filter({hasText:taskTitles[0]}).first();
+  await retained.locator('.qnr-record-head').click();
+  await retained.getByText('已废止',{exact:true}).first().waitFor();
+  assert.equal(await actions(retained).count(),0);
+  await retained.getByText('请保留预约凭证。',{exact:true}).first().waitFor();
   const stored=await page.evaluate(()=>{
     const [project]=Object.values(JSON.parse(localStorage.getItem('quandeck.projects.v1')).projects);
     return [0,1].map(index=>{

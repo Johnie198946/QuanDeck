@@ -96,8 +96,9 @@ try {
     .getByRole("button", { name: "帮你记", exact: true })
     .click();
   await page.getByRole("button", { name: "排练清单", exact: true }).click();
-  await page.getByRole("tab", { name: "批注", exact: true }).click();
-  const card = page.locator('.qn-comment-card[data-comment-id="answer:e1"]');
+  await page.getByRole("tab", { name: "工作", exact: true }).click();
+  await page.locator('.qn-work-open').first().click();
+  const card = page.locator('.qn-work-result').filter({has:page.locator('[data-work-turn="answer:e1"]')});
   const figure = card.locator("figure.qn-answer-chart");
   await figure.scrollIntoViewIfNeeded();
   for (const type of ["bar", "line", "area", "dot", "donut"]) {

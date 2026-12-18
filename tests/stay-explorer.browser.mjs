@@ -50,8 +50,8 @@ try{
     };
   });
   await page.getByRole('button',{name:title,exact:true}).click();
-  const comments=page.getByRole('tab',{name:'批注',exact:true});
-  await comments.click();
+  const comments=page.getByRole('tab',{name:'工作',exact:true});
+  await comments.waitFor();
   const places=['松林旅馆','湖边山庄','云上温泉','溪畔旅馆'].map((name,i)=>({
     name,sourceUrl:'https://stays.test/'+i,address:'湖畔路 '+(i+1)+' 号',lat:35+i*.01,lon:135+i*.02,
     stay:{spring:['natural','none','unknown','natural'][i],room:'和洋室 · 湖景 · 38㎡',bath:i===1?'公共大浴场':'露天浴池',
@@ -129,22 +129,19 @@ try{
   await pane.getByRole('button',{name:'返回笔记地图'}).click();
   await page.setViewportSize({width:1440,height:900});
   await comments.click();
+  await pane.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const picker=pane.getByRole('combobox',{name:'选择历史回复'});
   await picker.waitFor();
-  assert.equal(await pane.locator('.qn-question-turn').count(),1);
-  await pane.getByRole('button',{name:'上一轮',exact:true}).click();
-  await pane.locator('.qn-comment-body').getByText(/上一轮去机场/).first().waitFor();
+  assert.equal(await pane.locator('.qn-work-result').count(),1);
+  await picker.selectOption({index:1});
+  await pane.locator('.qn-work-text').getByText(/上一轮去机场/).first().waitFor();
   await pane.getByRole('button',{name:'回到最新',exact:true}).click();
-  await pane.locator('.qn-key-points').first().waitFor();
-  assert.equal(await pane.locator('.qs-stay-grid').count(),0);
-  await pane.getByRole('button',{name:'在正文查看'}).click();
-  await grid.waitFor();
+  const result=pane.getByRole('region',{name:'任务结果'});
+  await result.locator('.qs-stay-explorer').waitFor();
+  assert.equal(await grid.count(),0);
   await capture('annotation');
-  await pane.getByRole('button',{name:'继续对话'}).click();
-  const chat=pane.getByRole('region',{name:'笔记对话'});
-  await chat.waitFor();
-  assert.equal(await chat.locator('article[data-turn]').count(),2);
-  assert.equal(await pane.getByRole('tab',{name:'对话'}).getAttribute('aria-selected'),'true');
+  assert.equal(await picker.locator('option').count(),2);
+  assert.equal(await comments.getAttribute('aria-selected'),'true');
   await page.evaluate(async ({projectId,taskId,repository})=>{
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,p=>{
@@ -158,11 +155,11 @@ try{
   await pane.getByText('已收到回执',{exact:true}).waitFor();
   assert.equal(await pane.getByText(/已收到(执行)?回执/).count(),1);
   assert.equal(await pane.getByText(/临时进度|返回了一条回复/).count(),0);
-  await capture('chat');
-  await comments.click();
+  await capture('updated-result');
+  assert.equal(await comments.getAttribute('aria-selected'),'true');
   await picker.waitFor();
   await page.evaluate(()=>{delete window.quandeckDesktop;});
-  const focus=page.getByRole('button',{name:'专注写作',exact:true});
+  const focus=page.getByRole('button',{name:/^专注(写作)?$/});
   await editor.evaluate(editor=>{
     const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
     let node;

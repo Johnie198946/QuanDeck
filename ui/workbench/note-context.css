@@ -99,7 +99,7 @@
 .qr-context-switch button { white-space: nowrap; }
 .qr-context-bar { flex-wrap: wrap; }
 .qr-context-bar :focus-visible { outline: 2px solid var(--qd-focus); outline-offset: 2px; }
-.qr-map-expand,.qr-story-loading,.qr-comment-controls > :is(label,button) {
+.qr-map-expand,.qr-story-loading {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -123,8 +123,6 @@
   background: var(--qr-surface); box-shadow: var(--context-shadow);
   color: var(--qr-danger); font-size: 12px; overflow-wrap: anywhere;
 }
-.qr-comment-controls { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
-.qr-comment-filter select { background: transparent; color: inherit; min-height: 30px; }
 .qr-note-context[data-map-expanded=true] {
   position: fixed;
   inset: 0;

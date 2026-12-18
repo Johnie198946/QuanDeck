@@ -41,8 +41,12 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'海滨小城周末行',exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
-  const open=id=>page.locator('[data-comment-id="answer:'+id+'"].qn-comment-card').getByRole('button',{name:'回答详情',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const open=async id=>{
+    await page.locator('.qn-comment-pin[data-comment-id="answer:'+id+'"]').click();
+    await page.locator('[data-work-turn="answer:'+id+'"]').waitFor();
+    await page.locator('.qn-work-result').getByRole('button',{name:'回答详情',exact:true}).click();
+  };
   await open('transit');
   const panel=page.getByRole('dialog',{name:'选段回答'});
   await panel.getByRole('heading',{name:'接驳安排'}).waitFor();
@@ -77,7 +81,7 @@ try {
   await panel.getByRole('button',{name:'地图定位：港湾站东口花园酒店'}).press('Enter');
   await panel.waitFor({state:'hidden'});
   await page.getByRole('tab',{name:'地图',selected:true,exact:true}).waitFor();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
   await open('other');
   await page.setViewportSize({width:320,height:700});
   await panel.getByRole('region',{name:'回答表格'}).waitFor();

@@ -43,10 +43,10 @@ try {
     };
   });
   const open=page.getByRole('button',{name:title,exact:true});
-  const comments=page.getByRole('tab',{name:'批注',exact:true});
+  const comments=page.getByRole('tab',{name:'工作',exact:true});
   const map=page.getByRole('tab',{name:'地图',exact:true});
   await open.click();
-  await comments.click();
+  assert.equal(await comments.getAttribute('aria-selected'),'true');
   await page.evaluate(async ({projectId,taskId,repository})=>{
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,project=>{
@@ -64,6 +64,7 @@ try {
   assert.deepEqual(last.input.legs,[{from:2,to:3,mode:'driving'}]);
   assert.ok(calls.every(call=>!call.unlock));
   await comments.click();
+  await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   await page.evaluate(async ({projectId,repository})=>{
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,project=>{project.sessions['map-session'].runtime.confirmedReplyId='map-round';});

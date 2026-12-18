@@ -37,7 +37,7 @@ try {
     await page.reload();
     await notes.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
   };
   await open();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
@@ -49,9 +49,9 @@ try {
   await history.waitFor();
   assert.equal(await history.count(),1);
   assert.equal(await editor.locator('[data-reading-fragment]').count(),0);
-  assert.equal(await editor.locator('.qnr-inline-answers').count(),1);
-  const preview=editor.locator('.qnr-inline-answers .qnr-record-head');
-  assert.ok((await preview.boundingBox()).height < 44);
+  assert.equal(await editor.locator('.qnr-inline-answers').count(),0,'work results leave the editor clear');
+  await page.locator('.qn-work').getByRole('button',{name:/查看全部 · 3/}).click();
+  const preview=page.locator('.qn-work-row[data-comment-kind=question] .qn-work-open').filter({hasText:'行李可以放在哪里？'});
   await preview.press('Enter');
   assert.equal(await preview.getAttribute('aria-expanded'),'true');
   await preview.press('Enter');
@@ -60,7 +60,7 @@ try {
   assert.equal(await emphasis.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await page.evaluate(()=>[...CSS.highlights].flatMap(([name,h])=>/^(qn-|qd-returned)/.test(name)?[...h].map(String):[]).some(text=>text.includes('旧港客栈'))),false);
   await adopted.click();
-  await page.locator('.qn-comment-card').getByText('已采纳',{exact:true}).waitFor();
+  await page.locator('.qn-work-result').getByText('已采纳',{exact:true}).waitFor();
   await question.press('Enter');
   await page.waitForFunction(()=>document.querySelector('[data-comment-id="answer:short"]')?.getAttribute('aria-expanded')==='true');
   await emphasis.click();

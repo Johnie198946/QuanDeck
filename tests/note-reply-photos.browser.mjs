@@ -34,8 +34,11 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'地点配图测试',exact:true}).click();
-  const receipt=page.getByRole('textbox',{name:'笔记正文'}).locator('.qnr-inline-receipt');
-  await receipt.locator('.qnr-record[data-kind="回复"] .qnr-record-head').click();
+  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await work.locator('.qn-work-row .qn-work-open').first().click();
+  const receipt=work.getByRole('region',{name:'任务结果'});
+  assert.equal(await work.locator('.qn-work-open').first().getAttribute('aria-expanded'),'true');
   const retry=receipt.getByRole('button',{name:'重新加载图片',exact:true});
   await retry.waitFor();
   assert.ok(requests>0,'the first image request needs no button press');

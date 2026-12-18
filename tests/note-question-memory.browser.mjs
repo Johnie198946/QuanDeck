@@ -40,8 +40,8 @@ try {
   await page.getByRole('button',{name:'就这段提问'}).click();
   await page.getByRole('textbox',{name:'补充问题'}).fill('同行两人，按资料选择一种走法');
 
-  await page.getByRole('form',{name:'就这段提问'}).getByRole('button',{name:'发送问题'}).click();
-  const chat=page.getByRole('dialog',{name:'选段回答'});
+  await page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'}).click();
+  const chat=page.getByRole('region',{name:'笔记回答'});
   await chat.getByText('先按预算筛选，再核对时间。',{exact:true}).first().waitFor();
   assert.equal(sent.length,1);
   assert.equal(sent[0].selection.quote,first);
@@ -50,10 +50,8 @@ try {
   assert.match(prompts[0].prompt,/同行两人/);
   assert.doesNotMatch(prompts[0].prompt,/预算150元|隐私|无需分享|蓝色通道已开|先排除超预算项/);
   await page.screenshot({path:path.join(output,'question-materials.png')});
-  await chat.getByRole('button',{name:'在批注中继续'}).click();
-  await chat.waitFor({state:'hidden'});
-  await page.locator('.qn-comment-card[data-active=true]').getByRole('button',{name:'继续对话'}).click();
-  const thread=page.getByRole('region',{name:'笔记对话'});
+  assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
+  const thread=chat;
   const follow=thread.getByRole('textbox',{name:'追问'});
   await follow.fill('下一步呢？');
   await follow.press('Enter');

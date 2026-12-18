@@ -110,17 +110,17 @@ try {
   const arrange = () => atlas.getByRole('button').evaluateAll(stops =>
     stops.map(el => [el.getAttribute('aria-label'), el.getAttribute('transform')]));
   const leaveMap = () => page.getByRole('textbox', { name: '笔记标题' }).hover();
-  const openNote = async name => { await button(name).click(); await atlas.waitFor(); };
+  const openNote = async name => { await button(name).click(); await tab('叙事地图').click(); await atlas.waitFor(); };
 
   await page.goto(origin);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记' }).click({timeout:30000});
   await openNote(title);
-  assert.deepEqual(await page.getByRole('tablist', { name: '笔记辅助内容' }).getByRole('tab').allTextContents(), ['叙事地图', '批注', '对话', '地图']);
+  assert.deepEqual(await page.getByRole('tablist', { name: '笔记辅助内容' }).getByRole('tab').allTextContents(), ['工作', '叙事地图', '地图']);
   assert.equal(await tab('叙事地图').getAttribute('aria-selected'), 'true');
   await tab('叙事地图').press('End'); await page.getByRole('tabpanel', { name: '地图', exact: true }).waitFor();
-  await tab('地图').press('ArrowLeft'); await page.getByRole('tabpanel',{name:'对话',exact:true}).waitFor();
-  await tab('对话').press('ArrowLeft'); await page.getByRole('tabpanel', { name: '批注', exact: true }).waitFor();
-  await tab('批注').press('Home'); await atlas.waitFor();
+  await tab('地图').press('Home'); await page.getByRole('tabpanel',{name:'工作',exact:true}).waitFor();
+  await tab('工作').press('ArrowLeft'); await page.getByRole('tabpanel',{name:'地图',exact:true}).waitFor();
+  await tab('地图').press('ArrowLeft'); await atlas.waitFor();
   assert.equal(await page.getByRole('button', { name: /^(上一节|下一节|开始演示|生成摘要)$/ }).count(), 0);
   await active('市场分析');
   assert.equal(await atlas.getByRole('button', { name: '主要发现', exact: true }).count(), 2);
@@ -405,7 +405,7 @@ try {
   assert.equal(await button('生成地图').count(),0);
   await loading.waitFor();
   await page.waitForFunction(()=>typeof window.finishStorySource==='function');
-  await tab('批注').click();
+  await tab('工作').click();
   await page.evaluate(()=>window.finishStorySource());
   await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).notes
     .find(note=>note.id==='story-sample-2').storyMapPlan?.plan.sections[0].title==='随手记录的起点',libraryKey);

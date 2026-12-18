@@ -40,7 +40,7 @@ try {
   const localMap=page.getByRole('region',{name:'当前位置区域地图'});
   await localMap.waitFor();
   await button('查看地点或路线 · 当前位置 · 东京附近').waitFor();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
   await geography.click();
   await localMap.waitFor();
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));

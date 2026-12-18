@@ -105,7 +105,7 @@ export function useNoteIdeaFlow({noteId, body, flow, host, saveDraft, replaceBod
 
   function renderSidebar(selected:string|undefined,openComment:(id:string)=>void,openTask:(id:string)=>React.ReactNode, grouped:ReadonlySet<string>, only?:string) {
     const active=selected?.startsWith('idea:') ? selected.slice(5) : undefined;
-    return <>{[...cards.values()].filter(card=>only ? card.id===only : !grouped.has(card.id) && (card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id))).map(card=><details key={card.id} className="qn-idea-sidebar qn-comment-card" open={active===card.id || undefined}>
+    return <>{[...cards.values()].filter(card=>only ? card.id===only : !grouped.has(card.id) && (card.text.trim() || connections.some(edge=>edge.from===card.id || edge.to===card.id))).map(card=><details key={card.id} data-work-current={!only&&active===card.id||undefined} className="qn-idea-sidebar qn-comment-card" open={active===card.id || undefined}>
       <summary><span className="qn-idea-kind">{card.task?'任务':'想法'}</span> {only ? '思路与结论' : card.text.split('\n')[0].slice(0,80) || '空白卡片'}</summary>
       {renderControls(card.id,openComment)}
       {openTask(card.id)}

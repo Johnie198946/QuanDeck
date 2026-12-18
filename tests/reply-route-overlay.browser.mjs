@@ -16,7 +16,7 @@ try{
   const title='关西行程',body='从关西机场坐巴士到酒店的路线';
   const names=['关西机场第1航站楼','近铁难波站西口（OCAT大楼）','大阪蒙特利格拉斯米尔酒店'];
   const btn=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
-  const open=btn(title), comments=page.getByRole('tab',{name:'批注',exact:true});
+  const open=btn(title), comments=page.getByRole('tab',{name:'工作',exact:true});
   const map=page.getByRole('tabpanel',{name:'地图',exact:true});
   const frame=map.locator('iframe[data-note-map-frame]');
   let repository;
@@ -73,7 +73,7 @@ try{
   }
   const documentId=()=>frame.evaluate(node=>node.contentWindow.documentId??=crypto.randomUUID());
   await start();
-  await comments.click();
+  await comments.waitFor();
   await page.evaluate(async({projectId,taskId,repository,names})=>{
     const {localDataSource:api}=await import(repository);
     api.mutateRuntimeProject(projectId,project=>{
@@ -97,15 +97,20 @@ try{
   assert.deepEqual(first.legs.map(leg=>[leg.mode,leg.transitMode??null]),[['transit','BUS'],['walking',null],...(emptyTransit?[['driving',null]]:[])]);
   assert.ok(first.legs.every(leg=>[leg.from,leg.to].every(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon))));
   await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].travelSnapshots?.maps??{}).some(x=>x.journeys.length===2 && x.journeys.every(leg=>leg.routes.length)));
-  const receipt=page.locator('.qnr-inline-receipt .qnr-record').filter({hasText:'巴士到 OCAT'}).first();
+  const receipt=page.locator('.qn-work-text').filter({hasText:'巴士到 OCAT'}).first();
   const preview=receipt.locator('.q-map-static').first();
-  await comments.click();
+  const openWork=async()=>{
+    await comments.click();
+    const row=page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first();
+    if(await row.getAttribute('aria-expanded')!=='true')await row.click();
+  };
+  await openWork();
   await preview.waitFor();
   assert.equal(await receipt.locator('iframe').count(),0,'the main note renders a saved figure without a second live map');
   assert.equal(await preview.locator('polyline').count(),2);
   await btn('查看路线',receipt).click();
   await frame.waitFor();
-  await comments.click();
+  await openWork();
   await receipt.getByRole('link',{name:'打开 Google 地图查看路线'}).click();
   await frame.waitFor();
   assert.deepEqual(await calls(),first);
@@ -125,7 +130,7 @@ try{
   const restoredDocument=await documentId();
   assert.notEqual(restoredDocument,firstDocument);
   await page.screenshot({path:path.join(out,'reply-route-restart.png')});
-  await comments.click();
+  await openWork();
   await preview.waitFor();
   assert.equal(await preview.locator('polyline').count(),2);
   assert.equal(await preview.locator('iframe').count(),0);
@@ -217,10 +222,10 @@ try{
   const count=(await calls()).legs.length;
   await focus(1);
   assert.equal((await calls()).legs.length,count);
-  await comments.click();
-  await cards.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await openWork();
+  await page.locator('.qn-work-text .qr-directions').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await page.waitForTimeout(320);
-  assert.equal(await comments.getAttribute('aria-selected'),'true','a card should not dismiss comments');
+  assert.equal(await comments.getAttribute('aria-selected'),'true','scrolling a result must not dismiss work');
   await page.getByRole('tab',{name:'地图',exact:true}).click();
   await focus(0);
   await cards.first().getByRole('button',{name:'查看路线',exact:true}).click();

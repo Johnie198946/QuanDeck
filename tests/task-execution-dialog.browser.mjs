@@ -43,7 +43,8 @@ try {
   await page.reload();
   await notes.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const trigger=page.getByRole('article',{name:'笔记任务进度'}).getByRole('button',{name:'查看任务'});
   await trigger.waitFor();
   await page.evaluate(()=>{
@@ -74,7 +75,7 @@ try {
   await emit('不属于本轮',{itemId:'other'});
   await emit('已查到两地出发的去程航班，');
   await log.getByText(/两地出发/).waitFor();
-  await dialog.getByRole('tab',{name:'验收标准'}).click();
+  await dialog.getByRole('tab',{name:'目标与验收'}).click();
   await emit('正在比对两种返程路线的含税价格。');
   await dialog.getByRole('tab',{name:'进展记录'}).click();
   assert.equal(await log.innerText(),'已查到两地出发的去程航班，正在比对两种返程路线的含税价格。');
@@ -114,7 +115,7 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.subscriptions.size),0);
-  await page.getByRole('tab',{name:'批注',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'工作',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS shared dialog, live progress, step history, run isolation, tab changes, compact viewport, final handoff and Escape.');
 } finally { await browser.close(); }

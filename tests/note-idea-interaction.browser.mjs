@@ -25,7 +25,7 @@ try {
 
   const first=page.locator('.qd-note-edit [data-idea-card="origin"]');
   const second=page.locator('.qd-note-edit [data-idea-card="target"]');
-  const sidebar=page.getByRole('tabpanel',{name:'批注',exact:true});
+  const sidebar=page.getByRole('tabpanel',{name:'工作',exact:true});
   await first.getByRole('button',{name:'想法',exact:true}).click();
   await sidebar.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
   assert.equal(await sidebar.getByRole('button',{name:/^(插入到正文|展开为段落|设为结论)$/}).count(),0);
@@ -47,7 +47,7 @@ try {
   await page.getByRole('button',{name:'就这段提问',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await first.locator('textarea').blur();
-  const prior=sidebar.locator('[data-comment-id="answer:prior"]');
+  const prior=sidebar.locator('[data-work-turn="answer:prior"]');
   await selectText(prior.locator('[data-experience-answer="prior"]'),'小牧港');
   const toolbar=page.getByRole('group',{name:'选段操作',exact:true});
   await toolbar.getByRole('button',{name:'就这段提问',exact:true}).waitFor();
@@ -70,15 +70,17 @@ try {
     return [sent.question,sent.selection.quote,sent.parentAnswerId,sent.notePurpose];
   }),['  从这个港口怎样走？  ','小牧港','prior','idea']);
 
-  const collection=sidebar.locator('[data-question-collection="idea:origin"]');
-  await collection.getByText('可以继续核实。',{exact:true}).waitFor();
-  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
-  assert.equal(await collection.locator('[data-comment-id]').count(),2);
-  const toggle=collection.getByRole('button',{expanded:true}).first();
-  await toggle.click();
-  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor({state:'hidden'});
-  await collection.getByRole('button',{expanded:false}).first().click();
-  await collection.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
+  const collection=sidebar.locator('.qn-work-row[data-comment-kind="idea"][data-work-current]');
+  const result=collection.locator('.qn-work-text');
+  await result.getByText('可以继续核实。',{exact:true}).waitFor();
+  const versions=collection.getByLabel('选择历史回复');
+  assert.equal(await versions.locator('option').count(),2);
+  await versions.selectOption('answer:prior');
+  await result.getByText('候选温泉旅馆，冬天走小牧港。',{exact:true}).waitFor();
+  await collection.getByRole('button',{name:'回到最新'}).click();
+  await result.getByText('可以继续核实。',{exact:true}).waitFor();
+  await collection.locator('.qn-work-open').click();
+  await result.waitFor({state:'hidden'});
 
   const source=await first.locator('[data-idea-port="right"]').boundingBox();
   const target=await second.locator('[data-idea-port="top"]').boundingBox();

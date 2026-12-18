@@ -15,9 +15,10 @@ try{
   },text);
   await page.reload();await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'拖拽回填检验',exact:true}).click();
-  await page.getByRole('tab',{name:'消息',exact:true}).click();await page.locator('.qr-reading-aside .qnr-record-head').first().click();
+  const row=page.locator('.qn-work-row[data-comment-kind=question]');
+  await row.locator('.qn-work-open').click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
-  const messageText=page.locator('.qr-reading-aside .qd-answer-content strong').filter({hasText:'东口'});
+  const messageText=page.locator('.qn-work-text .qd-answer-content strong').filter({hasText:'东口'});
   let src=messageText;
   const para=editor.locator('p').filter({hasText:'京都：首选车站。'}).first();
   async function coordinate(node,offset){
@@ -66,8 +67,9 @@ try{
   await page.getByRole('button',{name:'撤销',exact:true}).click();await body(text);
   await page.getByRole('button',{name:'重做插入'}).click();await body(text.replace('京都：','京都：**东口**'));
   await page.getByRole('button',{name:'撤销插入'}).click();await body(text);
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
-  src=page.locator('.qn-comments-scroll .qd-answer-content strong').filter({hasText:'东口'});
+  await row.locator('.qn-work-open').click();
+  await row.locator('.qn-work-open').click();
+  src=messageText;
   await src.waitFor();
   await select(para,3,7);
   const middle=await coordinate(para,5);
@@ -90,12 +92,10 @@ try{
   await start();await dropAt(insert);await body(text.replace('京都：','京都：**东口**'));
   await page.reload();await body(text.replace('京都：','京都：**东口**'));
   src=messageText;
-  await page.setViewportSize({width:720,height:950});
+  await page.setViewportSize({width:420,height:950});
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'拖拽回填检验',exact:true}).click();
-  await page.locator('.qr-reading-toggle').click();
-  await page.getByRole('tab',{name:'消息',exact:true}).click();
-  await page.locator('.qr-reading-aside .qnr-record-head').first().click();
+  await row.locator('.qn-work-open').click();
   await start();
   const narrow=await coordinate(editor.locator('p').filter({hasText:'备选为公交。'}),2);
   await dropAt(narrow);
@@ -103,9 +103,9 @@ try{
   await page.waitForFunction(()=>!document.querySelector('.qr-reading-main').inert);
   await selectedAt('备选');
   await page.setViewportSize({width:390,height:800});
-  const context=page.getByRole('complementary',{name:'笔记地图与批注'});
-  await context.getByRole('tab',{name:'批注'}).click();
-  await context.locator('.qn-comment-card').waitFor();
+  const context=page.getByRole('complementary',{name:'笔记工作与地图'});
+  await context.getByRole('tab',{name:'工作'}).click();
+  await row.waitFor();
   const bounds=await page.evaluate(()=>{
     const main=document.querySelector('.qr-reading-main').getBoundingClientRect();
     const right=document.querySelector('.qr-note-context').getBoundingClientRect();
@@ -113,6 +113,6 @@ try{
       mainHeight:main.height,contextHeight:right.height};
   });
   assert.ok(bounds.scroll<=bounds.width+1 && bounds.contextTop-bounds.mainBottom>=12 && bounds.contextTop-bounds.mainBottom<=20 && bounds.mainHeight>120 && bounds.contextHeight>120,JSON.stringify(bounds));
-  console.log('PASS dragging from the contextual comment panel, scrolling editor alongside details and stacked phone layout');
+  console.log('PASS dragging from an expanded work result, scrolling editor alongside details and stacked phone layout');
   console.log('PASS yellow light drag, insertion, preselected and dwell-sweep replacement, lasting native selection after the ripple and in the narrow layout, undo, Escape, reduced motion and persisted reload.');
 }finally{await api.close();}

@@ -48,6 +48,41 @@
 .qd-notes-shell [data-review-prompt] .qd-passage-trigger:disabled { opacity: .55; }
 
 .qd-notes-shell [data-review-prompt] .qd-passage-actions .qr-selection-todo { width: auto; padding-inline: 8px; }
+/* The note bar stays on one line. At small widths the same accessible
+   controls use their icons and tooltips. Other selection surfaces are separate. */
+.qd-notes-shell .qd-writer-bar[data-compact] > .qd-writer-tools {padding-inline:1px}
+.qd-notes-shell .qd-writer-bar[data-compact] .qd-writer-tools > button {min-width:24px;padding-inline:4px}
+.qd-notes-shell .qd-writer-bar[data-compact] .qd-writer-tools > .qn-insert-button {font-size:0;gap:0}
+.qd-notes-shell .qd-writer-bar[data-compact] .qn-insert-button svg:last-child {display:none}
+.qd-notes-shell .qd-writer-bar[data-tight] {justify-content:space-evenly}
+.qd-notes-shell .qd-writer-bar[data-tight] .qd-writer-tools > .qn-insert-button {font-size:.75rem;gap:3px}
+.qd-notes-shell [data-note-tools] .qd-passage-actions {
+  margin:0;white-space:nowrap;border-radius:10px;justify-content:space-evenly;
+  border-color:var(--qr-line);background:var(--qr-surface);
+}
+.qd-notes-shell [data-note-tools] .qd-passage-actions .qd-passage-trigger {border-radius:7px}
+.qd-notes-shell [data-note-tools] .qd-passage-actions :is(.qr-selection-annotation,.qr-selection-task) {width:auto;padding-inline:7px}
+.qd-notes-shell [data-note-tools] .qd-passage-actions .qr-selection-favorite {width:30px;padding-inline:0}
+.qd-notes-shell [data-note-tools] .qr-selection-favorite span {display:none}
+.qd-notes-shell [data-note-tools] .qd-passage-trigger + .qd-passage-trigger {margin-inline-start:1px}
+.qd-notes-shell [data-note-tools] .qd-passage-trigger + .qd-passage-trigger::before {display:none}
+.qd-notes-shell [data-passage-stack] [data-note-tools] .qd-passage-actions{
+  min-width:var(--review-stack-width);box-shadow:0 4px 10px color-mix(in srgb,var(--qr-ink) 7%,transparent);
+}
+.qd-notes-shell [data-passage-stack=above] .qr-format-dock .qd-writer-bar[data-floating],
+.qd-notes-shell [data-passage-stack=below] [data-note-tools] .qd-passage-actions{
+  border-radius:10px 10px 0 0;border-bottom-color:transparent;box-shadow:0 -3px 9px color-mix(in srgb,var(--qr-ink) 5%,transparent);
+}
+.qd-notes-shell [data-passage-stack=below] .qr-format-dock .qd-writer-bar[data-floating],
+.qd-notes-shell [data-passage-stack=above] [data-note-tools] .qd-passage-actions{border-radius:0 0 10px 10px}
+.qd-notes-shell [data-note-tools=compact] .qd-passage-trigger:not(:first-child) span,
+.qd-notes-shell [data-note-tools=icons] .qd-passage-trigger span{display:none}
+.qd-notes-shell [data-note-tools=compact] .qd-passage-actions button.qd-passage-trigger:not(:first-child),
+.qd-notes-shell [data-note-tools=icons] .qd-passage-actions button.qd-passage-trigger{
+  padding:0;width:29px;min-width:0;min-height:29px;
+}
+.qd-notes-shell [data-note-tools=icons] .qd-passage-actions {gap:0}
+.qd-notes-shell [data-note-tools=icons] .qd-passage-divider {display:none}
 .qr-answer-panel .qr-drawer-compose {
   flex: none; min-height: 0; max-height: 64%; overflow: auto; overscroll-behavior: contain;
   padding: 0 clamp(16px,2vw,26px) max(18px,env(safe-area-inset-bottom));

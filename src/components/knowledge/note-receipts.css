@@ -240,8 +240,6 @@ tr[data-note-result-tray] > td {padding-block:0;border-top:0;}
 .qd-writer-content .qnr-inline-answers > li { margin:0; padding:0; list-style:none; }
 ::highlight(qn-task-range) { text-decoration:underline dotted var(--qd-done); }
 ::highlight(qn-task-active) { background-color:var(--qd-run-bg); }
-.qn-comment-connector[data-result-kind] path { stroke:var(--qd-result-accent); }
-.qn-comment-connector[data-result-kind] circle { fill:var(--qd-result-accent); }
 .qnr-record .qr-message-comment { display:inline-flex;align-items:center;gap:5px;color:var(--qd-result-accent);padding:4px 8px;font-size:12px; }
 
 .qnr-travel-content { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }

@@ -77,7 +77,6 @@
 }
 .qs-stay-tile:has(.qs-stay-facts) {grid-column:1/-1;}
 .qs-stay-tile:has(.qs-stay-facts)>:is(.qs-stay-gallery,.qs-stay-lines,.qs-stay-price) {display:none;}
-.qn-comment-body:has(.qs-stay-explorer) {max-height:none;}
 @container stay-list (max-width:395px) {
   .qs-stay-explorer .qs-stay-grid {grid-template-columns:minmax(0,1fr);}
   .qs-stay-frame {aspect-ratio:1.63;}

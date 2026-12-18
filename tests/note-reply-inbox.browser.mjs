@@ -39,10 +39,12 @@ try{
   await inbox.getByText('上一轮回复。',{exact:true}).click();
   await waitForCount(2);
   const reading=page.locator('.qr-reading-main');
-  const earlier=reading.locator('.qnr-record[data-expanded=true]').filter({hasText:'上一轮回复。'});
-  await earlier.waitFor();
-  await page.locator('.qn-question-turn[data-active=true]').filter({hasText:'上一轮回复。'}).waitFor();
-  assert.ok(await reading.evaluate(el=>el.scrollTop)>0);
+  const result=page.getByRole('region',{name:'任务结果'});
+  await result.locator('.qn-work-text').getByText('上一轮回复。',{exact:true}).waitFor();
+  await result.getByRole('button',{name:'回到最新'}).waitFor();
+  assert.equal(await result.getByRole('button',{name:'确认这次回复'}).count(),0);
+  await page.waitForFunction(()=>document.querySelector('.qr-reading-main').scrollTop>0);
+  assert.equal(await reading.locator('.qnr-record').count(),0);
   await screenshot('note-replies-located');
   await openNote();
   await waitForCount(2);
@@ -50,7 +52,7 @@ try{
   assert.equal(await inbox.locator('li').count(),2);
   await inbox.getByText(/第二次查询/).click();
   await waitForCount(1);
-  await reading.locator('.qnr-record[data-expanded=true]').filter({hasText:'甲城出发有直飞方案'}).waitFor();
+  await result.locator('.qn-work-text').filter({hasText:'甲城出发有直飞方案'}).waitFor();
   await page.evaluate(()=>{
     const key='quandeck.personal-knowledge.v1',data=JSON.parse(localStorage.getItem(key));
     data.notes[0].body='原文已被重新整理';
@@ -61,7 +63,9 @@ try{
   await waitForCount(1);
   await button.click();
   await inbox.getByText(/原文位置已变化/).click();
-  await page.locator('.qr-message-list .qnr-record[data-expanded=true]').filter({hasText:'只查到返程'}).waitFor();
+  await result.locator('.qn-work-text').filter({hasText:'只查到返程'}).waitFor();
+  await result.getByText('原文与反馈',{exact:true}).click();
+  await result.getByText('原选段已更改',{exact:true}).waitFor();
   await button.locator('span[data-new=false]').waitFor();
   await openNote();
   await button.locator('span[data-new=false]').waitFor();

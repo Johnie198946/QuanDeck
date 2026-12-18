@@ -42,49 +42,33 @@ try {
   await page.reload();
   await notes.click();
   await page.getByRole('button',{name:noteTitle,exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
-  const panel=page.getByRole('tabpanel',{name:'批注',exact:true});
-  const frames=panel.locator(':scope > :is(.qn-question-collection,.qn-comment-card)[data-comment-kind]');
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const panel=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const frames=panel.locator('.qn-work-row[data-comment-kind]');
   await frames.first().waitFor();
   const values=await frames.evaluateAll(rows=>rows.map(row=>{
-    const badge=row.querySelector('.qn-idea-kind');
+    const icon=row.querySelector('.qn-work-icon');
     const frame=getComputedStyle(row);
-    return {
-      kind:row.dataset.commentKind,label:badge.textContent.trim(),color:getComputedStyle(badge).color,
-      border:frame.borderInlineStartColor,background:frame.backgroundColor,
-      borderWidth:frame.borderInlineStartWidth,radius:frame.borderRadius,
-    };
+    return {kind:row.dataset.commentKind,icon:icon.innerHTML,color:getComputedStyle(icon).color,
+      background:frame.backgroundColor,radius:frame.borderRadius};
   }));
-  assert.deepEqual(values.map(row=>row.kind),['task','question','idea']);
-  assert.deepEqual(Object.fromEntries(values.map(row=>[row.kind,row.label])),{task:'任务',question:'提问',idea:'想法'});
-  for(const field of ['color','border','background']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
-  for(const frame of values) {
-    assert.equal(frame.borderWidth,'1px');
-    assert.equal(frame.radius,'12px');
-  }
-
-  const icons=new Set();
-  for(const kind of ['idea','question']){
-    const frame=panel.locator('.qn-question-collection[data-comment-kind="'+kind+'"]');
-    const summary=frame.locator('.qn-question-summary');
-    if(await summary.getAttribute('aria-expanded')==='false')await summary.click();
-    const icon=frame.locator('.qn-question-turn .qn-comment-author svg').first();
-    await icon.waitFor();
-    icons.add(await icon.innerHTML());
+  assert.deepEqual(values.map(row=>row.kind).sort(),['idea','question','task']);
+  for(const field of ['color','icon']) assert.equal(new Set(values.map(row=>row[field])).size,3,field);
+  for(const field of ['background','radius']) assert.equal(new Set(values.map(row=>row[field])).size,1,field);
+  for(const [kind,reply] of [['idea','工作室集合'],['question','单程大约二十分钟'],['task','海湾站离工作室']]){
+    const frame=panel.locator('.qn-work-row[data-comment-kind="'+kind+'"]');
+    const summary=frame.locator('.qn-work-open');
+    await summary.click();
+    await frame.locator('.qn-work-text').getByText(new RegExp(reply)).first().waitFor();
+    assert.equal(await summary.getAttribute('aria-expanded'),'true');
+    assert.equal(await panel.locator('.qn-work-result').count(),1);
+    assert.equal(await frame.evaluate(row=>getComputedStyle(row).backgroundImage),'none');
     await summary.click();
     assert.equal(await summary.getAttribute('aria-expanded'),'false');
-    assert.equal(await frame.locator('.qn-question-turn').count(),0);
+    assert.equal(await frame.locator('.qn-work-result').count(),0);
   }
-  await panel.locator('.qn-comment-card[data-comment-kind="task"] .qn-comment-head').click();
-  await panel.getByText('海湾站离工作室步行约三分钟。',{exact:true}).waitFor();
-  const task=panel.locator('.qn-comment-card[data-comment-kind="task"]');
-  const logo=task.locator('.qn-comment-author img');
-  await logo.waitFor();
-  icons.add(await logo.getAttribute('src'));
-  assert.equal(icons.size,3);
-  assert.equal(await task.evaluate(card=>getComputedStyle(card).backgroundImage),'none');
   if(process.env.QUANDECK_COMMENT_KIND_SCREENSHOT)await panel.screenshot({path:process.env.QUANDECK_COMMENT_KIND_SCREENSHOT});
-  console.log('PASS: distinct badges, colors and frames persist on folded and expanded comments.');
+  console.log('PASS: one row per thread, shared layout and distinct task, idea and question icons.');
 } finally {
   await browser.close();
 }

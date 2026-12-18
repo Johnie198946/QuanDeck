@@ -3,7 +3,7 @@ import { readableBlocks } from './NoteBlocks';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
 import { Icon } from '../../src/components/ui/Icon';
-import { previewAnswerSelection } from './answerAnchor';
+import { previewAnswerSelection } from '../../src/data/answerAnchor';
 import { ReadingDetailContext, useReadingDetail } from './ReadingDetailContext';
 
 function AnswerPanel({ navigation, label, title, quote, composer, tools, children, onClose, turnId }: {
@@ -78,7 +78,7 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
       at + item.selection.quote.length > sourceSelection.offset;
   }) : [];
   const chatTarget = chosen || parent;
-  const followInComment = !!reading && !!chosen && !chosen.sourceIdeaId;
+  const followInWork = !!reading && !!chosen && !chosen.sourceIdeaId;
   const eligible = chosen && previewAnswerSelection(body, chosen) !== undefined;
   const placed = !!chosen?.insertedIntoBodyAt;
   useLayoutEffect(()=>{if(openAnswer){setError('');setHistoryId(openAnswer.id);}},[openAnswer]);
@@ -107,10 +107,10 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
     setError('');
     requestAnimationFrame(() => writer?.focus({ preventScroll: true }));
   }
-  function openComments(id:string) {
+  function openWorkAnswer(id:string) {
     closeDrawer();
-    reading?.open({kind:'comments',id:'answer:'+id});
-    requestAnimationFrame(()=>reading?.commentHost?.querySelector<HTMLTextAreaElement>('.qn-comment-card[data-active=true] textarea[aria-label="追问"]')?.focus());
+    reading?.open({kind:'work',id:'answer:'+id});
+    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.qn-work [data-work-current] textarea[aria-label="追问"]')?.focus());
   }
   if (!composing && !chosen && !request) return null;
   const excerpt=readableBlocks(turns[0]?.selection.quote ?? request?.quote ?? '');
@@ -119,7 +119,7 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
     <AnswerPanel navigation={!composing && navigation} label={composing ? composerTitle : '选段回答'}
       title={composing ? composerTitle : chosen?.sourceIdeaId ? '想法回答' : '选段问答'} turnId={chosen?.id ?? request?.answerId}
       quote={composing ? composerQuote : excerpt.trim() !== question?.trim() && renderQuote(excerpt)}
-      composer={composer ?? parallelComposer ?? (!followInComment && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
+      composer={composer ?? parallelComposer ?? (!followInWork && chatTarget && renderFollowUp(chatTarget))} onClose={closeDrawer}
       tools={chosen && <button type="button" className="qr-answer-add" disabled={placed || busy || chosen.id===pendingAnswerId} onClick={() => void insertAnswer(chosen)}>
         <Icon name={placed ? 'check' : 'plus'} size={15}/>{placed ? '已加入正文' : '加入正文'}
       </button>}>
@@ -136,12 +136,12 @@ export function ReviewAnswers({ navigation,parallelComposer,noteId,renderQuote, 
         {turns.map(item => <section className="qr-chat-turn" data-arrived={item.id===request?.answerId || undefined} key={item.id}>
           <h3>{item.question}</h3>
           <HtmlAnnotationScope scope={reading && !item.sourceIdeaId ? answerAnnotationScope(noteId,item.id) : undefined}
-            onAdd={()=>openComments(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>
+            onAdd={()=>openWorkAnswer(item.id)}><div className="qr-answer-rich">{renderAnswer(item)}</div></HtmlAnnotationScope>
         </section>)}
       </ReadingDetailContext.Provider>
       {waiting && <section className="qr-chat-turn"><h3>{request.question}</h3>{requestStatus}</section>}
       {chosen && !eligible && !placed && <p className="qr-answer-notice" role="status">原选段位置已变化，加入正文会将回答追加到笔记末尾。</p>}
-      {followInComment && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openComments(chosen.id)}>在批注中继续</button>}
+      {followInWork && <button type="button" className="qd-link qn-continue-in-comment" onClick={()=>openWorkAnswer(chosen.id)}>继续追问</button>}
       {error && <p className="qr-answer-notice" role="alert">{error}</p>}
     </AnswerPanel>
   </div>;

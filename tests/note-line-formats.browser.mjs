@@ -23,13 +23,14 @@ try {
   }, body);
   await page.goto(origin);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记' }).click();
+  await page.getByRole('button',{name:'行操作测试',exact:true}).click();
   const editor = page.getByRole('textbox', { name: '笔记正文' });
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0]);
   for (const [label, occurrence, index] of [
     ['明天的安排', 0, 0], ['再核对数量', 0, 3], ['采购清单', 1, 6], ['采购清单', 0, 5],
     ['读完样稿', 0, 8], ['出发', 0, 12], ['星期六提交草图', 0, 15], ['参考图', 0, 18],
   ]) {
-    const point = await editor.evaluate((root, [label, occurrence]) => {
+    const selected = await editor.evaluate((root, [label, occurrence]) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const start = node.textContent.indexOf(label);
@@ -38,19 +39,20 @@ try {
         const range = new Range();
         range.setStart(node, start);
         range.setEnd(node, start + label.length);
-        const rect = range.getBoundingClientRect();
-        return { x: rect.left + 2, y: rect.top + rect.height / 2 };
+        root.focus({preventScroll:true});
+        getSelection().removeAllRanges();getSelection().addRange(range);
+        return getSelection().toString();
       }
     }, [label, occurrence]);
-    assert.ok(point, 'source text visible: ' + label);
-    await page.mouse.move(point.x, point.y);
-    await page.getByRole('button', { name: '将此行设为待办' }).click({ timeout: 4000 });
+    assert.equal(selected, label, 'source text selected: ' + label);
+    await page.getByRole('button',{name:/^to do · 设为待办/}).click({timeout:4000});
     await page.waitForFunction(index => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].todos?.some(t => t.lineIndex === index), index, { timeout: 4000 })
       .catch(error => { throw new Error('Missing original line ' + index + ' after adding ' + label, { cause: error }); });
     assert.equal((await stored()).body, body, 'conversion preserves source Markdown');
   }
   await page.reload();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记' }).click();
+  await page.getByRole('button',{name:'行操作测试',exact:true}).click();
   await page.waitForFunction(() => document.querySelectorAll('button[data-todo-id]').length === 8);
   assert.deepEqual((await stored()).todos.map(t => t.lineIndex).sort((a, b) => a - b), [0, 3, 5, 6, 8, 12, 15, 18]);
   assert.deepEqual(failures, []);

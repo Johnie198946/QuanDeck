@@ -37,5 +37,5 @@ export function ReadingDrawerResize({layout, drawer, kind}: Props) {
     return () => { element.style.removeProperty(property); };
   },[layout,available,width,context]);
   return <TaskDrawerResize drawer={drawer} width={width} min={min} max={max}
-    label={context ? '调整地图与批注栏宽度' : '调整笔记抽屉宽度'} setWidth={setPreferred}/>;
+    label={context ? '调整笔记工作栏宽度' : '调整笔记抽屉宽度'} setWidth={setPreferred}/>;
 }

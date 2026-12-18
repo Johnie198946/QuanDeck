@@ -3,7 +3,7 @@ import { ideaInputContext } from '../../data/noteIdeaFlow';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import { setAgendaQuestion } from '../../data/agendaQuestions';
 import { findIdeaPassage, readableBlocks } from '../../../ui/workbench/NoteBlocks';
-import { capturePreviewAnchor } from '../../../ui/workbench/answerAnchor';
+import { capturePreviewAnchor } from '../../data/answerAnchor';
 import { methodBoards } from '../../data/methodBoards';
 import { locateSelection, type NoteExpansion, type NoteSelection, type QuestionMaterials } from '../../data/knowledgeNotes';
 import { removeDeletedReferences } from '../../data/deleteKnowledgeNote';

@@ -14,7 +14,7 @@ try {
   const editor=page.getByRole('textbox',{name:'笔记正文'});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4497');
   await nav('帮你记').click();
-  await page.getByRole('button',{name:'新建',exact:true}).click();
+  await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await page.getByRole('textbox',{name:'笔记标题'}).fill('剪贴板验收');
   await editor.fill('行程比较');
   async function paste(data) {
@@ -70,10 +70,10 @@ try {
     // Capture native handoff; running this test must preserve the developer's general pasteboard.
     window.quandeckDesktop={copyKnowledgeImage:async png=>{window.photoCopies=(window.photoCopies??[]).concat([Array.from(new Uint8Array(png))]);}};
   });
-  await picture.click();
+  await picture.click({button:'right'});
   await page.getByRole('button',{name:'复制图片',exact:true}).click();
   await page.waitForFunction(()=>window.photoCopies?.length===1);
-  await picture.click();
+  await picture.click({button:'right'});
   await page.keyboard.press(process.platform==='darwin'?'Meta+c':'Control+c');
   await page.waitForFunction(()=>window.photoCopies?.length===2);
   await picture.click({button:'right'});

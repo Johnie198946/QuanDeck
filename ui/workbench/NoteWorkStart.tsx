@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useReadingDetail} from './ReadingDetailContext';
 import {Icon} from '../../src/components/ui/Icon';
 import {makeSelection,type NoteSelection} from '../../src/data/knowledgeNotes';
@@ -14,6 +14,8 @@ export interface WorkActions {
 export function NoteWorkStart({body,onWrite,onDispatch,onRecall,renderDiscussion}:WorkActions&{body:string}){
   const [panel,show]=useState<'guide'|'send'|'discuss'|'closed'>(body.trim()?'closed':'guide');
   const reading=useReadingDetail();
+  const target=reading?.work.target;
+  useEffect(()=>{if(target){show('closed');pick(undefined);}},[target]);
   const guideButton=useRef<HTMLButtonElement>(null);
   const [scene,choose]=useState(0);
   const guide=writingGuides[scene];
@@ -32,6 +34,7 @@ export function NoteWorkStart({body,onWrite,onDispatch,onRecall,renderDiscussion
     requestAnimationFrame(()=>list.current?.children[end]?.scrollIntoView({block:'nearest'}));
   }
   function toggle(which:'guide'|'send'|'discuss'){
+    reading?.work.collapse(false);
     if(panel===which){pick(undefined);show('closed');return;}
     show(which);
     const only=which==='guide'?[]:workPassages(body);
@@ -42,11 +45,16 @@ export function NoteWorkStart({body,onWrite,onDispatch,onRecall,renderDiscussion
   }
   return <section className="qn-work-start" aria-label="从笔记开始">
     <div className="qn-work-tools">
-      <button type="button" onClick={()=>{show('closed');onWrite();}}><Icon name="bulb" size={17}/>记灵感</button>
+      <button type="button" onClick={()=>{reading?.work.collapse(false);show('closed');onWrite();}}><Icon name="bulb" size={17}/>记灵感</button>
       <button type="button" ref={guideButton} aria-expanded={panel==='guide'||discussing} onClick={()=>toggle('guide')}><Icon name="list-bullets" size={16}/>理思路</button>
+      {body.trim()&&<button type="button" aria-expanded={reading?.work.target?.id==='new'} onClick={e=>{
+        show('closed');
+        if(reading?.work.target?.id==='new')reading.work.collapse();
+        else reading?.open({kind:'work',id:'new',selection:reading.work.selection},e.currentTarget);
+      }}><Icon name="message-question" size={16}/>提问</button>}
       <button type="button" aria-expanded={panel==='send'} onClick={()=>toggle('send')}><Icon name="plane" size={16}/>发任务</button>
     </div>
-    {panel==='guide'&&<div className="qn-work-guide">
+    {panel==='guide'&&!reading?.work.target&&<div className="qn-work-guide">
       <div role="group" aria-label="选择写作场景">
         {writingGuides.map(({title},i)=><button type="button" key={title} aria-pressed={scene===i} onClick={()=>choose(i)}>{title}</button>)}
       </div>
@@ -56,7 +64,7 @@ export function NoteWorkStart({body,onWrite,onDispatch,onRecall,renderDiscussion
         <button type="button" onClick={()=>onWrite(guide.fields.map(([title])=>title))}>插入提纲<Icon name="arrow-right" size={14}/></button>
       </footer>
     </div>}
-    {(panel==='send'||discussing)&&<div className="qn-work-guide qn-work-passages">
+    {!reading?.work.target&&(panel==='send'||discussing)&&<div className="qn-work-guide qn-work-passages">
       <h3>{discussing?'想讨论哪段原文？':'用哪段原文发任务？'}</h3>
       {!discussing&&<p>也可以在正文选中多段文字，点纸飞机发送。</p>}
       {passages.length?<div ref={list} role="group" aria-label={discussing?'选择讨论原文':'选择任务原文'}>
@@ -74,7 +82,7 @@ export function NoteWorkStart({body,onWrite,onDispatch,onRecall,renderDiscussion
         </button>}
       </footer>}
       {discussing&&chosen&&picked&&renderDiscussion(picked,guide.question,id=>{
-        reading?.open({kind:'chat',id},guideButton.current??undefined);
+        reading?.open({kind:'work',id},guideButton.current??undefined);
         show('closed');pick(undefined);
       })}
     </div>}

@@ -22,6 +22,6 @@ export function NoteResultCard({resultKind,label,icon='message',title,contextTit
 
 export function ContinueInChat({onOpen}:{onOpen:(trigger:HTMLButtonElement)=>void}) {
   return <button type="button" className="qr-message-comment" onClick={event=>onOpen(event.currentTarget)}>
-    <Icon name="message" size={14}/>继续对话
+    <Icon name="message" size={14}/>继续追问
   </button>;
 }

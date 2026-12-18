@@ -19,8 +19,15 @@ try {
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
   const directory = '/fixture/旅行文档/换乘资料';
   await page.evaluate(path => { window.quandeckDesktop.chooseDirectory = async () => path; }, directory);
-  const capsule = page.locator('.qnr-layer .qnr-pill');
-  await capsule.click();
+  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const taskRow=work.locator('.qn-work-row[data-comment-kind=task]').first();
+  const capsule=taskRow.getByRole('button',{name:'查看任务详情'});
+  async function openTask(){
+    if(!await work.isVisible())await page.getByRole('tab',{name:'工作',exact:true}).click();
+    if(await taskRow.locator('.qn-work-open').getAttribute('aria-expanded')!=='true')await taskRow.locator('.qn-work-open').click();
+    await capsule.click();
+  }
+  await openTask();
   const reader = page.getByRole('dialog').filter({has:page.getByRole('tab',{name:'任务处理'})});
   await reader.getByText('第一版建议在大阪换乘。', { exact: true }).waitFor();
   const form = reader.getByRole('form', { name: '回复成果' });
@@ -47,7 +54,7 @@ try {
   await reader.getByText('第二版：早上九点从京都站出发。', { exact: true }).waitFor();
   await reader.getByRole('button', { name: '关闭任务面板' }).click();
   await capsule.waitFor();
-  await page.waitForFunction(()=>document.querySelector('.qnr-selection-result')?.dataset.unread==='false');
+  await taskRow.locator('[aria-label="有新回复"]').waitFor({state:'detached'});
   const evidence = await page.evaluate(async () => {
     const { projectId, taskId, base, other } = window.inboxTest;
     const source = await base.getProjectSnapshot(projectId);
@@ -65,7 +72,7 @@ try {
   assert(evidence.taskStillPresent);
   assert.equal(evidence.note, '旅行准备：比较京都到和歌山的路线。');
   // A real blocker is a request for input even when an older result exists.
-  await capsule.click();
+  await openTask();
   await reader.getByText('提修改意见', { exact: true }).click();
   await form.getByRole('textbox').fill('请结合这张路线图继续修改。');
   await form.getByRole('button', {name:'继续修改'}).click();
@@ -168,7 +175,7 @@ try {
   await restore.click();
   await alert.getByRole('button',{name:'标记提醒已处理'}).waitFor();
   await reader.getByRole('button',{name:'关闭任务面板'}).click();
-  await capsule.click();
+  await openTask();
   await alert.locator('.qi-problem').filter({hasText:reason}).first().waitFor();
   const technical = alert.locator('.qi-message p');
   assert.equal(await technical.isVisible(), false);
@@ -222,14 +229,14 @@ try {
     emit(runs[3],{status:'waiting_permission', request:{id:'test-confirm',kind:'permission',prompt:'测试执行需要用户确认'}});
     await api.flushRuntime();
   });
-  await capsule.click();
+  await openTask();
   const permission=reader.getByRole('button',{name:'前往权限设置'});
   await permission.click();
   const approval=page.getByRole('dialog',{name:'我的设置'});
   await approval.getByText('测试执行需要用户确认',{exact:true}).waitFor();
   await approval.getByRole('button',{name:'关闭我的设置'}).click();
   await capsule.waitFor();
-  if(!await reader.isVisible())await capsule.click();
+  if(!await reader.isVisible())await openTask();
   await permission.waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS: inline revision, prior versions, live blocker, keyboard disclosures, mobile layout, original screenshot, chosen result and document folder returned to the original session.');

@@ -63,66 +63,81 @@ try {
   const card=id=>page.locator('.qr-library-link[data-library-id="'+id+'"]');
   const trip=card('trip'), badge=trip.locator('.qnr-badge');
   const back=()=>page.getByRole('button',{name:'返回笔记库',exact:true}).click();
-  const reader=page.locator('.qr-reading-main');
+  const result=page.getByRole('region',{name:'任务结果'});
+  const messages=page.locator('.qr-message-list');
+  const history=result.getByLabel('选择历史回复');
   const drawer=page.locator('dialog.qps-task-drawer[open]');
   const close=()=>drawer.getByRole('button',{name:'关闭任务面板'}).click();
-  const openRow=async (name,scope=reader)=>{
-    const head=scope.locator('.qnr-record-head').filter({hasText:name}).first();
+  const openRow=async name=>{
+    await trigger.click();
+    await page.locator('.qr-reply-inbox').getByRole('button',{name:/全部记录/}).click();
+    const head=messages.locator('.qnr-record-head').filter({hasText:name}).first();
     await head.waitFor();
     if(await head.getAttribute('aria-expanded')!=='true')await head.click();
   };
   const trigger=page.locator('.qr-reply-trigger');
   const unread=async n=>trigger.locator('span[data-new="'+!!n+'"]').filter(n?{hasText:String(n)}:{}).waitFor();
-  const capsule=page.locator('.qnr-layer .qnr-selection-result');
+  async function leaveRecords(){
+    if(await messages.isVisible())await page.keyboard.press('Escape');
+    await messages.waitFor({state:'hidden'});
+    await back();
+  }
+  const pin=page.locator('.qn-comment-pin');
   await page.reload();
   await notes();
   assert.equal(await badge.innerText(),'2');
   assert.equal(await card('draft').locator('.qnr-badge').count(),0);
   await trip.click();
   await unread(2);
-  await capsule.waitFor();
-  assert.equal(await capsule.count(),1);
-  const end=await page.evaluate(async({p,task,body,text})=>{
+  await pin.waitFor();
+  assert.equal(await pin.count(),1);
+  const first=await page.evaluate(async({p,task,body,text})=>{
     const {resolveNoteRange}=await import('/src/components/knowledge/noteSelectionRange.ts');
     const s=await (await window.liveRepository()).getProjectSnapshot(p);
     const source=s.tasks[task].inputs[0].noteSource.selection;
     if(source.quote!==text)throw Error('wrong source');
     const range=resolveNoteRange(document.querySelector('.qd-writer-content'),document.querySelector('[data-note-source]'),body,source);
     if(!range?.toString().includes('京都多住一晚。')||!range.toString().includes('比较从京都去和歌山'))throw Error('missing paragraph');
-    return Array.from(range.getClientRects()).filter(r=>r.width>0).at(-1).toJSON();
+    return Array.from(range.getClientRects()).find(r=>r.width>0&&r.height>0).toJSON();
   },ids);
-  const box=await capsule.boundingBox();
-  assert(box.x>end.right && Math.abs(box.y+box.height/2-end.top-end.height/2)<24,JSON.stringify([end,box]));
+  const box=await pin.boundingBox();
+  assert(box.x>first.right && Math.abs(box.y+box.height/2-first.top-first.height/2)<24,JSON.stringify([first,box]));
   await page.screenshot({path:path.join(output,'note-receipt.png')});
-  await capsule.click();
+  await pin.click();
+  await result.locator('.qn-work-text').getByText('京都出发，在天王寺停留半天，再前往和歌山。',{exact:true}).waitFor();
+  assert.equal(await drawer.count(),0);
+  await unread(1);
+  await result.getByRole('button',{name:'查看任务详情'}).click();
   await drawer.getByText('方案 B · 京都经天王寺',{exact:true}).waitFor();
   await drawer.screenshot({path:path.join(output,'note-receipt-detail.png')});
   await close();await unread(1);
-  const earlier=reader.locator('.qnr-record').filter({hasText:'方案 A · 京都经大阪'}).first();
-  await openRow('方案 A · 京都经大阪');
+  assert.equal(await history.locator('option').count(),2);
+  await history.selectOption({index:1});
   await unread(0);
-  await earlier.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).waitFor();
-  assert.equal(await reader.getByText('独立任务的成果',{exact:true}).count(),0);
+  const earlier=result.locator('.qn-work-text').getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true});
+  await earlier.waitFor();
+  assert.equal(await page.getByText('独立任务的成果',{exact:true}).count(),0);
   await page.evaluate(async({task,p})=>{
     const api=await window.liveRepository();
     const r=await api.saveTaskOutput({taskId:task,projectId:p,title:'车票汇总',body:'## 换乘时刻\n\n| 出发 | 到达 |\n| --- | --- |\n| 京都 | 大阪 |\n\n[换乘说明](https://example.org/route)',status:'published'});
     if(!r.ok)throw Error(r.message);
   },ids);
   await unread(1);
-  await reader.locator('.qnr-record-head').filter({hasText:'车票汇总'}).waitFor();
-  assert.equal(await earlier.locator('.qnr-record-head').getAttribute('aria-expanded'),'true');
-  await earlier.getByText('从京都出发，在大阪换乘一次，傍晚到和歌山。',{exact:true}).waitFor();
+  assert.equal(await history.locator('option').count(),3);
+  assert.equal(await history.evaluate(s=>s.selectedIndex),2);
+  await earlier.waitFor();
+  await result.getByRole('button',{name:'回到最新'}).waitFor();
   await page.reload();await notes();assert.equal(await badge.innerText(),'1');
-  await trip.click();await openRow('车票汇总');await unread(0);
-  await reader.getByRole('heading',{name:'换乘时刻'}).waitFor();
-  await reader.getByRole('cell',{name:'京都'}).waitFor();
-  assert.equal(await reader.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
+  await trip.click();await pin.click();await unread(0);
+  await result.getByRole('heading',{name:'换乘时刻'}).waitFor();
+  await result.getByRole('cell',{name:'京都'}).waitFor();
+  assert.equal(await result.getByRole('link',{name:'换乘说明'}).getAttribute('href'),'https://example.org/route');
   await back();await badge.waitFor({state:'hidden'});await card('weather').click();
   await openRow('确认到达当天的天气');
-  await reader.getByText(/截止日期 2020-01-01/).waitFor();
-  await reader.getByRole('button',{name:/处理提醒/}).click();
+  await messages.getByText(/截止日期 2020-01-01/).waitFor();
+  await messages.getByRole('button',{name:/处理提醒/}).click();
   await drawer.getByText(/确认到达当天的天气/).first().waitFor();
-  await close();await back();
+  await close();await leaveRecords();
   await page.evaluate(async({p,text})=>{
     const api=await window.liveRepository();
     const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
@@ -136,21 +151,19 @@ try {
   await badge.waitFor();
   for(const id of ['trip','draft']){
     await card(id).click();await openRow('相同事项已交给原任务');
-    await reader.getByText('相同事项已交给原任务',{exact:true}).first().waitFor();
-    await back();
+    await messages.getByText('相同事项已交给原任务',{exact:true}).first().waitFor();
+    await leaveRecords();
   }
   await page.evaluate(async()=>{
     const {mutateKnowledge}=await import('/src/data/knowledgeStore.ts');
     await mutateKnowledge(l=>{const n=l.notes.find(n=>n.id==='trip');n.body='我今天只写一段新的想法。';n.revision++;});
   });
   await trip.click();
-  const detached=page.locator('.qnr-detached button');
-  await detached.waitFor();assert.equal(await capsule.count(),0);
-  await detached.click();
-  const messages=page.locator('.qr-message-list');
-  await openRow('方案 A · 京都经大阪',messages);
+  await trigger.waitFor();
+  assert.equal(await pin.count(),0);
+  await openRow('方案 A · 京都经大阪');
   await messages.getByText(/从京都出发，在大阪换乘一次/).first().waitFor();
-  await back();
+  await leaveRecords();
   await page.evaluate(async({p,map})=>{
     const api=await window.liveRepository();
     const other=await api.createProject({name:'另一个项目'});
@@ -166,8 +179,8 @@ try {
   await card('map').locator('.qnr-badge').waitFor();
   await card('map').click();
   await openRow('请绘制换乘地图');
-  await reader.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
-  await reader.getByRole('button',{name:/处理提醒|在帮你管中查看任务/}).click();
+  await messages.getByText('模型暂不可用，请切换模型后重试。',{exact:true}).waitFor();
+  await messages.getByRole('button',{name:/处理提醒|在帮你管中查看任务/}).click();
   await drawer.getByText(/请绘制换乘地图/).first().waitFor();
   await drawer.getByText(/模型暂不可用/).first().waitFor();
   assert.deepEqual(errors,[]);

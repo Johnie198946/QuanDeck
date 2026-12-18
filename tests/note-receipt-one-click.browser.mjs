@@ -25,8 +25,14 @@ async function createPage(options = {}) {
 async function openReceipt(page) {
   await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
   await page.getByRole('button',{name:'旅行准备',exact:true}).click();
-  await page.locator('.qnr-layer .qnr-pill').click();
+  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  if(!await work.isVisible())await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const row=work.locator('.qn-work-row[data-comment-kind=task]').first();
+  if(await row.locator('.qn-work-open').getAttribute('aria-expanded')!=='true')await row.locator('.qn-work-open').click();
   const receipt=page.locator('dialog.qps-task-drawer[open]');
+  if(!await receipt.isVisible())await row.getByRole('button',{name:/^查看任务(详情)?$/}).first().click();
+  const processing=receipt.getByRole('tab',{name:'任务处理'});
+  if(await processing.getAttribute('aria-selected')!=='true')await processing.click();
   await receipt.getByRole('tab',{name:'任务处理',selected:true}).waitFor();
   await receipt.locator('.qi-detail').waitFor();
   return receipt;

@@ -59,12 +59,14 @@ try {
     await page.getByRole('button',{name:title,exact:true}).click();
   }
   const map=page.getByRole('tab',{name:'地图',exact:true});
-  const comments=page.getByRole('tab',{name:'批注',exact:true});
+  const comments=page.getByRole('tab',{name:'工作',exact:true});
   const calls=()=>page.evaluate(()=>window.calls);
   const answer=page.getByRole('dialog',{name:'选段回答'});
   async function openAnswer(){
     await comments.click();
-    await page.locator('[data-comment-id="answer:inns"].qn-comment-card').getByRole('button',{name:'回答详情'}).click();
+    await page.locator('.qn-work-row[data-comment-kind=question] .qn-work-open').first().click();
+    await page.locator('[data-work-turn="answer:inns"]').waitFor();
+    await page.locator('.qn-work-result').getByRole('button',{name:'回答详情'}).click();
     await answer.locator('.qs-stay-explorer').waitFor();
     assert.equal(await answer.locator('.qs-stay-tile').count(),3);
     await answer.locator('.qr-directions .q-map-static').scrollIntoViewIfNeeded();

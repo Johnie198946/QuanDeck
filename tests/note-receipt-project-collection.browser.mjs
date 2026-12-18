@@ -136,8 +136,10 @@ try {
   const scene=scenes[0], noteKey='quandeck.personal-knowledge.v1';
   const readNote=()=>page.evaluate(({noteKey,noteId})=>JSON.parse(localStorage.getItem(noteKey)).notes.find(n=>n.id===noteId),{noteKey,noteId:ids.noteId});
   const openReceipt=async()=>{
-    const card=editor.getByRole('region',{name:'任务回执 · '+scene.task,exact:true});
-    const head=card.locator('.qnr-record[data-kind="回复"] .qnr-record-head');
+    const work=page.getByRole('tab',{name:'工作',exact:true});
+    if(await work.getAttribute('aria-selected')!=='true')await work.click();
+    const card=page.locator('.qn-work-row').filter({hasText:scene.task});
+    const head=card.locator('.qn-work-open');
     if(await head.getAttribute('aria-expanded')!=='true')await head.click();
     return card;
   };
@@ -197,10 +199,9 @@ try {
   await page.reload();await moduleButton('帮你记').click();
   await page.getByRole('button',{name:noteName,exact:true}).click();
   card=await openReceipt();
-  assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),1,'正文内可修订，无需打开消息面板');
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
-  const comment=page.locator('article[data-result-kind="task"][data-comment-id]').filter({hasText:scene.ask});
-  await comment.getByRole('button',{name:'查看任务详情'}).click();
+  assert.equal(await card.getByRole('button',{name:'编辑回执'}).count(),1,'工作栏可直接修订回执副本');
+  await card.getByText('原文与反馈',{exact:true}).click();
+  await card.getByRole('button',{name:'查看回执'}).click();
   const details=page.locator('.qr-message-list .qnr-record[data-clip-task="'+ids.tasks[0]+'"]');
   await details.getByRole('button',{name:'编辑回执'}).click();
   const draft=details.getByRole('textbox',{name:'编辑这篇笔记中的回执'});
@@ -223,8 +224,8 @@ try {
   await favorite.waitFor({state:'detached'});
   const late=(await readNote()).records.find(row=>row.receiptSource.quote===excerpt);
   assert.ok(late.receiptSource.offset>(await readNote()).expansions.at(-1).receiptSource.offset);
-  const other=editor.getByRole('region',{name:'任务回执 · '+scenes[1].task,exact:true});
-  await other.locator('.qnr-record-head').first().click();
+  const other=page.locator('.qn-work-row').filter({hasText:scenes[1].task});
+  await other.locator('.qn-work-open').click();
   assert.ok(!(await other.innerText()).includes(editedText));
 
   async function openProject(projectName) {

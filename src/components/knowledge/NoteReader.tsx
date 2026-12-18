@@ -5,7 +5,7 @@ import { createPortal, flushSync } from 'react-dom';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { locateSelection, type KnowledgeLibrary, type NoteExpansion } from '../../data/knowledgeNotes';
-import { previewAnswerSelection } from '../../../ui/workbench/answerAnchor';
+import { previewAnswerSelection } from '../../data/answerAnchor';
 import {FlightItineraryCard} from '../../../ui/workbench/CheckFlight';
 import {NoteRoutePreview} from '../../../ui/workbench/NoteRouteBlock';
 import { findIdeaPassage, isCardCode, readableBlocks } from '../../../ui/workbench/NoteBlocks';

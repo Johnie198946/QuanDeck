@@ -5,7 +5,8 @@ import type { GoogleNoteRoute, RuntimeAttachmentPreview } from '../../src/integr
 import type { DocumentMapRoute } from '../../src/data/maps/documentMapRoutes';
 import type { ReadingLocation } from '../../src/data/maps/readingPlace';
 
-export type ReadingView = {kind:'chat';id?:string} | {kind:'comments'; id?:string;reveal?:boolean} | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; stayList?:ReceiptPlace[];staySection?:'map'|'rooms'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
+export type WorkTarget={id:string; label?:string; exact?:boolean; selection?:import('../../src/data/knowledgeNotes').NoteSelection};
+export type ReadingView = ({kind:'work'} & WorkTarget) | {kind:'updates';line?:number;updateIds?:string[];pin?:string} | {kind:'messages';receiptIds?:string[]} | ({kind:'place'; stayList?:ReceiptPlace[];staySection?:'map'|'rooms'; presentation?:'guide'|'map'; readOnly?:boolean; routeOnly?:boolean; mapRoute?:GoogleNoteRoute} & ReadingLocation) |
   {kind:'calendar'} | {kind:'image';id?:string} | {kind:'files';id?:string;preview?:RuntimeAttachmentPreview};
 interface ReadingContext {
   selectedStay?:string;
@@ -14,16 +15,20 @@ interface ReadingContext {
   routeReader?:ReturnType<typeof import('./map/useReadingRoute').useReadingRoute>;
   routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];
   stageRouteCard?:(key:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;
-  open:(view:ReadingView,trigger?:HTMLElement)=>void; chatActive?:boolean; chatHost?:HTMLElement|null; chatTarget?:string; cover?:string; title:string; setTitle:(title:string)=>void;
-  readReceipt?:(row:import('../../src/data/noteReceipts').NoteReceipt,trigger:HTMLElement,mode?:'chat')=>void;
-  work?:import('./NoteWorkPanel').WorkPanelActions&{
+  open:(view:ReadingView,trigger?:HTMLElement)=>void; cover?:string; title:string; setTitle:(title:string)=>void;
+  readReceipt?:(row:import('../../src/data/noteReceipts').NoteReceipt,trigger:HTMLElement,mode?:'work')=>void;
+  work:import('./NoteWorkPanel').WorkPanelActions&{
+    index:import('../../src/data/projections/noteWorkThreads').WorkThreads;
+    target?:WorkTarget; thread?:import('../../src/data/projections/noteWorkThreads').WorkThread;
+    turn?:import('../../src/data/projections/noteWorkThreads').WorkTurn;
+    panelId:string;
+    projects:import('../../src/data/types').Snapshot[];
     groups:import('../../src/data/projections/noteWork').NoteWorkGroup[];
-    note:import('../../src/data/knowledgeNotes').KnowledgeNote;body:string;active:boolean;back?:()=>void;
+    note:import('../../src/data/knowledgeNotes').KnowledgeNote;body:string;active:boolean;collapse:(restore?:boolean)=>void;
   };
-  taskProgress?:import('react').ReactNode;
   runningTasks?:ReturnType<typeof import('../../src/components/knowledge/NoteTaskProgress').noteTaskProgress>;
-  commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer:(id:string)=>Promise<void>;
-  commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentTarget?:{id:string;reveal?:boolean}; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
+  insertCommentAnswer:(id:string)=>Promise<void>;
+  setCommentRoutes:(routes:DocumentMapRoute[])=>void;
   configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;
 }
 export const ReadingDetailContext=createContext<ReadingContext|undefined>(undefined);

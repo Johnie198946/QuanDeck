@@ -33,24 +33,29 @@ try{
      const r=document.createRange();r.setStart(n,at);r.setEnd(n,at+phrase.length);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);break;}
  },{phrase,answer});
  await page.getByRole('button',{name:'就这段提问',exact:true}).click();
- const form=page.getByRole('dialog',{name:'就这段提问'});
+ const form=page.getByRole('region',{name:'就这段提问'});
  await form.getByRole('textbox',{name:'补充问题'}).fill('给我两种走法');
  await form.getByRole('button',{name:'发送问题'}).click();
- const card=page.getByRole('dialog',{name:'选段回答'});
- await card.getByRole('table').first().waitFor();
- assert.ok(!(await page.locator('.qd-note-edit-head').innerText()).includes('室内活动'));
- assert.equal(await card.locator('strong').filter({hasText:'先换室内活动'}).count(),1);
+ const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+ const live=work.locator('[data-stream-snapshot]');
+ await live.getByRole('table').first().waitFor();
+ assert.ok(!(await page.locator('.qr-reading-page-head').innerText()).includes('室内活动'));
+ assert.equal(await live.locator('strong').filter({hasText:'先换室内活动'}).count(),1);
  await page.evaluate(()=>window.finishSyntheticAnswer());await page.waitForFunction(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.some(n=>n.expansions?.some(e=>e.answer.includes('室内活动'))));
+ const card=work.getByRole('region',{name:'笔记回答'});
+ await card.getByRole('table').waitFor();
+ await live.waitFor({state:'detached'});
  for(const width of [1320,390,320]){
    await page.setViewportSize({width,height:840});await card.scrollIntoViewIfNeeded();
    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    const box=await card.boundingBox(),table=await card.getByRole('region',{name:'回答表格'}).boundingBox();
-   assert.ok((await editor.innerText()).includes(phrase));
+   assert.ok(await page.locator('.qd-writer-content').evaluate((el,phrase)=>el.textContent.includes(phrase),phrase));
    assert.ok(table.x>=box.x && table.x+table.width<=box.x+box.width+1);
    assert.ok(box.x>=0 && box.x+box.width<=width+1);
    await page.screenshot({path:path.join(out,'answer-'+width+'.png')});
  }
- await page.keyboard.press('Escape');
+ await card.getByRole('textbox',{name:'追问'}).press('Escape');
+ await editor.waitFor();
  await card.waitFor({state:'hidden'});
  const entry=await page.evaluate(()=>JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.at(-1));
  assert.equal(entry.selection.quote,phrase);

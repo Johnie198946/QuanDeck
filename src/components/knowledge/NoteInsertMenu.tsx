@@ -36,7 +36,7 @@ export function NoteInsertMenu({ disabled, onPlace, onPicture, onAttach, onLink,
   ];
   if(onPlace) options.splice(3,0,['地址','pin',() => insert(onPlace)]);
   return <div className="qd-writer-tools qd-insert-tools">
-    <button type="button" className="qn-insert-button" disabled={disabled} popoverTarget={id} aria-haspopup="dialog">
+    <button type="button" className="qn-insert-button" aria-label="插入" title="插入" disabled={disabled} popoverTarget={id} aria-haspopup="dialog">
       <Icon name="plus" size={15}/>插入<Icon name="chevron-down" size={13}/>
     </button>
     <div ref={popup} id={id} className="qn-insert-popup" popover="auto" role="dialog" aria-label="插入内容"

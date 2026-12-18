@@ -54,7 +54,8 @@ try {
     await page.reload();
     await library.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   }
   async function setReply(reply,card){
     await page.evaluate(async ({projectId,reply,card})=>{
@@ -67,11 +68,14 @@ try {
     },{projectId,reply,card});
     await openComments();
   }
-  const answer=page.locator('[data-comment-kind="task"] .qn-comment-body');
+  const answer=page.locator('[data-comment-kind="task"] .qn-work-text');
   const ticket=answer.locator('.qfc-agent');
   await openComments();
   await ticket.waitFor();
-  assert.match(await page.locator('[data-comment-kind="task"] .qn-comment-quote').first().innerText(),/深圳或者香港.*东京或者大阪/);
+  const reference=page.locator('.qn-work-secondary');
+  await reference.locator('summary').first().click();
+  assert.match(await reference.locator('.qn-work-quote').first().innerText(),/深圳或者香港.*东京或者大阪/);
+  await reference.locator('summary').first().click();
   const original=answer.locator('.qnr-original-reply > summary');
   assert.equal(await answer.locator('.qnr-original-reply[open]').count(),0);
   await page.getByRole('button',{name:'查看当天全部航班'}).click();
@@ -247,14 +251,14 @@ try {
   assert.equal(await plans.count(),1);
   assert.equal(await choices.count(),3);
   await plans.getByRole('button',{name:'下一方案'}).press('Enter');
-  await page.waitForFunction(()=>document.querySelector('.qn-comment-body .qfp-rail').scrollLeft>0);
+  await page.waitForFunction(()=>document.querySelector('.qn-work-text .qfp-rail').scrollLeft>0);
   assert.match(await choices.last().innerText(),/QA611/);
   await plans.getByRole('button',{name:'上一方案'}).click();
   await plans.evaluate(el=>el.style.width='305px');
-  await page.waitForFunction(()=>document.querySelector('.qn-comment-body .qfp-option').offsetWidth===305);
+  await page.waitForFunction(()=>document.querySelector('.qn-work-text .qfp-option').offsetWidth===305);
   assert.ok(await choices.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth)));
   await plans.getByRole('button',{name:'下一方案'}).click();
-  await page.waitForFunction(()=>document.querySelector('.qn-comment-body .qfp-rail').scrollLeft>=305);
+  await page.waitForFunction(()=>document.querySelector('.qn-work-text .qfp-rail').scrollLeft>=305);
 
   const timetable={kind:'flights',from:'HKG',to:'KIX',date:'2034-02-04',
     offers:Array.from({length:12},(_,i)=>({

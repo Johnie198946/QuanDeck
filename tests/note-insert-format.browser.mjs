@@ -16,7 +16,11 @@ try {
   const panel = page.getByRole('dialog',{name:'插入内容'});
   const toolbar = page.getByRole('toolbar',{name:'笔记格式'});
   const button = name => toolbar.getByRole('button',{name,exact:true});
-  const openInsert = () => button('插入').click();
+  async function showTools(){
+    if(!await toolbar.isVisible())await editor.press('Alt+F10');
+    await toolbar.waitFor();
+  }
+  const openInsert = async () => {await showTools();await button('插入').click();};
   await page.addInitScript(() => {
     const key = 'quandeck.personal-knowledge.v1';
     if (localStorage.getItem(key)) return;
@@ -27,6 +31,7 @@ try {
   });
   await page.goto(origin);
   await nav('帮你记').click();
+  await page.getByRole('button',{name:'京都行程安排',exact:true}).click();
   async function selectWord(word, collapse=false) {
     await editor.evaluate((ed,{word,collapse}) => {
       ed.focus();
@@ -68,9 +73,9 @@ try {
   await strike.click();
   assert.deepEqual(await marked(),[]);
 
-  await selectWord('出发时间。',true);
+  await selectWord('出发时间。',true);await showTools();
   await strike.click();
-  await page.keyboard.insertText('旧安排');
+  await page.keyboard.insertText('旧安排');await showTools();
   await strike.click();
   await page.keyboard.insertText('新安排');
   assert.deepEqual(await marked(),['旧安排']);
@@ -110,9 +115,9 @@ try {
     JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(note => note.id === 'format').body);
   await editor.fill('');
   await insertRule();
-  await button('撤销').click();
+  await showTools();await button('撤销').click();
   assert.equal(await editor.locator('hr').count(),0);
-  await button('重做').click();
+  await showTools();await button('重做').click();
   assert.equal(await editor.locator('hr').count(),1);
   await reopen();
   assert.equal(await savedBody(),'---');
@@ -126,7 +131,7 @@ try {
   assert.equal(await savedBody(),'---\n\n分割线下的第一句。\n\n第二句也在下方。');
   assert.deepEqual(await editor.locator('hr ~ p').allTextContents(),['分割线下的第一句。','第二句也在下方。']);
   await editor.fill('上午安排');
-  await page.keyboard.press('End');
+  await selectWord('上午安排',true);
   await page.keyboard.press('Enter');
   await insertRule();
   await page.keyboard.insertText('下午安排');

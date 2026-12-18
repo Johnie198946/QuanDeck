@@ -39,9 +39,10 @@ try {
     await page.reload();
     await notes.click();
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   }
-  const panel=page.getByRole('tabpanel',{name:'批注'});
+  const panel=page.getByRole('tabpanel',{name:'工作'});
   const task=panel.getByRole('article',{name:'笔记任务进度'});
   const progress=task.getByRole('progressbar');
   await openNote();
@@ -53,17 +54,15 @@ try {
   await dialog.getByRole('tab',{name:'进展记录'}).waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  assert.equal(await page.getByRole('tab',{name:'工作',exact:true}).getAttribute('aria-selected'),'true');
   await progress.waitFor();
   assert.match(await task.innerText(),/已受理/);
   assert.ok(await task.locator('time').getAttribute('datetime'));
   assert.equal(await progress.getAttribute('aria-valuenow'),null);
-  assert.equal(await panel.locator('.qn-comment-body').count(),0);
-  assert.doesNotMatch(await panel.innerText(),/这篇笔记还没有批注/);
-  await page.getByLabel('筛选批注').selectOption('mine');
+  assert.equal(await panel.locator('.qn-work-text').count(),0);
+  await panel.locator('.qn-work-open[aria-expanded=true]').click();
   assert.equal(await task.count(),0);
-  assert.match(await panel.innerText(),/此筛选下没有批注/);
-  await page.getByLabel('筛选批注').selectOption('ai');
+  await panel.getByRole('button',{name:'查看执行进度'}).click();
   await progress.waitFor();
   await page.evaluate(async projectId=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -83,9 +82,9 @@ try {
   assert.doesNotMatch(await work.innerText(),/正在比较两个出发地|暂无回复|尚未派发/);
   await steps.click();
   await task.waitFor();
-  assert.ok(await task.evaluate(node=>document.activeElement===node));
+  assert.ok(await task.evaluate(node=>node.closest('[data-work-current]').contains(document.activeElement)));
   await task.getByText('正在比较两个出发地。').waitFor();
-  assert.equal(await panel.locator('.qn-comment-body').count(),0);
+  assert.equal(await panel.locator('.qn-work-text').count(),0);
   await openNote();
   await task.getByText('本轮已完成 2/5 步').waitFor();
   // A native dialog or a plain Agent message is not an approval request.
@@ -122,7 +121,7 @@ try {
   await settings.getByRole('region',{name:'操作授权'}).getByText('工具需要授权').waitFor();
   await settings.getByRole('button',{name:'关闭我的设置'}).click();
   assert.equal(await progress.count(),0);
-  assert.equal(await panel.locator('.qn-comment-body').count(),0);
+  assert.equal(await panel.locator('.qn-work-text').count(),0);
   assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await page.evaluate(async projectId=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
@@ -160,7 +159,7 @@ try {
       session.runtime.finalReplyId='reply';
     });
   },projectId);
-  await panel.locator('.qn-comment-body').getByText('已完成航班比较。').waitFor();
+  await panel.locator('.qn-work-text').getByText('已完成航班比较。').waitFor();
   assert.equal(await task.count(),0);
   assert.deepEqual(errors,[]);
   console.log('Note task progress, source requests, in-session handoff and final replies passed.');

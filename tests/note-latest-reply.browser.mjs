@@ -16,92 +16,44 @@ try {
   await page.reload();
   await library.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
   const editor=page.getByRole('textbox',{name:'笔记正文'});
-  const cards=editor.locator('.qnr-inline-receipt .qnr-record[data-kind="回复"]');
-  const latest=editor.locator('.qnr-inline-receipt .qnr-record[data-latest]');
-  await latest.getByText('最新回复',{exact:true}).waitFor();
-  assert.equal(await latest.getAttribute('data-clip-task'),latestTask);
-  assert.equal(await cards.count(),2);
-  assert.equal(await cards.locator('.qnr-project, .qnr-record-head strong, .qnr-badge-state').count(),0);
-  assert.match(await latest.locator('.qnr-record-head').getAttribute('aria-description'),/双城行程测试/);
-  assert.equal(await latest.getByLabel('未读',{exact:true}).count(),1);
-  assert.equal(await cards.first().locator('.qnr-excerpt').evaluate(el=>getComputedStyle(el).webkitLineClamp),'1');
-  assert.equal(await latest.locator('.qnr-excerpt').evaluate(el=>getComputedStyle(el).webkitLineClamp),'2');
-  const jump=page.locator('.qnr-latest-jump button');
-  await jump.waitFor();
-  assert.equal(await page.locator('.qr-reading-main').evaluate(el=>el.scrollTop),0);
-  // The list follows the document, including duplicate quotes. Scrolling alone
-  // must reveal both links, even for the folded, inactive conversation.
-  const panel=page.getByRole('tabpanel',{name:'批注',exact:true});
-  const rows=panel.locator(':scope > [data-comment-link]');
+  const rows=work.locator('.qn-work-row[data-comment-kind=task]');
+  const pins=page.locator('.qn-comment-pin[data-comment-kind=task]');
+  const first=rows.first().locator('.qn-work-open'),second=rows.last().locator('.qn-work-open');
+  await first.waitFor();
   assert.equal(await rows.count(),2);
-  assert.equal(await rows.first().locator('.qn-question-summary').getAttribute('aria-expanded'),'false');
-  assert.ok((await rows.last().getAttribute('data-comment-link')).includes(latestTask));
-  assert.equal(await rows.last().getAttribute('data-active'),'true');
-  const scroller=page.locator('.qr-reading-main');
-  const checkLinks=async()=>page.waitForFunction(()=>{
-    const cards=[...document.querySelectorAll('.qn-comments-scroll > [data-comment-link]')];
-    const paths=[...document.querySelectorAll('.qn-comment-connector[data-result-kind=task]')];
-    return paths.length===2 && cards.every((card,i)=>{
-      const id=card.dataset.commentLink;
-      const pin=[...document.querySelectorAll('.qn-comment-pin')].find(el=>el.dataset.commentId===id)?.getBoundingClientRect();
-      const [from,to]=paths[i].querySelectorAll('circle'),box=card.getBoundingClientRect();
-      return pin && paths[i].dataset.connectorId===id &&
-        Math.abs(+from.getAttribute('cx')-pin.right)<1 &&
-        Math.abs(+from.getAttribute('cy')-(pin.top+pin.height/2))<1 &&
-        Math.abs(+to.getAttribute('cx')-box.left)<1 &&
-        +to.getAttribute('cy')>=box.top && +to.getAttribute('cy')<=box.bottom;
-    });
-  });
-  await latest.evaluate(el=>el.scrollIntoView({block:'center'}));
-  await checkLinks();
-  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/qd-linked-panes.png'});
-  await scroller.evaluate(el=>el.scrollTop=0);
-  await page.locator('.qn-comment-connections').waitFor({state:'detached'});
-  await jump.click();
-  await jump.waitFor({state:'hidden'});
-  assert.equal(await latest.locator('.qnr-record-head').evaluate(el=>el===document.activeElement),true);
-  assert.equal(await latest.locator('.qnr-excerpt').innerText(),'第二次查询，甲城出发有直飞方案。');
-  await page.waitForFunction(()=>{
-    const line=document.querySelector('.qn-comment-connector[data-result-kind="task"] circle');
-    const card=document.querySelector('.qnr-inline-receipt .qnr-record[data-latest]');
-    return line && card && +line.getAttribute('cx')>=card.getBoundingClientRect().right;
-  });
-  if(process.env.QUANDECK_UI_OUTPUT)await page.locator('.qr-reading-main').screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/qd-clarity-left.png'});
-  const history=editor.getByRole('button',{name:/历史回复 1/});
-  await history.press('Enter');
-  assert.equal(await history.getAttribute('aria-expanded'),'true');
-  assert.equal(await cards.count(),3);
-  await checkLinks();
-  assert.match(await cards.first().innerText(),/上一轮回复/);
-  const previous=cards.filter({hasText:'上一轮回复。'});
-  await previous.locator('.qnr-record-head').click();
-  await previous.locator('.qnr-record-body').waitFor();
-  const turns=rows.first().locator('.qn-question-turn');
-  await turns.last().waitFor();
-  assert.equal(await turns.count(),1);
-  assert.match(await turns.first().innerText(),/上一轮回复/);
-  assert.equal(await rows.first().getByRole('combobox',{name:'选择历史回复'}).locator('option').count(),2);
-  await rows.first().getByRole('button',{name:'回到最新'}).click();
-  assert.match(await turns.first().innerText(),/第一次查询/);
-  const summary=rows.first().locator('.qn-question-summary');
-  await summary.click();
-  assert.equal(await turns.count(),0);
-  await previous.locator('.qnr-record-head').click();
-  await previous.locator('.qnr-record-head').click();
-  await turns.first().waitFor();
-  assert.equal(await summary.getAttribute('aria-expanded'),'true');
-  await history.click();
-  assert.equal(await cards.count(),2);
-  for(const marker of ['第一次查询','第二次查询']) {
-    const head=cards.filter({hasText:marker}).locator('.qnr-record-head');
-    if(await head.getAttribute("aria-expanded")==="true")await head.click();
-    await head.click();
-    await page.locator('[data-comment-id][data-active=true]').filter({hasText:marker}).waitFor();
-    await editor.locator('.qnr-record[data-expanded=true]').filter({hasText:marker}).locator('.qnr-record-head').click();
-  }
-  assert.equal(await latest.getAttribute('data-clip-task'),latestTask);
+  assert.equal(await editor.locator('.qnr-record').count(),0);
+  assert.equal(await work.locator('.qn-work-text').count(),0);
+  assert.match(await first.innerText(),/第一次查询/);
+  assert.match(await second.innerText(),/第二次查询/);
+  // Equal titles and quotes must still navigate to two separate task identities.
+  await pins.nth(1).waitFor();
+  assert.equal(await pins.count(),2);
+  const order=await pins.evaluateAll(list=>list.map((el,i)=>[el.getBoundingClientRect().top,i]).sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]));
+  const result=work.locator('.qn-work-text');
+  await pins.nth(order[0]).press('Enter');
+  await result.getByText(/第一次查询/).first().waitFor();
+  assert.equal(await first.getAttribute('aria-expanded'),'true');
+  const versions=work.getByLabel('选择历史回复');
+  await versions.selectOption({index:1});
+  await result.getByText('上一轮回复。',{exact:true}).waitFor();
+  assert.equal(await result.count(),1);
+  await work.getByRole('button',{name:'回到最新'}).press('Enter');
+  await result.getByText(/第一次查询/).first().waitFor();
+  await page.keyboard.press('Escape');
+  await pins.nth(order[0]).and(page.locator(':focus')).waitFor();
+  await pins.nth(order[1]).click();
+  const original=result.locator('.qnr-original-reply:not([open]) summary');
+  if(await original.count())await original.first().click();
+  await result.getByText(/第二次查询/).first().waitFor();
+  assert.equal(await result.getAttribute('data-clip-task'),latestTask);
+  assert.equal(await second.getAttribute('aria-expanded'),'true');
+  assert.equal(await result.getByRole('table').count(),1);
+  assert.equal(await first.getAttribute('aria-expanded'),'false');
+  assert.equal(await versions.count(),0);
+  assert.equal(await page.locator('.qn-comment-connections').count(),0);
+  if(process.env.QUANDECK_UI_OUTPUT)await page.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/latest-result.png'});
   // A follow-up is in progress. The last completed turn must remain readable,
   // without also presenting it as the new answer to the current request.
   await page.evaluate(async taskId=>{
@@ -120,17 +72,17 @@ try {
   await page.reload();
   await library.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  await editor.getByRole('progressbar').waitFor();
-  await latest.evaluate(el=>el.scrollIntoView({block:'center'}));
-  await latest.getByText('上次回复',{exact:true}).waitFor();
-  assert.equal(await latest.getByText('最新回复',{exact:true}).count(),0);
-  assert.match(await latest.innerText(),/第二次查询/);
-  assert.equal(await cards.first().locator('.qnr-kind').isVisible(),false);
-  if(process.env.QUANDECK_UI_OUTPUT)await scroller.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/qd-followup-left.png'});
-  await latest.locator('.qnr-record-head').press('Enter');
-  await latest.locator('.qnr-record-body').waitFor();
+  await work.locator('.qn-work-running').first().press('Enter');
+  await work.getByRole('progressbar').waitFor();
+  await work.getByText('上次回复',{exact:true}).waitFor();
+  assert.equal(await work.getByText('最新回复',{exact:true}).count(),0);
+  if(await original.count())await original.first().click();
+  assert.match(await result.innerText(),/第二次查询/);
+  assert.equal(await result.getAttribute('data-clip-task'),latestTask);
+  assert.equal(await result.count(),1);
+  if(process.env.QUANDECK_UI_OUTPUT)await work.screenshot({path:process.env.QUANDECK_UI_OUTPUT+'/followup-work.png'});
   assert.deepEqual(errors,[]);
-  console.log('Latest reply, document order, passive connectors, duplicate requests, keyboard history and jump passed.');
+  console.log('Latest reply, document order, passage navigation, duplicate requests, keyboard history and jump passed.');
 } finally {
   await browser.close();
 }

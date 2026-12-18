@@ -24,7 +24,7 @@ const select=async text=>{
  throw Error('missing selection');},text);
  await page.getByRole('button',{name:'就这段提问'}).click();
  if(text !== ask) await page.getByRole('textbox',{name:'补充问题'}).fill(text);
- await page.getByRole('button',{name:'问 AI 并追加'}).click();
+ await page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'}).click();
 };
 try{
  await page.exposeFunction('testWorkspaceAgent',async(input,library)=>{
@@ -39,37 +39,64 @@ try{
      }});
  });
  await page.goto(origin);const nav=page.getByRole('navigation',{name:'主导航'});await nav.waitFor();
- await page.evaluate(db=>{
+ // Saved cross-note reports still have interactive sources. Build those
+ // snapshots with the original projection and relay. A fresh question
+ // below must follow today's selected-passage context policy.
+ await page.evaluate(async({db,ask,other,at})=>{
+   const {queryWorkspace,workspaceEvidence,readWorkspaceLookup}=await import('/src/data/workspaceQuestion.ts');
+   const {makeSelection}=await import('/src/data/knowledgeNotes.ts');
+   const note=db.notes[0];
+   const selection=q=>makeSelection(note.body,note.body.indexOf(q),note.body.indexOf(q)+q.length);
+   const query=(q,forced)=>queryWorkspace({library:db,projects:[],noteId:note.id,selection:selection(q)},q,q,Date.parse(at),forced);
+   const relay=async(q,reads,lookup)=>window.testWorkspaceAgent({noteId:note.id,requestId:crypto.randomUUID(),question:q,
+     selection:selection(q),workspaceEvidence:workspaceEvidence(reads,lookup)},db);
+   const workspace=query(ask);
+   const one=await relay(ask,[workspace],true);
+   const lookup=await relay(other,[],true);
+   const additionalReads=readWorkspaceLookup(lookup.answer).map(forced=>query(other,forced));
+   const two=await relay(other,additionalReads,false);
+   note.expansions=[
+     {...one,id:'one',question:ask,at,selection:selection(ask),workspace},
+     {...two,id:'two',question:other,at,selection:selection(other),additionalReads}
+   ];
    const k='quandeck.personal-knowledge.v1';localStorage.setItem(k,JSON.stringify(db));
    window.quandeckDesktop={platform:'darwin',readKnowledge:async()=>localStorage.getItem(k),compareKnowledge:async(old,data)=>{if(localStorage.getItem(k)!==old)return false;localStorage.setItem(k,data);return true;},
      expandKnowledge:input=>window.testWorkspaceAgent(input,JSON.parse(localStorage.getItem(k)))};
    window.dispatchEvent(new Event('quandeck:personal-knowledge'));
- },db);
+ },{db,ask,other,at});
  await nav.getByRole('button',{name:'帮你记',exact:true}).click();
- const pick=async name=>{await page.getByRole('complementary',{name:'笔记列表'}).getByRole('button',{name:new RegExp(name)}).click()};
- await pick('工作随记');await select(ask);
+ const pick=async name=>{
+   const back=page.getByRole('button',{name:'返回笔记库'});
+   if(await back.isVisible())await back.click();
+   await page.getByRole('button',{name,exact:true}).click();
+ };
+ const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+ await pick('工作随记');
+ await work.getByRole('button',{name:'查看回答 · '+ask}).click();
  const card=page.getByRole('region',{name:'工作台查询结果'});await card.getByText('4 条任务还没画删除线',{exact:true}).waitFor();
  assert.equal(await card.locator('li').count(),4);assert.equal(await card.getByRole('heading',{level:4}).count(),2);
- await page.locator('[data-answer-id][data-anchored=true]').waitFor();
  const editorBox=page.getByRole('textbox',{name:'笔记正文'});
- const nextLineY=await editorBox.evaluate((el,word)=>{const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const text=walker.currentNode;const pos=text.data.indexOf(word);if(pos>=0){const range=document.createRange();range.setStart(text,pos);range.setEnd(text,pos+1);return range.getBoundingClientRect().top;}}},other);
  const resultBox=await card.boundingBox();
- assert.ok(resultBox.y + resultBox.height <= nextLineY+2,'answer appears before the next logical line even in one paragraph');
+ const editorFrame=await editorBox.boundingBox();
+ assert.ok(resultBox.x>=editorFrame.x+editorFrame.width,'the result stays alongside the source');
+ assert.equal(await work.getByRole('region',{name:'笔记回答'}).count(),1);
+ assert.equal(await editorBox.getByRole('region',{name:'工作台查询结果'}).count(),0);
  await page.screenshot({path:path.join(output,'workspace-query.png')});
  await card.getByRole('button',{name:/调整表格行高/u}).click();
  await page.waitForFunction(()=>document.querySelector('[aria-label="笔记标题"]')?.value==='帮你记问题记录' && !!CSS.highlights.get('qd-recalled-passage')?.size);
  assert.match(await page.evaluate(()=>[...CSS.highlights.get('qd-recalled-passage')][0].toString()),/调整表格行高/);
  assert.match(prompts[0],/"全部条目数":6,"未完全划线项数":4/u);assert.doesNotMatch(prompts[0],/无关的私密背景/);assert.match(prompts[0],/确认入住时间/);
- await pick('工作随记');await select(other);
- const second=page.locator('[data-answer-id]').filter({has:page.locator('strong').filter({hasText:other})});
+ await pick('工作随记');await work.getByRole('button',{name:'查看回答 · '+other}).click();
+ const second=work.getByRole('region',{name:'笔记回答'});
  await second.getByText('在东门集合。',{exact:true}).waitFor();
  assert.equal(requests[1].workspaceEvidence.reads.length,0);
  assert.deepEqual(requests[2].workspaceEvidence.reads.map(r=>r.area),['search','ideas']);
  assert.equal(await second.getByRole('region',{name:'工作台查询结果'}).count(),2);
  await second.getByRole('button',{name:'集合顺序'}).click();
- await page.getByRole('heading',{name:'卡片详情'}).waitFor();
+ await page.getByRole('heading',{name:'节点设置',exact:true}).waitFor();
+ assert.match(await page.locator('body').innerText(),/集合顺序/);
  await nav.getByRole('button',{name:'帮你记',exact:true}).click();await pick('工作随记');
  await select(translation);await page.getByText('Translate into English.',{exact:true}).waitFor();
  assert.equal(requests.at(-1).workspaceEvidence,undefined);assert.deepEqual(errors,[]);
- console.log('PASS 全笔记精确计数、行内分组、点原句高亮、未知问法按需补查两个模块、灵感卡定位、翻译零工作台数据。真实中转与浏览器，模型回执使用固定样例。');
+ console.log('PASS 全笔记精确计数、历史回复中的来源分组、点原句高亮、保留两组补查记录、灵感卡定位、翻译零工作台数据。真实中转与浏览器，模型回执使用固定样例。');
 } finally{await browser.close();}

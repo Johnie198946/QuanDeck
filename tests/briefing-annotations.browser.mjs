@@ -62,13 +62,12 @@ try {
   await nav.waitFor().catch(async e=>{throw Error(e.message+' '+await page.locator('body').innerText());});
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'GITEX',exact:true}).click();
-  const sidebar=page.getByRole('complementary',{name:'笔记地图与批注'});
-  const receipt=page.locator('.qnr-inline-receipt .qnr-record[data-result-kind="task"]');
-  await sidebar.getByRole('tab',{name:'批注',exact:true}).click();
-  await receipt.locator('.qnr-record-head').click();
-  assert.equal(await receipt.getByRole('button',{name:'在批注中继续'}).count(),0);
-  const active=sidebar.locator('.qn-comment-card[data-active=true]');
-  await active.locator('button[aria-haspopup="dialog"]').filter({hasText:'gitex.html'}).first().click();
+  const sidebar=page.getByRole('complementary',{name:'笔记工作与地图'});
+  await sidebar.getByRole('tab',{name:'工作',exact:true}).click();
+  await sidebar.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
+  const active=sidebar.locator('.qn-work-row[data-work-current]');
+  assert.equal(await sidebar.locator('.qn-work-result').count(),1);
+  await active.locator('.qn-work-text').getByRole('button',{name:'预览附件：展会现场'}).click();
   const modal=page.getByRole('dialog',{name:/附件/});
   await modal.frameLocator('iframe.qd-html-document').getByText('AI 新品').first().evaluate(el=>{
     const range=new Range();range.selectNodeContents(el.firstChild);
@@ -88,7 +87,7 @@ try {
   const sideCount=active.getByRole('button',{name:'1 条批注',exact:true});
   await sideCount.hover();
   assert.match(await sideChips.innerText(),/展厅一/);
-  await active.locator('header').hover();
+  await active.locator('.qn-work-open').hover();
   await sideChips.waitFor({state:'hidden'});
   await sideCount.press('Enter');
   await sideChips.waitFor();

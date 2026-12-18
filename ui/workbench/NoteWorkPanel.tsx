@@ -1,19 +1,25 @@
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {RemovedAnswers} from '../../src/components/knowledge/AnswerDelete';
+import {NoteTaskProgress} from '../../src/components/knowledge/NoteTaskProgress';
+import {NoteWorkResult} from '../../src/components/knowledge/NoteWorkResult';
+import type {useNoteRevisionEdit} from '../../src/components/knowledge/useNoteRevisionEdit';
+import {noteCommentIcon} from '../../src/components/knowledge/NoteCommentKind';
+import {workTaskKey,type WorkThread} from '../../src/data/projections/noteWorkThreads';
+import {replyHighlights} from '../../src/data/projections/replyHighlights';
+import {WorkAnnotation} from './WorkAnnotation';
 import {InlineAttachmentPreview} from '../../src/components/runtime/AttachmentPreview';
 import {Icon} from '../../src/components/ui/Icon';
 import type {NoteTaskSource} from '../../src/components/knowledge/NoteTaskDialog';
 import type {OpenNoteReceipt} from '../../src/components/knowledge/NoteReceiptMarks';
-import type {KnowledgeNote} from '../../src/data/knowledgeNotes';
+import type {KnowledgeNote,NoteSelection,NoteExpansion} from '../../src/data/knowledgeNotes';
 import {isUnreadReceipt,receiptSelection} from '../../src/data/noteReceipts';
 import type {NoteTodo} from '../../src/data/noteTodos';
-import {noteQuestionThreads} from '../../src/data/noteQuestionThreads';
 import {materialTargets} from '../../src/data/projectTaskMaterials';
 import {readWorkDocument} from '../../src/data/workDocument';
 import {workTaskSource} from './workTaskSource';
 import {workDocuments,samePassageResults,type WorkText,type NoteWorkGroup,type NoteWorkRow} from '../../src/data/projections/noteWork';
 import type {ProjectCollectionItem} from '../../src/data/projections/projectSpaceCollection';
 import {resultExcerpt} from '../../src/data/resultExcerpt';
-import type {Snapshot} from '../../src/data/types';
 import {ProjectMaterialActions} from './ProjectMaterialActions';
 import {NoteWorkAgenda,type AgendaActions} from './NoteWorkAgenda';
 import {NoteWorkStart,type WorkActions} from './NoteWorkStart';
@@ -37,20 +43,33 @@ export function DailyNoteHeading({day,noteId,todos}:{day:string;noteId:string;to
 const WorkWebReport=lazy(()=>import('./WorkWebReport'));
 export interface WorkPanelActions extends WorkActions,AgendaActions {
   dispatched?:{projectId:string;taskId:string};
+  answers:NoteExpansion[];
+  selection?:NoteSelection;
+  revisionEdit:ReturnType<typeof useNoteRevisionEdit>;
+  ideaRuns:import('../../src/data/noteIdeaFlow').IdeaTaskRun[];
+  renderIdeaSidebar:(selected:string|undefined,open:(id:string)=>void,grouped:ReadonlySet<string>,only?:string)=>ReactNode;
+  onOpenAnswer:(id:string)=>void;
+  conversation:{
+    start:(select:(id:string)=>void,source?:NoteSelection,label?:string)=>ReactNode;
+    compose:(answer:NoteExpansion)=>ReactNode;
+    renderAnswer:(answer:NoteExpansion,current:boolean)=>ReactNode;
+    pending:{answerId:string;parentAnswerId?:string;question:string;status:ReactNode}[];
+  };
   todos:NoteTodo[];
   onOpen:OpenNoteReceipt;
   onNew:(source:NoteTaskSource)=>void;
   prepare:()=>Promise<unknown>;
 }
 interface Props extends WorkPanelActions {
-  note:KnowledgeNote;body:string;projects:Snapshot[];groups:NoteWorkGroup[];
+  note:KnowledgeNote;body:string;
 }
 
-export function NoteWorkPanel({dispatched,note,body,todos,projects,groups,onOpen,onNew,onRecall,onEdit,onComplete,linked,prepare,onWrite,onDispatch,renderDiscussion}:Props){
+export function NoteWorkPanel(){
+  const reading=useReadingDetail()!;
+  const {work}=reading;
+  const {target,index,note,body,projects,groups,todos,dispatched,onOpen,onNew,onRecall,onEdit,onComplete,linked,prepare}=work;
   const [dispatchId,highlight]=useState('');
-  const reading=useReadingDetail();
-  const questions=useMemo(()=>noteQuestionThreads(note.expansions.filter(a=>a.answer.trim()))
-    .sort((a,b)=>b.turns.at(-1)!.at.localeCompare(a.turns.at(-1)!.at)),[note.expansions]);
+  const root=useRef<HTMLDivElement>(null);
   const [showQuestions,moreQuestions]=useState(false);
   const [filter,filterBy]=useState<'all'|'attention'|'text'>('all');
   const tasks=groups.flatMap(group=>group.rows);
@@ -62,33 +81,77 @@ export function NoteWorkPanel({dispatched,note,body,todos,projects,groups,onOpen
     filterBy('all');
     highlight(dispatched.taskId);
   },[dispatched]);
+  const taskKeys=new Set(groups.flatMap(group=>group.rows.map(row=>workTaskKey(group.snapshot.project.id,row.taskId))));
+  const extra=index.threads.filter(t=>t.kind==='task'&&!taskKeys.has(t.key));
+  const questions=index.threads.filter(t=>t.kind==='question'||t.kind==='idea')
+    .sort((a,b)=>b.latest.at.localeCompare(a.latest.at));
+  const manual=index.threads.filter(t=>t.kind==='manual').sort((a,b)=>b.latest.at.localeCompare(a.latest.at));
+  const grouped=new Set(questions.flatMap(thread=>thread.ideaId?[thread.ideaId]:[]));
+  const ask=(id:string)=>reading.open({kind:'work',id});
+  const pending=work.conversation.pending.filter(item=>!item.parentAnswerId||!index.byId.has('answer:'+item.parentAnswerId));
+  const revealAll=showQuestions||!!work.thread&&questions.indexOf(work.thread)>=2;
+  const composing=target?.id==='new'||target?.id==='annotation';
+  const currentKey=work.thread?.key;
+  const lastRequest=useRef<typeof target>(undefined);
+  // The same scroll surface owns both the list and the expanded document.
+  // Reposition only on a deliberate choice, never as streamed text arrives.
+  useLayoutEffect(()=>{
+    const requested=lastRequest.current;
+    lastRequest.current=work.active?target:undefined;
+    if(!target||!work.active||!root.current)return;
+    // A pending reply can resolve while the user has returned to writing.
+    if(requested===target&&document.activeElement!==document.body&&!root.current.contains(document.activeElement))return;
+    const row=root.current.querySelector<HTMLElement>('[data-work-current]');
+    const panel=root.current.parentElement;
+    if(!row||!panel)return;
+    const bounds=panel.getBoundingClientRect(),rect=row.getBoundingClientRect();
+    if(rect.top<bounds.top||rect.bottom>bounds.bottom||composing)
+      panel.scrollTop+=rect.top-bounds.top-3;
+    if(!row.contains(document.activeElement)){
+      const focus=row.querySelector<HTMLElement>(composing?'textarea':'[data-progress-id],.qn-work-open,summary')??row;
+      focus.focus({preventScroll:true});
+    }
+  },[target,currentKey,work.active,composing]);
+  // A newer version can replace a long result. Start at its heading, but
+  // never move the editor caret or the scroll position of an explicit version.
+  const lastVersion=useRef<{key:string;id:string}>(undefined);
+  useLayoutEffect(()=>{
+    const row=root.current?.querySelector<HTMLElement>('[data-work-current]');
+    const pane=root.current?.parentElement,previous=lastVersion.current;
+    const current=work.turn&&currentKey?{id:work.turn.id,key:currentKey}:undefined;
+    lastVersion.current=current;
+    if(!current||!previous||current.key!==previous.key||current.id===previous.id||target?.exact||
+      !row||!pane||!work.active||!row.contains(document.activeElement))return;
+    pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-3;
+  },[work.turn?.id,currentKey,work.active,target?.exact]);
   const filterLabel={all:'全部任务',attention:'待处理 '+attention,text:'有结果'} as const;
-  return <div className="qn-work-content">
-    {!tasks.length&&!todos.length&&!questions.length&&<div className="qn-work-lead">
+  return <div className="qn-work-content" ref={root}>
+    {!tasks.length&&!todos.length&&!questions.length&&!manual.length&&!pending.length&&!extra.length&&!composing&&<div className="qn-work-lead">
       <div><h2>{body.trim()?'接着这篇笔记':'先记下一个想法'}</h2>
         <p>{body.trim()?'选段提问，或直接发任务':'自由写，也可以从提纲开始'}</p>
       </div>
       <ProgressTrail key={note.id} done={0} total={0} projectId={note.id}/>
     </div>}
-    <NoteWorkStart key={dispatchId} body={body} renderDiscussion={renderDiscussion} onWrite={onWrite} onRecall={onRecall} onDispatch={onDispatch}/>
-    {!!questions.length&&<section aria-label="想法与回答">
+    <NoteWorkStart key={dispatchId} {...work}/>
+    {composing&&<div data-work-current="" className="qn-work-compose">
+      {target.id==='annotation'?<WorkAnnotation key={JSON.stringify(target.selection)} selection={target.selection}/>:
+        <div className="qn-work-ask" role="region" aria-label={target.selection?"就这段提问":"提出问题"}>
+          <button type="button" className="qn-work-dismiss" aria-label="收起提问" onClick={()=>work.collapse()}><Icon name="close" size={16}/></button>
+          {work.conversation.start(ask,target.selection,target.label)}
+        </div>}
+    </div>}
+    {!!manual.length&&<WorkSection title="我的批注" items={manual}/>}
+    {work.renderIdeaSidebar(target?.id,ask,grouped)}
+    {(!!questions.length||!!pending.length)&&<section aria-label="想法与回答">
       <div className="qn-work-heading"><h3>想法与回答</h3>
-        {questions.length>2&&<button type="button" onClick={()=>moreQuestions(!showQuestions)}
-          aria-expanded={showQuestions}>{showQuestions?'收起':'查看全部 · '+questions.length}</button>}
+        {questions.length>2&&<button type="button" onClick={()=>{
+          if(revealAll&&work.thread&&questions.indexOf(work.thread)>=2)work.collapse(false);
+          moreQuestions(!revealAll);
+        }} aria-expanded={revealAll}>{revealAll?'收起':'查看全部 · '+questions.length}</button>}
       </div>
-      {questions.slice(0,showQuestions?undefined:2).map(({key,first,turns})=>{
-        const latest=turns.at(-1)!;
-        return <button key={key} type="button" className="qn-work-answer"
-          onClick={e=>{
-            onRecall(latest.selection);
-            reading?.open({kind:'chat',id:'answer:'+latest.id},e.currentTarget);
-          }}>
-          <Icon name="message" size={18}/>
-          <span><strong>{first.question}</strong><small>{resultExcerpt(latest.answer,100)}</small></span>
-          <small>{turns.length>1?turns.length+' 轮':''}</small>
-          <Icon name="chevron-right" size={15}/>
-        </button>;
-      })}
+      {pending.map(p=><div key={p.answerId} tabIndex={-1} data-work-current={target?.id==='answer:'+p.answerId||undefined}
+        className="qn-work-wait"><strong>{p.question}</strong>{p.status}</div>)}
+      {questions.slice(0,revealAll?undefined:2).map(t=><WorkEntry key={t.key} thread={t}/>)}
     </section>}
     {!!todos.length&&<NoteWorkAgenda note={note} body={body} todos={todos} projects={projects}
       onRecall={onRecall} onEdit={onEdit} onComplete={onComplete} linked={linked} prepare={prepare}
@@ -98,22 +161,72 @@ export function NoteWorkPanel({dispatched,note,body,todos,projects,groups,onOpen
         <h3>项目任务<small>已完成 {done}/{tasks.length}</small></h3>
         {tasks.length>1&&<label className="qn-work-filter">
           {filterLabel[filter]}<Icon name="chevron-down" size={13}/>
-          <select aria-label="筛选项目任务" value={filter} onChange={e=>filterBy(e.target.value as typeof filter)}>
+          <select aria-label="筛选项目任务" value={filter} onChange={e=>{work.collapse(false);filterBy(e.target.value as typeof filter);}}>
             {(['all','attention','text'] as const).map(key=><option key={key} value={key}>{filterLabel[key]}</option>)}
           </select>
         </label>}
       </div>
-      {!tasks.some(visible)&&<p className="qn-work-hint">{filter==='attention'?'没有待处理的任务':'还没有可用的文字结果'}</p>}
+      {!tasks.some(visible)&&!work.thread&&<p className="qn-work-hint">{filter==='attention'?'没有待处理的任务':'还没有可用的文字结果'}</p>}
       {groups.map(group=><WorkProject key={group.snapshot.project.id} group={group} body={body}
         dispatched={dispatched} onOpen={onOpen} onNew={onNew} onRecall={onRecall} visible={visible} note={note} todos={todos} prepare={prepare}/>)}
     </section>}
+    {!!extra.length&&<WorkSection title="其他结果" items={extra}/>}
+    <RemovedAnswers note={note} onRestore={id=>ask('answer:'+id)}/>
+  </div>;
+}
+
+function WorkSection({title,items}:{title:string;items:WorkThread[]}){
+  return <section aria-label={title}>
+    <div className="qn-work-heading"><h3>{title}</h3></div>
+    {items.map(thread=><WorkEntry key={thread.key} thread={thread}/>)}
+  </section>;
+}
+
+function WorkEntry({thread}:{thread:WorkThread}){
+  const reading=useReadingDetail()!;
+  const {work}=reading;
+  const manual=thread.kind==='manual';
+  const current=work.thread===thread;
+  const {latest,title}=thread;
+  const [editing,edit]=useState(false);
+  useEffect(()=>{if(!current)edit(false);},[current]);
+  const description=manual?latest.selection?.quote:replyHighlights(latest.text)[0]||resultExcerpt(latest.text,100);
+  const label=manual?'批注':latest.receipt?'结果':'回答';
+  const pending=work.conversation.pending.filter(p=>p.parentAnswerId&&work.index.byId.get('answer:'+p.parentAnswerId)===thread);
+  return <div data-work-thread={thread.key} className="qn-work-row" data-work-current={current||undefined} data-comment-kind={thread.kind}>
+    <div className="qn-work-line">
+      <button type="button" className="qn-work-open" aria-expanded={current}
+        aria-label={(current?'收起':'查看')+label+' · '+title}
+        onClick={e=>{
+          if(current){edit(false);work.collapse();}
+          else {edit(false);reading.open({kind:'work',id:latest.id},e.currentTarget);}
+        }}>
+        <span className="qn-work-icon" data-type={thread.kind}><Icon name={noteCommentIcon(thread.kind==='manual'?undefined:thread.kind)} size={17}/></span>
+        <span className="qn-work-description"><strong className="qn-work-task">{manual&&current?'我的批注':title}</strong>
+          {!current&&description&&<small>{description}</small>}</span>
+        {!current&&!!pending.length&&<small>回答中</small>}
+        {!current&&thread.turns.length>1&&<small>{thread.turns.length} 轮</small>}
+        <Icon name="chevron-down" size={15}/>
+      </button>
+    </div>
+    {current&&(manual?editing?<WorkAnnotation previous={latest} onDone={()=>edit(false)}/>:
+      <div className="qn-work-manual">
+        <p>{latest.text}</p>
+        {latest.selection&&<blockquote>{latest.selection.quote}</blockquote>}
+        <button type="button" onClick={()=>edit(true)}><Icon name="pencil" size={14}/>修改批注</button>
+      </div>:<>
+        {thread.ideaId&&work.renderIdeaSidebar(work.target?.id,id=>reading.open({kind:'work',id}),new Set(),thread.ideaId)}
+        <NoteWorkResult/>
+      </>)}
   </div>;
 }
 
 function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,onRecall,visible,todos,prepare}:
   Pick<Props,'dispatched'|'body'|'note'|'onOpen'|'onNew'|'onRecall'|'todos'|'prepare'>&{group:NoteWorkGroup;visible:(row:NoteWorkRow)=>boolean}){
   const {id:projectId,name}=snapshot.project;
-  const reading=useReadingDetail();
+  const reading=useReadingDetail()!;
+  const {work}=reading;
+  const [editHost,attach]=useState<HTMLSpanElement|null>(null);
   const project=useMemo(()=>[snapshot],[snapshot]);
   const [picks,pick]=useState<WorkText[]>([]);
   const [loading,load]=useState(''),[error,fail]=useState('');
@@ -124,7 +237,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
   const [destination,target]=useState<string>();
   const targets=useMemo(()=>new Set(rows.some(row=>row.attention)?materialTargets(snapshot).map(t=>t.id):[]),[snapshot,rows]);
   const recipient=rows.find(row=>row.taskId===destination);
-  const scoped=rows.filter(visible);
+  const scoped=rows.filter(row=>visible(row)||work.thread?.key===workTaskKey(projectId,row.taskId));
   const recent=dispatched?.projectId===projectId&&scoped.some(row=>row.taskId===dispatched.taskId)?dispatched.taskId:undefined;
   const recentRow=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -166,13 +279,16 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
   return <article className="qn-work-project" aria-label={name} hidden={!scoped.length&&!selecting}>
     <header><h4>{name}</h4>
       {(selecting||scoped.some(row=>row.material))&&<button type="button" aria-pressed={selecting}
-        onClick={()=>selecting?cancel():select(true)}><Icon name={selecting?'close':'check-square'} size={14}/>{selecting?'取消':'选用结果'}</button>}
+        onClick={()=>{work.collapse(false);selecting?cancel():select(true);}}><Icon name={selecting?'close':'check-square'} size={14}/>{selecting?'取消':'选用结果'}</button>}
     </header>
     {(selecting?rows:scoped).map(row=>{
       const {taskId,title,latest,material}=row;
+      const key=workTaskKey(projectId,taskId);
+      const liveRows=reading.runningTasks?.filter(r=>r.taskId===taskId&&r.project.project.id===projectId)??[];
+      const current=!selecting&&(work.thread?.key===key||work.target?.id===key||liveRows.some(t=>work.target?.id==='progress:'+t.key));
       const source=receiptSelection(row.anchor,body);
-      const runs=reading?.runningTasks?.filter(item=>item.taskId===taskId&&item.project.project.id===projectId);
-      const live=runs?.find(item=>item.pending)??runs?.at(-1);
+      const live=liveRows.find(item=>item.pending)??liveRows.at(-1);
+      const hasResult=current&&!!work.turn;
       const alert=row.request;
       const progress=writtenProgress(snapshot.tasks[taskId]).sort((a,b)=>b.at.localeCompare(a.at))[0];
       const edited=latest&&note.receiptEdits?.[latest.id]!==undefined;
@@ -181,18 +297,18 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const originals=selecting&&recipient!==row?workDocuments(row):[];
       const peers=!selecting&&source&&targets.has(taskId)?samePassageResults(rows,row):[];
       const locked=!!loading||stale||picks.length>=20&&!chosen;
-      const expanded=!selecting&&details===taskId;
+      const expanded=!selecting&&!current&&details===taskId;
       const canPick=!!(selecting&&material&&recipient!==row);
       const openLive=(trigger:HTMLElement)=>live?
-        reading?.open({kind:'comments',id:'progress:'+live.key},trigger):
-        alert?reading?.readReceipt?.(alert,trigger):task(taskId);
+        reading.open({kind:'work',id:key},trigger):
+        alert?reading.readReceipt?.(alert,trigger):task(taskId);
       const state=live?.progress.label??row.status;
       const excerpt=material?resultExcerpt(material.text,100):!row.done&&!live&&!alert&&
         (snapshot.tasks[taskId].sessionIds.length?'暂无回复':'尚未派发');
       const preview=expanded||selecting?excerpt:progress?.nextStep?'下一步 · '+progress.nextStep:progress?.text||excerpt;
-      const document=!selecting&&row.files?.length===1?row.files[0]:undefined;
+      const document=!selecting&&!current&&row.files?.length===1?row.files[0]:undefined;
       const label=canPick?'选用结果':latest?'查看'+latest.kind:'打开任务';
-      return <div className="qn-work-row" key={taskId} ref={recent===taskId?recentRow:undefined}
+      return <div className="qn-work-row" data-comment-kind="task" data-work-current={current||undefined} key={taskId} ref={recent===taskId?recentRow:undefined}
         data-recent={recent===taskId||undefined} data-state={row.attention?'attention':row.done?'done':'open'}
         data-picked={!!chosen||undefined} data-expanded={expanded||undefined}>
         <div className="qn-work-line">
@@ -202,12 +318,14 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
             <InlineAttachmentPreview runId={document.runId} attachment={document} compact/>
             {unread&&<i aria-label="有新回复"/>}
           </span>}
-          <button type="button" className="qn-work-open" aria-label={label+' · '+title}
+          <button type="button" className="qn-work-open" aria-label={(current?'收起结果':label)+' · '+title}
+            aria-expanded={!selecting&&(latest||live)?current:undefined}
             disabled={canPick&&locked} onClick={e=>{
               if(canPick){choose(material!,!chosen);return;}
+              reveal('');
+              if(current){work.collapse();return;}
               if(!latest){openLive(e.currentTarget);return;}
-              onRecall(source);
-              reading?.readReceipt?.(latest,e.currentTarget,'chat');
+              reading.open({kind:'work',id:'receipt:'+latest.id},e.currentTarget);
             }}>
             {!canPick&&!document&&<span className="qn-work-icon" data-type={row.attention?'question':row.files?.length?'file':latest?'text':'task'}>
               <Icon name={row.attention?'message-question':row.files?.length?'attachment':latest?'list-bullets':'check-square'} size={19}/>
@@ -215,18 +333,26 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
             </span>}
             <span className="qn-work-description">
               <strong className="qn-work-task">{title}</strong>
-              {preview&&<small>{(!progress||expanded||selecting)&&edited&&<b>已编辑 · </b>}{preview}</small>}
+              {!current&&preview&&<small>{(!progress||expanded||selecting)&&edited&&<b>已编辑 · </b>}{preview}</small>}
             </span>
-            {!selecting&&<span className="qn-work-status" title={state}>{row.done?<><Icon name="check" size={16}/><span className="qd-visually-hidden">{state}</span></>:state}</span>}
+            {!selecting&&!current&&<span className="qn-work-status" title={state}>{row.done?<><Icon name="check" size={16}/><span className="qd-visually-hidden">{state}</span></>:state}</span>}
           </button>
-          {!selecting&&<button type="button" className="qn-work-more" aria-expanded={expanded}
+          {current&&<>
+            <span ref={attach} className="qn-work-edit"/>
+            <button type="button" className="qn-work-more" aria-label="收起结果" title="收起结果" onClick={()=>work.collapse()}>
+              <Icon name="chevron-down" size={16}/>
+            </button>
+          </>}
+          {!selecting&&!current&&<button type="button" className="qn-work-more" aria-expanded={expanded}
             aria-label={'更多操作 · '+title} title="更多操作" onClick={()=>reveal(expanded?'':taskId)}>
             <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="currentColor">
               <circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="15" cy="8" r="1.4"/>
             </svg>
           </button>}
         </div>
-        {!selecting&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
+        {current&&!!liveRows.length&&<NoteTaskProgress tasks={liveRows} onOpen={onOpen}/>}
+        {hasResult&&<NoteWorkResult row={row} editHost={editHost}/>}
+        {!selecting&&(!current||!live)&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
           {live?.pending?'处理请求':live?live.progress.amount||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}
           <Icon name="arrow-right" size={13}/>
         </button>}
@@ -234,9 +360,9 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           <p><strong>进展</strong>{progress.text}</p>
           {progress.nextStep&&<p><strong>下一步</strong>{progress.nextStep}</p>}
         </div>}
-        {peers.length>0&&peers.length<=20&&<button className="qn-work-peers" type="button"
+        {!current&&peers.length>0&&peers.length<=20&&<button className="qn-work-peers" type="button"
           title="选用同一段原文派出的已完成结果，核对后补充到这个任务" onClick={()=>{
-            target(taskId);pick(peers);select(true);
+            work.collapse(false);target(taskId);pick(peers);select(true);
           }}><Icon name="reply" size={14}/>补充同段结果 · {peers.length}</button>}
         {(selecting||expanded&&!document)&&!!row.files?.length&&<div className="qn-work-files">{row.files.map(file=>
           <span key={file.runId+':'+file.path}>

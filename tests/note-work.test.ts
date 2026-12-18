@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {noteWorkThreads,workTaskKey} from '../src/data/projections/noteWorkThreads';
 import {workPassages} from '../src/data/noteWorkWriting';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {makeSelection,type KnowledgeNote} from '../src/data/knowledgeNotes';
@@ -52,6 +53,30 @@ assert.equal(rows.length,4,'identical titles and repeated sources must not colla
 const [ask]=rows,east=rows.find(r=>r.taskId==='east')!;
 assert.equal(ask.taskId,'ask');
 assert.equal(ask.replies,2,'public rounds appear once, excluding intermediate output');
+{
+  const first=makeSelection(body,0,5);
+  const sample={...note,annotations:[{id:'a',at,text:'记得确认人数',selection:first}],
+    receiptEdits:{[ask.latest!.id]:'笔记内修订'}};
+  const question={id:'a',at,question:'需要多久？',answer:'约半天',selection:first,sourceIds:[]};
+  const follow={...question,id:'b',at:'2026-09-22T10:00:00Z',parentAnswerId:'a',answer:'三小时'};
+  const threads=noteWorkThreads(sample,body,[follow,question],[...anchors,...anchors],groups);
+  assert.equal(threads.byId.has(workTaskKey(project.project.id,'removed')),false);
+  assert.equal(threads.threads.filter(thread=>thread.kind==='task').length,rows.length);
+  const task=threads.byId.get(workTaskKey(project.project.id,'ask'))!;
+  assert.deepEqual(task.turns.map(t=>t.text),['旧回复','笔记内修订']);
+  assert.equal(task.latest.receipt?.text,'请补充候选方案');
+  assert.equal(threads.byId.get('receipt:'+ask.latest!.id),task);
+  assert.equal(threads.byId.get('answer:a'),threads.byId.get('answer:b'));
+  assert.equal(threads.byId.get('answer:a')?.latest.text,'三小时');
+  assert.equal(threads.byId.get('manual:a')?.latest.text,'记得确认人数');
+  assert.equal(threads.threads.filter(row=>row.kind==='task'&&row.title===task.title).length>=3,true);
+  assert.notEqual(threads.byId.get(workTaskKey(project.project.id,'east')),task);
+  assert.notEqual(workTaskKey('a:b','c'),workTaskKey('a','b:c'));
+  assert.notEqual(workTaskKey('p','a'),workTaskKey('p','a','child'));
+  const changed=noteWorkThreads(sample,'重写了正文',[question],anchors,groups);
+  assert.equal(changed.byId.get('manual:a')?.latest.selection,undefined);
+  assert.equal(changed.byId.get(task.key)?.latest.text,'笔记内修订');
+}
 assert.equal(ask.attention,true);
 assert.equal(ask.done,false);
 assert.equal(rows.filter(r=>r.done).length,3);

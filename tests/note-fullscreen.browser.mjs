@@ -44,6 +44,7 @@ try {
       db.close();
     });
     await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你记'}).click();
+  await page.getByRole('button',{name:title,exact:true}).click();
     const editor=page.getByRole('textbox',{name:'笔记正文'});
     const open=page.getByRole('button',{name:'全屏阅读',exact:true});
     await editor.waitFor();
@@ -72,9 +73,10 @@ try {
     await file.scrollIntoViewIfNeeded();
     await file.getByText('Field note').waitFor();
     await file.getByRole('button',{name:'展开预览 现场记录.txt'}).click();
-    const preview=page.getByRole('dialog',{name:'现场记录.txt 预览'});
+    const preview=page.getByRole('dialog',{name:'附件'});
     await preview.getByText('Field note').waitFor();
-    await preview.getByRole('button',{name:'关闭预览'}).click();
+    await preview.getByRole('button',{name:/关闭/}).first().click();
+    await preview.waitFor({state:'hidden'});
     await reader.waitFor();
     await area.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
     await reader.getByText(/走到河岸尽头。.*这句刚刚补上/).waitFor();

@@ -48,7 +48,7 @@ async function openSelection(text) {
     throw Error('Synthetic excerpt missing');
   }, text);
   await page.getByRole('button', { name: '就这段提问' }).click();
-  return page.getByRole('dialog', { name: '就这段提问' });
+  return page.getByRole('region', { name: '就这段提问' });
 }
 
 async function taskCounts() {
@@ -196,17 +196,17 @@ try {
 
   await page.reload();
   await enterNotes();
-  await page.getByRole('tab', { name: '批注', exact: true }).click();
-  const answerCard = page.locator('.qn-comment-card[data-comment-id="answer:' + parent.id + '"]');
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await page.locator('.qn-work-row[data-comment-kind=question] .qn-work-open').first().click();
+  const answerCard = page.locator('.qn-work-result').filter({has:page.locator('[data-work-turn="answer:'+parent.id+'"]')});
   await answerCard.getByText(firstAnswer, {exact:true}).waitFor();
   assert.equal(await answerCard.getByText('本轮依据', {exact:true}).count(), 0);
   assert.equal(await answerCard.getByRole('button', {name:'查看所选原文'}).count(), 0);
   assert.deepEqual((await saved())[0].evidenceReceipt, parent.evidenceReceipt);
   await answerCard.getByRole('button', { name: '回答详情' }).click();
   const panel = page.getByRole('dialog', { name: '选段回答' });
-  await panel.getByRole('button', { name: '在批注中继续' }).click();
-  await answerCard.getByRole('button', { name: '继续对话' }).click();
-  const follow = page.getByRole('region', {name:'笔记对话'});
+  await panel.getByRole('button', { name: '继续追问' }).click();
+  const follow = page.getByRole('region', {name:'笔记回答'});
   await projectButton(follow).waitFor();
   assert.equal(await projectButton(follow).innerText(), projectName);
   await follow.getByRole('textbox', { name: '追问', exact: true }).fill('前面的方案要怎么验收？');
@@ -235,7 +235,7 @@ try {
   assert.equal(prompts[2].projectId, projectId);
   assert.ok(inputs[2].noteContext.after.includes(following), 'The desktop composer supplies the current note automatically');
   assert.ok(!prompts[2].prompt.includes('用户选中的原文上下文：'), 'Legacy context is not appended a second time');
-  await page.getByRole('button', { name: '关闭回答面板' }).click();
+  await page.locator('.qn-work-row[data-work-current] .qn-work-open').click();
   await askAnother(following, false);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].expansions.length === 4);
   assert.equal(inputs[3].discussionProjectId, undefined);

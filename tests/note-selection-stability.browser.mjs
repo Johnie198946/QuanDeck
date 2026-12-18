@@ -58,7 +58,7 @@ try {
  }
  assert.equal(await page.evaluate(()=>window.stats.mounts),1);
  await ask.click();
- await page.getByRole('dialog',{name:'就这段提问'}).waitFor();
+ await page.getByRole('region',{name:'就这段提问'}).waitFor();
  await page.keyboard.press('Escape');
  await ask.waitFor({state:'hidden'});
  await editor.evaluate(root=>{

@@ -67,7 +67,7 @@ try{
   await shot('discuss');
   assert.equal(sent.length,0);
   await button('发送问题',ask).click();
-  const thread=page.getByRole('region',{name:'笔记对话'});
+  const thread=work.getByRole('region',{name:'笔记回答'});
   await thread.getByText('先确定参观人数和场地承载量。').first().waitFor();
   await shot('guided-chat');
   assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
@@ -78,14 +78,14 @@ try{
   await follow.fill('那第一步呢？');await follow.press('Enter');
   await thread.getByText('先联系场地方，再确定人数。',{exact:true}).waitFor();
   assert.equal(sent.length,2);assert.ok(sent[1].parentAnswerId);
-  await button('返回工作',thread).click();
+  await button(/收起回答 · 选场地/,work).click();
   await work.getByText('2 轮',{exact:true}).waitFor();
-  await button(/先联系场地方/,work).click();
+  await button(/查看回答 · 选场地/,work).click();
   const latest=thread;
   await latest.getByText('先联系场地方，再确定人数。',{exact:true}).first().waitFor();
   await button('加入正文',latest).click();
   await button('已加入正文',latest).waitFor();
-  await button('返回工作',thread).click();await latest.waitFor({state:'hidden'});
+  await button(/收起回答 · 选场地/,work).click();await latest.waitFor({state:'hidden'});
   await writer.getByText(/先联系场地方/).first().waitFor();
   await page.evaluate(()=>{delete window.quandeckDesktop;});
   await button('记灵感',work).click();

@@ -20,9 +20,9 @@ export async function mountAnswerControls(){
   const root=createRoot(host);
   async function refresh() {
     const [note]=(await readKnowledge()).notes;
-    const rows=note.expansions.slice(0,2).map(answer=>h('article',{className:'qn-question-turn',key:answer.id},
+    const rows=note.expansions.slice(0,2).map(answer=>h('article',{className:'qd-note-expansion',key:answer.id},
       h('p',{},answer.question),h(AnswerDelete,{noteId:note.id,answer,onDeleted:refresh})));
-    root.render(h('section',{className:'qn-question-turns'},...rows,h(RemovedAnswers,{note,onRestore:refresh})));
+    root.render(h('section',{},...rows,h(RemovedAnswers,{note,onRestore:refresh})));
   }
   await refresh();
 }

@@ -55,9 +55,13 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
     return formatFlight;
   },[turns,row,revision]);
   useLayoutEffect(()=>{
-    if(tail&&turns.at(-1)?.actor==='user'&&tail.parentElement)tail.parentElement.scrollTop=tail.parentElement.scrollHeight;
+    if(!tail||turns.at(-1)?.actor!=='user')return;
+    const section=tail.closest('.qn-work-result');
+    const composer=section?.querySelector('.qn-work-next');
+    if(composer?.contains(document.activeElement))
+      tail.lastElementChild?.scrollIntoView({block:'nearest'});
   },[turns.at(-1)?.id,tail]);
-  return <section className="qn-comment-chat" aria-label="任务对话">
+  return <section className="qn-comment-chat" aria-label="继续追问">
     {tail&&createPortal(turns.map(turn=>{
       const files=turn.files?.map(file=>file.name).join('、');
       const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}</>;

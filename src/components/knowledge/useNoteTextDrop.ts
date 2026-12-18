@@ -25,7 +25,7 @@ function editorPoint(editor:HTMLElement,x:number,y:number) {
   return range;
 }
 
-export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:DraftSession, apply:Apply, notify:(text:string)=>void) {
+export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:DraftSession, apply:Apply, notify:(text:string)=>void, revealEditor:()=>void) {
   useEffect(()=>{
     const layout=shell.current?.closest<HTMLElement>('.qr-reading-layout');
     const editor=shell.current?.querySelector<HTMLElement>('.qd-writer-content');
@@ -56,7 +56,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
       selectingEditor=editor!.contains(e.target);
       if(selectingEditor){remembered=undefined;return;}
       const surface=e.target.closest<HTMLElement>('.qd-answer-content,.qd-result-prose');
-      if(!surface || !surface.closest('.qr-reading-aside,.qn-comments-scroll') || !layout!.contains(surface) || editor!.getAttribute('aria-readonly')==='true')return;
+      if(!surface || !surface.closest('.qn-work-text') || !layout!.contains(surface) || editor!.getAttribute('aria-readonly')==='true')return;
       const selection=getSelection();
       if(!selection?.rangeCount || selection.isCollapsed)return;
       const source=selection.getRangeAt(0).cloneRange();
@@ -67,7 +67,7 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
       const body=session.view.body,pre=remembered?.body===body?remembered.range:undefined;
       const sourceStart={x:e.clientX,y:e.clientY},pointerId=e.pointerId;
       const main=editor!.closest<HTMLElement>('.qr-reading-main');
-      const overlay=!!main?.inert;
+      const overlay=main&&getComputedStyle(main).visibility==='hidden';
       let cursor=sourceStart, dwell:Point|undefined, anchor:Range|undefined, current:Range|undefined, replace:Range|undefined;
       let visual:ReturnType<typeof dropVisual>|undefined, timer:number|undefined, frame:number|undefined;
       // Keep the source selection when its text is pressed a second time.
@@ -112,7 +112,6 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
           visual=dropVisual(source,sourceStart.x,sourceStart.y);
           selection!.removeAllRanges();
           layout!.dataset.textDrop='true';
-          if(overlay && main)main.inert=false;
           frame=requestAnimationFrame(autoScroll);
         }
         if(event.cancelable)event.preventDefault();
@@ -122,7 +121,6 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
         if(visual && source.startContainer.isConnected && !selection!.rangeCount)selection!.addRange(source);
         disarm();if(frame!==undefined)cancelAnimationFrame(frame);
         visual?.close();delete layout!.dataset.textDrop;
-        if(overlay && main && layout!.hasAttribute('data-open') && matchMedia('(max-width:760px)').matches)main.inert=true;
         window.removeEventListener('pointermove',move,true);
         window.removeEventListener('pointerup',release,true);
         window.removeEventListener('pointercancel',end,true);
@@ -155,14 +153,14 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
         }
         remembered=undefined;
         const replacing=!target.collapsed;
-        if(overlay && main?.inert)layout!.querySelector<HTMLButtonElement>('.qr-reading-toggle[aria-expanded=true]')?.click();
+        if(overlay)revealEditor();
         landText(current,cursor.x,cursor.y,replacing);
         const oldBody=body;
         void apply(makeSelection(body,start,finish),markdown,{expectedBody:body}).then(()=>{
           const after=session.view.body;
           const insertedEnd=after.length-(oldBody.length-finish);
           // Wait for the editable Markdown to hydrate and, in narrow windows,
-          // for the closing drawer to finish restoring keyboard focus.
+          // for the stacked editor to be visible again.
           requestAnimationFrame(()=>{
             if(!mounted || owner!==interaction || session.view.body!==after)return;
             const range=resolveNoteRange(editor!,seed!,after,makeSelection(after,start,insertedEnd));
@@ -193,5 +191,5 @@ export function useNoteTextDrop(shell:RefObject<HTMLElement|null>, session:Draft
     layout.addEventListener('pointerdown',press,true);
     document.addEventListener('selectionchange',remember);
     return ()=>{mounted=false;cancel?.();delete editor!.dataset.dropSelection;document.removeEventListener('pointerdown',touched,true);document.removeEventListener('keydown',touched,true);layout.removeEventListener('keydown',keySelection,true);layout.removeEventListener('pointerdown',press,true);document.removeEventListener('selectionchange',remember);};
-  },[shell,session,apply,notify]);
+  },[shell,session,apply,notify,revealEditor]);
 }

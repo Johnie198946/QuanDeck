@@ -53,7 +53,7 @@ try {
   await page.getByRole('button',{name:'研究记录',exact:true}).click();
   const editor = page.getByRole('textbox',{name:'笔记正文'});
   const sidebar = page.locator('.qr-note-context');
-  const comments = sidebar.getByRole('tab',{name:'批注',exact:true});
+  const work = sidebar.getByRole('tab',{name:'工作',exact:true});
   const followUp = '周末的入口也在北楼吗？';
   async function readTask() {
     return page.evaluate(({projectId,taskId,sessionId}) => {
@@ -68,11 +68,10 @@ try {
   const before = await readTask();
   const accents = new Set();
   for (const [kind,body] of [['answer','材料报告'],['task','展厅报告']]) {
-    await comments.click();
-    const card = editor.locator('.qnr-record[data-result-kind="'+kind+'"]');
-    const head = card.locator('.qnr-record-head');
-    await head.waitFor();
-    if (await head.getAttribute('aria-expanded')!=='true') await head.click();
+    await work.click();
+    const row=sidebar.locator('.qn-work-row[data-comment-kind="'+(kind==='answer'?'question':'task')+'"]');
+    await row.locator('.qn-work-open').click();
+    const card = row.locator('.qn-work-result');
     const sourceFrame = card.frameLocator('.qd-html-document');
     await sourceFrame.getByRole('heading',{name:body}).waitFor();
     assert.deepEqual((await card.locator('.qd-html-document').getAttribute('sandbox')).split(' ').sort(),
@@ -87,12 +86,12 @@ try {
     });
     await card.getByRole('button',{name:'标记选段'}).click();
     await card.getByRole('textbox',{name:'选段注释'}).fill('核实入口');
-    const panelColor=await sidebar.locator('.qn-comment-card[data-result-kind="'+kind+'"] .qn-comment-author').first().evaluate(el=>getComputedStyle(el).color);
+    const panelColor=await row.locator('.qn-work-icon').evaluate(el=>getComputedStyle(el).color);
     await card.getByRole('button',{name:'加入回复'}).click();
-    // Joining a reply opens the same conversation for both result kinds.
-    const active = page.getByRole('region',{name:'笔记对话'});
+    const active = card;
     await active.waitFor();
-    assert.equal(await card.getByRole('button',{name:'继续对话',exact:true}).count(),1);
+    assert.equal(await row.locator('.qn-work-open').getAttribute('aria-expanded'),'true');
+    assert.equal(await editor.locator('.qnr-record').count(),0);
     assert.equal(await active.getByRole('button',{name:'确认这次回复'}).count(),kind==='task'?1:0);
     assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:'确认这次回复'}).count(),0);
     const reader = active.frameLocator('.qd-html-document').first();
@@ -112,9 +111,7 @@ try {
       }
       check();
     }));
-    assert.equal(await sidebar.getByRole('tab',{name:'对话',exact:true}).getAttribute('aria-selected'),'true');
-    const inlineColor = await card.locator('.qnr-kind').evaluate(el=>getComputedStyle(el).color);
-    assert.ok(inlineColor);
+    assert.equal(await work.getAttribute('aria-selected'),'true');
     accents.add(panelColor);
     const field = active.getByRole('textbox',{name:'追问',exact:true});
     await field.waitFor();
@@ -148,8 +145,8 @@ try {
       assert.deepEqual(marks[0].start,{path:[2,0],offset:0});
       assert.deepEqual(marks[0].end,{path:[2,1,0],offset:2});
       // Sending the first follow-up groups the original question and its replies.
-      await active.locator('.qpc-turn').last().getByText('入口已复核。',{exact:true}).waitFor();
-      assert.equal(await active.locator('.qpc-turn[data-turn]').count(),2);
+      await active.locator('.qn-work-text').getByText('入口已复核。',{exact:true}).waitFor();
+      assert.equal(await active.getByLabel('选择历史回复').locator('option').count(),2);
       await page.evaluate(()=>delete window.quandeckDesktop);
     }
     assert.deepEqual(await readTask(),before,'reading a result must not confirm, accept, or add input to the task');

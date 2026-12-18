@@ -56,9 +56,10 @@ async function verify(kind) {
 
   await open();
   if (kind !== 'legacy') {
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
     await page.locator('.qn-comment-pin[data-comment-id="answer:reply"]').click();
-    await page.locator('.qn-comment-card').getByRole('button',{name:'全文替换原选段'}).click();
+    await page.locator('.qn-work-result').getByText('原文与反馈',{exact:true}).click();
+    await page.locator('.qn-work-result').getByRole('button',{name:'全文替换原选段'}).click();
     await editor.getByText(second,{exact:true}).waitFor();
     await select('原定上午。');
     await page.keyboard.insertText(request);

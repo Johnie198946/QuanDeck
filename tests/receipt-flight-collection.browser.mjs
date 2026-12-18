@@ -71,7 +71,8 @@ try {
     await page.reload();
     await navigate('帮你记');
     await page.getByRole('button',{name:title,exact:true}).click();
-    await page.getByRole('tab',{name:'批注',exact:true}).click();
+    await page.getByRole('tab',{name:'工作',exact:true}).click();
+    await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   };
   const plans=page.locator('.qfp-plans:visible');
   const readOwner=()=>page.evaluate(async owner=>{

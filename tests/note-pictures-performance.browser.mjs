@@ -32,24 +32,29 @@ try {
           await new Promise(resolve=>setTimeout(resolve,12));
           return bytes;
         }};
-      document.addEventListener('click',e=>{if(e.target.closest('button')?.innerText.includes('帮你记')) window.openNoteAt=performance.now();},true);
+      document.addEventListener('click',e=>{if(e.target.closest('[data-library-id="long"]')) window.openNoteAt=performance.now();},true);
       const obs = new MutationObserver(()=>{
         if (!window.notePaint && document.querySelector('.qd-writer-content img')) requestAnimationFrame(()=>{window.notePaint ??= performance.now()-window.openNoteAt;});
       });
       obs.observe(document.body,{subtree:true,childList:true});
     },sizes);
     await page.getByRole('button',{name:'帮你记',exact:true}).click();
+    const article=page.getByRole('button',{name:'长笔记',exact:true});
+    await article.waitFor();
+    // Measure the article's cover and body separately from the directory thumbnail.
+    await page.evaluate(()=>{window.pictureReads.length=0;window.notePaint=0;});
+    await article.click();
     await page.waitForFunction(()=> document.querySelector('.qd-writer-content img')?.naturalWidth === 1280);
     await page.waitForTimeout(120);
     const first = await page.evaluate(()=>({reads:window.pictureReads.slice(),paint:Math.round(window.notePaint)}));
     const frames = await page.evaluate(async()=>{
-      const scroll = document.scrollingElement;
+      const scroll = document.querySelector('.qr-reading-main');
       const costs=[];
       let last=performance.now();
       for(let i=0;i<36;i++){
         await new Promise(requestAnimationFrame);
         const now=performance.now();costs.push(now-last);last=now;
-        scroll.scrollTop=(scroll.scrollHeight-innerHeight)*i/35;
+        scroll.scrollTop=(scroll.scrollHeight-scroll.clientHeight)*i/35;
       }
       return costs.sort((a,b)=>a-b)[Math.floor(costs.length*.95)];
     });

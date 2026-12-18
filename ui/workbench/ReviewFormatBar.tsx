@@ -20,6 +20,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
     function hide() {
       bar!.inert = true;
       delete bar!.dataset.floating;
+      delete shell!.dataset.passageStack;
     }
     function place() {
       frame = 0;
@@ -38,8 +39,12 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
         hide();
         return;
       }
-      const selectedCell = live?.collapsed && editor.contains(anchorNode ?? null)
-        ? anchorElement?.closest('td,th') : null;
+      // Focusing a numeric field moves Chromium's document selection to its label.
+      const cellRange = inCommands && ownedRange ? ownedRange : live;
+      const cellNode = cellRange?.startContainer;
+      const cellHost = cellNode instanceof Element ? cellNode : cellNode?.parentElement;
+      const selectedCell = cellRange?.collapsed && editor.contains(cellNode ?? null)
+        ? cellHost?.closest('td,th') : null;
       const atKeyboardCaret = !!keyboardCaret && (inCommands ||
         (live?.collapsed && live.startContainer === keyboardCaret.startContainer && live.startOffset === keyboardCaret.startOffset));
       if (live && editor.contains(live.commonAncestorContainer) && (!live.collapsed || selectedCell || atKeyboardCaret)) {
@@ -63,25 +68,41 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       const bottom = Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight), column?.bottom ?? Infinity) - 6;
       const rects = selectedCell ? [selectedCell.getBoundingClientRect()] : Array.from(ownedRange.getClientRects());
       if (atKeyboardCaret && !rects.some(rect => rect.height)) {
+        // An empty line at the caret may have no text rect. Anchor to the line
+        // itself so focusing Insert doesn't scroll the palette out of view.
+        const node = ownedRange.startContainer;
+        const line = node instanceof Element ? node : node.parentElement;
+        const rect = line?.getBoundingClientRect() ?? bounds;
         const padding = getComputedStyle(editor);
-        rects.push(new DOMRect(bounds.left + parseFloat(padding.paddingLeft), bounds.top + parseFloat(padding.paddingTop), 1, parseFloat(padding.lineHeight)));
+        const y = line === editor ? bounds.top + parseFloat(padding.paddingTop) : rect.top;
+        rects.push(new DOMRect(rect.left, y, 1, parseFloat(padding.lineHeight)));
       }
       const visible = rects.filter(r => r.height && (r.width || atKeyboardCaret) && r.bottom > top && r.top < bottom && r.right > left && r.left < right);
       if (!visible.length || right <= left) { hide(); return; }
 
-      bar.style.setProperty('--review-palette-width', (right - left) + 'px');
+      // Keep geometry in viewport pixels. Only convert when reading or
+      // assigning CSS lengths, including the app's text zoom.
+      const zoom = bar.currentCSSZoom || 1;
+      const px = (value:number) => value/zoom + 'px';
+      bar.style.setProperty('--review-palette-width', px(right-left));
+      bar.toggleAttribute('data-compact', right - left < 350 * zoom);
+      bar.toggleAttribute('data-tight', right - left < 288 * zoom);
       const first = visible[0];
-      const last = visible[visible.length - 1];
       const actions = shell.querySelector<HTMLElement>('.qd-passage-actions');
       const gap = 5;
-      const width = bar.offsetWidth, height = bar.offsetHeight;
-      const actionWidth = actions?.offsetWidth ?? 0, actionHeight = actions?.offsetHeight ?? 0;
+      const {width,height} = bar.getBoundingClientRect();
+      const actionRect = actions?.getBoundingClientRect();
+      const actionWidth = actionRect?.width ?? 0, actionHeight = actionRect?.height ?? 0;
       const stacked = !!actions && width + gap + actionWidth > right - left;
       const groupWidth = stacked ? Math.max(width, actionWidth) : width + (actions ? gap + actionWidth : 0);
-      const groupHeight = stacked ? height + gap + actionHeight : Math.max(height, actionHeight);
+      // Work actions and formatting form one palette near the selected text.
+      // Keep the passage row closest to the quote, above or below it.
+      const joined=stacked&&!!actions?.hasAttribute('data-work-selection');
+      const groupHeight = stacked ? height + (joined?0:gap) + actionHeight : Math.max(height, actionHeight);
       const x = Math.max(left, Math.min(first.left, right - groupWidth));
-      let above = first.top - groupHeight - gap;
-      let below = last.bottom + gap;
+      // A range may include a paragraph followed by its shorter glyph rect.
+      let above = visible.reduce((y,r)=>Math.min(y,r.top),first.top) - groupHeight - gap;
+      let below = visible.reduce((y,r)=>Math.max(y,r.bottom),first.bottom) + gap;
       // A narrow updated paragraph can wrap below the selection. Leave its
       // trailing update button reachable alongside the formatting commands.
       for (const pin of shell.querySelectorAll('.qr-change-pins button')) {
@@ -91,12 +112,17 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
         if (rect.bottom > below && rect.top < below + groupHeight) below = rect.bottom + gap;
       }
       const y = above >= top ? above : Math.max(top, Math.min(below, bottom - groupHeight));
-      const barY = stacked && above >= top ? y + actionHeight + gap : y;
-      bar.style.left = x + 'px';
-      bar.style.top = barY + 'px';
+      const barY = joined ? (above>=top?y:y+actionHeight) : stacked && above >= top ? y + actionHeight + gap : y;
+      if(joined){
+        shell.dataset.passageStack=above>=top?'above':'below';
+        shell.style.setProperty('--review-stack-width',px(width));
+      }else delete shell.dataset.passageStack;
+      bar.style.left = px(x);
+      bar.style.top = px(barY);
       if (actions) {
-        shell.style.setProperty('--review-actions-x', (stacked ? x : x + width + gap) + 'px');
-        shell.style.setProperty('--review-actions-y', (stacked ? (above >= top ? y : y + height + gap) : y + (groupHeight-actionHeight)/2) + 'px');
+        shell.style.setProperty('--review-actions-x', px(stacked ? x : x + width + gap));
+        const actionY=joined?(above>=top?y+height:y):stacked?(above>=top?y:y+height+gap):y+(groupHeight-actionHeight)/2;
+        shell.style.setProperty('--review-actions-y',px(actionY));
       }
       bar.inert = false;
       bar.dataset.floating = 'true';
@@ -154,6 +180,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
       resize.disconnect();
       changes.disconnect();
       drag.dispose();
+      delete shell.dataset.passageStack;
       document.removeEventListener('pointerdown', releaseCaret, true);
       document.removeEventListener('selectionchange', schedule);
       document.removeEventListener('focusin', schedule);

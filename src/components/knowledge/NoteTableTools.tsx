@@ -112,7 +112,12 @@ export function NoteTableTools({root, disabled, save}: {root:RefObject<HTMLDivEl
     {(['width','height'] as const).map((axis,i) => <label key={axis}>{i ? '行高' : '列宽'}
       <input type="number" aria-label={i ? '行高（像素）' : '列宽（像素）'} min={i ? minRowHeight : minCellWidth} max={maxCellSize}
         value={dimensions[axis]} onChange={e=>setDimensions({...dimensions,[axis]:e.target.value})}
-        onBlur={e=>setSize(axis,e.currentTarget)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/>
+        onBlur={e=>setSize(axis,e.currentTarget)} onKeyDown={e=>{
+          if(e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          root.current?.focus({preventScroll:true});
+          if(cell.isConnected) window.getSelection()?.collapse(cell,0);
+        }}/>
     </label>)}
     <button type="button" aria-label="恢复表格默认尺寸" title="恢复表格默认尺寸" onClick={()=>{
       const table = cell.closest('table'); if(table){applyTableSize(table);save();measure(cell);}

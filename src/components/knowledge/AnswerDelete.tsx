@@ -16,8 +16,9 @@ export function AnswerDelete({noteId,answer,onDeleted}:{
   const [error,setError]=useState('');
   const label=answer.parentAnswerId?'追问':'回答';
   useEffect(()=>{
-    const turn=trigger.current?.closest<HTMLElement>('.qr-chat-turn,.qn-question-turn,.qn-comment-card,.qn-reader-answer')
-      ?? trigger.current?.closest<HTMLElement>('.qd-note-expansion');
+    // The work row already hides secondary controls behind a disclosure.
+    if(trigger.current?.closest('.qn-work-secondary')){setVisible(true);return;}
+    const turn=trigger.current?.closest<HTMLElement>('.qr-chat-turn,.qn-reader-answer,.qd-note-expansion');
     if(!turn)return;
     let timer:number;
     function enter() {
@@ -54,7 +55,7 @@ export function AnswerDelete({noteId,answer,onDeleted}:{
       <Icon name="trash" size={16}/>
     </button>
     {open && createPortal(<ConfirmDialog destructive title={title+'？'} subject={answer.question.slice(0,100)}
-      text="保留原文、其他回答和收藏。可在批注的「已删除的回答」中恢复。"
+      text="保留原文、其他回答和收藏。可在工作栏的「已删除的回答」中恢复。"
       confirmLabel={'删除'+label} busy={busy} error={error}
       onConfirm={()=>void remove()} onClose={()=>setOpen(false)}/>,document.body)}
   </>;

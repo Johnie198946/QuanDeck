@@ -54,21 +54,32 @@ try {
   await page.waitForFunction(()=>document.querySelector('select[aria-label="段落样式"]').value==='p');
   assert.equal(await style.inputValue(),'p');
   await editor.evaluate(node=>getSelection().collapse(node,0));
-  const sidebar=page.getByRole('complementary',{name:'笔记详情分栏'});
-  await sidebar.getByRole('tab',{name:'更新',exact:true}).click();
-  assert.equal(await sidebar.getByText('执行回执测试消息',{exact:true}).count(),0);
-  await sidebar.getByRole('tab',{name:'消息',exact:true}).click();
-  await sidebar.getByText('执行回执测试消息',{exact:true}).waitFor();
-  assert.equal(await sidebar.getByText('删除旧字',{exact:true}).count(),0);
+  const trigger=page.locator('.qr-reply-trigger');
+  await trigger.click();
+  const inbox=page.locator('.qr-reply-inbox');
+  await inbox.getByRole('button',{name:/全部记录/}).click();
+  const messages=page.locator('.qr-message-list');
+  await messages.getByText('执行回执测试消息',{exact:true}).first().waitFor();
+  assert.equal(await messages.getByText('删除旧字',{exact:true}).count(),0);
+  await page.keyboard.press('Escape');
+  await messages.waitFor({state:'hidden'});
+  const work=page.getByRole('tabpanel',{name:'工作'});
+  await work.getByText('列表中的普通正文',{exact:true}).first().waitFor();
+  assert.equal(await work.getByText('执行回执测试消息',{exact:true}).count(),0);
+  assert.equal(await editor.getByText('删除旧字',{exact:true}).count(),0);
   await editor.locator('[data-note-picture-grid="4"]').waitFor();
   await editor.locator('[data-note-picture-grid="2"]').waitFor();
+  const sidebar=page.getByRole('dialog',{name:'图片',exact:true});
   await editor.getByRole('button',{name:'放大图片，样例 2.png',exact:true}).click();
   await sidebar.getByRole('button',{name:'收起图片，样例 2.png',exact:true}).waitFor();
   await sidebar.getByRole('button',{name:'收起图片，样例 2.png',exact:true}).press('ArrowRight');
   await sidebar.getByRole('button',{name:'收起图片，样例 3.png',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await sidebar.getByRole('button',{name:'放大图片，样例 3.png',exact:true}).waitFor();
-  assert.deepEqual(await sidebar.locator('.qr-picture-group').evaluateAll(nodes=>nodes.map(n=>n.dataset.count)),['4','2','14']);
+  assert.equal(await sidebar.locator('.qr-picture-group [data-picture-id]').count(),20);
+  await page.keyboard.press('Escape');
+  await sidebar.waitFor({state:'hidden'});
+  assert.deepEqual(await editor.locator('[data-note-picture-grid]').evaluateAll(nodes=>nodes.map(n=>n.dataset.notePictureGrid)),['4','2','14']);
   await editor.getByText('另一组图片',{exact:true}).evaluate(p=>{
     p.closest('[contenteditable=true]').focus();
     getSelection().collapse(p.firstChild,p.firstChild.textContent.length);
@@ -82,15 +93,15 @@ try {
     throw error;
   });
   assert.equal(await editor.locator('[data-note-picture-grid="3"] img').count(),3);
-  await page.waitForFunction(() => Array.from(document.querySelectorAll('.qd-writer-content [data-note-picture-grid="4"] [data-note-file] img')).slice(0,4)
+  const firstGridReady = () => page.waitForFunction(() => Array.from(document.querySelectorAll('.qd-writer-content [data-note-picture-grid="4"] [data-note-file] img')).slice(0,4)
     .filter(image => image.complete && image.naturalWidth > 0).length === 4);
+  await firstGridReady();
   await editor.getByText('另一组图片',{exact:true}).evaluate(p=>{
     p.closest('[contenteditable=true]').focus();
     getSelection().collapse(p.firstChild,p.firstChild.textContent.length);
   });
   await page.keyboard.type(' editor preview check');
-  assert.equal(await editor.locator('[data-note-picture-grid="4"] [data-note-file] img').evaluateAll(images=>
-    images.slice(0,4).filter(image=>image.complete && image.naturalWidth > 0).length),4);
+  await firstGridReady();
   assert.ok(await editor.evaluate(node=>parseFloat(getComputedStyle(node).paddingBlockEnd) >= 1120));
   const drop = await page.evaluateHandle(image=>{
     const data = new DataTransfer();

@@ -1,6 +1,6 @@
-import { locateSelection, type NoteExpansion, type NoteSelection } from '../../src/data/knowledgeNotes';
+import { locateSelection, type NoteExpansion, type NoteSelection } from './knowledgeNotes';
 
-import { hashText } from '../../src/data/contentHash';
+import { hashText } from './contentHash';
 
 interface Context {
   before: string;

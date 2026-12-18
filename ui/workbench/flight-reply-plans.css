@@ -1,5 +1,4 @@
 /* Only the comparison view condenses the shared ticket. Saved itineraries keep their full layout. */
-.qn-comment-body:has(.qfp-plans,.qfc-price-references) {max-height:none}
 .qnr-travel-content > .qfc-price-references {margin:0}
 .qfp-plans {
   display:grid; grid-template-columns:minmax(0,1fr); gap:10px; width:100%;

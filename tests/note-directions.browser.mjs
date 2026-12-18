@@ -32,11 +32,11 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'海滨小城周末行',exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
-  const comment=page.locator('[data-comment-id="answer:transit"].qn-comment-card');
-  await comment.locator('.qn-key-points').waitFor();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  const comment=page.locator('.qn-work-row[data-comment-kind=question]').first();
   assert.equal(await comment.locator('.qr-directions').count(),0);
-  await page.getByRole('textbox',{name:'笔记正文'}).locator('.q-map-static').waitFor();
+  await comment.locator('.qn-work-open').click();
+  await comment.locator('.q-map-static').first().waitFor();
   await comment.getByRole('button',{name:'回答详情',exact:true}).click();
   const panel=page.getByRole('dialog',{name:'选段回答'});
   await panel.getByRole('heading',{name:'下车后步行'}).waitFor();
@@ -69,7 +69,8 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'海滨小城周末行',exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await comment.locator('.qn-work-open').click();
   await comment.getByRole('button',{name:'回答详情',exact:true}).click();
   await card.first().getByText('站点连线示意 · 非导航路径').waitFor();
   assert.equal(await card.first().locator('polyline[stroke-dasharray]').count(),2);

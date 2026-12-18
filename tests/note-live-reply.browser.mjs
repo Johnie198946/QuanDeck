@@ -51,27 +51,27 @@ try {
   await page.reload();
   await notes.click();
   await page.getByRole('button',{name:title,exact:true}).click();
-  await page.getByRole('tab',{name:'批注',exact:true}).click();
+  await page.getByRole('tab',{name:'工作',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
-  const history=editor.locator('.qnr-history');
-  const latest=editor.locator('.qnr-inline-receipt .qnr-record[data-latest]');
   const scroller=page.locator('.qr-reading-main');
-  await history.click();
-  assert.equal(await editor.locator('.qnr-inline-receipt > header .qnr-source-link').count(),0);
-  assert.equal(await latest.locator('.qnr-record-head').getAttribute('aria-expanded'),'true','长回复直接在正文展开');
-  await latest.getByText('第二份资料 20',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
+  const row=page.locator('.qn-work-row[data-comment-kind=task]');
+  const heading=row.locator('.qn-work-open'),history=row.getByRole('combobox',{name:'选择历史回复'});
+  await heading.click();
+  const result=row.locator('.qn-work-text');
+  assert.equal(await editor.locator('.qnr-record').count(),0);
+  assert.equal(await history.locator('option').count(),2);
+  await result.getByText('第二份资料 20',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
   await deliver('第三份资料');
-  await latest.locator('.qnr-record-body').getByText('第三份资料',{exact:true}).waitFor();
-  await page.locator('.qn-question-turn[data-active=true] .qn-comment-body').getByText('第三份资料',{exact:true}).waitFor();
-  assert.equal(await history.getAttribute('aria-expanded'),'false');
-  assert.equal(await editor.locator('.qnr-record[data-kind="回复"]').count(),1);
-  const top=(await latest.boundingBox()).y;
-  const view=await scroller.boundingBox();
+  await result.getByText('第三份资料',{exact:true}).waitFor();
+  assert.equal(await history.locator('option').count(),3);
+  assert.equal(await history.evaluate(el=>el.selectedIndex),0);
+  assert.equal(await page.locator('.qn-work-result').count(),1);
+  const view=await page.locator('.qn-work').boundingBox();
+  const top=(await result.boundingBox()).y;
   assert.ok(top>=view.y && top<=view.y+view.height/2);
-  // Manual history can be reopened and is not reset by unrelated renders.
-  await history.click();
-  await editor.locator('.qnr-record-head').filter({hasText:'第一份资料'}).click();
-  await editor.locator('.qnr-record-body').getByText('第一份资料',{exact:true}).waitFor();
+  // History is pinned while reading an explicit version, including across live arrivals.
+  await history.selectOption({index:2});
+  await result.getByText('第一份资料',{exact:true}).waitFor();
   await editor.press('ControlOrMeta+Home');
   await editor.evaluate(el=>{
     el.focus();
@@ -81,14 +81,17 @@ try {
   });
   await page.keyboard.type('checking ');
   await deliver('第四份资料');
-  await latest.getByText('第四份资料',{exact:true}).waitFor({state:'attached'});
-  assert.equal(await latest.getAttribute('data-expanded'),'false');
-  assert.equal(await history.getAttribute('aria-expanded'),'false');
-  await page.locator('.qnr-latest-jump button').waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.qn-work-versions option').length===4);
+  assert.equal(await history.evaluate(el=>el.selectedIndex),3);
+  await result.getByText('第一份资料',{exact:true}).waitFor();
+  const jump=row.getByRole('button',{name:'回到最新'});
+  await jump.waitFor();
   assert.equal(await scroller.evaluate(el=>el.scrollTop),0);
   assert.equal(await editor.evaluate(el=>el===document.activeElement),true);
   await page.keyboard.type('input');
   assert.match(await editor.innerText(),/checking input/);
+  await jump.click();
+  await result.getByText('第四份资料',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS live replies replace visible older replies, preserve history and leave the editor in place.');
 } finally {

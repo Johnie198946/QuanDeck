@@ -19,7 +19,3 @@
 .qd-notes-shell .qd-writer-content[data-drop-selection] ::selection { background-color:#f0e0a5; color:#383325; }
 ::highlight(qn-drop-replace) { background-color:#eee2b4; color:#30291b; }
 .qr-reading-layout[data-text-drop] { cursor:copy; }
-
-@media (max-width:760px) {
-  .qr-reading-layout[data-text-drop] > .qr-reading-aside-slot { transform:translateX(101%); pointer-events:none; }
-}

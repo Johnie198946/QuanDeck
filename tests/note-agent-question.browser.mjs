@@ -24,7 +24,7 @@ async function ask(quote, question) {
   },quote);
   await page.getByRole('button',{name:'就这段提问'}).click();
   await page.getByRole('textbox',{name:'补充问题'}).fill(question);
-  const send=page.getByRole('form',{name:'就这段提问'}).getByRole('button',{name:'发送问题'});
+  const send=page.getByRole('region',{name:'就这段提问'}).getByRole('button',{name:'发送问题'});
   await send.evaluate(el=>el.addEventListener('click',()=>{window.measurements.click=performance.now();},{once:true,capture:true}));
   await send.click();
   await page.locator('.qd-note-question-status').filter({hasText:'等待回答'}).waitFor();
@@ -79,16 +79,17 @@ try {
   await page.keyboard.press('Escape');
   await editor.fill('已把灯光检查改为提前一天。');
   await home.click(); await notes.click();
-  await page.getByRole('button',{name:/查看回答进度/}).click();
+  await page.locator('.qn-work-wait').waitFor();
   await editor.getByText('已把灯光检查改为提前一天。').waitFor();
   await page.getByText('已收到开头…',{exact:true}).waitFor();
   await page.evaluate(()=>{
     window.answer('彩排前完成');
   });
-  await page.getByRole('dialog',{name:'选段回答'}).getByText('彩排前完成',{exact:true}).waitFor();
+  await page.locator('.qn-work-row .qn-work-open').filter({hasText:'彩排前完成'}).click();
+  await page.locator('.qn-work-text').getByText('彩排前完成',{exact:true}).waitFor();
   const renderMs=await page.evaluate(()=>performance.now()-window.measurements.delivered);
   assert.equal(await page.getByText('原文位置已变化',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'在批注中继续'}).waitFor();
+  await page.getByRole('textbox',{name:'追问'}).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>window.calls),1);
   await ask('提前一天','这是什么意思？');
@@ -127,7 +128,7 @@ try {
   assert.equal(await page.evaluate(()=>window.inputs.at(-1).publicLinks),undefined);
   assert.equal(await page.evaluate(()=>window.inputs.at(-1).selection.quote),'Winter market');
   await page.evaluate(()=>{window.failNextWrite=true;window.answer('集市六点开门。');});
-  await page.getByRole('dialog',{name:'选段回答'}).getByText('集市六点开门。',{exact:true}).waitFor();
+  await page.locator('.qn-work-wait').getByText('集市六点开门。',{exact:true}).waitFor();
   await page.getByRole('button',{name:'重试保存'}).click();
   await page.waitForFunction(({key,id})=>JSON.parse(localStorage.getItem(key)).notes.find(n=>n.id===id)?.expansions.length===2,{key,id:draftRequest.noteId});
   assert.equal(await page.evaluate(()=>window.calls),5,'saving a completed answer never calls the Agent again');

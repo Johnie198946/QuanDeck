@@ -94,10 +94,10 @@ export async function verifySelectionReply(page, origin) {
     selection.addRange(range);
   });
   await page.getByRole('button', {name:'就这段提问',exact:true}).click();
-  const composer = page.getByRole('form',{name:'就这段提问'});
+  const composer = page.getByRole('region',{name:'就这段提问'});
   await composer.getByRole('textbox',{name:'补充问题'}).fill(question);
   await composer.getByRole('button',{name:'发送问题'}).click();
-  const chat = page.getByRole('dialog',{name:'选段回答'});
+  const chat = page.getByRole('tabpanel',{name:'工作',exact:true});
   await chat.getByText('等待回答',{exact:false}).waitFor();
   const request = await page.evaluate(() => window.selectionReply.requests[0]);
   assert.equal(request.selection.quote,quote);
@@ -138,15 +138,13 @@ export async function verifySelectionReply(page, origin) {
   await retrySave.waitFor();
   assert.equal(await chat.getByRole('button',{name:'复制回答',exact:true}).count(),0,'failed saves do not expose copy');
   await retrySave.click();
-  await chat.getByRole('button',{name:'在批注中继续'}).waitFor();
-  assert.equal(await chat.getByRole('textbox',{name:'追问'}).count(),0);
-  const closeStyle = await chat.getByRole('button',{name:'关闭回答面板'}).evaluate(button=>{
-    const style = getComputedStyle(button);
-    return {background:style.backgroundColor,radius:style.borderRadius,shadow:style.boxShadow};
-  });
-  assert.deepEqual(closeStyle,{background:'rgba(0, 0, 0, 0)',radius:'0px',shadow:'none'});
-  await chat.getByText('南出口',{exact:true}).waitFor();
-  await chat.getByText('回答完成',{exact:true}).waitFor();
+  const thread = chat.getByRole('region',{name:'笔记回答'});
+  await thread.getByRole('textbox',{name:'追问'}).waitFor();
+  assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
+  await thread.getByText('南出口',{exact:true}).waitFor();
+  await thread.getByText('原文与反馈',{exact:true}).click();
+  await thread.getByText('回答完成',{exact:true}).waitFor();
+  await thread.getByText('原文与反馈',{exact:true}).click();
   await chat.getByRole('button',{name:'复制回答',exact:true}).click();
   await chat.getByRole('button',{name:'已复制',exact:true}).waitFor();
   const saved = await page.evaluate(key => ({
@@ -163,11 +161,6 @@ export async function verifySelectionReply(page, origin) {
   assert.equal(saved.note.expansions[0].generationDurationMs,saved.initialDuration,'retrying a save preserves generation time');
   assert.equal(saved.note.body.includes('南出口'),false);
 
-  await chat.getByRole('button',{name:'在批注中继续'}).click();
-  await chat.waitFor({state:'hidden'});
-  const card = page.locator('.qn-comment-card[data-active=true]');
-  await card.getByRole('button',{name:'继续对话'}).click();
-  const thread = page.getByRole('region',{name:'笔记对话'});
   const follow = thread.locator('.qpc-composer').getByRole('textbox',{name:'追问'});
   await follow.click();
   assert.deepEqual(await follow.evaluate(field=>{
@@ -192,13 +185,15 @@ export async function verifySelectionReply(page, origin) {
   await thread.getByText('经过蓝色招牌。',{exact:true}).waitFor();
   assert.equal(await thread.getByText('思考中',{exact:true}).count(),0);
   await page.evaluate(() => window.selectionReply.answer('经过带蓝色招牌的店铺。'));
-  const turns=thread.locator('.qn-chat-history > article');
-  await turns.nth(1).getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
-  assert.equal(await turns.count(),2);
-  await turns.first().getByText('南出口',{exact:true}).waitFor();
+  await thread.locator('.qn-work-text').getByText('经过带蓝色招牌的店铺。',{exact:true}).waitFor();
+  const versions=thread.getByLabel('选择历史回复');
+  assert.equal(await versions.locator('option').count(),2);
+  await versions.selectOption({index:1});
+  await thread.getByText('南出口',{exact:true}).waitFor();
+  await thread.getByRole('button',{name:'回到最新'}).click();
   await follow.waitFor();
-  assert.equal(await turns.getByRole('button',{name:'定位正文与批注'}).count(),2,'saved answers replace temporary streaming turns');
-  assert.equal(await chat.count(),0);
+  assert.equal(await thread.locator('.qn-work-wait').count(),0,'saved answers replace temporary streaming turns');
+  assert.equal(await page.getByRole('dialog',{name:'选段回答'}).count(),0);
   await reopen();
   const persisted = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).notes[0].expansions,storageKey);
   assert.equal(persisted.length,2);
@@ -208,7 +203,7 @@ export async function verifySelectionReply(page, origin) {
     await cdp.send('Network.overrideNetworkState',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     const offline=page.getByRole('status').filter({hasText:'当前离线，仍可在本机编辑和保存笔记、灵感及任务。'});
     await offline.waitFor();
-    await page.getByRole('button',{name:/查看批注.*地标/}).first().waitFor();
+    await page.getByRole('button',{name:/查看回答/}).first().waitFor();
     for (const name of ['帮你想','帮你管','帮你记']) {
       await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name,exact:true}).click();
       assert.equal(await page.getByText('笔记暂时无法显示。',{exact:true}).count(),0);

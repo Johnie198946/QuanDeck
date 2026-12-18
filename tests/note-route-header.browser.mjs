@@ -19,11 +19,13 @@ try {
   await page.reload();
   await page.getByRole('button',{name:'帮你记',exact:true}).click();
   const open=async title=>page.getByRole('button',{name:title,exact:true}).click();
-  const panel=page.getByRole('complementary',{name:'笔记地图与批注'});
+  const panel=page.getByRole('complementary',{name:'笔记工作与地图'});
   const picker=page.locator('dialog.qr-place-picker[open]');
   await open('路线手记');
-  assert.equal(await page.locator('.qr-reading-drawer-title p').innerText(),'出发前核对时间。 山线半日 抵达后步行。');
-  await panel.getByRole('tab',{name:'批注'}).click();
+  const editor=page.getByRole('textbox',{name:'笔记正文'});
+  await editor.getByText('山线半日',{exact:true}).first().waitFor();
+  assert.match((await editor.innerText()).replace(/\s+/g,' '),/出发前核对时间。.*山线半日.*抵达后步行。/);
+  await panel.getByRole('tab',{name:'工作'}).click();
   await open('查看地点或路线 · 山线半日');
   assert.equal(await panel.getByRole('tab',{name:'地图',exact:true}).getAttribute('aria-selected'),'true');
   await panel.getByRole('region',{name:'行程地图'}).waitFor();
@@ -34,5 +36,5 @@ try {
   await open('编辑笔记地点');await picker.waitFor();await page.keyboard.press('Escape');
   await open('返回笔记库');await open('空白手记');
   await open('配置地点 · 未记录地点');await picker.waitFor();
-  console.log('PASS route header opens map, summary renders route title, linked place opens guide, empty/add/edit controls open picker');
+  console.log('PASS route header opens map, editor renders route title, linked place opens guide, empty/add/edit controls open picker');
 } finally {await browser.close();}

@@ -45,9 +45,9 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,.
     metadata={<>{!compact && answer.discussionProjectName && <span className="qnr-project">{answer.discussionProjectName}</span>}
       <time dateTime={answer.at}>{dateFormat.format(new Date(answer.at))}</time></>}>
       <NoteAnswerCopyButton answer={answer.answer} noteId={media.noteId} files={media.files}/>
-      {reading && !answer.sourceIdeaId && <ContinueInChat onOpen={trigger=>reading.open({kind:'chat',id:'answer:'+answer.id},trigger)}/>}
+      {reading && !answer.sourceIdeaId && <ContinueInChat onOpen={trigger=>reading.open({kind:'work',id:'answer:'+answer.id},trigger)}/>}
       <HtmlAnnotationScope scope={reading && media.noteId && !answer.sourceIdeaId ? answerAnnotationScope(media.noteId,answer.id) : undefined}
-        onAdd={()=>reading?.open({kind:'chat',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
+        onAdd={()=>reading?.open({kind:'work',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
       <AnswerInsert answer={answer} onInsert={onInsert}/>
   </NoteResultCard>;
 }

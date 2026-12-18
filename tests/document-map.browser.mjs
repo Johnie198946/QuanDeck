@@ -205,8 +205,8 @@ try {
       assert(await routeFrame.isVisible(),'the live map remains visible when a route has no returned geometry');
       assert.deepEqual(publicFrames,[]);
       assert.equal(await page.getByRole('tab',{name:'地图',exact:true}).getAttribute('aria-selected'),'true','public routes open directly even with annotations');
-      await page.getByRole('tab',{name:'批注',exact:true}).click();
-      assert.equal(await page.getByRole('tab',{name:'批注',exact:true}).getAttribute('aria-selected'),'true');
+      await page.getByRole('tab',{name:'工作',exact:true}).click();
+      assert.equal(await page.getByRole('tab',{name:'工作',exact:true}).getAttribute('aria-selected'),'true');
       assert.deepEqual(errors,[]);
       await page.close();
       continue;
