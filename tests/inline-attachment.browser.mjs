@@ -1,6 +1,6 @@
 /** Isolated local-file renderer + real preview service. No user data or source Agent. */
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +30,7 @@ try {
   const markdown = `设计资料：[**设计说明**](${encodeURI(files.spec)})、[验收记录](${encodeURI(files.check)})，以及[百分号文件](${pathToFileURL(files.literal).href})。\n\n页面截图：[小窗截图](${encodeURI(files.image)})、[文件链接截图](${pathToFileURL(files.image).href})。\n\n[危险链接](javascript:alert(1)) [远程文件](file://remote.invalid/secret.png)`;
   const initial = { runId: 'attachment-fixture', sessionId: 'fixture-session', title: '附件阅读验收', purpose: 'execution', tool: 'codex', projectPath: root, status: 'paused', controls: { canReply: false, canResume: false }, events: [{ id: 'reply', at: '2026-11-17T00:00:00Z', message: { id: 'reply', role: 'assistant', text: markdown } }] };
   await page.addInitScript(initial => {
-    window.quandeckDesktop = { platform: 'darwin', bootstrap: async () => ({}), getConnection: async () => ({ baseUrl: 'http://127.0.0.1:1', token: 'isolated-fixture' }), onStorageError: () => () => {}, onRunEvent: () => () => {}, getRun: async () => initial, previewRunAttachment: (run, file) => window.__previewLocal(run, file), revealRunAttachment: (run, file) => window.__revealLocal(run, file) };
+    window.quandeckDesktop = { platform: 'darwin', bootstrap: async () => ({}), getConnection: async () => ({ baseUrl: 'http://127.0.0.1:1', token: 'isolated-fixture' }), onStorageError: () => () => {}, onRunEvent: () => () => {}, getRun: async () => initial, previewRunAttachment: (run, file) => window.__previewLocal(run, file), revealRunAttachment: async (run, file) => { await window.__revealLocal(run, file); window.revealFinished = true; } };
   }, initial);
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(origin).origin ? route.continue() : route.abort());
   await page.goto(origin + '/?run=attachment-fixture');
@@ -55,6 +55,7 @@ try {
   await dialog.locator('.qd-attachment-image').waitFor();
   await page.waitForFunction(() => document.querySelector('dialog .qd-attachment-image')?.naturalWidth > 0);
   await dialog.getByRole('button', { name: '在文件夹中查看' }).click();
+  await page.waitForFunction(() => window.revealFinished);
   assert.equal(revealed.at(-1).name, '小窗 截图.png');
   await page.screenshot({ path: path.join(output, 'image-preview-390.png'), fullPage: true });
   assert.equal(await page.evaluate(() => document.querySelector('dialog').scrollWidth > document.querySelector('dialog').clientWidth), false);
@@ -64,8 +65,35 @@ try {
   await page.getByRole('button', { name: '预览附件：百分号文件', exact: true }).click();
   await page.getByRole('dialog').getByText('文件名中的百分号保留。', { exact: true }).waitFor();
   await page.getByRole('button', { name: '关闭预览', exact: true }).click();
+  // A previous revision can point to a moved file. Never substitute a
+  // different document from the same run, or expose the local path.
+  const moved = path.join(directory, '归档.txt');
+  await rename(files.check, moved);
+  const entry = page.getByRole('button', { name: '预览附件：验收记录', exact: true });
+  await entry.click();
+  const missing = page.getByRole('dialog', { name: '附件：验收记录' });
+  const alert = missing.getByRole('alert');
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /原位置找不到附件/);
+  assert.doesNotMatch(await missing.innerText(), /ENOENT|realpath|示例项目/);
+  assert.equal(await missing.getByRole('button', { name: '在文件夹中查看' }).count(), 0);
+  const target = requests.at(-1), attempts = requests.length;
+  const retry = missing.getByRole('button', { name: '重新读取' });
+  await retry.press('Enter');
+  await alert.waitFor();
+  assert.equal(requests.at(-1), target);
+  await page.screenshot({path: path.join(output, 'missing-390.png')});
+  await rename(moved, files.check);
+  await retry.click();
+  await missing.getByText('验收记录：附件保留在原句中。',{exact:true}).waitFor();
+  assert.equal(requests.at(-1), target);
+  assert.equal(requests.length, attempts + 2);
+  assert.deepEqual(requests.slice(-2), [target, target]);
+  assert.equal(await retry.count(), 0);
+  await page.keyboard.press('Escape');
+  await entry.and(page.locator(':focus')).waitFor();
   assert.deepEqual(errors, []);
-  const result = { ok: true, realLocalPreviewService: true, unicodeMarkdownAndFileUrls: true, literalPercentFile: true, compactInlinePunctuation: true, visibleImageThumbnails: 2, responsiveWidths: [1440, 390], imagePreviewAndReveal: true, escapeAndFocusReturn: true, blockedRemoteFile: true, consoleErrors: errors };
+  const result = { ok: true, realLocalPreviewService: true, unicodeMarkdownAndFileUrls: true, literalPercentFile: true, compactInlinePunctuation: true, visibleImageThumbnails: 2, responsiveWidths: [1440, 390], imagePreviewAndReveal: true, escapeAndFocusReturn: true, blockedRemoteFile: true, missingAndRestored: true, consoleErrors: errors };
   await writeFile(path.join(output, 'checks.json'), JSON.stringify(result, null, 2)); console.log(JSON.stringify(result, null, 2));
 } catch (error) {
   await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true });

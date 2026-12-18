@@ -117,6 +117,26 @@ try{
   assert.equal(await result.locator('[data-clip-task]').getAttribute('data-clip-task'),ids[2]);
   await page.keyboard.press('Escape');
   await three.and(page.locator(':focus')).waitFor();
+  // At this height the initial text fits. Reserve all available reading space
+  // on the first click, including room for an image that may arrive later.
+  await page.setViewportSize({width:1440,height:690});
+  const first=work.locator('.qn-work-open').first();
+  const firstY=await first.evaluate(el=>el.getBoundingClientRect().top);
+  await first.click();
+  await result.getByText('需要两间教室。',{exact:true}).waitFor();
+  const position=await work.locator('[data-work-current]').evaluate(row=>{
+    const pane=row.closest('.qn-work');
+    return [row.getBoundingClientRect().top-pane.getBoundingClientRect().top,pane.scrollTop,
+      pane.scrollHeight-pane.clientHeight-pane.scrollTop];
+  });
+  assert.ok(position[1]>0&&(position[0]<=4||position[2]<=1),'read from the heading '+position);
+  await page.keyboard.press('Escape');
+  await first.and(page.locator(':focus')).waitFor();
+  await page.waitForFunction(({firstY})=>{
+    const row=document.querySelector('.qn-work .qn-work-open');
+    return Math.abs(row.getBoundingClientRect().top-firstY)<2;
+  },{firstY});
+  await page.setViewportSize({width:1440,height:920});
   await select(line);
   await button('给选段加批注').click();
   await input.and(page.locator(':focus')).waitFor();

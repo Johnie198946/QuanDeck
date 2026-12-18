@@ -14,6 +14,8 @@ dialog.qd-output-preview.is-expanded{width:calc(100vw - 32px);max-width:none;hei
 .qd-inline-attachment>button.has-picture>.qd-inline-attachment-type{display:grid;place-items:center;width:80px;height:54px;background:#eef0ee;border-radius:3px}
 .qd-inline-attachment-dialog{position:fixed;inset:0;margin:auto;width:min(1000px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--qd-border,#e4e7ea);border-radius:12px;background:var(--qd-bg,#fff);color:var(--qd-text,#202426)}
 .qd-inline-attachment-dialog[open]{display:flex;flex-direction:column}
+.qd-inline-attachment-dialog:has(.qd-attachment-missing){width:min(420px,calc(100vw - 32px))}
+.qd-attachment-missing{margin:0;line-height:1.7;color:var(--qr-ink,var(--qd-text))}
 .qd-inline-attachment-dialog::backdrop{background:#17211c99}
 .qd-inline-attachment-dialog>header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:14px 20px;border-bottom:1px solid var(--qd-border,#e4e7ea);flex:none}
 .qd-inline-attachment-dialog>header strong{min-width:0;overflow-wrap:anywhere;font-size:14px}

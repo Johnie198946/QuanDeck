@@ -80,11 +80,11 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
 export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
   const [isOpen,showTool]=useState(false);
-  const workTrigger=useRef<HTMLElement|null>(null);
+  const workTrigger=useRef<{node:HTMLElement;top:number}|null>(null);
   const panel=useRef<HTMLDivElement>(null);
   const [target,selectWork]=useState<WorkTarget>();
   const groups=useMemo(()=>noteWorkGroups(note,projects,anchors),[note,projects,anchors]);
-  const index=useMemo(()=>noteWorkThreads(note,body,work.answers,anchors,groups),[note,body,work.answers,anchors,groups]);
+  const index=useMemo(()=>noteWorkThreads(note,body,work.answers,anchors,groups,work.ideaRuns),[note,body,work.answers,anchors,groups,work.ideaRuns]);
   const thread=target&&index.byId.get(target.id);
   const turn=target?.exact?thread?.turns.find(t=>t.id===target.id):thread?.latest;
   const pendingQuestion=work.conversation.pending.some(p=>target?.id==='answer:'+p.answerId);
@@ -251,8 +251,8 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
   function collapse(restore=true){
     const trigger=workTrigger.current,pane=panel.current;
     const current=pane?.querySelector<HTMLElement>('[data-work-current] .qn-work-open');
-    const focus=trigger?.isConnected?trigger:current;
-    const offset=focus?.getBoundingClientRect().top;
+    const focus=trigger?.node.isConnected?trigger.node:current;
+    const offset=trigger?.node.isConnected?trigger.top:focus?.getBoundingClientRect().top;
     workTrigger.current=null;
     selectWork(undefined);
     work.onRecall(undefined);
@@ -297,7 +297,9 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
     if(next.kind==='work'){
       const item=index.byId.get(next.id);
       const picked=next.exact?item?.turns.find(t=>t.id===next.id):item?.latest;
-      if(!source?.closest('[data-work-current]'))workTrigger.current=source??null;
+      if(!source?.closest('[data-work-current]')){
+        workTrigger.current=source?{node:source,top:source.getBoundingClientRect().top}:null;
+      }
       if(picked?.receipt&&isUnreadReceipt(picked.receipt,note.readReceiptIds))markReceiptRead(picked.receipt.id);
       work.onRecall(picked?.adopted??picked?.selection??next.selection);
       selectWork(next);

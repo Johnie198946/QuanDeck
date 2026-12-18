@@ -145,10 +145,22 @@ export async function checkKnowledge(store, webContents) {
     return bounds.bottom >= innerHeight - 1 && editor.contains(bottom) && parseFloat(getComputedStyle(editor).paddingBlockEnd) >= 1000;
   })()`);
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
-  await wait(() => click('对话', '.qr-context-switch'), '切换到独立对话');
-  await wait(() => webContents.executeJavaScript(`!!document.querySelector('.qr-note-context[data-context="chat"] [role="tab"][aria-selected="true"]')`), '对话页已选中');
-  await wait(canvasReachesBottom, '对话旁的短笔记正文可直接点到窗口底部');
-  await wait(() => click('批注', '.qr-context-switch'), '切回批注');
+  const workSelected = () => webContents.executeJavaScript(`(() => {
+    const tabs = [...document.querySelectorAll('.qr-context-switch [role="tab"]')];
+    return tabs.map(tab => tab.textContent.trim()).join('|') === '工作|叙事地图|地图' &&
+      tabs[0].getAttribute('aria-selected') === 'true' && !!document.querySelector('.qn-work:not([hidden])');
+  })()`);
+  await wait(workSelected, '工作栏和地图入口');
+  await wait(() => click('提问', '.qn-work-tools'), '从工作栏提问');
+  await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="提出问题"] textarea')`), '工作栏内直接输入问题');
+  await wait(workSelected, '提问仍在工作栏');
+  await wait(canvasReachesBottom, '提问旁的短笔记正文可直接点到窗口底部');
+  await wait(() => click('收起提问', '.qn-work'), '收起问题');
+  await wait(() => click('添加批注'), '从工作栏添加批注');
+  await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="批注内容"]')`), '工作栏内直接写批注');
+  await wait(workSelected, '批注仍在工作栏');
+  await wait(canvasReachesBottom, '写批注时正文仍能点到底部');
+  await wait(() => click('取消', '.qn-work-annotation'), '取消批注并保留原文');
   await wait(() => click('查看日历'), '从笔记页眉打开日历');
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('dialog.is-calendar:modal .qn-note-days') &&
     !document.querySelector('.qr-reading-aside')`), '日历独立显示，侧栏抽屉已移除');
@@ -156,6 +168,7 @@ export async function checkKnowledge(store, webContents) {
   await wait(canvasReachesBottom, '关闭日历后正文仍可直接点到窗口底部');
   await webContents.executeJavaScript(`(() => {
     const editor = document.querySelector('[aria-label="笔记正文"]');
+    editor.focus({preventScroll:true});
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
     const text = walker.nextNode();
     const start = text.data.indexOf('东门');
@@ -176,7 +189,8 @@ export async function checkKnowledge(store, webContents) {
     ask.click();
     return true;
   })()`), '提问按钮跟随所选文字');
-  await wait(() => webContents.executeJavaScript(`document.activeElement?.getAttribute('aria-label') === '补充问题'`), '原位输入问题');
+  await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="就这段提问"] [aria-label="补充问题"]')`), '工作栏内追问选段');
+  await wait(workSelected, '选段提问仍在工作栏');
   webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await wait(() => webContents.executeJavaScript(`!document.querySelector('[aria-label="补充问题"]')`), '退出提问');
@@ -543,6 +557,6 @@ export async function checkKnowledge(store, webContents) {
     await wait(hasWorkbookCard, '重新打开后显示原工作簿卡片');
   }
   return { ok:true, ...(workbookPath && {nativeLargeWorkbookDrop:true, noteToProjectWorkbook:transferredWorkbook}),
-    noteCalendarModal:true, separateChat:true, canvasFillsEditor:true, editExistingTextOnly:true, headerPlaceSaved:true, headerCoverSaved:true, screenshotKeepsCover:true,
+    noteCalendarModal:true, unifiedNoteWork:true, canvasFillsEditor:true, editExistingTextOnly:true, headerPlaceSaved:true, headerCoverSaved:true, screenshotKeepsCover:true,
     directSelection, fullscreenReading:true, removeTodo:true, noteInlineDocument:true, noteInlinePdf:true, noteTodoSchedule:true, scheduleTitleEdit:true, taskSourceFromBoard:true, offlineTaskBrief:true, inspirationCanvas:true, methodTemplateReuse:true, opensCanvasFromDirectory:true, inlineImage:true, flushOnNavigate:true, wholeLibrary:true, selectionQuestionAtText:true, stickyNoteHeader:true, iconOnlyShare:true };
 }

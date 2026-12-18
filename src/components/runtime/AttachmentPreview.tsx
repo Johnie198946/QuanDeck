@@ -16,12 +16,26 @@ const columns = (count: number) => Array.from({ length: count }, (_, index) => i
 const extension = (file: RuntimeAttachment) => file.name.split('.').at(-1)?.toUpperCase() || '文件';
 const size = (bytes?: number) => bytes == null ? '' : bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
 
+const missingAttachment = '在原位置找不到附件，请检查文件是否已移动或删除。';
+function attachmentError(reason: unknown, fallback = '附件暂时无法预览') {
+  const message = reason instanceof Error ? reason.message : fallback;
+  return /\b(?:ENOENT|ENOTDIR)\b/.test(message) ? missingAttachment : message;
+}
+
+function FileAction({ missing, retry, reveal }: { missing: boolean; retry: () => void; reveal?: () => Promise<void> }) {
+  if (missing) return <button type="button" onClick={retry}>重新读取</button>;
+  return reveal && desktopHost()?.revealRunAttachment
+    ? <button type="button" onClick={() => void reveal()}>在文件夹中查看</button> : null;
+}
+
 /** Inline links stay part of the sentence. Only visible local images are read
  * automatically, through the same run-bound service as an explicit preview. */
 type InlineSource = { runId: string; noteFile?: never } | { runId?: never; noteFile: { noteId: string; file: OutputAttachment } };
 export function InlineAttachmentPreview({ runId, noteFile, attachment, featured = false, compact = false }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean;compact?:boolean }) {
   const [open, setOpen] = useState(false), [visible, setVisible] = useState(false);
   const [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const missing = error === missingAttachment && !data;
   const [thumbnail, setThumbnail] = useState('');
   const [view, setView] = useState<'diagram' | 'folio' | 'source'>('diagram');
   const folio = useMemo(() => readPhotoRouteSvg(data), [data]);
@@ -47,10 +61,10 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     const host = desktopHost();
     (noteFile ? readNoteFilePreview(noteFile.noteId, noteFile.file) : host?.previewRunAttachment ? host.previewRunAttachment(runId, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
       .then(result => { if (active) setData(result); })
-      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : '附件暂时无法预览'); })
+      .catch(reason => { if (active) setError(attachmentError(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [runId, noteFile?.noteId, noteFile?.file.id, noteFile?.file.size, attachment.path, requested]);
+  }, [runId, noteFile?.noteId, noteFile?.file.id, noteFile?.file.size, attachment.path, requested, attempt]);
   useEffect(() => {
     setThumbnail('');
     if (data?.kind !== 'image') return;
@@ -66,7 +80,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
   async function reveal() {
     if (!runId) return;
     try { await desktopHost()?.revealRunAttachment?.(runId, attachment.path); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '无法定位文件'); }
+    catch (reason) { setError(attachmentError(reason, '无法定位文件')); }
   }
   const diagramImage = diagram
     ? <img className="qr-itinerary-diagram" src={diagram} alt={folio?.title + ' · 行程图'}/>
@@ -95,7 +109,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
       </header>
       <div className="qd-inline-attachment-body">
         {loading && <p role="status">正在读取本地附件…</p>}
-        {error && <p className="qd-attachment-error" role="alert">{error}</p>}
+        {error && <p className={missing ? 'qd-attachment-missing' : 'qd-attachment-error'} role="alert">{error}</p>}
         {folio && view === 'diagram' && diagramImage}
         {folio && view === 'folio' && <PhotoRouteSpread folio={folio}/>}
         {markdown&&view!=='source'&&data?.kind==='text'?
@@ -108,7 +122,7 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
         {folio && diagram && <a className="qr-diagram-save" href={diagram} download={folio.title.replace(/[\\/:*?"<>|]/g, '-') + '-行程图.svg'}>保存行程图 SVG</a>}
         {data?.truncated && <span>预览已截取部分内容，完整内容请查看原文件。</span>}
         {data?.note && <span>{data.note}</span>}
-        {runId && desktopHost()?.revealRunAttachment && <button type="button" onClick={() => void reveal()}>在文件夹中查看</button>}
+        <FileAction missing={missing} retry={() => setAttempt(n => n + 1)} reveal={runId ? reveal : undefined}/>
       </footer>
     </dialog>, document.body)}
   </span>;
@@ -167,6 +181,7 @@ export function PreviewBody({ data, runId, artifactId, onMarked }: { data: Runti
 }
 
 export function AttachmentPreview({ runId, attachment, initialOpen=false }: { runId: string; attachment: RuntimeAttachment; initialOpen?:boolean }) {
+  const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(initialOpen), [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
   const id = useId();
   useEffect(() => { setExpanded(initialOpen); setData(null); setError(''); }, [runId, attachment.path, initialOpen]);
@@ -175,12 +190,12 @@ export function AttachmentPreview({ runId, attachment, initialOpen=false }: { ru
     let active = true; setLoading(true); setError('');
     const host = desktopHost();
     (host?.previewRunAttachment ? host.previewRunAttachment(runId, attachment.path) : Promise.reject(new Error('请在 QuanDeck 桌面客户端中预览本地附件')))
-      .then(result => { if (active) setData(result); }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : '附件暂时无法预览'); }).finally(() => { if (active) setLoading(false); });
+      .then(result => { if (active) setData(result); }).catch(reason => { if (active) setError(attachmentError(reason)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [runId, attachment.path, expanded, data]);
-  async function reveal() { try { await desktopHost()?.revealRunAttachment?.(runId, attachment.path); } catch (reason) { setError(reason instanceof Error ? reason.message : '无法定位文件'); } }
+  }, [runId, attachment.path, expanded, data, attempt]);
+  async function reveal() { try { await desktopHost()?.revealRunAttachment?.(runId, attachment.path); } catch (reason) { setError(attachmentError(reason, '无法定位文件')); } }
   return <section className="qd-attachment" aria-label={`附件：${attachment.name}`}>
     <header className="qd-attachment-header"><span className="qd-attachment-format" aria-hidden="true">{extension(attachment)}</span><div><strong>{attachment.name}</strong><small>{size(data?.size ?? attachment.size)}</small></div><button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '预览'}</button></header>
-    {expanded && <div id={id} className="qd-attachment-preview">{loading && <p role="status">正在读取本地附件…</p>}{error && <p className="qd-attachment-error" role="alert">{error}</p>}{data && <PreviewBody data={data} runId={runId} />}<footer>{data?.truncated && <p>预览已截取部分内容，完整内容请查看原文件。</p>}{data?.note && <p>{data.note}</p>}{desktopHost()?.revealRunAttachment && <button type="button" onClick={() => void reveal()}>在文件夹中查看</button>}</footer></div>}
+    {expanded && <div id={id} className="qd-attachment-preview">{loading && <p role="status">正在读取本地附件…</p>}{error && <p className="qd-attachment-error" role="alert">{error}</p>}{data && <PreviewBody data={data} runId={runId} />}<footer>{data?.truncated && <p>预览已截取部分内容，完整内容请查看原文件。</p>}{data?.note && <p>{data.note}</p>}<FileAction missing={error === missingAttachment && !data} retry={() => setAttempt(n => n + 1)} reveal={reveal}/></footer></div>}
   </section>;
 }

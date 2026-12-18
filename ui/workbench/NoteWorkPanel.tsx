@@ -47,7 +47,7 @@ export interface WorkPanelActions extends WorkActions,AgendaActions {
   selection?:NoteSelection;
   revisionEdit:ReturnType<typeof useNoteRevisionEdit>;
   ideaRuns:import('../../src/data/noteIdeaFlow').IdeaTaskRun[];
-  renderIdeaSidebar:(selected:string|undefined,open:(id:string)=>void,grouped:ReadonlySet<string>,only?:string)=>ReactNode;
+  renderIdeaSidebar:(selected:string|undefined,open:(id:string)=>void,grouped:ReadonlySet<string>,only?:string,inTask?:boolean)=>ReactNode;
   onOpenAnswer:(id:string)=>void;
   conversation:{
     start:(select:(id:string)=>void,source?:NoteSelection,label?:string)=>ReactNode;
@@ -86,7 +86,8 @@ export function NoteWorkPanel(){
   const questions=index.threads.filter(t=>t.kind==='question'||t.kind==='idea')
     .sort((a,b)=>b.latest.at.localeCompare(a.latest.at));
   const manual=index.threads.filter(t=>t.kind==='manual').sort((a,b)=>b.latest.at.localeCompare(a.latest.at));
-  const grouped=new Set(questions.flatMap(thread=>thread.ideaId?[thread.ideaId]:[]));
+  const grouped=new Set(index.taskIdeas.values());
+  for(const thread of questions)if(thread.ideaId)grouped.add(thread.ideaId);
   const ask=(id:string)=>reading.open({kind:'work',id});
   const pending=work.conversation.pending.filter(item=>!item.parentAnswerId||!index.byId.has('answer:'+item.parentAnswerId));
   const revealAll=showQuestions||!!work.thread&&questions.indexOf(work.thread)>=2;
@@ -105,7 +106,9 @@ export function NoteWorkPanel(){
     const panel=root.current.parentElement;
     if(!row||!panel)return;
     const bounds=panel.getBoundingClientRect(),rect=row.getBoundingClientRect();
-    if(rect.top<bounds.top||rect.bottom>bounds.bottom||composing)
+    // The initial height can exclude images and document previews. Make room
+    // on open, so a late load never has to pull the reader back to the top.
+    if(rect.top<bounds.top||rect.bottom>bounds.bottom||composing||row.querySelector('.qn-work-result'))
       panel.scrollTop+=rect.top-bounds.top-3;
     if(!row.contains(document.activeElement)){
       const focus=row.querySelector<HTMLElement>(composing?'textarea':'[data-progress-id],.qn-work-open,summary')??row;
@@ -237,7 +240,11 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
   const [destination,target]=useState<string>();
   const targets=useMemo(()=>new Set(rows.some(row=>row.attention)?materialTargets(snapshot).map(t=>t.id):[]),[snapshot,rows]);
   const recipient=rows.find(row=>row.taskId===destination);
-  const scoped=rows.filter(row=>visible(row)||work.thread?.key===workTaskKey(projectId,row.taskId));
+  const fromIdea=(key:string)=>work.index.taskIdeas.has(key)&&work.target?.id==='idea:'+work.index.taskIdeas.get(key);
+  const scoped=rows.filter(row=>{
+    const key=workTaskKey(projectId,row.taskId);
+    return visible(row)||work.thread?.key===key||fromIdea(key);
+  });
   const recent=dispatched?.projectId===projectId&&scoped.some(row=>row.taskId===dispatched.taskId)?dispatched.taskId:undefined;
   const recentRow=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -285,7 +292,8 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
       const {taskId,title,latest,material}=row;
       const key=workTaskKey(projectId,taskId);
       const liveRows=reading.runningTasks?.filter(r=>r.taskId===taskId&&r.project.project.id===projectId)??[];
-      const current=!selecting&&(work.thread?.key===key||work.target?.id===key||liveRows.some(t=>work.target?.id==='progress:'+t.key));
+      const card=work.index.taskIdeas.get(key);
+      const current=!selecting&&(fromIdea(key)||work.thread?.key===key||work.target?.id===key||liveRows.some(t=>work.target?.id==='progress:'+t.key));
       const source=receiptSelection(row.anchor,body);
       const live=liveRows.find(item=>item.pending)??liveRows.at(-1);
       const hasResult=current&&!!work.turn;
@@ -319,7 +327,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
             {unread&&<i aria-label="有新回复"/>}
           </span>}
           <button type="button" className="qn-work-open" aria-label={(current?'收起结果':label)+' · '+title}
-            aria-expanded={!selecting&&(latest||live)?current:undefined}
+            aria-expanded={!selecting&&(latest||live||current)?current:undefined}
             disabled={canPick&&locked} onClick={e=>{
               if(canPick){choose(material!,!chosen);return;}
               reveal('');
@@ -351,6 +359,8 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
           </button>}
         </div>
         {current&&!!liveRows.length&&<NoteTaskProgress tasks={liveRows} onOpen={onOpen}/>}
+        {card&&(expanded||current&&fromIdea(key))&&work.renderIdeaSidebar(work.target?.id,
+          id=>reading.open({kind:'work',id}),new Set(),card,true)}
         {hasResult&&<NoteWorkResult row={row} editHost={editHost}/>}
         {!selecting&&(!current||!live)&&(live||alert)&&<button type="button" className="qn-work-running" onClick={e=>openLive(e.currentTarget)}>
           {live?.pending?'处理请求':live?live.progress.amount||'查看执行进度':alert?.blockedSessionId?'查看待补充内容':'处理请求'}
@@ -374,7 +384,7 @@ function WorkProject({group:{snapshot,rows},dispatched,note,body,onOpen,onNew,on
                 {loading===item.id?'读取中…':chosen?.id===item.id?'已用全文 · 改用回执':'选用全文'}
               </button>)}
           </span>)}</div>}
-        {expanded&&<div className="qn-work-actions" role="group" aria-label={title+' · 操作'}>
+        {(expanded||current&&!hasResult&&!live&&fromIdea(key))&&<div className="qn-work-actions" role="group" aria-label={title+' · 操作'}>
           {source?<button type="button" onClick={()=>onRecall(source)} aria-label={'定位原文 · '+title}>
             <Icon name="marquee" size={14}/>原文</button>:<small title={row.anchor.quote}>原文已变</small>}
           <button type="button" onClick={()=>task(taskId)}>任务详情</button>

@@ -1,5 +1,6 @@
 import type {KnowledgeNote,NoteExpansion,NoteSelection} from '../knowledgeNotes';
 import {previewAnswerSelection} from '../answerAnchor';
+import type {IdeaTaskRun} from '../noteIdeaFlow';
 import {noteQuestionThreads} from '../noteQuestionThreads';
 import {isCommentReceipt,receiptSelection,type NoteReceipt,type ReceiptAnchor} from '../noteReceipts';
 import {locateRevisionQuote} from '../noteRevision';
@@ -22,7 +23,7 @@ export function workTaskKey(projectId:string,taskId:string,itemId?:string){
 // The margin and work list use the same identities. A paragraph can have
 // several tasks, and an item can have many versions but only one list row.
 export function noteWorkThreads(note:KnowledgeNote,body:string,answers:NoteExpansion[],
-  anchors:ReceiptAnchor[],groups:NoteWorkGroup[]){
+  anchors:ReceiptAnchor[],groups:NoteWorkGroup[],ideaRuns:readonly IdeaTaskRun[]=[]){
   const threads:WorkThread[]=[];
   const tasks=new Map<string,WorkTurn[]>();
   const rows=new Map(groups.flatMap(g=>g.rows.map(row=>[workTaskKey(g.snapshot.project.id,row.taskId),row] as const)));
@@ -71,7 +72,27 @@ export function noteWorkThreads(note:KnowledgeNote,body:string,answers:NoteExpan
     byId.set(thread.key,thread);
     for(const turn of thread.turns)byId.set(turn.id,thread);
   }
-  return {threads,byId};
+  // A card with one task and no separate question belongs to that task.
+  // Keep ambiguous links separate, including a task fed by several cards.
+  const byCard=new Map<string,string|null>(),byTask=new Map<string,string|null>();
+  function link(map:Map<string,string|null>,id:string,target:string){
+    if(!map.has(id))map.set(id,target);
+    else if(map.get(id)!==target)map.set(id,null);
+  }
+  for(const {projectId,taskId,cardId} of ideaRuns){
+    const key=workTaskKey(projectId,taskId);
+    if(!rows.has(key))continue;
+    link(byCard,cardId,key);
+    link(byTask,key,cardId);
+  }
+  const taskIdeas=new Map<string,string>();
+  for(const [key,cardId] of byTask){
+    if(!cardId||byCard.get(cardId)!==key||byId.has('idea:'+cardId))continue;
+    taskIdeas.set(key,cardId);
+    const thread=byId.get(key);
+    if(thread)byId.set('idea:'+cardId,thread);
+  }
+  return {threads,byId,taskIdeas};
 }
 
 export type WorkThreads=ReturnType<typeof noteWorkThreads>;

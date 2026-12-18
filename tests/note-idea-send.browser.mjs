@@ -4,6 +4,11 @@ import {pathToFileURL} from 'node:url';
 export async function verifyIdeaSend(page,origin) {
   const key='quandeck.personal-knowledge.v1';
   const editor='.qd-writer-content';
+  const renderErrors=[];
+  const onConsole=message=>{
+    if(message.type()==='error'&&/flushSync|maximum update depth/i.test(message.text()))renderErrors.push(message.text());
+  };
+  page.on('console',onConsole);
   const noteTitle='想法发送回填测试';
   async function openNote() {
     await page.reload();
@@ -96,6 +101,8 @@ export async function verifyIdeaSend(page,origin) {
   assert.equal(await page.locator(source+' .qnr-tray').count(),0);
   await page.locator(source).getByRole('button',{name:'想法',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-work-current] .qn-work-text')?.textContent.includes('南出口'));
+  page.off('console',onConsole);
+  assert.deepEqual(renderErrors,[],'opening a saved idea answer must leave React free to finish rendering');
   return {descriptionOnly:true,progress:true,retryRequest:true,retryStorage:true,identicalIdeasIsolated:true,reopenAndExpand:true};
 }
 

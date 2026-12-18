@@ -186,3 +186,7 @@ html[data-workbench=desktop] .qd-product-shell .qn-work-passages .qpc-chat .qpc-
   .qn-work-guide li{grid-template-columns:1fr;gap:2px}
   .qn-work-guide [role=group] button{padding-inline:7px}
 }
+.qn-work .qn-idea-sidebar {margin:0;padding:10px 0;border:0;border-bottom:1px solid var(--qr-line);border-radius:0;background:transparent}
+.qn-work .qn-idea-sidebar > summary {font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.qn-work .qn-work-row .qn-idea-sidebar {padding:7px 0;border:0;color:var(--qr-muted)}
+.qn-work .qn-work-row .qn-idea-sidebar > summary {font-size:12px}

@@ -108,7 +108,15 @@ try{
   await page.getByText(/仅保存任务，尚未派发/).first().waitFor();
   const row=work.locator('.qn-work-row').filter({hasText:ideaText});
   await row.waitFor();
+  assert.equal(await work.getByText(ideaText,{exact:true}).count(),1,'saved idea and task share a row');
+  assert.equal(await work.locator('.qn-work-content > .qn-idea-sidebar').filter({hasText:ideaText}).count(),0);
+  await idea.locator('xpath=ancestor::*[@data-idea-card][1]').getByRole('button',{name:'想法',exact:true}).click();
+  await button('添加结论',row).waitFor();
+  await button('任务详情',row).waitFor();
+  assert.equal(await work.locator('[data-work-current]').count(),1);
+  await button('收起结果',row).click();
   await button('更多操作 · '+ideaText,row).click();
+  await row.getByText('思路与结论').waitFor();
   await button('定位原文 · '+ideaText,row).click();
   await writer.locator('.qnb-idea[data-recalled=true]').waitFor();
   await shot('idea-sent');

@@ -975,7 +975,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       answers:storedAnswers??[],revisionEdit,ideaRuns,
       selection:passage&&!passage.receipt&&!passage.pictures?passage.selection:undefined,
       onOpenAnswer:id=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id});},
-      renderIdeaSidebar:(selected,open,grouped,only)=>ideaFlow.renderSidebar(selected,open,id=>{
+      renderIdeaSidebar:(selected,open,grouped,only,inTask)=>ideaFlow.renderSidebar(selected,open,id=>{
+        if(inTask)return null;
         const run=ideaRuns.filter(item=>item.cardId===id).at(-1);
         return run && <div className="qn-idea-actions"><button type="button" onClick={()=>onOpenReceipt(run)}>查看任务</button></div>;
       },grouped,only),
@@ -1018,7 +1019,12 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         }),
       },
       dispatched:dispatchReceipt,todos:inlineTodos,onOpen:onOpenReceipt,
-      onRecall:source=>{refreshIndex();recallWork(source&&{...source});},prepare:saveReadingDraft,
+      // A saved answer can open from an effect. The writer resolves this
+      // range after render, so update the source index in the same batch.
+      onRecall:source=>{
+        if(source&&sourceBody!==view.body)setIndexedBody(view.body);
+        recallWork(source&&{...source});
+      },prepare:saveReadingDraft,
       onNew:source=>void action(async()=>{
         const saved=await flushDraft(session,true);
         const start=saved&&source.selection&&locateSelection(saved.body,source.selection);

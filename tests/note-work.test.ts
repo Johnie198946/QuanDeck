@@ -73,6 +73,19 @@ assert.equal(ask.replies,2,'public rounds appear once, excluding intermediate ou
   assert.notEqual(threads.byId.get(workTaskKey(project.project.id,'east')),task);
   assert.notEqual(workTaskKey('a:b','c'),workTaskKey('a','b:c'));
   assert.notEqual(workTaskKey('p','a'),workTaskKey('p','a','child'));
+  const run={projectId:project.project.id,taskId:'ask',cardId:'sketch',inputs:[]};
+  const attached=noteWorkThreads(sample,body,[],anchors,groups,[run,run]);
+  assert.equal(attached.taskIdeas.get(task.key),'sketch');
+  assert.equal(attached.byId.get('idea:sketch'),attached.byId.get(task.key));
+  for(const other of [{taskId:'east'},{cardId:'different'}]){
+    const many=noteWorkThreads(sample,body,[],anchors,groups,[run,{...run,...other}]);
+    assert.equal(many.taskIdeas.size,0);
+    assert.equal(many.byId.has('idea:sketch'),false);
+  }
+  const discussed=noteWorkThreads(sample,body,[{...question,sourceIdeaId:'sketch'}],anchors,groups,[run]);
+  assert.equal(discussed.taskIdeas.size,0);
+  assert.equal(discussed.byId.get('idea:sketch')?.kind,'idea');
+  assert.equal(discussed.byId.get(task.key)?.kind,'task');
   const changed=noteWorkThreads(sample,'重写了正文',[question],anchors,groups);
   assert.equal(changed.byId.get('manual:a')?.latest.selection,undefined);
   assert.equal(changed.byId.get(task.key)?.latest.text,'笔记内修订');
