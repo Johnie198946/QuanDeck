@@ -75,7 +75,7 @@ function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
   turn.previous={title:note.title,body:note.body,manual:studio.manual||!canSync(note)};
   if(travel){
     turn.priorPlan=note.projectTripPlan;
-    note.projectTripPlan=planFromResult(result,note.projectTripPlan);
+    note.projectTripPlan=planFromResult(result,note.projectTripPlan,studio);
     turn.planRevision=note.projectTripPlan.revision;
     studio.activePlanId=turn.id;
     studio.dates=undefined;

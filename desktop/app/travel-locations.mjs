@@ -10,6 +10,10 @@ const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway statio
 const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');
 const publicStation=/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,24}駅$/u;
 const airportName=/(?:空港|机场|機場)(?:第?[一二三四五六七八九十\d０-９]*[A-Z]?(?:ターミナル|航站楼|航站樓))?$/i;
+const terminalName=s=>normalize(s).replace(/(?:机场|機場)/g,'空港')
+  .replace(/(?:旅客)?(?:ターミナル|航站楼|航站樓)/g,'ターミナル').replace(/第(?=\d)/g,'');
+const terminalKey=s=>terminalName(s).match(/^(.{1,28}空港)(\d{1,2}[a-z]?)ターミナル$/)?.[0];
+const hotelBranch=s=>normalize(s).match(/^(.{1,25}(?:ホテル|旅館|hotel))[〈《「(【]([^〉》」)】]{2,24})[〉》」)】]/);
 const viewpoint=/(?:ビューポイント|展望台|撮影地点|観景台|观景点|拍摄点|viewpoint)$/i;
 const cache=new Map();
 let serial=Promise.resolve();
@@ -42,6 +46,7 @@ async function photon(term,rail,signal){
 
 export function selectPublicPoint(features,{name,area,japan,rail=false}){
   const key=rail?station(name):normalize(name),region=regionKey(area);
+  const terminal=!rail&&terminalKey(name),branch=!rail&&hotelBranch(name);
   const spot=viewpoint.test(name);
   const short=spot?normalize(name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'')):'';
   const candidates=[];
@@ -50,10 +55,13 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
     if(!p?.name||!Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||Math.abs(xy[0])>180||Math.abs(xy[1])>85||(!xy[0]&&!xy[1]))continue;
     if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
     if(rail&&!['station','halt'].includes(p.osm_value))continue;
+    if(terminal&&(p.osm_value!=='terminal'||terminalKey(p.name)!==terminal))continue;
+    if(branch&&(!['hotel','guest_house','hostel','ryokan'].includes(p.osm_value)||
+        ![key,branch[1]+branch[2],branch[0]].includes(normalize(p.name))))continue;
     if(!rail&&airportName.test(name)&&!['airport','aerodrome','terminal'].includes(p.osm_value))continue;
     const label=rail?station(p.name):normalize(p.name);
     const same=[p.state,p.city,p.county,p.district].some(v=>v&&normalize(v).length>=2&&region.includes(normalize(v)));
-    const match=label===key?4:!rail&&key.length>=4&&label.includes(key)?3:
+    const match=label===key||terminal||branch?4:!rail&&key.length>=4&&label.includes(key)?3:
       !rail&&same&&label.length>=5&&key.endsWith(label)?2:
       spot&&same&&p.osm_value==='viewpoint'&&short.length>=3&&label.includes(short)?1:0;
     if(!match)continue;
@@ -74,7 +82,67 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
   return point;
 }
 
-export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData){
+// An arrival station, a terminal and a nearby hotel are distinct destinations.
+// The fallback only uses a rounded public landmark with a fixed building tag.
+// No user text, address, travel date or model-supplied coordinates leave here.
+function nearbyAnchor(q,events,points){
+  const terminal=terminalKey(q.name);
+  if(terminal)return points.find(p=>/駅$/.test(p.name)&&terminalKey(station(p.name))===terminal);
+  if(!hotelBranch(q.name))return;
+  for(const e of events){
+    if(e[2]!=='walk'||!e[8])continue;
+    const other=q.labels.includes(e[4])?e[5]:q.labels.includes(e[5])?e[4]:'';
+    if(!/(?:駅|神社|寺|公園|博物館|美術館|城|駅前広場)$/.test(other))continue;
+    const p=points.find(v=>v.labels.includes(other));
+    if(p)return p;
+  }
+}
+function chooseBuilding(q,anchor,rows){
+  const terminal=terminalKey(q.name),branch=hotelBranch(q.name);
+  const hits=[];
+  for(const row of rows){
+    if(!['node','way','relation'].includes(row?.type)||!Number.isSafeInteger(row.id)||row.id<=0)continue;
+    const t=row.tags,c=row.type==='node'?row:row.center;
+    if(!t||!Number.isFinite(c?.lon)||!Number.isFinite(c.lat)||t.disused==='yes'||t.abandoned==='yes')continue;
+    const meters=Math.hypot((c.lon-anchor.xy[0])*Math.cos(c.lat*Math.PI/180),c.lat-anchor.xy[1])*111320;
+    if(Math.abs(c.lat)>85||Math.abs(c.lon)>180||meters>(terminal?900:1200))continue;
+    if(terminal){
+      if(t.aeroway!=='terminal'||![t.full_name,t.name,t['name:ja']].some(s=>terminalKey(s)===terminal))continue;
+    }else{
+      if(!branch||t.tourism!=='hotel'||!t.branch||normalize(t.branch)!==branch[2]||
+         ![t.name,t.brand,t['name:ja']].some(s=>normalize(s)===branch[1]))continue;
+    }
+    hits.push({name:q.name,id:q.id,labels:q.labels,xy:[c.lon,c.lat],
+      matched:terminal?q.name:branch[1]+' '+branch[2],reference:'https://www.openstreetmap.org/'+row.type+'/'+row.id});
+  }
+  // Never let row order resolve a conflict between same-name branches.
+  if(hits.length===1)return hits[0];
+}
+async function addBuildings(work,events,points,signal,read){
+  const jobs=[],clauses=new Set();
+  for(const q of work){
+    if(q.rail||points.some(p=>p.name===q.name))continue;
+    const anchor=nearbyAnchor(q,events,points);
+    if(!anchor||!/^https:\/\/(?:www\.openstreetmap\.org\/(?:node|way|relation)\/\d+$|(?:[a-z]{2}\.wikipedia|www\.wikidata)\.org\/wiki\/)/.test(anchor.reference))continue;
+    const [x,y]=anchor.xy||[];
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<122||x>154||y<24||y>46)continue;
+    const tag=terminalKey(q.name)?'[aeroway=terminal]':'[tourism=hotel][branch]';
+    clauses.add('nwr'+tag+'(around:2000,'+y.toFixed(2)+','+x.toFixed(2)+');');
+    jobs.push({q,anchor});
+    if(jobs.length>=4)break;
+  }
+  if(!jobs.length||signal.aborted)return;
+  const url=new URL('https://overpass.private.coffee/api/interpreter');
+  url.searchParams.set('data','[out:json][timeout:4][maxsize:8388608];('+[...clauses].sort().join('')+');out center 96;');
+  const data=await read(url.href,AbortSignal.any([signal,AbortSignal.timeout(5400)]));
+  if(signal.aborted||data?.remark||!Array.isArray(data?.elements)||data.elements.length>=96)return;
+  for(const {q,anchor} of jobs){
+    const p=chooseBuilding(q,anchor,data.elements);
+    if(p)points.push(p);
+  }
+}
+
+export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData,previous=[]){
   const queue=new Map(),points=[];
   const areas=[shape.area,...shape.profiles.map(p=>p.address)].join(' ');
   const add=(label,rail,id,area)=>{
@@ -91,7 +159,8 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const name=local||title,rail=/駅$/.test(name)||stationKind.test(kind);
     add(name,rail,id,region+' '+(shape.profiles.find(p=>p.id===id)?.address||''));
   }
-  for(const e of [...shape.days.flatMap(d=>d.events),...shape.legs]){
+  const events=[...shape.days.flatMap(d=>d.events),...shape.legs];
+  for(const e of events){
     for(const name of e.slice(4,6)){
       // Transfer stations often have no card of their own. Only a short,
       // public station name on an actual rail leg can use this path.
@@ -103,7 +172,15 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
     }
   }
-  const work=[...queue.values()].slice(0,24);
+  // A timing-only review keeps existing place IDs. Do not destroy a resolved
+  // stop when the next lookup is throttled or the ticket office page is slow.
+  const work=[...queue.values()].slice(0,24).filter(q=>{
+    const found=previous.find(p=>p.id===q.id&&p.name===q.name&&p.reference&&p.xy?.length===2&&
+      q.labels.every(label=>p.labels.includes(label)));
+    if(!found)return true;
+    points.push({...found,labels:q.labels});
+    return false;
+  });
   // Resolve station names in parallel with the rate-limited POI queue. These
   // are also the transfer pins when the geocoder is unavailable.
   const resolved=new Map();
@@ -117,8 +194,10 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     if(rail&&matches)await matches;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
     const words=[name];
+    const branch=!rail&&hotelBranch(name);
+    if(branch)words.push(branch[1]+branch[2]);
     if(viewpoint.test(name))words.push(name.replace(viewpoint,''));
-    if(!rail&&/[ァ-ヶー]{3}/.test(name))words.push(name.slice(name.search(/[ァ-ヶー]{3}/)));
+    if(!rail&&!terminalKey(name)&&!branch&&/[ァ-ヶー]{3}/.test(name))words.push(name.slice(name.search(/[ァ-ヶー]{3}/)));
     for(const word of new Set(words)){
       if(signal.aborted||!publicName(word))continue;
       const list=await lookup(word,rail,signal).catch(()=>[]);
@@ -132,6 +211,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       if(resolved.has(name)&&!points.some(p=>p.name===name))points.push({name,id,labels,...resolved.get(name)});
     }
   }
+  if(japan&&readData&&!signal.aborted)await addBuildings(work,events,points,signal,readData).catch(()=>{});
   return points;
 }
 

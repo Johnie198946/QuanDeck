@@ -78,6 +78,29 @@ async function run(){
   assert.equal(nearbyPlaces(points[1],points,[points[0].key])[0].place.key,points[2].key);
   assert.equal(nearbyPlaces(points[0],points,[points[1].key,points[2].key]).length,0);
   assert.equal(subjectCover(points,'想去摄影')?.place.key,points[2].key);
+  // The agent can return a plausible position without public evidence. It
+  // must not inherit a citation or displace a verified pin for the same site.
+  const later=structuredClone(data);
+  later.requestId='replan';
+  later.ground!.points=[];
+  later.shape.places[2][7]=102;later.shape.places[2][8]=33;
+  const memory={kind:'travel' as const,seed:'看日落',turns:[turn,{...turn,id:later.requestId,result:later}],favorites:[],clips:[]};
+  const priorPoint=points[2].point;
+  const park=()=>studioPlaces(memory).find(p=>p.name==='公园')!;
+  const planned=()=>planFromResult(later,undefined,memory).days[0].items[1].map!.from;
+  assert.equal(nearbyPlaces(resultPlaces(later)[2],points).length,0);
+  assert.equal(park().point.lon,priorPoint.lon);
+  assert.equal(planned().openSource,priorPoint.openSource);
+  assert.equal(planned().lat,priorPoint.lat);
+  assert.equal(resultPlaces(later)[2].point.openSource,undefined);
+  later.shape.profiles[2].address='Another branch';
+  assert.equal(park().point.openSource,undefined);
+  assert.equal(planned().openSource,undefined);
+  later.shape.profiles[2].address=data.shape.profiles[2].address;
+  later.shape.places[2][2]='别的城市';
+  assert.equal(planned().openSource,undefined);
+  later.shape.places[2][2]='湾区';later.noteId='another-note';
+  assert.equal(planned().openSource,undefined);
   const copy=structuredClone(data);
   copy.shape.profiles[0].candidates=[photo(1),photo(2),photo(3),{...photo(4),url:'https://127.0.0.1/a'}];
   const invoked:string[]=[];

@@ -2,6 +2,7 @@ import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import type {GoogleNotePoint,GoogleNoteRoute} from './noteMap';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {travelMapsUrl} from './travelRoute';
+import {usableOpenPoint} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'consult'|'plan'|'explore'|'pictures';
 export interface StudioRequest {
@@ -102,6 +103,15 @@ export function resultPlaces(result:StudioResult):StudioPlace[] {
       sources:referenceSources(shape.sources,profile.sources||refs),turn:requestId,at}];
   });
 }
+// A corrected address, region or branch is a new location. Coordinates and
+// attribution are indivisible: never pair an inferred pin with an older source.
+function withVerifiedPoint(current:StudioPlace,prior:StudioPlace):GoogleNotePoint {
+  const point=current.point,older=prior.point;
+  if(!current.region||current.key!==prior.key||usableOpenPoint(point)||!usableOpenPoint(older))return point;
+  const a=fold(current.profile.address),b=fold(prior.profile.address);
+  if(a&&b&&a!==b)return point;
+  return {...point,lon:older.lon,lat:older.lat,openSource:older.openSource,address:a?point.address:older.address};
+}
 export function studioPlaces(studio:Studio):StudioPlace[] {
   const unique=new Map<string,StudioPlace>();
   for(const {result} of [...studio.turns].reverse()){
@@ -109,12 +119,12 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
     for(const place of resultPlaces(result)){
       const prev=unique.get(place.key);
       if(prev){
+        prev.point=withVerifiedPoint(prev,place);
         const seen=new Set<string>();
         const photos=[...prev.profile.photos,...place.profile.photos].filter(p=>!seen.has(p.url)&&seen.add(p.url)).slice(0,8);
         prev.profile={...prev.profile,photos};
         for(const key of ['address','intro','history','play','season','hours','fee','transport','booking','tips'] as const)
           prev.profile[key] ||= place.profile[key];
-        prev.point={...place.point,...prev.point};
         prev.sources=[...prev.sources,...place.sources.filter(p=>!prev.sources.some(s=>s[2]===p[2]))];
         prev.rounds=[...(prev.rounds??[prev.turn]),place.turn];
         continue;
@@ -125,11 +135,12 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
   return [...unique.values()];
 }
 export function nearbyPlaces(place:StudioPlace,places:StudioPlace[],history:string[]=[]){
+  if(!usableOpenPoint(place.point))return [];
   const {lat,lon}=place.point;
   return places.flatMap(o=>{
     if(o.key===place.key||history.includes(o.key)||fold(o.local)===fold(place.local))return [];
     const b=o.point;
-    if(lat==null||lon==null||b.lat==null||b.lon==null)return [];
+    if(!usableOpenPoint(b))return [];
     const km=111.195*Math.hypot(lat-b.lat,(lon-b.lon)*Math.cos(lat*Math.PI/180));
     return km>=0.025&&km<=4?[{km,place:o}]:[];
   }).sort((a,b)=>a.km-b.km).slice(0,3);
@@ -173,8 +184,17 @@ export function journeyItem(e:JourneyRow,result:StudioResult,i:number,k:number,p
     ...(minutes>0&&{visitTime:{start,minutes}}),journey:{mode,from,to,turn:result.requestId,placeKey:target?.key,basis,end,fare,backup,
       original:[i,k],sources:referenceSources(result.shape.sources,refs)}};
 }
-export function planFromResult(result:StudioResult,previous?:TripPlan):TripPlan{
+export function planFromResult(result:StudioResult,previous?:TripPlan,studio?:Studio):TripPlan{
   const {shape}=result,places=resultPlaces(result);
+  const index=studio?.turns.findIndex(t=>t.id===result.requestId)??-1;
+  if(studio&&index>0){
+    const prior=studioPlaces({...studio,turns:studio.turns.slice(0,index).filter(t=>t.result?.noteId===result.noteId)});
+    const known=new Map(prior.map(p=>[p.key,p]));
+    for(const p of places){
+      const earlier=known.get(p.key);
+      if(earlier)p.point=withVerifiedPoint(p,earlier);
+    }
+  }
   const days=shape.days.map(({name,events,...advice},i)=>({
     id:previous?.days[i]?.id||crypto.randomUUID(),title:name,advice,items:events.map((row,k)=>journeyItem(row,result,i,k,places))
   }));

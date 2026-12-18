@@ -12,7 +12,7 @@ const min=x=>/^\d\d:\d\d$/.test(x)?Number(x.slice(0,2))*60+Number(x.slice(3)):Na
 const clean=s=>jp(s).replace(/\s+/g,'').replace(/(?:駅|站)$/u,'');
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!['ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!['ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{
@@ -243,7 +243,7 @@ async function railCheck(leg,date,places,evidence,hols,signal){
  }
  return nearby
 }
-export async function enrich(shape,signal,progress=()=>{},winter=false){
+export async function enrich(shape,signal,progress=()=>{},winter=false,previousPoints=[]){
  const list=a=>Array.isArray(a)?a.filter(Boolean):[];
  const places=list(shape?.places).filter(Array.isArray),evidence=list(shape?.sources).filter(Array.isArray),days=list(shape?.days).slice(0,60);
  const date=(i)=>new Date(Date.parse(shape.start+'T12:00Z')+86400000*i).toISOString().slice(0,10);
@@ -252,7 +252,7 @@ export async function enrich(shape,signal,progress=()=>{},winter=false){
  winter=!!winter||snowPattern.test([shape.title,shape.answer,...days.map(d=>d.name)].join(" "));
  const photoTask=gallery(places,signal,winter).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
  const isJP=evidence.some(r=>/\.jreast\.co\.jp|\.go\.jp|\.or\.jp|\.lg\.jp/.test(r[2]))||/日本/.test(shape.area||'');
- const pointsTask=photoTask.then(()=>publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj))
+ const pointsTask=photoTask.then(()=>publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj,previousPoints))
    .then(points=>{out.points=points;progress('points',points.length)}).catch(()=>{});
  if(isJP&&days.length&&Number.isFinite(Date.parse(shape.start+'T12:00Z'))){
    const hols=await holidays(signal).catch(()=>new Map());

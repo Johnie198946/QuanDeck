@@ -82,12 +82,12 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   if(mode==='write'||mode==='note'||pictures)return result;
   const winter=snowPattern.test(intent);
-  const check=async value=>{
+  const check=async (value,previousPoints)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
     const counts={};
     const progress=(k,n)=>{counts[k]=n;report('checking',{counts:{...counts}})};
     const [ground,rides]=await Promise.all([
-      evidence(value,stop,progress,winter).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
+      evidence(value,stop,progress,winter,previousPoints).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
       mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
     ]);
     guard();
@@ -116,7 +116,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const candidate=readTravelReceipt(mergeReview(shape,draft,days));
         if(candidate) {
           report('reconciling');
-          const checked=await check(candidate);
+          const checked=await check(candidate,ground.points);
           const left=planAudit(candidate,intent,checked);
           review.done=true;
           if(assess(issues,left) && (!checked.unavailable||ground.unavailable)){

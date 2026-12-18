@@ -244,3 +244,53 @@ test('a street alias needs a matching city, facility type and official alternate
   assert.equal((await lookup('青野市にある商店')).length,0);
   assert.equal((await lookup('青野市にある坂',false)).length,0);
 });
+
+test('terminal, station and hotel branch require separate, typed building matches',async()=>{
+  const terminal='青海空港第2ターミナル',train=terminal+'駅',hotel='星ホテル〈北浜〉Premier',shrine='北浜神社';
+  const leg=(mode,a,b)=>{const e=event('08:00','08:15',mode);e[4]=a;e[5]=b;return e};
+  const places=[['h',hotel,'青海市','ホテル','','s1',hotel],['s',shrine,'青海市','神社','','s1',shrine]];
+  const shape={...base,places,profiles:[],legs:[],days:[day('非公开备注',[
+    leg('walk',hotel,shrine),leg('train','初駅',train),leg('visit',terminal,terminal)])]};
+  const source=[geo(train,'甲県',1,[139.011111,36.12432]),geo(shrine,'甲県',2,[138.987345,35.36789],'place_of_worship')];
+  const facility={type:'way',id:11,tags:{aeroway:'terminal',full_name:'青海空港第2旅客ターミナル'},center:{lon:139.012,lat:36.125}};
+  const branch={type:'way',id:22,tags:{tourism:'hotel',name:'星ホテル',branch:'北浜'},center:{lon:138.986,lat:35.367}};
+  const wrong=[{...branch,id:23,tags:{...branch.tags,branch:'東浜'}},
+    {...facility,id:24,tags:{aeroway:'terminal',full_name:'青海空港第1旅客ターミナル'}},
+    {...branch,id:30,center:{lon:139.012,lat:36.125}},
+    {...facility,id:31,tags:{...facility.tags,aeroway:'aerodrome'}}];
+  const batch=[];
+  const check=async(d,src=source,request=shape)=>publicStops(request,[],true,japanStation,AbortSignal.timeout(4000),
+    async()=>src,async value=>{
+      const u=new URL(value);
+      if(u.hostname!=='overpass.private.coffee')return {};
+      batch.push(u.searchParams.get('data'));
+      if(!d)throw Error('no network');
+      return d;
+    });
+  const ok=await check({elements:[...wrong,branch,facility]});
+  assert.deepEqual(ok.map(p=>p.name).sort(),[shrine,train,terminal,hotel].sort());
+  assert.equal(ok.find(p=>p.name===hotel).reference,'https://www.openstreetmap.org/way/22');
+  assert.equal(ok.find(p=>p.name===terminal).reference,'https://www.openstreetmap.org/way/11');
+  assert.equal(batch.length,1);
+  assert.match(batch[0],/36\.12,139\.01/);assert.match(batch[0],/35\.37,138\.99/);
+  assert.doesNotMatch(batch[0],/[^\x20-\x7e]|139\.011111|35\.36789|08:00/);
+  for(const data of [null,{elements:wrong},{elements:[branch,facility],remark:'timeout'},
+       {elements:[branch,facility,{...branch,id:32},{...facility,id:33}]}]){
+    assert.deepEqual((await check(data)).map(p=>p.name).sort(),[train,shrine].sort());
+  }
+  batch.length=0;
+  assert.deepEqual(await check({elements:[branch,facility]},[]),[]);
+  assert.equal(batch.length,0);
+  const q={name:terminal,japan:true,area:'甲県'};
+  assert.equal(selectPublicPoint([geo(train,'甲県',3,[139,36],'station')],q),undefined);
+  assert.equal(selectPublicPoint([geo('青海空港第2旅客ターミナル','甲県',4,[139,36],'terminal')],q).matched,'青海空港第2旅客ターミナル');
+  assert.equal(selectPublicPoint([geo('星ホテル〈東浜〉Premier','甲県',5,[139,36],'hotel')],{...q,name:hotel}),undefined);
+  assert.equal(selectPublicPoint([geo('星ホテル北浜','甲県',6,[139,36],'hotel')],{...q,name:hotel}).matched,'星ホテル北浜');
+  assert.match(outputGuide('plan','2031-01-01'),/航站楼与同名车站/);
+  const keep=await publicStops(shape,[],true,japanStation,AbortSignal.timeout(3000),async()=>[],undefined,ok);
+  assert.deepEqual(keep.find(p=>p.name===terminal)?.xy,[139.012,36.125]);
+  const changed=structuredClone(shape);
+  changed.places[0][6]='星ホテル〈東浜〉Premier';
+  const next=await publicStops(changed,[],true,japanStation,AbortSignal.timeout(3000),async()=>[],undefined,ok);
+  assert.equal(next.find(p=>p.id==='h'),undefined);
+});

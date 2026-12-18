@@ -75,7 +75,12 @@ export async function checkKnowledge(store, webContents) {
   if (!directSelection) throw new Error('草稿选区未送达 Agent 连接入口');
   await wait(() => navigate('帮你记'), '打开帮你记');
   await openNote(legacyTitle);
-  const controls = await wait(() => webContents.executeJavaScript(`(() => {
+  // A hidden installer window can still be painting the first scrolled frame
+  // when the DOM hit test succeeds. Measure on consecutive polls before the
+  // native click. Do not focus the input in script or retry a missed click.
+  let previousPoints;
+  const measureControls = async () => {
+    const points = await webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
     const pane = body?.closest('.qr-reading-main');
     const title = document.querySelector('input[aria-label="笔记标题"]');
@@ -91,11 +96,27 @@ export async function checkKnowledge(store, webContents) {
     }
     const titlePoint = center(title), sharePoint = center(share);
     return titlePoint && sharePoint && { titlePoint, sharePoint };
-  })()`), '滚动长笔记后标题和分享图标仍可用');
-  const pressAt = point => {
-    for (const type of ['mouseDown','mouseUp']) webContents.sendInputEvent({ type, ...point, button:'left', clickCount:1 });
+  })()`);
+    const stable = points && JSON.stringify(points) === JSON.stringify(previousPoints);
+    previousPoints = points;
+    return stable && points;
   };
-  pressAt(controls.titlePoint);
+  // Wait for Chromium to acknowledge the physical hit test in the isolated
+  // window. Never click a DOM node in place of a real coordinate-based event.
+  const pressAt = async point => {
+    const input=webContents.debugger;
+    input.attach('1.3');
+    try {
+      await input.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      for (const type of ['mousePressed','mouseReleased']) {
+        await input.sendCommand('Input.dispatchMouseEvent',{type,...point,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+      }
+    } finally {
+      if(input.isAttached())input.detach();
+    }
+  };
+  const controls = await wait(measureControls, '滚动长笔记后标题和分享图标仍可用');
+  await pressAt(controls.titlePoint);
   await wait(() => webContents.executeJavaScript(`document.activeElement?.getAttribute('aria-label') === '笔记标题'`), '滚动后可点击笔记标题');
   // The isolated native bridge declines sharing. Capture the Web Share fallback
   // so the real button can run without opening a system menu or writing the clipboard.
@@ -104,7 +125,8 @@ export async function checkKnowledge(store, webContents) {
     Object.defineProperty(navigator, 'share', { configurable:true, value:async data => { window.smokeSharedNote = data; } });
   })()`);
   try {
-    pressAt(controls.sharePoint);
+    const focused = await wait(measureControls, '标题获得焦点后分享图标仍可点击');
+    await pressAt(focused.sharePoint);
     await wait(() => webContents.executeJavaScript(`window.smokeSharedNote?.title === ${JSON.stringify(legacyTitle)} &&
       window.smokeSharedNote.text.includes('展览筹备记录 80')`), '滚动后可点击分享并取得完整笔记');
   } finally {
