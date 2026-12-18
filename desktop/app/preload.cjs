@@ -17,6 +17,29 @@ function bufferedChannel(name) {
     return () => listeners.delete(listener);
   };
 }
+// Only the request that asked for a studio plan receives a photo check.
+// Never hand a page the transferred port or general access to ipcRenderer.
+const studioChecks=new Map();
+ipcRenderer.on('knowledge-studio-images',async(event,{requestId,links})=>{
+  const port=event.ports[0];
+  if(!port)return;
+  try{
+    const check=studioChecks.get(requestId);
+    if(check&&Array.isArray(links)&&links.length<=360){
+      const flags=await check(links);
+      if(studioChecks.get(requestId)===check)port.postMessage(flags);
+    }
+  }catch{/* If unavailable, leave the final verification to the normal save path. */}
+  finally{port.close()}
+});
+async function composeStudio(input,check){
+  const key=input?.requestId;
+  if(!key||typeof check!=='function'||studioChecks.has(key))return ipcRenderer.invoke('knowledge-studio',input);
+  studioChecks.set(key,check);
+  try{return await ipcRenderer.invoke('knowledge-studio',input)}
+  finally{studioChecks.delete(key)}
+}
+
 const onNavigate = bufferedChannel('navigate');
 const onExternalCollect = bufferedChannel('external-collect');
 const onTrayAction = bufferedChannel('tray-action');
@@ -129,7 +152,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
   lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
-  composeStudio: input => ipcRenderer.invoke('knowledge-studio', input),
+  composeStudio,
   travelPicture: (url,full) => ipcRenderer.invoke('knowledge-travel-picture', url,full),
   expandKnowledge: input => ipcRenderer.invoke('knowledge-expand', input),
   getCodexBrowserMode: () => ipcRenderer.invoke('codex-browser-read'),

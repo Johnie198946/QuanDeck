@@ -7,7 +7,7 @@ import {enrich} from './travel-evidence.mjs';
 import {enrichShuttles} from './travel-shuttle.mjs';
 import {snowPattern} from './travel-season.mjs';
 import {planAudit,requestedDays,requestCheck,chartImages,mergeReview,unpackReview,assess} from './travel-review.mjs';
-import {gatherGalleries,pictureCandidates} from './travel-gallery.mjs';
+import {gatherGalleries,pictureCandidates,checkCandidates} from './travel-gallery.mjs';
 
 const dayStr = () => new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function preview(text) {
@@ -22,7 +22,7 @@ function preview(text) {
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
-  evidence=enrich,photos=gatherGalleries,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(!['note','write','consult','explore','plan','pictures'].includes(mode) ||
      !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
@@ -132,7 +132,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
     const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
     const galleries=await photos(shape,ground.media,stop,n=>report('photos',{photoCount:n})).catch(()=>[]);
-    const missing=[];
+    const unavailable=new Map();
     for(const p of shape.profiles){
       const confirmed=galleries.find(v=>v.id===p.id)?.photos || [];
       const direct=pictureCandidates(p.photos,confirmed);
@@ -141,16 +141,22 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         // Same display-only image policy as the project guide. A renderer must
         // successfully decode remote candidates before they can enter a note.
         p.candidates=direct;
-        if(confirmed.length+direct.length<6)missing.push(p.id);
       }
     }
-    guard();
+    const inspect=async()=>{
+      guard();
+      await checkCandidates(shape.profiles,probe,unavailable);
+      guard();
+    };
+    await inspect();
+    const needsMore=p=>p.photos.length+(probe?0:(p.candidates?.length||0))<5;
+    const missing=shape.profiles.filter(needsMore).map(p=>p.id);
     if(missing.length && ['codex','claude'].includes(connection.tool)){
       // Use the same provider & permissions. Only send the public names and
       // cited pages when requesting pictures for the missing points.
       report('supplement',{missing:missing.length,preview:{...result,shape,ground}});
       const topUp=async (keys,again=false)=>{
-        const supplement=await ask(galleryGuide(shape,keys,again),undefined,'supplement',randomUUID());
+        const supplement=await ask(galleryGuide(shape,keys,again,unavailable),undefined,'supplement',randomUUID());
         const response=unpack(supplement.answer);
         const select=shape.places.filter(p=>keys.includes(p[0]));
         const additions=readTravelReceipt({places:select,profiles:response?.profiles});
@@ -159,7 +165,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
           const albums=response?.profiles?.find?.(v=>v?.id===extra.id)?.albums;
           extra.albums=Array.isArray(albums)?albums.slice(0,3).map(publicLink).filter(Boolean):[];
           p.albums=[...new Set([...(p.albums??[]),...extra.albums])].slice(0,6);
-          extra.photos=pictureCandidates(extra.photos,p.photos);
+          extra.photos=pictureCandidates(extra.photos,[...p.photos,...(unavailable.get(p.id)||[])]);
         }
         const usable=additions.profiles.filter(x=>x.photos.length||x.albums.length);
         const batch=usable.length?await photos({...additions,places:select.filter(p=>usable.some(x=>p[0]===x.id))},[],
@@ -179,9 +185,10 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       }
       // One bounded alternate-source pass for the hardest cases only. Avoid
       // buying a new search for each image, and never fill a quota with repeats.
-      const scarce=shape.profiles.filter(p=>missing.includes(p.id)&&p.photos.length+(p.candidates?.length||0)<5).slice(0,6);
+      await inspect();
+      const scarce=shape.profiles.filter(p=>missing.includes(p.id)&&needsMore(p)).slice(0,6);
       if(scarce.length){
-        report('supplement',{missing:scarce.length});
+        report('supplement',{missing:scarce.length,preview:{...result,shape,ground}});
         try{await topUp(scarce.map(p=>p.id),true)}catch{guard()}
       }
     }

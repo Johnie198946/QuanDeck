@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {mutateKnowledge,readKnowledge} from '../src/data/knowledgeStore';
 import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,setStudioPlan,
-  startFromNote,undoDraft,verifyStudioPictures,writeStudioText} from '../src/data/studioStore';
+  startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText} from '../src/data/studioStore';
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,
   type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
@@ -101,6 +101,15 @@ async function run(){
   assert.equal(planned().openSource,undefined);
   later.shape.places[2][2]='湾区';later.noteId='another-note';
   assert.equal(planned().openSource,undefined);
+  const samples:[string,string][]=[['https://img.example.com/a.jpg','https://example.com/a'],
+    ['https://img.example.com/b.jpg','https://10.0.0.1/a'],['file:///tmp/img','https://example.com/'],
+    ['https://img.example.com/c.jpg?token=a','https://example.com/'],['https://img.example.com/d.jpg','https://example.com/a']];
+  const tested:string[]=[];
+  assert.deepEqual(await probeStudioLinks(samples,()=>false,async url=>{
+    tested.push(url);if(url.endsWith('d.jpg'))throw Error('broken');return true;
+  }),[true,false,false,false,false]);
+  assert.equal(tested.length,2);
+  assert.deepEqual(await probeStudioLinks(samples,()=>true,async()=>assert.fail()),samples.map(()=>null));
   const copy=structuredClone(data);
   copy.shape.profiles[0].candidates=[photo(1),photo(2),photo(3),{...photo(4),url:'https://127.0.0.1/a'}];
   const invoked:string[]=[];

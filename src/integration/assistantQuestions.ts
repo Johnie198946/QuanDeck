@@ -54,7 +54,8 @@ type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | '
 };
 
 export interface AssistantQuestionBridge {
-  composeStudio?(input:import('../data/travelStudio').StudioRequest):Promise<import('../data/travelStudio').StudioResult>;
+  composeStudio?(input:import('../data/travelStudio').StudioRequest,
+    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult>;
   travelPicture?(url:string,full?:boolean):Promise<string>;
   expandKnowledge?(input: NoteQuestionRequest): Promise<NoteQuestionAnswer>;
   answerProjectChat?(input: ProjectQuestionRequest): Promise<ProjectQuestionAnswer>;

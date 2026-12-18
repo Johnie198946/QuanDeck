@@ -1293,11 +1293,16 @@ if (ownsInstance) app.whenReady().then(async () => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles}]=await Promise.all([import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
+      const [{composeStudio},{reusableAgentProfiles},{displayCheck}]=await Promise.all([
+        import('./travel-studio.mjs'),import('./workdeck-core.mjs'),import('./travel-gallery.mjs')]);
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
         service.exportConnections(),store.defaultAgentId()||undefined);
       return composeStudio(input,{connection,signal,askAgentPermission,
+        probe:links=>displayCheck(new electron.MessageChannelMain(),port=>{
+          requireTrusted(event);
+          event.sender.postMessage('knowledge-studio-images',{requestId:input.requestId,links},[port]);
+        },signal),
         current:(id,revision,starting)=>!deletedNoteQuestions.has(id) && readKnowledge().notes.some(note=>
           note.id===id && !note.archivedAt && (!starting||note.revision===revision)),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),

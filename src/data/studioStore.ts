@@ -175,15 +175,26 @@ export async function verifyStudioPictures(result:StudioResult,stopped:()=>boole
     delete profile.candidates;
     return tasks;
   });
+  const flags=await probeStudioLinks(jobs.map(({c})=>[c.url,c.page]),stopped,probe);
+  if(!stopped())jobs.forEach(({profile,c},i)=>{
+    if(flags[i]&&profile.photos.length<8)profile.photos.push(c);
+  });
+}
+export async function probeStudioLinks(links:[string,string][],stopped:()=>boolean,probe=decodePhoto) {
+  const flags=Array<boolean|null>(links.length).fill(null);
   const end=Date.now()+25000;
+  let index=0;
   async function next(){
-    while(jobs.length&&!stopped()&&Date.now()<end){
-      const {profile,c}=jobs.shift()!;
-      if(profile.photos.length>=8)continue;
-      if(await probe(c.url)&&profile.photos.length<8)profile.photos.push(c);
+    while(index<links.length&&!stopped()&&Date.now()<end){
+      const i=index++;
+      const [src,page]=links[i];
+      const url=publicImageLink(src);
+      if(!url||!publicImageLink(page)||src===page){flags[i]=false;continue}
+      try{flags[i]=await probe(url)}catch{flags[i]=false}
     }
   }
-  await Promise.all(Array.from({length:Math.min(jobs.length,8)},next));
+  await Promise.all(Array.from({length:Math.min(links.length,8)},next));
+  return flags;
 }
 function decodePhoto(url:string):Promise<boolean> {
   return new Promise(resolve=>{
@@ -226,7 +237,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
-      requestId,context:studioContext(saved),pictures});
+      requestId,context:studioContext(saved),pictures},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');

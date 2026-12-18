@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {readTravelReceipt,publicLink} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
-import {pagePhotos,pictureCandidates,gatherGalleries} from './app/travel-gallery.mjs';
+import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck} from './app/travel-gallery.mjs';
 import {planAudit,requestedDays,mergeReview,assess} from './app/travel-review.mjs';
 import {shapePictures} from './app/travel-sight.mjs';
 import {photoWindow} from './app/travel-window.mjs';
@@ -79,6 +80,70 @@ test('an alternate gallery pass runs only for undersupplied places and carries t
   assert.equal(out.shape.profiles[0].candidates.length,7);
   assert.equal(out.shape.profiles[0].fee,'免费');
   assert.equal(out.shape.profiles[0].photos.length,0);
+});
+test('alternate sources depend on displayed photos rather than the number of URLs',async()=>{
+  const q=input('explore'),asked=[],seen=[];
+  const data={...base,days:[],places:[place,['v2','石滩','海湾','景区','看海','s1','石浜']],
+    profiles:[{id:'v1',photos:Array.from({length:7},(_,i)=>pic(i))},
+      {id:'v2',photos:Array.from({length:5},(_,i)=>pic(40+i))}]};
+  const out=await composeStudio(q,deps(req=>{
+    asked.push(req);
+    if(asked.length===1)return success(req,data);
+    assert.doesNotMatch(req.prompt,/石浜/);
+    assert.match(req.prompt,/unavailable/);
+    assert.match(req.prompt,/star-1\.jpg/);
+    if(asked.length===3){
+      assert.match(req.prompt,/star-11\.jpg/);
+      assert.match(req.prompt,/"need":5/);
+      return success(req,{profiles:[{id:'v1',photos:[pic(1),pic(10),pic(11),pic(21),pic(22),pic(23)]}]});
+    }
+    return success(req,{profiles:[{id:'v1',photos:Array.from({length:7},(_,i)=>pic(10+i))}]});
+  },{probe:async links=>{
+    assert.ok(links.every(pair=>pair.length===2&&pair[1]===link));
+    seen.push(links.map(([url])=>url));
+    return links.map(([url])=>/star-(?:0|10|4\d)\.jpg$/.test(url));
+  }}));
+  assert.deepEqual(seen.map(x=>x.length),[12,7]);
+  assert.equal(asked.length,3);
+  assert.deepEqual(out.shape.profiles.map(p=>p.photos.length),[2,5]);
+  assert.deepEqual(out.shape.profiles[0].candidates.map(c=>c.url),[21,22,23].map(i=>pic(i).url));
+  assert.doesNotMatch(JSON.stringify(out.shape.profiles),/star-(?:1|11)\.jpg/);
+  assert.equal(out.shape.profiles[1].candidates,undefined);
+});
+test('enough confirmed images skip another request and a cancelled photo check cannot save or resend',async()=>{
+  const q=input('plan','我只想看海，去一天'),calls=[];
+  const data={...base,places:[place],profiles:[{id:'v1',photos:Array.from({length:7},(_,i)=>pic(i))}]};
+  const assist=req=>{calls.push(req);return success(req,data)};
+  const ok=await composeStudio(input('explore'),deps(assist,{probe:async links=>links.map((_,i)=>i<5)}));
+  assert.equal(calls.length,1);
+  assert.equal(ok.shape.profiles[0].photos.length,5);
+  assert.match(outputGuide(q.mode,'2030-04-01'),/只能列为备选/);
+  const ac=new AbortController();
+  await assert.rejects(composeStudio(input('explore'),deps(assist,{signal:ac.signal,probe:async()=>{
+    ac.abort();return [];
+  }})),/abort/i);
+  assert.equal(calls.length,2);
+});
+test('photo probes are one-use and preserve the final display fallback on close, timeout or invalid receipt',async()=>{
+  const replies=[],ac=new AbortController();
+  const connect=()=>{
+    const one=new EventEmitter();
+    one.close=()=>{replies.push('closed');one.emit('close')};
+    one.start=()=>{};
+    return {port1:one,port2:{send:data=>one.emit('message',{data}),close:()=>one.emit('close')}};
+  };
+  const result=await displayCheck(connect(),port=>{port.send([true,false]);port.send([false,true])},ac.signal);
+  assert.deepEqual(result,[true,false]);assert.equal(replies.length,1);
+  assert.equal(await displayCheck(connect(),port=>port.close(),ac.signal),undefined);
+  assert.equal(await displayCheck(connect(),()=>{},ac.signal,5),undefined);
+  assert.equal(await displayCheck(connect(),()=>ac.abort(),ac.signal),undefined);
+  assert.equal(replies.length,4);
+  const p={id:'v1',photos:[],candidates:[pic(50),pic(51)]},failures=new Map();
+  await checkCandidates([p],async()=>[true],failures);
+  await checkCandidates([p],async()=>{throw Error('unavailable')},failures);
+  assert.equal(p.candidates.length,2);assert.equal(p.photos.length,0);
+  await checkCandidates([p],async()=>['true',false],failures);
+  assert.deepEqual(p.candidates,[pic(50)]);assert.deepEqual(failures.get('v1'),[pic(51)]);
 });
 test('structured receipt keeps local evidence references and rejects unsafe links, coordinates and calendar dates',()=>{
   const hostile=['https://127.0.0.1/file','https://x.example.org/?token=private','javascript:alert(1)','https://name:password@example.org/','file:///etc/config'];

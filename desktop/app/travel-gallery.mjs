@@ -106,6 +106,49 @@ export function pictureCandidates(photos,known=[]) {
     used.add(key);return true;
   }).slice(0,10);
 }
+// A successful fetch by the public reader is enough. Other public links can
+// only count after the originating window actually renders a full-size image.
+// Each batch has one private return port. The window can only answer by index.
+export function displayCheck(channel,post,signal,wait=28500) {
+  return new Promise(resolve=>{
+    const {port1,port2}=channel;
+    const finish=flags=>{
+      clearTimeout(timer);
+      signal.removeEventListener('abort',cancel);
+      port1.removeAllListeners();
+      port1.close();
+      resolve(flags);
+    };
+    const cancel=()=>finish(undefined);
+    const timer=setTimeout(cancel,wait);
+    if(signal.aborted){port2.close();cancel();return}
+    signal.addEventListener('abort',cancel,{once:true});
+    port1.once('close',cancel);
+    port1.once('message',({data})=>finish(data));
+    port1.start();
+    try{post(port2)}catch{port2.close();cancel()}
+  });
+}
+
+export async function checkCandidates(profiles,probe,unavailable) {
+  if(!probe)return;
+  const jobs=profiles.flatMap(p=>(p.candidates||[]).map(c=>({p,c})));
+  if(!jobs.length)return;
+  // No region, notes, tokens or captions cross this port. A disconnected UI
+  // leaves candidates unverified for the existing final display check.
+  const flags=await probe(jobs.map(({c})=>[c.url,c.page])).catch(()=>undefined);
+  if(!Array.isArray(flags)||flags.length!==jobs.length)return;
+  for(const p of profiles)delete p.candidates;
+  jobs.forEach(({p,c},i)=>{
+    if(flags[i]===true){
+      if(p.photos.length<8)p.photos.push(c);
+    }else if(flags[i]===false){
+      if(!unavailable.has(p.id))unavailable.set(p.id,[]);
+      unavailable.get(p.id).push(c);
+    }else (p.candidates??=[]).push(c);
+  });
+}
+
 export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   {page=readPhotoPage,picture=travelPicture,commons=commonsPictures}={}) {
   const found=shape.places.slice(0,24).map(p=>{
