@@ -63,7 +63,7 @@ import { NoteActionReview } from './NoteActionReview';
 import { addNoteTodo, collectNoteSelection, collectReceiptSelection, deleteKnowledgeNote, purgeDeletedNoteFiles, mutateKnowledge, readKnowledge, removeNoteTodo, setNoteTodoCompleted } from '../../data/knowledgeStore';
 import { noteProgressRows, projectProgressMarks } from './noteProgressRows';
 import { noteDueLabel, noteDueEndsDay, noteTodosForBody } from '../../data/noteTodos';
-import { noteDispatchFileChoices } from '../../data/noteDispatchPictures';
+import { noteDispatchFileChoices,noteQuoteLabel } from '../../data/noteDispatchPictures';
 import {noteAnswerTaskSource, selectedTaskText} from '../../data/noteTaskSource';
 import { NoteTaskDialog, type NoteSendReceipt, type NoteTaskSource } from './NoteTaskDialog';
 import type { OutputAttachment } from '../../data/types';
@@ -195,6 +195,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const [dispatchReceipt,setDispatchReceipt] = useState<NoteSendReceipt>();
   const [lastTask,setLastTask] = useState<{projectId:string; taskId:string}>();
   const shared=useMemo(()=>taskIndex(projects),[projects]);
+  const [workPassage,recallWork]=useState<NoteSelection>();
   const [editingTodo,editTodo]=useState<AgendaEntry>();
   const [disposal,chooseDisposal]=useState<LinkedTask>();
   const [completion,chooseCompletion]=useState<LinkedTask>();
@@ -397,7 +398,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   },[receiptAnchors,view.body]);
 
   const dismissPassage = useCallback(() => setPassage(undefined), []);
-  const editBody = (body: string, tableSizes?: NoteTableSizes) => { localBody.current = body; editDraft(session, { body, tableSizes }); dismissPassage(); setMessage(''); };
+  const editBody = (body: string, tableSizes?: NoteTableSizes) => { localBody.current = body; editDraft(session, { body, tableSizes }); recallWork(undefined);dismissPassage(); setMessage(''); };
   const setWriter = (handle: WriterHandle) => { writer.current = handle; };
 
   async function action(operation: () => Promise<void>) {
@@ -771,6 +772,26 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   });
   const parallel=active ?? (drafting?.answerId===ideaRequest?.answerId ? drafting : undefined);
   useEffect(()=>{if(drafting && drafting.answerId!==ideaRequest?.answerId)setDrafting(undefined);},[ideaRequest,drafting]);
+  const editSchedule=(id:string)=>void action(async()=>{
+        const current=await flushDraft(session,true);
+        if(!current)throw Error('请先保存笔记。');
+        const entry=scheduleEntries([current],projects).find(row=>'noteId' in row&&row.noteId===current.id&&row.todoId===id);
+        if(!entry||entry.cancelled)throw Error('待办已变化，请重新选择。');
+        editTodo(entry);
+      });
+  const completeSchedule=(id:string,completed:boolean)=>{
+        const link=shared.resolve(note.id,id);
+        if(!link){void action(()=>setNoteTodoCompleted(note.id,id,completed));return;}
+        if(!link.single){setMessage('已拆成多项任务 · '+link.status+'，请从关联任务中逐项处理。');return;}
+        const {snapshot,task}=link.single;
+        if(link.single.artifactId||!completed&&!canReopenTask(snapshot,task)){
+          const source=taskLinks.find(row=>row.projectId===snapshot.project.id&&row.taskId===task.id);
+          if(source)onOpenReceipt(source);
+          else setMessage('请在任务详情中核对成果。');
+          return;
+        }
+        chooseCompletion(link.single);
+      };
   const editingView = <section ref={shell} className="qd-note-edit" aria-label="笔记编辑器" data-idea-note={note.id}
     onBlur={event => {
       if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || shell.current?.contains(event.relatedTarget) || (readingLayout && event.relatedTarget instanceof Element && event.relatedTarget.closest('.qr-reading-page-head'))) return;
@@ -842,28 +863,8 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       },
     }} projects={projects} uploadBlockImage={files=>uploadGalleryPictures(session,files)} progressRows={progressRows} focusOnMount={!isSaved} text={view.body} indexedText={sourceBody} refreshIndex={refreshIndex} disabled={busy} imageUrls={imageUrls} draftFiles={addFiles}
       noteId={note.id} uploadedIds={session.uploadedIds} files={currentFiles} incoming={view.incoming}
-      todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={selection ?? linkedAnswerSelection} onAddTodo={addTodo} onSendLine={sendLine} onSendCard={(selected,body)=>action(()=>prepareDispatch(selected,body))}
-      onEditTodo={id=>void action(async()=>{
-        const current=await flushDraft(session,true);
-        if(!current)throw Error('请先保存笔记。');
-        const entry=scheduleEntries([current],projects).find(row=>'noteId' in row&&row.noteId===current.id&&row.todoId===id);
-        if(!entry||entry.cancelled)throw Error('待办已变化，请重新选择。');
-        editTodo(entry);
-      })}
-      onRemoveTodo={id => void action(() => removeTodo(id))}
-      onCompleteTodo={(id,completed)=>{
-        const link=shared.resolve(note.id,id);
-        if(!link){void action(()=>setNoteTodoCompleted(note.id,id,completed));return;}
-        if(!link.single){setMessage('已拆成多项任务 · '+link.status+'，请从关联任务中逐项处理。');return;}
-        const {snapshot,task}=link.single;
-        if(link.single.artifactId||!completed&&!canReopenTask(snapshot,task)){
-          const source=taskLinks.find(row=>row.projectId===snapshot.project.id&&row.taskId===task.id);
-          if(source)onOpenReceipt(source);
-          else setMessage('请在任务详情中核对成果。');
-          return;
-        }
-        chooseCompletion(link.single);
-      }}
+      todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={workPassage ?? selection ?? linkedAnswerSelection} onAddTodo={addTodo} onSendLine={sendLine} onSendCard={(selected,body)=>action(()=>prepareDispatch(selected,body))}
+      onEditTodo={editSchedule} onRemoveTodo={id => void action(() => removeTodo(id))} onCompleteTodo={completeSchedule}
       tableSizes={view.tableSizes} onEdit={editBody} onSelection={inspectPassage} editor={setWriter} onChoosePicture={() => chooseImages.current?.click()}
       onAttach={() => chooseFiles.current?.click()} onTranscript={() => transcript.current?.click()}>
       {!readingLayout && (isAnalysisNoteId(note.id) ? <AnalysisHeaderPortal>{noteHeader}</AnalysisHeaderPortal> : noteHeader)}
@@ -918,6 +919,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     }}/>}
     {taskSource && <NoteTaskDialog source={taskSource} onOpenTask={onOpenReceipt} onClose={() => setTaskSource(undefined)}
       onDispatched={receipt => {
+        taskSource.fromWork?.onSaved();
         setTaskSource(undefined);setLastTask(receipt);setDispatchReceipt(receipt);
         if(receipt.acknowledged)setCommentRequest({id:'dispatch:'+receipt.taskId});
       }} />}
@@ -983,7 +985,32 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
   const saveReadingDraft=useCallback(()=>flushDraft(session,true),[session]);
-  const layout=readingLayout ? <NoteReading commentRequest={commentRequest} discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
+  const layout=readingLayout ? <NoteReading work={!embedded ? {
+      dispatched:dispatchReceipt,todos:inlineTodos,onOpen:onOpenReceipt,
+      onRecall:source=>{refreshIndex();recallWork(source&&{...source});},prepare:saveReadingDraft,
+      onNew:source=>void action(async()=>{
+        const saved=await flushDraft(session,true);
+        const start=saved&&source.selection&&locateSelection(saved.body,source.selection);
+        if(!saved||start===undefined)throw Error('来源笔记有变化，请重新选择。');
+        setTaskSource({...source,noteTitle:saved.title,lineIndex:saved.body.slice(0,start).split('\n').length-1});
+      }),
+      renderDiscussion:(selection,question,open)=>{
+        const label=noteQuoteLabel(selection.quote);
+        if(!label||label.length>questionLimits.quoteChars)return <p role="alert">请在正文选择不超过 {questionLimits.quoteChars} 字的一段文字。</p>;
+        const key=note.id+':guide:'+selection.offset+':'+hashText(selection.quote+question);
+        return <NoteFollowUp key={key} independent previewComposer chatKey={key} initialQuestion={question}
+          busy={busy} answer={{question:label,discussionProjectId:defaultQuestionProject}} projects={discussionProjects}
+          onDismiss={()=>{}} onAsk={(query,materials,onSaved)=>{
+            if(locateSelection(session.view.body,selection)===undefined){setMessage('原文位置已变，请重新选择。');return;}
+            setMessage('');dismissPassage();followUp(undefined);
+            askNoteQuestion(session,selection,label,query,materials,undefined,undefined,onSaved);
+            const request=activeNoteQuestion(session);
+            if(request)open('answer:'+request.answerId);
+          }}/>;
+      },
+      onWrite:labels=>writer.current?.appendWorkBlock(labels),onDispatch:source=>void action(()=>prepareDispatch(source,view.body)),
+      linked:id=>!!shared.resolve(note.id,id),onEdit:editSchedule,onComplete:completeSchedule,
+    } : undefined} commentRequest={commentRequest} discussionProjectId={defaultQuestionProject || undefined} onInsertAnswer={insertAnswer} onUploadPictures={files=>uploadGalleryPictures(session,files)} onCitePicture={async(file,info)=>{
     localBody.current=undefined;
     await insertGalleryReference(session,file,info);
   }} stageRouteCard={(key,card)=>editDraft(session,{routeCards:{...session.view.routeCards,[key]:card}})}

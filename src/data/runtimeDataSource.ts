@@ -880,6 +880,14 @@ class RuntimeSource {
     else parts.push(stayTaskAdvice([request,...inputs.map(i=>i.text),continuation].join(' ')));
     const dispatchId = uuid('dispatch'), sessionId = uuid('session'), at = new Date().toISOString();
     try {
+      // Relay runs use the saved inputs directly, without the collaboration
+      // context builder. Include only the text the user pinned on this input.
+      for(const input of inputs){
+        const pin=input.continuation;
+        if(!pin||!('sources' in pin)||!pin.textSources?.length)continue;
+        if(pin.requirement!==request)parts.push(pin.requirement);
+        parts.push(textReferencePrompt(pin.textSources));
+      }
       parts.push(await this.relayAttachments(projectId,taskId,itemId,connection.connectionId,ids));
       if (brief?.files.length) {
         const files = await this.driver.prepareBriefFiles?.({projectId,taskId,workItemId:itemId,connectionId:connection.connectionId},brief.files);

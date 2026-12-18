@@ -1,3 +1,5 @@
+import {readWorkDocument} from './workDocument';
+import {currentWorkTexts} from './projections/noteWork';
 import {currentTaskExecution} from './projectTaskInput';
 import {buildProjectBranches} from './projections/projectBranches';
 import {isDiscarded} from './taskClosure';
@@ -58,6 +60,9 @@ export async function prepareTaskMaterials(api:Pick<WorkdeckDataSource,'listProj
   const snapshot=projects.find(s=>s.project.id===projectId&&!s.project.deletedAt);
   if(!snapshot)throw Error('项目已移除，请重新打开。');
   const items=currentMaterials(snapshot,library);
+  for(const item of currentWorkTexts(snapshot,library.notes,sources.map(source=>source.id))){
+    items.set(item.id,item.document?{...item,text:await readWorkDocument(item.document)}:item);
+  }
   const selected=sources.map(source=>{
     const item=items.get(source.id);
     if(!item||source.projectId!==projectId||taskMaterial(projectId,item).fingerprint!==source.fingerprint)

@@ -41,6 +41,7 @@ export interface NoteTaskSource extends NoteSourceRef {
   pictures?: DispatchPictureChoices;
   draftUrls?: ReadonlyMap<string,string>;
   continueFrom?: {projectId:string; artifactId:string};
+  fromWork?: {projectId:string;pins:import('../../data/projections/noteWork').WorkReferencePin[];plan?:string;onSaved:()=>void};
   sourceDueAt?:string;
   sourceDayEnd?:boolean;
 }
@@ -66,9 +67,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const preferenceKey = 'quandeck.note-dispatch.destination.v1.' + source.noteId;
   const [preferred] = useState(() => readPreference(preferenceKey));
   const [lastDestination] = useState(() => readPreference(lastDestinationKey));
-  const intent=source.continueFrom||source.answerRef||source.receiptSource?undefined:projectIntent(source.text);
+  const intent=source.fromWork||source.continueFrom||source.answerRef||source.receiptSource?undefined:projectIntent(source.text);
   const [projectId, setProjectId] = useState(() =>
-    source.continueFrom?.projectId ?? source.answerRef?.projectId ?? source.receiptSource?.projectId ?? projectDestination(intent,projects) ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
+    source.fromWork?.projectId ?? source.continueFrom?.projectId ?? source.answerRef?.projectId ?? source.receiptSource?.projectId ?? projectDestination(intent,projects) ?? [preferred?.projectId, lastDestination?.projectId].find(id => projects.some(row => row.project.id === id)) ?? projects[0]?.project.id ?? '');
   const [intake,setIntake] = useState<ProjectIntake>(()=>({
     name:intent?.name??source.noteTitle.trim().slice(0,80), goal:brief.goal.slice(0,2500), context:'', owner:'', deadline:'', files:[],
   }));
@@ -117,7 +118,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const [scheduleTime,setScheduleTime]=useState('');
   const [duration,setDuration]=useState('');
   const chosenDate=scheduleDate || target?.date || snap.date || new Date().toLocaleDateString('en-CA');
-  const continuation = useNoteContinuation(target,library.notes,source.noteId,projects,source.continueFrom ? '' : share ? '请分析这条分享，提炼主要观点和证据，说明哪些信息需要核实。' : source.text,source.continueFrom?.artifactId);
+  const continuation = useNoteContinuation(target,library.notes,source.noteId,projects,
+    source.fromWork?source.fromWork.plan??'':source.continueFrom ? '' : share ? '请分析这条分享，提炼主要观点和证据，说明哪些信息需要核实。' : source.text,
+    source.continueFrom?.artifactId,source.fromWork?.pins);
   const assignment = continuation.requirement === source.text ? '' : continuation.requirement;
   useEffect(() => { if (continuation.enabled) void refreshProjects().catch(() => {}); }, [continuation.enabled, refreshProjects]);
   const continuing = !!projectId && continuation.enabled;
@@ -158,7 +161,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
 
     if (!planning && !continuing && newScope && !scopeName.trim()) return '请填写子项目名称。';
     if (continuing && continuation.issue) return continuation.issue;
-    if (continuing && !agentId) return '请选择接收成果的 Agent。';
+    if (continuing && !agentId && !continuation.workOnly) return '请选择接收成果的 Agent。';
     if (!planning && scheduleLater && (!chosenDate || !scheduleTime || duration && (!Number.isInteger(Number(duration)) || Number(duration)<1 || Number(duration)>1440))) return '请选择开始时间，预计分钟可留空。';
     if (agentId && !available.has(agentId)) return 'Agent 连接已变化，请重新选择。';
     return !planning && methodState === 'loading' ? '正在读取执行思路…' : '';
@@ -281,7 +284,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         }
       }
       const noteSource = {noteId,lineIndex,todoId,selection,...(source.ideaRun && {ideaRun:source.ideaRun}),...(answerRef && {answerRef}),...(source.receiptSource && {receiptSource:source.receiptSource})};
-      const key = dispatchSourceKey(noteSource,source.text,source.selected ? 'selection' : 'line');
+      const request=source.fromWork?continuation.requirement.trim():source.text;
+      const key = dispatchSourceKey(noteSource,request,source.selected ? 'selection' : 'line');
       let id = projectId;
       if (!id) {
         const input = await projectDraftInput(draftForCreation(projectDraft.current),directory);
@@ -346,8 +350,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         ...(fixed && {continuation:fixed.origin}), ...(canvasFiles.length && {canvasFileIds:[...new Set(canvasFiles.map(file=>file.id))]}),
         ...(fixed && ordinaryFileIds.length && {noteFileIds:ordinaryFileIds}),
         ...((fixed || canvasFiles.length || inlineIds.length < noteFiles.filter(isNoteImage).length) && {noteImageIds:inlineIds})};
-      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:source.text,retry,attachments,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
-        await api.createTaskWithAttachments(source.text,attachments,id,origin);
+      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:request,retry,attachments,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
+        await api.createTaskWithAttachments(request,attachments,id,origin);
       if (!result.taskId) throw Error(result.message || '未创建任务，请重试');
       if (result.ok && agentId) {
         try {
@@ -408,7 +412,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             catch { if (scope===folderScope.current) setError('文件夹未能打开，请重试'); }
           }}/>;
 
-  const destinationAction = (projects.length>0 || (!creating && !target)) && <button type="button" className="qd-destination-toggle" disabled={busy} onClick={()=>{
+  const destinationAction = !source.fromWork && (projects.length>0 || (!creating && !target)) && <button type="button" className="qd-destination-toggle" disabled={busy} onClick={()=>{
     if (creating) changeProject(projects.find(row=>row.project.id===previousProject.current)?.project.id ?? projects[0].project.id);
     else changeProject('');
   }}><Icon name={creating?'chevron-left':'plus'} size={13}/>{creating?'选择已有项目':'新建项目'}</button>;
@@ -448,7 +452,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             <div className="qd-destination-heading">
               <label htmlFor="qd-note-destination">目标项目</label>{destinationAction}
             </div>
-            <select id="qd-note-destination" value={projectId} disabled={busy} onChange={e=>changeProject(e.target.value)} required>
+            <select id="qd-note-destination" value={projectId} disabled={busy||!!source.fromWork} onChange={e=>changeProject(e.target.value)} required>
               {!target && <option value={projectId} disabled={createdProject?.id !== projectId}>{createdProject?.id === projectId ? createdProject.name : '原项目不可用，请选择项目'}</option>}
               {projects.map(row=><option key={row.project.id} value={row.project.id}>{row.project.name}</option>)}
             </select>

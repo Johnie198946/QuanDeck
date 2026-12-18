@@ -1,7 +1,10 @@
-import {useLayoutEffect,useRef,type ReactNode} from 'react';
+import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 import type {Snapshot} from '../../data/types';
-import type {NoteExpansion} from '../../data/knowledgeNotes';
-import type {NoteReceipt} from '../../data/noteReceipts';
+import type {NoteExpansion,NoteSelection} from '../../data/knowledgeNotes';
+import {confirmableNoteReply,type NoteReceipt} from '../../data/noteReceipts';
+import {TaskReplyActions} from '../projects/TaskReplyActions';
+import {readableBlocks} from '../../../ui/workbench/NoteBlocks';
 import {noteQuoteLabel} from '../../data/noteDispatchPictures';
 import {resultExcerpt} from '../../data/resultExcerpt';
 import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
@@ -9,13 +12,22 @@ import {HtmlAnnotationScope,answerAnnotationScope,receiptAnnotationScope} from '
 import {Icon} from '../ui/Icon';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {QuestionAgent} from './QuestionContext';
-import {TaskCommentConversation} from './TaskCommentConversation';
+import {ChatUserMessage,ChatAssistantMessage} from '../../../ui/workbench/ChatMessages';
+import {useReadingDetail} from '../../../ui/workbench/ReadingDetailContext';
+import {AnswerInsert} from '../../../ui/workbench/ReadingUpdateEntry';
+import {workTaskSource} from '../../../ui/workbench/workTaskSource';
+import {ProgressButton} from '../../../ui/workbench/ProjectProgress';
+import {TaskDispositionButton} from '../projects/TaskDispositionButton';
+import {receiptNarrative} from '../../data/receiptNarrative';
+import {NoteDelivery,ReceiptMessage} from './NoteReceiptDetails';
+import {ReceiptTextEdit} from './ReceiptTextEdit';
+import {TaskCommentConversation,TaskRequestMessage} from './TaskCommentConversation';
 import {NoteAnswerCopyButton} from './NoteAnswerCopyButton';
 import {ResultContent} from '../results/ResultDocument';
 import './note-chat.css';
 
 export interface ChatSource{
-  id:string;title:string;quote:string;at:string;text:string;answer?:NoteExpansion;receipt?:NoteReceipt;
+  id:string;title:string;quote:string;at:string;text:string;answer?:NoteExpansion;receipt?:NoteReceipt;edited?:boolean;selection?:NoteSelection;
 }
 export type ChatThread={title:string;turns:ChatSource[]};
 export type ChatComposerSource={
@@ -28,6 +40,9 @@ export function NoteChat({threads,projects,noteId,selected,onSelect,onReveal,con
   threads:ChatThread[];projects:Map<string,Snapshot>;noteId:string;selected?:string;
   onSelect:(id:string)=>void;onReveal:(id:string)=>void;conversation?:ChatComposerSource;
 }){
+  const reading=useReadingDetail(),work=reading?.work;
+  const [tail,setTail]=useState<HTMLDivElement|null>(null);
+  const [tools,attachTools]=useState<HTMLSpanElement|null>(null);
   const history=useRef<HTMLDivElement>(null);
   const ordered=[...threads].sort((a,b)=>b.turns.at(-1)!.at.localeCompare(a.turns.at(-1)!.at));
   const thread=selected==='new'?undefined:ordered.find(t=>t.turns.some(turn=>turn.id===selected))??(selected?.startsWith('answer:')?undefined:ordered[0]);
@@ -35,51 +50,112 @@ export function NoteChat({threads,projects,noteId,selected,onSelect,onReveal,con
   const project=receipt&&projects.get(receipt.projectId);
   const followups=receipt&&project?projectSpaceTaskActivity(project,receipt.taskId,receipt.itemId)
     .filter(event=>event.kind==='submission'&&event.actor==='user'):[];
-  const pending=conversation?.pending?.filter(p=>answer?p.parentAnswerId===answer.id:!current&&!p.parentAnswerId);
+  const pending=conversation?.pending?.filter(p=>answer?p.parentAnswerId===answer.id:!current&&!p.parentAnswerId&&(!selected?.startsWith('answer:')||selected==='answer:'+p.answerId));
   const id=thread?.turns[0].id??'new';
-  useLayoutEffect(()=>{
-    const node=history.current;
-    if(node)node.scrollTop=node.scrollHeight;
-  },[id,current?.id,pending?.length]);
+  const group=receipt&&work?.groups.find(group=>group.snapshot.project.id===receipt.projectId);
+  const row=receipt&&group?.rows.find(row=>row.taskId===receipt.taskId);
+  const [expandedFor,expand]=useState('');
+  const historyCount=work?.back&&thread?thread.turns.length-1:0;
+  const showAll=!historyCount||expandedFor===id;
+  const reply=receipt&&project&&confirmableNoteReply(project,receipt);
   const archived=receipt&&project?.collaboration?.tasks[receipt.taskId]?.archived;
-  const scope=answer?answerAnnotationScope(noteId,answer.id):receipt&&!archived&&project&&!project.tasks[receipt.taskId]?.manualClosure?receiptAnnotationScope(receipt):undefined;
-  return <section className="qn-chat" aria-label="笔记对话">
+  const closed=!!(archived||row?.done||receipt&&(project?.tasks[receipt.taskId]?.manualClosure||project?.tasks[receipt.taskId]?.completion));
+  const scope=answer?answerAnnotationScope(noteId,answer.id):receipt&&!closed&&project?receiptAnnotationScope(receipt):undefined;
+  const restart=closed&&work&&receipt&&row?.latest?.id===receipt.id&&row.material&&
+    workTaskSource(work.note,work.body,receipt.projectId,[row],[row.material],()=>work.back?.());
+  useLayoutEffect(()=>{
+    // A long answer should open at the beginning of the new turn. Keep
+    // earlier messages accessible above it, without hiding the last answer.
+    const node=history.current;
+    if(!node)return;
+    const last=node.querySelector<HTMLElement>('[data-turn][data-current]');
+    if(work?.back&&!pending?.length)node.scrollTop=0;
+    else if(last&&!pending?.length)node.scrollTop+=last.getBoundingClientRect().top-node.getBoundingClientRect().top;
+    else node.scrollTop=node.scrollHeight;
+    if(work?.back)node.focus({preventScroll:true});
+  },[id,current?.id,pending?.length]);
+  return <section className="qn-chat qpc-chat" aria-label="笔记对话">
     <header>
-      <label><Icon name="message" size={16}/><strong>{thread?.title||'新对话'}</strong><Icon name="chevron-down" size={14}/>
-        <select aria-label="切换对话" value={id} onChange={e=>onSelect(e.target.value)}>
+      {work?.back&&<button type="button" onClick={work.back} title="返回工作" aria-label="返回工作"><Icon name="chevron-left" size={18}/></button>}
+      <label><strong>{thread?.title||'新对话'}</strong><Icon name="chevron-down" size={14}/>
+        <select aria-label="切换对话" value={id} onChange={e=>{
+          const next=e.currentTarget.value;
+          const latest=ordered.find(t=>t.turns[0].id===next)?.turns.at(-1);
+          if(work?.back)work.onRecall(latest?.selection);
+          if(latest?.receipt&&reading?.readReceipt)reading.readReceipt(latest.receipt,e.currentTarget,'chat');
+          else onSelect(next);
+        }}>
           <option value="new">新对话</option>
           {ordered.map(t=><option key={t.turns[0].id} value={t.turns[0].id}>{t.title} · {t.turns.length} 轮</option>)}
         </select>
       </label>
-      {current&&<button type="button" onClick={()=>onSelect('new')}><Icon name="plus" size={15}/>新对话</button>}
+      {!!historyCount&&<button type="button" className="qn-chat-earlier" aria-expanded={showAll} onClick={()=>{expand(showAll?'':id);if(history.current)history.current.scrollTop=0;}}>
+        {showAll?'收起历史':'前 '+historyCount+' 轮'}<Icon name="chevron-down" size={13}/>
+      </button>}
+      {work?.back&&<span ref={attachTools} className="qn-chat-editor-tools"/>}
+      {current&&!work?.back&&<button type="button" aria-label="新对话" title="新对话" onClick={()=>onSelect('new')}><Icon name="plus" size={17}/></button>}
     </header>
     <HtmlAnnotationScope key={id} scope={scope} source={receipt?.replyTurn}>
-      <div className="qn-chat-history" ref={history}>
+      <div className="qn-chat-history qpc-thread" tabIndex={-1} ref={history}>
         {!current&&!pending?.length&&<div className="qn-chat-welcome"><Icon name="message" size={28}/>
           <h3>一起读这篇笔记</h3><p>可以从这里开始，也可以选中正文的一段来提问。</p></div>}
         {thread?.turns.map((turn,index)=>{
+          if(!showAll&&turn!==current)return null;
           const previous=thread.turns[index-1];
-          const request=turn.answer?.question??(previous?followups.filter(event=>event.at>previous.at&&event.at<=turn.at).map(event=>event.body).filter(Boolean).join('\n'):noteQuoteLabel(turn.quote||turn.title));
-          const task=turn.receipt&&project?.tasks[turn.receipt.taskId];
-          return <article key={turn.id} data-turn={turn.id}>
-            {request&&<p className="qn-chat-my">{request}</p>}
-            <header>
-              {turn.answer?<QuestionAgent historical fallback="message" connection={turn.answer.agentConnectionId} size={19}/>:
-                <TaskOwnerMark snapshot={project} task={task} withName size={18}/>}
+          const firstRequest=noteQuoteLabel(readableBlocks(turn.quote||turn.title));
+          const request=turn.answer?.question??(previous?followups.filter(event=>event.at>previous.at&&event.at<=turn.at).map(event=>event.body).filter(Boolean).join('\n'):firstRequest);
+          // The original passage is highlighted in the editor. Keep later
+          // instructions visible without repeating the entire brief.
+          const showRequest=!!request&&(!work?.back||!turn.selection||!!previous||!!historyCount&&showAll||!!turn.answer&&(request!==thread.title||request.length>18));
+          const item=turn.receipt,last=current===turn;
+          const task=item&&project?.tasks[item.taskId];
+          const original=item?receiptNarrative(item.entry?.record.text??item.text).body:turn.text;
+          const body=turn.edited?turn.text:original;
+          const message=item?.entry&&project?
+            <NoteDelivery receipt={item} taskId={item.taskId} project={project} entry={item.entry} workingBody={turn.edited?body:undefined}
+              message inChat showReply={false} confirmResult={last&&!closed&&!turn.edited}/>:
+            item?<ReceiptMessage row={item} project={project} workingBody={turn.edited?body:undefined}/>:<ResultContent text={body}/>;
+          const rendered=(edit?:ReactNode)=><>
+            {!last&&body.length>260?<details>
+              <summary>{resultExcerpt(body,76)} <small>展开回复</small></summary>{message}
+            </details>:message}
+            {turn.edited&&<details className="qnr-origin"><summary>查看 Agent 原文</summary><pre>{original}</pre></details>}
+            <div className="qn-chat-tools" role="group" aria-label="回复操作">
+              <NoteAnswerCopyButton answer={body} noteId={noteId} projectId={item?.projectId} outputId={item?.entry?.record.outputId} iconOnly/>
+              {tools&&edit?createPortal(edit,tools):edit}
+              {turn.answer&&reading&&<AnswerInsert answer={turn.answer} onInsert={reading.insertCommentAnswer}/>}
+              <button type="button" title="定位正文与批注" aria-label="定位正文与批注" onClick={()=>onReveal(turn.id)}><Icon name="marquee" size={15}/></button>
               <time dateTime={turn.at}>{new Date(turn.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
-              <NoteAnswerCopyButton answer={turn.text} iconOnly/>
-            </header>
-            {turn.text.length>90||turn.text.includes('\n\n')?<details>
-              <summary><span className="qn-chat-excerpt">{resultExcerpt(turn.text.split(/\n\s*\n/)[0],86)} <small>展开回复</small></span><small className="qn-chat-hide">收起回复</small></summary>
-              <ResultContent text={turn.text}/>
-            </details>:<ResultContent text={turn.text}/>}
-            <button type="button" className="qn-chat-locate" onClick={()=>onReveal(turn.id)}>定位正文与批注 <Icon name="arrow-right" size={13}/></button>
+            </div>
+          </>;
+          return <article key={turn.id} className="qpc-turn" data-turn={turn.id} data-current={last||undefined}>
+            {showRequest&&<TaskRequestMessage id={turn.id} text={request} revision={previous?.edited?previous.text:undefined}/>}
+            <ChatAssistantMessage sourceId={turn.id} label="助手回复" avatar={turn.answer?
+              <QuestionAgent historical compact fallback="message" connection={turn.answer.agentConnectionId} size={26}/>:
+              <TaskOwnerMark snapshot={project} task={task} size={26}/>}>
+              {item&&last?<ReceiptTextEdit noteId={noteId} receiptId={item.id} original={original}
+                working={turn.edited?body:undefined}>{rendered}</ReceiptTextEdit>:rendered()}
+            </ChatAssistantMessage>
           </article>;
         })}
-        {pending?.map(p=><article key={p.answerId}><p className="qn-chat-my">{p.question}</p>{p.status}</article>)}
+        {pending?.map(p=><article key={p.answerId} className="qpc-turn">
+          <ChatUserMessage sourceId={p.answerId}>{p.question}</ChatUserMessage>
+          <ChatAssistantMessage label="正在回复">{p.status}</ChatAssistantMessage>
+        </article>)}
+        <div ref={setTail}/>
       </div>
-      {archived||receipt&&project?.tasks[receipt.taskId]?.manualClosure?<p className="qn-chat-rest">该任务已结束，仍可回看历史。</p>:
-        receipt&&project?<TaskCommentConversation row={receipt} project={project}/>:
+      {work&&row&&receipt&&project&&<div className="qn-chat-task">
+        <button type="button" title="查看任务详情" onClick={()=>work.onOpen({...receipt,originNoteId:noteId})}>
+          <Icon name="check-square" size={14}/>{row.status}<Icon name="chevron-right" size={12}/>
+        </button>
+        {restart&&<button type="button" onClick={()=>work.onNew(restart)}>用这版再做</button>}
+        {!closed&&(!current?.edited&&reply&&!reply.confirmed?
+          <TaskReplyActions project={project} taskId={receipt.taskId} itemId={receipt.itemId} surface="comment" reply={reply} confirmOnly/>:
+          !receipt.itemId&&<TaskDispositionButton action="complete" snapshot={project} taskId={receipt.taskId}/>)}
+        <ProgressButton projects={[project]} origin={{kind:'note',noteId}} initial={{projectId:receipt.projectId,taskId:receipt.taskId}} prepare={work.prepare}/>
+      </div>}
+      {closed?(!row&&<p className="qn-chat-rest">该任务已结束，仍可回看历史。</p>):
+        receipt&&project?<TaskCommentConversation row={receipt} project={project} tail={tail} revision={current?.edited?current.text:undefined}/>:
         <div className="qn-comment-chat">{answer?conversation?.compose(answer):conversation?.start?.(onSelect)}</div>}
     </HtmlAnnotationScope>
   </section>;

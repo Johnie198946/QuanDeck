@@ -52,7 +52,7 @@ try {
   await notes.click();
   await page.getByRole('button',{name:'研究记录',exact:true}).click();
   const editor = page.getByRole('textbox',{name:'笔记正文'});
-  const sidebar = page.getByRole('complementary',{name:'笔记地图与批注',exact:true});
+  const sidebar = page.locator('.qr-note-context');
   const comments = sidebar.getByRole('tab',{name:'批注',exact:true});
   const followUp = '周末的入口也在北楼吗？';
   async function readTask() {
@@ -68,6 +68,7 @@ try {
   const before = await readTask();
   const accents = new Set();
   for (const [kind,body] of [['answer','材料报告'],['task','展厅报告']]) {
+    await comments.click();
     const card = editor.locator('.qnr-record[data-result-kind="'+kind+'"]');
     const head = card.locator('.qnr-record-head');
     await head.waitFor();
@@ -86,18 +87,14 @@ try {
     });
     await card.getByRole('button',{name:'标记选段'}).click();
     await card.getByRole('textbox',{name:'选段注释'}).fill('核实入口');
+    const panelColor=await sidebar.locator('.qn-comment-card[data-result-kind="'+kind+'"] .qn-comment-author').first().evaluate(el=>getComputedStyle(el).color);
     await card.getByRole('button',{name:'加入回复'}).click();
-    if(kind==='answer')await card.getByRole('button',{name:'在批注中继续',exact:true}).click();
-    else {
-      assert.equal(await card.getByRole('button',{name:/^(复制回答|编辑回执|在批注中继续)$/}).count(),0);
-      assert.equal(await editor.locator('.qnr-inline-receipt > header').count(),0);
-    }
-    const active = sidebar.locator('.qn-comment-card[data-result-kind="'+kind+'"][data-active="true"]');
-    if(kind==='task') {
-      await active.locator('.qn-comment-meta').getByRole('button',{name:'确认这次回复'}).waitFor();
-      assert.equal(await active.getByRole('button',{name:'确认这次回复'}).count(),1);
-      assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:'确认这次回复'}).count(),0);
-    }
+    // Joining a reply opens the same conversation for both result kinds.
+    const active = page.getByRole('region',{name:'笔记对话'});
+    await active.waitFor();
+    assert.equal(await card.getByRole('button',{name:'继续对话',exact:true}).count(),1);
+    assert.equal(await active.getByRole('button',{name:'确认这次回复'}).count(),kind==='task'?1:0);
+    assert.equal(await active.locator('.qn-comment-chat').getByRole('button',{name:'确认这次回复'}).count(),0);
     const reader = active.frameLocator('.qd-html-document').first();
     await reader.getByRole('heading',{name:body}).waitFor();
     const chips = active.getByRole('list',{name:'随回复发送的 HTML 批注'});
@@ -115,9 +112,8 @@ try {
       }
       check();
     }));
-    assert.equal(await comments.getAttribute('aria-selected'),'true');
+    assert.equal(await sidebar.getByRole('tab',{name:'对话',exact:true}).getAttribute('aria-selected'),'true');
     const inlineColor = await card.locator('.qnr-kind').evaluate(el=>getComputedStyle(el).color);
-    const panelColor = await active.locator('.qn-comment-author').evaluate(el=>getComputedStyle(el).color);
     assert.ok(inlineColor);
     accents.add(panelColor);
     const field = active.getByRole('textbox',{name:'追问',exact:true});
@@ -152,8 +148,8 @@ try {
       assert.deepEqual(marks[0].start,{path:[2,0],offset:0});
       assert.deepEqual(marks[0].end,{path:[2,1,0],offset:2});
       // Sending the first follow-up groups the original question and its replies.
-      const thread=sidebar.locator('.qn-question-collection').filter({has:page.locator('[data-comment-id="answer:materials-answer"]')});
-      await thread.locator('.qn-question-turn').last().getByText('入口已复核。',{exact:true}).waitFor();
+      await active.locator('.qpc-turn').last().getByText('入口已复核。',{exact:true}).waitFor();
+      assert.equal(await active.locator('.qpc-turn[data-turn]').count(),2);
       await page.evaluate(()=>delete window.quandeckDesktop);
     }
     assert.deepEqual(await readTask(),before,'reading a result must not confirm, accept, or add input to the task');
@@ -182,7 +178,7 @@ try {
   }
   assert.equal(accents.size,2,'question and task comments have distinct accents');
   assert.deepEqual(errors,[]);
-  console.log('PASS: both HTML result origins mark the selected occurrence across inline formatting, share chips with their own comment thread, and send versioned text positions with the reply.');
+  console.log('PASS: both HTML result origins mark the selected occurrence across inline formatting, share chips with their own conversation, and send versioned text positions with the reply.');
 } finally {
   await browser.close();
 }

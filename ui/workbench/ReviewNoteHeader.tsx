@@ -58,7 +58,8 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
     </dialog>}
     {ctx?.toggleWriting && <button type="button" className="qr-writing-mode" aria-pressed={ctx.writing}
       aria-label={ctx.writing?'退出专注写作':'专注写作'} title={ctx.writing?'退出专注写作 (Esc)':'专注写作'}
-      onMouseDown={event=>event.preventDefault()} onClick={ctx.toggleWriting}>
+      onMouseDown={event=>{if((document.activeElement as HTMLElement)?.isContentEditable)event.preventDefault();}}
+      onClick={ctx.toggleWriting}>
       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M8.5 10H15.5m-7 4H13"/>
       </svg><span>{ctx.writing?'退出专注':'专注'}</span>

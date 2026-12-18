@@ -9,6 +9,7 @@ import { useItineraryDiagram } from './useItineraryDiagram';
 import { HtmlPreview } from './HtmlPreview';
 import { readNoteFilePreview } from '../../data/noteFilePreview';
 import type { OutputAttachment } from '../../data/types';
+import { NoteExcerpt } from '../knowledge/NoteExcerpt';
 
 const PdfPreview = lazy(() => import('./PdfPreview'));
 const columns = (count: number) => Array.from({ length: count }, (_, index) => index < 26 ? String.fromCharCode(65 + index) : 'A' + String.fromCharCode(65 + index - 26));
@@ -18,7 +19,7 @@ const size = (bytes?: number) => bytes == null ? '' : bytes > 1024 * 1024 ? `${(
 /** Inline links stay part of the sentence. Only visible local images are read
  * automatically, through the same run-bound service as an explicit preview. */
 type InlineSource = { runId: string; noteFile?: never } | { runId?: never; noteFile: { noteId: string; file: OutputAttachment } };
-export function InlineAttachmentPreview({ runId, noteFile, attachment, featured = false }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean }) {
+export function InlineAttachmentPreview({ runId, noteFile, attachment, featured = false, compact = false }: InlineSource & { attachment: RuntimeAttachment; featured?: boolean;compact?:boolean }) {
   const [open, setOpen] = useState(false), [visible, setVisible] = useState(false);
   const [data, setData] = useState<RuntimeAttachmentPreview | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
   const [thumbnail, setThumbnail] = useState('');
@@ -28,6 +29,8 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
   const folioInline = featured && !!folio;
   const trigger = useRef<HTMLButtonElement>(null), dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const markdown=data?.kind==='text'&&/\.(md|markdown)$/i.test(attachment.path);
+  const fileType=attachment.path.match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toUpperCase()??'文件';
   const image = featured || /\.(svg|png|jpe?g|gif|webp)(?:[?#]|$)/i.test(attachment.path);
   const requested = open || image && visible;
   useEffect(() => {
@@ -69,8 +72,8 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     ? <img className="qr-itinerary-diagram" src={diagram} alt={folio?.title + ' · 行程图'}/>
     : <span role="status">正在载入行程图…</span>;
   return <span className={['qd-inline-attachment', featured && 'is-figure', folioInline && 'is-folio'].filter(Boolean).join(' ')}>
-    <button ref={trigger} type="button" className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { setView('diagram'); setOpen(true); }}>
-      {folioInline ? diagramImage : <>
+    <button ref={trigger} type="button" title={compact?'预览原件 · '+attachment.name:undefined} className={image ? 'has-picture' : ''} aria-label={`预览附件：${attachment.name}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => { setView('diagram'); setOpen(true); }}>
+      {compact?<span>{fileType}</span>:folioInline ? diagramImage : <>
         {thumbnail ? <img src={thumbnail} alt="" onError={() => setThumbnail('')} /> : <span className="qd-inline-attachment-type" aria-hidden="true">{image ? loading ? '读取中' : error ? '预览失败' : '图片' : '文件'}</span>}
         <span>{attachment.name}</span>
       </>}
@@ -78,6 +81,10 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
     {open && createPortal(<dialog ref={dialog} id={id} className={folio ? 'qd-inline-attachment-dialog is-folio' : 'qd-inline-attachment-dialog'} aria-label={`附件：${attachment.name}`} onCancel={event => { event.preventDefault(); setOpen(false); }} onClose={() => setOpen(false)}>
       <header><strong>{data?.name || attachment.name}</strong>
         <span className={folio ? 'qr-folio-actions' : undefined}>
+          {markdown&&<span className="qr-itinerary-views" role="group" aria-label="文档视图">
+            <button type="button" aria-pressed={view!=='source'} onClick={()=>setView('diagram')}>正文</button>
+            <button type="button" aria-pressed={view==='source'} onClick={()=>setView('source')}>原文</button>
+          </span>}
           {folio && <span className="qr-itinerary-views" role="group" aria-label="预览样式">
             <button type="button" aria-pressed={view === 'diagram'} onClick={() => setView('diagram')}>行程图</button>
             <button type="button" aria-pressed={view === 'folio'} onClick={() => setView('folio')}>旅行画册</button>
@@ -91,7 +98,10 @@ export function InlineAttachmentPreview({ runId, noteFile, attachment, featured 
         {error && <p className="qd-attachment-error" role="alert">{error}</p>}
         {folio && view === 'diagram' && diagramImage}
         {folio && view === 'folio' && <PhotoRouteSpread folio={folio}/>}
-        {data && (!folio || view === 'source') &&
+        {markdown&&view!=='source'&&data?.kind==='text'?
+          <article className="qd-attachment-paper">
+            <NoteExcerpt text={data.text}/>
+          </article>:data && (!folio || view === 'source') &&
           <PreviewBody data={data} runId={runId} artifactId={noteFile?.file.id} onMarked={() => setOpen(false)}/>}
       </div>
       <footer>

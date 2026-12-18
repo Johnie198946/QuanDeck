@@ -42,6 +42,7 @@ interface DeliveryProps {
   entry: PresentedResult;
   taskId: string;
   showReply?: boolean;
+  inChat?:boolean;
   workingBody?:string;
   compact?: boolean;
   confirmResult?: boolean;
@@ -54,7 +55,7 @@ interface DeliveryProps {
   onOpenTask?: OpenNoteReceipt;
 }
 
-export function NoteDelivery({ project, entry, taskId, workingBody, receipt, showReply = true, compact, message, confirmResult, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
+export function NoteDelivery({ project, entry, taskId, workingBody, receipt, showReply = true, inChat, compact, message, confirmResult, compactAction, reviewActionHost, headingTitle, onDraftChange, onOpenTask }: DeliveryProps) {
   const lastDraft = useRef('');
   const [ending, setEnding] = useState(false);
   const [wholeMessage, setWholeMessage] = useState(false);
@@ -87,7 +88,7 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
   const accept = !closure && <ReceiptAcceptance snapshot={project} artifactId={entry.artifactId} actionHost={reviewActionHost} headingTitle={headingTitle} sharedDocument={sharedDocument} confirmResult={confirmResult}/>;
   const reply = !closure && showReply && !autoInProgress && <ResultReply onDraftChange={text=>{lastDraft.current=text; onDraftChange?.(text);}} snapshot={project} taskId={taskId} entry={entry} compact quietReceipt={!compact}/>;
   if (message) {
-    const long = body.length > 420 || body.split('\n').length > 12;
+    const long = !inChat && (body.length > 420 || body.split('\n').length > 12);
     const selection = selectResultReview({snapshot:project,taskId,itemId:record.itemId,result:entry});
     return <div className="qr-delivery-message">
       {long && !wholeMessage ? (receipt
@@ -95,10 +96,10 @@ export function NoteDelivery({ project, entry, taskId, workingBody, receipt, sho
         : <p className="qd-result-prose qr-message-opening">{resultExcerpt(body,180)}</p>) : document}
       {long && <button type="button" className="qr-message-more" aria-expanded={wholeMessage} onClick={()=>setWholeMessage(!wholeMessage)}>
         {wholeMessage?'收起正文':'展开完整内容'}<Icon name="chevron-down" size={14}/></button>}
-      <div className="qr-delivery-message-actions">
+      {(!inChat||confirmResult)&&<div className="qr-delivery-message-actions">
         {selection ? <ResultReviewEntry snapshot={project} taskId={taskId} itemId={record.itemId} result={entry}/> : accept}
         {reply}
-      </div>
+      </div>}
     </div>;
   }
   if (compact) {
@@ -149,7 +150,7 @@ interface Props {
   onOpen: OpenNoteReceipt;
 }
 
-function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' | 'project'> & {workingBody?:string}) {
+export function ReceiptMessage({ row, project, workingBody }: Pick<Props, 'row' | 'project'> & {workingBody?:string}) {
   const original=receiptNarrative(row.text);
   const body=workingBody ?? original.body, evidence=original.evidence;
   const session = row.blockedSessionId && project?.sessions[row.blockedSessionId];

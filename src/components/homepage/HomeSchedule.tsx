@@ -1,3 +1,4 @@
+import {scheduleNoteDate} from '../../data/projections/noteWork';
 import {TaskDispositionButton} from '../projects/TaskDispositionButton';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import {OutlineInbox} from '../projects/OutlineReview';
@@ -116,6 +117,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
   const today = dateInZone(now, zone);
   const date = selected ?? today;
   const isToday = date === today;
+  const dailyNote=notes.find(note=>!note.archivedAt&&scheduleNoteDate(note.id)===date);
   const [start, end] = dayBounds(date, zone);
   const entries = useMemo(() => {
     const scheduled = scheduleEntries(notes, projects);
@@ -417,7 +419,10 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           <i className={hasItems ? 'has-entries' : undefined} aria-hidden="true"/>
         </button>)}
       </div>
-      {total > 0 && <div className="qh-schedule-summary"><span>{pending} 项待办 · {finished} 项已完成</span></div>}
+      {(total>0||dailyNote) && <div className="qh-schedule-summary"><span>{pending} 项待办 · {finished} 项已完成</span>
+        {dailyNote&&<button type="button" className="qh-daily-note" onClick={()=>onOpenNoteTodo(dailyNote.id)}
+          title={dailyNote.title}><Icon name="pencil" size={13}/>日程笔记<Icon name="chevron-right" size={12}/></button>}
+      </div>}
     </div>
     <OutlineInbox projects={projects}/>
     <ProjectDay projects={projects} notes={notes} date={date} zone={zone}/>

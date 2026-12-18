@@ -15,7 +15,13 @@ interface ReadingContext {
   routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];
   stageRouteCard?:(key:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;
   open:(view:ReadingView,trigger?:HTMLElement)=>void; chatActive?:boolean; chatHost?:HTMLElement|null; chatTarget?:string; cover?:string; title:string; setTitle:(title:string)=>void;
+  readReceipt?:(row:import('../../src/data/noteReceipts').NoteReceipt,trigger:HTMLElement,mode?:'chat')=>void;
+  work?:import('./NoteWorkPanel').WorkPanelActions&{
+    groups:import('../../src/data/projections/noteWork').NoteWorkGroup[];
+    note:import('../../src/data/knowledgeNotes').KnowledgeNote;body:string;active:boolean;back?:()=>void;
+  };
   taskProgress?:import('react').ReactNode;
+  runningTasks?:ReturnType<typeof import('../../src/components/knowledge/NoteTaskProgress').noteTaskProgress>;
   commentFilter?:'all'|'ai'|'mine'; insertCommentAnswer:(id:string)=>Promise<void>;
   commentHost?:HTMLElement | null; commentPanelId:string; commentsActive:boolean; commentTarget?:{id:string;reveal?:boolean}; setCommentRoutes:(routes:DocumentMapRoute[])=>void;
   configurePlace:(source:HTMLElement)=>void; commitPlace:()=>Promise<unknown>; updates:number; taskReplies?:import('./NoteReplyInbox').ReplyInbox; headerPlace?:{label:string;open:(source:HTMLElement)=>void;editable:boolean}; files:OutputAttachment[]; current?:ReadingView;

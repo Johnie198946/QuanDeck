@@ -1,5 +1,7 @@
 import {isStayList} from '../../data/maps/stayInfo';
-import {useMemo} from 'react';
+import {useLayoutEffect,useMemo,type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {ChatUserMessage,ChatRevisionQuote,ChatAssistantMessage} from '../../../ui/workbench/ChatMessages';
 import {fareReferences,isFlightQuery} from '../../data/receiptFlightResults';
 import {needsFlightFormat} from '../../data/flightReplyFormats';
 import {ProjectSpaceTaskComposer} from '../../../ui/workbench/ProjectSpaceTaskComposer';
@@ -17,7 +19,19 @@ const checkFlights={icon:'airplane' as const,label:'查看当天全部航班',
 const formatFlight={icon:'airplane' as const,label:'请 Agent 整理成航班卡',
   text:'请把上一条回复中已有的航班信息整理成航班卡，保留各方案的去返程、票价口径和来源。未明确的部分请标注待核对。'};
 
-export function TaskCommentConversation({project,row}:{project:Snapshot;row:NoteReceipt}) {
+function revisionText(text:string){return '请以我修改后的内容为准，继续完善。\n\n'+text;}
+
+export function TaskRequestMessage({id,text,revision,after}:{id:string;text?:string;revision?:string;after?:ReactNode}){
+  const prefix=revision&&revisionText(revision);
+  // Show the saved revision once, followed by the user's actual instruction.
+  // If the copy changed, retain the entire submitted message verbatim.
+  const quoted=prefix&&(text===prefix||text?.startsWith(prefix+'\n\n'));
+  return <ChatUserMessage sourceId={id} after={after} before={quoted&&revision?<ChatRevisionQuote text={revision}/>:undefined}>
+    {quoted&&prefix?text?.slice(prefix.length).trimStart():text}
+  </ChatUserMessage>;
+}
+
+export function TaskCommentConversation({project,row,revision,tail}:{project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
   const turns=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
@@ -26,6 +40,8 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
     event.at>row.at && (event.kind==='submission' || event.kind==='delivery' || event.kind==='reply' && !event.relay)),
     [project,row.taskId,row.itemId,row.at]);
   const suggestion=useMemo(()=>{
+    if(revision)return {icon:'pencil' as const,label:'带上我的修改',quote:revision,
+      text:revisionText(revision)};
     const latest=turns.at(-1);
     if(latest && latest.kind!=='reply' && latest.kind!=='delivery')return;
     const message=latest?.body ?? row.text;
@@ -37,19 +53,25 @@ export function TaskCommentConversation({project,row}:{project:Snapshot;row:Note
     if(!isFlightQuery(request) || !message.trim())return;
     if(!needsFlightFormat(request,message,cards) || fareReferences(message).length)return checkFlights;
     return formatFlight;
-  },[turns,row]);
+  },[turns,row,revision]);
+  useLayoutEffect(()=>{
+    if(tail&&turns.at(-1)?.actor==='user'&&tail.parentElement)tail.parentElement.scrollTop=tail.parentElement.scrollHeight;
+  },[turns.at(-1)?.id,tail]);
   return <section className="qn-comment-chat" aria-label="任务对话">
-    {turns.map(turn=><section className="qn-comment-turn" key={turn.id}>
-      <h3>{turn.actor==='user'?'我':turn.title}</h3>
-      {turn.kind==='reply' || turn.kind==='delivery'
-        ? <TravelReceiptContent reply={{...turn,title:row.title,projectId:row.projectId,taskId:row.taskId,
-            replyTurn:turn.replySource && {...turn.replySource,confirmed:false}}} body={turn.body ?? ''}>
-            {turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
-          </TravelReceiptContent>
-        : turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
-      {!!turn.files?.length && <p>{turn.files.map(file=>file.name).join('、')}</p>}
-      {turn.status && <small role="status" className="qn-input-state">{turn.status}</small>}
-    </section>)}
+    {tail&&createPortal(turns.map(turn=>{
+      const files=turn.files?.map(file=>file.name).join('、');
+      const meta=<>{files&&<p>{files}</p>}{turn.status&&<small role="status" className="qn-input-state">{turn.status}</small>}</>;
+      return <div className="qpc-turn" key={turn.id}>
+        {turn.actor==='user'?<TaskRequestMessage id={turn.id} after={meta} text={turn.body} revision={revision}/>:
+          <ChatAssistantMessage sourceId={turn.id} label={turn.title}>
+            <TravelReceiptContent reply={{...turn,title:row.title,projectId:row.projectId,taskId:row.taskId,
+              replyTurn:turn.replySource && {...turn.replySource,confirmed:false}}} body={turn.body ?? ''}>
+              {turn.body && <ResultContent text={turn.body} runId={turn.runId}/>}
+            </TravelReceiptContent>
+            {meta}
+          </ChatAssistantMessage>}
+      </div>;
+    }),tail)}
     {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment suggestion={suggestion}/>}
   </section>;
 }

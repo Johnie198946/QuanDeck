@@ -38,6 +38,8 @@
 
 .qd-note-continuation { margin-top:16px; font-size:13px; overflow-wrap:anywhere; }
 .qd-note-send.is-continuation { width:min(600px,calc(100vw - 32px)); }
+.qd-continuation-scopes {display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+.qd-continuation-scopes label:has(input:checked){color:var(--qr-info);font-weight:600}
 .qd-continuation-toggle { display:flex; align-items:center; gap:8px; cursor:pointer; }
 .qd-continuation-toggle input { accent-color:var(--qd-brand); }
 .qd-continuation-preview { display:grid; gap:8px; border-inline-start:2px solid var(--qd-line); padding-inline-start:12px; margin-top:12px; }

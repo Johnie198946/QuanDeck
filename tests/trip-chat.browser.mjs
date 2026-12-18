@@ -36,10 +36,12 @@ try {
   await page.reload();
   await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管'}).click();
   await page.locator('.qr-project-open').filter({hasText:'海岸漫步'}).click();
+  await page.getByRole('button',{name:'项目对话'}).click();
   async function send(question) {
     await page.locator('textarea.qpc-input, .qpc-chat textarea').last().fill(question);
     await page.getByRole('button',{name:'发送消息'}).click();
     const turn=page.locator('.qpc-turn').filter({hasText:question});
+    await turn.locator('.qpc-user').getByText(question,{exact:true}).waitFor();
     await turn.getByRole('button',{name:'收藏',exact:true}).click();
     await page.getByRole('button',{name:'加入旅行攻略'}).click();
   }

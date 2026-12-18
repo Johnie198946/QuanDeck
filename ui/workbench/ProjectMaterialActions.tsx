@@ -12,12 +12,16 @@ import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import './project-material-actions.css';
 
 type Props={snapshot:Snapshot;items:ProjectCollectionItem[];onTask?:(taskId:string)=>void;
+  onCreateFromNote?:(items:ProjectCollectionItem[],plan?:string)=>void;
   onDone?:()=>void;compact?:boolean;initialTaskId?:string};
 
-export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact,initialTaskId}:Props) {
+export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact,initialTaskId,onCreateFromNote}:Props) {
   const [handoff,open]=useState<{newTask:boolean;sources:ProjectTaskSource[];plan?:string}>();
   const projectId=snapshot.project.id;
-  const start=(newTask:boolean)=>open({newTask,sources:items.map(item=>taskMaterial(projectId,item))});
+  function start(newTask:boolean){
+    if(newTask&&onCreateFromNote){onCreateFromNote(items);return;}
+    open({newTask,sources:items.map(item=>taskMaterial(projectId,item))});
+  }
   const done=(id:string)=>{open(undefined);onDone?.();onTask?.(id);};
   if(!items.length&&!handoff)return null;
   return <div className="qpm-material-actions">
@@ -27,7 +31,13 @@ export function ProjectMaterialActions({snapshot,items,onTask,onDone,compact,ini
     {handoff&&(handoff.newTask?<HomeTaskDialog projects={[snapshot]} initialProject={projectId} projectLocked
       materials={handoff.sources} initialPlan={handoff.plan} onClose={()=>open(undefined)} onCreated={done}/>:
       <ContinueTask snapshot={snapshot} sources={handoff.sources} initialTaskId={initialTaskId}
-        onClose={()=>open(undefined)} onNew={(sources,plan)=>open({sources,plan,newTask:true})} onDone={done}/>)}
+        onClose={()=>open(undefined)} onNew={(sources,plan)=>{
+          if(!onCreateFromNote){open({sources,plan,newTask:true});return;}
+          // Keep the actual material selection and any typed instruction when
+          // switching from continuing a task to creating one in the note.
+          open(undefined);
+          onCreateFromNote(items.filter(item=>sources.some(source=>source.id===item.id)),plan);
+        }} onDone={done}/>)}
   </div>;
 }
 

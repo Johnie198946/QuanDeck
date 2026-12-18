@@ -22,8 +22,7 @@ function AnswerText({answer,imageUrls=noImages,...media}:NoteMedia & {answer:Not
   return <div className="qr-update-document"><NoteAnswerBody text={answer.answer} expansion={answer} imageUrls={imageUrls} full {...media}/></div>;
 }
 
-export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,...media}:NoteMedia & {answer:NoteExpansion;inline?:boolean;expanded:boolean;onSelect:()=>void;onInsert:(id:string)=>Promise<void>}) {
-  const reading=useReadingDetail();
+export function AnswerInsert({answer,onInsert}:{answer:NoteExpansion;onInsert:(id:string)=>Promise<void>}){
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
   async function addAnswer() {
     setSaving(true);setError('');
@@ -31,6 +30,13 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,.
     catch(cause){setError(cause instanceof Error?cause.message:'暂时无法插入正文。');}
     finally{setSaving(false);}
   }
+  return <><div className="qr-answer-actions"><button type="button" className="qnr-answer-insert" disabled={saving || !!answer.insertedIntoBodyAt} onClick={()=>void addAnswer()}>
+        <Icon name={answer.insertedIntoBodyAt?'check':'plus'} size={14}/>{answer.insertedIntoBodyAt?'已加入正文':'加入正文'}
+      </button></div>{error && <p role="alert">{error}</p>}</>;
+}
+
+export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,...media}:NoteMedia & {answer:NoteExpansion;inline?:boolean;expanded:boolean;onSelect:()=>void;onInsert:(id:string)=>Promise<void>}) {
+  const reading=useReadingDetail();
   const compact=inline && !expanded;
   const excerpt=resultExcerpt(answer.answer,72);
   return <NoteResultCard resultKind="answer" data-answer-id={answer.id} data-kind="成果" icon="reply" expanded={expanded} onSelect={onSelect}
@@ -42,9 +48,7 @@ export function ReadingAnswerMessage({answer,expanded,onSelect,onInsert,inline,.
       {reading && !answer.sourceIdeaId && <ContinueInChat onOpen={trigger=>reading.open({kind:'chat',id:'answer:'+answer.id},trigger)}/>}
       <HtmlAnnotationScope scope={reading && media.noteId && !answer.sourceIdeaId ? answerAnnotationScope(media.noteId,answer.id) : undefined}
         onAdd={()=>reading?.open({kind:'chat',id:'answer:'+answer.id})}><AnswerText answer={answer} {...media}/></HtmlAnnotationScope>
-      <div className="qr-answer-actions"><button type="button" className="qnr-answer-insert" disabled={saving || !!answer.insertedIntoBodyAt} onClick={()=>void addAnswer()}>
-        <Icon name={answer.insertedIntoBodyAt?'check':'plus'} size={14}/>{answer.insertedIntoBodyAt?'已加入正文':'加入正文'}
-      </button></div>{error && <p role="alert">{error}</p>}
+      <AnswerInsert answer={answer} onInsert={onInsert}/>
   </NoteResultCard>;
 }
 

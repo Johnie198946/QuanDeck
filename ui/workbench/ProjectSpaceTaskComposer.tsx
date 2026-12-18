@@ -1,5 +1,6 @@
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../../src/components/runtime/HtmlAnnotationContext';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
+import {ChatRevisionQuote} from './ChatMessages';
 import {ChatComposer,ChatSendButton} from './ChatComposer';
 import {ExperienceHint} from './ExperienceHint';
 import {ExperienceSavedNotice} from './ExperienceSavedNotice';
@@ -16,7 +17,7 @@ import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledge
 import {writebackNotes, writeProjectResultToNote} from './projectNoteWriteback';
 import { submissionInputId } from '../../src/data/projections/projectSpaceTaskActivity';
 
-export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false,suggestion}:{branch:ProjectBranch;suggestion?:{label:string;text:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
+export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comment=false,suggestion}:{branch:ProjectBranch;suggestion?:{label:string;text:string;quote?:string;icon:import('../../src/components/ui/Icon').IconName};comment?:boolean;pendingAgentChange?:boolean;onSetup?:(message:string)=>void}) {
   const annotations=useHtmlAnnotations();
   const annotationText=htmlAnnotationFeedback(annotations?.marks);
   const {api,refreshProjects}=useWorkdeck(), {taskId,itemId,projectId}=branch;
@@ -82,6 +83,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
     let saved=false,delivered=false;
     try{
       const text=send && annotationText ? [submitted.text.trim(),annotationText].filter(Boolean).join('\n\n') : submitted.text;
+      if(send && suggestion?.quote && text.length>5000)throw Error('修改版和要求合计超过 5000 字，请缩短后再发。');
       if(send && annotationText && text.length>5000)throw Error('回复和所选批注共超过 5000 个字符，请缩短回复或移除部分批注。');
       const result=await api.addTaskInput(projectId,taskId,text,inputId,submitted.attachments,{itemId,personal:!send,...(send && annotationText && annotations?.source && {annotationSource:annotations.source})});
       if(!result.ok)throw Error(result.message || '记录保存失败。');
@@ -118,17 +120,26 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
     {experience && <ExperienceSavedNotice key={experience.id} receiptId={experience.id} label={experience.label} dismiss={()=>setExperience(undefined)}/>}
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </>;
+  // Store the full, editable text in the existing task draft. Fold only an
+  // exact match of this reply's revision. A changed revision never silently
+  // replaces a draft, and a project reading the same draft can see it all.
+  const prefix=suggestion?.quote?suggestion.text+'\n\n':'';
+  const quoted=prefix&&draft.text.startsWith(prefix)?prefix:'';
+  const following=draft.text.slice(quoted.length);
   if(comment) return <div className="qpc-chat qr-note-chat-composer">
     {suggestion && !busy && !hasTaskInput(draft) && !annotationText &&
+      (prefix.length>5000?<small>修改版超过单次追问限额，请摘录要改的部分。</small>:
       <button className="qfc-light" type="button" title="填入追问框，确认后再发送" onClick={()=>{
         if(locked.current || hasTaskInput(latest.current))return;
-        update(newTaskInputDraft(suggestion.text));
+        update(newTaskInputDraft(prefix||suggestion.text));
         field.current?.focus();
-      }}><Icon name={suggestion.icon} size={14}/>{suggestion.label}</button>}
+      }}><Icon name={suggestion.icon} size={14}/>{suggestion.label}</button>)}
     <ChatComposer onSend={()=>{if(canSend)void submit(true);}}
-      field={{ref:field,'aria-label':'追问',placeholder:'继续追问，或补充资料…',value:draft.text,disabled:busy,
-        onChange:e=>update(newTaskInputDraft(e.target.value,draft.attachments))}}
-      before={<><HtmlAnnotationChips disabled={busy}/>{attachments}</>}
+      field={{ref:field,'aria-label':'追问',placeholder:quoted?'还想怎么改？':'继续追问，或补充资料…',value:following,disabled:busy,maxLength:Math.max(0,5000-quoted.length),
+        onChange:e=>update(newTaskInputDraft(quoted+e.target.value,draft.attachments))}}
+      before={<>{quoted&&suggestion?.quote&&<ChatRevisionQuote text={suggestion.quote} onRemove={()=>{
+        if(!busy){update(newTaskInputDraft(following,draft.attachments));field.current?.focus();}
+      }}/>}<HtmlAnnotationChips disabled={busy}/>{attachments}</>}
       actions={<>
         <input hidden ref={fileInput} type="file" multiple onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';void attach(files);}}/>
         <button type="button" className="qpc-plus" aria-label="添加附件" title="添加附件" disabled={busy}

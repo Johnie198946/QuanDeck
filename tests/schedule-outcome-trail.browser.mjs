@@ -74,7 +74,7 @@ try {
   await nav.getByRole('button',{name:'帮你记',exact:true}).click();
   await page.getByRole('button',{name:'验收',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'笔记正文'});
-  const drawer=page.getByRole('complementary',{name:'笔记详情分栏'});
+  const drawer=page.getByRole('dialog',{name:'更新',exact:true});
   // The reading view places each update pin at the end of its source text.
   // Validate rendered coordinates directly, then read the scoped history.
   const openRow=async (line,source)=>{
@@ -103,11 +103,11 @@ try {
   await openRow(2,'核对验收结论');
   await drawer.getByText(progress,{exact:true}).waitFor();
   assert.equal(await editor.getByText(progress,{exact:true}).count(),0,'Annotations never enter the editable source');
-  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
+  await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
   await openRow(3,'找黄映乾要材料');
   await drawer.getByText('已收到初稿，结论页还缺一张图。',{exact:true}).waitFor();
   await drawer.getByText('已联系黄映乾，等他补充原始数据。',{exact:true}).waitFor();
-  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
+  await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
   await page.locator('.qd-writer-sheet').screenshot({path:path.join(out,'note-progress.png')});
   // Save an edit above the source and reopen. The underlying todo shifts together with its annotation.
   await editor.evaluate(el=>{el.focus();const r=new Range();r.selectNodeContents(el);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);});
@@ -124,7 +124,7 @@ try {
   assert(movedLine>1,'inserting a paragraph above the source should move the linked todo');
   await openRow(movedLine+1,'核对验收结论');
   await drawer.getByText(progress,{exact:true}).waitFor();
-  await drawer.getByRole('button',{name:'收起右侧分栏'}).click();
+  await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
   await nav.getByRole('button',{name:'首页',exact:true}).click();
   await schedule.getByRole('button',{name:/成果库/}).click();
   const shelf=page.getByRole('region',{name:'成果库',exact:true});

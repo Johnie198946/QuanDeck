@@ -1,4 +1,6 @@
 import {NoteChat,type ChatComposerSource,type ChatThread} from './NoteChat';
+import {taskDisplayTitle} from '../../data/taskDisplayTitle';
+import {readableBlocks} from '../../../ui/workbench/NoteBlocks';
 import {replyHighlights} from '../../data/projections/replyHighlights';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {atlasNoteMap} from '../../data/maps/confirmedRoute';
@@ -43,7 +45,7 @@ type Props = {
 };
 interface Comment {
   id:string; title:string; quote:string; at:string; text:string; selection?:NoteSelection; adopted?:NoteSelection;
-  answer?:NoteExpansion; receipt?:NoteReceipt; manual?:boolean; acknowledged?:boolean;
+  answer?:NoteExpansion; receipt?:NoteReceipt; edited?:boolean; manual?:boolean; acknowledged?:boolean;
 }
 
 // An adopted passage is now editable prose. Its source belongs in the margin,
@@ -76,7 +78,7 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
         const id='receipt:'+row.id;
         if(seen.has(id))continue;
         seen.add(id);
-        rows.push({id,receipt:row,title:row.title,quote:anchor.quote,at:row.at,text:note?.receiptEdits?.[row.id] ?? row.text,acknowledged:!!anchor.acknowledged,
+        rows.push({id,receipt:row,title:row.title,quote:anchor.quote,at:row.at,text:note?.receiptEdits?.[row.id] ?? row.text,edited:note?.receiptEdits?.[row.id]!==undefined,acknowledged:!!anchor.acknowledged,
           selection:receiptSelection(anchor,body),adopted:note?.commentEdits?.[id]});
       }
     }
@@ -128,7 +130,11 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   const chatThreads:ChatThread[]=reading.chatActive?rows.flatMap(({item,thread,task})=>{
     if(item.manual)return [];
     const turns=task??thread?.turns.map(answer=>byAnswer.get(answer.id)!)??[item];
-    return [{title:noteQuoteLabel(thread?.first.question||item.quote||item.title).slice(0,180),turns}];
+    // Several tasks can start from exactly the same paragraph. Identify the
+    // conversation by its task, while retaining the original passage below.
+    const source=item.receipt&&projectById.get(item.receipt.projectId)?.tasks[item.receipt.taskId];
+    const title=source?taskDisplayTitle(source,[item.title]):thread?.first.question||item.quote||item.title;
+    return [{title:noteQuoteLabel(readableBlocks(title)).slice(0,180),turns}];
   }):[];
   const [feedbackError,setFeedbackError]=useState('');
   async function setFeedback(id:string,v:'up'|'down') {
@@ -164,7 +170,14 @@ export function NoteCommentTrack({sheet,body,indexed,noteId,answers,anchors,proj
   useLayoutEffect(()=>{selectRef.current=activate;});
   useLayoutEffect(()=>{
     const host=reading.commentHost,card=activeCard.current;
-    if(host && open && showProgress)host.scrollTop=host.scrollHeight;
+    if(host && open && showProgress){
+      const target=Array.from(host.querySelectorAll<HTMLElement>('[data-progress-id]'))
+        .find(card=>card.dataset.progressId===reading.commentTarget?.id);
+      if(target){
+        target.focus({preventScroll:true});
+        host.scrollTop+=target.getBoundingClientRect().top-host.getBoundingClientRect().top-12;
+      } else host.scrollTop=host.scrollHeight;
+    }
     if(!activeId || !host || !card)return;
     if(reading.commentTarget?.reveal && activeId===reading.commentTarget.id) {
       const rect=Array.from(ranges.current.get(activeId)?.getClientRects()??[]).find(r=>r.width && r.height);

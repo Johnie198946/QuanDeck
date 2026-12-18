@@ -263,7 +263,7 @@ export async function removeNoteTodo(noteId: string, todoId: string): Promise<vo
   draftKeys.forEach(key=>localStorage.removeItem(key));
 }
 
-type TodoOutcomeEdit = { progress?: ClosingProgress; appendFiles?: OutputAttachment[]; expectedAt?: string | null; text: string; url: string; projectId?: string; purpose?: string; finish?: boolean };
+type TodoOutcomeEdit = { appendToCompleted?: NoteTodo; progress?: ClosingProgress; appendFiles?: OutputAttachment[]; expectedAt?: string | null; text: string; url: string; projectId?: string; purpose?: string; finish?: boolean };
 
 export async function saveNoteTodoOutcome(noteId: string, todoId: string, edit: TodoOutcomeEdit) {
   const at = new Date().toISOString();
@@ -271,8 +271,13 @@ export async function saveNoteTodoOutcome(noteId: string, todoId: string, edit: 
   if (text.length > 2000 || edit.url.length > 2048 || (edit.url.trim() && !url)) throw Error('请检查结果和网页链接');
   if ((edit.projectId?.length ?? 0) > 256 || (edit.purpose?.length ?? 0) > 240) throw Error('项目或用途太长');
   await mutateKnowledge(library => {
-    const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
+    const note = library.notes.find(note => note.id === noteId);
+    const todo = note?.todos?.find(item => item.id === todoId);
     if (!todo) throw Error('原笔记中的这条待办已移除');
+    const expected=edit.appendToCompleted;
+    if(expected&&(note?.archivedAt||!todo.completedAt||todo.completedAt!==expected.completedAt||
+        todo.text!==expected.text||todo.scheduleTitle!==expected.scheduleTitle||todo.dueAt!==expected.dueAt||
+        todo.followup&&!todo.followup.receivedAt))throw Error('日程已变化，请重新选择已完成的日程。');
     if (edit.expectedAt !== undefined && (todo.outcome?.at ?? null) !== edit.expectedAt)
       throw Error('这份结果刚有更新，请重新打开');
     const files = validateTaskAttachments([...(todo.outcome?.files ?? []), ...(edit.appendFiles ?? [])]);

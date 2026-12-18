@@ -173,10 +173,10 @@ function sendOnEnter(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
   if (send && !send.disabled) form?.requestSubmit(send);
 }
 
-export function NoteFollowUp({chatKey,independent,onDraft,answer,projects,onDismiss,onAsk,previewComposer,busy}:{chatKey?:string;previewComposer?:boolean;independent?:boolean;onDraft?:(hasText:boolean)=>void;answer:Pick<NoteExpansion,'question'|'agentConnectionId'|'discussionProjectId'>;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
+export function NoteFollowUp({initialQuestion='',chatKey,independent,onDraft,answer,projects,onDismiss,onAsk,previewComposer,busy}:{initialQuestion?:string;chatKey?:string;previewComposer?:boolean;independent?:boolean;onDraft?:(hasText:boolean)=>void;answer:Pick<NoteExpansion,'question'|'agentConnectionId'|'discussionProjectId'>;projects:DiscussionProject[];onDismiss:()=>void;onAsk:(question:string,materials:QuestionMaterials,onSaved?:()=>void)=>void; busy?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   const key=chatKey&&'quandeck.note-chat.'+chatKey;
-  const [question,setValue]=useState(()=>{try{return key&&sessionStorage.getItem(key)||'';}catch{return '';}});
+  const [question,setValue]=useState(()=>{try{return key&&sessionStorage.getItem(key)||initialQuestion;}catch{return initialQuestion;}});
   function setQuestion(value:string){
     setValue(value);
     if(key)try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch{ /* Keep the live draft if storage is unavailable. */ }

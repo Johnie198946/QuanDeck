@@ -202,31 +202,31 @@ html[data-workbench=desktop] .qpa-conversation-column .qbr-summary :is(th,td):la
 
 .qpc-continuation-options {display:grid;gap:6px;max-height:240px;overflow:auto;margin-block:12px}
 .qpc-continuation-options label {display:flex;align-items:center;gap:9px;padding:8px;border:1px solid var(--qd-line-soft);border-radius:8px;overflow-wrap:anywhere}
-html[data-workbench=desktop] .qpa-chat-desk .qpc-chat {
+html[data-workbench=desktop] :is(.qpa-chat-desk,.qn-conversation-host) .qpc-chat {
   --qpc-assistant-diameter:32px; --qpc-line:#e6e6e6; --qpc-faint:#757575; --qcm-gutter:20px;
   background:#fff; color:#000;
 }
-.qpa-chat-desk .qpc-chat .qpc-thread {
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-chat .qpc-thread {
   scrollbar-gutter:auto; padding:74px clamp(18px,1.9vw,28px) 20px; scroll-padding:74px 0 20px;
 }
-.qpa-chat-desk .qpc-thread .qpc-turn { padding-block:12px 20px; }
-.qpa-chat-desk .qpc-thread .qpc-user {
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-turn { padding-block:12px 20px; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-user {
   align-items:center; gap:12px; width:100%; max-width:none; margin:0; padding:0 0 16px;
   border:0; border-bottom:1px solid #e6e6e6; border-radius:0; background:transparent;
   color:#000; font-size:16px; font-weight:560; line-height:1.55;
 }
-.qpa-chat-desk .qpc-thread .qpc-user-icon {
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-user-icon {
   display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#e1e8ff; color:#203054;
   font-size:13px; font-weight:600;
 }
-.qpa-chat-desk .qpc-thread .qpc-assistant { gap:14px; padding-block:16px 0; border:0; }
-.qpa-chat-desk .qpc-thread .qpc-agent-mark { background:#000; color:#fff; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-assistant { gap:14px; padding-block:16px 0; border:0; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-agent-mark { background:#000; color:#fff; }
 .qpa-chat-desk .qpc-assistant:has(.qpc-thinking) .qpc-agent-mark { background:#fff; color:#000; border:1px solid #111; }
-.qpa-chat-desk .qpc-markdown { color:#000; font-size:16px; font-weight:400; line-height:1.68; }
-.qpa-chat-desk .qpc-markdown :is(p,ul,ol,blockquote) { margin-block:0 16px; }
-.qpa-chat-desk .qpc-markdown > :last-child { margin-bottom:0; }
-.qpa-chat-desk .qpc-markdown :is(h1,h2,h3) { font-size:19px; line-height:1.45; margin-block:22px 10px; }
-.qpa-chat-desk .qpc-markdown strong { font-weight:650; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-markdown { color:#000; font-size:16px; font-weight:400; line-height:1.68; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-markdown :is(p,ul,ol,blockquote) { margin-block:0 16px; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-markdown > :last-child { margin-bottom:0; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-markdown :is(h1,h2,h3) { font-size:19px; line-height:1.45; margin-block:22px 10px; }
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-markdown strong { font-weight:650; }
 .qpa-chat-desk .qpc-activity > summary {
   gap:4px; min-height:29px; padding:4px 10px; border-radius:999px;
   background:#f3f3f3; color:#222; font-size:13px; line-height:20px;
@@ -236,22 +236,22 @@ html[data-workbench=desktop] .qpa-chat-desk .qpc-chat {
 .qpc-thinking ol { list-style:none; margin:5px 0 0; padding:0; color:#797979; }
 .qpc-thinking li:last-child { color:#222; }
 .qpc-thinking li { margin:3px 0; }
-.qpa-chat-desk .qpc-chat .qpc-analysis-info { color:#222; }
-html[data-workbench=desktop] .qd-product-shell .qpa-chat-desk .qpc-chat .qpc-composer {
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-chat .qpc-analysis-info { color:#222; }
+html[data-workbench=desktop] .qd-product-shell :is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-chat .qpc-composer {
   min-height:88px; margin:6px 20px 0; padding:12px 15px 8px; border:1px solid #d7d7d7; border-radius:22px;
   background:#fff; box-shadow:0 0 0 1px rgb(0 0 0 / 4%);
 }
-html[data-workbench=desktop] .qd-product-shell .qpa-chat-desk .qpc-composer:focus-within {
+html[data-workbench=desktop] .qd-product-shell :is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-composer:focus-within {
   border-color:#9c9c9c; box-shadow:0 0 0 1px rgb(0 0 0 / 9%);
 }
-.qpa-chat-desk .qpc-chat .qpc-composer textarea { font-size:16px; line-height:24px; }
-.qpa-chat-desk .qpc-composer-actions .qpc-plus { width:28px; height:28px; background:#f2f2f2; color:#000; }
-.qpa-chat-desk .qpc-composer-actions .qpc-send:disabled { background:transparent; color:#aaa; }
-.qpa-chat-desk .qpc-composer-actions .qpc-send:not(:disabled) { background:#000; color:#fff; }
+:is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-chat .qpc-composer textarea { font-size:16px; line-height:24px; }
+:is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-composer-actions .qpc-plus { width:28px; height:28px; background:#f2f2f2; color:#000; }
+:is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-composer-actions .qpc-send:disabled { background:transparent; color:#aaa; }
+:is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-composer-actions .qpc-send:not(:disabled) { background:#000; color:#fff; }
 .qpa-chat-desk .qcm-footnote { margin:5px 10px; color:#777; }
 @container analysis (max-width:760px) {
-  .qpa-chat-desk .qpc-chat .qpc-thread { padding-inline:14px; }
-  .qpa-chat-desk .qpc-chat .qpc-composer { margin-inline:12px; }
+  :is(.qpa-chat-desk,.qn-conversation-host) .qpc-chat .qpc-thread { padding-inline:14px; }
+  :is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-chat .qpc-composer { margin-inline:12px; }
 }
 .qpc-jump-anchor { position:relative; height:0; z-index:1; }
 .qpc-jump-anchor button {
@@ -259,9 +259,9 @@ html[data-workbench=desktop] .qd-product-shell .qpa-chat-desk .qpc-composer:focu
   width:32px; height:32px; border:1px solid #ddd; border-radius:50%; background:#fff; color:#111; box-shadow:0 2px 6px #0001;
 }
 .qpc-jump-anchor svg { rotate:90deg; }
-.qpa-chat-desk .qpc-composer-actions .qpc-send[type=submit]:not(:disabled) svg { rotate:-90deg; }
+:is(.qpa-chat-desk,.qn-conversation-host,.qn-work-passages) .qpc-composer-actions .qpc-send[type=submit]:not(:disabled) svg { rotate:-90deg; }
 
-.qpa-chat-desk .qpc-thread .qpc-delivery {
+:is(.qpa-chat-desk,.qn-conversation-host) .qpc-thread .qpc-delivery {
   padding:0; border:0; border-radius:0; background:#fff; gap:8px;
 }
 .qpa-chat-desk .qpc-delivery > small { color:#666; font-size:13px; }

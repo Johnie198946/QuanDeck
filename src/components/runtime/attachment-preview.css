@@ -83,3 +83,17 @@ dialog.qd-output-preview.is-expanded{width:calc(100vw - 32px);max-width:none;hei
 .qd-html-mark-tool button:focus-visible { outline:2px solid #54816f; outline-offset:2px; }
 
 .qd-html-mark-send {transform:rotate(-90deg);}
+
+.qd-inline-attachment-dialog>header>span:has([aria-label="文档视图"]){display:flex;align-items:center;gap:16px}
+.qd-inline-attachment-dialog .qr-itinerary-views[aria-label="文档视图"]{display:flex;gap:3px;padding:3px;background:var(--qr-selected,#f2f2f2);border-radius:30px}
+.qd-inline-attachment-dialog [aria-label="文档视图"] button{padding:5px 12px;border-radius:18px;color:var(--qr-ink,#111);white-space:nowrap}
+.qd-inline-attachment-dialog [aria-label="文档视图"] button[aria-pressed=true]{color:var(--qr-surface,#fff);background:var(--qr-ink,#111)}
+.qd-attachment-paper{width:100%;max-width:740px;margin:auto;padding:clamp(4px,2vw,24px) 0 48px;color:var(--qr-ink,#111);user-select:text}
+.qd-attachment-paper .qn-note-excerpt{line-height:1.85;font-size:16px}
+.qd-attachment-paper .qn-note-excerpt :is(h1,h2,h3){font-size:20px;line-height:1.45;margin:1.5em 0 .65em;letter-spacing:-.02em}
+.qd-attachment-paper .qn-note-excerpt h1{font-size:clamp(22px,3vw,30px)}
+.qd-attachment-paper .qn-note-excerpt>:first-child{margin-top:0}
+.qd-attachment-paper .qn-note-excerpt :is(th,td){vertical-align:top;min-width:6em;padding:10px 12px;font-size:14px;border:0;border-bottom:1px solid var(--qr-line,#ddd)}
+.qd-attachment-paper .qn-note-excerpt th{background:var(--qr-canvas,#fafafa)}
+.qd-attachment-paper .qn-note-excerpt li+li{margin-top:6px}
+@media(max-width:520px){.qd-inline-attachment-dialog>header:has([aria-label="文档视图"]){flex-wrap:wrap;gap:8px}}

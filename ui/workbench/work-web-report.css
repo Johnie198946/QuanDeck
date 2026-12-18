@@ -1,0 +1,46 @@
+dialog.qn-web-report {width:min(1216px,calc(100vw - 32px));height:min(900px,calc(100dvh - 40px));padding:0;margin:auto;border:1px solid var(--qr-line);border-radius:20px;background:var(--qr-surface);color:var(--qr-ink);font-family:var(--font-sans)}
+.qn-web-report[open]{display:flex;flex-direction:column}
+.qn-web-report::backdrop {background:#171b2059}
+.qn-web-report>header {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--qr-line);padding:14px 20px}
+.qn-web-report>header h2 {font-size:18px;line-height:1.5;font-weight:670;margin:0 auto 0 0}
+.qn-web-report>header [data-qd-dismiss] {display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--qr-hover)}
+.qn-web-layout {display:grid;grid-template-columns:clamp(300px,32%,380px) minmax(0,1fr);flex:1;min-height:0}
+.qn-web-edit {min-width:0;overflow:auto;border-right:1px solid var(--qr-line);padding:18px;background:var(--qr-canvas);font-size:13px}
+.qn-web-edit label,.qn-web-edit h3 {display:grid;gap:6px;font-weight:600;margin-bottom:14px}
+.qn-web-edit :is(input:not([type=checkbox]),textarea){width:100%;min-width:0;background:var(--qr-surface);border:1px solid var(--qr-line);font-size:14px;font-weight:400;border-radius:9px;padding:8px 10px;line-height:1.5;resize:vertical}
+.qn-web-section {background:var(--qr-surface);padding:10px;border-radius:12px;border:1px solid var(--qr-line);margin-bottom:8px}
+.qn-web-colors {display:flex;gap:4px;padding:4px;background:var(--qr-surface);border-radius:12px;border:1px solid var(--qr-line);margin-bottom:18px}
+.qn-web-colors button {flex:1;display:flex;justify-content:center;align-items:center;gap:6px;padding:6px 2px;font-size:13px;border-radius:8px;cursor:pointer}
+.qn-web-colors button[aria-pressed=true] {background:var(--qr-ink);color:var(--qr-surface)}
+.qn-web-colors button::before {content:"";width:11px;height:11px;background:var(--qr-copper);border-radius:50%}
+.qn-web-colors button[data-color=bay]::before {background:var(--qr-info)}
+.qn-web-colors button[data-color=pine]::before {background:var(--qr-success)}
+.qn-web-colors button[aria-pressed=true]::before {border:1px solid var(--qr-surface)}
+.qn-web-section>div {display:flex;align-items:center;gap:4px}
+.qn-web-section>div input[type=checkbox] {appearance:auto;accent-color:var(--qr-ink);width:16px;height:16px;flex:none}
+.qn-web-section>div input:not([type=checkbox]){padding:4px;border-color:transparent;font-weight:550}
+.qn-web-section button{display:grid;place-items:center;min-width:25px;height:25px;border-radius:8px}
+.qn-web-section button:hover:enabled{background:var(--qr-hover)}
+.qn-web-section button:disabled{opacity:.3}
+.qn-web-section button:first-of-type svg{transform:rotate(180deg)}
+.qn-web-section summary,.qn-web-edit p{color:var(--qr-muted);font-size:12px;line-height:1.7}
+.qn-web-section summary{margin:4px 0 3px 24px;cursor:pointer}
+.qn-web-edit p[role=status]{color:var(--qr-success)}
+.qn-web-edit p[role=alert]{color:var(--qr-danger)}
+.qn-web-save {border-top:1px solid var(--qr-line);margin-top:16px;padding-top:14px}
+.qn-web-save label {grid-template-columns:minmax(0,1fr);margin-bottom:6px}
+.qn-web-save select {width:100%;color:var(--qr-ink);background:var(--qr-surface);padding:8px;border-radius:8px;border:1px solid var(--qr-line);font:inherit;font-weight:450}
+.qn-web-save button {display:flex;gap:6px;align-items:center;padding:6px 12px;background:var(--qr-surface);border:1px solid var(--qr-line);border-radius:20px;font-weight:600;font-size:13px}
+.qn-web-save button:disabled {opacity:.5}
+.qn-web-save button:enabled:hover {background:var(--qr-hover)}
+.qn-web-save p {margin:4px 0 8px}
+.qn-web-layout>.qd-html-reader {display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.qn-web-layout .qd-html-viewport{flex:1;height:auto;min-height:0}
+.qn-web-report :is(input,select,textarea,button,summary):focus-visible {outline:2px solid var(--qr-info);outline-offset:1px}
+@media(max-width:740px){
+  dialog.qn-web-report{width:calc(100vw - 12px);height:calc(100dvh - 16px)}
+  .qn-web-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40fr) minmax(0,60fr)}
+  .qn-web-report>header {gap:8px;padding:10px}
+  .qn-web-report>header h2 {font-size:16px}
+  .qn-web-edit{padding:12px;border-right:none;border-bottom:1px solid var(--qr-line)}
+}

@@ -4,7 +4,7 @@ import { receiptPassage } from './receiptPassage';
 import { answerEmphasis, noteBlankLines } from './answerEmphasis';
 import { NoteWriterFigures, isAnswerFigure } from './NoteWriterFigures';
 import { legacyAnswerRoutes, itineraryKey } from '../../data/maps/noteRoutePins';
-import {BlockMenu,blockMarkdown,blockNode,hydrateBlocks,isCardCode,NoteBlocks,type BlockKind,type IdeaCardActions} from '../../../ui/workbench/NoteBlocks';
+import {BlockMenu,blockMarkdown,blockNode,noteIdeaCards,findIdeaPassage,hydrateBlocks,isCardCode,NoteBlocks,type BlockKind,type IdeaCardActions} from '../../../ui/workbench/NoteBlocks';
 import { removeOutputFile } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
@@ -55,6 +55,8 @@ type WriterOptions = NoteLineActionProps & {
   onAttach: () => void; onChoosePicture: () => void; onTranscript: () => void;
 };
 export interface WriterHandle {
+  rangeFor: (source:NoteSelection)=>Range|undefined;
+  appendWorkBlock: (labels?:string[])=>void;
   openBlocks?: (range:Range, trigger:HTMLElement, selectedText:string, receiptAction?:(kind:BlockKind)=>void)=>void;
   insertFiles: (files: {file:File;url:string;id:string}[],range?:Range,layout?:PictureLayout)=>void;
   replaceFile: (from: string, to: string) => boolean;
@@ -454,12 +456,31 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     if ((targetLine === undefined && !targetSelection) || !content.current || !seed.current) return;
     const root = content.current;
     const body = lastBody.current ?? '';
+    // Never cache glyphs for new text against the previous Markdown index.
+    if(body!==indexedText)return;
     const lines = targetSelection ? [] : writerLines(root, seed.current, body);
     const quote = targetQuote && todoLineText(targetQuote);
     let found = lines.find(line => line.lineIndex === targetLine && (!quote || line.text === quote));
     if (!found && quote) {
       const matches = lines.filter(line => line.text === quote);
       if (matches.length === 1) found = matches[0];
+    }
+    // The contents of an idea live in a textarea, not in the writer's text
+    // glyphs. Only reveal an exact, unambiguous card from the saved selection.
+    if(targetSelection?.quote.includes('quandeck')){
+      const [idea]=noteIdeaCards(targetSelection.quote).keys();
+      const passage=idea&&findIdeaPassage(body,idea);
+      if(passage&&passage.markdown===targetSelection.quote){
+        const field=Array.from(root.querySelectorAll<HTMLElement>('[data-idea-select]')).find(node=>node.dataset.ideaSelect===idea);
+        const card=field?.closest<HTMLElement>('.qnb-idea');
+        if(!card)return;
+        const clear=()=>{delete card.dataset.recalled;};
+        card.dataset.recalled='true';
+        card.scrollIntoView({block:'nearest'});
+        root.addEventListener('pointerdown',clear,{once:true});
+        root.addEventListener('keydown',clear,{once:true});
+        return ()=>{clear();root.removeEventListener('pointerdown',clear);root.removeEventListener('keydown',clear);};
+      }
     }
     const range = targetSelection ? resolveNoteRange(root,seed.current,body,targetSelection) : found?.range;
     if (!range) return;
@@ -561,6 +582,39 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
         else object.remove();
         capture(false);
         return true;
+      },
+      rangeFor:source=>content.current&&seed.current
+        ?resolveNoteRange(content.current,seed.current,lastBody.current??'',source):undefined,
+      appendWorkBlock(labels) {
+        const root=content.current;
+        if(disabled||!root)return;
+        // Append at the end, never over the last selection. Keep this a single
+        // native undo operation and let the existing Markdown writer save it.
+        const element=labels?document.createElement('ul'):blockNode('idea');
+        if(labels)for(const label of labels){
+          const item=document.createElement('li');
+          item.textContent=label+'：';element.append(item);
+        }
+        const ideaId=!labels&&JSON.parse(element.dataset.qdBlock!).id;
+        setRange();
+        if(!document.execCommand('insertHTML',false,element.outerHTML+'<p><br></p>')){
+          setClipboardMessage('插入失败，请在正文中重试。');return;
+        }
+        capture();
+        requestAnimationFrame(()=>{
+          if(!root.isConnected)return;
+          if(ideaId){
+            const input=root.querySelector<HTMLTextAreaElement>('[data-idea-select="'+ideaId+'"]');
+            input?.focus({preventScroll:true});input?.scrollIntoView({block:'center'});
+          }else{
+            const list=Array.from(root.querySelectorAll('ul')).filter(ul=>!ul.closest('[contenteditable=false]')).at(-1);
+            const line=list?.querySelector('li');
+            if(!line)return;
+            const range=document.createRange();
+            range.selectNodeContents(line);range.collapse(false);setRange(range);
+            line.scrollIntoView({block:'center'});
+          }
+        });
       },
       insertText(value) { setRange(lastRange.current); document.execCommand('insertText', false, value); capture(); },
     });

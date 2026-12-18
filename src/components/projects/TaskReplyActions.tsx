@@ -15,6 +15,7 @@ type Props = {
   taskId:string;
   itemId?:string;
   surface:'task'|'receipt'|'comment'|'agenda';
+  confirmOnly?:boolean;
   onError?:(message:string)=>void;
 } & ({reply:RelayReply; interrupted?:never} | {reply?:never; interrupted:InterruptedDispatch});
 
@@ -28,7 +29,7 @@ interface DiscardDraft {
 }
 
 /** Keep the identity of the reply or failed dispatch fixed while the dialog is open. */
-export function TaskReplyActions({project,taskId,itemId,reply,interrupted,surface,onError}:Props) {
+export function TaskReplyActions({project,taskId,itemId,reply,interrupted,surface,onError,confirmOnly}:Props) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const lock=useRef(false);
   const [busy,setBusy]=useState<'confirm'|'discard'>();
@@ -86,7 +87,7 @@ export function TaskReplyActions({project,taskId,itemId,reply,interrupted,surfac
         <Icon name="check-circle" size={16}/>
         {busy==='confirm'?'确认中…':reply.confirmed?'已确认':surface==='receipt'?'确认这次回复':'确认回复'}
       </button>}
-      {!itemId && !reply?.confirmed && <button type="button" className="qd-btn ghost small"
+      {!confirmOnly && !itemId && !reply?.confirmed && <button type="button" className="qd-btn ghost small"
         aria-haspopup="dialog" disabled={!!busy} onClick={openDiscard}>
         <Icon name="x-circle" size={16}/>废止任务
       </button>}

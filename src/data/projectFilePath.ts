@@ -1,3 +1,8 @@
+export const localFile = (value: string) => {
+  if (/^file:/i.test(value)) { try { const url = new URL(value); return !url.hostname || url.hostname === 'localhost'; } catch { return false; } }
+  return !!value && !value.startsWith('#') && !/^[a-z][\w+.-]*:/i.test(value) && !value.startsWith('//') || /^[a-z]:[\\/]/i.test(value);
+};
+
 /** Portable, project-relative identity for a registered file; never a filesystem read. */
 export function projectFilePath(value?: string) {
   if (!value || value.length > 8192 || /[:?#\u0000-\u001f\u007f]/.test(value)) return;

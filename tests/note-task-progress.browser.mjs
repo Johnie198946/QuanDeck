@@ -75,6 +75,15 @@ try {
   },projectId);
   await task.getByText('本轮已完成 2/5 步').waitFor();
   assert.equal(await progress.getAttribute('aria-valuenow'),'2');
+  const workTab=page.getByRole('tab',{name:'工作',exact:true});
+  const work=page.locator('.qn-work');
+  await workTab.click();
+  const steps=work.getByRole('button',{name:'本轮已完成 2/5 步'});
+  await steps.waitFor();
+  assert.doesNotMatch(await work.innerText(),/正在比较两个出发地|暂无回复|尚未派发/);
+  await steps.click();
+  await task.waitFor();
+  assert.ok(await task.evaluate(node=>document.activeElement===node));
   await task.getByText('正在比较两个出发地。').waitFor();
   assert.equal(await panel.locator('.qn-comment-body').count(),0);
   await openNote();
@@ -124,6 +133,11 @@ try {
     });
   },projectId);
   await task.getByText(/等待你的回复/).waitFor();
+  await workTab.click();
+  await work.getByText('等待你的回复',{exact:true}).waitFor();
+  await work.getByRole('button',{name:'处理请求'}).click();
+  await task.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.replies),[]);
   await task.getByRole('textbox',{name:/是否已在原窗口处理/}).fill('我已拒绝定位，请继续。');
   await task.getByRole('button',{name:'发送回答'}).click();
   await task.getByText('已处理这项请求').waitFor();

@@ -39,7 +39,8 @@ export function clearProgressDraft(key: string, id: string) {
   if (progressDraft(key)?.id === id) localStorage.removeItem(draftKey(key));
 }
 
-export function ScheduleProgressLog({ entryKey,sourceNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+export function ScheduleProgressLog({ startWriting=false,entryKey,sourceNote, experienceSource, date, records = [], submit, dueAt, deadline = dueAt, done, renderResult, completedAction, markComplete }: {
+  startWriting?:boolean;
   sourceNote?:KnowledgeNote;
   experienceSource: {title:string; projectId?:string; noteId?:string; taskId?:string};
   entryKey: string; date: string; records?: AgendaProgress[];
@@ -55,7 +56,7 @@ export function ScheduleProgressLog({ entryKey,sourceNote, experienceSource, dat
   const completionDraft = !!renderResult && hasOutcomeDraft(entryKey);
   const [initial] = useState(() => progressDraft(entryKey));
   const requestId = useRef(initial?.id);
-  const [editing, setEditing] = useState(!!initial && !(review && done)), [history, setHistory] = useState(false);
+  const [editing, setEditing] = useState((startWriting||!!initial) && !(review && done)), [history, setHistory] = useState(false);
   const [text, setText] = useState(initial?.text ?? ''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [receipt,setReceipt]=useState<{id:string;label:string}>();
   const [retry,setRetry]=useState<{id:string;text:string}>();

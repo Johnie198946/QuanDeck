@@ -1,3 +1,4 @@
+import {localFile} from '../../data/projectFilePath';
 import { useReplyMarkdownPlugins } from '../results/receiptMarkdownSections';
 import { ReplyResourceImage, ReplyResourceLink, TaskResourcePreviews } from '../results/ReplyResourcePreview';
 import { redactRuntimeText } from '../../data/runtimePresentation';
@@ -17,10 +18,7 @@ import type { CanvasFeedback } from '../discussion/BlockFeedback';
 import type { DiscussionVisualBlock } from '../../data/discussionVisual';
 
 const external = (value: string) => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } };
-const localFile = (value: string) => {
-  if (/^file:/i.test(value)) { try { const url = new URL(value); return !url.hostname || url.hostname === 'localhost'; } catch { return false; } }
-  return !!value && !value.startsWith('#') && !/^[a-z][\w+.-]*:/i.test(value) && !value.startsWith('//') || /^[a-z]:[\\/]/i.test(value);
-};
+
 const linkName = (children: ReactNode): string => Children.toArray(children).map(child => isValidElement<{ children?: ReactNode }>(child) ? linkName(child.props.children) : String(child)).join('');
 function RemoteMedia({ url, name }: { url: string; name: string }) {
   const [load, setLoad] = useState(false), [failed, setFailed] = useState(false);

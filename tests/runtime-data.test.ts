@@ -1,3 +1,4 @@
+import {noteTaskKey} from '../src/data/noteTaskSource';
 import {settleTask,pendingTaskSessions} from '../src/data/taskDisposition';
 import {linkedTasks} from '../src/data/projections/taskLinks';
 import {taskOutputMap} from '../src/data/ledgerMappings';
@@ -1299,6 +1300,34 @@ async function testDiscardReply() {
     }
   } finally { source.dispose(); }
 }
+async function testNoteWorkRelay(){
+  memory.clear();
+  const base=new LocalWorkdeckDataSource();
+  const driver=Object.assign(new Driver(),{relayTasks:true});
+  const source=createRuntimeDataSource(base,driver);
+  try{
+    const project=(await source.createProject({name:'Community activities'})).projectId!;
+    await source.registerAgent({id:'codex',name:'Codex',short:'Codex',color:'#123456'});
+    await source.bindRuntimeConnection('codex',{tool:'codex',connectionId:'work',projectPath:'/project'});
+    const requirement='对照材料整理活动安排';
+    const bodies=['## 工作坊原件\n\n'+ '报名记录'.repeat(975)+'第一份尾行','社区展览\n\n'+ '预算对比'.repeat(985)+'第二份尾行'];
+    const textSources=bodies.map((body,i)=>({id:'reply:work-'+i,kind:'reply' as const,title:'材料'+i,
+      source:'社区项目',at:'2026-09-21T10:00:00Z',body,hash:hashText(body)}));
+    const created=await source.createTaskWithAttachments('把选定的结果做成网页',[],project,{
+      title:'活动安排',key:noteTaskKey('daily-note',4,'把选定的结果做成网页'),noteSource:{noteId:'daily-note',lineIndex:4},
+      continuation:{requirement,sources:[],textSources},
+    });
+    assert(created.ok,created.message);
+    assert.equal(driver.calls.length,0);
+    const delivery=await source.dispatchProjectTask(project,created.taskId!,'codex');
+    assert(delivery.ok,delivery.message);
+    assert.equal(driver.calls.length,1);
+    const {prompt,relay}=driver.calls[0];
+    assert.equal(relay,true);
+    for(const body of bodies)assert.equal(prompt.split(body).length,2);
+    assert.match(prompt,/对照材料整理活动安排/);
+  }finally{source.dispose();}
+}
 async function testTaskRelay() {
   memory.clear();
   const base = new LocalWorkdeckDataSource();
@@ -1640,5 +1669,5 @@ async function testHomeRelayDisposition(){
   }
   console.log('PASS home close/discard of a waiting relay needs a stop receipt; links and evidence survive reload.');
 }
-main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testTaskRelay)
+main().then(testRelayAdmissionTimeout).then(testDiscardFailedRelay).then(testDiscardReply).then(testNoteWorkRelay).then(testTaskRelay)
   .then(testTravelRelayReply).then(testHomeRelayDisposition).catch(error => { console.error(error); process.exitCode = 1; });

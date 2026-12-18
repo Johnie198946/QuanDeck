@@ -9,7 +9,9 @@ export function collectionTaskReference(projectId: string, item: Pick<ProjectCol
   const excerpt = text.length > 5000 ? text.slice(0, 5000).replace(/[\uD800-\uDBFF]$/, '') + '…（节选）' : text;
   const legacy = ['来自项目收藏《' + title + '》', excerpt, item.files?.length ? '附件保留在项目收藏中。' : ''].filter(Boolean).join('\n');
   const previous={background:legacy,fingerprint:hashText(JSON.stringify([projectId,item.id,legacy]))};
-  const background=[(item.id.startsWith('attachment:')?'项目附件《':'来自项目收藏《')+title+'》',excerpt].filter(Boolean).join('\n');
+  const label=item.id.startsWith('attachment:')?'项目附件':item.id.startsWith('note-work:')?
+    ('document' in item&&item.document?'来自任务原件':'来自任务回执'):'来自项目收藏';
+  const background=[label+'《'+title+'》',excerpt].filter(Boolean).join('\n');
   const files=item.files?.map(file=>[file.id,file.name,file.type,file.size,file.sha256]);
   // A change beyond the visible excerpt also invalidates a pending transfer.
   const fingerprint=hashText(JSON.stringify([projectId,item.id,item.title,item.text,files]));

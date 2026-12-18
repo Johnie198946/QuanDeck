@@ -98,8 +98,6 @@ html[data-workbench=desktop] .qd-product-shell .qn-comment-chat .qpc-chat .qpc-c
   outline:none;
   box-shadow:none;
 }
-.qn-comment-turn { margin-block-end:14px; }
-.qn-comment-turn h3 { width:fit-content; max-width:92%; margin:0 0 8px auto; padding:7px 10px; border-radius:8px; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--qr-hover,#f0f1ed); }
 .qn-continue-in-comment { margin-block-start:16px; }
 
 .qn-question-collection {

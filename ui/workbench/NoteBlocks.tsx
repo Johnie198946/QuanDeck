@@ -216,7 +216,9 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
     {kind==='route' && <NoteRouteBlock key={data.id} noteId={noteId} blockId={data.id} versionId={f.versionId} title={f.title}
       onSave={(versionId,title)=>{if(!node.isConnected)throw Error('路线卡已移除。');patch({versionId,title});}}
       onRemove={()=>replaceBlock(node)}/>}
-    {kind==='idea' && <><header><Icon name={flowTask?'check-square':'bulb'}/>{detail ? <button className="qnb-idea-heading" type="button" onClick={event=>detail.open({kind:'comments',id:'idea:'+data.id},event.currentTarget)}>{flowTask?'任务':'想法'}</button> : <strong>{flowTask?'任务':'想法'}</strong>}</header>
+    {kind==='idea' && <><header><Icon name={flowTask?'check-square':'bulb'}/>{detail ? <button className="qnb-idea-heading" type="button" onClick={event=>detail.open({kind:'comments',id:'idea:'+data.id},event.currentTarget)}>{flowTask?'任务':'想法'}</button> : <strong>{flowTask?'任务':'想法'}</strong>}
+        {!flowTask&&ideaActions?.dispatch&&<button type="button" className="qnb-idea-dispatch" disabled={!f.text?.trim()||ideaActions.busy}
+          onClick={()=>ideaActions.dispatch?.(data.id)} aria-label="用这条灵感发任务"><Icon name="plane" size={14}/>发任务</button>}</header>
       <label className="qnb-field">{flowTask?'任务要求':'想法内容'}<textarea rows={2} maxLength={6000} data-idea-select={data.id} value={f.text ?? ''} onChange={event=>patch({text:event.target.value})}/></label>
       {ideaActions?.renderFlow?.(data.id)}
       {flowTask ? <button type="button" disabled={!f.text?.trim() || !ideaActions?.dispatch} onClick={()=>ideaActions?.dispatch?.(data.id)}>发送任务</button> : <form onSubmit={event=>{

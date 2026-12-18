@@ -27,7 +27,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useKnowledgeLibrary } from '../../src/components/knowledge/useKnowledgeLibrary';
 import { Icon } from '../../src/components/ui/Icon';
-import { QuanDeckMark } from '../../src/components/brand/QuanDeckLogo';
+import {ChatUserMessage,ChatAssistantMessage as Assistant} from './ChatMessages';
 import { buildProjectBranches, type ProjectBranch } from '../../src/data/projections/projectBranches';
 import { questionBranch, type ChatScope } from './projectChatBranch';
 import { hashText } from '../../src/data/contentHash';
@@ -41,7 +41,6 @@ import { answerProjectMessage, chatTaskLines, type SuggestedProjectTask } from '
 import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
 import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
 import type { ChatMaterial } from './chatMaterials';
-import './project-analysis-chat.css';
 import { ChatComposer, ChatSendButton } from './ChatComposer';
 
 export interface ProjectAnalysisChatProps {
@@ -70,16 +69,10 @@ function Markdown({text}:{text:string}) {
   }}>{text}</ReactMarkdown></div>;
 }
 function UserMessage({children,sourceId,quote,project,materials}:{children:ReactNode;sourceId:string;quote?:ProjectChatQuote;project:string;materials?:ChatMaterial[]}) {
-  return <article className="qpc-user" aria-label="你的消息" data-quote-id={sourceId} data-quote-source="user">
-    <span className="qpc-user-icon" aria-hidden="true">我</span>
-    <div className="qpc-user-content">{quote && <ChatQuoteBlock quote={quote}/>}<p data-qpc-passage>{children}</p>{materials?.length ? <ChatMaterialList items={materials} project={project} owner={{kind:'message',id:sourceId}}/> : null}</div>
-  </article>;
-}
-function Assistant({children,sourceId,revision}:{children:ReactNode;sourceId?:string;revision?:number}) {
-  return <article className="qpc-assistant" aria-label="项目助手" data-quote-id={sourceId}
-    data-quote-source={revision===undefined?'assistant':'analysis'} data-quote-revision={revision}>
-    <span className="qpc-agent-mark" aria-hidden="true"><QuanDeckMark size={15}/></span><div>{children}</div>
-  </article>;
+  return <ChatUserMessage sourceId={sourceId} before={quote && <ChatQuoteBlock quote={quote}/>}
+    after={materials?.length ? <ChatMaterialList items={materials} project={project} owner={{kind:'message',id:sourceId}}/> : null}>
+    {children}
+  </ChatUserMessage>;
 }
 
 export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting }:ProjectAnalysisChatProps) {

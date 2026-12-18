@@ -51,15 +51,19 @@ import './note-reading.css';
 import './note-message-panel.css';
 import './review-floating-tabs.css';
 import './note-context.css';
+import {noteWorkGroups,scheduleNoteDate} from '../../src/data/projections/noteWork';
+import {DailyNoteHeading,NoteWorkPanel,type WorkPanelActions} from './NoteWorkPanel';
 
 const labels={updates:'更新',messages:'消息',place:'地点',image:'图片',files:'附件',calendar:'日历'} as const;
 type PlaceView = Extract<ReadingView,{kind:'place'}>;
 type DetailView = Exclude<ReadingView,{kind:'place'|'comments'|'chat'}>;
-const contextTabs = ['story','comments','chat','map'] as const;
-const contextLabels = { chat:'对话',comments:'批注', map:'地图', story:'叙事地图' };
+const defaultTabs = ['story','comments','chat','map'] as const;
+const workTabs=['work',...defaultTabs] as const;
+const contextLabels = { work:'工作',chat:'对话',comments:'批注', map:'地图', story:'叙事地图' };
 const neverAnchors:ReceiptAnchor[]=[];
 const noProjects:{events:ScheduleProgress[]}[]=[];
 type Props={
+  work?:WorkPanelActions;
   commentRequest?:{id?:string};discussionProjectId?:string;onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
   progress:ProgressRow[];projectMarks:{events:ScheduleProgress[]}[];anchors?:ReceiptAnchor[];files:OutputAttachment[];urls:ReadonlyMap<string,string>;projects:Snapshot[];onSavePlace:(previous:ReadingLocation,route:SavedItinerary)=>Promise<void>;stageRouteCard?:(id:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;commitPlace:()=>Promise<unknown>;onOpenReceipt:OpenNoteReceipt};
 function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:RuntimeAttachmentPreview}) {
@@ -68,11 +72,14 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
     {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status"><LoadingDots/>正在读取附件…</p>}</>;
 }
-export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
+export function NoteReading({work,commentRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
   const [isOpen,showTool]=useState(false);
   const [chatHost,showChat]=useState<HTMLDivElement|null>(null);
   const [chatTarget,chooseChat]=useState<string>();
+  const workTrigger=useRef<HTMLElement|null>(null);
+  const showWork=!!work;
+  const groups=useMemo(()=>showWork?noteWorkGroups(note,projects,anchors):[],[note,projects,anchors,showWork]);
   const [view,setView]=useState<DetailView>({kind:'updates'});
   const [commentFilter,setCommentFilter]=useState<'all'|'ai'|'mine'>('all');
   const [annotation,setAnnotation]=useState<{selection?:NoteSelection; text:string}>();
@@ -81,7 +88,8 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const [mapExpanded,setMapExpanded]=useState(false);
   const [commentRoutes,setCommentRoutes]=useState<DocumentMapRoute[]>([]);
   const [cameraRevision,setCameraRevision]=useState(0);
-  const [chosenTab,setTab]=useState<typeof contextTabs[number]>();
+  const contextTabs=work?workTabs:defaultTabs;
+  const [chosenTab,setTab]=useState<typeof workTabs[number]>();
   const [manualMapView,setMapView]=useState<PlaceView>();
   const [dismissed,setDismissed]=useState<string>();
   const [commentTarget,setCommentTarget]=useState<{id:string;reveal?:boolean}>();
@@ -158,7 +166,7 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     const previous = priorMap.current;
     priorMap.current = {noteId:note.id,geography};
     if (geography==='[]' || previous?.noteId===note.id && previous.geography===geography) return;
-    if(focusMode.writing)return;
+    if(focusMode.writing||chosenTab==='work'||(!chosenTab&&work&&scheduleNoteDate(note.id)))return;
     if (previous?.noteId === note.id && (isOpen||chosenTab==='chat'||chosenTab==='story')) return;
     setTab('map');
     setDismissed(undefined);
@@ -206,7 +214,11 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   const taskProgress=runningTasks.length ? <NoteTaskProgress tasks={runningTasks} onOpen={onOpenReceipt}/> : undefined;
   const hasComments=runningTasks.length>0 || !!note.removedFollowUps?.length || !!note.annotations?.length || note.expansions?.some(answer=>answer.answer?.trim())
     || anchors.some(anchor=>anchor.receipts.some(isCommentReceipt));
-  const tab=chosenTab ?? (!emptyMap ? 'map' : hasComments ? 'comments' : 'story');
+  const tab=(chosenTab==='work'&&!work?undefined:chosenTab) ??
+    (work&&(scheduleNoteDate(note.id)||emptyMap&&(anchors.some(a=>a.sources?.length)||!hasComments))?'work':
+      !emptyMap?'map':hasComments?'comments':'story');
+  const workDetail=tab==='chat'&&!!workTrigger.current;
+  const workDay=work&&scheduleNoteDate(note.id);
   const stays:StaySelection|undefined=tab==='map' && mapView?.stayList?.length ? {
     fromComments:!!manualMapView && !!stayCommentTrigger.current,
     list:mapView.stayList,index:mapView.stopIndex,rooms:mapView.staySection==='rooms',
@@ -266,7 +278,16 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     } catch { setAnnotationError('批注保存失败，请重试。'); }
     finally { setSavingAnnotation(false); }
   }
+  function backToWork(){
+    setTab('work');
+    requestAnimationFrame(()=>{
+      const trigger=workTrigger.current;
+      if(trigger?.isConnected&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+      else focusContext('work');
+    });
+  }
   function chooseContext(next:typeof tab) {
+    workTrigger.current=null;
     if (next!=='map')setMapExpanded(false);
     if(next==='chat'&&tab==='comments'&&commentTarget?.id&&!commentTarget.id.startsWith('manual:'))chooseChat(commentTarget.id);
     setTab(next);
@@ -283,10 +304,16 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
     if (source && !contextPane.current?.contains(source)) requestAnimationFrame(()=>focusContext(which));
   }
   useEffect(()=>{
-    if(commentRequest)open({kind:'comments',id:commentRequest.id});
+    if(!commentRequest)return;
+    // A dispatch from the work panel already has a live task row. Keep that
+    // panel visible, while preserving existing comment navigation elsewhere.
+    if(tab==='work'&&commentRequest.id?.startsWith('dispatch:'))return;
+    open({kind:'comments',id:commentRequest.id});
   },[commentRequest]);
   function open(next:ReadingView,source?:HTMLElement) {
     if(next.kind==='chat'){
+      if(tab==='work')workTrigger.current=source??null;
+      else if(tab!=='chat')workTrigger.current=null;
       if(next.id)chooseChat(next.id);
       showContext('chat',source);
       return;
@@ -377,7 +404,12 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
   return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,toggleWriting:()=>{
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
-    },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,commentHost,chatHost,chatActive:tab==='chat',chatTarget,commentFilter,taskProgress,insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},headerPlace,files,current:isOpen?view:undefined}}>
+    },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,commentHost,chatHost,chatActive:tab==='chat',chatTarget,commentFilter,taskProgress,runningTasks,
+    work:work&&{...work,groups,note,body,active:tab==='work',back:workDetail?backToWork:undefined},
+    insertCommentAnswer:onInsertAnswer,commentPanelId:id+'-comments-panel',commentsActive:tab==='comments',commentTarget,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},readReceipt:(row,trigger,mode)=>{
+      open(mode==='chat'?{kind:'chat',id:'receipt:'+row.id}:{kind:'messages',receiptIds:[row.id]},trigger);
+      if(isUnreadReceipt(row,note.readReceiptIds))markReceiptRead(row.id);
+    },headerPlace,files,current:isOpen?view:undefined}}>
     {receiptError && <p role="alert" className="qr-reply-error">{receiptError}</p>}
     <div ref={root} className="qr-reading-layout" data-writing={focusMode.writing||undefined} data-cover={!!cover || undefined}
       onClickCapture={event=>{
@@ -404,13 +436,14 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
         if(stays && contextPane.current?.contains(e.target as Node) && !mapExpanded){e.preventDefault();stays.close();return;}
         if(mapExpanded && contextPane.current?.contains(e.target as Node)){e.preventDefault();setMapExpanded(false);return;}
         if(contextPane.current?.contains(e.target as Node)) {
+          if(tab==='chat' && workTrigger.current){e.preventDefault();backToWork();return;}
           if(tab==='map' && mapView?.presentation!=='map' && mapView?.place){e.preventDefault();returnToMap();}
           else if(contextTrigger.current?.isConnected){e.preventDefault();contextTrigger.current.focus({preventScroll:true});}
         }
       }}>
       <div className="qr-reading-page-head">{header}</div>
       <div className="qr-editor-workspace" ref={split}>
-      <div className="qr-editor-columns">
+      <div className="qr-editor-columns" data-daily={workDay&&!focusMode.writing||undefined}>
       <div className="qr-reading-main" ref={main} onInputCapture={()=>{caret.current=undefined;}} onClick={e=>{
         const el=e.target;
         if(el instanceof Element && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
@@ -446,15 +479,17 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
           }
         }
         if(el instanceof HTMLImageElement && el.dataset.noteImage && el.closest('.qd-writer-content') && !getSelection()?.toString())open({kind:'image',id:el.dataset.noteImage},el);
-      }}><SplitRouteContext.Provider value={{
+      }}>
+        {workDay&&work&&!note.coverId&&!focusMode.writing&&<DailyNoteHeading day={workDay} noteId={note.id} todos={work.todos}/>}
+        <SplitRouteContext.Provider value={{
         openMap:(route,index)=>open({kind:'place',presentation:'map',readOnly:true,mapRoute:route,stopIndex:index,place:route.stops?.[index] ?? route.from}),
         openPlace:(place,mapRoute,index)=>open({kind:'place',presentation:'guide',readOnly:true,place,mapRoute,stopIndex:index})
       }}>{children}</SplitRouteContext.Provider><NoteTripGuides key={note.id} trips={trips}/></div>
       <ExperienceHint host={main} selector=".qd-writer-content" titleSelector=".qd-note-title" text={body} title={title} sourceId={note.id} disabled={isOpen}/>
       {indexed && <ReadingUpdateMarks host={main} body={body} updates={inlineEdits} openKey={isOpen && view.kind==='updates'?view.pin:undefined} open={(pin,el)=>open({kind:'updates',line:pin.line,pin:pin.key,updateIds:pin.ids},el)}/>}
-      <aside ref={contextPane} className="qr-note-context" data-context={tab} data-stays={!!stays || undefined} data-stay-open={!!stays && !!manualMapView?.stayList || undefined} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记地图与批注">
+      <aside ref={contextPane} className="qr-note-context" data-detail={workDetail||undefined} data-context={tab} data-stays={!!stays || undefined} data-stay-open={!!stays && !!manualMapView?.stayList || undefined} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记地图与批注">
         <ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>
-        <div className="qr-context-bar">
+        <div className="qr-context-bar" hidden={workDetail}>
           <div className="qr-context-switch" role="tablist" aria-label="笔记辅助内容">
             {contextTabs.map((which,index)=><button type="button" key={which} role="tab" id={id+'-tab-'+which}
               aria-selected={tab===which} aria-controls={id+'-'+which+'-panel'} tabIndex={tab===which?0:-1}
@@ -483,6 +518,9 @@ export function NoteReading({commentRequest,discussionProjectId,onInsertAnswer,o
           {tab==='map' && showingGuide &&
             <button className="qr-context-back" type="button" onClick={returnToMap}><Icon name="chevron-left" size={14}/>返回地图</button>}
         </div>
+        {work&&<div role="tabpanel" tabIndex={0} id={id+'-work-panel'} className="qn-work" aria-labelledby={id+'-tab-work'} hidden={tab!=='work'}>
+          <NoteWorkPanel key={note.id} {...work} note={note} projects={projects} body={body} groups={groups}/>
+        </div>}
         <div role="tabpanel" tabIndex={0} className="qr-context-map" id={id+'-map-panel'} aria-labelledby={id+'-tab-map'} hidden={tab!=='map'}>
           {stays && <StayNavigation {...stays}/>}
           {tab==='map' && <div className="qr-context-map-frame" data-room-view={stays?.rooms || undefined} data-with-guide={showingGuide || undefined}>

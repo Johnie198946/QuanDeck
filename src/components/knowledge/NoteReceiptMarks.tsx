@@ -430,12 +430,16 @@ export function NoteReceiptMarks({projects,sheet,body,indexed,noteId,anchors=noA
   const latest=replies[0];
   const latestAnswer=inlineTrays.flatMap(t=>t.answers.map(a=>a.answer)).sort((a,b)=>b.at.localeCompare(a.at))[0];
   const showAnswer=expandedAnswer??(latestAnswer&&(latestAnswer.answer.length>72||latestAnswer.travelCards?.length)&&(!latest||latestAnswer.at>=latest.at)?latestAnswer.id:undefined);
-  const latestTray=latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
+  // The side pane already presents these replies. Preserve a clean writing
+  // surface here. The comments tab retains the full inline history.
+  const inWork=reading?.work&&!reading.writing&&
+    (reading.work.back||reading.work.active&&!reading.runningTasks?.length);
+  const latestTray=inWork?undefined:latest && inlineTrays.find(tray=>tray.anchors.some(anchor=>anchor.receipts.some(row=>row.id===latest.id)));
   return <>
     {latestTray && isUnread(latest) && <LatestReplyJump host={latestTray.host} row={latest}/>}
     {reading && <NoteCommentTrack sheet={sheet} indexed={indexed} body={body} noteId={noteId} answers={answers} anchors={anchors} projects={projects} imageUrls={imageUrls} library={library} revisionEdit={revisionEdit} reading={reading}
       onOpenAnswer={onOpenAnswer} conversation={conversation} renderIdeaSidebar={renderIdeaSidebar} ideaRuns={ideaRuns} onRead={id=>{if(!read?.includes(id))void acknowledge([id]);}}/>}
-    {inlineTrays.map(({host,anchors:group,answers:questions,key})=>{
+    {!inWork&&inlineTrays.map(({host,anchors:group,answers:questions,key})=>{
       return createPortal(<>
         {reading && questions.length>0 ? <ul className="qnr-records qnr-inline-answers">{questions.map(({answer})=>
           <ReadingAnswerMessage inline key={answer.id} answer={answer} library={library} noteId={noteId} files={library.notes.find(n=>n.id===noteId)?.attachments}

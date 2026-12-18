@@ -109,7 +109,7 @@ export function ChatPassageAsk({thread,disabled,onAsk,onSave,onIssue}:{thread:Re
   </div>,document.body);
 }
 
-export function ChatQuoteBlock({quote,onRemove}:{quote:ProjectChatQuote;onRemove?:()=>void}){
+export function ChatQuoteBlock({quote,onRemove}:{quote:Pick<ProjectChatQuote,'source'|'text'>;onRemove?:()=>void}){
   return <blockquote className={onRemove?'qpc-composer-quote':'qpc-sent-quote'} aria-label={'引用'+quoteSourceLabel[quote.source]}>
     <span>{quote.text}</span>{onRemove && <button type="button" aria-label="移除引用" title="移除引用" onClick={onRemove}><Icon name="close" size={13}/></button>}
   </blockquote>;

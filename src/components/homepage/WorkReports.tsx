@@ -4,6 +4,7 @@ import {deliveryReview, reviewProjects, showsProgress, taskCount, visibleReportR
 import {ClaimDetail, type OpenEvidence} from './ReportClaim';
 import {NoteExcerpt} from '../knowledge/NoteExcerpt';
 import {useReportBrief} from './useReportBrief';
+import {downloadReport} from './downloadReport';
 import {dailyNextSteps, reviewHtml} from './reviewExport';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
@@ -72,12 +73,7 @@ function exportReport(title: string, range: string, draft: Draft, facts: ReportF
     }).join('') + (charts ? '<h2>数据图表</h2>' + charts : '') + '</html>';
   downloadReport(title, html);
 }
-function downloadReport(title: string, html: string) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url; link.download = title + '.html'; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+
 interface Props {
   today: string; initialDate: string; projects: Snapshot[]; notes: KnowledgeNote[];
   onBack: () => void; onTask: (project: string, task: string, item?: string, output?: string) => void;

@@ -63,7 +63,7 @@ function BrowserHelp({at}:{at:string}) {
 export function NoteTaskProgress({tasks,onOpen}:{tasks:ReturnType<typeof noteTaskProgress>;onOpen:OpenNoteReceipt}) {
   return <>{tasks.map(({key,title,agent,at,progress,update,pending,project,session,taskId})=>{
     const open=()=>onOpen({projectId:project.project.id,taskId});
-    return <article key={key} aria-label="笔记任务进度" className="qn-comment-card" data-comment-kind="task" data-result-kind="progress" data-active="true" data-author="ai">
+    return <article key={key} data-progress-id={'progress:'+key} tabIndex={-1} aria-label="笔记任务进度" className="qn-comment-card" data-comment-kind="task" data-result-kind="progress" data-active="true" data-author="ai">
       <header className="qn-comment-meta" role="status">
         <strong className="qn-comment-author"><TaskOwnerMark snapshot={project} task={project.tasks[taskId]} id={session.agentId} size={18}/><span className="qn-idea-kind">任务</span></strong>
         <small>{agent} {pending ? progress.label : '已受理'}</small>
