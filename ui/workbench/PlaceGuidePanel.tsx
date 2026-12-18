@@ -93,7 +93,7 @@ function guideIssue(error:unknown) {
 
 const pendingGuides=new Map<string,Promise<GuideCheck>>();
 
-function loadGuide(place:ReadingPlace,noteId:string|undefined) {
+export function loadGuide(place:ReadingPlace,noteId:string|undefined) {
   const key=placeCheckKey(place), identity=JSON.stringify([noteId,key]);
   const active=pendingGuides.get(identity);
   if(active)return active;

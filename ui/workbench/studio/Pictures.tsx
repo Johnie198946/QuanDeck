@@ -1,0 +1,85 @@
+import {useEffect,useState} from 'react';
+import {Icon} from '../../../src/components/ui/Icon';
+import {desktopHost} from '../../../src/integration/desktop';
+import {publicImageLink} from '../../../src/data/outcomePictures';
+import type {TravelPhotoRef,StudioPlace} from '../../../src/data/travelStudio';
+import type {PlaceGuide} from '../../../src/data/noteMap';
+import {loadGuide} from '../PlaceGuidePanel';
+
+export type ViewPhoto=TravelPhotoRef & {authors?:PlaceGuide['photos'][number]['authors'];google?:boolean};
+export function useGuide(place:StudioPlace|undefined,enabled=true){
+  const [resolved,receive]=useState<{key:string;guide?:PlaceGuide}>();
+  useEffect(()=>{
+    if(!enabled||!place)return;
+    let live=true;
+    void loadGuide(place.point,undefined).then(r=>{if(live)receive({key:place.key,guide:r.guide})},()=>{if(live)receive({key:place.key})});
+    return ()=>{live=false};
+  },[enabled,place?.key,place?.turn]);
+  const guide=resolved?.key===place?.key?resolved?.guide:undefined;
+  const photos:ViewPhoto[]=[...(place?.profile.photos||[])];
+  if(guide)for(const p of guide.photos){
+    if(photos.length>=8||photos.some(x=>x.url===p.url||x.page===p.source&&!p.authors)||!publicImageLink(p.url))continue;
+    const page=p.source||guide.map||guide.summarySource;
+    if(page)photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google:!!p.authors||guide.summaryProvider==='Google Maps',caption:place?.name||guide.title});
+  }
+  return {guide,photos,loading:enabled&&!!place&&resolved?.key!==place.key};
+}
+
+function SourceImage({photo,alt,full,fail}:{photo:ViewPhoto;alt:string;full?:boolean;fail:()=>void}){
+  const [rescue,load]=useState('');
+  const [ready,show]=useState(false);
+  const url=publicImageLink(photo.url);
+  useEffect(()=>{if(!url)fail()},[url]);
+  if(!url)return null;
+  return <img loading={full?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" alt={alt}
+    src={rescue||url} data-ready={ready||undefined} onLoad={e=>{
+      if(e.currentTarget.naturalWidth<150||e.currentTarget.naturalHeight<96)fail();else show(true);
+    }} onError={()=>{
+      const host=desktopHost();
+      if(rescue||photo.google||!host?.travelPicture){fail();return}
+      void host.travelPicture(url,full).then(load,fail);
+    }}/>;
+}
+export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;full?:boolean;onFail?:(url:string)=>void}){
+  const [bad,skip]=useState<string[]>([]);
+  const photo=photos.find(p=>!bad.includes(p.url));
+  return photo?<SourceImage key={photo.url} photo={photo} alt={alt} full={full}
+    fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
+    <span className="qds-no-image" role="img" aria-label="还没有可用的实景"><Icon name="picture" size={27}/></span>;
+}
+export function Gallery({place,photos,loading,first}:{place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string}){
+  const [cursor,pick]=useState(Math.max(0,photos.findIndex(x=>x.url===first))),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
+  const list=photos.filter(p=>!failed.includes(p.url)),n=Math.min(cursor,Math.max(0,list.length-1));
+  const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
+  if(!active)return <div className={'qds-empty-gallery'+(loading?' qds-wave':'')}><Icon name="picture" size={23}/>
+    {loading?'正在找现场照片':'暂无可用实景，可从来源查看原图'}</div>;
+  const mosaic=!large&&list.length>=5;
+  return <figure className="qds-gallery" data-large={large||undefined} onKeyDown={e=>{
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+    if(e.key==='Escape'&&large){e.preventDefault();e.stopPropagation();enlarge(false)}
+  }}>
+    <div className="qds-stage" data-mosaic={mosaic||undefined}>
+      <button type="button" className="qds-shot" aria-label={large?'缩小照片':'放大照片'} onClick={()=>enlarge(!large)}>
+        <Picture photos={[active]} full alt={active.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
+      </button>
+      {mosaic&&[1,2,3,4].map(offset=>{
+        const i=(n+offset)%list.length;
+        const photo=list[i];
+        return <button type="button" key={photo.url} className="qds-facet" aria-label={'放大第 '+(i+1)+' 张照片'} onClick={()=>{pick(i);enlarge(true)}}>
+          <Picture full photos={[photo]} alt={photo.caption||place.name} onFail={s=>drop(prev=>[...prev,s])}/>
+        </button>;
+      })}
+      {list.length>1&&!mosaic&&<><button type="button" className="qds-round prev" aria-label="上一张照片" onClick={()=>step(-1)}><Icon name="chevron-left" size={16}/></button>
+      <button type="button" className="qds-round next" aria-label="下一张照片" onClick={()=>step(1)}><Icon name="chevron-right" size={16}/></button></>}
+      <span>{mosaic?<><Icon name="picture" size={13}/>{list.length} 张照片</>:<>{n+1} / {list.length}</>}</span>
+    </div>
+    {list.length>1&&!mosaic&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
+      aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
+    <figcaption><span>{mosaic||active.caption===place.name?'':active.caption}</span>
+      {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
+      {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
+      <a target="_blank" rel="noreferrer" href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>
+      {active.license&&<a href={active.license} target="_blank" rel="noreferrer">{active.lic||'许可'}</a>}
+    </figcaption>
+  </figure>;
+}

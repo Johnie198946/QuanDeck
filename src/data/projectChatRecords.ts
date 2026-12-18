@@ -55,7 +55,6 @@ export interface ProjectChatTurn {
 }
 
 export type ChatNote = KnowledgeNote & {
-  projectTripPlan?: import('./tripPlan').TripPlan;
   projectTaskIntakes?: Record<string, IntakeRecord>;
   projectCollectedReplies?:string[];
   /** First save of a currently collected reply or task result. Legacy saves are undated. */

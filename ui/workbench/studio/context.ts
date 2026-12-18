@@ -1,0 +1,22 @@
+import {createContext,useContext} from 'react';
+import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import type {Studio,StudioMode,StudioPlace,StudioResult} from '../../../src/data/travelStudio';
+import type {TripPlan,TripItem} from '../../../src/data/tripPlan';
+
+export const tabs={body:'正文',traffic:'交通',guide:'手册',schedule:'行程',explore:'探索',saved:'想去',calendar:'日历',map:'地图',inspire:'灵感',sources:'来源'};
+export type Tab=keyof typeof tabs;
+export interface StudioTools {
+  note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
+  go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  ask:(mode:StudioMode,question:string,images?:string[])=>void;busy:boolean;
+  open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
+  arrange:(item:TripItem,day?:number)=>void;dates:()=>void;
+  notify:(msg:string,error?:boolean)=>void;
+}
+export const StudioContext=createContext<StudioTools|undefined>(undefined);
+export function useStudio(){
+  const tools=useContext(StudioContext);
+  if(!tools)throw Error('请先打开笔记。');
+  return tools;
+}
+export const message=(error:unknown)=>error instanceof Error?error.message:'未能保存，请稍后重试。';

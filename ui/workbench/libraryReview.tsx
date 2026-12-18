@@ -3,6 +3,9 @@ import './list-review.css';
 import './project-inbox-review.css';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
+import {studioPlaces,subjectCover} from '../../src/data/travelStudio';
+import {Picture} from './studio/Pictures';
+import {StudioStart} from './studio/StudioStart';
 import { NoteThumbnail } from '../../src/components/knowledge/NoteThumbnail';
 import { Icon } from '../../src/components/ui/Icon';
 import { cardText, readableNoteLines } from './libraryText';
@@ -19,13 +22,17 @@ function LibraryCard({entry,badge,onOpen,onDelete}:{
 }) {
   const {note,at,label,draftAt}=entry;
   const description = useId();
+  const photo=useMemo(()=>!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
+    ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[note.coverId,note.studio,note.body]);
   const lines=useMemo(()=>readableNoteLines(note.body),[note.body]);
   const title=note.title.trim()||'未命名';
   const summary=cardText(lines.join(' '),100);
   return <li className="qr-library-row">
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={previewTitle(title)}
-      pictureClassName="qr-card-media" picture={<NoteThumbnail note={note}/>} summaryId={description} summary={summary}
+      pictureClassName="qr-card-media" picture={photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
+        <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
+      summaryId={description} summary={summary}
       metadata={<><time dateTime={at}>{draftAt && '草稿 · '}{label}</time><span id={description+'-receipts'}>{badge}</span></>}
     />
     <NoteCoverPicker noteId={note.id} title={title} original={note.coverId}/>
@@ -65,17 +72,13 @@ export function LibraryReview({ entries, onCreate, onOpen, onDelete, badge, retu
     </DirectoryHeader>
     {mode === 'experience' ? experience(searchSlot) :
     <div className="qr-library-collection" aria-label="全部笔记">
+      <StudioStart open={onOpen}/>
       {groups.map(({name, cards}) => <section className="qr-library-section" key={name}
         aria-label={name + '的笔记'}>
         <h2>{name}<small>{cards.length}</small></h2>
         <ul className="qr-library-list qdir-cards">{cards.map(entry => <LibraryCard key={entry.note.id}
           entry={entry} badge={badge(entry.note)} onOpen={onOpen} onDelete={onDelete}/>)}</ul>
       </section>)}
-      {!groups.length && <section className="qr-library-empty">
-        <span className="qr-library-empty-icon" aria-hidden="true"><Icon name="pencil" size={25}/></span>
-        <h2>写下第一篇笔记</h2>
-        <p>在这里收集文字、图片和附件。</p>
-      </section>}
     </div>}
   </section>;
 }

@@ -1279,6 +1279,36 @@ if (ownsInstance) app.whenReady().then(async () => {
       assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal}),
     });
   });
+  handle('knowledge-travel-picture', async (url,full=false) => {
+    const {travelPicture}=await import('./travel-gallery.mjs');
+    const source=await travelPicture(url);
+    const picture=nativeImage.createFromDataURL(source);
+    const {width,height}=picture.getSize();
+    if(!width||!height||width*height>48000000)throw Error('不能预览这张照片。');
+    const bound=full?2000:700;
+    const resized=Math.max(width,height)>bound?picture.resize(width>height?{width:bound}:{height:bound}):picture;
+    return 'data:image/jpeg;base64,'+resized.toJPEG(full?90:82).toString('base64');
+  });
+  ipcMain.handle('knowledge-studio', (event,input) => {
+    requireTrusted(event);
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
+    return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
+      const [{composeStudio},{reusableAgentProfiles}]=await Promise.all([import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
+      const configured=store.read('quandeck.configured-agents.v1',[]);
+      const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
+        service.exportConnections(),store.defaultAgentId()||undefined);
+      return composeStudio(input,{connection,signal,askAgentPermission,
+        current:(id,revision,starting)=>!deletedNoteQuestions.has(id) && readKnowledge().notes.some(note=>
+          note.id===id && !note.archivedAt && (!starting||note.revision===revision)),
+        assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
+        progress:studio=>{
+          if(!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress',{
+            noteId:input.noteId,requestId:input.requestId,stage:'responding',studio
+          });
+        },
+      });
+    });
+  });
   ipcMain.handle('knowledge-expand', async (event, input) => {
     requireTrusted(event);
     if (maintenanceActive) throw new Error('正在维护数据，请稍后重试');

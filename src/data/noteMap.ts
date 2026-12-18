@@ -10,6 +10,8 @@ export interface GoogleNotePoint {
   photo?: TravelPhoto;
   photoUrl?: string;
   receiptPhotos?: string[];
+  /** Independently matched public coordinate. Never derive this from a map session. */
+  openSource?:string;
 }
 
 /** A thumbnail is a temporary provider URL for this search, never saved in the itinerary. */

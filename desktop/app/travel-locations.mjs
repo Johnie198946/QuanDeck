@@ -1,0 +1,166 @@
+// Public names only. Never upload a note, the author's address, map-provider
+// coordinates, a user query, or free-form activity text to the geocoder.
+import {setTimeout as delay} from 'node:timers/promises';
+const normalize=s=>String(s||'').normalize('NFKC').toLowerCase()
+  .replace(/[\s･・,._-]/g,'').replace(/三(?=橋|兄)/g,'3').replace(/橋\(兄\)/g,'兄');
+const station=s=>normalize(s).replace(/^(?:jr|鉄道)/,'').replace(/(?:車站|车站|駅|站|station)$/,'');
+const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}<>/\\]|(?:\d[- ]?){7}|^家$|住处|酒店附近|附近住宿|我的|住所|自宅|未定|待定|预留|候选|待确认|待查|未知|自选|未选择|自行选择|TBD|address|my home/i.test(s);
+const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway station|train station)$/i;
+const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');
+const publicStation=/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,24}駅$/u;
+const airportName=/(?:空港|机场|機場)(?:第?[一二三四五六七八九十\d０-９]*[A-Z]?(?:ターミナル|航站楼|航站樓))?$/i;
+const viewpoint=/(?:ビューポイント|展望台|撮影地点|観景台|观景点|拍摄点|viewpoint)$/i;
+const cache=new Map();
+let serial=Promise.resolve();
+let last=0;
+async function photon(term,rail,signal){
+  const url=new URL('https://photon.komoot.io/api/');
+  url.search=new URLSearchParams({q:term,lang:'default',limit:'8'});
+  if(rail)for(const tag of ['railway:station','railway:halt'])url.searchParams.append('osm_tag',tag);
+  const cached=cache.get(url.href);
+  if(cached&&Date.now()-cached.time<900000)return cached.data;
+  const task=serial.then(async()=>{
+    signal.throwIfAborted();
+    const remaining=1040+last-Date.now();
+    if(remaining>0)await delay(remaining,undefined,{signal});
+    last=Date.now();
+    const res=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(4800)]),
+      headers:{'User-Agent':'QuanDeck (https://github.com/Johnie198946/QuanDeck)'}});
+    if(!res.ok){await res.body?.cancel();if(res.status===429)last+=60000;return []}
+    const chunks=[];let n=0;
+    for await(const chunk of res.body){n+=chunk.length;if(n>120000)throw Error('地点数据过大');chunks.push(chunk)}
+    const rows=JSON.parse(Buffer.concat(chunks).toString('utf8'))?.features;
+    const data=Array.isArray(rows)?rows.slice(0,8):[];
+    if(cache.size>=160)cache.delete(cache.keys().next().value);
+    cache.set(url.href,{data,time:Date.now()});
+    return data;
+  });
+  serial=task.catch(()=>{});
+  return task;
+}
+
+export function selectPublicPoint(features,{name,area,japan,rail=false}){
+  const key=rail?station(name):normalize(name),region=regionKey(area);
+  const spot=viewpoint.test(name);
+  const short=spot?normalize(name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'')):'';
+  const candidates=[];
+  for(const row of features){
+    const p=row?.properties,xy=row?.geometry?.coordinates;
+    if(!p?.name||!Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||Math.abs(xy[0])>180||Math.abs(xy[1])>85||(!xy[0]&&!xy[1]))continue;
+    if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
+    if(rail&&!['station','halt'].includes(p.osm_value))continue;
+    if(!rail&&airportName.test(name)&&!['airport','aerodrome','terminal'].includes(p.osm_value))continue;
+    const label=rail?station(p.name):normalize(p.name);
+    const same=[p.state,p.city,p.county,p.district].some(v=>v&&normalize(v).length>=2&&region.includes(normalize(v)));
+    const match=label===key?4:!rail&&key.length>=4&&label.includes(key)?3:
+      !rail&&same&&label.length>=5&&key.endsWith(label)?2:
+      spot&&same&&p.osm_value==='viewpoint'&&short.length>=3&&label.includes(short)?1:0;
+    if(!match)continue;
+    if(spot&&match<3&&p.osm_value!=='viewpoint')continue;
+    if(p.osm_type&&!['N','W','R'].includes(p.osm_type))continue;
+    if(!Number.isSafeInteger(+p.osm_id)||+p.osm_id<1)continue;
+    const type=({N:'node',W:'way',R:'relation'})[p.osm_type];
+    if(!type)continue;
+    candidates.push({score:match*3+(same?2:0),xy,reference:'https://www.openstreetmap.org/'+type+'/'+p.osm_id,matched:p.name});
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  const best=candidates[0];
+  if(!best)return;
+  // Several entrances to the same station are fine. Distant namesakes are not.
+  if(candidates.some(q=>q.score===best.score&&Math.hypot(q.xy[0]-best.xy[0],q.xy[1]-best.xy[1])>.012))return;
+  const {xy,reference,matched}=best;
+  return {xy,reference,matched};
+}
+
+export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData){
+  const queue=new Map(),points=[];
+  const areas=[shape.area,...shape.profiles.map(p=>p.address)].join(' ');
+  const add=(label,rail,id,area)=>{
+    if(!publicName(label))return;
+    const name=rail&&japan?japanStation(label,shape.places)+'駅':label;
+    if(!publicName(name))return;
+    const key=(rail?'rail:':'poi:')+(rail?station(name):normalize(name));
+    const old=queue.get(key);
+    if(old){if(!old.labels.includes(label))old.labels.push(label);return}
+    queue.set(key,{id,name,labels:[label],rail,japan,area:area||areas});
+  };
+  for(const [id,title,region,kind,,sources,local] of shape.places){
+    if(!sources)continue;
+    const name=local||title,rail=/駅$/.test(name)||stationKind.test(kind);
+    add(name,rail,id,region+' '+(shape.profiles.find(p=>p.id===id)?.address||''));
+  }
+  for(const e of [...shape.days.flatMap(d=>d.events),...shape.legs]){
+    for(const name of e.slice(4,6)){
+      // Transfer stations often have no card of their own. Only a short,
+      // public station name on an actual rail leg can use this path.
+      if(!e[8]){
+        if(japan&&e[2]==='train'&&publicStation.test(name))add(name,true);
+        continue;
+      }
+      if(airportName.test(name))add(name,false);
+      else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
+    }
+  }
+  const work=[...queue.values()].slice(0,24);
+  // Resolve station names in parallel with the rate-limited POI queue. These
+  // are also the transfer pins when the geocoder is unavailable.
+  const resolved=new Map();
+  const rails=readData&&japan?stationEntities(work.filter(q=>q.rail&&!media.some(p=>p.id===q.id&&p.xy&&p.precise)),
+    readData,signal).then(hits=>{for(const [name,pt] of hits)resolved.set(name,pt)}).catch(()=>{}):undefined;
+  for(const q of work){
+    if(signal.aborted)break;
+    const {name,id,labels,rail}=q;
+    const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise);
+    if(hit){points.push({name,id,labels,xy:hit.xy,reference:hit.geo||hit.reference,matched:hit.matched});continue}
+    if(rail&&rails)await rails;
+    if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
+    const words=[name];
+    if(viewpoint.test(name))words.push(name.replace(viewpoint,''));
+    if(!rail&&/[ァ-ヶー]{3}/.test(name))words.push(name.slice(name.search(/[ァ-ヶー]{3}/)));
+    for(const word of new Set(words)){
+      if(signal.aborted||!publicName(word))continue;
+      const list=await lookup(word,rail,signal).catch(()=>[]);
+      const found=selectPublicPoint(list,q);
+      if(found){points.push({name,id,labels,...found});break}
+    }
+  }
+  if(rails){
+    await rails;
+    for(const {name,id,labels} of work){
+      if(resolved.has(name)&&!points.some(p=>p.name===name))points.push({name,id,labels,...resolved.get(name)});
+    }
+  }
+  return points;
+}
+
+// Exact native station labels only. Keep the platform, terminal and airport
+// as distinct places. Several stations can legitimately share a name.
+async function stationEntities(queue,read,signal){
+  const choices=new Map(),hits=new Map();
+  const endpoint=params=>'https://www.wikidata.org/w/api.php?'+new URLSearchParams({format:'json',...params});
+  const bounded=AbortSignal.any([signal,AbortSignal.timeout(7300)]);
+  const valid=queue.filter(q=>publicStation.test(q.name)||/^[\p{Script=Han}\p{Script=Katakana}ー]{1,15}空港第[1-9]ターミナル駅$/u.test(q.name));
+  for(const {name,area} of valid.slice(0,8)){
+    if(bounded.aborted)break;
+    const rows=await read(endpoint({action:'wbsearchentities',search:name,language:'ja',uselang:'ja',limit:'8'}),bounded).catch(()=>null);
+    const matches=(rows?.search||[]).filter(r=>r.label===name&&/^Q\d{1,11}$/.test(r.id)&&/駅/.test(r.description||'')&&!/廃駅|廃止/.test(r.description));
+    const same=matches.filter(r=>regionKey(r.description).match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.some(d=>regionKey(area).includes(d)));
+    const options=same.length?same:matches;
+    if(options.length===1)choices.set(name,options[0].id);
+  }
+  if(choices.size&&!signal.aborted){
+    const data=await read(endpoint({action:'wbgetentities',ids:[...choices.values()].join('|'),props:'claims|labels',languages:'ja'}),signal);
+    for(const [name,id] of choices){
+      const entity=data.entities?.[id],claims=entity?.claims;
+      if(entity?.labels?.ja?.value!==name||!claims||claims.P576?.length||claims.P3999?.length)continue;
+      const records=prop=>(claims[prop]||[]).filter(p=>p.rank!=='deprecated').map(p=>p.mainsnak?.datavalue?.value);
+      if(!records('P17').some(v=>v?.id==='Q17'))continue;
+      const coords=records('P625').filter(v=>v?.globe?.endsWith('/Q2'));
+      const c=coords[0];
+      if(coords.length!==1||!Number.isFinite(c.longitude)||!Number.isFinite(c.latitude)||
+          c.longitude<122||c.longitude>154||c.latitude<24||c.latitude>46)continue;
+      hits.set(name,{xy:[c.longitude,c.latitude],reference:'https://www.wikidata.org/wiki/'+id,matched:name});
+    }
+  }
+  return hits;
+}

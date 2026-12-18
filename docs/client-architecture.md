@@ -164,3 +164,12 @@ macOS 与 Windows 的选段工具栏通过 AX 或 UI Automation 观察前台应�
 日、周、月报共用一次 `activity-report-brief` 分析。个人备忘不参与分析，任务前后变化优先，手动结束或废止不能作为验收证据。`guide:photos` 只接收项目与地点标识，主进程从当前资料重建公开查询并核对来源。
 
 浏览器回归覆盖 `task-links`、`project-management`、`report-review`、`note-workspace`、`guide-places`、`guided-projects`、`project-progress`、`note-projects`、`note-reply-inbox` 和 `reply-route-overlay`。分别设置 `QUANDECK_PROGRESS_SCENES=1` 或 `TEST_ROAD=1` 可检查随机风景或公交空结果。桌面知识库测试使用独立资料目录和临时 Markdown 文件。
+
+### 从「一起梳理」到正文和行程
+
+- 首页和笔记库共用 `StudioStart`。已有笔记从编辑器进入 `StudioWorkspace`，保留原始段落、附件、历史问答和修订。项目工作稿、分析报告仍走各自入口。普通笔记的 `studio` 字段可选，打开旧库不迁移、不写入样例。
+- `src/data/studioStore.ts` 通过 `mutateKnowledge` 保存提问、每轮回执、采纳关系和笔记内容。任务进行中只在内存展示进度。写入前检查笔记身份和版本，改动中的正文或行程保留原样，回执留作待审稿。已保存的手改内容不会被晚到的回复自动替换。页面退出后在同一进程内可以继续接收结果。
+- `projectTripPlan` 是唯一可编辑日程。`studio.activePlanId` 只指向生成它的原始回复。编辑日期、移动、再次到访和删除共用日程命令与版本检查。行程列表、日历、地图、手册章节和导出读取同一对象。改日期清除旧班次对应关系，正文独立编辑后不随自动稿重写。
+- `knowledge-studio` 使用默认连接和 `relayNoteQuestion`，传递原话、有限的当前上下文和输出要求。查证、补图和纠错共用所选 Agent、原生授权机制和取消信号。图像校验走 `knowledge-travel-picture` 与公开来源读取器。不得在渲染层保存令牌或把授权提示当成已同意。未解析的回答保留原文。
+- `desktop/app/travel-*.mjs` 分离数据契约、公开证据、照片、时段和日程复核。公开坐标仅按公开地点和站名查找。地点查找和媒体读取不能附带笔记正文、私人住址和个人身份。第三方结果可能缺失、过时或限流。优先保留可回查原页，禁止以固定城市、虚构班次或默认样图补位。
+- 已有路线沿用地图组件。有条件时加载原地图及已查路线，无可用底图或密钥时按公开坐标显示可用点位。Google 的专用地图数据留在相应提供方内。离线导出按公开坐标绘制位置示意，并将未定位点保留在顺序清单中。

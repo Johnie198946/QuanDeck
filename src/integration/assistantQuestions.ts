@@ -48,12 +48,14 @@ interface ProjectQuestionAnswer {
 
 type QuestionStage = 'accepted' | 'responding' | 'reconnecting';
 type QuestionProgress<Stage extends string> = {requestId:string; stage:Stage; text?:string};
-type NoteProgress = QuestionProgress<QuestionStage> & {noteId:string};
+type NoteProgress = QuestionProgress<QuestionStage> & {noteId:string;studio?:import('../data/travelStudio').StudioProgress};
 type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | 'restoring'> & {
   projectId:string; ledgerCount?:number; blackboardCount?:number;
 };
 
 export interface AssistantQuestionBridge {
+  composeStudio?(input:import('../data/travelStudio').StudioRequest):Promise<import('../data/travelStudio').StudioResult>;
+  travelPicture?(url:string,full?:boolean):Promise<string>;
   expandKnowledge?(input: NoteQuestionRequest): Promise<NoteQuestionAnswer>;
   answerProjectChat?(input: ProjectQuestionRequest): Promise<ProjectQuestionAnswer>;
   onNoteAnswerProgress?(callback: (event: NoteProgress) => void): () => void;

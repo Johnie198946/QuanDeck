@@ -13,6 +13,7 @@ import { DailyRecap } from './DailyRecap';
 import { useActivityArchive } from './ActivityReview';
 import { HomeSchedule } from './HomeSchedule';
 import { WorkReports } from './WorkReports';
+import {StudioStart} from '../../../ui/workbench/studio/StudioStart';
 import './product-home.css';
 import './home-followup.css';
 import './dashboard-layout.css';
@@ -41,7 +42,7 @@ type Section = 'projects' | 'schedule';
 
 export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
-  const [taskDialog,setTaskDialog]=useState<{project?:string}>();
+  const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
   const [taskListRevision, setTaskListRevision] = useState(0);
   const [showResults, changeResults] = useState(false);
@@ -108,6 +109,7 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
           setSelection(undefined);
         }
       }}>
+      {desktop&&!expanded&&<StudioStart open={onOpenIdea} dispatch={seed=>setTaskDialog({seed})}/>}
       {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       {!desktop && !expanded && recap}
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
@@ -139,6 +141,7 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
         {expanded !== 'projects' && <button type="button" onClick={() => setSelection('projects')}><Icon name="check-square" size={16}/>任务管理</button>}
       </nav>}
     </div>
-    {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} onClose={()=>setTaskDialog(undefined)}/>}
+    {taskDialog && <HomeTaskDialog projects={projects} initialProject={taskDialog.project} initialTitle={taskDialog.seed?.split('\n')[0].slice(0,80)}
+      initialPlan={taskDialog.seed} onClose={()=>setTaskDialog(undefined)}/>}
   </main>;
 }

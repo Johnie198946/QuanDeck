@@ -129,6 +129,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
   lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
+  composeStudio: input => ipcRenderer.invoke('knowledge-studio', input),
+  travelPicture: (url,full) => ipcRenderer.invoke('knowledge-travel-picture', url,full),
   expandKnowledge: input => ipcRenderer.invoke('knowledge-expand', input),
   getCodexBrowserMode: () => ipcRenderer.invoke('codex-browser-read'),
   setCodexBrowserMode: mode => ipcRenderer.invoke('codex-browser-save', mode),

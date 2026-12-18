@@ -139,6 +139,7 @@ export function noteTravelCardInstructions(text:string,requestedAt?:string,zone?
   return [
     noteBrowserPrompt, noteContextGuide,
     placeRequest.test(text)&&'推荐去处时，开头说明首选和取舍，再按街区或主题分段。每处用简短的加粗名称、适合谁、值得去的理由和必要提醒，区分备选和既定计划。正文之后必须把推荐的具体景点、餐厅和咖啡店逐个放入 places 卡，顺序与正文一致。用 area 写街区，category 选 attraction、restaurant、cafe、shopping 或 station。description 写一条独有的亮点。请用浏览器核对对外公开的地点页，能核实的才附地址、坐标、实景照片 HTTPS 直链和原始来源页 sourceUrl。缺失资料留空。没有确定游览顺序时不生成路线。',
+    !flightOnly && (placeRequest.test(text)||planning) && '用当地语言交叉查地点官网、观光协会和公开摄影游记。找灵感时按偏好推荐约六处，单点提问只详述该处。补充当地名、地址、由来、游览顺序、适合时段、票价与预约限制。旅馆看房型餐食与接送，车站看出口换乘，餐厅看招牌菜和末单，雪场看雪季票种与租具。优先附有真实照片且和分店一致的专页，保留图片出处，查不到不编。按天排程时分段写起点、终点、当地时刻、班次适用日、换乘和备选，注意周末及节假日，参考时间与已核对的出行日时刻分开。按最新要求复算总天数，购物、拍摄等专用时间不可挤占。',
     planning && planTemplate,
     lodging && stayContract,
     directions && directionsGuide,

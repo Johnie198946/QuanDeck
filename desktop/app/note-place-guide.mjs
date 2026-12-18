@@ -29,6 +29,8 @@ async function wikiPage(get,place,site=wiki) {
     prop:'extracts|pageimages|pageprops|coordinates',explaintext:'1',exchars:'5000',pithumbsize:'780',pilicense:'free'}));
   const page=data.query?.pages?.find(p=>{
     if (p.missing || !p.extract || 'disambiguation' in (p.pageprops??{}))return false;
+    // A specific branch can redirect to the brand, with photos of unrelated stores.
+    if(data.query?.redirects?.some(r=>r.to===p.title&&r.from!==r.to&&r.from?.includes(r.to)))return false;
     const parts=place.label.split(/[,，]/).map(v=>v.trim()).filter(Boolean);
     const c=p.coordinates?.[0];
     if(parts.length>1 && !Number.isFinite(place.lat)) {
@@ -73,9 +75,9 @@ async function placeMetadata(get,id) {
 }
 
 // Only photos explicitly tagged as depicting this Wikidata entity belong in its gallery.
-async function depictedPhotos(get,id) {
+export async function depictedPhotos(get,id) {
   if(!/^Q\d+$/.test(id))return [];
-  const response=await get(api('https://commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrlimit:'6',
+  const response=await get(api('https://commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrlimit:'8',
     gsrsearch:'haswbstatement:P180='+id+' filetype:bitmap',prop:'imageinfo',iiprop:'url|mime|extmetadata',
     iiurlwidth:'960',iiextmetadatafilter:'Artist|LicenseShortName'}));
   return (response.query?.pages ?? []).sort((a,b)=>a.index-b.index).flatMap(page=>{

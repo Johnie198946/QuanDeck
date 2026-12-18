@@ -448,7 +448,7 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         if(!disposed)parent.postMessage({...payload,...(routeToken && {routeToken})},'quandeck://app');
       };
       const paths=[];
-      const marks=new Map(),pinsById=new Map(),routePositions=[],credits=new Map();
+      const marks=new Map(),pinsById=new Map(),pinsByLocation=new Map(),routePositions=[],credits=new Map();
       const drawn=new Set(), retried=new Set();
       let journeyReplies;
 
@@ -723,7 +723,9 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
       function pin(i,position,rank,identity=stops[i].placeId) {
         const place=stops[i];
         let slot=marks.get(i);
-        const shared=identity && pinsById.get(identity);
+        const key=noteMap.showSequence&&!identity&&Number.isFinite(place.lat)&&Number.isFinite(place.lon)
+          ?JSON.stringify([place.lat,place.lon,place.label]):undefined;
+        const shared=identity ? pinsById.get(identity) : key && pinsByLocation.get(key);
         if(shared && shared!==slot){
           // Route geometry may have created a provisional endpoint before Places resolved its ID.
           if(slot)detachMarker(slot.marker);
@@ -757,6 +759,15 @@ export async function runNoteMap(queryJourney, referenceJourney, getPlaceGuide, 
         } else if(rank>slot.rank){
           if(stops.length===1 && (slot.position.lat!==position.lat || slot.position.lng!==position.lng))fit=false;
           slot.marker.position=position;slot.rank=rank;slot.position=position;
+        }
+        if(key){
+          pinsByLocation.set(key,slot);
+          const visits=stops.flatMap((p,n)=>p.label===place.label&&place.lat===p.lat&&place.lon===p.lon?[n+1]:[]);
+          if(visits.length>1){
+            const badge=slot.node.querySelector?.('.stop-number');
+            if(badge)badge.textContent=visits.join('·');
+            slot.node.setAttribute('aria-label','第 '+visits.join('、')+' 站，'+place.label);
+          }
         }
         if(identity){
           pinsById.set(identity,slot);

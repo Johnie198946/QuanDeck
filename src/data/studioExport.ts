@@ -1,0 +1,113 @@
+import type {KnowledgeNote} from './knowledgeNotes';
+import {dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,studioPlaces,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
+import {dailyJourney,directions,legNotice} from './maps/studioRoute';
+import {printTrip} from './maps/printTrip';
+import {publicImageLink} from './outcomePictures';
+import {travelMapsUrl} from './travelRoute';
+
+const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
+const para=(s?:string)=>s?'<p>'+esc(s)+'</p>':'';
+function csvRow(row:(string|number|undefined)[]){
+  return row.map(v=>{
+    const s=String(v??'');
+    return '"'+(/^\s*[=@+\-]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"';
+  }).join(',');
+}
+export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
+  const {title,body,projectTripPlan:plan,studio}=note;
+  if(format==='md')return '# '+title+'\n\n'+body;
+  const start=plan?.schedule?.startDate;
+  if(format==='csv'){
+    return '\uFEFF'+[csvRow(['日期','天','当天安排','开始','结束','类型','项目','出发','到达','做法','依据','费用','备选','来源','住宿']),
+      ...plan?.days.flatMap((day,i)=>day.items.map(item=>{
+        const j=item.journey,t=item.visitTime;
+        return csvRow([travelDay(start,i),i+1,day.title,t?.start,t?clockLabel(clockMinutes(t.start)+t.minutes):'',
+          j&&modeName[j.mode],item.title,j?.from,j?.to,item.body,j?.basis==='dated'?'有日期出处':j?.basis==='reference'?'参考':'建议',
+          j?.fare,j?.backup,j?.sources.map(v=>v[2]).join('\n'),day.advice?.base]);
+      }))??[]].join('\r\n');
+  }
+  const result=studio&&planResult(studio);
+  const places=studio?studioPlaces(studio):[];
+  const changed=plan&&dateNotice(plan,result);
+  const chapters=plan?.days.map((d,i)=>{
+    const {stops,route}=dailyJourney(d.items);
+    const key=stops.map(p=>'<li>'+link(p.label,travelMapsUrl(p))+'</li>').join('');
+    const parts=d.items.map((item,k)=>{
+      const j=item.journey,t=item.visitTime,href=directions(item);
+      const time=t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'待排';
+      const position=places.findIndex(p=>p.key===j?.placeKey);
+      const basis=j?.basis==='dated'?'日期有出处':j?.basis==='reference'?'参考时刻':'建议时段';
+      const transfer=legNotice(item,d.items[k-1]);
+      const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'',
+        ...(j?.sources.map(([,name,url])=>link(name||'来源',url))||[])].filter(Boolean);
+      return '<section><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
+        (transfer?'<small class="'+(transfer.risk?'risk':'')+'">'+esc(transfer.text)+'</small>':'')+
+        '<b>'+esc(item.title)+'</b>'+
+        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(item.body)+
+        para(j?.fare)+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
+    }).join('');
+    const issues=!changed&&result?.review?.left.filter(row=>row.day===i+1);
+    const advice=[d.advice?.food,d.advice?.base,d.advice?.tip].map(para).join('');
+    return '<article id="day'+i+'"><header><small>DAY '+String(i+1).padStart(2,'0')+'</small><a href="#top">返回目录 ↑</a></header>'+
+      '<h2>'+esc(dayHeading(d,i,start))+'</h2>'+
+      (key?'<div class="route">'+printTrip(route)+'<ol>'+key+'</ol></div>':'')+
+      (issues&&issues.length?'<aside class="risk">'+issues.map(x=>para(x.why)).join('')+'</aside>':'')+parts+
+      (advice?'<aside>'+advice+'</aside>':'')+'</article>';
+  }).join('')||'';
+  const sites=places.map((p,i)=>{
+    const v=p.profile;
+    const pictures=v.photos.slice(0,8).filter(v=>publicImageLink(v.url)).map(v=>
+      '<div><a rel="noreferrer" href="'+esc(publicImageLink(v.page)||v.url)+'"><img loading="lazy" alt="'+esc(v.caption)+
+      '" src="'+esc(v.url)+'"><small>'+esc(v.credit)+'</small></a>'+(v.license?'<small>'+link(v.lic||'许可',v.license)+'</small>':'')+'</div>').join('');
+    const data=[['怎么玩',v.play||p.summary],['简介',v.intro],['由来',v.history],['适合季节',v.season],['开放时间',v.hours],
+      ['费用',v.fee],['交通',v.transport],['预约',v.booking],['提醒',v.tips]];
+    return '<article id="site'+i+'"><header><small>'+esc([p.region,p.kind].filter(Boolean).join(' · '))+'</small>'+
+      '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link((v.address||p.local||p.name)+' ↗',pointUrl(p.point))+
+      '<figure>'+pictures+'</figure><dl>'+data.filter(([,v])=>v).map(([h,text])=>'<dt>'+h+'</dt><dd>'+esc(text)+'</dd>').join('')+
+      '</dl><div class="links">'+p.sources.map(([,name,url])=>link(name||'原文',url)).join('')+'</div></article>';
+  }).join('');
+  const text=result&&studio?.generated?.body===body&&!studio.manual?(changed||[result.shape.answer,...result.shape.assumptions].join('\n')):body;
+  const cover=studio&&subjectCover(places,studio.seed);
+  const heading=cover&&publicImageLink(cover.photo.url)?
+    '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+esc(cover.photo.url)+'">'+
+    '<h1>'+esc(title)+'</h1><a href="#site'+places.indexOf(cover.place)+'">'+esc(cover.place.name)+' ↗</a></div>':
+    '<h1>'+esc(title)+'</h1>';
+  const links=plan?.days.map((d,i)=>{
+    const date=travelDay(start,i);
+    return '<a href="#day'+i+'"><time>'+esc(date?date.slice(5).replace('-',' / '):'第 '+(i+1)+' 天')+'</time>'+
+      '<span>'+esc(d.title||'查看安排')+'</span></a>';
+  }).join('')||'';
+  const gallery=places.map((p,i)=>'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
+  const check=result?.shape.check;
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${esc(title)}</title><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+*{box-sizing:border-box}body{font:16px/1.75 system-ui,sans-serif;color:#19211f;max-width:1020px;margin:2.5% auto;padding:0 min(5%,44px) 60px;overflow-wrap:anywhere}
+h1,h2{line-height:1.36;letter-spacing:-.02em;margin:.35em 0 .65em}h1{font-size:clamp(30px,4vw,43px)}h2{font-size:26px}p,dd{white-space:pre-wrap;margin:.4em 0}
+section{display:grid;grid-template-columns:min(32%,126px) 1fr;gap:1em;padding:1.1em 0;border-bottom:1px solid #e1e5e3;break-inside:avoid}
+a{color:#225953;text-decoration-thickness:1px;text-underline-offset:4px}time{font-variant-numeric:tabular-nums;font-size:14px}
+nav,aside{padding:1em 1.25em;border-radius:16px;background:#f5f6f4;margin:1em 0}nav a{display:inline-block;margin:3px 1.25em 3px 0}
+figure{margin:1em 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(44%,173px),1fr));gap:12px}figure:empty{display:none}
+img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}small{display:block;font-size:12px;color:#5d6b64}
+article{padding-top:3em}header{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+header small{font-weight:700;letter-spacing:.08em;color:#9f4021}.links{display:flex;gap:3px 18px;flex-wrap:wrap;font-size:13px}
+.route{display:flex;align-items:center;flex-wrap:wrap;gap:20px;break-inside:avoid}.locator{flex:1.6 1 345px}.locator svg{display:block;width:100%;border-radius:16px}
+.locator small{font-size:10px;margin-top:4px}ol{font-size:14px;flex:1 1 205px;padding-left:2em}li::marker{font-weight:650}
+dl{display:grid;grid-template-columns:5em 1fr;gap:13px}dt{font-weight:650}dd{margin:0}
+.risk{color:#96431e}aside.risk{background:#fef4e7}b{font-size:18px}
+a:hover{text-decoration-thickness:2px}.cover{border-radius:22px;background:#203532;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:end;
+ min-height:clamp(222px,26vw,326px);margin:1em 0 1.35em;padding:clamp(20px,3.6vw,38px);color:white;break-inside:avoid}
+.cover img,.cover:after{position:absolute;inset:0;height:100%;z-index:-2}.cover:after{content:"";background:linear-gradient(180deg,transparent 12%,#0b1a3055 50%,#061424df);z-index:-1}
+.cover h1{margin:0;color:white;text-wrap:balance}.cover a{position:absolute;right:16px;top:16px;background:#ffffffe8;text-decoration:none;padding:5px 12px;font-size:13px;border-radius:20px;max-width:80%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+nav.index{padding:0;background:transparent;margin:1.7em 0}nav.index div{margin-top:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px}
+nav.index a{display:flex;align-items:baseline;margin:0;gap:16px;padding:10px 0;border-top:1px solid #e3e8e5;text-decoration:none;color:#15231f}
+nav.index a:hover span{text-decoration:underline}nav.index time{flex:none;color:#775536;font-size:13px;font-weight:600}
+@media(max-width:670px){nav.index div{grid-template-columns:1fr}.cover{padding-top:76px}.cover h1{font-size:28px}section{grid-template-columns:1fr;gap:4px}time small{display:inline;margin-left:8px}}
+@media print{.cover{min-height:150px;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cover h1{font-size:25px}.cover a{display:none}nav.index a{padding:5px 0}article{break-before:page;padding-top:0}body{padding:0;font-size:11pt}header a{display:none}figure{break-inside:avoid}}
+</style><body id="top">${heading}${para(text)}
+${links?'<nav class="index"><b>每日行程</b><div>'+links+'</div></nav>':''}
+${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}
+${check?.length?'<aside><b>出发前核对</b>'+check.map(para).join('')+'</aside>':''}
+${chapters}${sites}</body></html>`;
+}

@@ -189,16 +189,17 @@ function mapPlaces(html) {
   return [...places].join('\n');
 }
 
-async function readPublicResource(value, addressesFor, readPage) {
-  const signal = AbortSignal.timeout(9000);
-  let url = publicKnowledgeUrl(value);
+async function readPublicResource(value, addressesFor, readPage, options={}) {
+  const timeout=AbortSignal.timeout(9000);
+  const signal=options.signal ? AbortSignal.any([timeout,options.signal]) : timeout;
+  let url = publicKnowledgeUrl(value,options);
   for (let hops = 0; hops <= 3; hops++) {
     signal.throwIfAborted();
     const addresses = await addressesFor(url.hostname, signal);
     if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) throw new Error('来源不是公开地址');
     const response = await readPage(url, addresses, signal);
     if (response.redirect) {
-      url = publicKnowledgeUrl(new URL(response.redirect, url).href);
+      url = publicKnowledgeUrl(new URL(response.redirect, url).href,options);
       continue;
     }
     return {url,response};
@@ -223,9 +224,14 @@ export async function readPublicKnowledgeSource(value, { addressesFor = waitForA
   return { url: url.href, title: content.title || url.hostname, text: content.text, checkedAt: new Date().toISOString() };
 }
 
-export async function readPublicStoryImage(value, limit = maximum) {
+// Only the main process inspects public gallery markup. Never inject it into a renderer.
+export async function readPhotoPage(value,signal) {
+  const {url,response}=await readPublicResource(value,waitForAddress,getTextPage,{signal,agentReference:true});
+  return {page:url.href,html:response.text};
+}
+export async function readPublicStoryImage(value, limit = maximum, options={}) {
   const {response:{bytes,type}} = await readPublicResource(value,waitForAddress,(url,addresses,signal) =>
-    getTextPage(url,addresses,signal,true,limit));
+    getTextPage(url,addresses,signal,true,limit),options);
   if (imageType(bytes) !== type) throw Error('远程图片格式无法识别');
   return 'data:' + type + ';base64,' + bytes.toString('base64');
 }

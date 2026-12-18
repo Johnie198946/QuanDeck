@@ -1,0 +1,224 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {composeStudio} from './app/travel-studio.mjs';
+import {readTravelReceipt,publicLink} from './app/travel-receipt.mjs';
+import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
+import {pagePhotos,pictureCandidates,gatherGalleries} from './app/travel-gallery.mjs';
+import {planAudit,requestedDays,mergeReview,assess} from './app/travel-review.mjs';
+import {shapePictures} from './app/travel-sight.mjs';
+import {photoWindow} from './app/travel-window.mjs';
+import {regionalTitle,japanStation,sameGallerySubject} from './app/travel-evidence.mjs';
+import {unpack,outputGuide} from './app/travel-contract.mjs';
+
+const input=(mode='consult',question='找个能看星星的地方')=>({mode,requestId:randomUUID(),noteId:randomUUID(),revision:11,question});
+const connection={tool:'codex',connectionId:'chosen-connection'};
+const success=(req,value)=>({projectId:req.projectId,requestId:req.requestId,connectionId:connection.connectionId,
+  tool:'codex',contextPolicy:'new-agent-session',toolPolicy:'agent-defaults',sourceSessionId:'synthetic',
+  output:{answer:typeof value==='string'?value:JSON.stringify(value)}});
+const evidence=async()=>({media:[],windows:[],rail:[],holidays:[]});
+const deps=(assist,overrides={})=>({connection,signal:new AbortController().signal,assist,current:()=>true,
+  evidence,photos:async()=>[],shuttles:async()=>[],...overrides});
+const event=(start,end,mode='visit',title='海岸慢游',detail='步行至海边')=>
+  [start,end,mode,title,'A駅','B駅',detail,'','s1','reference','',''];
+const day=(name='海边',events=[event('09:15','10:15')])=>({name,base:'镇上',events});
+const link='https://example.org/park';
+const base={answer:'乘公交到观景台',title:'周末安排',start:'2030-04-02',days:[day()],sources:[['s1','官网',link]]};
+const place=['v1','星辰公园','北町','公园','看星空','s1','星辰公園'];
+const pic=(i=0)=>({url:'https://img.example.org/star-'+i+'.jpg',page:link,caption:'星空',credit:'公园'});
+const geo=(name,state,id,xy,type='station')=>({geometry:{coordinates:xy},
+  properties:{name,state,osm_value:type,osm_id:id,osm_type:'N',countrycode:'JP'}});
+
+test('the selected agent receives the original question, scoped history and cancellation/approval channels',async()=>{
+  const q={...input('write','保留原话，整理成分节的文章'),context:'用户已有结论'};
+  const ac=new AbortController(),approve=()=>false,events=[];
+  let changed=false;
+  const out=await composeStudio(q,deps(async(req,progress,opts)=>{
+    assert.equal(req.connectionId,connection.connectionId);
+    assert.match(req.prompt,/保留原话/);assert.match(req.prompt,/用户已有结论/);
+    assert.equal(opts.signal,ac.signal);assert.equal(opts.askAgentPermission,approve);
+    progress({text:'{"answer":"正在整理","days":[{"name":"第一天"}'});
+    changed=true;
+    return success(req,{answer:'写好了',document:'## 结论'});
+  },{signal:ac.signal,askAgentPermission:approve,progress:e=>events.push(e),
+    current:(id,rev,initial)=>id===q.noteId&&rev===11&&(!initial||!changed)}));
+  assert.deepEqual(out.sourceIds,[q.noteId+'@11']);assert.equal(out.requestId,q.requestId);
+  assert.equal(out.stats[0].policy,'agent-defaults');assert.equal(out.shape.document,'## 结论');
+  assert.ok(events.some(e=>e.text==='正在整理'&&e.outline[0]==='第一天'));
+});
+test('wrong or deleted sources and provider mismatches cannot deliver a result',async()=>{
+  const q=input('note');
+  await assert.rejects(composeStudio(q,deps(()=>assert.fail(),{current:()=>false})),/更改或移除/);
+  await assert.rejects(composeStudio(q,deps(req=>({...success(req,'reply'),requestId:randomUUID()}))));
+  let present=true;
+  await assert.rejects(composeStudio(q,deps(req=>{present=false;return success(req,'reply')},{current:()=>present})),/移除/);
+  await assert.rejects(composeStudio(q,deps(()=>assert.fail(),{connection:undefined})),/默认 Agent/);
+  const ac=new AbortController();
+  await assert.rejects(composeStudio(q,deps(req=>{ac.abort();return success(req,'ok')},{signal:ac.signal})),/abort/i);
+});
+test('unstructured replies remain readable, never invent an itinerary',async()=>{
+  const out=await composeStudio(input('plan'),deps(req=>success(req,'没有查到适用的班次。')));
+  assert.equal(out.unstructured,true);assert.equal(out.shape.days.length,0);
+  assert.match(out.shape.answer,/没有查到/);
+  assert.equal(unpack('```json\n{"answer":"ok"}\n```').answer,'ok');
+  assert.match(outputGuide('explore','2030-04-01'),/至少六处/);
+});
+test('an alternate gallery pass runs only for undersupplied places and carries the chosen connection',async()=>{
+  const q=input('explore'),requests=[];
+  const data={...base,days:[],places:[place],profiles:[{id:'v1',fee:'免费'}]};
+  const out=await composeStudio(q,deps(req=>{
+    requests.push(req);
+    if(requests.length===1)return success(req,data);
+    assert.match(req.prompt,/星辰公園/);
+    return success(req,{profiles:[{id:'v1',photos:Array.from({length:requests.length===2?2:7},(_,i)=>pic(i))},
+      {id:'foreign',photos:[pic(100)]}]});
+  }));
+  assert.equal(requests.length,3);assert.equal(new Set(requests.map(r=>r.requestId)).size,3);
+  assert.ok(requests.every(r=>r.connectionId===connection.connectionId));
+  assert.equal(out.shape.profiles.length,1);
+  assert.equal(out.shape.profiles[0].candidates.length,7);
+  assert.equal(out.shape.profiles[0].fee,'免费');
+  assert.equal(out.shape.profiles[0].photos.length,0);
+});
+test('structured receipt keeps local evidence references and rejects unsafe links, coordinates and calendar dates',()=>{
+  const hostile=['https://127.0.0.1/file','https://x.example.org/?token=private','javascript:alert(1)','https://name:password@example.org/','file:///etc/config'];
+  for(const u of hostile)assert.equal(publicLink(u),'');
+  const e=event('10:00','11:00');e[7]='__proto__';e[8]='bad';e[9]='dated';
+  const data=readTravelReceipt({...base,days:[day('晴天',[e])],start:'2030-02-30',sources:[...base.sources,['s1','x',link],['bad','x',hostile[0]]],
+    places:[[...place,181,100],place],profiles:[{id:'v1',photos:[pic(),[hostile[2],link,'x']]}]});
+  assert.equal(data.start,'');assert.equal(data.sources.length,1);assert.equal(data.places.length,1);
+  assert.deepEqual(data.places[0].slice(7,9),[null,null]);assert.deepEqual(data.days[0].events[0].slice(7,10),['','','plan']);
+  assert.equal(data.profiles[0].photos.length,1);
+  assert.equal(readTravelReceipt(data).profiles[0].photos[0].url,pic().url);
+});
+test('admit only attributable photographs and discard tracking, navigation, repeats and duplicate payloads',async()=>{
+  const html='<title>星辰公园</title><nav><img src="/other.jpg"></nav><main><img alt="星辰公园" src="night.jpg"><img src="/logo.png"><img src="/day.jpg"><img width="72" src="/tiny.jpg"></main>';
+  const list=pagePhotos({html,page:link},place);
+  assert.deepEqual(list.map(x=>x.url),['https://example.org/night.jpg','https://example.org/day.jpg']);
+  assert.equal(pagePhotos({html:html.replace('星辰公园','旅游概览'),page:link},place).length,1);
+  assert.equal(pictureCandidates([pic(),pic(),{...pic(),url:'https://lh3.googleusercontent.com/temporary'}]).length,1);
+  assert.equal(pictureCandidates(['__1024_682','__599_399'].map(size=>({...pic(),url:'https://example.org/coast'+size+'.jpg'}))).length,1);
+  const result=await gatherGalleries(readTravelReceipt({...base,places:[place]}),[],AbortSignal.timeout(3000),()=>{},
+    {page:async()=>({html,page:link}),picture:async()=>Buffer.from('same'),commons:async()=>new Map()});
+  assert.equal(result[0].photos.length,1);
+});
+test('whole duration differs from time set aside for one experience or a follow-up about a single day',()=>{
+  for(const [s,n] of [['十一天，最后留两天购物',11],['看雪，留个一天去东京购物，过年去11天。',11],
+    ['第11天安排',0],['玩六天，拍车两天',6],['腾一天逛街',0],['有2天拍照，全程九天',9],
+    ['全程7天\n已选日期 2030-01-01 起 5 天\n留2天去看海',5],['共7天\n改成三天',3],['一日游',1]])assert.equal(requestedDays(s),n,s);
+});
+test('daily review patches have to account for the return day and preserve the original',()=>{
+  const original={...base,days:[day('起点'),day('旧地'),day('回家')]};
+  const issues=planAudit(original,'全程2天');
+  assert.ok(issues.some(x=>x.kind==='count'));
+  assert.equal(mergeReview(original,{dayCount:2,patches:[[1,day()]]},2),null);
+  const changed=mergeReview(original,{dayCount:2,patches:[[2,day('返程')]]},2);
+  assert.equal(changed.days.length,2);assert.equal(changed.days[1].name,'返程');assert.equal(original.days.length,3);
+  assert.equal(mergeReview(original,{dayCount:4,patches:[[2,day('任意')]]},4),null);
+  assert.ok(assess(issues,planAudit(changed,'全程2天')));
+  assert.ok(planAudit(changed,'已选日期 2030-04-06 起 2 天').some(x=>x.kind==='start'));
+});
+test('a morning transfer cannot be counted as a full day of shopping; overlaps, short connections and unavailable trains stay visible',()=>{
+  const goal='留一天去购物';
+  const eventList=[event('08:05','10:30','train'),event('10:35','11:30','bus'),event('11:15','18:40','visit','购物')];
+  const issues=planAudit({...base,days:[day('购物',eventList)]},goal,{rail:[{checkedRoute:true,dep:'08:05',arr:'10:30',serviceDay:'unlisted',i:0,k:0,train:'R'}]});
+  for(const t of ['wholeDay','overlap','calendar','change'])assert.ok(issues.some(q=>q.kind===t),t);
+  assert.ok(!planAudit({...base,days:[day('购物',[event('10:00','17:45','visit','全天购物')])]},goal).some(q=>q.kind==='wholeDay'));
+  assert.ok(photoWindow('下行约 09:10 过桥','10:00','11:00')?.warn);
+});
+test('public map lookup disambiguates a rail station, keeps exact pin provenance and never sends pending lodging or addresses',async()=>{
+  const a=geo('広野','甲県',1,[140,37],'station'),b=geo('広野','乙県',2,[135,34],'station');
+  const bus=geo('広野駅','甲県',3,[140,37],'bus_stop');
+  const q={name:'広野駅',area:'甲県',japan:true,rail:true};
+  assert.equal(selectPublicPoint([bus,a,b],q).reference,'https://www.openstreetmap.org/node/1');
+  assert.equal(selectPublicPoint([a,b],{...q,area:''}),undefined);
+  assert.equal(selectPublicPoint([bus],q),undefined);
+  assert.equal(selectPublicPoint([geo('星川橋梁','甲県',8,[139,35],'bridge')],{...q,rail:false,name:'星川橋梁ビューポイント'}),undefined);
+  const e=event('08:20','08:55','train');e[4]='広野駅';e[5]='机场待定';
+  const seen=[];
+  const points=await publicStops({...base,days:[day('铁路',[e])],places:[],profiles:[{address:'甲県'}],legs:[]},[],true,japanStation,
+    AbortSignal.timeout(2500),async word=>{seen.push(word);return [bus,a,b]});
+  assert.deepEqual(seen,['広野駅']);assert.equal(points.length,1);assert.equal(points[0].matched,'広野');
+  assert.equal(regionalTitle('公園','北町',['公園 (北町)','公園 (西町)']),'公園 (北町)');
+});
+test('a timetable photo must be intentionally attached with a supported provider, valid header and bounded count',()=>{
+  const data='data:image/png;base64,iVBORw0KGgo=';
+  assert.deepEqual(shapePictures([data],'codex'),[data]);
+  assert.equal(shapePictures([data],'claude'),null);
+  assert.equal(shapePictures([data,data,data,data,data],'codex'),null);
+  assert.equal(shapePictures(['data:image/png;base64,dGV4dA=='],'codex'),null);
+});
+
+test('airport formalities are a visit, not an outbound flight; a correction cannot leave a new tight connection unchecked',async()=>{
+  const train=event('07:45','08:10','train','市区列车','核实线路，停运改乘出租车');
+  const checkin=event('09:20','11:20','flight','出发大厅','办理值机，航班起飞时间待查');
+  checkin[4]=checkin[5]='机场';
+  assert.ok(planAudit({...base,days:[day('出发',[train,checkin])]},'去机场').some(x=>x.kind==='flightWindow'));
+  const ride=start=>event(start,'09:00','bus','机场巴士','参考运营方，停运改乘出租车');
+  const q=input('plan','安排返程机场接驳');
+  let step=0;
+  const out=await composeStudio(q,deps(req=>{
+    step++;
+    if(step===1)return success(req,{...base,days:[day('出发',[train,ride('08:05'),checkin])]});
+    const head=event('09:20','11:20','visit','出发大厅','办理值机，航班待查');
+    if(step===3)assert.match(req.prompt,/只修改以下仍有冲突的日子/);
+    return success(req,{answer:'接驳预案',patches:[[1,day('出发',[train,ride(step===2?'08:10':'08:25'),head])]]});
+  }));
+  assert.equal(step,3);
+  assert.deepEqual(out.review.changed,[1]);
+  assert.equal(out.shape.days[0].events[1][0],'08:25');
+  assert.equal(out.review.left.filter(x=>x.level>=3).length,0);
+});
+
+test('a transfer station and a cafe in its building remain separate, including on an uncited connecting train',async()=>{
+  const transfer=event('08:00','09:30','train');transfer[4]='広野駅';transfer[5]='私人停留地 / 10-9';transfer[8]='';
+  const ground=geo('広野','甲県',1,[140,37]),other=geo('広野','乙県',2,[137,35]);
+  const shop=geo('広野駅カフェ','甲県',3,[140,37],'cafe');
+  const query=[];
+  const sites=await publicStops({area:'甲县',places:[['shop','広野駅カフェ','甲县','车站咖啡馆','','s1','広野駅カフェ']],
+    profiles:[],days:[{events:[transfer]}],legs:[]},[],true,japanStation,new AbortController().signal,async (name,rail)=>{
+    query.push([name,rail]);return [ground,other,shop];
+  });
+  assert.deepEqual(query,[['広野駅カフェ',false],['広野駅',true]]);
+  assert.deepEqual(sites.map(p=>p.matched),['広野駅カフェ','広野']);
+});
+
+test('a branch redirect cannot import the parent company photos or coordinates',async()=>{
+  assert.equal(sameGallerySubject('港町百貨','百貨','港町'),false);
+  assert.equal(sameGallerySubject('陶芸館','陶芸館 (北町)','北町'),true);
+  assert.equal(sameGallerySubject('陶芸館','陶芸館 (南町)','北町'),false);
+  assert.equal(sameGallerySubject('North Quay','North_Quay'),true);
+  const p=['v1','港町百貨','港町','商店','购物','s1','港町百貨'];
+  const data=readTravelReceipt({...base,places:[p]});
+  const result=await gatherGalleries(data,[{id:'v1',matched:'百貨',precise:true,image:pic().url,credit:{page:link}}],
+    AbortSignal.timeout(2000),()=>{},{page:async()=>({html:'',page:link}),picture:async()=>Buffer.from('data'),
+      commons:async sites=>{assert.deepEqual(sites,[]);return new Map()}});
+  assert.deepEqual(result[0].photos,[]);
+});
+
+test('verified station fallback retains terminal number, rejects ambiguous names and does not send arbitrary destinations',async()=>{
+  const e=event('08:30','09:00','train');e[4]='浜町駅';e[5]='東空港第3ターミナル駅';e[8]='s1';
+  const b=event('10:00','10:15','train');b[4]='甲駅';b[5]='自宅';
+  const route={area:'福岛县',days:[day('测试',[e,b])],places:[],profiles:[],legs:[]};
+  const calls=[];
+  const read=async href=>{
+    const u=new URL(href);
+    assert.equal(u.origin,'https://www.wikidata.org');
+    const name=u.searchParams.get('search');
+    if(name){
+      calls.push(name);
+      const row=(id,description)=>({id,description,label:name});
+      if(name==='甲駅')return {search:[row('Q4','北海道の駅'),row('Q5','京都府の駅')]};
+      if(name==='浜町駅')return {search:[row('Q1','奈良県の駅'),row('Q2','福島県の駅')]};
+      return {search:[row('Q3','東京都の駅')]};
+    }
+    assert.equal(u.searchParams.get('ids'),'Q2|Q3');
+    const claim=value=>[{mainsnak:{datavalue:{value}}}];
+    const entry=value=>({labels:{ja:{value}},claims:{P17:claim({id:'Q17'}),P625:claim({globe:'https://www.wikidata.org/entity/Q2',longitude:140,latitude:36})}});
+    return {entities:{Q2:entry('浜町駅'),Q3:entry('東空港第3ターミナル駅')}};
+  };
+  const pins=await publicStops(route,[],true,japanStation,AbortSignal.timeout(4000),async()=>[],read);
+  assert.deepEqual(calls,['浜町駅','東空港第3ターミナル駅','甲駅']);
+  assert.deepEqual(pins.map(v=>v.reference),['https://www.wikidata.org/wiki/Q2','https://www.wikidata.org/wiki/Q3']);
+  assert.equal(regionalTitle('東山温泉','福岛县会津若松市',['東山温泉 (岐阜県)','東山温泉 (福島県)']),'東山温泉 (福島県)');
+});

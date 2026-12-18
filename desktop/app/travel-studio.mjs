@@ -1,0 +1,192 @@
+import {randomUUID} from 'node:crypto';
+import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
+import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
+import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
+import {photoGuide,shapePictures} from './travel-sight.mjs';
+import {enrich} from './travel-evidence.mjs';
+import {enrichShuttles} from './travel-shuttle.mjs';
+import {snowPattern} from './travel-season.mjs';
+import {planAudit,requestedDays,requestCheck,chartImages,mergeReview,unpackReview,assess} from './travel-review.mjs';
+import {gatherGalleries,pictureCandidates} from './travel-gallery.mjs';
+
+const dayStr = () => new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function preview(text) {
+  if (typeof text!=='string') return {};
+  const answer=text.match(/"answer"\s*:\s*"((?:\\.|[^"\\]){1,600})/);
+  if (!answer) return {};
+  const days=text.search(/"days"\s*:\s*\[/);
+  return {text:answer[1].replace(/\\n/g,' ').replace(/\\"/g,'"'),
+    outline:days<0 ? [] : [...text.slice(days).matchAll(/"name"\s*:\s*"([^"\\\n]{1,100})"/g)].slice(0,60).map(m=>m[1])};
+}
+
+// An agent reply remains a note reply. Reuse the selected provider, conversation,
+// approval callback, cancellation, source binding and receipt check on EVERY pass.
+export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
+  evidence=enrich,photos=gatherGalleries,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  const {mode,noteId,requestId,revision,question,context=''}=input || {};
+  if(!['note','write','consult','explore','plan','pictures'].includes(mode) ||
+     !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
+  if(!connection?.connectionId)throw Error('请在设置中选择已连接的默认 Agent。');
+  const guard=(starting=false)=>{
+    signal.throwIfAborted();
+    if(!current(noteId,revision,starting)) throw Error('原笔记已更改或移除，请从最新版本继续。');
+  };
+  // Bind to the current revision at admission. A later author edit keeps the
+  // answer attached to its original turn but prevents automatic application.
+  guard(true);
+  const agentConnectionId=connection.connectionId;
+  const pictures=shapePictures(input.pictures,connection.tool);
+  if ((mode==='pictures')!==!!pictures || pictures===null) throw Error('读图需要已连接的 Codex 和最多 4 张有效 PNG、JPEG 或 WebP 图片。');
+  const stats=[];
+  const report=(stage,extra={})=>{if(!signal.aborted)progress({stage,provider:connection.tool,...extra})};
+  async function ask(guide,images,stage='searching',id=requestId){
+    guard();
+    // A gallery job already contains the public name, source and prior angles.
+    // Do not resubmit the whole private note for this focused follow-up.
+    const picturesOnly=stage==='supplement';
+    const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:
+      picturesOnly?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
+      question:picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
+      ideaInputContext:picturesOnly?undefined:context};
+    const output=await relayNoteQuestion(query,{
+      projectId:'personal-knowledge',selectionOnly:true,agentRelay:true,connection,
+      findConnection:key=>key===agentConnectionId?connection:undefined, readLibrary:()=>({notes:[]}),
+      noteTravelCardInstructions:()=>guide,
+      assist:async request=>{
+        const receipt=await assist(images?.length?{...request,noteImages:images}:request,
+          e=>report(stage,stage==='searching'?preview(e?.text):{}),{signal,askAgentPermission});
+        stats.push({provider:receipt.tool,model:receipt.effectiveModel||connection.model||'',conversation:receipt.noteConversation||'new',
+          requestId:id,policy:receipt.toolPolicy});
+        return receipt;
+      }
+    });
+    guard();
+    if(!output.sourceIds?.includes(noteId+'@'+revision)||output.agentConnectionId!==agentConnectionId) throw Error('回执与当前笔记不匹配。');
+    return output;
+  }
+  report('searching');
+  const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),
+    context.split('\n').find(s=>s.startsWith('已选日期 ')),question].filter(Boolean).join('\n');
+  const days=mode==='plan'?requestedDays(intent):0;
+  const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
+  const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
+  const parsed=unpack(output.answer);
+  let shape=readTravelReceipt(parsed);
+  const result={mode,requestId,noteId,revision,at:new Date().toISOString(),stats,
+    sourceIds:output.sourceIds,raw:output.answer,shape};
+  if(!shape){
+    // Preserve unstructured answers without turning them into invented itinerary data.
+    result.shape=readTravelReceipt({answer:output.answer,document:mode==='write'?output.answer:''});
+    result.unstructured=true;
+    return result;
+  }
+  if(mode==='write'||mode==='note'||pictures)return result;
+  const winter=snowPattern.test(intent);
+  const check=async value=>{
+    const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
+    const counts={};
+    const progress=(k,n)=>{counts[k]=n;report('checking',{counts:{...counts}})};
+    const [ground,rides]=await Promise.all([
+      evidence(value,stop,progress,winter).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
+      mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
+    ]);
+    guard();
+    return {...ground,shuttles:rides};
+  };
+  report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:result});
+  let ground=await check(shape);
+  if(mode==='plan'){
+    const issues=planAudit(shape,intent,ground);
+    const review=result.review={issues,left:issues,changed:[],done:!issues.some(q=>q.level>=3)};
+    // A correction to one train can create a new conflict on another day.
+    // One focused follow-up is allowed only after an actual improvement.
+    for(let pass=0;pass<2 && shape.days.length && shape.days.length<=31;pass++){
+      const issues=review.left;
+      if(!issues.some(q=>q.level>=3)||pass&&(!review.changed.length||
+        !issues.some(q=>q.day&&q.level>=4&&!review.issues.some(old=>old.day===q.day&&old.why===q.why))))break;
+      report('rechecking',{reviewCount:issues.length,preview:{...result,shape,ground}});
+      try {
+        const charts=connection.tool==='codex'&&issues.some(s=>s.kind==='passage')
+          ?await chartImages(shape,reader,readPublicStoryImage,signal):[];
+        const focus=pass?'只修改以下仍有冲突的日子，其他日期一律保留。以这份最新索引为准。请保留已有检查项、来源和明确的时刻。\n':'';
+        const reviewed=await ask(focus+requestCheck({plan:shape,issues,ground,days},charts.map(p=>p.entry)),charts.map(x=>x.file),'rechecking',randomUUID());
+        review.reply=reviewed.answer;
+        const draft=unpackReview(review.reply);
+        if(pass&&draft?.patches?.some?.(p=>!issues.some(q=>q.day===+p?.[0])))break;
+        const candidate=readTravelReceipt(mergeReview(shape,draft,days));
+        if(candidate) {
+          report('reconciling');
+          const checked=await check(candidate);
+          const left=planAudit(candidate,intent,checked);
+          review.done=true;
+          if(assess(issues,left) && (!checked.unavailable||ground.unavailable)){
+            review.changed=[...new Set([...review.changed,...draft.patches.map(p=>+p[0])])].sort((a,b)=>a-b);
+            review.left=left;
+            shape=candidate;ground=checked;
+          } else {review.reason='调整后仍有冲突，保留上一次方案。';break}
+        } else {review.reason='没有收到完整的日期调整，保留上一次方案。';break}
+      }catch{ guard();review.reason='复核未完成，保留上一次方案。';break }
+    }
+  }
+  if(shape.places.length){
+    report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
+    const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
+    const galleries=await photos(shape,ground.media,stop,n=>report('photos',{photoCount:n})).catch(()=>[]);
+    const missing=[];
+    for(const p of shape.profiles){
+      const confirmed=galleries.find(v=>v.id===p.id)?.photos || [];
+      const direct=pictureCandidates(p.photos,confirmed);
+      p.photos=confirmed;
+      if(confirmed.length<5){
+        // Same display-only image policy as the project guide. A renderer must
+        // successfully decode remote candidates before they can enter a note.
+        p.candidates=direct;
+        if(confirmed.length+direct.length<6)missing.push(p.id);
+      }
+    }
+    guard();
+    if(missing.length && ['codex','claude'].includes(connection.tool)){
+      // Use the same provider & permissions. Only send the public names and
+      // cited pages when requesting pictures for the missing points.
+      report('supplement',{missing:missing.length,preview:{...result,shape,ground}});
+      const topUp=async (keys,again=false)=>{
+        const supplement=await ask(galleryGuide(shape,keys,again),undefined,'supplement',randomUUID());
+        const response=unpack(supplement.answer);
+        const select=shape.places.filter(p=>keys.includes(p[0]));
+        const additions=readTravelReceipt({places:select,profiles:response?.profiles});
+        for(const extra of additions.profiles){
+          const p=shape.profiles.find(v=>v.id===extra.id);
+          const albums=response?.profiles?.find?.(v=>v?.id===extra.id)?.albums;
+          extra.albums=Array.isArray(albums)?albums.slice(0,3).map(publicLink).filter(Boolean):[];
+          p.albums=[...new Set([...(p.albums??[]),...extra.albums])].slice(0,6);
+          extra.photos=pictureCandidates(extra.photos,p.photos);
+        }
+        const usable=additions.profiles.filter(x=>x.photos.length||x.albums.length);
+        const batch=usable.length?await photos({...additions,places:select.filter(p=>usable.some(x=>p[0]===x.id))},[],
+          AbortSignal.any([signal,AbortSignal.timeout(16500)])).catch(()=>[]):[];
+        guard();
+        for(const extra of usable){
+          const p=shape.profiles.find(v=>v.id===extra.id);
+          const next=batch.find(a=>a.id===p.id)?.photos??[];
+          p.photos.push(...pictureCandidates(next,p.photos).slice(0,8-p.photos.length));
+          p.candidates=pictureCandidates([...(p.candidates??[]),...extra.photos],p.photos);
+        }
+        report('supplement',{preview:{...result,shape,ground},photoCount:shape.profiles.reduce((n,p)=>n+p.photos.length,0)});
+      };
+      for(let i=0;i<Math.min(missing.length,18);i+=6){
+        const keys=missing.slice(i,i+6);
+        try{await topUp(keys)}catch{guard();break}
+      }
+      // One bounded alternate-source pass for the hardest cases only. Avoid
+      // buying a new search for each image, and never fill a quota with repeats.
+      const scarce=shape.profiles.filter(p=>missing.includes(p.id)&&p.photos.length+(p.candidates?.length||0)<5).slice(0,6);
+      if(scarce.length){
+        report('supplement',{missing:scarce.length});
+        try{await topUp(scarce.map(p=>p.id),true)}catch{guard()}
+      }
+    }
+  }
+  for(const p of shape.profiles)delete p.albums;
+  guard();
+  return {...result,shape,ground};
+}

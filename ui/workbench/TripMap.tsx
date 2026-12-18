@@ -1,5 +1,6 @@
-import {useState} from 'react';
+import {useContext,useState} from 'react';
 import './trip-overview-map.css';
+import {ReceiptNote} from '../../src/components/results/receiptMarkdownSections';
 import type {TripItem} from '../../src/data/tripPlan';
 import {tripMapData} from '../../src/data/maps/tripMapData';
 import type {GoogleNotePoint,GoogleNoteRoute} from '../../src/data/noteMap';
@@ -9,16 +10,17 @@ import {GoogleNoteMap} from './map/GoogleNoteMap';
 import {PlaceMapLinks} from './PlaceMapLinks';
 import {Icon} from '../../src/components/ui/Icon';
 
-export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview}:{
-  items:TripItem[];days?:TripItem[][];scopeRoute?:GoogleNoteRoute;camera?:{point?:GoogleNotePoint;revision:number};
+export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview,owner,defer}:{
+  owner?:string;defer?:boolean;items:TripItem[];days?:TripItem[][];scopeRoute?:GoogleNoteRoute;camera?:{point?:GoogleNotePoint;revision:number};
   onFocus?:(point:GoogleNotePoint)=>void;onCloseOverview?:()=>void;
 }) {
+  const note=useContext(ReceiptNote);
   const [selectedKey,setSelectedKey]=useState('');
   const route=scopeRoute ?? tripMapData(items,days);
   const stops=route?.stops ?? [];
-  const keys=stops.map(point=>JSON.stringify([point.placeId,point.label,point.address,point.lat,point.lon]));
+  const keys=stops.map((point,i)=>JSON.stringify([point.placeId,point.label,point.address,point.lat,point.lon,i]));
   const focusPoint=camera?.point;
-  const focusIndex=focusPoint ? stops.findIndex(point=>sameMapPlace(point,focusPoint)) : -1;
+  const focusIndex=focusPoint ? stops.includes(focusPoint)?stops.indexOf(focusPoint):stops.findIndex(point=>sameMapPlace(point,focusPoint)) : -1;
   const index=camera ? Math.max(0,focusIndex) : Math.max(0,keys.indexOf(selectedKey));
   function select(i:number) {
     if(!stops[i])return;
@@ -31,7 +33,7 @@ export function TripMap({items,days,scopeRoute,camera,onFocus,onCloseOverview}:{
   return <section className="qtrip-map qr-place-view" aria-label="行程地图">
     {close}
     <div className="qr-place-panel">
-      <GoogleNoteMap view={{noteId:'trip:'+JSON.stringify(items.map(item=>item.id)),routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
+      <GoogleNoteMap defer={defer} view={{noteId:owner&&note?.id===owner?owner:'trip:'+JSON.stringify(items.map(item=>item.id)),inline:defer,routeKey:mapRequest(route)}} route={route} selected={index} onSelect={select}
         cameraMode={camera && (focusIndex>=0?'stop':'overview')} cameraRevision={camera?.revision}/>
     </div>
     <div className="qtrip-map-select"><label><Icon name="pin" size={16}/><select aria-label="地图地点" value={keys[index]} onChange={e=>select(e.currentTarget.selectedIndex)}>{stops.map((point,i)=><option key={keys[i]} value={keys[i]}>{i+1}. {point.label}</option>)}</select></label><PlaceMapLinks place={selected}/></div>

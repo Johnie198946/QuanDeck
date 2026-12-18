@@ -22,6 +22,7 @@ import {ItemPicture,transitTitle} from './TripItemPicture';
 import type {CollectedReply} from './ProjectCollectionDrawer';
 import {TripItemEditor,type TripItemDraft} from './TripItemEditor';
 import {tripItemMap} from '../../src/data/maps/tripMapData';
+import {dailyJourney} from '../../src/data/maps/studioRoute';
 import {SavedDirectionsMap} from './TaskResultRouteMap';
 import {FigureCode} from '../../src/components/runtime/FigureCode';
 import {TripMap} from './TripMap';
@@ -128,7 +129,8 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   }
   const [sourceId,setSourceId]=useState<string|undefined>(pendingSource?.id);
   const [target,setTarget]=useState('ideas');
-  const [mapScope,setMapScope]=useState<string>();
+  const [mapScope,setMapScope]=useState<'all'>();
+  const [closedMaps,setClosedMaps]=useState<Set<string>>(()=>new Set());
   const [hasOpenedOverview,setHasOpenedOverview]=useState(false);
   const [readingEdition,setReadingEdition]=useState(false);
   const [mapSelection,setMapSelection]=useState<{dayId:string;point?:GoogleNotePoint;route?:GoogleNoteRoute;revision:number}>();
@@ -270,15 +272,17 @@ export function TripPlanner({snapshot,entry,pendingSource,onClose,onBack,initial
   function renderGroup(key:string,label:string,subtitle:string,items:TripItem[]) {
     const idea=key==='ideas';
     const open=idea || (dayOpen.get(key)??key===plan.days[0]?.id);
+    const sequence=!idea&&open&&!overviewOpen&&!closedMaps.has(key)?dailyJourney(items).route:undefined;
     return <section className={'qtrip-group'+(idea?' qtrip-ideas':'')} key={key} id={panelId+key} aria-label={label}>
       {!idea&&<header><button type="button" className="qtrip-toggle" aria-expanded={open} onClick={()=>setDayOpen(previous=>new Map(previous).set(key,!open))}><Icon name={open?'chevron-down':'chevron-right'} size={17}/><strong>{label}</strong>
         {subtitle&&<span>{subtitle}</span>}</button>
         <button type="button" className="qtrip-icon" aria-label={'编辑 '+label+' 标题'} title="编辑当日标题" onClick={()=>setRename({key,value:subtitle,original:subtitle})}><Icon name="pencil" size={14}/></button>
-        {items.some(tripItemMap)&&<button type="button" className="qtrip-day-map qtrip-round" aria-label={(mapScope===key?'收起':'查看')+label+'地图'} title={mapScope===key?'收起当天地图':'查看当天地图'} aria-pressed={mapScope===key} onClick={()=>{
-          setDayOpen(previous=>new Map(previous).set(key,true));setMapScope(mapScope===key?undefined:key);
+        {(sequence||items.some(tripItemMap))&&<button type="button" className="qtrip-day-map qtrip-round" aria-label={(sequence?'收起':'查看')+label+'地图'} title={sequence?'收起当天地图':'查看当天地图'} aria-pressed={!!sequence} onClick={()=>{
+          setDayOpen(previous=>new Map(previous).set(key,true));setMapScope(undefined);
+          setClosedMaps(previous=>{const next=new Set(previous);if(sequence)next.add(key);else next.delete(key);return next});
         }}><TripMapIcon/></button>}
       </header>}
-      {open&&<div className="qtrip-stops">{mapScope===key&&<TripMap items={items} days={idea?[]:[items]}/>}<TripSortableRows items={items} busy={busy||!!form} expanded={expanded} onMove={(id,before)=>reorder(key,id,before)}>{(item,index)=><>
+      {open&&<div className="qtrip-stops">{sequence&&<TripMap items={items} scopeRoute={sequence} defer/>}<TripSortableRows items={items} busy={busy||!!form} expanded={expanded} onMove={(id,before)=>reorder(key,id,before)}>{(item,index)=><>
         {index>0&&!idea&&<div className="qtrip-leg">{distances&&distanceBetween(items[index-1],item)}</div>}
         <div className="qtrip-card" data-stay={!idea&&lodgingNote(item)||undefined}
           onDoubleClick={event=>{

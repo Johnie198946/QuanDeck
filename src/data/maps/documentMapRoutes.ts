@@ -25,8 +25,8 @@ export function mapForLocation({place,itinerary}:ReadingLocation):GoogleNoteRout
   return {from:stops[0], mode, stops, legs:stops.slice(1).map((_,i)=>({from:i,to:i+1,mode:itinerary?.stops[i].travelMode ?? mode}))};
 }
 
-function mapPoint({label,address,lat,lon,placeId,kind,photo}:GoogleNotePoint) {
-  return {label,address,lat,lon,placeId,kind,photo};
+function mapPoint({label,address,lat,lon,placeId,kind,photo,openSource}:GoogleNotePoint) {
+  return {label,address,lat,lon,placeId,kind,photo,openSource};
 }
 
 // Ignore renderer-only metadata so selecting an equivalent stop does not reload Google Maps.

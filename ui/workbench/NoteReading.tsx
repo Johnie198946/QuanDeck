@@ -341,23 +341,30 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
       if(saved)saved.readReceiptIds=[...new Set([...(saved.readReceiptIds??[]),receiptId])];
     }).catch(()=>setReceiptError('已读标记未保存。'));
   }
+  const returnOnToolClose=useRef<{saved:typeof caret.current;previous:HTMLElement|null}|null>(null);
   function close(){
-    const saved=view.kind==='calendar'?undefined:caret.current,previous=trigger.current;
+    returnOnToolClose.current={saved:view.kind==='calendar'?undefined:caret.current,previous:trigger.current};
     caret.current=undefined;trigger.current=null;
     showTool(false);
-    requestAnimationFrame(()=>{
-      if(saved && saved.editor.contains(saved.range.commonAncestorContainer)){
-        saved.editor.focus({preventScroll:true});
-        const s=window.getSelection(),r=saved.range;
-        if(saved.backward)s?.setBaseAndExtent(r.endContainer,r.endOffset,r.startContainer,r.startOffset);
-        else s?.setBaseAndExtent(r.startContainer,r.startOffset,r.endContainer,r.endOffset);
-        restoreScroll(saved.scroll);
-      } else {
-        const outside=previous?.isConnected ? previous.closest<HTMLElement>('button,a[href],input,textarea,[contenteditable=true]') : null;
-        (outside??root.current?.querySelector<HTMLElement>('.qr-note-calendar'))?.focus({preventScroll:true});
-      }
-    });
   }
+  // The next frame can already contain a new selection and its question.
+  // Restore the old caret only during the commit that dismissed the tool.
+  useLayoutEffect(()=>{
+    const back=returnOnToolClose.current;
+    returnOnToolClose.current=null;
+    if(!back||isOpen)return;
+    const {saved,previous}=back;
+    if(saved && saved.editor.contains(saved.range.commonAncestorContainer)){
+      saved.editor.focus({preventScroll:true});
+      const s=window.getSelection(),r=saved.range;
+      if(saved.backward)s?.setBaseAndExtent(r.endContainer,r.endOffset,r.startContainer,r.startOffset);
+      else s?.setBaseAndExtent(r.startContainer,r.startOffset,r.endContainer,r.endOffset);
+      restoreScroll(saved.scroll);
+    } else {
+      const outside=previous?.isConnected ? previous.closest<HTMLElement>('button,a[href],input,textarea,[contenteditable=true]') : null;
+      (outside??root.current?.querySelector<HTMLElement>('.qr-note-calendar'))?.focus({preventScroll:true});
+    }
+  },[isOpen]);
   function returnToMap() {
     setMapView(previous=>previous && {...previous,presentation:'map'});
     setTab('map');

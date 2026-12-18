@@ -10,9 +10,9 @@ import {compactTaskExcerpt,readTaskBriefFields} from '../../data/taskBriefFields
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',onCreated,onClose}:{
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',onCreated,onClose}:{
   projects:Snapshot[];initialProject?:string;projectLocked?:boolean;
-  materials?:ProjectTaskSource[];initialPlan?:string;onCreated?:(taskId:string)=>void;onClose:()=>void;
+  materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;onCreated?:(taskId:string)=>void;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const projectFocus=useRef<HTMLSelectElement>(null);
@@ -25,7 +25,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
   const [projectName,setProjectName]=useState('');
   const [created,setCreated]=useState<string>();
   const [step,setStep]=useState(projectLocked && initialProject ? 2 : 1);
-  const [title,setTitle]=useState('');
+  const [title,setTitle]=useState(initialTitle);
   const [includeFiles,attach]=useState(true);
   const files=materials?.flatMap(source=>source.files)??[];
   const originals=materials?.map(material=>material.background)??[];

@@ -10,9 +10,9 @@ import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, allowProject, defaultTime = '', allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string;
-  initial?: {title: string; time: string};
+  initial?: {title: string; time: string}; seed?:string;
   defaultTime?: string;
   allowAllDay?: boolean;
   allowProject?: boolean;
@@ -26,7 +26,7 @@ export function ScheduleTodoComposer({ date, initial, allowProject, defaultTime 
   const dialog = useRef<HTMLDialogElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
-  const [title,setTitle] = useState(initial?.title ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
+  const [title,setTitle] = useState(initial?.title ?? seed ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
   useEffect(() => {
@@ -109,8 +109,8 @@ export function EditScheduleTodo({entry,close,onMove}:{
     }}/>;
 }
 
-export function NewScheduleTodo({ date, zone, onSaved }: {
-  date?: string; zone: string; onSaved: (day: string) => void;
+export function NewScheduleTodo({ date, zone, onSaved, seed }: {
+  date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const [draft,setDraft] = useState<{date:string;time:string;id:string}>();
@@ -124,10 +124,10 @@ export function NewScheduleTodo({ date, zone, onSaved }: {
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    <button ref={trigger} type="button" className="qr-schedule-add qr-primary-action" aria-label="添加日程" title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
-      <Icon name="plus" size={16}/><span>添加日程</span>
+    <button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
+      {seed!==undefined?<><Icon name="check-square" size={15}/>待办</>:<><Icon name="plus" size={16}/><span>添加日程</span></>}
     </button>
-    {draft && <ScheduleTodoComposer date={draft.date} allowProject defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId)=>{
+    {draft && <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId)=>{
       const ref=await createScheduleTodo(title,day,time,zone,draft.id);
       if(projectId){
         try{await registerProjectTodo(api,projectId,ref);}
