@@ -402,12 +402,28 @@ dialog.qds-modal[open]+dialog.qds-modal::backdrop{background:#10111221;backdrop-
 .qds-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .qds-fields p{font-size:13px}
 .qds-work .qds-route-input{background:var(--qr-canvas);padding:18px;border-radius:18px;margin:22px 0;gap:14px}
-.qds-work .qds-route-input select{width:100%}
+.qds-work .qds-route-input select{width:100%;max-width:100%;min-width:0;scroll-margin-top:22px;text-overflow:ellipsis}
 .qds-work .qds-route-input>.qds-actions{justify-content:space-between}
 .qds-work .qds-route-input .qds-pills{overflow:auto}
 .qds-work .qds-traffic label{cursor:pointer;position:relative}
 .qds-traffic input[type=file]{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .qds-work .qds-transport-day h3{margin:27px 0 19px}
+.qds-work .qds-selected-leg h3{margin:0;line-height:1.5;flex:1;min-width:150px}
+.qds-selected-leg>.qds-section-head{margin-bottom:14px}
+.qds-selected-leg .qds-row{padding-block:17px}
+.qds-selected-leg .qds-row-main:before{bottom:0}
+.qds-neighbor,.qds-work .qds-leg-option{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:12px;font-size:13px;line-height:1.55;text-align:left;overflow-wrap:anywhere}
+.qds-neighbor{border-block:1px solid var(--qr-line);padding:11px 0;color:var(--qr-muted)}
+.qds-neighbor time,.qds-leg-option time{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--qr-ink);font-weight:550}
+.qds-other-legs{margin:24px 0 12px}
+.qds-other-legs>summary{font-size:14px;cursor:pointer;font-weight:600;padding-block:12px}
+.qds-work .qds-leg-option{grid-template-columns:auto minmax(0,1fr) auto;padding:13px 8px;width:100%;border-top:1px solid var(--qr-line)}
+.qds-work .qds-leg-option:is(:hover,:focus-visible){background:var(--qr-canvas);border-radius:10px}
+@container paper (max-width:470px){
+  .qds-neighbor{grid-template-columns:auto 1fr;gap:4px 10px}
+  .qds-neighbor span:last-child{grid-column:2}
+  .qds-work .qds-leg-option{gap:8px;padding-inline:2px}
+}
 .qds-evidence{font-size:13px}
 .qds-work .qds-source-list article{padding:26px 0;border-bottom:1px solid var(--qr-line)}
 .qds-work .qds-source-list h3{font-size:17px;margin:9px 0;white-space:pre-wrap}

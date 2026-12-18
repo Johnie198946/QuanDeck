@@ -26,7 +26,13 @@ export function StudioWorkspace({note,back,editor}:Tools){
   const {toast}=useWorkdeck();
   const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
   const [tab,show]=useState<Tab>('body');
-  const [current,selectDay]=useState(0);
+  const [current,setDay]=useState(0);
+  const savedPositions=useRef<Partial<Record<Tab,number>>>({});
+  const [legId,setLeg]=useState<string>();
+  const selectDay=useCallback((index:number)=>{
+    setDay(index);setLeg(undefined);
+    savedPositions.current.traffic=0;
+  },[]);
   const day=Math.max(0,Math.min(current,(plan?.days.length??1)-1));
   const [collapsed,hide]=useState(false),[focus,expand]=useState(false);
   const panel=useRef<HTMLElement>(null);
@@ -49,7 +55,6 @@ export function StudioWorkspace({note,back,editor}:Tools){
   const [picker,arrange]=useState<{item?:TripItem;day?:number}>();
   const [quote,setQuote]=useState('');
   const main=useRef<HTMLDivElement>(null),nav=useRef<HTMLElement>(null);
-  const savedPositions=useRef<Partial<Record<Tab,number>>>({});
   const pending=useRef(job?.id);
   const folded=collapsed||focus;
   const notice=useCallback((s:string,error=false)=>toast(s,error?'error':undefined),[toast]);
@@ -84,14 +89,19 @@ export function StudioWorkspace({note,back,editor}:Tools){
       else if(!edit)go('body');
       selectDay(0);
     }else if(done.mode==='explore'&&done.result.shape.places.length&&['body','inspire','explore'].includes(tab))go('explore');
-  },[job,studio,go,edit,tab,compact]);
+  },[job,studio,go,edit,tab,compact,selectDay]);
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?full.filter(t=>t!=='guide'||tab==='guide'||!!plan&&(!result||!canSync(note))):plain;
   const reversible=!!latest?.previous&&canSync(note)&&(latest.mode!=='plan'||latest.planRevision===plan?.revision);
   const openChat=()=>{expand(false);hide(false)};
   const toggleChat=()=>folded?openChat():hide(true);
   const enter=(p:StudioPlace,photo?:string)=>view({p,photo});
-  const tools={note,studio,plan,result,places,go,tab,day,selectDay,busy:!!job,ask,
+  const chooseLeg=(id:string,index:number)=>{
+    setDay(index);setLeg(id);savedPositions.current.traffic=0;
+    if(tab==='traffic')savedPositions.current.schedule=0;
+    else go('traffic');
+  };
+  const tools={note,studio,plan,result,places,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,ask,
     open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}>

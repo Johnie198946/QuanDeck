@@ -3,7 +3,7 @@ import type {TripDay,TripItem} from '../tripPlan';
 import {tripItemMap} from './tripMapData';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
-import {clockMinutes,pointUrl,journeyMode,type JourneyMode} from '../travelStudio';
+import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode} from '../travelStudio';
 
 function shortWalk(a:GoogleNotePoint,b:GoogleNotePoint){
   if(a.lat==null||a.lon==null||b.lat==null||b.lon==null)return false;
@@ -62,6 +62,35 @@ export function tripMapOverview(days:TripDay[]) {
   }
   return stops.length?{from:stops[0],mode:'transit' as const,showSequence:true,stops,legs}:undefined;
 }
+// Keep the exact visit, including two trips over the same route on the same day.
+// Resolve it anew from the live plan so an edit cannot leave stale times here.
+export function travelConnections(days:TripDay[],day:number,selected?:string) {
+  const legs=days.flatMap((d,index)=>d.items.flatMap((item,i)=>item.journey&&item.journey.mode!=='visit'?
+    [{item,day:index,index:i,before:d.items[i-1],after:d.items[i+1]}]:[]));
+  const current=legs.find(l=>l.item.id===selected)??legs.find(l=>l.day===day);
+  return {legs,current};
+}
+
+export function visitWindow(item:TripItem){
+  const t=item.visitTime;
+  return t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'时间待定';
+}
+
+export function connectionQuestion(days:TripDay[],legId:string,date:string,mode:JourneyMode){
+  const {current}=travelConnections(days,0,legId);
+  if(!current||current.item.id!==legId)return;
+  const item=current.item,j=item.journey!;
+  const around=(t:TripItem|undefined)=>t?[visitWindow(t),t.title,t.journey?.from,t.journey?.to].filter(Boolean).join(' '):'';
+  // Include nearby pickup or waiting windows, even if an intermediate waiting
+  // activity sits between the booked train and the pickup.
+  const events=days[current.day].items;
+  const previous=events.slice(Math.max(0,current.index-2),current.index).map(around).join('、');
+  const next=events.slice(current.index+1,current.index+3).map(around).join('、');
+  return ['核对第 '+(current.day+1)+' 天'+(date?' '+date+'（当地时间）':'')+' '+j.from+' 到 '+j.to+' 的'+modeName[mode]+'方案。',
+    '当前安排 '+around(item)+'。',previous&&'之前 '+previous+'。',next&&'之后 '+next+'。',
+    '请查运营方时刻、换乘与没赶上时的下一班。接送要核实营业时段、是否只配合列车、提前预约期限和最迟联系日期，区分备选与已确认，附适用日期和原页。'].filter(Boolean).join('\n');
+}
+
 export function legNotice(current:TripItem,previous?:TripItem) {
   const before=previous?.visitTime,after=current.visitTime;
   if(!before||!after)return;

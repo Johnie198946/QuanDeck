@@ -81,6 +81,21 @@ test('an alternate gallery pass runs only for undersupplied places and carries t
   assert.equal(out.shape.profiles[0].fee,'免费');
   assert.equal(out.shape.profiles[0].photos.length,0);
 });
+test('only public album pages for this place survive, without increasing its photo count',async()=>{
+  let step=0;
+  const album='https://blog.example.org/park',other='https://other.example.org/park';
+  const out=await composeStudio(input('explore'),deps(req=>{
+    if(++step===1)return success(req,{...base,days:[],places:[place],profiles:[{id:'v1',links:[['游记',other]]}]});
+    return success(req,{profiles:[
+      {id:'v1',albums:step===2?[album,'file:///x','https://127.0.0.1/']: [album,other,'https://img.example.org/fake.jpg']},
+      {id:'foreign',albums:['https://blog.example.org/wrong']}]});
+  }));
+  const p=out.shape.profiles[0];
+  assert.deepEqual(p.links,[['游记',other],['图集 · blog.example.org',album]]);
+  assert.equal(p.photos.length,0);
+  assert.equal(p.albums,undefined);
+});
+
 test('alternate sources depend on displayed photos rather than the number of URLs',async()=>{
   const q=input('explore'),asked=[],seen=[];
   const data={...base,days:[],places:[place,['v2','石滩','海湾','景区','看海','s1','石浜']],
@@ -206,6 +221,39 @@ test('public map lookup disambiguates a rail station, keeps exact pin provenance
   assert.deepEqual(seen,['広野駅']);assert.equal(points.length,1);assert.equal(points[0].matched,'広野');
   assert.equal(regionalTitle('公園','北町',['公園 (北町)','公園 (西町)']),'公園 (北町)');
 });
+test('reserve weather alternatives instead of spending whole days on packing unless rest was requested',()=>{
+  const idle=day('收拾',[event('10:00','12:00','visit','整理照片'),event('13:00','17:00','visit','确认返程信息')]);
+  const candidate={...base,days:[idle,day(),idle,idle]};
+  const gaps=goal=>planAudit(candidate,goal).filter(x=>x.kind==='idle').map(x=>x.day);
+  assert.deepEqual(gaps('海边住四天，只看日落'),[3]);
+  assert.deepEqual(gaps('留一天自由活动'),[]);
+  candidate.days[2].events.push(event('17:30','19:00','visit','拍落日'));
+  assert.deepEqual(gaps('海边住四天，只看日落'),[]);
+});
+
+test('shuttle bookings need a usable cutoff or a stated uncertainty with an alternative',()=>{
+  const check=(text,tip='',alternative='',title='接送到温泉')=>{
+    const pickup=event('10:00','10:15','car',title,text);
+    pickup[11]=alternative;
+    const d={...day('山里',[event('08:59','09:23','train','上山列车'),pickup,event('15:30','15:45','car','返回车站','送站')]),tip};
+    return planAudit({...base,days:[d]},'温泉').filter(s=>s.kind==='booking');
+  };
+  assert.equal(check('提前致电确认，开门以后再接车').length,1);
+  assert.match(check('免费接送需提前 2 天确认')[0].why,/2030-03-31/);
+  assert.equal(check('往返接送提前两天联系','最迟 3 月 31 日预约接送').length,0);
+  assert.equal(check('免费接送','往返接送预约截止时间未公布','未确认就留在旅馆').length,1);
+  assert.equal(check('需接送','接送需提前 2 天约，最迟 2030-03-31 联系').length,0);
+  const single=(title,text,backup='')=>{
+    const move=event('10:00','10:15','car',title,text);move[11]=backup;
+    return planAudit({...base,days:[day('海岸',[move])]},'温泉').some(x=>x.kind==='booking');
+  };
+  assert.equal(single('免费接车','预约期限未公布','改坐公交'),false);
+  assert.equal(single('免费接车','预约期限未公布'),true);
+  assert.equal(single('酒店接送','无需提前预约'),false);
+  assert.equal(single('出租车','司机在接车区等候'),false);
+  assert.equal(single('自驾','去海滩'),false);
+});
+
 test('a timetable photo must be intentionally attached with a supported provider, valid header and bounded count',()=>{
   const data='data:image/png;base64,iVBORw0KGgo=';
   assert.deepEqual(shapePictures([data],'codex'),[data]);
@@ -308,6 +356,33 @@ test('a street alias needs a matching city, facility type and official alternate
   assert.equal((await lookup('緑野市にある坂')).length,0);
   assert.equal((await lookup('青野市にある商店')).length,0);
   assert.equal((await lookup('青野市にある坂',false)).length,0);
+});
+
+test('local spellings resolve a numbered terminal, station exit and inn without borrowing nearby markers',async()=>{
+  const airport='星野空港第3ターミナル',area='青海県浜辺市',hotel='星丘INN浜辺駅前',exit='浜辺駅東口';
+  const q={name:airport,area,japan:true};
+  const t=geo('第3旅客ターミナル','青海県',1,[139.2,35.5],'terminal');
+  t.properties.locality='星野空港';
+  const station=geo(airport+'駅','青海県',2,[139.1,35.6],'station');
+  const west=geo('浜辺駅;西口','青海県',3,[139.3,35.5],'footway');
+  const east=geo('浜辺駅;東口','青海県',4,[139.4,35.5],'footway');
+  const inn=geo('星丘イン浜辺駅前','青海県',5,[139.3,35.5],'hotel');
+  assert.equal(selectPublicPoint([t,station],q)?.matched,t.properties.name);
+  assert.equal(selectPublicPoint([t],{...q,name:'星野空港第2ターミナル'}),undefined);
+  assert.equal(selectPublicPoint([t],{...q,name:'松山空港第3ターミナル'}),undefined);
+  assert.equal(selectPublicPoint([west,station],{...q,name:exit}),undefined);
+  assert.equal(selectPublicPoint([inn],{...q,name:'星丘INN浜辺駅西口'}),undefined);
+  assert.equal(selectPublicPoint([inn],{...q,name:hotel,area:'緑川県'}),undefined);
+  const e=event('09:30','09:50','walk');e[4]=exit;e[5]=hotel;
+  const shape={...base,places:[[1,airport,area,'航站楼','','s1',airport],[2,hotel,area,'旅馆','','s1',hotel]],
+    profiles:[],legs:[],days:[day('非公开的话',[e])]};
+  const seen=[];
+  const pins=await publicStops(shape,[],true,japanStation,AbortSignal.timeout(2000),async name=>{
+    seen.push(name);return [west,east,t,inn,station];
+  });
+  assert.deepEqual(seen,['星野空港 第3旅客ターミナル','星丘イン浜辺駅前','浜辺駅 東口']);
+  assert.equal(pins.find(p=>p.name===exit)?.reference,'https://www.openstreetmap.org/node/4');
+  assert.equal(pins.length,3);
 });
 
 test('terminal, station and hotel branch require separate, typed building matches',async()=>{

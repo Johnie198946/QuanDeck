@@ -6,7 +6,7 @@ import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,s
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,
   type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
-import {dailyJourney,legNotice,tripMapOverview} from '../src/data/maps/studioRoute';
+import {dailyJourney,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint} from '../src/data/maps/publicTrip';
 import {availableTime,overlaps,plannedVisits,routeArrival} from '../src/data/studioSchedule';
@@ -58,6 +58,21 @@ async function run(){
   assert.equal(travelDay(start,1),'2030-05-01');assert.equal(travelDay(undefined,2),'');
   const p=planFromResult(data);
   const route=dailyJourney(p.days[0].items);
+  const [outbound,parkVisit,returnTrip]=p.days[0].items;
+  const again=p.days[1].items[0];
+  assert.equal(travelConnections(p.days,1).current?.item.id,again.id);
+  assert.equal(travelConnections(p.days,0,returnTrip.id).current?.before?.id,parkVisit.id);
+  assert.equal(travelConnections(p.days,1,'deleted').current?.item.id,again.id);
+  assert.equal(travelConnections([...p.days,{...p.days[1],items:[parkVisit]}],2).current,undefined);
+  assert.equal(visitWindow(parkVisit),'10:12–11:15');
+  assert.equal(connectionQuestion(p.days,'deleted',start,'train'),undefined);
+  const question=connectionQuestion(p.days,returnTrip.id,start,'train')!;
+  assert.match(question,/第 1 天 2030-04-30.*西岸駅 到 东岸駅/);
+  assert.match(question,/13:00–13:30 返程/);
+  assert.match(question,/之前 09:00–10:00 列车.*10:12–11:15 公园/);
+  assert.match(question,/最迟联系日期/);
+  assert.doesNotMatch(connectionQuestion(p.days,again.id,'2030-05-01','train')!,/公园|返程/);
+  assert.match(connectionQuestion(p.days,outbound.id,start,'bus')!,/之后 10:12–11:15 公园/);
   assert.deepEqual(route.stops.map(v=>v.label),['东岸駅','西岸駅','公园','西岸駅','东岸駅']);
   assert.equal(route.stopByItem.get(p.days[0].items[0].id),1);
   assert.equal(route.stops[0]===route.stops.at(-1),false);
@@ -80,7 +95,9 @@ async function run(){
   assert.equal(subjectCover(points,'想去摄影')?.place.key,points[2].key);
   // The agent can return a plausible position without public evidence. It
   // must not inherit a citation or displace a verified pin for the same site.
+  data.shape.profiles[2].links=[['图集','https://album.example.org/park'],['坏链接','file:///bad']];
   const later=structuredClone(data);
+  later.shape.profiles[2].links=[['图集','https://album.example.org/new']];
   later.requestId='replan';
   later.ground!.points=[];
   later.shape.places[2][7]=102;later.shape.places[2][8]=33;
@@ -89,12 +106,14 @@ async function run(){
   const park=()=>studioPlaces(memory).find(p=>p.name==='公园')!;
   const planned=()=>planFromResult(later,undefined,memory).days[0].items[1].map!.from;
   assert.equal(nearbyPlaces(resultPlaces(later)[2],points).length,0);
+  assert.equal(park().profile.links.length,3);
   assert.equal(park().point.lon,priorPoint.lon);
   assert.equal(planned().openSource,priorPoint.openSource);
   assert.equal(planned().lat,priorPoint.lat);
   assert.equal(resultPlaces(later)[2].point.openSource,undefined);
   later.shape.profiles[2].address='Another branch';
   assert.equal(park().point.openSource,undefined);
+  assert.deepEqual(park().profile.links,later.shape.profiles[2].links);
   assert.equal(planned().openSource,undefined);
   later.shape.profiles[2].address=data.shape.profiles[2].address;
   later.shape.places[2][2]='别的城市';
@@ -148,6 +167,8 @@ async function run(){
   const paper=exportStudio(current,'html');
   assert.match(paper,/&lt;script&gt;/);
   assert.match(paper,/当日路线位置示意/);
+  assert.ok(paper.includes('https://album.example.org/park'));
+  assert.ok(!paper.includes('file:///bad'));
   const different={...railPin,lat:37.0002,label:'乙野駅'};
   const drawn=printTrip({from:railPin,mode:'transit',stops:[railPin,different,{...railPin,lat:36.6}]},{day:0,rows:[0,1,2]});
   assert.equal((drawn.match(/<a href="#day0-item/g)||[]).length,3);

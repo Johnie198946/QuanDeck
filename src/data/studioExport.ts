@@ -62,6 +62,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
   }).join('')||'';
   const sites=places.map((p,i)=>{
     const v=p.profile;
+    const more=(v.links||[]).filter(([,url])=>publicImageLink(url)&&!p.sources.some(s=>s[2]===url));
     const pictures=v.photos.slice(0,8).filter(v=>publicImageLink(v.url)).map(v=>
       '<div><a rel="noreferrer" href="'+esc(publicImageLink(v.page)||v.url)+'"><img loading="lazy" alt="'+esc(v.caption)+
       '" src="'+esc(v.url)+'"><small>'+esc(v.credit)+'</small></a>'+(v.license?'<small>'+link(v.lic||'许可',v.license)+'</small>':'')+'</div>').join('');
@@ -70,7 +71,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     return '<article id="site'+i+'"><header><small>'+esc([p.region,p.kind].filter(Boolean).join(' · '))+'</small>'+
       '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link((v.address||p.local||p.name)+' ↗',pointUrl(p.point))+
       '<figure>'+pictures+'</figure><dl>'+data.filter(([,v])=>v).map(([h,text])=>'<dt>'+h+'</dt><dd>'+esc(text)+'</dd>').join('')+
-      '</dl><div class="links">'+p.sources.map(([,name,url])=>link(name||'原文',url)).join('')+'</div></article>';
+      '</dl><div class="links">'+p.sources.map(([,name,url])=>link(name||'原文',url)).join('')+
+      more.map(([name,url])=>link(name,url)).join('')+'</div></article>';
   }).join('');
   const text=result&&studio?.generated?.body===body&&!studio.manual?(changed||[result.shape.answer,...result.shape.assumptions].join('\n')):body;
   const cover=studio&&subjectCover(places,studio.seed);

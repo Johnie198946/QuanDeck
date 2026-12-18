@@ -119,10 +119,15 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
     for(const place of resultPlaces(result)){
       const prev=unique.get(place.key);
       if(prev){
+        // Two branches can share a label and area. Never attach an older
+        // branch's album or booking information after the address changed.
+        if(prev.profile.address&&place.profile.address&&fold(prev.profile.address)!==fold(place.profile.address))continue;
         prev.point=withVerifiedPoint(prev,place);
         const seen=new Set<string>();
         const photos=[...prev.profile.photos,...place.profile.photos].filter(p=>!seen.has(p.url)&&seen.add(p.url)).slice(0,8);
-        prev.profile={...prev.profile,photos};
+        const linked=new Set<string>();
+        const links=[...(prev.profile.links||[]),...(place.profile.links||[])].filter(([,url])=>!linked.has(url)&&linked.add(url)).slice(0,6);
+        prev.profile={...prev.profile,photos,links};
         for(const key of ['address','intro','history','play','season','hours','fee','transport','booking','tips'] as const)
           prev.profile[key] ||= place.profile[key];
         prev.sources=[...prev.sources,...place.sources.filter(p=>!prev.sources.some(s=>s[2]===p[2]))];

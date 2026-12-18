@@ -8,6 +8,7 @@ export type Tab=keyof typeof tabs;
 export interface StudioTools {
   note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
   go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[])=>void;busy:boolean;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;
   arrange:(item:TripItem,day?:number)=>void;dates:()=>void;

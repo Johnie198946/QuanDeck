@@ -193,7 +193,19 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       }
     }
   }
-  for(const p of shape.profiles)delete p.albums;
+  // A public album can still help the reader when a host refuses inline
+  // images. Keep it on its actual place only, never count it as a photo.
+  for(const p of shape.profiles){
+    const seen=new Set(p.links.map(([,url])=>url));
+    for(const url of p.albums??[]){
+      if(p.links.length>=6||seen.has(url))continue;
+      const {hostname,pathname,protocol}=new URL(url);
+      if(protocol!=='https:'||/\.(?:jpe?g|png|gif|webp|svg|pdf)$/i.test(pathname))continue;
+      seen.add(url);
+      p.links.push(['图集 · '+hostname.replace(/^www\./,''),url]);
+    }
+    delete p.albums;
+  }
   guard();
   return {...result,shape,ground};
 }

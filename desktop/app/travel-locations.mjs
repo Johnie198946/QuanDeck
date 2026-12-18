@@ -13,6 +13,10 @@ const airportName=/(?:空港|机场|機場)(?:第?[一二三四五六七八九�
 const terminalName=s=>normalize(s).replace(/(?:机场|機場)/g,'空港')
   .replace(/(?:旅客)?(?:ターミナル|航站楼|航站樓)/g,'ターミナル').replace(/第(?=\d)/g,'');
 const terminalKey=s=>terminalName(s).match(/^(.{1,28}空港)(\d{1,2}[a-z]?)ターミナル$/)?.[0];
+// Only try tightly formed, public Japanese station exits and hotel brands.
+// Keep the two halves intact. "Station;West exit" is distinct from the station.
+const exitParts=name=>String(name).normalize('NFKC').match(/^([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーヶ]{1,16}駅)\s*([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{1,10}口)$/u);
+const innName=name=>normalize(name).replace(/^([\p{Script=Han}\p{Script=Katakana}ー]{1,16})inn(?=[\p{Script=Han}\p{Script=Katakana}ー]{2,20}$)/u,'$1イン');
 const hotelBranch=s=>normalize(s).match(/^(.{1,25}(?:ホテル|旅館|hotel))[〈《「(【]([^〉》」)】]{2,24})[〉》」)】]/);
 const viewpoint=/(?:ビューポイント|展望台|撮影地点|観景台|观景点|拍摄点|viewpoint)$/i;
 const cache=new Map();
@@ -47,6 +51,8 @@ async function photon(term,rail,signal){
 export function selectPublicPoint(features,{name,area,japan,rail=false}){
   const key=rail?station(name):normalize(name),region=regionKey(area);
   const terminal=!rail&&terminalKey(name),branch=!rail&&hotelBranch(name);
+  const exit=japan&&!rail&&exitParts(name);
+  const inn=japan&&!rail&&innName(name)!==key;
   const spot=viewpoint.test(name);
   const short=spot?normalize(name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'')):'';
   const candidates=[];
@@ -55,13 +61,20 @@ export function selectPublicPoint(features,{name,area,japan,rail=false}){
     if(!p?.name||!Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||Math.abs(xy[0])>180||Math.abs(xy[1])>85||(!xy[0]&&!xy[1]))continue;
     if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
     if(rail&&!['station','halt'].includes(p.osm_value))continue;
-    if(terminal&&(p.osm_value!=='terminal'||terminalKey(p.name)!==terminal))continue;
+    if(terminal){
+      const facility=terminalKey(p.name)||(/空港$/.test(p.locality)&&/^第?\d{1,2}(?:旅客)?ターミナル$/.test(normalize(p.name))&&terminalKey(p.locality+p.name));
+      if(p.osm_value!=='terminal'||facility!==terminal)continue;
+    }
+    if(exit&&(!['footway','entrance','subway_entrance','pedestrian'].includes(p.osm_value)||
+       normalize(p.name).replace(/[;；]/g,'')!==key))continue;
+    if(inn&&(!['hotel','guest_house','hostel','ryokan'].includes(p.osm_value)||innName(p.name)!==innName(name)))continue;
     if(branch&&(!['hotel','guest_house','hostel','ryokan'].includes(p.osm_value)||
         ![key,branch[1]+branch[2],branch[0]].includes(normalize(p.name))))continue;
     if(!rail&&airportName.test(name)&&!['airport','aerodrome','terminal'].includes(p.osm_value))continue;
     const label=rail?station(p.name):normalize(p.name);
     const same=[p.state,p.city,p.county,p.district].some(v=>v&&normalize(v).length>=2&&region.includes(normalize(v)));
-    const match=label===key||terminal||branch?4:!rail&&key.length>=4&&label.includes(key)?3:
+    if(inn&&area&&!same)continue;
+    const match=label===key||terminal||branch||exit||inn?4:!rail&&key.length>=4&&label.includes(key)?3:
       !rail&&same&&label.length>=5&&key.endsWith(label)?2:
       spot&&same&&p.osm_value==='viewpoint'&&short.length>=3&&label.includes(short)?1:0;
     if(!match)continue;
@@ -168,7 +181,8 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
         if(japan&&e[2]==='train'&&publicStation.test(name))add(name,true);
         continue;
       }
-      if(airportName.test(name))add(name,false);
+      if(japan&&exitParts(name)&&['bus','walk','car','train'].includes(e[2]))add(name,false);
+      else if(airportName.test(name))add(name,false);
       else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
     }
   }
@@ -196,6 +210,12 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const words=[name];
     const branch=!rail&&hotelBranch(name);
     if(branch)words.push(branch[1]+branch[2]);
+    if(!rail&&japan){
+      const exit=exitParts(name);
+      if(exit)words.unshift(exit[1]+' '+exit[2]);
+      if(innName(name)!==normalize(name))words.unshift(innName(name));
+      if(terminalKey(name))words.unshift(terminalKey(name).replace(/空港(\d{1,2})ターミナル$/,'空港 第$1旅客ターミナル'));
+    }
     if(viewpoint.test(name))words.push(name.replace(viewpoint,''));
     if(!rail&&!terminalKey(name)&&!branch&&/[ァ-ヶー]{3}/.test(name))words.push(name.slice(name.search(/[ァ-ヶー]{3}/)));
     for(const word of new Set(words)){
