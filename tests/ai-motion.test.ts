@@ -1,8 +1,34 @@
 import assert from 'node:assert/strict';
+import { observePromptPress } from '../src/components/ui/ai/promptPress';
 import { dockProximity, dockTransform, stepDock, type DockSpring } from '../ui/workbench/dockMotion';
 import { flightSourceRows, webSources, type SourceRow } from '../src/components/ui/ai/webSources';
 import { boundedReplyChunk, revealBudgetMs, nextReplyChunk, replyWordEnds, streamingMarkdownPreview } from '../src/components/ui/ai/streamPacing';
 import { rehypeStreamWords, tailStart, words } from '../src/components/ui/ai/streamWords';
+
+// A real button click transfers focus away from the prompt before pointerup.
+// Only the window itself losing focus should suppress the pending click.
+for (const end of ['click','escape','windowBlur','cancel','unmount'] as const) {
+  const host = new EventTarget() as Window;
+  const results: boolean[] = [];
+  const dispose = observePromptPress(host, 4, cancelled => results.push(cancelled));
+  const pointer = (type: string, pointerId: number) =>
+    host.dispatchEvent(Object.assign(new Event(type), {pointerId}));
+  const blur = new Event('blur');
+  Object.defineProperty(blur, 'target', {get: () => new EventTarget()});
+  host.dispatchEvent(blur);
+  host.dispatchEvent(Object.assign(new Event('keydown'), {key:'Enter'}));
+  pointer('pointercancel', 7);
+  pointer('pointerup', 5);
+  assert.deepEqual(results, []);
+  if (end==='escape') host.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
+  if (end==='windowBlur') host.dispatchEvent(new Event('blur'));
+  if (end==='cancel') pointer('pointercancel', 4);
+  if (end==='unmount') dispose();
+  pointer('pointerup', 4);
+  host.dispatchEvent(new Event('blur'));
+  dispose();
+  assert.deepEqual(results, [end!=='click' && end!=='unmount'], end);
+}
 
 // A sweep across the resting centres, an abrupt reversal, then pointer leave.
 assert.equal(dockProximity(0,0),1);

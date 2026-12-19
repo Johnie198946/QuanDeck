@@ -4,6 +4,7 @@ import {AnimatePresence, motion, type Transition, type Variants} from 'motion/re
 import {useEffect, useRef, useState, type ComponentProps} from 'react';
 import {Icon, type IconName} from '../Icon';
 import {useReducedEffects} from '../useReducedEffects';
+import {observePromptPress} from './promptPress';
 import './prompt-box.css';
 
 const HOLD_DELAY = 180
@@ -30,31 +31,23 @@ export function PromptButton({stopping=false,glyph='send',size=18,children,...bu
     cancel();
     return cancel;
   },[stopping,button.disabled,reduced]);
-  function start() {
+  function start(pointerId: number) {
     release.current?.();
     aborted.current=false;
     if (button.disabled || stopping) return;
     const timer=reduced?undefined:window.setTimeout(()=>charge(true),HOLD_DELAY);
-    const listeners=new AbortController();
-    const options={signal:listeners.signal,capture:true};
-    const finish=()=>{
+    release.current=observePromptPress(window,pointerId,cancelled=>{
       clearTimeout(timer);
-      listeners.abort();
+      aborted.current=cancelled;
       release.current=undefined;
       charge(false);
-    };
-    const cancel=()=>{aborted.current=true;finish();};
-    window.addEventListener('pointerup',finish,options);
-    window.addEventListener('pointercancel',cancel,options);
-    window.addEventListener('blur',cancel,options);
-    window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()},options);
-    release.current=finish;
+    });
   }
   return <button {...button} data-slot="prompt-box-button" data-qd-press="off"
     data-charging={charging||undefined} data-stopping={stopping||undefined}
     onPointerDown={event=>{
       button.onPointerDown?.(event);
-      if(event.isPrimary && event.button===0 && !event.defaultPrevented)start();
+      if(event.isPrimary && event.button===0 && !event.defaultPrevented)start(event.pointerId);
     }}
     onClick={event=>{
       if (aborted.current && event.detail) {aborted.current=false;event.preventDefault();return;}
