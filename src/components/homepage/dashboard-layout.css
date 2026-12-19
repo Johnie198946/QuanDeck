@@ -254,17 +254,6 @@ html[data-workbench="desktop"] .qd-home-shell .qd-product-home .qh-modules[data-
   }
 }
 
-.qh-workspace[data-dashboard]>.qh-project-notes {display:flex;align-items:center;gap:18px;min-width:0;flex:none;padding:10px 15px;margin-bottom:var(--qr-page-gutter);border:1px solid var(--qr-line);background:var(--qr-surface);border-radius:14px}
-.qh-project-notes strong,.qh-project-notes button,.qh-project-notes>div {display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}
-.qh-project-notes strong {font-size:14px;font-weight:650;flex:none}
-.qh-project-notes>div {flex:1;color:var(--qr-muted);overflow:auto;font-size:13px;scrollbar-width:thin}
-.qh-project-notes button {color:var(--qr-ink);font-weight:550;font-size:13px;height:32px;background:var(--qr-canvas);padding:0 11px;border-radius:999px;cursor:pointer;flex:none;max-width:min(260px,100%)}
-.qh-project-notes button:hover {background:var(--qr-hover)}
-.qh-project-notes>div button svg{color:var(--qr-muted);flex:none}
-.qh-project-notes span {overflow:hidden;text-overflow:ellipsis}
-.qh-project-notes>button {background:transparent}
-@container dashboard (max-width:660px){.qh-workspace[data-dashboard]>.qh-project-notes {padding:7px 9px;gap:8px}.qh-project-notes strong {font-size:13px}.qh-project-notes>button{padding:0 4px}.qh-project-notes>div button{max-width:min(200px,100%)}}
-
 html[data-workbench=desktop] .qd-product-home .qh-modules .qh-schedule-heading h2 svg {color:var(--qr-info)}
 html[data-workbench=desktop] .qd-product-home .qh-recap-heading>svg,.qh-project-notes strong svg {color:var(--qr-coral)}
 .qh-project-notes>div>button:nth-child(3n+1) {background:var(--qr-apricot)}

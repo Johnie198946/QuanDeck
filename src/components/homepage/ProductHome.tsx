@@ -18,8 +18,11 @@ import './product-home.css';
 import './home-followup.css';
 import './dashboard-layout.css';
 import './home-records.css';
+import './day-desk.css';
 
 interface Props {
+  onProjects:()=>void;
+  agendaVisit?:number;
   onOpenOutcome:(projectId:string)=>void;
   reportOpen: boolean;
   onCloseReport: () => void;
@@ -40,10 +43,12 @@ interface Props {
 
 type Section = 'projects' | 'schedule';
 
-export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
+  const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
   const [selection, setSelection] = useState<Section | 'outcomes'>();
+  useEffect(()=>{if(agendaVisit){changeResults(false);setSelection('schedule')}},[agendaVisit]);
   const [taskListRevision, setTaskListRevision] = useState(0);
   const [showResults, changeResults] = useState(false);
   function setShowResults(show: boolean) {
@@ -64,7 +69,7 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
   const [focusRequest, setFocusRequest] = useState<{ key: string; at: number; nonce: number } | undefined>(initialSchedule);
   const [focusAgenda, setFocusAgenda] = useState<{ key: string; nonce: number }>();
   const openBoard = (key: string) => {
-    if (expanded) setSelection('projects');
+    setSelection('projects');
     setFocusAgenda({ key, nonce: ++requestSequence.current });
   };
   const openSchedule = (key: string, at: number) => {
@@ -110,10 +115,9 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
         }
       }}>
       {desktop&&!expanded&&<StudioStart open={onOpenIdea} dispatch={seed=>setTaskDialog({seed})}/>}
-      {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       {!desktop && !expanded && recap}
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
-        {(desktop || !expanded) && <HomeSchedule review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
+        {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
           showResults={showResults} setShowResults={setShowResults} inactive={desktop && !!expanded && expanded !== 'schedule'}
           expandControl={desktop && expandButton('schedule',showResults ? '成果库' : '日程')}
           onScheduleFocused={() => setFocusRequest(undefined)} notes={notes} projects={projects} ready={ready} error={error} now={clock}
@@ -130,12 +134,22 @@ export function ProductHome({ reportOpen, onCloseReport, taskFocus, taskListRequ
           </header>}
           <HomeProjects key={taskListRevision} initialView={taskListRevision ? 'list' : 'board'}
             heading={desktop && <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
-              <Icon name="check-square" size={20}/>任务管理
+              <Icon name="check-square" size={20}/>{expanded?'任务管理':'项目任务'}
             </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
         </section>}
-        {desktop && recap}
+        {desktop&&!expanded&&<HomeProjectOutcomes projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
+      {desktop&&!expanded&&<>
+        <nav className="qh-resume" aria-label="继续上次工作">
+          <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="calendar" size={17}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
+          {notes.filter(n=>!n.archivedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,2).map(n=>
+            <button type="button" key={n.id} onClick={()=>onOpenIdea(n.id)}><i><Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={17}/></i>
+              <span><small>{n.studio?.kind==='travel'?'旅行手册':n.studio?.format||'最近更新'}</small>{n.title||'无标题笔记'}</span><Icon name="chevron-right" size={14}/></button>)}
+          {!notes.some(n=>!n.archivedAt)&&<button type="button" onClick={onWriteNote}><i><Icon name="pencil" size={17}/></i><span><small>帮你记</small>新建笔记</span><Icon name="chevron-right" size={14}/></button>}
+        </nav>
+        {showRecap&&<div className="qh-return">{recap}</div>}
+      </>}
       {!desktop && expanded && <nav className="qh-section-switch" aria-label="首页模块">
         <button type="button" onClick={() => setSelection(undefined)}><Icon name="chevron-left" size={16}/>返回首页</button>
         {expanded !== 'projects' && <button type="button" onClick={() => setSelection('projects')}><Icon name="check-square" size={16}/>任务管理</button>}

@@ -1,0 +1,100 @@
+import {useState} from 'react';
+import type {TripTable} from '../../../src/data/studioTable';
+import {Icon} from '../../../src/components/ui/Icon';
+import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
+import {expenseType,money,priceBasis,sumExpenses} from '../../../src/data/studioBudget';
+import {travelDay,type Expense} from '../../../src/data/travelStudio';
+import {useStudio} from './context';
+
+export function BudgetButton({detail=false}:{detail?:boolean}){
+  const {ledger:report,budget}=useStudio();
+  return <button type="button" className={detail?'qds-summary-link':'qds-text'} onClick={budget}>
+    <Icon name="table" size={14}/>费用{detail&&report.totals.length>0?' · '+report.prices.length+' 笔':''}
+    <Icon name="chevron-right" size={12}/>
+  </button>;
+}
+
+function RailPass({pass:p}:{pass:TripTable['ledger']['passes'][number]}){
+  const [start,select]=useState(p.start);
+  const chosen=p.windows.find(w=>w.start===start)||p;
+  const gap=chosen.difference;
+  const [limit,set]=useState(0);
+  return <details className="qds-pass">
+    <summary><b>{p.name}{!/(日|天|day)/i.test(p.name)&&' · '+p.length+' 日'}</b><span>{chosen.start.slice(5)} 至 {chosen.end.slice(5)}</span>
+      <strong>{gap===0?'持平':(gap<0?'通票少付 ':'单买少付 ')+p.currency+' '+Math.abs(gap).toLocaleString()}</strong>
+      <Icon name="chevron-down" size={13}/></summary>
+    <p>单买 {p.single.toLocaleString()} · 通票 {p.cost.toLocaleString()} 加另付 {chosen.extra.toLocaleString()}，共 {chosen.withPass.toLocaleString()} {p.currency}</p>
+    <p>{p.detail} <a href={p.source} target="_blank" rel="noreferrer">运营方 ↗</a></p>
+    <div className="qds-pass-table" role="group" aria-label={p.name+' 启用日试算'}>
+      <div><span>启用日</span><span>覆盖票价</span><span>另付</span><span>总额</span><span>比单买</span></div>
+      {p.windows.map(w=><button type="button" key={w.start} onClick={()=>select(w.start)} aria-pressed={w.start===chosen.start}>
+        <span>{w.start.slice(5)}{w.start===p.start&&<small>最低</small>}</span>
+        <span>{w.covered.toLocaleString()}</span><span>{w.extra.toLocaleString()}</span><b>{w.withPass.toLocaleString()}</b>
+        <span>{w.ratio>0?'+':''}{(100*w.ratio).toFixed(1)}%</span>
+      </button>)}
+    </div>
+    {gap>0&&<div className="qds-flex-fare">
+      <span>愿为临时改线多付</span>{[0,10,20].map(v=><button key={v} type="button" aria-pressed={limit===v} onClick={()=>set(v)}>{v}%</button>)}
+      <small role="status">{chosen.ratio<=limit/100?'差额在可接受范围内':'差额超过所选范围'}</small>
+    </div>}
+    <details><summary>逐段核对　{chosen.count} 段覆盖 · {p.details.length-chosen.count} 段另付</summary>
+      {p.details.map(r=><p key={r.key}>{r.day.slice(5)}　{r.label}　{r.low.toLocaleString()}　{r.eligible&&r.day>=chosen.start&&r.day<=chosen.end?'覆盖':'另付'}</p>)}
+    </details>
+  </details>;
+}
+
+function PendingCosts({items}:{items:Expense[]}){
+  const groups=new Map<string,Expense[]>();
+  for(const p of items){
+    const key=JSON.stringify([p.category,p.label,p.lead,p.leadUrl]);
+    const rows=groups.get(key)||[];
+    rows.push(p);groups.set(key,rows);
+  }
+  return <details className="qds-unknown-fees">
+    <summary>待询价 · {items.length} 项</summary>
+    {Array.from(groups.values()).sort((a,b)=>Number(!!b[0].lead)-Number(!!a[0].lead)).map(group=>{
+      const first=group[0];
+      return <div className="qds-cost-open" key={first.key}>
+        <b>{expenseType[first.category]} · {first.label}</b>
+        <small>{Array.from(new Set(group.map(p=>p.day.slice(5)))).join('、')}</small>
+        {first.lead&&<p>{first.lead} {first.leadUrl&&<a href={first.leadUrl} target="_blank" rel="noreferrer">参考 ↗</a>}</p>}
+      </div>;
+    })}
+  </details>;
+}
+export function Budget({close}:{close:()=>void}){
+  const {plan,ledger,ask,busy}=useStudio();
+  const {prices,missing,totals,passes,railCount,datedRails,allRails,stale}=ledger;
+  return <ModalDialog className="qds-modal qds-budget" onDismiss={close} aria-label="行程费用" dismissOnBackdrop>
+    <header><strong>行程费用</strong><DialogCloseButton onClick={close} label="关闭"/></header>
+    <div className="qds-dialog-scroll">
+      <h3>已查到的参考价</h3>
+      <div className="qds-totals">
+        {totals.map(row=><div key={row.unit+row.currency}>
+          <small>{priceBasis[row.unit]} · {row.count} 笔</small><strong>{money(row)}</strong>
+        </div>)}
+      </div>
+      <p className="qds-meta">{stale?'日期已改，原报价不再计入。':prices.length?
+        (allRails?'铁路 '+railCount+' / '+allRails+' 段有票价，其中 '+datedRails+' 段按日期查得。':'')+'待询价不计入。每人、每间和每车分开小计。':
+        '还没有与本次日期和路线匹配的报价。'}</p>
+      {passes.length>0&&<><h3>单买与连续通票</h3>
+        <p className="qds-meta">按已查单程低价比较所有连续日期。未确认覆盖的车段另付，未报价、席别升级及联票优惠不计。</p>
+        {passes.map(p=><RailPass key={p.name+p.length} pass={p}/>)}</>}
+      {!!missing.length&&<PendingCosts items={missing}/>}
+      {prices.length>0&&<h3>按天查看</h3>}
+      {plan?.days.map((d,i)=>{
+        const rows=prices.filter(r=>r.i===i);
+        if(!rows.length)return null;
+        return <details className="qds-cost-day" key={d.id}>
+          <summary><span>{travelDay(plan.schedule?.startDate,i).slice(5)}　{d.title}</span>
+            <small>{sumExpenses(rows).map(x=>money(x)+' / '+priceBasis[x.unit]).join(' · ')}</small><Icon name="chevron-down" size={13}/></summary>
+          {rows.map(r=><a key={r.key} href={r.source||undefined} target="_blank" rel="noreferrer">
+            <span><b>{expenseType[r.category]} · {r.label}</b><small>{r.note}</small></span><strong>{money(r)}<small>{priceBasis[r.unit]} · {r.source?'来源 ↗':'自填'}</small></strong>
+          </a>)}</details>;
+      })}
+    </div>
+    <footer><button type="button" className="qds-action" onClick={close}>返回</button>
+      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>{close();ask('plan','沿用当前行程和日期，复核待询项目、每晚住宿价格和单人车费，比较适用的连续通票。给我一版可核对的新稿。')}}>请 Agent 复核费用</button>
+    </footer>
+  </ModalDialog>;
+}

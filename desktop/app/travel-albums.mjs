@@ -1,0 +1,257 @@
+
+// Public album references supplied with this answer. No default property,
+// destination, guessed URLs for photos, or credential-bearing requests.
+const tidy=s=>String(s||'').normalize('NFKC').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+const idKey=s=>tidy(s).toLowerCase().replace(/[\s・－_.\-「」【】()（）]+/gu,'')
+  .replace(/イン(?=[一-鿿ァ-ヶー])/g,'inn').replace(/舘/g,'館');
+const identifier=/^[1-9]\d{1,7}$/;
+export function propertyGallery(href){
+  let u;
+  try{u=new URL(href)}catch{return ''}
+  if(u.protocol!=='https:'||u.username||u.password||u.port)return '';
+  const hotel=u.host==='travel.rakuten.co.jp'?u.pathname.match(/^\/HOTEL\/(\d+)\//)?.[1]:
+    u.host==='hotel.travel.rakuten.co.jp'?u.pathname.match(/^\/(?:hotelinfo\/plan|hinfo)\/(\d+)(?:\/|$)/)?.[1]:'';
+  return identifier.test(hotel)?'https://travel.rakuten.co.jp/HOTEL/'+hotel+'/gallery.html':'';
+}
+export async function readPropertyGallery(page,signal,request=fetch){
+  if(!page||page!==propertyGallery(page))throw Error('未找到所选旅馆的相册。');
+  return readPropertyPage(page,signal,request);
+}
+async function readPropertyPage(page,signal,request){
+  const res=await request(page,{redirect:'error',credentials:'omit',signal,headers:{
+    'Accept':'text/html','User-Agent':'QuanDeck (https://github.com/Johnie198946/QuanDeck)'}});
+  if(!res.ok||!/^text\/html\b/i.test(res.headers.get('content-type')||'')){
+    await res.body?.cancel();throw Error('相册暂不可用。')
+  }
+  const buffers=[];
+  let size=0;
+  for await (const chunk of res.body){
+    size+=chunk.length;
+    if(size>1600000)throw Error('相册索引过长');
+    buffers.push(chunk);
+  }
+  return {page,html:Buffer.concat(buffers).toString('utf8')};
+}
+
+const skip=/スタッフ|イメージ|モデル|完備|コラージュ|貸出|備品|サンプル|フロアマップ|ご案内|リファ|アメニティ|注意|図|案内|広告|告知|ロゴ|チラシ|イラスト|ポイント|営業時間|イメージ(画像|図)|クーポン|サイト|プラン|感染|ワクチン|周辺|地図|アクセス|送迎|マップ|フォトフレーム|タイム|乗り場|料金|予約|モーニングコール|メンバー|アプリ|サービス券|禁煙マーク|説明|デリバリー|キャンペーン|[¥￥]|[0-9]円|無料貸出|アメニティ|リモコン|モバイル/;
+const angles=[
+ [/外観|全景|エントランス|正面玄関|外貌|玄関|外立面|exterior/i,'外观'],
+ [/景色|眺望|眺め|トレインビュー|夜景|眺望|view from/i,'窗外景色'],
+ [/露天|大浴場|内湯|風呂|浴室|温泉浴|浴場|spa\b/i,'浴场'],
+ [/シングル|和室|和洋室|客室|ツイン|ルーム|ベッド|室内|ダブル|寝室|客房|room|suite/i,'客房'],
+ [/朝食|早餐|ビュッフェ|バイキング|ブッフェ|朝ごはん|breakfast/i,'早餐'],
+ [/夕食|食事|料理|会席|ディナー|レストラン|食堂|餐厅|餐食|dinner/i,'餐饮'],
+ [/フロント|ロビー|ラウンジ|大堂|lobby/i,'大堂'],
+ [/庭|中庭|テラス|garden/i,'庭院'],
+ [/雪景|冬景|雪化粧|積雪|snow|winter/i,'冬景'],
+ [/洗面|バスルーム|ユニットバス|バスタブ|シャワー/i,'卫浴']
+];
+// Round-robin subjects so a long album of rooms doesn't obscure the baths,
+// dinner and façade. Use only actual public image URLs for the SAME property.
+export function propertyPhotos({html,page},place){
+  if(!page||page!==propertyGallery(page)||!html)return [];
+  const number=page.split('/')[4],title=tidy(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]).split(/写真・動画|【楽天/)[0];
+  const property=idKey(title.split(/[(（]/)[0]).replace(/^(?:宿泊|公式)/,'');
+  const local=idKey(place[6]||place[1]);
+  const basic=local.replace(/^.+?温泉(?:郷)?/,'');
+  const specific=local.length>=4&&(property===local||basic!==local&&basic.length>=4&&property.endsWith(basic)||
+    local.length>=4&&property.endsWith(local)&&/温泉(?:郷)?$/.test(property.slice(0,-local.length)));
+  if(!specific||/^(?:hotel|toyokoinn|東横inn|アパホテル|ルートイン|ホテル|旅館)$/.test(local))return [];
+  const groups=angles.map(()=>[]),seen=new Set();
+  const body=html.replace(/<!--[\s\S]*?-->|<(script|style|nav|aside|footer|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
+  for(const [tag] of body.matchAll(/<img\b[^>]{1,3200}>/gi)){
+    const attr=key=>String(tag.match(new RegExp('\\s'+key+'\\s*=\\s*["\\x27]([^"\\x27]+)["\\x27]','i'))?.[1]||'').replace(/&amp;/g,'&');
+    const src=attr('src'),alt=tidy(attr('alt')).slice(0,120);
+    if(!alt||skip.test(alt))continue;
+    // Some hotel galleries also advertise a nearby partner restaurant and
+    // a public bath. Verify the subject of the caption, not just the hotel id.
+    if(/別施設|他館|近隣|提携|姉妹|送迎|徒歩\d|飲食店|周囲|周辺|協力店/.test(alt))continue;
+    const named=alt.match(/^([\p{L}\p{N}]{2,20})(?:の|[・:])(?:外観|全景|玄関|エントランス|客室|料理|食事|内観|内風呂|大浴場|露天風呂|ロビー|浴室|店内)/u)?.[1];
+    if(named&&!/^(?:施設|建物|旅館|本館|ホテル|当館|宿泊施設|朝食|夕食|和室|洋室|和洋室|客室|館内|温泉|大浴場|冬季|夏季|春季|秋季|雪景色)$/.test(named)&&
+        !property.includes(idKey(named)))continue;
+    const group=angles.findIndex(([re])=>re.test(alt));
+    if(group<0)continue;
+    let url;
+    try{url=new URL(src)}catch{continue}
+    if(url.origin!=='https://trvimg.r10s.jp'||url.username||url.password||!url.pathname.startsWith('/share/image_up/'+number+'/origin/')||
+      !/\.(?:jpe?g|png|webp)$/i.test(url.pathname)||[...url.searchParams.keys()].some(k=>k!=='fit')||seen.has(url.pathname))continue;
+    seen.add(url.pathname);
+    const label=group===2&&/ルーム|客室|部屋|スイート|エグゼクティブ/.test(alt)?'客房卫浴':angles[group][1];
+    const caption=place[1]+' · '+label+(alt.length<35?'（'+alt+'）':'');
+    groups[group].push({url:url.href,page,caption:caption.slice(0,100),credit:'楽天トラベル · '+title.trim().slice(0,55)});
+  }
+  const picks=Array.from({length:4},(_,i)=>groups.map(g=>g[i]).filter(Boolean)).flat().slice(0,14);
+  // Some small inns only publish an Open Graph cover, without room categories.
+  // Accept only an explicit property image on the verified property's own page.
+  if(!picks.length){
+    const tag=html.match(/<meta\b(?=[^>]*\bproperty=["']og:image["'])[^>]{1,1800}>/i)?.[0]||'';
+    const src=tag.match(/\bcontent=["'](https:\/\/trvimg\.r10s\.jp\/share\/HOTEL\/\d+\/\d+\.jpe?g)["']/i)?.[1];
+    if(src===`https://trvimg.r10s.jp/share/HOTEL/${number}/${number}.jpg`)
+      picks.push({url:src,page,caption:place[1],credit:'楽天トラベル · '+title.trim().slice(0,55)});
+  }
+  return picks;
+}
+
+
+const commonsWord=/^[\p{Letter}\p{Mark}\p{Number} 々・()'.-]{4,54}$/u;
+const irregular=/改札|站台|駅|station\b|\bsta\b|plat+form|train\b|railway\b|monorail|モノレール|鉄道|プラットホーム/i;
+const labels=[
+  [/train|列車/i, '列车'],[/lion.statue/i,'狮子像'],[/at.night/i,'夜景'],[/snow|winter|雪景|冬景|積雪|雪中/i,'冬景'],
+  [/summer|夏の|盛夏/i,'夏景'],[/autumn|fall\b|紅葉/i,'秋景'],[/spring|桜|cherry.blossom/i,'春景'],
+  [/ticket.office|ticketoffice|きっぷ|切符/i,'售票处'],[/gate|改札/i,'检票口'],
+  [/signboard|sign\b|駅名標/i,'站牌'],[/platform|ホーム/i,'站台'],
+  [/lobby|hall\b|大厅|ロビー/i,'大厅'],[/entrance|入口|出入口/i,'入口'],[/inside|interior|館内/i,'内部'],
+  [/building|facade|外観|駅舎|outside|exterior/i,'外观'],[/departure|出発/i,'出发区'],[/arrival|到着/i,'到达区'],[/デッキ|observation.deck/i,'观景台']
+];
+export function describeScene(name,title){
+  const tags=labels.filter(([re])=>re.test(title.replace(/_/g,' '))).map(([,tag])=>tag);
+  return [name,...tags.slice(0,2)].join(' · ').slice(0,100);
+}
+const blocked=/map\b|flag|diagram|地図|平面図|図面|断面図|logo|satellite|drawing|postcard|poster|広告|案内図|icon|notice|pamphlet|construction|閉館|昔の|明治|昭和|[._ -]19[0-9]{2}\b|[._ -]18[0-9]{2}\b|illustration|archive|portrait|stamp|painting|poster|閉鎖|shutdown|corona|COVID|SARS|流行|写真集|絵はがき|絵葉書|イベント|nude|cosplay/i;
+export function namedPhoto(file,place,names){
+  const [,,area,kind,,,local]=place;
+  const info=file?.imageinfo?.[0],meta=info?.extmetadata;
+  const title=tidy(file?.title).replace(/^File:/,'').replace(/_/g,' ');
+  const nameBlob=idKey(title),types=tidy(meta?.Categories?.value).split('|').map(idKey);
+  if(!title||blocked.test(title)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
+    info.width<480||info.height<320||info.width>info.height*4||info.height>info.width*2.1)return;
+  const terminal=/ターミナル|机场|機場|airport|航站/i.test(kind+local)&&!irregular.test(local);
+  if(terminal&&(irregular.test(title)||!/terminal|ターミナル|航站/i.test(title)||/livery|airbus|boeing|special.paint|飛行機|JAL\d|ANA\d/i.test(title)))return;
+  if(/店|商場|百货|百貨|购物/.test(kind)&&/burger|lunch|food|ramen|飯|ラーメン|案内所|ポスター|広告|交差点|イベント|reception|protest|rally|parade/i.test(title))return;
+  const specific=names.find(n=>nameBlob.includes(idKey(n))||types.includes(idKey(n))&&
+    !/店|商場|百货|百貨|购物|商场/.test(kind));
+  if(!specific||!area&&specific.length<6)return;
+  const url=info.thumburl,page=info.descriptionurl,lic=tidy(meta?.LicenseShortName?.value);
+  const credit=tidy(meta?.Artist?.value||meta?.Attribution?.value);
+  if(!/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//i.test(url)||
+    !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(page)||!credit||
+    !/^(?:CC BY(-SA)? [\d.]+|CC0|Public domain|PD)\b/i.test(lic))return;
+  const terms=String(meta?.LicenseUrl?.value||'').replace(/^http:\/\//,'https://').replace(/^\/\//,'https://');
+  return {url:url.split('?')[0],page,caption:describeScene(place[1],title),credit:credit.slice(0,160),lic,
+    license:terms.startsWith('https://creativecommons.org/')?terms:page};
+}
+
+// Some exact names are aliases. Only follow one unambiguous Commons category
+// redirect, not any of the related cities, neighbouring stations or buildings.
+async function catalogTerms(names,read,signal){
+  const titles=names.filter(n=>/[A-Za-z]/.test(n)&&n.length>=7).flatMap(n=>
+    ['Category:'+n,'Category:Interior of '+n,'Category:'+n+' at night']);
+  if(!titles.length)return [];
+  const api='https://commons.wikimedia.org/w/api.php?';
+  const data=await read(api+new URLSearchParams({action:'query',format:'json',formatversion:'2',titles:titles.join('|'),
+    prop:'categories|links|categoryinfo',plnamespace:'14',pllimit:'40',cllimit:'40'}),signal).catch(()=>null);
+  const results=[];
+  for(const p of data?.query?.pages||[]){
+    if(!p.pageid||!titles.includes(p.title))continue;
+    if(p.categoryinfo?.files)results.push(p.title.slice(9));
+    else if(p.categories?.some(c=>c.title==='Category:Category redirects')&&p.links?.length===1){
+      const candidate=p.links[0].title.slice(9);
+      if(commonsWord.test(candidate)&&!irregular.test(candidate)===!irregular.test(p.title))results.push(candidate);
+    }
+  }
+  return [...new Set(results)].slice(0,3);
+}
+// Prefer different viewpoints over multiple frames of one sign or statue.
+function forScene(pic){
+  const label=pic?.caption||'';
+  if(!/駅|车站|车站站台|railway station|train station/i.test(label))return 'main';
+  let title='';
+  try{title=decodeURIComponent((pic.page||pic.url).split('/').at(-1))}catch{}
+  if(/駅弁|弁当|べんとう|わっぱめし|駅そば|丼|ラーメン|麺|定食|弁當|ekiben|bento|noodles|rice.ball|food|burger|スタンプ|記念切符|駅スタンプ|ポスター|地図|案内図|広告/i.test(title))return 'other';
+  if(/illumination|イルミネーション|電飾|ライトアップ/i.test(title))return 'lights';
+  return 'main';
+}
+export function assortedPhotos(list){
+  const groups=new Map(),seen=new Set();
+  for(const photo of list){
+    const kind=forScene(photo);
+    if(!photo?.url||seen.has(photo.url)||kind==='other')continue;
+    seen.add(photo.url);
+    const label=String(photo.caption||'');
+    const scene=kind==='lights'?'夜灯':label.split(' · ').slice(1).join(' · ')||'场景';
+    const same=groups.get(scene)||[];
+    if(same.length&&kind==='lights')continue;
+    if(same.length>=2&&/狮子像|站牌|检票口|售票处|站台/.test(scene))continue;
+    same.push(photo);groups.set(scene,same);
+  }
+  const result=[];
+  for(let i=0;i<14;i++)for(const group of groups.values())if(group[i])result.push(group[i]);
+  return result;
+}
+export async function completeNamedPhotos(records,known,read,signal){
+  const tasks=records.filter(({place})=>place[5]&&(known.get(place[0])||[]).length<5&&
+    !/个人|住宅|家里|酒店附近|待定|住处|我家|自宅|私宅|民宅|附近|公寓号/.test(place[6]||place[1])).slice(0,18);
+  async function work(){
+    while(tasks.length&&!signal.aborted){
+      const {place,aliases=[]}=tasks.shift(),id=place[0];
+      const names=[...new Set([place[6],...aliases,place[1]].map(tidy).filter(n=>commonsWord.test(n)&&
+        !/^\d+$|[:;=]|^hotel$|^station$|^airport$|^viewpoint$|^terminal \d+$/i.test(n)))].slice(0,3);
+      const candidates=known.get(id)||[],seen=new Set(candidates.map(p=>p.page));
+      const categories=await catalogTerms(names,read,signal);
+      const terms=categories.map(label=>({label,category:true})).concat(names.filter(n=>!categories.includes(n)).map(label=>({label,category:false})));
+      for(const {label,category} of terms){
+        if(signal.aborted||assortedPhotos(candidates).length>=12)break;
+        const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',
+          ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:'26'}:
+            {generator:'search',gsrnamespace:'6',gsrlimit:'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
+          prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories',iiurlwidth:'960'});
+        const data=await read(u,signal).catch(()=>null);
+        for(const row of (data?.query?.pages||[]).sort((a,b)=>a.index-b.index)){
+          const photo=namedPhoto(row,place,[...names,...categories]);
+          if(!photo||seen.has(photo.page))continue;
+          candidates.push(photo);seen.add(photo.page);
+        }
+        if(candidates.length)known.set(id,assortedPhotos(candidates));
+      }
+    }
+  }
+  await Promise.all([work(),work(),work()]);
+}
+
+// A public property's access page can locate a branch which has no open map
+// label. Match the entire Japanese street address, not the nearest station or
+// the centre of the embedded map. Use only the property's own coordinate pair.
+const addressKey=x=>tidy(x).replace(/^(?:(?:日本|JAPAN)[、, ]*)?(?:〒?\d{3}-?\d{4})?/i,'')
+  .replace(/\s/g,'').replace(/[−‐―－]/g,'-').replace(/丁目|番地?/g,'-').replace(/号$/,'');
+const mapFor=link=>propertyGallery(link).replace(/gallery\.html$/,'rtmap.html');
+export function lodgingPoint({page,html},place,address){
+  if(!page||mapFor(page)!==page||!html)return;
+  const title=tidy(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]).split(/地図・アクセス|【楽天/)[0].trim();
+  const local=place[6]||place[1],street=addressKey(address);
+  if(!title||idKey(title)!==idKey(local)||street.length<8||!/(都|道|府|県).{1,15}(区|市|町|村|郡).+\d/.test(street))return;
+  const locations=[...html.matchAll(/<li\b[^>]{0,350}data-locate=["']hotel-address["'][^>]*>[\s\S]{0,450}?<dd[^>]*>([^<]{4,130})<\/dd>/gi)];
+  if(locations.length!==1||addressKey(locations[0][1])!==street)return;
+  const readKey=key=>{
+    const matches=[...html.matchAll(/<input\b[^>]{1,400}>/gi)].map(m=>m[0]).filter(v=>v.includes('name="'+key+'"')&&v.includes('type="hidden"'));
+    if(matches.length!==1)return NaN;
+    return Number(matches[0].match(/\bvalue="(\d{2,3}\.\d{4,16})"/)?.[1]);
+  };
+  const x=readKey('longitude'),y=readKey('latitude');
+  if(!(x>=122&&x<=154&&y>=24&&y<=46))return;
+  return {name:local,id:place[0],labels:[...new Set([local,place[1]])],matched:title,xy:[x,y],reference:page};
+}
+
+export async function locateLodgings(shape,ground,signal,request=fetch){
+  const jobs=[];
+  for(const place of shape.places){
+    const [id,,,kind]=place;
+    if(!/住宿|旅馆|酒店|旅館|ホテル|宾馆|民宿|hotel|inn|ryokan/i.test(kind)||ground.points?.some(v=>v.id===id))continue;
+    const p=shape.profiles.find(p=>p.id===id);
+    if(!p?.address)continue;
+    const refs=p.sources.split(',');
+    const links=[...p.albums||[],...p.photos.map(t=>t.page),...p.links.map(x=>x[1]),...shape.sources.filter(s=>refs.includes(s[0])).map(s=>s[2])];
+    const maps=[...new Set(links.map(mapFor).filter(Boolean))];
+    if(maps.length===1)jobs.push([place,p.address,maps[0]]);
+    if(jobs.length>=5)break;
+  }
+  if(!jobs.length||signal.aborted)return;
+  const stop=AbortSignal.any([signal,AbortSignal.timeout(5200)]);
+  const records=await Promise.allSettled(jobs.map(async([place,address,page])=>{
+    const record=await readPropertyPage(page,stop,request);
+    return lodgingPoint(record,place,address);
+  }));
+  for(const r of records){
+    if(signal.aborted)return;
+    if(r.status==='fulfilled'&&r.value)(ground.points??=[]).push(r.value);
+  }
+}

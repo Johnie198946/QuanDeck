@@ -2,10 +2,16 @@ import {desktopHost} from '../../integration/desktop';
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute} from '../noteMap';
 import type {LonLat} from './atlasProjection';
 
-export interface PublicPath {points:LonLat[];mode:string;schematic:boolean;leg:number}
+export const railSource='https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html';
+export const railCredit='国土交通省「国土数値情報（鉄道）2025」加工';
+export const railLicence='https://creativecommons.org/licenses/by/4.0/';
+export interface PublicPath {railway?:string;points:LonLat[];mode:string;schematic:boolean;leg:number}
 export interface TripPin {label:string;lat:number;lon:number;visits:number[]}
+export const associationRecord=(source?:string)=>!!source&&/^https:\/\/www\.japan47go\.travel\/ja\/detail\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(source);
+export const lodgingRecord=(source?:string)=>!!source&&/^https:\/\/travel\.rakuten\.co\.jp\/HOTEL\/[1-9]\d{1,7}\/rtmap\.html$/.test(source);
 export function usableOpenPoint(p:GoogleNotePoint):p is GoogleNotePoint&{lat:number;lon:number}{
-  return !!p.openSource&&!p.placeId&&/^https:\/\/(?:www\.openstreetmap\.org\/(?:node|way|relation)\/\d+$|(?:[a-z]{2}\.wikipedia|www\.wikidata)\.org\/wiki\/)/.test(p.openSource)
+  return !!p.openSource&&!p.placeId&&(p.openSource===railSource||
+    ((associationRecord(p.openSource)||lodgingRecord(p.openSource))&&p.lat!>=24&&p.lat!<=46&&p.lon!>=122&&p.lon!<=154)||/^https:\/\/(?:www\.openstreetmap\.org\/(?:node|way|relation)\/\d+$|(?:[a-z]{2}\.wikipedia|www\.wikidata)\.org\/wiki\/)/.test(p.openSource))
     &&Number.isFinite(p.lat)&&Math.abs(p.lat!)<=85.05&&Number.isFinite(p.lon)&&Math.abs(p.lon!)<=180;
 }
 // An ordered list keeps the return visit. The marker at the original location
@@ -23,7 +29,13 @@ export function publicTripLayers(route:GoogleNoteRoute){
     const a=stops[l.from],b=stops[l.to];
     if(!a||!b||l.googleOnly||!usableOpenPoint(a)||!usableOpenPoint(b)||a.lon===b.lon&&a.lat===b.lat)continue;
     const mode=l.mode==='bicycling'?'cycling':l.transitMode==='RAIL'?'rail':l.transitMode==='BUS'?'bus':l.mode;
-    paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true});
+    const track=l.railway;
+    const joins=(p:LonLat,q:GoogleNotePoint)=>Math.hypot((p[0]-q.lon!)*Math.cos(p[1]*Math.PI/180),p[1]-q.lat!)<.006;
+    if(mode==='rail'&&l.mode==='transit'&&track?.edition==='N02-25'&&Array.isArray(track.points)&&track.points.length>=2&&
+        track.points.length<=640&&track.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>120&&p[0]<154&&p[1]>20&&p[1]<47)&&
+        joins(track.points[0],a)&&joins(track.points.at(-1)!,b)){
+      paths.push({leg,mode,points:track.points,railway:track.line,schematic:false});
+    }else paths.push({leg,mode,points:[[a.lon,a.lat],[b.lon,b.lat]],schematic:true});
   }
   return {pins,missing,paths};
 }
@@ -31,7 +43,7 @@ const tracks=new Map<string,Promise<LonLat[]>>();
 const close=(a:LonLat,b:LonLat)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.014;
 export async function publicPath(path:PublicPath):Promise<PublicPath>{
   const lookup=desktopHost()?.atlasArtTrack;
-  if(!lookup||path.mode==='transit')return path;
+  if(!path.schematic||!lookup||path.mode==='transit')return path;
   const [from,to]=path.points;
   const mode=path.mode;
   const key=JSON.stringify([from,to,mode]);

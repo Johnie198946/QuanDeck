@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
 import {readTravelReceipt,publicLink} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
-import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck} from './app/travel-gallery.mjs';
+import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck,probePictures} from './app/travel-gallery.mjs';
 import {planAudit,requestedDays,mergeReview,assess} from './app/travel-review.mjs';
 import {shapePictures} from './app/travel-sight.mjs';
 import {photoWindow} from './app/travel-window.mjs';
@@ -116,12 +116,14 @@ test('alternate sources depend on displayed photos rather than the number of URL
   },{probe:async links=>{
     assert.ok(links.every(pair=>pair.length===2&&pair[1]===link));
     seen.push(links.map(([url])=>url));
-    return links.map(([url])=>/star-(?:0|10|4\d)\.jpg$/.test(url));
+    return links.map(([url])=>/star-(?:0|10|21|4\d)\.jpg$/.test(url));
   }}));
-  assert.deepEqual(seen.map(x=>x.length),[12,7]);
+  assert.deepEqual(seen.map(x=>x.length),[12,7,3]);
+  assert.deepEqual(seen[2],[21,22,23].map(i=>pic(i).url));
   assert.equal(asked.length,3);
-  assert.deepEqual(out.shape.profiles.map(p=>p.photos.length),[2,5]);
-  assert.deepEqual(out.shape.profiles[0].candidates.map(c=>c.url),[21,22,23].map(i=>pic(i).url));
+  assert.deepEqual(out.shape.profiles.map(p=>p.photos.length),[3,5]);
+  assert.equal(out.shape.profiles[0].candidates,undefined);
+  assert.deepEqual(out.shape.profiles[0].photos.map(p=>p.url),[0,10,21].map(i=>pic(i).url));
   assert.doesNotMatch(JSON.stringify(out.shape.profiles),/star-(?:1|11)\.jpg/);
   assert.equal(out.shape.profiles[1].candidates,undefined);
 });
@@ -508,4 +510,65 @@ test('chain stores need a matching public branch record, with bounded numeric lo
     assert.deepEqual((await run(result)).map(p=>p.id),['t']);
   }
   assert.deepEqual((await run({elements:[a]},geo('晴浜駅','青明県',31,[139.5,36.4],'station'))).map(p=>p.id),['t','x']);
+});
+
+test('the same large JPEG published twice is filtered within one place, without keeping a global listener',async()=>{
+  let listener=null,filter;
+  const sender={id:18,session:{webRequest:{onCompleted(f,l){listener=l||null;filter=f}}}};
+  const photos=i=>({url:'https://example.org/album/'+i+'.JPG',page:'https://example.org/park',
+    caption:i===1?'冬季积雪中的东城海岸公园':'冬季的东城海岸公园'});
+  const p={id:'p',photos:[],candidates:[1,2,3,4,5].map(photos)};
+  p.candidates[4].caption='东城海岸公园游客中心外观';
+  const probe=links=>probePictures(sender,links,async()=>{
+    assert.deepEqual(filter,{urls:['https://example.org/*'],types:['image']});
+    for(const [i,[url]] of links.entries()){
+      listener({url,resourceType:'image',webContentsId:i===2?98:18,statusCode:200,
+        responseHeaders:{'content-type':['image/jpeg'],'content-length':[i===3?'405005':'405200']}});
+    }
+    return links.map(()=>true);
+  });
+  await checkCandidates([p],probe,new Map());
+  assert.deepEqual(p.photos.map(v=>v.url),[1,3,4,5].map(i=>photos(i).url));
+  assert.equal(listener,null);
+  await assert.rejects(probePictures(sender,[[photos(1).url]],async()=>{throw Error('closed')}));
+  assert.equal(listener,null);
+});
+
+test('a compound bath requires an exact local name, city and prefecture. Trail markers do not merge with the entrance',()=>{
+  const inn='海岸温泉山の湯',area='海岸県松川市',q={japan:true,name:inn,kind:'温泉住宿',area};
+  const row=geo(inn,'海岸県',7,[139,35],'public_bath');row.properties.city='松川市';
+  assert.equal(selectPublicPoint([row],q)?.matched,inn);
+  assert.equal(selectPublicPoint([row],{...q,area:'海岸県山川市'}),undefined);
+  assert.equal(selectPublicPoint([row],{...q,name:'新'+inn}),undefined);
+  const name='第一雪山橋梁ビューポイント';
+  const pin=(suffix,type='viewpoint')=>geo(name+suffix,'海岸県',8,[139,35],type);
+  const point={...q,name:name+'C地点',kind:'铁道摄影'};
+  assert.equal(selectPublicPoint([pin('A地点')],point),undefined);
+  assert.equal(selectPublicPoint([pin('C地点')],point)?.matched,point.name);
+  assert.equal(selectPublicPoint([pin('C地点','bridge')],point),undefined);
+  assert.equal(selectPublicPoint([pin('入口')],{...point,name:name+'入口'}),undefined);
+  assert.equal(selectPublicPoint([pin('入口','trailhead')],{...point,name:name+'入口'})?.matched,name+'入口');
+});
+
+test('a single cost follow-up only sees the missing nights and never totals a floor rate or duplicates a price',async()=>{
+  const q=input('plan','3天散步'),seen=[];
+  const inn='海星旅館';
+  const data={...base,places:[['h',inn,'北町','旅馆','看海','s1',inn]],
+    profiles:[{id:'h',photos:Array.from({length:5},(_,i)=>pic(i))}],
+    days:[{...day('北岸'),base:inn},{...day('南岸'),base:inn},day('返程')]};
+  const out=await composeStudio(q,deps(req=>{
+    seen.push(req.prompt);
+    if(seen.length===1)return success(req,data);
+    if(req.prompt.includes('只核查以下缺价')){
+      assert.doesNotMatch(req.prompt,/3天散步/);
+      assert.match(req.prompt,/d2_stay/);
+      return success(req,{prices:[['d1_stay',7100,8300,'JPY','room','单人房含税参考',link],
+        ['d2_stay',7600,7600,'JPY','room','单人房7600円起',link]],
+        leads:[['d2_stay','单人房 7600 日元起，未给上限',link]]});
+    }
+    return success(req,{prices:[]});
+  }));
+  assert.equal(seen.filter(s=>s.includes('只核查以下缺价')).length,1);
+  assert.deepEqual(out.budget.prices.map(p=>p.key),['d1_stay']);
+  assert.deepEqual(out.budget.missing.map(p=>[p.key,p.lead,p.leadUrl]),[['d2_stay','单人房 7600 日元起，未给上限',link]]);
 });

@@ -1,5 +1,7 @@
 // Look up public data by the local names in the returned itinerary.
 // No requests contain the prompt, personal notes, cookies or credentials.
+import {describeScene,completeNamedPhotos,assortedPhotos} from './travel-albums.mjs';
+import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {depictedPhotos} from './note-place-guide.mjs';
 import {seasonFiles,snowPattern} from './travel-season.mjs';
@@ -12,7 +14,7 @@ const min=x=>/^\d\d:\d\d$/.test(x)?Number(x.slice(0,2))*60+Number(x.slice(3)):Na
 const clean=s=>jp(s).replace(/\s+/g,'').replace(/(?:駅|站)$/u,'');
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!['ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{
@@ -67,6 +69,14 @@ async function disambiguate(all,places,matched,signal){
  }
  return extra
 }
+// Query the prefecture-qualified title in the same batch as the station.
+// A bare station name can resolve to a disambiguation page OR a namesake in
+// a different prefecture. Only accept a qualifier present in the source POI.
+export function stationArticle(name,region){
+ if(!/^[一-鿿ぁ-んァ-ヶ々ー]{1,20}駅$/.test(name))return '';
+ const district=japanStation(jp(region).replace(/^日本[\s、,·]*/,''),[]).match(/^(?:北海道|東京都|大阪府|京都府|[一-鿿々]{2,3}県)/)?.[0];
+ return district?name+' ('+district+')':'';
+}
 async function gallery(places,signal,winter=false){
  const output=[],pairs=places.slice(0,21).map((p,index)=>({id:p?.[0],name:jp(p?.[6]||p?.[1]),origin:jp(p?.[1]),index})).filter(x=>x.name);
  const languages=new Map();
@@ -75,11 +85,12 @@ async function gallery(places,signal,winter=false){
   const site=/[ぁ-んァ-ヶ]|[駅見宮橋湯沢銀宿渓込邸楽島ヶ]/.test(local)||/[県区郡温泉東京]|日本/.test(places[pair.index]?.[2])?'ja':/[\u4e00-\u9fa5]/.test(local)?'zh':'en';
   if(!languages.has(site))languages.set(site,[]);
   const variant=local.replace(/(?:ビューポイント|展望台|观景点|観景台|撮影ポイント|ビュースポット|觀景台|拍摄点| viewpoint)$/i,'').trim();
-  languages.get(site).push({...pair,variant})
+  const specific=site==='ja'&&stationArticle(local,places[pair.index]?.[2]);
+  languages.get(site).push({...pair,variant,specific})
  }
  for(const [lang,group]of languages){
   async function look(all){
-  const titles=[...new Set(all.flatMap(p=>[p.name,p.variant]).filter(Boolean))];
+  const titles=[...new Set(all.flatMap(p=>[p.name,p.specific,p.variant]).filter(Boolean))].slice(0,48);
   const url=wikiQ(lang+'.wikipedia',{prop:'coordinates|pageimages|info|pageprops',titles:titles.join('|'),redirects:'1',piprop:'name|thumbnail',pithumbsize:'540',inprop:'url',pilimit:'40',colimit:'40'});
   const result=await obj(url,signal).catch(()=>null);
   const {pages=[],redirects=[],normalized=[]}=result?.query||{};
@@ -91,7 +102,7 @@ async function gallery(places,signal,winter=false){
   };
   for(let pair of all){
    const region=places[pair.index]?.[2];
-   const exact=byTitle(pair.name,region);
+   const exact=pair.specific&&byTitle(pair.specific,region)||byTitle(pair.name,region);
    const page=exact||byTitle(pair.variant,region);
    if(!page||!page.fullurl)continue;
    const precise=!!exact;
@@ -252,9 +263,10 @@ export async function enrich(shape,signal,progress=()=>{},winter=false,previousP
  winter=!!winter||snowPattern.test([shape.title,shape.answer,...days.map(d=>d.name)].join(" "));
  const photoTask=gallery(places,signal,winter).then(v=>{out.media=v;progress('media',v.filter(p=>p.image).length)}).catch(()=>{});
  const isJP=evidence.some(r=>/\.jreast\.co\.jp|\.go\.jp|\.or\.jp|\.lg\.jp/.test(r[2]))||/日本/.test(shape.area||'');
- const pointsTask=photoTask.then(()=>publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj,previousPoints))
+ const pointsTask=photoTask.then(()=>publicStops(shape,out.media,isJP,japanStation,signal,undefined,obj,previousPoints,publicText))
    .then(points=>{out.points=points;progress('points',points.length)}).catch(()=>{});
  if(isJP&&days.length&&Number.isFinite(Date.parse(shape.start+'T12:00Z'))){
+   const fares=datedRailSearch(days,shape.start,places,japanStation,publicText,signal,progress).catch(()=>()=>[]);
    const hols=await holidays(signal).catch(()=>new Map());
    if(hols.size)out.feed='https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html';
    const tasks=[];
@@ -276,7 +288,10 @@ export async function enrich(shape,signal,progress=()=>{},winter=false,previousP
     }
    }
    await Promise.all([worker(),worker()]);
-   await connectionAlternates(out,days,AbortSignal.any([signal,AbortSignal.timeout(7100)]))
+   const alternatives=connectionAlternates(out,days,AbortSignal.any([signal,AbortSignal.timeout(7100)]));
+   const [resolveFares]=await Promise.all([fares,pointsTask]);
+   out.tickets=resolveFares(out.points||[]);
+   await Promise.all([alternatives,pricePublishedServices(shape,out,japanStation,publicText,signal).catch(()=>{})]);
  }
  await Promise.all([photoTask,busTask,pointsTask]);
  return {...out,rail:out.rail.sort((a,b)=>a.i-b.i||a.k-b.k)}
@@ -471,7 +486,7 @@ export async function listedWindows(leg,date,places,hols,signal){
    const v=columnService(html,from,to,x.train,x.dep);
    if(!v||result.some(y=>y.train===v.train&&y.dep===v.dep))continue;
    const ver=x.url.match(/\/(\d{2})(\d\d)\//);
-   result.push({...v,from,to,url:x.url,station:r.board,calendar:off?'周末或节假日':'平日',holiday,forDay:date,
+   result.push({...v,from,to,url:x.url,station:r.board,boardName:board.find(y=>[y.lineDay,y.lineHoliday].includes(r.matrix))?.label,calendar:off?'周末或节假日':'平日',holiday,forDay:date,
     checkedRoute:true,serviceDay:'listed',reference:true,month:ver?'20'+ver[1]+'-'+ver[2]:''})
   }
  }
@@ -480,18 +495,20 @@ export async function listedWindows(leg,date,places,hols,signal){
 
 // Query only the Commons category attached to the matched article. An image of
 // another result in the same town is never used to fill gaps in this gallery.
-export async function commonsPictures(subjects,signal) {
+export async function commonsPictures(subjects,signal,records=[]) {
  const result=new Map();
- const work=subjects.filter(p=>p.precise&&/^Q\d{1,11}$/.test(p.entity)).slice(0,18);
- if(!work.length)return result;
- const wiki=await obj('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',format:'json',ids:work.map(x=>x.entity).join('|'),props:'sitelinks',sitefilter:'commonswiki'}),signal);
+ const work=subjects.filter(p=>(p.precise||p.scene)&&/^Q\d{1,11}$/.test(p.entity)).slice(0,18);
+ const identifiers=new Set(work.map(v=>v.id));
+ const more=completeNamedPhotos(records.filter(v=>!identifiers.has(v.place[0])),result,obj,signal);
+ if(!work.length){await more;return result}
+ const wiki=await obj('https://www.wikidata.org/w/api.php?'+new URLSearchParams({action:'wbgetentities',format:'json',ids:work.map(x=>x.entity).join('|'),props:'sitelinks',sitefilter:'commonswiki'}),signal).catch(()=>({}));
  async function next(){
   while(work.length&&!signal.aborted){
    const p=work.shift();
    const direct=await depictedPhotos(url=>obj(url,signal),p.entity).catch(()=>[]);
-   const named=direct.map(({url,source,credit})=>({url,page:source,credit,caption:p.matched}));
-   result.set(p.id,named);
-   if(named.length>=8)continue;
+   const named=direct.map(({url,source,credit})=>({url,page:source,credit,caption:describeScene(p.matched,decodeURIComponent(source).split('/').at(-1))}));
+   result.set(p.id,assortedPhotos(named));
+   if(result.get(p.id).length>=10)continue;
    const category=wiki.entities?.[p.entity]?.sitelinks?.commonswiki?.title;
    if(!/^Category:[^|{}\[\]<>#]{2,100}$/.test(category))continue;
    const query=wikiQ('commons.wikimedia',{generator:'categorymembers',gcmtitle:category,gcmtype:'file',gcmlimit:'24',
@@ -505,12 +522,12 @@ export async function commonsPictures(subjects,signal) {
     const lic=Plain(meta?.LicenseShortName?.value),artist=Plain(meta?.Artist?.value||meta?.Attribution?.value);
     const link=String(meta?.LicenseUrl?.value||'').replace(/^http:\/\//,'https://').replace(/^\/\//,'https://');
     if(!/^(?:CC BY(-SA)? [\d.]+|CC0|Public domain|PD)\b/i.test(lic)||(!artist&&/^CC BY/i.test(lic)))continue;
-    photos.push({url,page,caption:p.matched,credit:artist.slice(0,160)||'Wikimedia Commons',lic,
+    photos.push({url,page,caption:describeScene(p.matched,file.title),credit:artist.slice(0,160)||'Wikimedia Commons',lic,
       license:link.startsWith('https://creativecommons.org/')?link:page});
    }
-   result.set(p.id,[...named,...photos]);
+   result.set(p.id,assortedPhotos([...named,...photos]));
   }
  }
- await Promise.all([next(),next()]);
+ await Promise.all([more,next(),next()]);
  return result;
 }

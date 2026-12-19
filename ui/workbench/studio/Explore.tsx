@@ -2,10 +2,10 @@ import {useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
-import {nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import {editStudio,setFavorite} from '../../../src/data/studioStore';
-import {publicImageLink} from '../../../src/data/outcomePictures';
-import {TripMap} from '../TripMap';
+import {Mark} from './StudioTools';
+import {compactDate} from './Schedule';
 import {Gallery,Picture,useGuide} from './Pictures';
 import {useStudio,message} from './context';
 
@@ -32,63 +32,81 @@ export function PlaceTile({place}:{place:StudioPlace}){
       <span className={'qds-visual'+(loading?' qds-wave':'')}>
         <Picture photos={photos} alt={place.name}/>
         {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
-        {day>=0&&<b>{date?date.slice(5).replace('-','/'):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}
+        {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}
       </span>
       <strong>{place.name}</strong>
       <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
     </button>
     <Favorite place={place}/>
-    <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':visit?'调整安排':'安排')+place.name} onClick={()=>arrange(placeItem(place),pass?.day)}><Icon name={visit?'pencil':'plus'} size={15}/></button>
+    <button type="button" className="qds-round qds-add" aria-label={(pass?'添加停留 · ':visit?'调整安排':'安排')+place.name} onClick={()=>arrange(placeItem(place),pass?.day)}><Icon name={visit?'calendar':'plus'} size={15}/></button>
   </article>;
 }
 
-export function Explore({saved=false}:{saved?:boolean}){
-  const {places,studio,ask,busy,go,open}=useStudio();
-  const [word,input]=useState(''),[group,choose]=useState(''),[limit,more]=useState(6);
-  const [map,toggle]=useState(false);
-  const [focus,select]=useState<string>();
-  const [round,pick]=useState('');
+export interface ExploreState {word?:string;group?:string;limit?:number;round?:string;rows?:boolean;filter?:string;keys?:string[]}
+export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState}){
+  const {places,studio,ask,busy,go}=useStudio();
+  const [word,input]=useState(memory.word||''),[group,choose]=useState(memory.group||''),[limit,more]=useState(memory.limit||6);
+  const [rows,layout]=useState(!!memory.rows),[filter,find]=useState(memory.filter||'');
+  const [narrow,show]=useState(!!filter);
+  const [history,recall]=useState(false),[round,pick]=useState(memory.round||'');
   const rounds=[...studio.turns].reverse().filter(t=>t.result?.shape.places.length);
-  const active=saved?places.filter(p=>studio.favorites.includes(p.key)):round?places.filter(p=>p.turn===round||p.rounds?.includes(round)):places;
+  const current=rounds.find(t=>t.id===round);
+  const ranked=useMemo(()=>discoveryOrder(places,current?.question||studio.seed),[places,current,studio.seed]);
+  const active=saved?places.filter(p=>studio.favorites.includes(p.key)):current?ranked.filter(p=>p.turn===round||p.rounds?.includes(round)):ranked;
   const regions=[...new Set(active.map(p=>p.region).filter(Boolean))];
-  const visible=group&&regions.includes(group)?active.filter(p=>p.region===group):active;
-  const list=visible.slice(0,limit),selected=list.find(p=>p.key===focus);
-  const items=useMemo(()=>list.map(placeItem),[places,limit,group,saved,round,studio.favorites]);
-  return <section className="qds-pad">
-    <div className="qds-section-head"><h2>{saved?'我想去的地方':'探索目的地'}</h2>
+  const groups=regions.length>4?[...new Set(active.map(p=>p.kind).filter(Boolean))]:regions;
+  const query=filter.trim().toLocaleLowerCase();
+  const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
+    (!query||[p.name,p.local,p.region,p.kind,p.summary].join(' ').toLocaleLowerCase().includes(query)));
+  const list=visible.slice(0,limit);
+  useLayoutEffect(()=>{Object.assign(memory,{word,group,limit,round,rows,filter,keys:visible.map(p=>p.key)})},[memory,word,group,limit,round,rows,filter,visible]);
+  function reset(){choose('');more(6);find('');show(false);pick('')}
+  return <section className="qds-pad qds-explore">
+    <div className="qds-heading"><h2>{saved?'想去清单':'探索目的地'}</h2>
       <div className="qds-actions">
-        {!saved&&rounds.length>1&&<select aria-label="探索记录" value={round} onChange={e=>{pick(e.target.value);choose('');more(6)}}>
-          <option value="">全部探索</option>{rounds.map(t=><option value={t.id} key={t.id}>{t.question.slice(0,21)}</option>)}
-        </select>}
-        {list.length>0&&<button type="button" className="qds-action" aria-pressed={map} onClick={()=>toggle(!map)}>
-          <Icon name={map?'list-bullets':'map'} size={15}/>{map?'看列表':'看地图'}</button>}
+        {!saved&&<button className="qds-icon" title="探索记录" aria-label="探索记录" type="button" aria-expanded={history}
+          onClick={()=>recall(!history)}><Mark name="history" size={16}/></button>}
+        <button type="button" className="qds-btn" disabled={!visible.length} onClick={()=>go('map')}><Icon name="map" size={15}/>看地图</button>
       </div>
     </div>
+    {history&&<div className="qds-rounds">
+      {!rounds.length&&<p>找到的地点会按每次提问保存在这里。</p>}
+      {rounds.map(t=><button type="button" key={t.id} onClick={()=>{reset();pick(t.id);recall(false)}}>
+        <span>{t.question}</span><small>{t.result?.shape.places.length} 处</small>
+      </button>)}
+    </div>}
     {!saved&&<form className="qds-discover" onSubmit={e=>{
-      e.preventDefault();if(!busy){ask('explore',word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');input('');choose('');pick('');more(6)}
-    }}><Icon name="ask-ai" size={18}/><input aria-label="说说想玩什么" value={word} onChange={e=>input(e.target.value)}
-      placeholder="说说想玩的，比如看落日、逛老街、少走路…" maxLength={2800}/>
-      <button className="qr-primary-action" disabled={busy}>{busy?'查找中':!word.trim()&&list.length?'再找一批':'帮我找'}<Icon name="arrow-right" size={14}/></button>
+      e.preventDefault();if(!busy){ask('explore',word.trim()||'根据我们刚才的想法，再找 6 个合适的真实地点，不要重复。');input('');reset();recall(false)}
+    }}><Mark name="spark" size={16}/><input aria-label="说说想玩什么" value={word} onChange={e=>input(e.target.value)}
+      placeholder="说说想找的，比如拍车机位、小众温泉、少走路…" maxLength={2800}/>
+      <button className="qr-primary-action" disabled={busy}>{busy?'查找中':'帮我找'}<Icon name="arrow-right" size={14}/></button>
     </form>}
-    {saved&&active.length>0&&<div className="qds-section-head"><p>已选 {active.length} 处</p>
-      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','根据最新想法和已选地点排好每天的路线、交通和住宿，整理成完整手册。')}>用想去的地方排行程<Icon name="arrow-right" size={15}/></button></div>}
-    {regions.length>1&&<div className="qds-pills" role="group" aria-label="按地区查看">
-      {['',...regions].map(r=><button type="button" key={r} aria-pressed={group===r} onClick={()=>{choose(r);more(6)}}>{r||'全部'}</button>)}
+    {!saved&&<div className="qds-section-head qds-scope">
+      <button className="qds-text" type="button" onClick={()=>{reset();recall(false)}}><Icon name="chevron-left" size={12}/>{current?'全部探索':'全部地点'}</button>
+      <span>{current?.question||[active.length+' 处',rounds[0]?.result?.stats?.[0]?.provider].filter(Boolean).join(' · ')}</span>
+      <button className="qds-text" type="button" onClick={()=>go('sources')}>查看来源 <Icon name="chevron-right" size={12}/></button>
     </div>}
-    {map&&list.length>0&&<div className="qds-map qds-explore-map">
-      <TripMap items={items} scopeRoute={{from:list[0].point,stops:list.map(p=>p.point),mode:'walking',legs:[]}}
-        camera={{point:selected?.point,revision:selected?list.indexOf(selected)+1:0}} onFocus={point=>select(list.find(p=>p.point.label===point.label)?.key)}/>
-      {selected&&<button type="button" className="qds-action" onClick={()=>open(selected)}>查看{selected.name}<Icon name="arrow-right" size={14}/></button>}
-    </div>}
-    <div className="qds-grid">{list.map(place=><PlaceTile key={place.key} place={place}/>)}
+    <div className="qds-filters">
+      {active.length>0&&<><div className="qds-pills" role="group" aria-label="筛选地点">
+        {['',...groups].map(r=><button type="button" key={r} aria-pressed={group===r} onClick={()=>{choose(r);more(6)}}>{r||'全部'}</button>)}
+      </div>
+      {narrow&&<input type="search" aria-label="在结果中找" placeholder="在结果中找" value={filter} autoFocus onChange={e=>find(e.target.value)}/>}
+      <button type="button" className="qds-icon" aria-label="筛选已找到的地点" aria-pressed={narrow} onClick={()=>{show(!narrow);find('')}}><Icon name="search" size={15}/></button>
+      <button type="button" className="qds-icon" aria-label={rows?'图片视图':'列表视图'} onClick={()=>layout(!rows)}><Icon name={rows?'picture':'list-bullets'} size={15}/></button>
+      </>}
+      {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','根据最新想法和已选地点排好每天的路线、交通和住宿，整理成完整手册。')}>排行程<Icon name="arrow-right" size={15}/></button>:
+        <button type="button" className="qds-btn" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>去探索</button>)}
+    </div>
+    <div className="qds-grid" data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
       {busy&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
     </div>
     {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>more(limit+6)}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
-    {!list.length&&!busy&&<div className="qds-empty"><Icon name="map" size={26}/>
-      <h3>{saved?'把喜欢的地方留在这里':'先说说你期待的体验'}</h3>
-      {saved?<button type="button" className="qds-action" onClick={()=>go('explore')}>去探索<Icon name="arrow-right" size={15}/></button>:
-        <p>可以只给一个想法。查到的地点会连同实景、玩法和路线一起出现。</p>}</div>}
+    {!list.length&&!busy&&<div className="qds-empty">
+      {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
+      <h3>{active.length?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
+      {active.length?<button type="button" className="qds-action" onClick={reset}>清除筛选</button>:saved?<><p>在探索里点爱心，喜欢的地点就会出现在这里。</p>
+        <button type="button" className="qr-primary-action" onClick={()=>go('explore')}>去探索</button></>:<p>查到的地点会带上实景、玩法和路线。</p>}</div>}
   </section>;
 }
 
@@ -121,7 +139,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
       <Gallery key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={loading}/>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
-        <a href={pointUrl(place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{address||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
+        <a href={pointUrl(place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
         {play&&<><h3>{playTitle}</h3><p>{play}</p></>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
         {(p.intro||p.history||guide?.summary)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3><p>{p.intro||guide?.summary}</p>{p.history&&<p>{p.history}</p>}</>}
@@ -150,37 +168,50 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   </ModalDialog>;
 }
 
-export function Inspiration(){
-  const {note,studio,places,open,notify,ask,busy}=useStudio();
-  const [url,setUrl]=useState(''),[memo,change]=useState('');
-  const [term,searchFor]=useState(studio.turns.slice().reverse().find(t=>t.result?.shape.area)?.result?.shape.area||'');
+export function Inspiration({memory}:{memory:{key?:string;term?:string}}){
+  const {note,studio,result,places:all,open,notify,ask,busy,addMaterial}=useStudio();
+  const places=useMemo(()=>discoveryOrder(all,studio.seed),[all,studio.seed]);
+  const initial=subjectCover(places,studio.seed)?.place||places[0];
+  const defaultTerm=initial?inspirationQuery(initial,studio.seed):result?.shape.area||'';
+  const [entry,searchFor]=useState(memory.term),[key,pick]=useState(memory.key);
+  const focus=places.find(p=>p.key===key);
+  const term=entry??defaultTerm;
+  useLayoutEffect(()=>{memory.key=key;memory.term=entry},[memory,key,entry]);
   const q=encodeURIComponent(term.trim());
-  const shots=places.flatMap(p=>p.profile.photos.map((photo,i)=>({photo,p,i}))).sort((a,b)=>a.i-b.i);
-  return <section className="qds-pad">
-    <h2>找灵感</h2>
-    <div className="qds-discover"><Icon name="search" size={16}/><input aria-label="搜索照片或游记" value={term} onChange={e=>searchFor(e.target.value)} placeholder="搜地点、机位或玩法"/>
-      <a target="_blank" rel="noreferrer" href={'https://www.xiaohongshu.com/search_result?keyword='+q}>小红书 ↗</a>
-      <a target="_blank" rel="noreferrer" href={'https://www.google.com/search?tbm=isch&q='+q}>Google 图片 ↗</a></div>
-    <form className="qds-clip" onSubmit={e=>{
-      e.preventDefault();
-      const href=url.trim()?publicImageLink(url.trim()):'';
-      if(!href&&!memo.trim()||url&&!href){notify('请粘贴公开 HTTPS 原页，或记下你的想法。',true);return}
-      const title=memo.trim().slice(0,65)||(href?new URL(href).hostname:'');
-      if(href&&studio.clips.some(c=>c.url===href)){notify('这个链接已经收进来了。');return}
-      const clip={id:crypto.randomUUID(),url:href||'',title,body:memo.trim()};
-      void editStudio(note.id,(_,s)=>s.clips.push(clip)).then(()=>{setUrl('');change('');notify('已收进这篇笔记')},e=>notify(message(e),true));
-    }}>
-      <input aria-label="收藏的链接" type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="粘贴游记、地图或视频链接"/>
-      <input aria-label="灵感备注" value={memo} onChange={e=>change(e.target.value)} placeholder="喜欢哪一点？"/>
-      <button type="submit" className="qds-action"><Icon name="plus" size={14}/>收下</button>
-    </form>
+  const map=focus?pointUrl(focus.point):entry===undefined&&initial?pointUrl(initial.point):'https://www.google.com/maps/search/?api=1&query='+q;
+  const shots=(focus?[focus]:places).flatMap(p=>p.profile.photos.map((photo,i)=>({photo,p,i}))).sort((a,b)=>a.i-b.i);
+  const refs=[...new Map(studio.turns.flatMap(t=>t.result?.shape.sources.map(([,name,url])=>[url,name] as const)||[])).entries()];
+  return <section className="qds-pad qds-ideas">
+    <div className="qds-heading"><h2>旅行灵感</h2><button type="button" className="qr-primary-action" onClick={addMaterial}><Icon name="plus" size={14}/>存摘录</button></div>
+    <div className="qds-lookup">
+      <label><Icon name="search" size={17}/><input aria-label="搜索照片或游记" value={term} onChange={e=>{pick(undefined);searchFor(e.target.value)}} placeholder="搜地点、机位或玩法"/></label>
+      <div className="qds-actions">
+        <a target="_blank" rel="noreferrer" href={'https://www.xiaohongshu.com/search_result?keyword='+q}><Mark name="guide" size={14}/>小红书 <Icon name="external" size={11}/></a>
+        <a target="_blank" rel="noreferrer" href={'https://www.google.com/search?tbm=isch&q='+q}><Icon name="picture" size={15}/>Google 图片 <Icon name="external" size={11}/></a>
+        <a target="_blank" rel="noreferrer" href={'https://www.google.com/search?tbm=vid&q='+q}>视频 <Icon name="external" size={11}/></a>
+        <a target="_blank" rel="noreferrer" href={map}><Icon name="map-pin" size={14}/>地图 <Icon name="external" size={11}/></a>
+      </div>
+    </div>
+    <div className="qds-pills qds-topics">
+      {focus&&<button type="button" onClick={()=>{pick(undefined);searchFor(undefined)}}>全部实景</button>}
+      {places.map(p=><button key={p.key} type="button" aria-pressed={p.key===key}
+        onClick={()=>{const clear=p.key===key;pick(clear?undefined:p.key);searchFor(clear?undefined:inspirationQuery(p,studio.seed))}}>{p.name}</button>)}
+    </div>
+    <h3>我的摘录</h3>
+    {!studio.clips.length&&<div className="qds-empty"><Mark name="guide" size={20}/><b>记下喜欢的拍摄角度，或存一条路线</b>
+      <p>把链接或文字留在这里，排日程时一起参考。</p>
+      <button className="qds-btn" type="button" onClick={addMaterial}>添加第一条</button></div>}
     {studio.clips.map(c=><div className="qds-clip" key={c.id}>
       {c.url?<a target="_blank" rel="noreferrer" href={c.url}>{c.title} ↗</a>:<strong>{c.title}</strong>}
       <button type="button" disabled={busy} className="qds-action" onClick={()=>ask('explore','参考这条灵感，找到实际可以到访的地点，查实景和怎么去。'+c.body+' '+c.url)}>查地点</button>
       <button type="button" aria-label="移除这条灵感" onClick={()=>void editStudio(note.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>notify(message(e),true))}><Icon name="close" size={14}/></button>
     </div>)}
-    {shots.length?<div className="qds-grid qds-inspiration">{shots.map(({p,photo})=>
-      <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b></button>)}</div>:
-      <button className="qr-primary-action" disabled={busy} type="button" onClick={()=>ask('explore','根据我的想法和收集的灵感，查找适合的地方及实景。'+term)}>帮我找实景</button>}
+    {refs.length>0&&<details className="qds-sources qds-refs"><summary>规划时用过的资料 · {refs.length}</summary>{refs.map(([url,name])=>
+      <a key={url} href={url} rel="noreferrer" target="_blank">{name} ↗</a>)}</details>}
+    <div className="qds-section-head"><h3>{focus?focus.name+' · '+shots.length+' 张实景':'地点实景'}</h3>
+      <button className="qds-action" disabled={busy} type="button" onClick={()=>ask('explore','根据我的想法和收集的灵感，查找适合的地方及实景。'+term)}>帮我找实景 <Icon name="arrow-right" size={13}/></button>
+    </div>
+    {shots.length>0&&<div className="qds-grid qds-inspiration">{shots.map(({p,photo})=>
+      <button type="button" key={p.key+photo.url} onClick={()=>open(p,photo.url)}><span className="qds-visual"><Picture photos={[photo]} alt={photo.caption}/></span><b>{p.name}</b></button>)}</div>}
   </section>;
 }

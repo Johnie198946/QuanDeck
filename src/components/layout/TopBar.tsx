@@ -1,3 +1,4 @@
+import {WorkspaceDrawer,type DeskActions} from '../../../ui/workbench/WorkspaceDrawer';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import { useEffect, useState } from 'react';
 import { usePreferences } from '../../state/preferences';
@@ -21,7 +22,8 @@ const navigation: { page: MainPage; label: string; icon: IconName }[] = [
 
 type NavigationProps = { page: MainPage; onNavigate: (page: MainPage) => void };
 
-export function ProductNavigation({ page, onOpenTask, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
+export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSettings, onOpenReport, reportOpen, projects, offline, projectAttentionCount=0 }: NavigationProps & {
+  actions:DeskActions;
   onSettings: (section?:string) => void;
   onOpenTask:(projectId:string,taskId:string,itemId?:string)=>void;
   onOpenReport: () => void;
@@ -32,20 +34,25 @@ export function ProductNavigation({ page, onOpenTask, onNavigate, onSettings, on
 }) {
   const { preferences } = usePreferences();
   const workbench = document.documentElement.dataset.workbench === 'desktop';
+  const [drawer,show]=useState<'nav'|'add'>();
   const reportButton=<button className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
-        aria-current={reportOpen ? 'page' : undefined} onClick={onOpenReport}>工作汇报</button>;
+        aria-current={reportOpen ? 'page' : undefined} aria-label="工作汇报" title="工作汇报" onClick={onOpenReport}>{workbench&&<Icon name="chart" size={18}/>}<span>工作汇报</span></button>;
   return <aside className="qd-product-navigation">
-    <button className="qd-product-brand" type="button" onClick={() => onNavigate('home')} aria-label="QuanDeck 首页"><QuanDeckLogo /></button>
+    <button className="qd-product-brand" type="button" onClick={() => workbench?show('nav'):onNavigate('home')} aria-label={workbench?'展开导航':'QuanDeck 首页'} title={workbench?'展开导航':'首页'}><QuanDeckLogo compact={workbench}/></button>
     <nav aria-label="主导航">
-      {navigation.filter(item => !workbench || (item.page !== 'search' && item.page !== 'monitor')).map(item => <button type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
+      {navigation.filter(item => !workbench || (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} title={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
         aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
         <span className="qd-nav-glyph">
-          <NavigationGlyph name={item.icon} current={page === item.page && !reportOpen}/>
+          <NavigationGlyph name={item.icon} current={!workbench && page === item.page && !reportOpen}/>
         </span><span>{item.label}</span>
         {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
       </button>)}
     </nav>
-    {workbench && reportButton}
+    {workbench && <>{reportButton}<hr className="qr-rail-line"/><button type="button" className="qr-rail-new" title="新建" aria-label="新建" onClick={()=>show('add')}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 4h16v16H4zM7.5 12h9M12 7.5v9" /></svg></button>
+      {drawer&&<WorkspaceDrawer page={reportOpen?'report':page} createOnly={drawer==='add'} actions={actions} navigate={onNavigate} report={onOpenReport}
+        name={preferences.name} settings={()=>onSettings()} close={()=>show(undefined)} projects={projects.filter(p=>!p.project.deletedAt).length}/>}
+    </>}
     <div className="qd-rail-footer">
       {!offline && <RunningRailActivity projects={projects} onOpenTask={onOpenTask} onOpen={()=>onNavigate('monitor')}/>}
       {!workbench && reportButton}

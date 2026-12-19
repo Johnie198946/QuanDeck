@@ -1167,7 +1167,7 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
   const [plain,openPlain]=useState<string>();
   const [studioTarget,openStudio]=useState<string>();
@@ -1256,6 +1256,7 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
   const inEditor = !!selected && chosen.id === selected;
   const showLibrary = useCallback((event?: Event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string') returnId.current = event.detail;
+    else {returnId.current=undefined;setLibraryMode('notes')}
     setSelected(undefined);
     openPlain(undefined);openStudio(undefined);
     setFilter('');
@@ -1297,7 +1298,7 @@ export function NotesWorkspace({ library, onOpenWorkspaceSource, target, answerI
     {deleting && <ConfirmDialog destructive title={'删除「'+deleting.title+'」？'}
       text="这篇笔记、待办提醒、关联的灵感与笔记附件将一起删除。已发到项目的独立任务和其他笔记共用的附件会保留。"
       confirmLabel="删除笔记" onConfirm={()=>void confirmDelete()} onClose={()=>{if(!deleteBusy)setDeleting(undefined);}} busy={deleteBusy} error={deleteError}/>}
-    {reviewLayout && !inEditor ? <LibraryReview
+    {reviewLayout && !inEditor ? <LibraryReview indexRequested={noteIndex} projects={projects} onDesk={onDesk}
       mode={libraryMode} onMode={setLibraryMode} experience={searchSlot => <ExperienceDirectory projects={projects} searchSlot={searchSlot} state={directory} onChange={setDirectory}
         openSource={openSource} linkFor={sourceLink}/>}
       entries={allEntries} returnId={libraryMode === 'notes' ? returnId.current : undefined} onOpen={openFromLibrary}

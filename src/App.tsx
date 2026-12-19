@@ -85,6 +85,8 @@ function Workbench() {
 
   const [linkedTask,setLinkedTask]=useState<LinkedTask>();
   const [boardEntry, setBoardEntry] = useState<ProjectBoardEntry>();
+  const [noteIndex,showNoteIndex]=useState(false);
+  const [agendaVisit,visitAgenda]=useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
   const [taskListRequested, setTaskListRequested] = useState(false);
@@ -141,6 +143,7 @@ function Workbench() {
     setHomeTask(undefined);
     restoring.current=null;
     setSourceSchedule(undefined);
+    visitAgenda(0);
     setReportOpen(false);
     setBoardEntry(undefined);
     setPage(next);
@@ -439,8 +442,9 @@ function Workbench() {
   const mode=(view:MainPage)=>page===view ? 'visible' as const : 'hidden' as const;
   const reviewDesign = document.documentElement.dataset.workbench === 'desktop';
   const hideProductHeader = reviewDesign && ['home', 'notes', 'ideas', 'projects', 'monitor'].includes(activePage);
-  function openLibraryDestination(next: MainPage) {
-    if (reviewDesign && next === 'notes' && activePage === 'notes') {
+  function openLibraryDestination(next: MainPage,index=false) {
+    if (reviewDesign && next === 'notes') {
+      showNoteIndex(index);
       flushPreviewNavigation(() => {
         setSelectedNote(undefined);
         setNoteDraft(undefined);
@@ -459,7 +463,10 @@ function Workbench() {
     setReportOpen(true);
   }
   const reviewProject=resultReview && projects.find(p=>p.project.id===resultReview.projectId && !p.project.deletedAt);
-  const navigation = <ProductNavigation onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
+  const navigation = <ProductNavigation actions={{
+    project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
+    schedule:()=>{navigate('home');visitAgenda(n=>n+1)},tasks:()=>{navigate('home');setTaskListRequested(true)}
+  }} onOpenTask={openMonitoredTask} page={activePage} reportOpen={activePage === 'home' && reportOpen} onOpenReport={openWorkReport} projectAttentionCount={projectReminders.length} projects={projects} offline={runtimeOffline} onNavigate={openLibraryDestination} onSettings={section=>{setSettingsSection(section || "profile");setSettingsOpen(true);}} />;
   const renderDiscussion=(back:()=>void)=><ProjectAnalysisWorkspace key={snap.project.id} projectId={snap.project.id}
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
@@ -482,9 +489,9 @@ function Workbench() {
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
-        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
+        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {workspace ? <Workspace /> : <>
-          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome reportOpen={reportOpen} onCloseReport={() => {
+          {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);
             document.querySelector<HTMLButtonElement>('[data-work-report-nav]')?.focus();
           }} taskFocus={homeTask} taskListRequested={taskListRequested} onTaskListOpened={taskListOpened} initialSchedule={sourceSchedule} onOpenBoardTask={openBoard} projects={projects} onOpenNoteTodo={openNote} onOpenQuestion={(noteId,answerId)=>openNote(noteId,undefined,undefined,undefined,undefined,answerId)} onOpenProject={id => void openProject(id)} onOpenOutcome={id=>void openProject(id,'space')} onOpenIdea={id => openNote(id)} onOpenMonitor={id=>id ? inspectReminder(id) : openMonitor()} onCreateProject={()=>createProject()} onWriteNote={writeNote} /></PageRenderBoundary></Activity>}

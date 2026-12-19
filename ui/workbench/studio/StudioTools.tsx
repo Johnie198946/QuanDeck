@@ -1,0 +1,77 @@
+import {useRef,useState,type ReactNode} from 'react';
+import {Icon,type IconName} from '../../../src/components/ui/Icon';
+import {Popover} from '../../../src/components/ui/Popover';
+import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
+import {editStudio} from '../../../src/data/studioStore';
+import type {StudioMode,StudioTurn} from '../../../src/data/travelStudio';
+import {useStudio,message} from './context';
+import {AddMaterial,type Clip} from './AddMaterial';
+
+const glyphs={
+  body:'M6 2.5h8l4.5 4.6v14H6zM14 3v5h4M9 12h6M9 16h6',
+  guide:'M12 6c-3-2-5-2-10-2v15c5 0 7 0 10 2 3-2 5-2 10-2V4c-5 0-7 0-10 2v15',
+  saved:'M12 21C9 18.4 2 13 2 7.8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3C22 13 15 18.4 12 21Z',
+  history:'M3 11a9 9 0 1 1 2.1 6.9M3 5.5V11h5.5M12 7v5l3.3 2.1',
+  download:'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
+  panel:'M3 4.5h18v15H3zM10 4.5v15',
+  spark:'M14 4l2.2 6.5L22 13l-5.8 2.2L14 22l-2.5-6.8L5 13l6.5-2.5L14 4zM5 2v6M2 5h6',
+  more:'M5 12h.1M12 12h.1M19 12h.1'
+};
+export function Mark({name,size=16}:{name:keyof typeof glyphs;size?:number}){
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={name==='more'?2.4:1.7}><path d={glyphs[name]}/></svg>;
+}
+
+interface Choice {icon:IconName;name:string;run:()=>void;disabled?:boolean}
+export function Choices({name,trigger,options,up=false,button='qds-text'}:{name:string;trigger:ReactNode;options:Choice[];up?:boolean;button?:string}){
+  const [open,toggle]=useState(false);
+  const anchor=useRef<HTMLButtonElement>(null);
+  return <div className="qds-menu">
+    <button type="button" className={button} ref={anchor} aria-haspopup="dialog" aria-label={name} aria-expanded={open} title={name} onClick={()=>toggle(!open)}>{trigger}</button>
+    <Popover open={open} onClose={()=>toggle(false)} align={up?'left':'right'} label={name} className={'qds-options'+(up?' qds-options-up':'')}>
+      {options.map(v=><button type="button" key={v.name} disabled={v.disabled} onClick={()=>{toggle(false);anchor.current?.focus();v.run()}}>
+        <Icon name={v.icon} size={15}/>{v.name}
+      </button>)}
+    </Popover>
+  </div>;
+}
+export function ComposeAs({send,label='整理成'}:{send?:(mode:StudioMode)=>void;label?:string}){
+  const {ask,busy,studio}=useStudio();
+  const items:[StudioMode,string,IconName,string][]=[
+    ['write','可编辑文档','pencil','把我的想法、所选素材和对话整理成可编辑的完整文档。'],
+    ['plan','旅行手册','map','按我的想法和已选地点生成旅行手册，排好每天的路线、费用和换乘。'],
+    ['explore','探索地点','map-pin','按我的旅行偏好，找 6 个值得去的地点，附实景照片和具体玩法。']
+  ];
+  if(studio.kind==='travel')items.unshift(...items.splice(1,2));
+  return <Choices name={label} up={!!send} trigger={<>{send?<Mark name="body" size={14}/>:<Mark name="spark" size={14}/>}{label}<Icon name="chevron-down" size={12}/></>}
+    options={items.map(([mode,name,icon,q])=>({name,icon,disabled:busy,run:()=>send?send(mode):ask(mode,q)}))}/>;
+}
+export function History({choose,close}:{choose:(v:StudioTurn)=>void;close:()=>void}){
+  const {studio,go}=useStudio();
+  const drafts=studio.turns.filter(t=>t.result?.shape.document||t.result?.shape.days.length).reverse();
+  return <ModalDialog className="qds-modal qds-history" aria-label="成稿记录" onDismiss={close} dismissOnBackdrop>
+    <header><strong>成稿记录</strong><DialogCloseButton label="关闭" onClick={close}/></header>
+    <div className="qds-dialog-scroll">
+      {!drafts.length&&<p>整理成文档或手册后，可以在这里回看每一稿。</p>}
+      {drafts.map(t=><button key={t.id} type="button" onClick={()=>choose(t)}>
+        <Mark name={t.result!.shape.days.length?'guide':'body'}/>
+        <span>{t.result!.shape.title||t.question.slice(0,32)}
+          <small>{new Date(t.result!.at).toLocaleString('zh-CN')} · {t.applied?'已写入':'未应用'}</small>
+        </span><Icon name="chevron-right" size={16}/>
+      </button>)}
+    </div>
+    <footer><button className="qds-action" type="button" onClick={()=>{close();go('sources')}}>原稿与来源</button></footer>
+  </ModalDialog>;
+}
+export function Attach({close}:{close:()=>void}){
+  const {note,studio,notify}=useStudio();
+  async function save(clip:Clip){
+    try{
+      await editStudio(note.id,(_,draft)=>{
+        if(draft.clips.some(c=>clip.url?clip.url===c.url:!c.url&&c.body===clip.body))throw Error('已经在这篇笔记的素材里了');
+        draft.clips.push(clip);
+      });
+      close();notify('已添加到来源，下次提问时一同参考');
+    }catch(e){notify(message(e),true)}
+  }
+  return <AddMaterial existing={studio.clips} save={v=>void save(v)} close={close}/>;
+}

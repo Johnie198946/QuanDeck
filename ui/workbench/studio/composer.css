@@ -1,0 +1,117 @@
+.qds-start{
+  --qds-ease:var(--qr-in);container-type:inline-size;min-width:0;width:100%;color:var(--qr-copy);
+  font:400 14px/1.55 var(--qr-studio-font)
+}
+.qd-knowledge-page .qds-start h1{
+  margin:0 0 clamp(23px,3.7vh,44px);display:flex;align-items:center;justify-content:center;gap:10px;
+  line-height:1.34;font-size:clamp(27px,2.4vw,36px);letter-spacing:-1.5px;font-weight:665;color:var(--qr-copy)
+}
+.qds-quill{display:flex;width:56px;transform:rotate(-5deg)}
+.qds-quill svg{width:100%;height:auto}
+.qds-prompt{
+  background:white;border-radius:23px;border:1px solid #dededc;
+  padding:20px 17px 15px;box-shadow:0 5px 19px #1918110e,0 2px 5px #19181106;
+  transition:box-shadow .18s,border-color .18s;
+}
+.qds-prompt:focus-within{border-color:#b2b2af;box-shadow:0 5px 20px #19181113,0 2px 8px #19181108}
+.qds-start .qds-prompt textarea{
+  display:block;outline:none;border:none;resize:none;width:100%;padding:0 8px;border-radius:0;overflow-y:auto;
+  min-height:60px;max-height:180px;line-height:1.7;font-size:17px;font-weight:420;color:var(--qr-copy);box-shadow:none;background:none;
+}
+.qd-product-shell :is(.qds-start .qds-prompt,.qds-chat .qds-compose) textarea:focus-visible{outline:none}
+.qd-product-shell :is(.qds-start .qds-prompt,.qds-chat .qds-compose):has(textarea:focus-visible){
+  border-color:#898983;outline:1px solid #898983;outline-offset:-1px
+}
+@media(forced-colors:active){
+  .qd-product-shell :is(.qds-prompt,.qds-compose):has(textarea:focus-visible){outline:2px solid Highlight;outline-offset:2px}
+}
+.qds-start .qds-prompt textarea::placeholder{color:#919291}
+.qds-start .qds-prompt .qds-actions{gap:7px;min-height:35px;margin-top:11px;flex-wrap:nowrap}
+.qds-start .qds-prompt button.qds-action{
+  height:36px;padding:0 11px;min-height:0;background:none;color:#545453;gap:7px;font-size:14px;
+  font-weight:400;line-height:1.35;white-space:nowrap;
+}
+.qds-start .qds-prompt button.qds-action:where(:hover,:focus-visible){background:var(--qr-subtle);color:var(--qr-copy)}
+.qds-start .qds-prompt button.qds-attach{width:36px;padding:0;background:#f4f4f3;border-radius:50%;flex:none;color:var(--qr-copy)}
+.qds-start .qds-prompt .qds-direct{margin-left:auto}
+.qds-start .qds-prompt button.qds-attach:hover{background:#ececea}
+.qds-start .qds-prompt .qr-primary-action{
+  min-height:38px;padding:0 15px 0 17px;gap:10px;font-size:14px;font-weight:540;line-height:1;color:white;background:#1a1a19;
+}
+.qds-start .qds-prompt .qr-primary-action:hover{background:#343534}
+.qds-start .qds-prompt .qds-put{anchor-name:--qds-output}
+.qds-output-picker:popover-open{
+  position:fixed;inset:auto;position-anchor:--qds-output;top:anchor(bottom);left:anchor(left);position-try-fallbacks:flip-block, flip-inline;
+  margin:5px 0;padding:6px;box-shadow:0 10px 36px #1917131c;border:1px solid var(--qr-line);background:white;border-radius:14px;color:var(--qr-copy)
+}
+.qds-output-picker button{display:flex;align-items:center;width:100%;padding:7px 11px;gap:9px;border-radius:10px}
+.qds-output-picker button svg{width:24px;height:24px}
+.qds-output-picker button:hover{background:var(--qr-subtle)}
+.qds-local-draft{display:inline-flex;align-items:center;gap:6px;margin-inline:10px;font-size:11px;color:#787b77;white-space:nowrap}
+.qds-local-draft::before{content:"";width:6px;height:6px;border-radius:50%;background:#aaa}
+.qds-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+.qds-options>button{
+  --mid:#ab6c1a;display:flex;align-items:center;text-align:left;position:relative;gap:12px;border-radius:16px;
+  min-height:87px;padding:17px 14px;color:var(--qr-copy);background:#fff7e8;line-height:1.35;justify-content:start;overflow:hidden;
+}
+.qds-options>button:nth-child(2){background:#eff4ff;--mid:#46649b}
+.qds-options>button:nth-child(3){background:#fff1e7;--mid:#b4552a}
+.qds-options>button:nth-child(4){background:#f6f1fc;--mid:#8651aa}
+.qds-options>button>svg:first-child{width:clamp(36px,3.25vw,50px);height:auto;transition:transform .26s var(--qr-in)}
+.qds-options>button>svg:last-child{position:absolute;top:12px;right:11px;color:var(--mid);opacity:.76;rotate:-45deg}
+.qds-options>button:is(:hover,[aria-pressed=true]){transform:translateY(-2px);box-shadow:0 0 0 1px color-mix(in srgb,var(--mid) 35%,transparent) inset}
+.qds-options>button:hover>svg:first-child{transform:rotate(-5deg) scale(1.09)}
+.qds-options b,.qds-options small{display:block}
+.qds-options b{font-size:15px;font-weight:640;letter-spacing:-.14px}
+.qds-options small{font-size:12px;margin-top:5px;color:#65635f}
+.qds-inspire-prompt,.qds-attached{display:flex;align-items:center;gap:7px;margin-top:14px;min-height:32px;color:#858482;font-size:13px;line-height:1.5;flex-wrap:wrap}
+.qds-inspire-prompt button,.qds-attached button{display:flex;align-items:center;gap:7px;border-radius:23px;color:#656463;padding:7px 10px;background:#f7f7f6;font-size:13px;line-height:1.35}
+.qds-inspire-prompt button:hover,.qds-attached button:hover{background:#f1f1ee;color:#21211e}
+.qds-inspire-prompt svg{rotate:-45deg}
+dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
+.qds-add-source form{display:grid;gap:13px}
+.qds-add-source :is(header,footer){display:flex;align-items:center;justify-content:space-between}
+.qds-add-source form header{font-size:17px}
+.qds-add-source form footer span{font-size:12px;color:var(--qr-note)}
+.qds-add-source form :is(textarea,input){padding:11px 13px;border:1px solid var(--qr-line);border-radius:12px;min-width:0;width:100%;max-height:40vh}
+.qds-start.compact .qds-prompt{
+  border-radius:19px;display:flex;align-items:center;padding:12px 14px 12px 20px;gap:10px;
+  box-shadow:0 1px 3px #29211902;border-color:var(--qr-hairline);
+}
+.qds-start.compact .qds-prompt:focus-within{border-color:#c1bfba;box-shadow:0 3px 9px #19181107}
+.qds-prompt>b{display:inline-flex;align-items:center;gap:7px;flex:none;font-size:19px;letter-spacing:-.65px;font-weight:615;line-height:28px;padding:2px 15px 2px 0;border-right:1px solid var(--qr-hairline)}
+.qds-prompt>b svg{width:31px;height:28px}
+.qds-start.compact .qds-prompt textarea{flex:1;width:auto;min-height:28px;line-height:24px;max-height:112px;font-size:15px;padding:2px 3px}
+.qds-start.compact .qds-actions{margin-top:0;gap:7px}
+.qds-start.compact .qds-actions .qds-local-draft{font-size:12px}
+.qds-start.compact .qds-actions button.qds-action{padding:0 14px;border:1px solid var(--qr-hairline);font-size:13px;gap:6px;font-weight:520;color:var(--qr-copy)}
+.qds-start.compact .qds-actions button.qds-attach{border:0;width:36px;padding:0;border-radius:50%}
+.qds-start.compact .qds-actions button.qds-direct{background:#f5f5f4;border-color:transparent}
+.qds-start.compact .qds-actions .qr-primary-action{min-height:36px;font-size:13px;gap:7px;min-width:100px;font-weight:600;padding:0 14px}
+@container (max-width:880px){
+ .qds-start.compact .qds-prompt{flex-wrap:wrap;gap:10px}
+ .qds-start.compact .qds-prompt .qds-actions{flex-basis:100%;justify-content:flex-end}
+ .qds-start.compact .qds-prompt .qds-attach{margin-right:auto}
+ .qds-start.compact .qds-prompt .qds-direct{margin-left:0}
+}
+@container (max-width:807px){
+ .qds-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .qds-options>button{min-height:74px;padding:12px 16px}
+}
+@container (max-width:600px){
+ .qds-start .qds-local-draft{display:none}
+ .qds-start .qds-prompt{padding:14px 11px;gap:4px}
+ .qds-start .qds-prompt .qds-actions{gap:2px;flex-wrap:wrap}
+ .qds-start .qds-prompt button.qds-action:not(.qds-attach),.qds-start.compact .qds-actions button.qds-action:not(.qds-attach){padding:0 7px;font-size:12px}
+ .qds-start .qds-prompt .qr-primary-action,.qds-start.compact .qds-actions .qr-primary-action{font-size:13px;min-width:0;gap:4px;padding-inline:10px}
+ .qd-knowledge-page .qds-start h1{font-size:24px}
+ .qds-options>button{padding:10px;gap:6px}
+ .qds-options b{font-size:14px}
+ .qds-options small{font-size:11px}
+ .qds-options>button>svg:last-child{display:none}
+}
+@container (max-width:398px){
+ .qds-start .qds-prompt .qds-actions button.qds-action:not(.qds-attach)>svg{display:none}
+ .qds-options>button>svg:first-child{width:27px}
+ .qds-start.compact .qds-prompt{padding:10px}
+}

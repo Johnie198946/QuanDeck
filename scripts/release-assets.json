@@ -2,6 +2,11 @@
   "schema": 1,
   "assets": [
     {
+      "path": "src/assets/studio-covers.png",
+      "sha256": "a8b6427eb02bc9a27822726df070274aed5e4496ffe5d8cb53a4cb9bffff7937",
+      "category": "product-artwork"
+    },
+    {
       "path": "src/assets/obsidian-logo-gradient.svg",
       "sha256": "50e8a3956052e47fc8b8eab376cdcf86c76dfb87ad181524e6bda3b1b6dcaefb",
       "category": "product-brand"

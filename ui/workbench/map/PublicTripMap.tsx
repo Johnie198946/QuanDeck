@@ -1,17 +1,22 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {GoogleNoteRoute} from '../../../src/data/noteMap';
-import {publicTripLayers,publicPath,type PublicPath} from '../../../src/data/maps/publicTrip';
+import {publicTripLayers,publicPath,associationRecord,lodgingRecord,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
 import {PlaceMap} from './PlaceMap';
 
 // Only independently sourced points from the original request. Never overlay
 // Places details, recovered provider pins or Google directions on this layer.
 export function PublicTripMap({request,selected,onSelect}:{request:string;selected:number;onSelect?:(i:number)=>void}){
-  const {pins,missing,paths}=useMemo(()=>publicTripLayers(JSON.parse(request) as GoogleNoteRoute),[request]);
+  const {pins,missing,paths,usesRail,association,lodging}=useMemo(()=>{
+    const route=JSON.parse(request) as GoogleNoteRoute;
+    const layers=publicTripLayers(route);
+    return {...layers,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
+  },[request]);
   const [lines,draw]=useState(paths);
+  const [vector,usesVector]=useState(false);
   useEffect(()=>{
     let alive=true;
     draw(paths);
-    const queue=paths.length>18?[]:[...paths];
+    const queue=paths.length>18?[]:paths.filter(p=>p.schematic);
     async function next(){
       while(alive&&queue.length){
         const entry=await publicPath(queue.shift()!);
@@ -26,12 +31,16 @@ export function PublicTripMap({request,selected,onSelect}:{request:string;select
   const point=pins[Math.max(index,0)];
   const hasPreview=lines.some((v:PublicPath)=>v.schematic);
   return <div className="qd-public-trip">
-    <PlaceMap selected={point} stops={pins} stopIndex={index} local={false} frameStops paths={lines}
+    <PlaceMap selected={point} stops={pins} stopIndex={index} local={false} frameStops paths={lines} onVector={usesVector}
       numbers={pins.map(q=>q.visits.map(k=>k+1))} onSelect={k=>{
         const options=pins[k].visits,position=options.indexOf(selected);
         onSelect?.(options[(position+1)%options.length]);
       }}/>
     <span className="qr-map-source">{hasPreview&&'虚线为顺序示意　'}
+      {usesRail&&<><a href={railSource} title={railCredit} target="_blank" rel="noreferrer">国土交通省 N02-25 加工</a>{' '}<a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a> · </>}
+      {lodging&&<><a href="https://travel.rakuten.co.jp/" target="_blank" rel="noreferrer">楽天トラベル</a> · </>}
+      {association&&<><a href="https://www.japan47go.travel/" target="_blank" rel="noreferrer">JAPAN 47 GO</a> · </>}
+      {vector&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · </>}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></span>
     {missing.length>0&&<span className="qd-pending-points">{index===-1?'所选地点待定位':missing.length+' 处待定位'}</span>}
   </div>;

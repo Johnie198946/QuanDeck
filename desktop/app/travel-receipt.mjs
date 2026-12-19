@@ -42,6 +42,8 @@ export function readTravelReceipt(v) {
       play:text(p.play,900), season:text(p.season), hours:text(p.hours,380), fee:text(p.fee,380),
       transport:text(p.transport,550), booking:text(p.booking,350), tips:text(p.tips,420),
       sources:refs([ids,refs(p.sources)]), photos,
+      aliases:list(p.aliases).slice(0,2).map(s=>text(s,55)).filter(Boolean),
+      albums:list(p.albums).map(publicLink).filter(Boolean).slice(0,5),
       links:rows(p.links,6).map(([title,url])=>[text(title,80),publicLink(url)]).filter(x=>x[0]&&x[1])}
   });
   const events = arr => rows(arr,24).filter(e=>text(e[3])).map(e=>{

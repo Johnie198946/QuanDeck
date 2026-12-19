@@ -8,6 +8,8 @@ import type {PublicPath} from '../../../src/data/maps/publicTrip';
 import type { ReadingPlace, ReadingStop } from '../../../src/data/maps/readingPlace';
 import streets from '../reading-shanghai-map.svg';
 import './place-map.css';
+import {placeTripLabels} from './tripLabels';
+import {tripLayer,rasterLayer} from './tripTerrain';
 
 type Located = ReadingStop & {lat:number; lon:number};
 
@@ -27,10 +29,25 @@ export function isOnLocalMap(place: Located) {
 }
 
 type Props = {
-  numbers?:number[][];paths?:PublicPath[];
+  numbers?:number[][];paths?:PublicPath[];onVector?:(yes:boolean)=>void;
   selected: Located; stops: ReadingStop[]; stopIndex: number; local: boolean; frameStops?: boolean; onSelect: (index: number) => void;
 };
-export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,numbers,paths}: Props) {
+// A map with floating day tabs and a bottom place card has a smaller safe
+// viewport. Use the same insets on first fit, resize and "all stops".
+function routeInsets(map:L.Map) {
+  const style=getComputedStyle(map.getContainer()),size=map.getSize();
+  const value=(name:string)=>Number.parseFloat(style.getPropertyValue(name))||42;
+  const x=Math.min(value('--route-edge'),size.x/5);
+  return {paddingTopLeft:L.point(x,Math.min(value('--route-top'),size.y*.25)),
+    paddingBottomRight:L.point(x,Math.min(value('--route-bottom'),size.y*.36))};
+}
+function withLineBounds(bounds:L.LatLngBounds,paths?:PublicPath[]){
+  for(const path of paths||[])if(!path.schematic){
+    for(const [lon,lat] of path.points)bounds.extend([lat,lon]);
+  }
+  return bounds;
+}
+export function PlaceMap({selected, stops, stopIndex, local, frameStops = false, onSelect,numbers,paths,onVector}: Props) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<number, L.Marker>());
@@ -43,6 +60,8 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
   // and keyboard focus when that returns an equivalent set of places.
   const markerData = JSON.stringify(source.map(({label, lat, lon},i) => [label, lat, lon,numbers?.[i]]));
   const getSource = useEffectEvent(() => source);
+  const reportVector=useEffectEvent((used:boolean)=>onVector?.(used));
+  const getLines = useEffectEvent(() => paths);
   const getCenter = useEffectEvent(() => L.latLng(selected.lat, selected.lon));
   const select = useEffectEvent((index: number) => onSelect(index));
   const arrange = useEffectEvent(() => {
@@ -52,6 +71,10 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const entries = [...markers.current].map(([index,marker])=>({
       index, marker, el:marker.getElement(), point:map.latLngToContainerPoint(marker.getLatLng()),
     }));
+    if(numbers&&map.getContainer().closest('.qds-atlas')){
+      placeTripLabels(entries,viewport,stopIndex,!paths?.length);
+      return;
+    }
     if(numbers){
       const parked:L.Point[]=[];
       for(const entry of entries){
@@ -118,12 +141,20 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       L.imageOverlay(streets, localBounds, {alt:'', interactive:false}).addTo(map);
       map.setMaxBounds(localBounds);
     } else {
-      const layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19,keepBuffer:0});
-      let loaded = false;
-      layer.on('loading', () => { loaded = false; });
-      layer.on('tileload', () => { loaded = true; setTileStatus('ready'); });
-      layer.on('load', () => setTileStatus(loaded ? 'ready' : 'failed'));
-      layer.addTo(map);
+      function showLayer(layer:L.GridLayer,vector:boolean){
+        reportVector(vector);
+        let loaded=false;
+        layer.on('loading',()=>{loaded=false});
+        layer.on('tileload',()=>{if(map.hasLayer(layer)){loaded=true;setTileStatus('ready')}});
+        layer.on('load',()=>{if(map.hasLayer(layer))setTileStatus(loaded?'ready':'failed')});
+        if(vector)layer.once('tileerror',()=>{
+          if(instance.current!==map||!map.hasLayer(layer))return;
+          layer.remove();showLayer(rasterLayer(),false);
+        });
+        layer.addTo(map);
+      }
+      const tiles=numbers&&tripLayer();
+      showLayer(tiles||rasterLayer(),!!tiles);
     }
     const positions = getSource().filter(hasPoint).map(stop => L.latLng(stop.lat, stop.lon));
     const bounds = L.latLngBounds(positions);
@@ -133,7 +164,8 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     const manual = () => { adjusted = true; };
     host.addEventListener('pointerdown', manual);
     host.addEventListener('keydown', manual);
-    map.setView(getCenter(), local ? 17 : 15, {animate:false});
+    if(frameAll)map.fitBounds(withLineBounds(bounds,getLines()),{...routeInsets(map),maxZoom:17,animate:false});
+    else map.setView(getCenter(), local ? 17 : 15, {animate:false});
     const updateSize = () => {
       map.invalidateSize({animate:false});
       const size = map.getSize();
@@ -146,7 +178,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
         else if (!frameAll) map.setView(getCenter(), Math.min(19, min+0.9), {animate:false});
       }
       if (!adjusted && frameAll) {
-        map.fitBounds(bounds, { padding:[Math.min(42,size.x/8), Math.min(42,size.y/8)], maxZoom:17, animate:false });
+        map.fitBounds(withLineBounds(L.latLngBounds(positions),getLines()), { ...routeInsets(map), maxZoom:17, animate:false });
       } else if (!adjusted && !local) map.panTo(getCenter(),{animate:false});
     };
     const updateZoom = () => setLimits({
@@ -177,12 +209,18 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       }).addTo(map);
       markers.current.set(index,marker);
       marker.getElement()?.setAttribute('aria-label', '第 '+visits+' 站，'+stop.label);
-      marker.on('click', () => select(index));
+      const activate=()=>{
+        if(marker.getElement()?.dataset.cluster){
+          map.setView(marker.getLatLng(),Math.min(map.getZoom()+4,map.getMaxZoom()),{animate:false});
+        }
+        select(index);
+      };
+      marker.on('click',activate);
       marker.getElement()?.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           event.stopPropagation();
-          select(index);
+          activate();
         }
       });
     });
@@ -219,7 +257,7 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
       const thin=path.schematic;
       const dashArray=thin?'4 7':undefined;
       L.polyline(points,{weight:thin?6:8,color:'#fff',opacity:.9,interactive:false,dashArray}).addTo(group);
-      L.polyline(points,{weight:thin?3:5,color:path.mode==='walking'?'#25796a':'#3f63bc',
+      L.polyline(points,{weight:thin?3:5,color:thin?'#b65328':path.mode==='walking'?'#25796a':'#3f63bc',
         opacity:thin ? .83 : 1,interactive:false,dashArray}).addTo(group);
     }
     return ()=>{group.remove()};
@@ -230,8 +268,8 @@ export function PlaceMap({selected, stops, stopIndex, local, frameStops = false,
     <div className="qr-map-zoom" role="group" aria-label="地图工具">
       {numbers&&stops.length>1&&<button type="button" aria-label="查看全部站点" title="查看全部站点" onClick={()=>{
         const map=instance.current;
-        if(map)map.fitBounds(L.latLngBounds(stops.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),
-          {padding:[44,44],maxZoom:17,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches});
+        if(map)map.fitBounds(withLineBounds(L.latLngBounds(stops.filter(hasPoint).map(s=>L.latLng(s.lat,s.lon))),paths),
+          {...routeInsets(map),maxZoom:17,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches});
       }}><Icon name="expand" size={15}/></button>}
       <button type="button" aria-label="回到选中地点" title="回到选中地点" onClick={()=>instance.current?.panTo([selected.lat,selected.lon],{animate:false})}><Icon name="pin" size={16}/></button>
       <button type="button" aria-label="放大地图" title="放大地图" disabled={limits.plus} onClick={()=>instance.current?.zoomIn()}><Icon name="plus" size={16}/></button>

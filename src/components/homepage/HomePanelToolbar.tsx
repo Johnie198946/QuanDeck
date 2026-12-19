@@ -8,8 +8,9 @@ interface ToolbarView<Value extends string> {
   count?: number;
 }
 
-export function HomePanelToolbar<Value extends string>({ heading, views, label, value, select, add, expand }: {
+export function HomePanelToolbar<Value extends string>({ heading, summary, views, label, value, select, add, expand }: {
   heading?: ReactNode;
+  summary?:ReactNode;
   views: readonly ToolbarView<Value>[];
   label: string;
   value: Value;
@@ -20,14 +21,14 @@ export function HomePanelToolbar<Value extends string>({ heading, views, label, 
   return <header className="qh-home-toolbar">
     <div className="qh-home-heading-row qd-centered-header">
       <div className="qd-header-start">{heading}</div>
-        <div className="qh-home-view-switch qd-header-controls qd-header-center" role="group" aria-label={label}>
+      {summary??<div className="qh-home-view-switch qd-header-controls qd-header-center" role="group" aria-label={label}>
           {views.map(view => <button key={view.value} type="button" aria-pressed={value === view.value}
             aria-label={view.count ? view.label + ' ' + view.count : view.label}
             title={view.label} onClick={() => select(view.value)}>
             {view.compactLabel ? <><span className="qh-view-full">{view.label}</span><span className="qh-view-short">{view.compactLabel}</span></> : view.label}
             {!!view.count && <small>{view.count}</small>}
           </button>)}
-        </div>
+        </div>}
       <div className="qh-home-controls qd-header-end">
         {add}
         {expand}

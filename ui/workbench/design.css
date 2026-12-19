@@ -2,6 +2,15 @@
 /* Workbench palette. Media, map tiles and user-picked project covers keep their own colours. */
 html[data-workbench="desktop"] {
   --qr-surface: #ffffff;
+  --qr-paper: #faf9f7;
+  --qr-hairline: #e9e8e6;
+  --qr-copy: #1d1d1d;
+  --qr-note: #706f6d;
+  --qr-subtle: #f6f5f3;
+  --qr-sienna: #aa5028;
+  --qr-forest: #3e7862;
+  --qr-studio-font: -apple-system, system-ui, Inter, "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif;
+  --qr-in: cubic-bezier(.22,.75,.3,1);
   --qr-canvas: #fafafa;
   --qr-hover: #f2f2f2;
   --qr-line: #e5e5e5;
@@ -204,4 +213,19 @@ html[data-workbench="desktop"] :is(.qd-home-shell,.qd-notes-shell:has(.qr-librar
 .qd-note-edit:has(.qd-writer-bar[data-floating]) .qd-passage-popover:not(.is-open):not(:has(.qd-selection-send-error)) {
   left: var(--review-actions-x, auto) !important;
   top: var(--review-actions-y, auto) !important;
+}
+
+/* Six original, square watercolours in a three-by-two sheet. Never use
+   them as sourced destination photos. */
+:is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture)){
+  container-type:size;overflow:hidden;pointer-events:none;background:#faf6ef;
+}
+.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture){position:relative}
+:is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture))::before{
+  content:"";position:absolute;width:max(103.5cqw,103.5cqh);aspect-ratio:1;top:50%;left:50%;
+  transform:translate(-50%,-50%);background-image:url("../../src/assets/studio-covers.png");background-size:300% 200%;
+  background-position:var(--desk-x,50%) var(--desk-y,0%);transition:transform .34s;
+}
+@media(prefers-reduced-motion:no-preference){
+  button:hover :is(.qr-still-life,.qr-ink-cards li[data-art] .qd-note-thumbnail:not(.has-picture))::before{transform:translate(-50%,-50%) scale(1.055)}
 }

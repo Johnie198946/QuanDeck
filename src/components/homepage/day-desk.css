@@ -1,0 +1,163 @@
+/* Overview and expanded boards use the same agenda, detail dialogs and card ids. */
+html[data-workbench=desktop] .qd-product-shell.qd-home-shell .qd-product-home:has(.qh-modules[data-panel-focus=split]){
+  --desk-gap:clamp(13px,1.3vw,23px); --desk-pad:clamp(16px,1.6vw,26px);
+  background:#faf9f8;color:var(--qr-copy);padding:0;font:400 14px/1.55 var(--qr-studio-font);max-width:none;
+  .qh-workspace[data-dashboard]{gap:var(--desk-gap);padding:clamp(14px,1.7vw,28px);margin:0;scrollbar-width:thin}
+  .qds-start{flex:none}
+  .qh-modules[data-panel-focus=split]{
+    flex:1 0 480px;align-content:stretch;gap:var(--desk-gap);min-height:480px;
+    grid-template-columns:minmax(0,43fr) minmax(0,57fr);grid-template-rows:minmax(253px,1.28fr) minmax(204px,1fr);
+    grid-template-areas:"agenda inbox" "agenda projects";
+  }
+  .qh-modules>.qr-agenda{grid-area:agenda}
+  .qh-panel-projects{grid-area:inbox}
+  .qh-project-notes{grid-area:projects}
+  .qh-modules>.qh-panel,.qh-resume{
+    display:flex;min-width:0;margin:0;max-height:none;background:white;border:1px solid var(--qr-hairline);
+    border-radius:19px;box-shadow:0 1px 3px #29211902;backdrop-filter:none;padding:var(--desk-pad);height:auto;
+  }
+  .qh-modules>.qh-panel{flex-direction:column;min-height:0}
+  .qh-home-toolbar{padding:0;margin:0 0 17px;border:none;flex:none}
+  .qh-home-heading-row,.qh-project-notes header{display:flex;justify-content:flex-start;align-items:center;gap:10px;min-height:31px}
+  .qh-home-heading-row :is(h1,h2,h2 button),.qh-project-notes h2{
+    display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:normal;line-height:1.4;margin:0;padding:0;color:var(--qr-copy);white-space:nowrap
+  }
+  .qh-home-heading-row svg,.qh-project-notes h2 svg{flex:none}
+  .qh-agenda-datebar{margin:0;padding:0;flex:none}
+  .qh-home-heading-row .qh-home-controls{display:flex;margin-left:auto;gap:8px;align-items:center;flex:none}
+  .qh-home-heading-row .qh-home-controls button{
+    display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:31px;height:31px;width:31px;
+    min-width:31px;padding:0;border-radius:50%;border:1px solid var(--qr-hairline)
+  }
+  .qh-home-heading-row .qh-home-controls :is(.qr-schedule-add,.qh-home-add){color:white;background:var(--qr-copy);border:none}
+  .qh-home-heading-row .qh-home-controls button.qh-home-add{width:auto;padding:0 14px;white-space:nowrap;border-radius:20px;font-size:13px}
+  .qh-home-heading-row .qh-home-controls .qh-home-add span{display:inline}
+  .qr-agenda .qh-home-toolbar{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--qr-hairline)}
+  .qr-agenda .qh-home-heading-row .qh-home-view-switch,.qr-schedule-add span{display:none}
+  .qr-agenda .qh-home-heading-row h1 svg{color:#47678a;width:18px}
+  .qh-panel-projects h2 button svg{color:#7a6287;width:18px}
+  .qh-project-notes h2 svg{color:#976e51}
+  .qh-agenda-week-heading{min-height:31px;padding:0;margin:0 0 13px}
+  .qh-agenda-date-label time{font-size:16px;font-weight:610}
+  .qh-agenda-date-label small{color:var(--qr-note);font-size:13px;font-weight:420}
+  .qh-week{padding:0;gap:4px;background:none;border:none}
+  .qh-week button{border:none;border-radius:13px;min-height:62px;background:#f7f7f6;color:var(--qr-copy);font-size:12px}
+  .qh-week button[aria-pressed=true]{background:var(--qr-copy);color:white}
+  .qh-week button:is(:hover,:focus-visible){box-shadow:0 0 0 1px #acaaa8 inset}
+  .qh-week button strong{font-size:19px}
+  .qh-quick-state{display:flex;align-items:center;gap:2px;flex:none}
+  .qh-quick-state button{border:none;min-height:31px;padding:5px 11px;border-radius:20px;color:var(--qr-note);font-size:13px;white-space:nowrap}
+  .qh-quick-state small{font-size:12px}
+  .qh-quick-state button:hover{background:var(--qr-subtle)}
+  .qh-quick-state button[aria-pressed=true]{background:var(--qr-copy);color:white}
+  .qr-agenda .qh-filter-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:15px 0 10px;border-bottom:1px solid #f1efed}
+  .qr-agenda .qh-filter-band>.qh-quick-state{padding:0;max-width:100%;overflow:auto;scrollbar-width:thin}
+  .qh-filter-band>section{flex:1 1 100%;min-width:0}
+  .qh-filter-band>section:has(.q-work-progress-home>strong){flex:0 0 auto;margin-left:auto}
+  .qh-filter-band .q-work-progress-home{margin:0;padding:0}
+  .qh-filter-band .q-work-progress-home>strong{display:none}
+  .qh-filter-band .q-work-progress-home>strong+button{min-height:30px;padding:4px 9px;font-size:12px}
+  .qh-filter-band .q-day-toggle{min-width:0}
+  .qr-agenda .qh-quick-state button[aria-pressed=true]{color:var(--qr-copy);background:#efeeed}
+  .qr-agenda>.qh-panel-scroll{display:flex;flex-direction:column;min-height:0;overflow:auto}
+  .qr-agenda .qh-agenda-records{display:flex;flex-direction:column;min-height:104px;flex:1;overflow:auto;margin:0;scrollbar-width:thin}
+  .qh-agenda-records li{display:flex;min-height:51px;border:0;border-bottom:1px solid #f0efee;flex:1}
+  .qh-agenda-records .qh-record-row{padding:7px 0}
+  .qh-agenda-records .qh-record-row::before{content:"";flex:none;width:17px;height:17px;border-radius:50%;border:1px solid #c4c2bf;display:inline-grid;place-items:center;line-height:1;font-size:11px}
+  .qh-agenda-records [data-done] .qh-record-row::before{content:"✓";background:#55826f;color:white;border-color:#55826f}
+  .qh-agenda-records .qh-record-row .qh-record-title{font-size:14px}
+  .qh-agenda-records .qh-record-row time{font-size:13px}
+  .qh-agenda-records .qh-record-row .qh-record-chevron{display:none}
+  .qh-schedule-foot,.qh-schedule-foot button{display:flex;align-items:center;gap:8px;color:var(--qr-note);font-size:13px}
+  .qh-schedule-foot{flex:none;border-top:1px solid #f1efed;min-height:44px;padding-top:10px;margin-top:auto}
+  .qh-schedule-foot button,.qh-project-notes header button{margin-left:auto}
+  .qh-schedule-foot button:hover,.qh-project-notes header button:hover{color:var(--qr-copy)}
+  .qh-schedule-foot progress,.qh-project-notes progress{width:65px;height:5px;appearance:none}
+  progress::-webkit-progress-bar{background:#e6e4e1;border-radius:5px}
+  progress::-webkit-progress-value{background:var(--qr-forest);border-radius:5px}
+  .qh-empty-day,.qhb-first-task{margin:auto;color:var(--qr-note);text-align:center}
+  .qh-panel-projects .qhb-board{display:flex;flex-direction:column;gap:0;min-height:100%}
+  .qh-briefs,.qh-project-notes>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;flex:1;grid-auto-rows:100%;min-height:0;overflow:auto;scrollbar-width:thin}
+  .qh-briefs:empty{display:none}
+  .qh-briefs{flex:1 0 auto;grid-auto-rows:minmax(165px,1fr)}
+  .qh-briefs>button,.qh-project-notes>div>button{
+    display:flex;align-items:stretch;flex-direction:column;gap:9px;border:1px solid #f0ece5;
+    border-radius:14px;padding:14px 15px 12px;background:#fbfaf7;font:400 14px/1.55 var(--qr-studio-font);text-align:left;min-width:0;overflow:hidden
+  }
+  .qh-briefs>button:nth-child(even){background:#f8f9fb;border-color:#ebedf1}
+  .qh-briefs>button:hover,.qh-project-notes>div>button:hover{border-color:#dcd9d3}
+  .qh-briefs>button>span{display:flex;align-items:center;gap:6px}
+  .qh-briefs button>span:first-child small::before,.qh-briefs em::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:50%;background:currentColor}
+  .qh-briefs button>span:first-child small::before{background:#b88561}
+  .qh-briefs button:nth-child(even)>span:first-child small::before{background:#738ead}
+  .qh-briefs button small,.qh-briefs p{color:var(--qr-note);min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:12px}
+  .qh-briefs p,.qh-briefs strong{font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
+  .qh-briefs strong{font-size:15px;font-weight:620;line-height:1.5;overflow-wrap:anywhere}
+  .qh-briefs p{font-size:13px;line-height:1.55}
+  .qh-briefs>button>span:last-child{margin-top:auto}
+  .qh-briefs em,.qh-briefs b{margin-left:auto;font-size:12px;font-style:normal;color:var(--qr-sienna);white-space:nowrap}
+  .qh-briefs b{padding:4px 11px;border-radius:20px;color:#36624e;background:#e8f1ec}
+  .qh-project-notes header button,.qh-project-notes>div>button.qh-create-project{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:450;color:var(--qr-note)}
+  .qh-project-notes header{margin-bottom:14px}
+  .qh-project-notes>div>button{position:relative;isolation:isolate;justify-content:center;background:#fcf8ef;padding:16px;gap:10px}
+  .qh-project-notes>div>button:nth-child(even){background:#f4f7fb;--desk-x:100%;--desk-shade:#f4f7fbee}
+  .qh-project-art{position:absolute;inset:0 0 0 13%;z-index:-2;mask-image:linear-gradient(90deg,transparent,#0003 25%,#000d 100%)}
+  .qh-project-notes>div>button:not(.qh-create-project)::before{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(88deg,var(--desk-shade,#fffcf5e6),transparent)}
+  .qh-project-notes>div>button strong{font-size:16px;line-height:1.48;overflow:hidden;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-shadow:0 1px 5px #fff}
+  .qh-project-notes>div>button span{font-size:12px;color:#686660}
+  .qh-project-notes>div>button.qh-create-project{background:#faf9f7;flex-direction:row;border-style:dashed}
+  .qh-create-project:only-child{grid-column:1/-1}
+  .qh-resume{display:flex;align-items:center;min-height:75px;padding:10px;gap:0;flex:none}
+  .qh-resume button{display:flex;align-items:center;gap:11px;flex:1;min-width:0;text-align:left;padding:6px 14px;min-height:53px;border-radius:12px}
+  .qh-resume button:hover{background:#faf9f7}
+  .qh-resume button i{display:grid;place-items:center;flex:none;width:38px;height:38px;background:#eef4ff;color:#506580;border-radius:11px}
+  .qh-resume button:nth-child(2) i{background:#fff4e1;color:#996b31}
+  .qh-resume button:nth-child(3) i{background:#f5edff;color:#6c5999}
+  .qh-resume button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:590;flex:1}
+  .qh-resume button small{font-size:12px;font-weight:400;color:var(--qr-note);display:block}
+  .qh-return .qh-daily-recap{padding:18px;background:white;border:1px solid var(--qr-line);border-radius:19px}
+  @media(min-width:1520px){
+    .qh-workspace[data-dashboard]{padding:24px 2.2vw;--desk-pad:clamp(24px,1.7vw,44px)}
+    .qh-modules[data-panel-focus=split]{grid-template-columns:minmax(0,40fr) minmax(0,60fr)}
+    .qh-week button{min-height:76px}
+  }
+  @media(min-width:861px) and (max-width:980px){
+    .qh-modules[data-panel-focus=split]{grid-template-columns:minmax(0,45fr) minmax(0,55fr)}
+  }
+  @media(max-width:1080px){
+    .qh-week button{min-height:56px;border-radius:11px}
+    .qh-workspace[data-dashboard]{padding:14px;--desk-gap:13px;--desk-pad:15px}
+    .qh-home-heading-row{gap:6px}
+    .qh-home-heading-row .qh-home-controls button.qh-home-add{width:31px;padding:0}
+    .qh-home-heading-row .qh-home-controls button.qh-home-add span{display:none}
+  }
+  @media(max-width:860px){
+    .qh-modules[data-panel-focus=split]{display:flex;flex-direction:column;flex:none;min-height:auto}
+    .qh-modules .qr-agenda{min-height:390px}
+    @media(min-width:560px){
+      .qh-home-heading-row .qh-home-controls button.qh-home-add{width:auto;padding-inline:13px}
+      .qh-home-heading-row .qh-home-controls button.qh-home-add span{display:inline}
+    }
+    .qh-panel-projects{min-height:229px}
+    .qh-panel-projects .qh-home-toolbar{margin-bottom:16px}
+    .qh-panel-projects .qh-briefs{max-height:404px;grid-auto-rows:minmax(148px,1fr)}
+    .qh-briefs>button{padding:11px 13px;gap:6px}
+    .qr-agenda .qh-agenda-records{max-height:430px;min-height:0;flex:0 0 auto}
+    .qh-agenda-records li{min-height:46px}
+    .qh-project-notes{min-height:209px}
+    .qh-project-notes>div{height:136px;flex:none}
+    .qr-agenda .qh-week button{min-height:59px;padding-block:5px}
+    .qh-resume{display:grid;gap:0}
+  }
+  @media(min-width:861px) and (max-width:980px){
+    .qh-panel-projects .qh-briefs{grid-template-columns:1fr;grid-auto-rows:minmax(100px,1fr)}
+    .qh-briefs>button{padding:11px 13px;gap:5px}
+    .qh-briefs>button p{display:none}
+  }
+  @media(max-width:540px){
+    .qh-quick-state button{padding:5px 7px;font-size:12px}
+    .qh-home-heading-row :is(h1,h2,h2 button){font-size:15px}
+    .qh-briefs,.qh-project-notes>div{grid-template-columns:1fr}
+    .qh-panel-projects .qh-home-heading-row{flex-wrap:wrap}
+  }
+}

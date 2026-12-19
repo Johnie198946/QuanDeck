@@ -9,7 +9,7 @@ export interface TravelLandmarkGuide {
 /** Desktop maps, location and Settings capabilities. The web host may omit individual methods. */
 export interface MapBridge {
   atlasArtGuides?(query:{stops:{label:string;landmark?:string;activity?:string;placeId?:string;address?:string;googleName?:string;searchName?:string;lat?:number;lon?:number}[];season?:string}):Promise<(TravelLandmarkGuide|null)[]>;
-  atlasArtTile?(tile:{z:number;x:number;y:number}):Promise<{vector?:string;relief?:string}>;
+  atlasArtTile?(tile:{z:number;x:number;y:number;vectorOnly?:boolean}):Promise<{vector?:string;relief?:string}>;
   atlasArtPlace?(term:string):Promise<{coordinate:[number,number];region?:string;label?:string}|null>;
   atlasArtTrack?(input:{from:number[];to:number[];mode:string;service?:string}):Promise<[number,number][]>;
   atlasArtImage?(input:{kind:'landmark'|'landscape';identity:string;landmarkPlaceId?:string;travelGuide?:Pick<TravelLandmarkGuide,'id'|'revision'>;input:Record<string,unknown>;guide?:string;bundled?:string;terrain?:string;terrainOnly?:boolean;lookupOnly?:boolean}):Promise<{origin:'curated'|'terrain'|'generated'|'unconfigured'|'failed';key:string;cached?:boolean;image?:string}>;

@@ -1,18 +1,26 @@
-import {useState,useRef} from 'react';
+import {useState,useRef,useLayoutEffect,useEffect,useMemo} from 'react';
+import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
-import {writeStudioText,canSync,type studioJob} from '../../../src/data/studioStore';
-import {dateNotice,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
+import {ChooseReference} from './AddMaterial';
+import {editStudio,writeStudioText,canSync,type studioJob} from '../../../src/data/studioStore';
+import {dateNotice,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {exportStudio} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
+import {Choices,Mark} from './StudioTools';
+import {newTripItem} from '../../../src/data/tripPlan';
+import {progressLabel} from './StudioChat';
+import {PaperText} from './PaperText';
+import {BudgetButton} from './Budget';
+import {TravelStrip} from './TravelStrip';
 import {DayTimeline,DayMap,PlanPrompt} from './Journey';
 
 type Job=ReturnType<typeof studioJob>;
 function Verification({result}:{result:StudioResult}){
   const {review,ground}=result;
-  const refs=ground?.rail.filter(r=>r.checkedRoute&&r.arr).length||0;
+  const refs=ground?.connections?.filter(v=>v.selected).length??ground?.rail.filter(r=>r.checkedRoute&&r.arr).length??0;
   if(!review)return null;
   return <details className="qds-audit">
     <summary><Icon name="check-square" size={15}/>行程核对
@@ -27,66 +35,119 @@ function Verification({result}:{result:StudioResult}){
   </details>;
 }
 
-function Outline({job}:{job:NonNullable<Job>}){
-  const {text,outline,stage,preview,photoCount,missing}=job.progress;
-  const reviewing=['checking','reconciling','rechecking'].includes(stage);
+function Elapsed({at}:{at?:string}){
+  const [now,tick]=useState(Date.now);
+  useEffect(()=>{const id=setInterval(()=>tick(Date.now()),1000);return ()=>clearInterval(id)},[]);
+  if(!at)return null;
+  const seconds=Math.max(0,Math.floor((now-Date.parse(at))/1000));
+  return <time>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</time>;
+}
+function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
+  const {studio}=useStudio();
+  const {text,outline,stage,preview,counts,photoCount,missing,reviewCount}=job.progress;
+  const shape=preview?.shape,days=shape?.days;
+  const names=days?.length?days.map(d=>d.name):outline;
+  const turn=studio.turns.find(t=>t.id===job.id);
+  // The quote reply only includes services without a fare. Count the same
+  // accepted quotes and direct railway fares as the final document.
+  const prices=useMemo(()=>preview?.shape?.days?.length&&preview.ground?
+    budgetFor(planFromResult(preview),preview).prices.length:0,[preview]);
+  const stats=[shape?.places.length?shape.places.length+' 处地点':'',shape?.sources.length?shape.sources.length+' 个来源':'',
+    counts?.timetables?counts.timetables+' 段时刻表':'',prices?prices+' 笔参考价':'',
+    photoCount?photoCount+' 张照片':''].filter(Boolean);
+  const activePhotos=stage==='supplement'?job.progress.albumSearch:undefined;
+  const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
+  const detail=stage==='rechecking'&&reviewCount?reviewCount+' 项':stage==='supplement'&&missing?missing+' 处':'';
   return <div className="qds-outline" aria-busy="true">
-    <h2>{reviewing?'核对日程与衔接':preview?.shape.title||'正在整理你的想法'}</h2>
-    {text&&<p>{text}</p>}
-    {preview?.shape.places.length?<p className="qds-meta">{preview.shape.places.length} 个地点　{preview.shape.sources.length} 个来源{photoCount?'　'+photoCount+' 张照片':''} · {stage==='supplement'?'正在补 '+missing+' 处实景':reviewing?'核对中':'正在找照片'}</p>:null}
-    {outline?.length?<ol>{outline.map((v,i)=>{
-      const d=preview?.shape.days[i];
-      return <li key={i}><span>{i+1}</span>{d?<details><summary>{v}<small>{d.events.length} 项</small></summary>
+    <div className="qds-draft-progress">
+      <span className="qds-live-dot"/>
+      <b key={stage} role="status">{job.cancelled?'正在停止':stage==='searching'&&trip?'正在查找旅行资料':progressLabel[stage]} {detail}</b>
+      <Elapsed at={turn?.at}/>
+    </div>
+    {stats.length>0&&<p className="qds-meta">{stats.join('　·　')}</p>}
+    {!!activePhotos?.length&&<div className="qds-photo-step">
+      {thumbnails.length>0&&<span aria-hidden="true">{thumbnails.map(p=><span key={p.id}><Picture photos={p.photos} alt=""/></span>)}</span>}
+      <small>{job.progress.alternateGallery?'换来源再找':'正在补图'} · {activePhotos.slice(0,2).join('、')}{activePhotos.length>2?'等 '+activePhotos.length+' 处':''}</small>
+    </div>}
+    {(!trip||!days?.length)&&text&&<p>{text}</p>}
+    {names?.length?<ol>{names.map((v,i)=>{
+      const d=days?.[i],when=shape?.start&&travelDay(shape.start,i);
+      return <li key={i}><span>{i+1}</span>{d?<details><summary>
+        {when&&<time>{when.slice(5).replace('-','/')}</time>}<b>{v}</b><small>{d.events.length} 项</small><Icon name="chevron-down" size={13}/>
+      </summary>
         {d.events.map(([a,b,,name],k)=><p key={k}><time>{a} – {b}</time>{name}</p>)}</details>:v}</li>;
-    })}</ol>:
-      <div className="qds-skeleton"><b className="qds-wave"/><span className="qds-wave"/><span className="qds-wave"/></div>}
+    })}</ol>:<div className="qds-skeleton" aria-hidden="true"><b className="qds-wave"/><span className="qds-wave"/><span className="qds-wave"/></div>}
+    {trip&&<p className="qds-meta">可以先看草稿或切到其他页面。整理完成后，手册会保存在这篇笔记里。</p>}
   </div>;
 }
-export function Document({job,edit,quote}:{job:Job;edit:()=>void;quote:(v:string)=>void}){
-  const {note,studio,tab,places,plan,result,go,selectDay,ask,busy,open}=useStudio();
+function shortDate(iso:string){return Number(iso.slice(5,7))+' 月 '+Number(iso.slice(8))+' 日'}
+export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)=>void;undo?:()=>void;quote:(v:string)=>void}){
+  const {note,studio,tab,places,plan,result,go,selectDay,ask,busy,open,dates,day,arrange,addMaterial}=useStudio();
   const [selection,set]=useState('');
   const content=useRef<HTMLElement>(null);
   const travel=studio.kind==='travel',guide=tab==='guide',ready=!!plan&&(guide||!!result&&canSync(note));
   const start=plan?.schedule?.startDate;
   const s=result?.shape,changed=plan?dateNotice(plan,result):'';
   const cover=subjectCover(places,studio.seed);
+  const [failed,skip]=useState(new Set<string>());
   const hero=cover?.place;
+  const scene=cover&&[cover.photo,...cover.place.profile.photos].find(p=>!failed.has(p.url));
+  const last=start&&plan&&travelDay(start,plan.days.length-1);
+  const range=last&&start?shortDate(start)+' – '+(start.slice(0,7)===last.slice(0,7)?Number(last.slice(8))+' 日':shortDate(last)):'';
+  const headline=guide&&plan?plan.title||note.title:note.title;
+  const linked=!!s&&!!plan&&canSync(note)&&!!studio.activePlanId;
+  const lead=plan?.preface??(changed?'':s?.answer);
+  const firstPlan=!!job&&!ready&&!studio.manual&&!studio.generated&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
+  const preview=firstPlan?job?.progress.preview?.shape:undefined;
+  const docHead=<div className="qds-paper-head">
+    <div className="qds-meta">
+      {firstPlan?<><Mark name="guide" size={14}/>{preview?.area||'旅行手册'}{preview?.days.length?'　·　'+preview.days.length+' 天':''}　·　草稿</>:ready&&plan?<><Icon name="map" size={15}/>{s?.area||'旅行手册'}{guide&&<span>·　旅行手册</span>}
+        {!guide&&<>{start&&<span>·　{shortDate(start)}起</span>}<span>·　{plan.days.length} 天</span><button onClick={dates} type="button">调整</button></>}
+      </>:<><Mark name="body" size={14}/>{studio.format||'笔记'}</>}
+    </div>
+    <h1>{firstPlan?preview?.title||job?.progress.title||'正在规划你的行程':guide?headline||'未命名笔记':<PaperText label="笔记标题" field="title" value={note.title}/>}</h1>
+    {guide&&<button type="button" className="qds-date-link" title="修改行程日期" onClick={dates}>{range||'选择出发日期'}</button>}
+  </div>;
   if(guide&&!plan)return <PlanPrompt/>;
   function selected(){
     const s=window.getSelection();
     set(s?.anchorNode&&s.focusNode&&content.current?.contains(s.anchorNode)&&content.current.contains(s.focusNode)?s.toString().trim().slice(0,2200):'');
   }
   return <article className="qds-pad qds-doc" ref={content} onMouseUp={selected} onKeyUp={selected}>
-    {ready&&hero&&<button type="button" className="qds-cover qds-visual" onClick={()=>open(hero,cover.photo.url)} aria-label={'查看封面地点 '+hero.name}>
-      <Picture photos={[cover.photo,...hero.profile.photos]} full alt={hero.name}/><span><Icon name="map-pin" size={13}/>{hero.name}</span>
+    {ready&&hero&&scene&&<button type="button" className="qds-cover qds-visual" onClick={()=>open(hero,scene.url)} aria-label={'查看封面地点 '+hero.name}>
+      <Picture photos={[scene]} full alt={hero.name} onFail={url=>skip(old=>new Set(old).add(url))}/>{!guide&&<span><Icon name="map-pin" size={13}/>{hero.name}</span>}
     </button>}
-    <div className="qds-paper-head">
-      {ready&&plan&&<div className="qds-meta"><Icon name="map" size={15}/> {s?.area||'旅行手册'}　{start&&start+' 至 '+travelDay(start,plan.days.length-1)}　{plan.days.length} 天</div>}
-      <h1>{note.title}</h1>
-      <div className="qds-actions">
-        <button type="button" className="qds-text" onClick={edit}><Icon name="pencil" size={14}/>修改</button>
-        {travel&&<button type="button" className="qds-text" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>探索地点</button>}
-        {plan&&<button type="button" className="qds-text" onClick={()=>go('schedule')}><Icon name="calendar" size={14}/>调整日程</button>}
-        <button type="button" className="qds-text" onClick={()=>go('sources')}><Icon name="link" size={14}/>查看来源</button>
-      </div>
-    </div>
+    {docHead}
+    {!guide&&!firstPlan&&<div className="qds-actions qds-shelf">
+      <Choices name="添加组件" trigger={<><Icon name="plus" size={14}/>添加组件</>} options={[
+        ...(travel?[{name:'日程安排',icon:'calendar' as const,run:()=>arrange(newTripItem(),day)},{name:'探索地点',icon:'map-pin' as const,run:()=>go('explore')}]:[]),
+        {name:'文本段落',icon:'pencil',run:()=>edit('\n\n')},
+        {name:'待办清单',icon:'check-square',run:()=>edit('\n\n- [ ] ')},
+        {name:'表格',icon:'table',run:()=>edit('\n\n| 项目 | 说明 |\n| --- | --- |\n|  |  |\n')}
+      ]}/>
+      <button type="button" className="qds-text" onClick={addMaterial}><Icon name="attachment" size={14}/>素材</button>
+      {plan&&<BudgetButton/>}
+      <button type="button" className="qds-icon qds-edit-text" title="编辑正文" aria-label="编辑正文" onClick={()=>edit()}><Icon name="pencil" size={14}/></button>
+      <button type="button" className="qds-icon" title="撤销最近一次成稿" aria-label="撤销最近一次成稿" disabled={busy||!undo} onClick={undo}><Icon name="undo" size={16}/></button>
+    </div>}
     {selection&&<button type="button" className="qds-quote-btn qr-primary-action" onMouseDown={e=>e.preventDefault()} onClick={()=>{
       quote(selection);set('');window.getSelection()?.removeAllRanges();
     }}><Icon name="reply" size={14}/>带选段追问</button>}
-    {job&&!ready&&!studio.manual&&!studio.generated?<Outline job={job}/>:
-      ready&&plan?<>{changed?<div className="qds-advice"><p>{changed}</p><button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','按已选的新日期逐日复核时刻、换乘和预约条件。保留我自己添加或调整过的安排。')}>按新日期复核</button></div>:result&&<Verification result={result}/>}
-      {!changed&&s?.answer&&<p className="qds-lead">{s.answer}</p>}
-      {!changed&&!!s?.assumptions.length&&<details className="qds-sources"><summary>日期与住宿假设</summary>{s.assumptions.map((v,i)=><p key={i}>{v}</p>)}</details>}
+    {job&&!ready&&!studio.manual&&!studio.generated?<Outline job={job} trip={firstPlan}/>:
+      ready&&plan?<>{changed?<div className="qds-advice"><p>{changed}</p><button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','按已选的新日期逐日复核时刻、换乘和预约条件。保留我自己添加或调整过的安排。')}>按新日期复核</button></div>:!guide&&<TravelStrip/>}
+      {(lead||(!guide&&linked&&!changed))&&<p className="qds-lead">{!guide&&linked?<PaperText label="行程导语" field="preface" value={lead??''}/>:lead}</p>}
+      {guide&&!changed&&<TravelStrip/>}
       <div className="qds-pills qds-jumps" aria-label="跳转到某一天">
-        {plan.days.map((d,i)=><button type="button" key={d.id} onClick={()=>{
+        {plan.days.map((d,i)=><button type="button" aria-pressed={day===i} key={d.id} onClick={()=>{
           selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
         }} title={d.title}>第 {i+1} 天</button>)}
       </div>
       {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
-        <div className="qds-section-head"><h2>{dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
+        <div className="qds-section-head"><h2>{!guide&&linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} value={d.title} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
           <Icon name="calendar" size={14}/>调整</button></div>
         <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
       </section>)}
+      {!changed&&!!s?.assumptions.length&&<details className="qds-sources"><summary>日期与住宿假设</summary>{s.assumptions.map((v,i)=><p key={i}>{v}</p>)}</details>}
       {!!s?.check.length&&<section className="qds-checks"><h2>出发前核对</h2>{s.check.map((v,i)=><p key={i}>{v}</p>)}</section>}
     </>:<>
       {note.body!==note.title&&<ResultMarkdown text={note.body}/>}
@@ -98,12 +159,28 @@ export function Document({job,edit,quote}:{job:Job;edit:()=>void;quote:(v:string
   </article>;
 }
 
-export function Sources(){
-  const {studio,go,note}=useStudio();
+export function Sources({append}:{append:(value:string)=>void}){
+  const {studio,note,notify}=useStudio();
+  const [adding,pick]=useState(false);
+  const detach=(id:string)=>void editStudio(note.id,(_,s)=>{s.clips=s.clips.filter(c=>c.id!==id)}).then(
+    ()=>notify('已从素材移除'),e=>notify(message(e),true));
   return <section className="qds-pad qds-source-list">
-    <div className="qds-section-head"><h2>来源与原话</h2><button type="button" className="qds-action" onClick={()=>go('body')}>返回正文</button></div>
-    {studio.clips.length>0&&<><h3>我的灵感</h3>{studio.clips.map(c=>c.url?<a key={c.id} href={c.url} rel="noreferrer" target="_blank">{c.title} ↗</a>:<p key={c.id}>{c.body}</p>)}</>}
-    {!studio.turns.length&&!studio.fromExisting&&<p>{studio.seed}</p>}
+    <h2>来源与素材</h2>
+    <div className="qds-section-head"><h3>这篇笔记的素材</h3>
+      <button type="button" className="qds-text" onClick={()=>pick(true)}><Icon name="plus" size={15}/>引用笔记</button></div>
+    {studio.clips.map(c=><div className="qds-citation" key={c.id}>
+      <details><summary>{c.title}</summary>
+        {c.body&&<p>{c.body}</p>}{c.url&&<a href={c.url} rel="noreferrer" target="_blank">打开网页 ↗</a>}
+        {c.addedAt&&<small>引用的版本　{new Date(c.addedAt).toLocaleString()}</small>}
+        <button type="button" className="qds-text" onClick={()=>append(c.body||c.url)}>加入正文</button>
+      </details>
+      <button type="button" className="qds-icon" onClick={()=>detach(c.id)} aria-label={'移除素材 '+c.title}><Icon name="close" size={14}/></button>
+    </div>)}
+    {!studio.clips.length&&<p>没有引用其他笔记。</p>}
+    {adding&&<ChooseReference close={()=>pick(false)}/>}
+    <h3>你写下的原话</h3>
+    {!studio.turns.length&&!studio.fromExisting&&<div className="qds-citation"><p>{studio.seed}</p>
+      <button type="button" className="qds-text" onClick={()=>append(studio.seed)}><Icon name="plus" size={14}/>加入正文</button></div>}
     {!!note.expansions.length&&<details className="qds-sources qds-previous">
       <summary>原笔记的 {note.expansions.length} 轮问答</summary>
       {note.expansions.map(e=><details key={e.id}><summary>{e.question}</summary>
@@ -117,22 +194,36 @@ export function Sources(){
     {[...studio.turns].reverse().map(t=>{
       const r=t.result;
       return <article key={t.id}>
-        <span className="qds-meta">{new Date(t.at).toLocaleString('zh-CN')}{!!t.imageCount&&'　附 '+t.imageCount+' 张图'}</span>
-        <h3>{t.question}</h3>{t.error&&<p>{t.error}</p>}
-        {r&&<><p>{r.shape.answer}</p>
+        <div className="qds-citation">
+          <time title={new Date(t.at).toLocaleString('zh-CN')}>{new Date(t.at).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})}{!!t.imageCount&&'　附 '+t.imageCount+' 张图'}</time>
+          <p>{t.question}</p>
+          <button type="button" className="qds-text" onClick={()=>append(t.question)}><Icon name="plus" size={14}/>加入正文</button>
+        </div>
+        {t.error&&<p>{t.error}</p>}
+        {r&&<>
           {r.review&&<Verification result={r}/>}
-          {!!r.review?.issues.length&&<details className="qds-sources"><summary>初稿的核对记录</summary>{r.review.issues.map((issue,i)=><p key={i}>{issue.day?'第 '+issue.day+' 天 · ':''}{issue.why}</p>)}</details>}
-          {r.shape.sources.map(([id,name,url])=><a key={id} href={url} target="_blank" rel="noreferrer"><Icon name="link" size={13}/><span>{name||new URL(url).hostname}</span>
-            <small>{new URL(url).hostname}</small><Icon name="external" size={12}/></a>)}
+          <details className="qds-source-look">
+            <summary>{r.shape.sources.length?'查阅 '+r.shape.sources.length+' 个来源和回复':'查看回复'}<Icon name="chevron-down" size={14}/></summary>
+            <p>{r.shape.answer}</p>
+            {!!r.review?.issues.length&&<details className="qds-sources"><summary>初稿的核对记录</summary>{r.review.issues.map((issue,i)=><p key={i}>{issue.day?'第 '+issue.day+' 天 · ':''}{issue.why}</p>)}</details>}
+            {r.shape.sources.map(([id,name,url])=><a key={id} href={url} target="_blank" rel="noreferrer"><Icon name="link" size={13}/><span>{name||new URL(url).hostname}</span>
+              <small>{new URL(url).hostname}</small><Icon name="external" size={12}/></a>)}
+          </details>
         </>}</article>;
     })}
+    <small>素材按添加时的版本保存。营业时间、班次与价格请在出发前核实。</small>
   </section>;
 }
 
-export function TextEditor({close,editor}:{close:()=>void;editor:()=>void}){
+export function TextEditor({close,editor,append}:{append?:string;close:()=>void;editor:()=>void}){
   const {note,notify}=useStudio();
   const [base]=useState(note);
-  const [title,name]=useState(base.title),[body,change]=useState(base.body);
+  const [title,name]=useState(base.title),[body,change]=useState(base.body+(append||''));
+  const bodyInput=useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(()=>{
+    const field=bodyInput.current;
+    if(field&&append){field.setSelectionRange(field.value.length,field.value.length);field.scrollTop=field.scrollHeight}
+  },[append]);
   const [saving,toggle]=useState(false),[issue,warn]=useState(''),[confirm,leave]=useState(false);
   const dirty=title!==base.title||body!==base.body;
   const cancel=()=>dirty&&!confirm?leave(true):close();
@@ -147,7 +238,7 @@ export function TextEditor({close,editor}:{close:()=>void;editor:()=>void}){
   return <ModalDialog aria-label="编辑正文" className="qds-modal qds-writing" onDismiss={cancel} busy={saving} initialFocus="textarea">
     <header><strong>编辑正文</strong><DialogCloseButton label="关闭编辑" onClick={cancel}/></header>
     <input aria-label="标题" value={title} onChange={e=>name(e.target.value)}/>
-    <textarea aria-label="正文内容" value={body} onChange={e=>{change(e.target.value);leave(false)}}/>
+    <textarea ref={bodyInput} aria-label="正文内容" value={body} onChange={e=>{change(e.target.value);leave(false)}}/>
     {issue&&<p role="alert">{issue}</p>}
     {dirty&&note.projectTripPlan&&<p className="qds-meta">手动编辑后正文独立保存。日程、地图和手册仍同步更新。</p>}
     <footer><button type="button" className="qds-action" onClick={()=>void save(true)}>{dirty?'保存并打开完整编辑器':'完整编辑器'}</button>

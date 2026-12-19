@@ -4,8 +4,9 @@ import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
 import {updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
-import {scheduleEntry} from './studioSchedule';
-import {manualBody,studioContext,planFromResult,planResult,travelIntent,
+import {scheduleEntry,rideConflict,invalidateService} from './studioSchedule';
+import {checkedService} from './studioBudget';
+import {clockMinutes,manualBody,studioContext,planFromResult,planResult,travelIntent,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
@@ -28,10 +29,11 @@ export async function stopStudio(noteId:string){
   announce(noteId,{...job,cancelled:true});
   await desktopHost()?.stopAssistant?.(job.id);
 }
-export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format']){
+export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[]){
   const seed=text.trim();
   if(!seed||seed.length>6000)throw Error('请输入 1 至 6000 字。');
-  const note:KnowledgeNote={...blank,body:seed,title:seed.split('\n')[0].slice(0,36),...(!record&&{studio:{...newStudio(seed,travel),format}})};
+  const note:KnowledgeNote={...blank,body:record?[seed,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed,
+    title:seed.split('\n')[0].slice(0,36),...(!record&&{studio:{...newStudio(seed,travel),format,clips}})};
   await mutateKnowledge(library=>{
     if(library.notes.some(n=>n.id===note.id)||library.deletedNoteIds?.includes(note.id))throw Error('笔记已创建。');
     library.notes.unshift(note);
@@ -58,7 +60,36 @@ export async function startFromNote(note:KnowledgeNote,travel:boolean){
 function saveText(note:KnowledgeNote,title:string,body:string){
   Object.assign(note,updateNote(note,{title,body},now()));
 }
+// Edit the plan projection, leaving the source reply and unsynced prose intact.
+// Validate the target field, so tabbing from one field to the next never loses
+// the second change to a save of the first one.
+export type PaperField='title'|'preface'|{day:string};
+export function writePaperField(note:KnowledgeNote,field:PaperField,was:string,value:string){
+  const next=field==='preface'?value.trim():value.replace(/[\r\n]+/g,' ').trim();
+  return editStudio(note.id,(current,s)=>{
+    const plan=current.projectTripPlan,linked=!!plan&&!!s.activePlanId&&canSync(current);
+    const result=planResult(s),day=typeof field==='object'?plan?.days.find(d=>d.id===field.day):undefined;
+    const initial=field==='title'?current.title:field==='preface'?(plan?.preface??result?.shape.answer):day?.title;
+    if(initial!==was||note.studio?.activePlanId!==s.activePlanId||field!=='title'&&!linked)
+      throw Error('原文已更新，你的输入仍在这里。请先核对原文。');
+    if(!next&&field==='title')throw Error('请写下笔记标题。');
+    if(next===initial)return;
+    if(linked){
+      if(field==='title')plan.title=next;
+      else if(field==='preface')plan.preface=next;
+      else if(day)day.title=next;
+      plan.revision++;
+      const body=manualBody(plan,result);
+      saveText(current,plan.title,body);
+      s.generated={title:current.title,body};
+    }else{
+      saveText(current,next,current.body);
+      s.manual=true;
+    }
+  });
+}
 export function writeStudioText(note:KnowledgeNote,title:string,body:string){
+  if(note.title!==title&&note.body===body)return writePaperField(note,'title',note.title,title);
   return editStudio(note.id,(current,studio)=>{
     if(current.revision!==note.revision)throw Error('另一处刚修改了正文。已保留你的编辑，请核对当前版本。');
     saveText(current,title,body);
@@ -136,7 +167,7 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan)=>void,da
       plan.days=Array.from({length:count},(_,i)=>plan.days[i]||newTripDay());
       if(changed)for(const d of plan.days)delete d.routeCard;
       if(changed)for(const item of plan.days.flatMap(d=>d.items)){
-        if(item.journey){item.journey.basis='plan';delete item.journey.original}
+        invalidateService(item);
       }
       s.dates=dates;
     }
@@ -149,10 +180,41 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan)=>void,da
     s.generated={title:current.title,body};
   });
 }
-export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number}){
-  return setStudioPlan(note,plan=>scheduleEntry(plan,item,day,start,duration),dates);
+export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false){
+  return setStudioPlan(note,plan=>scheduleEntry(plan,item,day,start,duration,explicitFare),dates);
 }
 
+export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,arr:string){
+  return setStudioPlan(note,plan=>{
+    const d=plan.days[day],item=d?.items.find(row=>row.id===id);
+    const j=item?.journey;
+    if(!item||!j||!note.studio)throw Error('找不到这段车程。');
+    const check=checkedService(item,day,plan,planResult(note.studio));
+    const selected=check?.options.find(v=>v.dep===dep&&v.arr===arr);
+    if(!selected||!check)throw Error('日期或线路已变化，请重新查询。');
+    if(check.selected?.dep===dep&&check.selected.arr===arr)throw Error('这班车已在行程中。');
+    const warning=rideConflict(d,item,selected);
+    if(warning)throw Error(warning);
+    item.visitTime={start:dep,minutes:clockMinutes(arr)-clockMinutes(dep)};
+    j.end=arr;j.basis='reference';j.chosenService=true;delete j.personalFare;
+    const name=selected.train||selected.line||'参考班次';
+    j.fare=selected.fare?'JPY '+selected.fare.toLocaleString('en-US')+' / 人 · 单程 '+(selected.seat||''):'票价待查';
+    const later=check.options.find(x=>x.dep>dep);
+    j.backup=later?'后续参考 '+later.dep+'–'+later.arr+(rideConflict(d,item,later)?'，后续安排需调整':''):'后续班次待查';
+    j.sources=[['ride','班次原页',selected.url]];
+    if(selected.tariff&&selected.tariff!==selected.url)j.sources.push(['cost','票价来源',selected.tariff]);
+    if(!j.customTitle)item.title=name+' · '+j.from+' → '+j.to;
+    if(!j.customDetail)item.body=[name,selected.platform&&'出发站台 '+selected.platform,selected.out&&'到达站台 '+selected.out,
+      '按出行日查到的参考，临行前核对运行公告。'].filter(Boolean).join(' · ');
+    if(item.map?.legs?.length===1){
+      const leg=item.map.legs[0];
+      leg.label=item.title;
+      // Different operators can serve the same two stations via different routes.
+      if(leg.railway&&selected.line&&!selected.line.includes(leg.railway.line))delete leg.railway;
+    }
+    delete d.routeCard;
+  });
+}
 export function removeItem(note:KnowledgeNote,id:string){
   return setStudioPlan(note,plan=>{
     const day=plan.days.find(d=>d.items.some(t=>t.id===id));
@@ -247,8 +309,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       turn.result=result;
       if(current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
-        canSync(current)&&(mode==='write'||mode==='plan'&&(!current.projectTripPlan?.days.some(d=>d.items.length)||
-          s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan?.revision)))installDraft(current,s,turn);
+        canSync(current)&&(mode==='write'||mode==='plan')&&(!current.projectTripPlan||
+          !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
+          s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
   }catch(ex){
     if(!active)throw ex;

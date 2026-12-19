@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type DirectoryCardProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type'> & {
-  heading: string;
+  heading: ReactNode;
   picture: ReactNode;
   summary: string;
   metadata: ReactNode;

@@ -18,6 +18,7 @@ import './home-board.css';
 
 export interface HomeTaskFocus { projectId:string; taskId:string; itemId?:string; resultId?:string; nonce:number }
 export interface BoardProps extends BoardNavigation {
+  digest?:'done'|'open';
   scopeProjectId?: string;
   taskFocus?: HomeTaskFocus;
   focusAgenda?: { key:string; nonce:number }; onAgendaFocused?: () => void;
@@ -47,7 +48,7 @@ function BoardTile({card, open, projects, showProject}: {projects:Snapshot[];car
   </article>;
 }
 
-export function HomeBoard({projects,notes,cards,mode,project,setProject,scopeProjectId,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'; project:string; setProject:(id:string)=>void}) {
+export function HomeBoard({projects,notes,cards,digest,mode,project,setProject,scopeProjectId,expanded,onCreateProject,onCreateTask,focusAgenda,taskFocus,onAgendaFocused,...actions}: BoardProps & {cards:BoardCard[]; mode:'board'|'list'; project:string; setProject:(id:string)=>void}) {
   const index=useMemo(()=>cards.map(card=>({card,search:boardSearchIndex(card)})),[cards]);
   const [owner,setOwner]=useState(''), [query,setQuery]=useState('');
   const [more,setMore]=useState<string[]>([]);
@@ -76,8 +77,8 @@ export function HomeBoard({projects,notes,cards,mode,project,setProject,scopePro
     setFocusedScope(taskFocus);
   },[taskFocus,cards]);
   const projectFilter=project==='personal' || projects.some(s=>s.project.id===project) ? project : '';
-  const words=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const visible=scopeProjectId ? cards : index.filter(({card,search})=>
+  const words=(digest?'':query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const visible=scopeProjectId||digest ? cards : index.filter(({card,search})=>
     (!projectFilter || (card.projectId??'personal')===projectFilter)
     && (!owner || card.owners.some(value=>value===owner))
     && words.every(word=>search.includes(word))).map(row=>row.card);
@@ -86,7 +87,7 @@ export function HomeBoard({projects,notes,cards,mode,project,setProject,scopePro
   const projectBoard = desktop && !!scopeProjectId && mode === 'board';
   const lanes = boardLanes(visible).map(([state,label])=>({state,label,rows:visible.filter(card=>card.state===state)}));
   const displayedLanes = projectBoard ? lanes.filter(lane=>lane.rows.length) : lanes;
-  const records = status === 'all' ? visible : visible.filter(card => card.state === status);
+  const records = digest ? cards.filter(c=>(c.state==='done')===(digest==='done')):status === 'all' ? visible : visible.filter(card => card.state === status);
   const emptyBoard = desktop && mode === 'board' && cards.length === 0;
   const hasFilters=!scopeProjectId && !!(projectFilter||owner||words.length);
   const noMatches = !emptyBoard && !visible.length && hasFilters;
@@ -105,14 +106,26 @@ export function HomeBoard({projects,notes,cards,mode,project,setProject,scopePro
   };
   const reset=()=>{setProject('');setOwner('');setQuery('');setMore([]);setStatus('all');};
   return <div className="qhb-board" data-empty-board={emptyBoard || undefined}>
-    {(!desktop || expanded || hasFilters) && !scopeProjectId && <div className="qhb-filters"><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    {!digest&&(!desktop || expanded || hasFilters) && !scopeProjectId && <div className="qhb-filters"><label className="qhb-search"><Icon name="search" size={15}/><input type="search" aria-label={mode==='list'?'搜索任务列表':'搜索看板'} placeholder="搜索任务、原想法、成果…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="看板项目" value={projectFilter} onChange={e=>setProject(e.target.value)}>
         <option value="">全部项目</option><option value="personal">个人待办</option>{projects.filter(s=>!s.project.deletedAt).map(s=><option key={s.project.id} value={s.project.id}>{s.project.name}</option>)}</select>
       <select aria-label="看板负责人" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">全部负责人</option><option value="me">我负责</option><option value="agent">AI 负责</option><option value="unassigned">待分派</option></select>
       {!desktop && <button type="button" className="qhb-new" onClick={()=>onCreateTask(projectFilter && projectFilter!=='personal' ? projectFilter : undefined)}><Icon name="plus" size={14}/>新建任务</button>}
     </div>}
-    {noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
+    {digest?<div className="qh-briefs">
+      {records.map(card=>{
+        const update=cardTakeaway(card);
+        return <button type="button" data-home-card={card.key} aria-label={'查看任务 '+card.title} aria-haspopup="dialog" key={card.key} onClick={()=>openCard(card)}>
+          <span><small>{card.project||'个人待办'}</small><em>{boardCardStatus(card)}</em></span>
+          <strong>{card.title}</strong>
+          {update&&<p>{update.text}</p>}
+          <span>{card.agentIds?.length?<TaskOwnerMark id={card.agentIds[0]} size={17}/>:<Icon name="user" size={15}/>}
+            <small>{card.ownerName||'待分派'}</small><b>{update?'看结果':'看进展'}</b></span>
+        </button>
+      })}
+      {!records.length&&!!cards.length&&<p className="qhb-lane-empty">{digest==='done'?'还没有已完成的任务':'没有待处理的任务'}</p>}
+    </div>:noMatches ? <div className="qhb-empty"><span>没有找到符合条件的任务</span><button type="button" onClick={reset}>清除筛选</button></div> :
     mode==='list' ? <HomeWorkList cards={visible} projects={projects} showEmpty={!hasFilters} openCard={openCard} openProject={actions.onOpenProject} openStep={actions.onOpenBoardTask} createProject={onCreateProject}/> :
     desktop && !expanded && !projectBoard ? <>
       <nav className="qh-task-status-filters" aria-label="筛选任务状态">

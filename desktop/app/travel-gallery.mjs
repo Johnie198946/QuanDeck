@@ -1,4 +1,5 @@
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
+import {propertyGallery,propertyPhotos,readPropertyGallery} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
 import {commonsPictures,safePhoto,sameGallerySubject} from './travel-evidence.mjs';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,8 @@ function absolute(url,base){
 }
 function photoKey(src) {
   const u = new URL(src);
-  return u.hostname+u.pathname.replace(/\/thumb\/(.+?)\/\d+px-[^/]+$/,'/$1')
+  const site=/^(?:upload|thumb)\.wikimedia\.org$/.test(u.hostname)?'upload.wikimedia.org':u.hostname;
+  return site+u.pathname.replace(/\/thumb\/(.+?)\/\d+px-[^/]+$/,'/$1')
     .replace(/(?:__\d{2,5}_\d{2,5}|[-_](?:small|large|thumb|medium|sp|pc|\d+x\d+))(?=\.\w+$)/i,'');
 }
 const attrs = tag=>Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g)]
@@ -94,6 +96,33 @@ export async function travelPicture(value,signal) {
   }
   return data;
 }
+// A shared article can supply several POIs. Do not turn one file into
+// separate gallery entries just because the agent used a different crop.
+export function separateAlbums(shape){
+  const used=new Set();
+  const ordered=shape.profiles.slice().sort((a,b)=>a.photos.length-b.photos.length);
+  for(const p of ordered){
+    const faces=new Map();
+    const unique=photo=>{
+      if(!publicLink(photo.url))return false;
+      const key=photoKey(photo.url);
+      if(used.has(key))return false;
+      // A department store guide can be a press feature about just one
+      // tenant. Repeated storefront shots should not crowd out the building.
+      const label=String(photo.caption||'').normalize('NFKC').replace(/\s+/g,'');
+      const tenant=label.match(/(?:内|馆内|店内|商场的|楼内)(.{2,20}?)(?:专柜|專櫃|专卖店|专门店|精品店|店铺|门店|旗舰店)/)?.[1];
+      if(tenant){
+        const count=faces.get(tenant)||0;
+        if(count>=1)return false;
+        faces.set(tenant,count+1);
+      }
+      used.add(key);
+      return true;
+    };
+    p.photos=p.photos.filter(unique);
+    if(p.candidates)p.candidates=p.candidates.filter(unique);
+  }
+}
 export function pictureCandidates(photos,known=[]) {
   const used=new Set(known.map(p=>publicLink(p.url)).filter(Boolean).map(photoKey));
   return photos.filter(p=>{
@@ -130,6 +159,63 @@ export function displayCheck(channel,post,signal,wait=28500) {
   });
 }
 
+// Some publishers serve a large photograph under two different asset IDs.
+// Observe only the candidate images loading in this window during the probe.
+// Never fetch a second copy, read pixels across origins, forward headers,
+// store browsing data or mistake the dimensions alone for an image match.
+const watching=new WeakMap();
+function watchPictures(sender,links,bytes){
+  const session=sender?.session;
+  if(!session?.webRequest||!links.length)return ()=>{};
+  const active=watching.get(session)||new Set();
+  const origins=new Set();
+  const urls=new Set(links.flatMap(([url])=>{
+    try{
+      const u=new URL(url);
+      if(u.protocol!=='https:'||u.username||u.password||u.port)return [];
+      u.hash='';origins.add(u.origin+'/*');return [u.href];
+    }catch{return []}
+  }));
+  const item={id:sender.id,urls,bytes,origins};
+  if(!urls.size)return ()=>{};
+  const collect=info=>{
+    if(info.statusCode!==200||info.resourceType!=='image')return;
+    for(const row of active){
+      if(row.id!==info.webContentsId||!row.urls.has(info.url))continue;
+      const fields=info.responseHeaders||{};
+      const len=Number((fields['content-length']||fields['Content-Length'])?.[0]);
+      const mime=(fields['content-type']||fields['Content-Type'])?.[0];
+      if(/^image\/jpeg\b/i.test(mime)&&Number.isSafeInteger(len)&&len>=262144)row.bytes.set(info.url,len);
+    }
+  };
+  const apply=()=>{
+    if(!active.size){session.webRequest.onCompleted(null);watching.delete(session);return}
+    const urls=[...new Set([...active].flatMap(x=>[...x.origins]))];
+    session.webRequest.onCompleted({urls,types:['image']},collect);
+    watching.set(session,active);
+  };
+  active.add(item);
+  try{apply()}catch{active.delete(item);return ()=>{}}
+  return ()=>{active.delete(item);try{apply()}catch{/* window was closed */}};
+}
+
+export async function probePictures(sender,links,run){
+  const bytes=new Map(),detach=watchPictures(sender,links,bytes);
+  try{
+    const flags=await run();
+    if(bytes.size&&Array.isArray(flags))Object.defineProperty(flags,'sizes',{value:bytes});
+    return flags;
+  }finally{detach()}
+}
+
+function samePublisherPhoto(photo,bytes){
+  const u=new URL(photo.url);
+  u.hash='';
+  const len=bytes.get(u.href);
+  if(!len||!/\.(?:jpe?g)$/i.test(u.pathname)||u.search)return '';
+  const name=normalize(photo.caption).replace(/积雪中|積雪中|冬季|冬天|的|の|实景|照片|写真|外观|外観/g,'');
+  return name.length>=5?new URL('.',u).href+'|'+len+'|'+name:'';
+}
 export async function checkCandidates(profiles,probe,unavailable) {
   if(!probe)return;
   const jobs=profiles.flatMap(p=>(p.candidates||[]).map(c=>({p,c})));
@@ -139,8 +225,15 @@ export async function checkCandidates(profiles,probe,unavailable) {
   const flags=await probe(jobs.map(({c})=>[c.url,c.page])).catch(()=>undefined);
   if(!Array.isArray(flags)||flags.length!==jobs.length)return;
   for(const p of profiles)delete p.candidates;
+  const seen=new Map();
   jobs.forEach(({p,c},i)=>{
     if(flags[i]===true){
+      if(flags.sizes?.has(c.url)){
+        const k=samePublisherPhoto(c,flags.sizes);
+        if(!seen.has(p))seen.set(p,new Set());
+        if(k&&seen.get(p).has(k))return;
+        if(k)seen.get(p).add(k);
+      }
       if(p.photos.length<8)p.photos.push(c);
     }else if(flags[i]===false){
       if(!unavailable.has(p.id))unavailable.set(p.id,[]);
@@ -149,17 +242,28 @@ export async function checkCandidates(profiles,probe,unavailable) {
   });
 }
 
+export function scenePhoto(media,place){
+  const v=media.find(x=>x.id===place[0]);
+  const name=place[6]||place[1]||'';
+  const stem=name.replace(/(?:ビューポイント|展望台|观景点|観景台|撮影ポイント|ビュースポット|觀景台|拍摄点|摄影点|觀景點| viewpoint)$/i,'').trim();
+  if(!v||v.precise||stem===name||stem.length<3||!sameGallerySubject(stem,v.matched,place[2]))return;
+  // A photo of the view can be used at a viewpoint. Its geographical
+  // coordinates must never replace the entrance or camera position.
+  return {...v,scene:true,xy:undefined};
+}
 export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
-  {page=readPhotoPage,picture=travelPicture,commons=commonsPictures}={}) {
+  {page=readPhotoPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery}={}) {
   const found=shape.places.slice(0,24).map(p=>{
     const [id,,,,,,,,,url,origin]=p;
     const profile=shape.profiles.find(x=>x.id===id);
     const ids=new Set(profile?.sources?.split(','));
-    const sites=[...new Set([origin,...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2])].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,4);
-    const wiki=media.find(v=>v.id===id&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]));
+    const links=[origin,...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]),...profile?.links?.map(t=>t[1])||[]];
+    const catalog=[...new Set(links.map(propertyGallery).filter(Boolean))].slice(0,2);
+    const sites=[...new Set([...catalog,...links].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,5);
+    const wiki=media.find(v=>v.id===id&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]))||scenePhoto(media,p);
     const candidates=[...profile?.photos||[]];
     if(url&&origin)candidates.push({url,page:origin,caption:p[1]});
-    if(wiki?.image&&wiki.credit)candidates.unshift({url:wiki.image,page:wiki.credit.page,caption:p[1],
+    if(wiki?.image&&wiki.credit)candidates.unshift({url:wiki.image,page:wiki.credit.page,caption:(wiki.scene?'从观景区看 '+wiki.matched:p[1])+(wiki.season==='winter'?' · 冬景':''),
       credit:wiki.credit.author,license:wiki.credit.license,lic:wiki.credit.lic});
     return {id,p,sites,wiki,candidates,photos:[],keys:new Set(),hashes:new Set()};
   });
@@ -167,13 +271,19 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   const pages=[...new Set(found.flatMap(x=>x.sites))].slice(0,40);
   const guard=AbortSignal.any([signal,AbortSignal.timeout(10500)]);
   await Promise.all([
-    pool(pages,6,guard,async url=>reads.set(url,await page(url,guard))),
-    commons(found.map(x=>x.wiki).filter(Boolean),guard).then(all=>{
+    pool(pages,6,guard,async url=>reads.set(url,await (propertyGallery(url)===url?album:page)(url,guard))),
+    commons(found.map(x=>x.wiki).filter(Boolean),guard,found.map(x=>({place:x.p,aliases:shape.profiles.find(p=>p.id===x.id)?.aliases}))).then(all=>{
       for(const x of found)x.extra=all.get(x.id)
     }).catch(()=>{})
   ]);
   for(const x of found){
-    for(const url of x.sites)if(reads.has(url))x.candidates.push(...pagePhotos(reads.get(url),x.p));
+    for(const url of x.sites)if(reads.has(url)){
+      const record=reads.get(url);
+      if(propertyGallery(url)===url){
+        const photos=propertyPhotos(record,x.p);
+        if(photos.length)x.property=photos;
+      }else x.candidates.push(...pagePhotos(record,x.p));
+    }
     x.candidates.push(...x.extra||[]);
     x.candidates=x.candidates.filter(c=>{
       if(!publicLink(c.url)||!publicLink(c.page)||reject.test(c.url)||/(?:^|\.)googleusercontent\.com$/.test(new URL(c.url).hostname))return false;
@@ -195,6 +305,6 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     x.photos.push(c);
     progress(++count);
   });
-  return found.map(x=>({id:x.id,photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
+  return found.map(x=>({id:x.id,candidates:x.property||[],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
     .map(({url,page,credit,caption,license,lic})=>({url,page,credit:credit||new URL(page).hostname,caption:caption||x.p[1],license,lic}))}));
 }

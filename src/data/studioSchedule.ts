@@ -1,5 +1,5 @@
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
-import {clockLabel,clockMinutes} from './travelStudio';
+import {clockLabel,clockMinutes,journeyMode,modeName,type JourneyMode,type RailOffer} from './travelStudio';
 
 // A train arriving at a station is not a booked visit to that station.
 export function plannedVisits(plan?:TripPlan,placeKey?:string){
@@ -40,18 +40,77 @@ export function availableTime(day:TripDay|undefined,item:TripItem|undefined,minu
   return '';
 }
 
-export function scheduleEntry(plan:TripPlan,item:TripItem,day:number,start:string,duration:number) {
+// Scheduling margins are planning hints. Exiting a train on foot is not
+// another departure. Check-in, the platform and through services are distinct.
+export function boardingMargin(before?:TripItem,after?:TripItem){
+  const from=before?.journey?.mode,to=after?.journey?.mode;
+  if(!before||!after||!from||!to||to==='walk'||to==='visit'||to==='bike')return 0;
+  if(from===to&&/同车直通|无需换车|无需下车|直通运转/.test(after.body))return 0;
+  if(from==='visit'&&/检票|站台|候车|乘车|月台|等车|上车|ホーム|改札|候机|值机|登机/.test(before.title))return 0;
+  if(from==='flight'||to==='flight')return 90;
+  if(from==='walk'||from==='bike'||from==='visit')return to==='car'?15:10;
+  return 15;
+}
+export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
+  const events=day.items,at=events.findIndex(t=>t.id===item.id);
+  const before=events[at-1],after=events[at+1];
+  const dep=clockMinutes(ride.dep),arr=clockMinutes(ride.arr);
+  if(at<0||!(dep<arr))return '时刻待核';
+  const prev=before?.visitTime,next=after?.visitTime;
+  const min=boardingMargin(before,item),buffer=boardingMargin(item,after);
+  if(before&&!prev||after&&!next)return '相邻时间待核';
+  if(prev&&dep-clockMinutes(prev.start)-prev.minutes<min)return min?'上一项后不足 '+min+' 分钟':'出发早于上一项结束';
+  if(next&&clockMinutes(next.start)-arr<buffer)return buffer?'下一段换乘不足 '+buffer+' 分钟':'到达晚于下一项';
+  return overlaps(day,item.id,ride.dep,arr-dep).length?'与已有安排重叠':'';
+}
+
+// Moving an event invalidates any date-bound fare and the link to the quote.
+// Retain the original reply in Sources for comparison.
+export function invalidateService(item:TripItem){
+  const j=item.journey;
+  if(!j)return;
+  j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;
+  if(j.mode!=='visit'){
+    if(j.fare)j.fare='调整后需重新询价';
+    if(j.backup)j.backup='原备选在来源中，需按新时间核对';
+    if(j.sources.length)j.sources=j.sources.filter(([,name])=>!/^Yahoo! 路線|^JR 东日本 ·/.test(name));
+  }
+}
+export function reviseRide(item:TripItem,method:JourneyMode,origin:string,target:string){
+  const from=origin.trim(),to=target.trim(),j=item.journey;
+  if(!j||method==='visit'||!from||!to)throw Error('请填写出发地和目的地。');
+  if(!item.title.trim())item.title=modeName[method]+' · '+from+' → '+to;
+  if(from===j.from&&to===j.to&&method===j.mode)return;
+  invalidateService(item);
+  const src=from===j.from&&item.map?.from||{label:from},dest=to===j.to&&item.map?.to||{label:to};
+  if(to!==j.to){delete j.placeKey;item.images=[]}
+  Object.assign(j,{mode:method,from,to,sources:[],backup:'',fare:''});
+  delete item.routeAtlas;
+  const mode=journeyMode(method);
+  item.map={from:src,to:dest,stops:[src,dest],mode,legs:[{from:0,to:1,mode,label:item.title,
+    ...(method==='train'?{transitMode:'RAIL' as const}:method==='bus'?{transitMode:'BUS' as const}:{})}]};
+}
+export function scheduleEntry(plan:TripPlan,item:TripItem,day:number,start:string,duration:number,explicitFare=false) {
   const min=clockMinutes(start),target=plan.days[day];
   if(!Number.isInteger(duration)||duration<1||!Number.isFinite(min)||min+duration>=1440)throw Error('请设置当天之内的有效起止时间。');
   if(!target)throw Error('请选择行程日期。');
   if(overlaps(target,item.id,start,duration).length)throw Error('这个时段已有安排，请换时间或日期。');
   const old=target.items.find(t=>t.id===item.id);
   const sameTime=old?.visitTime?.start===start&&old?.visitTime?.minutes===duration;
-  const sameLocation=old?.title===item.title;
+  const sameLocation=item.journey&&item.journey.mode!=='visit'?
+    old?.journey?.mode===item.journey.mode&&old.journey.from===item.journey.from&&old.journey.to===item.journey.to:
+    old?.title===item.title;
   const changedTime=!sameTime||!sameLocation;
   const journey=item.journey&&{...item.journey,end:clockLabel(min+duration),
     ...(changedTime?{original:undefined,basis:'plan' as const}:{})};
   const moved={...item,visitTime:{start,minutes:duration},journey};
+  const existing=plan.days.some(d=>d.items.some(row=>row.id===item.id));
+  if(changedTime&&(item.journey?.original||existing))invalidateService(moved);
+  if(journey&&item.journey?.personalFare&&(!existing||!changedTime||explicitFare)){
+    journey.personalFare=item.journey.personalFare;
+    const {amount,currency,unit}=journey.personalFare;
+    journey.fare=currency+' '+amount.toLocaleString()+' / '+(unit==='car'?'车':'人')+' · 自填';
+  }
   for(const d of plan.days)if(d.items.some(t=>t.id===item.id)){
     d.items=d.items.filter(t=>t.id!==item.id);
     if(changedTime)delete d.routeCard;

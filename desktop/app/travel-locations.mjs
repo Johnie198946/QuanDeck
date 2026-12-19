@@ -1,5 +1,6 @@
 // Public names only. Never upload a note, the author's address, map-provider
 // coordinates, a user query, or free-form activity text to the geocoder.
+import {directoryStops} from './travel-directory.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase()
   .replace(/[\s･・,._-]/g,'').replace(/三(?=橋|兄)/g,'3').replace(/橋\(兄\)/g,'兄');
@@ -17,8 +18,30 @@ const terminalKey=s=>terminalName(s).match(/^(.{1,28}空港)(\d{1,2}[a-z]?)タ�
 // Keep the two halves intact. "Station;West exit" is distinct from the station.
 const exitParts=name=>String(name).normalize('NFKC').match(/^([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーヶ]{1,16}駅)\s*([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{1,10}口)$/u);
 const innName=name=>normalize(name).replace(/^([\p{Script=Han}\p{Script=Katakana}ー]{1,16})inn(?=[\p{Script=Han}\p{Script=Katakana}ー]{2,20}$)/u,'$1イン');
+// Onsen names often include the whole resort before the actual inn. Only
+// search the second name when the issuer identifies a specific accommodation.
+const lodgingStem=(name,kind)=>/酒店|住宿|旅馆|温泉旅館|旅館|hotel|ryokan|inn/i.test(kind||'')?
+  String(name).normalize('NFKC').match(/^[\p{Script=Han}\p{Script=Katakana}ー・]{1,14}温泉(?:郷)?[\s・　]*(?:の)?([\p{Script=Han}\p{Script=Katakana}ーぁ-ん]{3,22})$/u)?.[1]:'';
 const hotelBranch=s=>normalize(s).match(/^(.{1,25}(?:ホテル|旅館|hotel))[〈《「(【]([^〉》」)】]{2,24})[〉》」)】]/);
-const viewpoint=/(?:ビューポイント|展望台|撮影地点|観景台|观景点|拍摄点|viewpoint)$/i;
+const viewpoint=/(?:ビュー(?:ポイント|スポット)|撮影スポット|展望台|撮影地点|観景台|观景点|拍摄点|摄影点|viewpoint)(?:\s*[-(]?\s*[A-H](?:地点|点|機位|机位|ポイント)?\)?)?$/i;
+const trailEntry=/(?:ビューポイント|遊歩道|登山道|歩道|步道|观景点)(?:入口|入り口|登り口|起点)$/i;
+// Alphabetic trail markers are not interchangeable. A search for the
+// whole overlook frequently returns a precise but different platform.
+const marker=label=>{
+  const v=String(label||'').normalize('NFKC').toUpperCase();
+  const found=v.match(/(?:^|[^A-Z])([A-H])\s*(?:ポイント|地点|机位|点位|点|展望台|观景(?:点|台)|拍摄点)/)||
+    v.match(/(?:ビュー(?:ポイント|スポット)|展望台|观景台|观景点|摄影点|拍摄点|机位|VIEWPOINT)\s*[-(]?\s*([A-H])(?![A-Z])/);
+  return found?.[1];
+};
+// A camera platform, the subject itself and a similarly named bridge
+// elsewhere on the same railway are three different map features.
+function subjectNumber(name){
+  const s=String(name||'').normalize('NFKC');
+  const n=s.match(/第\s*(\d{1,2}|[一二三四五六七八九十])(?=[^\d]{0,18}(?:橋|桥|隧道|トンネル|滝|瀑布))/)?.[1];
+  return !n?0:Number(n)||'〇一二三四五六七八九十'.indexOf(n);
+}
+const fitsView=(q,matched)=>(!q.view||q.view===marker(matched))&&
+  (!subjectNumber(q.name)||subjectNumber(q.name)===subjectNumber(matched));
 const cache=new Map();
 let serial=Promise.resolve();
 let last=0;
@@ -52,13 +75,14 @@ function shopType(kind){
   if(/商场|商場|百货|百貨|デパート|department store/i.test(kind))return 'department_store';
   if(/咖啡|カフェ|喫茶|café|cafe/i.test(kind))return 'cafe';
 }
-export function selectPublicPoint(features,{name,area,japan,rail=false,kind}){
+export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view}){
   const shop=japan&&!rail&&shopType(kind);
   const key=rail?station(name):normalize(name),region=regionKey(area);
   const terminal=!rail&&terminalKey(name),branch=!rail&&hotelBranch(name);
   const exit=japan&&!rail&&!/旅馆|旅館|酒店|住宿|ホテル|hotel|inn/i.test(kind)&&exitParts(name);
   const inn=japan&&!rail&&innName(name)!==key;
-  const spot=viewpoint.test(name);
+  const lodging=japan&&!rail&&lodgingStem(name,kind);
+  const spot=viewpoint.test(name),entry=trailEntry.test(name);
   const short=spot?normalize(name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'')):'';
   const candidates=[];
   for(const row of features){
@@ -79,13 +103,26 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind}){
     if(!rail&&airportName.test(name)&&!['airport','aerodrome','terminal'].includes(p.osm_value))continue;
     const label=rail?station(p.name):normalize(p.name);
     const same=[p.state,p.city,p.county,p.district].some(v=>v&&normalize(v).length>=2&&region.includes(normalize(v)));
-    if((inn||shop)&&area&&!same)continue;
+    if((inn||shop||lodging)&&area&&!same)continue;
+    if(lodging){
+      // A shared bath/inn can be tagged by its bath building. Require the
+      // complete compound name and both administrative divisions, never a
+      // generic bath name or a nearby branch with only the same suffix.
+      const bath=p.osm_value==='public_bath'&&label===key&&/温泉/.test(kind)&&p.city&&p.state&&
+        region.includes(regionKey(p.city))&&region.includes(regionKey(p.state));
+      if(!bath&&!['hotel','guest_house','hostel','ryokan','resort'].includes(p.osm_value))continue;
+      if(p.city&&p.state&&prefecture(region)&&!region.includes(regionKey(p.state)))continue;
+      if(![key,normalize(lodging)].includes(label))continue;
+      if(label!==key&&(!p.city||!region.includes(regionKey(p.city))))continue;
+    }
     if(shop&&p.state&&prefecture(region)&&!region.includes(regionKey(p.state)))continue;
-    const match=label===key||terminal||branch||exit||inn?4:!rail&&key.length>=4&&label.includes(key)?3:
+    const match=label===key||terminal||branch||exit||inn||lodging?4:!rail&&key.length>=4&&label.includes(key)?3:
       !rail&&same&&label.length>=5&&key.endsWith(label)?2:
-      spot&&same&&p.osm_value==='viewpoint'&&short.length>=3&&label.includes(short)?1:0;
+      spot&&same&&p.osm_value==='viewpoint'&&(short.length>=3&&label.includes(short)||
+        short.length>=2&&normalize(p.name.replace(viewpoint,''))===normalize(name.replace(viewpoint,'')))?1:0;
     if(!match)continue;
-    if(spot&&match<3&&p.osm_value!=='viewpoint')continue;
+    if(entry&&(!same||label!==key||!['entrance','trailhead','path','guidepost'].includes(p.osm_value)))continue;
+    if(spot&&(p.osm_value!=='viewpoint'||!fitsView({name,view:view||marker(name)},p.name)))continue;
     if(p.osm_type&&!['N','W','R'].includes(p.osm_type))continue;
     if(!Number.isSafeInteger(+p.osm_id)||+p.osm_id<1)continue;
     const type=({N:'node',W:'way',R:'relation'})[p.osm_type];
@@ -111,7 +148,11 @@ function localStore(q){
   if(!q.japan||!q.id||q.rail||!q.kind||!q.area)return;
   const name=q.name.normalize('NFKC').trim();
   const area=regionKey(q.area);
-  if(shopType(q.kind)==='department_store'&&/^[\p{Script=Han}\p{Script=Katakana}ー]{4,18}$/u.test(name)){
+  const visitor=name.match(/^([\p{Script=Han}ヶ]{2,10}(?:町|村|市|区))?(?:観光|旅游|観光交流|観光案内)(?:会館|館|舘|センター|案内所|所)[\s・]*([ぁ-んァ-ヶー]{4,22})$/u);
+  if(visitor&&(!visitor[1]||area.includes(visitor[1]))){
+    return {category:'visitor',district:visitor[1],query:visitor[2]};
+  }
+  if((shopType(q.kind)==='department_store'||/购物|購物|商店|购物中心/.test(q.kind))&&/^[\p{Script=Han}\p{Script=Katakana}ー]{4,18}$/u.test(name)){
     // A district can precede a brand on its official sign and follow it
     // on the map. The district must also appear in the local address.
     for(let i=Math.min(8,name.length-2);i>=2;i--){
@@ -136,8 +177,15 @@ function localStore(q){
 
 function storeCandidate(feature,q,rule,points){
   const p=feature?.properties;
-  if(!p||p.osm_value!==rule.category||!p.name)return;
+  if(!p?.name)return;
   const area=regionKey(q.area);
+  if(rule.category==='visitor'){
+    if(normalize(p.name)!==normalize(rule.query)||!['office','information','tourism','community_centre','visitor_centre'].includes(p.osm_value))return;
+    if(!p.state||!p.city||!area.includes(regionKey(p.city))||!area.includes(regionKey(p.state)))return;
+    if(rule.district&&regionKey(rule.district)!==regionKey(p.city))return;
+    return selectPublicPoint([feature],{name:p.name,japan:true,area:q.area});
+  }
+  if(p.osm_value!==rule.category)return;
   const districts=[p.state,p.city,p.district].filter(n=>n&&/(?:県|都|市|区|府|道)$/.test(n)).map(regionKey);
   if(!districts.length||!districts.every(v=>area.includes(v))||
      !districts.some(v=>/[市区]$/.test(v)))return;
@@ -244,17 +292,25 @@ async function addBuildings(work,events,points,signal,read){
     if(jobs.length>=4)break;
   }
   if(!jobs.length||signal.aborted)return;
-  const url=new URL('https://overpass.private.coffee/api/interpreter');
-  url.searchParams.set('data','[out:json][timeout:4][maxsize:8388608];('+[...clauses].sort().join('')+');out center 96;');
-  const data=await read(url.href,AbortSignal.any([signal,AbortSignal.timeout(5400)]));
-  if(signal.aborted||data?.remark||!Array.isArray(data?.elements)||data.elements.length>=96)return;
+  let data;
+  const bounded=AbortSignal.any([signal,AbortSignal.timeout(6500)]);
+  for(const host of ['overpass.private.coffee','overpass-api.de']){
+    if(bounded.aborted)return;
+    const url=new URL('https://'+host+'/api/interpreter');
+    url.searchParams.set('data','[out:json][timeout:4][maxsize:8388608];('+[...clauses].sort().join('')+');out center 96;');
+    try{
+      const result=await read(url.href,AbortSignal.any([bounded,AbortSignal.timeout(3600)]));
+      if(Array.isArray(result?.elements)&&!result.remark){data=result;break}
+    }catch{ /* An unavailable mirror can also return an HTML error with HTTP 200. */ }
+  }
+  if(signal.aborted||!data||data.elements.length>=96)return;
   for(const {q,anchor} of jobs){
     const p=chooseBuilding(q,anchor,data.elements);
     if(p)points.push(p);
   }
 }
 
-export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData,previous=[]){
+export async function publicStops(shape,media,japan,japanStation,signal,lookup=photon,readData,previous=[],readDirectory){
   const queue=new Map(),points=[];
   const areas=[shape.area,...shape.profiles.map(p=>p.address)].join(' ');
   const add=(label,rail,id,area,kind)=>{
@@ -271,7 +327,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const name=local||title,rail=/駅$/.test(name)||stationKind.test(kind);
     add(name,rail,id,region+' '+(shape.profiles.find(p=>p.id===id)?.address||''),kind);
   }
-  const events=[...shape.days.flatMap(d=>d.events),...shape.legs];
+  const events=[...shape.days.flatMap(d=>d.events),...(shape.legs||[])];
   for(const e of events){
     for(const name of e.slice(4,6)){
       // Transfer stations often have no card of their own. Only a short,
@@ -285,10 +341,17 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
     }
   }
+  for(const q of queue.values()){
+    if(!q.id||!viewpoint.test(q.name))continue;
+    const scheduled=events.filter(e=>e[7]===q.id).map(e=>marker(e[3])).filter(Boolean);
+    const description=shape.places.find(p=>p[0]===q.id)?.[4];
+    const marked=[marker(q.name),...scheduled].filter(Boolean);
+    q.view=marked.length?new Set(marked).size===1?marked[0]:'multiple':marker(description);
+  }
   // A timing-only review keeps existing place IDs. Do not destroy a resolved
   // stop when the next lookup is throttled or the ticket office page is slow.
   const work=[...queue.values()].slice(0,24).filter(q=>{
-    const found=previous.find(p=>p.id===q.id&&p.name===q.name&&p.reference&&p.xy?.length===2&&
+    const found=previous.find(p=>p.id===q.id&&p.name===q.name&&fitsView(q,p.matched)&&p.reference&&p.xy?.length===2&&
       q.labels.every(label=>p.labels.includes(label)));
     if(!found)return true;
     points.push({...found,labels:q.labels});
@@ -302,7 +365,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   for(const q of work){
     if(signal.aborted)break;
     const {name,id,labels,rail}=q;
-    const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise);
+    const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise&&fitsView(q,p.matched));
     if(hit){points.push({name,id,labels,xy:hit.xy,reference:hit.geo||hit.reference,matched:hit.matched});continue}
     if(rail&&matches)await matches;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
@@ -310,12 +373,21 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const branch=!rail&&hotelBranch(name);
     if(branch)words.push(branch[1]+branch[2]);
     if(!rail&&japan){
+      const short=lodgingStem(name,q.kind);
+      if(short)words.push(short);
       const exit=exitParts(name);
       if(exit)words.unshift(exit[1]+' '+exit[2]);
       if(innName(name)!==normalize(name))words.unshift(innName(name));
       if(terminalKey(name))words.unshift(terminalKey(name).replace(/空港(\d{1,2})ターミナル$/,'空港 第$1旅客ターミナル'));
     }
-    if(viewpoint.test(name))words.push(name.replace(viewpoint,''));
+    if(viewpoint.test(name)){
+      // Ask for a trail viewpoint, never for the landmark itself.
+      const feature=name.replace(viewpoint,'').replace(/^第[一二三四五六七八九十0-9]+/,'').replace(/橋梁$/,'');
+      if(q.view&&q.view!=='multiple')words.push(name.replace(viewpoint,'ビューポイント'+q.view+'ポイント'));
+      words.push(name.replace(viewpoint,'ビューポイント'),name.replace(viewpoint,'ビュースポット'));
+      if(feature.length>=3&&feature.length<name.length-4&&!subjectNumber(name))words.push(feature+'ビューポイント');
+      words.push(name.replace(viewpoint,''));
+    }
     if(!rail&&!terminalKey(name)&&!branch&&/[ァ-ヶー]{3}/.test(name))words.push(name.slice(name.search(/[ァ-ヶー]{3}/)));
     for(const word of new Set(words)){
       if(signal.aborted||!publicName(word))continue;
@@ -338,11 +410,12 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const hits=await lookup(rule.query,false,signal).catch(()=>[]);
     const options=hits.map(hit=>storeCandidate(hit,q,rule,points)).filter(Boolean);
     if(!options.length)continue;
-    if(rule.category==='department_store'){
+    if(['department_store','visitor'].includes(rule.category)){
       if(options.length===1)points.push({...options[0],name:q.name,id:q.id,labels:q.labels});
     }else candidates.push({q,rule,options});
   }
   if(japan&&readData&&!signal.aborted)await confirmStores(candidates,points,readData,signal);
+  if(japan&&readDirectory&&!signal.aborted)await directoryStops(shape,work,points,readDirectory,signal).catch(()=>{});
   if(japan&&readData&&!signal.aborted)await addBuildings(work,events,points,signal,readData).catch(()=>{});
   return points;
 }

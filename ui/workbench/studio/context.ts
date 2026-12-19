@@ -1,4 +1,5 @@
 import {createContext,useContext} from 'react';
+import type {TripTable,TripRow} from '../../../src/data/studioTable';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Studio,StudioMode,StudioPlace,StudioResult} from '../../../src/data/travelStudio';
 import type {TripPlan,TripItem} from '../../../src/data/tripPlan';
@@ -7,7 +8,8 @@ export const tabs={body:'正文',traffic:'交通',guide:'手册',schedule:'行�
 export type Tab=keyof typeof tabs;
 export interface StudioTools {
   note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
-  go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  ledger:TripTable['ledger']; entries:Map<TripItem,TripRow>;
+  budget:()=>void;addMaterial:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
   legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[])=>void;busy:boolean;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;

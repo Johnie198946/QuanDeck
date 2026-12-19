@@ -1,5 +1,5 @@
 import type {GoogleNoteRoute} from '../noteMap';
-import {publicTripLayers,stopSequence} from './publicTrip';
+import {publicTripLayers,stopSequence,associationRecord,lodgingRecord,railSource,railCredit,railLicence} from './publicTrip';
 
 type Mark={x:number;y:number;cx:number;cy:number;visits:number[]};
 
@@ -48,8 +48,16 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
   const wrap=(lon:number)=>(lon-pins[0].lon+540)%360-180;
   const north=(lat:number)=>Math.asinh(Math.tan(lat*Math.PI/180))*180/Math.PI;
   const xs=pins.map(p=>wrap(p.lon)),ys=pins.map(p=>north(p.lat));
-  const left=Math.min(...xs),top=Math.max(...ys);
-  const dx=Math.max(...xs)-left,dy=top-Math.min(...ys);
+  let left=Math.min(...xs),top=Math.max(...ys),right=Math.max(...xs),bottom=Math.min(...ys);
+  for(const l of paths)for(const [lon,lat] of l.points){
+    const x=wrap(lon),y=north(lat);
+    left=Math.min(left,x);top=Math.max(top,y);right=Math.max(right,x);bottom=Math.min(bottom,y);
+  }
+  const dx=right-left,dy=top-bottom;
+  const railway=paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource);
+  const directory=(route.stops?.some(p=>associationRecord(p.openSource))?'　<a href="https://www.japan47go.travel/" rel="noreferrer">JAPAN 47 GO</a>':'')+
+    (route.stops?.some(p=>lodgingRecord(p.openSource))?'　<a href="https://travel.rakuten.co.jp/" rel="noreferrer">楽天トラベル</a>':'');
+  const attribution=railway?`　<a href="${railSource}" rel="noreferrer">${railCredit}</a> · <a href="${railLicence}" rel="noreferrer">CC BY 4.0</a>`:'';
   const scale=Math.min((width-108)/Math.max(.001,dx),(height-60)/Math.max(.001,dy));
   const project=(lon:number,lat:number)=>({
     x:Math.round(width/2+(wrap(lon)-left-dx/2)*scale),
@@ -76,7 +84,8 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
     `<path d="M${m.x},${m.y} L${m.cx},${m.cy}" stroke="#365656"/><circle cx="${m.x}" cy="${m.y}" r="3.5" fill="#365656" stroke="white"/>`).join('');
   const path=paths.map(l=>{
     const d=l.points.map(([x,y])=>project(x,y)).map(p=>p.x+','+p.y).join('L');
-    return '<path d="M'+d+'" stroke-dasharray="5 6" stroke-width="2.5" stroke="#486963" fill="none"/>';
+    const paint=l.schematic?'stroke-dasharray="5 6" stroke="#486963"':'stroke="#345daf" stroke-linejoin="round"';
+    return '<path d="M'+d+'" '+paint+' stroke-width="2.5" fill="none"/>';
   }).join('');
   const dots=groups.map(m=>{
     const n=m.visits.sort((a,b)=>a-b).map(i=>i+1);
@@ -96,6 +105,6 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
       <g fill="#49655c"><text x="529" y="22" font-size="12" text-anchor="middle">N</text><path d="M529 26l5 14-5-3-5 3Z"/></g>
       ${path}${pointers}${dots}
     </svg>
-    <small>位置示意 · ${jump?'点编号查看安排':'按停靠顺序编号'}${note}　<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a> / <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a></small>
+    <small>${paths.some(p=>p.railway)?'实线为铁路走向 · ':''}${paths.some(p=>p.schematic)?'虚线为顺序示意':'位置示意'} · ${jump?'点编号查看安排':'按停靠顺序编号'}${note}　<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap</a> / <a href="https://www.wikidata.org/" rel="noreferrer">Wikidata</a>${attribution}${directory}</small>
   </div>`;
 }

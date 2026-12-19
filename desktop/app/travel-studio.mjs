@@ -3,11 +3,15 @@ import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from '
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
-import {enrich} from './travel-evidence.mjs';
+import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
+import {alignRail} from './travel-connections.mjs';
+import {enrich,japanStation} from './travel-evidence.mjs';
+import {railTracks} from './travel-track.mjs';
 import {enrichShuttles} from './travel-shuttle.mjs';
 import {snowPattern} from './travel-season.mjs';
 import {planAudit,requestedDays,requestCheck,chartImages,mergeReview,unpackReview,assess} from './travel-review.mjs';
-import {gatherGalleries,pictureCandidates,checkCandidates} from './travel-gallery.mjs';
+import {locateLodgings} from './travel-albums.mjs';
+import {gatherGalleries,pictureCandidates,checkCandidates,separateAlbums} from './travel-gallery.mjs';
 
 const dayStr = () => new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function preview(text) {
@@ -15,14 +19,15 @@ function preview(text) {
   const answer=text.match(/"answer"\s*:\s*"((?:\\.|[^"\\]){1,600})/);
   if (!answer) return {};
   const days=text.search(/"days"\s*:\s*\[/);
-  return {text:answer[1].replace(/\\n/g,' ').replace(/\\"/g,'"'),
+  const title=text.match(/"title"\s*:\s*"([^"\\\n]{2,120})"/)?.[1];
+  return {title,text:answer[1].replace(/\\n/g,' ').replace(/\\"/g,'"'),
     outline:days<0 ? [] : [...text.slice(days).matchAll(/"name"\s*:\s*"([^"\\\n]{1,100})"/g)].slice(0,60).map(m=>m[1])};
 }
 
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
-  evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  railCache,evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(!['note','write','consult','explore','plan','pictures'].includes(mode) ||
      !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
@@ -43,11 +48,12 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     guard();
     // A gallery job already contains the public name, source and prior angles.
     // Do not resubmit the whole private note for this focused follow-up.
-    const picturesOnly=stage==='supplement';
+    const picturesOnly=stage==='supplement',costs=stage==='costs';
+    const focused=picturesOnly||costs;
     const query={noteId,revision,requestId:id,notePurpose:'idea',agentConnectionId,selection:{quote:
-      picturesOnly?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
-      question:picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
-      ideaInputContext:picturesOnly?undefined:context};
+      focused?'一起梳理':mode==='write'?'整理当前文档':mode==='plan'?'整理成旅行手册':'一起梳理'},
+      question:costs?'核对旅行手册的按日费用及通票方案。':picturesOnly?'为旅行手册中实景图不足的地点补充实景照片。':question,
+      ideaInputContext:focused?undefined:context};
     const output=await relayNoteQuestion(query,{
       projectId:'personal-knowledge',selectionOnly:true,agentRelay:true,connection,
       findConnection:key=>key===agentConnectionId?connection:undefined, readLibrary:()=>({notes:[]}),
@@ -96,6 +102,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   report('checking',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:result});
   let ground=await check(shape);
   if(mode==='plan'){
+    alignRail(shape,ground);
     const issues=planAudit(shape,intent,ground);
     const review=result.review={issues,left:issues,changed:[],done:!issues.some(q=>q.level>=3)};
     // A correction to one train can create a new conflict on another day.
@@ -104,7 +111,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       const issues=review.left;
       if(!issues.some(q=>q.level>=3)||pass&&(!review.changed.length||
         !issues.some(q=>q.day&&q.level>=4&&!review.issues.some(old=>old.day===q.day&&old.why===q.why))))break;
-      report('rechecking',{reviewCount:issues.length,preview:{...result,shape,ground}});
+      report('rechecking',{reviewCount:issues.length,text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
       try {
         const charts=connection.tool==='codex'&&issues.some(s=>s.kind==='passage')
           ?await chartImages(shape,reader,readPublicStoryImage,signal):[];
@@ -117,6 +124,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         if(candidate) {
           report('reconciling');
           const checked=await check(candidate,ground.points);
+          alignRail(candidate,checked);
           const left=planAudit(candidate,intent,checked);
           review.done=true;
           if(assess(issues,left) && (!checked.unavailable||ground.unavailable)){
@@ -128,14 +136,45 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       }catch{ guard();review.reason='复核未完成，保留上一次方案。';break }
     }
   }
+  // While the same agent checks prices, match the latest accepted itinerary
+  // against the national railway geometry on a background thread.
+  const tracks=mode==='plan'&&railCache?railTracks(shape,ground,railCache,japanStation,signal).catch(()=>[]):[];
+  if(mode==='plan'&&shape.days.length>=2&&shape.days.length<=31){
+    const tasks=budgetTasks(shape,ground);
+    if(tasks.length||ground.connections?.length){
+      report('costs',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
+      let answer;
+      try{
+        const estimate=await ask(priceGuide(shape,tasks,ground,intent),undefined,'costs',randomUUID());
+        answer=unpack(estimate.answer);
+        result.budget=readBudget(answer,tasks,ground,intent);
+        applyPlaceFees(shape,answer);
+      }catch{guard()}
+      result.budget??={prices:[],passes:[]};
+      const guide=answer&&lodgingGuide(budgetTasks(shape,ground),result.budget,intent);
+      if(guide&&['codex','claude'].includes(connection.tool)){
+        report('costs',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
+        try{
+          const extra=unpack((await ask(guide,undefined,'costs',randomUUID())).answer);
+          const targets=tasks.filter(t=>(t.category==='stay'||t.category==='ride'&&['car','bus'].includes(t.mode))&&
+            !result.budget.prices.some(p=>p.key===t.key));
+          const verified=readBudget(extra,targets,ground,intent);
+          result.budget.prices.push(...verified.prices);
+          if(Array.isArray(extra?.leads))answer={...answer,leads:[...extra.leads,...(Array.isArray(answer.leads)?answer.leads:[])]};
+        }catch{guard()}
+      }
+      result.budget.missing=incompleteExpenses(tasks,result.budget,answer,shape);
+    }
+  }
   if(shape.places.length){
     report('photos',{text:shape.answer,outline:shape.days.map(d=>d.name),preview:{...result,shape,ground}});
     const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
     const galleries=await photos(shape,ground.media,stop,n=>report('photos',{photoCount:n})).catch(()=>[]);
     const unavailable=new Map();
     for(const p of shape.profiles){
-      const confirmed=galleries.find(v=>v.id===p.id)?.photos || [];
-      const direct=pictureCandidates(p.photos,confirmed);
+      const album=galleries.find(v=>v.id===p.id);
+      const confirmed=album?.photos||[];
+      const direct=pictureCandidates([...(album?.candidates||[]).slice(0,7),...p.photos,...(album?.candidates||[]).slice(7)],confirmed);
       p.photos=confirmed;
       if(confirmed.length<5){
         // Same display-only image policy as the project guide. A renderer must
@@ -146,6 +185,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     const inspect=async()=>{
       guard();
       await checkCandidates(shape.profiles,probe,unavailable);
+      separateAlbums(shape);
       guard();
     };
     await inspect();
@@ -154,8 +194,11 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     if(missing.length && ['codex','claude'].includes(connection.tool)){
       // Use the same provider & permissions. Only send the public names and
       // cited pages when requesting pictures for the missing points.
-      report('supplement',{missing:missing.length,preview:{...result,shape,ground}});
+      const update=(keys,again)=>report('supplement',{missing:keys.length,
+        albumSearch:shape.places.filter(p=>keys.includes(p[0])).map(p=>p[1]),alternateGallery:again,
+        preview:{...result,shape,ground},photoCount:shape.profiles.reduce((n,p)=>n+p.photos.length,0)});
       const topUp=async (keys,again=false)=>{
+        update(keys,again);
         const supplement=await ask(galleryGuide(shape,keys,again,unavailable),undefined,'supplement',randomUUID());
         const response=unpack(supplement.answer);
         const select=shape.places.filter(p=>keys.includes(p[0]));
@@ -173,11 +216,13 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         guard();
         for(const extra of usable){
           const p=shape.profiles.find(v=>v.id===extra.id);
-          const next=batch.find(a=>a.id===p.id)?.photos??[];
-          p.photos.push(...pictureCandidates(next,p.photos).slice(0,8-p.photos.length));
-          p.candidates=pictureCandidates([...(p.candidates??[]),...extra.photos],p.photos);
+          const album=batch.find(a=>a.id===p.id);
+          p.photos.push(...pictureCandidates(album?.photos||[],p.photos).slice(0,8-p.photos.length));
+          p.candidates=pictureCandidates([...(p.candidates??[]),...(album?.candidates||[]).slice(0,7),...extra.photos],
+            [...p.photos,...(unavailable.get(p.id)||[])]);
         }
-        report('supplement',{preview:{...result,shape,ground},photoCount:shape.profiles.reduce((n,p)=>n+p.photos.length,0)});
+        await inspect();
+        update([],again);
       };
       for(let i=0;i<Math.min(missing.length,18);i+=6){
         const keys=missing.slice(i,i+6);
@@ -185,14 +230,15 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
       }
       // One bounded alternate-source pass for the hardest cases only. Avoid
       // buying a new search for each image, and never fill a quota with repeats.
-      await inspect();
       const scarce=shape.profiles.filter(p=>missing.includes(p.id)&&needsMore(p)).slice(0,6);
       if(scarce.length){
-        report('supplement',{missing:scarce.length,preview:{...result,shape,ground}});
         try{await topUp(scarce.map(p=>p.id),true)}catch{guard()}
       }
     }
   }
+  separateAlbums(shape);
+  if(mode==='plan'||mode==='explore')await locateLodgings(shape,ground,signal).catch(()=>{});
+  guard();
   // A public album can still help the reader when a host refuses inline
   // images. Keep it on its actual place only, never count it as a photo.
   for(const p of shape.profiles){
@@ -206,6 +252,10 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     }
     delete p.albums;
   }
+  const railway=await tracks;
+  if(railway.length)ground.tracks=railway;
   guard();
+  // Probes are ephemeral. Persist only the offerings associated with this revision.
+  delete ground.tickets;
   return {...result,shape,ground};
 }

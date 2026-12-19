@@ -1,0 +1,63 @@
+import type {KnowledgeNote} from './knowledgeNotes';
+import type {TripItem} from './tripPlan';
+import {clockMinutes,clockLabel,modeName,travelDay,studioPlaces,planResult} from './travelStudio';
+import {budgetFor,expenseMatches,checkedService,expenseType,money,priceBasis} from './studioBudget';
+import {onward} from './studioConnections';
+import {directions,legNotice} from './maps/studioRoute';
+import {publicImageLink} from './outcomePictures';
+
+// A projection, never a second editable itinerary. Daily board and room charges
+// get one row each. A train quote is bound to its dated service, not its title.
+export function tripRows(note:KnowledgeNote){
+  const {projectTripPlan:plan,studio}=note,result=studio&&planResult(studio);
+  const ledger=budgetFor(plan,result),places=studio?studioPlaces(studio):[];
+  const rows=(plan?.days||[]).flatMap((day,i)=>{
+    const date=travelDay(plan?.schedule?.startDate,i);
+    const events=day.items.map((item,k)=>{
+      const {journey:j,visitTime:t}=item,prev=day.items[k-1];
+      const position=places.find(place=>place.key===j?.placeKey);
+      const match=checkedService(item,i,plan,result),service=match?.selected;
+      const connection=onward(day,k,match?.options);
+      const gap=t&&prev?.visitTime?clockMinutes(t.start)-clockMinutes(prev.visitTime.start)-prev.visitTime.minutes:undefined;
+      const matches=expenseMatches(item,i,result);
+      const price=ledger.prices.find(matches),pending=ledger.missing.find(matches),missing=!!pending;
+      const sources=j?.sources?.map(x=>x[2]).filter(publicImageLink)??[];
+      const ref=service?.url||sources[0]||'';
+      return {i,k,date,title:day.title,item,time:t?.start,end:t?clockLabel(clockMinutes(t.start)+t.minutes):'',
+        type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:item.body,price,missing,pending,
+        basis:service?.operator?'运营方班次':service?'同日参考':j?.basis==='dated'?'有日期出处':j?.basis==='reference'?'参考':'建议',
+        fare:price?money(price)+' / '+priceBasis[price.unit]:j?.fare,backup:j?.backup,sources,ref,service,connection,gap,transfer:legNotice(item,prev)?.text,
+        stay:day.advice?.base,food:day.advice?.food,tip:day.advice?.tip,map:directions(item),position};
+    });
+    return events;
+  });
+  return {rows,ledger,places};
+}
+export type TripTable=ReturnType<typeof tripRows>;
+export type TripRow=TripTable['rows'][number];
+export function byItem(report:TripTable){
+  return new Map<TripItem,TripRow>(report.rows.map(row=>[row.item,row]));
+}
+const csvRow=(row:(string|number|undefined)[])=>row.map(v=>{
+  const s=String(v??'');
+  // Excel can treat text with a formula prefix as executable, even after whitespace.
+  return '"'+(typeof v==='string'&&/^\s*[=@+\-]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"';
+}).join(',');
+export function csvTravel(report:TripTable){
+  const lines=[csvRow(['日期','天','当天安排','开始','结束','类型','项目','出发','到达','做法','依据','费用说明','备选','来源','住宿',
+    '餐饮','车次或线路','出发站台','到达站台','时长（分钟）','与上项间隔（分钟）','衔接','币种','单位','下限','上限','计价依据','票价链接','地图或路线','时刻表或原页','地点地址','实景来源','提醒','到下一程（分钟）','途中安排（分钟）','建议预留（分钟）','衔接余量（分钟）','改乘影响','备选时刻原页'])];
+  for(const r of report.rows){
+    const v=r.service,p=r.price;
+    lines.push(csvRow([r.date,r.i+1,r.title,r.time,r.end,r.type,r.name,r.from,r.to,r.body,r.basis,r.fare,r.backup,r.sources.join('\n'),
+      r.stay,r.food,v?.train||v?.line,v?.platform,v?.out,r.item.visitTime?.minutes,r.gap,r.transfer,p?.currency,p&&priceBasis[p.unit],
+      p?.low,p?.high,r.missing?(r.pending?.lead?'待询价 · '+r.pending.lead:'待询价'):p?.note,p?.source||r.pending?.leadUrl,r.map,r.ref,r.position?.profile.address,r.position?.profile.photos[0]?.page,r.tip,
+      r.connection?.interval,r.connection?.work,r.connection?.margin,r.connection?.slack,r.connection?.backup,r.connection?.alternate?.url]));
+  }
+  for(const p of [...report.ledger.prices,...report.ledger.missing]){
+    if(p.k>=0||!['stay','meal'].includes(p.category))continue;
+    const known=report.ledger.prices.find(q=>q===p);
+    lines.push(csvRow([p.day,p.i+1,'按日费用','','',expenseType[p.category],p.label,...Array(15).fill(''),known?.currency,known&&priceBasis[known.unit],
+      known?.low,known?.high,known?.note||(p.lead?'待询价 · '+p.lead:'待询价'),known?.source||p.leadUrl,...Array(11).fill('')]));
+  }
+  return '\uFEFF'+lines.join('\r\n');
+}

@@ -1,3 +1,4 @@
+import type {BoardCard} from '../../data/projections/homeBoardData';
 import {useMemo} from 'react';
 import {usePreferences} from '../../state/preferences';
 import {currentOutcomeText} from '../../../ui/workbench/projectGuideEdits';
@@ -6,7 +7,8 @@ import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import type {Snapshot} from '../../data/types';
 import {Icon} from '../ui/Icon';
 
-export function HomeProjectOutcomes({projects,notes,onOpen,onCreate}:{
+export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onCreate}:{
+  cards:BoardCard[];all:()=>void;
   projects:Snapshot[];notes:KnowledgeNote[];onOpen:(id:string)=>void;onCreate:()=>void;
 }){
   const {preferences:{pinnedOutcomes}}=usePreferences();
@@ -20,12 +22,19 @@ export function HomeProjectOutcomes({projects,notes,onOpen,onCreate}:{
       return {project,at,headline,pinned:!!pinnedOutcomes?.includes(project.id)};
     }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at.localeCompare(a.at)).filter((r,index)=>r.pinned||index<4);
   },[projects,notes,pinnedOutcomes]);
-  return <nav className="qh-project-notes" aria-label="最近项目成果笔记">
-    <strong><Icon name="list-bullets" size={17}/>成果笔记</strong>
-    <div>{recent.map(({project,headline,pinned})=><button type="button" key={project.id}
-      aria-label={'打开成果笔记：'+project.name} title={[project.name,headline].filter(Boolean).join(' · ')}
-      onClick={()=>onOpen(project.id)}>{pinned&&<Icon name="pin" size={13}/>}<span>{project.name}</span><Icon name="chevron-right" size={13}/></button>)}
-      {!recent.length&&<span>把资料、进展和交付放进同一个项目</span>}</div>
-    <button type="button" onClick={onCreate}><Icon name="plus" size={15}/>新建项目</button>
-  </nav>;
+  return <section className="qh-project-notes qh-panel" aria-label="最近项目成果笔记">
+    <header><h2><Icon name="folder" size={18}/>我的项目</h2>
+      <button type="button" onClick={all}>全部项目 <Icon name="chevron-right" size={14}/></button></header>
+    <div>{recent.map(({project,headline,pinned})=>{
+      const items=cards.filter(c=>c.projectId===project.id);
+      const n=items.filter(c=>c.state==='done').length;
+      return <button type="button" key={project.id}
+        aria-label={'打开成果笔记：'+project.name} title={[project.name,headline].filter(Boolean).join(' · ')} onClick={()=>onOpen(project.id)}>
+        <i aria-hidden="true" className="qh-project-art qr-still-life"/>
+        <strong>{pinned&&<Icon name="pin" size={13}/>}{project.name}</strong>
+        <span>{items.length?n+' / '+items.length+' 项完成':'暂无任务'}</span><progress max={items.length||1} value={n}/>
+      </button>;
+    })}
+    <button className="qh-create-project" type="button" onClick={onCreate}><Icon name="plus" size={17}/>新建项目</button></div>
+  </section>;
 }

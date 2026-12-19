@@ -1,0 +1,128 @@
+import type {TripItem,TripPlan} from './tripPlan';
+import {clockLabel,clockMinutes,travelDay} from './travelTime';
+import type {StudioResult,QuotedExpense,Expense} from './travelStudio';
+
+export const priceBasis={person:'每人',car:'每车',room:'每间房'};
+export const expenseType={ride:'交通',stay:'住宿',ticket:'体验',meal:'餐饮',flight:'航班'};
+export const money=(row:{low:number;high:number;currency:string})=>row.currency+' '+row.low.toLocaleString('en-US')+
+  (row.low===row.high?'':' – '+row.high.toLocaleString('en-US'));
+export function checkedService(item:TripItem,i:number,plan?:TripPlan,result?:StudioResult){
+  const j=item.journey,t=item.visitTime;
+  if(!j?.original||j.original[0]!==i||!t||!result||result.requestId!==j.turn)return;
+  const d=travelDay(plan?.schedule?.startDate,i);
+  const match=result.ground?.connections?.find(c=>c.i===i&&c.k===j.original![1]&&c.day===d);
+  if(!match)return;
+  const selected=(j.chosenService?match.options:match.selected?[match.selected]:[]).find(x=>
+    x.dep===t.start&&x.arr===clockLabel(clockMinutes(t.start)+t.minutes));
+  if(selected)return {...match,selected};
+  return match.selected?undefined:match;
+}
+
+type Unit=QuotedExpense['unit'];
+export function sumExpenses(rows:QuotedExpense[]){
+  const groups=new Map<string,{low:number;high:number;unit:Unit;currency:string;count:number}>();
+  for(const {currency,unit,low,high} of rows){
+    if(!Number.isFinite(low)||!Number.isFinite(high)||low<0||low>high)continue;
+    const key=currency+'-'+unit;
+    const total=groups.get(key)||{unit,currency,count:0,low:0,high:0};
+    total.low+=low;total.high+=high;total.count++;groups.set(key,total);
+  }
+  return [...groups.values()];
+}
+
+// Recompute on the live plan. Pricing belongs to one dated, identified leg,
+// not to an array position after an edit or a different answer with the same place.
+export function budgetFor(plan?:TripPlan,result?:StudioResult){
+  const start=plan?.schedule?.startDate,days=plan?.days||[],estimate=result?.budget;
+  const stale=!!result&&start!==result.shape.start;
+  const items=new Map<string,TripItem>();
+  const prices:QuotedExpense[]=[],missing:Expense[]=[];
+  const availableRails=new Map<string,QuotedExpense>();
+  let allRails=0;
+  const id=(i:number,k:number)=>i+'.'+k;
+  for(const [i,day] of days.entries())for(const item of day.items){
+    const j=item.journey,ref=j?.original;
+    if(!j)continue;
+    if(j.mode==='train')allRails++;
+    const category=j.mode==='flight'?'flight':'ride';
+    const label=[j.from,j.to].filter(Boolean).join(' → ')||item.title;
+    const day=travelDay(start,i);
+    if(j.personalFare){
+      const {unit,amount,currency}=j.personalFare;
+      prices.push({key:'manual-'+item.id,i,k:ref?.[1]??-1,category,day,label,
+        low:amount,high:amount,currency,unit,note:item.title+' · 手动填写',source:''});
+      continue;
+    }
+    if(!ref||ref[0]!==i||j.turn!==result?.requestId||stale){
+      if(j.mode!=='walk'&&j.mode!=='visit')missing.push({key:'new-'+item.id,i,k:-1,category,day,label});
+      continue;
+    }
+    const k=ref[1];
+    if(!j.chosenService)items.set(id(i,k),item);
+    const match=checkedService(item,i,plan,result),offer=match?.selected;
+    if(!offer?.tariff||!offer.fare||!match){
+      if(j.mode!=='walk'&&j.mode!=='visit'&&(j.chosenService||![...estimate?.prices||[],...estimate?.missing||[]].some(x=>x.i===i&&x.k===k))){
+        missing.push({key:'unknown-'+item.id,i,k,category,day,label});
+      }
+      continue;
+    }
+    // A covered leg or a through ticket must never create a second charge.
+    const covered=/通票|联票|通し|套票|一票|已付|已含|不另|合并|往返|不重复|含在|周游|PASS/i.test(j.fare);
+    const quote:QuotedExpense={key:'ride'+id(i,k),i,k,category:'ride',day:match.day,label:j.from+' → '+j.to,
+      low:offer.fare,high:offer.fare,unit:'person',currency:'JPY',source:offer.tariff,
+      note:[offer.train||offer.line,offer.seat,offer.extra?'票价 '+offer.base+' + 附加费 '+offer.extra:'单程',offer.dep+'–'+offer.arr].filter(Boolean).join(' · ')};
+    if(!covered){prices.push(quote);availableRails.set(id(i,k),quote)}
+    else if(!estimate?.prices.some(p=>p.i===i&&p.k===k)&&!estimate?.missing.some(p=>p.i===i&&p.k===k)){
+      missing.push({key:'through-'+item.id,i,k,category,day,label:label+' · 核对联票范围'});
+    }
+  }
+  const relevant=(r:Expense)=>!stale&&days[r.i]&&r.day===travelDay(start,r.i)&&(r.k<0?
+    (r.category==='stay'?r.i<days.length-1&&days[r.i].advice?.base===result?.shape.days[r.i]?.base:
+      r.category==='meal'&&days[r.i].advice?.food===result?.shape.days[r.i]?.food):
+    items.has(id(r.i,r.k))&&!availableRails.has(id(r.i,r.k)));
+  const datedRails=availableRails.size;
+  for(const p of estimate?.prices||[])if(relevant(p)){
+    prices.push(p);
+    const key=id(p.i,p.k),ride=items.get(key)?.journey;
+    if(ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
+        !/通票|联票|通し|套票|一票|已付|已含|不另|合并|往返|不重复|含在|周游|PASS/i.test(ride.fare)){
+      availableRails.set(key,p);
+    }
+  }
+  for(const p of estimate?.missing||[])if(relevant(p))missing.push(p);
+  const order=(a:Expense,b:Expense)=>a.i-b.i||(a.k<0?100-a.k:a.k)-(b.k<0?100-b.k:b.k);
+  prices.sort(order);missing.sort(order);
+  const passes=(estimate?.passes||[]).flatMap(pass=>{
+    const used=new Set(pass.rides.map(([i,k])=>id(i,k)));
+    const candidates=Array.from(availableRails).filter(([key,row])=>used.has(key)&&row.currency===pass.currency).map(([,v])=>v);
+    if(!candidates.length||pass.length<1||!Number.isInteger(pass.length))return [];
+    const sameCurrency=[...availableRails.values()].filter(v=>v.currency===pass.currency);
+    const total=sameCurrency.reduce((sum,r)=>sum+r.low,0);
+    // The last ride may fall before a pass expires. Compare those starts as
+    // well, without adding any travel outside the requested days.
+    const windows=days.map((_,i)=>{
+      const rides=candidates.filter(r=>r.i>=i&&r.i<i+pass.length);
+      const covered=rides.reduce((n,v)=>n+v.low,0);
+      const extra=total-covered,withPass=pass.cost+extra,difference=pass.cost-covered;
+      return {start:travelDay(start,i),end:travelDay(start,i+pass.length-1),
+        covered,count:rides.length,extra,withPass,difference,ratio:difference/total};
+    }).filter(w=>w.count);
+    if(!windows.length)return [];
+    const highest=windows.reduce((best,w)=>w.covered>best.covered?w:best);
+    const details=sameCurrency.map(r=>{
+      const eligible=used.has(id(r.i,r.k));
+      return {label:r.label,day:r.day,key:r.key,low:r.low,eligible,included:eligible&&r.day>=highest.start&&r.day<=highest.end};
+    });
+    return [{...pass,...highest,windows,details,single:total}];
+  });
+  return {stale,prices,missing,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
+}
+
+
+export function expenseMatches(item:TripItem,i:number,result?:StudioResult){
+  const j=item.journey;
+  return (v:Expense)=>v.i===i&&(
+    v.key==='manual-'+item.id||v.key==='new-'+item.id||v.key==='unknown-'+item.id||v.key==='through-'+item.id||
+    j?.original?.[0]===i&&j.turn===result?.requestId&&v.k===j.original[1]&&v.k>=0&&!v.key.startsWith('manual-')
+  );
+}

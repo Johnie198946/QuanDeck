@@ -7,7 +7,7 @@ function viewTimes(body,begin,finish){
  const exit=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*开始)?\s*(?:下山|下撤|离开机位|撤机)/);
  const down=details.match(/(?:下山|下撤|回到入口)[^。；\n]{0,14}?(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*(\d{1,3})\s*分钟/);
  const walk=Number(up?.[1]||0),descent=Number(down?.[1]||0),exitTime=exit?+exit[1]*60+Number(exit[2]):null;
- const stated=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)\s*(?:到位|到达?机位|到达?开放机位)/);
+ const stated=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)\s*(?:前\s*)?(?:到位|到达?机位|到达?开放机位)/);
  const statedTime=stated?+stated[1]*60+Number(stated[2]):null;
  const ready=begin==null?null:Math.max(begin+walk,statedTime??0),latest=finish==null?null:finish-descent;
  const until=latest==null?exitTime:exitTime===null?latest:Math.min(latest,exitTime);
@@ -21,12 +21,12 @@ export function railPhotoVisit(title,detail,place){
    !/(?:明天|明早|翌日|明晨|隔天|次日|第二天|明日|为下次|前一晚|昨日|昨天)/.test(line)&&
    !/(?:不是|不等于|不代表|并非|不同于|不要|非|勿将|不能当|不可代替).{0,10}(?:过桥|橋梁|桥梁|通过时间|通过时刻|通过表)/.test(line)
  ).join('，');
- const active=[subject,now].join(' ');
- const photo=/拍摄|实拍|拍车|取景|构图|摄影|机位|拍(?:下行|上行|火车|列车|照|雪)|拍.{0,10}桥|过桥|拍.{0,3}火車/;
+ const active=[subject,now].join(' ').replace(/(?:不以|并非|不拍|不含|无需拍|不等|不是为了|不安排)(?:拍摄)?(?:进出站)?(?:列车|火车|火車)(?:到发|进站|出站)?(?:为拍摄目标)?/g,'');
+ const photo=/拍摄|实拍|拍车|取景|构图|摄影|机位|拍(?:下行|上行|火车|列车|照|雪)|拍.{0,10}桥|过桥|拍.{0,3}火車|架机|架設|架设|雪桥与列车|桥上列车/;
  if(!photo.test(active)||!/列车|桥|橋|拍车|火车|火車|通过|上行|下行/.test(active))return;
  if(!photo.test(subject)&&/确认|准备|检查|补给|寄存|联系|整理|预约|早餐|午餐|晚餐|休息|泡汤|温泉/.test(subject)&&
     !/\d{1,2}:\d{2}\s*(?:左右)?过桥/.test(now))return;
- if(/过桥|桥梁|橋梁|大桥|铁桥|观景台|撮影地点|ビューポイント/.test(subject+' '+place)||
+ if(/过桥|桥梁|橋梁|大桥|铁桥|观景台|撮影地点|ビューポイント|ビュースポット/.test(subject+' '+place)||
    /拍.{0,8}(?:大桥|铁桥|桥梁|橋梁)|过桥|桥上列车|桥梁通过|橋梁通過/.test(now))return {type:'passage',now};
  if(/车站|站房|站前|站内|站台|站边|月台|站外|进站|出站|ホーム/.test(active)||/(?:駅|站)$/.test(place)){
    if(!/拍车|拍.{0,8}(?:火车|列车|火車)|列车摄影|铁道摄影|进站.{0,4}摄影|离站.{0,4}摄影/.test(active))return;
@@ -63,12 +63,16 @@ export function descentRisk(body,start,end){
  return {leave:hh(exitTime),late,end,latest,short,descent,pass,canKeep,
   text:hh(exitTime)+' 下山需 '+descent+' 分钟，'+late+' 才能返回，比 '+end+' 晚 '+short+' 分钟'}
 }
-export function photoWindow(body,start,end) {
+function passages(body,start,end) {
  const hm=x=>/^([01]?\d|2[0-3]):[0-5]\d$/.test(x)?Number(x.split(':')[0])*60+Number(x.slice(-2)):null;
  const {walk,ready:begin,until:finish}=viewTimes(body,hm(start),hm(end)),found=[];
- for(const line of String(body||'').replaceAll('：',':').split(/[。；，\n]/)){
-  if(/不是|停运|误写|误将|不要按|非过桥|并非|不代表/.test(line))continue;
-  const rule=/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*(?:左右|前后|頃|分|约|上下))?\s*(?:(?:上行|下行|预估|预计|将|约|列车)\s*){0,3}(?:过桥|通过(?:第[一二三四五六七八九\d]+)?(?:桥梁|大桥|橋梁)|经过大桥|橋梁通過|列车通过)|(?:过桥(?:时间|时刻)?|列车通过(?:时刻)?|橋梁通過(?:時刻)?)\s*(?:(?:约为|约|为|:|预计|上行|下行|在)\s*){0,3}([01]?\d|2[0-3]):([0-5]\d)/g;
+ const parts=String(body||'').replaceAll('：',':').split(/[。；;\n]/).flatMap(sentence=>{
+  const clauses=sentence.split(/[，,]/);
+  return clauses.filter((_,i)=>!/^(?:但|所以|故)?(?:本段|今天|这次|本次|这里|今日|当前|本日)?(?:并)?不(?:等|候|拍|赶|采用|安排)(?:候|待|这班|该班|此班|这趟|该趟|此趟|这列|该列)/.test(clauses[i+1]?.trim()||''));
+ });
+ for(const line of parts){
+  if(/不是|停运|误写|误将|不要按|非过桥|并非|不代表|取消|不采用|不等候|不等到|放弃|不拍|不赶/.test(line))continue;
+  const rule=/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*(?:左右|前后|頃|分|约|上下))?\s*(?:(?:上行|下行|预估|预计|将|约|列车)\s*){0,3}(?:过(?:第[一二三四五六七八九十\d]+)?(?:座|号)?(?:桥|橋)|通过(?:第[一二三四五六七八九\d]+)?(?:桥梁|大桥|橋梁|桥)|经过大桥|橋梁通過|列车通过)|(?:过桥(?:时间|时刻)?|列车通过(?:时刻)?|橋梁通過(?:時刻)?)\s*(?:(?:约为|约|为|:|预计|上行|下行|在)\s*){0,3}([01]?\d|2[0-3]):([0-5]\d)/g;
   for(const t of line.matchAll(rule)){
    const time=(t[1]??t[3]).padStart(2,'0')+':'+(t[2]??t[4]);
    const lead=begin==null?null:hm(time)-begin,left=finish==null?null:finish-hm(time);
@@ -77,7 +81,37 @@ export function photoWindow(body,start,end) {
    found.push({time,lead,left,warn:warn||lead===0,hint});
   }
  }
- return found.find(v=>!v.warn)||found[0]
+ return found.sort((a,b)=>a.time.localeCompare(b.time));
+}
+export function photoWindow(body,start,end){
+ const found=passages(body,start,end);
+ return found.find(v=>!v.warn)||found[0];
+}
+
+// The last shutter and the return bus have separate clocks. Count a descent
+// at most once, even when the itinerary has a dedicated walk back down.
+export function photoReturn(events,k,body){
+ const e=events[k],after=events.slice(k+1);
+ const index=after.findIndex(row=>['train','bus','car','boat','flight'].includes(row?.[2]));
+ const next=after[index];
+ if(!next||![e[0],e[1],next[0]].every(v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v)))return;
+ const minute=t=>+t.slice(0,2)*60+ +t.slice(-2);
+ const start=minute(e[0]),end=minute(e[1]),departure=minute(next[0]);
+ if(departure<end||departure-end>100)return;
+ const via=after.slice(0,index);
+ const walk=via.find(row=>row&&/下山|下撤|返回山脚|走回入口/.test(row[3]));
+ const {descent,exitTime}=viewTimes(body,start,end);
+ const times=passages(body,e[0],e[1]).filter(v=>!v.warn);
+ const last=times.at(-1);
+ if(!last)return;
+ const left=departure-minute(last.time);
+ const walking=walk?minute(walk[1])-minute(walk[0]):0;
+ const down=Math.max(descent,walking);
+ const from=walk?minute(walk[0]):exitTime;
+ const margin=departure-((from??minute(last.time))+down);
+ if(down&&margin<10)return last.time+' 过桥，'+next[0]+' 发车，扣除下撤 '+down+' 分钟后'+(margin<0?'赶不上车':'只余 '+margin+' 分钟')+'。';
+ if(!down&&left<35&&/上山|步道|登顶|下山|坡道|山脚|下撤/.test(body))
+   return last.time+' 过桥到 '+next[0]+' 发车只有 '+left+' 分钟，尚未核出下撤与候车时间。';
 }
 // Only flag a long scheduled wait. A lengthy bath or a whole day of sightseeing is intentional.
 export function waitingInfo(label,mode,duration){

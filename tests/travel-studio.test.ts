@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {mutateKnowledge,readKnowledge} from '../src/data/knowledgeStore';
 import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,setStudioPlan,
-  startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText} from '../src/data/studioStore';
+  startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,canSync} from '../src/data/studioStore';
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
-  studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,
+  activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
   type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
 import {dailyJourney,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint,stopSequence} from '../src/data/maps/publicTrip';
-import {availableTime,overlaps,plannedVisits,routeArrival} from '../src/data/studioSchedule';
+import {onward,tripChecks} from '../src/data/studioConnections';
+import {budgetFor,checkedService} from '../src/data/studioBudget';
+import {mapRequest} from '../src/data/maps/documentMapRoutes';
+import {availableTime,overlaps,plannedVisits,routeArrival,scheduleEntry,rideConflict,reviseRide} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
 import {travelMapsUrl} from '../src/data/travelRoute';
 
@@ -82,6 +85,15 @@ async function run(){
   assert.equal(layers.paths.length,4);
   assert.equal(usableOpenPoint({...route.stops[0],placeId:'google-id'}),false);
   assert.equal(usableOpenPoint({label:'A',lat:40,lon:81}),false);
+  const directoryStop={label:'雪川館',lat:36,lon:140,openSource:'https://www.japan47go.travel/ja/detail/aaaaaaaa-0000-4000-8000-000000000000'};
+  assert.ok(usableOpenPoint(directoryStop));
+  assert.ok(!usableOpenPoint({...directoryStop,lon:0}));
+  const hotelPin={...directoryStop,openSource:'https://travel.rakuten.co.jp/HOTEL/9876/rtmap.html'};
+  assert.ok(usableOpenPoint(hotelPin));
+  assert.ok(!usableOpenPoint({...hotelPin,lat:50}));
+  assert.ok(!usableOpenPoint({...hotelPin,openSource:hotelPin.openSource+'?view=2'}));
+  assert.ok(!usableOpenPoint({...directoryStop,openSource:directoryStop.openSource+'?test'}));
+  assert.ok(!usableOpenPoint({...directoryStop,placeId:'provider'}));
   assert.equal(tripMapOverview(p.days)?.legs?.some(l=>l.from===4&&l.to===5),false);
   const flight=structuredClone(data);flight.shape.days[0].events=[['07:00','09:00','flight','航班','机埸 A','机场 B','','','','plan','','']];
   assert.equal(dailyJourney(planFromResult(flight).days[0].items).route?.legs?.length,0);
@@ -89,10 +101,33 @@ async function run(){
   assert.equal(overlaps(p.days[0],undefined,'09:30',45).length,2);
   assert.equal(overlaps(p.days[0],undefined,'10:00',12).length,0);
   assert.equal(legNotice({...p.days[0].items[2],visitTime:{start:'10:05',minutes:15}},p.days[0].items[0])?.risk,true);
+  const previous=p.days[0].items[0];
+  const leaveOnFoot={...previous,journey:{...previous.journey!,mode:'walk' as const},visitTime:{start:'10:00',minutes:12}};
+  assert.equal(legNotice(leaveOnFoot,previous),undefined);
+  assert.equal(legNotice({...previous,visitTime:{start:'10:12',minutes:8}},leaveOnFoot)?.risk,true);
+  const sameTrain={...previous,body:'同车直通',visitTime:{start:'10:00',minutes:30}};
+  assert.equal(legNotice(sameTrain,previous),undefined);
   const points=resultPlaces(data);
   assert.equal(nearbyPlaces(points[1],points,[points[0].key])[0].place.key,points[2].key);
   assert.equal(nearbyPlaces(points[0],points,[points[1].key,points[2].key]).length,0);
   assert.equal(subjectCover(points,'想去摄影')?.place.key,points[2].key);
+  assert.equal(discoveryOrder(points,'想去摄影')[0].key,points[2].key);
+  const bridge={...points[2],name:'星川桥梁',kind:'摄影点',profile:{...points[2].profile,photos:[
+    {...points[2].profile.photos[0],caption:'星川桥上列车 · 秋景',url:'https://example.org/autumn.jpg'},
+    {...points[2].profile.photos[0],caption:'星川桥梁冬季实景',url:'https://example.org/cold.jpg'}]}};
+  assert.equal(subjectCover([bridge],'想拍火车、看雪')?.photo.caption,'星川桥梁冬季实景');
+  const snowView={...bridge.profile.photos[1],caption:'积雪季节从乙观景点看到的景色',url:'https://example.org/scene.jpg'};
+  bridge.profile.photos.push(snowView);
+  assert.equal(subjectCover([bridge],'想拍火车、看雪')?.photo.url,snowView.url);
+  const terminal={...bridge,kind:'机场',profile:{...bridge.profile,photos:['出发厅','抵达后去检票口','入境大堂','航站楼外观'].map((caption,i)=>({...snowView,caption,url:'https://example.org/'+i}))}};
+  assert.deepEqual(activityPhotos(terminal,'入境及提取行李').map(v=>v.caption),['入境大堂','航站楼外观']);
+  assert.equal(activityPhotos(terminal,'出境值机')[0].caption,'出发厅');
+  assert.match(inspirationQuery({...points[0],kind:'摄影点'},'拍雪'),/雪景 摄影 机位/);
+  assert.match(inspirationQuery({...points[0],kind:'日归温泉'},'拍雪'),/泡汤体验/);
+  assert.match(inspirationQuery({...points[0],kind:'机场换乘'},'拍雪'),/到达 换乘/);
+  const extra={...points[0],turn:'latest-search',kind:'机场接送'};
+  assert.equal(discoveryOrder([extra,...points],'想去摄影')[0].turn,'latest-search');
+  assert.equal(discoveryOrder(points,points[0].name)[0].key,points[0].key);
   // The agent can return a plausible position without public evidence. It
   // must not inherit a citation or displace a verified pin for the same site.
   data.shape.profiles[2].links=[['图集','https://album.example.org/park'],['坏链接','file:///bad']];
@@ -164,6 +199,105 @@ async function run(){
   const via=routeArrival(passPlan,points[2].key);
   assert.equal(via?.day,0);assert.equal(via?.at,'12:30');
   assert.equal(overlaps(passPlan.days[0],undefined,via!.at,15)[0]?.id,'nextWalk');
+  const sample=structuredClone(data);
+  const information=sample.ground!;
+  information.points!.forEach(p=>{p.xy[0]+=40});
+  information.tracks=[{i:0,k:0,edition:'N02-25',company:'山鉄道',line:'山線',points:[[140,35],[140.006,35.012],[140.008,35]]}];
+  const offer={dep:'09:00',arr:'10:00',platform:'3',out:'4',fare:720,url:src,tariff:src,line:'山線',seat:'自由席'};
+  information.connections=[0,1].map(i=>({day:travelDay(start,i),i,k:0,before:['09:00','10:00'],changed:false,selected:offer,options:[offer],beforeGap:20,afterGap:10}));
+  sample.budget={prices:[{i:0,k:-1,day:start,key:'d1_stay',category:'stay',currency:'JPY',unit:'room',low:8200,high:9200,note:'不含餐',source:src,label:'东岸'}],
+    missing:[],passes:[{name:'山线两日票',length:2,cost:1200,currency:'JPY',source:src,detail:'须连续使用',rides:[[0,0],[1,0]]}]};
+  const ticketPlan=planFromResult(sample),today=ticketPlan.days[0],ride=today.items[0];
+  const trip={...current,projectTripPlan:ticketPlan,studio:{...current.studio!,activePlanId:sample.requestId,turns:[{...turn,result:sample}]}};
+  const changing=structuredClone(ticketPlan);
+  const connect=changing.days[0];
+  const leg=(id:string,time:string,minutes:number,mode:'train'|'walk'|'car'|'visit',title:string,body='')=>({
+    ...structuredClone(ride),id,visitTime:{start:time,minutes},journey:{...ride.journey!,mode,basis:'plan' as const},title,body
+  });
+  connect.items=[ride,leg('gate','10:00',12,'walk','步行换站'),leg('wait','10:12',18,'visit','进站候车'),
+    leg('next','10:30',48,'train','下一程')];
+  const handoff=onward(connect,0,[offer,{...offer,dep:'09:30',arr:'10:20'}])!;
+  assert.deepEqual([handoff.interval,handoff.work,handoff.margin,handoff.slack,handoff.latest,handoff.remaining],[30,12,10,8,'10:08',-12]);
+  assert.match(handoff.backup,/还差 12 分钟/);
+  connect.items[2].title='取行李后进站';
+  assert.equal(onward(connect,0)?.slack,-10);
+  connect.items[1]=leg('tour','10:00',180,'visit','温泉');
+  assert.equal(onward(connect,0),undefined);
+  connect.items=[leg('arrive','08:00',30,'visit','航站楼入境','暂定，按实际航班调整'),
+    leg('out','08:30',35,'car','预约出租车'),leg('return','12:00',35,'car','打车回站')];
+  const alerts=tripChecks(changing).filter(v=>v.day===1);
+  assert.ok(alerts.some(a=>/航班未定/.test(a.why)));
+  assert.ok(alerts.some(a=>/08:30、12:00/.test(a.why)));
+  connect.items[1].body='已确认预约';
+  assert.ok(!tripChecks(changing).some(a=>/08:30/.test(a.why)));
+  const mapped=dailyJourney(today.items).route!;
+  assert.equal(publicTripLayers(JSON.parse(mapRequest(mapped))).paths[0].schematic,false);
+  const off=structuredClone(mapped);
+  off.stops![0].lat=36;
+  assert.equal(publicTripLayers(off).paths[0].schematic,true);
+  off.stops![0].placeId='private-provider-id';
+  assert.equal(publicTripLayers(off).paths.some(p=>p.leg===0),false);
+  const report=budgetFor(ticketPlan,sample);
+  assert.equal(report.totals.length,2);
+  assert.equal(report.railCount,2);assert.equal(report.passes[0].difference,-240);
+  assert.equal(report.passes[0].end,'2030-05-01');
+  const mix=structuredClone(sample);
+  mix.ground!.connections![0].selected={...offer,fare:undefined,tariff:undefined};
+  mix.budget!.prices.push({...sample.budget!.prices[0],key:'d1_1',category:'ride',unit:'person',k:0,low:1100,high:1200});
+  const mixed=budgetFor(ticketPlan,mix);
+  assert.equal(mixed.datedRails,1);assert.equal(mixed.railCount,2);
+  assert.equal(mixed.passes[0].details.filter(r=>r.included).length,2);
+  assert.equal(mixed.passes[0].difference,-620);
+  assert.equal(mixed.passes[0].single,1820);
+  const nextWindow=mixed.passes[0].windows[1];
+  assert.equal(nextWindow.start,'2030-05-01');assert.equal(nextWindow.end,'2030-05-02');
+  assert.equal(nextWindow.extra,1100);assert.equal(nextWindow.withPass,2300);
+  assert.equal(nextWindow.ratio,480/1820);assert.equal(nextWindow.count,1);
+  sample.budget!.missing.push({day:start,i:0,k:-2,category:'meal',key:'d1_meal',label:'午餐',lead:'菜品参考 1200 日元起',leadUrl:src});
+  const excel=exportStudio(trip,'csv'),itinerary=exportStudio(trip,'html');
+  const markdown=exportStudio(trip,'md');
+  for(const content of [excel,markdown,itinerary])assert.match(content,/菜品参考 1200 日元起/);
+  assert.match(markdown,/出发站台 3/);assert.match(markdown,/JPY 8,200 – 9,200/);
+  assert.match(markdown,/单买 JPY 1440/);
+  assert.match(manualBody(ticketPlan,sample),/JPY 720 \/ 每人/);
+  assert.match(manualBody(ticketPlan,sample),/已查费用/);
+  for(const line of excel.trim().split('\r\n'))assert.equal(line.split('","').length,39);
+  assert.match(excel,/出发站台/);assert.match(excel,/"720","720"/);
+  assert.match(excel,/"8200","9200"/);
+  assert.match(itinerary,/国土交通省/);assert.match(itinerary,/费用参考/);
+  assert.match(itinerary,/出发站台 3/);assert.match(itinerary,/实线为铁路走向/);
+  assert.ok(!checkedService(ride,1,ticketPlan,sample));
+  assert.match(rideConflict(today,ride,{...offer,arr:'10:15'}),/到达晚于下一项/);
+  assert.equal(rideConflict(today,ride,offer),'');
+  delete information.connections[0].selected;
+  assert.equal(checkedService(ride,0,ticketPlan,sample)?.selected,undefined);
+  ride.journey!.chosenService=true;
+  assert.equal(checkedService(ride,0,ticketPlan,sample)?.selected,offer);
+  const withoutPrice=structuredClone(sample);
+  withoutPrice.ground!.connections![0].options=[{...offer,fare:undefined,tariff:undefined}];
+  withoutPrice.budget!.prices.push({...sample.budget!.prices[0],key:'d1_1',category:'ride',unit:'person',k:0});
+  const updated=budgetFor(ticketPlan,withoutPrice);
+  assert.equal(updated.prices.some(p=>p.key==='d1_1'),false);
+  assert.ok(updated.missing.some(p=>p.k===0&&p.i===0));
+  ride.journey!.personalFare={currency:'JPY',unit:'person',amount:600};
+  scheduleEntry(ticketPlan,structuredClone(ride),0,'08:58',60);
+  const shifted=today.items[0];
+  assert.equal(shifted.journey?.personalFare,undefined);
+  assert.equal(shifted.journey?.original,undefined);
+  assert.equal(budgetFor(ticketPlan,sample).railCount,1);
+  assert.ok(!checkedService(shifted,0,ticketPlan,sample));
+  shifted.journey!.personalFare={currency:'JPY',unit:'person',amount:600};
+  scheduleEntry(ticketPlan,structuredClone(shifted),0,'08:57',60,true);
+  assert.equal(today.items[0].journey?.personalFare?.amount,600);
+  assert.equal(budgetFor(ticketPlan,sample).totals.find(t=>t.unit==='person')?.low,1320);
+  reviseRide(today.items[0],'bus','北岸駅','南岸駅');
+  assert.equal(today.items[0].map?.legs?.[0].railway,undefined);
+  assert.equal(today.items[0].journey?.personalFare,undefined);
+  assert.equal(today.items[0].images?.length,0);
+  ticketPlan.schedule!.startDate='2030-07-01';
+  assert.equal(budgetFor(ticketPlan,sample).prices.length,0);
+  assert.equal(budgetFor(ticketPlan,sample).passes.length,0);
+
   const paper=exportStudio(current,'html');
   assert.match(paper,/&lt;script&gt;/);
   assert.match(paper,/当日路线位置示意/);
@@ -201,8 +335,21 @@ async function run(){
   assert.match(exportStudio(current,'md'),/^# 海岸漫游/);
   await assert.rejects(undoDraft(current),/日程已有手动/);
   await assert.rejects(setStudioPlan(current,()=>{},{start,days:1}),/移除已有安排/);
+  const was=current,stageTitle=current.projectTripPlan!.days[0].title;
+  await writePaperField(was,'title',was.title,'海边日记');
+  await writePaperField(was,'preface',data.shape.answer,'风景与泡汤');
+  await writePaperField(was,{day:was.projectTripPlan!.days[0].id},stageTitle,'早起出发');
+  await assert.rejects(writePaperField(was,'preface',data.shape.answer,'旧窗口'),/原文已更新/);
+  current=await read();
+  assert.ok(canSync(current));
+  assert.equal(current.projectTripPlan!.title,'海边日记');
+  assert.match(current.body,/风景与泡汤/);
+  assert.match(exportStudio(current,'html'),/风景与泡汤/);
+  assert.match(exportStudio(current,'md'),/早起出发/);
+  assert.notEqual(current.studio!.turns[0].result!.shape.answer,'风景与泡汤');
   await scheduleItem(current,item,1,'12:30',25);
   current=await read();
+  assert.match(current.body,/风景与泡汤/);
   assert.equal(current.projectTripPlan?.days.flatMap(d=>d.items).filter(t=>t.id===item.id).length,1);
   assert.deepEqual(visits(),[1]);
   await removeItem(current,item.id);

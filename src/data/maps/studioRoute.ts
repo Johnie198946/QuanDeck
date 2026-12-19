@@ -1,5 +1,6 @@
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type GoogleNoteLeg} from '../noteMap';
 import type {TripDay,TripItem} from '../tripPlan';
+import {boardingMargin} from '../studioSchedule';
 import {tripItemMap} from './tripMapData';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
@@ -96,9 +97,11 @@ export function legNotice(current:TripItem,previous?:TripItem) {
   if(!before||!after)return;
   const n=clockMinutes(after.start)-clockMinutes(before.start)-before.minutes;
   if(n<0)return {text:'与上一项重叠 '+(-n)+' 分钟',risk:true};
-  if(previous?.category==='transport'&&current.category==='transport'){
-    const min=current.journey?.mode==='car'?15:10;
-    return {text:'换乘 '+n+' 分钟'+(n<min?' · 时间偏紧':''),risk:n<min};
+  const min=boardingMargin(previous,current);
+  if(min>0&&(previous.category==='transport'||n<min)){
+    const title=previous.journey?.mode==='walk'||previous.journey?.mode==='visit'?'乘车前':'换乘';
+    const label=current.journey?.mode==='flight'?'起飞前':current.journey?.mode==='car'?'接车前':title;
+    return {text:label+' '+n+' 分钟'+(n<min?' · 时间偏紧':''),risk:n<min};
   }
   if(n>=120)return {text:'间隔 '+Math.floor(n/60)+' 小时'+(n%60?' '+n%60+' 分钟':'')+' · 留意回站时间',risk:false};
 }

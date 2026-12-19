@@ -1,0 +1,397 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planAudit,requestCheck} from './app/travel-review.mjs';
+import {shorterWait,datedRailSearch,buffer,stationQuery,readRailChoices,alignRail,matchServices} from './app/travel-connections.mjs';
+import {readBudget,budgetTasks} from './app/travel-budget.mjs';
+import {connectTracks,readTracks} from './app/travel-track.mjs';
+import {lodgingPoint,locateLodgings,assortedPhotos,namedPhoto,propertyGallery,propertyPhotos} from './app/travel-albums.mjs';
+import {japanStation,stationArticle} from './app/travel-evidence.mjs';
+
+const event=(a='09:10',b='10:00',title='新干线')=>[a,b,'train',title,'东岸駅','西岸駅','下一程在站内换乘','','','plan','',''];
+const day='2030-04-30',url='https://transit.yahoo.co.jp/search/result?from=test';
+const html=`<html><script>1本前 2019年01月01日(日) 12:00 出発</script>
+  2030年04月30日(火) 09:06 出発 ルート 1 早 09:12発 → 10:05着 53分 乗換: 0回 現金優先: 2,510円
+  乗車券 1,300円 特別料金 1,210円 カレンダーに登録
+  09:12発 東岸 時刻表 地図 ＪＲ海辺新幹線 自由席 [発] 4 番線 [着] 2 番線
+  10:05着 西岸(北県) 時刻表 地図</html>`;
+const q=stationQuery(event(),day,japanStation),location=[{name:'西岸駅',region:'北県'}];
+const options=readRailChoices(html,q,location);
+
+test('date, exact stations, no transfers and consistent ordinary ticket charges are all required',()=>{
+  const hit={name:'西岸駅',matched:'西岸駅 (東北県)',reference:'https://ja.wikipedia.org/wiki/place'};
+  const duplicate=html.replace('西岸(北県)','西岸(東北県)');
+  assert.equal(readRailChoices(duplicate,q,[hit]).length,1);
+  assert.equal(readRailChoices(duplicate,q,[hit,...location]).length,0);
+  assert.equal(readRailChoices(duplicate,q,[{...hit,matched:'東岸駅 (東北県)'}]).length,0);
+  assert.equal(readRailChoices(duplicate,q,[{...hit,reference:'https://example.org/'}]).length,0);
+  assert.equal(q.from,'東岸');assert.equal(q.to,'西岸');
+  const params=new URL(q.url).searchParams;
+  assert.equal(params.get('ticket'),'normal');
+  assert.equal(params.get('m1')+params.get('m2'),'06');
+  assert.deepEqual(options,[{dep:'09:12',arr:'10:05',line:'JR海辺新幹線',fare:2510,base:1300,extra:1210,seat:'自由席',platform:'4',out:'2'}]);
+  assert.deepEqual(readRailChoices(html,q),[]);
+  for(const [was,now] of [['北県','南県'],['2030年','2029年'],['0回','1回'],['現金優先','IC優先'],['東岸','東岸東'],
+    ['2,510円','2,511円'],['自由席',''],['ＪＲ海辺新幹線','高速バス'],['10:05着 西岸','10:06着 西岸']])
+    assert.deepEqual(readRailChoices(html.replace(was,now),q,location),[],was);
+  const privateRow=event();privateRow[4]='住所 1234';
+  assert.equal(stationQuery(privateRow,day,japanStation),undefined);
+  assert.equal(stationQuery(event('99:59'),day,japanStation),undefined);
+  assert.deepEqual(readRailChoices(html,{...q,text:'普通列車'},location),[]);
+});
+
+test('boarding, arrivals on foot and through services have different margins',()=>{
+  const train=event();
+  const inbound=event();inbound[2]='flight';
+  const walk=event();walk[2]='walk';
+  const wait=event();wait[2]='visit';wait[3]='在站台候车';
+  const direct=event();direct[6]='同车直通';
+  assert.equal(buffer(train,walk),0);
+  assert.equal(buffer(walk,train),10);
+  assert.equal(buffer(train,train),15);
+  assert.equal(buffer(wait,train),0);
+  assert.equal(buffer(train,direct),0);
+  assert.equal(buffer(inbound,train),90);
+});
+const proposed=()=>({start:day,sources:[],area:'日本',places:[],days:[{events:[event()],food:'昼食',base:'山の宿'},{events:[],food:'昼食'}]});
+const ground=()=>({rail:[],windows:[],tickets:[{i:0,k:0,day,url,options}],points:location});
+test('adjust only movable, conflict-free windows and never override a published non-running service',()=>{
+  const s=proposed(),g=ground();
+  alignRail(s,g);
+  assert.equal(g.connections[0].changed,true);
+  assert.deepEqual(s.days[0].events[0].slice(0,2),['09:12','10:05']);
+  assert.match(s.days[0].events[0][10],/2,510/);
+  assert.equal(s.sources[0][2],url);
+  const conflict=proposed();conflict.days[0].events.push(event('10:04','10:30'));
+  const g2=ground();alignRail(conflict,g2);
+  assert.equal(g2.connections[0].selected,undefined);
+  assert.equal(conflict.days[0].events[0][0],'09:10');
+  const fixed=proposed();fixed.days[0].events[0][3]='已预订新干线';
+  assert.equal(alignRail(fixed,ground())[0].changed,false);
+  const ref={i:0,k:0,dep:'09:12',arr:'10:05',checkedRoute:true,forDay:day,serviceDay:'unlisted',train:'901B',url:'https://timetables.jreast.co.jp/train/demo.html'};
+  assert.deepEqual(matchServices(event(),0,0,day,{...ground(),rail:[ref]}),[]);
+  const official=matchServices(event(),0,0,day,{...ground(),windows:[{i:0,k:0,services:[{...ref,serviceDay:'listed'}]}]});
+  assert.equal(official.length,1);assert.equal(official[0].train,'901B');assert.equal(official[0].fare,2510);
+  assert.equal(official[0].tariff,url);assert.equal(official[0].url,ref.url);
+});
+test('one dated purchase per target, no guessed zeros, double billing, or unsupported pass sections',()=>{
+  const s=proposed(),g=ground();alignRail(s,g);
+  const work=budgetTasks(s,g);
+  assert.deepEqual(work.map(t=>t.key),['d1_stay','d1_meal','d2_meal']);
+  const source='https://example.org/tariff',row=['d1_stay',300,600,'JPY','room','泊',source];
+  const b=readBudget({prices:[row,row,['d1_meal',0,0,'JPY','person','不确定',source],
+    ['d2_meal',200,190,'JPY','person','菜单',source],['d2_meal',200,210,'JPY','person','早饭','https://google.com/search?q=1'],
+    ['d2_meal',0,0,'JPY','person','住宿已含',source],['missing',100,100,'JPY','person','餐费',source]],
+    passes:[['Test',1,2300,'JPY',source,'普通席',['1.1','2.9']],['Other',2,1400,'JPY',source,'普通席',['3.3']]]},work,g);
+  assert.deepEqual(b.prices.map(t=>t.key),['d1_stay','d2_meal']);
+  assert.equal(b.prices[0].unit,'room');assert.equal(b.prices[1].low,0);
+  assert.equal(b.passes.length,1);assert.deepEqual(b.passes[0].rides,[[0,0]]);
+});
+
+test('rail geometry requires one uninterrupted oriented path and the same operating company',()=>{
+  const feature=(name,coords,operator='山鉄道')=>({properties:{N02_003:'山線',N02_004:operator,N02_005:name},geometry:{coordinates:coords}});
+  const a=[140,36],b=[140.001,36],c=[140.5,36.35],d=[141,36],e=[141.001,36];
+  const stations=[feature('東岸',[a,b]),feature('西岸',[d,e])];
+  const req=[{i:0,k:0,from:'東岸駅',to:'西岸',hint:'山線',src:a,dest:d}];
+  const run=(sections,points=stations)=>connectTracks(points,[...points,...sections],req);
+  assert.deepEqual(run([]),[]);assert.deepEqual(run([feature('',[b,c]),feature('',[c,d],'別社')]),[]);
+  const route=[feature('',[c,b]),feature('',[c,d])];
+  assert.deepEqual(run([...route,feature('',[b,d])]),[]);
+  assert.deepEqual(run(route,[stations[0],feature('西岸',[d,e],'別社')]),[]);
+  const [track]=run(route);
+  assert.equal(track.edition,'N02-25');assert.equal(track.line,'山線');
+  assert.deepEqual(track.points,[[140.0005,36],b,c,d,[141.0005,36]]);
+  assert.deepEqual(connectTracks(stations,route,[{...req[0],src:[135,35]}]),[]);
+  assert.deepEqual(connectTracks(stations,route,[{...req[0],hint:'新干线'}]),[]);
+  assert.deepEqual(readTracks(Buffer.from('not valid'),req),[]);
+});
+test('only pictures for the selected branch, terminal, and an assortment of subjects',()=>{
+  assert.equal(propertyGallery('https://example.org/HOTEL/9876/gallery.html'),'');
+  const page=propertyGallery('https://travel.rakuten.co.jp/HOTEL/9876/9876.html');
+  const cover='https://trvimg.r10s.jp/share/HOTEL/9876/9876.jpg';
+  const doc={page,html:'<title>東岸旅館 写真・動画</title><meta property="og:image" content="'+cover+'">'};
+  assert.deepEqual(propertyPhotos(doc,['x','西岸旅館']),[]);
+  assert.equal(propertyPhotos(doc,['x','東岸旅館'])[0].url,cover);
+  assert.deepEqual(propertyPhotos({...doc,html:doc.html.replace('9876.jpg','8765.jpg')},['x','東岸旅館']),[]);
+  const file={title:'File:Mountain Airport Terminal Station.jpg',imageinfo:[{width:990,height:570,thumburl:'https://upload.wikimedia.org/wikipedia/commons/a/photo.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:photo.jpg',extmetadata:{LicenseShortName:{value:'CC BY 4.0'},Artist:{value:'Author'}}}]};
+  const place=['x','山空港','東岸','机场航站楼','','','山空港ターミナル'];
+  assert.equal(namedPhoto(file,place,['Mountain Airport Terminal']),undefined);
+  assert.ok(namedPhoto({...file,title:'File:Mountain Airport Terminal outside.jpg'},place,['Mountain Airport Terminal']));
+  const ordered=assortedPhotos(['站牌','站牌','站牌','大厅','站台'].map((t,i)=>({url:'https://example.org/'+i,caption:'山空港 · '+t})));
+  assert.deepEqual(ordered.map(r=>r.caption.split(' · ')[1]),['站牌','大厅','站台','站牌']);
+});
+
+test('a second photo can miss the return bus, a later pickup is viable and a new location keeps its profile',async()=>{
+  const {photoReturn}=await import('./app/travel-window.mjs');
+  const {mergeReview}=await import('./app/travel-review.mjs');
+  const visit=event('08:00','09:20','拍桥梁列车');visit[2]='visit';
+  const bus=event('09:25','09:40','预约巴士');bus[2]='bus';
+  const back=event('09:10','09:21','下山');back[2]='walk';
+  const take='08:35 过桥，09:06 过桥，09:09 下山预留 11 分钟';
+  assert.match(photoReturn([visit,bus],0,take),/09:06.*只余 5 分钟/);
+  assert.match(photoReturn([visit,back,bus],0,'上山 10 分钟，09:06 过桥'),/只余 4 分钟/);
+  assert.equal(photoReturn([visit,event('09:49','10:00')],0,take),undefined);
+  assert.equal(photoReturn([visit,bus],0,'上山 10 分钟，放弃 09:06 过桥'),undefined);
+  const plan=proposed();plan.places=[['x','公园']];plan.profiles=[{id:'x',play:'留空'}];
+  const fixed=mergeReview(plan,{patches:[[1,{name:'海边',events:[event()]}]],places:[['y','车站']],
+    profiles:[{id:'y',play:'看海'},{id:'x',play:'覆盖'},{id:'z',play:'无关'}]});
+  assert.deepEqual(fixed.profiles,[{id:'x',play:'留空'},{id:'y',play:'看海'}]);
+});
+
+
+test('research uses published stay prices, admissions, baggage and unpriced long-distance services',async()=>{
+  const {priceGuide}=await import('./app/travel-budget.mjs');
+  const s={...proposed(),area:'北県',places:[['inn','山あいの宿','','','','sheet','山あいの宿']],
+    profiles:[{id:'inn',fee:'二食付き9,900円',sources:'sheet'}],sources:[['sheet','宿','https://example.org/tariffs']]};
+  const g={connections:[{i:0,k:0,selected:{train:'81B'}}]};
+  s.days[0].base='山あいの宿';
+  s.days[0].events.push(
+    ['12:30','14:15','visit','温泉与休息','山温泉','山温泉','','','sheet','plan','3小时 620日元'],
+    ['15:00','15:20','visit','询问行李寄存','案内所','案内所','','','sheet','plan','寄存参考300日元'],
+    ['16:00','17:00','visit','回住宿休息','山宿','山宿','','','sheet','plan','房费9000日元']);
+  const tasks=budgetTasks(s,g),guide=priceGuide(s,tasks,g);
+  assert.match(guide,/二食付き9,900円/);assert.match(guide,/example.org\/tariffs/);
+  assert.match(guide,/81B/);assert.match(guide,/1\.1/);
+  assert.deepEqual(tasks.filter(t=>t.category==='ticket').map(t=>t.label),['山温泉','案内所 · 行李寄存']);
+  const source=s.sources[0][2],budget=readBudget({prices:[['d1_1',1100,1420,'JPY','person','单程',source],
+    ['d1_stay',7000,9000,'JPY','person','需2人入住',source]],
+    passes:[['春のパス',1,1050,'JPY',source,'普通車',['1.1','1.2','1.3']]]},tasks,g);
+  assert.deepEqual(budget.prices.map(t=>t.key),['d1_1']);
+  assert.deepEqual(budget.passes[0].rides,[[0,0]]);
+});
+
+test('retail and visitor aliases require the same type, district and municipality',async()=>{
+  const {publicStops}=await import('./app/travel-locations.mjs');
+  const shape={area:'北県',days:[],profiles:[{id:'B',address:'北県港市港南4丁目'}],
+    places:[['A','雪野町観光交流舘ひかりみち','北県雪野町','观光交流馆','','s1'],
+      ['B','港南千代','北県港市','购物','','s2']]};
+  const lookup=async word=>[['ひかりみち','雪野町','office'],['ひかりみち','星市','restaurant'],['千代港南店','港市','department_store']].flatMap(([name,city,kind],m)=>
+    name===word?[{properties:{osm_id:m+1,osm_type:'N',osm_value:kind,name,countrycode:'JP',city,locality:'港南四丁目',state:'北県'},
+      geometry:{coordinates:[139,35]}}]:[]);
+  const query=()=>publicStops(shape,[],true,japanStation,new AbortController().signal,lookup);
+  assert.deepEqual((await query()).map(t=>t.id),['A','B']);
+  shape.places[0][2]='北県星市';shape.profiles[0].address='北県港市ほかの町4丁目';
+  assert.deepEqual(await query(),[]);
+});
+
+test('a viewpoint search cannot silently swap a named platform or retain it after a change',async()=>{
+  const {publicStops}=await import('./app/travel-locations.mjs');
+  const shape={area:'北県',profiles:[],days:[{events:[
+    ['09:00','09:20','walk','上山至B观景点','入口','星川橋梁ビューポイント','','p','s']
+  ]}],places:[['p','星川橋梁ビューポイント','北県','摄影点','','s']]};
+  const hit=mark=>({properties:{osm_id:13,osm_type:'N',osm_value:'viewpoint',name:'星川橋梁ビューポイント'+mark+'ポイント',countrycode:'JP',state:'北県'},
+    geometry:{coordinates:[139,36]}});
+  const query=(letter,prior=[])=>publicStops(shape,[],true,japanStation,new AbortController().signal,async()=>[hit(letter)],undefined,prior);
+  assert.equal((await query('A')).length,0);
+  const precise=await query('Ｂ');
+  assert.equal(precise.length,1);
+  shape.days[0].events[0][3]='上山至C点';
+  assert.equal((await query('B',precise)).length,0);
+});
+test('repeated photo windows and stranded waits have their own actionable checks',async()=>{
+  const {planAudit}=await import('./app/travel-review.mjs');
+  const photo=['10:10','10:55','visit','桥梁列车摄影','雪桥','雪桥','上行列车约10:48过桥。','spot','s1'];
+  const days=[{base:'酒店',name:'早起摄影',events:[photo]},{name:'重拍',events:[photo,
+    ['12:00','16:15','visit','站前取暖休息','山駅','山駅','16:00回站。','','s2']]}];
+  const issues=planAudit({days,start:day},'拍火车');
+  assert.equal(issues.filter(x=>x.kind==='repeatPhoto').length,1);
+  assert.equal(issues.filter(x=>x.kind==='shelter').length,1);
+});
+test('station images exclude meals, group repeated illuminations and avoid gallery reuse',async()=>{
+  const {separateAlbums}=await import('./app/travel-gallery.mjs');
+  const photo=name=>({page:'https://commons.wikimedia.org/wiki/File:'+name+'.jpg',caption:'山駅',url:'https://example.org/'+name+'.jpg'});
+  assert.equal(assortedPhotos(['車站弁当','弁当','駅弁','イルミネーション1','イルミネーション2','外観'].map(photo)).length,2);
+  const shape={profiles:[{photos:[photo('home'),photo('interior')]},{photos:[photo('home-800x600')]}]};
+  separateAlbums(shape);
+  assert.equal(shape.profiles.flatMap(p=>p.photos).length,2);
+});
+
+test('two operators at the same terminal have separate platforms, timetable and fare',()=>{
+  const start=event('09:00','10:00','京急');
+  start[4]='羽田空港第3ターミナル駅';
+  const a=stationQuery(start,day,japanStation);
+  assert.equal(new URL(a.url).searchParams.get('from'),'羽田空港第3ターミナル(京急)');
+  const page=html.replace('東岸 時刻表','羽田空港第3ターミナル(京急) 時刻表').replace('ＪＲ海辺新幹線','京急空港線急行');
+  assert.equal(readRailChoices(page,a,location).length,1);
+  assert.equal(readRailChoices(page.replace('京急空港線急行','東京モノレール'),a,location).length,0);
+  assert.equal(readRailChoices(page.replace('(京急)','(東京モノレール)'),a,location).length,0);
+  start[3]='搭乘单轨';
+  const b=stationQuery(start,day,japanStation);
+  assert.equal(new URL(b.url).searchParams.get('from'),'羽田空港第3ターミナル(東京モノレール)');
+  assert.equal(readRailChoices(page,b,location).length,0);
+});
+
+test('guest bathing is not a second day ticket, and a multi-guest quote cannot fund a solo stay',async()=>{
+  const {applyPlaceFees}=await import('./app/travel-budget.mjs');
+  const s={start:day,days:[{base:'星川旅館',events:[
+    ['17:00','18:00','visit','泡汤休息','','星川旅館','入住后去浴场','h'],
+    ['18:30','19:00','visit','私汤入浴','','星川旅館','另付费用','h']
+  ]},{events:[]}],places:[['h','星川旅館']],profiles:[{id:'h',fee:'旧价',sources:'host'}],sources:[['host','旅館','https://example.org/inn']]};
+  const tasks=budgetTasks(s,{});
+  assert.deepEqual(tasks.map(v=>v.key),['d1_stay','d1_2']);
+  const url='https://example.org/inn/prices';
+  const prices=[['d1_stay',12300,12300,'JPY','person','２名１室 每人每晚',url]];
+  assert.equal(readBudget({prices},tasks,{}).prices.length,0);
+  assert.equal(readBudget({prices},tasks,{},'我们两人出发').prices.length,1);
+  assert.equal(readBudget({prices},tasks,{},'12人同行').prices.length,0);
+  prices[0][5]='2名1室每人价含单人补差后合计';
+  assert.equal(readBudget({prices},tasks,{}).prices.length,1);
+  applyPlaceFees(s,{fees:[['h','bad','javascript:alert(1)'],['other','unrelated',url]]});
+  assert.equal(s.profiles[0].fee,'旧价');
+  applyPlaceFees(s,{fees:[['h','日归另计，住宿需另询',url],['h','duplicate',url]]});
+  assert.equal(s.profiles[0].fee,'日归另计，住宿需另询');
+  assert.equal(s.sources.length,2);
+  assert.equal(s.sources[1][2],url);
+  assert.equal(s.profiles[0].sources,s.sources[1][0]+',host');
+});
+
+test('hotel images cannot borrow another property, nor can a single tenant fill a shopping guide',async()=>{
+  const {separateAlbums}=await import('./app/travel-gallery.mjs');
+  const page=propertyGallery('https://travel.rakuten.co.jp/HOTEL/9876/9876.html');
+  const html='<title>東岸旅館 写真・動画</title>'+['本館の外観','星の湯の外観','別施設の大浴場','提携ホテル 入口','洋朝食'].map((alt,i)=>
+    '<img alt="'+alt+'" src="https://trvimg.r10s.jp/share/image_up/9876/origin/photo'+i+'.jpg">').join('');
+  const pics=propertyPhotos({html,page},['h','東岸旅館']);
+  assert.deepEqual(pics.map(p=>p.url.slice(-5)).sort(),['0.jpg','4.jpg']);
+  const shape={profiles:[{photos:['外观','北楼内海星专柜正面','北楼内海星专柜内景','北楼内山茶旗舰店'].map((caption,i)=>({caption,url:'https://example.org/dept-image-'+i+'.jpg'}))}]};
+  separateAlbums(shape);
+  assert.deepEqual(shape.profiles[0].photos.map(p=>p.caption),['外观','北楼内海星专柜正面','北楼内山茶旗舰店']);
+});
+
+test('a numbered bridge has its own viewpoint, separate from the approach and the next bridge',async()=>{
+  const {selectPublicPoint}=await import('./app/travel-locations.mjs');
+  const {photoWindow}=await import('./app/travel-window.mjs');
+  const query={name:'第二星川橋梁ビュースポット',japan:true,area:'北県',kind:'摄影点'};
+  const find=name=>selectPublicPoint([{properties:{osm_id:34,osm_type:'N',osm_value:'viewpoint',name,countrycode:'JP',state:'北県'},
+    geometry:{coordinates:[139,36]}}],query);
+  assert.ok(!find('第一星川橋梁ビューポイント'));
+  assert.ok(!find('星川橋梁ビューポイント'));
+  assert.ok(find('第二星川橋梁ビューポイント'));
+  assert.equal(photoWindow('旧表上行约12:59过第二桥，但本段不等该班。','09:30','12:30'),undefined);
+  assert.equal(photoWindow('上行列车约 12:59 过第二桥。','09:30','12:30')?.warn,true);
+});
+
+
+test('only a single cited association record in the requested town can locate a missing venue',async()=>{
+  const {directoryPoint,directoryStops}=await import('./app/travel-directory.mjs');
+  const page='https://www.japan47go.travel/ja/detail/aaaaaaaa-0000-4000-8000-000000000000';
+  const q={name:'山川旅館',id:'hotel',area:'雪山県青葉郡星川町',labels:['山川旅館']};
+  const script=data=>'<script type="application/ld+json">'+JSON.stringify(data)+'</script>';
+  const row={'@type':'LocalBusiness',name:'山川旅館',url:page,geo:{'@type':'GeoCoordinates',latitude:36,longitude:140},
+    address:{addressCountry:'JP',addressRegion:'雪山県',addressLocality:'青葉郡星川町'}};
+  const html=script(row);
+  assert.deepEqual(directoryPoint(html,page,q).xy,[140,36]);
+  assert.equal(directoryPoint(html,page,{...q,area:'雪山県青葉郡山川町'}),undefined);
+  assert.equal(directoryPoint(html,page,{...q,name:'山川旅館第二店'}),undefined);
+  assert.equal(directoryPoint(html,page,{...q,area:'星川町'}),undefined);
+  assert.equal(directoryPoint(html+html,page,q),undefined);
+  assert.equal(directoryPoint(script({...row,url:page+'?x=1'}),page,q),undefined);
+  assert.equal(directoryPoint(script({...row,geo:{...row.geo,longitude:240}}),page,q),undefined);
+  const shape={places:[[q.id,q.name,'','','','a,b,c']],sources:[['a','Host',page],['b','Bad',page+'?q=1'],['c','Bad',page.replace('travel/','travel.invalid/')]]};
+  const requested=[],points=[];
+  const read=async url=>{requested.push(url);return html};
+  const run=()=>directoryStops(shape,[q],points,read,new AbortController().signal);
+  await run();await run();
+  assert.deepEqual(requested,[page]);assert.equal(points[0].reference,page);
+  shape.places[0][5]='b,c';
+  points.length=0;await run();
+  assert.deepEqual(requested,[page]);assert.deepEqual(points,[]);
+});
+
+
+test('a full shopping day stays separate from airport transfers unless requested',async()=>{
+  const {planAudit}=await import('./app/travel-review.mjs');
+  const ensure=(events,request='为购物留一天')=>planAudit({start:day,days:[{events}]},request).some(v=>v.kind==='wholeDay');
+  const shopping=['10:00','18:00','visit','百货购物','商场','商场','午餐分时安排'];
+  const departing=['18:40','19:15','train','搭乘快线','城南駅','北空港第3ターミナル駅',''];
+  assert.equal(ensure([shopping]),false);
+  assert.equal(ensure([shopping,departing]),true);
+  assert.equal(ensure([shopping,departing],'留一天购物后去机场'),false);
+  assert.equal(ensure([[...shopping.slice(0,1),'10:20',...shopping.slice(2)],['17:15','17:45',...shopping.slice(2)]]),true);
+  const cold=['08:00','11:30','visit','取暖和午餐','道の駅','道の駅','等待午餐。'];
+  const check=()=>planAudit({start:day,days:[{events:[cold]}]},'拍火车').filter(x=>['shelter','wait'].includes(x.kind));
+  assert.equal(check().length,1);
+  cold[6]='有室内休息室，开放时间 08:00–17:00，餐厅 11:00 开门。';
+  assert.equal(check().length,0);
+});
+
+
+test('a same-station wait opens an earlier search without overwriting or repricing the selected train',async()=>{
+  const e=event('13:12','14:05'),wait=['07:30','12:50','visit','站内候车','东岸駅','东岸駅','取暖区开放时间待确认','','','plan'];
+  const events=[wait,e],days=[{name:'沿岸',base:'西岸',events}];
+  const urls=[];
+  const get=await datedRailSearch(days,day,[],japanStation,async url=>{
+    const h=new URL(url).searchParams.get('hh');urls.push(h);
+    return h==='08'?html:html.replaceAll('09:','13:').replaceAll('10:','14:');
+  },new AbortController().signal);
+  assert.deepEqual(urls,['13','08']);
+  const g={tickets:get(location)},shape={start:day,days,sources:[],places:[]};
+  alignRail(shape,g);
+  const choice=g.connections[0];
+  assert.equal(choice.selected.dep,'13:12');
+  assert.equal(new URL(choice.selected.tariff).searchParams.get('hh'),'13');
+  assert.equal(new URL(choice.options[0].tariff).searchParams.get('hh'),'08');
+  const issues=planAudit(shape,'车站拍照',g);
+  assert.ok(issues.some(x=>x.kind==='shelter'));
+  assert.ok(issues.some(x=>x.kind==='dwell'&&x.why.includes('09:12')));
+  assert.ok(requestCheck({plan:shape,issues,ground:g}).includes(choice.options[0].tariff));
+  wait[3]='车站午餐与候车';
+  assert.equal(shorterWait(events,choice),undefined);
+  wait[3]='站台拍摄列车及候车';
+  assert.equal(shorterWait(events,choice),undefined);
+  wait[3]='站内候车';
+  e[6]='已购车票';
+  assert.equal(shorterWait(events,choice),undefined);
+});
+test('a delayed departure can shorten an idle stop but must keep the transfer and a usable meal window',()=>{
+  const e=event('06:10','07:30'),alt={k:0,selected:{dep:e[0],arr:e[1]},options:[{dep:'07:30',arr:'09:05'},{dep:'10:00',arr:'11:00'}]};
+  const events=[e,['07:30','07:55','visit','出站及等车','西岸駅','西岸駅','','','','plan'],
+    ['07:55','08:15','car','出租车','西岸駅','道の駅','','','','plan'],
+    ['08:15','11:45','visit','取暖和午餐','道の駅','道の駅','','','','plan']];
+  assert.equal(shorterWait(events,alt).dep,'07:30');
+  events[2][6]='已预订';
+  assert.equal(shorterWait(events,alt),undefined);
+  events[2][6]='';events[2][2]='bus';
+  assert.equal(shorterWait(events,alt),undefined);
+});
+
+test('Japanese station requests can include an explicit prefecture, never a hotel or an inferred province',()=>{
+  assert.equal(stationArticle('海辺駅','日本 · 东海县东海市'),'海辺駅 (東海県)');
+  assert.equal(stationArticle('海辺駅','日本 东京都千代田区'),'海辺駅 (東京都)');
+  assert.equal(stationArticle('海辺駅','东海市'),'');
+  assert.equal(stationArticle('海辺駅前ホテル','东海县'),'');
+});
+
+test('an official property access page must match the branch and full numbered address',async()=>{
+  const page='https://travel.rakuten.co.jp/HOTEL/8215/rtmap.html';
+  const place=['p','山上旅馆','山川市','温泉住宿','','s','山上・旅館'];
+  const address='山川県山川市緑町1-4-1';
+  const html='<title>山上旅館 地図・アクセス【楽天トラベル】</title><li data-locate="hotel-address"><dd>〒123-1234山川県山川市緑町１−４−１</dd></li>'+
+    '<input type="hidden" name="latitude" value="35.12345"><input type="hidden" name="longitude" value="139.43211">';
+  const hit=lodgingPoint({html,page},place,address);
+  assert.deepEqual(hit.xy,[139.43211,35.12345]);
+  assert.equal(lodgingPoint({html,page},place,address.replace('4-1','41')),undefined);
+  assert.equal(lodgingPoint({html,page},[...place.slice(0,6),'山上旅館南館'],address),undefined);
+  assert.equal(lodgingPoint({html:html+html,page},place,address),undefined);
+  assert.equal(lodgingPoint({html,page:'https://example.org/HOTEL/8215/rtmap.html'},place,address),undefined);
+  const shape={places:[place],profiles:[{id:'p',address,sources:'s',photos:[],links:[]}],sources:[['s','山上',page.replace('rtmap','gallery')]]};
+  const g={points:[]},req=[];
+  const read=async(link,o)=>{req.push([link,o.redirect,o.credentials]);return new Response(html,{headers:{'content-type':'text/html'}})};
+  for(let i=0;i<2;i++)await locateLodgings(shape,g,new AbortController().signal,read);
+  assert.deepEqual(req,[[page,'error','omit']]);
+  assert.deepEqual(g.points,[hit]);
+});
+
+test('guest benefit checks cover the stay, room-price text, and the actual checkout-day time range',()=>{
+  const bath=(title,detail,price)=>['09:45','11:15','visit',title,'星馆','星馆',detail,'h','s1','plan',price];
+  const free=bath('泡汤休息','日归棟','退房日10:00至12:00免费');
+  const s={start:day,places:[],profiles:[],sources:[],days:[
+    {name:'住店',base:'星馆',events:[bath('入住与温泉','普通客房','每晚6120日元')]},
+    {name:'休息',base:'星馆',events:[bath('温泉与休息','住客浴室，明日退房','')]},
+    {name:'出发',events:[free]}]};
+  assert.deepEqual(budgetTasks(s,{}).map(t=>t.key),['d1_stay','d2_stay','d3_1']);
+  assert.ok(planAudit(s,'泡温泉').some(v=>v.kind==='benefit'));
+  free[0]='10:05';
+  assert.deepEqual(budgetTasks(s,{}).map(t=>t.key),['d1_stay','d2_stay']);
+  assert.equal(planAudit(s,'泡温泉').some(v=>v.kind==='benefit'),false);
+  free[6]='另付私汤';
+  assert.equal(budgetTasks(s,{}).at(-1).key,'d3_1');
+});

@@ -81,6 +81,8 @@ function dueTime(entry: AgendaEntry, zone:string) {
 }
 
 interface Props {
+  compact?:boolean;
+  expand?:()=>void;
   review?: ActivityReview;
   showResults: boolean;
   setShowResults: (show: boolean) => void;
@@ -100,8 +102,9 @@ interface Props {
   onOpenNoteTodo: OpenNoteSource;
 }
 
-export function HomeSchedule({ review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
+export function HomeSchedule({ compact,expand,review, showResults, setShowResults, inactive, expandControl, notes, projects, ready, error, now, onWriteNote, onOpenProject, onOpenNoteTodo, onOpenResult, focusRequest, onScheduleFocused, onOpenBoard }: Props) {
   const { api, refreshProjects, toast } = useWorkdeck();
+  const [filter,selectFilter]=useState<'all'|'open'|'done'>('all');
   const [detailKey, setDetailKey] = useState<string>();
   const [editing, setEditing] = useState<AgendaEntry>();
   const [dialog, setDialog] = useState<{noteId: string; todo: NoteTodo}>();
@@ -219,7 +222,8 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
   const total = rows.length + dayQuestions.length;
   const finished = rows.filter(({entry})=>entry.done).length + dayQuestions.filter(row=>row.done).length;
   const pending = rows.filter(({entry})=>!entry.done && !entry.cancelled).length + dayQuestions.filter(row=>!row.done).length;
-  const select = (day: string) => setSelected(day === today ? undefined : day);
+  const listed=!compact||filter==='all'?agendaRows:agendaRows.filter(v=>filter==='done'?v.done:!v.done&&(v.kind==='question'||!v.row.entry.cancelled));
+  const select = (day: string) => {selectFilter('all');setSelected(day === today ? undefined : day)};
   const update = async (entry: AgendaEntry) => {
     if (!entry.done) {
       if ('noteId' in entry) {
@@ -262,7 +266,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
       ? overdueScheduleDays(entry.end ?? entry.at, now, zone) : 0;
     const status = entryStatus(entry);
     const label = status === '待办' && lateDays ? '逾期 ' + lateDays + ' 天' : status;
-    return <li key={entry.key} data-agenda-key={entry.key} data-located={spot?.key === entry.key || undefined}
+    return <li key={entry.key} data-done={entry.done||undefined} data-agenda-key={entry.key} data-located={spot?.key === entry.key || undefined}
       data-delay={lateDays >= 3 ? 'red' : lateDays >= 1 ? 'orange' : undefined}>
       <RecordButton title={entry.title} label="查看日程" at={at} path={entry.subproject?entry.source:undefined}
         time={entry.subproject && entry.timing==='immediate' && !entry.timeSource && !entry.done?'待安排':dayEnd ? '24:00' : timeInZone(at, zone)}
@@ -273,7 +277,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     if (row.kind === 'entry') return renderEntry(row.row);
     const q = row.question;
     const key = agendaQuestionKey(q);
-    return <li key={key} data-agenda-question={q.answerId}>
+    return <li key={key} data-done={row.done||undefined} data-agenda-question={q.answerId}>
       <RecordButton title={q.question} label="查看提问" at={row.at} time={timeInZone(row.at,zone)}
         status={row.done ? '已回答' : '等待回答'} onClick={() => setDetailKey(key)}/>
     </li>;
@@ -391,7 +395,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
   return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
     <HomePanelToolbar heading={<h1>
       <Icon name={showResults ? 'box' : 'calendar'} size={20}/>
-      <span>{showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
+      <span>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
     </h1>} label="日程视图"
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
@@ -406,7 +410,7 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
     <div className="qh-agenda-datebar">
       <div className="qh-agenda-week-heading">
         <div className="qh-agenda-date-label">
-          <time dateTime={date}>{dateLabel} {weekday}</time>
+          <time dateTime={date}>{dateLabel} <small>{compact?weekday.replace('星期','周'):weekday}</small></time>
           {!isToday && <button type="button" className="qh-agenda-today" onClick={() => setSelected(undefined)}>回到今天</button>}
         </div>
         <button type="button" className="qh-week-step" aria-label="上一周" onClick={() => select(nextDate(date, -7))}><Icon name="chevron-left" size={17}/></button>
@@ -419,18 +423,24 @@ export function HomeSchedule({ review, showResults, setShowResults, inactive, ex
           <i className={hasItems ? 'has-entries' : undefined} aria-hidden="true"/>
         </button>)}
       </div>
-      {(total>0||dailyNote) && <div className="qh-schedule-summary"><span>{pending} 项待办 · {finished} 项已完成</span>
+      {compact?<div className="qh-filter-band"><nav className="qh-quick-state" aria-label="筛选日程">{([['all','全部',total],['open','待办',pending],['done','已完成',finished]] as const)
+        .map(([k,label,count])=><button key={k} type="button" onClick={()=>selectFilter(k)} aria-pressed={filter===k}>{label} <small>{count}</small></button>)}</nav>
+        <ProjectDay projects={projects} notes={notes} date={date} zone={zone}/>
+      </div>:
+       (total>0||dailyNote) && <div className="qh-schedule-summary"><span>{pending} 项待办 · {finished} 项已完成</span>
         {dailyNote&&<button type="button" className="qh-daily-note" onClick={()=>onOpenNoteTodo(dailyNote.id)}
           title={dailyNote.title}><Icon name="pencil" size={13}/>日程笔记<Icon name="chevron-right" size={12}/></button>}
       </div>}
     </div>
     <OutlineInbox projects={projects}/>
-    <ProjectDay projects={projects} notes={notes} date={date} zone={zone}/>
+    {!compact&&<ProjectDay projects={projects} notes={notes} date={date} zone={zone}/>}
     {monthReport && <ActivityMonth key={monthReport.month} report={monthReport}/>}
     {otherDrafts.length > 0 && <div className="qh-other-drafts">
       {otherDrafts.map(e => <button type="button" key={e.key} onClick={() => resumeDraft(e)}><Icon name="pencil" size={12}/>续写草稿 · {e.title}</button>)}
     </div>}
-    {total ? <ul className="qh-agenda-records" aria-label="日程事项">{agendaRows.map(renderAgendaRow)}</ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">这一天没有日程</p>}</>}
+    {listed.length ? <ul className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
+    {compact&&<footer className="qh-schedule-foot"><progress value={finished} max={total||1}/><span>{finished} / {total}</span>
+      <button type="button" onClick={()=>dailyNote?onOpenNoteTodo(dailyNote.id):expand?.()}><Icon name="list-bullets" size={14}/>{dailyNote?'查看日程原文':'查看日程详情'} <Icon name="chevron-right" size={13}/></button></footer>}</>}
     {activeRow && renderDetails(activeRow)}
     {activeQuestion && <HomeRecordDialog key={activeQuestion.question.answerId} title={activeQuestion.question.question} className="qh-agenda-dialog" onClose={() => setDetailKey(undefined)}>
       <div className="qh-agenda-detail"><div className="qh-reading-main">

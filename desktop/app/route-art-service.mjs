@@ -122,12 +122,12 @@ export function registerRouteArtService(handle,{profileDir,safeStorage}) {
     }).catch(e=>{template=undefined;throw e;});
     return template;
   }
-  handle('route-art-tile',async({z,x,y})=>{
+  handle('route-art-tile',async({z,x,y,vectorOnly})=>{
     if(![z,x,y].every(Number.isInteger)||z<0||z>14||x<0||y<0||x>=2**z||y>=2**z)throw Error('无效的图幅');
     const id=z+'/'+x+'/'+y;
     const [vector,relief]=await Promise.all([
       geographic('osm/'+id,async()=>{const u=await tileTemplate();return (await publicFetch(u.replace('{z}',z).replace('{x}',x).replace('{y}',y))).arrayBuffer();}).catch(()=>null),
-      geographic('dem/'+id,async()=>(await publicFetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+id+'.png')).arrayBuffer(),365).catch(()=>null)
+      vectorOnly===true?null:geographic('dem/'+id,async()=>(await publicFetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+id+'.png')).arrayBuffer(),365).catch(()=>null)
     ]);
     return {vector:vector?.toString('base64'),relief:relief?.toString('base64')};
   });

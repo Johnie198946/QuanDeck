@@ -63,7 +63,7 @@ export interface TripSchedule {
   automaticIds: string[];
   heldIdeaIds: string[];
 }
-export interface TripPlan { schedule?:TripSchedule; hiddenSourceIds?:string[]; revision:number; title:string; ideas:TripItem[]; days:TripDay[] }
+export interface TripPlan { preface?:string; schedule?:TripSchedule; hiddenSourceIds?:string[]; revision:number; title:string; ideas:TripItem[]; days:TripDay[] }
 export interface TripSource { map?:GoogleNoteRoute; originalTitle?:string; id:string; title:string; text:string; images:TripImage[] }
 export type TripTarget = 'ideas' | 'days' | 'replace-days' | {dayId:string};
 

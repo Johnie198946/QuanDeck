@@ -39,30 +39,6 @@ html[data-workbench="desktop"] .qd-product-shell.qd-home-shell .qd-product-home,
   > .qh-daily-recap, > .qh-panel[inert] { display: none; }
 }
 
-/* On a wide desk, give the agenda a tall reading column and the kanban more width.
-   On an empty day the recap fits below the calendar, freeing the full column for tasks. */
-@container dashboard (min-width: 860px) {
-  .qh-workspace[data-dashboard] > .qh-modules[data-panel-focus="split"] {
-    flex: 1 0 auto;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-areas: "agenda projects" "agenda recap";
-    grid-template-rows: minmax(368px, 1fr) auto;
-    &:has(> .qr-agenda[data-empty]) {
-      grid-template-areas: "agenda projects" "recap projects";
-      grid-template-rows: auto minmax(140px, 1fr);
-    }
-    &:has(> .qr-agenda[data-empty]) > .qh-daily-recap { align-self: start; }
-    &:has(> .qr-agenda[data-empty]):has(.qhb-board[data-empty-board]) {
-      flex: none;
-      grid-template-rows: auto auto;
-    }
-    > .qr-agenda { grid-area: agenda; }
-    > .qh-panel-projects { grid-area: projects; }
-    > .qh-daily-recap { grid-area: recap; }
-    > :is(.qr-agenda, .qh-panel-projects) { max-height: none; }
-  }
-}
-
 .qh-panel-scroll { display: contents; }
 .qh-modules[data-panel-focus] .qh-panel-scroll {
   display: block;
