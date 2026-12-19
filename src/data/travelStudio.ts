@@ -26,6 +26,30 @@ export function draftDayLabel(progress:StudioProgress){
   if(expectedDays&&expectedDays!==count)return '计划 '+expectedDays+' 天，初稿 '+count+' 天待核';
   return count+' 天草稿';
 }
+// Lookup callbacks count returned pages. Only a complete preview can
+// establish whether both ends of a train match the requested service day.
+export function draftRailLabel({stage,preview,counts}:StudioProgress){
+  const ground=preview?.ground;
+  if(!ground||!preview?.shape.days.length){
+    return stage==='checking'&&counts?.timetables?'查询已返回 '+counts.timetables+' 段':'';
+  }
+  let total=0,matched=0;
+  for(const [i,d] of preview.shape.days.entries()){
+    const when=travelDay(preview.shape.start,i);
+    for(const [k,event] of d.events.entries()){
+      const [dep,arr,mode]=event;
+      if(mode!=='train')continue;
+      total++;
+      if(!when||!dep||!arr)continue;
+      const rail=ground.rail?.find(r=>r.i===i&&r.k===k&&r.forDay===when&&r.dep===dep&&r.arr===arr&&r.checkedRoute);
+      if(rail?.serviceDay==='unlisted'||rail?.mismatch)continue;
+      if((rail?.exact&&rail.serviceDay==='listed')||ground.connections?.some(r=>
+        r.i===i&&r.k===k&&r.day===when&&r.selected?.dep===dep&&r.selected?.arr===arr))matched++;
+    }
+  }
+  return total?'当日时刻相符 '+matched+' / '+total+' 段':'';
+}
+
 export type TravelPhotoRef={url:string; page:string; credit:string; caption:string; license?:string; lic?:string};
 export type TravelSource=[id:string,title:string,url:string];
 export type TravelPlaceRow=[id:string,name:string,region:string,kind:string,play:string,sources:string,local:string,

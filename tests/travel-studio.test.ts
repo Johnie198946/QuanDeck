@@ -5,7 +5,7 @@ import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,s
   startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,canSync} from '../src/data/studioStore';
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
-  draftDayLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
+  draftDayLabel,draftRailLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
 import {dailyJourney,pendingLocations,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint,stopSequence,singlePinJourney} from '../src/data/maps/publicTrip';
@@ -272,6 +272,16 @@ async function run(){
   assert.equal(draftDayLabel({stage:'rechecking',expectedDays:count-1,preview:sample}),
     '计划 '+(count-1)+' 天，初稿 '+count+' 天待核');
   assert.equal(draftDayLabel({stage:'costs',expectedDays:count,preview:sample}),count+' 天草稿');
+  assert.equal(draftRailLabel({stage:'checking',counts:{timetables:8}}),'查询已返回 8 段');
+  const preview=structuredClone(sample);
+  preview.ground!.rail=[];
+  for(const stage of ['rechecking','reconciling','costs'] as const){
+    assert.equal(draftRailLabel({stage,counts:{timetables:1},preview}),'当日时刻相符 2 / 3 段');
+  }
+  preview.ground!.connections![0].day='2019-01-01';
+  assert.equal(draftRailLabel({stage:'photos',preview}),'当日时刻相符 1 / 3 段');
+  preview.shape.days[1].events[0][1]='10:01';
+  assert.equal(draftRailLabel({stage:'supplement',preview}),'当日时刻相符 0 / 3 段');
   const handoff=onward(connect,0,[offer,{...offer,dep:'09:30',arr:'10:20'}])!;
   assert.deepEqual([handoff.interval,handoff.work,handoff.margin,handoff.slack,handoff.latest,handoff.remaining],[30,12,10,8,'10:08',-12]);
   assert.match(handoff.backup,/还差 12 分钟/);

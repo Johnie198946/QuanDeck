@@ -88,10 +88,15 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   }
   if(mode==='write'||mode==='note'||pictures)return result;
   const winter=snowPattern.test(intent);
-  const check=async (value,previousPoints)=>{
+  const check=async (value,previousPoints,recheck=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);
     const counts={};
-    const progress=(k,n)=>{counts[k]=n;report('checking',{counts:{...counts}})};
+    // During a revision the reader still sees the accepted plan, including
+    // its evidence. A new lookup starts at one and must not overwrite it.
+    const progress=(k,n)=>{
+      if(recheck||stop.aborted)return;
+      counts[k]=n;report('checking',{counts:{...counts}});
+    };
     const [ground,rides]=await Promise.all([
       evidence(value,stop,progress,winter,previousPoints).catch(()=>({media:[],rail:[],windows:[],holidays:[],unavailable:true})),
       mode==='plan'?shuttles(value,reader,stop).catch(()=>[]):[]
@@ -123,7 +128,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         const candidate=readTravelReceipt(mergeReview(shape,draft,days));
         if(candidate) {
           report('reconciling');
-          const checked=await check(candidate,ground.points);
+          const checked=await check(candidate,ground.points,true);
           alignRail(candidate,checked);
           const left=planAudit(candidate,intent,checked);
           review.done=true;

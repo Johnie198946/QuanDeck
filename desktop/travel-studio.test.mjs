@@ -280,6 +280,7 @@ test('airport formalities are a visit, not an outbound flight; a correction cann
   assert.ok(planAudit({...base,days:[day('出发',[train,checkin])]},'去机场').some(x=>x.kind==='flightWindow'));
   const ride=start=>event(start,'09:00','bus','机场巴士','参考运营方，停运改乘出租车');
   const q=input('plan','安排返程机场接驳');
+  const progress=[];
   let step=0;
   const out=await composeStudio(q,deps(req=>{
     step++;
@@ -287,7 +288,11 @@ test('airport formalities are a visit, not an outbound flight; a correction cann
     const head=event('09:20','11:20','visit','出发大厅','办理值机，航班待查');
     if(step===3)assert.match(req.prompt,/只修改以下仍有冲突的日子/);
     return success(req,{answer:'接驳预案',patches:[[1,day('出发',[train,ride(step===2?'08:10':'08:25'),head])]]});
-  }));
+  },{progress:v=>progress.push(v),evidence:async(_shape,_signal,report)=>{
+    report('timetables',1);return evidence();
+  }}));
+  assert.equal(progress.filter(v=>v.counts?.timetables).length,1);
+  assert.equal(progress.filter(v=>v.stage==='reconciling').length,2);
   assert.equal(step,3);
   assert.deepEqual(out.review.changed,[1]);
   assert.equal(out.shape.days[0].events[1][0],'08:25');

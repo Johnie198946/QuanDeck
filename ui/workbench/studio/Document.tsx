@@ -6,7 +6,7 @@ import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
 import {editStudio,writeStudioText,canSync,type studioJob} from '../../../src/data/studioStore';
-import {dateNotice,draftDayLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
+import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {exportStudio} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
@@ -45,7 +45,7 @@ function Elapsed({at}:{at?:string}){
 }
 function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   const {studio}=useStudio();
-  const {text,outline,stage,preview,counts,photoCount,missing,reviewCount}=job.progress;
+  const {text,outline,stage,preview,photoCount,missing,reviewCount}=job.progress;
   const shape=preview?.shape,days=shape?.days;
   const names=days?.length?days.map(d=>d.name):outline;
   const turn=studio.turns.find(t=>t.id===job.id);
@@ -54,7 +54,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   const prices=useMemo(()=>preview?.shape?.days?.length&&preview.ground?
     budgetFor(planFromResult(preview),preview).prices.length:0,[preview]);
   const stats=[shape?.places.length?shape.places.length+' 处地点':'',shape?.sources.length?shape.sources.length+' 个来源':'',
-    counts?.timetables?counts.timetables+' 段时刻表':'',prices?prices+' 笔参考价':'',
+    draftRailLabel(job.progress),prices?prices+' 笔参考价':'',
     photoCount?photoCount+' 张照片':''].filter(Boolean);
   const activePhotos=stage==='supplement'?job.progress.albumSearch:undefined;
   const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
