@@ -105,6 +105,25 @@ try {
   assert.equal(await editor.locator('textarea').count(), 2);
   for (const input of await editor.locator('textarea').all())
     assert.doesNotMatch(await input.inputValue(), /quandeck|"checks"/);
+  // With a card in the middle, the last field must retain its intrinsic height.
+  const readingPane = editor.locator('.qdh-edit-body');
+  const checkFields = async () => {
+    await page.waitForFunction(() => {
+      const fields = [...window.document.querySelectorAll('.qdh-edit-body textarea')];
+      return fields.length > 0 && fields.every(t => t.clientHeight + 1 >= t.scrollHeight);
+    });
+    assert.equal(await readingPane.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  };
+  await checkFields();
+  const tail = editor.locator('textarea').last();
+  const savedTail = await tail.inputValue();
+  await tail.fill(savedTail + '\n\n' + '长文的卡片后面也可以接着写。'.repeat(180));
+  await checkFields();
+  await page.setViewportSize({ width: 822, height: 640 });
+  await checkFields();
+  assert.equal(await readingPane.evaluate(el => el.scrollHeight > el.clientHeight), true);
+  await tail.fill(savedTail);
+  await page.setViewportSize({ width: 1172, height: 765 });
   await button('预览', editor).click();
   await editor.locator('h6').filter({ hasText: '新的小节' }).waitFor();
   await page.keyboard.press('Escape');

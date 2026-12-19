@@ -5,7 +5,12 @@
 .qds-writing .qdh-writing-actions button:disabled{opacity:.46}
 .qds-writing .qdh-edit-body{display:flex;flex-flow:column;flex:1;min-height:0;overflow:auto;padding:16px clamp(24px,4vw,70px);scroll-padding-block:24px;overscroll-behavior:contain}
 dialog.qds-writing[open] .qdh-edit-body>textarea{display:block;flex:none;border:none;outline:none;field-sizing:content;min-height:32px;padding:0;width:100%;overflow:hidden;box-shadow:none;scroll-margin-block:20px}
-dialog.qds-writing[open] .qdh-edit-body>textarea:last-child{flex:auto}
+/* A tall card must not compress the last field to a single hidden line.
+   Only the enclosing document scrolls when the content exceeds the dialog. */
+dialog.qds-writing[open] .qdh-edit-body>textarea:last-child{flex-grow:1}
+@supports not (field-sizing:content){
+  dialog.qds-writing[open] .qdh-edit-body>textarea{overflow:auto;min-height:9em}
+}
 dialog.qds-writing[open] .qdh-edit-body .qsentence-card{flex:none;margin:13px 0}
 .qds-writing .qdh-edit-body .qd-result-prose{font-size:16px;line-height:1.9}
 .qds-writing .qdh-edit-body .qd-result-prose>.qd-markdown-paragraph{margin-block:0 1em}
