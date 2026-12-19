@@ -20,8 +20,14 @@ export async function checkKnowledge(store, webContents) {
     throw new Error('笔记安装验证未完成：' + label);
   }
   const navigate = name => webContents.executeJavaScript(`(() => {
-    const button = [...document.querySelectorAll('nav[aria-label="主导航"] button')].find(item => (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
-    if (!button) return false;
+    const label = ${JSON.stringify(name)};
+    const drawer = document.querySelector('dialog.qr-desk-drawer[open]');
+    const button = [...document.querySelectorAll(drawer ? 'dialog.qr-desk-drawer[open] button' : 'nav[aria-label="主导航"] button')]
+      .find(item => item.getClientRects().length && (item.getAttribute('aria-label') || item.textContent.trim()) === label);
+    if (!button) {
+      if (!drawer && label === '帮你想') document.querySelector('.qd-product-brand')?.click();
+      return false;
+    }
     button.click();
     return true;
   })()`);
@@ -40,7 +46,7 @@ export async function checkKnowledge(store, webContents) {
       if (ready) return true;
       if (Date.now() - lastRequest >= 500) {
         lastRequest = Date.now();
-        if (!await click('返回笔记库', '.qd-knowledge-page')) await navigate('帮你记');
+        if (!await click('笔记库') && !await click('返回笔记库', '.qd-knowledge-page')) await navigate('帮你记');
       }
       return false;
     }, '进入笔记库 · ' + reason);
@@ -142,6 +148,7 @@ export async function checkKnowledge(store, webContents) {
   await webContents.executeJavaScript(`document.querySelector('button[aria-label="退出全屏阅读"]').click()`, true);
   await wait(() => webContents.executeJavaScript(`!document.fullscreenElement && !document.querySelector('dialog.qn-reader-dialog[open]')`), '返回普通笔记');
   await wait(() => navigate('帮你记'), '返回 Library 新建笔记');
+  await openLibrary();
   await wait(() => webContents.executeJavaScript(`(() => {
     const button = [...document.querySelectorAll('main button')].find(item => item.textContent.trim() === '新建' || item.textContent.trim() === '新建笔记');
     if (!button) return false;
@@ -402,6 +409,7 @@ export async function checkKnowledge(store, webContents) {
   const nativeTime = await webContents.executeJavaScript(`window.quandeckDesktop.resolveNoteTodoDue(${JSON.stringify(todoText)})`);
   if (savedTodo.dueAt !== nativeTime || new Date(nativeTime).getHours() !== 16) throw Error('本机解析的截止时间与笔记不一致');
   await wait(() => navigate('首页'), '打开今天的日程');
+  await wait(() => click('展开任务管理'), '展开包含个人待办的完整看板');
   await wait(() => webContents.executeJavaScript(`(() => {
     const board = document.querySelector('[aria-label="任务管理"]');
     const card = [...(board?.querySelectorAll('button') ?? [])].find(b => b.getAttribute('aria-label') === '查看任务 ' + ${JSON.stringify(todoText)});
@@ -421,6 +429,7 @@ export async function checkKnowledge(store, webContents) {
   const unavailableBrief = await webContents.executeJavaScript(`window.quandeckDesktop.distillTaskBrief(${JSON.stringify(cardKey)}, undefined, ${JSON.stringify(evidence.revision)})
     .then(() => false, error => String(error).includes('连接 Agent 后可生成简报'))`);
   if (!unavailableBrief) throw Error('离线任务简报未报告真实的 Agent 配置状态');
+  await wait(() => click('收起任务管理'), '回到首页的日程列表');
   const editedScheduleTitle = '核对展览集合时间';
   await wait(() => click('查看日程 ' + todoText, '.qh-schedule'), '点击整行打开日程详情');
   await wait(() => click('编辑日程「' + todoText + '」', 'dialog.qh-agenda-dialog[open]'), '从详情编辑日程');
@@ -477,6 +486,7 @@ export async function checkKnowledge(store, webContents) {
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>' +
     excerpt + '</w:t></w:r></w:p></w:body></w:document>') });
   await wait(() => navigate('帮你记'), '打开笔记验证附件');
+  await openLibrary('附件预览验证');
   await wait(() => click('新建笔记', '.qr-library-page'), '新建附件笔记');
   await wait(() => webContents.executeJavaScript(`(() => {
     const body = document.querySelector('[aria-label="笔记正文"]');
@@ -526,6 +536,7 @@ export async function checkKnowledge(store, webContents) {
     if (expected.size < 100 * 1024 * 1024) throw Error('测试工作簿须超过 100 MB');
     const name = basename(workbookPath);
     await wait(() => navigate('帮你记'), '进入笔记列表');
+    await openLibrary('大型工作簿验证');
     await wait(() => click('新建笔记', '.qr-library-page'), '新建大型 Excel 附件笔记');
     await wait(() => webContents.executeJavaScript(`(() => {
       const title = document.querySelector('[aria-label="笔记标题"]');

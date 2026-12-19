@@ -1805,27 +1805,53 @@ if (ownsInstance) app.whenReady().then(async () => {
   if (smokeTest) {
     const deadline = Date.now() + 20000; let rendered;
     do {
-      rendered = await window.webContents.executeJavaScript('({ text: document.body.innerText, rootChildren: document.getElementById("root")?.childElementCount || 0 })');
-      if (rendered.rootChildren > 0 && rendered.text.includes('QuanDeck')) break;
+      rendered = await window.webContents.executeJavaScript(`document.title === 'QuanDeck' &&
+        !!document.querySelector('#root .qd-product-navigation button.qd-product-brand[aria-label="展开导航"] svg') &&
+        !!document.querySelector('#root main .qr-agenda')`);
+      if (rendered) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     } while (Date.now() < deadline);
-    if (!rendered.rootChildren || !rendered.text.includes('QuanDeck')) throw new Error('Application did not render');
+    if (!rendered) throw new Error('Application did not render the home and navigation');
     await ensureCore();
     const initialProjects = (await core.listProjects()).length;
     const initialAgents = store.read('quandeck.configured-agents.v1', []).length;
     if (initialProjects || initialAgents) throw new Error(`Fresh installation must have no sample projects or agents (projects: ${initialProjects}, agents: ${initialAgents})`);
     let emptyOverview = false;
     for (let attempt = 0; attempt < 100; attempt++) {
-      emptyOverview = await window.webContents.executeJavaScript('document.querySelectorAll(".qr-agenda .qh-week-day").length === 7 && !!document.querySelector(".qr-agenda .qr-schedule-add") && !document.querySelector(".qr-agenda .qh-agenda-records, .qr-agenda .qh-schedule-empty, .qr-agenda .qh-upcoming-note, .qr-agenda [role=status]") && Array.from(document.querySelectorAll(".qd-product-navigation nav button"), button => button.textContent.trim()).join("/") === "首页/帮你记/帮你想/帮你管"');
+      emptyOverview = await window.webContents.executeJavaScript(`(() => {
+        const agenda = document.querySelector('.qr-agenda');
+        const links = document.querySelectorAll('.qd-product-navigation > nav button');
+        return agenda?.querySelectorAll('.qh-week-day').length === 7
+          && !!agenda.querySelector('.qr-schedule-add')
+          && !agenda.querySelector('.qh-agenda-records, .qh-schedule-empty, .qh-upcoming-note, [role=status]')
+          && agenda.querySelector('.qh-empty-day')?.textContent === '这一天没有日程'
+          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管';
+      })()`);
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda');
     const reportNav = await window.webContents.executeJavaScript(`(async () => {
+      const trigger = document.querySelector('.qd-product-navigation .qd-product-brand');
+      trigger.click();
+      const drawer = await (async () => {
+        for (let n = 0; n < 40; n++) {
+          const panel = document.querySelector('dialog.qr-desk-drawer[open][aria-label="工作台导航"]');
+          if (panel) return panel;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+      })();
+      const entries = [...(drawer?.querySelectorAll('button') || [])].map(b=>b.textContent.trim());
+      if (!['首页','帮你记','帮你想','帮你管','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
+        throw Error('Incomplete workspace navigation');
+      drawer.querySelector('button[aria-label="关闭导航"]').click();
+      for (let n = 0; n < 40 && drawer.open; n++) await new Promise(resolve => setTimeout(resolve, 50));
+      if (drawer.open) throw Error('Workspace navigation did not close');
       const button = document.querySelector('[data-work-report-nav]');
       const settings = document.querySelector('.qd-product-settings');
       if (!button || !settings || !button.closest('.qd-product-navigation')?.contains(settings) || button.getBoundingClientRect().top >= settings.getBoundingClientRect().top || button.textContent.trim() !== '工作汇报'
-        || getComputedStyle(button).borderRadius !== '999px') return false;
+        || button.getAttribute('aria-label') !== '工作汇报' || !button.getClientRects().length
+        || getComputedStyle(button).borderRadius !== '50%') return false;
       button.click();
       for (let attempt = 0; attempt < 40; attempt++) {
         const report = document.querySelector('.qr-report');

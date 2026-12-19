@@ -43,7 +43,7 @@ export async function checkProjectWorkspaceFromInbox(webContents, projectId, exp
     await wait(()=>document.querySelector('.qps-report-body')?.textContent.includes(${JSON.stringify(expected.delivery)}),'accepted task delivery');
     document.querySelector('button[aria-label="关闭任务面板"]').click();
     navigate('首页');
-    await wait(() => document.querySelector('nav[aria-label="最近项目成果笔记"] button[aria-label^="打开成果笔记："]'), 'Home outcome entry');
+    await wait(() => document.querySelector('section.qh-project-notes[aria-label="最近项目成果笔记"] button[aria-label^="打开成果笔记："]'), 'Home outcome entry');
     const tools = await wait(() => document.querySelector('[aria-label="任务管理"] button[aria-label="新建任务"]'), 'Home task-management entry');
     tools.click();
     const taskDialog = await wait(() => document.querySelector('.qh-task-dialog[open]'), 'Home task creation modal');
