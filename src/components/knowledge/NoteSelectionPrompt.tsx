@@ -1,3 +1,6 @@
+import {PromptButton} from '../ui/ai/PromptButton';
+import {PromptField} from '../ui/ai/PromptField';
+import {InlineAiStatus} from '../ui/ai/InlineAiStatus';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import '../../../ui/workbench/selection-prompt-review.css';
@@ -157,15 +160,15 @@ export function NoteSelectionPrompt({onAnnotate,defaultAgent,collectOnly,toolbar
           onMouseDown={event=>event.preventDefault()} onClick={event=>openBlocks(passage.range,event.currentTarget,passage.label)}><Icon name="plus" size={16}/></button></>}
       {sendFailure?.passage === passage && <small className="qd-selection-send-error" role="alert">{sendFailure.reason}</small>}
       </div>
-    : <form role={previewComposer ? undefined : "dialog"} aria-label="就这段提问" className="qd-passage-form qn-ask-form" onSubmit={submit}>
+    : <form role={previewComposer ? undefined : "dialog"} aria-label="就这段提问" className="qd-passage-form qn-ask-form" data-slot="prompt-box" onSubmit={submit}>
       {!previewComposer && <div className="qd-passage-context"><span title={passage.label}>{passage.label}</span>
         <button data-qd-dismiss type="button" aria-label="取消" title="取消" disabled={busy} onClick={cancel}><Icon name="close" size={15}/></button></div>}
-      <div className="qd-passage-question"><textarea ref={input} rows={2} aria-label="补充问题" maxLength={questionLimits.questionChars} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
+      <div className="qd-passage-question"><PromptField ref={input} rows={2} aria-label="补充问题" maxLength={questionLimits.questionChars} value={question} placeholder={projectId ? "直接研讨选段，或补充问题" : selectedQuestion ? "直接发送选中的问题，或补充说明" : "想问这段什么？"}
         disabled={busy} onChange={event=>setQuestion(event.target.value)} onKeyDown={sendOnEnter}/></div>
       <div className="qn-ask-actions">{picker}
-        <button type="submit" aria-label={review ? "发送问题" : "问 AI 并追加"} title={review ? "发送问题" : "问 AI 并追加"} disabled={!prompt || busy || tooLong || unavailableProject}>{review ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg> : <Icon name="send" size={15}/>}</button></div>
+        <PromptButton type="submit" size={16} aria-label={review ? "发送问题" : "问 AI 并追加"} title={review ? "发送问题" : "问 AI 并追加"} disabled={!prompt || busy || tooLong || unavailableProject}/></div>
       {unavailableProject && <small role="alert">请重新选择项目背景。</small>}
-      {(busy || tooLong || error) && <small role="status">{busy?'正在回答…':tooLong?`请将选段缩短到 ${questionLimits.quoteChars} 字以内。`:error}</small>}
+      {(busy || tooLong || error) && <small role="status">{busy?<InlineAiStatus state="thinking" label="正在回答" announced/>:tooLong?`请将选段缩短到 ${questionLimits.quoteChars} 字以内。`:error}</small>}
     </form>}
   </div>;
   const parent=passage.range.startContainer.parentElement;
@@ -221,7 +224,7 @@ export function NoteFollowUp({initialQuestion='',chatKey,selectedQuote,independe
     <form onSubmit={event=>{event.preventDefault();send();}}>
       {sameProject && <HtmlAnnotationChips disabled={busy}/>}<strong>追问这个回答</strong><small>{answer.question}</small>
       {project}
-      <textarea {...field} autoFocus rows={2} maxLength={questionLimits.questionChars} onKeyDown={sendOnEnter}/>
+      <PromptField {...field} autoFocus rows={2} maxLength={questionLimits.questionChars} onKeyDown={sendOnEnter}/>
       <footer><button type="button" onClick={onDismiss}>取消</button>
         <button aria-label="发送追问" disabled={!canSend}>发送追问</button></footer>
     </form>

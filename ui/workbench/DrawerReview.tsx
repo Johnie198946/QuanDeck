@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
+import { useDockMotion } from './useDockMotion';
 import './drawer-review.css';
 
 export function ReviewRail({navigation, onSearch, previousAction}: {
@@ -7,6 +8,7 @@ export function ReviewRail({navigation, onSearch, previousAction}: {
   onSearch?: (query: string) => void;
   previousAction?: { label: string; onClick: () => void };
 }) {
+  const rail = useDockMotion();
   // The shared product header owns the shortcut on pages where it is visible.
   useEffect(() => {
     if (!onSearch) return;
@@ -18,9 +20,9 @@ export function ReviewRail({navigation, onSearch, previousAction}: {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [onSearch]);
-  return <div className="qr-library-rail">{navigation}
+  return <div ref={rail} className="qr-library-rail">{navigation}
     {previousAction && <button type="button" className="qr-project-origin-back" onClick={previousAction.onClick}
-      aria-label={previousAction.label} title={previousAction.label}>
+      data-dock="end" data-qd-press="off" aria-label={previousAction.label}>
       <Icon name="chevron-left" size={16}/><span>{previousAction.label}</span>
     </button>}
   </div>;

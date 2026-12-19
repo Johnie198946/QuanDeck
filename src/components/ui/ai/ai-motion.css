@@ -1,0 +1,23 @@
+/* Shared AI palette. Loading, success and failure all have a textual label. */
+.qd-ai-sr {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+.qd-ai-status {
+  display:inline-flex;position:relative;vertical-align:middle;align-items:center;
+  max-width:100%;min-width:0;gap:6px;min-height:22px;color:var(--qr-note,#706f6d);
+  font:500 var(--qd-type-label,13px)/1.55 var(--font-sans);text-align:start;
+}
+.qd-ai-status [data-slot=ai-status-icon] {
+  color:var(--qr-sienna,#aa5028);width:19px;height:19px;flex:none;display:grid;place-items:center;
+}
+.qd-ai-status[data-state=done] [data-slot=ai-status-icon] {color:var(--qr-forest,#3e7862)}
+.qd-ai-status[data-state=error] [data-slot=ai-status-icon] {color:var(--qr-danger,#b23830)}
+.qd-ai-status [data-slot=ai-status-icon]>span {grid-area:1/1;display:grid;place-items:center}
+.qd-ai-status-copy {display:grid;position:relative;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.qd-ai-status [data-slot=ai-status-label] {grid-area:1/1;min-width:0}
+.qd-ai-status [data-slot=ai-status-detail] {flex:none;font-weight:400;font-size:var(--qd-type-meta,12px);font-variant-numeric:tabular-nums}
+.qd-ai-shimmer {
+  --ai-status-ink:var(--qr-note,#706f6d);--ai-status-shine:var(--qr-sienna,#aa5028);
+  background-clip:text;-webkit-background-clip:text;color:transparent;
+}
+@media(forced-colors:active){.qd-ai-shimmer {background-image:none!important;color:CanvasText}}

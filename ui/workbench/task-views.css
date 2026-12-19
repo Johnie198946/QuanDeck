@@ -33,7 +33,7 @@ html[data-workbench="desktop"] .qh-panel-projects {
   --qh-blue: var(--qr-ink);
   --task-faint: var(--qr-hover);
   --task-line: #e7e8e4;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  font-family: var(--font-sans);
   color: var(--qh-ink);
   background: #fff;
   border-color: var(--qh-edge);

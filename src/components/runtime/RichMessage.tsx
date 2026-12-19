@@ -54,7 +54,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({ text, runId }: { 
     img: ({ src, alt }) => typeof src === 'string' ? <ReplyAttachment image key={`${runId}:${src}`} runId={runId} attachment={{ name: alt || '图片', path: src }} /> : null,
     // Paragraphs may contain file previews, so use a flow container rather than invalid p/div nesting.
     p: ({ children }) => <div className="qd-markdown-paragraph">{children}</div>,
-    table: ({ children }) => <div className="qd-table-scroll"><table>{children}</table></div>,
+    table: ({ children }) => <div className="qd-table-scroll" role="region" aria-label="成果表格" tabIndex={0}><table>{children}</table></div>,
   }), [runId,previewResources]);
   const safeText = redactRuntimeText(text);
   const html = standaloneHtml(safeText);

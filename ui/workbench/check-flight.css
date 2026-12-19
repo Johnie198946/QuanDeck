@@ -3,7 +3,7 @@
   --flight-edge:#dedee0;
   --flight-muted:#656568;
   --flight-accent:#101010;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
+  font-family: var(--font-sans);
   color:#161616;
   line-height:1.4;
   text-align:start;

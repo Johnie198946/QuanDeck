@@ -1,3 +1,4 @@
+import {AnswerSources} from './AnswerSources';
 import {EditScheduleTodo} from '../../../ui/workbench/ScheduleTodoComposer';
 import {scheduleEntries,type AgendaEntry} from '../../data/agendaSchedule';
 import {TaskDispositionDialog} from '../projects/TaskDispositionButton';
@@ -1150,10 +1151,7 @@ function Expansion({ item, noteId, files, library, onOpenSource, body, imageUrls
       <button type="button" className="qd-link" disabled={disabled} onClick={onFollowUp} aria-label="追问" title="追问">
         {document.documentElement.dataset.workbench === 'desktop' ? <Icon name="reply" size={14}/> : '追问'}</button>{!pendingSave && document.documentElement.dataset.workbench==='desktop' && <AnswerDelete noteId={noteId} answer={item} onDeleted={onRemove}/>}
       {item.discussionProjectName && <small> · {item.discussionProjectName}</small>}{item.conversationMode === 'replayed' && <small> · 已带入此前问答</small>}</footer>
-    {!!item.sources?.length && <details className="qd-web-evidence"><summary>查阅来源 · {item.sources.length} 条</summary>
-      <ol>{item.sources.map((source,index) => <li key={source.url+'-'+index}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>{source.label && <small> · {source.label}</small>}
-        <p>{source.excerpt}</p><small>{new Date(source.checkedAt).toLocaleDateString('zh-CN')} 读取</small></li>)}</ol>
-    </details>}
+    {!!item.sources?.length && <AnswerSources sources={item.sources}/>}
     {!!item.unreadSources?.length && <details className="qd-web-evidence is-unread"><summary>未核实 · {item.unreadSources.length} 条</summary>
       <ul>{item.unreadSources.map((source,index) => <li key={index}>
         {source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.label} ↗</a> : <strong>{source.label}</strong>}

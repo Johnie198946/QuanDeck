@@ -1,3 +1,5 @@
+import {LiveInk} from '../ui/ai/LiveInk';
+import {rehypeStreamWords} from '../ui/ai/streamWords';
 import { createContext, useContext } from 'react';
 import {receiptRouteFigures} from './receiptRouteFigures';
 import { rehypeReplyPhotos } from './rehypeReplyPhotos';
@@ -48,6 +50,8 @@ const notePhotoPlugins=[...photoPlugins,receiptRouteFigures];
 export function useReplyMarkdownPlugins(photos:boolean) {
   const capture=useContext(CaptureReceiptSections), note=useContext(ReceiptNote);
   const suppress=useContext(SuppressReceiptRouteFigures);
-  if(note && !suppress && (photos || capture))return capture ? noteClipPlugins : notePhotoPlugins;
-  return capture ? clipPlugins : photos ? photoPlugins : [];
+  const live=useContext(LiveInk);
+  const plugins=note && !suppress && (photos || capture) ? (capture ? noteClipPlugins : notePhotoPlugins)
+    : capture ? clipPlugins : photos ? photoPlugins : [];
+  return live ? [...plugins,rehypeStreamWords] : plugins;
 }

@@ -1,4 +1,6 @@
-import {useState,useRef,useId,useLayoutEffect} from 'react';
+import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
+import {PromptField} from '../../../src/components/ui/ai/PromptField';
+import {useState,useRef,useId} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
@@ -26,7 +28,7 @@ function readDraft(key:string):Draft{
   }catch{/* Session storage may be disabled. */}
   return {text:'',intent:-1,clips:[]};
 }
-export function StudioStart({open,dispatch}:{open:(id:string)=>void;dispatch?:(text:string)=>void}){
+export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNotes?:()=>void;dispatch?:(text:string)=>void}){
   const compact=!!dispatch;
   const key='quandeck.pending-capture.v1.'+(compact?'home':'notes');
   const [draft,update]=useState<Draft>(()=>readDraft(key));
@@ -47,10 +49,6 @@ export function StudioStart({open,dispatch}:{open:(id:string)=>void;dispatch?:(t
   }
   const reset=()=>edit({text:'',intent:-1,clips:[]});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i});menu.current?.hidePopover();field.current?.focus()};
-  useLayoutEffect(()=>{
-    const box=field.current;
-    if(box){box.style.height='0px';box.style.height=box.scrollHeight+'px'}
-  },[text,compact]);
   async function start(mode:StudioMode|'record',i=intent){
     if(!value){field.current?.focus();return}
     if(lock.current)return;
@@ -68,19 +66,19 @@ export function StudioStart({open,dispatch}:{open:(id:string)=>void;dispatch?:(t
   const payload=[value,...clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
-    <div className="qds-prompt">
-      {compact&&<b><InkArt/>帮你记</b>}
-      <textarea ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
+    <div className="qds-prompt" data-slot="prompt-box">
+      {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
+      <PromptField hints={intent<0 ? compact?['帮我把想法整理成一篇笔记…','把今天要做的事排进日程…']:['给我一份旅行计划，想慢慢逛几天…','帮我把零散的进展整理成汇报…']:undefined} ref={field} rows={1} maxLength={6000} value={text} aria-label="写下想法" disabled={pending}
         onChange={e=>edit({text:e.target.value})} onKeyDown={e=>{
-          if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();together()}
+          if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();if(!e.repeat)together()}
         }}
         placeholder={options[intent]?.placeholder||(compact?'写下想法，或交代一件事…':'写下一闪而过的想法，或告诉我你想做什么…')}/>
       <div className="qds-actions">
         <button type="button" className="qds-action qds-attach" onClick={()=>attach(true)} aria-label="添加素材" title="添加素材">
           <Icon name={compact?'attachment':'plus'} size={compact?17:19}/></button>
         {!compact&&<><button type="button" className="qds-action qds-put" popoverTarget={menuId}>
-          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><path d="M3 3h5v5H3zm9 0h5v5h-5zM3 12h5v5H3zm9 0h5v5h-5z"/></svg>
-          {options[intent]?.kind||'生成'}<Icon name="chevron-down" size={12}/></button>
+          <Icon name="grid" size={15}/>
+          {options[intent]?.kind||'生成'}<Icon name="chevron-down" size={13}/></button>
           <div className="qds-output-picker" id={menuId} ref={menu} popover="auto">
             {options.map(({kind},i)=><button type="button" key={kind} onClick={()=>value?void start(i===2?'plan':'write',i):choose(i)}>
               <InkArt index={i+1}/>{value?'生成':''}{kind}</button>)}
@@ -88,21 +86,20 @@ export function StudioStart({open,dispatch}:{open:(id:string)=>void;dispatch?:(t
         <span className="qds-local-draft">{saved?'本机草稿':'暂存本页'}</span>
         {compact&&<><NewScheduleTodo seed={payload} zone={Intl.DateTimeFormat().resolvedOptions().timeZone}
           onSaved={()=>{reset();toast('已加入日程')}}/>
-          <button className="qds-action" onClick={()=>dispatch(payload)} type="button"><Icon name="send" size={15}/>发任务</button></>}
+          <button className="qds-action" onClick={()=>dispatch(payload)} type="button"><Icon name="plane" size={15}/>发任务</button></>}
         <button type="button" className="qds-action qds-direct" disabled={pending} onClick={()=>void start('record')}>
           <Icon name="pencil" size={15}/>{compact?'记下':'直接记下'}</button>
-        <button type="button" className="qr-primary-action" disabled={pending} onClick={together}>
-          {pending?'正在记下':'一起梳理'}<span className="qds-up"><Icon name="arrow-right" size={16}/></span>
-        </button>
+        <PromptButton type="button" className="qr-primary-action" disabled={pending} onClick={together}
+          glyph={compact?'enter':'send'} size={compact?14:18}>{pending?'正在记下':'一起梳理'}</PromptButton>
       </div>
     </div>
     {!!clips.length&&<div className="qds-attached">{clips.map(c=><button type="button" key={c.id} title={'移除 '+c.title}
       onClick={()=>edit({clips:clips.filter(v=>v.id!==c.id)})}>{c.title}<Icon name="close" size={13}/></button>)}</div>}
     {!compact&&<><nav className="qds-options" aria-label="笔记类型">
       {options.map(({label,hint},i)=><button type="button" key={label} aria-pressed={i===intent}
-        onClick={()=>choose(i)}><InkArt index={i+1}/><span><b>{label}</b><small>{hint}</small></span><Icon name="arrow-right" size={16}/></button>)}
+        onClick={()=>choose(i)}><InkArt index={i+1}/><span><b>{label}</b><small>{hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
     </nav>
-    <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="arrow-right" size={13}/></button>)}</div></>}
+    <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
     {adding&&<AddMaterial existing={clips} close={()=>attach(false)} save={clip=>{edit({clips:[...clips,clip]});attach(false)}}/>}
   </section>;
 }

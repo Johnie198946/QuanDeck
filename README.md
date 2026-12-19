@@ -130,3 +130,7 @@ pnpm desktop:windows
 - [Agent 连接接口](src/integration/README.md)
 
 本项目基于用户提供的 Figma Make 前端持续开发。第三方工具名称及标识属于各自权利人。
+
+### 界面致谢
+
+联网搜索、行内状态、提示输入和流式回复的部分交互改编自 [Rare UI](https://rareui.com)。© 2026 Swami Malode。[许可与署名要求](src/components/ui/ai/RARE-UI-LICENSE.txt)

@@ -1,3 +1,4 @@
+import rareUiLicense from '../ui/ai/RARE-UI-LICENSE.txt?raw';
 import {ObsidianLogo} from '../ui/ObsidianLogo';
 import {MarkdownVaultSettings} from './MarkdownVaultSettings';
 import { testsModelReply } from '../../integration/contracts';
@@ -240,6 +241,10 @@ export function SettingsPage({ embedded = false, initialSection="profile", permi
           <input id={`${id}-profile-name`} maxLength={40} value={name} onChange={event => { setName(event.target.value); setMessage(''); }} required />
           <div className="qd-settings-form-actions"><button className="qd-btn primary" type="submit" disabled={!name.trim() || name.trim() === preferences.name}>保存</button><span role="status">{message}</span></div>
         </form>
+        <div className="qd-motion-credits">
+          <span>部分 AI 交互动效来自 <a href="https://rareui.com" target="_blank" rel="noreferrer">Rare UI</a></span>
+          <details><summary>查看许可</summary><pre>{rareUiLicense}</pre></details>
+        </div>
       </>}
       {section === 'agents' && <>
         <div className="qd-setting-row qd-setting-intro"><div><strong>连接你的工具</strong><p>本机配置一次，所有项目共用</p></div><button ref={connectButton} className="qd-btn primary" onClick={() => { setEditingConfig(undefined); setConnecting(true); }}><Icon name="plus" size={15} />配置 Agent</button></div>

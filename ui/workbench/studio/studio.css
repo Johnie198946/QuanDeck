@@ -26,7 +26,6 @@
 :is(.qds-work,.qds-modal,.qds-start) .qds-text[aria-pressed=true]{background:var(--qr-hover);color:var(--qr-ink)}
 :is(.qds-modal,.qds-start,.qds-work) .qds-action:hover:not(:disabled){background:var(--qr-line)}
 :is(.qds-modal,.qds-work,.qds-start) :is(.qds-text,.qds-action):disabled{opacity:.5}
-.qds-up{rotate:-90deg;display:inline-grid}
 :is(.qds-work,.qds-modal) .qds-meta{font-size:12.5px;font-weight:400;color:var(--qr-muted);line-height:1.55}
 :is(.qds-work,.qds-modal) .qds-ok{color:var(--qr-success)}
 :is(.qds-work,.qds-modal) :is(.qds-risk,[role=alert]){color:var(--qr-warning)}
@@ -38,7 +37,7 @@
 .qds-work[data-focus]{position:fixed;inset:0;width:100vw;height:100dvh;z-index:30}
 .qds-header,.qds-chat-head,.qds-toolbar{display:flex;align-items:center;gap:7px;flex:none;min-width:0;height:54px;border-bottom:1px solid var(--qr-line);padding:0 clamp(13px,1.75cqw,30px)}
 .qds-header{height:58px;color:var(--qr-muted);gap:5px}
-.qds-name,.qds-state,.qds-author,.qds-receipt em,.qds-status{display:flex;align-items:center;gap:7px}
+.qds-name,.qds-state,.qds-author,.qds-receipt em{display:flex;align-items:center;gap:7px}
 .qds-header .qds-name{display:block;max-width:55%;min-width:0;font-size:14px;font-weight:600;color:var(--qr-ink);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:5px 8px;text-align:left;border-radius:8px}
 .qds-name svg{display:inline;vertical-align:middle;margin-left:6px}
 .qds-header button:hover{background:var(--qr-hover)}
@@ -71,10 +70,12 @@
 .qds-turn{display:flex;flex-direction:column;gap:22px;padding-bottom:26px;min-width:0}
 .qds-me{white-space:pre-wrap;line-height:1.72;align-self:flex-end;max-width:91%;padding:11px 16px;background:var(--qr-hover);border-radius:20px 20px 5px 20px}
 .qds-me small{color:var(--qr-muted);display:block}
-.qds-answer,.qds-interrupted,.qds-progress{animation:qds-appear .25s var(--qds-ease)}
+@media (prefers-reduced-motion:no-preference) {
+ html:not([data-motion=reduced]) :is(.qds-answer[data-fresh],.qds-progress){animation:qds-appear .25s var(--qds-ease)}
+}
 .qds-author{font-size:13px;margin-bottom:10px}
 .qds-author small{color:var(--qr-muted);font-size:11px}
-.qds-work .qds-answer .qd-result-prose,.qds-work .qds-answer .qd-result-prose>p,.qds-stream,.qds-interrupted p{line-height:1.82;font-size:14.5px;white-space:pre-wrap}
+.qds-work :is(.qds-answer,.qds-stream) .qd-result-prose p,.qds-interrupted p{white-space:pre-wrap}
 .qds-interrupted p{color:var(--qr-muted);font-size:13px;margin-bottom:10px}
 .qds-reply-tools{display:flex;gap:2px;align-items:center;margin:9px -7px 0}
 .qds-reply-tools button{display:flex;align-items:center;gap:4px;height:29px;padding:0 8px;border-radius:99px;font-size:12px;color:var(--qr-muted)}
@@ -102,17 +103,10 @@
 .qds-compose:focus-within{border-color:color-mix(in srgb,var(--qr-ink) 25%,transparent)}
 .qds-chat .qds-compose textarea{outline:none;display:block;resize:none;padding:0 5px;color:var(--qr-ink);background:transparent;line-height:1.65;min-height:42px;max-height:180px;field-sizing:content;width:100%}
 .qds-compose .qr-primary-action{margin-left:auto;min-height:33px;width:33px;padding:0}
-.qds-compose .qds-stop{width:11px;height:11px;border-radius:2px;background:var(--qr-surface)}
 .qds-chat .qds-compose .qds-text{font-size:12px;padding-inline:7px}
 .qds-compose .qds-quote{background:var(--qr-cream);border-radius:8px;padding:8px;font-size:12px;text-align:left;margin-bottom:8px;width:100%}
 .qds-quote svg{display:inline}
-.qds-status{font-size:12.5px;gap:8px;color:var(--qr-muted);margin-top:12px}
-.qds-status i{width:15px;height:15px;border:2px solid var(--qr-line);border-top-color:var(--qr-ink);border-radius:100%;animation:qds-spin .92s linear infinite}
-.qds-stream>span{animation:qds-ink .46s var(--qds-ease) both}
-.qds-stream i{margin-left:4px;display:inline-block;border-radius:50%;background:var(--qr-coral);width:6px;height:6px;animation:qds-pulse 1.3s infinite alternate}
-@keyframes qds-ink{from{filter:blur(4px);opacity:0;color:var(--qr-copper)}65%{filter:none}to{opacity:1}}
-@keyframes qds-spin{to{transform:rotate(1turn)}}
-@keyframes qds-pulse{to{opacity:.3}}
+.qds-status{min-width:0;margin-top:10px}
 @keyframes qds-appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @container paper (max-width:570px){.qds-work .qds-edit{padding:8px}.qds-edit span{display:none}}
 

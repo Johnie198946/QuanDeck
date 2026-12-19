@@ -1,6 +1,41 @@
 /* Schedule-specific details in the shared progress workspace. */
 .qa-progress .q-progress-overview strong {font-size:21px;font-weight:670;color:#111}
-.qa-progress .q-progress-body h2 {font-size:clamp(21px,2vw,26px);margin:0 0 12px;line-height:1.38}
+.qa-progress .q-progress-body>h2 {font-size:22px;margin:0 0 8px;line-height:1.42;letter-spacing:-.02em}
+.qa-progress .q-progress-page>header {padding-bottom:12px}
+.qa-progress .q-progress-page>header>span {min-width:0;font:450 var(--qd-type-meta)/1.5 var(--font-sans)}
+.qa-progress .q-progress-page>header span.qa-breadcrumb,
+.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header span.qa-current-title {
+  min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header {box-shadow:0 1px var(--qr-hairline);z-index:1}
+.qa-progress .q-progress-page>header span.qa-current-title {color:var(--qr-copy);font-weight:615}
+.qa-progress .q-progress-page:has(.q-progress-body[data-reading])>header span.qa-breadcrumb,
+.qa-progress .q-progress-page:not(:has(.q-progress-body[data-reading]))>header span.qa-current-title {display:none}
+.qa-progress .qa-group-name,.qa-progress .qa-group-short {display:none}
+@media(min-width:761px) {
+  .qh-agenda-dialog.qa-progress:has(.qh-reading-replies) {
+    width:min(1120px,calc(100vw - clamp(32px,4.4vw,64px)));
+  }
+  .qa-progress .q-progress-layout[data-extended] {
+    height:min(clamp(686px,82dvh,920px),calc(100dvh - 40px));
+  }
+  .qa-progress .qa-group-name {
+    display:block;font-size:var(--qd-type-caption);font-weight:550;line-height:1.5;
+    color:var(--qr-note);padding:12px 10px 5px;overflow-wrap:anywhere
+  }
+  .qa-progress .qa-group-short {display:block}
+  .qa-progress .qa-group-full {display:none}
+  .qa-progress .q-progress-overview {padding:21px 22px 18px}
+  .qa-progress .q-progress-tree {padding-block:4px 10px}
+  .qa-progress .q-progress-tree .q-progress-branch {font-weight:500;font-size:var(--qd-type-label);padding:10px 8px;line-height:1.5}
+  .qa-progress .q-progress-tree button.q-progress-branch[aria-pressed=true] {font-weight:630;color:var(--qr-copy)}
+  .qa-progress .q-progress-tree .q-work-progress-tasks {margin:0 1px 5px 15px;gap:2px}
+  .qa-progress .q-progress-tree .q-work-progress-tasks button {border-radius:10px;align-items:baseline;padding:9px 12px;line-height:1.55}
+  .qa-progress .q-progress-tree .q-work-progress-tasks button i {align-self:flex-start;margin-top:3px}
+  .qa-progress .q-progress-tree .q-work-progress-tasks button[aria-pressed=true] {background:var(--qr-surface);box-shadow:inset 0 0 0 1px var(--qr-hairline),0 2px 4px #22170905;font-weight:550}
+}
+.qa-progress .qh-reading-replies .qh-reading-caption {padding-block:10px 3px;border-top:1px solid var(--qr-hairline)}
+.qa-progress .qh-reading-replies .qh-reading-caption strong {font-size:var(--qd-type-label);color:var(--qr-copy);font-weight:615}
 .qa-progress.qh-agenda-dialog .qh-reading-main {padding:0;gap:10px}
 .qa-progress .qh-agenda-detail .qh-reading-tools {padding:14px 0 0;border-top:0}
 .qa-progress .qh-log-actions {flex-wrap:wrap;gap:10px;margin:0 0 10px}
@@ -25,7 +60,7 @@
   .qa-progress .q-progress-tree {max-height:min(138px,22dvh)}
   .qa-progress .q-progress-tree .q-progress-branch {flex:none;max-width:95%}
   .qa-progress .q-progress-body {overflow:auto;flex:1}
-  .qa-progress .q-progress-page>header span {display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qa-progress .q-progress-page>header>span {max-width:100%}
   .qa-progress .q-progress-page>header span svg {display:inline;margin-right:7px}
 }
 @media(max-width:760px) and (max-height:540px) {

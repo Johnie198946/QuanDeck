@@ -7,7 +7,7 @@ html[data-workbench="desktop"] .qr-board-calendar {
   position: fixed; inset: 0; margin: auto; width: min(720px,calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 24px);
   padding: 0; border: 1px solid #dedfdb; border-radius: 13px; background: #fff; color: var(--date-ink);
   overflow: auto; overscroll-behavior: contain; box-shadow: 0 5px 22px #15151120;
-  font-family: -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;
+  font-family: var(--font-sans);
 }
 .qr-board-calendar::backdrop { background: rgb(0 0 0 / .47); }
 .qr-calendar-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

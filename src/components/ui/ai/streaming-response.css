@@ -1,0 +1,31 @@
+[data-slot="streaming-response"] {min-width:0;overflow-wrap:anywhere}
+[data-slot="streaming-response-caret"] {
+  display:inline-block;width:.4em;height:.4em;margin-inline-start:.35em;vertical-align:.05em;
+  background:var(--qr-sienna,#aa5028);border-radius:50%;opacity:.7;pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion=reduced]) [data-slot="streaming-response-caret"] {animation:qd-ai-pulse 1.4s ease-in-out infinite}
+  html:not([data-motion=reduced]) [data-fresh] [data-slot="streaming-response-actions"] button {
+    animation:qd-ai-actions-in .35s var(--qr-in,ease-out) backwards;
+  }
+  html:not([data-motion=reduced]) [data-fresh] [data-slot="streaming-response-actions"] button:nth-child(2) {animation-delay:50ms}
+  html:not([data-motion=reduced]) [data-fresh] [data-slot="streaming-response-actions"] button:nth-child(3) {animation-delay:100ms}
+  html:not([data-motion=reduced]) [data-fresh] [data-slot="streaming-response-actions"] button:nth-child(4) {animation-delay:150ms}
+  html:not([data-motion=reduced]) [data-fresh] [data-slot="streaming-response-actions"] button:nth-child(5) {animation-delay:200ms}
+  html:not([data-motion=reduced]) [data-slot="streaming-response-actions"] button[aria-pressed=true] svg {
+    animation:qd-ai-rate .4s cubic-bezier(.24,1.6,.51,1);
+  }
+}
+@keyframes qd-ai-pulse {50%{opacity:.28}}
+@keyframes qd-ai-actions-in {from{opacity:0;translate:0 4px;filter:blur(4px)}}
+@keyframes qd-ai-rate {from{scale:.6;rotate:-14deg}}
+
+.qd-ai-swap,.qd-ai-swap>span{display:grid;place-items:center}
+.qd-ai-swap>span{grid-area:1/1}
+button:has(>.qd-ai-copy-result){position:relative}
+.qd-ai-copy-result{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+.qd-ai-copy-result[data-error]{
+  clip-path:none;height:auto;width:max-content;z-index:1;bottom:100%;left:0;padding:4px 8px;
+  background:var(--qr-ink);color:var(--qr-surface);font-size:12px;line-height:1.5;border-radius:7px;pointer-events:none;
+}
+.qpc-code-tools .qd-ai-copy-result[data-error]{right:0;left:auto;top:100%;bottom:auto}

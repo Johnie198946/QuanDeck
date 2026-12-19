@@ -197,3 +197,8 @@ dialog.qd-settings-dialog {--qd-brand:#121212;--qd-brand-soft:#efefed;border-rad
  .qd-vault-stamp {width:48px;height:48px}
  .qd-vault-browse {justify-self:center}
 }
+
+.qd-motion-credits {margin-top:22px;padding-block:15px;border-top:1px solid var(--qr-hairline);color:var(--qr-note);font:400 12px/1.7 var(--font-sans)}
+.qd-motion-credits :is(a,summary) {cursor:pointer;color:var(--qr-copper);text-underline-offset:3px}
+.qd-motion-credits a {text-decoration:underline}
+.qd-motion-credits pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding-block:8px}

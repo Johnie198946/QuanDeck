@@ -1,3 +1,7 @@
+import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
+import { StreamingResponse } from '../../src/components/ui/ai/StreamingResponse';
+import { ResultMarkdown } from '../../src/components/results/ResultDocument';
+import { streamingMarkdownPreview } from '../../src/components/ui/ai/streamPacing';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import { QuanDeckMark } from '../../src/components/brand/QuanDeckLogo';
@@ -6,7 +10,7 @@ import './analysis-process-card.css';
 
 interface ProcessProps {
   request?: string;
-  title: string;
+  title: ReactNode;
   steps: string[];
   actions?: ReactNode;
   children?: ReactNode;
@@ -62,7 +66,8 @@ export function AnalysisOutput({text,onCancel,onSkip,error,onUse,onLocal,engine,
     </button>
   </div>;
   return <div className="qpa-output qpa-live-generation">
-    <ProcessCard request={briefRequest(request)} title={error?'分析暂停':'正在整理分析'} steps={steps} actions={actions}>
+    <ProcessCard request={briefRequest(request)} title={<InlineAiStatus announced state={error?'error':text?'writing':'analyzing'}
+      label={error?'分析暂停':phase==='stopping'?'正在停止':phase==='saving'?'正在保存分析':'正在整理分析'}/>} steps={steps} actions={actions}>
       <span className="qpa-process-sr" role="status">{steps[steps.length-1]}</span>
       {error && <div className="qpa-process-error">
         <p role="alert">{error}</p>
@@ -71,8 +76,9 @@ export function AnalysisOutput({text,onCancel,onSkip,error,onUse,onLocal,engine,
       </div>}
     </ProcessCard>
     {text && <div className="qpa-output-text" ref={scroll} aria-label="正在整理的项目分析">
-      {text.split('\n').map((line,i) => line.startsWith('## ') ? <h3 key={i}>{line.slice(3)}</h3> :
-        line ? <p key={i}>{line.startsWith('- ')?'• '+line.slice(2):line}</p> : null)}
+      <StreamingResponse text={text} active={!error && phase!=='stopping' && phase!=='saving'}>
+        <ResultMarkdown text={phase==='request'?streamingMarkdownPreview(text):text}/>
+      </StreamingResponse>
     </div>}
   </div>;
 }

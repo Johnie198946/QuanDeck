@@ -128,11 +128,11 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
       <StudioStart open={onOpen}/>
       {onDesk&&<div className="qr-ink-entries">
         <button type="button" onClick={()=>onDesk('schedule')}><Icon name="calendar" size={17}/><strong>日程待办</strong>
-          <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={13}/></button>
-        <button type="button" onClick={()=>onDesk('projects')}><Icon name="folder" size={17}/><strong>项目成果</strong><small>{only.length} 个项目</small><Icon name="chevron-right" size={13}/></button>
+          <small>{Number(today.slice(5,7))} 月 {Number(today.slice(8))} 日{daily.length?' · '+daily.filter(v=>v.entry.done).length+'/'+daily.length:''}</small><Icon name="chevron-right" size={14}/></button>
+        <button type="button" onClick={()=>onDesk('projects')}><Icon name="folder" size={17}/><strong>项目成果</strong><small>{only.length} 个项目</small><Icon name="chevron-right" size={14}/></button>
       </div>}
       <header><h2>{entries.length?'继续上次的想法':'从一篇笔记开始'}</h2>
-        <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={14}/></button></header>
+        <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={15}/></button></header>
       <ul className="qr-ink-cards qdir-cards">
         {tiles([...entries].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6))}
         {!entries.length&&<li><button type="button" className="qr-ink-add" onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}

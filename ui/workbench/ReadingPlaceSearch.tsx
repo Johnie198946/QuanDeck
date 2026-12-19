@@ -1,3 +1,4 @@
+import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../src/components/ui/Icon';
 import { directPlace, exactAtlasChoices, keyOfPlace, localChoices, manualPlace, placeMatches, type PlaceChoice } from './placeSuggestions';
@@ -169,7 +170,7 @@ export function ReadingPlaceSearch({places,onChoose,onDirty,initialQuery,picker=
     {show && <div className="qr-place-options" onKeyDown={e=>{
       if (e.key==='Escape') {e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
     }}>
-      {(direct.error || ((looking || message) && (!picker || !matches.length))) && <p className="qr-place-hint" role="status">{direct.error || (looking?'正在搜索地点…':message)}</p>}
+      {(direct.error || ((looking || message) && (!picker || !matches.length))) && <p className="qr-place-hint" role="status">{direct.error || (looking?<InlineAiStatus state="researching" label="正在搜索地点…" announced/>:message)}</p>}
       <ul id={id} role="listbox" aria-label="地点搜索结果">
         {options.map((item,i)=>{
           const photo=photoFor(item);

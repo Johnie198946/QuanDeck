@@ -39,11 +39,12 @@ interface Props {
   onOpenMonitor: (id: string) => void;
   onCreateProject: () => void;
   onWriteNote: () => void;
+  onNotes: () => void;
 }
 
 type Section = 'projects' | 'schedule';
 
-export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
+export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onCloseReport, taskFocus, taskListRequested, onTaskListOpened, initialSchedule, projects, onOpenProject, onOpenOutcome, onOpenIdea, onOpenNoteTodo, onOpenQuestion, onCreateProject, onWriteNote, onOpenBoardTask, onOpenMonitor }: Props) {
   const desktop = document.documentElement.dataset.workbench === 'desktop';
   const [showRecap,reviewDay]=useState(false);
   const [taskDialog,setTaskDialog]=useState<{project?:string;seed?:string}>();
@@ -98,7 +99,7 @@ export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport,
     const name = (open ? '收起' : '展开') + label;
     return <button type="button" className="qh-panel-toggle" aria-controls={'home-' + section + '-content'}
       aria-label={name} title={name} aria-expanded={open} onClick={() => toggle(section)}>
-      <Icon name={open ? 'contract' : 'expand'} size={16}/>
+      <Icon name={open ? 'contract' : 'expand'} size={17}/>
     </button>;
   }
   const recap = <DailyRecap today={today} review={review} failed={failed} notes={notes} projects={projects} ready={ready} error={error}
@@ -114,7 +115,7 @@ export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport,
           setSelection(undefined);
         }
       }}>
-      {desktop&&!expanded&&<StudioStart open={onOpenIdea} dispatch={seed=>setTaskDialog({seed})}/>}
+      {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={seed=>setTaskDialog({seed})}/>}
       {!desktop && !expanded && recap}
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
@@ -134,7 +135,7 @@ export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport,
           </header>}
           <HomeProjects key={taskListRevision} initialView={taskListRevision ? 'list' : 'board'}
             heading={desktop && <h2><button type="button" aria-expanded={expanded === 'projects'} onClick={() => toggle('projects')}>
-              <Icon name="check-square" size={20}/>{expanded?'任务管理':'项目任务'}
+              <Icon name="check-square" size={19}/>{expanded?'任务管理':'项目任务'}
             </button></h2>} expandControl={desktop && expandButton('projects', '任务管理')}
             onOpenMonitor={onOpenMonitor} taskFocus={taskFocus} focusAgenda={focusAgenda} onAgendaFocused={() => setFocusAgenda(undefined)} onOpenSchedule={openSchedule} {...boardData} onOpenNote={onOpenNoteTodo} onOpenBoardTask={onOpenBoardTask} onCreateTask={project=>setTaskDialog({project})} onOpenProject={onOpenProject} onCreateProject={onCreateProject} expanded={expanded === 'projects'}/>
         </section>}
@@ -142,7 +143,7 @@ export function ProductHome({ onProjects,agendaVisit, reportOpen, onCloseReport,
       </div>
       {desktop&&!expanded&&<>
         <nav className="qh-resume" aria-label="继续上次工作">
-          <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="calendar" size={17}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
+          <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="document" size={18}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
           {notes.filter(n=>!n.archivedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,2).map(n=>
             <button type="button" key={n.id} onClick={()=>onOpenIdea(n.id)}><i><Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={17}/></i>
               <span><small>{n.studio?.kind==='travel'?'旅行手册':n.studio?.format||'最近更新'}</small>{n.title||'无标题笔记'}</span><Icon name="chevron-right" size={14}/></button>)}

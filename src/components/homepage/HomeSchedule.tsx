@@ -1,3 +1,4 @@
+import {ReviewDatePicker} from '../../../ui/workbench/ReviewDatePicker';
 import {scheduleNoteDate} from '../../data/projections/noteWork';
 import {TaskDispositionButton} from '../projects/TaskDispositionButton';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
@@ -69,6 +70,7 @@ function RecordButton({title, label, at, time, status, onClick, path}: {
   const id = useId();
   return <button type="button" className="qh-record-row" title={title} aria-label={label + ' ' + title}
     aria-describedby={id + '-time ' + id + '-status'} aria-haspopup="dialog" onClick={onClick}>
+    <span className="qh-record-mark" aria-hidden><Icon name="check" size={14}/></span>
     <time id={id + '-time'} dateTime={new Date(at).toISOString()} className="qh-record-meta">{time}</time>
     <span className="qh-record-title">{title}{path && <small className="q-work-progress-path">{path}</small>}</span>
     <AgendaStatus label={status} id={id + '-status'}/>
@@ -115,6 +117,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
   };
   const record: OutcomeAction = (noteId, todo) => setDialog({noteId, todo});
   const [selected, setSelected] = useState<string>();
+  const [calendarAnchor,openCalendar]=useState<HTMLButtonElement>();
   const [saving, setSaving] = useState<Map<string, boolean>>(() => new Map());
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = dateInZone(now, zone);
@@ -394,7 +397,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
 
   return <section ref={panel} className={document.documentElement.dataset.workbench === 'desktop' ? 'qh-schedule qh-panel qr-agenda' : 'qh-schedule qh-panel'} aria-label="日程" data-empty={ready && !error && !showResults && !total && !monthReport && !otherDrafts.length || undefined} inert={inactive}>
     <HomePanelToolbar heading={<h1>
-      <Icon name={showResults ? 'box' : 'calendar'} size={20}/>
+      <Icon name={showResults ? 'box' : 'calendar'} size={19}/>
       <span>{compact?'我的日程':showResults ? '成果库' : isToday ? '今天的日程' : date === nextDate(today) ? '明天的日程' : '当天的日程'}</span>
     </h1>} label="日程视图"
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
@@ -410,7 +413,12 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     <div className="qh-agenda-datebar">
       <div className="qh-agenda-week-heading">
         <div className="qh-agenda-date-label">
-          <time dateTime={date}>{dateLabel} <small>{compact?weekday.replace('星期','周'):weekday}</small></time>
+          {compact?<button type="button" className="qh-choose-date" aria-haspopup="dialog" aria-expanded={!!calendarAnchor}
+            title="选择日程日期" onClick={e=>openCalendar(e.currentTarget)}>
+            <time dateTime={date}>{dateLabel} <small>{weekday.replace('星期','周')}</small></time><Icon name="chevron-down" size={13}/>
+          </button>:<time dateTime={date}>{dateLabel} <small>{weekday}</small></time>}
+          {calendarAnchor&&<ReviewDatePicker anchor={calendarAnchor} title="日程日期" today={today} value={date}
+            onApply={select} onClose={()=>openCalendar(undefined)}/>}
           {!isToday && <button type="button" className="qh-agenda-today" onClick={() => setSelected(undefined)}>回到今天</button>}
         </div>
         <button type="button" className="qh-week-step" aria-label="上一周" onClick={() => select(nextDate(date, -7))}><Icon name="chevron-left" size={17}/></button>
@@ -440,7 +448,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
     </div>}
     {listed.length ? <ul className="qh-agenda-records" aria-label="日程事项">{listed.map(renderAgendaRow)}</ul> : !ready ? <p role="status">正在读取日程…</p> : !error && <p className="qh-empty-day">{total?'没有符合条件的日程':'这一天没有日程'}</p>}
     {compact&&<footer className="qh-schedule-foot"><progress value={finished} max={total||1}/><span>{finished} / {total}</span>
-      <button type="button" onClick={()=>dailyNote?onOpenNoteTodo(dailyNote.id):expand?.()}><Icon name="list-bullets" size={14}/>{dailyNote?'查看日程原文':'查看日程详情'} <Icon name="chevron-right" size={13}/></button></footer>}</>}
+      <button type="button" onClick={()=>dailyNote?onOpenNoteTodo(dailyNote.id):expand?.()}><Icon name="document" size={16}/>{dailyNote?'查看日程原文':'查看日程详情'} <Icon name="chevron-right" size={14}/></button></footer>}</>}
     {activeRow && renderDetails(activeRow)}
     {activeQuestion && <HomeRecordDialog key={activeQuestion.question.answerId} title={activeQuestion.question.question} className="qh-agenda-dialog" onClose={() => setDetailKey(undefined)}>
       <div className="qh-agenda-detail"><div className="qh-reading-main">

@@ -24,7 +24,7 @@ html[data-workbench="desktop"] {
     --qp-ink-blue: var(--qd-text); --qp-blue: var(--qd-text); --qp-soft: var(--qd-inset);
     --qm-blue: var(--qd-text); --qm-line: var(--qd-line-soft);
     --qi-blue: var(--qd-text); --qi-line: var(--qd-line-soft); --qi-muted: var(--qd-muted);
-    font-family: -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;
+    font-family: var(--font-sans);
     color: var(--qd-text);
     :is(button,select,summary,a[href],input,textarea):focus-visible { outline: 2px solid #50564c; outline-offset: 2px; }
     :is(.qp-btn,.qd-btn:not(.danger),.qp-material > summary,.qi-continue > summary) {

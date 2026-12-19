@@ -1,3 +1,5 @@
+import { WebSearch } from '../../src/components/ui/ai/WebSearch';
+import { flightSourceRows } from '../../src/components/ui/ai/webSources';
 import {createPortal} from 'react-dom';
 import {matchingReturns,quoteLabel,type ReferenceSelection,type SelectedFlight,type SourcedFare} from './flightReferenceSelection';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -241,7 +243,8 @@ export function FlightSearch({fields,save,reference,chooseReference,initialSelec
     {step==='search'&&<FlightSearchForm value={{from,to,date,returnDate,round,adults,cabin,direct}}
       onChange={changeDraft} onSearch={search} busy={busy} empty={!visibleReference&&!answer&&!busy&&!error}/>}
     {error&&<p className="qd-flight-error" role="alert">{error}</p>}
-    {step==='search'&&busy&&<p role="status" className="qd-flight-notice">Agent 正在查询航班…</p>}
+    {step==='search'&&<WebSearch searching={busy} label={busy?'Agent 正在查询航班…':undefined}
+      rows={flightSourceRows(visibleReference)}/>}
     {(referenceRows || step==='return')&&<section className={referenceRows?'qfc-agent-page':undefined} aria-label={referenceRows?'参考航班':'航班搜索结果'}>
       {step==='return'&&leave&&<FlightRow offer={leave} bound="已选去程" />}
       <div className="qd-flight-filter"><div className="qfc-filter-pills">

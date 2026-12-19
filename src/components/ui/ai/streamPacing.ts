@@ -1,4 +1,6 @@
 /// <reference lib="es2022.intl" />
+// Adapted from Rare UI (https://rareui.com) for QuanDeck.
+// Copyright (c) 2026 Swami Malode. See RARE-UI-LICENSE.txt.
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
 const wordsPerSecond = 8;
 const maxChunk = 3;
@@ -29,6 +31,20 @@ export function nextReplyChunk(text: string, ends: number[], from: number, rando
   const pause = /[。！？.!?][”’」』）)]*$/u.test(landed) ? 240 : /[，、；：,;:]$/u.test(landed) ? 90 : 0;
   const delay = (chunk * (1000 / wordsPerSecond) * (.5 + random()) + pause) / (1 + backlog / catchUp);
   return { end, delay };
+}
+
+// This clock is used only after a complete, non-streaming reply has arrived.
+// Preserve the cadence of short answers, but catch up on word boundaries when
+// the model has already finished a long document or the window was obscured.
+export const revealBudgetMs = 2400;
+export function boundedReplyChunk(text: string, ends: number[], from: number, elapsedMs: number) {
+  const left = Math.max(0, revealBudgetMs - elapsedMs);
+  if (!left || !ends.length) return {end:text.length, delay:0};
+  const next = nextReplyChunk(text, ends, from);
+  const delay = Math.min(left, 180, next.delay);
+  const index = Math.floor(ends.length * (elapsedMs + delay) / revealBudgetMs) - 1;
+  const catchUp = delay >= left ? text.length : ends[index] ?? 0;
+  return {end: Math.max(next.end, catchUp), delay};
 }
 
 // Close an unfinished inline style for this frame only. Stored and copied Markdown stays verbatim.

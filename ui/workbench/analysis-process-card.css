@@ -33,7 +33,11 @@
 }
 .qpa-live-generation>.qpa-process-card {flex:none}
 .qpa-live-generation .qpa-output-text {padding:12px var(--qpa-note-margin) 32px;min-height:0;font-size:clamp(15px,1.1vw,18px);line-height:1.65}
-.qpa-live-generation .qpa-output-text h3 {margin:1.1em 0 .6em;font-size:clamp(21px,1.72vw,30px);line-height:1.35}
+.qpa-live-generation .qpa-output-text .qd-result-prose {font:inherit;color:var(--qr-copy)}
+.qpa-live-generation .qpa-output-text :is(h1,h2,h3) {margin:1.1em 0 .55em;line-height:1.4;font-weight:650}
+.qpa-live-generation .qpa-output-text :is(h1,h2) {font-size:1.25em}
+.qpa-live-generation .qpa-output-text h3 {font-size:1.1em}
+.qpa-live-generation .qpa-output-text .qd-result-prose>:first-child {margin-top:0}
 .qpa-live-generation .qpa-output-text>:first-child {margin-top:2px}
 @media(max-width:550px){
   .qpa-writing .qpa-process-card {padding-inline:12px;border-radius:13px}

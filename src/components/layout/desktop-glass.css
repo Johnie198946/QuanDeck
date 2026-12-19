@@ -112,7 +112,7 @@ html[data-workbench="desktop"] .qd-product-shell .qr-library-rail {
   border-inline-end-color:var(--qr-line);
   backdrop-filter:none;
 }
-html[data-workbench="desktop"] .qd-product-shell .qr-library-rail nav button {font-weight:500; margin:0;}
+html[data-workbench="desktop"] .qd-product-shell .qr-library-rail nav button {font-weight:500;}
 html[data-workbench="desktop"] .qd-product-shell .qr-library-rail nav button[aria-current] {
   color:var(--qr-sienna);font-weight:650;background:#f4f3f1;
 }
@@ -122,11 +122,11 @@ html[data-workbench="desktop"] .qd-product-shell .qpc-composer {
 .qd-nav-glyph {display:inline-grid;place-items:center;position:relative;flex:none;width:20px;height:21px}
 .qd-nav-badge {margin-inline-start:auto;flex:none;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;
   display:inline-grid;place-items:center;border-radius:999px;background:#696d69;color:#fff;
-  font:650 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+  font:650 11px/1 var(--font-sans);font-variant-numeric:tabular-nums}
 @media(max-width:900px){
   .qd-product-navigation nav button:has(>.qd-nav-badge){position:relative;}
   .qd-product-navigation nav button>.qd-nav-badge{position:absolute;inset-inline-end:4px;top:2px;}
-  .qr-library-rail .qd-product-navigation nav button>.qd-nav-badge{position:static;}
+  .qr-library-rail .qd-product-navigation nav button>.qd-nav-badge{position:absolute;inset-inline-end:-3px;top:-1px;}
 }
 
 html[data-workbench="desktop"] .qd-product-shell.qd-home-shell {

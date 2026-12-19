@@ -1,3 +1,4 @@
+import { InlineAiStatus } from '../ui/ai/InlineAiStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { taskBriefInput, type TaskBriefResult } from '../../data/taskBrief';
 import type { Snapshot } from '../../data/types';
@@ -44,7 +45,7 @@ function Brief({card,input}: {card:BoardCard; input:ReturnType<typeof taskBriefI
         aria-expanded={source===point.section} onClick={()=>setSource(source===point.section?'':point.section)}><Icon name="link" size={13}/></button></dd>
     </div>)}</dl> : <>
       <p className="qtask-preview"><small>{recent?.label || '来源记录'}</small>{recent?.text || card.sources[0]?.text || card.title}</p>
-      <p className="qtask-agent-status" role="status">{error || (agent ? 'Agent 正在整理任务记录…' : '连接桌面 Agent 后可生成简报。')}
+      <p className="qtask-agent-status" role="status">{error || (agent ? <InlineAiStatus announced state="analyzing" label="Agent 正在整理任务记录…"/> : '连接桌面 Agent 后可生成简报。')}
         {error && <button type="button" onClick={()=>{setState(null);setAttempt(n=>n+1);}}>重试</button>}</p>
     </>}
     {fact && cited && <aside className="qtask-evidence"><small>{fact.label}{fact.at && ' · '+fact.at}</small><p>{cited.quote}</p></aside>}

@@ -18,6 +18,22 @@ function sourceKey(row:AgendaEntry){
   if(row.linkedTask)return JSON.stringify([row.linkedTask.project,row.subproject]);
   return 'noteId' in row?'note:'+row.noteId:JSON.stringify([row.projectId,row.subproject]);
 }
+// Use identity to group only consecutive subprojects. A slash in a personal
+// note title is ordinary text. Keep the complete source as the accessible name.
+function sourceLabels(groups: AgendaEntry[][]) {
+  const roots = groups.map(([row]) => {
+    const project = row.linkedTask?.project ?? ('projectId' in row ? row.projectId : undefined);
+    const suffix = row.subproject && ' / ' + row.subproject;
+    const title = suffix && row.source.endsWith(suffix) ? row.source.slice(0, -suffix.length) : row.source;
+    return { project, title, sub: suffix && title !== row.source ? row.subproject : undefined };
+  });
+  return roots.map(({project,title,sub}, i) => {
+    const same = (n: number) => project && roots[n]?.project === project && roots[n].title === title;
+    const grouped = same(i - 1) || same(i + 1);
+    return { heading: grouped && !same(i - 1) ? title : undefined, label: grouped ? sub || '项目日程' : undefined };
+  });
+}
+
 export function AgendaProgressDialog({entry,rows,date,project,select,onClose,experience,children}:Props){
   const heading=useRef<HTMLDivElement>(null);
   const titleId=useId(),tree=useRef<HTMLDivElement>(null);
@@ -29,6 +45,7 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
     sources.set(key,items);
   }
   const selected=sourceKey(entry);
+  const labels=sourceLabels([...sources.values()]);
   const taskId=entry.linkedTask?.task??('taskId' in entry?entry.taskId:undefined);
   const all=[...sources.values()].flat().filter(row=>!row.cancelled);
   useLayoutEffect(()=>{
@@ -50,11 +67,14 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
           <ProgressCount done={all.filter(row=>row.done).length} total={all.length} label="当日日程完成度"/>
         </div>
         <div className="q-progress-tree" role="group" aria-label="当天的项目与笔记" ref={tree}>
-          {[...sources].map(([key,items])=><div key={key} data-selected={key===selected}>
+          {[...sources].map(([key,items],index)=><div key={key} data-selected={key===selected}>
+            {labels[index].heading && <div className="qa-group-name">{labels[index].heading}</div>}
             <button type="button" className="q-progress-branch" aria-pressed={key===selected}
+              aria-label={(items[0].source||'个人日程')+'，已完成 '+items.filter(row=>row.done).length+' / '+items.length} title={items[0].source}
               onClick={()=>{if(key!==selected)select((items.find(row=>!row.done)??items[0]).key);}}>
               <Icon name={key===selected?'chevron-down':'chevron-right'} size={15}/>
-              <span>{items[0].source||'个人日程'}</span><small>{items.filter(row=>row.done).length}/{items.length}</small>
+              <span>{labels[index].label?<><span className="qa-group-short">{labels[index].label}</span>
+                <span className="qa-group-full">{items[0].source}</span></>:items[0].source||'个人日程'}</span><small>{items.filter(row=>row.done).length}/{items.length}</small>
             </button>
             {key===selected && <div className="q-work-progress-tasks" role="group" aria-label="切换日程">
               {items.map(row=><button key={row.key} type="button" title={row.title} aria-pressed={row.key===entry.key}
@@ -68,9 +88,13 @@ export function AgendaProgressDialog({entry,rows,date,project,select,onClose,exp
         <ProgressTrail done={all.filter(row=>row.done).length} total={all.length}/>
       </div>
       <div className="q-progress-page">
-        <header><span><Icon name={'noteId' in entry?'pencil':'folder'} size={15}/>{entry.source}</span>
+        <header><span title={entry.source}><Icon name={'noteId' in entry?'pencil':'folder'} size={15}/>
+          <span className="qa-breadcrumb">{entry.source}</span><span className="qa-current-title">{entry.title}</span></span>
           <DialogCloseButton label="关闭详情" onClick={onClose}/></header>
-        <div className="q-progress-body" ref={heading} key={entry.key}>
+        <div className="q-progress-body" ref={heading} key={entry.key} onScroll={event=>{
+          const body=event.currentTarget;
+          body.toggleAttribute('data-reading',body.scrollTop > (body.firstElementChild?.clientHeight ?? 48) + 10);
+        }}>
           <h2 id={titleId}>{entry.title}</h2>
           {experience && <ExperienceHint host={heading} selector="h2" titleSelector="h2" title={entry.title} {...experience}/>}
           {children}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { ProjectAssistantRequest } from '../ui/workbench/projectAssistantRequest';
 import { ensureAnalysisNote } from '../ui/workbench/projectAnalysisNotes';
 import { beginChatTurn, chatHistory, updateChatTurn, changeChatDraftMaterial, type ProjectChatTurn } from '../ui/workbench/projectChatStore';
-import { nextReplyChunk, replyWordEnds, streamingMarkdownPreview } from '../ui/workbench/projectReplyPacing';
+import { nextReplyChunk, replyWordEnds, streamingMarkdownPreview } from '../src/components/ui/ai/streamPacing';
 import { readKnowledge } from '../src/data/knowledgeStore';
 
 const storage = new Map<string,string>();

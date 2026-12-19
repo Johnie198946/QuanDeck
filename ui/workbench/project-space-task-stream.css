@@ -8,7 +8,6 @@
 }
 .qps-stream header {display:flex;align-items:center;gap:9px;flex-wrap:wrap;}
 .qps-stream header strong {font-size:15px;font-weight:650;}
-.qps-stream header span[role=status] {display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--qs-blue,#0969c7);}
 .qps-stream header small {margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--stream-muted);}
 .qps-stream .qd-execution-progress {margin:14px 0 12px;}
 .qps-stream .qd-execution-progress-heading {display:none;}
@@ -22,8 +21,3 @@
 .qps-stream li {display:flex;gap:12px;padding:4px 0;white-space:pre-wrap;}
 .qps-stream time {font-variant-numeric:tabular-nums;flex:none;}
 .qps-stream-text {white-space:pre-wrap;font-size:15px;line-height:1.8;margin-top:14px;}
-.qps-stream-text[data-writing=true]::after {content:'';display:inline-block;vertical-align:middle;width:2px;height:1em;margin-inline-start:3px;background:var(--qs-blue,#0969c7);}
-@media(prefers-reduced-motion:no-preference) {
-  .qps-stream-text[data-writing=true]::after {animation:qps-caret 1.1s steps(2,end) infinite;}
-  @keyframes qps-caret {50%{opacity:.12;}}
-}

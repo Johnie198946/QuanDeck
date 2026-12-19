@@ -45,10 +45,12 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-progress-select select {appearance:none;outline:none;position:absolute;inset:0;width:100%;height:100%;opacity:0;color:black}
 .q-progress-count {color:var(--muted);display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums;font-size:12px}
 .q-progress-count>div {flex:1;height:5px;display:flex;gap:3px;border-radius:4px;overflow:hidden}
-.q-progress-count>div:has(i:only-child),.q-progress-count i {background:#e3e3e3}
-.q-progress-count i {flex:auto;border-radius:3px}
+/* Keep the track and the steps separate. A minifier can otherwise wrap the
+   list in :is() and let :has(i:only-child) override every completed step. */
+.q-progress-count>div:has(i:only-child) {background:#e3e3e3}
+.q-progress-count i {flex:auto;border-radius:3px;background:#e3e3e3}
 .q-progress-count i[style] {flex:none}
-.q-progress-count [data-done=true] {background:var(--ink)}
+.q-progress-count i[data-done=true] {background:var(--qr-forest,#3e7862)}
 .q-progress-tree {margin:0 13px;padding:6px 0;border-top:1px solid var(--rule);min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .q-progress-tree button {width:100%;display:flex;align-items:center;gap:9px;text-align:left;line-height:1.45;border-radius:10px;overflow-wrap:anywhere}
 .q-progress-tree .q-progress-branch {padding:12px 8px;font-size:14px;font-weight:600}
@@ -61,7 +63,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-tasks button[aria-pressed=true] {background:#ebebeb;font-weight:610}
 .q-work-progress-tasks i {display:grid;place-items:center;flex:none;width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:1.25px solid #aaa}
 .q-work-progress-tasks i[data-running=true] {background:linear-gradient(90deg,#111 50%,white 50%);border-color:#111}
-.q-work-progress-tasks button i[data-done=true] {background:#111;color:white;border-color:#111}
+.q-work-progress-tasks button i[data-done=true] {background:var(--qr-forest,#3e7862);color:white;border-color:transparent}
 .q-progress-project .q-work-progress-filter {flex:none;display:flex;align-items:center;gap:8px;text-align:left;font-size:13px;padding:12px 9px;margin:8px 14px 12px;border-top:1px solid var(--rule)}
 .q-work-progress-filter i {position:relative;background:#bdbdbd;border-radius:20px;width:30px;height:18px;margin-left:auto}
 .q-work-progress-filter i:after {content:"";border-radius:50%;width:14px;height:14px;background:white;position:absolute;top:2px;left:2px}
@@ -69,7 +71,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
 .q-work-progress-filter[aria-pressed=true] i:after {left:14px}
 .q-progress-page {display:flex;flex-direction:column;min-width:0;min-height:0}
 .q-progress-body {display:flex;flex-direction:column;box-sizing:border-box;flex:1;min-height:0;padding:0 28px 18px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
-.q-progress-body h2 {margin-top:4px;font-size:27px;font-weight:670;line-height:1.35;letter-spacing:-.55px;overflow-wrap:anywhere}
+.q-progress-body>h2 {margin-top:4px;font-size:27px;font-weight:670;line-height:1.35;letter-spacing:-.55px;overflow-wrap:anywhere}
 .q-progress-byline,.q-progress-byline span,.q-progress-byline button {display:flex;align-items:center}
 .q-progress-byline {flex-wrap:wrap;justify-content:center;max-width:100%;flex:none;align-self:start;margin:11px 0 18px;font-size:12px;border:1px solid var(--rule);border-radius:22px;overflow:hidden;color:#171717}
 .q-progress-byline>span,.q-progress-byline button {gap:6px;padding:8px 12px;font-size:12px;line-height:16px;min-height:16px}
@@ -180,7 +182,7 @@ dialog.q-work-progress-dialog::backdrop {background:rgb(0 0 0 / 47%)}
   .q-progress-page>header {padding:15px 16px 0}
   .q-progress-page>header button {position:absolute;right:8px;top:8px}
   .q-progress-body {padding:2px 16px 12px;overflow:visible;flex:auto}
-  .q-progress-body h2 {font-size:21px}
+  .q-progress-body>h2 {font-size:21px}
   .q-progress-byline {margin:9px auto 7px}
   .q-progress-byline>span,.q-progress-byline button {padding:7px 9px}
   .q-work-progress-history {margin-top:10px;flex:auto;min-height:0}

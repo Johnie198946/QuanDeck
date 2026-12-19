@@ -1,6 +1,7 @@
+import { StreamingResponse } from '../../src/components/ui/ai/StreamingResponse';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentLogo } from '../../src/components/ui/AgentLogo';
-import { LoadingDots } from '../../src/components/ui/LoadingDots';
+import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import { ProgressIndicator } from '../../src/components/journal/RunProgress';
 import { Icon } from '../../src/components/ui/Icon';
 import type { ProjectBranch } from '../../src/data/projections/projectBranches';
@@ -42,7 +43,7 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
     <header>
       {identity ? <AgentLogo agent={identity} tool={tool} size={26}/> : <Icon name="flask" size={20}/>}
       <strong>{name}</strong>
-      <span role="status"><LoadingDots/>{text?'正在回复':progress?.label || stream.label}</span>
+      <InlineAiStatus state={text?'writing':steps.length?'analyzing':'thinking'} label={text?'正在回复':progress?.label || stream.label}/>
       {progress?.amount && <small>{progress.amount}</small>}
     </header>
     {progress && <ProgressIndicator progress={{...progress,stage:''}} agentName={name} color="var(--qs-blue,#0969c7)" compact/>}
@@ -54,6 +55,6 @@ export function ProjectSpaceTaskStream({branch,stream}:{branch:ProjectBranch;str
         <span>{step.label}</span>
       </li>)}</ol>
     </details>}
-    {(text || update) && <div className="qps-stream-text" data-writing={!!text} role="log" aria-label="实时回复">{text || update}</div>}
+    {(text || update) && <div className="qps-stream-text" data-writing={!!text} role="log" aria-label="实时回复">{text?<StreamingResponse text={text}/>:update}</div>}
   </section>;
 }

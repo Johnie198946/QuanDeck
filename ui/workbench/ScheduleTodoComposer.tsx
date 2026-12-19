@@ -125,7 +125,7 @@ export function NewScheduleTodo({ date, zone, onSaved, seed }: {
   }
   return <>
     <button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
-      {seed!==undefined?<><Icon name="check-square" size={15}/>待办</>:<><Icon name="plus" size={16}/><span>添加日程</span></>}
+      {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
     </button>
     {draft && <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId)=>{
       const ref=await createScheduleTodo(title,day,time,zone,draft.id);

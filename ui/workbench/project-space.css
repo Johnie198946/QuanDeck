@@ -23,7 +23,7 @@
 
 .qspace-columns .qsa > h2 {
   color: var(--qr-ink, #111);
-  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   font-size: 24px;
   font-weight: 650;
   line-height: 1.25;

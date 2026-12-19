@@ -62,7 +62,7 @@
 .qds-process summary{display:inline-flex;align-items:center;gap:3px}
 .qds-process[open] svg{rotate:180deg}
 .qds-process div{padding:8px 10px;background:var(--qr-canvas);border-radius:12px;display:grid;margin-top:6px}
-.qds-work .qds-answer .qd-result-prose,.qds-work .qds-answer .qd-result-prose>p,.qds-stream,.qds-interrupted p{font-size:15px;line-height:1.8;color:var(--qr-copy);font-weight:415;letter-spacing:.01em}
+.qds-work :is(.qds-answer,.qds-stream) :is(.qd-result-prose,.qd-result-prose>p,.qd-markdown-paragraph,li,table),.qds-stream,.qds-interrupted p{font-size:15px;line-height:1.8;color:var(--qr-copy);font-weight:415;letter-spacing:.01em}
 .qds-chat .qds-receipt{margin-top:12px;padding:11px;grid-template-columns:77px minmax(0,1fr);align-items:stretch;gap:13px;background:var(--qr-surface);border-color:#e4e3e1;border-radius:17px;min-height:147px;box-shadow:0 3px 14px #19191909}
 .qds-work .qds-receipt .qds-visual{height:auto;background:linear-gradient(160deg,#f0f2fa,#d7e2f9)}
 .qds-work .qds-receipt .qds-visual[data-trip=true]{background:linear-gradient(160deg,#e9f2ef,#c8dcd3)}
@@ -190,18 +190,13 @@
 .qds-work .qds-doc .qds-paper-input:focus-visible{outline:none;box-shadow:0 1px 0 var(--qr-line)}
 .qds-work .qds-doc .qds-paper-input[data-conflict]{box-shadow:0 1px 0 var(--qr-sienna)}
 .qds-draft-progress{display:flex;align-items:center;gap:12px;position:relative;isolation:isolate;padding:13px 17px;border-radius:14px;background:var(--qr-canvas);overflow:hidden;font-size:14px}
-.qds-draft-progress:after{content:"";position:absolute;inset:auto 0 0;height:2px;background:linear-gradient(90deg,transparent,var(--qr-sienna),transparent);animation:qds-lookup 2.8s infinite ease-in-out}
-@keyframes qds-lookup{0%{translate:-90%}100%{translate:90%}}
-.qds-draft-progress b{font-weight:570;animation:qds-appear .32s var(--qds-ease)}
 .qds-draft-progress time{font-size:12px;font-variant-numeric:tabular-nums;min-width:0;color:var(--qr-note);margin-left:auto}
-.qds-live-dot{height:7px;width:7px;border-radius:50%;background:var(--qr-sienna);box-shadow:0 0 0 5px color-mix(in srgb,var(--qr-sienna) 12%,transparent)}
 .qds-doc .qds-outline>.qds-meta{font-size:12.5px;line-height:1.75;margin-top:12px;color:var(--qr-muted)}
 .qds-doc .qds-outline summary{display:flex;align-items:center;gap:11px;list-style:none}
 .qds-doc .qds-outline summary b{font-weight:565}
 .qds-doc .qds-outline summary time{min-width:0;letter-spacing:-.01em;font-size:13px}
 .qds-doc .qds-outline summary small{margin-left:auto;white-space:nowrap}
 .qds-doc .qds-outline details[open] svg{rotate:180deg}
-@media(prefers-reduced-motion:reduce){.qds-draft-progress:after{animation:none;display:none}}
 
 .qds-photo-step{display:flex;align-items:center;gap:12px;margin-top:12px;min-height:40px}
 .qds-photo-step small{color:var(--qr-note);line-height:1.5;overflow-wrap:anywhere}
@@ -211,7 +206,7 @@
 /* Keep the day list, transport check and date strip on the same track.
    On a wide page the day's actual map takes the reference sidebar. */
 .qds-work .qds-scroll:is([data-view=guide],[data-view=schedule],[data-view=traffic],[data-view=calendar]){
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",system-ui,sans-serif;
+  font-family: var(--font-sans);
   font-variant-numeric:tabular-nums;line-height:1.5
 }
 .qds-scroll[data-view=guide] .qds-doc{--reader-track:100%;--reader-gap:clamp(20px,4cqw,70px)}

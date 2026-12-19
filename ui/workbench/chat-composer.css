@@ -44,7 +44,6 @@ html[data-workbench=desktop] .qd-product-shell .qpc-chat .qpc-composer:focus-wit
 .qpc-more .qcm-confirm-link:disabled {background:#b8b9b6;color:white;opacity:1;}
 .qpc-composer-actions .qpc-send:not(:disabled) {background:var(--qr-ink);color:white;border-radius:50%;}
 .qpc-composer-actions .qpc-send:not(:disabled):hover {background:#383936;}
-.qpc-composer-actions .qpc-send:not(:disabled) i {background:white;}
 .qcm-materials {min-width:0;max-height:32dvh;overflow:auto;}
 .qcm-chips {display:flex;flex-wrap:wrap;gap:5px;padding:2px;}
 .qcm-chip {max-width:100%;display:inline-flex;align-items:center;border:1px solid #dddeda;border-radius:9px;background:#fafaf9;}

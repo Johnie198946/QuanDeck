@@ -1,3 +1,5 @@
+import {PromptButton} from '../../src/components/ui/ai/PromptButton';
+import {PromptField} from '../../src/components/ui/ai/PromptField';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../../src/components/runtime/HtmlAnnotationContext';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
 import {ChatRevisionQuote} from './ChatMessages';
@@ -148,11 +150,11 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
       send={<ChatSendButton aria-label="发送追问" disabled={!canSend}/>}/>
     {feedback}
   </div>;
-  return <form className="qps-task-composer" aria-label="任务记录编辑框" aria-busy={busy}
+  return <form className="qps-task-composer" data-slot="prompt-box" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
     <HtmlAnnotationChips disabled={busy}/>
     <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
-    <textarea ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
+    <PromptField ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}
       onChange={e=>update(newTaskInputDraft(e.target.value,draft.attachments))}
       onKeyDown={event=>{
         if (event.key!=='Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.keyCode===229) return;
@@ -169,7 +171,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
       </select>}
       {!!sources.length && <button type="button" disabled={busy || (sources.length>1 && !destination)} onClick={()=>void writeback()}>写回原笔记</button>}
       <button type="submit" disabled={busy||!hasTaskInput(draft)}>记给自己</button>
-      <button type="button" className="qps-send" aria-label="提交给 AI" title={pendingAgentChange ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}><Icon name="send" size={15}/></button>
+      <PromptButton type="button" className="qps-send" size={15} aria-label="提交给 AI" title={pendingAgentChange ? "请先点击播放，启动所选 Agent" : "提交给 AI"} disabled={!canSend} onClick={()=>void submit(true)}/>
     </div>
     {feedback}
   </form>;

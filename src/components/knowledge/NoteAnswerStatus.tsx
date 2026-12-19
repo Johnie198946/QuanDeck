@@ -2,7 +2,9 @@ import {QuestionAgent} from './QuestionContext';
 import {AnswerBookmark} from './AnswerBookmark';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { NoteResponse, type NoteResponsePhase } from '../../../ui/workbench/AnswerStream';
-import { streamingMarkdownPreview } from '../../../ui/workbench/projectReplyPacing';
+import { streamingMarkdownPreview } from '../ui/ai/streamPacing';
+import { StreamingResponse } from '../ui/ai/StreamingResponse';
+import { InlineAiStatus } from '../ui/ai/InlineAiStatus';
 import { noteDisplayTitle, noteLinks } from '../../data/knowledgeNotes';
 import type { OutputAttachment } from '../../data/types';
 import { NoteAnswerBody } from './NoteAnswerBody';
@@ -50,7 +52,7 @@ export function NoteAnswerStatus({ session, imageUrls, noteId, files, answerId }
   if (!state || state.status === 'answered') return null;
   const request=activeNoteQuestion(session,answerId);
   const identity=<QuestionAgent connection={request?.agentConnectionId} size={22}/>;
-  if (state.status === 'failed') return <div role="alert">{state.message} <button type="button" className="qd-link" onClick={state.retry}>{state.answer ? '重试保存' : '重试提问'}</button></div>;
+  if (state.status === 'failed') return <div role="alert"><InlineAiStatus state="error" label={state.message} announced/> <button type="button" className="qd-link" onClick={state.retry}>{state.answer ? '重试保存' : '重试提问'}</button></div>;
   if (state.status === 'saving') return <NoteResponse identity={identity} phase="saving"/>;
 
   let phase: NoteResponsePhase = 'waiting';
@@ -63,7 +65,9 @@ export function NoteAnswerStatus({ session, imageUrls, noteId, files, answerId }
     context={phase === 'thinking' ? <QuestionInputs session={session} answerId={answerId}/> : undefined}>
     {state.text && request && <>
       <div data-experience-answer={request.answerId} data-experience-note={noteId} data-stream-snapshot="">
-        <LiveAnswerBody text={state.text} imageUrls={imageUrls} noteId={noteId} files={files}/>
+        <StreamingResponse text={state.text} active={phase==='streaming'}>
+          <LiveAnswerBody text={state.text} imageUrls={imageUrls} noteId={noteId} files={files}/>
+        </StreamingResponse>
       </div>
       <AnswerBookmark answerId={request.answerId} text={streamingMarkdownPreview(state.text)} live/>
     </>}

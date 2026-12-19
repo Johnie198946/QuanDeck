@@ -23,8 +23,8 @@ export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onCreate}:{
     }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at.localeCompare(a.at)).filter((r,index)=>r.pinned||index<4);
   },[projects,notes,pinnedOutcomes]);
   return <section className="qh-project-notes qh-panel" aria-label="最近项目成果笔记">
-    <header><h2><Icon name="folder" size={18}/>我的项目</h2>
-      <button type="button" onClick={all}>全部项目 <Icon name="chevron-right" size={14}/></button></header>
+    <header><h2><Icon name="folder" size={19}/>我的项目</h2>
+      <button type="button" onClick={all}>全部项目 <Icon name="chevron-right" size={15}/></button></header>
     <div>{recent.map(({project,headline,pinned})=>{
       const items=cards.filter(c=>c.projectId===project.id);
       const n=items.filter(c=>c.state==='done').length;

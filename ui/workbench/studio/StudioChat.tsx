@@ -1,3 +1,10 @@
+import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
+import {PromptField} from '../../../src/components/ui/ai/PromptField';
+import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
+import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/StreamingResponse';
+import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
+import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
+import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {useEffect,useLayoutEffect,useState,useRef} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -35,55 +42,22 @@ function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   </div>;
 }
 
-// Segment Chinese as words and preserve English names and numbers. Animate
-// only the new tail. Backscroll and previously saved replies never replay.
-function StreamingText({text}:{text:string}){
-  const words=useMemo(()=>text.match(/[\u3400-\u9fff]{1,2}|[a-zA-Z\d]+(?:[.:-][a-zA-Z\d]+)*|\s+|./gu)||[],[text]);
-  const [n,show]=useState(0);
-  const current=useRef<string[]>([]);
-  const caret=useRef<HTMLSpanElement>(null);
-  const position=useRef<DOMRect>(undefined);
-  useEffect(()=>{
-    let i=current.current.length;
-    if(!text.startsWith(current.current.join(''))){i=0;current.current=[];show(0)}
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){show(words.length);current.current=words;return}
-    let timer:number;
-    const tick=()=>{
-      if(i>=words.length)return;
-      i=Math.min(i+Math.ceil((words.length-i)/16),words.length);
-      current.current=words.slice(0,i);show(i);
-      const last=words[i-1];
-      timer=window.setTimeout(tick,/[。！？.!?]/.test(last)?210:/[，、,]/.test(last)?110:54);
-    };
-    tick();
-    return ()=>clearTimeout(timer);
-  },[text,words]);
-  useLayoutEffect(()=>{
-    const dot=caret.current;
-    if(!dot||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const old=position.current;
-    dot.getAnimations().filter(x=>x.id==='qds-tip').forEach(a=>a.cancel());
-    const rect=dot.getBoundingClientRect();position.current=rect;
-    if(old&&old.x<rect.x&&Math.abs(old.y-rect.y)<2)
-      dot.animate([{translate:(old.x-rect.x)+'px 0'},{translate:'0 0'}],{duration:180,id:'qds-tip',easing:'cubic-bezier(.25,.8,.3,1)'});
-  },[n]);
-  return <p className="qds-stream">{words.slice(0,n).map((w,i)=><span key={i+w}>{w}</span>)}<i aria-hidden ref={caret}/></p>;
-}
-function Progress({job}:{job:NonNullable<Job>}){
+function studioActivity(job:NonNullable<Job>,travel:boolean) {
   const p=job.progress;
-  const {studio}=useStudio();
-  const step=p.stage==='searching'&&studio.kind==='travel'?'正在按你的想法查资料':progressLabel[p.stage];
-  const badge=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
-    p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':'';
-  return <div className="qds-progress" aria-busy="true">
-    <Author name={p.provider}/>
-    {p.text&&<StreamingText text={p.text}/>}
-    <div className="qds-status" role="status"><i/><span>{job.cancelled?'正在停止':step}</span> {badge}</div>
-    {!!p.outline?.length&&<details className="qds-sources">
-      <summary>{draftDayLabel(p)}</summary>
-      {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
-  </div>;
+  const looking=travel&&['searching','photos','costs','supplement'].includes(p.stage);
+  const label=p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
+  const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
+    p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
+  const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
+  return {looking:looking&&!job.cancelled,label:state==='writing'?'正在撰写':label,detail,state} as const;
 }
+export function StudioStatus({job,travel}:{job:NonNullable<Job>;travel:boolean}) {
+  const {state,label,detail}=studioActivity(job,travel);
+  return job.cancelled?<InlineAiStatus state="thinking" label="正在停止"/>:
+    <InlineAiStatus state={state} label={label} detail={detail}/>;
+}
+
+
 
 function Responses({result}:{result:StudioResult}){
   const {go,open,places}=useStudio();
@@ -147,8 +121,16 @@ export function Draft({turn,close}:{turn:StudioTurn;close:()=>void}){
 function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const {busy,ask,go,note,notify,studio}=useStudio();
   const [review,show]=useState(false);
-  const [copied,mark]=useState(false);
   const receipt=turn.result,s=receipt?.shape;
+  const travel=['explore','consult','plan'].includes(turn.mode);
+  const p=live?.progress;
+  const activity=live&&studioActivity(live,travel);
+  const fresh=useRef(!receipt);
+  const received=useRef(false);
+  useLayoutEffect(()=>{if(live?.progress.text)received.current=true;},[live?.progress.text]);
+  const answer=s?.answer||'';
+  const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current);
+  const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
@@ -159,9 +141,22 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   }).catch(e=>notify(message(e),true));
   return <article className="qds-turn">
     <div className="qds-me">{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
-    {live&&!receipt?<Progress job={live}/>:receipt&&s?<div className="qds-answer">
+    {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
+      <Author name={p.provider}/>
+      <WebSearch rows={p.preview?.shape.sources} searching={activity?.looking} defaultOpen={activity?.looking}
+        label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
+      {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
+      {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} travel={travel}/></div>}
+      {!!p.outline?.length&&<details className="qds-sources">
+        <summary>{draftDayLabel(p)}</summary>
+        {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
+    </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
       <Author name={receipt.stats[0]?.provider} turn={turn}/>
-      <ResultMarkdown text={s.answer}/>
+      <WebSearch rows={s.sources}/>
+      <StreamingResponse text={display} active={typing}>
+        <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
+      </StreamingResponse>
+      {!typing&&<>
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
       {doc?<button type="button" className="qds-receipt" onClick={()=>active?go('body'):show(true)}>
         <span className="qds-visual" data-trip={!!s.days.length}>
@@ -173,14 +168,13 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       {!doc&&!!receipt.review?.left.length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{receipt.review.left.length} 项需核对</button>}
       {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
       <button className="qds-text qds-cite" type="button" onClick={()=>go('sources')}><Icon name="link" size={14}/>原稿与来源</button>
-      <div className="qds-reply-tools">
-        <button type="button" aria-label={copied?'已复制':'复制回复'} title={copied?'已复制':'复制回复'} onClick={()=>void navigator.clipboard.writeText(s.answer).then(()=>{
-          mark(true);setTimeout(()=>mark(false),1600);
-        },()=>notify('未能复制，请选中文字复制',true))}><Icon name={copied?'check':'copy'} size={14}/></button>
-        {!turn.imageCount&&<button type="button" aria-label="重新生成" title="重新生成" disabled={busy} onClick={retry}><Icon name="refresh" size={14}/></button>}
+      <div className="qds-reply-tools" data-slot="streaming-response-actions">
+        <CopyAction value={()=>s.answer}/>
+        {!turn.imageCount&&<RetryAction disabled={busy} onRetry={retry}/>}
         <button type="button" aria-label="有帮助" title="有帮助" aria-pressed={turn.feedback==='up'} onClick={()=>vote('up')}><Icon name="thumb-up" size={14}/></button>
         <button type="button" aria-label="没帮助" title="没帮助" aria-pressed={turn.feedback==='down'} onClick={()=>vote('down')}><Icon name="thumb-down" size={14}/></button>
       </div>
+      </>}
     </div>:<div className="qds-interrupted"><p>{turn.error||'上次整理中断，原话已保留。'}</p>
       {turn.imageCount?<button className="qds-action" type="button" onClick={()=>go('traffic')}>重新选择图片</button>:
         <button type="button" className="qds-action" disabled={busy} onClick={retry}>重试<Icon name="refresh" size={14}/></button>}</div>}
@@ -239,20 +233,19 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {studio.turns.map(t=><Reply key={t.id} turn={t} live={job?.id===t.id?job:undefined}/>)}
       {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
-    <form className="qds-compose" onSubmit={e=>{e.preventDefault();send()}}>
+    <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <textarea ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
+      <PromptField hints={excerpt||quote?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
         placeholder={excerpt?'记下原文，存到来源与素材…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
-        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/>
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
         <ComposeAs send={send}/>
         <span className="qds-local-draft">本机草稿</span>
         <button type="button" className="qds-text" onClick={()=>{saveExcerpt(!excerpt);field.current?.focus()}} aria-pressed={excerpt}><Icon name="link" size={14}/>摘录</button>
-        {busy?<button type="button" className="qr-primary-action" disabled={job.cancelled} aria-label="停止生成" title="停止生成"
-          onClick={()=>void stopStudio(note.id).catch(e=>notify(message(e),true))}><span className="qds-stop"/></button>:
-          <button type="submit" className="qr-primary-action" aria-label={excerpt?'存为摘录':'发送'} disabled={!text.trim()}>
-            <span className="qds-up"><Icon name="arrow-right" size={17}/></span></button>}
+        <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
+          disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':excerpt?'存为摘录':'发送'} title={busy?'停止生成':undefined}
+          onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>
       </div>
     </form>
     <small className="qds-quiet">本机保存 · {busy?'整理中，可切换页面':excerpt?'摘录只保存到当前笔记':'按原话和所选素材整理'}</small>

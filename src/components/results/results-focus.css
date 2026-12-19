@@ -125,3 +125,53 @@
 @media(max-width:720px){.qd-result-context{display:block}.qd-focused-content{padding-inline:18px}.qd-delivery-awaiting{padding:32px 0;min-height:260px}.qd-result-workspace{gap:0}.qd-focused-head{position:static}}
 .qd-result-primary,.qd-library-reader{overflow-x:clip}.qd-results-library .qd-gallery-inner{padding-top:24px}.qd-results-library .qd-gallery-head{margin-bottom:12px}.qd-results-library .qd-gallery-head h1{font-size:26px}.qd-library-filters{margin:14px 0}.qd-delivery-head{padding-bottom:18px;margin-bottom:20px}.qd-delivery-head h2{margin:12px 0}.qd-delivery-notice{margin-top:10px}
 .qd-result-image{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--qd-inset);padding:16px;margin:16px 0;border-radius:6px;font-size:12px}.qd-result-image>img{width:100%;max-height:640px;object-fit:contain}.qd-result-image>span:first-child{flex:1}.qd-result-image>button{color:var(--qd-brand);border:1px solid var(--qd-line);padding:6px 10px;border-radius:4px}
+
+/* The progress reader has its own title, so headings in the reply begin one
+   step below it. Both saved receipts and live Markdown use this same scale. */
+.q-work-progress-dialog .q-progress-body .qd-result-prose {
+  --qd-text:var(--qr-copy,#1d1d1d);
+  --qd-body:color-mix(in srgb,var(--qd-text) 85%,white);
+  --qd-line-soft:var(--qr-hairline,#e9e8e6);
+  --qd-inset:var(--qr-subtle,#f6f5f3);
+  min-width:0;max-width:100%;font:400 var(--qd-type-label)/1.78 var(--font-sans);
+  color:var(--qd-body);letter-spacing:normal;overflow-wrap:anywhere;white-space:normal;
+}
+.q-progress-body .qd-result-prose .qd-message-markdown {font:inherit;color:inherit}
+.q-progress-body .qd-result-prose :is(h1,h2,h3,h4,h5,h6) {
+  font:650 16px/1.5 var(--font-sans);color:var(--qd-text);letter-spacing:normal;
+  margin:22px 0 8px;border:0;padding:0;text-wrap:pretty;
+}
+.q-progress-body .qd-result-prose :is(h1,h2) {font-size:18px}
+.q-progress-body .qd-result-prose :is(h4,h5,h6) {font-size:var(--qd-type-label)}
+.q-progress-body .qd-result-prose :is(p,.qd-markdown-paragraph) {
+  margin:0 0 12px;text-wrap:pretty;font:inherit;color:inherit;
+}
+.q-progress-body .qd-result-prose :is(ol,ul) {margin:6px 0 14px;padding-left:1.45em}
+.q-progress-body .qd-result-prose li {margin:5px 0}
+.q-progress-body .qd-result-prose li::marker {color:var(--qr-sienna);font-weight:550}
+.q-progress-body .qd-result-prose strong {font-weight:625;color:var(--qd-text)}
+.q-progress-body .qd-result-prose :is(a, .qd-remote-file) {color:var(--qr-copper);text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.q-progress-body .qd-result-prose blockquote {
+  white-space:normal;line-height:inherit;border-inline-start:3px solid var(--qr-sienna);padding:10px 14px;
+  background:var(--qr-paper);border-radius:0 8px 8px 0;margin:14px 0;
+}
+.q-progress-body .qd-result-prose .qd-table-scroll {
+  /* This wrapper is also used by the denser runtime console. */
+  font:inherit;color:inherit;
+  margin:12px 0 18px;overflow-x:auto;border:1px solid var(--qd-line-soft);border-radius:12px;scrollbar-width:thin;
+}
+.q-progress-body .qd-result-prose .qd-table-scroll table {
+  font:inherit;line-height:1.58;font-variant-numeric:tabular-nums;color:var(--qd-body);text-align:start;
+}
+.q-progress-body .qd-result-prose .qd-table-scroll :is(td,th) {
+  min-width:8em;vertical-align:top;padding:10px 13px;border:0;border-bottom:1px solid var(--qd-line-soft);
+}
+.q-progress-body .qd-result-prose .qd-table-scroll th {background:var(--qd-inset);font-weight:615;color:var(--qd-text)}
+.q-progress-body .qd-result-prose .qd-table-scroll td:first-child {font-weight:540;color:var(--qd-text)}
+.q-progress-body .qd-result-prose .qd-table-scroll tbody tr:last-child td {border-bottom:0}
+.q-progress-body .qd-result-prose .qd-table-scroll tbody tr:hover {background:var(--qr-paper)}
+.q-progress-body .qd-result-prose :is(li,td,th,blockquote)>:last-child {margin-bottom:0}
+.q-progress-body .qd-result-prose>:first-child,
+.q-progress-body .qd-result-prose .qd-message-markdown>:first-child {margin-top:0}
+.q-progress-body .qd-result-prose>:last-child,
+.q-progress-body .qd-result-prose .qd-message-markdown>:last-child {margin-bottom:0}

@@ -35,12 +35,13 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
   const { preferences } = usePreferences();
   const workbench = document.documentElement.dataset.workbench === 'desktop';
   const [drawer,show]=useState<'nav'|'add'>();
-  const reportButton=<button className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
-        aria-current={reportOpen ? 'page' : undefined} aria-label="工作汇报" title="工作汇报" onClick={onOpenReport}>{workbench&&<Icon name="chart" size={18}/>}<span>工作汇报</span></button>;
+  const dock = workbench ? { 'data-dock': 'start', 'data-qd-press': 'off' } : {};
+  const reportButton=<button {...dock} className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
+        aria-current={reportOpen ? 'page' : undefined} aria-label="工作汇报" title={workbench?undefined:"工作汇报"} onClick={onOpenReport}>{workbench&&<Icon name="chart" size={19}/>}<span>工作汇报</span></button>;
   return <aside className="qd-product-navigation">
-    <button className="qd-product-brand" type="button" onClick={() => workbench?show('nav'):onNavigate('home')} aria-label={workbench?'展开导航':'QuanDeck 首页'} title={workbench?'展开导航':'首页'}><QuanDeckLogo compact={workbench}/></button>
+    <button {...dock} aria-expanded={workbench?drawer==="nav":undefined} className="qd-product-brand" type="button" onClick={() => workbench?show('nav'):onNavigate('home')} aria-label={workbench?'展开导航':'QuanDeck 首页'} title={workbench?undefined:'首页'}><QuanDeckLogo compact={workbench}/></button>
     <nav aria-label="主导航">
-      {navigation.filter(item => !workbench || (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} title={item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
+      {navigation.filter(item => !workbench || (['home','notes','projects'].includes(item.page)||item.page===page)).map(item => <button {...dock} type="button" key={item.page} data-activity-control={'nav.'+item.page} aria-label={item.label} title={workbench?undefined:item.label} aria-current={page === item.page && !reportOpen ? 'page' : undefined}
         aria-description={item.page==='projects' && projectAttentionCount>0 ? projectAttentionCount+' 项提醒' : undefined} onClick={() => onNavigate(item.page)}>
         <span className="qd-nav-glyph">
           <NavigationGlyph name={item.icon} current={!workbench && page === item.page && !reportOpen}/>
@@ -48,15 +49,15 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
         {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
       </button>)}
     </nav>
-    {workbench && <>{reportButton}<hr className="qr-rail-line"/><button type="button" className="qr-rail-new" title="新建" aria-label="新建" onClick={()=>show('add')}>
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 4h16v16H4zM7.5 12h9M12 7.5v9" /></svg></button>
+    {workbench && <>{reportButton}<hr className="qr-rail-line"/><button {...dock} aria-expanded={drawer==="add"} type="button" className="qr-rail-new" aria-label="新建" onClick={()=>show('add')}>
+      <Icon name="add-square" size={19}/><span>新建</span></button>
       {drawer&&<WorkspaceDrawer page={reportOpen?'report':page} createOnly={drawer==='add'} actions={actions} navigate={onNavigate} report={onOpenReport}
         name={preferences.name} settings={()=>onSettings()} close={()=>show(undefined)} projects={projects.filter(p=>!p.project.deletedAt).length}/>}
     </>}
     <div className="qd-rail-footer">
       {!offline && <RunningRailActivity projects={projects} onOpenTask={onOpenTask} onOpen={()=>onNavigate('monitor')}/>}
       {!workbench && reportButton}
-      <button className="qd-product-settings" type="button" popoverTarget={workbench?"qd-account-menu":undefined} onClick={workbench?undefined:()=>onSettings()} aria-haspopup={workbench?"true":"dialog"} aria-label="设置" title="个人资料与设置">
+      <button {...dock} data-dock={workbench?"end":undefined} className="qd-product-settings" type="button" popoverTarget={workbench?"qd-account-menu":undefined} onClick={workbench?undefined:()=>onSettings()} aria-haspopup={workbench?"true":"dialog"} aria-label="设置" title={workbench?undefined:"个人资料与设置"}>
         <span className="qd-product-avatar" aria-hidden="true">
           {preferences.avatar ? <img alt="" src={preferences.avatar} /> : Array.from(preferences.name)[0] || '我'}
         </span>

@@ -109,13 +109,8 @@ html[data-workbench="desktop"] :is(.qr-answer-tools:not(.qr-answer-panel *),.qn-
 }
 
 .qr-resume-answer { margin-block: 12px; padding: 6px 0; color: #4e5349; font-size: 13px; text-decoration: underline; cursor: pointer; }
-.qr-answer-thread { position: relative; }
-.qr-answer-activity { display: flex; align-items: center; gap: 8px; height: 21px; margin-bottom: 8px; }
-.qr-answer-stream .qd-note-question-status { position: absolute; top: 0; left: 29px; }
 .qr-answer-stream .qr-answer-tools { display: none; }
-.qr-answer-indicator { position: relative; display: grid; width: 21px; height: 21px; place-items: center; color: #252723; }
-.qr-answer-thread :is(.qd-note-question-status,.qr-answer-activity small) { color: #696d64; font-size: 12px; line-height: 21px; }
-html[data-workbench="desktop"] .qd-notes-shell :is(.qr-answer-thread,.qr-answer-card,.qr-note-response,.qr-answer-rich) .qd-answer-reading .qd-answer-content {
+html[data-workbench="desktop"] .qd-notes-shell :is(.qr-answer-card,.qr-note-response,.qr-answer-rich) .qd-answer-reading .qd-answer-content {
   color: #30332c; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
@@ -124,7 +119,6 @@ html[data-workbench="desktop"] .qd-notes-shell :is(.qr-answer-thread,.qr-answer-
 
 .qr-note-response {
   min-width: 0; color: var(--note-ink,#191a18);
-  --qr-response-caret: qr-response-caret;
 }
 .qr-note-response-status { display:flex; align-items:center; gap:8px; min-height:28px; }
 .qr-note-response-status .qd-note-question-status {
@@ -133,9 +127,6 @@ html[data-workbench="desktop"] .qd-notes-shell :is(.qr-answer-thread,.qr-answer-
 .qr-note-response-time {
   margin-inline-start:auto; color:var(--qr-muted,#666); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap;
 }
-.qr-note-response .qr-answer-indicator { flex:none; width:24px; height:24px; color:var(--note-ink,#191a18); }
-.qr-note-response[data-phase="done"] .qr-answer-indicator { border-radius:50%; background:var(--qr-hover,#f2f2f2); }
-@keyframes qr-response-caret { 50% { opacity:.18; } }
 .qr-note-response-hint, .qr-note-response-input {
   margin:4px 0 0 32px; color:var(--qr-muted,#666); font-size:12px; line-height:1.55; overflow-wrap:anywhere;
 }
@@ -150,13 +141,3 @@ html[data-workbench="desktop"] .qd-notes-shell :is(.qr-answer-thread,.qr-answer-
 .qr-note-response-input p + p { margin-block-start:4px; }
 .qr-note-response-body { min-width:0; margin-block-start:14px; }
 .qr-answer-rich > .qr-note-response + .qd-note-expansion { margin-block-start:14px; }
-.qr-note-response[data-phase="streaming"] .qd-answer-content > :last-child:not(ul,ol,blockquote,.qd-answer-table)::after,
-.qr-note-response[data-phase="streaming"] .qd-answer-content > :is(ul,ol,blockquote):last-child > :last-child::after,
-.qr-note-response[data-phase="streaming"] .qd-answer-content > .qd-answer-table:last-child table > :last-child > tr:last-child > :last-child::after {
-  content:''; display:inline-block; vertical-align:-.09em; width:2px; height:.97em; margin-inline-start:3px;
-  background:currentColor; animation:var(--qr-response-caret) 1.1s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .qr-note-response { --qr-response-caret:none; }
-}
-html[data-motion="reduced"] .qr-note-response { --qr-response-caret:none; }

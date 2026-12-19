@@ -9,7 +9,7 @@ html[data-workbench="desktop"] {
   --qr-subtle: #f6f5f3;
   --qr-sienna: #aa5028;
   --qr-forest: #3e7862;
-  --qr-studio-font: -apple-system, system-ui, Inter, "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif;
+  --qr-studio-font: var(--font-sans);
   --qr-in: cubic-bezier(.22,.75,.3,1);
   --qr-canvas: #fafafa;
   --qr-hover: #f2f2f2;
@@ -29,7 +29,6 @@ html[data-workbench="desktop"] {
   --qr-copper: #984421;
   --qr-coral: #b34534;
   --qr-panel-inset: clamp(17px, 2.1vw, 32px);
-  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", system-ui, "Microsoft YaHei", sans-serif;
 }
 .qr-primary-action {
   display: inline-flex; align-items: center; justify-content: center; flex: none;

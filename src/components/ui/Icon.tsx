@@ -4,6 +4,11 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "bookmark"
+  | "add-square"
+  | "calendar-plus"
+  | "document"
+  | "grid"
+  | "diagonal-arrow"
   | "home"
   | "bulb"
   | "bell"
@@ -83,8 +88,8 @@ const PATHS: Record<IconName, ReactNode> = {
   coffee: <path d={symbols["coffee"]}/>,
   train: <path d={symbols["train"]}/>,
   "map-pin": <path d={symbols["map-pin"]}/>,
-  map: <path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2V5Zm6-2v15m6-12v15" />,
-  bookmark: <path d="M6 4.5h12v15l-6-4-6 4z"/>,
+  map: <path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15" />,
+  bookmark: <path d="M6 4h12v16l-6-4-6 4z" />,
   "thumb-up": <path d="M7 10v10H3V10Zm0 1 5-8c2.4 0 3 1.1 2.5 3.1l-.8 3.4H20a1.5 1.5 0 0 1 1.5 1.8l-1.3 6.9A2 2 0 0 1 18.2 20H10L7 19"/>,
   "thumb-down": <path transform="rotate(180 12 12)" d="M7 10v10H3V10Zm0 1 5-8c2.4 0 3 1.1 2.5 3.1l-.8 3.4H20a1.5 1.5 0 0 1 1.5 1.8l-1.3 6.9A2 2 0 0 1 18.2 20H10L7 19"/>,
   "ask-ai": <><path d="M14 4H6a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h1v4l5-4h4a3 3 0 0 0 3-3v-2"/><path d="m18 2 1.1 3.1L22 6.3l-2.9 1.1L18 10.5l-1.1-3.1L14 6.3l2.9-1.2Z"/></>,
@@ -92,10 +97,15 @@ const PATHS: Record<IconName, ReactNode> = {
   "list-numbers": <><path d="M10 6h11M10 17h11"/><path strokeWidth="1.5" d="m2.7 4.5 1.8-1V9m-1.7 0h3.3m-3.5 6a1.75 1.75 0 1 1 3.2 1c-.6.9-2.1 1.8-3.2 3.5h3.8"/></>,
   table: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></>,
   picture: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-6 5 7"/></>,
-  attachment: <path d="m9 13 6-6a2.2 2.2 0 0 1 3 3l-8 8a4.2 4.2 0 0 1-6-6l8-8a5.7 5.7 0 0 1 8 8l-8 8"/>,
+  attachment: <path d="m9 13 6-6a2.2 2.2 0 0 1 3 3l-8 8a4.2 4.2 0 0 1-6-6l8-8a5.7 5.7 0 0 1 8 8l-8 8" />,
   rule: <path d="M3 12h18"/>,
   paintbrush: <><rect x="3" y="3.5" width="14" height="6" rx="1.5"/><path d="M17 6.5h2.5v6L11 14v2"/><rect x="9" y="16" width="4" height="6" rx="1.5"/></>,
-  home: <><path d="m3 11 9-7 9 7"/><path d="M5.5 10v10h4.25v-5h4.5v5h4.25V10"/></>,
+  "add-square": <path d="M4 4h16v16H4zM7.5 12h9M12 7.5v9" />,
+  "calendar-plus": <path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M12 13v5m-2.5-2.5h5" />,
+  "document": <path d="M5 21V3h10l4 4v14H5zm9-18v6h5M8 13h8M8 17h6" />,
+  grid: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
+  "diagonal-arrow": <path d="M6 18 18 6M7 6h11v11" />,
+  home: <path d="M3 11L12 3L21 11M5 9.5V20H10V14.5H14V20H19V9.5" />,
   bulb: <><path d="M9 18h6m-5 3h4M8.5 15.5C8.5 13.8 6 12.4 6 9.3a6 6 0 1 1 12 0c0 3.1-2.5 4.5-2.5 6.2Z"/></>,
   bell: <><path d="M5 17h14l-2-3v-4a5 5 0 0 0-10 0v4Zm5 3a2 2 0 0 0 4 0"/></>,
   trash: <><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></>,
@@ -117,12 +127,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
-  send: (
-    <>
-      <path d="M12 19V5" />
-      <path d="m6 11 6-6 6 6" />
-    </>
-  ),
+  send: <path d="m5 11 7-7 7 7M12 4v16" />,
   inbox: (
     <>
       <path d="M4 13h4l1.5 3h5L16 13h4" />
@@ -155,15 +160,10 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   airplane: airplaneGlyph,
-  plane: (
-    <>
-      <path d="M21 3 10.5 13.5" />
-      <path d="M21 3 14.5 21l-4-7.5L3 9.5Z" />
-    </>
-  ),
-  "chevron-down": <path d="m6 9 6 6 6-6" />,
-  "chevron-right": <path d="m9 6 6 6-6 6" />,
-  "chevron-left": <path d="m15 6-6 6 6 6" />,
+  plane: <path d="M21 3 3.5 10a.75.75 0 0 0 .07 1.42L11 13l1.58 7.47a.75.75 0 0 0 1.42.06L21 3Zm0 0L11 13" />,
+  "chevron-down": <path d="M6 9l6 6 6-6" />,
+  "chevron-right": <path d="M9 6l6 6-6 6" />,
+  "chevron-left": <path d="M15 6l-6 6 6 6" />,
   "arrow-right": (
     <>
       <path d="M5 12h14" />
@@ -186,33 +186,16 @@ const PATHS: Record<IconName, ReactNode> = {
       ))}
     </>
   ),
-  plus: (
-    <>
-      <path d="M12 5v14" />
-      <path d="M5 12h14" />
-    </>
-  ),
+  plus: <path d="M5 12h14M12 5v14" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="m20 20-4.2-4.2" />
     </>
   ),
-  calendar: (
-    <>
-      <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
-    </>
-  ),
-  "check-square": (
-    <>
-      <rect x="4" y="4" width="16" height="16" rx="3" />
-      <path d="m8.5 12 2.5 2.5 4.5-5" />
-    </>
-  ),
-  folder: (
-    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />
-  ),
+  calendar: <path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7.5 3v4m9-4v4M3 10h18" />,
+  "check-square": <path d="M4.5 3.5h15a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1ZM7.5 12l3 3 6-6" />,
+  folder: <path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 4h18" />,
   user: (
     <>
       <circle cx="12" cy="8.5" r="3.8" />
@@ -225,11 +208,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
     </>
   ),
-  chart: (
-    <>
-      <path d="M5 19v-5M10 19V9M15 19v-7M20 19V5" />
-    </>
-  ),
+  chart: <path d="M4 3v17h17M8 16V9m5 7V5m5 11v-4" />,
   "message-question": <><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 3v-3a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z"/><path d="M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.3m0 3h.01"/></>,
   message: (
     <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3v-3H5A1.5 1.5 0 0 1 3.5 16V7A1.5 1.5 0 0 1 5 5.5Z" />
@@ -246,7 +225,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M18 6 6 18" />
     </>
   ),
-  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  check: <path d="M5 12l4.5 4.5L19 7" />,
   star: <path d={symbols["star"]}/>,
   pin: (
     <>
@@ -267,18 +246,8 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M6 20v-4" />
     </>
   ),
-  enter: (
-    <>
-      <path d="M19 6v5a3 3 0 0 1-3 3H6" />
-      <path d="m9.5 10.5-3.5 3.5 3.5 3.5" />
-    </>
-  ),
-  pencil: (
-    <>
-      <path d="M15.5 5.5 18.5 8.5 9 18H6v-3Z" />
-      <path d="m13.5 7.5 3 3" />
-    </>
-  ),
+  enter: <path d="M20 6v9H4m5-5-5 5 5 5" />,
+  pencil: <path d="M4 16L15.8 4.2a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L8 20l-5 1zM13.5 6.5l4 4M4 16l4 4" />,
   alert: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -324,7 +293,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.65"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

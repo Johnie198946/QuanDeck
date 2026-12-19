@@ -1,0 +1,55 @@
+.qd-web {
+  container-type:inline-size;min-width:0;max-width:100%;margin-block:9px;
+  --web-ink:var(--qr-copy,#1d1d1d);--web-note:var(--qr-note,#706f6d);--web-paper:var(--qr-subtle,#f6f5f3);
+  --web-line:var(--qr-hairline,#e9e8e6);--web-accent:var(--qr-sienna,#aa5028);
+  font:500 var(--qd-type-label,13px)/1.45 var(--font-sans);color:var(--web-ink);text-align:start;
+}
+.qd-web button.qd-web-summary {
+  display:inline-flex;min-height:35px;max-width:100%;align-items:center;gap:8px;
+  border:1px solid transparent;border-radius:19px;background:var(--web-paper);padding:3px 10px 3px 4px;
+  font:inherit;text-align:inherit;color:inherit;cursor:pointer;vertical-align:middle;
+}
+.qd-web button.qd-web-summary:hover {background:var(--qr-hover,#f2f2f2);border-color:var(--web-line)}
+.qd-web-globe {display:grid;place-items:center;flex:none;position:relative;width:28px;height:28px;border-radius:50%;background:white;color:var(--web-accent)}
+.qd-web .qd-web-ring {position:absolute;inset:0;rotate:-90deg;width:100%;height:100%}
+.qd-web-label {display:grid;position:relative;min-width:0;font-weight:550;overflow-wrap:anywhere}
+.qd-web-label>span {grid-area:1/1}
+.qd-web-fold {display:grid;flex:none;place-items:center;color:var(--web-note)}
+.qd-web-count {font-size:12px;color:var(--web-note);font-variant-numeric:tabular-nums}
+.qd-web-stack {display:flex;width:fit-content;align-items:center;flex:none}
+.qd-web-plate {position:relative;display:inline-flex;padding:2px;border-radius:50%;background:var(--web-paper)}
+.qd-web-mark {display:inline-grid;flex:none;place-items:center;border-radius:50%;font:650 10px/1 var(--font-sans)}
+.qd-web-mark[data-tint=clay] {background:var(--qr-peach,#fdf1ec);color:var(--web-accent)}
+.qd-web-mark[data-tint=pine] {background:var(--qd-done-bg,#edf4ef);color:var(--qr-forest,#3e7862)}
+.qd-web-mark[data-tint=slate] {background:#e5edf7;color:#3d5878}
+.qd-web-mark[data-tint=ochre] {background:var(--qr-apricot,#fff0e2);color:var(--qr-warning,#805214)}
+.qd-web-reveal {overflow:hidden}
+.qd-web .qd-web-reveal ul.qd-web-list {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;gap:8px;padding:9px 2px 3px;
+  margin:0;max-height:min(40vh,320px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+}
+.qd-web .qd-web-list li {margin:0;min-width:0;display:flex;padding:0}
+.qd-web .qd-web-list :is(a.qd-web-card,button.qd-web-more),.qd-web .qd-web-list li.qd-web-loading {
+  display:flex;flex-direction:column;align-items:stretch;gap:5px;width:100%;min-width:0;min-height:86px;
+  text-align:start;color:var(--web-ink);font:inherit;text-decoration:none;
+  padding:10px 11px;border-radius:14px;background:var(--web-paper);border:1px solid transparent;
+}
+.qd-web .qd-web-list :is(a.qd-web-card,button.qd-web-more):is(:hover,:focus-visible) {
+  background:white;border-color:var(--web-line);box-shadow:0 2px 6px #2217090c;
+}
+.qd-web .qd-web-list button.qd-web-more {justify-content:center;align-items:center;color:var(--web-note);font-size:12px}
+.qd-web .qd-web-list a.qd-web-card {justify-content:space-between;height:86px}
+.qd-web-site {display:flex;gap:6px;align-items:center;font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--web-note)}
+.qd-web-host {display:grid;flex:1;min-width:0;overflow:hidden}
+.qd-web-host>span {grid-area:1/1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qd-web-title {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;
+  font-size:12.5px;font-weight:600;line-height:17px;
+}
+.qd-web .qd-web-list li.qd-web-loading {gap:9px;justify-content:center}
+.qd-web-loading span {height:8px;border-radius:6px;background:color-mix(in srgb,var(--web-note) 11%,transparent)}
+.qd-web-loading span:first-child {width:45%;height:13px}
+.qd-web-loading span:last-child {width:72%}
+@container (max-width:560px){.qd-web .qd-web-reveal ul.qd-web-list {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:290px){.qd-web .qd-web-summary .qd-web-stack {display:none}}
+@container (max-width:235px){.qd-web .qd-web-reveal ul.qd-web-list {grid-template-columns:minmax(0,1fr)}}

@@ -1,3 +1,5 @@
+import {PromptButton} from '../../src/components/ui/ai/PromptButton';
+import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import {projectGoal} from '../../src/data/projectGoal';
 import questionLimits from '../../desktop/app/question-limits.json';
 import {captureSpokenExperience} from '../../src/data/experienceEvidence';
@@ -41,7 +43,7 @@ import { answerProjectMessage, chatTaskLines, type SuggestedProjectTask } from '
 import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
 import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
 import type { ChatMaterial } from './chatMaterials';
-import { ChatComposer, ChatSendButton } from './ChatComposer';
+import { ChatComposer } from './ChatComposer';
 
 export interface ProjectAnalysisChatProps {
   snapshot: Snapshot;
@@ -387,10 +389,10 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const text=reply?.text ?? (turn.briefMode ? (current?.text ?? turn.partial ?? '').split(String.fromCharCode(96).repeat(3))[0] : current?.text ?? turn.partial ?? '');
     return <Assistant sourceId={reply || turn.partial ? turn.id : undefined}>
       {active && !text ? <section className="qpc-thinking" role="status" aria-live="polite">
-        <p>{current?.stopping ? '正在停止' : '正在思考'}</p>
+        <InlineAiStatus state={activity.length?'analyzing':'thinking'} label={current?.stopping?'正在停止':activity.length?'正在处理':'正在思考'} announced/>
         <ol aria-label="处理记录">{activity.slice(-3).map((step,index)=><li key={index}>{step}</li>)}</ol>
       </section> : <details className="qpc-activity">
-        <summary><span role="status">{status}</span><Icon name="chevron-right" size={12}/></summary>
+        <summary>{active?<InlineAiStatus state="writing" label={status||'正在回复'}/>:<span role="status">{status}</span>}<Icon name="chevron-right" size={12}/></summary>
         {activity.length>0 && <ol aria-label="处理记录">{activity.map((step,index)=><li key={index}>{step}</li>)}</ol>}
         {reply && <p>{sourceLabel[reply.source]} · {snapshot.project.name}</p>}
         {turn.scope && <p>{branches.find(b=>b.taskId===turn.scope?.taskId && b.itemId===turn.scope.itemId)?.title || '原任务已移除'}</p>}
@@ -504,6 +506,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     </>} field={{
       'aria-label':'项目消息',ref:input,value:draft,disabled:!ready||!!generation,
       placeholder:travelOpen ? "一起规划这次旅行…" : "询问这个项目…",
+      hints:quote||currentBranch?undefined:travelOpen ? ['比较不同的交通方案…','看看每天的行程安排…'] : ['整理项目进展和待确认事项…','找出还需要跟进的任务…'],
       onChange:event=>changeDraft(event.target.value),
       onKeyDown:event=>{
         if (event.key==='Escape' && quote) {event.preventDefault();changeQuote();}
@@ -518,8 +521,8 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
         requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
       }}/>
     </>} send={(live || generation && onStopGeneration) ?
-      <button type="button" className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}><i/></button> :
-      <ChatSendButton data-activity-control="action.chat" aria-label="发送消息" idle={!draft.trim()&&!materials.items.length} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
+      <PromptButton type="button" stopping className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}/> :
+      <PromptButton type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" glyph={!draft.trim()&&!materials.items.length?'plane':'send'} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
     }/>
     <small className="qcm-footnote"><span aria-hidden="true">ⓘ</span> AI 回复可能有误，请核对重要信息。</small>
   </section>;

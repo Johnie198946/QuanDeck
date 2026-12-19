@@ -1,3 +1,4 @@
+import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import {analysisNoteId} from '../../src/data/projectAnalysisIdentity';
 import {OutcomePictures} from './OutcomePictures';
 import {AgentAnswerMarkdown} from './AgentAnswerMarkdown';
@@ -158,7 +159,7 @@ function ItineraryVisits({items,project,onOpenWorkflow,onFlight,onConfirmRoute,o
     {dayCard.status==='ready' && dayCard.artwork ? <ConfirmedRouteCard route={dayCard.route} artwork={dayCard.artwork}
       onFocus={onLocate} onOverview={onOverview}
       onRestore={onRetryDay && (async()=>{await onRetryDay();return true;})}/> :
-      <p role="status">{dayCard.status==='pending'?'正在查询当天路线并生成插画…':dayCard.issue}
+      <p role="status">{dayCard.status==='pending'?<InlineAiStatus state="researching" label="正在查询当天路线并生成插画…" announced/>:dayCard.issue}
         {dayCard.status==='error' && onRetryDay && <button type="button" className="qtrip-sub" onClick={onRetryDay}>重试当天路线</button>}</p>}
   </section>}
   <ol className="qsg-visits">{items.map(item=>{

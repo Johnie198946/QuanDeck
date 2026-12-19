@@ -1,3 +1,4 @@
+import {StreamingResponse} from '../../../src/components/ui/ai/StreamingResponse';
 import {useState,useRef,useLayoutEffect,useEffect,useMemo} from 'react';
 import {AgendaDays} from './Schedule';
 import {budgetFor} from '../../../src/data/studioBudget';
@@ -12,7 +13,7 @@ import {Picture} from './Pictures';
 import {useStudio,message} from './context';
 import {Choices,Mark} from './StudioTools';
 import {newTripItem} from '../../../src/data/tripPlan';
-import {progressLabel} from './StudioChat';
+import {StudioStatus} from './StudioChat';
 import {PaperText} from './PaperText';
 import {BudgetButton} from './Budget';
 import {TravelStrip} from './TravelStrip';
@@ -45,7 +46,7 @@ function Elapsed({at}:{at?:string}){
 }
 function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   const {studio}=useStudio();
-  const {text,outline,stage,preview,photoCount,missing,reviewCount}=job.progress;
+  const {text,outline,stage,preview,photoCount}=job.progress;
   const shape=preview?.shape,days=shape?.days;
   const names=days?.length?days.map(d=>d.name):outline;
   const turn=studio.turns.find(t=>t.id===job.id);
@@ -58,11 +59,9 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
     photoCount?photoCount+' 张照片':''].filter(Boolean);
   const activePhotos=stage==='supplement'?job.progress.albumSearch:undefined;
   const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
-  const detail=stage==='rechecking'&&reviewCount?reviewCount+' 项':stage==='supplement'&&missing?missing+' 处':'';
   return <div className="qds-outline" aria-busy="true">
     <div className="qds-draft-progress">
-      <span className="qds-live-dot"/>
-      <b key={stage} role="status">{job.cancelled?'正在停止':stage==='searching'&&trip?'正在查找旅行资料':progressLabel[stage]} {detail}</b>
+      <StudioStatus job={job} travel={trip}/>
       <Elapsed at={turn?.at}/>
     </div>
     {stats.length>0&&<p className="qds-meta">{stats.join('　·　')}</p>}
@@ -70,7 +69,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
       {thumbnails.length>0&&<span aria-hidden="true">{thumbnails.map(p=><span key={p.id}><Picture photos={p.photos} alt=""/></span>)}</span>}
       <small>{job.progress.alternateGallery?'换来源再找':'正在补图'} · {activePhotos.slice(0,2).join('、')}{activePhotos.length>2?'等 '+activePhotos.length+' 处':''}</small>
     </div>}
-    {(!trip||!days?.length)&&text&&<p>{text}</p>}
+    {(!trip||!days?.length)&&text&&<StreamingResponse text={text} active={!job.cancelled}/>}
     {names?.length?<ol>{names.map((v,i)=>{
       const d=days?.[i],when=shape?.start&&travelDay(shape.start,i);
       return <li key={i}><span>{i+1}</span>{d?<details><summary>
