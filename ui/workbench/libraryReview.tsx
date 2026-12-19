@@ -10,6 +10,8 @@ import './project-inbox-review.css';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
 import {studioPlaces,subjectCover} from '../../src/data/travelStudio';
+import {setLibraryFavorite} from '../../src/data/knowledgeStore';
+import {travelDay} from '../../src/data/travelTime';
 import {Picture} from './studio/Pictures';
 import {StudioStart} from './studio/StudioStart';
 import { NoteThumbnail } from '../../src/components/knowledge/NoteThumbnail';
@@ -21,13 +23,33 @@ import { DirectoryHeader } from './DirectoryTitle';
 
 type Row = { note: KnowledgeNote; draftAt?: string; at: string; group: string; label: string };
 
-const dateGroups = ['今天', '昨天', '更早'];
+const filters=['全部','梳理中','已成稿','收藏'] as const;
+function isDraft({note,draftAt}:Row) {
+  return !!draftAt||!!note.studio&&!note.studio.turns.some(t=>t.applied)&&!note.studio.manual&&!note.projectTripPlan;
+}
 
-function LibraryCard({entry,badge,onOpen,onDelete,recent=false}:{
-  recent?:boolean;
-  entry:Row;badge:ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;
+function tripDates(plan:KnowledgeNote['projectTripPlan']) {
+  if(!plan?.days.length)return '';
+  const start=travelDay(plan.schedule?.startDate,0);
+  const end=travelDay(start,plan.days.length-1);
+  const month=(v:string)=>Number(v.slice(5,7))+' 月 ';
+  const day=(v:string)=>Number(v.slice(8))+' 日';
+  const dates=start?month(start)+day(start)+(start===end?'':' – '+month(end)+day(end)):'';
+  return (dates?dates+' · ':'')+plan.days.length+' 天';
+}
+
+function LibraryCard({entry,badge,onOpen,onDelete,onError}:{
+  entry:Row;badge:ReactNode;onOpen:(id:string)=>void;onDelete:(note:KnowledgeNote)=>void;onError:(error:string)=>void;
 }) {
-  const {note,at,label,draftAt}=entry;
+  const [busy,working]=useState(false);
+  const marked=entry.note.libraryStarred===true;
+  async function mark(){
+    working(true);onError('');
+    try{await setLibraryFavorite(entry.note.id,!marked)}
+    catch{onError('收藏状态未保存，请重试。')}
+    finally{working(false)}
+  }
+  const {note,at,label}=entry;
   const description = useId();
   const photo=useMemo(()=>!note.coverId&&note.studio?.kind==='travel'&&!note.body.includes('](attachment:')
     ?subjectCover(studioPlaces(note.studio),note.studio.seed)?.photo:undefined,[note.coverId,note.studio,note.body]);
@@ -35,14 +57,22 @@ function LibraryCard({entry,badge,onOpen,onDelete,recent=false}:{
   const title=note.title.trim()||'未命名';
   const summary=cardText(lines.join(' '),100);
   const ink=note.studio?.kind==='travel'?'trip':note.studio?.format==='工作汇报'?'office':note.studio?.format==='研究报告'?'study':'note';
-  return <li className="qr-library-row" data-art={recent?ink:undefined}>
+  const travel=ink==='trip'?note.projectTripPlan:undefined;
+  const dates=tripDates(travel);
+  const start=travelDay(travel?.schedule?.startDate,0);
+  const glyph=ink==='trip'?'map':ink==='study'?'chart':ink==='office'?'list-bullets':'pencil';
+  const kind=isDraft(entry)?'梳理中':note.studio?.format||'笔记';
+  return <li className="qr-library-row" data-art={ink}>
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
-      aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={<>{recent&&<Icon name={note.studio?.kind==='travel'?'map':'pencil'} size={17}/>}{previewTitle(title)}</>}
-      pictureClassName="qr-card-media" picture={photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
+      aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>}
+      pictureClassName="qr-card-media" picture={<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
         <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
+        {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{start?start.slice(5).replace('-','/')+' 出发':'旅行草案'}</span>}</>}
       summaryId={description} summary={summary}
-      metadata={<><time dateTime={at}>{draftAt && '草稿 · '}{label}</time><span id={description+'-receipts'}>{badge}</span></>}
+      metadata={<>{dates?<span className="qr-recent-dates" title={label}>{entry.draftAt && '草稿 · '}{dates}</span>:<time dateTime={at}>{kind} · {label}</time>}<span id={description+'-receipts'}>{badge}</span></>}
     />
+    <button type="button" className="qr-mark" disabled={busy} aria-pressed={marked} title={marked?'取消收藏':'收藏笔记'}
+      aria-label={(marked?'取消收藏':'收藏笔记')+'「'+title+'」'} onClick={mark}><Icon name="bookmark" size={16}/></button>
     <NoteCoverPicker noteId={note.id} title={title} original={note.coverId}/>
     <button type="button" className="qr-library-delete" aria-label={'删除笔记「'+title+'」'} title="删除笔记"
       onClick={()=>onDelete(note)}><Icon name="trash" size={15}/></button>
@@ -58,6 +88,8 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
   const index = useRef<HTMLElement>(null);
   const [all,openAll]=useState(!!indexRequested||!!returnId);
   const [query,search]=useState('');
+  const [tab,select]=useState<typeof filters[number]>('全部');
+  const [message,notify]=useState('');
   const clock=useScheduleClock(),zone=Intl.DateTimeFormat().resolvedOptions().timeZone,today=dateInZone(clock,zone);
   const daily=useMemo(()=>occurrences(scheduleEntries(entries.map(e=>e.note),projects),today,today,zone),[entries,projects,today,zone]);
   const only=projects.filter(p=>!p.project.deletedAt);
@@ -69,7 +101,7 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
     return ()=>window.removeEventListener('quandeck:workbench-open-library',back);
   },[indexRequested,returnId]);
   function changeView(next:boolean){
-    openAll(next);search('');onMode('notes');
+    openAll(next);search('');select('全部');notify('');onMode('notes');
     window.scrollTo(0,0);
     requestAnimationFrame(()=>index.current?.querySelector<HTMLElement>(next?'.qr-new-note':'.qds-prompt textarea')?.focus({preventScroll:true}));
   }
@@ -78,9 +110,9 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
     .some(s=>s.toLocaleLowerCase().includes(filter)));
   const restoreId = useRef(returnId);
   const [searchSlot, setSearchSlot] = useState<HTMLSpanElement | null>(null);
-  const groups = dateGroups
-    .map(name => ({ name, cards: matches.filter(entry => entry.group === name) }))
-    .filter(section => section.cards.length);
+  const hits=matches.filter(entry=>tab==='全部'||(tab==='收藏'?entry.note.libraryStarred===true:isDraft(entry)===(tab==='梳理中')));
+  const tiles=(rows:Row[])=>rows.map(entry=><LibraryCard key={entry.note.id} entry={entry} badge={badge(entry.note)}
+    onError={notify} onOpen={onOpen} onDelete={onDelete}/>);
   useLayoutEffect(() => {
     const id = restoreId.current;
     if (!id || mode !== 'notes') return;
@@ -102,31 +134,37 @@ export function LibraryReview({ indexRequested,projects,onDesk,entries, onCreate
       <header><h2>{entries.length?'继续上次的想法':'从一篇笔记开始'}</h2>
         <button type="button" onClick={()=>changeView(true)}>笔记库 <Icon name="chevron-right" size={14}/></button></header>
       <ul className="qr-ink-cards qdir-cards">
-        {[...entries].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6).map(entry=><LibraryCard key={entry.note.id}
-          entry={entry} badge={badge(entry.note)} recent onOpen={onOpen} onDelete={onDelete}/>)}
+        {tiles([...entries].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6))}
         {!entries.length&&<li><button type="button" className="qr-ink-add" onClick={onCreate}><Icon name="plus" size={20}/>新建空白笔记</button></li>}
       </ul>
+      {message&&<p role="alert">{message}</p>}
     </div>
   </section>;
-  return <section className="qr-library-page" aria-labelledby="qr-library-title" ref={index}>
+  const back=<button type="button" className="qr-back-start" onClick={()=>changeView(false)}><Icon name="pencil" size={15}/>帮你记</button>;
+  if(mode==='experience')return <section className="qr-library-page" aria-labelledby="qr-library-title" ref={index}>
     <DirectoryHeader title="笔记库" icon="pencil" id="qr-library-title" center={<div className="qd-library-mode qd-header-controls" role="group" aria-label="笔记库视图">
-      <button type="button" aria-pressed={mode === 'notes'} onClick={() => onMode('notes')}>笔记</button>
-      <button type="button" aria-pressed={mode === 'experience'} onClick={() => onMode('experience')}>经验</button>
+      <button type="button" aria-pressed="false" onClick={()=>onMode('notes')}>笔记</button>
+      <button type="button" aria-pressed="true">经验</button>
     </div>}>
-      {mode === 'experience' && <span className="qr-experience-search-slot" ref={setSearchSlot}/>}
-      <button type="button" className="qr-back-start" onClick={()=>changeView(false)}><Icon name="pencil" size={15}/>帮你记</button>
-      {createButton}
+      <span className="qr-experience-search-slot" ref={setSearchSlot}/>
+      {back}{createButton}
     </DirectoryHeader>
-    {mode === 'experience' ? experience(searchSlot) :
-    <div className="qr-library-collection" aria-label="全部笔记">
-      <label className="qr-filter-note"><Icon name="search" size={16}/><input value={query} type="search" aria-label="搜索笔记" onChange={e=>search(e.target.value)} placeholder="搜索标题、正文和对话"/></label>
-      {!groups.length&&<p>{filter?'没有找到匹配的笔记':'还没有笔记'}</p>}
-      {groups.map(({name, cards}) => <section className="qr-library-section" key={name}
-        aria-label={name + '的笔记'}>
-        <h2>{name}<small>{cards.length}</small></h2>
-        <ul className="qr-library-list qdir-cards">{cards.map(entry => <LibraryCard key={entry.note.id}
-          entry={entry} badge={badge(entry.note)} onOpen={onOpen} onDelete={onDelete}/>)}</ul>
-      </section>)}
-    </div>}
+    {experience(searchSlot)}
+  </section>;
+  return <section className="qr-library-page qr-record-page" aria-labelledby="qr-library-title" ref={index}>
+    <div className="qr-ink-main qr-book-index">
+      <div className="qr-book-head">
+        <h1 id="qr-library-title">笔记库</h1>
+        {back}<button type="button" className="qr-back-start" onClick={()=>onMode('experience')}><Icon name="bulb" size={16}/>经验</button>
+        {createButton}
+      </div>
+      <div className="qr-book-filter" role="group" aria-label="筛选笔记">
+        {filters.map(k=><button type="button" key={k} aria-pressed={tab===k} onClick={()=>select(k)}>{k}</button>)}
+        <label className="qr-filter-note"><Icon name="search" size={16}/><input value={query} type="search" aria-label="搜索笔记" onChange={e=>search(e.target.value)} placeholder="搜索标题、正文和对话"/></label>
+      </div>
+      {message&&<p role="alert">{message}</p>}
+      {hits.length?<ul className="qr-library-list qr-ink-cards qdir-cards" aria-label={tab+'笔记'}>{tiles(hits)}</ul>:
+        <p role="status">{filter?'没有找到匹配的笔记':tab==='收藏'?'还没有收藏。点击封面上的书签，笔记就会出现在这里。':tab==='全部'?'还没有笔记':'还没有'+tab+'的笔记'}</p>}
+    </div>
   </section>;
 }

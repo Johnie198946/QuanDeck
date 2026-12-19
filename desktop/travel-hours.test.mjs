@@ -94,3 +94,30 @@ test('closing at the end of the service day and hotel names with a station prefi
  plan.days[0].events[0][3]='车站候车';
  assert.equal(warnings().length,1);
 });
+
+test('the JR alternate calendar follows only the same run and exact date',async()=>{
+ const {datedService}=await import('./app/travel-evidence.mjs');
+ const board=(cls,mark,num='127M')=>'<table><tr><th>列車番号</th><td>'+num+'</td></tr>'+
+   '<tr><td><a href="/timetable/list1.html">峠</a></td><td>15:10発</td><td>3</td></tr>'+
+   '<tr><td><a href="/timetable/list2.html">湾</a></td><td>16:13着</td><td>9</td></tr></table>'+
+   'このページに表示されている時刻で運転する日<table class="calendar-month"><caption>2030年1月</caption>'+
+   '<tr><td class="'+cls+'"><span>'+mark+'</span></td></tr></table>';
+ const page='https://timetables.jreast.co.jp/2912/train/020/123456.html';
+ const input=board('other','<a href="123457.html">21</a>');
+ const base={train:'127M',dep:'15:10',arr:'16:12',platform:'2',out:'6'};
+ const load=async (source=input,reply=board('ok','21'),visits=[])=>datedService(source,page,base,'峠','湾','2030-01-21',
+   AbortSignal.timeout(400),async href=>{visits.push(href);return reply});
+ const hits=[],target=await load(undefined,undefined,hits);
+ assert.deepEqual(hits,[page.replace('123456','123457')]);
+ assert.deepEqual([target.train,target.arr,target.platform,target.out,target.url,target.serviceDay],
+   ['127M','16:13','3','9',hits[0],'listed']);
+ const bad=[];
+ for(const ref of ['123456.html','../123450.html','https://example.com/123450.html','123450.html?q=1'])
+   assert.notEqual((await load(input.replace('123457.html',ref),undefined,bad)).serviceDay,'listed');
+ assert.deepEqual(bad,[]);
+ assert.equal((await load(input,board('ok','21','191M'))).serviceDay,'unlisted');
+ assert.equal((await load(input,board('ok','21').replace('15:10','15:18'))).serviceDay,'unlisted');
+ assert.notEqual((await load(input,board('ok','22'))).serviceDay,'listed');
+ assert.equal((await load(board('ng','21'))).serviceDay,'unlisted');
+ assert.equal((await load(board('ok','21'))).url,page);
+});

@@ -1,15 +1,16 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {GoogleNoteRoute} from '../../../src/data/noteMap';
-import {publicTripLayers,publicPath,associationRecord,lodgingRecord,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
+import {publicTripLayers,publicPath,associationRecord,lodgingRecord,venueSource,railSource,railCredit,railLicence,type PublicPath} from '../../../src/data/maps/publicTrip';
 import {PlaceMap} from './PlaceMap';
 
 // Only independently sourced points from the original request. Never overlay
 // Places details, recovered provider pins or Google directions on this layer.
 export function PublicTripMap({request,selected,onSelect}:{request:string;selected:number;onSelect?:(i:number)=>void}){
-  const {pins,missing,paths,usesRail,association,lodging}=useMemo(()=>{
+  const {pins,missing,paths,usesRail,association,lodging,venues}=useMemo(()=>{
     const route=JSON.parse(request) as GoogleNoteRoute;
     const layers=publicTripLayers(route);
-    return {...layers,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
+    const venues=[...new Set(route.stops?.flatMap(p=>venueSource(p)||[]))];
+    return {...layers,venues,lodging:route.stops?.some(p=>lodgingRecord(p.openSource)),association:route.stops?.some(p=>associationRecord(p.openSource)),usesRail:layers.paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource)};
   },[request]);
   const [lines,draw]=useState(paths);
   const [vector,usesVector]=useState(false);
@@ -38,6 +39,7 @@ export function PublicTripMap({request,selected,onSelect}:{request:string;select
       }}/>
     <span className="qr-map-source">{hasPreview&&'虚线为顺序示意　'}
       {usesRail&&<><a href={railSource} title={railCredit} target="_blank" rel="noreferrer">国土交通省 N02-25 加工</a>{' '}<a href={railLicence} target="_blank" rel="noreferrer">CC BY 4.0</a> · </>}
+      {venues.slice(0,3).map((src,i)=><span key={src}><a href={src} target="_blank" rel="noreferrer">店铺地址{venues.length>1?i+1:''}</a> · </span>)}
       {lodging&&<><a href="https://travel.rakuten.co.jp/" target="_blank" rel="noreferrer">楽天トラベル</a> · </>}
       {association&&<><a href="https://www.japan47go.travel/" target="_blank" rel="noreferrer">JAPAN 47 GO</a> · </>}
       {vector&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · </>}

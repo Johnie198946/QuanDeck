@@ -19,7 +19,12 @@ function viewTimes(body,begin,finish){
 // Keep the current visit distinct from plans for tomorrow and from
 // disclaimers that a station arrival is not a bridge passage.
 export function railPhotoVisit(title,detail,place){
- const withoutNegative=s=>s.replace(/(?:不以|不按|不用).{0,12}(?:站|桥梁|过桥).{0,12}(?:作为|当作|推断|代替)(?:拍摄|拍车|摄影)时[间刻]|(?:不安排|不预设|不计划|不承诺|不打算|不用|不|无需|放弃|取消)(?:专门)?拍(?:摄|到)?(?:进出站)?(?:列车|火车|火車|车)(?!站)/g,'');
+ // Strip just the negated activity. A second clause may still explicitly
+ // ask to photograph a train from outside the ticket gates.
+ const withoutNegative=s=>s
+   .replace(/(?:不|无需|放弃|取消|不打算|不安排)(?:再|专程|专门)?(?:进|上|进入|到|去)(?:站内|站台|月台|站里|站)(?:内|上)?(?:去|专门|等候)?拍(?:摄|到)?(?:进出站|进站|停站|停靠的)?(?:列车|火车|火車|车)(?!站)/g,'')
+   .replace(/(?:不以|不把|不将)(?:进站|离站|出站|停站|到发|停靠|站内|途经)(?:的)?(?:列车|火车|火車)(?:为|作为|当作)(?:拍摄|摄影|取景)(?:对象|目标|主体)/g,'')
+   .replace(/(?:不以|不按|不用).{0,12}(?:站|桥梁|过桥).{0,12}(?:作为|当作|推断|代替)(?:拍摄|拍车|摄影)时[间刻]|(?:不安排|不预设|不计划|不承诺|不打算|不用|不|无需|放弃|取消)(?:专门)?拍(?:摄|到)?(?:进出站)?(?:列车|火车|火車|车)(?!站)/g,'');
  const subject=withoutNegative(String(title||''));
  const now=withoutNegative(String(detail||'').normalize('NFKC')).split(/[。；，,;\n]/).filter(line=>
    !/(?:明天|明早|翌日|明晨|隔天|次日|第二天|明日|为下次|前一晚|昨日|昨天)/.test(line)&&

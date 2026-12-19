@@ -37,33 +37,50 @@ export function categoryTotals(prices:QuotedExpense[],target:{unit:Unit;currency
   return sections.length>1?sections:[];
 }
 
+// Quote conditions apply to this leg. A day titled "rain alternative"
+// alone must not remove a room, meal or regular transfer from the budget.
+export function optionalCosts(prices:QuotedExpense[],target:{unit:Unit;currency:string}){
+  const same=prices.filter(x=>x.unit===target.unit&&x.currency===target.currency);
+  const optional=same.filter(x=>['ride','ticket'].includes(x.category)&&x.source&&
+    /(?:仅|只)(?:在|当)?(?:实际)?(?:执行|启用|采用|走|使用|选择)(?:该|此|本)?(?:备用|备选|备份|补拍|雨天)(?:路线|行程|方案|时段|日|计划)?(?:时|才)(?:才)?(?:计入|计费|支付|发生|产生)/.test(x.note));
+  if(!optional.length)return '';
+  const [base]=sumExpenses(same.filter(x=>!optional.includes(x))),[extra]=sumExpenses(optional);
+  if(!extra)return '';
+  const dates=[...new Set(optional.map(x=>x.day.slice(5).replace('-','/')))].join('、');
+  return '不启用备用安排 '+(base?money(base):target.currency+' 0')+' · '+dates+' 备用另加 '+money(extra);
+}
+
 // Only display a separate trial calculation for sourced, single-occupancy
 // rates. A floor is never a quote. It has no effect on totals, passes or CSV.
 export const stayCaution='按公开房价试算，入住日房价、空房及附加费用待核，未计入小计。';
 const nightRate=/每(室|间房?|人)每晚\s*(?:JPY\s*)?([\d,]+)(?:\s*(?:至|到|[-–~])\s*([\d,]+))?\s*(?:日元|円|JPY)(起)?/gi;
 const yen=(n:string)=>/^(?:[1-9]\d{2,6}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/.test(n)?Number(n.replace(/,/g,'')):0;
 export function stayReferences(rows:Expense[]){
-  const groups:{label:string;start:string;end:string;url:string;low:number;high:number;unit:'room'|'person';nights:number}[]=[];
+  const groups:{label:string;room:string;start:string;end:string;url:string;low:number;high:number;unit:'room'|'person';nights:number}[]=[];
   const stays=rows.filter(p=>p.category==='stay').sort((a,b)=>a.day.localeCompare(b.day));
-  for(const {label,day,lead,leadUrl:url} of stays){
+  for(const {label,day,lead,leadUrl:url,nightly} of stays){
     if(!lead||!url||!/^https:\/\/[a-z0-9.-]+\//i.test(url)||!label||!day||travelDay(day,0)!==day||
       stays.filter(r=>r.day===day).length!==1)continue;
+    if(lead.includes('不计入试算'))continue;
     const text=lead.normalize('NFKC');
     if(!/(?:一人|(?<!\d)1人|单人)(?:入住|使用|房|间|价|住|方案|素泊|单用)/.test(text)||/非单人|双人入住|不适用|不接受|不可单|仅限双人|不含单人|单人加价|单人补差|不能|不支持|限[二两2]|折扣|会员|优惠|另加单人|加床|折后|旧价|过期/.test(text))continue;
     const matches=[...text.matchAll(nightRate)];
     if(matches.length!==1)continue;
     const [,basis,from,to,floor]=matches[0];
-    const low=yen(from),high=to?yen(to):0;
-    if(!low||low>1e6||!(floor?!to:high>low&&high<=1e6))continue;
     const unit=basis==='人'?'person':'room';
+    const low=yen(from),high=to?yen(to):floor?0:low;
+    // A fixed amount needs evidence for this room and occupancy, not just a number.
+    if(!low||low>1e6||!(floor?!to:to?high>low&&high<=1e6:!!nightly))continue;
+    if(nightly&&(nightly.low!==low||nightly.high!==high||nightly.unit!==unit||!nightly.room))continue;
+    const room=nightly?.room||'';
     const last=groups.at(-1);
-    if(last&&last.unit===unit&&last.label===label&&last.url===url&&last.low===low&&last.high===high&&travelDay(last.end,1)===day){
+    if(last&&last.unit===unit&&last.label===label&&last.room===room&&last.url===url&&last.low===low&&last.high===high&&travelDay(last.end,1)===day){
       last.end=day;last.nights++;
-    }else groups.push({label,start:day,end:day,url,low,high,unit,nights:1});
+    }else groups.push({label,room,start:day,end:day,url,low,high,unit,nights:1});
   }
-  return groups.map(({label,start,end,url,low,high,unit,nights})=>{
+  return groups.map(({label,room,start,end,url,low,high,unit,nights})=>{
     const rate=(n:number)=>money({low:low*n,high:(high||low)*n,currency:'JPY'})+(high?'':' 起');
-    const title=label+' · '+start+' 晚'+(nights>1?' 至 '+end+' 晚':'');
+    const title=[label,room].filter(Boolean).join(' · ')+' · '+start+' 晚'+(nights>1?' 至 '+end+' 晚':'');
     return {title,url,nights,amount:rate(nights),calculation:priceBasis[unit]+'每晚 '+rate(1)+' × '+nights+' 晚'};
   });
 }

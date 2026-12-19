@@ -232,6 +232,7 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-modal.qds-budget h3{font-size:18px;font-weight:650;margin:18px 0 10px}
 .qds-modal.qds-budget h3:first-child{margin-top:0}
 .qds-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
+.qds-totals .qds-scenario{margin:6px 0;padding-bottom:8px;border-bottom:1px solid var(--qr-line);font-size:13px;line-height:1.55}
 .qds-totals .qds-total-line{color:var(--qr-muted);font-size:12px;line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;padding-top:6px;font-variant-numeric:tabular-nums}
 .qds-totals>div{background:#f7f7f6;padding:14px;border-radius:14px;display:grid;font-size:19px}
 .qds-budget small{font-size:12px;color:var(--qr-note);display:block;font-weight:460}
@@ -332,3 +333,54 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-cost-open p{font-size:13px;line-height:1.65;margin:5px 0 0;overflow-wrap:anywhere}
 .qds-cost-open small{display:block}
 @media(max-width:640px){.qds-unknown-fees summary small{display:block;margin:5px 0 0 14px}.qds-cost-day>summary span{min-width:36%}}
+
+.qds-unknown-choice{display:flex;align-items:center;gap:6px}
+.qds-unknown-choice button{min-width:0;text-align:left;flex:1;padding:8px;border-radius:10px}
+.qds-unknown-choice button:is(:hover,[aria-pressed=true]){background:var(--qr-hover)}
+.qds-unknown-choice a{padding:4px 8px;font-size:15px}
+.qds-walk-shortcut{position:absolute;top:66px;left:15px;border-radius:17px;background:var(--qr-surface);box-shadow:var(--qds-shadow)}
+.qds-atlas:has(.qds-walk-shortcut) .qds-unknown{top:106px}
+.qds-atlas .qds-walk-link{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 12px;font-size:12px;font-weight:610;color:var(--qr-copy);border-radius:18px}
+.qds-walk-link:hover{background:var(--qr-hover)}
+.qds-walk-sheet .qds-dialog-scroll{overflow-wrap:anywhere}
+.qds-walk-sheet p{font-size:13px;line-height:1.65;margin:4px 0;color:var(--qr-note)}
+.qds-walk-sheet ol{padding:0;margin:15px 0 0;list-style:none}
+.qds-walk-sheet li{position:relative;border-left:1px solid var(--qr-line);margin-left:5px;padding:0 0 21px 19px}
+.qds-walk-sheet li:last-child{border-color:transparent;padding-bottom:0}
+.qds-walk-sheet li::before{content:"";position:absolute;top:5px;left:-5px;width:9px;height:9px;border-radius:50%;background:var(--qr-copy);box-shadow:0 0 0 4px var(--qr-surface)}
+.qds-walk-sheet small{font-size:12px;font-variant-numeric:tabular-nums;font-weight:590}
+.qds-walk-sheet li button{display:flex;align-items:center;gap:10px;width:100%;margin:7px 0;text-align:left}
+.qds-walk-sheet li button strong{font-weight:620;line-height:1.5;font-size:15px;flex:1}
+.qds-walk-sheet li button:hover strong{text-decoration:underline}
+.qds-walk-sheet .qds-visual{width:86px;height:64px;flex:none;border-radius:12px}
+.qds-walk-sheet a{display:inline-block;margin-top:4px;font-size:12px;font-weight:540;color:var(--qr-copy)}
+
+/* Only replace the fallback where the map has no geometry to draw.
+   As soon as a route or a second pin loads, the live map takes over. */
+.qds-unmapped{display:none}
+.qds-atlas:has(.qd-route-outline[data-needs-order]):has(>.qds-unmapped)>:is(.qds-map,.qds-walk-shortcut,.qds-unknown){visibility:hidden}
+.qds-atlas:has(.qd-route-outline[data-needs-order]):has(>.qds-unmapped){background:#f8f8f6}
+.qds-atlas:has(.qd-route-outline[data-needs-order])>.qds-unmapped{display:block;position:absolute;inset:65px 0 127px;overflow:auto;padding:11px 20px;scroll-padding-block:9px;overscroll-behavior:contain}
+.qds-unmapped>div{max-width:570px;margin:auto}
+.qds-unmapped :is(header,p,li,button,a){display:flex;align-items:center}
+.qds-unmapped header{gap:10px;justify-content:space-between}
+.qds-unmapped header strong{font-size:20px;font-weight:625}
+.qds-unmapped header button{font-size:12px;gap:6px;padding:7px}
+.qds-unmapped p{gap:8px;color:var(--qr-note);font-size:12px;margin:4px 0 13px;flex-wrap:wrap}
+.qds-unmapped .qds-walk-link{background:white;border:1px solid var(--qr-line)}
+.qds-unmapped ol{list-style:none;padding:0;margin:0}
+.qds-unmapped li{gap:4px;background:white;border:1px solid var(--qr-line);border-radius:17px;margin-bottom:10px;position:relative}
+.qds-unmapped li:has([aria-pressed=true]){border-color:#242522}
+.qds-unmapped li button{min-width:0;flex:1;text-align:left;gap:16px;padding:15px}
+.qds-unmapped li b{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;background:#eeefec;font-size:12px}
+.qds-unmapped li [aria-pressed=true] b{background:#232422;color:white}
+.qds-unmapped li strong{font-size:15px;display:block;overflow-wrap:anywhere;font-weight:610}
+.qds-unmapped li small{display:block;margin-top:4px;color:var(--qr-muted);font-size:12px}
+.qds-unmapped li a{width:40px;height:40px;justify-content:center;border-radius:50%;margin-right:8px}
+.qds-unmapped li a:hover{background:var(--qr-hover)}
+.qds-atlas .qds-raw-back{position:absolute;left:16px;top:65px;background:var(--qr-surface);box-shadow:var(--qds-shadow)}
+@container paper (max-width:533px){
+ .qds-atlas:has(.qd-route-outline[data-needs-order])>.qds-unmapped{inset:62px 0 104px;padding:8px 14px}
+ .qds-unmapped li button{padding:12px;gap:10px}
+ .qds-unmapped p{gap:3px}
+}

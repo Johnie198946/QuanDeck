@@ -464,6 +464,8 @@ test('train photography checks distinguish a station from a bridge, tomorrow and
   assert.deepEqual(audit('拍车站建筑','只拍入口和站内建筑；此段不安排拍车。'),[]);
   assert.deepEqual(audit('拍火车站外观','在广场摄影。'),[]);
   assert.deepEqual(audit('拍车站内列车','找好角度。'),['stationPhoto']);
+  assert.deepEqual(audit('站外短拍雪景','仅拍站房和雪景；不进站台拍车，也不以停站列车为拍摄目标。'),[]);
+  assert.deepEqual(audit('站外短拍雪景','不进站台拍车，但要从站外拍进站的火车。'),['stationPhoto']);
   assert.deepEqual(audit('站房摄影','还要拍进站的火车。'),['stationPhoto']);
   assert.deepEqual(audit('车站列车摄影','列车 11:01 到站。'),['stationPhoto']);
   assert.deepEqual(audit('站内拍车','10:10 咖啡店开门，列车时间待核。'),['stationPhoto']);
@@ -673,4 +675,104 @@ test('geocoding day baths requires the facility and the municipality, not the ne
    async term=>{terms.push(term);return [wrong,park,exact]});
  assert.deepEqual(terms,['青葉市 冬の湯']);
  assert.equal(pins[0].reference,'https://www.openstreetmap.org/node/13');
+});
+
+test('station-front buses require a distinct nearby terminal in the named municipality',async()=>{
+ const name='青葉若松バスターミナル',site='青葉若松駅';
+ const row=(id,name,x,type,city='青葉若松市')=>({properties:{countrycode:'JP',osm_id:id,osm_type:'N',
+   name,city,state:'雪山県',osm_value:type},geometry:{coordinates:[x,36]}});
+ const terminal=row(85,'青葉バスターミナル',140.001,'bus_station');
+ const run=async stops=>{
+   const shape={area:'雪山県青葉若松市',profiles:[],places:[],days:[{events:[
+    ['07:00','08:00','bus','前往山里',name,'山の茶屋','','','ref'],
+    ['09:00','10:00','train','返程',site,'青葉中央駅','','','ref']
+   ]}]};
+   const pins=await publicStops(shape,[],true,japanStation,AbortSignal.timeout(1200),
+     async q=>q===site?[row(24,site,140,'station')]:q===name?stops:[]);
+   return pins.find(p=>p.name===name);
+ };
+ assert.equal((await run([terminal])).reference,'https://www.openstreetmap.org/node/85');
+ assert.equal(await run([row(1,name,140.001,'bus_stop')]),undefined);
+ assert.equal(await run([row(2,'青葉バスターミナル',140.35,'bus_station')]),undefined);
+ assert.equal(await run([row(3,'青葉バスターミナル',140.001,'bus_station','他市')]),undefined);
+ assert.equal(await run([terminal,row(4,name,140.002,'bus_station')]),undefined);
+});
+test('restaurant map pins need an exact, attributed business, floor, address and coordinates',async()=>{
+ const {diningPoint}=await import('./app/travel-directory.mjs');
+ const page='https://example.com/',name='中華料理 青葉';
+ const place=['p',name,'雪山県青葉市','餐厅','','r',name],p={address:'雪山県青葉市駅前町5-25 旅ホテル3階'};
+ const source=[['r',name,page]],info={'@type':'Restaurant',name,url:'https://example.com',
+   address:{addressCountry:'JP',addressRegion:'雪山県',addressLocality:'青葉市',streetAddress:'青葉市駅前町5-25 旅ホテル 3階'},
+   geo:{'@type':'GeoCoordinates',latitude:36,longitude:140}};
+ const run=(patch={},url=page,refs=source)=>diningPoint(place,p,refs,new Map([[page,{page:url,
+   html:'<script type="application/ld+json">'+JSON.stringify({...info,...patch})+'</script>'}]]));
+ assert.deepEqual(run()?.xy,[140,36]);
+ assert.equal(run({name:name+'別館'}),undefined);
+ assert.equal(run({'@type':'Hotel'}),undefined);
+ assert.equal(run({address:{...info.address,streetAddress:'駅前町5-25 旅ホテル 1階'}}),undefined);
+ assert.equal(run({address:{...info.address,addressLocality:'別市'}}),undefined);
+ assert.equal(run({},page+'redirect'),undefined);
+ assert.equal(run({},page,[]),undefined);
+ assert.equal(run({url:page+'other'}),undefined);
+});
+
+
+test('linked single stay plans distinguish room from adult, tax, meal, size and plan revisions',async()=>{
+ const {publishedNight,checkRoomPlans}=await import('./app/travel-room-rates.mjs');
+ const {readRoomPlan}=await import('./app/travel-albums.mjs');
+ const page='https://hotel.travel.rakuten.co.jp/PLAN/12345/123456';
+ const label='星川ホテル';
+ const row={label,category:'stay',lead:'禁烟 15 平方米单人房，1 人入住，素泊每人每晚 13,200 至 14,700 日元',leadUrl:page};
+ const body='<title>星川ホテル 【プラン】</title><h6 data-locate="roomType-name">青葉【禁煙】</h6>'+
+   '<span data-locate="roomType-Info">15m²</span>'+
+   '<span data-locate="roomType-option-meal"><strong>食事</strong> 朝食なし 夕食なし</span>'+
+   '<span data-locate="roomType-option-people"><strong>人数</strong> 1人〜2人</span>'+
+   '<li data-locate="roomType-chargeByPerson-1"><dt>1名利用時 <span>12,600円/人</span> (消費税込14,200&#126;15,000円/人)</dt>'+
+   '<li data-locate="roomType-chargeByPerson-2"><dt>2名利用時 (消費税込7,500円/人)</dt>';
+ const one=publishedNight(page,body,row);
+ assert.deepEqual([one.low,one.high,one.unit],[14200,15000,'person']);
+ const dated=body.replace('<h6','<h4>一般料金</h4>【期間】2029年12月25日〜2030年1月5日<h6');
+ for(const day of ['2029-12-24','2030-01-06',''])assert.equal(publishedNight(page,dated,{...row,day}),undefined);
+ const jan={...row,day:'2030-01-05'};
+ assert.deepEqual(publishedNight(page,dated,jan),one);
+ assert.equal(publishedNight(page,dated.replace('一般料金','会員限定'),jan),undefined);
+ assert.equal(publishedNight(page,dated.replace('2030年','未定'),jan),undefined);
+ for(const [from,to] of [['15m','16m'],['ホテル ','ホテル別館 '],['朝食なし','朝食あり'],['禁煙','喫煙'],['消費税込','税別'],['1名利用時','2名利用時']])
+   assert.equal(publishedNight(page,body.replace(from,to),row),undefined);
+ assert.equal(publishedNight(page,body+body,row),undefined);
+ assert.equal(publishedNight(page,body,{...row,lead:'会员专用'+row.lead}),undefined);
+ const room=body.replace('1人〜2人','1人').replace('roomType-chargeByPerson-1','chareByRoom').replace('1名利用時','1室利用時')
+   .replace('14,200&#126;15,000円/人','13,200円/室');
+ const list='https://hotel.travel.rakuten.co.jp/hotelinfo/plan/12345';
+ const offer={...row,leadUrl:list,lead:'单人房，1 人入住，素泊每人每晚 13,200 日元'};
+ assert.equal(publishedNight(list,room.replace('13,200','17,200'),offer),undefined);
+ const rows=[{...offer},{...offer},{...row,category:'meal'},{...row,leadUrl:page+'?room=1'}],calls=[];
+ await checkRoomPlans(rows,AbortSignal.timeout(400),async url=>{calls.push(url);return {page:url,html:room}});
+ assert.deepEqual(calls,[list]);
+ assert.deepEqual(rows.slice(0,2).map(v=>v.nightly.unit),['room','room']);
+ assert.match(rows[0].lead,/每室每晚 13200/);
+ const fail=[{...offer,nightly:one}];
+ await checkRoomPlans(fail,AbortSignal.timeout(400),async()=>{throw Error('unavailable')});
+ assert.match(fail[0].lead,/不计入试算/);
+ assert.equal(fail[0].nightly,undefined);
+ const request=async()=>{throw Error('unexpected request')};
+ for(const link of [page+'?x=y',page+'#image',page.replace('.jp/','.jp.invalid/'),page.replace('123456','../../')])
+   await assert.rejects(readRoomPlan(link,undefined,request),/链接无效/);
+});
+
+test('repeated walking days need a different stop or an explicit retry, not just a renamed photo',()=>{
+  const outing=(name,reason='',time='09:45',where='雪浜駅')=>{
+    const shot=event(time,'11:00','visit',name,reason);
+    const bath=event('11:15','13:35','visit','泡汤与午餐','店内用餐');
+    shot[4]=shot[5]=where;bath[4]=bath[5]='松原温泉';
+    return day(name,[shot,bath]);
+  };
+  const check=(again,want='拍火车、看雪和泡汤')=>planAudit({...base,days:[day(),outing('站房摄影'),day(),again,day()]},want)
+    .filter(x=>x.kind==='repeatWalk').map(x=>x.day);
+  assert.deepEqual(check(outing('站外雪景构图','换个广角镜头。')),[4]);
+  assert.deepEqual(check(outing('站外雪景构图','仅在前次未拍到雪景时补拍。')),[]);
+  assert.deepEqual(check(outing('站外雪景构图','','09:45','山中駅')),[]);
+  assert.deepEqual(check(outing('站外雪景构图','','07:00')),[]);
+  assert.deepEqual(check(outing('站外雪景构图'),'每天都去站前拍火车'),[]);
+  assert.deepEqual(check(outing('站外雪景构图'),'在温泉慢慢休息'),[]);
 });

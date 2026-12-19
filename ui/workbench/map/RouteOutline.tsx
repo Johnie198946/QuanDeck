@@ -152,7 +152,9 @@ export function RouteOutline({route,journeys,guides=noGuides,notice,segments,ext
   const crowded=stops.flatMap((stop,i)=>anchors[i] && !labels[i]?[{stop,i}]:[]);
   const rail=journeys?.some(j=>j.source?.includes('国土交通省'));
   const missing=stops.flatMap((stop,i)=>valid(pins[i])?[]:[{stop,i}]);
-  return <section className="qd-route-outline" data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
+  const incomplete=route.showSequence&&missing.length>0&&tracks.length===0&&
+    new Set(points.map(p=>p.join(','))).size<2;
+  return <section className="qd-route-outline" data-needs-order={incomplete||undefined} data-unlocated={!points.length || undefined} aria-label={segments?"路线预览":"无底图路线预览"}>
     <header><small role="status">{notice}{tracks.some(t=>t.roadReference) && <span> · 橙线为道路参考，非巴士轨迹</span>}{dots>0 && <span> · {dots} 段点线仅示意站点顺序</span>} {onRetry && <button type="button" onClick={onRetry}>重试底图</button>}</small>{external && <a className="qd-outline-link" href={external.url} target="_blank" rel="noreferrer">{external.label}</a>}</header>
     {order.length>0 && <div className="qd-route-order" role="group" aria-label="路线顺序">
       <small>路线顺序　·　地点待定位</small>

@@ -8,14 +8,26 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
   const venues=result?.shape.profiles.some(p=>p.admission)?resultPlaces(result).filter(v=>v.profile.admission):[];
   const carried=dateNotice(plan,result)?[]:(result?.review?.left||[]).filter(q=>{
     if(q.kind==='admission')return !venues.some(v=>q.why.startsWith('「'+v.name+'」'));
+    if(q.kind==='repeatWalk'&&q.comparedDay)return [q.day,q.comparedDay].every(day=>{
+      const draft=result?.shape.days[day-1]?.events;
+      const today=plan.days[day-1];
+      return !!today&&draft?.length===today.items.length&&today.items.every((x,k)=>{
+        const [start,end,mode,title,from,to,detail]=draft[k];
+        return x.visitTime?.start===start&&x.visitTime.minutes===clockMinutes(end)-clockMinutes(start)&&
+          x.title===title&&x.body===detail&&x.journey?.mode===mode&&x.journey.from===from&&x.journey.to===to;
+      });
+    });
     if(q.kind!=='stationPhoto')return true;
     const match=plan.days[q.day-1]?.items.filter(x=>q.why.startsWith('「'+x.title+'」'));
     if(!match?.length)return false;
     // Old reviews may have found 拍车 inside 拍车站 or read a negated
     // request as a station shot. Keep an actual train or platform request.
     return match.some(x=>{
-      const text=[x.title,x.body].join(' ').replace(/(?:不安排|不预设|不计划|不用|不|无需|取消)拍(?:摄)?(?:列车|火车|车)(?!站)/g,'');
-      return !/车站建筑|拍车站|站房|车站外观/.test(text)||/拍车(?!站)|拍.{0,8}(?:列车|火车)(?!站)|列车摄影|铁道摄影/.test(text);
+      const text=[x.title,x.body].join(' ')
+        .replace(/(?:不|无需|取消|不安排)(?:进|上|进入|去)(?:站内|站台|月台|站)(?:去|专门)?拍(?:摄)?(?:列车|火车|车)(?!站)/g,'')
+        .replace(/(?:不以|不把|不将)(?:进站|离站|出站|停站|到发|停靠)(?:的)?(?:列车|火车)(?:为|作为|当作)(?:拍摄|摄影|取景)(?:对象|目标|主体)/g,'')
+        .replace(/(?:不安排|不预设|不计划|不用|不|无需|取消)拍(?:摄)?(?:列车|火车|车)(?!站)/g,'');
+      return !/车站建筑|拍车站|站房|车站外观|站外短拍|站外雪景/.test(text)||/拍车(?!站)|拍.{0,8}(?:列车|火车)(?!站)|列车摄影|铁道摄影/.test(text);
     });
   });
   const list:LinkAlert[]=[...carried];

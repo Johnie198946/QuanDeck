@@ -234,7 +234,10 @@ async function railCheck(leg,date,places,evidence,hols,signal){
  };
  for(const u of detail.filter(u=>supplied.includes(u)).slice(0,3)){
   const s=await publicText(u,5000,signal).catch(()=>''),pair=directService(s,from,to,leg[0]);
-  if(pair&&pair.dep===leg[0])return finish({...pair,serviceDay:publishedDay(s,date)},u)
+  if(pair&&pair.dep===leg[0]){
+   const checked=await datedService(s,u,pair,from,to,date,signal);
+   return finish(checked,checked.url)
+  }
  }
  const routes=await departures(from,signal).catch(()=>[]);
  // A station can serve dozens of lines. Only read the cited route or an unambiguous small station.
@@ -254,7 +257,8 @@ async function railCheck(leg,date,places,evidence,hols,signal){
   if(train){
    const s=await publicText(train,4500,signal).catch(()=>''),actual=columnService(s,from,to,pair.train,pair.dep);
    if(actual&&actual.train===pair.train&&actual.dep===pair.dep){
-    const res=finish({...actual,station:r.station,serviceDay:publishedDay(s,date)},train);
+    const checked=await datedService(s,train,actual,from,to,date,signal);
+    const res=finish({...checked,station:r.station},checked.url);
     if(res.exact)return res;
     if(!nearby||!nearby.checkedRoute||Math.abs(when-min(nearby.dep))>Math.abs(when-min(res.dep)))nearby=res;
     continue
@@ -373,20 +377,42 @@ export async function operatorLookups(links,signal){
 
 // The edition date in a JR URL and the train's actual operating calendar differ.
 // Read only the operator's own date field. An absent date never confirms a train.
-export function publishedDay(html,date){
- if(!/^\d{4}-\d\d-\d\d$/.test(date)||!String(html).includes('このページに表示されている時刻で運転する日'))return '';
+// A date marked "other" links to the same service running with a
+// different schedule or platform. The default table is not valid that day.
+function scheduledDate(html,date){
+ if(!/^\d{4}-\d\d-\d\d$/.test(date)||!String(html).includes('このページに表示されている時刻で運転する日'))return {};
  const [y,m,d]=date.split('-').map(Number);
  for(const calendar of String(html).matchAll(/<table\b[^>]*class=['"]calendar-month['"][^>]*>([\s\S]*?)<\/table>/ig)){
   if(Plain(calendar[1].match(/<caption[^>]*>([\s\S]*?)<\/caption>/i)?.[1])!==y+'年'+m+'月')continue;
   for(const cell of calendar[1].matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/ig)){
    if(Plain(cell[2])!==String(d))continue;
    const cls=cell[1].match(/class=['"]([^'"]+)['"]/i)?.[1]?.split(/\s+/)||[];
-   return cls.includes('ok')?'listed':cls.includes('ng')?'unlisted':''
+   if(cls.includes('other')){
+    const links=[...cell[2].matchAll(/<a\b[^>]*\bhref=["'](\d{4,9}\.html)["'][^>]*>\s*(\d{1,2})\s*<\/a>/ig)];
+    return {other:links.length===1&&+links[0][2]===d?links[0][1]:''};
+   }
+   return {value:cls.includes('ok')?'listed':cls.includes('ng')?'unlisted':''};
   }
  }
- return ''
+ return {};
 }
-
+export function publishedDay(html,date){
+ return scheduledDate(html,date).value||'';
+}
+export async function datedService(html,url,pair,from,to,date,signal,read=publicText){
+ const cell=scheduledDate(html,date);
+ const fallback={...pair,url,serviceDay:cell.value||''};
+ if(cell.other===undefined)return fallback;
+ if(!cell.other||!/^https:\/\/timetables\.jreast\.co\.jp\/(?:\d{4}\/)?train\/\d+\/\d+\.html$/.test(url))return fallback;
+ const target=new URL(cell.other,url).href;
+ if(target===url)return fallback;
+ const linked=await read(target,4200,signal).catch(()=>'');
+ if(publishedDay(linked,date)!=='listed')return fallback;
+ const actual=columnService(linked,from,to,pair.train,pair.dep);
+ // Never transfer a platform or fare from a different departure.
+ if(!actual)return {...fallback,serviceDay:'unlisted'};
+ return {...actual,url:target,serviceDay:'listed'};
+}
 
 // Pick the station table containing this exact train link. Results from other lines
 // are never mixed in, even if the departure minute or the train number matches.
@@ -423,8 +449,9 @@ async function nearbyServices(pair,signal){
   const detail=await publicText(t.url,3700,signal).catch(()=>'');
   const srv=directService(detail,pair.from,pair.to,t.dep);
   if(!srv||srv.dep!==t.dep||!srv.train||!srv.arr||min(srv.arr)<=min(srv.dep))continue;
-  if(publishedDay(detail,pair.forDay)!=='listed')continue;
-  out.push({...srv,url:t.url,serviceDay:'listed',from:pair.from,to:pair.to,forDay:pair.forDay,calendar:pair.calendar,month:pair.month,holiday:pair.holiday,reference:true,checkedRoute:true})
+  const checked=await datedService(detail,t.url,srv,pair.from,pair.to,pair.forDay,signal);
+  if(checked.serviceDay!=='listed')continue;
+  out.push({...checked,from:pair.from,to:pair.to,forDay:pair.forDay,calendar:pair.calendar,month:pair.month,holiday:pair.holiday,reference:true,checkedRoute:true})
  }
  return out
 }
@@ -507,11 +534,13 @@ export async function listedWindows(leg,date,places,hols,signal){
   for(const x of list){
    if(signal.aborted||result.length>=3)break;
    const html=await publicText(x.url,4200,signal).catch(()=>'');
-   if(publishedDay(html,date)!=='listed')continue;
-   const v=columnService(html,from,to,x.train,x.dep);
-   if(!v||result.some(y=>y.train===v.train&&y.dep===v.dep))continue;
+   const pair=columnService(html,from,to,x.train,x.dep);
+   if(!pair)continue;
+   const v=await datedService(html,x.url,pair,from,to,date,signal);
+   if(v.serviceDay!=='listed')continue;
+   if(result.some(y=>y.train===v.train&&y.dep===v.dep))continue;
    const ver=x.url.match(/\/(\d{2})(\d\d)\//);
-   result.push({...v,from,to,url:x.url,station:r.board,boardName:board.find(y=>[y.lineDay,y.lineHoliday].includes(r.matrix))?.label,calendar:off?'周末或节假日':'平日',holiday,forDay:date,
+   result.push({...v,from,to,station:r.board,boardName:board.find(y=>[y.lineDay,y.lineHoliday].includes(r.matrix))?.label,calendar:off?'周末或节假日':'平日',holiday,forDay:date,
     checkedRoute:true,serviceDay:'listed',reference:true,month:ver?'20'+ver[1]+'-'+ver[2]:''})
   }
  }

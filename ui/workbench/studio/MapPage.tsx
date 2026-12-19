@@ -3,10 +3,10 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {Icon} from '../../../src/components/ui/Icon';
 import {TripMap} from '../TripMap';
 import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
-import {dailyJourney,pendingLocations,visitWindow} from '../../../src/data/maps/studioRoute';
+import {dailyJourney,pendingLocations,visitWindow,walkSteps} from '../../../src/data/maps/studioRoute';
 import {usableOpenPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
-import {pointUrl,placeItem,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {modeName,pointUrl,placeItem,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {Picture} from './Pictures';
 import {useStudio,tabs,type Tab} from './context';
@@ -14,15 +14,19 @@ import {compactDate} from './Schedule';
 import {PlanPrompt} from './Journey';
 
 interface Option {day:number;item:TripItem}
-interface Stop {point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
+interface Stop {when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
 type Scope='all'|'places'|number;
 export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[]}){
   const {plan,day,selectDay,places,note,go,arrange,open,studio}=useStudio();
   const [scope,show]=useState<Scope>(located||!plan||origin==='explore'||origin==='saved'?'places':single?day:'all');
   const [index,focus]=useState<number|undefined>();
   const [picking,pick]=useState(false);
+  const [walking,guide]=useState(false);
+  const [showRaw,toggleRaw]=useState(false);
+  const list=useRef<HTMLDivElement>(null);
   const strip=useRef<HTMLDivElement>(null);
-  const {entries,route}=useMemo(()=>{
+  const {entries,route,steps}=useMemo(()=>{
+    let steps:ReturnType<typeof walkSteps>=[];
     const entries:Stop[]=[];
     let route:GoogleNoteRoute|undefined;
     const add=(point:GoogleNotePoint,item:TripItem,i:number,activities:TripItem[])=>{
@@ -43,12 +47,20 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
     }else plan?.days.forEach((d,i)=>{
       if(scope!=='all'&&scope!==i)return;
       const path=dailyJourney(d.items);
-      if(scope!=='all')route=path.route;
-      path.stops.forEach((p,k)=>add(p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]));
+      if(scope!=='all'){route=path.route;steps=walkSteps(d.items,path)}
+      path.stops.forEach((p,k)=>{
+        add(p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]);
+        if(scope==='all')return;
+        const incoming=d.items.find(item=>item.journey&&item.journey.mode!=='visit'&&path.stopByItem.get(item.id)===k);
+        const row=entries.at(-1)!;
+        if(incoming)row.when=visitWindow(incoming)+' · '+modeName[incoming.journey!.mode];
+        else if(path.activities[k][0])row.when=visitWindow(path.activities[k][0])+' · '+path.activities[k][0].title;
+        else if(!k&&row.item?.visitTime)row.when=row.item.visitTime.start+' 出发';
+      });
     });
     // A collection is a set of pins. Only a day carries ordered legs.
     if(!route&&entries.length)route={from:entries[0].point,mode:'transit',legs:[],stops:entries.map(e=>e.point),showSequence:true};
-    return {entries,route};
+    return {entries,route,steps};
   },[located,origin,scope,places,plan,studio.favorites,keys]);
   const current=Math.max(0,Math.min(entries.length-1,index||0));
   const target=entries[current];
@@ -56,7 +68,11 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
     const el=strip.current,b=el?.querySelector<HTMLElement>('[aria-pressed=true]');
     if(el&&b)el.scrollLeft=Math.max(0,b.offsetLeft+b.offsetWidth/2-el.clientWidth/2);
   },[scope]);
-  function choose(value:Scope){show(value);focus(undefined);if(typeof value==='number')selectDay(value)}
+  useLayoutEffect(()=>{
+    const row=list.current?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if(row?.offsetWidth)row.scrollIntoView({block:'nearest'});
+  },[current,scope,showRaw,walking]);
+  function choose(value:Scope){toggleRaw(false);guide(false);show(value);focus(undefined);if(typeof value==='number')selectDay(value)}
   function step(by:number){focus((current+by+entries.length)%entries.length)}
   if(!plan&&!places.length&&!located)return <PlanPrompt/>;
   const buttons:[Scope,string][]=[];
@@ -71,6 +87,8 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
   const date=(i:number)=>compactDate(travelDay(plan?.schedule?.startDate,i),i);
   const timing=multiple?(options[0].day===options.at(-1)?.day?date(options[0].day)+'　'+
     (options[0].item.visitTime?.start||'')+' · ':'' )+options.length+' 项安排':undefined;
+  const guidance=steps.length?<button type="button" className="qds-walk-link" onClick={()=>guide(true)} aria-haspopup="dialog">
+    看步行指引 <Icon name="chevron-right" size={13}/></button>:null;
   function edit(){
     if(multiple)pick(true);
     else if(target.item)arrange(target.item,target.day);
@@ -82,13 +100,31 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       onFocus={p=>{const n=entries.findIndex(e=>e.point===p);if(n!==-1)focus(n)}}/></div>:
       <div className="qds-empty"><Icon name="map" size={22}/>还没有可以定位的地点
         <button className="qds-action" type="button" onClick={()=>go('explore')}>去探索</button></div>}
+    {target&&entries.length===unknown.length&&!showRaw&&<div className="qds-unmapped" ref={list}>
+      <div>
+        <header><strong>{typeof scope==='number'?date(scope)+' · 路线顺序':'地点清单'}</strong>
+          <button type="button" onClick={()=>toggleRaw(true)}>查看底图 <Icon name="map" size={14}/></button>
+        </header>
+        <p>位置待核，可按名称查找。{guidance}</p>
+        <ol>{entries.map(({point,place,when,item},i)=><li key={i}>
+          <button type="button" aria-pressed={i===current} onClick={()=>focus(i)}>
+            <b>{i+1}</b>
+            <span><strong>{point.label}</strong><small>{when||place?.kind||item?.title||point.kind}</small></span>
+          </button>
+          <a href={pointUrl(point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+point.label}>
+            <Icon name="external" size={15}/></a>
+        </li>)}</ol>
+      </div>
+    </div>}
     <div className="qds-map-head">
       <button className="qds-btn" type="button" onClick={()=>go(from)}><Icon name="chevron-left" size={13}/>{tabs[from]}</button>
       <div className="qds-map-tabs" ref={strip}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</div>
     </div>
+    {showRaw&&<button type="button" className="qds-btn qds-raw-back" onClick={()=>toggleRaw(false)}>返回清单</button>}
     {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
       <summary>当天路线 · {pending.length} 处坐标待核</summary>
+      {guidance}
       <div>{sequence.map(({label,via,index:i})=>{
         const missing=unknown.includes(entries[i]);
         return <div key={i}>
@@ -98,17 +134,24 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
           {missing&&<a href={pointUrl(entries[i].point)} target="_blank" title="在地图中查找" aria-label={'在地图中查找'+label} rel="noreferrer">↗</a>}
         </div>;
       })}</div>
-    </details>:pending.length>0&&<details className="qds-unknown" key={scope}>
+    </details>:!showRaw&&pending.length>0&&<details className="qds-unknown" key={scope}>
       <summary>{pending.length} 处坐标待核{unknown.length>pending.length?' · '+unknown.length+' 次停靠':''}</summary>
-      <div>{pending.map((v,i)=><a key={i} href={pointUrl(v.point)} target="_blank" rel="noreferrer">{v.point.label}{v.count>1?`（${v.count} 次）`:''} ↗</a>)}</div>
+      <div>{unknown.map(e=>{
+        const i=entries.indexOf(e);
+        return <div className="qds-unknown-choice" key={i}>
+          <button type="button" aria-pressed={current===i} onClick={()=>focus(i)}>{i+1}　{e.point.label}</button>
+          <a href={pointUrl(e.point)} target="_blank" rel="noreferrer" aria-label={'在地图中查找'+e.point.label}>↗</a>
+        </div>
+      })}</div>
     </details>}
+    {!showRaw&&steps.length>0&&!sequence.length&&<div className="qds-walk-shortcut">{guidance}</div>}
     {target&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>
       <button className="qds-card-link" type="button" onClick={()=>target.place?open(target.place):edit()}>
         {target.place?.profile.photos.length?<span className="qds-visual"><Picture key={target.place.key} photos={target.place.profile.photos} alt={target.place.name}/></span>:<span className="qds-mode"><Icon name="map-pin" size={20}/></span>}
         <span><strong>{target.place?.name||target.point.label}</strong><small>
-          {timing||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
+          {timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
           {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></span>
       </button>
       {entries.length>1&&<div className="qds-pager">
@@ -117,6 +160,26 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       </div>}
       <button type="button" className="qr-primary-action" aria-label={target.item?'调整当天安排':'安排到日程'} onClick={edit} aria-haspopup={multiple?'dialog':undefined}><Icon name="calendar" size={14}/><span>{target.item?'改排':'安排'}</span></button>
     </div>}
+    {walking&&typeof scope==='number'&&steps.length>0&&<ModalDialog className="qds-modal qds-walk-sheet" aria-label="步行指引" onDismiss={()=>guide(false)} dismissOnBackdrop>
+      <header><strong>{date(scope)} · 步行指引</strong><DialogCloseButton label="返回地图" onClick={()=>guide(false)}/></header>
+      <div className="qds-dialog-scroll">
+        <p>部分地点还没有准确坐标。按当天安排和沿途标志辨认，遇到封路请折返。</p>
+        <ol>{steps.map(({item,from,to,stop})=>{
+          const place=entries[stop]?.place,photo=place?.profile.photos[0];
+          const info=place?.profile,source=place?.sources.find(s=>/^https:\/\/[^\s/]+\//.test(s[2]));
+          const details=[item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
+          return <li key={item.id}>
+            <small>{visitWindow(item)}</small>
+            <button type="button" onClick={()=>{focus(stop);guide(false)}}>
+              {photo&&from&&<span className="qds-visual"><Picture photos={[photo]} alt={photo.caption||to.label}/></span>}
+              <strong>{from?from.label+' → '+to.label:item.title}</strong><Icon name="map-pin" size={15}/>
+            </button>
+            {details.map((v,i)=><p key={i}>{v}</p>)}
+            {source&&<a target="_blank" rel="noreferrer" href={source[2]}>{source[1]||'查看当地导览'} ↗</a>}
+          </li>
+        })}</ol>
+      </div>
+    </ModalDialog>}
     {picking&&multiple&&<ModalDialog className="qds-modal qds-stop-editor" aria-label="选择要调整的安排" onDismiss={()=>pick(false)} dismissOnBackdrop>
       <header><strong>{target.place?.name||target.point.label}</strong><DialogCloseButton label="返回地图" onClick={()=>pick(false)}/></header>
       <div className="qds-dialog-scroll">

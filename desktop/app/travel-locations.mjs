@@ -162,6 +162,29 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view
 // alternate searches from the public name itself. The address and area
 // stay local and can veto (but never supply) a search word.
 const nearby=(a,b)=>Math.hypot((a[0]-b[0])*Math.cos(b[1]*Math.PI/180),a[1]-b[1])*111320;
+// A Japanese bus terminal can use the first part of the city's name.
+// Only associate that shorter operator label with an actual bus station
+// in the same city, corroborated by the named railway station nearby.
+const busName=/^([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ヶー]{2,18}?)バスターミナル$/u;
+function matchBus(features,q,anchors){
+  const city=busName.exec(q.name)?.[1];
+  if(!city)return;
+  const hits=features.filter(({properties:p})=>{
+    if(p?.osm_value!=='bus_station')return false;
+    if(normalize(p.name)===normalize(q.name))return true;
+    const part=busName.exec(p.name)?.[1];
+    return part&&city.startsWith(part)&&p.city===city+'市';
+  });
+  const matches=[];
+  for(const row of hits){
+    const hit=selectPublicPoint([row],{...q,name:row.properties.name,area:row.properties.city});
+    if(!hit)continue;
+    const stations=anchors.filter(p=>p.reference&&p.xy&&p.name===city.replace(/駅前$/,'')+'駅');
+    if(stations.length!==1||nearby(stations[0].xy,hit.xy)>500)continue;
+    matches.push(hit);
+  }
+  if(matches.length===1)return matches[0];
+}
 function localStore(q){
   if(!q.japan||!q.id||q.rail||!q.kind||!q.area)return;
   const name=q.name.normalize('NFKC').trim();
@@ -354,7 +377,8 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
         if(japan&&e[2]==='train'&&publicStation.test(name))add(name,true);
         continue;
       }
-      if(japan&&exitParts(name)&&['bus','walk','car','train'].includes(e[2]))add(name,false);
+      if(japan&&e[2]==='bus'&&busName.test(name))add(name,false);
+      else if(japan&&exitParts(name)&&['bus','walk','car','train'].includes(e[2]))add(name,false);
       else if(airportName.test(name))add(name,false);
       else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
     }
@@ -412,6 +436,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     for(const word of new Set(words)){
       if(signal.aborted||!publicName(word))continue;
       const list=await lookup(word,rail,signal).catch(()=>[]);
+      if(japan&&!rail&&busName.test(name)){q.busRows=list;break}
       const found=selectPublicPoint(list,q);
       if(found){points.push({name,id,labels,...found});break}
     }
@@ -421,6 +446,11 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     for(const {name,id,labels} of work){
       if(resolved.has(name)&&!points.some(p=>p.name===name))points.push({name,id,labels,...resolved.get(name)});
     }
+  }
+  for(const q of work){
+    if(!q.busRows)continue;
+    const hit=matchBus(q.busRows,q,points);
+    if(hit)points.push({name:q.name,id:q.id,labels:q.labels,...hit});
   }
   const candidates=[];
   const pending=work.filter(q=>!points.some(p=>p.name===q.name))

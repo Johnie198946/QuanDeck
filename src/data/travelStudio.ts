@@ -88,12 +88,13 @@ export interface StudioShape {
   start:string; days:TravelDay[]; legs:JourneyRow[]; flights:string[][];
   tables:{index:number;image:number;label:string;printed:string;directions:[string,string[]][]}[];
 }
-export type TravelIssue={kind:string;day:number;why:string;level:number};
+export type TravelIssue={kind:string;day:number;why:string;level:number;comparedDay?:number};
 export type RailConnection={dep:string;arr:string;train:string;url:string;platform?:string;out?:string;serviceDay?:string};
 export type RailOffer={dep:string;arr:string;url:string;operator?:boolean;train?:string;line?:string;platform?:string;out?:string;
   fare?:number;base?:number;extra?:number;seat?:string;tariff?:string};
 export type CheckedConnection={i:number;k:number;day:string;before:[string,string];changed:boolean;selected?:RailOffer;options:RailOffer[];beforeGap:number;afterGap:number};
-export type Expense={key:string;i:number;k:number;day:string;category:'stay'|'ride'|'meal'|'ticket'|'flight';label:string;lead?:string;leadUrl?:string};
+export type Expense={key:string;i:number;k:number;day:string;category:'stay'|'ride'|'meal'|'ticket'|'flight';label:string;lead?:string;leadUrl?:string;
+  nightly?:{unit:'person'|'room';room:string;low:number;high:number}};
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
@@ -105,7 +106,7 @@ export interface StudioResult {
   ground?:{
     at?:string; unavailable?:boolean; connections?:CheckedConnection[];
     tracks?:(RailwayTrack&{i:number;k:number})[];
-    points?:{id?:string;name:string;labels:string[];region?:string;xy:[number,number];reference:string;matched:string}[];
+    points?:{id?:string;name:string;labels:string[];region?:string;xy:[number,number];reference:string;matched:string;venue?:boolean}[];
     media:{id:string;xy?:[number,number];precise:boolean;matched:string;reference:string;geo?:string}[];
     rail:(RailConnection & {i:number;k:number;forDay:string;exact:boolean;mismatch?:boolean;checkedRoute:boolean;options?:RailConnection[]})[];
     windows:{i:number;k:number;services:RailConnection[]}[];
@@ -141,6 +142,25 @@ export function referenceSources(source:TravelSource[],refs:string){
   return source.filter(r=>ids.has(r[0]));
 }
 const fold=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[\s・]/g,'');
+// Restaurants inside a hotel may have a separate map entry. If there is
+// none, show the building only when the referenced street number, building
+// name and floor are all explicitly present in the restaurant address.
+function insideLodging(result:StudioResult,guest:TravelProfile){
+  const key=(s:string)=>fold(s).replace(/番地?の?|[‐‑−－]/g,'-').replace(/号/g,'');
+  const address=key(guest.address||'');
+  if(!guest.sources||!/(?:地下|[b])?\d{1,2}(?:階|楼|f)$/.test(address))return;
+  const hosts=result.shape.places.flatMap(([id,name,,kind,,,local])=>{
+    if(!/住宿|酒店|旅馆|ホテル|旅館|hotel/i.test(kind))return [];
+    const profile=result.shape.profiles.find(p=>p.id===id);
+    const site=profile?.address&&key(profile.address),label=local||name;
+    if(!site||!profile?.sources||site.length<7||!/\d/.test(site)||key(label).length<4)return [];
+    const prefix=site+key(label);
+    if(!address.startsWith(prefix)||!/^(?:地下|b)?\d{1,2}(?:階|楼|f)$/.test(address.slice(prefix.length)))return [];
+    const anchor=result.ground?.points?.find(q=>q.id===id&&q.reference&&q.xy?.length===2);
+    return anchor?[{...anchor,label}]:[];
+  });
+  if(hosts.length===1)return hosts[0];
+}
 export function resultPlaces(result:StudioResult):StudioPlace[] {
   const {shape,requestId,at}=result;
   return shape.places.flatMap(([id,name,region,kind,summary,refs,local,x,y])=>{
@@ -148,11 +168,15 @@ export function resultPlaces(result:StudioResult):StudioPlace[] {
     if(!profile)return [];
     const geo=result.ground?.media.find(p=>p.id===id&&p.precise&&p.xy);
     const open=result.ground?.points?.find(q=>q.id===id);
-    const coords=open?.xy??geo?.xy ?? (x!==null&&y!==null && (x||y)?[x,y]:undefined);
-    const point:GoogleNotePoint={label:local||name,address:profile.address||[region,local||name].join(' ').trim(),kind,
-      ...(coords&&{lon:coords[0],lat:coords[1],openSource:open?.reference||geo?.geo||geo?.reference})};
+    const building=!open&&!geo&&/餐厅|餐馆|料理|食堂|咖啡|レストラン|飲食店|restaurant|cafe/i.test(kind)?
+      insideLodging(result,profile):undefined;
+    const coords=open?.xy??geo?.xy??building?.xy??(x!==null&&y!==null && (x||y)?[x,y]:undefined);
+    const venue=open?.venue&&fold(open.matched)===fold(local||name)&&!!profile.address&&
+      referenceSources(shape.sources,profile.sources+','+refs).some(v=>v[2]===open.reference);
+    const point:GoogleNotePoint={...(venue&&{venueRecord:true}),label:local||name,address:profile.address||[region,local||name].join(' ').trim(),kind,
+      ...(coords&&{lon:coords[0],lat:coords[1],openSource:open?.reference||geo?.geo||geo?.reference||building?.reference})};
     const key=fold(local||name)+'|'+fold(region||shape.area);
-    const pinLabel=open?.matched&&/ビューポイント|展望台|摄影点|拍摄点|観景台|观景点|viewpoint/i.test(open.matched)&&
+    const pinLabel=building?'按建筑定位 · '+building.label:open?.matched&&/ビューポイント|展望台|摄影点|拍摄点|観景台|观景点|viewpoint/i.test(open.matched)&&
       fold(open.matched)!==fold(local||name)?open.matched:undefined;
     return [{key,name,local:local||name,region:region||shape.area,kind,summary,profile,point,pinLabel,
       sources:referenceSources(shape.sources,profile.sources||refs),turn:requestId,at}];

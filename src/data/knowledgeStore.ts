@@ -145,6 +145,17 @@ export function mutateKnowledge(
 }
 
 /** Reapply only the edits made in this picker against the latest library on every CAS retry. */
+// Bookmarking is a library preference. It must not change text revisions,
+// the time of the author's last edit or the order of the recent list.
+export function setLibraryFavorite(noteId:string,marked:boolean) {
+  return mutateKnowledge(library=>{
+    const note=library.notes.find(v=>v.id===noteId);
+    if(!note||library.deletedNoteIds?.includes(noteId))throw Error('这篇笔记已不在笔记库中');
+    if(marked)note.libraryStarred=true;
+    else delete note.libraryStarred;
+  });
+}
+
 export function saveNoteGraphLinks(rootId: string, initialIds: readonly string[], selectedIds: readonly string[]) {
   const initial = new Set(initialIds);
   const selected = new Set(selectedIds);

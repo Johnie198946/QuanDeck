@@ -144,6 +144,7 @@ export interface GuideCrop {x:number;y:number;zoom:number}
 export interface GuideCoverSettings {coverId:string;albumId?:string;originalUrl?:string;crop:GuideCrop}
 
 export interface KnowledgeNote {
+  libraryStarred?: true;
   projectTripPlan?: import('./tripPlan').TripPlan;
   studio?: import('./travelStudio').Studio;
   ideaFlow?: import('./noteIdeaFlow').NoteIdeaFlow;

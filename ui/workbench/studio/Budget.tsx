@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {TripTable} from '../../../src/data/studioTable';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
-import {stayCaution,stayReferences,expenseType,money,priceBasis,sumExpenses,categoryTotals} from '../../../src/data/studioBudget';
+import {optionalCosts,stayCaution,stayReferences,expenseType,money,priceBasis,sumExpenses,categoryTotals} from '../../../src/data/studioBudget';
 import {travelDay,type Expense} from '../../../src/data/travelStudio';
 import {useStudio} from './context';
 
@@ -84,12 +84,15 @@ export function Budget({close}:{close:()=>void}){
     <div className="qds-dialog-scroll">
       <h3>{missing.length?'已有报价小计':'参考价小计'}</h3>
       <div className="qds-totals">
-        {totals.map(row=><div key={row.unit+row.currency}>
-          <small>{priceBasis[row.unit]} · {row.count} 笔</small><strong>{money(row)}</strong>
+        {totals.map(row=>{
+          const condition=optionalCosts(prices,row);
+          return <div key={row.unit+row.currency}>
+          <small>{priceBasis[row.unit]} · {row.count} 笔{condition?' · 含备用':''}</small><strong>{money(row)}</strong>
+          {condition&&<p className="qds-scenario">{condition}</p>}
           {categoryTotals(prices,row).map(t=><div className="qds-total-line" key={t.category}>
             <span>{expenseType[t.category]} · {t.count} 笔</span><span>{money(t)}</span>
           </div>)}
-        </div>)}
+        </div>})}
       </div>
       <p className="qds-meta">{stale?'日期已改，原报价不再计入。':prices.length?
         (allRails?'铁路 '+railCount+' / '+allRails+' 段有票价，其中 '+datedRails+' 段按日期查得。':'')+'待询价不计入。每人、每间和每车分开小计。':

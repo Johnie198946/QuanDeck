@@ -2,6 +2,7 @@ import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type Goog
 import type {TripDay,TripItem} from '../tripPlan';
 import {boardingMargin,isBoardingWait} from '../studioSchedule';
 import {tripItemMap} from './tripMapData';
+import {usableOpenPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
 import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode} from '../travelStudio';
@@ -15,6 +16,27 @@ export function pendingLocations(stops:GoogleNotePoint[]){
     else unique.push({point,count:1});
   }
   return unique;
+}
+// Walks without reliable pins still have a direction and an order. Match
+// both endpoints against a real leg, especially on the way back. Never
+// synthesize a walking time from the distance to the next available pin.
+export function walkSteps(items:TripItem[],path=dailyJourney(items)){
+  const missing=(p:GoogleNotePoint)=>!p.placeId&&!usableOpenPoint(p);
+  const rows:{item:TripItem;from?:GoogleNotePoint;to:GoogleNotePoint;stop:number}[]=[];
+  for(const item of items){
+    const stop=path.stopByItem.get(item.id),mode=item.journey?.mode;
+    if(stop==null||!['walk','visit'].includes(mode||''))continue;
+    const to=path.stops[stop];
+    if(mode==='visit'){
+      if(missing(to))rows.push({item,to,stop});
+      continue;
+    }
+    const from=path.stops[stop-1],leg=legsFor(item);
+    if(!from||leg.points.length!==2||!sameMapPlace(from,leg.points[0])||!sameMapPlace(to,leg.points[1]))continue;
+    if(missing(from)||missing(to))rows.push({item,from,to,stop});
+  }
+  const connected=new Set(rows.flatMap(row=>row.from?[row.stop-1,row.stop]:[]));
+  return rows.filter(row=>connected.has(row.stop));
 }
 function shortWalk(a:GoogleNotePoint,b:GoogleNotePoint){
   if(a.lat==null||a.lon==null||b.lat==null||b.lon==null)return false;

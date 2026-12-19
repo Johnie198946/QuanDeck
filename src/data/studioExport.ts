@@ -6,7 +6,7 @@ import {publicImageLink} from './outcomePictures';
 import {travelMapsUrl} from './travelRoute';
 import {tripChecks} from './studioConnections';
 import {tripRows,csvTravel,byItem,type TripTable} from './studioTable';
-import {stayCaution,stayReferences,money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
+import {optionalCosts,stayCaution,stayReferences,money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
 
 const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
@@ -20,7 +20,7 @@ function costIndex({ledger:{prices,missing,totals,passes}}:TripTable){
     '<details><summary>逐段核对</summary>'+p.details.map(r=>'<small>'+esc(r.day)+' · '+esc(r.label)+'　'+r.low.toLocaleString()+'　'+(r.included?'覆盖':'另付')+'</small>').join('')+'</details>'+
     p.windows.map(w=>'<small>'+esc(w.start)+' 至 '+esc(w.end)+' · '+w.count+' 段 · 覆盖 '+esc(p.currency)+' '+w.covered.toLocaleString()+' · 另付 '+w.extra.toLocaleString()+' · 共 '+w.withPass.toLocaleString()+' · 比单买 '+(w.ratio>0?'+':'')+(w.ratio*100).toFixed(1)+'%</small>').join('')+'</details>').join('');
   return '<aside class="ledger"><b>费用参考</b>'+
-    totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔</p>'+
+    totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔'+(optionalCosts(prices,x)?'（含备用）':'')+'</p>'+para(optionalCosts(prices,x))+
       categoryTotals(prices,x).map(t=>'<small>'+expenseType[t.category]+' · '+t.count+' 笔　'+esc(money(t))+'</small>').join('')).join('')+
     '<small>分币种、按计费单位小计。待询价、通票备选和自选消费未计入。</small>'+
     (stays.length?'<p><b>住宿试算</b></p>'+stays.map(r=>'<small>'+esc(r.title)+'　'+link('来源 ↗',r.url)+'</small>'+
@@ -48,6 +48,10 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
   if(format==='md'){
     const {ledger,rows}=report;
     const cite=(url?:string)=>url&&publicImageLink(url)?' · <'+url+'>':'';
+    const scenarios=ledger.totals.flatMap(x=>{
+      const note=optionalCosts(ledger.prices,x);
+      return note?['- '+priceBasis[x.unit]+' · '+note+' · 含备用 '+money(x)]:[];
+    });
     const prices=ledger.prices.map(x=>'- '+x.day+' · '+expenseType[x.category]+' · '+x.label+
       ' · '+money(x)+' / '+priceBasis[x.unit]+' · '+x.note+cite(x.source));
     const comparison=ledger.passes.map(p=>'- '+p.name+' · '+p.start+' 至 '+p.end+' · 单买 '+p.currency+' '+p.single+
@@ -63,7 +67,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
     return ['# '+title,body,section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
-      section('费用依据',prices),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
+      section('费用依据',[...scenarios,...prices]),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
   const chapters=plan?.days.map((d,i)=>{
     const {stops,route,visitIds}=dailyJourney(d.items);
@@ -75,7 +79,9 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     const key=stops.map((p,k)=>{
       const target=rows[k];
       const visit=target>=0?'<a href="#day'+i+'-item'+target+'" aria-label="第 '+(k+1)+' 站 '+esc(p.label)+'">'+esc(p.label)+'</a>':esc(p.label);
-      return '<li>'+visit+' <span>'+link('地图 ↗',travelMapsUrl(p))+'</span></li>';
+      const pin=details.get(d.items[target])?.position;
+      const building=pin?.pinLabel?.startsWith('按建筑定位')&&pin.point.label===p.label;
+      return '<li>'+visit+(building?' <small>'+esc(pin?.pinLabel)+'</small>':'')+' <span>'+link('地图 ↗',travelMapsUrl(p))+'</span></li>';
     }).join('');
     const parts=d.items.map((item,k)=>{
       const j=item.journey,t=item.visitTime,href=directions(item);

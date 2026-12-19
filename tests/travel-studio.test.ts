@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {mutateKnowledge,readKnowledge} from '../src/data/knowledgeStore';
+import {mutateKnowledge,readKnowledge,setLibraryFavorite} from '../src/data/knowledgeStore';
 import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,setStudioPlan,
   startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,canSync} from '../src/data/studioStore';
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
   draftDayLabel,draftRailLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
-import {dailyJourney,pendingLocations,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
+import {dailyJourney,walkSteps,pendingLocations,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint,stopSequence,singlePinJourney} from '../src/data/maps/publicTrip';
 import {onward,tripChecks} from '../src/data/studioConnections';
-import {budgetFor,checkedService,categoryTotals,stayReferences} from '../src/data/studioBudget';
+import {budgetFor,checkedService,categoryTotals,stayReferences,optionalCosts} from '../src/data/studioBudget';
 import {mapRequest} from '../src/data/maps/documentMapRoutes';
 import {availableTime,overlaps,plannedVisits,routeArrival,scheduleEntry,rideConflict,reviseRide} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
@@ -65,6 +65,7 @@ async function run(){
   const stationOnly=structuredClone(data);
   stationOnly.shape.days[0].events=[
     ['09:20','10:00','visit','拍车站建筑','东岸駅','东岸駅','站房外观，本段不预设拍摄列车。','A','s','plan','',''],
+    ['11:00','11:30','visit','站外短拍雪景','东岸駅','东岸駅','不进站台拍车，也不以停站列车为拍摄目标。','A','s','plan','',''],
     ['12:30','13:10','visit','列车摄影','东岸駅','东岸駅','拍摄发车。','A','s','plan','入站费用待查','']];
   stationOnly.review={issues:[],changed:[],done:true,left:stationOnly.shape.days[0].events.map(e=>({
     kind:'stationPhoto',day:1,why:'「'+e[3]+'」需要到发时间',level:3}))};
@@ -125,6 +126,23 @@ async function run(){
   assert.equal(many.stopByItem.get(lunch.id),2);
   assert.equal(many.stopByItem.get(revisit.id),5);
   assert.equal(many.stops.length,6);
+  const repeats=structuredClone(data);
+  repeats.shape.days=[stationOnly.shape.days[0],stationOnly.shape.days[0]];
+  repeats.review={issues:[],changed:[],done:true,left:[{kind:'repeatWalk',day:2,comparedDay:1,why:'重复拍摄',level:4}]};
+  const duplicateWalkPlan=planFromResult(repeats);
+  assert.ok(tripChecks(duplicateWalkPlan,repeats).some(v=>v.why==='重复拍摄'));
+  duplicateWalkPlan.days[0].items[0].visitTime!.start='08:15';
+  assert.ok(!tripChecks(duplicateWalkPlan,repeats).some(v=>v.why==='重复拍摄'));
+  const a={label:'森林站',lon:139,lat:38,openSource:'https://www.openstreetmap.org/node/1'};
+  const b={label:'步道台阶'},c={label:'林间机位'};
+  const walkLeg=(id:string,from:typeof b,to:typeof b|typeof a,mode:'walk'|'visit'='walk')=>({...parkVisit,id,
+    journey:{...parkVisit.journey!,mode},map:{from,to,mode:'walking' as const,stops:mode==='walk'?[from,to]:[from]}});
+  const walk=[walkLeg('in',a,b),walkLeg('climb',b,c),walkLeg('photo',c,c,'visit'),walkLeg('down',c,b),walkLeg('out',b,a)];
+  assert.deepEqual(walkSteps(walk).map(x=>[x.item.id,x.stop,x.to.label]),[
+    ['in',1,b.label],['climb',2,c.label],['photo',2,c.label],['down',3,b.label],['out',4,a.label]]);
+  assert.deepEqual(walkSteps([walkLeg('idle',b,b,'visit')]),[]);
+  assert.deepEqual(walkSteps([walkLeg('pin',a,{...a,label:'海岸站',lat:39})]),[]);
+  assert.deepEqual(walkSteps([outbound]),[]);
   assert.equal(p.days[0].items[0].journey?.placeKey,'西岸駅|湾区');
   const layers=publicTripLayers(route.route!);
   assert.deepEqual(layers.pins.map(p=>p.visits),[[0,4],[1,3],[2]]);
@@ -228,11 +246,18 @@ async function run(){
   assert.equal(current.title,data.shape.title);
   assert.equal(current.body,manualBody(current.projectTripPlan!,data));
   assert.equal(current.studio?.turns[0].applied,true);
+  await setLibraryFavorite(n.id,true);
+  assert.deepEqual(await read(),{...current,libraryStarred:true});
+  await assert.rejects(setLibraryFavorite('missing',true),/不在笔记库/);
   await undoDraft(current);current=await read();
   assert.equal(current.body,'看日落');assert.equal(current.projectTripPlan,undefined);
   await applyDraft(current,turn.id);
   await setFavorite(n.id,points[2].key,true);await setFavorite(n.id,points[2].key,true);
   current=await read();assert.equal(current.studio?.favorites.length,1);
+  assert.equal(current.libraryStarred,true);
+  await setLibraryFavorite(n.id,false);
+  current=await read();assert.equal(current.libraryStarred,undefined);
+  assert.equal(current.studio?.favorites.length,1);
   assert.match(studioContext(current),/用户想去.*公园/);
   const item=placeItem(points[2]);item.title='=SUM(A1:B1)';item.body='<script>bad()</script>';
   await assert.rejects(scheduleItem(current,item,0,'09:05',20),/已有安排/);
@@ -484,11 +509,52 @@ async function run(){
 run().catch(err=>{console.error(err);process.exitCode=1});
 
 {
+  const caseHotel=structuredClone(data);
+  const {places,profiles}=caseHotel.shape;
+  places.push(['h','星野ホテル','星野市','酒店','','s','星野ホテル',null,null,'',''],
+    ['f','雪山料理','星野市','餐厅','','s','雪山料理',null,null,'','']);
+  profiles.push({...profile('h'),address:'星野市駅前町5番25号'},{...profile('f'),address:'星野市駅前町5-25 星野ホテル 4階'});
+  caseHotel.ground!.points!.push({id:'h',name:'星野ホテル',matched:'星野ホテル',labels:['星野ホテル'],xy:[140,36],reference:src});
+  const meal=()=>resultPlaces(caseHotel).at(-1)!;
+  assert.equal(meal().point.lon,140);
+  assert.match(meal().pinLabel!,/按建筑定位/);
+  const pos=profiles.at(-1)!;
+  pos.address='星野市駅前町5-26 星野ホテル4階';
+  assert.equal(meal().point.lon,undefined);
+  pos.address='星野市駅前町5-25 星野ホテル別館4階';
+  assert.equal(meal().point.lon,undefined);
+  pos.address='星野市駅前町5-25 星野ホテル4階';
+  caseHotel.ground!.points!.push({id:'f',name:'雪山料理',matched:'雪山料理',labels:['雪山料理'],xy:[140.0002,36],reference:src});
+  assert.equal(meal().point.lon,140.0002);assert.equal(meal().pinLabel,undefined);
+  assert.ok(!usableOpenPoint(meal().point));
+  caseHotel.ground!.points!.at(-1)!.venue=true;
+  const point=meal().point;
+  assert.ok(usableOpenPoint(point));
+  for(const openSource of ['https://maps.google.com/','https://www.google.co.jp/maps','https://host/?q="','file:///a'])
+    assert.ok(!usableOpenPoint({...point,openSource}));
+  caseHotel.shape.sources=[];
+  assert.ok(!usableOpenPoint(meal().point));
+  const ticket={category:'ride' as const,key:'test',i:0,k:1,day:'2027-01-23',label:'巴士',source:src,
+    low:850,high:850,currency:'JPY',unit:'person' as const,note:'仅执行备用时计入。'};
+  const quotes=[ticket,{...ticket,k:2,note:'单程。天气备用日仍需乘车。'},{...ticket,unit:'car' as const}];
+  assert.equal(optionalCosts(quotes,ticket),'不启用备用安排 JPY 850 · 01/23 备用另加 JPY 850');
+  assert.equal(optionalCosts([quotes[1]],ticket),'');
+  assert.equal(optionalCosts([{...ticket,category:'stay'}],ticket),'');
+}
+{
   const base={key:'d1_stay',i:0,k:-1,category:'stay' as const,day:'2027-02-01',label:'駅前店',
     leadUrl:'https://example.com/rooms',lead:'经济单人间官网每室每晚6,000日元起，含税。指定日未确认。'};
   const lodging=Array.from({length:7},(_,i)=>({...base,i,day:travelDay(base.day,i)}));
   assert.equal(stayReferences(lodging)[0].amount,'JPY 42,000 起');
   assert.equal(stayReferences(lodging)[0].nights,7);
+  const fixed=lodging.map(p=>({...p,lead:'单人入住，每室每晚 6200 日元，含消费税。',
+    nightly:{low:6200,high:6200,unit:'room' as const,room:'电梯旁（禁烟）'}}));
+  assert.equal(stayReferences(fixed)[0].amount,'JPY 43,400');
+  assert.match(stayReferences(fixed)[0].title,/电梯旁/);
+  fixed[4].nightly.room='标准房';
+  assert.equal(stayReferences(fixed).length,3);
+  assert.deepEqual(stayReferences([{...fixed[0],lead:'单人入住，每人每晚 6200 日元'}]),[]);
+  assert.deepEqual(stayReferences([{...base,lead:'不计入试算。'+base.lead}]),[]);
   assert.equal(stayReferences(lodging.filter(r=>r.i!==2)).length,2);
   assert.deepEqual(stayReferences([base,base]),[]);
   assert.deepEqual(stayReferences([{...base,category:'meal'}]),[]);

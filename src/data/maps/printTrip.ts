@@ -1,5 +1,5 @@
 import type {GoogleNoteRoute} from '../noteMap';
-import {publicTripLayers,stopSequence,singlePinJourney,associationRecord,lodgingRecord,railSource,railCredit,railLicence} from './publicTrip';
+import {publicTripLayers,stopSequence,singlePinJourney,associationRecord,lodgingRecord,venueSource,railSource,railCredit,railLicence} from './publicTrip';
 
 type Mark={x:number;y:number;cx:number;cy:number;visits:number[]};
 
@@ -59,7 +59,9 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
   }
   const dx=right-left,dy=top-bottom;
   const railway=paths.some(p=>p.railway)||route.stops?.some(p=>p.openSource===railSource);
-  const directory=(route.stops?.some(p=>associationRecord(p.openSource))?'　<a href="https://www.japan47go.travel/" rel="noreferrer">JAPAN 47 GO</a>':'')+
+  const venues=[...new Set(route.stops?.flatMap(p=>venueSource(p)||[]))];
+  const directory=venues.map((src,i)=>'　<a href="'+src+'" rel="noreferrer">店铺地址'+(venues.length>1?i+1:'')+'</a>').join('')+
+    (route.stops?.some(p=>associationRecord(p.openSource))?'　<a href="https://www.japan47go.travel/" rel="noreferrer">JAPAN 47 GO</a>':'')+
     (route.stops?.some(p=>lodgingRecord(p.openSource))?'　<a href="https://travel.rakuten.co.jp/" rel="noreferrer">楽天トラベル</a>':'');
   const attribution=railway?`　<a href="${railSource}" rel="noreferrer">${railCredit}</a> · <a href="${railLicence}" rel="noreferrer">CC BY 4.0</a>`:'';
   const scale=Math.min((width-108)/Math.max(.001,dx),(height-60)/Math.max(.001,dy));

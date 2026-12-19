@@ -1,3 +1,4 @@
+import {diningPoint} from './travel-directory.mjs';
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
 import {bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
@@ -358,7 +359,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     if(url&&origin)candidates.push({url,page:origin,caption:p[1]});
     if(wiki?.image&&wiki.credit)candidates.unshift({url:wiki.image,page:wiki.credit.page,caption:(wiki.scene?'从观景区看 '+wiki.matched:p[1])+(wiki.season==='winter'?' · 冬景':''),
       credit:wiki.credit.author,license:wiki.credit.license,lic:wiki.credit.lic});
-    return {id,p,sites,wiki,candidates,photos:[],keys:new Set(),hashes:new Set()};
+    return {id,p,profile,sites,wiki,candidates,photos:[],keys:new Set(),hashes:new Set()};
   });
   const reads=new Map();
   const pages=[...new Set(found.flatMap(x=>x.sites))].slice(0,40);
@@ -401,6 +402,6 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     x.photos.push(c);
     progress(++count);
   });
-  return found.map(x=>({id:x.id,candidates:[...(x.views||[]),...(x.property||[])],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
+  return found.map(x=>({id:x.id,point:diningPoint(x.p,x.profile,shape.sources,reads),candidates:[...(x.views||[]),...(x.property||[])],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
     .map(({url,page,credit,caption,license,lic})=>({url,page,credit:credit||new URL(page).hostname,caption:caption||x.p[1],license,lic}))}));
 }

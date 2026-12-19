@@ -14,6 +14,11 @@ export function propertyGallery(href){
     u.host==='hotel.travel.rakuten.co.jp'?u.pathname.match(/^\/(?:hotelinfo\/plan|hinfo)\/(\d+)(?:\/|$)/)?.[1]:'';
   return identifier.test(hotel)?'https://travel.rakuten.co.jp/HOTEL/'+hotel+'/gallery.html':'';
 }
+export const roomPlanURL=/^https:\/\/hotel\.travel\.rakuten\.co\.jp\/(?:hotelinfo\/plan\/[1-9]\d{1,7}|PLAN\/[1-9]\d{1,7}\/[1-9]\d{1,9})\/?$/;
+export async function readRoomPlan(page,signal,request=fetch){
+  if(typeof page!=='string'||!roomPlanURL.test(page))throw Error('房型链接无效。');
+  return readPropertyPage(page,signal,request);
+}
 export async function readPropertyGallery(page,signal,request=fetch){
   if(!page||page!==propertyGallery(page))throw Error('未找到所选旅馆的相册。');
   return readPropertyPage(page,signal,request);

@@ -70,9 +70,23 @@ function shuttleGap(e,d,date){
  return '请查接送是否只配合列车、营业时段、预约期限与最迟联系日期。只写提前确认不够。未公布就注明截止待核并给出不用接送的备选。';
 }
 
+// Retrying a weather-sensitive shoot is useful. Changing the wording of
+// the same walk on another day without a trigger or a new subject isn't.
+function walkingShoot(events,request){
+ if(!visualRequest.test(request)||/每天都|每天.{0,6}同一|反复拍|重复拍|多次拍|连续.{0,3}天拍|专门休息|留白|休整日|随意安排/.test(request)||
+    events.some(e=>!['walk','visit'].includes(e?.[2])))return;
+ const stops=events.filter(e=>e[2]==='visit'&&!/^(?:早餐|午餐|晚餐|候车|确认|打包|寄存|退房|办理入住|回酒店|回旅馆|整理|购物)/.test(e[3]));
+ if(!stops.length||!stops.some(e=>/摄影|构图|取景|拍摄|机位|拍.{0,4}(?:火车|列车|站房|车站|雪景)/.test(e[3])))return;
+ if(stops.some(e=>!e[5]&&!e[7]||/补拍|仅在|前次未|若.{0,16}(?:改|取消|未拍)|(?:大雪|恶劣天气).{0,5}备选/.test(e[3]+e[6])))return;
+ const times=stops.map(e=>minutes(e[0]));
+ if(times.includes(null))return;
+ const keys=stops.map(e=>String(e[5]||e[7]).normalize('NFKC').replace(/[\s・]/g,'').toLowerCase());
+ return {key:JSON.stringify(keys),times};
+}
+
 export function planAudit(plan,request,evidence={}){
  const ds=array(plan?.days),slips=[],daysOff=new Set(array(evidence?.holidays).map(h=>h.day));
- const put=(kind,index,why,level=2)=>slips.push({kind,day:index==null?0:index+1,why,level});
+ const put=(kind,index,why,level=2,comparedDay)=>slips.push({kind,day:index==null?0:index+1,why,level,...(comparedDay&&{comparedDay})});
  const dayCount=requestedDays(request);
  if(!ds.length||!Number.isFinite(Date.parse(plan.start+'T12:00Z'))){put('empty',null,'缺少日程或出发日',100);return slips}
  const pinned=request.match(/^已选日期 (\d{4}-\d\d-\d\d) 起 /m)?.[1];
@@ -96,7 +110,7 @@ export function planAudit(plan,request,evidence={}){
   });
   if(!ok)put('wholeDay',mark<0?null:mark,'整天购物没有落实。前一天就到达购物城市并住下，购物日从上午至 17:00 后，安排午餐和行李，前后各住一晚。除非用户明确要求，将机场手续和跨城移动放到另外一天。必要时改短备用日，连同前一晚的住宿和次日接驳一起改。',40)
  }
- const counted=new Set(),shoots=new Map();
+ const counted=new Set(),shoots=new Map(),walks=new Map();
  for(const [i,d] of ds.entries()){
   const events=array(d?.events),travel=events.filter(e=>moving.test(e?.[2]));
   if(!events.length||!d?.name)put('day',i,'当天缺少活动或标题。',15);
@@ -106,6 +120,14 @@ export function planAudit(plan,request,evidence={}){
   if(i>0&&i<ds.length-1&&!flexible&&events.length>0&&events.every(e=>e?.[2]==='visit'&&
     /^(?:整理(?:照片|行李|装备)|确认(?:返程|航班|机票|车票)|返程准备|自由休息|自由活动|在酒店休息|酒店休息|等待返程)/.test(e[3])))
     put('idle',i,'全天只有行前整理或休息。请回到用户明确想做的事，优先留给天气备选或重试窗口，并写清地点、往返与放弃条件。不要另加无关景点。',4);
+  const walk=i>0&&i<ds.length-1&&!flexible&&walkingShoot(events,request);
+  if(walk){
+    const previous=walks.get(walk.key);
+    if(previous&&walk.times.every((t,k)=>Math.abs(t-previous.times[k])<=45)&&
+       !/补拍|天气备选日|天气备用日|重拍|备用拍摄/.test(d.name))
+      put('repeatWalk',i,'与第 '+(previous.i+1)+' 天的步行拍摄地点、顺序和时段相同。优先查另一个符合意愿的实拍地点及可靠往返。若只能重拍，注明何时启用、未启用时的安排，避免只换标题或镜头。',4,previous.i+1);
+    else walks.set(walk.key,{i,times:walk.times});
+  }
   if(!d?.base&&i<ds.length-1)put('stay',i,'缺少当晚住宿区域。');
   const w=new Date(when(plan.start,i)+'T12:00Z').getUTCDay(),hol=w===0||daysOff.has(when(plan.start,i));
   let bookingFlag=false;

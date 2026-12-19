@@ -66,9 +66,13 @@
 @media(prefers-reduced-motion:reduce){.qr-desk-drawer[open]{animation:none}}
 @media(max-height:528px){.qr-library-rail{overflow:auto;scrollbar-width:none}}
 @media(max-width:600px){
- .qd-product-shell:has(> .qr-library-rail){grid-template-columns:minmax(0,1fr);grid-template-rows:auto 61px}
- .qd-product-shell .qr-library-rail{position:fixed;inset:auto 0 0;flex-direction:row;justify-content:space-evenly;border:0;border-top:1px solid var(--rail-rule);width:100%;height:61px;gap:4px;padding:5px 8px}
- .qd-product-shell:has(> .qr-library-rail)>.qd-product-main{padding-bottom:61px}
+ .qd-product-shell:has(> .qr-library-rail){--qr-bar-height:61px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 61px}
+ /* The fixed bottom rail already has a matching inset on the main pane. */
+ .qd-notes-shell:has(> .qr-library-rail):has(.qds-work){grid-template-rows:auto}
+ .qd-notes-shell:has(> .qr-library-rail):has(.qds-work) #qd-page-content{height:calc(100dvh - var(--qr-bar-height))}
+ .qd-notes-shell:has(.qds-work[data-focus])>.qr-library-rail{visibility:hidden}
+ .qd-product-shell .qr-library-rail{position:fixed;inset:auto 0 0;flex-direction:row;justify-content:space-evenly;border:0;border-top:1px solid var(--rail-rule);width:100%;height:var(--qr-bar-height,61px);gap:4px;padding:5px 8px}
+ .qd-product-shell:has(> .qr-library-rail)>.qd-product-main{padding-bottom:var(--qr-bar-height)}
  .qd-product-shell .qr-library-rail :is(nav button,.qd-rail-report){flex:1;flex-direction:column;gap:3px;height:49px;border-radius:11px;font-size:11px;white-space:nowrap}
  .qd-product-shell .qr-library-rail :is(nav button>span:nth-child(2),.qd-rail-report>span){display:inline}
  .qr-library-rail :is(nav button,.qd-rail-report)[aria-current]::before,.qr-rail-line,.qd-product-shell .qr-library-rail .qd-rail-footer{display:none}

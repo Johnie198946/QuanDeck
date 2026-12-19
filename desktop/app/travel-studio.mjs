@@ -4,6 +4,7 @@ import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
 import {readTravelReceipt,publicLink} from './travel-receipt.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
+import {checkRoomPlans} from './travel-room-rates.mjs';
 import {alignRail} from './travel-connections.mjs';
 import {enrich,japanStation} from './travel-evidence.mjs';
 import {railTracks} from './travel-track.mjs';
@@ -169,6 +170,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
         }catch{guard()}
       }
       result.budget.missing=incompleteExpenses(tasks,result.budget,answer,shape);
+      await checkRoomPlans(result.budget.missing,signal).catch(()=>{guard()});
     }
   }
   if(shape.places.length){
@@ -178,6 +180,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     const unavailable=new Map();
     for(const p of shape.profiles){
       const album=galleries.find(v=>v.id===p.id);
+      if(album?.point?.id===p.id&&!ground.points?.some(x=>x.id===p.id))(ground.points??=[]).push(album.point);
       const confirmed=album?.photos||[];
       const direct=pictureCandidates([...(album?.candidates||[]).slice(0,7),...p.photos,...(album?.candidates||[]).slice(7)],confirmed);
       p.photos=confirmed;

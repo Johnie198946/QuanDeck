@@ -12,6 +12,8 @@ export interface GoogleNotePoint {
   receiptPhotos?: string[];
   /** Independently matched public coordinate. Never derive this from a map session. */
   openSource?:string;
+  /** Matched public establishment name, address and geography in a referenced page. */
+  venueRecord?:boolean;
 }
 
 /** A thumbnail is a temporary provider URL for this search, never saved in the itinerary. */
