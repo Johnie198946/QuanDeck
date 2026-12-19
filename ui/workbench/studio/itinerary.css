@@ -1,5 +1,5 @@
 /* Format-specific layout shared by the itinerary, calendar and transit pages. */
-.qds-work .qds-heading{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.qds-work .qds-heading{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:14px;flex-wrap:wrap;margin-bottom:17px}
 .qds-work .qds-heading>h2{font-size:clamp(24px,3.2cqw,34px);font-weight:680;letter-spacing:-.035em;line-height:1.28;min-width:0;color:var(--qr-copy)}
 .qds-work .qds-btn{display:inline-flex;gap:7px;align-items:center;justify-content:center;padding:7px 15px;min-height:36px;white-space:nowrap;background:var(--qr-surface);color:var(--qr-copy);border:1px solid var(--qds-line);border-radius:99px;font-size:13px;font-weight:520}
 .qds-work .qds-btn:enabled:hover{background:var(--qr-canvas)}
@@ -12,11 +12,12 @@
 .qds-run>aside p{font-size:13px;color:var(--qr-note);margin:8px 0}
 .qds-run>aside .qds-text{color:var(--qr-ink);padding:0}
 .qds-summary-link{display:flex;gap:7px;align-items:center;width:100%;font-weight:590}.qds-summary-link svg:last-child{margin-left:auto}
-.qds-run .qds-transit-summary,.qds-scroll[data-view=guide] .qds-transit-summary{margin:5px 0 6px}
-:is(.qds-run,.qds-scroll[data-view=guide]) .qds-transit-summary button{min-height:68px;padding:12px 20px;border-radius:17px;font-size:14px;gap:14px}
+.qds-run .qds-transit-summary{margin:5px 0 17px}
+:is(.qds-run,.qds-scroll[data-view=guide]) .qds-transit-summary button{min-height:68px;padding:13px 17px;border-radius:15px;font-size:13px;line-height:1.45;gap:12px;background:#f2f5f7;color:#2b4054}
+:is(.qds-run,.qds-scroll[data-view=guide]) .qds-transit-summary button:not([data-status]) em{font-size:11px;font-weight:590;line-height:1.45}
 .qds-run .qds-transit-summary button>span{flex-direction:column;align-items:start;gap:2px}
 .qds-work .qds-days-nav{position:sticky;top:0;z-index:3;gap:6px;padding:10px 0 12px;background:#fffe;backdrop-filter:blur(12px);border-bottom:1px solid var(--qds-line)}
-.qds-days-nav button:not([aria-pressed=true]){background:#f5f5f4}.qds-days-nav button{border-color:transparent}
+.qds-days-nav button:not([aria-pressed=true]){background:#f5f5f4}.qds-days-nav button{border:0;padding:7px 15px;font-size:13px;line-height:1.45;font-weight:540}
 .qds-agenda-day{padding:19px 0 12px;border-bottom:1px solid var(--qds-line);scroll-margin-top:39px}
 .qds-agenda-day>.qds-section-head{margin-bottom:11px}
 .qds-agenda-day>.qds-section-head button:first-child{display:inline-flex;align-items:center;gap:9px;flex:none;line-height:1.55}
@@ -65,11 +66,11 @@
 .qds-atlas .qd-public-trip .qr-map-zoom{top:16px;right:17px;bottom:auto;height:auto}
 .qds-atlas{--route-top:100px;--route-bottom:147px;--route-edge:97px}
 .qds-atlas .qd-public-trip .qd-pending-points{display:none}
-.qds-map-head{position:absolute;top:16px;left:14px;right:70px;display:flex;align-items:center;gap:10px;pointer-events:none}
+.qds-map-head{position:absolute;top:16px;left:14px;right:60px;display:flex;align-items:center;gap:10px;pointer-events:none}
 .qds-map-head>*{pointer-events:auto;box-shadow:0 4px 16px #2829211b,0 1px 5px #23212510}
-.qds-map-head .qds-btn{min-height:39px;border:0}
-.qds-map-tabs{display:flex;position:relative;overflow:auto hidden;scrollbar-width:none;border-radius:99px;background:var(--qr-surface);padding:3px;gap:3px}
-.qds-map-tabs button{flex:none;white-space:nowrap;padding:6px 13px;min-height:33px;font-weight:540;font-size:13px;border-radius:99px}
+.qds-map-head .qds-btn{min-height:39px;border:0;padding-inline:16px}
+.qds-map-tabs{display:flex;position:relative;overflow:auto hidden;scrollbar-width:none;border-radius:99px;background:var(--qr-surface);padding:4px;gap:2px}
+.qds-map-tabs button{flex:none;white-space:nowrap;padding:6px 12px;min-height:31px;line-height:1.45;font-weight:540;font-size:13px;border-radius:99px}
 .qds-map-tabs button:hover{background:var(--qr-hover)}.qds-map-tabs button[aria-pressed=true]{background:var(--qr-copy);color:var(--qr-surface)}
 .qds-map-card{position:absolute;bottom:26px;left:50%;translate:-50%;display:flex;align-items:center;gap:12px;width:min(calc(100% - 30px),560px);background:var(--qr-surface);border-radius:22px;padding:11px;box-shadow:0 12px 36px #2526202b,0 2px 6px #2321250f}
 .qds-map-card .qds-card-link{display:flex;gap:12px;min-width:0;flex:1;text-align:left;align-items:center}
@@ -119,9 +120,10 @@
 .qds-work .qds-explore .qds-empty,.qds-work .qds-ideas .qds-empty{padding:26px;background:#f8f8f8;min-height:245px;border-radius:19px;color:var(--qr-ink);justify-content:center}
 .qds-work .qds-ideas .qds-empty{background:var(--qr-surface);border:1px solid var(--qds-line);min-height:233px}
 .qds-work .qds-empty p{font-size:13px;color:var(--qr-note)}
-.qds-work .qds-lookup{display:grid;gap:13px;min-height:117px;border-radius:19px;border:1px solid var(--qds-line);box-shadow:var(--qds-shadow);padding:17px 19px}
-.qds-lookup label{display:flex;align-items:center;gap:15px}
-.qds-work .qds-lookup input{flex:1;font-size:16px;min-width:0;border:0;outline:0}
+.qds-work .qds-lookup{display:grid;gap:12px;min-height:117px;border-radius:19px;border:1px solid var(--qds-line);box-shadow:var(--qds-shadow);padding:15px 19px 18px}
+.qds-lookup label{display:flex;align-items:center;gap:12px;min-height:36px}
+.qds-work .qds-lookup .qds-actions .qds-btn{min-height:34px;padding-block:5px}
+.qds-work .qds-lookup input{flex:1;min-height:36px;font-size:16px;min-width:0;border:0;outline:0}
 .qds-lookup .qds-actions a{font-size:13px;gap:7px;color:var(--qr-ink);background:var(--qr-surface);border:1px solid var(--qds-line)}
 .qds-lookup .qds-actions a:first-child>svg:first-child{color:var(--qr-coral)}
 .qds-ideas .qds-topics{margin-top:14px;padding:0;gap:9px}
