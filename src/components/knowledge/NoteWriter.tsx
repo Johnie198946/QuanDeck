@@ -8,6 +8,10 @@ import {BlockMenu,blockMarkdown,blockNode,noteIdeaCards,findIdeaPassage,hydrateB
 import { removeOutputFile } from '../../data/outputFiles';
 import { KNOWLEDGE_FILES } from '../../data/knowledgeNotes';
 import { desktopHost } from '../../integration/desktop';
+import {readableDocument} from '../../data/documentText';
+import {HeadingMenu} from './HeadingMenu';
+import {CardButton} from './SentenceMaker';
+import {useWriterSentence} from './WriterSentence';
 import { ReviewFormatBar } from '../../../ui/workbench/ReviewFormatBar';
 import { useDoubleEnter } from '../../../ui/workbench/useDoubleEnter';
 import { useReadingDetail, ReadingCover } from '../../../ui/workbench/ReadingDetailContext';
@@ -171,7 +175,7 @@ function markdown(node: Node): string {
   }
 }
 export const writerBody = (editor: HTMLElement) => markdown(editor).replace(/\n{3,}/g, '\n\n').trim();
-export const plainNoteBody = (value: string) => value
+export const plainNoteBody = (value: string) => readableDocument(value)
   .replace(/(?<=[*~])<!-- -->(?=[*~])/gu, '')
   .replace(/\[([^\]]*)\]\(<(https?:\/\/[^>]+)> "预览卡片"\)/g, '$1（$2）')
   .replace(/(?<!!)\[([^\]]*)\]\(attachment:[^)]+\)/g, '[附件 $1]')
@@ -378,7 +382,7 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     setRange(range);
     capture();
   }
-  function replaceBlock(node:HTMLElement, replacement?:string) {
+  function replaceBlock(node:HTMLElement, replacement?:string,plain?:string) {
     if (disabled || !content.current?.contains(node)) return;
     const selection=document.createRange();
     // Chromium needs editable endpoints to delete a non-editable block via the native undo stack.
@@ -389,7 +393,8 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     selection.setStart(before,0);
     selection.setEnd(after,after.length);
     setRange(selection);
-    if (replacement) {
+    if (plain!==undefined) document.execCommand('insertText',false,plain);
+    else if (replacement) {
       const next=node.cloneNode(false) as HTMLElement;
       delete next.dataset.instance;
       next.dataset.qdBlock=replacement;
@@ -406,6 +411,8 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
   const [linkError, setLinkError] = useState(false);
   const [clipboardMessage, setClipboardMessage] = useState('');
+  const cards=useWriterSentence({root:content,lastRange,disabled,restore:setRange,capture,body:()=>writerBody(content.current!),warn:setClipboardMessage});
+  const textStyles=()=> <HeadingMenu style={paragraphStyle} change={tag=>format('formatBlock',tag)} disabled={disabled}/>;
   useEffect(() => {
     if (!clipboardMessage) return;
     const timer = setTimeout(() => setClipboardMessage(''),3500);
@@ -843,9 +850,8 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
           <button type="button" aria-label="格式刷" title="格式刷 · 复制文字格式" aria-pressed={!!brush} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={toggleBrush}><Icon name="paintbrush" size={17} /></button>
         </div>
         <div className="qd-writer-tools">
-          <select aria-label="段落样式" value={paragraphStyle} onChange={event => format('formatBlock', event.target.value)}>
-            <option value="" disabled>混合样式</option><option value="p">正文</option><option value="h2">标题 1</option><option value="h3">标题 2</option><option value="blockquote">引用</option>
-          </select>
+          {textStyles()}
+          <CardButton open={cards.open} disabled={disabled} compact/>
           {([['bold', '加粗', 'B'], ['italic', '斜体', 'I'], ['strikeThrough', '删除线', 'S']] as const).map(([command, label, glyph]) =>
             <button key={command} type="button" aria-pressed={formatState[command]} className={'qd-writer-' + command} aria-label={label} title={label} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{glyph}</button>)}
         </div>
@@ -875,6 +881,7 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     <div ref={seed} data-note-source hidden aria-hidden="true">
       <NoteSource text={indexedText} legacyRoutes={legacyRoutes} answerStarts={answerStarts} />
     </div>
+    {cards.maker}
     {readingDetail && placeWriter.dialog}
     <div className="qd-writer-sheet qd-answer-reading"
       onDragOver={event => { if (!disabled && event.dataTransfer.types.some(type => type === 'Files' || type === 'text/uri-list' || type === 'text/plain')) event.preventDefault(); }}
@@ -898,6 +905,11 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
         if (dropped.length) draftFiles(dropped,range);
         else insertLinkCard(url,range);
       }}>
+    {readingDetail&&<div className="qdh-writer-actions" role="toolbar" aria-label="文档工具栏">
+      {textStyles()}<CardButton open={cards.open} disabled={disabled}/>
+      <button type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}>
+        <Icon name="plus" size={14}/>添加组件</button>
+    </div>}
     <div ref={content} className="qd-writer-content qd-answer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
       aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning
       {...doubleEnter}
@@ -949,9 +961,8 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
       }}
       onInput={() => capture()} onCopy={copySelection} onPaste={paste}
       />
-        {readingDetail && <button className="qnb-sheet-insert" type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}><Icon name="box" size={15}/></button>}
-    {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div>
-      <NoteBlocks noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/></>}
+    {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div></>}
+    <NoteBlocks sentenceOnly={!readingDetail} readOnly={disabled} noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/>
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteWriterFigures content={content}/>

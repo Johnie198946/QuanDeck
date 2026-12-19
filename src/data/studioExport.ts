@@ -1,5 +1,7 @@
+import {documentSpans,readableDocument} from './documentText';
+import {cardLabel,readableCard} from './sentenceCards';
 import type {KnowledgeNote} from './knowledgeNotes';
-import {publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
+import {documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
 import {dailyJourney,directions,legNotice} from './maps/studioRoute';
 import {printTrip} from './maps/printTrip';
 import {publicImageLink} from './outcomePictures';
@@ -11,6 +13,23 @@ import {optionalCosts,stayCaution,stayReferences,money,priceBasis,expenseType,su
 const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
 const para=(s?:string)=>s?'<p>'+esc(s)+'</p>':'';
+function renderDocument(text:string){
+  return documentSpans(text).map(span=>{
+    if(span.card){
+      const lines=readableCard(span.card.fields).split('\n');
+      return '<section class="note-card"><b>'+esc(cardLabel(span.card))+'</b>'+
+        lines.map(line=>para(line.replace(/^- \[([ x])\] /,(_,state)=>state==='x'?'☑　':'☐　'))).join('')+'</section>';
+    }
+    const source=text.slice(span.start,span.end);
+    if(span.code)return '<pre>'+esc(source)+'</pre>';
+    return source.split(/\r?\n/).map(line=>{
+      const h=line.match(/^ {0,3}(#{1,6})[ \t]+(.+)$/);
+      if(!h)return para(line);
+      const tag='h'+h[1].length;
+      return '<'+tag+'>'+esc(h[2])+'</'+tag+'>';
+    }).join('');
+  }).join('');
+}
 function costIndex({ledger:{prices,missing,totals,passes}}:TripTable){
   if(!prices.length&&!missing.length)return '';
   const stays=stayReferences(missing);
@@ -37,7 +56,7 @@ function dayCost({ledger}:TripTable,i:number){
 }
 export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
   const {title,body,projectTripPlan:plan,studio}=note;
-  if(format==='md'&&!plan)return '# '+title+'\n\n'+body;
+  if(format==='md'&&!plan)return '# '+title+'\n\n'+readableDocument(body);
   const start=plan?.schedule?.startDate;
   const report=tripRows(note);
   if(format==='csv')return csvTravel(report);
@@ -66,7 +85,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
         (c?.alternate?'\n  - '+c.backup+cite(c.alternate.url):'');
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
-    return ['# '+title,body,section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
+    return ['# '+title,readableDocument(body),section('衔接与备选',handoffs),section('还需确认',alerts.map(x=>'- 第 '+x.day+' 天 · '+x.why)),
       section('费用依据',[...scenarios,...prices]),section('住宿试算',references),section('通票比较',comparison),section('待询价',waiting)].filter(Boolean).join('\n\n');
   }
   const chapters=plan?.days.map((d,i)=>{
@@ -123,7 +142,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
       '</dl><div class="links">'+p.sources.map(([,name,url])=>link(name||'原文',url)).join('')+
       more.map(([name,url])=>link(name,url)).join('')+'</div></article>';
   }).join('');
-  const text=result&&studio?.generated?.body===body&&!studio.manual?[changed,plan?.preface??(changed?'':result.shape.answer),...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
+  const linked=!!plan&&!!result&&studio?.generated?.body===body&&!studio.manual;
+  const text=linked?[changed,plan?.preface??(changed?'':result.shape.answer),...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
   const cover=studio&&subjectCover(places,studio.seed);
   const heading=cover&&publicImageLink(cover.photo.url)?
     '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+esc(cover.photo.url)+'">'+
@@ -164,10 +184,15 @@ nav.index a:hover span{text-decoration:underline}nav.index time{flex:none;color:
 aside.ledger{font-size:14px}.ledger p{border-top:1px solid #e1e5e3;padding:.45em 0;break-inside:avoid}.ledger details{padding-top:.7em}.ledger summary{font-weight:600;cursor:pointer}
 @media(max-width:670px){nav.index div{grid-template-columns:1fr}.cover{padding-top:76px}.cover h1{font-size:28px}section{grid-template-columns:1fr;gap:4px}time small{display:inline;margin-left:8px}}
 @media print{.cover{min-height:150px;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cover h1{font-size:25px}.cover a{display:none}nav.index a{padding:5px 0}article{break-before:page;padding-top:0}body{padding:0;font-size:11pt}header a{display:none}figure{break-inside:avoid}}
-</style><body id="top">${heading}${para(text)}
+.note-body :is(h1,h2,h3,h4,h5,h6){line-height:1.45;margin:1.4em 0 .55em;letter-spacing:-.01em}
+.note-body h1{font-size:28px}.note-body h2{font-size:24px}.note-body h3{font-size:21px}.note-body h4{font-size:19px}.note-body h5{font-size:17px}.note-body h6{font-size:16px}
+.note-body pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.note-card{border:1px solid #e9e4dd;border-radius:15px;background:#fbfaf7;padding:16px 20px;margin:1em 0;break-inside:avoid}
+.note-card>b{font-size:13px;color:#9e4b21}
+</style><body id="top">${heading}<div class="note-body">${renderDocument(text)}</div>
 ${links?'<nav class="index"><b>每日行程</b><div>'+links+'</div></nav>':''}
 ${costIndex(report)}
 ${gallery?'<nav><b>地点与实景</b><br>'+gallery+'</nav>':''}
 ${check?.length?'<aside><b>出发前核对</b>'+check.map(para).join('')+'</aside>':''}
-${chapters}${sites}</body></html>`;
+${chapters}${linked?'<div class="note-body">'+renderDocument(documentAppendix(studio))+'</div>':''}${sites}</body></html>`;
 }

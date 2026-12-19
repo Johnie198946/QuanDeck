@@ -1,0 +1,11 @@
+.qds-writing .qdh-writing-actions{margin:12px clamp(24px,4vw,70px) 0;flex:none}
+.qds-writing .qdh-mode{margin-left:auto;display:flex;gap:2px;border-radius:11px;padding:3px;background:var(--qr-hover,#f6f5f3)}
+.qds-writing .qdh-mode button{padding:5px 13px;border-radius:9px;color:var(--qr-note);font:500 13px/1.5 var(--font-sans)}
+.qds-writing .qdh-mode button[aria-pressed=true]{color:var(--qr-ink);background:var(--qr-surface);box-shadow:0 1px 4px #231b1815}
+.qds-writing .qdh-writing-actions button:disabled{opacity:.46}
+.qds-writing .qdh-edit-body{display:flex;flex-flow:column;flex:1;min-height:0;overflow:auto;padding:16px clamp(24px,4vw,70px);scroll-padding-block:24px;overscroll-behavior:contain}
+dialog.qds-writing[open] .qdh-edit-body>textarea{display:block;flex:none;border:none;outline:none;field-sizing:content;min-height:32px;padding:0;width:100%;overflow:hidden;box-shadow:none;scroll-margin-block:20px}
+dialog.qds-writing[open] .qdh-edit-body>textarea:last-child{flex:auto}
+dialog.qds-writing[open] .qdh-edit-body .qsentence-card{flex:none;margin:13px 0}
+.qds-writing .qdh-edit-body .qd-result-prose{font-size:16px;line-height:1.9}
+.qds-writing .qdh-edit-body .qd-result-prose>.qd-markdown-paragraph{margin-block:0 1em}

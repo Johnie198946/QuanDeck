@@ -11,8 +11,11 @@
   font:500 13px/1.55 var(--font-sans);cursor:pointer;overflow-wrap:anywhere;border-radius:7px;
 }
 .qd-sailing>ol button:focus-visible {outline:2px solid var(--qr-info,#22599c);outline-offset:-2px}
-.qd-sailing>ol button[data-depth="1"] {padding-inline-start:18px;font-size:12.5px}
-.qd-sailing>ol button[data-depth="2"] {padding-inline-start:29px;font-size:12.5px}
+.qd-sailing>ol button[data-depth="1"] {padding-inline-start:16px}
+.qd-sailing>ol button[data-depth="2"] {padding-inline-start:25px}
+.qd-sailing>ol button[data-depth="3"] {padding-inline-start:34px}
+.qd-sailing>ol button[data-depth="4"] {padding-inline-start:43px}
+.qd-sailing>ol button[data-depth="5"] {padding-inline-start:52px}
 .qd-sailing>ol button:is(:hover,:focus-visible,[aria-current]) {color:var(--qr-ink,#181818)}
 .qd-sailing>ol button[aria-current] {font-weight:650}
 .qd-sailing>ol button[aria-current] small {color:var(--qr-sienna,#ad4c24)}

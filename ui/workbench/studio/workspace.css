@@ -127,7 +127,20 @@
 .qds-doc>.qds-shelf .qds-text{font-size:13px}
 .qds-doc>.qds-shelf .qds-edit-text{margin-left:auto}
 .qds-work .qds-lead{font-size:17.5px;line-height:1.73;font-weight:535;margin:0;letter-spacing:.005em}
-.qds-doc>.qds-quote-btn{top:26px;z-index:14}
+.qds-doc>.qds-quote-btn{top:34px;z-index:11;display:flex;gap:4px;background:var(--qr-surface);border-radius:16px;padding:4px}
+.qds-doc>.qds-quote-btn .qsentence-trigger{border-radius:999px}
+.qds-work .qds-doc>.qds-shelf .qsentence-trigger{font-size:13px;color:var(--qr-sienna)}
+.qds-work .qds-doc>.qds-shelf>.qds-menu{margin-inline-start:5px}
+.qds-work .qds-doc>.qd-result-prose>[data-qd-sentence]{scroll-margin-top:90px}
+@container paper (max-width:620px){
+ .qds-doc>.qds-shelf{flex-wrap:wrap}
+ .qds-doc>.qds-shelf .qdh-level{min-width:auto;padding-inline:5px}
+ .qds-doc>.qds-shelf .qsentence-trigger{padding-inline:6px}
+ .qds-doc>.qds-shelf button.qsentence-trigger>span{font-size:12px}
+}
+@container paper (max-width:480px){
+ .qds-doc>.qds-shelf .qsentence-trigger>span{display:none}
+}
 .qds-transit-summary{display:grid;gap:12px;margin:0 0 32px}
 .qds-transit-summary button{display:flex;align-items:center;gap:10px;background:#eff2f5;color:#39495c;padding:11px 15px;min-height:52px;font-size:12px;border-radius:15px;text-align:left}
 .qds-transit-summary button:hover{filter:brightness(.977)}

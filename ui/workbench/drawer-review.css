@@ -63,7 +63,7 @@
 .qr-desk-drawer h3{font-size:12px;font-weight:500;color:var(--qr-note);margin:20px 11px 7px}
 .qr-desk-drawer button{
   display:flex;align-items:center;width:100%;padding:0;min-height:36px;
-  overflow:hidden;text-align:start;border:0;background:none;border-radius:9px;color:inherit;cursor:pointer;
+  overflow:hidden;text-align:start;border:0;background:none;border-radius:9px;color:inherit;font:inherit;cursor:pointer;
 }
 .qr-desk-drawer button:focus-visible{outline-offset:-2px}
 .qr-drawer-link{display:flex;align-items:center;gap:13px;width:100%;min-width:0;padding:6px 11px}
@@ -71,15 +71,11 @@
 .qr-drawer-link svg{flex:none;color:var(--qr-muted)}
 .qr-drawer-link small{margin-inline-start:auto;color:var(--qr-note);white-space:nowrap;font:500 12px var(--qr-studio-font)}
 .qr-desk-drawer header button{width:32px;min-height:32px;justify-content:center;border-radius:50%}
-.qr-desk-drawer :is(header,footer,.qr-drawer-scroll)>button:is(:hover,:focus-visible){background:var(--qr-subtle)}
+.qr-desk-drawer button:is(:hover,:focus-visible){background:var(--qr-subtle)}
 .qr-desk-drawer button[aria-current],.qr-desk-drawer button[aria-current] svg{color:var(--qr-sienna)}
-.qr-drawer-primary .qr-drawer-link{
-  padding:4px 11px;line-height:1.55;font-size:22px;letter-spacing:.035em;font-weight:600;
-  font-family:Georgia,"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",SimSun,serif;
-}
-.qr-drawer-primary .qr-drawer-link svg{display:none}
-.qr-drawer-primary [aria-current] .qr-drawer-link::after{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
-.qr-drawer-primary:has(button:is(:hover,:focus-visible)) button:not(:hover,:focus-visible){opacity:.56}
+/* All destinations share the same type, leading icon and label column.
+   Move the contents inside the row so the hit area never moves. */
+.qr-desk-drawer button:is(:hover,:focus-visible) .qr-drawer-link svg{color:currentColor}
 @media(prefers-reduced-motion:no-preference){
   .qr-desk-drawer[open]{clip-path:inset(0 round 17px);transition:clip-path .41s cubic-bezier(.45,.09,.1,1)}
   .qr-desk-drawer[open][data-closing]{
@@ -91,15 +87,39 @@
     .qr-desk-drawer[open]{clip-path:var(--drawer-closed)}
     .qr-desk-drawer[open]::backdrop{background:transparent}
   }
-  .qr-drawer-primary button{transition:opacity .23s}
   .qr-drawer-primary button:nth-child(1){--drawer-delay:.12s}
   .qr-drawer-primary button:nth-child(2){--drawer-delay:.165s}
   .qr-drawer-primary button:nth-child(3){--drawer-delay:.21s}
   .qr-drawer-primary button:nth-child(4){--drawer-delay:.255s}
-  .qr-drawer-scroll .qr-drawer-link{animation:qr-drawer-lift .5s var(--drawer-delay,.29s) cubic-bezier(.21,.83,.23,1) backwards}
-  .qr-drawer-scroll>button:nth-child(even){--drawer-delay:.335s}
-  .qr-drawer-primary .qr-drawer-link{transition:translate .35s var(--qr-in)}
-  .qr-drawer-primary button:is(:hover,:focus-visible) .qr-drawer-link{translate:5px 0}
+  .qr-drawer-scroll>button{--drawer-delay:.365s}
+  .qr-drawer-scroll>button:nth-child(1 of button){--drawer-delay:.28s}
+  .qr-drawer-scroll>button:nth-child(2 of button){--drawer-delay:.3s}
+  .qr-drawer-scroll>button:nth-child(3 of button){--drawer-delay:.32s}
+  .qr-drawer-scroll>button:nth-child(4 of button){--drawer-delay:.34s}
+  .qr-desk-drawer[data-create] .qr-drawer-scroll>button{--drawer-delay:.12s}
+  .qr-desk-drawer[data-create] .qr-drawer-scroll>button:nth-child(2){--drawer-delay:.165s}
+  .qr-desk-drawer[data-create] .qr-drawer-scroll>button:nth-child(3){--drawer-delay:.21s}
+  .qr-desk-drawer footer{--drawer-delay:.4s}
+  html:not([data-motion=reduced]) .qr-desk-drawer {
+    button{transition:background-color .19s ease,color .2s ease}
+    .qr-drawer-link{
+      animation:qr-drawer-lift .5s var(--drawer-delay,.29s) cubic-bezier(.21,.83,.23,1) backwards;
+      transition:translate .35s var(--qr-in);
+    }
+    button:is(:hover,:focus-visible) .qr-drawer-link{translate:5px 0}
+    button svg{transition:scale .32s var(--qr-in),rotate .35s var(--qr-in),color .18s}
+    button:is(:hover,:focus-visible) svg{scale:1.1}
+    header button:is(:hover,:focus-visible) svg{rotate:90deg}
+    button:active svg{scale:.9;transition-duration:.08s}
+  }
+  html:not([data-motion=reduced]) .qr-library-rail {
+    :is(.qd-account-menu,.qd-rail-activity) button{transition:translate .3s var(--qr-in),background-color .2s,color .2s}
+    .qd-account-menu button:is(:hover,:focus-visible){translate:3px 0}
+    .qd-rail-activity button:is(:hover,:focus-visible){translate:2px 0;color:var(--qr-sienna)}
+    [data-dock]>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){transition:scale .28s cubic-bezier(.2,1.6,.45,1)}
+    [data-dock]:focus-visible>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){scale:1.1}
+    [data-dock]:active>:is(.qd-logo,.qd-product-avatar,.qd-nav-glyph,svg){scale:.9;transition-duration:.08s}
+  }
 }
 @keyframes qr-drawer-lift{from{transform:translateY(110%);opacity:0}}
 @media(max-height:528px){.qr-library-rail{overflow:auto;scrollbar-width:none}}
@@ -155,7 +175,5 @@
   .qr-library-rail:has(:is(.qr-desk-drawer[open],.qd-account-menu:popover-open)) [data-dock]::after {visibility:hidden}
   @media (prefers-reduced-motion:no-preference) {
     html:not([data-motion=reduced]) .qr-library-rail [data-dock]::after {transition:opacity 100ms ease}
-    html:not([data-motion=reduced]) .qr-library-rail [data-dock]:active>svg,
-    html:not([data-motion=reduced]) .qr-library-rail [data-dock]:active>.qd-nav-glyph {scale:.93}
   }
 }

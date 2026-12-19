@@ -275,7 +275,7 @@ try {
   await leaveMap();
 
   const extra = editor.getByText('走访记录', { exact: true });
-  const style = page.getByLabel('段落样式', { exact: true });
+  const style = page.getByRole('toolbar',{name:'笔记格式'}).getByRole('button',{name:'段落样式'});
   async function changeBlock(value) {
     await extra.scrollIntoViewIfNeeded();
     await editor.focus();
@@ -284,7 +284,8 @@ try {
       range.selectNodeContents(block); sel.removeAllRanges(); sel.addRange(range);
     });
     await page.getByRole('toolbar', { name: '笔记格式' }).waitFor();
-    await style.selectOption(value);
+    await style.click();
+    await page.locator('.qdh-menu:popover-open [data-style="'+value+'"]').click();
   }
   await changeBlock('h3'); await stop('走访记录').waitFor();
   await changeBlock('p'); await stop('走访记录').waitFor({ state: 'detached' });

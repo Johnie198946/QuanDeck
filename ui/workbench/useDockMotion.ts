@@ -56,6 +56,9 @@ export function useDockMotion() {
     }
     function move(event: PointerEvent) {
       if (!rail || !desktop.matches || event.pointerType === 'touch' || event.buttons) return;
+      // The native drawer and account popover are DOM children of the
+      // dock. Their pointer events must not magnify buttons behind them.
+      if (event.target instanceof Element && event.target.closest('.qr-desk-drawer,.qd-account-menu')) return leave();
       if (!tiles.length) {
         const bounds = rail.getBoundingClientRect();
         tiles = Array.from(rail.querySelectorAll<HTMLElement>('[data-dock]')).flatMap(node => {

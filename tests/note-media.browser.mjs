@@ -46,13 +46,11 @@ try {
     const range=document.createRange();range.selectNodeContents(node);
     getSelection().removeAllRanges();getSelection().addRange(range);
   });
-  const style=page.getByRole('combobox',{name:'段落样式'});
+  const style=page.getByRole('toolbar',{name:'笔记格式'}).getByRole('button',{name:'段落样式'});
   await select(editor.locator('h2'));
-  await page.waitForFunction(()=>document.querySelector('select[aria-label="段落样式"]').value==='h2');
-  assert.equal(await style.inputValue(),'h2');
+  await style.filter({hasText:'H2'}).waitFor();
   await select(editor.locator('li').first());
-  await page.waitForFunction(()=>document.querySelector('select[aria-label="段落样式"]').value==='p');
-  assert.equal(await style.inputValue(),'p');
+  await style.filter({hasText:'正文'}).waitFor();
   await editor.evaluate(node=>getSelection().collapse(node,0));
   const trigger=page.locator('.qr-reply-trigger');
   await trigger.click();

@@ -1,0 +1,66 @@
+.qsentence-trigger,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{
+  display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:31px;padding:4px 10px;
+  color:var(--qr-sienna,#ac4824);background:color-mix(in srgb,var(--qr-sienna,#ac4824) 7%,var(--qr-surface,#fff));
+  border-radius:9px;font-size:13px;font-weight:550;line-height:1.4;white-space:nowrap;cursor:pointer
+}
+.qd-notes-shell .qd-writer-tools>button.qsentence-trigger{gap:4px;min-height:27px;font-size:12px;padding:3px 6px}
+button.qsentence-trigger:hover,.qd-notes-shell .qd-writer-tools>button.qsentence-trigger:hover{
+  background:color-mix(in srgb,var(--qr-sienna,#ac4824) 12%,var(--qr-surface,#fff))}
+dialog.qsentence-maker,dialog.qsentence-add {
+  --qc-paper:var(--qr-surface,#fff);--qc-ink:var(--qr-ink,#1c1b19);--qc-muted:var(--qr-note,#706e6b);--qc-tint:var(--qr-sienna,#ac4824);
+  --qc-edge:var(--qr-line,#e8e7e5);--qc-soft:var(--qr-hover,#f6f5f3);
+  width:min(622px,calc(100vw - 30px));max-width:none;max-height:calc(100dvh - 38px);padding:0;margin:auto;
+  color:var(--qc-ink);background:var(--qc-paper);border:1px solid var(--qc-edge);border-radius:24px;
+  font:400 14px/1.6 var(--font-sans,system-ui,sans-serif);overflow:hidden;box-shadow:0 15px 62px #30211324
+}
+dialog:is(.qsentence-maker,.qsentence-add)[open]{display:flex;flex-direction:column}
+dialog:is(.qsentence-maker,.qsentence-add)::backdrop{background:#1e1b1838;backdrop-filter:blur(5px)}
+dialog:is(.qsentence-maker,.qsentence-add) button{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 10px;cursor:pointer;border-radius:9px;color:var(--qc-muted);font-size:13px;font-weight:510;line-height:1.5}
+dialog:is(.qsentence-maker,.qsentence-add) button:disabled{opacity:.38;cursor:default}
+dialog:is(.qsentence-maker,.qsentence-add) button:enabled:hover{background:var(--qc-soft);color:var(--qc-ink)}
+dialog:is(.qsentence-maker,.qsentence-add)>header,dialog:is(.qsentence-maker,.qsentence-add)>footer,.qsentence-match,.qsentence-input>div{display:flex;align-items:center;gap:6px;flex:none}
+dialog:is(.qsentence-maker,.qsentence-add)>header{justify-content:space-between;padding:18px 18px 14px 24px}
+dialog:is(.qsentence-maker,.qsentence-add)>header>strong{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:630}
+dialog:is(.qsentence-maker,.qsentence-add)>header svg.qsentence-glyph{width:23px;height:23px;color:var(--qc-tint)}
+.qsentence-body{padding:0 24px 20px;overflow:auto;min-height:0;overscroll-behavior:contain}
+.qsentence-input{border-radius:16px;border:1px solid var(--qc-edge);padding:14px 15px 8px}
+.qsentence-input:focus-within{border-color:color-mix(in srgb,var(--qc-tint) 42%,var(--qc-edge));box-shadow:0 0 0 3px color-mix(in srgb,var(--qc-tint) 6%,transparent)}
+.qsentence-input textarea{display:block;width:100%;border:0;box-shadow:none;outline:none;padding:0;resize:none;background:none;font-size:16px;line-height:1.7;min-height:63px;max-height:18dvh;field-sizing:content;color:var(--qc-ink)}
+.qsentence-input textarea::placeholder{color:var(--qc-muted);opacity:.74}
+.qsentence-input>div{flex-wrap:wrap;min-height:30px;gap:5px}
+.qsentence-input>div span,.qsentence-body>small{color:var(--qc-muted);font-size:12px}
+.qsentence-input>div span:not(:first-child){margin-left:auto}
+dialog.qsentence-maker .qsentence-input button {font-size:12px;padding:3px 8px;background:var(--qc-soft);border-radius:8px}
+.qsentence-match{margin:17px 0 9px}
+.qsentence-match>span{color:var(--qc-muted);font-size:13px;margin-right:auto}
+.qsentence-match>span b{color:var(--qc-ink);margin-left:9px;font-weight:590}
+dialog.qsentence-maker .qsentence-try{color:var(--qc-tint);margin:6px 0 -8px auto;display:flex}
+.qsentence-body>small{display:block;margin-top:13px}
+.qsentence-body>[role=alert]{color:#b54d27}
+dialog.qsentence-maker .qsentence-groups{display:flex;align-items:center;background:var(--qc-soft);border-radius:10px;padding:3px;gap:1px;flex:none}
+dialog.qsentence-maker .qsentence-groups>button{padding:5px 10px;flex:1;white-space:nowrap;border-radius:8px;font-size:13px}
+dialog.qsentence-maker .qsentence-groups>button[aria-pressed=true]{background:var(--qc-paper);color:var(--qc-ink);box-shadow:0 1px 5px #18121214}
+.qsentence-layouts{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr));padding:11px 0 1px}
+dialog.qsentence-maker .qsentence-layouts>button{justify-content:flex-start;gap:12px;min-height:56px;text-align:left;border:1px solid var(--qc-edge);color:var(--qc-ink);border-radius:12px;padding:8px 13px}
+dialog.qsentence-maker .qsentence-layouts>button[aria-pressed=true]{border-color:var(--card-ink,var(--qc-ink));background:color-mix(in srgb,var(--card-ink,var(--qc-ink)) 4%,var(--qc-paper))}
+.qsentence-layouts>button svg{color:var(--card-ink,var(--qc-tint));flex:none}
+.qsentence-layouts>button span{font-size:14px;font-weight:565}
+.qsentence-layouts>button small{display:block;color:var(--qc-muted);font-size:12px;font-weight:400}
+dialog:is(.qsentence-maker,.qsentence-add)>footer{padding:15px 21px;gap:6px;border-top:1px solid var(--qc-edge);flex-wrap:wrap}
+dialog:is(.qsentence-maker,.qsentence-add)>footer>:nth-last-child(2){margin-left:auto}
+dialog:is(.qsentence-maker,.qsentence-add)>footer .qsentence-submit{color:var(--qc-paper);background:var(--qc-ink);border-radius:999px;padding:10px 17px;font-size:14px;font-weight:560;gap:9px}
+dialog:is(.qsentence-maker,.qsentence-add)>footer button.qsentence-submit:enabled:hover{color:var(--qc-paper);background:color-mix(in srgb,var(--qc-ink) 85%,var(--qc-paper))}
+dialog.qsentence-maker>footer button.qsentence-danger{color:#fff;background:#b4362e}
+dialog.qsentence-maker .qsentence-tasks>button{font:inherit;justify-content:flex-start;padding:7px 0;color:inherit;gap:10px;border-radius:0;opacity:1}
+dialog.qsentence-maker .qsentence-tasks>button:enabled:hover{background:none;color:var(--card-ink)}
+@media(max-width:520px){
+ .qsentence-body{padding:0 14px 14px}
+ .qsentence-layouts{grid-template-columns:minmax(0,1fr)}
+ dialog.qsentence-maker .qsentence-groups>button{padding:5px 7px}
+ dialog.qsentence-maker>footer{padding:12px;gap:3px}
+ dialog.qsentence-maker>footer .qsentence-submit{font-size:13px;padding:9px 12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) dialog:is(.qsentence-maker,.qsentence-add)[open]{animation:qsentence-paper-in .23s cubic-bezier(.2,.8,.32,1)}
+ html:not([data-motion=reduced]) .qsentence-gallery{animation:qsentence-paper-in .18s ease-out}
+}

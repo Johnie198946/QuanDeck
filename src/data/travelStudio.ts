@@ -1,3 +1,4 @@
+import {readableDocument} from './documentText';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import type {GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {KnowledgeNote} from './knowledgeNotes';
@@ -117,12 +118,12 @@ export interface StudioResult {
 export interface StudioTurn {
   id:string;question:string;mode:StudioMode;at:string;result?:StudioResult;error?:string;
   stopped?:boolean; feedback?:'up'|'down'; applied?:boolean; priorPlan?:TripPlan;
-  previous?:{title:string;body:string;manual?:boolean}; imageCount?:number; planRevision?:number;
+  previous?:{title:string;body:string;manual?:boolean;appendixSize?:number}; imageCount?:number; planRevision?:number;
 }
 export interface Studio {
   kind:'travel'|'note';seed:string;turns:StudioTurn[];favorites:string[];format?:'研究报告'|'工作汇报'|'灵感笔记';
   clips:{id:string;title:string;url:string;body:string;noteRef?:string;addedAt?:string}[];
-  activePlanId?:string; generated?:{title:string;body:string}; manual?:boolean;
+  activePlanId?:string; generated?:{title:string;body:string;appendixSize?:number}; manual?:boolean;
   dates?:{start:string;days:number}; fromExisting?:boolean;
 }
 export type StudioPlace={
@@ -346,6 +347,13 @@ export function dateNotice(plan:TripPlan,result?:StudioResult){
   if(date===result.shape.start&&plan.days.length===result.shape.days.length)return '';
   return '行程已调整为 '+date+' 至 '+travelDay(date,plan.days.length-1)+'。原方案的班次、营业日和预约时间需要重新核对。';
 }
+// Only the suffix explicitly added with the document tools survives plan
+// regeneration. Never classify user text by matching names or delimiters.
+export function documentAppendix(studio?:Studio){
+  const g=studio?.generated;
+  const n=g?.appendixSize;
+  return g&&n&&Number.isSafeInteger(n)&&n>0&&n<=g.body.length?g.body.slice(-n):'';
+}
 export function manualBody(plan:TripPlan,result?:StudioResult){
   const s=result?.shape,notice=dateNotice(plan,result);
   const ledger=budgetFor(plan,result);
@@ -385,7 +393,7 @@ export function studioContext(note:KnowledgeNote){
   const context=rows.filter(Boolean).join('\n');
   const history=completed.map(t=>one(t.question,160)+' → '+one(t.result!.shape.answer,210)).join('\n');
   const rest=12000-context.length-48;
-  const body=note.body||'';
+  const body=readableDocument(note.body||'');
   const conversation=history.slice(-Math.min(3200,Math.max(800,rest-Math.min(body.length,1400))));
   const max=Math.max(0,rest-conversation.length);
   const excerpt=body.length>max&&max>120?body.slice(0,Math.floor(max*.52))+'\n…\n'+body.slice(-Math.floor(max*.47)):body.slice(0,max);

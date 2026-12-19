@@ -1,3 +1,4 @@
+import {DocumentCode,documentParagraphs} from '../knowledge/DocumentTools';
 import {HtmlAnnotationScope,resultAnnotationScope} from '../runtime/HtmlAnnotationContext';
 import type {OutcomeNoteTemplate} from '../../data/outcomeNoteTemplate';
 import {HtmlPreview} from '../runtime/HtmlPreview';
@@ -36,16 +37,23 @@ function ResultBodyImage({ src, alt }: { src?: string | Blob; alt?: string }) {
 
 // Keep image and dialog state intact when a new project activity snapshot arrives.
 const resultComponents: Components = {
-  pre: FigureCode,
+  pre: ({node,children})=>{
+    const code=node?.children[0];
+    const first=code?.type==='element'&&code.tagName==='code'&&Array.isArray(code.properties.className)&&
+      code.properties.className.includes('language-quandeck')?code.children[0]:undefined;
+    const fallback=<FigureCode>{children}</FigureCode>;
+    return first?.type==='text'?<DocumentCode node={node} source={first.value}>{fallback}</DocumentCode>:fallback;
+  },
   a: ReplyResourceLink,
   p: ({ children }) => <div className="qd-markdown-paragraph">{children}</div>,
   img: ResultBodyImage,
   table: ({ children }) => <div className="qd-table-scroll" tabIndex={0} role="region" aria-label="成果表格"><table>{children}</table></div>,
 };
 
+const documentComponents: Components = {...resultComponents,...documentParagraphs};
 const itineraryComponents: Components = {...resultComponents, button: ItineraryMention};
 
-export function ResultMarkdown({ text, runId }: { text: string; runId?: string }) {
+export function ResultMarkdown({ text, runId,documentBody }: { text: string; runId?: string;documentBody?:boolean }) {
   const scope = useContext(OutputPictures);
   const basePlugins=useReplyMarkdownPlugins(true);
   const stops=useContext(ItineraryPlaceContext)?.stops;
@@ -53,7 +61,7 @@ export function ResultMarkdown({ text, runId }: { text: string; runId?: string }
   if (runId) return <div className="qd-result-prose"><TaskResourcePreviews.Provider value><MarkdownMessage text={text} runId={runId} /></TaskResourcePreviews.Provider></div>;
   return <div className="qd-result-prose"><ReactMarkdown remarkPlugins={[remarkGfm, remarkChineseLabels]} rehypePlugins={plugins} skipHtml
     urlTransform={(value, key) => safeResourceUrl(value) || (key === 'src' && outputPicture(scope, value) ? value : '')}
-    components={stops?.length ? itineraryComponents : resultComponents}>{text}</ReactMarkdown></div>;
+    components={documentBody?documentComponents:stops?.length ? itineraryComponents : resultComponents}>{text}</ReactMarkdown></div>;
 }
 
 interface ResultContentProps { text: string; runId?: string; template?:OutcomeNoteTemplate; title?:string; itineraryPlaces?:ItineraryPlaces }

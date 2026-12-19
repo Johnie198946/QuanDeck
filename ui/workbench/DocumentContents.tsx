@@ -15,9 +15,9 @@ const text = (node:Element|null) => node?.textContent?.replace(/\s+/g,' ').trim(
 // progress preview, map popup or code sample must never create a chapter.
 function sectionsFor(article:HTMLElement,plan?:TripPlan):Section[] {
   const prose=article.matches('.qd-writer-content')?article:article.querySelector<HTMLElement>(':scope > .qd-result-prose');
-  if (prose) {
+  if (prose && (!plan||!article.querySelector(':scope > :is(.qds-chapter,.qds-guide-day)'))) {
     let nodes=Array.from(prose.querySelectorAll<HTMLElement>(':scope > :is(h1,h2,h3,h4,h5,h6)')).filter(n=>text(n));
-    if (text(nodes[0])===text(article.querySelector('.qds-paper-head h1'))) nodes=nodes.slice(1);
+    if (nodes[0]?.tagName==='H1'&&text(nodes[0])===text(article.querySelector('.qds-paper-head h1'))) nodes=nodes.slice(1);
     if (nodes.length>=2) {
       const highest=Math.min(...nodes.map(n=>Number(n.tagName[1])));
       return nodes.map(node=>({node, title:text(node), level:Number(node.tagName[1])-highest}));
@@ -43,6 +43,11 @@ function sectionsFor(article:HTMLElement,plan?:TripPlan):Section[] {
   }
   const check=article.querySelector<HTMLElement>(':scope > .qds-checks');
   if (check) result.push({node:check,title:text(check.querySelector('h2')),level:0});
+  if(prose){
+    for(const node of prose.querySelectorAll<HTMLElement>(':scope > :is(h1,h2,h3,h4,h5,h6)')){
+      if(text(node))result.push({node,title:text(node),level:Number(node.tagName[1])-1});
+    }
+  }
   return result;
 }
 

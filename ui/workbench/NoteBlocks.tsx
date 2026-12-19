@@ -1,3 +1,5 @@
+import {fencedBlock,readSentence,readableCard,sentenceBlock,type SentenceBlock} from '../../src/data/sentenceCards';
+import {SavedSentence} from '../../src/components/knowledge/SentenceMaker';
 import questionLimits from '../../desktop/app/question-limits.json';
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
@@ -17,7 +19,9 @@ type Block={id:string;kind:BlockKind;fields:Properties;steps:Properties[]};
 type Upload=(files:File[])=>Promise<OutputAttachment[]>;
 import {MonthGrid,localTime} from './MonthGrid';
 const fieldMap=(value:unknown):value is Properties=>!!value && typeof value==='object' && !Array.isArray(value) && Object.values(value).every(v=>typeof v==='string');
-function decode(raw:string):Block|undefined {
+function decode(raw:string):Block|SentenceBlock|undefined {
+  const sentence=readSentence(raw);
+  if(sentence)return sentence;
   try{const b=JSON.parse(raw);
     if(b && Object.prototype.hasOwnProperty.call(blockTypes,b.kind) && typeof b.id==='string' && fieldMap(b.fields) && Array.isArray(b.steps) && b.steps.every(fieldMap))return b;
   }catch{/* A hand-edited code block can remain ordinary Markdown. */}
@@ -70,6 +74,7 @@ export function readableBlocks(value:string){
   return value.replace(blockPattern,(original,fenced:string,inline:string)=>{
     const block=decode(fenced ?? inline);
     if(!block)return original;
+    if(block.kind==='sentence')return readableCard(block.fields);
     return block.fields.title || block.fields.text || block.steps[0]?.title || block.fields.date || block.fields.category || blockTypes[block.kind];
   });
 }
@@ -94,10 +99,6 @@ export function hydrateBlocks(root:HTMLElement){
     const node=document.createElement('div');node.contentEditable='false';node.dataset.qdBlock=JSON.stringify(data);
     code.parentElement?.replaceWith(node);
   }
-}
-function fencedBlock(raw:string){
-  const fence=String.fromCharCode(96).repeat(3);
-  return fence+'quandeck\n'+raw.split(String.fromCharCode(96)).join('\\u0060')+'\n'+fence;
 }
 export function savedReceiptFlightQueries(body:string) {
   const saved=new Map<string,NonNullable<ReturnType<typeof storedSearchResults>>>();
@@ -160,9 +161,26 @@ export type IdeaCardActions={
   renderFlow?:(id:string)=>ReactNode;
   dispatch?:(id:string)=>void;
 };
-type CardProps={noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string)=>void;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
-function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:CardProps){
-  const [data,setData]=useState(()=>decode(node.dataset.qdBlock!)!);
+type CardProps={noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string,plain?:string)=>void;readOnly?:boolean;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
+function Card(props:CardProps){
+  const {node,replaceBlock,readOnly}=props;
+  const [initial]=useState(()=>decode(node.dataset.qdBlock!)!);
+  if(initial.kind==='sentence'){
+    return <SavedSentence fields={initial.fields} disabled={readOnly} change={value=>{
+      if(!node.isConnected)throw Error('这张卡片已移除。');
+      const next=typeof value==='object'?JSON.stringify(sentenceBlock(value,initial.id)):undefined;
+      const plain=typeof value==='string'?value:undefined;
+      if(next&&next.length+(node.closest('.qd-writer-content')?.textContent?.length??0)-initial.fields.text.length>50000)
+        throw Error('内容较长，请缩短卡片。');
+      const apply=()=>{if(node.isConnected)replaceBlock(node,next,plain)};
+      if(document.querySelector('dialog.qsentence-maker[open]'))requestAnimationFrame(apply);
+      else apply();
+    }}/>;
+  }
+  return <EditableBlock {...props} initial={initial}/>;
+}
+function EditableBlock({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects,initial}:CardProps&{initial:Block}){
+  const [data,setData]=useState(initial);
   const [flightSeed,setFlightSeed]=useState<Record<string,string>>();
   const [open,setOpen]=useState(()=>node.dataset.openCheckFlight==='true'),[editing,setEditing]=useState<number>(),[question,setQuestion]=useState(''),[error,setError]=useState('');
   const latest=useRef(data);
@@ -273,12 +291,12 @@ function Card({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects}:C
     {error&&<p role="alert">{error}</p>}
   </section>{kind==='idea' && ideaActions?.renderAnswers(data.id)}</>;
 }
-export function NoteBlocks({root,...props}:Omit<CardProps,'node'>&{root:RefObject<HTMLDivElement|null>}){
+export function NoteBlocks({root,sentenceOnly,...props}:Omit<CardProps,'node'>&{root:RefObject<HTMLDivElement|null>;sentenceOnly?:boolean}){
   const [nodes,setNodes]=useState<HTMLElement[]>([]);
   useLayoutEffect(()=>{
     const editor=root.current;if(!editor)return;
     function scan(){const next=Array.from(editor!.querySelectorAll<HTMLElement>('[data-qd-block]'));setNodes(old=>old.length===next.length&&old.every((n,i)=>n===next[i])?old:next);}
     scan();const watch=new MutationObserver(scan);watch.observe(editor,{childList:true,subtree:true});return()=>watch.disconnect();
   },[root]);
-  return nodes.map(node=>createPortal(<Card node={node} {...props}/>,node,node.dataset.instance??(node.dataset.instance=crypto.randomUUID())));
+  return nodes.map(node=>sentenceOnly&&!readSentence(node.dataset.qdBlock!)?null:createPortal(<Card node={node} {...props}/>,node,node.dataset.instance??(node.dataset.instance=crypto.randomUUID())));
 }

@@ -118,6 +118,11 @@ export function NoteSelectionPrompt({onAnnotate,defaultAgent,collectOnly,toolbar
     if (previewComposer) return;
     const outside = (event: PointerEvent | FocusEvent) => {
       if (busy || !(event.target instanceof Node) || panel.current?.contains(event.target)) return;
+      // The floating format bar and the passage buttons share one measured
+      // surface. Removing half on pointerdown moves the target before click.
+      if (!open && event.target instanceof Element &&
+        panel.current?.closest('.qd-note-edit')?.contains(event.target) &&
+        event.target.closest('.qd-writer-bar,.qdh-writer-actions')) return;
       if (event.type === 'focusin' && event.target instanceof Element && event.target.closest('.qd-writer-content') && !open) return;
       onDismiss();
     };

@@ -71,7 +71,7 @@ export function SailingToc({entries,active,choose}:{
     }}>
       {entries.map(({title,level,caption},i)=><li key={i}>
         <button type="button" aria-current={i===active?'location':undefined} title={title}
-          data-depth={Math.min(2,level)} onClick={()=>choose(i)}>
+          data-depth={Math.min(5,level)} onClick={()=>choose(i)}>
           {caption&&<small>{caption}</small>}
           <span>{title}</span>
         </button>

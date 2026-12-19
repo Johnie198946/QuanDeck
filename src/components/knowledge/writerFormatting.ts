@@ -27,7 +27,7 @@ export function selectedParagraphStyle(editor:HTMLElement): string {
   if(!range)return 'p';
   const style=(node:Node)=>{
     const tag=paragraphAt(editor,node)?.localName;
-    return tag==='h2'||tag==='h3'||tag==='blockquote' ? tag : 'p';
+    return tag && (/^h[1-6]$/.test(tag)||tag==='blockquote') ? tag : 'p';
   };
   const first=style(range.startContainer);
   return range.collapsed||first===style(range.endContainer) ? first : '';

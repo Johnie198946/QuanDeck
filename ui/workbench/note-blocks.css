@@ -40,8 +40,6 @@
 .qnb-month button {min-height:28px;border-radius:7px;}
 .qnb-options {flex-wrap:wrap;}
 
-.qnb-sheet-insert {position:absolute;inset-block-start:6px;inset-inline-end:8px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border:1px solid #ddd;border-radius:50%;background:white;color:#555;}
-.qnb-sheet-insert:hover,.qnb-sheet-insert:focus-visible {background:#efefed;color:#111;}
 .qnb-card.qnb-path {border:0;background:transparent;padding:0;}
 .qnb-path .qnb-step {padding:14px;margin:0 0 38px;background:white;border:1px solid #deded8;border-radius:14px;}
 .qnb-path .qnb-step::after {display:none;}

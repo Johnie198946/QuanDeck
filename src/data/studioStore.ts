@@ -6,7 +6,7 @@ import {updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
 import {scheduleEntry,rideConflict,invalidateService} from './studioSchedule';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,studioContext,planFromResult,planResult,travelIntent,
+import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,travelIntent,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
@@ -60,6 +60,23 @@ export async function startFromNote(note:KnowledgeNote,travel:boolean){
 function saveText(note:KnowledgeNote,title:string,body:string){
   Object.assign(note,updateNote(note,{title,body},now()));
 }
+function saveLinked(note:KnowledgeNote,studio:Studio,title:string,base:string,extra=documentAppendix(studio)){
+  const body=[base,extra].filter(Boolean).join('\n\n');
+  saveText(note,title,body);
+  studio.generated={title:note.title,body,...extra&&{appendixSize:extra.length}};
+}
+export function writeStudioAppendix(note:KnowledgeNote,extra:string){
+  return editStudio(note.id,(current,studio)=>{
+    const plan=current.projectTripPlan;
+    if(!plan||!studio.activePlanId||!canSync(current)||current.revision!==note.revision||
+      plan.revision!==note.projectTripPlan?.revision||studio.activePlanId!==note.studio?.activePlanId)
+      throw Error('行程或正文已有修改，请核对后重试。');
+    // Leave the saved itinerary byte-for-byte intact, including older versions.
+    const old=documentAppendix(studio);
+    const base=old?current.body.slice(0,-old.length).replace(/\n\n$/,''):current.body;
+    saveLinked(current,studio,current.title,base,extra.trimEnd());
+  });
+}
 // Edit the plan projection, leaving the source reply and unsynced prose intact.
 // Validate the target field, so tabbing from one field to the next never loses
 // the second change to a save of the first one.
@@ -79,21 +96,19 @@ export function writePaperField(note:KnowledgeNote,field:PaperField,was:string,v
       else if(field==='preface')plan.preface=next;
       else if(day)day.title=next;
       plan.revision++;
-      const body=manualBody(plan,result);
-      saveText(current,plan.title,body);
-      s.generated={title:current.title,body};
+      saveLinked(current,s,plan.title,manualBody(plan,result));
     }else{
       saveText(current,next,current.body);
       s.manual=true;
     }
   });
 }
-export function writeStudioText(note:KnowledgeNote,title:string,body:string){
+export function writeStudioText(note:KnowledgeNote,title:string,body:string,resume=false){
   if(note.title!==title&&note.body===body)return writePaperField(note,'title',note.title,title);
   return editStudio(note.id,(current,studio)=>{
     if(current.revision!==note.revision)throw Error('另一处刚修改了正文。已保留你的编辑，请核对当前版本。');
     saveText(current,title,body);
-    studio.manual=true;
+    studio.manual=!(resume&&(studio.generated?studio.generated.body===current.body&&studio.generated.title===current.title:current.body===studio.seed));
   });
 }
 function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
@@ -103,7 +118,8 @@ function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
   const travel=turn.mode==='plan';
   if(travel?(!s.days.length||s.days.some(d=>!d.events.length)||result.review?.left.some(q=>q.level>=40)):!s.document)return;
   if(turn.applied)throw Error('该版本已经用过，请从当前稿继续修改。');
-  turn.previous={title:note.title,body:note.body,manual:studio.manual||!canSync(note)};
+  turn.previous={title:note.title,body:note.body,manual:studio.manual||!canSync(note),
+    ...studio.generated?.appendixSize&&{appendixSize:studio.generated.appendixSize}};
   if(travel){
     turn.priorPlan=note.projectTripPlan;
     note.projectTripPlan=planFromResult(result,note.projectTripPlan,studio);
@@ -113,8 +129,8 @@ function installDraft(note:KnowledgeNote,studio:Studio,turn:StudioTurn){
   }
   const body=travel?manualBody(note.projectTripPlan!,result):s.document;
   const title=s.title||note.title;
-  saveText(note,title,body);
-  studio.generated={title,body};studio.manual=false;turn.applied=true;
+  saveLinked(note,studio,title,body,travel&&!turn.previous.manual?documentAppendix(studio):'');
+  studio.manual=false;turn.applied=true;
 }
 export function applyDraft(note:KnowledgeNote,id:string) {
   return editStudio(note.id,(current,studio)=>{
@@ -128,6 +144,8 @@ export function undoDraft(note:KnowledgeNote){
     const turn=[...studio.turns].reverse().find(t=>t.applied);
     if(!turn?.previous||current.revision!==note.revision||current.body!==studio.generated?.body||current.title!==studio.generated?.title)
       throw Error('成稿后正文已经更改，请在原稿中核对。');
+    if(documentAppendix(studio)!==documentAppendix({ ...studio,generated:turn.previous }))
+      throw Error('手册已有新内容，已保留你添加的标题和卡片。');
     if(turn.mode==='plan'){
       if(current.projectTripPlan?.revision!==turn.planRevision)throw Error('日程已有手动修改，已保留最新安排。');
       const rev=current.projectTripPlan?.revision??0;
@@ -175,9 +193,7 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan)=>void,da
     current.projectTripPlan=plan;
     if(!s.activePlanId)return;
     if(!canSync(current)){s.manual=true;return}
-    const body=manualBody(plan,planResult(s));
-    saveText(current,current.title,body);
-    s.generated={title:current.title,body};
+    saveLinked(current,s,current.title,manualBody(plan,planResult(s)));
   });
 }
 export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false){
@@ -309,7 +325,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       turn.result=result;
       if(current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
-        canSync(current)&&(mode==='write'||mode==='plan')&&(!current.projectTripPlan||
+        canSync(current)&&(mode==='plan'||mode==='write'&&!documentAppendix(s))&&(!current.projectTripPlan||
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });

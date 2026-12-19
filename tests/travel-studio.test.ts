@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {mutateKnowledge,readKnowledge,setLibraryFavorite} from '../src/data/knowledgeStore';
 import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,setStudioPlan,
-  startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,canSync} from '../src/data/studioStore';
-import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
+  startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,writeStudioAppendix,canSync} from '../src/data/studioStore';
+import {cardMarkdown,sentenceBlock,sentenceFields,flipCheck} from '../src/data/sentenceCards';
+import {documentAppendix,dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
   draftDayLabel,draftRailLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
 import {dailyJourney,walkSteps,pendingLocations,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
@@ -473,9 +474,29 @@ async function run(){
   assert.match(exportStudio(current,'html'),/风景与泡汤/);
   assert.match(exportStudio(current,'md'),/早起出发/);
   assert.notEqual(current.studio!.turns[0].result!.shape.answer,'风景与泡汤');
+  const unchanged=current;
+  const handbookExtras='###### 返程备忘\n\n'+cardMarkdown(sentenceBlock(flipCheck(sentenceFields('待办：核对车次；查看天气'),0)));
+  await writeStudioAppendix(current,handbookExtras);
+  current=await read();
+  assert.equal(current.body,unchanged.body+'\n\n'+handbookExtras);
+  assert.equal(documentAppendix(current.studio),handbookExtras);
+  await assert.rejects(writeStudioAppendix(unchanged,'旧内容'),/已有修改/);
+  assert.ok(canSync(current));
   await scheduleItem(current,item,1,'12:30',25);
   current=await read();
   assert.match(current.body,/风景与泡汤/);
+  assert.equal(documentAppendix(current.studio),handbookExtras);
+  assert.equal(current.body.split(handbookExtras).length,2);
+  const exportWithCards=exportStudio(current,'html');
+  assert.match(exportWithCards,/<h6>返程备忘<\/h6>/);
+  assert.match(exportWithCards,/☑\s*核对车次/);
+  assert.match(exportStudio(current,'md'),/- \[x\] 核对车次/);
+  assert.doesNotMatch(exportWithCards+exportStudio(current,'md')+studioContext(current),/"kind":"sentence"|[\x60]{3}quandeck/);
+  await writeStudioAppendix(current,'');
+  current=await read();
+  assert.equal(documentAppendix(current.studio),'');
+  assert.doesNotMatch(current.body,/返程备忘/);
+  assert.ok(canSync(current));
   assert.equal(current.projectTripPlan?.days.flatMap(d=>d.items).filter(t=>t.id===item.id).length,1);
   assert.deepEqual(visits(),[1]);
   await removeItem(current,item.id);
