@@ -21,20 +21,39 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
     el.showModal();
     return ()=>el.close();
   },[]);
+  // Keep the native dialog in the top layer through its return trip. Reversing
+  // the CSS transition also handles closing before the opening reveal finishes.
+  function dismiss(next?:()=>void) {
+    const el=ref.current;
+    if (!el?.open || el.dataset.closing) return;
+    el.dataset.closing='true';
+    const finish=()=>{
+      if (!el.open || ref.current!==el) return;
+      el.close();
+      close();
+      next?.();
+    };
+    const transition=el.getAnimations().find(a=>a instanceof CSSTransition && a.transitionProperty==='clip-path');
+    if (transition) void transition.finished.then(finish,finish);
+    else finish();
+  }
   function action(label:string,icon:IconName,fn:()=>void,current?:boolean,aside?:string){
-    return <button type="button" key={label} aria-current={current?'page':undefined} onClick={()=>{close();fn()}}>
-      <Icon name={icon} size={17}/><span>{label}</span>{aside&&<small>{aside}</small>}
+    return <button type="button" key={label} aria-current={current?'page':undefined} onClick={()=>dismiss(fn)}>
+      <span className="qr-drawer-link"><Icon name={icon} size={16}/><span>{label}</span>{aside&&<small>{aside}</small>}</span>
     </button>;
   }
   return <dialog className="qr-desk-drawer" ref={ref} aria-label={createOnly?'新建':'工作台导航'}
-    onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget&&e.clientX>e.currentTarget.getBoundingClientRect().right)close()}}>
+    data-create={createOnly||undefined}
+    onCancel={e=>{e.preventDefault();dismiss()}} onClick={e=>{if(e.target===e.currentTarget)dismiss()}}>
     <section>
-      <header>{createOnly?<b>新建</b>:<QuanDeckLogo/>}<button type="button" aria-label="关闭导航" onClick={close}><Icon name="close" size={16}/></button></header>
-      <div>{!createOnly&&<>
+      <header>{createOnly?<b>新建</b>:<QuanDeckLogo/>}<button type="button" aria-label="关闭导航" onClick={()=>dismiss()}><Icon name="close" size={16}/></button></header>
+      <div className="qr-drawer-scroll">{!createOnly&&<>
+        <div className="qr-drawer-primary">
         {action('首页','home',()=>navigate('home'),page==='home')}
         {action('帮你记','pencil',()=>navigate('notes'),page==='notes')}
         {action('帮你管','check-square',()=>navigate('projects'),page==='projects')}
         {action('工作汇报','chart',report,page==='report')}
+        </div>
         <hr/>
         {action('笔记库','bookmark',actions.library)}
         {action('日程待办','calendar',actions.schedule)}
@@ -43,8 +62,8 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
         {action('帮你想','bulb',()=>navigate('ideas'),page==='ideas')}
         {action('帮你盯','clock',()=>navigate('monitor'),page==='monitor')}
         {!!recent.length&&<h3>最近更新</h3>}
-        {recent.map(n=><button type="button" key={n.id} title={n.title} onClick={()=>{close();actions.read(n.id)}}>
-          <Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={17}/><span>{n.title||'未命名笔记'}</span></button>)}
+        {recent.map(n=><button type="button" key={n.id} title={n.title} onClick={()=>dismiss(()=>actions.read(n.id))}>
+          <span className="qr-drawer-link"><Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={16}/><span>{n.title||'未命名笔记'}</span></span></button>)}
         <h3>创建</h3>
       </>}
         {action('新建项目','folder',actions.project)}

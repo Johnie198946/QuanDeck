@@ -148,7 +148,7 @@ export function WorkReports({ today, initialDate, projects, notes, onBack, onTas
     <div className="qr-report-layout" data-evidence={!!evidence}>
       <main className="qr-report-reading">
         <header className="qr-report-top qd-centered-header"><button type="button" className="qr-report-back qd-header-start" aria-label="返回首页" onClick={onBack}><Icon name="chevron-left" size={18}/></button>
-          <div className="qr-report-tabs qd-header-controls qd-header-center" role="tablist" data-segment-motion="off" aria-label="报告周期" ref={tabs}>
+          <div className="qr-report-tabs qd-header-controls qd-header-center" role="tablist" aria-label="报告周期" ref={tabs}>
             {periods.map((item, index) => <button key={item} id={'qr-tab-' + item} type="button"
               role="tab" aria-controls="qr-report-panel" aria-selected={item === period} tabIndex={item === period ? 0 : -1}
               onClick={() => changePeriod(item)} onKeyDown={event => {

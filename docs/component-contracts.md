@@ -166,8 +166,12 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 ## 导航、进展与 AI 反馈
 
 - 桌面左侧导航使用 `ReviewRail`。给图标按钮设置 `data-dock` 和可读的 `aria-label`，让路由控制 `aria-current`。指针只控制缩放和位移。用静止坐标计算距离，按图标增加的半高预留外边距，标签反向缩放。窄屏底栏、触摸操作和减少动态效果保留静态入口。
+- 展开后的工作台导航由 `WorkspaceDrawer` 管理。主栏目使用衬线字逐行展开，工具和最近笔记沿用工作台字体。原生对话框在收起过渡结束后关闭，关闭动作只执行一次，Esc 和点空白处返回触发键。动效参考 [LeiBox 衬线侧栏](https://leibox.pantoria.cn/docs/animations/nav-serif-drawer)。
+- 单选页签使用 `segmentMotion`。首选 `role="tablist"` 及直属 `role="tab"`，其他互斥分组选用 `data-segment-control`。选中态由原视图管理。横排、单行且没有横向滚动的胶囊支持拖动，长列表保留触摸滚动。按钮跨行时缩短过渡。独立开关、日期格、多选和反馈不使用滑块。动效参考 [React Bits Rubber Segment](https://reactbits.dev/c/micro/rubber-segment)。
+- `DocumentContents` 在正文、手册和直接记录的笔记中共用 `SailingToc`。标题和日期来自所在阅读区，按实际元素定位，不以标题文字作为唯一键。无小标题的长文按段落提取短句。少于两项时隐藏。写作模式和宽文档可常驻，分栏或窄窗可点「目录」。移动到折叠行程时先展开该日。目录不会修改 Markdown、笔记版本或行程。动效参考 [LeiBox 航船滚动目录](https://leibox.pantoria.cn/docs/animations/sailing-toc)。
 - `AgendaProgressDialog` 按项目标识和子项目归组。进展中的结果与笔记正文共享 `ResultContent`。正文、表格同为 14 px，以字重、行距和分隔线区分标题、列头与说明。分组、滚动标题和收起只改变展示，所有来源与任务仍可访问。
 - `InlineAiStatus` 由真实任务阶段驱动。只有检索流程使用 `WebSearch`，来源卡接受回执中实际提供的链接，校验、去重后按顺序显示。保留原始引用和核验状态。站点标识在本机生成，避免给图标服务发送浏览记录。
+- 对话与正文共用发起回合的 `at` 和任务状态。等待点阵、正文扫光只表示请求仍在进行，经过时间不会在切页后归零。正文、提纲或停止事件到达后移除空白占位。系统或客户端要求减少动态效果时停用循环动画，保留文字、时间、键盘和直接跳转。动效参考 [React Bits Lattice Loader](https://reactbits.dev/micro/lattice-loader)。
 - `PromptField` 保留原生文本框，`PromptButton` 复用原页面发送和停止操作。长按动画不触发额外请求。组合输入、换行和取消由原编辑流程处理。
 - `StreamingResponse` 直接呈现 Agent 返回的增量，仅动画新词。新收到的整段回复按词组展开，播放预算为 2.4 秒。切到后台、阅读历史、开启减少动态效果或收到超长文档时直接展示。格式补全只影响正在预览的内容。复制、重试与反馈沿用原会话和原始 Markdown。
 - 以上四类反馈改编自 [Rare UI](https://www.rareui.com/components/websearch)。保留组件目录内的许可、产品设置中的署名及链接。使用 `tests/ai-motion.test.ts` 校验分词、导航、来源和播放边界。

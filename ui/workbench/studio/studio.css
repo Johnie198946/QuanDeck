@@ -51,13 +51,11 @@
 .qds-chat-head>svg,.qds-discover>svg:first-child{color:var(--qr-copper)}
 .qds-paper{min-width:0;min-height:0;display:flex;flex-direction:column;flex:1;container:paper / inline-size}
 .qds-toolbar{padding-inline:clamp(8px,1.8cqw,24px)}
-.qds-tabs{display:flex;align-items:stretch;align-self:stretch;flex:1;min-width:0;gap:clamp(13px,1.72cqw,37px);overflow:auto hidden;scrollbar-width:none;padding:0 4px}
-.qds-tabs button{display:flex;align-items:center;justify-content:center;gap:5px;position:relative;color:var(--qr-muted);font-size:13px;white-space:nowrap;padding:0 1px;flex:none}
+.qds-tabs{display:flex;align-items:stretch;align-self:center;min-width:0;flex:0 1 auto;width:max-content;gap:2px;padding:3px;overflow:auto hidden;scrollbar-width:none;background:var(--qr-hover);border-radius:12px}
+.qds-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:var(--qr-note);font-size:13px;font-weight:540;white-space:nowrap;padding:0 clamp(8px,1.1cqw,14px);min-height:30px;border-radius:9px;flex:none}
 .qds-tabs button[aria-selected=true],.qds-tabs button:hover{color:var(--qr-ink)}
-.qds-tabs button[aria-selected=true]{font-weight:620}
+.qds-tabs button[aria-selected=true]{background:var(--qr-surface);box-shadow:0 1px 4px #211c1617,0 0 0 1px #211c1606}
 .qds-work .qds-tabs button:focus-visible{outline-offset:-3px}
-.qds-tabs button:after{position:absolute;bottom:0;left:0;right:0;height:2.5px;background:var(--qr-ink);border-radius:3px;content:"";transform:scaleX(0);transition:transform .22s var(--qds-ease)}
-.qds-tabs button[aria-selected=true]:after{transform:scaleX(1)}
 .qds-work .qds-edit{font-size:12px;min-height:31px;padding-inline:13px}
 .qds-scroll,.qds-thread,.qds-dialog-scroll{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--qr-line) 70%,var(--qr-muted)) transparent}
 .qds-scroll{scroll-padding:22px}
@@ -107,6 +105,9 @@
 .qds-compose .qds-quote{background:var(--qr-cream);border-radius:8px;padding:8px;font-size:12px;text-align:left;margin-bottom:8px;width:100%}
 .qds-quote svg{display:inline}
 .qds-status{min-width:0;margin-top:10px}
+/* Keep document offsets stable while restoring a tab and measuring headings. */
+.qds-pad.qds-doc{animation-name:qds-paper-enter}
+@keyframes qds-paper-enter{from{opacity:0}}
 @keyframes qds-appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @container paper (max-width:570px){.qds-work .qds-edit{padding:8px}.qds-edit span{display:none}}
 
@@ -245,8 +246,22 @@
 .qds-work .qds-inspiration{gap:19px 12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,206px),1fr))}
 .qds-work .qds-inspiration .qds-visual{margin-bottom:5px}
 .qds-work .qds-inspiration b{font-size:13px;padding:0}
-.qds-skeleton :is(b,span){height:13px;border-radius:8px;margin:10px 0;display:block;width:75%;background:var(--qr-hover)}
+.qds-skeleton :where(b,span){height:13px;border-radius:8px;margin:10px 0;display:block;width:75%;background-color:var(--qr-hover)}
 .qds-skeleton span{width:90%}
+.qds-outline .qds-skeleton{margin-top:19px}
+.qds-outline .qds-skeleton .qds-wave{position:relative;overflow:hidden;animation:none;background:var(--qr-hover);height:11px}
+.qds-outline .qds-skeleton .qds-wave:nth-child(2){width:95%}
+.qds-outline .qds-skeleton .qds-wave:last-child{width:58%}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qds-outline .qds-wave::before{
+    content:"";position:absolute;inset:0;transform:translateX(-100%);
+    background:linear-gradient(105deg,transparent 20%,color-mix(in srgb,var(--qr-sienna) 12%,transparent) 41%,var(--qr-surface) 53%,transparent 76%);
+    animation:qds-ink-sweep 1.7s cubic-bezier(.35,0,.55,1) infinite;
+  }
+  html:not([data-motion=reduced]) .qds-outline .qds-wave:nth-child(2)::before{animation-delay:.1s}
+  html:not([data-motion=reduced]) .qds-outline .qds-wave:nth-child(3)::before{animation-delay:.2s}
+}
+@keyframes qds-ink-sweep{to{transform:translateX(100%)}}
 .qds-wave{background:linear-gradient(115deg,var(--qr-hover) 15%,var(--qr-canvas) 42%,var(--qr-hover) 70%);background-size:220% 100%;animation:qds-wave 1.55s ease infinite}
 @keyframes qds-wave{from{background-position:100% 0}to{background-position:-100% 0}}
 @container paper (min-width:1180px){.qds-grid:not(.qds-inspiration){grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 22px}}

@@ -42,6 +42,7 @@ function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   </div>;
 }
 
+const travelMode=(turn:StudioTurn)=>['explore','consult','plan'].includes(turn.mode);
 function studioActivity(job:NonNullable<Job>,travel:boolean) {
   const p=job.progress;
   const looking=travel&&['searching','photos','costs','supplement'].includes(p.stage);
@@ -51,10 +52,10 @@ function studioActivity(job:NonNullable<Job>,travel:boolean) {
   const state=looking?'researching':p.stage!=='searching'?'analyzing':p.text?'writing':'thinking';
   return {looking:looking&&!job.cancelled,label:state==='writing'?'正在撰写':label,detail,state} as const;
 }
-export function StudioStatus({job,travel}:{job:NonNullable<Job>;travel:boolean}) {
-  const {state,label,detail}=studioActivity(job,travel);
-  return job.cancelled?<InlineAiStatus state="thinking" label="正在停止"/>:
-    <InlineAiStatus state={state} label={label} detail={detail}/>;
+export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn}) {
+  const {state,label,detail}=studioActivity(job,!!turn&&travelMode(turn));
+  return <InlineAiStatus state={state} label={job.cancelled?'正在停止':label}
+    detail={job.cancelled?undefined:detail} latticeAt={turn?.at}/>;
 }
 
 
@@ -122,7 +123,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const {busy,ask,go,note,notify,studio}=useStudio();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt?.shape;
-  const travel=['explore','consult','plan'].includes(turn.mode);
+  const travel=travelMode(turn);
   const p=live?.progress;
   const activity=live&&studioActivity(live,travel);
   const fresh=useRef(!receipt);
@@ -146,7 +147,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <WebSearch rows={p.preview?.shape.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
-      {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} travel={travel}/></div>}
+      {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} turn={turn}/></div>}
       {!!p.outline?.length&&<details className="qds-sources">
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}

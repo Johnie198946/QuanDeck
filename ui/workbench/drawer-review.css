@@ -41,28 +41,67 @@
 .qd-account-menu:popover-open {position:fixed;position-anchor:--qd-account-trigger;inset:auto;bottom:anchor(top);left:anchor(left);margin:0 0 6px;padding:5px;width:166px;background:white;border:1px solid #dfdfdc;border-radius:12px;box-shadow:0 6px 26px #0002;}
 .qd-account-menu button {display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;width:100%;font-size:12px;text-align:start;}
 .qd-account-menu button:is(:hover,:focus-visible) {background:#f2f2f1;}
+/* Inset, masked reveal inspired by LeiBox's serif navigation. The narrow
+   persistent dock remains independent from the modal's links and selection. */
 .qr-desk-drawer[open]{
-  margin:0;inset:0 auto 0 0;background:var(--qr-surface);border:0;border-radius:0 24px 24px 0;
-  width:min(265px,90vw);height:100dvh;max-height:100dvh;padding:0;box-shadow:0 12px 55px #1c181525;
-  color:var(--qr-copy);font:500 14px/1.55 var(--qr-studio-font);overflow:hidden;
-  animation:qr-slide-desk .21s var(--qr-in);
+  --drawer-gap:clamp(6px,1vw,13px);
+  --drawer-closed:inset(0 calc(100% - 33px) calc(100% - 33px) 0 round 14px);
+  position:fixed;inset:var(--drawer-gap) auto auto var(--drawer-gap);margin:0;
+  width:min(clamp(300px,26vw,350px),100vw - var(--drawer-gap)*2);
+  height:calc(100dvh - var(--drawer-gap)*2);max-height:none;max-width:none;
+  padding:0;overflow:hidden;color:var(--qr-copy);background:var(--qr-surface);
+  border:0;border-radius:17px;font:500 14px/1.5 var(--qr-studio-font);
 }
-.qr-desk-drawer::backdrop{background:#18120e24}
-.qr-desk-drawer>section{height:100%;padding:0 12px;display:flex;flex-direction:column}
-.qr-desk-drawer>section>div{overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
-.qr-desk-drawer header,.qr-desk-drawer footer{display:flex;align-items:center;justify-content:space-between;min-height:62px;padding-inline:10px}
+.qr-desk-drawer[open][data-create]{height:min(235px,100dvh - var(--drawer-gap)*2)}
+.qr-desk-drawer::backdrop{background:#1f191540}
+.qr-desk-drawer>section{height:100%;padding:0 10px;display:flex;flex-direction:column}
+.qr-drawer-scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;scrollbar-width:thin;padding:4px 4px 18px}
+.qr-desk-drawer header,.qr-desk-drawer footer{display:flex;align-items:center;justify-content:space-between;min-height:62px;padding-inline:12px}
 .qr-desk-drawer .qd-wordmark{display:block;font-size:17px;color:inherit}
-.qr-desk-drawer footer,.qr-desk-drawer hr{border-top:1px solid var(--qr-hairline)}
-.qr-desk-drawer hr{margin:10px 0}
-.qr-desk-drawer h3{font-size:12px;font-weight:500;color:var(--qr-note);margin:20px 13px 8px}
-.qr-desk-drawer button{display:flex;align-items:center;gap:14px;padding:0 14px;height:44px;width:100%;text-align:left;border:0;border-radius:12px;color:inherit;cursor:pointer}
-.qr-desk-drawer button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qr-desk-drawer button svg{flex:none}
-.qr-desk-drawer button small{margin-left:auto;color:var(--qr-note);white-space:nowrap}
-.qr-desk-drawer header button{width:31px;height:31px;padding:0;justify-content:center;border-radius:50%;background:var(--qr-subtle)}
-.qr-desk-drawer button:is(:hover,[aria-current]){background:#f2f1ef}
-@keyframes qr-slide-desk{from{transform:translateX(-75%);opacity:0}}
-@media(prefers-reduced-motion:reduce){.qr-desk-drawer[open]{animation:none}}
+.qr-desk-drawer footer{padding-inline:4px;border-top:1px solid var(--qr-hairline)}
+.qr-desk-drawer hr{border:0;border-top:1px solid var(--qr-hairline);margin:12px 10px}
+.qr-desk-drawer h3{font-size:12px;font-weight:500;color:var(--qr-note);margin:20px 11px 7px}
+.qr-desk-drawer button{
+  display:flex;align-items:center;width:100%;padding:0;min-height:36px;
+  overflow:hidden;text-align:start;border:0;background:none;border-radius:9px;color:inherit;cursor:pointer;
+}
+.qr-desk-drawer button:focus-visible{outline-offset:-2px}
+.qr-drawer-link{display:flex;align-items:center;gap:13px;width:100%;min-width:0;padding:6px 11px}
+.qr-drawer-link>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-drawer-link svg{flex:none;color:var(--qr-muted)}
+.qr-drawer-link small{margin-inline-start:auto;color:var(--qr-note);white-space:nowrap;font:500 12px var(--qr-studio-font)}
+.qr-desk-drawer header button{width:32px;min-height:32px;justify-content:center;border-radius:50%}
+.qr-desk-drawer :is(header,footer,.qr-drawer-scroll)>button:is(:hover,:focus-visible){background:var(--qr-subtle)}
+.qr-desk-drawer button[aria-current],.qr-desk-drawer button[aria-current] svg{color:var(--qr-sienna)}
+.qr-drawer-primary .qr-drawer-link{
+  padding:4px 11px;line-height:1.55;font-size:22px;letter-spacing:.035em;font-weight:600;
+  font-family:Georgia,"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",SimSun,serif;
+}
+.qr-drawer-primary .qr-drawer-link svg{display:none}
+.qr-drawer-primary [aria-current] .qr-drawer-link::after{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.qr-drawer-primary:has(button:is(:hover,:focus-visible)) button:not(:hover,:focus-visible){opacity:.56}
+@media(prefers-reduced-motion:no-preference){
+  .qr-desk-drawer[open]{clip-path:inset(0 round 17px);transition:clip-path .41s cubic-bezier(.45,.09,.1,1)}
+  .qr-desk-drawer[open][data-closing]{
+    clip-path:var(--drawer-closed);transition:clip-path .34s cubic-bezier(.72,0,.16,1);
+  }
+  html:not([data-motion=reduced]) .qr-desk-drawer[open]::backdrop{transition:background-color .32s}
+  .qr-desk-drawer[data-closing]::backdrop{background:transparent}
+  @starting-style{
+    .qr-desk-drawer[open]{clip-path:var(--drawer-closed)}
+    .qr-desk-drawer[open]::backdrop{background:transparent}
+  }
+  .qr-drawer-primary button{transition:opacity .23s}
+  .qr-drawer-primary button:nth-child(1){--drawer-delay:.12s}
+  .qr-drawer-primary button:nth-child(2){--drawer-delay:.165s}
+  .qr-drawer-primary button:nth-child(3){--drawer-delay:.21s}
+  .qr-drawer-primary button:nth-child(4){--drawer-delay:.255s}
+  .qr-drawer-scroll .qr-drawer-link{animation:qr-drawer-lift .5s var(--drawer-delay,.29s) cubic-bezier(.21,.83,.23,1) backwards}
+  .qr-drawer-scroll>button:nth-child(even){--drawer-delay:.335s}
+  .qr-drawer-primary .qr-drawer-link{transition:translate .35s var(--qr-in)}
+  .qr-drawer-primary button:is(:hover,:focus-visible) .qr-drawer-link{translate:5px 0}
+}
+@keyframes qr-drawer-lift{from{transform:translateY(110%);opacity:0}}
 @media(max-height:528px){.qr-library-rail{overflow:auto;scrollbar-width:none}}
 @media(max-width:600px){
  .qd-product-shell:has(> .qr-library-rail){--qr-bar-height:61px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 61px}

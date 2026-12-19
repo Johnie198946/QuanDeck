@@ -4,6 +4,13 @@
 @property --qd-segment-h { syntax: "<length>"; inherits: true; initial-value: 0px; }
 
 [data-qd-segment-track] { isolation: isolate; }
+[data-qd-segment-drag] > [data-qd-segment-selected] {
+  touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+}
+[data-qd-segment-held] > [data-qd-segment-option] {cursor:grabbing!important}
+[data-qd-segment-paint=fill].qd-header-controls > [data-qd-segment-option] {
+  border-radius:999px;border-inline-start-color:transparent;
+}
 [data-qd-segment-position] { position: relative; }
 [data-qd-segment-paint]::before {
   content: "";
@@ -43,4 +50,13 @@
 [data-qd-segment-track]::before,
 [data-qd-segment-track] > [data-qd-segment-option] {
   transition-property: none !important;
+}
+
+/* Only while ink is crossing labels. Isolation keeps blending inside the
+   control and leaves all colours, focus rings and badges intact at rest. */
+[data-qd-segment-dark]:is([data-qd-segment-moving],[data-qd-segment-held]) {
+  background-color:var(--qr-surface,#fff);
+}
+[data-qd-segment-dark]:is([data-qd-segment-moving],[data-qd-segment-held]) > [data-qd-segment-option] {
+  color:white!important;mix-blend-mode:difference;
 }

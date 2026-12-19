@@ -48,7 +48,7 @@ export function TripHeader({showOverview,title,showTitle,days,stops,ideas,view,m
       </div>
     </div>
     </>}
-    <div className="qtrip-sections qd-centered-header"><div className="qtrip-tablist qd-header-controls qd-header-center" role="tablist" aria-label="旅行攻略视图" data-segment-motion="off">
+    <div className="qtrip-sections qd-centered-header"><div className="qtrip-tablist qd-header-controls qd-header-center" role="tablist" aria-label="旅行攻略视图">
       {tabs.map((tab,index)=><button type="button" key={tab.id} id={id+tab.id} role="tab" aria-label={tab.text}
         disabled={busy} aria-controls={panelId} aria-selected={view===tab.id} tabIndex={view===tab.id?0:-1}
         onClick={()=>onView(tab.id)} onKeyDown={ev=>keyboard(ev,index)}><Icon name={tab.icon} size={15}/>{tab.text}</button>)}

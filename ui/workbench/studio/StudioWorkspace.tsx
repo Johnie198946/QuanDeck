@@ -1,4 +1,5 @@
 import {useCallback,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import {DocumentContents} from '../DocumentContents';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {ReceiptNote} from '../../../src/components/results/receiptMarkdownSections';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
@@ -192,6 +193,8 @@ export function StudioWorkspace({note,back,editor}:Tools){
                 id={'qds-tab-'+t} aria-controls="qds-article" tabIndex={t===tab?0:-1}
                 onClick={()=>{if(t==='map'){locate(undefined);mapScope(false)}go(t)}}>{t==='body'||t==='guide'||t==='saved'||t==='inspire'?<Mark name={t==='inspire'?'guide':t} size={14}/>:<Icon name={glyph[t]} size={14}/>}{tabs[t]}{t==='saved'&&studio.favorites.length>0&&' '+studio.favorites.length}</button>)}
             </nav>
+            {(tab==='body'||tab==='guide')&&<DocumentContents key={note.id+'-'+tab} reader={main} plan={plan}
+              visitDay={i=>{if(tab==='guide'&&plan?.days[i])foldDay('guide/'+plan.days[i].id,false);selectDay(i)}}/>}
             {tab==='body'?<ComposeAs/>:<button className="qr-primary-action qds-edit" type="button" onClick={()=>editing(true)} aria-label="编辑正文"><Icon name="pencil" size={14}/><span>编辑正文</span></button>}
           </div>
           <div className="qds-scroll" data-view={tab} ref={main} id="qds-article" role="tabpanel" aria-labelledby={'qds-tab-'+tab}>

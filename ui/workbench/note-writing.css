@@ -1,7 +1,7 @@
 /* The writing switch changes presentation only. Keep rendered note figures,
    checklists and inline links while folding the separate discussion layers. */
 .qr-reading-page-head .qr-note-when .qr-writing-mode {gap:5px;}
-.qr-reading-layout[data-writing] .qr-note-when > :not(.qr-writing-mode) {display:none;}
+.qr-reading-layout[data-writing] .qr-note-when > :not(.qr-writing-mode,.qds-contents-button) {display:none;}
 .qr-reading-layout[data-writing] .qr-note-when .qr-writing-mode {
   display:inline-flex;align-items:center;gap:7px;min-height:32px;padding-inline:15px;
   background:var(--qr-ink,#171817);color:var(--qr-surface,#fff);border:0;border-radius:99px;
@@ -20,7 +20,7 @@
 .qr-reading-layout[data-writing] .qr-reading-main ::highlight(qd-schedule-passage) {
   background-color:transparent;text-decoration:none;color:inherit;
 }
-.qr-reading-layout[data-writing] .qr-reading-main .qd-note-edit {width:100%;max-width:816px;margin-inline:auto;--sheet-margin:clamp(18px,4cqi,36px);}
+.qr-reading-layout[data-writing] .qr-reading-main .qd-note-edit {width:100%;max-width:clamp(816px,80cqi,1360px);margin-inline:auto;--sheet-margin:clamp(18px,4cqi,36px);}
 .qd-notes-shell .qr-reading-layout[data-writing] .qd-writer-sheet .qd-writer-content {
   padding-block:clamp(24px,6vh,64px) 36vh;line-height:1.95;letter-spacing:.015em;
   font-size:clamp(16px,1.25vw,18px);caret-color:var(--qr-ink);scroll-padding-block:24vh;

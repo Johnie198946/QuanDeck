@@ -1,5 +1,5 @@
 import {StreamingResponse} from '../../../src/components/ui/ai/StreamingResponse';
-import {useState,useRef,useLayoutEffect,useEffect,useMemo} from 'react';
+import {useState,useRef,useLayoutEffect,useMemo} from 'react';
 import {AgendaDays} from './Schedule';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
@@ -37,13 +37,6 @@ function Verification({result}:{result:StudioResult}){
   </details>;
 }
 
-function Elapsed({at}:{at?:string}){
-  const [now,tick]=useState(Date.now);
-  useEffect(()=>{const id=setInterval(()=>tick(Date.now()),1000);return ()=>clearInterval(id)},[]);
-  if(!at)return null;
-  const seconds=Math.max(0,Math.floor((now-Date.parse(at))/1000));
-  return <time>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</time>;
-}
 function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   const {studio}=useStudio();
   const {text,outline,stage,preview,photoCount}=job.progress;
@@ -61,8 +54,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
   const thumbnails=activePhotos&&shape?shape.profiles.filter(p=>p.photos.length).slice(0,3):[];
   return <div className="qds-outline" aria-busy="true">
     <div className="qds-draft-progress">
-      <StudioStatus job={job} travel={trip}/>
-      <Elapsed at={turn?.at}/>
+      <StudioStatus job={job} turn={turn}/>
     </div>
     {stats.length>0&&<p className="qds-meta">{stats.join('　·　')}</p>}
     {!!activePhotos?.length&&<div className="qds-photo-step">
@@ -76,7 +68,7 @@ function Outline({job,trip}:{job:NonNullable<Job>;trip:boolean}){
         {when&&<time>{when.slice(5).replace('-','/')}</time>}<b>{v}</b><small>{d.events.length} 项</small><Icon name="chevron-down" size={13}/>
       </summary>
         {d.events.map(([a,b,,name],k)=><p key={k}><time>{a} – {b}</time>{name}</p>)}</details>:v}</li>;
-    })}</ol>:<div className="qds-skeleton" aria-hidden="true"><b className="qds-wave"/><span className="qds-wave"/><span className="qds-wave"/></div>}
+    })}</ol>:!text&&!job.cancelled&&<div className="qds-skeleton" aria-hidden="true"><b className="qds-wave"/><span className="qds-wave"/><span className="qds-wave"/></div>}
     {trip&&<p className="qds-meta">可以先看草稿或切到其他页面。整理完成后，手册会保存在这篇笔记里。</p>}
   </div>;
 }

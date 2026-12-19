@@ -1,0 +1,55 @@
+.qds-paper:has(>.qds-contents) {
+  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:auto minmax(0,1fr);
+}
+.qds-paper[hidden]:has(>.qds-contents){display:none}
+.qds-paper:has(>.qds-contents)>.qds-toolbar{grid-area:1/1/2/-1}
+.qds-paper:has(>.qds-contents)>.qds-scroll{grid-area:2/2}
+.qds-contents {
+  display:flex;flex-direction:column;grid-area:2/1;z-index:1;align-self:stretch;
+  width:clamp(185px,18cqw,266px);min-height:0;padding:23px 10px 24px 15px;
+  background:var(--qr-surface);border-right:1px solid var(--qr-hairline);text-align:start;
+}
+.qds-contents[data-floating] {
+  grid-area:2/2;align-self:start;justify-self:end;z-index:14;margin:8px 12px;
+  width:min(300px,100% - 24px);max-height:min(540px,100% - 20px);
+  border:1px solid var(--qr-hairline);border-radius:17px;padding:13px 12px;
+  box-shadow:0 15px 55px #211b121a,0 3px 12px #211b120d;
+}
+.qds-paper:has(>.qds-contents:not([data-floating]))>.qds-scroll .qds-doc>.qds-jumps{display:none}
+.qds-contents header {display:flex;align-items:center;gap:2px;margin:0 2px 9px 10px}
+.qds-contents header strong {margin-right:auto;font-size:14px;font-weight:620;color:var(--qr-ink)}
+.qds-contents header button,.qds-toolbar>.qds-contents-button {
+  display:flex;flex:none;align-items:center;justify-content:center;gap:6px;border-radius:9px;
+  padding:0 9px;font-size:13px;font-weight:550;color:var(--qr-muted);min-height:32px;cursor:pointer;
+}
+.qds-contents header button {padding:0;width:27px;min-height:27px}
+.qds-contents header button:first-of-type svg {rotate:-90deg}
+.qds-contents header button:hover,.qds-toolbar>.qds-contents-button:is(:hover,[aria-expanded=true]){
+  color:var(--qr-ink);background:var(--qr-hover);
+}
+.qds-toolbar>.qds-contents-button{margin-inline-start:auto}
+.qds-toolbar>.qds-contents-button+:is(.qds-menu,.qds-edit){margin-inline-start:0}
+@container paper (max-width:740px){
+  .qds-toolbar>.qds-contents-button{width:31px;padding:0}
+  .qds-toolbar>.qds-contents-button span{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qds-contents{animation:qds-toc-in .28s var(--qr-in)}
+}
+@keyframes qds-toc-in{from{opacity:0;transform:translateY(-5px)}}
+
+/* Direct notes keep the exact same contenteditable node in and out of focus
+   mode. Share the existing reader grid so selection anchors stay valid. */
+.qr-reading-layout .qr-note-when>.qds-contents-button {
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;
+}
+.qr-reading-layout .qr-note-when>.qds-contents-button[aria-expanded=true]{color:var(--qr-sienna)}
+.qr-reading-layout .qr-editor-columns>.qds-contents {grid-area:1/1}
+.qr-reading-layout[data-writing] .qr-editor-columns:has(>.qds-contents:not([data-floating])){
+  grid-template-columns:auto minmax(0,1fr)
+}
+.qr-reading-layout[data-writing] .qr-editor-columns:has(>.qds-contents:not([data-floating]))>.qr-reading-main{
+  grid-area:1/2;min-width:0
+}
+.qr-reading-layout .qds-contents {font-family:var(--qr-studio-font);color:var(--qr-ink)}
+@media(max-width:980px){.qr-reading-layout .qr-note-when>.qds-contents-button span{display:none}}

@@ -31,8 +31,6 @@
 .qds-desk:has(.qds-resize:active){user-select:none}
 .qds-paper[hidden]{display:none}
 .qds-work .qds-toolbar{position:relative;z-index:13;padding-inline:clamp(16px,1.7vw,36px);gap:7px}
-.qds-tabs{flex:0 1 auto;width:max-content;gap:clamp(11px,1.65vw,30px);padding:0}
-.qds-tabs button{font-size:14px;font-weight:500;padding:0;gap:8px;color:var(--qr-note)}
 .qds-toolbar>.qds-menu,.qds-toolbar>.qds-edit{margin-left:auto}
 .qds-toolbar>.qds-icon{margin-right:12px;background:var(--qr-hover);color:var(--qr-ink)}
 .qds-toolbar>.qds-menu>.qds-text{font-weight:570}
@@ -42,10 +40,26 @@
 @container paper (max-width:820px){
  .qds-work .qds-toolbar{gap:10px;padding-inline:15px}
  .qds-toolbar>.qds-icon{margin-right:0}
- .qds-tabs{gap:16px}.qds-tabs button{font-size:13px}
 }
-@container paper (max-width:740px){.qds-tabs button>svg{display:none}.qds-tabs{gap:14px}}
-@container paper (max-width:545px){.qds-tabs{gap:13px}.qds-toolbar>.qds-menu>.qds-text{padding-inline:4px;gap:2px}.qds-work .qds-edit{min-width:33px;min-height:33px;padding:0}.qds-work .qds-pad{padding-top:24px}}
+/* Travel has ten views. Trade icon spacing for legible labels before
+   letting the strip scroll, without shrinking the two-view editor. */
+@container paper (min-width:866px) and (max-width:1030px){
+ .qds-tabs:has(>:nth-child(6)) button{gap:4px;padding-inline:clamp(6px,2.8cqw - 18px,11px)}
+}
+@container paper (max-width:865px){
+ .qds-tabs:has(>:nth-child(6)) button>svg{display:none}
+ .qds-tabs:has(>:nth-child(6)) button{padding-inline:clamp(8px,2.55cqw - 10px,14px)}
+}
+@container paper (max-width:665px){
+ .qds-work .qds-toolbar:has(.qds-tabs>:nth-child(6)){gap:5px;padding-inline:10px}
+ .qds-tabs:has(>:nth-child(6)){gap:1px}
+ .qds-tabs:has(>:nth-child(6)) button{padding-inline:clamp(5px,3cqw - 11px,8px)}
+ .qds-tabs:has(>:nth-child(6))~.qds-menu>.qds-text>svg:first-child{display:none}
+}
+@container paper (max-width:495px){
+ .qds-tabs button>svg{display:none}
+}
+@container paper (max-width:545px){.qds-toolbar>.qds-menu>.qds-text{padding-inline:4px;gap:2px}.qds-work .qds-edit{min-width:33px;min-height:33px;padding:0}.qds-work .qds-pad{padding-top:24px}}
 .qds-work[data-compact] .qds-header{height:54px;padding:0 16px;gap:4px}
 .qds-work[data-compact] .qds-chat{width:100%;--talk-pad:clamp(16px,4vw,40px)}
 .qds-mobile{display:flex;gap:3px;padding:4px;flex:none;min-height:41px;margin:7px auto;width:min(312px,94%);border-radius:24px;background:var(--qr-hover)}
@@ -190,7 +204,8 @@
 .qds-work .qds-doc .qds-paper-input:focus-visible{outline:none;box-shadow:0 1px 0 var(--qr-line)}
 .qds-work .qds-doc .qds-paper-input[data-conflict]{box-shadow:0 1px 0 var(--qr-sienna)}
 .qds-draft-progress{display:flex;align-items:center;gap:12px;position:relative;isolation:isolate;padding:13px 17px;border-radius:14px;background:var(--qr-canvas);overflow:hidden;font-size:14px}
-.qds-draft-progress time{font-size:12px;font-variant-numeric:tabular-nums;min-width:0;color:var(--qr-note);margin-left:auto}
+.qds-draft-progress>.qd-ai-status{width:100%}
+.qds-draft-progress .qd-lattice-clock{min-width:0;margin-inline-start:auto}
 .qds-doc .qds-outline>.qds-meta{font-size:12.5px;line-height:1.75;margin-top:12px;color:var(--qr-muted)}
 .qds-doc .qds-outline summary{display:flex;align-items:center;gap:11px;list-style:none}
 .qds-doc .qds-outline summary b{font-weight:565}

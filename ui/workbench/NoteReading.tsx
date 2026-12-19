@@ -18,6 +18,7 @@ import { readNoteFilePreview } from '../../src/data/noteFilePreview';
 import { downloadOutputFile, fileSize } from '../../src/data/outputFiles';
 import { isCommentReceipt, isUnreadReceipt, type ReceiptAnchor } from '../../src/data/noteReceipts';
 import type { OutputAttachment, Snapshot } from '../../src/data/types';
+import { DocumentContents } from './DocumentContents';
 import { Icon } from '../../src/components/ui/Icon';
 import { PreviewBody } from '../../src/components/runtime/AttachmentPreview';
 import {noteTaskProgress} from '../../src/components/knowledge/NoteTaskProgress';
@@ -401,7 +402,8 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
     setShownReceipt(undefined);
   }
   const visibleMessages=view.kind==='messages' && view.receiptIds ? messages.filter(update=>view.receiptIds!.includes(update.receipt?.id ?? update.id)) : messages;
-  return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,toggleWriting:()=>{
+  return <ReadingDetailContext.Provider value={{open,writing:focusMode.writing,
+    contents:<DocumentContents key={note.id} reader={main} writer={focusMode.writing?'focus':'split'}/>,toggleWriting:()=>{
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
     },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,runningTasks,

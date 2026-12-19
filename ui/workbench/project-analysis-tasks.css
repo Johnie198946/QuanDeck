@@ -106,7 +106,7 @@
   height:var(--qat-tabs-height);
   background:#fff;
 }
-.qat-detail .qat-tabs::before {
+.qat-detail .qat-tabs::after {
   content:"";
   position:absolute;
   inset:auto var(--qat-inset) 0;

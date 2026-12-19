@@ -1,0 +1,29 @@
+.qd-sailing {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-height:0;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#e3e1dc transparent;
+}
+.qd-sailing>ol,.qd-sailing-current {grid-area:1 / 1;position:relative}
+.qd-sailing>ol {list-style:none;margin:0;padding:6px 3px 8px 43px}
+.qd-sailing>ol>li {padding:0;margin:0}
+.qd-sailing>ol button {
+  display:flex;flex-direction:column;justify-content:center;width:100%;min-height:41px;gap:2px;
+  color:var(--qr-note,#75716a);border:0;background:none;padding:8px 7px;text-align:start;
+  font:500 13px/1.55 var(--font-sans);cursor:pointer;overflow-wrap:anywhere;border-radius:7px;
+}
+.qd-sailing>ol button:focus-visible {outline:2px solid var(--qr-info,#22599c);outline-offset:-2px}
+.qd-sailing>ol button[data-depth="1"] {padding-inline-start:18px;font-size:12.5px}
+.qd-sailing>ol button[data-depth="2"] {padding-inline-start:29px;font-size:12.5px}
+.qd-sailing>ol button:is(:hover,:focus-visible,[aria-current]) {color:var(--qr-ink,#181818)}
+.qd-sailing>ol button[aria-current] {font-weight:650}
+.qd-sailing>ol button[aria-current] small {color:var(--qr-sienna,#ad4c24)}
+.qd-sailing>ol button small {font-weight:500;font-size:11.5px;font-variant-numeric:tabular-nums}
+.qd-sailing>ol button>span {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.qd-sailing-current {pointer-events:none;align-self:stretch;overflow:hidden;color:var(--qr-copy,#2a211a)}
+.qd-sailing-route {position:absolute;left:0;top:0;height:100%;opacity:.38}
+.qd-sailing-current>span {position:absolute;top:0;left:0;width:40px;height:40px}
+.qd-sailing-current>span>svg {filter:drop-shadow(0 2px 2px #41200514)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .qd-sailing-current>span>svg{animation:qd-sail-bob 3.8s ease-in-out infinite}
+  .qd-sailing>ol button {transition:color .23s}
+}
+@keyframes qd-sail-bob {0%,100%{transform:rotate(-1deg)}50%{transform:translateY(-1.4px) rotate(2deg)}}

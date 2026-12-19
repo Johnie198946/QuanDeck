@@ -3,6 +3,7 @@
 import {AnimatePresence, motion, type Transition, type Variants} from 'motion/react';
 import type {ReactNode} from 'react';
 import {useReducedEffects} from '../useReducedEffects';
+import {LatticeLoader, ElapsedTime} from './LatticeLoader';
 import './ai-motion.css';
 
 export type AiStatusState = 'thinking' | 'researching' | 'analyzing' | 'writing' | 'done' | 'error'
@@ -60,21 +61,24 @@ type Props = {
   className?: string;
   /** The container already announces this state, for example in a live log. */
   announced?: boolean;
+  /** ISO timestamp of the running request. Omit for the stage-specific icon. */
+  latticeAt?: string;
 };
 
-export function InlineAiStatus({state,label,detail,className='',announced=false}:Props) {
+export function InlineAiStatus({state,label,detail,className='',announced=false,latticeAt}:Props) {
   const reduced = useReducedEffects();
   const active = state !== 'error' && state !== 'done';
+  const start = active && latticeAt ? Date.parse(latticeAt) : undefined;
   const swap = reduced ? INSTANT : SWAP;
   return <span className={'qd-ai-status ' + className} data-slot="ai-status" data-state={state}
     data-active={active || undefined} role={announced ? undefined : 'status'} aria-atomic="true">
     <span aria-hidden="true" data-slot="ai-status-icon">
-      <AnimatePresence initial={false}>
+      {start !== undefined ? <LatticeLoader key={start} start={start}/> : <AnimatePresence initial={false}>
         <motion.span key={state} variants={iconVariants} initial="enter" animate="center" exit="exit"
           transition={reduced ? INSTANT : ICON}>
           <AiStatusIcon state={state}/>
         </motion.span>
-      </AnimatePresence>
+      </AnimatePresence>}
     </span>
     <span className="qd-ai-status-copy" aria-hidden="true">
       <AnimatePresence initial={false} mode="popLayout">
@@ -86,6 +90,7 @@ export function InlineAiStatus({state,label,detail,className='',announced=false}
     </span>
     <span className="qd-ai-sr">{label}</span>
     {detail && <motion.span data-slot="ai-status-detail" layout={reduced?false:'position'} transition={swap}>{detail}</motion.span>}
+    {start !== undefined && <ElapsedTime start={start}/>}
   </span>;
 }
 

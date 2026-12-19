@@ -1,3 +1,5 @@
+import {rubberStops, type SegmentBox as Rect} from './rubberSegment';
+import {connectSegmentInput} from './segmentInput';
 import './segment-motion.css';
 
 // Active-record lists, calendars and independent switches also use aria-pressed.
@@ -9,6 +11,13 @@ const tracks = ':is(' + [
   '.qd-idea-detail-tabs', '.qd-method-tabs', '.qd-memory-views', '.qd-dashboard-dimensions', '.qd-map-view-switch',
   '.qd-project-toolbar>nav', '.qd-overview-scope nav', '.qd-results-sections', '.qr-tabs', '.qd-filters[role="toolbar"]',
   '.qd-os-toggle', '.qd-dsh-mode', '.qd-rail-tabs', '.qd-chips[role="group"]', '.qd-health-switcher',
+  '.qh-quick-state', '.qh-home-view-switch', '.qh-task-status-filters', '.qr-book-filter', '.ql-files-filter',
+  '.qds-mobile', '.qds-segment', '.qds-map-tabs', '.qds-pills', '.qds-date-strip', '.qr-itinerary-views',
+  '.qcr-areas', '.qdx-facets', '.qfp-bounds', '.qgrowth-nav', '.qpg-segments', '.qpa-view-strip',
+  '.qd-directory-segments', '.qpm-log-kinds', '.qpm-filters', '.qpm-groups', '.qtrip-day-strip',
+  '.qspace-nav', '.qsc-preview-modes', '.qd-library-mode',
+  '.q-shift-selector>.qd-header-controls', '.qmr-content-tabs', '.qn-cal-tabs', '.qs-stay-tabs',
+  '.q-progress-tabs[role=group]', '.qpa-collection-tabs[role=group]',
   '.qr-pd-tabs', '.qr-floating-tabs', '.qmr-mode', '.qm-overview-filters', '.qh-time-choices', '.qd-lesson-effects-actions',
 ].join(',') + '):not([data-segment-motion="off"])';
 const activeOption = [
@@ -23,7 +32,6 @@ const properties = {
   height: '--qd-segment-h',
 } as const;
 type Axis = keyof typeof properties;
-type Rect = Record<Axis, number>;
 const axes = Object.keys(properties) as Axis[];
 type Skin = { kind: 'line' | 'fill'; height: number };
 interface TrackState {
@@ -32,6 +40,8 @@ interface TrackState {
   rect?: Rect;
   skin?: Skin;
   animation?: Animation;
+  disconnect?: () => void;
+  released?: boolean;
 }
 const installs = new WeakMap<Document, () => void>();
 
@@ -60,6 +70,9 @@ function readSelectionStyle(track: HTMLElement, selected: HTMLElement, buttons: 
   if (kind === 'line') {
     color = afterLine ? after.backgroundColor : borderLine ? style.borderBottomColor : style.color;
   }
+  // On dark pills keep the ink legible as an edge crosses a label.
+  const rgb=color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  track.toggleAttribute('data-qd-segment-dark', kind==='fill' && !!rgb && rgb.slice(1).every(n=>Number(n)<105));
   const inactive = buttons.find(button => button !== selected);
   track.style.setProperty('--qd-segment-weight', inactive ? getComputedStyle(inactive).fontWeight : style.fontWeight);
   track.style.setProperty('--qd-segment-color', color);
@@ -91,18 +104,7 @@ function pose(rect: Rect, offset: number, easing?: string): Keyframe {
   };
 }
 
-function interpolated(from: Rect, to: Rect, amount: number): Rect {
-  const at = (axis: Axis) => from[axis] + (to[axis] - from[axis]) * amount;
-  return {x: at('x'), y: at('y'), width: at('width'), height: at('height')};
-}
-
-function stretched(rect: Rect, horizontal: boolean, along: number, across: number): Rect {
-  const dx = horizontal ? along : across;
-  const dy = horizontal ? across : along;
-  return {x: rect.x - dx / 2, y: rect.y - dy / 2, width: rect.width + dx, height: rect.height + dy};
-}
-
-function moveIndicator(track: HTMLElement, state: TrackState, to: Rect, animate: boolean) {
+function moveIndicator(track: HTMLElement, state: TrackState, to: Rect, animate: boolean, jump=0, flick=false) {
   let from = state.rect;
   if (state.animation) {
     // A rapid reversal starts from the pixel currently on screen, not the previous destination.
@@ -112,28 +114,22 @@ function moveIndicator(track: HTMLElement, state: TrackState, to: Rect, animate:
     state.animation.cancel();
     state.animation = undefined;
   }
+  delete track.dataset.qdSegmentMoving;
   state.rect = to;
   for (const axis of axes) track.style.setProperty(properties[axis], to[axis] + 'px');
   if (!animate || !from || !Object.values(from).every(Number.isFinite) || !track.animate || !('registerProperty' in CSS)) return;
 
-  const dx = to.x + to.width / 2 - from.x - from.width / 2;
-  const dy = to.y + to.height / 2 - from.y - from.height / 2;
-  const distance = Math.hypot(dx, dy);
-  if (distance < 2) return;
-  const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const reach = Math.min(distance * .22, (horizontal ? to.width : to.height) * .32, 30);
-  const squash = state.skin?.kind === 'line' ? 0 : Math.min((horizontal ? to.height : to.width) * .09, 3);
-  const animation = track.animate([
-    pose(from, 0, 'cubic-bezier(.26,.02,.46,1)'),
-    pose(stretched(interpolated(from, to, .54), horizontal, reach, -squash), .46, 'cubic-bezier(.2,.7,.28,1)'),
-    pose(stretched(interpolated(from, to, .96), horizontal, -reach * .21, squash * .45), .78, 'ease-out'),
-    pose(to, 1),
-  ], {duration: Math.min(360, 240 + distance * .32)});
+  if (axes.every(axis=>Math.abs(to[axis]-from![axis])<.25)) return;
+  const stops = rubberStops(from,to,jump,flick);
+  const duration = stops[stops.length-1].ms;
+  const animation = track.animate(stops.map(({box,ms,ease})=>pose(box,ms/duration,ease)), {duration});
+  track.dataset.qdSegmentMoving='';
   animation.id = 'qd-segment-selection';
   state.animation = animation;
   animation.onfinish = () => {
     if (state.animation === animation) {
       state.animation = undefined;
+      delete track.dataset.qdSegmentMoving;
       animation.cancel(); // The underlying style already holds the destination.
     }
   };
@@ -188,10 +184,13 @@ export function installSegmentMotion(doc: Document = document): () => void {
 
   function release(track: HTMLElement, state: TrackState) {
     state.animation?.cancel();
+    state.disconnect?.();
     resize.unobserve(track);
     owners.delete(track);
     for (const button of state.buttons) unobserveOption(button);
     delete track.dataset.qdSegmentTrack;
+    delete track.dataset.qdSegmentDark;
+    delete track.dataset.qdSegmentMoving;
     delete track.dataset.qdSegmentPaint;
     delete track.dataset.qdSegmentPosition;
     const appearance = ['weight', 'color', 'radius', 'border', 'shadow'].map(name => '--qd-segment-' + name);
@@ -212,6 +211,23 @@ export function installSegmentMotion(doc: Document = document): () => void {
     state.buttons = buttons;
   }
 
+  const reduced = () => doc.documentElement.dataset.motion === 'reduced' || reducedMotion.matches;
+
+  function register(track:HTMLElement): TrackState {
+    const state:TrackState={buttons:[]};
+    state.disconnect=connectSegmentInput(track, {
+      buttons:()=>state.buttons, selected:()=>state.selected, reduced,
+      box:button=>targetRect(track,button,state.skin!),
+      move:box=>moveIndicator(track,state,box,false),
+      settle:flick=>{state.released=flick;queue(track)},
+    });
+    states.set(track,state);
+    owners.set(track,track);
+    resize.observe(track);
+    track.dataset.qdSegmentTrack='';
+    return state;
+  }
+
   function update(track: HTMLElement) {
     let state = states.get(track);
     const buttons = Array.from(track.children).filter((node): node is HTMLElement =>
@@ -220,26 +236,27 @@ export function installSegmentMotion(doc: Document = document): () => void {
       if (state) release(track, state);
       return;
     }
-    if (!state) {
-      state = {buttons: []};
-      states.set(track, state);
-      owners.set(track, track);
-      resize.observe(track);
-      track.dataset.qdSegmentTrack = '';
-    }
+    if (!state) state=register(track);
     observeOptions(track, state, buttons);
-    const selected = buttons.find(button => button.matches(activeOption));
+    const selections = buttons.filter(button => button.matches(activeOption));
+    const selected = selections.length===1 ? selections[0] : undefined;
     if (!selected || !track.offsetWidth || !track.offsetHeight || !selected.offsetWidth) {
       if (state.selected) delete state.selected.dataset.qdSegmentSelected;
       state.animation?.cancel();
       state.animation = undefined;
       state.rect = undefined;
       state.selected = undefined;
+      state.released = undefined;
+      delete track.dataset.qdSegmentDrag;
+      delete track.dataset.qdSegmentMoving;
+      delete track.dataset.qdSegmentDark;
       delete track.dataset.qdSegmentPaint;
       return;
     }
 
     const changed = Boolean(state.selected && state.selected !== selected);
+    const jump = state.selected ? buttons.indexOf(selected)-buttons.indexOf(state.selected) : 0;
+    if (!changed && track.dataset.qdSegmentHeld!==undefined) return;
     if (!state.skin || state.selected !== selected || restyle.has(track)) {
       if (state.selected) delete state.selected.dataset.qdSegmentSelected;
       state.skin = readSelectionStyle(track, selected, buttons);
@@ -249,11 +266,16 @@ export function installSegmentMotion(doc: Document = document): () => void {
     const target = targetRect(track, selected, state.skin);
     const previous = state.rect;
     const stable = previous && axes.every(axis => Math.abs(target[axis] - previous[axis]) < .25);
-    const reduced = doc.documentElement.dataset.motion === 'reduced' || reducedMotion.matches;
-    if (changed || !stable || (reduced && state.animation)) {
-      const moving = changed || Boolean(!stable && state.animation);
-      moveIndicator(track, state, target, moving && !reduced);
+    // Do not steal touch panning from long itineraries, vertical settings or wrapped chips.
+    const draggable = state.skin.kind==='fill' && track.scrollWidth<=track.clientWidth+1
+      && track.clientHeight<target.height*1.8 && buttons.every(button=>button.tagName==='BUTTON');
+    track.toggleAttribute('data-qd-segment-drag',draggable);
+    const held = state.released !== undefined;
+    if (changed || !stable || held || (reduced() && state.animation)) {
+      const moving = changed || held || Boolean(!stable && state.animation);
+      moveIndicator(track,state,target,moving && !reduced(),held?0:jump,!!state.released);
     }
+    state.released=undefined;
   }
 
   function flush() {

@@ -75,7 +75,7 @@ export function AnalysisTaskPanels({snapshot,task,row,run,runs,meter,result,item
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus({preventScroll:true});
   }
   return <>
-    <div className="qat-tabs" data-segment-motion="off" role="tablist" aria-label="任务详情栏目">{tabs.map((label,index)=>
+    <div className="qat-tabs" role="tablist" aria-label="任务详情栏目">{tabs.map((label,index)=>
       <button type="button" role="tab" key={label} id={id+'-tab-'+index} aria-selected={tab===index} tabIndex={tab===index?0:-1}
         aria-controls={id+'-panel-'+index} onClick={event=>selectTab(index,event.currentTarget)} onKeyDown={event=>navigate(event,index)}>{label}</button>)}</div>
     {tabs.map((label,index)=><div key={label} role="tabpanel" id={id+'-panel-'+index} aria-labelledby={id+'-tab-'+index}

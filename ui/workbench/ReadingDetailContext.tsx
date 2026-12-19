@@ -11,6 +11,7 @@ export type ReadingView = ({kind:'work'} & WorkTarget) | {kind:'updates';line?:n
 interface ReadingContext {
   selectedStay?:string;
   filterStays?:(route:GoogleNoteRoute,places:ReceiptPlace[])=>void;
+  contents?:import('react').ReactNode;
   writing?:boolean;toggleWriting?:()=>void;
   routeReader?:ReturnType<typeof import('./map/useReadingRoute').useReadingRoute>;
   routeCards?: import('../../src/data/knowledgeNotes').KnowledgeNote['routeCards'];

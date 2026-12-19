@@ -56,6 +56,7 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
       <MonthGrid value={value} onChange={setValue}/><label>时间<input type="time" value={value.slice(11)} onChange={e=>{if(e.target.value)setValue(value.slice(0,11)+e.target.value);}}/></label>
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
     </dialog>}
+    {ctx?.contents}
     {ctx?.toggleWriting && <button type="button" className="qr-writing-mode" aria-pressed={ctx.writing}
       aria-label={ctx.writing?'退出专注写作':'专注写作'} title={ctx.writing?'退出专注写作 (Esc)':'专注写作'}
       onMouseDown={event=>{if((document.activeElement as HTMLElement)?.isContentEditable)event.preventDefault();}}
