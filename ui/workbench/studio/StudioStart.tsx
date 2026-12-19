@@ -1,3 +1,5 @@
+import {asksForCard} from '../../../src/data/sentenceProjection';
+import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {useState,useRef,useId} from 'react';
@@ -9,6 +11,10 @@ import {travelIntent,planIntent,type StudioMode} from '../../../src/data/travelS
 import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {InkArt} from './InkArt';
 import {AddMaterial,type Clip} from './AddMaterial';
+import {Projects,type Membership} from '../worknote/Projects';
+import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {requestWork} from '../../../src/data/workRequest';
+import '../worknote/worknote.css';
 import './studio.css';
 import './composer.css';
 
@@ -19,7 +25,7 @@ const options=[
   {label:'准备工作汇报',hint:'从进展到下一步',kind:'工作汇报',placeholder:'告诉我做了什么、进展和需要协调的事…'}
 ] as const;
 const prompts=['想找一条冬天能拍雪景的铁路线','日本，想慢慢玩三天','分析开户用时变化'];
-type Draft={intent:number;text:string;clips:Clip[]};
+type Draft={intent:number;text:string;clips:Clip[];work?:Membership};
 function readDraft(key:string):Draft{
   try{
     const raw=JSON.parse(sessionStorage.getItem(key)||'null');
@@ -30,39 +36,49 @@ function readDraft(key:string):Draft{
 }
 export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNotes?:()=>void;dispatch?:(text:string)=>void}){
   const compact=!!dispatch;
+  const [card,makeCard]=useState(false);
   const key='quandeck.pending-capture.v1.'+(compact?'home':'notes');
   const [draft,update]=useState<Draft>(()=>readDraft(key));
   const {text,intent,clips}=draft;
   const [pending,busy]=useState(false),[adding,attach]=useState(false),[saved,cache]=useState(true);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
-  const {toast}=useWorkdeck();
+  const {toast,projectSnapshots}=useWorkdeck();
+  const [targets,show]=useState<'refs'|'owner'>();
+  const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
+  const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
   const value=text.trim(),travel=intent===2||(intent===-1&&travelIntent(value));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
     try{
-      if(next.text||next.clips.length||next.intent!==-1)sessionStorage.setItem(key,JSON.stringify(next));
+      if(next.text||next.clips.length||next.intent!==-1||next.work)sessionStorage.setItem(key,JSON.stringify(next));
       else sessionStorage.removeItem(key);
       cache(true);
     }catch{cache(false)}
   }
-  const reset=()=>edit({text:'',intent:-1,clips:[]});
+  const reset=()=>edit({text:'',intent:-1,clips:[],work:undefined});
   const choose=(i:number)=>{edit({intent:i===intent?-1:i});menu.current?.hidePopover();field.current?.focus()};
   async function start(mode:StudioMode|'record',i=intent){
     if(!value){field.current?.focus();return}
     if(lock.current)return;
     lock.current=true;busy(true);menu.current?.hidePopover();
     try{
-      const note=await createStudio(blankNote(),value,i===2||i===-1&&travel,mode==='record',
-        i===1?'研究报告':i===3?'工作汇报':i===0?'灵感笔记':undefined,clips);
+      const direct=mode==='record';
+      const membership=direct||mode==='note'&&!!draft.work?work:undefined;
+      const note=await createStudio(blankNote(),value,i===2||i===-1&&travel,direct,
+        i===1?'研究报告':i===3?'工作汇报':i===0?'灵感笔记':undefined,clips,undefined,membership);
       reset();
-      if(mode!=='record')void submitStudio(note,mode,value).catch(error=>toast(error.message,'error'));
       open(note.id);
+      if(!direct){
+        const input=membership?requestWork(note,writingDirectory(projectSnapshots,[]),value):undefined;
+        void submitStudio(note,mode,value,undefined,input).catch(error=>toast(error.message,'error'));
+      }
     }catch(error){toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}
   }
-  const together=()=>void start(travel?(planIntent(value)?'plan':'consult'):'note');
+  const together=()=>asksForCard(value)?
+    makeCard(true):void start(travel?(planIntent(value)?'plan':'consult'):'note');
   const payload=[value,...clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
     {!compact&&<h1><span className="qds-quill"><InkArt/></span>今天想记点什么？</h1>}
@@ -87,12 +103,17 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
         {compact&&<><NewScheduleTodo seed={payload} zone={Intl.DateTimeFormat().resolvedOptions().timeZone}
           onSaved={()=>{reset();toast('已加入日程')}}/>
           <button className="qds-action" onClick={()=>dispatch(payload)} type="button"><Icon name="plane" size={15}/>发任务</button></>}
+        {!compact&&<CardButton open={()=>makeCard(true)} disabled={pending}/>}
         <button type="button" className="qds-action qds-direct" disabled={pending} onClick={()=>void start('record')}>
           <Icon name="pencil" size={15}/>{compact?'记下':'直接记下'}</button>
         <PromptButton type="button" className="qr-primary-action" disabled={pending} onClick={together}
           glyph={compact?'enter':'send'} size={compact?14:18}>{pending?'正在记下':'一起梳理'}</PromptButton>
       </div>
     </div>
+    {!compact&&<div className="qdw-setup"><button type="button" onClick={()=>show('owner')} aria-label={'所属项目'+(name?' · '+name:'')}>
+      <Icon name="folder" size={15}/><span>{name||'选择所属项目'}</span><Icon name="chevron-down" size={12}/></button>
+      <button type="button" onClick={()=>show('refs')}><Icon name="attachment" size={14}/>参考项目{work.refs.length?' · '+work.refs.length:''}</button></div>}
+    {targets&&<div className="qd-writing"><Projects current={work} references={targets==='refs'} close={()=>show(undefined)} save={work=>edit({work})}/></div>}
     {!!clips.length&&<div className="qds-attached">{clips.map(c=><button type="button" key={c.id} title={'移除 '+c.title}
       onClick={()=>edit({clips:clips.filter(v=>v.id!==c.id)})}>{c.title}<Icon name="close" size={13}/></button>)}</div>}
     {!compact&&<><nav className="qds-options" aria-label="笔记类型">
@@ -100,6 +121,16 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
         onClick={()=>choose(i)}><InkArt index={i+1}/><span><b>{label}</b><small>{hint}</small></span><Icon name="diagonal-arrow" size={15}/></button>)}
     </nav>
     <div className="qds-inspire-prompt">试试看{prompts.map(s=><button type="button" key={s} onClick={()=>{edit({text:s,intent:-1});field.current?.focus()}}>{s}<Icon name="diagonal-arrow" size={13}/></button>)}</div></>}
+    {card&&<SentenceMaker initial={value} autoStart={!!value} example={travel?'day':'measure'}
+      context={[...work.refs.map(r=>r.text),...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n').slice(0,4000)}
+      close={()=>makeCard(false)} insert={async fields=>{
+        if(lock.current)throw Error('笔记正在保存。');
+        lock.current=true;busy(true);
+        try{
+          const note=await createStudio(blankNote(),fields.text,travel,true,undefined,clips,fields,work);
+          reset();open(note.id);
+        }finally{busy(false);lock.current=false}
+      }}/>}
     {adding&&<AddMaterial existing={clips} close={()=>attach(false)} save={clip=>{edit({clips:[...clips,clip]});attach(false)}}/>}
   </section>;
 }

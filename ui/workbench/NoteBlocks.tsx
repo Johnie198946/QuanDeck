@@ -161,20 +161,21 @@ export type IdeaCardActions={
   renderFlow?:(id:string)=>ReactNode;
   dispatch?:(id:string)=>void;
 };
-type CardProps={noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string,plain?:string)=>void;readOnly?:boolean;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
+type CardProps={writeSentence:(node:HTMLElement,expected:string,next?:string,plain?:string)=>Promise<void>;noteId:string;node:HTMLElement;ideaActions?:IdeaCardActions;save:()=>void;replaceBlock:(node:HTMLElement,replacement?:string,plain?:string)=>void;readOnly?:boolean;urls:ReadonlyMap<string,string>;upload:Upload;projects:Snapshot[]};
 function Card(props:CardProps){
-  const {node,replaceBlock,readOnly}=props;
-  const [initial]=useState(()=>decode(node.dataset.qdBlock!)!);
+  const {node,readOnly}=props;
+  const [initial,setInitial]=useState(()=>decode(node.dataset.qdBlock!)!);
   if(initial.kind==='sentence'){
-    return <SavedSentence fields={initial.fields} disabled={readOnly} change={value=>{
-      if(!node.isConnected)throw Error('这张卡片已移除。');
-      const next=typeof value==='object'?JSON.stringify(sentenceBlock(value,initial.id)):undefined;
-      const plain=typeof value==='string'?value:undefined;
-      if(next&&next.length+(node.closest('.qd-writer-content')?.textContent?.length??0)-initial.fields.text.length>50000)
-        throw Error('内容较长，请缩短卡片。');
-      const apply=()=>{if(node.isConnected)replaceBlock(node,next,plain)};
-      if(document.querySelector('dialog.qsentence-maker[open]'))requestAnimationFrame(apply);
-      else apply();
+    const original=node.dataset.qdBlock!;
+    return <SavedSentence fields={initial.fields} disabled={readOnly} change={async value=>{
+      const next=typeof value==='object'?sentenceBlock(value,initial.id):undefined;
+      if(!node.isConnected||node.dataset.qdBlock!==original)throw Error('卡片已变化，请重新打开。');
+      const raw=next&&JSON.stringify(next);
+      try{
+        await props.writeSentence(node,original,raw,typeof value==='string'?value:undefined);
+      }finally{
+        if(next&&node.isConnected&&node.dataset.qdBlock===raw)setInitial(next);
+      }
     }}/>;
   }
   return <EditableBlock {...props} initial={initial}/>;

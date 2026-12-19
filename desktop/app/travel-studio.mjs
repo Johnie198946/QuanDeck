@@ -28,7 +28,7 @@ function preview(text) {
 // An agent reply remains a note reply. Reuse the selected provider, conversation,
 // approval callback, cancellation, source binding and receipt check on EVERY pass.
 export async function composeStudio(input,{connection,assist,signal,askAgentPermission,progress=()=>{},current,
-  railCache,evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
+  railCache,nativeImage,parseWorkAnswer,readCardMedia,evidence=enrich,photos=gatherGalleries,probe,shuttles=enrichShuttles,reader=readPublicKnowledgeSource}) {
   const {mode,noteId,requestId,revision,question,context=''}=input || {};
   if(!['note','write','consult','explore','plan','pictures'].includes(mode) ||
      !Number.isSafeInteger(revision)||revision<0||typeof context!=='string'||context.length>12000) throw Error('本轮笔记参数无效。');
@@ -70,6 +70,11 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     guard();
     if(!output.sourceIds?.includes(noteId+'@'+revision)||output.agentConnectionId!==agentConnectionId) throw Error('回执与当前笔记不匹配。');
     return output;
+  }
+  if(input.work){
+    const {workReply}=await import('./worknote-agent.mjs');
+    return workReply({action:input.work.action,ask,stats,report,signal,guard,parseWorkAnswer,readCardMedia,
+      nativeImage,cacheDir:railCache,request:input,reader});
   }
   const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),
     context.split('\n').find(s=>s.startsWith('已选日期 ')),question].filter(Boolean).join('\n');

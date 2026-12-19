@@ -1,18 +1,18 @@
 import { useState, type RefObject } from 'react';
+import { cardDocumentContext } from '../../data/documentText';
 import { sentenceBlock, type SentenceFields } from '../../data/sentenceCards';
 import { SentenceMaker } from './SentenceMaker';
 
 const enclosing = (n: Node) => (n instanceof Element ? n : n.parentElement);
 const protectedContent = '[contenteditable=false],img,hr,pre,code,table,ul,ol,[data-note-result-tray]';
-type Draft = { range: Range; source: string; replaceable: boolean; original: string };
+type Draft = { paragraph?:string; range: Range; source: string; replaceable: boolean; original: string };
 type Options = {
   root: RefObject<HTMLDivElement | null>;
   lastRange: RefObject<Range | undefined>;
   disabled: boolean;
   restore: (r: Range) => void;
-  capture: () => void;
+  capture: () => Promise<void>;
   body: () => string;
-  warn: (value: string) => void;
 };
 
 function currentRange(root: HTMLElement, last?: Range) {
@@ -25,7 +25,7 @@ function currentRange(root: HTMLElement, last?: Range) {
   end.collapse(false);
   return end;
 }
-export function useWriterSentence({ root, lastRange, disabled, restore, capture, body, warn }: Options) {
+export function useWriterSentence({ root, lastRange, disabled, restore, capture, body }: Options) {
   const [draft, set] = useState<Draft>();
   function open() {
     const editor = root.current;
@@ -37,9 +37,12 @@ export function useWriterSentence({ root, lastRange, disabled, restore, capture,
       !range.cloneContents().querySelector(protectedContent) &&
       !enclosing(range.startContainer)?.closest(protectedContent) &&
       !enclosing(range.endContainer)?.closest(protectedContent);
-    set({ range, source, replaceable, original: body() });
+    const node=enclosing(range.startContainer);
+    const block=node?.closest('p,h1,h2,h3,h4,h5,h6')??(editor.children.length===1?editor.firstElementChild:null);
+    const paragraph=range.collapsed&&block&&editor.contains(block)&&!block.closest(protectedContent)&&!block.querySelector(protectedContent)?block.textContent?.trim():undefined;
+    set({ range, source, paragraph, replaceable, original: body() });
   }
-  function insert(fields: SentenceFields, replace: boolean) {
+  async function insert(fields: SentenceFields, replace: boolean, dialog?: HTMLDialogElement | null) {
     const editor = root.current;
     if (
       disabled ||
@@ -69,23 +72,32 @@ export function useWriterSentence({ root, lastRange, disabled, restore, capture,
     marker.textContent = '\u200b';
     if (draft.original.length + marker.dataset.qdBlock.length + 28 - (replace ? draft.source.length : 0) > 50000)
       throw Error('笔记长度不足，请先缩短正文。');
-    // Wait for the modal to release its inert background before the native
-    // contenteditable command. One command also means a single undo step.
-    requestAnimationFrame(() => {
-      if (!editor.isConnected || body() !== draft.original || !editor.contains(range.commonAncestorContainer)) {
-        warn('正文已改变，未插入卡片。');
-        return;
-      }
+    // Release inert synchronously. A background/occluded Electron window can
+    // suspend animation frames indefinitely. Never dismiss on a silent no-op.
+    const resume = dialog?.open;
+    if (resume) dialog.close();
+    try {
+      const find = () => [...editor.querySelectorAll<HTMLElement>('[data-qd-block]')]
+        .find(n => n.dataset.qdBlock === marker.dataset.qdBlock);
+      const anchor = range.cloneRange();
       restore(range);
-      if (!document.execCommand('insertHTML', false, marker.outerHTML + '<p><br></p>')) {
-        warn('未插入卡片，请在正文段落内重试。');
-        return;
+      document.execCommand('insertHTML', false, marker.outerHTML + '<p><br></p>');
+      let inserted = find();
+      // Chromium can return true and write nothing at the edge of a
+      // non-editable table or portal. Do not retry over a changed selection.
+      if (!inserted && body() === draft.original && editor.contains(anchor.commonAncestorContainer) &&
+          anchor.collapsed && anchor.startContainer === editor) {
+        anchor.insertNode(marker);
+        if (!marker.nextSibling) marker.insertAdjacentHTML('afterend','<p><br></p>');
+        inserted = marker;
       }
-      capture();
-      editor.querySelectorAll<HTMLElement>('[data-qd-block]').forEach((node) => {
-        if (node.dataset.qdBlock === marker.dataset.qdBlock) node.scrollIntoView({ block: 'nearest' });
-      });
-    });
+      if (!inserted || !body().includes(value.id)) throw Error('卡片未写入，请重新选择插入位置。');
+      await capture();
+      if(inserted.isConnected) inserted.scrollIntoView({ block: 'start' });
+    } catch(error) {
+      if (resume && dialog.isConnected && !dialog.open) dialog.showModal();
+      throw error;
+    }
   }
   return {
     open,
@@ -93,6 +105,8 @@ export function useWriterSentence({ root, lastRange, disabled, restore, capture,
       <SentenceMaker
         close={() => set(undefined)}
         selection={draft.source}
+        paragraph={draft.paragraph}
+        reference={cardDocumentContext(draft.original,draft.source)}
         replaceable={draft.replaceable}
         insert={insert}
       />

@@ -1280,8 +1280,13 @@ if (ownsInstance) app.whenReady().then(async () => {
     });
   });
   handle('knowledge-travel-picture', async (url,full=false) => {
-    const {travelPicture}=await import('./travel-gallery.mjs');
-    const source=await travelPicture(url);
+    if(!full){
+      const {readCardThumbnail}=await import('./card-pictures.mjs');
+      const cached=await readCardThumbnail(app.getPath('userData'),url);
+      if(cached)return cached;
+    }
+    const {loadReferencePicture}=await import('./card-pictures.mjs');
+    const source=await loadReferencePicture(url);
     const picture=nativeImage.createFromDataURL(source);
     const {width,height}=picture.getSize();
     if(!width||!height||width*height>48000000)throw Error('不能预览这张照片。');
@@ -1289,20 +1294,47 @@ if (ownsInstance) app.whenReady().then(async () => {
     const resized=Math.max(width,height)>bound?picture.resize(width>height?{width:bound}:{height:bound}):picture;
     return 'data:image/jpeg;base64,'+resized.toJPEG(full?90:82).toString('base64');
   });
+  function photoProbe(event,requestId,signal){
+    return async links=>{
+      const {probePictures,displayCheck}=await import('./travel-gallery.mjs');
+      return probePictures(event.sender,links,()=>displayCheck(new electron.MessageChannelMain(),port=>{
+        requireTrusted(event);
+        event.sender.postMessage('knowledge-studio-images',{requestId,links},[port]);
+      },signal));
+    };
+  }
+  ipcMain.handle('knowledge-sentence-card', (event,input) => {
+    requireTrusted(event);
+    if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
+    return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
+      const [{composeSentence},{reusableAgentProfiles,readCardDesign,readCardMedia}]=await Promise.all([
+        import('./sentence-agent.mjs'),import('./workdeck-core.mjs')]);
+      const configured=store.read('quandeck.configured-agents.v1',[]);
+      const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
+        service.exportConnections(),store.defaultAgentId()||undefined);
+      return composeSentence(input,{connection,signal,askAgentPermission,readCardDesign,readCardMedia,
+        probe:photoProbe(event,input.requestId,signal),
+        nativeImage,cacheDir:app.getPath('userData'),
+        assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
+        progress:card=>{
+          if(!event.sender.isDestroyed())event.sender.send('knowledge-answer-progress',{
+            noteId:'card-'+input.requestId,requestId:input.requestId,stage:'responding',card
+          });
+        },
+      });
+    });
+  });
   ipcMain.handle('knowledge-studio', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
-      const [{composeStudio},{reusableAgentProfiles},{displayCheck,probePictures}]=await Promise.all([
-        import('./travel-studio.mjs'),import('./workdeck-core.mjs'),import('./travel-gallery.mjs')]);
+      const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia}]=await Promise.all([
+        import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const configured=store.read('quandeck.configured-agents.v1',[]);
       const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
         service.exportConnections(),store.defaultAgentId()||undefined);
-      return composeStudio(input,{connection,signal,askAgentPermission,railCache:app.getPath('userData'),
-        probe:links=>probePictures(event.sender,links,()=>displayCheck(new electron.MessageChannelMain(),port=>{
-          requireTrusted(event);
-          event.sender.postMessage('knowledge-studio-images',{requestId:input.requestId,links},[port]);
-        },signal)),
+      return composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        probe:photoProbe(event,input.requestId,signal),
         current:(id,revision,starting)=>!deletedNoteQuestions.has(id) && readKnowledge().notes.some(note=>
           note.id===id && !note.archivedAt && (!starting||note.revision===revision)),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),

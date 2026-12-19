@@ -19,7 +19,7 @@ const dateRx =
   /(?<![\d.])(?:(20\d{2})\s*[年./-]\s*)?(\d{1,2})\s*(?:月|[/-]|\.(?=\d{1,2}(?:日|号)))\s*(\d{1,2})(?![\d.%万千元折倍分秒])(?:\s*[日号])?/gu;
 const partsRx = /凌晨|早上|早晨|清晨|上午|中午|午后|下午|傍晚|晚上|夜间|夜里|深夜/g;
 const atRx = /(?<![\d:])(?:[01]?\d|2[0-3])[:：][0-5]\d(?!\d)|(?:[01]?\d|2[0-3])\s*点(?:半|[0-5]?\d分?)?/g;
-const flightRx = /(?<![A-Z0-9])([A-Z][A-Z0-9]\s?\d{3,4})(?![\dA-Z]|\s*(?:年|万|元|日元|人|笔|项|个|份|次|件|美元))/i;
+const flightRx = /(?<![A-Z0-9])((?:[A-Z][A-Z0-9]|\d[A-Z])\s?\d{1,4})(?![\dA-Z]|\s*(?:年|万|元|日元|人|笔|项|个|份|次|件|美元))/i;
 const words = (s: string) =>
   s
     .replace(/[Ａ-Ｚａ-ｚ０-９％]/g, (c) => c.normalize('NFKC'))
@@ -125,14 +125,16 @@ export function inferTemplate(t: string): TemplateId {
   )
     return 'change';
   if (/(?:初步判断|假设|依据|结论|推测)[:：]/.test(t)) return 'claim';
-  if (/[“「『"]/.test(t) || /^(?:访谈|用户说|客户说|回访原话)/.test(t)) return 'voice';
+  if (/并排比较|并列对比|对照方案/.test(t)) return 'options';
+  if (/^(?:[^。\n]{0,20}(?:说|回访|反馈|访谈)[：:,， ]*)?[“「『"]/.test(t) || /^(?:访谈|用户说|客户说|回访原话)/.test(t)) return 'voice';
   if (/(?:计划|进展|回顾|项目|工作|优化|本[周月]|今天).*(?:下一步|明天|后续)[:：]/.test(t)) return 'brief';
   if (pair(t)) return 'measure';
   if (/样本|抽样|统计口径|计时范围|共访谈/.test(t)) return 'sample';
   if (bills(t).length >= 2) return 'cost';
   if (
     /航班|起飞|飞(?:往|抵)/.test(t) ||
-    (flightRx.test(t) && (!/\bAI\s?20\d{2}\b/i.test(t) || /飞|航空|乘坐|抵达|→/.test(t)))
+    (flightRx.test(t) && (/飞|航空|机票|搭乘|抵达|→/.test(t) ||
+      /^(?!AI|IT|UI|UX|ID|OK|IP|HR)(?:[A-Z][A-Z0-9]|\d[A-Z])\d{3,4}$/.test(t.match(flightRx)![1])))
   )
     return 'ticket';
   const ds = dates(t),
@@ -247,10 +249,10 @@ function airport(t: string) {
     .replace(atRx, '')
     .replace(partsRx, '')
     .replace(
-      /(?:乘坐|搭乘|我|航班|客机|飞机|机票|搭|坐|起飞|出发|落地|降落|未预订|已预订|未订票|已订票|已订|未订|预订|已收藏|已出票|未出票|直飞|从|至)/g,
+      /(?:乘坐|搭乘|我|航班|客机|飞机|机票|搭|坐|起飞|出发|落地|降落|(?:尚?未|已|暂未)?(?:预订|订票|出票|订|收藏)(?:的)?|直飞|从|至)/g,
       (m) => (m === '直飞' || m === '至' ? '→' : ''),
     );
-  let [a, b] = cleaned
+  let [a, b] = cleaned.replace(/^(?:的)?第[一二三四五六七八九十0-9]+天|(?:^|[，,、；;])\s*(?:按|根据|依照)\s*(?=[，,、；;]|$)/g, '')
     .split(/(?:→|->|飞往|飞抵|飞|抵达|到达|到|，|,|；|;|\n)+/g)
     .map(trim)
     .filter(Boolean);
@@ -260,13 +262,20 @@ function airport(t: string) {
     a = '';
   }
   if (!b && !/飞|→|->|抵达|到|出发|起飞/.test(t)) a = '';
+  // Prefer a marked endpoint to unrelated clauses earlier in the request.
+  const start=t.match(/从\s*([^，,。；;、\n]{1,24}?)\s*(?:出发|起飞|飞往|飞抵|直飞|飞|到|至)/)?.[1];
+  const finish=t.match(/(?:飞往|飞抵|抵达|到达|直飞)\s*([^，,。；;、\n]{1,24})/)?.[1];
+  if(start)a=trim(start.replace(atRx,''));
+  if(finish)b=trim(finish.replace(atRx,'').replace(/(?:落地|降落|出发)$/,''));
+  const endpoint=(s?:string)=>s&&s.length<=26&&!/按我|尚未|已收藏|的(?:第|$)|接驳卡|请帮|帮我|的航班|让我|未确认|停留|预订/.test(s)?s:'';
   return {
     number,
-    from: a || '',
-    to: b || '',
+    airline:t.match(/香港航空|香港快运|大湾区航空|国泰航空|深圳航空|乐桃航空|全日空|日本航空|中国国航|中国国际航空|东方航空|南方航空|祥鹏航空|春秋航空/)?.[0]||'',
+    from: endpoint(a),
+    to: endpoint(b),
     depart: when(t).hours[0] || '',
     arrive: when(t).hours[1] || '',
-    state: t.match(/未预订|尚未预订|未订票|已预订|已出票|已订票|已收藏|已订|未订/)?.[0] || '',
+    state: t.match(/尚未预订|尚未出票|未预订|未订票|未出票|未订/)?.[0] || t.match(/已预订|已出票|已订票|已收藏|已订/)?.[0] || '',
   };
 }
 export function projectSentence(source: string, id: TemplateId = inferTemplate(source)): Projection {
@@ -419,4 +428,16 @@ export function projectSentence(source: string, id: TemplateId = inferTemplate(s
       break;
   }
   return { id, fields: f, steps };
+}
+
+/** Route explicit card creation requests without intercepting travel questions. */
+export function asksForCard(input:string){
+  const text=words(input);
+  if(/(?:不要|无需|不用|不想|不必)[^，。\n]{0,14}(?:成卡|卡片|卡)/.test(text))return false;
+  if(/一句话成卡/.test(text))return true;
+  const verb=/(?:生成|制作|做|整理成|制成|画|输出|设计|转成|变成|做成|用)(?:为)?\s*(?:一张|一个|个|张)\s*([^，。\n]{0,18}?卡(?:片)?)(?=[，。\n、？！,!? ]|$|来|把|展示|呈现)/g;
+  for(const match of text.matchAll(verb)){
+    if(!/(?:交通|信用|银行|储蓄|公交|地铁|电话|会员|优惠|购物|礼品|SIM|IC|充值|学生|门禁|打)卡$/i.test(match[1]))return true;
+  }
+  return /(?:整理|生成|制作|转|做|变|设计)成(?:一张)?(?:[^，。\n]{0,12})卡片/.test(text);
 }

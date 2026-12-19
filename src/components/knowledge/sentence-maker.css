@@ -64,3 +64,33 @@ dialog.qsentence-maker .qsentence-tasks>button:enabled:hover{background:none;col
  html:not([data-motion=reduced]) dialog:is(.qsentence-maker,.qsentence-add)[open]{animation:qsentence-paper-in .23s cubic-bezier(.2,.8,.32,1)}
  html:not([data-motion=reduced]) .qsentence-gallery{animation:qsentence-paper-in .18s ease-out}
 }
+
+dialog.qsentence-maker.qac-maker{width:min(740px,calc(100vw - 28px))}
+dialog.qsentence-maker>header>.qsentence-groups{margin-left:auto;margin-right:8px}
+dialog.qsentence-maker .qac-source{width:100%;background:var(--qc-soft);margin-bottom:10px;border-radius:11px;padding:10px 12px;gap:9px}
+dialog.qsentence-maker .qac-source>span{display:block;text-align:start;flex:1;white-space:nowrap;text-overflow:ellipsis;min-width:0;overflow:hidden}
+.qac-running,.qac-revise{padding:12px 14px;display:flex;align-items:center;gap:9px;color:var(--qc-tint);font-size:14px;border:1px solid var(--qc-edge);border-radius:13px}
+.qac-revise:focus-within{border-color:color-mix(in srgb,var(--qc-tint) 60%,var(--qc-edge))}
+.qac-revise textarea{flex:1;width:100%;font:inherit;line-height:1.5;color:var(--qc-ink);field-sizing:content;max-height:96px;resize:none;border:0;outline:none;padding:0}
+.qac-empty{display:grid;gap:5px;justify-items:center;padding:34px 4px 16px;font-size:14px;color:var(--qc-muted)}
+.qac-empty>strong{color:var(--qc-ink);font-size:16px}
+.qac-empty>.qsentence-glyph{color:var(--qc-tint);width:32px;height:32px;margin-bottom:7px}
+.qac-running{margin:14px 0 2px;padding:17px;border:0;background:color-mix(in srgb,var(--qc-tint) 5%,var(--qc-paper))}
+.qac-running>span:nth-child(2){flex:1;color:var(--qc-ink)}
+.qac-stopping,.qac-raw{color:var(--qc-muted);font-size:13px}
+.qac-raw pre{white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font:inherit}
+.qac-controls{margin-top:8px;flex-wrap:wrap}
+dialog.qsentence-maker .qac-controls>button:last-child{color:var(--qc-tint);background:color-mix(in srgb,var(--qc-tint) 6%,var(--qc-paper))}
+dialog.qsentence-maker .qac-controls>button[aria-pressed=true]{background:var(--qc-tint);color:#fff}
+.qsentence-maker .qsentence-body>small{margin:8px 0;display:block}
+@media(max-width:515px){
+ dialog.qsentence-maker>header{flex-wrap:wrap;gap:5px}
+ dialog.qsentence-maker>header .qsentence-groups{order:2;width:100%;margin:5px 0}
+ .qac-stopping{display:none}
+}
+
+.qac-controls.qac-sticky{position:sticky;top:0;z-index:2;background:var(--qc-paper);padding:6px 0 8px;margin-bottom:0}
+
+dialog.qsentence-maker .qac-reference{display:inline-flex;align-items:center;gap:4px;padding-inline:8px;border-radius:8px}
+dialog.qsentence-maker .qac-reference[aria-pressed=true]{color:var(--qc-tint);background:color-mix(in srgb,var(--qc-tint) 7%,var(--qc-paper))}
+.qac-raw>summary{cursor:pointer;padding:5px 0}

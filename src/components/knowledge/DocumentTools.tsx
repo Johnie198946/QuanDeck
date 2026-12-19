@@ -14,6 +14,7 @@ import {
 } from '../../data/documentText';
 import { readSentence, sentenceBlock, type SentenceBlock } from '../../data/sentenceCards';
 import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
+import { cardDocumentContext } from '../../data/documentText';
 import { CardButton, SentenceMaker, SavedSentence, type CardEdit } from './SentenceMaker';
 import { HeadingMenu } from './HeadingMenu';
 
@@ -192,6 +193,7 @@ export function useDocumentTools({ body, write, busy, travel, hint, warn }: Opti
         {draft && (
           <SentenceMaker
             selection={draft.choice?.source}
+            reference={cardDocumentContext(draft.base,draft.choice?.source)}
             replaceable={!!draft.choice?.range}
             example={travel ? 'day' : 'measure'}
             close={() => pick(undefined)}

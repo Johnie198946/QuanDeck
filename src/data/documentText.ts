@@ -134,3 +134,22 @@ export function readableDocument(body: string) {
     )
     .join('');
 }
+
+/** A small, reviewable context from this document only. Prefer saved edits,
+ * retain the user's framing (dates and constraints can be absent in a title),
+ * and never pass serialized cards, attachment urls or fenced code. */
+export function cardDocumentContext(body:string,selection='') {
+  const fragments=documentSpans(body).flatMap(span=>{
+    if(span.card){
+      const fields=span.card.fields;
+      const content=fields.design?readableCard({...fields,design:{...fields.design,references:[]},media:undefined}):'';
+      return [[fields.text.slice(0,720),content&&'当前内容\n'+content.slice(0,980)].filter(Boolean).join('\n')];
+    }
+    if(span.code)return [];
+    const text=body.slice(span.start,span.end).trim();
+    return text&&text!==selection.trim()?[text]:[];
+  });
+  const plain=fragments.join('\n\n').replace(/!\[[^\]\n]*\]\([^)\n]*\)/g,'').replace(/(?:file|https?|attachment|data|blob):[^\s<>()]+/gi,'').trim();
+  if(!plain)return '';
+  return plain.length<=2200?plain:plain.slice(0,1150)+'\n…\n'+plain.slice(-990);
+}

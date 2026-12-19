@@ -18,6 +18,7 @@ import {StudioChat,Draft} from './StudioChat';
 import {Attach,Choices,ComposeAs,History,Mark} from './StudioTools';
 import {PlanEditor} from './PlanEditor';
 import {Document,Sources,ExportDocument,TextEditor} from './Document';
+import {WorkWorkspace} from '../worknote/WorkWorkspace';
 import './studio.css';
 import './workspace.css';
 import './itinerary.css';
@@ -26,9 +27,13 @@ const glyph:Record<Tab,IconName>={body:'box',traffic:'train',guide:'bookmark',sc
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
 const full=Object.keys(tabs) as Tab[];
 const plain:Tab[]=['body','sources'];
-type Tools={note:KnowledgeNote;back:()=>void;editor:()=>void};
+type Tools={progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;editor:()=>void};
 
-export function StudioWorkspace({note,back,editor}:Tools){
+export function StudioWorkspace(props:Tools&{notes:KnowledgeNote[]}){
+  if(props.note.studio?.kind==='note'&&props.note.studio.work)return <WorkWorkspace {...props}/>;
+  return <StudioContent {...props}/>;
+}
+function StudioContent({note,back,editor}:Tools){
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
   const {toast}=useWorkdeck();

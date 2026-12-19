@@ -5,6 +5,7 @@ import { Icon } from '../../../src/components/ui/Icon';
 import { ResultMarkdown } from '../../../src/components/results/ResultDocument';
 import {
   amendCard,
+  cardDocumentContext,
   editableParts,
   lineAt,
   protectRange,
@@ -203,6 +204,7 @@ export function BodyEditor({
       {draft && (
         <SentenceMaker
           selection={draft.text}
+          reference={cardDocumentContext(body,draft.text)}
           replaceable={draft.replaceable}
           example={travel ? 'day' : 'measure'}
           close={() => pick(undefined)}

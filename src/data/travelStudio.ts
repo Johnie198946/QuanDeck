@@ -10,6 +10,7 @@ import {usableOpenPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'consult'|'plan'|'explore'|'pictures';
 export interface StudioRequest {
+  work?:import('./workNote').WorkRequest;
   mode:StudioMode; requestId:string; noteId:string; revision:number;
   question:string; context?:string; pictures?:string[];
 }
@@ -99,6 +100,7 @@ export type Expense={key:string;i:number;k:number;day:string;category:'stay'|'ri
 export type QuotedExpense=Expense&{low:number;high:number;unit:'person'|'car'|'room';currency:string;note:string;source:string};
 export type RailPass={name:string;length:number;cost:number;currency:string;source:string;detail:string;rides:[number,number][]};
 export interface StudioResult {
+  work?:import('./workNote').WorkAnswer;
   budget?:{prices:QuotedExpense[];passes:RailPass[];missing:Expense[]};
   mode:StudioMode; requestId:string; noteId:string; revision:number; at:string; sourceIds:string[];
   stats:{provider:string;model:string;conversation:string;requestId:string;policy:string}[];
@@ -116,11 +118,13 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  work?:import('./workNote').WorkSelection;
   id:string;question:string;mode:StudioMode;at:string;result?:StudioResult;error?:string;
   stopped?:boolean; feedback?:'up'|'down'; applied?:boolean; priorPlan?:TripPlan;
   previous?:{title:string;body:string;manual?:boolean;appendixSize?:number}; imageCount?:number; planRevision?:number;
 }
 export interface Studio {
+  work?:import('./workNote').WorkInfo;
   kind:'travel'|'note';seed:string;turns:StudioTurn[];favorites:string[];format?:'研究报告'|'工作汇报'|'灵感笔记';
   clips:{id:string;title:string;url:string;body:string;noteRef?:string;addedAt?:string}[];
   activePlanId?:string; generated?:{title:string;body:string;appendixSize?:number}; manual?:boolean;

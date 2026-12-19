@@ -1,0 +1,239 @@
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {editStudio,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
+import {markAt,readWorkBlock} from '../../../src/data/workPaper';
+import {changeWork} from '../../../src/data/workStore';
+import {scopeKey,type WorkAction} from '../../../src/data/workNote';
+import {requestWork,turnOffer} from '../../../src/data/workRequest';
+import {writingDirectory} from '../../../src/data/projections/workWriting';
+import {readableDocument} from '../../../src/data/documentText';
+import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
+import {AddMaterial} from '../studio/AddMaterial';
+import {block,blockName,type Note,type Block,type Offer,type Quote,type WorkLink,type WorkReference} from './model';
+import {Btn,I,type DialogType} from './common';
+import {Chat,Pinned,type ChatDraft} from './Chat';
+import {Paper,focusBlock} from './Paper';
+import {useWriting} from './useWriting';
+import {Projects,message,type Membership} from './Projects';
+import {WorkDialogs} from './WorkDialogs';
+import './worknote.css';
+
+type Tools={progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;editor:()=>void;notes:KnowledgeNote[]};
+
+function draftFor(key:string):ChatDraft{
+ try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string')return d}catch{/* Private session. */}
+ return {text:''};
+}
+export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools){
+ const {projectSnapshots,toast}=useWorkdeck();
+ const dir=useMemo(()=>writingDirectory(projectSnapshots,notes.filter(m=>m.id!==note.id)),[projectSnapshots,notes,note.id]);
+ const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
+ const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
+ const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
+ const key='work.draft.'+note.id;
+ const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
+ const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
+ const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(false);
+ const [width,resize]=useState(0),[tab,sourceTab]=useState(false),[dialog,modal]=useState<DialogType>();
+ const [links,values]=useState<WorkLink[]>([]),[cardText,describe]=useState('');
+ const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
+ const arrived=useRef(false),last=useRef(''),sent=useRef(0),guard=useRef(false),ref=useRef<HTMLDivElement>(null);
+ const pinTurn=studio.turns.find(m=>m.id===info.pin&&m.result);
+ const n:Note={id:note.id,paper,undo,redo,info,pending,owner:scopeKey(info.owner),project:info.owner,chat:studio.turns,tasks:dir.tasks,locked};
+ const alert=(e:unknown)=>toast(message(e),'error');
+ function update(d:ChatDraft){
+   write(d);
+   try{if(d.text||d.action||d.quote)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
+ }
+ const close=()=>modal(undefined);
+ function open(v:DialogType,seed?:string){if(v==='cards')describe(seed||draft.quote?.range||'');modal(v)}
+ const source=(list:WorkLink[])=>{values(list);open('sources')};
+ const returnChat=()=>{fullscreen(false);collapse(false);onChat(true)};
+ const askFocus=()=>{returnChat();requestAnimationFrame(()=>document.getElementById('work-prompt')?.focus())};
+ const go=(id:string)=>{
+   sourceTab(false);onChat(false);
+   requestAnimationFrame(()=>{
+     const el=id==='title'?ref.current?.querySelector('[data-focus="title"]'):document.getElementById(id==='pending'?id:'b'+id);
+     if(!el)return;
+     el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:id==='pending'?'start':'center'});
+     if(!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{backgroundColor:'#fbebdc'},{backgroundColor:'transparent'}],{duration:850});
+   });
+ };
+ const patch=(change:Partial<typeof info>)=>changeWork(note.id,v=>{Object.assign(v,change)});
+ const saveProject=async(v:Membership)=>{
+   await w.flush();const saved=await patch(v);w.source.current=saved;
+   if(pending?.data.type==='progress'&&scopeKey(v.owner)!==n.owner)setPending({...pending,sync:false});
+ };
+ const storePreview=(o:Offer,visible:boolean)=>editStudio(note.id,(_,s)=>{
+   const turn=s.turns.find(t=>t.id===o.id);
+   if(!turn?.work||!s.work||s.work.adopted?.[o.id])return;
+   turn.work.offer=o;
+   if(visible)s.work.pending=o.id;else if(s.work.pending===o.id)delete s.work.pending;
+ });
+ function preview(o?:Offer){
+   if(locked)return;
+   if(pending&&pending.id!==o?.id&&studio.turns.some(t=>t.id===pending.id))void storePreview(pending,false).catch(alert);
+   setPending(o);
+   if(o){
+     last.current=o.id;notify('');
+     if(o.id!==pending?.id||o.to.after!==pending.to.after)go('pending');
+   }
+ }
+ const pendingRef=useRef(pending);
+ useLayoutEffect(()=>{pendingRef.current=pending},[pending]);
+ useEffect(()=>{
+   if(!pending||locked||!studio.turns.some(t=>t.id===pending.id)||paper.adopted[pending.id])return;
+   const t=window.setTimeout(()=>void storePreview(pending,true).catch(alert),550);
+   return ()=>clearTimeout(t);
+ },[pending,locked]);
+ useEffect(()=>{
+   return ()=>{if(pendingRef.current)void storePreview(pendingRef.current,true).catch(alert)};
+ },[]);
+ const locate=(o:Offer)=>{
+   if(n.info.deliveries?.[o.id]&&!n.info.deliveries?.[o.id]?.cancelled)open('tasks');
+   else if(n.paper.adopted[o.id]){
+     const found=n.paper.adopted[o.id].find(id=>n.paper.blocks.some(b=>b.id===id));
+     if(found)go(found);else toast('这段内容已移除。可以在版本记录中查看。');
+   }else go('pending');
+ };
+ function apply(){
+   if(!pending)return;
+   void w.apply(pending,ids=>{
+     setPending(undefined);notify('');pendingRef.current=undefined;
+     if(ids.length){point(ids.at(-1)!);go(ids[0])}
+   });
+ }
+ const showNew=()=>{
+   const turn=studio.turns.find(t=>t.id===waiting),o=turn&&turnOffer(turn,paper);
+   if(o)preview(o);else returnChat();notify('');
+ };
+ useLayoutEffect(()=>{
+   const id=info.pending;
+   if(!id||last.current===id||paper.adopted[id])return;
+   const turn=studio.turns.find(m=>m.id===id),o=turn&&turnOffer(turn,paper);
+   if(!o)return;
+   last.current=id;
+   if(progressId&&!arrived.current||focus||solo||dialog||tab||sent.current<w.modifiedAt.current.time||!!pending&&pending.id!==o.id){
+     notify(id);return;
+   }
+   setPending(o);go('pending');
+ },[info.pending]);
+ useLayoutEffect(()=>{
+   if(progressId&&!arrived.current){
+     arrived.current=true;
+     const source=Object.entries(info.deliveries||{}).find(([,d])=>!d.cancelled&&d.updates.some(x=>progressId.endsWith(':'+x.key)));
+     if(source){
+       const anchor=paper.adopted[source[0]]?.find(id=>paper.blocks.some(b=>b.id===id));
+       if(anchor){point(anchor);go(anchor)}
+       else open('tasks');
+     }
+   }else if(!info.pending&&!studio.turns.length&&cursor)focusBlock(cursor,false);
+ },[note.id]);
+ function edit(b:Block,label?:string){
+   modify((label?'style-':'edit-')+b.id,p=>({...p,blocks:p.blocks.map(x=>x.id===b.id?b:x)}),label||'编辑'+blockName[b.type]);
+ }
+ function add(b:Block,split?:number,end?:number){
+   const rows=w.current.current.blocks.slice(),index=split===-1?-1:rows.findIndex(b=>b.id===cursor);
+   if(index>=0&&split!=null&&split>=0){
+    const old=rows[index],pos=Math.min(old.text.length,split);
+    if(old.type==='p'||old.type==='h'){rows[index]={...old,text:old.text.slice(0,pos)};b.text=old.text.slice(end??pos)}
+   }
+   rows.splice(index<0?rows.length:index+1,0,b);
+   modify('',p=>({...p,blocks:rows}),'添加'+blockName[b.type]);point(b.id);
+   requestAnimationFrame(()=>{if(b.type==='p')focusBlock(b.id);else go(b.id)});
+ }
+ function remove(b:Block){
+   const prev=paper.blocks[paper.blocks.indexOf(b)-1];
+   modify('',p=>({...p,blocks:p.blocks.length>1?p.blocks.filter(x=>x.id!==b.id):[block('p','')]}),'移除'+blockName[b.type]);
+   point(prev?.id||'');if(draft.quote?.id===b.id)update({...draft,quote:undefined});
+   toast('已移除，可撤销');
+   if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false));
+ }
+ function roll(forward=false){
+   const entry=(forward?redo:undo)[0];
+   if(!entry)return;
+   if(!forward&&entry.delivery&&info.deliveries?.[entry.delivery]&&!info.deliveries[entry.delivery].cancelled){open('confirm');return}
+   void w.roll(forward);
+ }
+ useEffect(()=>{
+   const keys=(e:KeyboardEvent)=>{
+    if(e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+    if(e.key==='Escape'&&focus){fullscreen(false);return}
+    if(!(e.metaKey||e.ctrlKey))return;
+    const k=e.key.toLowerCase();
+    if(k==='s'){e.preventDefault();void w.flush().then(()=>toast('已存本机'),alert)}
+    if(k==='z'&&!(e.target as HTMLElement)?.closest('textarea,input,.draft')){e.preventDefault();roll(e.shiftKey)}
+   };
+   window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys);
+ });
+ function refQuote(v:WorkReference){
+   preview({id:crypto.randomUUID(),data:block('quote',v.text,{origin:v.title+' · '+v.label}),to:markAt(paper,cursor)});
+ }
+ function suggest(s:string,k?:string,q?:Quote){
+   if(s==='写进展'){update({text:k??draft.text,action:'progress',quote:q});askFocus();return}
+   if(q){void send({text:s,quote:q});return}
+   update({...draft,action:k as WorkAction});askFocus();
+ }
+ async function send(d:ChatDraft){
+   if(guard.current||locked||job||!d.text.trim())return;
+   guard.current=true;
+   let clear=false;
+   try{
+     const saved=await w.flush();
+     const q=d.quote;
+     if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
+     const table=pending?.data.type==='matrix'?pending.data:undefined;
+     const input=requestWork(saved,dir,d.text.trim(),d.action,cursor,q,w.current.current,table);
+     if(pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
+     if(d===draft){update({text:''});clear=true}
+     sent.current=Date.now();notify('');returnChat();
+     await submitStudio(saved,'note',input.question,undefined,input);
+   }catch(e){
+     if(clear)write(prev=>prev.text?prev:d);
+     alert(e);
+   }finally{guard.current=false}
+ }
+ const leave=(fn:()=>void)=>void w.exclusive(async()=>{await w.flush();if(pending)await storePreview(pending,true);fn()});
+ const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
+ return <section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
+  <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
+  <div className="work">
+   <header className="top">
+    {focus?<Btn i="panel" label="退出专注并展开对话" run={returnChat}/>:<button className="crumb" onClick={()=>leave(back)}>帮你记</button>}
+    <I n="chevron-right" size={13}/>
+    <button className="breadcrumb" title={owner?.group||owner?.title||'选择所属项目'} onClick={()=>open('project')}><I n="folder"/><span>{owner?.group||owner?.title||'个人笔记'}</span><I n="chevron-down" size={13}/></button>
+    <span className="grow"/>
+    {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
+    {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
+    <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
+    <Btn i="history" label="版本记录" run={()=>open('history')}/>
+    <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
+    <Btn i="options" label="更多操作" run={()=>open('more')}/>
+   </header>
+   {w.fault&&<div className="workError" role="alert">{w.fault}<button onClick={()=>void w.flush().catch(alert)}>重新保存</button></div>}
+   {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>一起梳理</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
+   <div className="workspace">
+    {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
+    {!focus&&!solo&&<><Chat n={n} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+     pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
+     pick={action=>{update({...draft,action});askFocus()}}
+     omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
+    <div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
+     onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/></>}
+    <Paper n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
+     title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{update({...draft,quote:q});askFocus()}} roll={roll}
+     toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>
+   </div>
+  </div>
+  {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
+  <WorkDialogs dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
+   cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
+   withdraw={all=>{close();void w.roll(false,all)}} plain={()=>leave(editor)} suggest={s=>{close();suggest('写进展',s)}}/>
+  </div>
+  {dialog==='cards'&&<SentenceMaker initial={cardText} selection={draft.quote?.range} replaceable={false}
+    context={[paper.title,readableDocument(note.body).slice(0,1800),...info.refs.map(v=>v.text)].join('\n').slice(0,4000)}
+    close={close} insert={async fields=>{add(readWorkBlock(crypto.randomUUID(),fields));await w.flush();update({...draft,quote:undefined})}}/>}
+  {dialog==='attachment'&&<AddMaterial existing={studio.clips} close={close} save={c=>{void editStudio(note.id,(_,s)=>{s.clips.push(c)}).catch(alert);close()}}/>}
+ </section>
+}

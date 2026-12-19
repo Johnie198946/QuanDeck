@@ -1,0 +1,110 @@
+import type {SentenceFields} from './sentenceCards';
+import type {CardPicture} from './agentCard';
+import {publicImageLink} from './publicImageLink';
+
+// A note has one owner. References are immutable excerpts explicitly chosen
+// by the author. They are not projects to which the agent can write.
+export type WorkScope={project:string;sub?:string};
+export type WorkReference={key:string;title:string;label:string;text:string;stamp:string;project:string};
+export type WorkAction='talk'|'research'|'photo'|'illustration'|'flow'|'progress'|'table'|'rewrite'|'draft'|'list';
+export type WorkLink={title:string;url:string;detail?:string;row?:number;checkedAt?:string};
+export type Stroke=[path:string,fill:string,stroke:string,width:number];
+export type Drawing={background:string;paths:Stroke[]};
+export type WorkImage={title:string;caption:string;photo?:CardPicture;drawing?:Drawing};
+export type WorkKind='p'|'h'|'matrix'|'photo'|'illustration'|'flow'|'progress'|'quote'|'checklist'|'card';
+export type WorkBlock={
+ id:string;type:WorkKind;text:string;level?:number;cells?:string[][];items?:string[];ticks?:boolean[];
+ sources?:WorkLink[];origin?:string;images?:WorkImage[];gallery?:number[];card?:SentenceFields;
+ gap?:string;prefix?:string;code?:boolean;provider?:string;turn?:string;
+};
+export type WorkQuote={id:string;range:string;start:number;end:number;before:string};
+export type WorkPlace={after:string;label:string;replace?:WorkQuote;existing?:WorkBlock};
+export type WorkUpdate={text:string;task:string;selected:boolean;state?:string;version?:number;reason?:string;key:string};
+export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkPlace;alternative?:WorkPlace;
+ fromBody?:WorkQuote;parts?:WorkUpdate[];owner?:string;matched?:string;alsoBody?:boolean;sync?:boolean;retryOnly?:boolean};
+export type WorkSelection={action:WorkAction;cursor?:string;quote?:WorkQuote;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
+export type WorkInfo={
+ owner?:WorkScope;refs:WorkReference[];pin?:string;
+ ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;
+ deliveries?:Record<string,{updates:WorkUpdate[];done?:boolean;cancelled?:boolean}>;
+};
+export type WorkAnswer={
+ answer:string;section?:string;target?:string;links:WorkLink[];blocks:WorkBlock[];used:string[];
+ updates:{text:string;match:string;reason?:string;state?:string;certain:boolean}[];
+ issue?:string;
+};
+export type WorkRequest={action:WorkAction};
+export const newBlock=(type:WorkKind,text:string,fields:Partial<WorkBlock>={}):WorkBlock=>({id:crypto.randomUUID(),type,text,...fields});
+export const scopeKey=(s?:WorkScope)=>s?JSON.stringify([s.project,s.sub||'']):'';
+export const taskKey=(project:string,task:string)=>JSON.stringify([project,task]);
+export const nameOf:Record<WorkKind,string>={p:'段落',h:'小节',matrix:'对比表',photo:'参考照片',illustration:'插画',flow:'流程图',progress:'项目进展',checklist:'待办清单',quote:'引用',card:'卡片'};
+export type WorkDetail={type:Exclude<WorkKind,'p'|'h'|'card'>;drawing?:Drawing;origin?:string;turn?:string;rows?:number[]};
+export const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const clean=(v:unknown,n:number)=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'').trim().slice(0,n):'';
+const arr=(v:unknown):unknown[]=>Array.isArray(v)?v:[];
+const color=(s:unknown)=>typeof s==='string'&&/^#[0-9a-f]{6}$/i.test(s)?s:undefined;
+export function readDrawing(v:unknown):Drawing|undefined {
+ if(!record(v))return;
+ const background=color(v.background)||'#ffffff';
+ const paths:Stroke[]=[];
+ let size=0;
+ for(const p of arr(v.paths).slice(0,96)){
+   if(!Array.isArray(p)||typeof p[0]!=='string'||p[0].length>2600||
+    !/^\s*[Mm][MmLlHhVvCcSsQqTtAaZz0-9\s.,+-]+$/.test(p[0]))continue;
+   const fill=color(p[1])||'none',stroke=color(p[2])||'none';
+   if(fill==='none'&&stroke==='none'||!p[0].match(/\d/))continue;
+   size+=p[0].length;if(size>18000)return;
+   paths.push([p[0],fill,stroke,typeof p[3]==='number'&&isFinite(p[3])?Math.max(0,Math.min(20,p[3])):2]);
+ }
+ return paths.length>=3?{background,paths}:undefined;
+}
+export function readDetail(v:unknown):WorkDetail|undefined{
+ if(!record(v)||!['photo','illustration','progress','flow','matrix','quote','checklist'].includes(String(v.type)))return;
+ const drawing=readDrawing(v.drawing);
+ if(v.type==='illustration'&&!drawing)return;
+ const rows=arr(v.rows).slice(0,10).map(i=>typeof i==='number'&&Number.isInteger(i)&&i>0&&i<=14?i:0);
+ return {type:v.type as WorkDetail['type'],drawing,rows:rows.length?rows:undefined,origin:clean(v.origin,120)||undefined,turn:clean(v.turn,80)||undefined};
+}
+export function workLinks(raw:unknown):WorkLink[]{
+ const seen=new Set<string>(),links:WorkLink[]=[];
+ for(const a of arr(raw).slice(0,20)){
+   if(!record(a)||typeof a.url!=='string')continue;
+   const url=publicImageLink(a.url);
+   if(!url||seen.has(url))continue;
+   seen.add(url);
+   const row=Number(a.row);
+   links.push({url,title:clean(a.title,110)||new URL(url).hostname,detail:clean(a.detail,190)||undefined,
+    row:Number.isInteger(row)&&row>0&&row<=14?row:undefined});
+   if(links.length===10)break;
+ }
+ return links;
+}
+export function parseWorkAnswer(v:unknown,provider:string):WorkAnswer|undefined{
+ if(!record(v))return;
+ const answer=clean(v.answer,9000),links=workLinks(v.sources);
+ const out:WorkAnswer={answer,links,section:clean(v.section,100),target:clean(v.target,100),used:arr(v.used).map(x=>clean(x,16)).filter(Boolean).slice(0,8),blocks:[],updates:[]};
+ for(const item of arr(v.blocks).slice(0,18)){
+   if(!record(item))continue;
+   const title=clean(item.title,100),text=clean(item.text,4800);
+   const add=(type:WorkKind,name:string,options:Partial<WorkBlock>={})=>{out.blocks.push(newBlock(type,name,{provider,...options}))};
+   if(item.type==='matrix'){
+     const cells=arr(item.cells).slice(0,15).map(row=>arr(row).slice(0,6).map(c=>clean(typeof c==='number'?String(c):c,500)));
+     if(cells.length<2||cells[0].length<2||cells.some(r=>r.length!==cells[0].length||!r.some(Boolean))||JSON.stringify(cells).length>14500)continue;
+     add('matrix',title||'对比表',{cells,sources:links});
+   }else if(item.type==='flow'||item.type==='checklist'){
+     const items=arr(item.items).slice(0,14).map(i=>clean(i,180)).filter(Boolean);
+     if(items.length>=(item.type==='flow'?2:1))add(item.type,title||nameOf[item.type],{items});
+   }else if(item.type==='illustration'){
+     const drawing=readDrawing(item);
+     if(drawing)add('illustration',title||'插画',{images:[{title:title||'插画',caption:text.slice(0,140)||title||'插画',drawing}]});
+   }else if(item.type==='h'&&(title||text)){
+     add('h',title||text.slice(0,150),{level:Math.min(6,Math.max(1,Math.trunc(Number(item.level))||2))});
+   }else if((item.type==='p'||item.type==='quote')&&text)add(item.type,text);
+ }
+ for(const a of arr(v.updates).slice(0,8)){
+   if(!record(a))continue;
+   const text=clean(a.text,1400);
+   if(text)out.updates.push({text,match:clean(a.match,18),state:clean(a.state,20),certain:a.certain===true,reason:clean(a.reason,120)});
+ }
+ return answer||out.blocks.length||out.updates.length?out:undefined;
+}

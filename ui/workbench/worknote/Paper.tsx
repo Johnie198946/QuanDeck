@@ -1,0 +1,131 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
+import {type Note,type Offer,type Quote,type Block,type Project,block,type WorkLink,type WorkReference} from './model';
+import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
+import {Preview,Result} from './result';
+type Props={n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+export function focusBlock(id:string,start=true){
+ const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
+ if(!node)return;
+ node.focus({preventScroll:true});const r=document.createRange();r.selectNodeContents(node);r.collapse(start);
+ const s=getSelection();s?.removeAllRanges();s?.addRange(r);
+ node.scrollIntoView({block:'nearest',behavior:'instant'})
+}
+function Heading({data,change,close}:{data?:Block;change:(level:number)=>void;close:()=>void}){
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(/^[0-6]$/.test(e.key)){e.preventDefault();change(Number(e.key))}else if(e.key==='Escape')close()};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key)},[data]);
+ return <div className="popup headingPop">{['正文','一级标题','二级标题','三级标题','四级标题','五级标题','六级标题'].map((s,i)=><button key={i} aria-pressed={(data?.level||0)===i} onClick={()=>change(i)}><small>{i?'H'+i:'¶'}</small><span style={{fontSize:[14,19,17,16,15,14,13][i],fontWeight:i<4&&i?660:520}}>{s}</span><span className="grow"/>{(data?.level||0)===i&&<I n="check" size={14}/>}</button>)}</div>
+}
+export function SourceList({ids}:{ids:WorkLink[]}){
+ return <div className="sourceList">{ids.map(({url,title,detail,checkedAt},i)=><a key={url+i} target="_blank" rel="noreferrer" href={url}><i>{i+1}</i><span><b>{title}</b><small>{hostOf(url)}{checkedAt&&' · 已读取原页'}{detail&&' · '+detail}</small></span><I n="external" size={15}/></a>)}</div>
+}
+export function Paper(props:Props){
+ const {n,all,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
+ const {blocks}=n.paper;
+ const owner=all.find(p=>p.id===n.owner);
+ const [pop,show]=useState(''),[sel,mark]=useState<Quote>(),[tracking,track]=useState(''),[menu,setMenu]=useState('');
+ const scroller=useRef<HTMLDivElement>(null);
+ const [floatStyle,moveFloat]=useState<React.CSSProperties>({});
+ useEffect(()=>{const hide=(e:KeyboardEvent)=>{if(e.key==='Escape')mark(undefined)};document.addEventListener('keydown',hide);return()=>document.removeEventListener('keydown',hide)},[]);
+ useCloseOutside(()=>{show('');setMenu('')},!!pop||!!menu);
+ const active=blocks.find(b=>b.id===cursor);
+ const head=active?.type==='h'?'H'+active.level:'正文',headers=blocks.filter(b=>b.type==='h');
+ const tab=(v:boolean)=>{switchSource(v);show('')};
+ function selection(){
+   const s=getSelection();if(!s?.rangeCount||s.isCollapsed)return mark(undefined);
+   const r=s.getRangeAt(0);
+   const one=(x:Node)=>(x instanceof HTMLElement?x:x.parentElement)?.closest<HTMLElement>('[data-focus]');
+   const field=one(r.startContainer);if(!field||one(r.endContainer)!==field)return mark(undefined);
+   const b=blocks.find(x=>x.id===field.dataset.focus);
+   if(!b||!['p','h'].includes(b.type))return mark(undefined);
+   const pre=r.cloneRange();pre.selectNodeContents(field);pre.setEnd(r.startContainer,r.startOffset);
+   const start=pre.toString().length,end=start+s.toString().length;
+   if(!s.toString().trim()||b.text.slice(start,end)!==s.toString())return mark(undefined);
+   const bounds=field.getBoundingClientRect(),rpos=r.getBoundingClientRect();
+   const limit=scroller.current?.querySelector('.tools')?.getBoundingClientRect().bottom||0;
+   const bottom=scroller.current?.getBoundingClientRect().bottom||innerHeight;
+   const top=rpos.top>=limit+50?rpos.top-bounds.y-44:Math.min(bottom-47,rpos.bottom+6)-bounds.y;
+   moveFloat({top,left:Math.min(Math.max(rpos.x-bounds.x,0),Math.max(0,bounds.width-249))});
+   mark({id:b.id,range:s.toString(),start,end,before:b.text});
+ }
+ function carry(q=sel){
+   if(!q)return;
+   props.quote(q);mark(undefined);getSelection()?.removeAllRanges();
+ }
+ function format(num:number){
+  show('');mark(undefined);
+  const node=active&&['h','p'].includes(active.type)?active:blocks.find(b=>['h','p'].includes(b.type));
+  if(!node){props.add(block(num?'h':'p','',{level:num||undefined}));return}
+  edit({...node,prefix:undefined,type:num?'h':'p',level:num||undefined},'调整标题等级');
+  requestAnimationFrame(()=>focusBlock(node.id,false));
+ }
+ function locate(){
+   const node=scroller.current;if(!node)return;
+   const top=node.getBoundingClientRect().top+110;
+   const here=headers.filter(x=>(document.getElementById('b'+x.id)?.getBoundingClientRect().top??Infinity)<top).at(-1);
+   track(node.scrollTop>10&&node.scrollTop+node.clientHeight>=node.scrollHeight-3?headers.at(-1)?.id||'':here?.id||'')
+ }
+ useEffect(()=>{locate()},[n.id,sourceTab]);
+ const promptSelection=(s:string)=>{if(!sel)return;const q=sel;mark(undefined); getSelection()?.removeAllRanges();props.suggest(s,undefined,q)};
+ const tools=<div className="tools" data-pop="">
+  <button className="format" onClick={()=>show(pop==='head'?'':'head')} title="段落与标题" aria-expanded={pop==='head'}>{head}<span>H1–H6</span><I n="chevron-down" size={13}/></button>
+  {pop==='head'&&<Heading data={active} change={format} close={()=>show('')}/>}
+  <i className="vline"/><button className="makeCard" onClick={()=>{if(sel)carry();open('cards',sel?.range)}}><CardGlyph/>一句话成卡</button>
+  <div className="relative"><button aria-expanded={pop==='insert'} onClick={()=>show(pop==='insert'?'':'insert')}><I n="plus" size={15}/>插入<I n="chevron-down" size={12}/></button>
+  {pop==='insert'&&<div className="popup">{([['p','paragraph','新段落'],['matrix','table','空白表格'],['checklist','check-square','待办清单'],['photo','picture','找张照片'],['illustration','paintbrush','生成插画'],['flow','flow','画流程图']] as const).map(([k,i,t])=><button key={k} onClick={()=>{
+   show('');if(k==='p')props.add(block('p',''));else if(k==='matrix')props.add(block(k,'新表格',{cells:[['项目','内容','备注'],['','',''],['','','']]}));else if(k==='checklist')props.add(block(k,'待办清单',{items:['新待办']}));else props.suggest(t,k)
+  }}><I n={i}/>{t}</button>)}</div>}</div>
+ <span className="grow"/>
+ <Btn i="undo2" label="撤销" size={15} disabled={!n.undo.length} run={()=>props.roll(false)}/><Btn i="redo" label="重做" size={15} disabled={!n.redo.length} run={()=>props.roll(true)}/>
+ <Btn i="toc" label="文档目录" run={()=>open('toc')} size={17}/>
+ </div>;
+ const pendingBlock=n.pending&&<Preview n={n} retry={()=>props.suggest("写进展",n.pending!.data.text,n.pending?.fromBody)} cursor={cursor} change={pending} source={peek} close={()=>pending()} apply={apply}/>;
+ const urls=[...new Map([...n.chat.flatMap(m=>m.result?.work?.links||[]),...blocks.flatMap(b=>b.sources||[])].map(l=>[l.url,l])).values()];
+ const savingAt=n.pending?.to.after;
+ const paperFocus=(b:Block)=>{setCursor(b.id);if(sel&&sel.id!==b.id)mark(undefined)};
+ return <main className="paperArea" aria-label="工作笔记正文"><header className="bar">
+ {solo&&<Btn i="panel" label="展开对话" cls="restore" run={props.toggle}><span>一起梳理</span></Btn>}
+ <div className="pageTabs"><button aria-pressed={!sourceTab} onClick={()=>tab(false)}><I n="document" size={15}/>正文</button><button aria-pressed={sourceTab} onClick={()=>tab(true)}><I n="link" size={15}/>来源</button><i style={{transform:'translateX('+(sourceTab?100:0)+'%)'}}/></div>
+ <span className="grow"/>
+ {sel&&!sourceTab?<button className="accentBtn" onMouseDown={e=>e.preventDefault()} onClick={()=>carry()}><I n="message" size={14}/>带选段追问</button>:
+ <button className="progressBtn" aria-label="快速写进展" onClick={()=>props.suggest('写进展')}><I n="pencil" size={15}/>写进展</button>}
+ <button className="taskBtn" onClick={()=>open('tasks')}><I n="check-square" size={15}/>项目任务{!!n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length&&<b>{n.tasks.filter(t=>t.progress.some(x=>x.noteId===n.id)).length}</b>}</button></header>
+ <div className="pageScroll scroll" ref={scroller} onScroll={locate} key={String(sourceTab)}>
+ {sourceTab?<article className="paper sources"><h1>来源与参考</h1><h3>项目摘录</h3>{!n.info.refs.length&&<p>没有额外引用其他项目。</p>}
+ {n.info.refs.map(p=><div className="excerpt quote" key={p.key}><b>{p.title} · {p.label}</b><p>{p.text}</p><button aria-label={'引用《'+p.label+'》到正文'} onClick={()=>props.selectRef(p)}>引用到正文 <I n="arrow-right"/></button></div>)}
+ <button className="hintAct" onClick={()=>open('references')}><I n="plus"/>管理参考项目</button>
+ <h3>公开资料</h3>{!urls.length?<p>在左侧请助手查资料后，出处会留在这里。</p>:<SourceList ids={urls}/>}
+ {blocks.flatMap(b=>b.images||[]).map((v,i)=>v.photo?<div key={i} className="line extraLink"><a href={v.photo.page} target="_blank" rel="noreferrer">{v.title} · {v.photo.credit||hostOf(v.photo.page)} <I n="external"/></a></div>:null)}
+ {blocks.filter(b=>b.type==='quote'&&b.origin).map(b=><div key={b.id} className="line extraLink">{b.origin}</div>)}
+ </article>:<><article className="paper" onPointerUp={e=>{if(!(e.target as Element).closest('button,.selectionActions,.blockGrip,.tools,.draft'))selection()}} onKeyUp={e=>{if(e.shiftKey)selection()}}>
+ <header className="pageLead">
+ <div className="pageInfo"><button className="projectName" onClick={()=>open('project')}><I n="folder" size={15}/>{owner?(owner.group?'子项目 · ':'项目 · ')+owner.title:'个人笔记 · 选择项目'}<I n="chevron-down" size={12}/></button>
+ <Editable tag="h1" cls="docName" text={n.paper.title} write={props.title} name="笔记标题" placeholder="无标题笔记" focusId="title" single/></div>
+ <Cover cls="watercolor"/>
+ </header>
+ {tools}
+ <section className="bodyContent" aria-label="可编辑正文">
+ {blocks.map((b,j)=><React.Fragment key={b.id}>
+ <div id={'b'+b.id} data-type={b.type} data-updating={n.pending?.to.existing?.id===b.id||undefined} className={'paragraph '+(b.type==='h'?'heading':b.type==='p'?'plain':'element')} onFocus={()=>paperFocus(b)}>
+ <div className="blockGrip" data-pop=""><Btn i="grip" size={15} label={'段落操作 '+(j+1)} cls="xs" run={()=>{setCursor(b.id);setMenu(menu===b.id?'':b.id)}}/>
+ {menu===b.id&&<div className="popup">
+ <button onClick={()=>{setMenu('');props.add(block('p',''))}}><I n="plus"/>在下方写一段</button>
+ <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
+ <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
+ </div>}</div>
+ {b.type==='p'||b.type==='h'?<Editable focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
+ keyboard={e=>{
+ if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
+ if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}
+ if(e.key==='Backspace'&&!b.text&&blocks.length>1){e.preventDefault();props.remove(b);const prev=blocks[j-1];if(prev)requestAnimationFrame(()=>focusBlock(prev.id,false))}
+ if(e.key==='/'&&!b.text){e.preventDefault();show('insert')}
+ }}/>:
+ <Result data={b} change={next=>edit(next)} source={peek} openLog={b.turn&&n.info.deliveries?.[b.turn]?.done?()=>open('tasks'):undefined}/>}
+ {sel?.id===b.id&&<div className="selectionActions" style={floatStyle} onMouseDown={e=>e.preventDefault()}><button onClick={()=>carry()}><I n="message" size={14}/>追问</button><button onClick={()=>promptSelection('精简选段')}>精简</button><button onClick={()=>promptSelection('整理成待办清单')}>变清单</button><button onClick={()=>promptSelection('把这段记为进展')}>记进展</button></div>}
+ </div>{savingAt===b.id&&pendingBlock}
+ </React.Fragment>)}
+ {(!savingAt||!blocks.some(x=>x.id===savingAt))&&pendingBlock}
+ <button className="addLine" onClick={()=>props.add(block('p',''),-1)}><I n="plus" size={15}/>继续写</button>
+ </section></article>
+ {!!headers.length&&<nav className="railToc" aria-label="小节导航"><button className="tocTop" onClick={()=>go('title')}><I n="toc" size={16}/><span>文档目录</span></button>{headers.map(h=><button key={h.id} className={h.id===tracking?'reading':''} onClick={()=>go(h.id)} title={h.text} style={{'--level':(h.level||2)-1} as React.CSSProperties}><i/><span>{h.text||'未命名小节'}</span></button>)}</nav>}</>}
+ </div></main>
+}

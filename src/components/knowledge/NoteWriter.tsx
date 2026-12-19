@@ -53,6 +53,7 @@ type WriterOptions = NoteLineActionProps & {
   focusOnMount: boolean; targetLine?: number; targetQuote?: string; targetSelection?: NoteSelection;
   text: string; indexedText: string; refreshIndex: () => void; disabled: boolean; imageUrls: ReadonlyMap<string, string>;
   draftFiles: (files: File[], range: Range | undefined, imported?: ReadonlyMap<File,OutputAttachment>, layout?: PictureLayout) => void;
+  onCardSaved?:()=>Promise<unknown>;
   tableSizes?: NoteTableSizes; onEdit: (text: string, sizes?: NoteTableSizes) => void; onSelection: (selection?: SelectedPassage) => void;
   revisionHistory?: {undone?:boolean;toggle:()=>Promise<void>};
   editor: (value: WriterHandle) => void;
@@ -267,7 +268,7 @@ function blankWritingLine(root: HTMLElement, y: number) {
   return edge;
 }
 
-export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
   const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
@@ -382,6 +383,28 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
     setRange(range);
     capture();
   }
+  // A portal can contain a full table. Chromium may refuse a selection spanning
+  // a non-editable table, silently leaving the old block after insertHTML.
+  // Commit changes by stable node identity with no selection or focus dependency.
+  async function writeSentence(node:HTMLElement,expected:string,next?:string,plain?:string){
+    const root=content.current;
+    if(disabled||!root?.contains(node)||node.dataset.qdBlock!==expected)
+      throw Error('正文已变化，请重新打开卡片。');
+    const paragraph=document.createElement('p');
+    if(next)node.dataset.qdBlock=next;
+    else{
+      if(plain)plain.split('\n').forEach((line,i)=>{if(i)paragraph.append(document.createElement('br'));paragraph.append(line)});
+      else paragraph.append(document.createElement('br'));
+      node.replaceWith(paragraph);
+    }
+    if(writerBody(root).length>50000){
+      if(next)node.dataset.qdBlock=expected;
+      else paragraph.replaceWith(node);
+      throw Error('笔记长度不足，请先缩短正文。');
+    }
+    capture();
+    await onCardSaved?.();
+  }
   function replaceBlock(node:HTMLElement, replacement?:string,plain?:string) {
     if (disabled || !content.current?.contains(node)) return;
     const selection=document.createRange();
@@ -411,7 +434,7 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
   const [formatState, setFormatState] = useState({ bold: false, italic: false, strikeThrough: false });
   const [linkError, setLinkError] = useState(false);
   const [clipboardMessage, setClipboardMessage] = useState('');
-  const cards=useWriterSentence({root:content,lastRange,disabled,restore:setRange,capture,body:()=>writerBody(content.current!),warn:setClipboardMessage});
+  const cards=useWriterSentence({root:content,lastRange,disabled,restore:setRange,capture:async()=>{capture();await onCardSaved?.()},body:()=>writerBody(content.current!)});
   const textStyles=()=> <HeadingMenu style={paragraphStyle} change={tag=>format('formatBlock',tag)} disabled={disabled}/>;
   useEffect(() => {
     if (!clipboardMessage) return;
@@ -962,7 +985,7 @@ export function NoteWriter({ onSendCard,revisionHistory, insertedAnswers, ideaAc
       onInput={() => capture()} onCopy={copySelection} onPaste={paste}
       />
     {readingDetail && <>{placeWriter.button}<div className="qnb-popover" ref={blockMenu} popover="auto"><BlockMenu choose={addBlock}/></div></>}
-    <NoteBlocks sentenceOnly={!readingDetail} readOnly={disabled} noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} replaceBlock={replaceBlock}/>
+    <NoteBlocks sentenceOnly={!readingDetail} readOnly={disabled} noteId={noteId} root={content} ideaActions={ideaActions} urls={imageUrls} projects={projects} upload={uploadBlockImage} save={capture} writeSentence={writeSentence} replaceBlock={replaceBlock}/>
     <NotePictureTools root={content}/>
     {!readingDetail && !!progressRows.length && <NoteProgressMarks content={content} seed={seed} body={text} rows={progressRows}/>}
     <NoteWriterFigures content={content}/>

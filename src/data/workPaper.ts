@@ -1,0 +1,159 @@
+import type {KnowledgeNote} from './knowledgeNotes';
+import {documentSpans} from './documentText';
+import {sentenceBlock,cardMarkdown,composedFields,readSentence,readableCard,type SentenceFields} from './sentenceCards';
+import type {CardPart,CardDesign} from './agentCard';
+import {newBlock,nameOf,type WorkBlock,type WorkInfo,type WorkPlace,type WorkOffer,type WorkQuote} from './workNote';
+
+export type Paper={title:string;blocks:WorkBlock[];adopted:Record<string,string[]>};
+export function readWorkBlock(id:string,f:SentenceFields):WorkBlock{
+ const w=f.work,card=f.design,part=card?.parts[0];
+ if(!w||!card||!part)return newBlock('card',readableCard(f),{card:f,id});
+ const {origin,turn}=w,photo=f.media?.pictures[0],drawing=w.drawing;
+ const sources=card.references.map((s,i)=>({...s,row:w.rows?.[i]||undefined}));
+ const data:WorkBlock=newBlock(w.type,card.title,{id,turn,origin,provider:card.provider});
+ if(w.type==='matrix'){
+  if(!part.columns.length||!part.rows.length)return newBlock('card',readableCard(f),{id,card:f});
+  data.cells=[part.columns,...part.rows];data.sources=sources;
+ }else if(w.type==='photo'||w.type==='illustration'){
+  data.images=[{title:card.title,caption:part.rows[0]?.[0]??'',photo,drawing}];
+ }else if(w.type==='checklist'||w.type==='flow'){
+  data.items=part.rows.map(row=>row[0]);
+  if(w.type==='checklist')data.ticks=data.items.map((_,i)=>f.checks[i]==='1');
+ }else data.text=part.rows[0]?.[0]||f.text;
+ return data;
+}
+function fields(b:WorkBlock):SentenceFields{
+ const {type,items=[],text,images=[],sources=[]}=b;
+ if(type==='card'&&b.card)return b.card;
+ if(type==='p'||type==='h'||type==='card')throw Error('这段文字还没有组成卡片。');
+ const image=images[0];
+ const label=nameOf[type];
+ const name=(type==='progress'||type==='quote'?label:text.trim()||label);
+ const part:CardPart={kind:'paragraph',title:'',columns:[],rows:[[text]]};
+ if(type==='matrix'){
+  if(!b.cells||b.cells.length<2||b.cells.length>15||b.cells[0].length<2||b.cells[0].length>6||
+     b.cells.some(r=>r.length!==b.cells![0].length||r.some(c=>c.length>500))||b.cells[0].some(x=>x.length>70))
+    throw Error('请使用 2 至 6 列，最多 14 行数据，每格不超过 500 字，表头不超过 70 字。');
+  part.kind='matrix';part.columns=b.cells[0];part.rows=b.cells.slice(1);
+ }else if(type==='flow'||type==='checklist'){
+  part.kind=type==='flow'?'timeline':'checklist';part.rows=items.map(t=>[t]);
+ }else if(image)part.rows=[[image.caption]];
+ else if(type==='quote')part.kind='quote';
+ if(name.length>100||part.rows.length>14||part.rows.flat().some(v=>v.length>2400))throw Error('卡片内容过长，请分成两张卡片。');
+ const design:CardDesign={v:1,label,title:name,summary:'',parts:[part],
+  references:sources.map(({title,url})=>({title,url})),provider:b.provider||''};
+ const value=composedFields(text.slice(0,2400)||name,design,image?.photo?{pictures:[image.photo]}:undefined);
+ value.work={type,origin:b.origin,turn:b.turn,drawing:image?.drawing,rows:sources.map(l=>l.row||0)};
+ if(type==='checklist')value.checks=items.map((_,i)=>b.ticks?.[i]?'1':'0').join('');
+ return value;
+}
+export function markdown(b:WorkBlock){
+ if(b.type==='p')return b.text;
+ if(b.type==='h')return (b.prefix||'#'.repeat(b.level||2)+' ')+b.text;
+ const value=fields(b);
+ const fence=cardMarkdown(sentenceBlock(value,b.id));
+ if(!readSentence(fence.split('\n')[1]))throw Error('这张卡片还不完整或过长，请调整后再存。');
+ return fence;
+}
+export function paperText(blocks:WorkBlock[]){
+ const body=blocks.map((b,i)=>(i?b.gap||'\n\n':'')+markdown(b)).join('');
+ if(body.length>50000)throw Error('正文已超过 5 万字，缩短后可重试。');
+ return body;
+}
+export function readPaper(note:KnowledgeNote):Paper{
+ const {body}=note,info=note.studio?.work;
+ const ids=info?.bodyRevision===note.revision?info.ids:undefined;
+ const blocks:WorkBlock[]=[];
+ let gap='';
+ const unique=new Set<string>();
+ const append=(b:WorkBlock)=>{
+   const stored=ids?.[blocks.length];
+   if(b.turn&&b.sources?.length){
+     // Rehydrate the citation from this turn, without duplicating its description in Markdown.
+     const links=note.studio?.turns.find(t=>t.id===b.turn)?.result?.work?.links;
+     if(links)b.sources=b.sources.map(s=>({...links.find(l=>l.url===s.url),...s}));
+   }
+   if(!b.card&&!b.turn&&stored&&/^[\w-]{1,128}$/.test(stored))b.id=stored;
+   if(unique.has(b.id)||!/^[\w-]{1,128}$/.test(b.id))b.id=crypto.randomUUID();
+   unique.add(b.id);blocks.push({...b,gap:gap||undefined});gap='';
+ };
+ for(const span of documentSpans(body)){
+   const raw=body.slice(span.start,span.end);
+   if(span.card)append(readWorkBlock(span.card.id,span.card.fields));
+   else if(span.code)append(newBlock('p',raw,{code:true}));
+   else for(const line of raw.split(/((?:\r?\n)+)/)){
+     if(!line)continue;
+     if(/^[\r\n]+$/.test(line)){gap+=line;continue}
+     if(!blocks.length&&gap){const keep=gap;gap='';append(newBlock('p',''));gap=keep}
+     const m=line.match(/^(#{1,6})([ \t]+)(.*)$/);
+     append(m?newBlock('h',m[3],{level:m[1].length,prefix:m[1]+m[2]}):newBlock('p',line));
+   }
+ }
+ if(gap||!blocks.length)append(newBlock('p',''));
+ return {title:note.title,blocks,adopted:info?.adopted||{}};
+}
+export function stampPaper(info:WorkInfo,p:Paper,revision:number){
+ info.ids=p.blocks.map(b=>b.id);
+ info.bodyRevision=revision;
+ info.adopted=p.adopted;
+}
+export function markAt(p:Paper,id?:string,section=false):WorkPlace{
+ const {blocks}=p;
+ const i=blocks.findIndex(x=>x.id===id);
+ if(i<0)return {after:'',label:'文末'};
+ let end=i;
+ if(section)while(blocks[end+1]&&(blocks[end+1].type!=='h'||(blocks[end+1].level||2)>(blocks[i].level||2)))end++;
+ const head=blocks.slice(0,i+1).reverse().find(b=>b.type==='h');
+ return {after:blocks[end].id,label:section?(blocks[i].text||'未命名小节'):(head?.text||'正文')+' · 当前段后'};
+}
+const hints:Partial<Record<WorkBlock['type'],RegExp>>={
+ matrix:/竞品|对标|比较|市场分析|竞争分析|行业参考|同行做法|参考方案|参考案例|竞对分析/,photo:/现场|活动形式|体验|配图/,illustration:/现场|体验|配图/,flow:/流程|路径|环节|议程/,progress:/进展|进度|跟进|最新动态/,checklist:/准备|待办|下一步|跟进/,quote:/背景|借鉴|启发|复盘/
+};
+export function recommend(p:Paper,b:WorkBlock,request:string,cursor?:string,q?:WorkQuote,section?:string){
+ const headings=p.blocks.filter(x=>x.type==='h'&&x.text.trim());
+ if(/文末|最后面|文章末尾/.test(request))return markAt(p);
+ const named=headings.find(x=>request.includes(x.text.trim())&&/下方|放入|插入|加在|放在|写到|一节|这一段|写入/.test(request));
+ if(named)return markAt(p,named.id,true);
+ if(q)return markAt(p,q.id);
+ if(/光标|当前段|这一段/.test(request))return markAt(p,cursor);
+ const target=headings.find(x=>x.text.trim()===section)||headings.find(x=>hints[b.type]?.test(x.text));
+ return target?markAt(p,target.id,true):markAt(p,cursor);
+}
+function unchanged(o:WorkQuote,blocks:WorkBlock[]){
+ const b=blocks.find(x=>x.id===o.id);
+ return b&&b.text===o.before&&b.text.slice(o.start,o.end)===o.range;
+}
+export function adopt(p:Paper,o:WorkOffer):Paper{
+ if(Object.prototype.hasOwnProperty.call(p.adopted,o.id))throw Error('这份内容已经写入，可以在正文里继续修改。');
+ const blocks=p.blocks.slice();
+ if(o.fromBody&&(!unchanged(o.fromBody,blocks)||o.alsoBody!==false))throw Error('原句已更改，请重新选择要同步的进展。');
+ const ids:string[]=[];
+ if(o.alsoBody!==false){
+   const {after,existing,replace}=o.to;
+   const i=after?blocks.findIndex(x=>x.id===after):blocks.length-1;
+   if(after&&i<0)throw Error('原位置已变化，请重新选择写入位置。');
+   if(existing){
+     if(blocks[i]?.id!==existing.id||markdown(blocks[i])!==markdown(existing))throw Error('原表已经改动。请重新生成建议，或选择其他位置另插一张。');
+     blocks[i]={...o.data,id:existing.id,gap:existing.gap,turn:o.id};ids.push(existing.id);
+   }else if(replace){
+     if(blocks[i]?.id!==replace.id||!unchanged(replace,blocks))throw Error('选段已经改动，请重新选择。');
+     blocks[i]={...blocks[i],text:replace.before.slice(0,replace.start)+o.data.text+replace.before.slice(replace.end)};
+     ids.push(replace.id);
+   }else{
+     const additions=[o.data,...o.additional||[]].map(b=>({...b,turn:o.id}));
+     const image=o.data.images;
+     if(image?.length&&o.data.gallery?.length===0)throw Error('请先选择要插入的图片。');
+     const add=image?.length?(o.data.gallery?.length?[...new Set(o.data.gallery)]:[0]).map((k,j)=>{
+       if(!image[k])throw Error('配图已更新，请重新选择。');
+       return {...additions[0],id:j?crypto.randomUUID():o.data.id,text:image[k].title,gallery:undefined,images:[image[k]]};
+     }):additions;
+     for(const a of add){
+       if(blocks.some(b=>b.id===a.id))a.id=crypto.randomUUID();
+       ids.push(a.id);
+     }
+     blocks.splice(i+1,0,...add);
+   }
+ }else if(o.fromBody)ids.push(o.fromBody.id);
+ paperText(blocks);
+ return {...p,blocks,adopted:{...p.adopted,[o.id]:ids}};
+}

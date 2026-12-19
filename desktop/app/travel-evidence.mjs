@@ -86,7 +86,7 @@ export function stationArticle(name,region){
  const district=japanStation(jp(region).replace(/^日本[\s、,·]*/,''),[]).match(/^(?:北海道|東京都|大阪府|京都府|[一-鿿々]{2,3}県)/)?.[0];
  return district?name+' ('+district+')':'';
 }
-async function gallery(places,signal,winter=false){
+export async function gallery(places,signal,winter=false){
  const output=[],pairs=places.slice(0,21).map((p,index)=>({id:p?.[0],name:jp(p?.[6]||p?.[1]),origin:jp(p?.[1]),index})).filter(x=>x.name);
  const languages=new Map();
  for(const pair of pairs){

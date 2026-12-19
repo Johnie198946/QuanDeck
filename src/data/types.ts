@@ -122,7 +122,7 @@ export interface Session {
 
 export interface TaskAnnotationSource {sessionId:string;runId?:string}
 export type TaskProgressOrigin = {kind:'note';noteId:string} | {kind:'home'|'project';noteId?:undefined};
-export interface TaskInputOptions {materialRefs?:string[];expectedTaskVersion?:number;progressOrigin?:TaskProgressOrigin;nextStep?:string;itemId?:string;personal?:boolean;annotationSource?:TaskAnnotationSource}
+export interface TaskInputOptions {withdrawNoteProgress?:boolean;materialRefs?:string[];expectedTaskVersion?:number;progressOrigin?:TaskProgressOrigin;nextStep?:string;itemId?:string;personal?:boolean;annotationSource?:TaskAnnotationSource}
 export interface TaskActivityNote { progressOrigin?:TaskProgressOrigin;nextStep?:string; id:string; text:string; at:string; attachments?:OutputAttachment[] }
 
 export interface Task {

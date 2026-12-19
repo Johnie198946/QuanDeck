@@ -1,0 +1,115 @@
+import type {KnowledgeNote} from '../knowledgeNotes';
+import type {Snapshot} from '../types';
+import {scopeKey,taskKey,type WorkReference,type WorkScope,type WorkUpdate} from '../workNote';
+import {analysisNoteId} from '../projectAnalysisIdentity';
+import {readableDocument} from '../documentText';
+import {subprojectOverview} from './subprojects';
+import {writtenProgress} from './projectProgress';
+
+export type WorkTarget={
+ key:string;task:string;title:string;owner:WorkScope;group:string;project:string;status:string;version?:number;
+ personal:boolean;done:boolean;progress:ReturnType<typeof writtenProgress>;goal:string;
+};
+export type WorkProject={id:string;title:string;group:string;scope:WorkScope;materials:WorkReference[]};
+export type WorkDirectory={projects:WorkProject[];tasks:WorkTarget[]};
+function excerpt(t:string,n=540){return t.trim().replace(/(?:data|file|attachment|blob):[^\s)]+/g,'').slice(0,n)}
+export function writingDirectory(snapshots:Snapshot[],notes:KnowledgeNote[]):WorkDirectory{
+ const projects:WorkProject[]=[],tasks:WorkTarget[]=[];
+ for(const s of snapshots){
+   if(s.project.deletedAt)continue;
+   const {groups,loose}=subprojectOverview(s);
+   const project=s.project.id;
+   for(const g of [{name:s.project.name,id:'',tasks:loose},...groups]){
+     const scope={project,sub:g.id||undefined};
+     const group=g.id?s.project.name:'';
+     const id=scopeKey(scope),title=g.name;
+     const materials:WorkReference[]=[];
+     function add(key:string,label:string,v:string,stamp:string){
+       const text=excerpt(v);
+       if(!text||materials.some(x=>x.text===text))return;
+       materials.push({key:JSON.stringify([id,key]),title:group?group+' / '+title:title,label,text,stamp,project});
+     }
+     if(!g.id&&s.project.description)add('description','项目说明',s.project.description,s.project.id);
+     for(const n of notes){
+       if(n.archivedAt)continue;
+       if((!g.id&&n.id===analysisNoteId(project))||scopeKey(n.studio?.work?.owner)===id)
+         add(n.id,n.title,readableDocument(n.body),String(n.revision));
+       if(!g.id)for(const quote of n.projectQuotes||[])if(quote.projectId===project)add(quote.id,n.title,quote.text,quote.at);
+       if(!g.id)for(const record of n.records||[])if(record.project?.id===project)add(record.id,record.title||n.title,record.body,record.createdAt);
+     }
+     for(const row of g.tasks){
+       const {task,state,label,personal,done}=row;
+       const progress=writtenProgress(task);
+       const last=progress.at(-1);
+       if(last)add(last.id,task.title,last.text,last.at);
+       const goal=String(row.goal||task.title);
+       add(task.id,'任务 · '+task.title,goal,String(state?.version||0));
+       tasks.push({key:taskKey(project,task.id),task:task.id,owner:scope,title:task.title,project:s.project.name,group:g.id?g.name:'',
+         status:label,version:state?.version,personal,done,progress,goal});
+     }
+     projects.push({id,title,group,scope,materials});
+   }
+ }
+ return {projects,tasks};
+}
+export const inScope=(task:WorkTarget,owner?:WorkScope)=>!!owner&&owner.project===task.owner.project&&(!owner.sub||task.owner.sub===owner.sub);
+export const pathFor=(t:WorkTarget)=>[t.project,t.group,t.title].filter(Boolean).join(' / ');
+
+export function candidates({projects,tasks}:WorkDirectory,owner:WorkScope|undefined,text:string,refs:WorkReference[]){
+ const named=projects.filter(p=>p.title.trim().length>1&&text.includes(p.title));
+ const has=(t:WorkTarget)=>named.some(p=>inScope(t,p.scope));
+ // A selected excerpt never grants access to every other task in that project.
+ const linked=(t:WorkTarget)=>refs.some(r=>r.project===t.owner.project&&r.key===JSON.stringify([scopeKey(t.owner),t.task]));
+ return tasks.filter(t=>has(t)||inScope(t,owner)||linked(t)).sort((a,b)=>
+   Number(has(b))-Number(has(a))||Number(inScope(b,owner))-Number(inScope(a,owner))||Number(a.done)-Number(b.done)
+ ).slice(0,36);
+}
+// Use the exact original (including its punctuation) only when the selected
+// quotes account for the whole sentence. Never add a skipped clause to a task.
+function covers(original:string,parts:string[]){
+ let at=0;
+ const gap=/^[\s，。！？；、,.;!?：:]*$/u;
+ for(const part of parts){
+   const i=original.indexOf(part,at);
+   if(i<0||!gap.test(original.slice(at,i)))return false;
+   at=i+part.length;
+ }
+ return gap.test(original.slice(at));
+}
+export function combineUpdates(list:WorkUpdate[],original:string):WorkUpdate[]{
+ const groups=new Map<string,WorkUpdate[]>();
+ for(const x of list){
+   const group=groups.get(x.task)||[];
+   group.push(x);groups.set(x.task,group);
+ }
+ return [...groups.values()].map(group=>{
+   const first=group[0];
+   if(group.length===1)return first;
+   if(group.some(x=>x.version!==first.version))throw Error('同一任务有不同版本，请重新识别。');
+   const states=[...new Set(group.map(x=>x.state).filter(Boolean))];
+   if(states.length>1)throw Error('同一任务只能选一种状态，请核对。');
+   const parts=[...new Set(group.map(x=>x.text))];
+   const text=covers(original,parts)?original:parts.join('\n');
+   if(text.length>2000)throw Error('进展过长，请分次同步。');
+   return {...first,text,state:states[0]};
+ });
+}
+export function matchUpdates(updates:{text:string;match:string;state?:string;certain:boolean;reason?:string}[],
+ original:string,options:WorkTarget[],owner?:WorkScope):WorkUpdate[]{
+ const valid=updates.filter(u=>u.text&&original.includes(u.text));
+ if(valid.length>1&&valid.length===updates.length&&/^T[1-9]\d*$/.test(valid[0].match)
+   &&valid.every(u=>u.match===valid[0].match)&&covers(original,valid.map(u=>u.text))){
+   const t=options[Number(valid[0].match.slice(1))-1];
+   if(t)return [{key:crypto.randomUUID(),text:original,task:t.key,version:t.version,selected:false,
+     reason:'多段进展均指向此任务，确认后将按原话记为一条。'}];
+ }
+ const single=valid.length===1&&updates.length===1;
+ return (valid.length?valid:[{text:original,match:'',certain:false}]).map(u=>{
+   const t=/^T[1-9]\d*$/.test(u.match)?options[Number(u.match.slice(1))-1]:undefined;
+   const unique=t&&options.filter(c=>inScope(c,owner)&&c.title===t.title).length===1;
+   // Completions are a separate explicit decision. A negative or conditional
+   // sentence must never become an automatic status change.
+   const explicit=!!t&&!!unique&&inScope(t,owner)&&single&&u.certain&&valid[0].text===original.trim()&&!t.done;
+   return {text:u.text,task:t?.key||'',version:t?.version,selected:explicit,key:crypto.randomUUID(),state:undefined,reason:u.reason};
+ });
+}

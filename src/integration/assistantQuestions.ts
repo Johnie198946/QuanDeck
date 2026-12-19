@@ -48,12 +48,13 @@ interface ProjectQuestionAnswer {
 
 type QuestionStage = 'accepted' | 'responding' | 'reconnecting';
 type QuestionProgress<Stage extends string> = {requestId:string; stage:Stage; text?:string};
-type NoteProgress = QuestionProgress<QuestionStage> & {noteId:string;studio?:import('../data/travelStudio').StudioProgress};
+type NoteProgress = QuestionProgress<QuestionStage> & {noteId:string;card?:import('../data/agentCard').CardStage;studio?:import('../data/travelStudio').StudioProgress};
 type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | 'restoring'> & {
   projectId:string; ledgerCount?:number; blackboardCount?:number;
 };
 
 export interface AssistantQuestionBridge {
+  composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult>;
   travelPicture?(url:string,full?:boolean):Promise<string>;

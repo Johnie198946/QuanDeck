@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { flipCheck, sentenceFields, sentenceLimit, type SentenceFields } from '../../data/sentenceCards';
+import { useSentenceAgent } from './useSentenceAgent';
+import { LatticeLoader,ElapsedTime } from '../ui/ai/LatticeLoader';
+import { readCardDesign } from '../../data/agentCard';
+import { assertCardSize, flipCheck, sentenceFields, sentenceLimit, type SentenceFields } from '../../data/sentenceCards';
 import { cardGroups, templates, templateIds, type CardGroup, type TemplateId } from '../../data/sentenceTemplates';
 import { DialogCloseButton, ModalDialog } from '../ui/ModalDialog';
 import { Icon } from '../ui/Icon';
@@ -77,7 +80,7 @@ export function SavedSentence({
           update={(value) => {
             if (
               fields !== editing &&
-              (fields.text !== editing.text || fields.template !== editing.template || fields.checks !== editing.checks)
+              JSON.stringify(fields) !== JSON.stringify(editing)
             )
               throw Error('这张卡片刚刚变动，请重新打开。');
             if (disabled) throw Error('请稍后再保存。');
@@ -89,14 +92,14 @@ export function SavedSentence({
   );
 }
 
-type MakerOptions = { close: () => void; hint?: string; example?: TemplateId } & (
+type MakerOptions = { reference?:string; initial?:string; autoStart?:boolean; context?:string; paragraph?:string; close: () => void; hint?: string; example?: TemplateId } & (
   | { previous: SentenceFields; update: CardEdit; selection?: never; replaceable?: never; insert?: never }
   | {
       previous?: never;
       update?: never;
       selection?: string;
       replaceable?: boolean;
-      insert: (fields: SentenceFields, replace: boolean) => void | Promise<void>;
+      insert: (fields: SentenceFields, replace: boolean, dialog?: HTMLDialogElement | null) => void | Promise<void>;
     }
 );
 const samples: TemplateId[] = ['day', 'measure', 'accept', 'todo'];
@@ -145,7 +148,7 @@ function Gallery({ id, manual, pick }: { id: TemplateId; manual?: TemplateId; pi
 
 export function SentenceMaker(props: MakerOptions) {
   const { previous, selection, close, hint, example = 'measure' } = props;
-  const original = previous?.text ?? selection ?? '';
+  const original = previous?.text ?? props.initial ?? selection ?? '';
   const [source, write] = useState(original);
   const [manual, choose] = useState(previous?.template);
   const [sample, show] = useState<TemplateId>(example);
@@ -154,15 +157,31 @@ export function SentenceMaker(props: MakerOptions) {
     [pending, wait] = useState(false),
     [error, warn] = useState(''),
     [removing, remove] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [ticks, setTicks] = useState<SentenceFields>();
   const valid = !!source.trim() && source.length <= sentenceLimit;
   const exampleId = manual ?? sample;
   const preview = valid ? source : templates[exampleId].example;
-  const fields = useMemo(() => sentenceFields(preview, manual, ticks ?? previous), [preview, manual, ticks, previous]);
-  const id = fields.template,
+  const local = useMemo(() => sentenceFields(preview, manual, ticks ?? previous), [preview, manual, ticks, previous]);
+  const [refer,setRefer]=useState(!!props.reference);
+  const agent=useSentenceAgent({previous,source,local,context:refer?props.reference:props.context,autoStart:props.autoStart,warn,onLocalImage:setTicks});
+  const {automatic,connected,running,ready}=agent;
+  const fields=agent.preview??local;
+  const id = local.template,
     pattern = templates[id];
-  const dirty = source !== original || manual !== previous?.template || !!ticks;
+  const dirty = source !== original || !automatic&&(manual !== previous?.template || !!ticks);
+  const needsAgent=automatic&&(!ready||!!agent.change.trim());
+  const blocked=pending||!!running;
+  const [expanded,expand]=useState(false);
+  const mediaType=['stay','food','day','visit','route'].includes(id)||!!fields.media||fields.design?.parts.some(p=>p.kind==='route')||/景点|游玩|路线|住宿|餐饮|酒店|接驳|旅[游行]|餐馆|餐厅/.test(source);
+  const partial=fields.media?.requested?.filter(name=>!fields.media?.pictures.some(p=>p.subject===name))||[];
+  function switchMode(value:boolean){agent.switchMode(value);open(false);remove(false);expand(false)}
+  function submit(){
+    if(!valid||blocked||gallery||removing)return;
+    if(needsAgent){if(connected)void agent.run();return}
+    void save();
+  }
   function type(value: string) {
     write(value);
     warn('');
@@ -185,13 +204,23 @@ export function SentenceMaker(props: MakerOptions) {
     focus();
   }
   async function save(action: 'write' | 'remove' | 'restore' = 'write') {
-    if (pending || (action !== 'remove' && !valid)) return;
+    if (blocked || (action !== 'remove' && !valid) || (action==='write' && needsAgent)) return;
     wait(true);
     warn('');
     try {
+      let next=fields;
+      if(action==='write'){
+        if(fields.design){
+          const design=readCardDesign(fields.design);
+          if(!design || design.parts.length!==fields.design.parts.length || design.parts.some((p,i)=>p.rows.length!==fields.design!.parts[i].rows.length))
+             throw Error('请补全卡片标题和内容，并检查航班号。');
+          next={...fields,design};
+        }
+        assertCardSize(next);
+      }
       if (props.previous)
-        await props.update(action === 'write' ? fields : action === 'restore' ? source.trim() : undefined);
-      else await props.insert(fields, replace);
+        await props.update(action === 'write' ? next : action === 'restore' ? source.trim() : undefined);
+      else await props.insert(next, replace, panel.current?.closest('dialog'));
       close();
     } catch (e) {
       warn(e instanceof Error ? e.message : '无法保存，请重试。');
@@ -199,7 +228,9 @@ export function SentenceMaker(props: MakerOptions) {
     }
   }
   let body: ReactNode;
-  if (gallery) body = <Gallery id={id} manual={manual} pick={pick} />;
+  if(agent.interim) body=<SentenceCard fields={agent.interim} preview/>;
+  else if (automatic&&!ready) body = !running&&!error&&valid?<div className="qac-empty"><CardGlyph/><strong>按内容设计一张卡</strong><span>可以指定结构，也可以交给 Agent 自由排版。</span></div>:null;
+  else if (gallery) body = <Gallery id={id} manual={manual} pick={pick} />;
   else if (source.length > sentenceLimit) body = null;
   else
     body = (
@@ -207,16 +238,17 @@ export function SentenceMaker(props: MakerOptions) {
         key={id}
         fields={fields}
         preview
-        toggle={valid ? (i) => setTicks(flipCheck(fields, i)) : undefined}
+        toggle={valid&&!blocked ? (i) => automatic?agent.set(flipCheck(fields,i)):setTicks(flipCheck(fields, i)) : undefined}
+        changeDesign={automatic&&agent.editing&&!blocked?design=>agent.set({...fields,design}):undefined}
       />
     );
   return createPortal(
     <ModalDialog
-      className="qsentence-maker"
+      className={'qsentence-maker'+(automatic?' qac-maker':'')}
       aria-label={previous ? '编辑卡片' : '一句话成卡'}
       onDismiss={close}
-      busy={pending}
-      initialFocus="textarea"
+      busy={blocked}
+      initialFocus={ready?'.qac-revise textarea':'textarea'}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.nativeEvent.isComposing) return;
@@ -228,7 +260,7 @@ export function SentenceMaker(props: MakerOptions) {
         }
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !gallery && !removing) {
           e.preventDefault();
-          void save();
+          submit();
         }
       }}
     >
@@ -237,21 +269,30 @@ export function SentenceMaker(props: MakerOptions) {
           <CardGlyph />
           {previous ? '编辑卡片' : '一句话成卡'}
         </strong>
-        <DialogCloseButton label="关闭卡片编辑" onClick={close} disabled={pending} />
+        {connected&&<div className="qsentence-groups" data-segment-control="" role="group" aria-label="成卡方式">
+          <button type="button" disabled={blocked} aria-pressed={automatic} onClick={()=>switchMode(true)}>Agent 设计</button>
+          <button type="button" disabled={blocked} aria-pressed={!automatic} onClick={()=>switchMode(false)}>本机版式</button>
+        </div>}
+        <DialogCloseButton label="关闭卡片编辑" onClick={close} disabled={blocked} />
       </header>
-      <div className="qsentence-body" onClick={(e) => e.stopPropagation()}>
-        <div className="qsentence-input">
+      <div ref={panel} className="qsentence-body" onClick={(e) => e.stopPropagation()}>
+        {automatic&&ready&&!expanded?
+          <button type="button" className="qac-source" disabled={blocked} onClick={()=>{expand(true);focus()}}><Icon name="pencil" size={13}/><span>{source}</span><Icon name="chevron-down" size={13}/></button>
+          :<div className="qsentence-input">
           <textarea
             rows={2}
             aria-label="卡片原句"
             value={source}
             ref={input}
-            disabled={pending}
-            placeholder={'写一句话，比如「' + templates[exampleId].example + '」'}
+            disabled={blocked||automatic&&!connected}
+            placeholder={automatic?'想做一张什么卡？试试把两种方案并排比较，最后加一组待办…':'写一句话，比如「' + templates[exampleId].example + '」'}
             onChange={(e) => type(e.target.value)}
           />
           <div>
-            {original && dirty && (
+            {connected&&props.reference&&<button type="button" aria-pressed={refer} className="qac-reference" disabled={blocked} title={refer?'本篇原文和已存卡片将作为参考，点击关闭':'点击使用当前笔记的内容'} onClick={()=>setRefer(!refer)}><Icon name={refer?'check':'plus'} size={13}/>参考本文</button>}
+            {props.paragraph&&!source&&<button type="button" disabled={blocked} onClick={()=>type(props.paragraph||'')}>使用当前段落</button>}
+            {automatic&&ready&&<button type="button" onClick={()=>expand(false)}>收起原句</button>}
+            {original && dirty && !running && (
               <button
                 type="button"
                 onClick={() => {
@@ -277,7 +318,7 @@ export function SentenceMaker(props: MakerOptions) {
             )}
             {valid && (
               <span>
-                {source === selection ? '已带入所选文字' : previous ? '修改原句，预览随之更新' : '在本机即时预览'}
+                {automatic?(source===selection?'已带入所选文字':props.context?'已带入参考素材':'使用默认 Agent'):source === selection ? '已带入所选文字' : previous ? '修改原句，预览随之更新' : '在本机即时预览'}
               </span>
             )}
             {source.length > sentenceLimit - 150 && (
@@ -286,8 +327,20 @@ export function SentenceMaker(props: MakerOptions) {
               </span>
             )}
           </div>
-        </div>
-        <div className="qsentence-match">
+        </div>}
+        {connected&&refer&&props.reference&&!ready&&!running&&<details className="qac-raw"><summary>查看带入的内容</summary><pre>{props.reference}</pre></details>}
+        {running&&<div className="qac-running" role="status"><LatticeLoader start={running.start}/><span>{agent.name} · {running.stage==='supplement'?'正在补找 '+running.count+' 处实景图':running.stage==='images'?(running.count?'已读取 '+running.count+' 张候选照片':'正在查找并核对照片'):running.stage==='checking'?'正在检查卡片':running.pictures?'正在查找实景资料':agent.change?'正在按要求修改':'正在设计卡片'}</span><ElapsedTime start={running.start}/></div>}
+        {automatic&&ready&&connected&&!running&&<div className="qac-revise">
+          <textarea rows={1} aria-label="修改要求" placeholder="告诉 Agent 怎么改，比如加一列待确认事项…" maxLength={2400} disabled={blocked} value={agent.change} onChange={e=>{agent.request(e.target.value);warn('')}} />
+        </div>}
+        {automatic&&ready&&!running&&<div className="qsentence-match qac-controls qac-sticky">
+          <span>{agent.name} 生成{fields.design?.modified?' · 已手改':''}</span>
+          {agent.undo&&<button type="button" onClick={agent.undo}><Icon name="undo" size={13}/>切换版本</button>}
+          {connected&&mediaType&&<button type="button" disabled={!!agent.change.trim()||blocked} onClick={()=>void agent.run(true)}>{fields.media?.pictures.length?'重新配图':'补充配图'}</button>}
+          {connected&&!agent.change.trim()&&<button type="button" disabled={blocked} onClick={()=>void agent.run()}>重新设计</button>}
+          <button type="button" aria-pressed={agent.editing} onClick={()=>agent.edit(!agent.editing)}><Icon name="pencil" size={13}/>{agent.editing?'完成编辑':'直接编辑'}</button>
+        </div>}
+        {!automatic&&<div className="qsentence-match">
           <span aria-live="polite">
             {gallery
               ? '选择版式'
@@ -300,18 +353,22 @@ export function SentenceMaker(props: MakerOptions) {
                   : '例句预览'}
             {!gallery && source.length <= sentenceLimit && <b>{pattern.name}</b>}
           </span>
+          {connected&&valid&&mediaType&&!gallery&&<button type="button" disabled={blocked} onClick={()=>void agent.run(true)}>{fields.media?.pictures.length?'重新配图':'Agent 配图'}</button>}
           {manual && !gallery && (
             <button type="button" onClick={() => pick()}>
               恢复自动
             </button>
           )}
-          <button type="button" aria-expanded={gallery} onClick={() => open(!gallery)}>
+          <button type="button" disabled={blocked} aria-expanded={gallery} onClick={() => open(!gallery)}>
             <Icon name={gallery ? 'chevron-left' : 'grid'} size={14} />
             {gallery ? '返回预览' : '换版式'}
           </button>
-        </div>
+        </div>}
+        {error && <small role="alert">{error}</small>}
+        {automatic&&agent.raw&&<details className="qac-raw"><summary>查看本轮原始回复</summary><pre>{agent.raw}</pre></details>}
+        {!running&&agent.preview&&valid&&!!partial.length&&<small>暂缺实景图 · {partial.join('、')}</small>}
         {body}
-        {!gallery && !source && (
+        {!automatic&&!gallery && !source && (
           <button
             type="button"
             className="qsentence-try"
@@ -325,10 +382,9 @@ export function SentenceMaker(props: MakerOptions) {
         )}
         {hint && <small>{hint}</small>}
         {source.length > sentenceLimit && <small role="alert">原句过长，请缩短到 {sentenceLimit} 字以内。</small>}
-        {error && <small role="alert">{error}</small>}
       </div>
       <footer>
-        {removing ? (
+        {running?<><span className="qac-stopping">{agent.interim?'文字已生成，配图完成后可一起编辑':'生成后可预览，确认再写入'}</span><button type="button" className={agent.interim?'':'qsentence-submit'} onClick={()=>agent.stop()}>停止生成</button>{agent.interim&&<button type="button" className="qsentence-submit" onClick={agent.useDraft}>使用当前预览</button>}</>:removing ? (
           <>
             <span>移除整张卡片？</span>
             <button type="button" onClick={() => remove(false)}>
@@ -359,7 +415,7 @@ export function SentenceMaker(props: MakerOptions) {
                 </button>
               </div>
             ) : (
-              <span>{selection ? '将保留所选原文' : ''}</span>
+              <span className="qac-stopping">{selection ? '将保留所选原文' :props.autoStart?'插入后创建笔记':''}</span>
             )}
             <button type="button" onClick={close} disabled={pending}>
               取消
@@ -367,11 +423,11 @@ export function SentenceMaker(props: MakerOptions) {
             <button
               type="button"
               className="qsentence-submit"
-              disabled={!valid || pending || gallery}
-              onClick={() => void save()}
+              disabled={!valid || blocked || gallery || (needsAgent&&!connected)}
+              onClick={submit}
               aria-keyshortcuts="Control+Enter Meta+Enter"
             >
-              {previous ? '保存修改' : replace ? '替换为卡片' : '插入卡片'}
+              {needsAgent?ready?'按要求修改':error?'重新生成':'生成卡片':previous ? '保存修改' : replace ? '替换为卡片' : '插入卡片'}
               <Icon name="arrow-right" size={15} />
             </button>
           </>

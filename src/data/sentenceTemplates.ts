@@ -1,5 +1,5 @@
-// Templates are stable document identifiers. Persist the sentence and the chosen
-// layout, never a generated preview or measured screen coordinates.
+// Stable local preset identifiers. Agent-composed cards carry their own semantic
+// content, independent of the local fallback layout.
 export const cardGroups = { trip: '旅行', research: '研究报告', work: '工作汇报', basic: '基础' } as const;
 export type CardGroup = keyof typeof cardGroups;
 export const templates = {

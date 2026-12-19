@@ -1,0 +1,74 @@
+.qsentence-card.qac-design {
+  background:var(--card-paper);
+  border-color:var(--qr-line,#e8e6e2);
+  box-shadow:0 2px 5px #27190c06;
+  --qac-tile:color-mix(in srgb,var(--card-ink) 5%,var(--card-paper));
+  --qac-edge:var(--qr-line,#e8e6e2);
+  --qac-body:var(--qr-ink,#1e1e1e);
+}
+.qac-design .qsentence-head>strong {color:var(--card-ink)}
+.qac-design .qsentence-title {font-size:clamp(18px,4cqi,22px);letter-spacing:-.018em;line-height:1.42}
+.qac-intro{font-size:14px;line-height:1.72;color:color-mix(in srgb,currentColor 76%,transparent)}
+.qac-part{min-width:0;margin-top:10px;text-align:start;font-size:14px;line-height:1.66}
+.qac-section{font-size:15px;line-height:1.5;font-weight:610;margin-bottom:8px}
+.qac-scroll {overflow-x:auto;max-width:100%;border:1px solid var(--qac-edge);border-radius:12px;scrollbar-width:thin}
+.qsentence-card .qac-scroll>table{table-layout:fixed;border:0;border-spacing:0;border-collapse:separate;font:inherit;margin:0;display:table;width:100%;color:inherit}
+.qac-scroll>table :is(td,th){background:none;border:0;border-bottom:1px solid var(--qac-edge);text-align:start;vertical-align:top;padding:11px 13px;font:inherit;white-space:normal;color:inherit}
+.qac-scroll>table th{font-weight:580}
+.qac-scroll>table thead th{background:var(--qac-tile);color:color-mix(in srgb,var(--card-ink) 71%,var(--qac-body))}
+.qac-scroll>table tr>:first-child:not(:last-child){width:23%;position:sticky;left:0;z-index:1}
+.qac-scroll>table tbody th{background:var(--card-paper)}
+.qac-scroll>table tbody tr:last-child>*{border:0}
+.qac-design .qac-rail {list-style:none;margin:0;padding:0}
+.qac-design .qac-rail>li{position:relative;display:grid;grid-template-columns:clamp(70px,21%,155px) 1fr;gap:10px;margin:0;padding:0 0 15px 21px}
+.qac-design .qac-rail>li:last-child{padding-bottom:0}
+.qac-rail>li:not(:last-child):after {position:absolute;top:14px;bottom:-6px;left:4px;content:'';border-left:1px solid color-mix(in srgb,var(--card-ink) 27%,transparent)}
+.qac-rail>li:before{position:absolute;top:7px;left:0;content:'';width:9px;height:9px;border-radius:50%;background:var(--card-paper);border:2px solid var(--card-ink)}
+.qac-rail>li:first-child:before{background:var(--card-ink)}
+.qac-position{color:var(--card-ink);font-weight:580}
+.qac-rail div>span,.qac-boxes>div>span{display:block;color:color-mix(in srgb,var(--qac-body) 78%,transparent);margin-top:2px}
+.qac-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:9px}
+.qac-boxes>div{display:flex;flex-direction:column;gap:4px;border-radius:12px;padding:13px;background:var(--qac-tile)}
+.qac-boxes strong {font-weight:580;color:var(--card-ink)}
+.qac-boxes b {font-weight:500}
+.qac-boxes.qac-numbers b {font-size:1.45em;line-height:1.35;font-weight:615}
+.qac-quote{background:var(--qac-tile);padding:10px 14px;border-radius:4px 11px 11px 4px;border-left:3px solid var(--card-ink);margin-top:6px}
+.qac-paragraph+.qac-paragraph{margin-top:6px}
+.qac-paragraph span+span:before,.qac-quote span+span:before{content:' · '}
+.qac-carrier,.qac-carrier>.qfc-airline-logos,.qac-air{display:inline-flex;align-items:center;gap:8px;font-weight:560}
+.qsentence-card .qac-carrier .qfc-airline-logo{display:block;object-fit:contain;width:28px;height:28px;max-width:none;min-height:0;border-radius:0;margin:0;float:none;background:white;padding:2px}
+.qac-air{width:100%;font-size:14px}
+.qac-air>b{margin-left:auto;color:var(--card-ink)}
+.qac-ticket{background:var(--qac-tile);border-radius:14px;display:grid;padding:13px 17px;gap:6px}
+.qac-ticket+.qac-ticket{margin-top:8px}
+.qac-ticket .qsentence-pass{padding:0;border:0}
+.qac-ticket .qsentence-pass>div{min-width:0}
+.qsentence-card .qac-field{display:block;field-sizing:content;min-height:1.6em;width:100%;max-width:100%;min-width:0;border:1px solid var(--card-line);background:var(--card-paper);color:inherit;resize:vertical;margin:1px 0;padding:4px 6px;border-radius:6px;font:inherit;letter-spacing:inherit}
+.qsentence-card .qac-field:focus{outline:1.5px solid var(--card-ink);outline-offset:1px}
+.qac-task{padding:4px 0;width:100%}
+.qac-references,.qac-album :is(details,figcaption){font-size:12px;color:var(--card-secondary);line-height:1.6;margin-top:6px}
+.qac-references summary,.qac-album summary{cursor:pointer;list-style:revert}
+.qac-references>a,.qac-album details>div{display:flex;align-items:center;gap:6px;padding:3px 0}
+.qac-references>a:hover,.qac-album a:hover{text-decoration:underline}
+.qsentence-card figure.qac-album{margin:0 0 5px;padding:0;min-width:0;width:100%;display:block}
+.qac-montage{display:grid;gap:5px;grid-template-columns:1fr;overflow:hidden;border-radius:13px}
+.qac-montage[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.qac-montage[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.qsentence-card .qac-montage>:is(a,button),dialog.qsentence-maker .qsentence-card .qac-montage>button{
+ display:block;position:relative;width:100%;height:clamp(110px,24cqi,190px);padding:0;margin:0;overflow:hidden;border-radius:0;background:var(--card-line);color:var(--card-secondary);font-size:13px;border:0
+}
+.qsentence-card .qac-montage[data-count="1"]>:is(a,button),dialog.qsentence-maker .qac-montage[data-count="1"]>button{height:clamp(160px,47cqi,360px)}
+.qsentence-card .qac-montage img{width:100%;height:100%;min-height:0;max-height:none;max-width:none;object-fit:cover;float:none;margin:0;padding:0;border-radius:0;display:block;transition:transform .32s}
+.qac-montage .qac-photo-name{position:absolute;bottom:0;left:0;right:0;text-align:left;padding:30px 10px 8px;background:linear-gradient(transparent,#0009);color:white;font-size:13px;font-weight:540;line-height:1.35;text-wrap:pretty;white-space:normal}
+.qac-montage button>b{position:absolute;top:8px;right:8px;background:#0007;color:white;border-radius:12px;padding:1px 7px;font-size:12px}
+.qac-album :is(figcaption,figcaption>span,figcaption a){display:flex;align-items:center;gap:6px;flex-wrap:wrap;text-align:start}
+.qac-album figcaption>span{margin-left:auto}
+.qac-album :is(details,figcaption) button,dialog.qsentence-maker .qac-album :is(details,figcaption) button{font-size:12px;display:inline-flex;align-items:center;padding:2px 4px;color:inherit}
+.qac-album :is(details,figcaption) button:hover{color:var(--card-ink)}
+@media(prefers-reduced-motion:no-preference){.qac-montage :is(a,button):hover img{transform:scale(1.04)}}
+@container(max-width:465px){
+ .qac-scroll>table :is(td,th){padding:9px;font-size:13px}
+ .qac-position{font-size:13px}
+ .qac-design .qac-rail>li{grid-template-columns:minmax(0,1fr);gap:2px}
+ .qac-montage .qac-photo-name{font-size:12px;padding-inline:6px}
+}

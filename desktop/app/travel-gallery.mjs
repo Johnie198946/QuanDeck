@@ -345,7 +345,7 @@ async function galleryPage(url,signal){
   return await tourismArticle(url,signal)??readPhotoPage(url,signal);
 }
 export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
-  {page=galleryPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery}={}) {
+  {page=galleryPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery,perPlace=cap,rank=(candidates)=>candidates}={}) {
   const found=shape.places.slice(0,24).map(p=>{
     const [id,,,,,,,,,url,origin]=p;
     const profile=shape.profiles.find(x=>x.id===id);
@@ -382,7 +382,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     }
     x.candidates.push(...x.extra||[]);
     const aliases=shape.profiles.find(p=>p.id===x.id)?.aliases||[];
-    x.candidates=subjectPhotos(x.candidates,x.p,aliases,!!x.wiki?.precise).filter(c=>{
+    x.candidates=rank(subjectPhotos(x.candidates,x.p,aliases,!!x.wiki?.precise),x.p).filter(c=>{
       if(!publicLink(c.url)||!publicLink(c.page)||reject.test(c.url)||/(?:^|\.)googleusercontent\.com$/.test(new URL(c.url).hostname))return false;
       const k=photoKey(c.url);
       if(x.keys.has(k))return false;
@@ -393,9 +393,9 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   let count=0;
   const jobs=Array.from({length:14},(_,i)=>found.filter(x=>x.candidates[i]).map(x=>[x,x.candidates[i]])).flat().slice(0,128);
   await pool(jobs,6,signal,async([x,c])=>{
-    if(x.photos.length>=cap)return;
+    if(x.photos.length>=perPlace)return;
     const data=await picture(c.url,AbortSignal.any([signal,AbortSignal.timeout(5400)]));
-    if(!data||signal.aborted||x.photos.length>=cap)return;
+    if(!data||signal.aborted||x.photos.length>=perPlace)return;
     const hash=createHash('sha256').update(data).digest('hex');
     if(x.hashes.has(hash))return;
     x.hashes.add(hash);

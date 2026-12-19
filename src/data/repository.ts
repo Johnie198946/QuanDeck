@@ -1239,6 +1239,21 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         annotationSource.runId && session.runtime.runId!==annotationSource.runId)return {ok:false,message:'这份 HTML 的原执行已变化，请查看最新回复。'};
     }
     const previous = (options.personal ? owner.personalRecords : owner.inputs)?.find(input => input.id === inputId);
+    if(options.withdrawNoteProgress){
+      if(!options.personal||progressOrigin?.kind!=='note'||!previous||'noteSource' in previous||
+        !('progressOrigin' in previous)||previous.progressOrigin?.kind!=='note'||
+        previous.progressOrigin.noteId!==progressOrigin.noteId||previous.text!==content||previous.attachments?.length||
+        previous.nextStep||owner.personalRecords?.at(-1)?.id!==inputId||
+        this.state.collaboration?.tasks[taskId]?.version!==options.expectedTaskVersion)
+        return {ok:false,message:'进展或任务已有新变化，不能直接撤回。'};
+      this.update(d=>{
+        const c=ensureCollaboration(d);
+        target(d)!.personalRecords!.pop();
+        c.events.push({id:uid('event'),sequence:++c.sequence,type:'task_progress_withdrawn',taskKey:taskId,
+          actor:'local-user',at:new Date().toISOString(),detail:JSON.stringify({inputId,origin:'note'})});
+      });
+      return {ok:true,message:'已撤回这条笔记进展'};
+    }
     if (previous) {
       const same = previous.text === content &&
         JSON.stringify('materialRefs' in previous?previous.materialRefs:undefined)===JSON.stringify(materialRefs)&&
@@ -1247,6 +1262,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
         JSON.stringify('annotationSource' in previous ? previous.annotationSource : undefined) === JSON.stringify(annotationSource) && JSON.stringify(previous.attachments ?? []) === JSON.stringify(files);
       return { ok:same, message:same ? '已保存到任务' : '这条输入已变化，请重新保存' };
     }
+    if(progressOrigin && options.expectedTaskVersion!==undefined && this.state.collaboration?.tasks[taskId]?.version!==options.expectedTaskVersion)
+      return {ok:false,message:'任务状态已变化，请核对后重新同步。'};
     if(materialRefs){
       const record=this.state.collaboration?.tasks[taskId];
       if(options.itemId||options.personal||this.state.tasks[taskId].manualClosure||record?.archived||

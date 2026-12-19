@@ -128,3 +128,13 @@ dialog.qds-add-source[open]{width:min(430px,93vw);padding:22px}
  .qds-options>button>svg:first-child{width:27px}
  .qds-start.compact .qds-prompt{padding:10px}
 }
+
+.qds-start:not(.compact) .qds-actions .qsentence-trigger{margin-inline-start:auto;flex:none}
+.qds-start:not(.compact) .qds-prompt .qsentence-trigger+.qds-direct{margin-left:0}
+@container(max-width:680px){
+ .qds-start:not(.compact) .qds-actions .qds-local-draft{display:none}
+}
+@media(max-width:690px){
+ .qds-start:not(.compact) .qds-prompt .qds-actions{flex-wrap:wrap}
+ .qds-start:not(.compact) .qds-actions .qds-local-draft{display:none}
+}

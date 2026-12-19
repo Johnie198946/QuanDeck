@@ -1,0 +1,120 @@
+import type {KnowledgeNote} from './knowledgeNotes';
+import type {StudioTurn} from './travelStudio';
+import {readableDocument} from './documentText';
+import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
+import {type WorkDirectory,type WorkTarget,matchUpdates,candidates,pathFor} from './projections/workWriting';
+import {readPaper,recommend,type Paper} from './workPaper';
+
+export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
+ if(chosen&&chosen!=='talk'&&!(chosen==='research'&&/对比表|表格|矩阵|比较表/.test(text)))return chosen;
+ if(/写进展|记录进展|记为进展|记进展|回填|同步.{0,10}任务|更新.{0,6}进展|^进展[：:]/.test(text))return 'progress';
+ if(/流程图|流程示意|画.{0,12}流程/.test(text))return 'flow';
+ if(/插画|手绘|画一[张幅组]|生成.{0,8}配图/.test(text))return 'illustration';
+ if(/找.{0,8}(?:图|照片)|搜.{0,8}(?:图|照片)|配[个张]?图|实景照/.test(text))return 'photo';
+ if(/表格|矩阵|对比表|分析表|比较表|成表|[这此原]张?表|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列/.test(text))return 'table';
+ if(/待办|清单/.test(text))return 'list';
+ if(q&&/精简|改写|润色|缩短|重写/.test(text))return 'rewrite';
+ if(/资料|网上|联网|查一下|查找|搜索|竞品|竞争对手|公开来源|调研/.test(text))return 'research';
+ if(/形成.{0,8}(方案|文档)|整理成|写一[篇段份]|起草|扩写/.test(text))return 'draft';
+ return 'talk';
+}
+export type WorkInput={
+ scope?:WorkScope;selection:WorkSelection;context:string;options:WorkTarget[];paper:Paper;question:string;
+};
+const trimText=(s:string,n:number)=>s.replace(/(?:attachment|file|blob|data):\S+/g,'').slice(0,n);
+function tableFor(p:Paper,q:string,cursor?:string){
+ const tables=p.blocks.filter(x=>x.type==='matrix');
+ if(/新[画做建].{0,6}[一张个]表|另外一张表|另做/.test(q))return;
+ const named=tables.find(x=>q.includes(x.text));
+ const target=named||tables.find(x=>x.id===cursor);
+ if(target)return target;
+ if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
+}
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock):WorkInput{
+ const {studio}=note;
+ if(!studio?.work)throw Error('请重新打开工作笔记。');
+ const {owner,refs}=studio.work;
+ const action=writingIntent(question,hint,quote);
+ const base=action==='table'?tableFor(paper,question,cursor):undefined;
+ const current=base||draftTable;
+ const project=dir.projects.find(p=>p.id===scopeKey(owner));
+ if(owner&&!project)throw Error('所属项目不可用，请重新选择。');
+ const selection:WorkSelection={action,cursor,quote,owner:scopeKey(owner),refs:refs.map(v=>v.key),base};
+ const options=action==='progress'?candidates(dir,owner,question+' '+(quote?.range||''),refs):[];
+ const table=current&&action==='table'?JSON.stringify({id:current.id,title:current.text,cells:current.cells,sources:current.sources?.map(s=>s.url)}):'';
+ if(table.length>7200)throw Error('原表太长，请先缩短内容或分表。');
+ const parts=[
+   '工作笔记 '+JSON.stringify(note.title),
+   project&&'当前归属 '+[project.group,project.title].filter(Boolean).join(' / '),
+   quote&&'本次选段 '+JSON.stringify(quote.range.slice(0,3500)),
+   table&&'表格当前内容，包括用户手工修改 '+table,
+   options.length&&'允许建议对应的任务 '+JSON.stringify(options.map((t,i)=>['T'+(i+1),pathFor(t).slice(0,135),t.status])),
+   refs.length&&'用户选择的其他项目摘录 '+JSON.stringify(refs.map((ref,i)=>['R'+(i+1),ref.title,ref.label,ref.text])),
+   studio.clips.length&&'当前笔记素材 '+JSON.stringify(studio.clips.slice(-5).map(c=>[c.title,c.url,trimText(c.body,310)])),
+ ].filter(Boolean).join('\n');
+ if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
+ const history=studio.turns.filter(t=>t.result&&(!t.work||t.work.refs.every(k=>refs.some(r=>r.key===k)))).slice(-5).reverse().map(t=>{
+   const result=t.result!;
+   return JSON.stringify([trimText(t.question,340),trimText(result.work?.answer||result.shape.answer,820),result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
+ });
+ const doc=trimText(readableDocument(note.body),8000),sections=paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370);
+ const data=[parts,'已有小节 '+sections];
+ let remaining=11950-data.join('\n').length;
+ const recent=history.join('\n');
+ if(recent){data.push('往轮讨论，最近一轮在前 '+recent.slice(0,Math.min(4200,Math.floor(remaining*.63))));remaining=11950-data.join('\n').length}
+ data.push('正在编辑的正文 '+(doc.length<=remaining?doc:doc.slice(0,Math.ceil(remaining*.58))+'\n…\n'+doc.slice(-Math.floor(remaining*.41))));
+ return {scope:owner,selection,context:data.join('\n').slice(0,12000),options,paper,question};
+}
+function retainedEdit(base:WorkBlock,proposal:WorkBlock,q:string){
+ if(!/加.{0,4}列|增加一列|添加列|补一列|新增.{0,6}维度/.test(q)||!base.cells||!proposal.cells)return proposal;
+ const [labels,...before]=base.cells,[newLabels,...after]=proposal.cells;
+ if(after.length!==before.length||newLabels.length<=labels.length)return proposal;
+ const additions=newLabels.flatMap((l,i)=>!labels.includes(l)?[i]:[]);
+ const columns=additions.length===newLabels.length-labels.length?additions:newLabels.slice(labels.length).map((_,i)=>labels.length+i);
+ if(before.some(r=>!r[0]||after.filter(a=>a[0]===r[0]).length!==1))return proposal;
+ // When the assistant changes row order, the evidence must follow the same
+ // identity as the new cells. Keep earlier citations unless they were superseded.
+ const locations=after.map(row=>before.findIndex(r=>r[0]===row[0])+1);
+ const remapped=proposal.sources?.map(l=>({...l,row:l.row?locations[l.row-1]||undefined:undefined}))||[];
+ const sources=[...remapped,...(base.sources||[]).filter(l=>!remapped.some(v=>v.url===l.url))].slice(0,10);
+ return {...proposal,sources,cells:base.cells.map((r,index)=>{
+   const row=index===0?newLabels:after.find(a=>a[0]===r[0])!;
+   return [...r,...columns.map(j=>row[j])];
+ })};
+}
+
+export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkOffer|undefined{
+ const {question,paper,options,selection:{action,cursor,quote,base,owner}}=input;
+ const [b,...rest]=result.blocks;
+ if(action==='progress'){
+   const text=quote?.range||question.trim();
+   if(text.length>2000)throw Error('请分次记录，每次最多 2000 字。');
+   const data=newBlock('progress',text),parts=matchUpdates(result.updates,text,options,input.scope);
+   return {id:turnId,data,parts,owner,fromBody:quote,matched:text,sync:parts.some(p=>p.selected),alsoBody:!quote,
+     to:recommend(paper,data,question,cursor,quote,result.section)};
+ }
+ if(!b)return;
+ let data=b,additional=rest;
+ if((b.type==='photo'||b.type==='illustration')&&b.images){
+   data={...b,images:result.blocks.filter(x=>x.type===b.type).flatMap(x=>x.images||[]),gallery:[0]};additional=[];
+ }
+ let to=recommend(paper,data,question,cursor,quote,result.section);
+ if(action==='rewrite'&&quote&&b.type==='p'){
+   to={label:'替换当前选段',after:quote.id,replace:quote};additional=[];
+ }else if(data.type==='matrix'&&base&&(!result.target||result.target===base.id)){
+   to={after:base.id,existing:base,label:'更新原表'};
+   data=retainedEdit(base,data,question);
+   if(!data.sources?.length)data={...data,sources:base.sources};
+ }
+ return {id:turnId,data,additional:additional.length?additional:undefined,to};
+}
+export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
+ const result=t.result;
+ if(!result)return;
+ if(t.work?.offer)return t.work.offer;
+ if(t.work?.action==='progress'||result.work?.issue)return;
+ const answer=result.work?.answer||result.shape.answer;
+ if(!answer.trim())return;
+ const data=newBlock('p',answer,{id:t.id});
+ return {id:t.id,data,to:recommend(p,data,t.question,t.work?.cursor,t.work?.quote,result.work?.section)};
+}

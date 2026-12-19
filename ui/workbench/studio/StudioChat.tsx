@@ -26,7 +26,7 @@ export const progressLabel:Record<StudioProgress['stage'],string>={
   searching:'正在梳理',checking:'核对来源与地点',photos:'查找地点实景',supplement:'补充不同角度的实景',
   costs:'查找票价、住宿与每日开销',rechecking:'复核行程与时刻',reconciling:'检查调整后的衔接'
 };
-function Author({name,turn}:{name?:string;turn?:StudioTurn}){
+export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
   return <div className="qds-author">
     {name&&title?<AgentLogo agent={{id:name,name:title,color:'var(--qr-ink)'}} tool={name} size={22}/>:<Icon name="message" size={18}/>}

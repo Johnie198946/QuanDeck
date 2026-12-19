@@ -3,7 +3,12 @@ import { cardSums, compareValues, progressOf, type SentenceFields } from '../../
 import { projectSentence, type Projection } from '../../data/sentenceProjection';
 import { isChecklist, templates, type TemplateId } from '../../data/sentenceTemplates';
 import { Icon, type IconName } from '../ui/Icon';
+import type {CardDesign} from '../../data/agentCard';
+import {AgentFace, Carrier} from './AgentCard';
+import {WorkArt} from './WorkArt';
+import {CardAlbum} from './CardAlbum';
 import './sentence-card.css';
+import './agent-card.css';
 
 export const patternIcon: Record<TemplateId, IconName> = {
   visit: 'map-pin',
@@ -263,39 +268,45 @@ export function SentenceCard({
   edit,
   toggle,
   preview = false,
+  changeDesign,
 }: {
   fields: SentenceFields;
   edit?: () => void;
   toggle?: (i: number) => void;
   preview?: boolean;
+  changeDesign?:(value:CardDesign)=>void;
 }) {
-  const { template: id, text, checks } = fields;
+  const { template: id, text, checks, design, media } = fields;
   const view = useMemo(() => projectSentence(text, id), [text, id]);
   const spec = templates[id];
+  const label=design ? design.label || '自定义卡片' : spec.name;
+  const theme=design ? media?.pictures.length ? 'apricot' : design.parts.some(p=>p.kind==='flight'||p.kind==='matrix')?'blue':'iris' : spec.tone;
   return (
     <section
-      className={'qsentence-card qsentence-' + spec.tone}
-      data-template={id}
-      aria-label={spec.name}
+      className={'qsentence-card qsentence-' + theme+(design?' qac-design':'')}
+      data-template={design?'agent':id}
+      aria-label={label}
       data-preview={preview || undefined}
     >
       <div className="qsentence-head">
-        <Icon name={patternIcon[id]} size={16} />
-        <strong>{spec.name}</strong>
-        {isChecklist(id) && !!view.steps.length && (
+        {design?<CardGlyph/>:id==='ticket'&&view.fields.number?<Carrier number={view.fields.number} airline={view.fields.airline}/>:<Icon name={patternIcon[id]} size={16} />}
+        <strong>{label}</strong>
+        {!design&&isChecklist(id) && !!view.steps.length && (
           <span>
             {checks.split('1').length - 1} / {view.steps.length}
           </span>
         )}
         {edit && (
-          <button type="button" title="编辑原句或更换版式" aria-label={'编辑' + spec.name + '卡片'} onClick={edit}>
+          <button type="button" title="编辑原句或更换版式" aria-label={'编辑' + label + (/卡(?:片)?$/.test(label) ? '' : '卡片')} onClick={edit}>
             <Icon name="pencil" size={13} />
             编辑
           </button>
         )}
       </div>
       <div className="qsentence-face">
-        <CardBody data={view} checks={checks} toggle={toggle} />
+        {fields.work?.drawing&&<WorkArt art={fields.work.drawing} name={design?.title||text}/>}
+        {media && <CardAlbum media={media} />}
+        {design?<AgentFace card={design} checks={checks} toggle={toggle} change={changeDesign}/>:<CardBody data={view} checks={checks} toggle={toggle} />}
       </div>
     </section>
   );

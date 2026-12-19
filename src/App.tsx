@@ -106,7 +106,7 @@ function Workbench() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [runtimeOffline, setRuntimeOffline] = useState(false);
   const online = useOnline();
-  const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
+  const [selectedNote, setSelectedNote] = useState<{ id: string; arrival: number; progressId?: string; todoId?: string; lineIndex?: number; quote?: string; selection?: NoteSelection; answerId?: string }>();
   const [selectedIdea, setSelectedIdea] = useState<{ noteId: string; flow?:string; canvas?:"note"|"link"; boardId?:string; templateId?: string }>();
   const [selectedAttention, setSelectedAttention] = useState<string>();
   const [sourceSchedule,setSourceSchedule]=useState<{key:string;at:number;nonce:number}>();
@@ -165,8 +165,8 @@ function Workbench() {
   }, [navigate, page]);
 
   const [externalExcerpt, setExternalExcerpt] = useState<import('./integration/desktop').ExternalCollectContent>();
-  const openNote = useCallback((id: string, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string) => {
-    setSelectedNote({ id, arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId });
+  const openNote = useCallback((id: string|{noteId:string;progressId:string}, todoId?: string, lineIndex?: number, quote?: string, selection?: NoteSelection, answerId?: string) => {
+    setSelectedNote({ ...(typeof id==='string'?{id}:{id:id.noteId,progressId:id.progressId}), arrival: ++navigationId.current, todoId, lineIndex, quote, selection, answerId });
     setNoteDraft(undefined);
     navigate('notes');
   }, [navigate]);
@@ -489,7 +489,7 @@ function Workbench() {
         {!online ? <div className="qd-product-offline" role="status">当前离线，仍可在本机编辑和保存笔记、灵感及任务。</div>
           : runtimeOffline && <div className="qd-product-offline" role="status">执行连接暂不可用。这里显示最近一次记录。</div>}
         {previous && !workspace && !(reviewDesign && activePage === 'projects') && <div className="qd-product-legacy-bar"><button type="button" className="qd-link" onClick={goBack}><Icon name="chevron-left" size={14}/>返回{pageNames[previous.page]}</button></div>}
-        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
+        {(visitedNotes || activePage === 'notes') && <Activity mode={activePage === 'notes' ? 'visible' : 'hidden'}><PageRenderBoundary label="笔记" key={selectedNote?.arrival}><NotesPage onDesk={view=>{if(view==='projects')openLibraryDestination('projects');else{navigate('home');visitAgenda(n=>n+1)}}} noteIndex={noteIndex} onOpenWorkspaceSource={openWorkspaceSource} noteId={selectedNote?.id} progressId={selectedNote?.progressId} answerId={selectedNote?.answerId} todoId={selectedNote?.todoId} lineIndex={selectedNote?.lineIndex} quote={selectedNote?.quote} selection={selectedNote?.selection} initialDraft={noteDraft} projects={projects} onOpenReceipt={openReceipt} /></PageRenderBoundary></Activity>}
         {workspace ? <Workspace /> : <>
           {keep('home') && <Activity mode={mode('home')}><PageRenderBoundary label="首页" key={homeRevision}><ProductHome onNotes={()=>openLibraryDestination('notes')} onProjects={()=>openLibraryDestination('projects')} agendaVisit={agendaVisit} reportOpen={reportOpen} onCloseReport={() => {
             setReportOpen(false);

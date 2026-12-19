@@ -37,7 +37,7 @@ import './project-space-collection.css';
 
 const dateLabel=new Intl.DateTimeFormat('zh-CN',{month:'short',day:'numeric'});
 const formatDate=(at:string)=>Number.isFinite(Date.parse(at))?dateLabel.format(new Date(at)):'';
-export type OpenCollectionNote=(id:string,todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection)=>void;
+export type OpenCollectionNote=(id:string|{noteId:string;progressId:string},todoId?:string,lineIndex?:number,quote?:string,selection?:NoteSelection)=>void;
 
 interface ReaderProps {
   related:ProjectCollectionItem[];choose:(item:ProjectCollectionItem)=>void;

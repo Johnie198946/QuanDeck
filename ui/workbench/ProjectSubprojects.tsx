@@ -123,6 +123,7 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
     const {task,source,done,owner,personal,label,state,goal}=row;
     const planned=task.plannedAgentId;
     const latest=activity.get(task.id)?.[0];
+    const progressNote=latest?.origin==='note'&&latest.noteId?{noteId:latest.noteId,progressId:latest.id}:undefined;
     const agent=snapshot.agents.find(agent=>agent.id===planned)?.name||planned||'Agent';
     return <li key={task.id} data-target={initial==='task:'+task.id} data-done={done} className="qsub-row">
       {picking?<input type="checkbox" aria-label={'选择 '+task.title} disabled={busy||!startableSplit(snapshot,task.id)}
@@ -137,8 +138,10 @@ export function ProjectSubprojects({snapshot,initial,openTask,openNote}:Props) {
       </button>
       <div className="qsub-actions">
         {!manage && <ProgressButton projects={[snapshot]} origin={{kind:'project'}} initial={{projectId,taskId:task.id}}/>}
+        {progressNote&&<button type="button" onClick={()=>openNote(progressNote)} title="打开最新进展对应的笔记">
+          <Icon name="pencil" size={13}/>进展笔记</button>}
         {source && <button type="button" onClick={()=>openNote(source.noteId,source.todoId,source.lineIndex,source.selection?.quote,source.selection)}>
-          <Icon name="bookmark" size={13}/>回到笔记</button>}
+          <Icon name="bookmark" size={13}/>{progressNote?'任务来源':'回到笔记'}</button>}
         {!picking && !manage && personal && !done && <button type="button" className="qsub-action" disabled={busy} onClick={()=>progress(row,state?.status==='running'?'paused':'running')}>
           {state?.status==='running'?'暂停':state?.status==='paused'?'继续':'开始'}</button>}
         {!picking && !manage && !done && owner==='agent' && planned && !task.sessionIds.length && !state?.activeRunId && runtime.dispatchProjectTask &&

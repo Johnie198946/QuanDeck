@@ -19,7 +19,7 @@ export function readTableSize(table: HTMLTableElement): NoteTableSize {
 
 export function documentTableSizes(root: HTMLElement): NoteTableSizes {
   const sizes: NoteTableSizes = {};
-  root.querySelectorAll<HTMLTableElement>('table').forEach((table, i) => {
+  root.querySelectorAll<HTMLTableElement>('table:not([data-qd-block] table)').forEach((table, i) => {
     if (!table.hasAttribute('data-note-sized')) return;
     const value = readTableSize(table);
     if (value.widths || value.heights) sizes[i] = value;
@@ -68,7 +68,7 @@ export function applyTableSize(table: HTMLTableElement, size?: NoteTableSize) {
 }
 
 export function restoreTableSizes(root: HTMLElement, sizes?: NoteTableSizes) {
-  root.querySelectorAll<HTMLTableElement>('table').forEach((table, i) => {
+  root.querySelectorAll<HTMLTableElement>('table:not([data-qd-block] table)').forEach((table, i) => {
     if (sizes?.[i] || table.hasAttribute('data-note-sized')) applyTableSize(table, sizes?.[i]);
   });
 }

@@ -32,11 +32,11 @@ ipcRenderer.on('knowledge-studio-images',async(event,{requestId,links})=>{
   }catch{/* If unavailable, leave the final verification to the normal save path. */}
   finally{port.close()}
 });
-async function composeStudio(input,check){
+async function withPhotoCheck(input,check,invoke){
   const key=input?.requestId;
-  if(!key||typeof check!=='function'||studioChecks.has(key))return ipcRenderer.invoke('knowledge-studio',input);
+  if(!key||typeof check!=='function'||studioChecks.has(key))return invoke();
   studioChecks.set(key,check);
-  try{return await ipcRenderer.invoke('knowledge-studio',input)}
+  try{return await invoke()}
   finally{studioChecks.delete(key)}
 }
 
@@ -152,7 +152,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
   lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
-  composeStudio,
+  composeStudio: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-studio',input)),
+  composeSentence: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-sentence-card',input)),
   travelPicture: (url,full) => ipcRenderer.invoke('knowledge-travel-picture', url,full),
   expandKnowledge: input => ipcRenderer.invoke('knowledge-expand', input),
   getCodexBrowserMode: () => ipcRenderer.invoke('codex-browser-read'),

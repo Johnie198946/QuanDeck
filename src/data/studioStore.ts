@@ -1,3 +1,7 @@
+import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
+import {readPaper,stampPaper} from './workPaper';
+import {makeOffer,type WorkInput} from './workRequest';
+import type {WorkInfo} from './workNote';
 import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
@@ -29,11 +33,22 @@ export async function stopStudio(noteId:string){
   announce(noteId,{...job,cancelled:true});
   await desktopHost()?.stopAssistant?.(job.id);
 }
-export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[]){
+export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo){
   const seed=text.trim();
   if(!seed||seed.length>6000)throw Error('请输入 1 至 6000 字。');
-  const note:KnowledgeNote={...blank,body:record?[seed,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed,
-    title:seed.split('\n')[0].slice(0,36),...(!record&&{studio:{...newStudio(seed,travel),format,clips}})};
+  const first=seed.split('\n')[0].trim();
+  // Promote only a standalone title. Keep the complete input in studio.seed.
+  const series=seed.split(/\r?\n/);
+  const titleLine=record&&!card&&series.length>1&&first.length<=60&&
+    (/^#\s+\S/.test(first)||(!/[。！？；…：:,.，!?]$/.test(first)&&/(?:策划|计划|策略|备忘|分析|报告|汇报|笔记|方案|复盘|记录|纪要|手册|提案|总结|大纲|行程|清单|进展|提纲|安排|规范|设计|日程)$/.test(first)));
+  const name=card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
+  const initial=titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
+  const body=record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
+  if(body.length>50000)throw Error('卡片和素材超过笔记长度，请缩短后再试。');
+  const draft=record?{manual:true,fromExisting:true}:{};
+  const note:KnowledgeNote={...blank,body,title:name.slice(0,titleLine?60:36),studio:{...newStudio(seed,travel&&!work),format,clips,...draft,
+    ...record||work?{work:work||{refs:[]}}:{}}};
+  if(note.studio?.work)stampPaper(note.studio.work,readPaper(note),note.revision);
   await mutateKnowledge(library=>{
     if(library.notes.some(n=>n.id===note.id)||library.deletedNoteIds?.includes(note.id))throw Error('笔记已创建。');
     library.notes.unshift(note);
@@ -54,7 +69,8 @@ export async function startFromNote(note:KnowledgeNote,travel:boolean){
     const current=lib.notes.find(n=>n.id===note.id&&!n.archivedAt);
     if(!current)throw Error(gone);
     if(current.revision!==note.revision)throw Error('正文已有更新，请先保存并重试。');
-    current.studio??={...newStudio(current.body||current.title,travel),manual:true,fromExisting:true};
+    current.studio??={...newStudio(current.body||current.title,travel),manual:true,fromExisting:true,...!travel&&{work:{refs:[]}}};
+    if(current.studio.work)stampPaper(current.studio.work,readPaper(current),current.revision);
   },note.id);
 }
 function saveText(note:KnowledgeNote,title:string,body:string){
@@ -292,13 +308,13 @@ function decodePhoto(url:string):Promise<boolean> {
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
-export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[]){
+export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput){
   const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
   const user=question.trim();
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(running.has(id))throw Error('这篇笔记还有一条回复正在生成。');
   announce(id,{id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length};
+  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection};
   const stopped=()=>!!running.get(id)?.cancelled;
   let active=false;
   const off=host&&watchNoteProgress(host,requestId,e=>{
@@ -308,14 +324,15 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   try{
     const saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
-      if(['consult','explore','plan','pictures'].includes(mode)||travelIntent(user))s.kind='travel';
+      if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
+      if(!work&&(['consult','explore','plan','pictures'].includes(mode)||travelIntent(user)))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
-      requestId,context:studioContext(saved),pictures},links=>probeStudioLinks(links,stopped));
+      requestId,context:work?.context??studioContext(saved),pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
@@ -324,6 +341,15 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       turn.result=result;
+      if(work&&turn.work&&s.work){
+        if(result.work){
+          const offer=makeOffer(work,result.work,turn.id);
+          if(offer){turn.work.offer=offer;s.work.pending=turn.id;}
+          delete turn.work.base;
+          result.work.blocks=[];
+        }
+        return;
+      }
       if(current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
         canSync(current)&&(mode==='plan'||mode==='write'&&!documentAppendix(s))&&(!current.projectTripPlan||
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||

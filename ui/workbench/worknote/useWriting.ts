@@ -1,0 +1,115 @@
+import {useEffect,useRef,useState} from 'react';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {adopt,readPaper,type Paper} from '../../../src/data/workPaper';
+import {scopeKey} from '../../../src/data/workNote';
+import {checkDelivery,deliverWriting,saveWriting,syncItems,withdrawWriting} from '../../../src/data/workStore';
+import {message} from './Projects';
+import type {Entry,Offer} from './model';
+
+function snapshot(paper:Paper,title:string,field:string,delivery?:string):Entry{
+ return {paper,title,field,time:new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}),delivery};
+}
+export function useWriting(note:KnowledgeNote){
+ const {api,refreshProjects,toast}=useWorkdeck();
+ const [paper,display]=useState(()=>readPaper(note)),[undo,remember]=useState<Entry[]>([]),[redo,future]=useState<Entry[]>([]);
+ const [status,show]=useState('已存本机'),[fault,warn]=useState(''),[locked,toggle]=useState(false);
+ const busy=useRef(false),source=useRef(note),current=useRef(paper),visit=useRef(crypto.randomUUID());
+ const typing=useRef({field:'',time:0}),edited=useRef(false),timer=useRef<number>(undefined);
+ const chain=useRef(Promise.resolve()),saving=useRef(false);
+ useEffect(()=>{
+   if(saving.current||busy.current||note.revision<source.current.revision)return;
+   if(note.revision>source.current.revision){
+     if(edited.current){warn('正文在另一处更新。本页修改仍在，先复制保留再重新打开。');return}
+     const latest=readPaper(note);
+     current.current=latest;display(latest);remember([]);future([]);
+   }
+   source.current=note;
+ },[note]);
+ function saveError(e:unknown){show('保存失败');warn(message(e))}
+ function flush(){
+   clearTimeout(timer.current);
+   const work=async()=>{
+     if(!edited.current)return;
+     const next=current.current;
+     saving.current=true;
+     try{
+       const result=await saveWriting(source.current,next,visit.current);
+       source.current=result;
+       if(next===current.current){
+         edited.current=false;show('已存本机');warn('');
+       }
+     }catch(e){saveError(e);throw e}finally{saving.current=false}
+   };
+   const pending=chain.current.then(work);
+   chain.current=pending.catch(()=>{});
+   return pending.then(()=>source.current);
+ }
+ useEffect(()=>{
+   const save=()=>{if(edited.current)void flush().catch(()=>{})};
+   const blur=()=>{if(document.visibilityState!=='visible')save()};
+   window.addEventListener('pagehide',save);document.addEventListener('visibilitychange',blur);
+   return ()=>{window.removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',blur);save()};
+ },[]);
+ function mark(next:Paper){
+   current.current=next;display(next);edited.current=true;show('保存中');
+   clearTimeout(timer.current);timer.current=window.setTimeout(()=>void flush().catch(()=>{}),330);
+ }
+ function modify(field:string,fn:(p:Paper)=>Paper,title='编辑正文'){
+   if(busy.current)return;
+   const before=current.current,next=fn(before),now=Date.now();
+   if(next===before)return;
+   if(!field||typing.current.field!==field||now-typing.current.time>1250){
+     remember(prev=>[snapshot(before,title,field),...prev.slice(0,23)]);
+     visit.current=crypto.randomUUID();
+   }
+   typing.current={field,time:now};future([]);mark(next);
+ }
+ async function exclusive(action:()=>Promise<void>){
+   if(busy.current)return;
+   busy.current=true;toggle(true);
+   try{await action()}catch(error){toast(message(error),'error')}finally{busy.current=false;toggle(false)}
+ }
+ async function sync(id:string){
+   try{
+     source.current=await deliverWriting(api,note.id,id);
+     toast('已同步到项目任务');
+   }catch(e){toast('进展已留在笔记，任务同步未完成。'+message(e),'error')}
+   finally{await refreshProjects()}
+ }
+ function apply(o:Offer,done:(ids:string[])=>void){
+   return exclusive(async()=>{
+     const saved=await flush(),before=current.current;
+     const upcoming=adopt(before,o);
+     const updates=syncItems(o,scopeKey(saved.studio?.work?.owner));
+     await checkDelivery(api,updates,note.id);
+     const result=await saveWriting(saved,upcoming,crypto.randomUUID(),o);
+     source.current=result;current.current=upcoming;display(upcoming);warn('');show('已存本机');
+     typing.current.field='';future([]);
+     remember(old=>[snapshot(before,o.to.existing?'更新原表':o.to.replace?'替换选段':updates.length?'记录进展':'插入内容','',updates.length?o.id:undefined),...old.slice(0,23)]);
+     done(upcoming.adopted[o.id]);
+     if(updates.length)await sync(o.id);
+     else toast(o.to.existing?'已更新原表，可撤销':o.to.replace?'已替换选段，可撤销':'已写入正文，可直接修改');
+   });
+ }
+ function roll(forward=false,withProgress=false){
+   const entry=(forward?redo:undo)[0];
+   if(!entry||busy.current)return;
+   return exclusive(async()=>{
+     await flush();
+     const old=current.current;
+     if(withProgress&&entry.delivery){
+       source.current=await withdrawWriting(api,source.current,entry.delivery);
+       await refreshProjects();
+     }
+     const next=entry.paper;
+     const saved=await saveWriting(source.current,next,crypto.randomUUID());
+     source.current=saved;current.current=next;display(next);warn('');show('已存本机');typing.current.field='';
+     const reverse=snapshot(old,entry.title,'');
+     if(forward){remember(u=>[reverse,...u]);future(v=>v.slice(1))}
+     else{future(v=>[reverse,...v]);remember(u=>u.slice(1))}
+     toast((forward?'已重做 · ':'已撤销 · ')+entry.title+(withProgress?'，已撤回任务进展':''));
+   });
+ }
+ return {paper,undo,redo,current,source,status,fault,locked,modifiedAt:typing,modify,flush,apply,roll,exclusive,sync};
+}

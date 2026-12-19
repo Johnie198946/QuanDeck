@@ -884,7 +884,7 @@ function NoteEditor({ embedded = false, onStudio, note, library, onOpenWorkspace
       noteId={note.id} uploadedIds={session.uploadedIds} files={currentFiles} incoming={view.incoming}
       todos={inlineTodos} targetTodo={inlineTarget} targetLine={targetLine} targetQuote={quote} targetSelection={workPassage ?? selection ?? linkedAnswerSelection} onAddTodo={addTodo} onSendLine={sendLine} onSendCard={(selected,body)=>action(()=>prepareDispatch(selected,body))}
       onEditTodo={editSchedule} onRemoveTodo={id => void action(() => removeTodo(id))} onCompleteTodo={completeSchedule}
-      tableSizes={view.tableSizes} onEdit={editBody} onSelection={inspectPassage} editor={setWriter} onChoosePicture={() => chooseImages.current?.click()}
+      tableSizes={view.tableSizes} onEdit={editBody} onCardSaved={()=>flushDraft(session,true)} onSelection={inspectPassage} editor={setWriter} onChoosePicture={() => chooseImages.current?.click()}
       onAttach={() => chooseFiles.current?.click()} onTranscript={() => transcript.current?.click()}>
       {!readingLayout && (isAnalysisNoteId(note.id) ? <AnalysisHeaderPortal>{noteHeader}</AnalysisHeaderPortal> : noteHeader)}
     </NoteWriter>
@@ -1165,7 +1165,7 @@ function ReceiptBadge({count}:{count:number}) {
   return count > 0 ? <span className="qnr-badge" aria-label={count+'条未读回执'}>{count>99?'99+':count}</span> : null;
 }
 
-export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
+export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSource, target, progressId, answerId, todoId, lineIndex, quote, selection, initialDraft, error, projects, onOpenReceipt }: { onDesk?:(view:'projects'|'schedule')=>void; noteIndex?:boolean; onOpenWorkspaceSource:(target:WorkspaceTarget)=>void; selection?: NoteSelection; projects: Snapshot[]; onOpenReceipt: OpenNoteReceipt; library: KnowledgeLibrary; target?: string | null; progressId?:string; answerId?: string; todoId?: string; lineIndex?: number; quote?: string; initialDraft?: NoteDraft; error?: string }) {
   const [selected, setSelected] = useState<string | undefined>(target ?? undefined);
   const [plain,openPlain]=useState<string>();
   const [studioTarget,openStudio]=useState<string>();
@@ -1304,7 +1304,8 @@ export function NotesWorkspace({ onDesk,noteIndex, library, onOpenWorkspaceSourc
       badge={note => <ReceiptBadge count={unreadReceiptCount(receipts.get(note.id), note.readReceiptIds)+pendingOutlines(projects,note.id).length}/>}
       onCreate={() => { returnId.current = undefined; create(); window.scrollTo(0, 0); }}
     /> : reviewLayout && chosen.studio && plain!==chosen.id && (studioTarget===chosen.id||(!sourceNote && !(chosen.id===target && (answerId||todoId||lineIndex!==undefined||selection||quote)) && !unsavedEditTime(chosen.id))) ?
-      <StudioWorkspace key={chosen.id} note={chosen} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
+      <StudioWorkspace key={chosen.id} progressId={chosen.id===target?progressId:undefined}
+        openTask={(id,taskId)=>onOpenWorkspaceSource({page:'projects',id,taskId})} notes={library.notes} note={chosen} back={()=>showLibrary(new CustomEvent('return',{detail:chosen.id}))}
         editor={()=>openPlain(chosen.id)}/> :
       <div className={'qd-knowledge-split qd-notebook' + (reviewLayout ? ' qr-library-editor' : '')}>
       {reviewLayout ? null : <aside className="qd-knowledge-list" aria-label="笔记列表">
