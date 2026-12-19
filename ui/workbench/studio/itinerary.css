@@ -72,6 +72,14 @@
 .qds-map-tabs{display:flex;position:relative;overflow:auto hidden;scrollbar-width:none;border-radius:99px;background:var(--qr-surface);padding:4px;gap:2px}
 .qds-map-tabs button{flex:none;white-space:nowrap;padding:6px 12px;min-height:31px;line-height:1.45;font-weight:540;font-size:13px;border-radius:99px}
 .qds-map-tabs button:hover{background:var(--qr-hover)}.qds-map-tabs button[aria-pressed=true]{background:var(--qr-copy);color:var(--qr-surface)}
+dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
+.qds-stop-editor p{margin:0 0 8px;color:var(--qr-muted);font-size:13px}
+.qds-stop-editor .qds-dialog-scroll button{display:grid;grid-template-columns:minmax(48px,auto) 1fr auto;align-items:center;text-align:left;gap:14px;width:100%;border-top:1px solid var(--qr-line);padding:12px 6px;font-size:14px}
+.qds-stop-editor .qds-dialog-scroll button:hover{background:var(--qr-hover)}
+.qds-stop-editor button>span{font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.qds-stop-editor button>span:first-child{font-weight:620;align-self:start}
+.qds-stop-editor button small{color:var(--qr-muted);font-size:12px;display:block}
+.qds-stop-editor button strong{display:block;margin-top:2px;font-weight:560}
 .qds-map-card{position:absolute;bottom:26px;left:50%;translate:-50%;display:flex;align-items:center;gap:12px;width:min(calc(100% - 30px),560px);background:var(--qr-surface);border-radius:22px;padding:11px;box-shadow:0 12px 36px #2526202b,0 2px 6px #2321250f}
 .qds-map-card .qds-card-link{display:flex;gap:12px;min-width:0;flex:1;text-align:left;align-items:center}
 .qds-map-card .qds-card-link .qds-visual{width:84px;height:68px;border-radius:12px;flex:none}

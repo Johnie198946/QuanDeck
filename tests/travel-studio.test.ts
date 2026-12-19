@@ -115,6 +115,16 @@ async function run(){
   assert.deepEqual(route.stops.map(v=>v.label),['东岸駅','西岸駅','公园','西岸駅','东岸駅']);
   assert.equal(route.stopByItem.get(p.days[0].items[0].id),1);
   assert.equal(route.stops[0]===route.stops.at(-1),false);
+  const lunch={...parkVisit,id:'meal',title:'午餐',visitTime:{start:'11:30',minutes:45}};
+  const market={...parkVisit,id:'shopping',title:'买纪念品',visitTime:{start:'12:15',minutes:30}};
+  const revisit={...parkVisit,id:'return',title:'再次入园',visitTime:{start:'15:00',minutes:30}};
+  const many=dailyJourney([outbound,parkVisit,lunch,market,returnTrip,revisit]);
+  assert.equal(many.visitIds[2],parkVisit.id);
+  assert.deepEqual(many.activities[2].map(x=>x.id),[parkVisit.id,lunch.id,market.id]);
+  assert.deepEqual(many.activities.at(-1)?.map(x=>x.id),[revisit.id]);
+  assert.equal(many.stopByItem.get(lunch.id),2);
+  assert.equal(many.stopByItem.get(revisit.id),5);
+  assert.equal(many.stops.length,6);
   assert.equal(p.days[0].items[0].journey?.placeKey,'西岸駅|湾区');
   const layers=publicTripLayers(route.route!);
   assert.deepEqual(layers.pins.map(p=>p.visits),[[0,4],[1,3],[2]]);

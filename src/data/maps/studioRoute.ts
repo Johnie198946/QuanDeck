@@ -34,15 +34,22 @@ function legsFor(item:TripItem){
 // same point, never a later return to a station or the hotel at night.
 export function dailyJourney(items:TripItem[]){
   const stops:GoogleNotePoint[]=[],legs:GoogleNoteLeg[]=[],stopByItem=new Map<string,number>();
-  const visitIds:string[]=[],modes:(JourneyMode|undefined)[]=[];
+  const visitIds:string[]=[],activities:TripItem[][]=[],modes:(JourneyMode|undefined)[]=[];
   for(const item of items){
     const {points,legs:segment}=legsFor(item);
+    const visit=item.journey?.mode==='visit'||(!item.journey&&points.length===1);
     for(const [i,p] of points.entries()){
       if(!validLabel(p))continue;
       const previous=stops.at(-1);
       if(previous&&sameMapPlace(previous,p)){
         stopByItem.set(item.id,stops.length-1);
-        if(!i&&item.journey?.mode==='visit')visitIds[stops.length-1]=item.id;
+        // Keep a single marker. Its default link goes to the first activity,
+        // while editing offers every distinct activity at this stop.
+        if(!i&&visit){
+          const group=activities[stops.length-1];
+          if(!group.length)visitIds[stops.length-1]=item.id;
+          group.push(item);
+        }
         continue;
       }
       const to=stops.length;
@@ -55,11 +62,11 @@ export function dailyJourney(items:TripItem[]){
         if(immediate!=='flight'&&immediate!=='boat'&&(!i||segment.some(l=>l.to===i&&l.from===i-1)))legs.push({...leg,from:to-1,to,mode});
       }
       stopByItem.set(item.id,to);
-      visitIds.push(item.id);stops.push({...p});
+      visitIds.push(item.id);activities.push(!i&&visit?[item]:[]);stops.push({...p});
     }
   }
   const route:GoogleNoteRoute|undefined=stops.length?{showSequence:true,from:stops[0],mode:legs[0]?.mode??'walking',stops,legs}:undefined;
-  return {route,stops,visitIds,modes,stopByItem};
+  return {route,stops,visitIds,activities,modes,stopByItem};
 }
 export function tripMapOverview(days:TripDay[]) {
   const stops:GoogleNotePoint[]=[],legs:GoogleNoteLeg[]=[];
