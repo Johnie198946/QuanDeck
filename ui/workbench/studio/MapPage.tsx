@@ -151,7 +151,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       <button className="qds-card-link" type="button" onClick={()=>target.place?open(target.place):edit()}>
         {target.place?.profile.photos.length?<span className="qds-visual"><Picture key={target.place.key} photos={target.place.profile.photos} alt={target.place.name}/></span>:<span className="qds-mode"><Icon name="map-pin" size={20}/></span>}
         <span><strong>{target.place?.name||target.point.label}</strong><small>
-          {timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
+          {target.point.kind==='公交站区'?'站区参考 · 上车方向和站台待核实':timing||target.when||<>{target.day!==undefined?date(target.day)+'　'+(target.item?.visitTime?.start||'')+' · ':''}
           {target.place?.pinLabel||target.place?.kind||target.item?.title||target.point.kind}</>}</small></span>
       </button>
       {entries.length>1&&<div className="qds-pager">

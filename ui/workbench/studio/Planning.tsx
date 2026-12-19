@@ -1,0 +1,136 @@
+import {useState} from 'react';
+import {Icon} from '../../../src/components/ui/Icon';
+import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
+import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
+import {newTripItem} from '../../../src/data/tripPlan';
+import {dayHeading,travelDay} from '../../../src/data/travelStudio';
+import {confirmBooking,publishGuide,canSync} from '../../../src/data/studioStore';
+import {nextProposal,tripBrief} from '../../../src/data/tripBrief';
+import {visitWindow} from '../../../src/data/maps/studioRoute';
+import {useStudio,message} from './context';
+import {FlightReplies} from './StudioChat';
+import {PlaceTile} from './Explore';
+import {iconFor} from './Schedule';
+import {Mark} from './StudioTools';
+
+export const proposalPrompt='结合当前旅行条件、我们的对话和想去的地点，给出一版可调整的逐日建议。写清交通、时刻、费用、用餐和换乘余量，保留已确认和锁定的安排。';
+export function Proposal(){
+  const {studio,preview}=useStudio();
+  const turn=nextProposal(studio);
+  if(!turn?.result)return null;
+  return <button type="button" className="qds-proposal" onClick={()=>preview(turn)}>
+    <Mark name="spark"/><span>查看 {turn.result.shape.days.length} 天行程建议</span><small>待你选择</small><Icon name="chevron-right" size={14}/>
+  </button>;
+}
+
+export function Ideas(){
+  const {places,studio,plan,go,brief,ask,busy,addMaterial,dates}=useStudio();
+  const suggested=nextProposal(studio);
+  const {preview}=useStudio();
+  const setup=tripBrief(studio,plan);
+  const saved=places.filter(p=>studio.favorites.includes(p.key));
+  const more=places.filter(p=>!studio.favorites.includes(p.key));
+  const hasPlan=plan?.days.some(d=>d.items.length);
+  const title=setup.destination||'我的旅行';
+  const prompt=places.length?'按旅行偏好再推荐一批不同的地点，查找真实照片、玩法、开放时间和交通。':
+    '结合我的想法，先找一些适合的地方和真实照片。说明玩法、开放时间、交通和来源，供我选择。';
+  return <section className="qds-pad qds-ideas">
+    <div className="qds-heading"><h2>{title}</h2>
+      <button className="qds-action" type="button" onClick={brief}><Icon name="pencil" size={14}/>修改条件</button>
+    </div>
+    <div className="qds-pref">
+      <button type="button" onClick={brief}><Icon name="calendar" size={15}/>{setup.when||'日期待定'}{setup.days&&!setup.when?.includes(setup.days+' 天')?' · '+setup.days+' 天':''}</button>
+      <button type="button" onClick={brief}><Icon name="user" size={15}/>{setup.companions||'添加同行人'}</button>
+    </div>
+    <div className="qds-intent">
+      <p>{studio.seed}</p>
+      <div className="qds-actions">
+        <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('explore',prompt)}><Icon name="map-pin" size={14}/>{places.length?'再找一批':'找好玩的地方'}</button>
+        <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
+        <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
+      </div>
+    </div>
+    {busy&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+      {studio.turns.at(-1)?.mode==='plan'?(studio.turns.at(-1)?.candidates?'行程建议已就绪，实景图会陆续补齐。':'正在检查逐日安排，建议稿需你确认后才会采用。'):
+        studio.turns.at(-1)?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
+    <Proposal/>
+    {saved.length>0&&<>
+      <div className="qds-heading"><h3>想去 · {saved.length}</h3>
+        <button className="qds-text" type="button" onClick={()=>go('saved')}>查看全部<Icon name="chevron-right" size={13}/></button>
+      </div>
+      <div className="qds-grid">{saved.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+    </>}
+    {!!more.length&&<>
+      <div className="qds-heading"><h3>探索地点</h3>
+        <button type="button" className="qds-text" onClick={()=>go('explore')}>查看全部 {places.length} 处<Icon name="chevron-right" size={13}/></button>
+      </div>
+      <div className="qds-grid">{more.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+    </>}
+    {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
+    <div className="qds-arrange-choice">
+      <div><strong>{hasPlan?'接着排日程':'想怎么安排这趟旅行？'}</strong>
+        <p className="qds-meta">{!hasPlan||!plan?'随时可以收藏、自己排，或先看看 Agent 的建议。':plan.days.length+' 天 · '+plan.days.reduce((n,d)=>n+d.items.length,0)+' 项安排'}</p>
+      </div>
+      <div className="qds-actions">
+        <button type="button" className="qds-action" onClick={()=>plan?go('schedule'):dates()}>{plan?'查看行程':'自己排'}</button>
+        {suggested?<button type="button" className="qr-primary-action" onClick={()=>preview(suggested)}>查看行程建议</button>:
+          <button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>让 Agent 建议</button>}
+      </div>
+    </div>
+  </section>;
+}
+
+export function Bookings(){
+  const {note,studio,plan,go,arrange,notify}=useStudio();
+  const [working,save]=useState(false);
+  const flights=studio.turns.flatMap(t=>t.result?.shape.flights.length?[t.result]:[]).reverse();
+  const rows=plan?.days.flatMap((d,i)=>d.items.filter(t=>t.confirmedBooking||t.flight||t.category==='stay'||t.category==='food'||
+    t.journey&&['flight','train','bus','boat'].includes(t.journey.mode)||/预订|酒店|旅馆|旅店|预约|住宿/.test(t.title)).map(t=>({i,t})))||[];
+  async function toggle(id:string,value:boolean){
+    if(working)return;
+    save(true);
+    try{await confirmBooking(note,id,value);notify(value?'这项预订已标记，重排时会保留时间':'已取消本地标记')}
+    catch(e){notify(message(e),true)}finally{save(false)}
+  }
+  return <section className="qds-pad qds-bookings">
+    <div className="qds-heading"><h2>预订</h2>
+      <button type="button" className="qds-action" onClick={()=>arrange({...newTripItem(),category:'stay'})}><Icon name="plus" size={14}/>登记住宿</button>
+    </div>
+    <p className="qds-meta">在这里记录已订的行程。标记只用于规划，不会下单或取消订单。</p>
+    {!rows.length&&<div className="qds-empty"><h3>还没有需要确认的安排</h3><button type="button" className="qds-action" onClick={()=>go('schedule')}>去排行程</button></div>}
+    {rows.map(({i,t})=><div className="qds-booking" key={t.id}>
+      <button type="button" onClick={()=>arrange(t,i)}><Icon name={iconFor(t)} size={19}/>
+        <span><small>{travelDay(plan?.schedule?.startDate,i)||'第 '+(i+1)+' 天'}　{visitWindow(t)}</small>
+          <b>{t.title}</b>{t.journey?.fare&&<small>{t.journey.fare}</small>}</span></button>
+      <button type="button" disabled={working} aria-pressed={!!t.confirmedBooking} className="qds-action" onClick={()=>void toggle(t.id,!t.confirmedBooking)}>
+        {t.confirmedBooking?<><Icon name="check" size={13}/>已确认</>:'标记已订'}</button>
+    </div>)}
+    <div className="qds-heading"><h3>交通与航班</h3><button type="button" className="qds-text" onClick={()=>go('traffic')}>核对交通<Icon name="chevron-right" size={13}/></button></div>
+    {flights.map(r=><FlightReplies key={r.requestId} result={r}/>)}
+    {!flights.length&&<p className="qds-meta">在对话中说出出发地、目的地和日期，这里会收集查到的航班。</p>}
+  </section>;
+}
+
+export function FinishGuide({close}:{close:()=>void}){
+  const {note,plan,studio,go,notify}=useStudio();
+  const [base]=useState(note),[busy,pending]=useState(false),[issue,warn]=useState('');
+  const separate=!canSync(base)&&!!base.body;
+  async function finish(){
+    if(busy)return;
+    pending(true);
+    try{await publishGuide(base,separate);close();go('body');notify('手册已生成，调整行程会同步更新')}
+    catch(e){pending(false);warn(message(e))}
+  }
+  return <ModalDialog className="qds-modal qds-finish" aria-label="生成旅行文档" onDismiss={close} busy={busy}>
+    <header><strong>{studio.generated?'更新旅行文档':'生成旅行文档'}</strong><DialogCloseButton label="返回行程" onClick={close}/></header>
+    <div className="qds-dialog-scroll">
+      <h3>{plan?.title||note.title}</h3>
+      {plan?.days.map((d,i)=><div className="qds-finish-row" key={d.id}><span>{dayHeading(d,i,plan.schedule?.startDate)}</span><small>{d.items.length?d.items.length+' 项':'留白'}</small></div>)}
+      <p>按现在的行程生成。地点、时间、地图与费用会一起更新，补充内容单独保留。</p>
+      {separate&&<details><summary>{base.studio?.generated?'保留独立编辑的原文，可在成稿记录查阅':'保留原文，放在手册末尾'}</summary><p>{base.body}</p></details>}
+      {issue&&<p role="alert" className="qds-risk">{issue}</p>}
+    </div>
+    <footer><button type="button" className="qds-action" onClick={close}>继续调整</button>
+      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>void finish()}>{separate?'保留原文并生成':'生成可编辑文档'}</button></footer>
+  </ModalDialog>;
+}

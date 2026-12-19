@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import {adjustSlot,slotBetween,scheduleWeek,weekStart} from '../src/data/weekSchedule';
+import {reportChanges,factStamp} from '../src/data/reportChanges';
+import {planningImpact,checkScheduleLink,planningParents} from '../src/data/planningImpact';
+import type {AgendaEntry} from '../src/data/agendaSchedule';
+import type {ReportFact} from '../src/data/workReport';
+import type {KnowledgeNote} from '../src/data/knowledgeNotes';
+import type {Snapshot} from '../src/data/types';
+import {documentImpact,revisionQuestion} from '../src/data/projections/documentImpact';
+
+const at=(date:string)=>Date.parse(date+'+09:00');
+const slot=(key:string,start:string,end?:string)=>({key,title:key,at:at(start),end:end?at(end):undefined} as AgendaEntry);
+assert.equal(weekStart('2027-01-03'),'2026-12-28');
+assert.deepEqual(slotBetween(690,615),{start:615,minutes:75});
+assert.deepEqual(slotBetween(1425,1485),{start:1425,minutes:15});
+assert.deepEqual(adjustSlot(825,60,1,false),{start:840,minutes:60});
+assert.deepEqual(adjustSlot(825,60,-1,true),{start:825,minutes:45});
+assert.deepEqual(adjustSlot(1390,50,1,true),{start:1390,minutes:50});
+const week=scheduleWeek([
+  slot('A','2027-02-05T12:15','2027-02-05T13:30'),
+  slot('B','2027-02-05T13:15','2027-02-05T14:15'),
+  slot('C','2027-02-05T14:15','2027-02-05T14:45'),
+  slot('instant','2027-02-05T13:17'),
+  {...slot('D','2027-02-05T14:20','2027-02-05T14:34'),done:true},
+  {...slot('E','2027-02-05T14:20','2027-02-05T14:34'),cancelled:true},
+  {...slot('late','2027-02-05T23:45'),reservedMinutes:30},
+  {...slot('todo','2027-02-06T16:00'),dayEnd:true}
+],'2027-02-01','Asia/Tokyo');
+assert.equal(week.length,7);
+assert.deepEqual(week[4].blocks.filter(b=>b.conflict).map(b=>b.entry.key),['A','B']);
+assert.equal(week[4].lanes,3);
+const late=scheduleWeek([slot('night','2027-02-05T23:59'),slot('quarter','2027-02-05T23:40','2027-02-05T23:55')],'2027-02-01','Asia/Tokyo')[4];
+assert.equal(late.lanes,2);
+assert.equal(late.blocks[1].start,1439);
+assert.equal(late.blocks[1].left+late.blocks[1].width,1440);
+assert.equal(late.blocks[1].label,'23:59');
+assert.equal(late.blocks[0].width,60);
+assert.ok(late.blocks.every(b=>!b.conflict));
+assert.equal(week[4].blocks.at(-1)!.end,1440);
+assert.equal(week[5].blocks[0].end,15);
+assert.equal(week[5].allDay.length,1);
+assert.equal(week[4].blocks.some(b=>b.entry.key==='E'),false);
+const dst=scheduleWeek([{...slot('late','2027-11-07T14:30'),reservedMinutes:20},
+  {...slot('later','2027-11-07T15:30'),reservedMinutes:20}],'2027-11-01','America/New_York');
+assert.equal(dst[6].lanes,2);
+assert.ok(dst[6].blocks.every(b=>!b.conflict));
+
+const stamp=(n:number)=>'2027-02-'+String(n).padStart(2,'0');
+const fields=(a:number,b:number)=>({start:stamp(a),end:stamp(b)});
+function project(){
+  const t=(taskId:string,...dependencies:string[])=>({taskId,key:taskId,title:taskId,dependencies,status:'ready',version:1});
+  return {project:{},tasks:{},projectPlanning:{tasks:{
+    a:fields(1,2),b:fields(3,5),c:fields(4,5),d:fields(6,7),free:fields(15,16)}},
+    collaboration:{tasks:{a:t('a'),b:t('b','a'),c:t('c','a'),d:t('d','b','c'),free:t('free','d')}}} as unknown as Snapshot;
+}
+const impact=(s:Snapshot)=>planningImpact(s,'a',undefined,fields(1,4));
+const snapshot=project();
+const preview=impact(snapshot);
+assert.deepEqual(preview.moves.map(m=>[m.taskId,m.start,m.end]),
+  [['b',stamp(5),stamp(7)],['c',stamp(5),stamp(6)],['d',stamp(8),stamp(9)]]);
+assert.equal(snapshot.projectPlanning!.tasks.b.start,stamp(3));
+snapshot.collaboration!.tasks.c.version++;
+assert.notEqual(impact(snapshot).stamp,preview.stamp);
+snapshot.projectPlanning!.tasks.b.milestone=true;
+assert.ok(impact(snapshot).warnings.some(t=>t.includes('里程碑')));
+snapshot.collaboration!.tasks.c.status='done';
+assert.equal(impact(snapshot).moves.length,0);
+snapshot.collaboration!.tasks.a.dependencies=['d'];
+assert.match(impact(snapshot).warnings.join(' '),/循环/);
+const barrier=project();
+barrier.project.deadline=stamp(7);
+assert.ok(impact(barrier).warnings.some(t=>t.includes('截止')));
+assert.equal(impact(barrier).moves.length,2);
+assert.equal(planningImpact(project(),'a',undefined,fields(1,1)).moves.length,0);
+const linked=project();
+const tasks=linked.collaboration!.tasks;
+tasks.b.dependencies=[];
+linked.projectPlanning!.scheduleAfter={b:'a'};
+checkScheduleLink(linked,'b','a');
+assert.deepEqual(planningParents(linked,tasks.b),['a']);
+assert.deepEqual(tasks.b.dependencies,[]);
+assert.deepEqual(impact(linked).moves.map(m=>[m.taskId,m.start]),[['b',stamp(5)],['c',stamp(5)],['d',stamp(8)]]);
+assert.throws(()=>checkScheduleLink(linked,'a','b'),/循环/);
+assert.throws(()=>checkScheduleLink(linked,'a','d'),/循环/);
+assert.throws(()=>checkScheduleLink(linked,'a','a'),/循环/);
+assert.throws(()=>checkScheduleLink(linked,'b','__proto__'),/前置任务/);
+assert.throws(()=>checkScheduleLink(linked,'b','unknown'),/前置任务/);
+assert.ok(planningImpact(linked,'b',undefined,fields(2,5)).warnings.length>0);
+assert.equal(planningImpact(linked,'b',undefined,fields(2,5),null).warnings.length,0);
+linked.projectPlanning!.tasks.b=fields(2,3);
+assert.equal(impact(linked).moves[0].start,stamp(5));
+const scheduled=project();
+scheduled.tasks.b={schedulePlanId:'log'} as Snapshot['tasks'][string];
+scheduled.plans=[{id:'log',timing:'immediate',minutes:0} as Snapshot['plans'][number]];
+assert.ok(impact(scheduled).moves.some(m=>m.key==='b'));
+scheduled.plans[0].reservedMinutes=15;
+assert.ok(!impact(scheduled).moves.some(m=>m.key==='b'));
+delete scheduled.plans[0].reservedMinutes;
+scheduled.plans[0].reminder={at:'2027-02-05T15:59:00.000Z',source:'deadline'};
+assert.equal(impact(scheduled).moves.find(m=>m.key==='b')?.calendar,true);
+scheduled.plans[0].reminder.source='manual';
+assert.ok(!impact(scheduled).moves.some(m=>m.key==='b'));
+scheduled.plans[0].reminder.source='note';
+assert.ok(!impact(scheduled).moves.some(m=>m.key==='b'));
+delete scheduled.plans[0].reminder;
+scheduled.plans[0].timing='scheduled';
+assert.ok(!impact(scheduled).moves.some(m=>m.key==='b'));
+scheduled.tasks.b.manualClosure={at:'2026-12-12T00:00:00Z',manual:'discard'};
+assert.throws(()=>checkScheduleLink(scheduled,'c','b'),/不可用/);
+delete linked.projectPlanning!.scheduleAfter;
+assert.ok(!impact(linked).moves.some(m=>m.taskId==='b'));
+const report={id:'budget',detail:'40 笔'} as ReportFact;
+const fact={...report,id:'research'},next={...report,id:'extra'};
+const difference=reportChanges(['budget','research','missing'],[factStamp(report),factStamp(fact),'old'],
+  [{...report,detail:'48 笔'},next],[fact]);
+assert.deepEqual([difference.changed.map(e=>e.id),difference.removed,difference.added.map(e=>e.id)],[['budget'],1,['extra']]);
+assert.equal(reportChanges(['research'],undefined,[fact]).total,0);
+const before='## 样本\n统计 40 笔\n## 结论\n40 笔的样本\n## 另一节\n140 笔';
+const note={title:'研究',body:before.replace('40','48'),history:[],studio:{generated:{body:before}}} as unknown as KnowledgeNote;
+const advice=documentImpact(note);
+assert.ok(!revisionQuestion(note).includes('{"before"'));
+assert.match(revisionQuestion(note),/「结论」/);
+assert.match(revisionQuestion(note,undefined,true),/只修订选中/);
+assert.deepEqual(advice.related.map(r=>r.section),['结论']);
+assert.deepEqual(advice.related[0].matches,['40笔']);
+console.log('Calendar intervals, project dependencies, research and report review passed');

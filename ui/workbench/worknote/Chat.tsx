@@ -104,6 +104,7 @@ export function Chat(p:Inputs){
    {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}
   </div></div>
   <div className="promptArea">
+   <Radial pick={p.pick} seed={text} card={()=>open('cards')}/>
    <div className="composer" data-slot="prompt-box">
     {(!!scope.length||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+brief[action]} onClick={()=>update({...draft,action:undefined})}><span>{brief[action]}</span><I n="close" size={12}/></button>}
@@ -115,7 +116,7 @@ export function Chat(p:Inputs){
     <PromptField id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
      placeholder={action&&hints[action]||(quote?'说说这段想怎么改…':'找资料、改选段，或写一句进展…')} value={text}
      onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
-    <div className="composeTools"><Radial pick={p.pick}/><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
+    <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
      <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!text.trim()||n.locked}
       onClick={()=>job?void stopStudio(n.id):submit()}/></div>
    </div>

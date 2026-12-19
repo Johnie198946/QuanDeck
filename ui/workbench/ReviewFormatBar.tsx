@@ -12,6 +12,7 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
     const editor = shell?.querySelector<HTMLElement>('.qd-writer-content');
     const header = shell?.closest('.qpa-workspace')?.querySelector<HTMLElement>('.qpa-bar') ??
       shell?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? shell?.querySelector<HTMLElement>('.qd-note-edit-head');
+    if (shell?.closest('.qds-format-pane')) return;
     if (!design || !bar || !shell || !editor || !header) return;
 
     let frame = 0;

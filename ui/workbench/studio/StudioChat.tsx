@@ -1,3 +1,9 @@
+import {findVenue} from '../../../src/data/placeContinuity';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import {checkProposal} from '../../../src/data/tripBrief';
+import {SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
+import {ProgressDialog} from '../ProjectProgress';
+import {Radial,toolNames} from '../worknote/Radial';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../../src/components/ui/ai/PromptField';
 import {CopyAction,RetryAction} from '../../../src/components/ui/ai/ResponseActions';
@@ -11,8 +17,8 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {AgentLogo} from '../../../src/components/ui/AgentLogo';
 import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
-import {editStudio,applyDraft,stopStudio,type studioJob} from '../../../src/data/studioStore';
-import {dayHeading,dayBody,modeName,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,
+import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,type studioJob} from '../../../src/data/studioStore';
+import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,
   draftDayLabel,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards} from '../ReceiptFlightCards';
 import {Picture} from './Pictures';
@@ -63,10 +69,10 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 function Responses({result}:{result:StudioResult}){
   const {go,open,places}=useStudio();
   const s=result.shape;
-  const matches=resultPlaces(result).map(place=>places.find(v=>v.key===place.key)||place);
+  const matches=resultPlaces(result).map(place=>findVenue(places,place)||place);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
-      {matches.slice(0,3).map(p=><button type="button" key={p.profile.id} onClick={()=>open(p)}>
+      {matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
         <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}<small>{p.kind}</small></span>
       </button>)}
       <button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>
@@ -95,32 +101,64 @@ export function FlightReplies({result}:{result:StudioResult}){
 }
 
 export function Draft({turn,close}:{turn:StudioTurn;close:()=>void}){
-  const {note,notify,go}=useStudio();
+  const {note,notify,go,studio,plan:current,ask,busy}=useStudio();
   const [pending,toggle]=useState(false);
   const r=turn.result!,s=r.shape;
   const plan=useMemo(()=>planFromResult(r),[r]);
   const ledger=useMemo(()=>budgetFor(plan,r),[plan,r]);
-  const valid=turn.mode==='write'?!!s.document:!!s.days.length&&s.days.every(d=>d.events.length)&&!r.review?.left.some(q=>q.level>=40);
+  const gallery=useMemo(()=>resultPlaces(r),[r]);
+  const travel=turn.mode==='plan';
+  const issue=travel&&!turn.applied?checkProposal(studio,current,turn):'';
+  const valid=travel?!issue:!!s.document;
+  const [source]=useState(note);
+  const stale=source.revision!==note.revision||source.projectTripPlan?.revision!==current?.revision;
+  const [confirm,replace]=useState(false);
+  const previous=travel?current?.days.reduce((n,d)=>n+d.items.length,0):0;
   async function apply(){
     toggle(true);
-    try{await applyDraft(note,turn.id);close();go('body');notify('已写入正文，可撤销')}
+    try{
+      if(stale)throw Error('原稿已有更新，请关闭后再核对。');
+      if(travel)await acceptItinerary(source,turn.id);else await applyDraft(source,turn.id);
+      close();go(travel?'schedule':'body');notify(travel?'已采用行程，可以逐项调整':'已写入正文，可撤销');
+    }
     catch(e){notify(message(e),true)}finally{toggle(false)}
   }
   return <ModalDialog className="qds-modal qds-draft" aria-label="预览新稿" onDismiss={close} busy={pending}>
     <header><strong>{s.title||'预览新稿'}</strong><DialogCloseButton label="返回" onClick={close}/></header>
     <div className="qds-dialog-scroll">
-      {s.document?<ResultMarkdown text={s.document}/>:<>
-        <p>{s.answer}</p>{r.review?.left.map((v,i)=><p key={i} className="qds-risk">{v.why}</p>)}
-        {plan.days.map((d,i)=><details key={d.id}><summary>{dayHeading(d,i,s.start)}</summary><p>{dayBody(d,i,s.start,ledger,r).split('\n').slice(1).join('\n')}</p></details>)}
+      {!travel&&s.document?<><details><summary>对照当前正文</summary><ResultMarkdown text={note.body}/></details><ResultMarkdown text={s.document}/></>:<>
+        <p>{s.answer}</p>
+        {!turn.applied&&!!previous&&<details open><summary>当前 {current!.days.length} 天 · {previous} 项，采用后将替换日程</summary>
+          {current!.days.map((d,i)=><p className="qds-meta" key={d.id}>{dayHeading(d,i,current!.schedule?.startDate)}　{d.items.map(v=>[v.visitTime?.start,v.title].join(' ')).join(' · ')}</p>)}</details>}
+        {issue&&<p role="alert" className="qds-risk">{issue}</p>}{r.review?.left.map((v,i)=><p key={i} className="qds-risk">{v.why}</p>)}
+        {plan.days.map((d,i)=>{
+          const stops=d.items.filter(t=>t.journey?.mode==='visit');
+          const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
+          const span=[d.items[0]?.visitTime?.start,d.items.at(-1)?.journey?.end].filter(Boolean).join(' – ');
+          return <details className="qds-proposed-day" key={d.id}><summary>
+            {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
+            <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排</small></span>
+            <Icon name="chevron-down" size={15}/>
+          </summary>
+          {dayBody(d,i,s.start,ledger,r).split('\n\n').slice(1).map((text,j)=>{
+            const [when,...rest]=text.split('  ');
+            const [label,...detail]=rest;
+            return <div key={j}>{/^\d\d:\d\d/.test(when)?<><time>{when}</time><span><strong>{label}</strong>{detail.map((x,k)=><small key={k}>{x}</small>)}</span></>:<small>{text}</small>}</div>;
+          })}
+          </details>;
+        })}
       </>}
     </div>
-    <footer><button type="button" className="qds-action" onClick={close}>保留当前稿</button>
-      {turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending} className="qr-primary-action" onClick={()=>void apply()}>替换正文{turn.mode==='plan'?'和日程':''}</button>:<span className="qds-risk">日程还不完整，保留原稿</span>}</footer>
+    <footer><button type="button" className="qds-action" onClick={close}>{travel&&!previous?'先不采用':'保留当前稿'}</button>
+      {turn.applied?<span className="qds-meta">历史版本</span>:valid?<button type="button" disabled={pending||stale} className="qr-primary-action" onClick={()=>{
+        if(previous&&!confirm)replace(true);else void apply();
+      }}>{stale?'请重新核对':travel?confirm?'确认替换日程':previous?'改用新日程':'采用到行程':'替换正文'}</button>:
+        <button type="button" className="qds-action" disabled={busy} onClick={()=>{close();ask(turn.mode,turn.question+'\n结合最新条件和当前安排重新检查。'+issue)}}>重新梳理</button>}</footer>
   </ModalDialog>;
 }
 
 function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
-  const {busy,ask,go,note,notify,studio}=useStudio();
+  const {busy,ask,go,note,notify,studio,preview}=useStudio();
   const [review,show]=useState(false);
   const receipt=turn.result,s=receipt?.shape;
   const travel=travelMode(turn);
@@ -148,6 +186,8 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} turn={turn}/></div>}
+      {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
+        onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}
       {!!p.outline?.length&&<details className="qds-sources">
         <summary>{draftDayLabel(p)}</summary>
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
@@ -159,12 +199,12 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       </StreamingResponse>
       {!typing&&<>
       {receipt.unstructured&&<p className="qds-meta">已保留原回复，这次未生成结构化卡片。</p>}
-      {doc?<button type="button" className="qds-receipt" onClick={()=>active?go('body'):show(true)}>
+      {doc?<button type="button" className="qds-receipt" onClick={()=>active?go(turn.mode==='plan'&&studio.planning?'schedule':'body'):show(true)}>
         <span className="qds-visual" data-trip={!!s.days.length}>
           <span className="qds-page"><Icon name={s.days.length?'map':'box'} size={14}/><strong>{s.title||note.title}</strong><i/><i/><i/></span>
         </span>
-        <span><small>{s.days.length?'旅行手册 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
-          <b>{s.title||note.title}</b><span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span><em>{active?'打开正文':turn.applied?'回看这版':'预览新稿'} <Icon name="external" size={12}/></em></span>
+        <span><small>{s.days.length?'行程建议 · '+s.days.length+' 天 · '+s.days.reduce((n,d)=>n+d.events.length,0)+' 项活动':'可编辑文档'}</small>
+          <b>{s.title||note.title}</b><span className="qds-brief">{s.answer||s.document?.slice(0,88)}</span><em>{active?turn.mode==='plan'&&studio.planning?'查看行程':'打开正文':turn.applied?'回看这版':s.days.length?'查看并选择':'预览新稿'} <Icon name="external" size={12}/></em></span>
       </button>:<Responses result={receipt}/>}
       {!doc&&!!receipt.review?.left.length&&<button className="qds-text qds-risk" type="button" onClick={()=>go('sources')}><Icon name="alert" size={13}/>{receipt.review.left.length} 项需核对</button>}
       {!doc&&!!s.check.length&&<details className="qds-sources"><summary>还需确认</summary>{s.check.map((x,i)=><p key={i}>{x}</p>)}</details>}
@@ -185,29 +225,24 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
 export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
   const {studio,ask,go,notify,note,addMaterial}=useStudio();
   const [text,change]=useState('');
-  const [excerpt,saveExcerpt]=useState(false);
+  const {projectSnapshots}=useWorkdeck();
+  const [tool,choose]=useState<'research'|'photo'>();
+  const [card,make]=useState<'card'|'flow'>();
+  const [progress,write]=useState(false);
   const list=useRef<HTMLDivElement>(null),field=useRef<HTMLTextAreaElement>(null);
   const near=useRef(true);
   const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
   const latest=studio.turns.at(-1);
   const send=(action?:StudioMode)=>{
-    if(!action&&excerpt){
-      if(!text.trim()){field.current?.focus();return}
-      const content=[quote,text].filter(Boolean).join('\n');
-      void editStudio(note.id,(_,draft)=>{
-        if(draft.clips.some(c=>c.body===content))throw Error('已存入来源');
-        draft.clips.push({id:crypto.randomUUID(),title:content.slice(0,24),body:content,url:''});
-      }).then(()=>{change('');clear();saveExcerpt(false);notify('已存到来源与素材')},e=>notify(message(e),true));
-      return;
-    }
-    const choice=action||(planIntent(text)?'plan':travel?'consult':'note');
+    const choice=action||(tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':travel?'consult':'note');
     const q=text.trim()||(choice==='write'?'把对话和我的想法整理成一篇完整文档。':
-      choice==='plan'?'按我的想法和已选地点生成完整旅行手册，排好每天的路线和衔接。':
+      choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
-    const content=quote?'引用正文「'+quote+'」\n'+q:q;
+    const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
+    const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
-    near.current=true;ask(choice,content);change('');clear();saveExcerpt(false);
+    near.current=true;ask(choice,content);change('');clear();choose(undefined);
   };
   useLayoutEffect(()=>{if(quote)field.current?.focus()},[quote]);
   useLayoutEffect(()=>{
@@ -234,21 +269,36 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {studio.turns.map(t=><Reply key={t.id} turn={t} live={job?.id===t.id?job:undefined}/>)}
       {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
+    <div className="qds-quick-tools">
+      <Radial seed={text} card={()=>make('card')} calendar={studio.kind==='travel'?()=>go('calendar'):undefined}
+        pick={action=>{
+          if(action==='flow'){make('flow');return}
+          if(action==='progress'){write(true);return}
+          choose(action);field.current?.focus();
+        }}/>
+      {tool&&<button type="button" className="qds-text" onClick={()=>{choose(undefined);field.current?.focus()}}>{toolNames[tool]}<Icon name="close" size={13}/></button>}
+    </div>
+    {progress&&<ProgressDialog origin={{kind:'note',noteId:note.id}} projects={projectSnapshots} notes={[note]} onDismiss={()=>write(false)}/>}
+    {card&&<SentenceMaker initial={(card==='flow'?'生成一张可编辑的流程图，展示各步骤和连接关系。':'')+(text||quote)}
+      context={studioContext(note).slice(0,4000)} example={travel?'day':'measure'}
+      hint={studio.planning?'生成文档时会保留这张卡。':undefined}
+      close={()=>make(undefined)} insert={async fields=>{
+        await insertStudioCard(note,fields);make(undefined);change('');clear();
+        if(studio.planning)go('ideas');else go('body');notify(studio.planning?'已加入想法，生成文档时会保留':'已插入正文');
+      }}/>}
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
-      <PromptField hints={excerpt||quote?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
-        placeholder={excerpt?'记下原文，存到来源与素材…':'选一段修改，或补充新想法…'} aria-label="继续梳理"
+      <PromptField hints={tool||quote?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text} onChange={e=>change(e.target.value)} rows={1} maxLength={6000}
+        placeholder={tool==='photo'?'你想找什么样的配图？':tool==='research'?'想查哪方面的资料？':'选一段修改，或补充新想法…'} aria-label="继续梳理"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}}}/>
       <div className="qds-actions">
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
         <ComposeAs send={send}/>
-        <span className="qds-local-draft">本机草稿</span>
-        <button type="button" className="qds-text" onClick={()=>{saveExcerpt(!excerpt);field.current?.focus()}} aria-pressed={excerpt}><Icon name="link" size={14}/>摘录</button>
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
-          disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':excerpt?'存为摘录':'发送'} title={busy?'停止生成':undefined}
+          disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
           onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>
       </div>
     </form>
-    <small className="qds-quiet">本机保存 · {busy?'整理中，可切换页面':excerpt?'摘录只保存到当前笔记':'按原话和所选素材整理'}</small>
+
   </aside>;
 }

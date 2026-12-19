@@ -22,3 +22,10 @@
 .qsp-priority footer button { width:100%; color:var(--qs-on-blue,#fff); background:var(--qr-ink,#111); border:none; font-weight:600; }
 .qsp-confirm .qd-dialog-description { margin:0; padding:6px 22px 17px; font-size:14px; text-align:center; color:var(--qs-muted,#636870); }
 .qsb-plan:has(.qsp-priority[open],.qsp-confirm[open])::backdrop,body:has(.qr-board-calendar[data-project-space][open]) .qsb-plan::backdrop { background:transparent; }
+
+.qsb-plan .qsb-before select{
+  width:100%;max-width:100%;font:inherit;font-size:14px;line-height:1.4;color:inherit;overflow:hidden;text-overflow:ellipsis;
+  padding:8px 10px;background:var(--qr-surface,#fff);border:1px solid var(--qs-line,#dedfe2);border-radius:9px;
+}
+.qsb-plan .qsb-before small{display:block;line-height:1.5;font-size:12px;color:var(--qr-note,#646464);overflow-wrap:anywhere}
+.qsb-plan .qsb-before button{display:flex;align-items:center;gap:6px;background:var(--qr-soft,#f7f7f6);width:fit-content;color:var(--qr-sienna,#994425);font-size:13px;border-radius:8px;padding:7px 9px}

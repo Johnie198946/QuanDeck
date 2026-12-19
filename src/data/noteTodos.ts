@@ -25,6 +25,7 @@ export interface TodoFollowup {
 }
 
 export interface NoteTodo {
+  reservedMinutes?: number;
   scheduleTitle?: string;
   dayEnd?: boolean;
   follows?: import('./scheduleProgress').FollowupSource;
@@ -82,6 +83,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
     if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || (!item.follows && rows.has(item.lineIndex)) ||
       !Number.isSafeInteger(item.lineIndex) || item.lineIndex < 0 || item.lineIndex >= lines.length ||
       (item.scheduleTitle !== undefined && (typeof item.scheduleTitle !== 'string' || !item.scheduleTitle.trim())) ||
+      (item.reservedMinutes !== undefined && (!Number.isInteger(item.reservedMinutes) || item.reservedMinutes<0 || item.reservedMinutes>1440)) ||
       (item.dayEnd !== undefined && typeof item.dayEnd !== 'boolean') ||
       typeof item.text !== 'string' || !item.text.trim() || !validTime(item.dueAt) || !validTime(item.createdAt) ||
       (item.progress !== undefined && (!Array.isArray(item.progress) || !item.progress.every(isScheduleProgress))) ||

@@ -1,3 +1,4 @@
+import {factStamp,reportChanges} from '../../data/reportChanges';
 import {ProjectReview} from '../../../ui/workbench/ProjectReview';
 import {bindReview, briefScope, isPlace, summarizeDay, type Brief, type Claim} from '../../data/reportBrief';
 import {deliveryReview, reviewProjects, showsProgress, taskCount, visibleReportRows} from '../../data/reportReview';
@@ -42,7 +43,7 @@ function displayDate(start: string, end: string, period: ReportPeriod) {
   return format(start, { year: 'numeric', month: 'short', day: 'numeric', weekday: 'long' });
 }
 const storeKey = 'quandeck.work-report-drafts.v1:';
-type FinalReport = { at: string; summary: string; decisions: string; next: string; ids: string[]; brief?: Brief; automatic?: boolean; through?: string };
+type FinalReport = { at: string; summary: string; decisions: string; next: string; ids: string[]; stamps?:string[]; brief?: Brief; automatic?: boolean; through?: string };
 type Draft = {
   summary: string; decisions: string; next: string; finalizedAt?: string; factIds?: string[]; versions?: FinalReport[];
   dailyOmitted?: string[];
@@ -246,6 +247,8 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
   const day = useMemo(() => period === 'day' ? dailyWorkReport(rows, draft.dailyOmitted) : undefined, [period, rows, draft.dailyOmitted]);
   const allDaily = day && editing ? dailyWorkReport(rows) : undefined;
   const final = draft.finalizedAt ? draft.versions?.at(-1) : undefined;
+  const delta=useMemo(()=>draft.finalizedAt&&draft.factIds?reportChanges(draft.factIds,final?.stamps,weeklyFacts??facts,facts):undefined,
+    [draft.finalizedAt,draft.factIds,final,weeklyFacts,facts]);
   const reportEnd = final?.through || (draft.finalizedAt && draft.weeklyThrough) || through;
   const admitted = useMemo(() => visibleReportRows(rows, day), [rows, day]);
   const projects = useMemo(() => reviewProjects(admitted), [admitted]);
@@ -286,7 +289,7 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
     (weekly ? ['overview'] : ['delivery', 'overview', 'follow']).flatMap(kind => claims.filter(item => item.kind === kind).slice(0, weekly ? 4 : 1));
   const agentSummary = lines.map(item => item.text).join('\n');
   const generatedSummary = agentSummary || (daily ? '' : weekly ? weekly.summary.join('\n') : automaticSummary);
-  const editedSummary = (final && (!final.automatic || (!final.brief && !missing)) && final.summary) || draft.summary;
+  const editedSummary = (final && !missing && !!delta?.changed.length && final.summary) || (final && (!final.automatic || (!final.brief && !missing)) && final.summary) || draft.summary;
   const summary = editedSummary || generatedSummary;
   const versions = draft.versions?.map(version => version.automatic && version.brief &&
     version.ids.some(id => !rows.some(row => row.id === id)) ? {...version, summary: ''} : version);
@@ -333,12 +336,22 @@ function ReportBody({ storageId, period, title, range, start, end, through, fact
               const at = new Date().toISOString();
               const ids = rows.map(row => row.id);
               if (save({ ...draft, finalizedAt: at, factIds: ids, weeklyThrough: weekly ? through : undefined, versions: [...(draft.versions ?? []),
-                { at, summary, decisions: draft.decisions, next: draft.next, ids, through: reportEnd, brief: agent.brief, automatic: !draft.summary }].slice(-20) })) edit(false);
+                { at, summary, decisions: draft.decisions, next: draft.next, ids, stamps:rows.map(factStamp), through: reportEnd, brief: agent.brief, automatic: !draft.summary }].slice(-20) })) edit(false);
             }}>定稿</button></>}
         <button type="button" disabled={editing || noDayContent} aria-expanded={share} onClick={() => { setExportNames(false); setShare(!share); }}><Icon name="external" size={15}/>导出 HTML</button>
       </div>
     <article role="tabpanel" aria-labelledby={'qr-tab-' + period} id="qr-report-panel" className="qr-report-panel">
     {error && <p role="alert">{error}</p>}
+    {delta&&delta.total>0&&<details className="qr-report-delta">
+      <summary>定稿后有 {delta.total} 条变化<span>{[delta.added.length?'新增 '+delta.added.length:'',delta.changed.length?'更新 '+delta.changed.length:'',delta.removed?'不可用 '+delta.removed:''].filter(Boolean).join(' · ')}</span></summary>
+      {[...delta.added,...delta.changed].slice(0,12).map(f=><button type="button" key={f.id} onClick={e=>showRecords([f],e.currentTarget)}>
+        <small>{delta.added.includes(f)?'新增':'更新'} · {f.date}</small><span>{f.title}</span><Icon name="chevron-right" size={13}/></button>)}
+      {delta.removed>0&&<p>{delta.removed} 条旧依据已不可用，请复核对应结论。</p>}
+      <p>修订会重新汇总当前记录，保留手写内容和上版定稿。</p>
+      <button type="button" className="qr-report-refresh" onClick={()=>{
+        if(save({...draft,finalizedAt:undefined,factIds:undefined,weeklyThrough:undefined})){setShare(false);edit(true)}
+      }}><Icon name="pencil" size={14}/>按最新记录修订</button>
+    </details>}
     {share && <form className="qr-report-export" aria-label="HTML 导出选项" onSubmit={event => {
       event.preventDefault();
       const options = new FormData(event.currentTarget);

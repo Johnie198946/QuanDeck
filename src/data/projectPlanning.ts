@@ -37,6 +37,8 @@ export interface ProjectPlanning {
   priorityAssessments?:Record<string,PriorityAssessment>;
   revision: number;
   tasks: Record<string, PlannedTask>;
+  /** Optional calendar links. These never affect assignment or dispatch. */
+  scheduleAfter?: Record<string,string>;
   order?: string[];
   changes?: {eventId:string;key:string;fields:PlannedTask;previous?:PlannedTask}[];
 }
@@ -52,7 +54,7 @@ export type PlanningEdit =
   | import('./projectLog').ProjectLogEdit
   | import('./projectOutlines').OutlineEdit
   | import('./subprojects').SubprojectEdit
-  | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; expectedSpecRevision?: number; criteria?: string[]; deadline?: { expected: TaskDue | null; time?: string } }
+  | { kind: 'task'; taskId: string; itemId?: string; fields: PlannedTask; expectedRevision: number; cascadeStamp?:string; scheduleAfter?:string|null; expectedSpecRevision?: number; criteria?: string[]; deadline?: { expected: TaskDue | null; time?: string } }
   | { kind: 'appointment'; planId: string; date: string; time?: string; expectedRevision: number;
       expected: { date: string; start: string; timing: 'immediate' | 'scheduled'; reminderAt?: string } }
   | { kind: 'order'; order: string[]; expectedRevision: number };

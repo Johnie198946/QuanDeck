@@ -149,7 +149,7 @@ export function offTopicPhoto(value,kind=''){
   try{text=decodeURIComponent(text)}catch{}
   text=text.normalize('NFKC').replace(/_/g,' ');
   if(/toilet|restroom|washroom|lavatory|urinal|便所|トイレ|洗手间|卫生间|厕所|広告ポスター|啓発|平和の日|領土|campaign[- .]poster/i.test(text))return true;
-  if(/臨時休業|臨時閉店|営業のお知らせ|閉店のお知らせ|閉鎖のお知らせ|临时[关停]闭|临时休业|temporar(?:y|ily)[\s\w-]{0,35}(?:clos(?:ed|ure)|shutdown)|pandemic related shop signs|closures during|shop closed signs|notice of closure/i.test(text))return true;
+  if(/を卒業(?:いた)?します|営業終了の(?:ご案内|お知らせ)|移転のお知らせ|退店のお知らせ|閉店いたします|店铺搬迁|闭店通知|歇业公告|臨時休業|臨時閉店|営業のお知らせ|閉店のお知らせ|閉鎖のお知らせ|临时[关停]闭|临时休业|temporar(?:y|ily)[\s\w-]{0,35}(?:clos(?:ed|ure)|shutdown)|pandemic related shop signs|closures during|shop closed signs|notice of closure/i.test(text))return true;
   if(railStation.test(kind)&&/aerial[ -]?(?:photo|view)|空撮|空中写真|航空写真|歴史写真|戦前|廃駅|絵葉書|(?:^|[^\d])(?:18|19)\d{2}(?!\d)/i.test(text))return true;
   if(railStation.test(kind)&&unrelatedStation.test(text))return true;
   return shopping.test(kind)&&/jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);

@@ -11,10 +11,10 @@ import type {Note,WorkLink} from './model';
 type DialogProps={
  openTask?:(project:string,task:string)=>void;
  dialog?:DialogType;n:Note;close:()=>void;open:(m:DialogType)=>void;links:WorkLink[];go:(id:string)=>void;
- roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;plain:()=>void;
+ roll:(redo:boolean)=>void;withdraw:(tasks:boolean)=>void;saved:KnowledgeNote;format:()=>void;
  retry:(id:string)=>void;cancelDelivery:(id:string)=>void;suggest:(s:string)=>void;
 };
-export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw,saved,plain,retry,cancelDelivery,suggest}:DialogProps){
+export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw,saved,format,retry,cancelDelivery,suggest}:DialogProps){
  const {toast}=useWorkdeck();
  if(!dialog)return null;
  if(dialog==='sources')return <Modal title="资料出处" onClose={close}>
@@ -47,10 +47,10 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    </Modal>
  }
  if(dialog==='history')return <Modal title="版本记录" onClose={close} foot={<><small>本次编辑最近 24 步</small><span className="grow"/><button disabled={!n.undo.length} onClick={()=>{close();roll(false)}}>撤销上一步</button></>}>
-  <div className="tree">{!n.undo.length&&<p className="helper">还没有新的修改。你可以在完整编辑器中查看之前的版本。</p>}
+  <div className="tree">{!n.undo.length&&<p className="helper">还没有新的修改。历史版本会随笔记保留。</p>}
    {n.undo.map((m,i)=><details key={i} className="stackBox"><summary>{m.title}前 · {m.time}</summary>
      <b>{m.paper.title}</b><p className="samplePaper">{m.paper.blocks.map(b=>b.cells?b.cells.map(row=>row.join(' · ')).join('\n'):b.text).join('\n')}</p></details>)}
-   <button onClick={plain}><I n="history"/>完整笔记与历史记录</button></div>
+   <button onClick={format}><I n="history"/>查看正文与历史记录</button></div>
  </Modal>;
  if(dialog==='confirm'){
    const id=n.undo[0]?.delivery,receipt=id&&n.info.deliveries?.[id];
@@ -65,7 +65,7 @@ export function WorkDialogs({dialog,openTask,n,close,open,links,go,roll,withdraw
    <button onClick={()=>open('project')}><I n="folder"/>项目与参考资料</button>
    <button onClick={()=>open('attachment')}><I n="attachment"/>添加素材</button>
    <button onClick={()=>open('tasks')}><I n="check-square"/>项目任务与进展</button>
-   <button onClick={plain}><I n="pencil"/>打开完整编辑器</button>
+   <button onClick={format}><I n="pencil"/>正文排版与附件</button>
    <button onClick={async()=>{try{await navigator.clipboard.writeText(n.paper.title+'\n\n'+readableDocument(paperText(n.paper.blocks)));toast('已复制正文');close()}catch{toast('复制失败，请重新选择需要复制的内容。','error')}}}><I n="copy"/>复制正文</button>
    {saved.studio?.clips.map(c=><button key={c.id} onClick={()=>void editStudio(n.id,(_,s)=>{s.clips=s.clips.filter(v=>v.id!==c.id)}).catch(e=>toast(e.message,'error'))}><I n="close"/>移除素材 · {c.title}</button>)}
   </div>

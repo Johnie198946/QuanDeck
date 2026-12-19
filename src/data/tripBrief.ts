@@ -1,0 +1,113 @@
+import type {TripPlan} from './tripPlan';
+import type {Studio,StudioTurn,StudioResult} from './travelStudio';
+import {clockMinutes,clockLabel,travelDay} from './travelTime';
+
+export interface TripBrief {destination:string;when:string;companions:string;start?:string;days?:number}
+const numeric=(n:string)=>{
+  if(/^\d+$/.test(n))return +n;
+  const one=(s:string)=>'零一二三四五六七八九'.indexOf(s.replace('两','二'));
+  if(n.includes('十')){
+    const [a,b]=n.split('十');
+    return (a?one(a):1)*10+(b?one(b):0);
+  }
+  return one(n);
+};
+const dateLabel=(year:number,month:number,date:number)=>{
+  const proposed=year+'-'+String(month).padStart(2,'0')+'-'+String(date).padStart(2,'0');
+  return travelDay(proposed,0)===proposed?proposed:'';
+};
+export const period=(start:string,days:number)=>start+(days>1?' 至 '+travelDay(start,days-1):'');
+// Suggestions only. Relative holidays never turn into an invented departure.
+export function suggestBrief(seed:string,today=new Date()):TripBrief{
+  const date=seed.match(/(?:((?:19|20)\d{2})[年./-])?(\d{1,2})[月./-](\d{1,2})(?:日|号)?(?:\s*(?:至|到|[-~—～])\s*(?:((?:19|20)\d{2})[年./-])?(?:(\d{1,2})[月./-])?(\d{1,2})(?:日|号)?)?/);
+  // Distinguish the length of the trip from an individual activity, such as
+  // “留一天去购物”。 Dates and explicit whole-trip counts take precedence.
+  const spans=Array.from(seed.replace(date?.[0]||'',' ').matchAll(/(?<![第0-9零一二两三四五六七八九十])([0-9零一二两三四五六七八九十]{1,3})\s*(?:天(?![后前])|日(?![期后前本]))/g))
+    .filter(m=>!/(?:留|留出|留给|抽|抽出|用|其中|拿出|花|空出|占用|加|多|少)(?:个|大约|约)?\s*$/.test(m.input!.slice(0,m.index)));
+  const span=spans.find(m=>/(?:全程|总计|一共|共|总共|旅行|计划|出游|过年去|春节去)\s*$/.test(m.input!.slice(0,m.index)))||spans[0];
+  let days=span?numeric(span[1]):0;
+  let start='';
+  if(date){
+    let year=Number(date[1])||today.getFullYear();
+    if(!date[1]&&new Date(year,+date[2]-1,+date[3]+1)<=today)year++;
+    start=dateLabel(year,+date[2],+date[3]);
+    if(start&&date[6]){
+      const end=dateLabel(Number(date[4])||year+(date[5]&&+date[5]<+date[2]?1:0),Number(date[5])||+date[2],+date[6]);
+      if(end)days=(Date.parse(end)-Date.parse(start))/86400000+1;
+    }
+  }
+  if(!(days>0&&days<=60))days=0;
+  const relative=seed.match(/(?:明年|今年|下个?|下下)?(?:春节|过年|新年|寒假|暑假|黄金周|国庆|五一|周末|春天|夏天|冬天|秋天|周[一二三四五六日]|[0-1]?\d月)/);
+  const people=seed.match(/(?:和|带(?:上|着)?|跟|陪)(?:我[的]?)?(?:家人|小孩|父母|爸妈|小朋友|孩子|老人|朋友|同事|伴侣|爱人|老婆|老公|女朋友|男朋友|闺蜜)/)?.[0]||
+    seed.match(/(?:独自|自己一个人|一个人|独行|亲子|情侣|一家[三四五六]口|[0-9一二三四五六七八九十两]{1,3}(?:个?人|大[0-9一二三四五六七八九十两]小|位成人))/)?.[0]||'';
+  const place=seed.replace(people,'').replace(date?.[0]||relative?.[0]||'','').replace(span?.[0]||'','');
+  const cleaned=place.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');
+  const first=cleaned.split(/[，,。！!？?；;：:\n]/).find(p=>p.trim())||'';
+  const subject=first.match(/(?:想去|计划去|前往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
+  const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|住|自驾|慢游|过年|观光|出游|安排|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
+  const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';
+  return {destination:destination.length<=24?destination:'',when,companions:people,start:start||undefined,days:days||undefined};
+}
+export function checkedBrief(input:TripBrief):TripBrief{
+  const destination=input.destination.trim(),when=input.when.trim(),companions=input.companions.trim();
+  if(!destination||!when||!companions)throw Error('请补充目的地、时间和同行人，也可以选择稍后确定。');
+  if([destination,when,companions].some(s=>s.length>180))throw Error('请把每项控制在 180 字以内。');
+  if(input.start&&travelDay(input.start,0)!==input.start)throw Error('请核对出发日期。');
+  if(input.days!=null&&(!Number.isInteger(input.days)||input.days<1||input.days>60))throw Error('请填写 1 至 60 天的行程。');
+  return {...input,destination,when,companions};
+}
+export function tripBrief(studio:Studio,plan?:TripPlan){
+  const info=studio.trip??suggestBrief(studio.seed);
+  if(!studio.trip){
+    const area=studio.turns.find(t=>t.id===studio.activePlanId)?.result?.shape.area;
+    if(area?.trim())info.destination=area.trim();
+  }
+  const start=plan?.schedule?.startDate||studio.dates?.start||info.start;
+  const days=plan?.days.length||studio.dates?.days||info.days;
+  return {...info,start,days,when:start?period(start,days||1):info.when};
+}
+
+export const nextProposal=(studio:Studio)=>{
+  const t=[...studio.turns].reverse().find(t=>t.mode==='plan'&&!t.applied&&!t.dismissed&&!t.stopped&&
+    (t.result??t.candidates)?.shape.days.length);
+  return t?.result?t:t&&{...t,result:t.candidates};
+};
+export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioTurn){
+  const r=turn.result,s=r?.shape;
+  if(!s?.days.length||s.days.some(d=>!d.events.length)||r?.review?.left.some(q=>q.level>=40))return '行程仍有空白或衔接问题，请先请 Agent 补齐。';
+  if(turn.basedOnPlan!=null&&turn.basedOnPlan!==(plan?.revision??0)||turn.basedOnBrief!==undefined&&turn.basedOnBrief!==(studio.briefRevision||0))
+    return '你已经修改过行程或旅行条件。请基于当前版本重新梳理。';
+  for(const [index,day] of s.days.entries()){
+    let previous=0;
+    for(const [start,end,,title] of day.events){
+      const from=clockMinutes(start),to=clockMinutes(end);
+      if(!(to>from))return '第 '+(index+1)+' 天「'+title+'」缺少有效起止时间，请先核对。';
+      if(from<previous)return '第 '+(index+1)+' 天「'+title+'」与前一项重叠，请先检查衔接。';
+      previous=to;
+    }
+  }
+  const expected=studio.trip;
+  if(expected?.days&&s.days.length!==expected.days)return '当前计划是 '+expected.days+' 天，建议稿有 '+s.days.length+' 天。请核对天数。';
+  if(expected?.start&&expected.start!==s.start)return '出发日期与选择不符。请先核实日期。';
+  const missing=retainedStops(plan,r!).filter(x=>!x.match);
+  if(missing.length)return '新建议会变更已确认或锁定的安排（'+missing.map(x=>x.item.title).join('、')+'）。请先核对。';
+  return '';
+}
+
+// A matching protected stop retains its local identity, ticket and media.
+export function retainedStops(previous:TripPlan|undefined,result:StudioResult){
+  return (previous?.days||[]).flatMap((day,i)=>day.items.filter(item=>item.timeLocked||item.confirmedBooking)
+    .map(item=>{
+      const k=result.shape.days[i]?.events.findIndex(e=>e[3]===item.title&&e[0]===item.visitTime?.start&&
+        e[1]===clockLabel(clockMinutes(item.visitTime.start)+item.visitTime.minutes)&&
+        (!item.journey||e[2]===item.journey.mode&&e[4]===item.journey.from&&e[5]===item.journey.to))??-1;
+      const match=k>=0&&(previous?.schedule?.startDate||'')===(result.shape.start||'');
+      return {i,k,item,match};
+    }));
+}
+export function preserveStops(previous:TripPlan|undefined,result:StudioResult,next:TripPlan){
+  for(const {item,match,i,k} of retainedStops(previous,result)){
+    if(match)next.days[i].items[k]=structuredClone(item);
+  }
+  if(previous?.preface!=null)next.preface=previous.preface;
+}

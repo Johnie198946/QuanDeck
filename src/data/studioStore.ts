@@ -6,11 +6,17 @@ import {publicImageLink} from './outcomePictures';
 import {desktopHost} from '../integration/desktop';
 import {watchNoteProgress} from '../integration/assistantQuestions';
 import {mutateKnowledge} from './knowledgeStore';
-import {updateNote,type KnowledgeNote} from './knowledgeNotes';
+import {saveOutputFile} from './outputFiles';
+import {KNOWLEDGE_FILES,updateNote,type KnowledgeNote} from './knowledgeNotes';
 import {newTripDay,type TripPlan,type TripItem} from './tripPlan';
+import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBrief';
+import {period} from './tripBrief';
+import {placePreview} from './placePreview';
+import {detachedTime} from './guideRecovery';
+import {rescheduleDay,type ShiftOptions} from './dayReflow';
 import {scheduleEntry,rideConflict,invalidateService} from './studioSchedule';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,travelIntent,
+import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
@@ -33,7 +39,7 @@ export async function stopStudio(noteId:string){
   announce(noteId,{...job,cancelled:true});
   await desktopHost()?.stopAssistant?.(job.id);
 }
-export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo){
+export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief){
   const seed=text.trim();
   if(!seed||seed.length>6000)throw Error('请输入 1 至 6000 字。');
   const first=seed.split('\n')[0].trim();
@@ -41,12 +47,13 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   const series=seed.split(/\r?\n/);
   const titleLine=record&&!card&&series.length>1&&first.length<=60&&
     (/^#\s+\S/.test(first)||(!/[。！？；…：:,.，!?]$/.test(first)&&/(?:策划|计划|策略|备忘|分析|报告|汇报|笔记|方案|复盘|记录|纪要|手册|提案|总结|大纲|行程|清单|进展|提纲|安排|规范|设计|日程)$/.test(first)));
-  const name=card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
+  const name=trip?[trip.destination,trip.days?trip.days+' 天旅行计划':'旅行计划'].join(' · '):card?.design?.title&&(!seed.includes('\n')||first.length>36)?card.design.title:titleLine?first.replace(/^#\s+/,''):first;
   const initial=titleLine?series.slice(1).join('\n').replace(/^\n+/,''):seed;
   const body=record?[card?cardMarkdown(sentenceBlock(card)):initial,...clips.map(c=>[c.title,c.url,c.body].filter(Boolean).join('\n'))].join('\n\n'):seed;
   if(body.length>50000)throw Error('卡片和素材超过笔记长度，请缩短后再试。');
   const draft=record?{manual:true,fromExisting:true}:{};
-  const note:KnowledgeNote={...blank,body,title:name.slice(0,titleLine?60:36),studio:{...newStudio(seed,travel&&!work),format,clips,...draft,
+  const planning=trip?{trip:checkedBrief(trip),planning:true,...trip.start&&trip.days&&{dates:{start:trip.start,days:trip.days}}}:{};
+  const note:KnowledgeNote={...blank,body,title:name.slice(0,titleLine?60:36),studio:{...newStudio(seed,travel&&!work),format,clips,...draft,...planning,
     ...record||work?{work:work||{refs:[]}}:{}}};
   if(note.studio?.work)stampPaper(note.studio.work,readPaper(note),note.revision);
   await mutateKnowledge(library=>{
@@ -55,11 +62,19 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
   });
   return note;
 }
+// Opening an old note is read-only. Materialize its conversation metadata
+// inside the first explicit write, never in an effect on mount.
+export function inStudio(note:KnowledgeNote):KnowledgeNote{
+  if(note.studio)return note;
+  const trip=!!note.projectTripPlan;
+  return {...note,studio:{...newStudio(note.body||note.title,trip),manual:true,fromExisting:true}};
+}
 type StudioEdit=(note:KnowledgeNote,studio:Studio)=>void;
 export async function editStudio(id:string,edit:StudioEdit){
   const saved=await mutateKnowledge(lib=>{
     const note=lib.notes.find(n=>n.id===id&&!n.archivedAt);
-    if(!note||!note.studio)throw Error(gone);
+    if(!note)throw Error(gone);
+    note.studio??=inStudio(note).studio!;
     edit(note,note.studio);note.updatedAt=now();
   },id);
   return saved.notes.find(n=>n.id===id)!;
@@ -78,13 +93,14 @@ function saveText(note:KnowledgeNote,title:string,body:string){
 }
 function saveLinked(note:KnowledgeNote,studio:Studio,title:string,base:string,extra=documentAppendix(studio)){
   const body=[base,extra].filter(Boolean).join('\n\n');
+  if(body.length>50000)throw Error('手册超过 5 万字。请先缩短补充内容，原有行程与文档已保留。');
   saveText(note,title,body);
   studio.generated={title:note.title,body,...extra&&{appendixSize:extra.length}};
 }
 export function writeStudioAppendix(note:KnowledgeNote,extra:string){
   return editStudio(note.id,(current,studio)=>{
     const plan=current.projectTripPlan;
-    if(!plan||!studio.activePlanId||!canSync(current)||current.revision!==note.revision||
+    if(!plan||!linkedGuide(current)||current.revision!==note.revision||
       plan.revision!==note.projectTripPlan?.revision||studio.activePlanId!==note.studio?.activePlanId)
       throw Error('行程或正文已有修改，请核对后重试。');
     // Leave the saved itinerary byte-for-byte intact, including older versions.
@@ -100,9 +116,9 @@ export type PaperField='title'|'preface'|{day:string};
 export function writePaperField(note:KnowledgeNote,field:PaperField,was:string,value:string){
   const next=field==='preface'?value.trim():value.replace(/[\r\n]+/g,' ').trim();
   return editStudio(note.id,(current,s)=>{
-    const plan=current.projectTripPlan,linked=!!plan&&!!s.activePlanId&&canSync(current);
+    const plan=current.projectTripPlan,linked=!!plan&&linkedGuide(current);
     const result=planResult(s),day=typeof field==='object'?plan?.days.find(d=>d.id===field.day):undefined;
-    const initial=field==='title'?current.title:field==='preface'?(plan?.preface??result?.shape.answer):day?.title;
+    const initial=field==='title'?current.title:field==='preface'?(plan?.preface??result?.shape.answer??''):day?.title;
     if(initial!==was||note.studio?.activePlanId!==s.activePlanId||field!=='title'&&!linked)
       throw Error('原文已更新，你的输入仍在这里。请先核对原文。');
     if(!next&&field==='title')throw Error('请写下笔记标题。');
@@ -175,6 +191,113 @@ export function undoDraft(note:KnowledgeNote){
     studio.manual=turn.previous.manual;
   });
 }
+function saveBrief(note:KnowledgeNote,s:Studio,info:TripBrief){
+  if((note.studio?.briefRevision??0)!==(s.briefRevision??0))throw Error('旅行条件已有更新，请核对后再修改。');
+  s.trip=checkedBrief(info);
+  s.briefRevision=(s.briefRevision||0)+1;
+  s.dates=info.start&&info.days?{start:info.start,days:info.days}:undefined;
+}
+export function updateBrief(note:KnowledgeNote,info:TripBrief){
+  const plan=note.projectTripPlan;
+  if(plan){
+    if(!info.start&&plan.schedule?.startDate)throw Error('已有按日期安排的活动，请保留或调整出发日期。');
+    const days=info.days??plan.days.length;
+    if(info.start&&(days!==plan.days.length||info.start!==plan.schedule?.startDate))
+      return setStudioPlan(note,()=>{},{start:info.start,days},info);
+    if(!info.start&&days!==plan.days.length)throw Error('请先选择出发日期，再调整已有行程的天数。');
+  }
+  return editStudio(note.id,(current,s)=>{
+    if(plan?.revision!==current.projectTripPlan?.revision)throw Error('行程已有修改，请核对后重试。');
+    saveBrief(note,s,info);
+  });
+}
+function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
+  if(current.revision!==note.revision||current.projectTripPlan?.revision!==note.projectTripPlan?.revision||
+    current.studio?.activePlanId!==note.studio?.activePlanId||current.studio?.planning!==note.studio?.planning)
+    throw Error('行程或正文已有修改，请核对后重试。');
+}
+// The Agent's proposal stays in the reply until accepted. Accepting changes
+// the itinerary only. The author controls when it becomes a document.
+export function acceptItinerary(note:KnowledgeNote,id:string){
+  return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);
+    const t=s.turns.find(x=>x.id===id);
+    if(!t||t.mode!=='plan'||t.applied||t.stopped||t.dismissed)throw Error('未找到可采用的行程建议。');
+    const proposal=t.result??t.candidates;
+    if(!proposal)throw Error('还没有可采用的行程建议。');
+    const prior=current.projectTripPlan,issue=checkProposal(s,prior,{...t,result:proposal});
+    if(issue)throw Error(issue);
+    const next=planFromResult(proposal,prior,s);
+    preserveStops(prior,proposal,next);
+    if(prior&&s.activePlanId&&current.title!==s.turns.find(o=>o.id===s.activePlanId)?.result?.shape.title)next.title=current.title;
+    t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
+    t.priorPlan=prior;t.planRevision=next.revision;
+    t.applied=true;
+    delete s.lastAdjustment;
+    s.activePlanId=t.id;s.planning=true;s.dates=undefined;
+    for(const other of s.turns)if(other.mode==='plan'&&!other.applied&&other.at<=t.at)other.dismissed=true;
+    current.projectTripPlan=next;
+  });
+}
+export const linkedGuide=(note:KnowledgeNote)=>!!note.projectTripPlan&&!note.studio?.planning&&
+  !!(note.studio?.activePlanId||note.studio?.localGuide)&&canSync(note);
+export function reconnectGuide(note:KnowledgeNote,keepDuration:boolean,options:ShiftOptions={}){
+  return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);
+    const diff=detachedTime(current),plan=current.projectTripPlan;
+    if(!diff||!plan)throw Error('这条安排已有变动，请重新查看差异。');
+    const extra=documentAppendix(s);
+    rescheduleDay(plan,diff.item,diff.day,diff.start,keepDuration?diff.originalMinutes:diff.minutes,false,true,options);
+    s.beforeGuide={title:current.title,body:current.body};
+    s.manual=false;s.localGuide=!s.activePlanId;
+    plan.title=current.title;plan.revision++;
+    saveLinked(current,s,current.title,manualBody(plan,planResult(s)),extra);
+  });
+}
+export function publishGuide(note:KnowledgeNote,keepOld=false){
+  return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);
+    const plan=current.projectTripPlan;
+    if(!plan?.days.some(d=>d.items.length))throw Error('请先把地点或交通加入行程。');
+    if(linkedGuide(current))return;
+    const separate=!canSync(current)&&!!current.body;
+    if(separate&&!keepOld)throw Error('你有独立编辑的正文，请确认保留原文后再生成。');
+    if(detachedTime(current))throw Error('正文的时间与行程不一致，请先核对这项变更。');
+    if(separate)s.beforeGuide={title:current.title,body:current.body};
+    delete s.lastAdjustment;
+    s.planning=false;s.manual=false;s.localGuide=!s.activePlanId;
+    const extra=[separate&&s.generated?'':separate?current.body:documentAppendix(s),...s.pendingCards||[]].filter(Boolean).join('\n\n');
+    saveLinked(current,s,plan.title||current.title,manualBody(plan,planResult(s)),extra);
+    delete s.pendingCards;
+  });
+}
+export async function addNoteMedia(note:KnowledgeNote,file:File){
+  const saved=await saveOutputFile(KNOWLEDGE_FILES,file);
+  return editStudio(note.id,current=>{
+    if(current.attachments.some(f=>f.id===saved.id))return;
+    Object.assign(current,updateNote(current,{title:current.title,body:current.body,attachments:[...current.attachments,saved]},now()));
+  });
+}
+export function insertStudioCard(note:KnowledgeNote,fields:SentenceFields){
+  const card=cardMarkdown(sentenceBlock(fields));
+  if(linkedGuide(note))return writeStudioAppendix(note,[documentAppendix(note.studio),card].filter(Boolean).join('\n\n'));
+  if(note.studio?.kind==='travel'&&note.studio.planning)return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);(s.pendingCards??=[]).push(card);
+  });
+  return writeStudioText(note,note.title,[note.body,card].filter(Boolean).join('\n\n'));
+}
+export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:string){
+  return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);
+    const plan=current.projectTripPlan;
+    if(!plan||!linkedGuide(current))throw Error('行程关联已有变化，请核对后再编辑。');
+    if(!title.trim())throw Error('请填写文档标题。');
+    if(plan.title!==title.trim()||(plan.preface??planResult(s)?.shape.answer??'')!==lead){
+      plan.title=title.trim();plan.preface=lead;plan.revision++;
+    }
+    saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd());
+  });
+}
 export function setFavorite(id:string,key:string,value:boolean){
   return editStudio(id,(_,s)=>{
     if(value&&!s.favorites.includes(key))s.favorites.push(key);
@@ -183,19 +306,22 @@ export function setFavorite(id:string,key:string,value:boolean){
 }
 export const canSync=(note:KnowledgeNote)=>!!note.studio&&!note.studio.manual&&(
   note.studio.generated?note.studio.generated.body===note.body&&note.studio.generated.title===note.title:note.body===note.studio.seed);
-export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan)=>void,dates?:{start:string;days:number}){
+export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:Studio)=>void,dates?:{start:string;days:number},trip?:TripBrief){
   const version=note.projectTripPlan?.revision??0;
   return editStudio(note.id,(current,s)=>{
     if((current.projectTripPlan?.revision??0)!==version)throw Error('行程已更新，请在最新日程上修改。');
-    const pick=dates||s.dates;
+    const pick=dates||s.dates||s.trip;
     const count=pick?.days??1;
     if(!Number.isInteger(count)||count<1||count>60)throw Error('请设置 1 至 60 天的日期。');
     const plan=current.projectTripPlan??{title:note.title,ideas:[],days:Array.from({length:count},()=>newTripDay()),
       schedule:{startDate:pick?.start,dayCount:count,automaticIds:[],heldIdeaIds:[]},revision:0};
-    change(plan);
+    delete s.lastAdjustment;
+    change(plan,s);
+    if(trip)saveBrief(note,s,trip);
     if(dates){
       if(!/^\d{4}-\d\d-\d\d$/.test(dates.start)||!Number.isFinite(Date.parse(dates.start+'T12:00Z'))||new Date(dates.start+'T12:00Z').toISOString().slice(0,10)!==dates.start)throw Error('请选择有效的出发日期。');
       const changed=plan.schedule?.startDate!==dates.start;
+      if(changed&&plan.days.some(d=>d.items.some(t=>t.confirmedBooking||t.timeLocked)))throw Error('已有锁定或已确认的安排。请核对日期，解除锁定后再修改出发日。');
       plan.schedule={...plan.schedule,startDate:dates.start,dayCount:count,automaticIds:[],heldIdeaIds:[]};
       if(plan.days.slice(count).some(d=>d.items.length))throw Error('缩短后会移除已有安排，请先把这些项目移至保留的日期。');
       plan.days=Array.from({length:count},(_,i)=>plan.days[i]||newTripDay());
@@ -203,17 +329,59 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan)=>void,da
       if(changed)for(const item of plan.days.flatMap(d=>d.items)){
         invalidateService(item);
       }
+      if(!trip){
+        if((s.briefRevision??0)!==(note.studio?.briefRevision??0))throw Error('旅行条件已更新，请核对后再修改。');
+        s.briefRevision=(s.briefRevision||0)+1;
+      }
       s.dates=dates;
+      if(s.trip)s.trip={...s.trip,...dates,when:period(dates.start,dates.days)};
     }
     plan.revision=version+1;
     current.projectTripPlan=plan;
-    if(!s.activePlanId)return;
+    if(s.planning||(!s.activePlanId&&!s.localGuide))return;
     if(!canSync(current)){s.manual=true;return}
     saveLinked(current,s,current.title,manualBody(plan,planResult(s)));
   });
 }
-export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false){
-  return setStudioPlan(note,plan=>scheduleEntry(plan,item,day,start,duration,explicitFare),dates);
+export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false,move?:{keepOrder:boolean}&ShiftOptions){
+  return setStudioPlan(note,(plan,s)=>{
+    if(!dates&&note.projectTripPlan&&move){
+      const touched=plan.days.filter((d,i)=>i===day||d.items.some(t=>t.id===item.id));
+      s.lastAdjustment={revision:plan.revision+1,turn:s.activePlanId,planning:s.planning,days:structuredClone(touched)};
+    }
+    if(move)rescheduleDay(plan,item,day,start,duration,explicitFare,move.keepOrder,move);
+    else scheduleEntry(plan,item,day,start,duration,explicitFare);
+  },dates);
+}
+export function undoScheduleEdit(note:KnowledgeNote,before:KnowledgeNote){
+  const prior=before.projectTripPlan;
+  if(!prior||note.id!==before.id||prior.revision+1!==note.projectTripPlan?.revision)throw Error('已保留最近一次修改，无法覆盖下一版行程。');
+  if(before.studio?.manual&&linkedGuide(note)){
+    // Undoing a legacy text reconciliation must bring back the exact manual
+    // draft. It cannot roll back any subsequent typing or a new publication.
+    if(note.revision!==before.revision+1||before.body!==note.studio?.beforeGuide?.body||!detachedTime(before))
+      throw Error('正文已经更新，请从成稿记录核对旧稿。');
+    return editStudio(note.id,(current,s)=>{
+      checkVersion(current,note);
+      current.projectTripPlan={...structuredClone(prior),revision:prior.revision+2};
+      saveText(current,before.title,before.body);
+      s.manual=true;
+      s.localGuide=before.studio?.localGuide;
+      s.generated=before.studio?.generated;
+      s.beforeGuide=before.studio?.beforeGuide;
+    });
+  }
+  return setStudioPlan(note,(plan,s)=>{
+    if(s.activePlanId!==before.studio?.activePlanId)throw Error('当前建议已变化，请重新检查行程。');
+    if(prior.schedule?.startDate!==plan.schedule?.startDate||prior.days.length!==plan.days.length){
+      if((s.briefRevision??0)!==(before.studio?.briefRevision??0)+1)throw Error('旅行条件已经变化，请重新核对日期。');
+      s.dates=before.studio?.dates;
+      s.trip=before.studio?.trip;
+      s.briefRevision=(s.briefRevision||0)+1;
+    }
+    for(const key of Object.keys(plan) as (keyof TripPlan)[])delete plan[key];
+    Object.assign(plan,structuredClone(prior));
+  });
 }
 
 export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,arr:string){
@@ -221,6 +389,7 @@ export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,a
     const d=plan.days[day],item=d?.items.find(row=>row.id===id);
     const j=item?.journey;
     if(!item||!j||!note.studio)throw Error('找不到这段车程。');
+    if(item.confirmedBooking||item.timeLocked)throw Error('请先核对预订或解除时间锁定，再切换班次。');
     const check=checkedService(item,day,plan,planResult(note.studio));
     const selected=check?.options.find(v=>v.dep===dep&&v.arr===arr);
     if(!selected||!check)throw Error('日期或线路已变化，请重新查询。');
@@ -247,10 +416,18 @@ export function replaceRide(note:KnowledgeNote,id:string,day:number,dep:string,a
     delete d.routeCard;
   });
 }
+export function confirmBooking(note:KnowledgeNote,id:string,confirmed:boolean){
+  return setStudioPlan(note,plan=>{
+    const item=plan.days.flatMap(d=>d.items).find(t=>t.id===id);
+    if(!item)throw Error('这项安排已更改，请查看最新日程。');
+    if(confirmed)item.confirmedBooking=true;else delete item.confirmedBooking;
+  });
+}
 export function removeItem(note:KnowledgeNote,id:string){
   return setStudioPlan(note,plan=>{
     const day=plan.days.find(d=>d.items.some(t=>t.id===id));
     if(!day)throw Error('该项目已移出行程。');
+    if(day.items.some(t=>t.id===id&&(t.confirmedBooking||t.timeLocked)))throw Error('请先核对预订或解除时间锁定，再从行程移除。');
     day.items=day.items.filter(t=>t.id!==id);
     delete day.routeCard;
   });
@@ -314,18 +491,28 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(running.has(id))throw Error('这篇笔记还有一条回复正在生成。');
   announce(id,{id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection};
+  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>!!running.get(id)?.cancelled;
   let active=false;
+  let progressSaved=Promise.resolve();
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=running.get(id);
-    if(job?.id===requestId&&e.noteId===id&&e.studio)announce(id,{...job,progress:{...job.progress,...e.studio}});
+    if(job?.id!==requestId||e.noteId!==id||!e.studio||job.cancelled)return;
+    announce(id,{...job,progress:{...job.progress,...e.studio}});
+    const partial=placePreview(e.studio,initial,id,note.revision);
+    if(partial)progressSaved=progressSaved.then(async()=>{
+      if(stopped()||running.get(id)?.id!==requestId)return;
+      await editStudio(id,(_,s)=>{
+        const turn=s.turns.find(v=>v.id===requestId);
+        if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=partial;
+      });
+    }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{
     const saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
-      if(!work&&(['consult','explore','plan','pictures'].includes(mode)||travelIntent(user)))s.kind='travel';
+      if(!work&&['consult','explore','plan','pictures'].includes(mode))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
@@ -337,9 +524,11 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
     await verifyStudioPictures(result,stopped);
+    await progressSaved;
     await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
+      delete turn.candidates;
       turn.result=result;
       if(work&&turn.work&&s.work){
         if(result.work){
@@ -351,17 +540,20 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         return;
       }
       if(current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
-        canSync(current)&&(mode==='plan'||mode==='write'&&!documentAppendix(s))&&(!current.projectTripPlan||
+        canSync(current)&&mode==='write'&&s.kind!=='travel'&&!s.generated&&!documentAppendix(s)&&(!current.projectTripPlan||
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
   }catch(ex){
     if(!active)throw ex;
     const cancelled=stopped();
+    await progressSaved;
     const message=ex instanceof Error?ex.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,''):'未收到回复。';
     await editStudio(id,(_,s)=>{
       const t=s.turns.find(v=>v.id===requestId);
-      if(t&&!t.result){t.error=cancelled?'已停止，原话已保留。':message.slice(0,320);t.stopped=cancelled}
+      if(t?.applied&&t.candidates&&!t.result){
+        t.result=t.candidates;delete t.candidates;
+      }else if(t&&!t.result){t.error=t.candidates?(cancelled?'已停止补图':'未能补齐图片')+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);t.stopped=cancelled}
     });
   }finally{off?.();announce(id)}
 }

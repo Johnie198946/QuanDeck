@@ -10,6 +10,8 @@ html[data-workbench="desktop"] {
   --qr-sienna: #aa5028;
   --qr-forest: #3e7862;
   --qr-studio-font: var(--font-sans);
+  --qd-document-size: 16px;
+  --qd-document-title: clamp(24px,3.4cqw,32px);
   --qr-in: cubic-bezier(.22,.75,.3,1);
   --qr-canvas: #fafafa;
   --qr-hover: #f2f2f2;

@@ -9,7 +9,7 @@ import './ink-library.css';
 import './project-inbox-review.css';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../src/data/knowledgeNotes';
-import {studioPlaces,subjectCover} from '../../src/data/travelStudio';
+import {studioPlaces,subjectCover,travelStage} from '../../src/data/travelStudio';
 import {setLibraryFavorite} from '../../src/data/knowledgeStore';
 import {travelDay} from '../../src/data/travelTime';
 import {Picture} from './studio/Pictures';
@@ -25,6 +25,8 @@ type Row = { note: KnowledgeNote; draftAt?: string; at: string; group: string; l
 
 const filters=['全部','梳理中','已成稿','收藏'] as const;
 function isDraft({note,draftAt}:Row) {
+  const stage=travelStage(note);
+  if(stage)return !!draftAt||stage!=='旅行手册';
   return !!draftAt||!!note.studio&&!note.studio.turns.some(t=>t.applied)&&!note.studio.manual&&!note.projectTripPlan;
 }
 
@@ -61,13 +63,13 @@ function LibraryCard({entry,badge,onOpen,onDelete,onError}:{
   const dates=tripDates(travel);
   const start=travelDay(travel?.schedule?.startDate,0);
   const glyph=ink==='trip'?'map':ink==='study'?'chart':ink==='office'?'list-bullets':'pencil';
-  const kind=isDraft(entry)?'梳理中':note.studio?.format||'笔记';
+  const kind=travelStage(note)||(isDraft(entry)?'梳理中':note.studio?.format||'笔记');
   return <li className="qr-library-row" data-art={ink}>
     <DirectoryCard className="qr-library-link" data-library-id={note.id} onClick={()=>onOpen(note.id)}
       aria-label={title} title={title} aria-describedby={description+' '+description+'-receipts'} heading={<><Icon name={glyph} size={16}/><span className="qr-recent-title">{previewTitle(title)}</span></>}
       pictureClassName="qr-card-media" picture={<>{photo?<span aria-hidden="true" className="qd-note-thumbnail has-picture">
         <Picture photos={[photo]} alt=""/></span>:<NoteThumbnail note={note}/>}
-        {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{start?start.slice(5).replace('-','/')+' 出发':'旅行草案'}</span>}</>}
+        {travel&&<span className="qr-ink-pass"><Icon name={start?'calendar':'map'} size={13}/>{kind==='旅行手册'&&start?start.slice(5).replace('-','/')+' 出发':kind}</span>}</>}
       summaryId={description} summary={summary}
       metadata={<>{dates?<span className="qr-recent-dates" title={label}>{entry.draftAt && '草稿 · '}{dates}</span>:<time dateTime={at}>{kind} · {label}</time>}<span id={description+'-receipts'}>{badge}</span></>}
     />

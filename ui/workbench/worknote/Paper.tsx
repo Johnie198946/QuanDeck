@@ -2,8 +2,10 @@ import React,{useEffect,useRef,useState} from 'react';
 import {I,Btn,hostOf,Editable,Cover,useCloseOutside,type DialogType} from './common';
 import {type Note,type Offer,type Quote,type Block,type Project,block,type WorkLink,type WorkReference} from './model';
 import {CardGlyph} from '../../../src/components/knowledge/SentenceCard';
+import {blockLine,formattedBlock,markdown} from '../../../src/data/workPaper';
+import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Preview,Result} from './result';
-type Props={n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
+type Props={format:(at?:number)=>void;n:Note;all:Project[];cursor:string;setCursor:(s:string)=>void;open:(v:DialogType,seed?:string)=>void;peek:(ids:WorkLink[])=>void;pending:(o?:Offer)=>void;apply:()=>void;edit:(b:Block,label?:string)=>void;title:(t:string)=>void;add:(b:Block,split?:number,end?:number)=>void;remove:(b:Block)=>void;quote:(q?:Quote)=>void;roll:(redo:boolean)=>void;toggle:()=>void;solo:boolean;go:(id:string)=>void;suggest:(s:string,k?:string,q?:Quote)=>void;message:(s:string)=>void;sourceTab:boolean;switchSource:(s:boolean)=>void;selectRef:(p:WorkReference)=>void};
 export function focusBlock(id:string,start=true){
  const node=document.querySelector<HTMLElement>('[data-focus="'+id+'"]');
  if(!node)return;
@@ -21,6 +23,7 @@ export function SourceList({ids}:{ids:WorkLink[]}){
 export function Paper(props:Props){
  const {n,all,open,peek,solo,go,edit,cursor,setCursor,pending,apply,sourceTab,switchSource}=props;
  const {blocks}=n.paper;
+ const [typing,type]=useState('');
  const owner=all.find(p=>p.id===n.owner);
  const [pop,show]=useState(''),[sel,mark]=useState<Quote>(),[tracking,track]=useState(''),[menu,setMenu]=useState('');
  const scroller=useRef<HTMLDivElement>(null);
@@ -54,6 +57,7 @@ export function Paper(props:Props){
  function format(num:number){
   show('');mark(undefined);
   const node=active&&['h','p'].includes(active.type)?active:blocks.find(b=>['h','p'].includes(b.type));
+  if(node&&node.text.includes('\n')){props.format(blockLine(blocks,blocks.indexOf(node)));return}
   if(!node){props.add(block(num?'h':'p','',{level:num||undefined}));return}
   edit({...node,prefix:undefined,type:num?'h':'p',level:num||undefined},'调整标题等级');
   requestAnimationFrame(()=>focusBlock(node.id,false));
@@ -66,11 +70,12 @@ export function Paper(props:Props){
  }
  useEffect(()=>{locate()},[n.id,sourceTab]);
  const promptSelection=(s:string)=>{if(!sel)return;const q=sel;mark(undefined); getSelection()?.removeAllRanges();props.suggest(s,undefined,q)};
- const tools=<div className="tools" data-pop="">
+ const tools=<div className="tools" role="toolbar" aria-label="文档工具栏" data-pop="">
   <button className="format" onClick={()=>show(pop==='head'?'':'head')} title="段落与标题" aria-expanded={pop==='head'}>{head}<span>H1–H6</span><I n="chevron-down" size={13}/></button>
   {pop==='head'&&<Heading data={active} change={format} close={()=>show('')}/>}
   <i className="vline"/><button className="makeCard" onClick={()=>{if(sel)carry();open('cards',sel?.range)}}><CardGlyph/>一句话成卡</button>
-  <div className="relative"><button aria-expanded={pop==='insert'} onClick={()=>show(pop==='insert'?'':'insert')}><I n="plus" size={15}/>插入<I n="chevron-down" size={12}/></button>
+  <button type="button" aria-label="排版与插入" title="格式刷、加粗、斜体、列表、链接、表格与附件" onClick={()=>props.format(active?blockLine(blocks,blocks.indexOf(active)):undefined)}><I n="paragraph" size={15}/>排版</button>
+  <div className="relative"><button aria-expanded={pop==='insert'} onClick={()=>show(pop==='insert'?'':'insert')}><I n="plus" size={15}/>添加组件<I n="chevron-down" size={12}/></button>
   {pop==='insert'&&<div className="popup">{([['p','paragraph','新段落'],['matrix','table','空白表格'],['checklist','check-square','待办清单'],['photo','picture','找张照片'],['illustration','paintbrush','生成插画'],['flow','flow','画流程图']] as const).map(([k,i,t])=><button key={k} onClick={()=>{
    show('');if(k==='p')props.add(block('p',''));else if(k==='matrix')props.add(block(k,'新表格',{cells:[['项目','内容','备注'],['','',''],['','','']]}));else if(k==='checklist')props.add(block(k,'待办清单',{items:['新待办']}));else props.suggest(t,k)
   }}><I n={i}/>{t}</button>)}</div>}</div>
@@ -112,7 +117,11 @@ export function Paper(props:Props){
  <button onClick={()=>{setMenu('');carry({id:b.id,range:b.text,start:0,end:b.text.length,before:b.text})}}><I n="message"/>引用这段</button>
  <button onClick={()=>{setMenu('');props.remove(b)}}><I n="trash"/>移除这段</button>
  </div>}</div>
- {b.type==='p'||b.type==='h'?<Editable focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
+ {typing!==b.id&&formattedBlock(b)?<div data-focus={b.id} role="button" tabIndex={0} className="qdw-rich" title="编辑这一段" aria-label={'编辑已排版的第 '+(j+1)+' 段'}
+   onClick={e=>{if((e.target as Element).closest('a,button,input')||!getSelection()?.isCollapsed)return;props.format(blockLine(blocks,j))}}
+   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();props.format(blockLine(blocks,j))}}}>
+   <ResultMarkdown documentBody text={markdown(b)}/></div>:
+ b.type==='p'||b.type==='h'?<Editable start={()=>type(b.id)} done={()=>type('')} focusId={b.id} name={b.type==='h'?'小节标题 '+b.text:'正文段落 '+(j+1)} tag={b.type==='h'?'h'+(b.level||2):'p'} text={b.text} write={text=>{mark(undefined);edit({...b,text})}} placeholder={b.type==='h'?'新标题':'在这里写…'}
  keyboard={e=>{
  if(!b.code&&e.key==='Enter'&&!e.shiftKey&&!e.metaKey&&!e.ctrlKey){e.preventDefault();const s=window.getSelection();
  if(s&&s.rangeCount){const r=s.getRangeAt(0),range=r.cloneRange();range.selectNodeContents(e.currentTarget);range.setEnd(r.startContainer,r.startOffset);const start=range.toString().length;props.add(block('p',''),start,start+r.toString().length)}}

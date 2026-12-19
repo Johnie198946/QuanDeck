@@ -1,54 +1,82 @@
-import {useEffect,useRef,useState,useId} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
-import {I} from './common';
-import type {WorkAction} from '../../../src/data/workNote';
+import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {StaggeredRadialMenu} from '../../../src/components/ui/radial/StaggeredRadialMenu';
+import type {RadialController,RadialKey} from '../../../src/components/ui/radial/StaggeredRadialMenuEngine.js';
+import {NewScheduleTodo} from '../ScheduleTodoComposer';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import './radial.css';
 
-const items=[
- ['research','globe','找资料'],['photo','picture','配图'],['flow','flow','流程图'],['progress','pencil','写进展']
-] as const;
-const open={type:'spring',stiffness:250,damping:18} as const;
-const close={type:'spring',stiffness:300,damping:30} as const;
-export function Radial({pick}:{pick:(a:WorkAction)=>void}){
- const [on,show]=useState(false),id=useId(),reduced=useReducedMotion();
- const menu=useRef<HTMLDivElement>(null),launcher=useRef<HTMLButtonElement>(null);
- function focus(i:number){menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]')[(i+4)%4]?.focus({preventScroll:true})}
- function dismiss(){show(false);launcher.current?.focus({preventScroll:true})}
- useEffect(()=>{
-   if(!on)return;
-   function cancel(e:PointerEvent){
-    if(e.target instanceof Node&&!menu.current?.contains(e.target)&&!launcher.current?.contains(e.target))show(false);
+const actions={mail:'research',photos:'photo',notifications:'progress',messages:'flow',calendar:'calendar',compose:'card'} as const;
+export type WritingTool=typeof actions[RadialKey];
+export const toolNames:Record<WritingTool,string>={
+ research:'找资料',photo:'配图',flow:'流程图',progress:'写进展',calendar:'添加待办',card:'一句话成卡'
+};
+type Props={seed?:string;pick:(a:Exclude<WritingTool,'calendar'|'card'>)=>void;card:()=>void;calendar?:()=>void};
+
+export function Radial(props:Props){
+ const {toast}=useWorkdeck();
+ if(props.calendar)return <Tools {...props} calendar={props.calendar} trip/>;
+ return <NewScheduleTodo seed={props.seed||''} zone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+   onSaved={()=>toast('已加入日程')} launcher={open=><Tools {...props} calendar={open}/>}/>;
+}
+
+function Tools({pick,calendar,card,trip}:Props&{calendar:()=>void;trip?:boolean}){
+ const id=useId(),button=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+ const control=useRef<RadialController>(null);
+ const [visible,setVisible]=useState(false),[open,setOpen]=useState(false);
+ const labels=Object.fromEntries(Object.entries(actions).map(([key,value])=>[key,trip&&value==='calendar'?'查看行程日历':toolNames[value]]));
+ function place(){
+   const rect=button.current!.getBoundingClientRect(),el=panel.current!;
+   const size=Math.min(344,innerWidth-20,innerHeight-20,Math.max(232,Math.max(rect.top,innerHeight-rect.bottom)-16));
+   el.style.width=size+'px';
+   el.style.left=Math.min(innerWidth-size-10,Math.max(10,rect.left+rect.width/2-size/2))+'px';
+   el.style.top=Math.max(10,Math.min(innerHeight-size-10,rect.top>innerHeight-rect.bottom?rect.top-size-7:rect.bottom+7))+'px';
+ }
+ function toggle(next:boolean,index=-1){
+   const el=panel.current,engine=control.current;
+   if(!el||!engine)return;
+   if(next){
+     if(!el.matches(':popover-open'))el.showPopover();
+     place();setVisible(true);engine.focus();
    }
-   function key(e:KeyboardEvent){
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss()}
-   }
-   document.addEventListener('pointerdown',cancel,true);document.addEventListener('keydown',key,true);
-   return ()=>{document.removeEventListener('pointerdown',cancel,true);document.removeEventListener('keydown',key,true)};
- },[on]);
- return <>
-  <button type="button" className="work-launch" ref={launcher} aria-haspopup="menu" aria-controls={on?id:undefined} aria-expanded={on} aria-label="写作工具"
-    onClick={e=>{show(!on);if(!on&&!e.detail)requestAnimationFrame(()=>focus(0))}} onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();show(true);requestAnimationFrame(()=>focus(0))}}}>
-    <motion.span animate={{rotate:on?45:0}} transition={reduced?{duration:0}:open}><I n="plus" size={18}/></motion.span>写作工具<span style={{rotate:on?'0deg':'180deg'}}><I n="chevron-down" size={12}/></span>
-  </button>
-  <AnimatePresence>{on&&<motion.div key="ring" className="write-ring" ref={menu} role="menu" id={id} aria-label="选择写作工具"
-   initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:'none'}} transition={{duration:reduced?0:.14}}
-   onKeyDown={e=>{
-     const el=e.target as HTMLElement,i=Number(el.dataset.item||0);
-     if(['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Home','End'].includes(e.key)){
-       e.preventDefault();focus(e.key==='Home'?0:e.key==='End'?3:i+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1));
-     }else if(e.key==='Tab')dismiss();
-   }}>
-   <button type="button" aria-label="关闭写作工具" className="work-hub" onClick={dismiss}><motion.span initial={{rotate:0}} animate={{rotate:45}} exit={{rotate:0}} transition={reduced?{duration:0}:open}><I n="plus" size={22}/></motion.span></button>
-   {items.map(([key,icon,label],i)=>{
-    const angle=(i-1)*Math.PI/2,position=(distance:number)=>({x:Math.round(Math.cos(angle)*distance),y:Math.round(Math.sin(angle)*distance)});
-    const delay=i*.05,leaveDelay=(items.length-1-i)*.025;
-    return <motion.button key={key} type="button" role="menuitem" className="work-petal" data-item={i}
-      initial={reduced?false:{...position(153),scale:.67,opacity:0,filter:'blur(24px)'}}
-      animate={{...position(80),scale:1,opacity:1,filter:'blur(0px)'}}
-      transition={reduced?{duration:0}:{...open,delay,opacity:{duration:.15,delay},filter:{duration:.15,delay}}}
-      exit={reduced?{opacity:0,transition:{duration:0}}:{...position(10),scale:.36,opacity:0,transition:{...close,delay:leaveDelay,opacity:{delay:leaveDelay,duration:.1}}}}
-      whileHover={reduced?undefined:{scale:1.075,transition:open}} whileTap={reduced?undefined:{scale:.94}}
-      onClick={()=>{show(false);pick(key)}}><I n={icon} size={18}/><span>{label}</span></motion.button>;
-   })}
-  </motion.div>}</AnimatePresence>
- </>;
+   engine.setOpen(next,index);
+ }
+ useLayoutEffect(()=>{
+   if(!visible)return;
+   const c=new AbortController(),signal=c.signal;
+   const outside=(e:Event)=>{
+     const tree=e.composedPath();
+     if(!tree.includes(button.current!)&&!tree.includes(panel.current!))toggle(false);
+   };
+   document.addEventListener('pointerdown',outside,{signal,capture:true});
+   document.addEventListener('focusin',outside,{signal,capture:true});
+   document.addEventListener('keydown',e=>{
+     if(e.key==='Escape'){
+       e.stopPropagation();e.preventDefault();toggle(false);button.current?.focus({preventScroll:true});
+     }
+   },{signal,capture:true});
+   window.addEventListener('resize',place,{signal});
+   return ()=>c.abort();
+ },[visible]);
+ function choose(key:RadialKey){
+    const value=actions[key];
+    button.current?.focus({preventScroll:true});
+    if(value==='calendar')calendar();else if(value==='card')card();else pick(value);
+ }
+ return <div className="qd-tool-orbit">
+  <button type="button" aria-controls={id} aria-haspopup="menu" aria-expanded={open} ref={button} className="qd-tools-button"
+    onPointerDown={e=>{if(open&&e.pointerType==='mouse')e.preventDefault()}}
+    onClick={e=>toggle(!open,e.detail===0?0:-1)} onKeyDown={e=>{
+      if(['ArrowRight','ArrowUp','ArrowLeft','ArrowDown'].includes(e.key)){e.preventDefault();toggle(true,['ArrowLeft','ArrowUp'].includes(e.key)?5:0)}
+    }}><span aria-hidden="true"/>写作工具</button>
+  <div ref={panel} popover="manual" className="qd-orbit-panel" id={id}>
+    <StaggeredRadialMenu control={control} labels={labels} onSelect={choose} onToggle={setOpen}
+      onSettled={active=>{
+       if(active)return;
+       const el=panel.current;
+       const restore=el?.contains(document.activeElement);
+       if(el?.matches(':popover-open'))el.hidePopover();
+       setVisible(false);if(restore)button.current?.focus({preventScroll:true});
+      }}/>
+  </div>
+ </div>
 }

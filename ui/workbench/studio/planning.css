@@ -1,0 +1,108 @@
+
+dialog.qds-trip-setup[open] {width:min(464px,94vw)}
+.qds-trip-setup form {display:flex;flex-direction:column;gap:10px;padding:2px}
+.qds-trip-setup label {display:grid;gap:8px;font:inherit;font-size:14px;font-weight:600;min-width:0}
+.qds-trip-setup input {font:inherit;font-weight:400;border:1px solid var(--qr-line);background:var(--qr-surface);width:100%;border-radius:11px;padding:10px 12px;min-width:0}
+.qds-trip-setup input:focus {border-color:#8c7b70;outline:2px solid #c27a541a}
+.qds-brief-time {display:grid;grid-template-columns:1fr 92px;gap:10px}
+.qds-trip-setup .qds-pills {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.qds-trip-setup .qds-pills button {font-size:13px;padding:5px 10px}
+.qds-trip-setup footer {justify-content:space-between}
+.qds-trip-setup form>* {flex-shrink:0}
+.qds-trip-setup small {min-width:0}
+
+.qds-ideas .qds-heading h2 {overflow-wrap:anywhere}
+.qds-pref,.qds-plan-actions,.qds-pref button,.qds-proposal,.qds-arrange-choice,.qds-media-link,.qds-booking,.qds-booking>button:first-child,.qds-finish-row {
+  display:flex;gap:10px;align-items:center;min-width:0
+}
+.qds-pref {flex-wrap:wrap;color:var(--qr-note);margin:4px 0 22px;font-size:13px}
+.qds-pref button {gap:7px;overflow-wrap:anywhere;text-align:left}
+.qds-pref button:hover {color:var(--qr-sienna)}
+.qds-intent {padding:20px 22px;border-radius:16px;background:var(--qr-hover);margin-bottom:26px}
+.qds-intent p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:0 0 14px;font-size:15px;color:var(--qr-copy);max-height:12em;overflow:auto}
+.qds-plan-actions {flex:none;border-bottom:1px solid var(--qr-line);padding:8px clamp(15px,3.4cqw,38px);gap:8px}
+.qds-plan-actions .qds-text:first-child {flex:0 1 auto;margin-right:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start}
+.qds-plan-actions button:not(:first-child) {flex:none;white-space:nowrap}
+.qds-plan-actions .qr-primary-action {min-height:30px;font-size:13px;padding-inline:13px}
+.qds-plan-actions svg,.qds-proposal svg {flex:none}
+.qds-work .qds-proposal {background:color-mix(in srgb,var(--qr-sienna) 8%,var(--qr-surface));color:var(--qr-sienna);padding:15px 17px;width:100%;border-radius:14px;margin:16px 0 24px;font-weight:550;font-size:14px}
+.qds-schedule-proposal:not(:empty){padding-inline:clamp(16px,4.8cqw,102px)}
+.qds-schedule-proposal .qds-proposal {margin-bottom:0}
+.qds-proposal small {margin-left:auto;font-size:12px;font-weight:400}
+.qds-ideas .qds-grid,.qds-bookings .qds-empty {margin-bottom:26px}
+.qds-arrange-choice {flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--qr-hairline);padding-top:22px;margin-top:26px}
+.qds-arrange-choice strong {font-size:16px}
+.qds-arrange-choice p {margin-top:4px}
+.qds-booking,.qds-media-link,.qds-media-item,.qds-finish-row {justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--qr-hairline);font-size:14px}
+.qds-booking>button:first-child,.qds-media-link span {text-align:left;flex:1;overflow-wrap:anywhere;min-width:0}
+.qds-booking>button[aria-pressed=true] {background:#eef6f1;color:#246247}
+.qds-media-link svg,.qds-booking svg,.qds-booking .qds-action {flex:none}
+.qds-booking small,.qds-media-link small,.qds-finish-row small {font-size:12px;color:var(--qr-note);display:block;font-weight:450}
+.qds-media-link small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qds-media-item :is(video,img,audio) {max-width:100%;max-height:420px;object-fit:contain;border-radius:12px}
+.qds-bookings .qds-heading:not(:first-child),.qds-media .qds-heading:not(:first-child) {margin-top:32px}
+.qds-finish .qds-dialog-scroll p {line-height:1.75;font-size:14px;margin-top:18px;overflow-wrap:anywhere}
+.qds-finish summary {font-size:14px}
+.qds-finish-row small {flex:none}
+.qds-work .qds-tabs {scroll-padding-inline:6px}
+@container paper (max-width:720px){
+ .qds-work .qds-toolbar .qds-tabs button {font-size:13px;padding:6px 9px}
+ .qds-work .qds-toolbar .qds-tabs:has(>:nth-child(6)) button>svg {display:none}
+}
+@container paper (max-width:500px){
+ .qds-ideas .qds-intent {padding:14px}
+ .qds-plan-actions .qds-text:first-child{max-width:32%}
+ .qds-arrange-choice,.qds-intent .qds-actions,.qds-media .qds-heading {flex-wrap:wrap}
+ .qds-booking>button:first-child svg {display:none}
+}
+
+.qds-work .qds-reconnect {display:flex;align-items:center;gap:12px;justify-content:space-between;margin:16px var(--talk-pad);border:1px solid var(--qr-hairline);padding:12px 15px;font-size:14px;line-height:1.7;background:var(--qr-surface);border-radius:14px}
+.qds-reconnect button.qds-action {flex:none;color:var(--qr-sienna);font-weight:550}
+.qds-reconcile-options{display:flex;flex-wrap:wrap;gap:10px;margin-block:14px}
+.qds-reconcile-options button {flex:1;min-width:160px;display:grid;gap:5px;text-align:left;padding:13px;font-size:13px;color:var(--qr-note);border:1px solid var(--qr-line);border-radius:12px}
+.qds-reconcile-options button strong{font-size:14px;color:var(--qr-copy);font-variant-numeric:tabular-nums}
+.qds-reconcile-options button[aria-pressed=true]{color:var(--qr-sienna);border-color:currentColor;background:var(--qr-paper)}
+.qds-archive{margin:10px 0;line-height:1.75;font-size:14px}
+.qds-archive summary{cursor:pointer;font-weight:550;overflow-wrap:anywhere}
+.qds-archive>div{padding:12px 0;overflow-wrap:anywhere}
+
+.qds-impact label.qds-shift-choice {display:flex;align-items:flex-start;gap:7px;font-size:13px;color:var(--qr-copy);font-weight:500;margin:9px 0;cursor:pointer}
+.qds-impact label.qds-shift-choice input[type=checkbox]{accent-color:var(--qr-sienna);width:14px;min-width:14px;height:14px;margin-top:4px;padding:0}
+.qds-impact small{color:var(--qr-note);font-size:12px}
+
+.qds-gather{margin:14px 0;display:flex;gap:9px;align-items:center;font-size:13px;color:var(--muted,#62625e)}
+.qds-gather span{width:12px;height:12px;border:2px solid #dbd8d3;border-top-color:var(--accent,#ac4820);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.qds-gather span{animation:qds-gathering .9s linear infinite}}
+@keyframes qds-gathering{to{transform:rotate(1turn)}}
+
+.qds-plan-editor .qds-impact{margin-top:14px;gap:5px;padding:12px 14px}
+.qds-plan-editor .qds-impact>div{padding-block:6px;border-top:1px solid var(--qr-line);flex-wrap:wrap;gap:2px 10px}
+.qds-plan-editor .qds-impact>div span{flex:1 1 110px;overflow-wrap:anywhere}
+.qds-plan-editor .qds-impact>div time{font-size:12px}
+.qds-plan-editor .qds-review-jump{font-size:13px;color:var(--qr-sienna);gap:4px}
+.qds-plan-editor .qds-impact:focus{outline:2px solid #c965342e;outline-offset:2px}
+.qds-plan-editor .qds-impact{scroll-margin-top:12px}
+.qds-plan-editor>footer{flex-wrap:wrap}
+@media(max-width:620px){.qds-plan-editor .qds-review-jump{order:-1;width:100%;justify-content:center}.qds-plan-editor .qds-schedule-grid>div:first-child{display:contents}.qds-plan-editor .qds-impact{order:2}}
+
+.qds-proposed-day summary{display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none}
+.qds-proposed-day summary::-webkit-details-marker{display:none}
+.qds-proposed-day summary>span:nth-child(2){flex:1}
+.qds-proposed-day summary>b{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:#f5eee8;color:var(--qr-sienna)}
+.qds-proposed-day summary .qds-visual{width:80px;height:56px;border-radius:9px;overflow:hidden}
+.qds-proposed-day[open] summary>svg{transform:rotate(180deg)}
+.qds-proposed-day summary strong{font-size:15px}
+.qds-proposed-day small{display:block;color:var(--qr-note);font-size:13px;line-height:1.6;margin-top:3px}
+.qds-proposed-day>div{display:flex;gap:15px;align-items:baseline;margin-top:14px;padding:12px 5px 0;border-top:1px solid var(--qr-line)}
+.qds-proposed-day time{min-width:87px;font-size:13px;font-weight:550;font-variant-numeric:tabular-nums}
+.qds-proposed-day>div strong{font-size:14px;font-weight:600}
+
+.qds-fields .qds-clock{display:grid;gap:5px;min-width:0}
+.qds-clock>div{display:flex;align-items:center;position:relative}
+.qds-plan-editor .qds-fields .qds-clock input{padding-inline-end:36px;width:100%;font-variant-numeric:tabular-nums}
+.qds-plan-editor .qds-fields .qds-clock input[aria-invalid=true]{border-color:#c37a54}
+.qds-clock>div button{position:absolute;right:4px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--qr-copy)}
+.qds-clock>div button:hover,.qds-offset button:hover{background:var(--qr-hover)}
+.qds-plan-editor .qds-offset{display:flex;gap:5px;align-items:center;flex-wrap:wrap;color:var(--qr-muted);font-size:12px}
+.qds-offset span{margin-right:auto}
+.qds-offset button{color:var(--qr-copy);font:inherit;line-height:1.6;white-space:nowrap;padding:4px 8px;border:1px solid var(--qr-line);border-radius:20px}

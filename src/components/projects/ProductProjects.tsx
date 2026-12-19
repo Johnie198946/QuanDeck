@@ -1,3 +1,4 @@
+import {usePlanningReview} from '../../../ui/workbench/PlanningReview';
 import {projectGoal} from '../../data/projectGoal';
 import { ProjectWorkingEditor } from '../knowledge/NotesPage';
 import { ProjectSpecWorkspace } from '../../../ui/workbench/ProjectSpecWorkspace';
@@ -113,6 +114,7 @@ function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject
   const [folded,setFolded]=useState<Set<string>>(()=>new Set());
   const [hideDone,setHideDone]=useState(false);
   const [crossProject,setCrossProject]=useState(false);
+  const dependent=usePlanningReview();
   const [editingDates,setEditingDates]=useState(false);
   const [newTask,setNewTask]=useState(!!boardEntry && !boardEntry.taskId),[taskTitle,setTaskTitle]=useState(''),[subtask,setSubtask]=useState(false);
   const [busy,setBusy]=useState(false),[more,setMore]=useState(false);
@@ -207,7 +209,9 @@ function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject
       if(!latest)throw Error('项目已不存在');
       const actual=planningTask(latest,row.node.taskId,row.node.itemId);
       if(actual.start!==expected.start||actual.end!==expected.end)throw Error('日期已变化，请核对后再改');
-      const result=await api.updateProjectPlanning(row.node.projectId,{kind:'task',taskId:row.node.taskId,itemId:row.node.itemId,expectedRevision:latest.projectPlanning?.revision??0,fields:{...actual,start:fields.start,end:fields.end}});
+      const cascadeStamp=await dependent.review(latest,row.node.title,row.node.taskId,row.node.itemId,fields);
+      if(cascadeStamp===false)return false;
+      const result=await api.updateProjectPlanning(row.node.projectId,{kind:'task',cascadeStamp,taskId:row.node.taskId,itemId:row.node.itemId,expectedRevision:latest.projectPlanning?.revision??0,fields:{...actual,start:fields.start,end:fields.end}});
       if(!result.ok)throw Error(result.message||'排期未保存');
       await refreshProjects(); toast('排期已更新');return true;
     } catch(cause){toast(cause instanceof Error?cause.message:'排期未保存','error');return false;}
@@ -315,5 +319,6 @@ function ProjectTools({noteActions,onProjectSchedule,onShowTools,onCreateProject
         tab={activeView==='summary'?section:activeView} selectTab={selectProjectTab} openTask={openDecisionTask} openAttention={onAttention} onEditProject={onEditProject}>{projectContent}</ProjectDetailReview>
         : <>{activeView==='timeline'?<div className="qp-calendar-project">{projectHeader}{projectTabs}</div>:<>{activeView!=='tasks'&&projectHeader}{projectTabs}</>}{projectContent}</>}
     </section>}
+    {dependent.dialog}
   </main>;
 }

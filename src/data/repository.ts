@@ -57,6 +57,7 @@ import { estimateTokens, hashText } from './collaboration';
 import { createEmptySnapshot, readProjectLibrary, persistProjectLibrary, projectCreationFingerprint, type ProjectCreateResult, type ProjectInput, type ProjectFileInput, type ProjectLibrary } from "./projectStorage";
 import { registerTaskPriorities } from './taskPriority';
 import { recordProjectLog, logKinds } from './projectLog';
+import {planningImpact,checkScheduleLink} from './planningImpact';
 import { optionalDate, rescheduleAppointment, setPlanningDeadline, validatePlannedTask, type PlanningEdit } from './projectPlanning';
 import { readConfirmedUnderstanding, type ProjectUnderstanding } from './projectUnderstanding';
 import { memoryTaskScope } from './projectMemory';
@@ -910,6 +911,8 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       }
       if (d.projectPlanning) {
         for (const key of deletedKeys) delete d.projectPlanning.tasks[key];
+        const links=d.projectPlanning.scheduleAfter;
+        if(links)for(const [key,prior] of Object.entries(links))if(deletedKeys.has(key)||deletedKeys.has(prior))delete links[key];
         d.projectPlanning.revision++;
       }
       d.noteWorkChanges = d.noteWorkChanges?.filter(change => workItemId || change.taskId !== taskId)
@@ -1859,7 +1862,11 @@ export class SampleWorkdeckDataSource implements WorkdeckDataSource {
       const plan = project.plans.find(row => row.id === planId);
       const entry = scheduleEntries([], [project]).find(row => 'planId' in row && row.planId === planId);
       if (!plan || !entry || entry.cancelled) throw Error('日程不存在或已取消');
-      checkScheduleEdit(edit, entry.title, entry.at);
+      checkScheduleEdit(edit, entry.title, entry.at,plan.reservedMinutes);
+      if(edit.reservation){
+        if(entry.end!==undefined)throw Error('请在项目日历中调整这段计划的时长。');
+        plan.reservedMinutes=edit.reservation.minutes;
+      }
       if (edit.title !== entry.title) {
         const task=plan.taskId&&project.tasks[plan.taskId];
         if(task&&task.schedulePlanId===plan.id&&!plan.workItemId&&!plan.follows)this.renameTask(project,task,edit.title.trim());
@@ -3638,6 +3645,16 @@ export class LocalWorkdeckDataSource {
           const task = c.tasks[key];
           if (!task || task.archived) throw Error('任务不存在');
           const fields = validatePlannedTask(edit.fields);
+          if(edit.scheduleAfter!==undefined)checkScheduleLink(snapshot,key,edit.scheduleAfter);
+          if(edit.cascadeStamp!==undefined){
+            const review=planningImpact(snapshot,edit.taskId,edit.itemId,fields,edit.scheduleAfter);
+            if(!review.moves.length||review.stamp!==edit.cascadeStamp)throw Error('依赖或排期有变化，请重新检查后再保存。');
+            for(const move of review.moves){
+              const next={...move.before,start:move.start,end:move.end};
+              (planning.changes??=[]).push({eventId,key:move.key,previous:planning.tasks[move.key],fields:next});
+              planning.tasks[move.key]=next;
+            }
+          }
           if (!Object.prototype.hasOwnProperty.call(edit.fields,'priority') && planning.tasks[key]?.priority)
             fields.priority=planning.tasks[key].priority;
           if (edit.criteria) {
@@ -3665,12 +3682,14 @@ export class LocalWorkdeckDataSource {
           }
           (planning.changes ??= []).push({eventId,key,fields,previous:planning.tasks[key]});
           planning.tasks[key] = fields;
+          if(edit.scheduleAfter===null)delete planning.scheduleAfter?.[key];
+          else if(edit.scheduleAfter)(planning.scheduleAfter??={})[key]=edit.scheduleAfter;
           if (fields.priority && planning.priorityAssessments?.[key] && fields.priority!==planning.changes.at(-1)?.previous?.priority)
             delete planning.priorityAssessments[key];
           setPlanningDeadline(snapshot, edit, fields.end);
           if(!edit.itemId&&fields.end&&(edit.deadline||fields.end!==planning.changes.at(-1)?.previous?.end))
             todoFromPlanning(snapshot,edit.taskId,fields.end,edit.deadline?.time);
-          detail = fields.start || fields.end ? '更新了任务计划日期或资料' : '更新了任务资料';
+          detail = edit.cascadeStamp?'更新了任务排期及关联任务日期':fields.start || fields.end ? '更新了任务计划日期或资料' : '更新了任务资料';
         } else if (edit.kind === 'appointment') {
           rescheduleAppointment(snapshot, edit);
           detail = '更新了日程日期或时间';

@@ -21,6 +21,9 @@ export type AgendaEntry = {
   /** Original due/start instant. Carrying a row forward never rewrites the source schedule. */
   at: number;
   end?: number;
+  reservedMinutes?:number;
+  /** Mirror fallback comes from the note, but guard edits against the actual plan value. */
+  planReservation?:number;
   dayEnd?: true;
   timing?: PlanItem['timing'];
   calendarEvent?: PlanItem['calendarEvent'];
@@ -64,7 +67,7 @@ export function combineNoteAppointments(entries: AgendaEntry[]): AgendaEntry[] {
     const shared=note.linkedTask?.plan&&'planId' in plan&&note.linkedTask.plan===plan.planId&&note.linkedTask.project===plan.projectId;
     merged.set(note, {...note, mirroredPlanKey:plan.key,
       ...(shared&&{title:plan.title,taskUpdate:plan.taskUpdate??note.taskUpdate,subproject:plan.subproject,
-        source:plan.source,dayEnd:plan.dayEnd??note.dayEnd}),
+        source:plan.source,dayEnd:plan.dayEnd??note.dayEnd,planReservation:plan.reservedMinutes??0,reservedMinutes:plan.reservedMinutes??note.reservedMinutes}),
       progress:mergeScheduleProgress(note.progress, plan.progress?.filter(point=>!note.progress?.some(item=>item.id===point.id)))});
   }
   return hidden.size ? entries.filter(row => !hidden.has(row)).map(row => merged.get(row) ?? row) : entries;
@@ -95,7 +98,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
       if (legacy?.note && todo.completedAt)
         history.push({id:'legacy-note:'+todo.id,text:legacy.note,at:todo.completedAt});
 
-      entries.push({ ...(dayEnd && {dayEnd:true}), key, noteId: note.id, todoId: todo.id,
+      entries.push({ ...(dayEnd && {dayEnd:true}), key, noteId: note.id, todoId: todo.id, ...(todo.reservedMinutes&&{reservedMinutes:todo.reservedMinutes}),
         ...(todo.follows && {followup: true, linkedId: todo.id, progressId: todo.follows.progressId,
           parentKey: (todo.follows.legacy ? 'followup:' : 'note:') + note.id + ':' + todo.follows.parentId}),
         title: todo.scheduleTitle ?? todo.text, source: note.title || '未命名笔记', at, done:link?link.done:!!todo.completedAt, completedAt:link?link.completedAt:todo.completedAt,
@@ -166,7 +169,7 @@ export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): A
         ? {project:project.project.id,task:task.id}:undefined;
       entries.push({ ...(linkedTask&&{linkedTask}), ...(noteMirror && {noteMirror:true as const}), ...(dayEnd && {dayEnd:true}), key: 'plan:' + project.project.id + ':' + plan.id, projectId: project.project.id, planId: plan.id, taskId: plan.taskId,
         ...(plan.follows && {followup: true, linkedId: plan.id, progressId: plan.follows.progressId, parentKey: 'plan:'+project.project.id+':'+plan.follows.parentId}),
-        ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (task?.schedulePlanId===plan.id&&!plan.workItemId?task.title:current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
+        ...(plan.reservedMinutes!==undefined&&{reservedMinutes:plan.reservedMinutes}), ...(plan.calendarEvent && {calendarEvent:plan.calendarEvent}), title: plan.scheduleTitle ?? (task?.schedulePlanId===plan.id&&!plan.workItemId?task.title:current ? plan.title : item?.title ?? task?.title ?? plan.title), source: scope?pathLabel(scope):project.project.name, ...(scope?.subprojectName && {subproject:scope.subprojectName}), at, ...(plan.timing && {timing:plan.timing}),
         ...(reminder && reminder.source !== 'default' && {remindAt:at,timeSource:reminder.source,reminderSourceKey:sourceKey}),
         ...(plan.timing==='immediate' && task?.firstExecutionAt && {startedAt:Date.parse(task.firstExecutionAt)}), ...(plan.follows || !plan.minutes ? {} : { end: at + plan.minutes * 60000 }),
         ...(current && plan.timing === 'immediate' && task && {createdAt: Date.parse(task.createdAt)}),

@@ -177,3 +177,11 @@
 .qr-report [data-tone=amber] {--review-tone:var(--qr-warning);}
 .qr-report [data-tone=blue] {--review-tone:var(--qr-info);}
 .qr-report-week-notes { margin-top: 24px; }
+
+.qr-report-delta{background:#faf8f4;border-radius:12px;padding:12px 16px;margin:0 0 18px;font:inherit;font-size:14px}
+.qr-report-delta summary{cursor:pointer;font-weight:600}
+.qr-report-delta summary span,.qr-report-delta button small,.qr-report-delta p{color:#72685e;font-size:13px;font-weight:400}
+.qr-report-delta summary span{margin-left:16px}
+.qr-report-delta button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;font-size:14px;padding:10px 0;border-bottom:1px solid #0001}
+.qr-report-delta button span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.qr-report-delta .qr-report-refresh{width:fit-content;font-size:13px;border:1px solid #2222;background:#fff;border-radius:24px;padding:6px 12px}

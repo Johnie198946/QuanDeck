@@ -1,3 +1,4 @@
+import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {desktopHost} from '../../../src/integration/desktop';
@@ -47,7 +48,7 @@ export function Picture({photos,alt,full,onFail}:{photos:ViewPhoto[];alt:string;
     fail={()=>{skip(old=>[...old,photo.url]);onFail?.(photo.url)}}/>:
     <span className="qds-no-image" role="img" aria-label="还没有可用的实景"><Icon name="picture" size={27}/></span>;
 }
-export function Gallery({place,photos,loading,first}:{place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string}){
+export function Gallery({place,photos,loading,first,intent=""}:{intent?:string;place:StudioPlace;photos:ViewPhoto[];loading:boolean;first?:string}){
   const [cursor,pick]=useState(Math.max(0,photos.findIndex(x=>x.url===first))),[failed,drop]=useState<string[]>([]),[large,enlarge]=useState(!!first);
   const list=photos.filter(p=>!failed.includes(p.url)),n=Math.min(cursor,Math.max(0,list.length-1));
   const active=list[n],step=(inc:number)=>pick((n+inc+list.length)%list.length);
@@ -75,7 +76,7 @@ export function Gallery({place,photos,loading,first}:{place:StudioPlace;photos:V
     </div>
     {list.length>1&&!mosaic&&<div className="qds-strip">{list.map((p,i)=><button type="button" key={p.url} aria-label={'第 '+(i+1)+' 张 · '+p.caption}
       aria-pressed={n===i} onClick={()=>pick(i)}><Picture photos={[p]} alt="" onFail={s=>drop(prev=>[...prev,s])}/></button>)}</div>}
-    <figcaption><span>{mosaic||active.caption===place.name?'':active.caption}</span>
+    <figcaption><span>{[sceneHint(active,intent),mosaic||active.caption===place.name?'':active.caption].filter(Boolean).join(' · ')}</span>
       {mosaic?<button type="button" onClick={()=>enlarge(true)}>查看照片与出处 <Icon name="chevron-right" size={12}/></button>:null}
       {active.authors?.length?active.authors.map(a=><a key={a.name+a.url} href={a.url||active.page} rel="noreferrer" target="_blank">{a.name}</a>):null}
       <a target="_blank" rel="noreferrer" href={active.page}>{active.google?'Google Maps':active.credit||'图片来源'} <Icon name="external" size={11}/></a>

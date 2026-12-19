@@ -15,6 +15,7 @@ import {AgendaProgressDialog} from './AgendaProgressDialog';
 import { HomeRecordDialog } from './HomeRecordDialog';
 import type { ActivityReview } from '../../data/activityReview';
 import { CompletedScheduleAction } from '../../../ui/workbench/CompletedScheduleAction';
+import {WeekSchedule} from '../../../ui/workbench/WeekSchedule';
 import { NewScheduleTodo, EditScheduleTodo } from '../../../ui/workbench/ScheduleTodoComposer';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { KnowledgeNote } from '../../data/knowledgeNotes';
@@ -72,7 +73,7 @@ function RecordButton({title, label, at, time, status, onClick, path}: {
     aria-describedby={id + '-time ' + id + '-status'} aria-haspopup="dialog" onClick={onClick}>
     <span className="qh-record-mark" aria-hidden><Icon name="check" size={14}/></span>
     <time id={id + '-time'} dateTime={new Date(at).toISOString()} className="qh-record-meta">{time}</time>
-    <span className="qh-record-title">{title}{path && <small className="q-work-progress-path">{path}</small>}</span>
+    <span className="qh-record-title"><span>{title}</span>{path && <small className="q-work-progress-path">{path}</small>}</span>
     <AgendaStatus label={status} id={id + '-status'}/>
     <Icon name="chevron-right" size={14} className="qh-record-chevron"/>
   </button>;
@@ -403,7 +404,7 @@ export function HomeSchedule({ compact,expand,review, showResults, setShowResult
       views={[{value:'agenda',label:'日程'}, {value:'results',label:'成果库',count:resultCount}]}
       value={showResults ? 'results' : 'agenda'} select={view => setShowResults(view === 'results')}
       add={document.documentElement.dataset.workbench === 'desktop'
-        ? <NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/>
+        ? <><WeekSchedule date={date} zone={zone} entries={entries} now={now} select={day=>{setShowResults(false);select(day)}} detail={entry=>{visit(entry,performance.now(),entry.at);setDetailKey(entry.key)}}/><NewScheduleTodo date={selected} zone={zone} onSaved={day=>{setShowResults(false);select(day);}}/></>
         : !showResults && <button type="button" className="qh-write" onClick={onWriteNote}><Icon name="pencil" size={15}/>写笔记</button>}
       expand={expandControl}/>
     <div className="qh-panel-scroll" id="home-schedule-content">

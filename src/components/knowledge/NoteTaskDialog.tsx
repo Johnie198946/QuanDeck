@@ -417,7 +417,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     else changeProject('');
   }}><Icon name={creating?'chevron-left':'plus'} size={13}/>{creating?'选择已有项目':'新建项目'}</button>;
 
-  const quote=<div className="qd-handoff-source"><small><Icon name="bookmark" size={13}/>{source.noteTitle || '未命名笔记'}{source.localDraft && ' · 本机草稿'}</small>
+  const quote=<div className="qd-handoff-source"><small><Icon name="bookmark" size={13}/>{source.noteTitle || '未命名笔记'}</small>
         {!sent && summary !== source.text.trim() ? <details className="qd-note-send-quote">
           <summary aria-label={source.answerRef ? '查看任务内容' : '查看选段全文'}><strong>{summary}</strong><Icon name="chevron-down" size={15}/></summary><p>{excerpt}</p>
         </details> : <strong>{summary}</strong>}

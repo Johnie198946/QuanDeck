@@ -60,6 +60,32 @@ export function paperText(blocks:WorkBlock[]){
  if(body.length>50000)throw Error('正文已超过 5 万字，缩短后可重试。');
  return body;
 }
+/** Keep multi-line Markdown intact when switching between the layout toolbar
+ * and block editing. Whitespace is part of the saved source. */
+function paragraphs(raw:string){
+ const parts=raw.split(/((?:\r?\n)+)/),out:string[]=[];
+ const list=/^\s*(?:[-+*]|\d+[.)])\s+/, quote=/^\s*>/;
+ for(let i=0;i<parts.length;i++){
+   let line=parts[i];
+   const table=line.includes('|')&&/^\s*\|?\s*:?-+:?\s*\|/.test(parts[i+2]||'');
+   const group=table?/\|/:list.test(line)?list:quote.test(line)?quote:undefined;
+   if(group)while(/^\r?\n$/.test(parts[i+1])&&group.test(parts[i+2]||'')){
+     line+=parts[i+1]+parts[i+2];i+=2;
+   }
+   out.push(line);
+ }
+ return out;
+}
+export function formattedBlock(b:WorkBlock){
+ return (b.type==='p'||b.type==='h')&&(b.code||/(?:\*\*|__|~~|[`]|\*[^*\n]+\*|(?:^|\s)_[^_\n]+_|\[[^\n\]]*\]\(|^\s*(?:>|[-+*]\s|\d+[.)]\s|---+\s*$)|\|.*\n.*\|)/m.test(b.text));
+}
+export function blockLine(blocks:WorkBlock[],at:number){
+ let n=0;
+ for(let i=0;i<at;i++){
+   n+=(markdown(blocks[i])+(blocks[i+1]?.gap||'\n\n')).split('\n').length-1;
+ }
+ return n;
+}
 export function readPaper(note:KnowledgeNote):Paper{
  const {body}=note,info=note.studio?.work;
  const ids=info?.bodyRevision===note.revision?info.ids:undefined;
@@ -81,7 +107,7 @@ export function readPaper(note:KnowledgeNote):Paper{
    const raw=body.slice(span.start,span.end);
    if(span.card)append(readWorkBlock(span.card.id,span.card.fields));
    else if(span.code)append(newBlock('p',raw,{code:true}));
-   else for(const line of raw.split(/((?:\r?\n)+)/)){
+   else for(const line of paragraphs(raw)){
      if(!line)continue;
      if(/^[\r\n]+$/.test(line)){gap+=line;continue}
      if(!blocks.length&&gap){const keep=gap;gap='';append(newBlock('p',''));gap=keep}

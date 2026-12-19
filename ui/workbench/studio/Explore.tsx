@@ -1,3 +1,4 @@
+import {sceneHint} from '../../../src/data/placeContinuity';
 import {useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -21,7 +22,7 @@ function Favorite({place}:{place:StudioPlace}){
   </button>;
 }
 export function PlaceTile({place}:{place:StudioPlace}){
-  const {open,arrange,plan}=useStudio();
+  const {open,arrange,plan,studio}=useStudio();
   const {photos,loading}=useGuide(place,!place.profile.photos.length);
   const visit=plannedVisits(plan,place.key)[0];
   const pass=!visit?routeArrival(plan,place.key):undefined;
@@ -35,7 +36,7 @@ export function PlaceTile({place}:{place:StudioPlace}){
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}
       </span>
       <strong>{place.name}</strong>
-      <span className="qds-meta">{[place.region,place.kind].filter(Boolean).join(' · ')}</span>
+      <span className="qds-meta">{[sceneHint(photos[0],studio.seed),place.region,place.kind].filter(Boolean).join(' · ')}</span>
       <span className="qds-summary">{place.summary||place.profile.play||place.profile.intro}</span>
     </button>
     <Favorite place={place}/>
@@ -115,7 +116,7 @@ const search=(p:StudioPlace,site:'social'|'web'|'image')=>{
   return site==='social'?'https://www.xiaohongshu.com/search_result?keyword='+key:'https://www.google.com/search?'+(site==='image'?'tbm=isch&':'')+'q='+key;
 };
 export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>void;photo?:string}){
-  const {places,arrange,locate,ask,busy,plan}=useStudio();
+  const {places,arrange,locate,ask,busy,plan,studio}=useStudio();
   const [stack,set]=useState<{place:StudioPlace;top:number}[]>([{place:initial,top:0}]);
   const current=stack.at(-1)!;
   const place=places.find(p=>p.key===current.place.key)||current.place;
@@ -136,7 +137,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
     <header>{stack.length>1&&<button type="button" className="qds-action" onClick={back}><Icon name="chevron-left" size={16}/>返回</button>}
       <strong>{place.name}</strong><Favorite place={place}/><DialogCloseButton label="关闭详情" onClick={close}/></header>
     <div className="qds-dialog-scroll" ref={box} key={place.key}>
-      <Gallery key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={loading}/>
+      <Gallery intent={studio.seed} key={place.key} first={initial.key===place.key?photo:undefined} place={place} photos={photos} loading={loading}/>
       <div className="qds-desc">
         <span className="qds-meta">{[place.region,place.kind,place.local!==place.name?place.local:''].filter(Boolean).join(' · ')}</span>
         <a href={pointUrl(place.point)} target="_blank" rel="noreferrer" className="qds-address"><Icon name="map-pin" size={15}/>{[address,place.pinLabel&&'定位点 · '+place.pinLabel].filter(Boolean).join('　')||'在 Google 地图查看位置'}<Icon name="external" size={12}/></a>
@@ -148,7 +149,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         <div className="qds-actions qds-links">
           <a href={search(place,'social')} target="_blank" rel="noreferrer">小红书照片 <Icon name="external" size={11}/></a>
           <a href={search(place,'image')} target="_blank" rel="noreferrer">Google 图片 <Icon name="external" size={11}/></a>
-          <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+place.local+' 的游玩和预约细节、官网开放时间与费用，补充 5 至 8 张不同角度的实景照片。')}}>补查资料</button>
+          <button type="button" disabled={busy} onClick={()=>{close();ask('consult','请进一步核对 '+place.region+' '+place.local+' 的游玩和预约细节、官网开放时间与费用。沿用原地点的当地名称、地区、地址与机位，补充 5 至 8 张不同角度的实景照片，优先找对应季节的观光协会和运营方相册，注明出处和拍摄时间。')}}>补查资料</button>
           {p.links.map(([title,url])=><a key={url} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
         </div>
         {place.sources.length>0&&<details className="qds-sources"><summary>{place.sources.length} 个来源 · {new Date(place.at).toLocaleDateString('zh-CN')}</summary>

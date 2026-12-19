@@ -1,3 +1,4 @@
+import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {useRef,useState,type ReactNode} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {Popover} from '../../../src/components/ui/Popover';
@@ -35,13 +36,18 @@ export function Choices({name,trigger,options,up=false,button='qds-text'}:{name:
   </div>;
 }
 export function ComposeAs({send,label='整理成'}:{send?:(mode:StudioMode)=>void;label?:string}){
-  const {ask,busy,studio}=useStudio();
+  const {ask,busy,studio,plan,finish,brief}=useStudio();
   const items:[StudioMode,string,IconName,string][]=[
     ['write','可编辑文档','pencil','把我的想法、所选素材和对话整理成可编辑的完整文档。'],
-    ['plan','旅行手册','map','按我的想法和已选地点生成旅行手册，排好每天的路线、费用和换乘。'],
+    ['plan','建议日程','map','请结合我的想法和已选地点，给一版可调整的逐日建议，核对路线、费用和换乘。'],
     ['explore','探索地点','map-pin','按我的旅行偏好，找 6 个值得去的地点，附实景照片和具体玩法。']
   ];
-  if(studio.kind==='travel')items.unshift(...items.splice(1,2));
+  if(studio.kind==='travel'){
+    const options:Choice[]=items.slice(1).reverse().map(([mode,name,icon,q])=>({name,icon,disabled:busy,run:()=>send?send(mode):ask(mode,q)}));
+    options.unshift({icon:'calendar',name:'调整旅行条件',run:brief});
+    if(plan?.days.some(d=>d.items.length))options.push({icon:'document',name:studio.planning||!studio.generated?'生成文档':'查看文档',run:finish});
+    return <Choices name="旅行工具" up={!!send} trigger={<><Icon name="map" size={14}/>旅行工具<Icon name="chevron-down" size={12}/></>} options={options}/>;
+  }
   return <Choices name={label} up={!!send} trigger={<>{send?<Mark name="body" size={14}/>:<Mark name="spark" size={14}/>}{label}<Icon name="chevron-down" size={12}/></>}
     options={items.map(([mode,name,icon,q])=>({name,icon,disabled:busy,run:()=>send?send(mode):ask(mode,q)}))}/>;
 }
@@ -51,7 +57,9 @@ export function History({choose,close}:{choose:(v:StudioTurn)=>void;close:()=>vo
   return <ModalDialog className="qds-modal qds-history" aria-label="成稿记录" onDismiss={close} dismissOnBackdrop>
     <header><strong>成稿记录</strong><DialogCloseButton label="关闭" onClick={close}/></header>
     <div className="qds-dialog-scroll">
-      {!drafts.length&&<p>整理成文档或手册后，可以在这里回看每一稿。</p>}
+      {studio.beforeGuide&&<details className="qds-archive"><summary>更新手册前的原文 · {studio.beforeGuide.title}</summary>
+        <div><ResultMarkdown documentBody text={studio.beforeGuide.body}/></div></details>}
+      {!drafts.length&&!studio.beforeGuide&&<p>整理成文档或手册后，可以在这里回看每一稿。</p>}
       {drafts.map(t=><button key={t.id} type="button" onClick={()=>choose(t)}>
         <Mark name={t.result!.shape.days.length?'guide':'body'}/>
         <span>{t.result!.shape.title||t.question.slice(0,32)}

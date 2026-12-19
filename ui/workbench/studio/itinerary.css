@@ -384,3 +384,13 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
  .qds-unmapped li button{padding:12px;gap:10px}
  .qds-unmapped p{gap:3px}
 }
+
+.qds-plan-editor .qds-time-lock {display:flex;flex-wrap:wrap;gap:16px}
+.qds-plan-editor .qds-time-lock label {display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:500}
+.qds-plan-editor .qds-time-lock input {width:15px;height:15px;padding:0;accent-color:var(--qr-ink,#242322)}
+.qds-impact {display:grid;gap:7px;background:var(--qr-soft,#f6f6f5);border-radius:12px;padding:14px;font-size:13px;line-height:1.55}
+.qds-impact div {display:flex;justify-content:space-between;gap:10px}
+.qds-impact time {flex:none;font-variant-numeric:tabular-nums}
+.qds-impact p {margin:0}
+.qds-row button.qds-time {align-self:start;text-align:left;font-family:inherit}
+.qds-row button.qds-time:hover {color:var(--qr-accent,#ad4922);text-decoration:underline;text-underline-offset:3px}

@@ -29,6 +29,12 @@ function viewpoint(place){
     const entry=normalize(raw).match(/^(.{3,60}?)(ビューポイント|ビュースポット|展望台|撮影ポイント|观景台|观景点|摄影点)(入口|入り口)$/);
     if(entry)return {stem:entry[1],marker:entry[2],letter:entry[3],entry:true};
   }
+  // A general lookout can show several labelled camera positions. It is
+  // deliberately distinct from a request for a particular letter or entrance.
+  for(const raw of [place[6],place[1]]){
+    const group=normalize(raw).match(/^(.{4,60}?)(ビューポイント|ビュースポット|展望台|撮影ポイント|观景台|观景点|摄影点|viewpoint)$/i);
+    if(group)return {stem:group[1],marker:group[2],general:true};
+  }
 }
 function viewList(record,spot,month){
   if(!record?.html||!publicLink(record.page))return;
@@ -60,12 +66,17 @@ function viewList(record,spot,month){
     const a=attrs(tag),alt=normalize(a.alt||a.title);
     const origin=spot.marker+spot.letter;
     const tail=alt.split(origin)[1];
-    if(tail===undefined||(spot.entry?!/^(?:の)?(?:画像|写真)?\d*$/.test(tail):!/^(?:地点|点)?(?:から|より|望去|眺望|拍摄)/.test(tail))||
-        (!spot.entry&&/入口|進入/.test(alt))||/案内|階段|标牌|路标|地图|地図|足元|通行|工事|標識|看板/.test(alt)||
+    const general=spot.general&&alt.match(/^(?:ビューポイント|ビュースポット|展望台|撮影ポイント)(入口|入り口|[a-z0-9])(?:地点|点)?(?:(?:から|より).{0,22})?(?:の)?(?:画像|写真)?\d*$/);
+    if(spot.general?!general:(tail===undefined||
+        (spot.entry?!/^(?:の)?(?:画像|写真)?\d*$/.test(tail):!/^(?:地点|点)?(?:から|より|望去|眺望|拍摄)/.test(tail))||
+        (!spot.entry&&/入口|進入/.test(alt))))continue;
+    if(/案内|階段|标牌|路标|地图|地図|足元|通行|工事|標識|看板/.test(alt)||
         parseInt(a.width)<200||parseInt(a.height)<135)continue;
     const url=absolute(a['data-src']||a.src,page);
     if(!url||new URL(url).origin!==source.origin||!/\.(jpe?g|webp|png)$/i.test(url)||reject.test(url))continue;
-    const scene=spot.entry?'步道入口':/列車|鉄道|列车|線通過|列車通過/.test(alt)?'列车驶过':'从机位望去';
+    const entry=spot.entry||general&&/入口|入り口/.test(general[1]);
+    const camera=general&&!entry?general[1].toUpperCase()+' 点':'';
+    const scene=entry?'步道入口':camera+(/列車通過|驶过|を渡る列車/.test(alt)?'列车驶过':camera?'实景':'从机位望去');
     const stamp=date?date.year+' 年 '+date.month+' 月 '+date.day+' 日':'';
     const angle=stamp+alt.replace(/(?:の)?(?:画像|写真)\d*$/,'');
     if(seen.has(angle))continue;
@@ -73,7 +84,7 @@ function viewList(record,spot,month){
     // A dated entry identifies the archive day, not snow or a train.
     const dim=key=>parseInt(a[key]||a.style?.match(new RegExp(key+'\\s*:\\s*([0-9]+)px','i'))?.[1]);
     const wide=dim('width')>dim('height');
-    const score=(scene==='列车驶过'?4:1)+(month&&date?.month===month?6:0)+(wide ? 0.5 : 0);
+    const score=(scene.includes('列车驶过')?4:entry&&spot.general?0:1)+(month&&date?.month===month?6:0)+(wide ? 0.5 : 0);
     photos.push({url,page,credit:source.hostname,caption:scene+(stamp?' · '+stamp+' 记录':''),score});
   }
   return {gallery,archive,photos:photos.sort((a,b)=>b.score-a.score).slice(0,6)};

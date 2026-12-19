@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import {adjustSlot, clockLabel} from '../../src/data/weekSchedule';
 import {registerProjectTodo} from '../../src/data/projectTodo';
 import {useWorkdeck} from '../../src/state/WorkdeckContext';
 import type {AgendaEntry} from '../../src/data/agendaSchedule';
@@ -10,14 +11,14 @@ import { ReviewDatePicker } from './ReviewDatePicker';
 import { ReviewTimePicker } from './ReviewTimePicker';
 import './schedule-review.css';
 
-export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaultTime = '', allowAllDay = true, close, onSave }: {
+export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaultMinutes=0, durationLocked=false, defaultTime = '', allowAllDay = true, close, onSave }: {
   date: string;
   initial?: {title: string; time: string}; seed?:string;
-  defaultTime?: string;
+  defaultTime?: string; defaultMinutes?:number; durationLocked?:boolean;
   allowAllDay?: boolean;
   allowProject?: boolean;
   close: () => void;
-  onSave: (title: string, date: string, time: string, projectId?:string) => Promise<void>;
+  onSave: (title: string, date: string, time: string, projectId?:string,minutes?:number) => Promise<void>;
 }) {
   const {projectSnapshots}=useWorkdeck();
   const projects=projectSnapshots.filter(row=>!row.project.deletedAt);
@@ -27,6 +28,12 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
   const dateButton = useRef<HTMLButtonElement>(null), timeButton = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<'date' | 'time'>();
   const [title,setTitle] = useState(initial?.title ?? seed ?? ''), [day,setDay] = useState(date), [time,setTime] = useState(initial?.time ?? defaultTime);
+  const [minutes,setMinutes] = useState(defaultMinutes);
+  const [h,m]=time.split(':').map(Number), start=h*60+m;
+  function step(direction:-1|1, resize=false){
+    const next=adjustSlot(start,minutes,direction,resize);
+    setTime(clockLabel(next.start)); setMinutes(next.minutes);
+  }
   const [error,setError] = useState(''), [saving,setSaving] = useState(false);
   const locked = useRef(false);
   useEffect(() => {
@@ -37,7 +44,7 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
   async function save() {
     if (locked.current || !title.trim() || !day || (!allowAllDay && !time)) return;
     locked.current = true; setSaving(true); setError('');
-    try { await onSave(title.trim(), day, time,projectId||undefined); }
+    try { await onSave(title.trim(), day, time,projectId||undefined,time?minutes:0); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '待办未能保存，请重试。'); }
     finally { locked.current = false; setSaving(false); }
   }
@@ -63,6 +70,19 @@ export function ScheduleTodoComposer({ date, initial, seed, allowProject, defaul
           </button>
         </div>
       </div>
+      {time&&<section className="qr-time-span" aria-label="调整时段" onKeyDown={event=>{
+        if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.target instanceof HTMLSelectElement||event.shiftKey&&durationLocked)return;
+        event.preventDefault();step(event.key==='ArrowRight'?1:-1,event.shiftKey);
+      }}>
+        <div>
+          <button aria-label="提前 15 分钟" type="button" disabled={saving||start<=0} onClick={()=>step(-1)}><Icon name="chevron-left" size={15}/></button>
+          <strong>{time}{minutes>0?' – '+(start+minutes>1440?'次日 ':'')+clockLabel(start+minutes>1440?(start+minutes)%1440:start+minutes):' 提醒'}</strong>
+          <button aria-label="推后 15 分钟" type="button" disabled={saving||start+Math.max(minutes,1)>=1440} onClick={()=>step(1)}><Icon name="chevron-right" size={15}/></button>
+        </div>
+        {durationLocked?<span>{minutes} 分钟</span>:<select aria-label="日历预留时长" disabled={saving} value={minutes} onChange={event=>setMinutes(Number(event.target.value))}>
+          {Array.from(new Set([0,15,30,45,60,90,120,180,240,360,480,minutes])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' 分钟':'仅提醒'}</option>)}
+        </select>}
+      </section>}
       {allowProject&&!!projects.length&&<label className="qr-todo-project">所属项目
         <select aria-label="待办所属项目" value={projectId} disabled={saving} onChange={event=>choose(event.target.value)}>
           <option value="">个人待办</option>
@@ -89,10 +109,12 @@ export function EditScheduleTodo({entry,close,onMove}:{
   return <ScheduleTodoComposer date={date} initial={{title:entry.title,time:initialTime}}
     allowProject={'noteId' in entry&&!entry.done&&!entry.followup&&!entry.linkedTask&&!entry.splitStatus}
     allowAllDay={entry.end===undefined} close={close}
-    onSave={async(title,day,time,projectId)=>{
+    durationLocked={entry.end!==undefined} defaultMinutes={entry.end!==undefined?Math.round((entry.end-entry.at)/60000):entry.reservedMinutes??0}
+    onSave={async(title,day,time,projectId,minutes=0)=>{
       const timeChanged=day!==date||time!==initialTime;
       const at=timeChanged?Date.parse(instant(time||'24:00',day,zone)):entry.at;
-      const edit={title,at,dayEnd:!time,timeChanged,expectedAt:entry.at,expectedTitle:entry.title};
+      const edit={title,at,dayEnd:!time,timeChanged,expectedAt:entry.at,expectedTitle:entry.title,
+        ...(entry.end===undefined&&{reservation:{minutes,expected:entry.planReservation??entry.reservedMinutes??0}})};
       if(entry.linkedTask?.plan)await api.editAgendaPlan(entry.linkedTask.plan,edit,entry.linkedTask.project);
       else if('noteId' in entry){
         await editScheduleTodo(entry.noteId,entry.todoId,edit);
@@ -109,26 +131,27 @@ export function EditScheduleTodo({entry,close,onMove}:{
     }}/>;
 }
 
-export function NewScheduleTodo({ date, zone, onSaved, seed }: {
+export function NewScheduleTodo({ date, zone, onSaved, seed, launcher }: {
+  launcher?: (open:(slot?:{date:string;time:string;minutes:number})=>void)=>React.ReactNode;
   date?: string; zone: string; seed?:string; onSaved: (day: string) => void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
-  const [draft,setDraft] = useState<{date:string;time:string;id:string}>();
+  const [draft,setDraft] = useState<{date:string;time:string;minutes?:number;id:string}>();
   const trigger = useRef<HTMLButtonElement>(null);
-  function open() {
+  function open(slot?:{date:string;time:string;minutes:number}) {
     const now = Date.now();
-    setDraft({id:crypto.randomUUID(),date:date ?? dateInZone(now,zone),time:timeInZone(now,zone)});
+    setDraft({id:crypto.randomUUID(),date:date ?? dateInZone(now,zone),time:timeInZone(now,zone),...slot});
   }
   function close() {
     setDraft(undefined);
     requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
   }
   return <>
-    <button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={open}>
+    {launcher?launcher(open):<button ref={trigger} type="button" className={seed!==undefined?'qds-action':'qr-schedule-add qr-primary-action'} aria-label={seed!==undefined?'新建待办':'添加日程'} title="添加日程" aria-haspopup="dialog" aria-expanded={!!draft} onClick={()=>open()}>
       {seed!==undefined?<><Icon name="calendar-plus" size={16}/>待办</>:<><Icon name="plus" size={17}/><span>添加日程</span></>}
-    </button>
-    {draft && <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId)=>{
-      const ref=await createScheduleTodo(title,day,time,zone,draft.id);
+    </button>}
+    {draft && <ScheduleTodoComposer date={draft.date} seed={seed} allowProject defaultMinutes={draft.minutes} defaultTime={draft.time} close={close} onSave={async (title,day,time,projectId,minutes)=>{
+      const ref=await createScheduleTodo(title,day,time,zone,draft.id,minutes);
       if(projectId){
         try{await registerProjectTodo(api,projectId,ref);}
         catch(error){throw Error('待办已保存在日程里，可重试关联。'+(error instanceof Error?error.message:''));}

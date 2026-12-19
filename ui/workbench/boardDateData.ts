@@ -1,3 +1,4 @@
+import type { PlannedTask } from '../../src/data/projectPlanning';
 import type { BoardCard } from '../../src/data/projections/homeBoardData';
 import { mutateKnowledge } from '../../src/data/knowledgeStore';
 import { dateDay, planningTask } from '../../src/data/projectPlanning';
@@ -39,7 +40,8 @@ export interface BoardDateEdit {
   save: (value: string, time?:string) => Promise<void>;
 }
 
-export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, api: WorkdeckDataSource, includeUnscheduled=false): BoardDateEdit | undefined {
+export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, api: WorkdeckDataSource, includeUnscheduled=false,
+  review?:(s:Snapshot,title:string,id:string,item:string|undefined,fields:PlannedTask)=>Promise<string|false|undefined>): BoardDateEdit | undefined {
   const existing = boardDate(card);
   const value=existing || dateInZone(Date.now(),localZone());
   if (!existing && !(includeUnscheduled && card.taskId && project)) return;
@@ -53,7 +55,9 @@ export function boardDateEdit(card: BoardCard, project: Snapshot | undefined, ap
       : due?.date===existing && due.precision==='time' ? due.time || '' : '';
     return { value:!existing && fields.start && fields.start>value ? fields.start : value, time, min: fields.start, async save(end, newTime) {
       if (!api.updateProjectPlanning) throw Error('任务日期暂不可编辑');
-      const edit={kind:'task' as const, taskId, expectedRevision, fields:{...fields,end},
+      const choice=await review?.(project,card.title,taskId,undefined,{...fields,end});
+      if(choice===false)return;
+      const edit={kind:'task' as const, taskId,...choice&&{cascadeStamp:choice}, expectedRevision, fields:{...fields,end},
         deadline:{expected:due ?? null, time:newTime}};
       const saved=await api.updateProjectPlanning(project.project.id,edit);
       if (!saved.ok) throw Error(saved.message || '任务日期未保存');

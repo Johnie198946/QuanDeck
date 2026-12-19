@@ -166,6 +166,23 @@ const nearby=(a,b)=>Math.hypot((a[0]-b[0])*Math.cos(b[1]*Math.PI/180),a[1]-b[1])
 // Only associate that shorter operator label with an actual bus station
 // in the same city, corroborated by the named railway station nearby.
 const busName=/^([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ヶー]{2,18}?)バスターミナル$/u;
+const namedBusStop=/^([\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ヶー]{2,18})バス停$/u;
+// Pin only a public stop of the same name in the same city. Nearby directional
+// platforms share one area marker, never a promise of a specific boarding bay.
+export function busArea(features,name,city){
+  const label=namedBusStop.exec(name)?.[1];
+  if(!city||!label)return;
+  const candidates=features.flatMap(r=>{
+    const p=r?.properties,xy=r?.geometry?.coordinates;
+    if(p?.osm_key!=='highway'||p.osm_value!=='bus_stop'||p.osm_type!=='N'||!Number.isSafeInteger(p.osm_id)||p.osm_id<=0||
+       p.countrycode?.toUpperCase()!=='JP'||regionKey(p.city)!==city||normalize(p.name)!==normalize(label)||
+       !Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||xy[0]<122||xy[0]>154||xy[1]<20||xy[1]>46)return [];
+    return [{xy,matched:p.name,reference:'https://www.openstreetmap.org/node/'+p.osm_id,region:city,busArea:true}];
+  });
+  if(!candidates.length||candidates.some(a=>candidates.some(b=>nearby(a.xy,b.xy)>280)))return;
+  const score=p=>candidates.reduce((sum,b)=>sum+nearby(p.xy,b.xy),0);
+  return candidates.sort((a,b)=>score(a)-score(b)||a.reference.localeCompare(b.reference))[0];
+}
 function matchBus(features,q,anchors){
   const city=busName.exec(q.name)?.[1];
   if(!city)return;
@@ -377,7 +394,11 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
         if(japan&&e[2]==='train'&&publicStation.test(name))add(name,true);
         continue;
       }
-      if(japan&&e[2]==='bus'&&busName.test(name))add(name,false);
+      if(japan&&e[2]==='bus'&&namedBusStop.test(name)&&publicCity(shape.area)&&
+          shape.sources?.some(row=>String(e[8]).split(',').includes(row[0])&&/^https:\/\//.test(row[2]))){
+        add(name,false,undefined,shape.area,'busArea');
+      }
+      else if(japan&&e[2]==='bus'&&busName.test(name))add(name,false);
       else if(japan&&exitParts(name)&&['bus','walk','car','train'].includes(e[2]))add(name,false);
       else if(airportName.test(name))add(name,false);
       else if(e[2]==='train'||/駅$|火车站$|railway station$/i.test(name)||japan&&/站$/.test(name)&&!/巴士站|公交站|汽车站|大巴站/.test(name))add(name,true);
@@ -393,7 +414,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   // A timing-only review keeps existing place IDs. Do not destroy a resolved
   // stop when the next lookup is throttled or the ticket office page is slow.
   const work=[...queue.values()].slice(0,24).filter(q=>{
-    const found=previous.find(p=>p.id===q.id&&p.name===q.name&&fitsView(q,p.matched)&&p.reference&&p.xy?.length===2&&
+    const found=previous.find(p=>(q.kind!=='busArea'||p.busArea&&p.region===publicCity(q.area))&&p.id===q.id&&p.name===q.name&&fitsView(q,p.matched)&&p.reference&&p.xy?.length===2&&
       q.labels.every(label=>p.labels.includes(label)));
     if(!found)return true;
     points.push({...found,labels:q.labels});
@@ -407,6 +428,15 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   for(const q of work){
     if(signal.aborted)break;
     const {name,id,labels,rail}=q;
+    if(q.kind==='busArea'){
+      const city=publicCity(q.area),label=namedBusStop.exec(name)?.[1];
+      if(city&&label&&publicName(label)){
+        const list=await lookup(city+' '+label,false,signal).catch(()=>[]);
+        const pin=busArea(list,name,city);
+        if(pin)points.push({name,labels,...pin});
+      }
+      continue;
+    }
     const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise&&fitsView(q,p.matched));
     if(hit){points.push({name,id,labels,xy:hit.xy,reference:hit.geo||hit.reference,matched:hit.matched});continue}
     if(rail&&matches)await matches;

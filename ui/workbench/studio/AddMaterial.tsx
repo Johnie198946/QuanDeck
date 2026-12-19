@@ -20,7 +20,7 @@ export function AddMaterial({close,save,existing}:{close:()=>void;save:(clip:Cli
       save({id:crypto.randomUUID(),title:href?new URL(href).hostname:memo.trim().slice(0,22),body:memo.trim(),url:href||''});
     }}>
       <header><b>添加素材</b><button type="button" onClick={close} aria-label="关闭" className="qds-icon"><Icon name="close" size={17}/></button></header>
-      <textarea value={memo} onChange={e=>text(e.target.value)} rows={4} maxLength={2000} aria-label="摘录" placeholder="贴一段摘录，记下想参考的细节…"/>
+      <textarea value={memo} onChange={e=>text(e.target.value)} rows={4} maxLength={2000} aria-label="素材内容" placeholder="记下想参考的细节…"/>
       <input type="url" value={url} aria-label="网页链接" onChange={e=>link(e.target.value)} placeholder="粘贴游记、地图或视频链接"/>
       {warning&&<p role="alert">{warning}</p>}
       <footer><span>发送时会一同交给 Agent</span><button type="submit" className="qr-primary-action">添加</button></footer>

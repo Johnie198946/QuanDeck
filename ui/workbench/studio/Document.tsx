@@ -8,7 +8,8 @@ import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDia
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
-import {editStudio,writeStudioText,canSync,type studioJob} from '../../../src/data/studioStore';
+import {documentAppendix} from '../../../src/data/travelStudio';
+import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
 import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {exportStudio} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
@@ -78,7 +79,7 @@ function shortDate(iso:string){return Number(iso.slice(5,7))+' 月 '+Number(iso.
 export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)=>void;undo?:()=>void;quote:(v:string)=>void}){
   const {note,studio,tab,places,plan,result,go,selectDay,ask,busy,open,dates,day,arrange,addMaterial}=useStudio();
   const content=useRef<HTMLElement>(null);
-  const travel=studio.kind==='travel',guide=tab==='guide',ready=!!plan&&(guide||!!result&&canSync(note));
+  const travel=studio.kind==='travel',guide=tab==='guide',ready=!!plan&&(guide||linkedGuide(note));
   const start=plan?.schedule?.startDate;
   const s=result?.shape,changed=plan?dateNotice(plan,result):'';
   const cover=subjectCover(places,studio.seed);
@@ -88,7 +89,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const last=start&&plan&&travelDay(start,plan.days.length-1);
   const range=last&&start?shortDate(start)+' – '+(start.slice(0,7)===last.slice(0,7)?Number(last.slice(8))+' 日':shortDate(last)):'';
   const headline=guide&&plan?plan.title||note.title:note.title;
-  const linked=!!s&&!!plan&&canSync(note)&&!!studio.activePlanId;
+  const linked=linkedGuide(note);
   const tools=useDocumentEdits(linked,undo);
   const {selection}=tools;
   const lead=plan?.preface??(changed?'':s?.answer);
@@ -157,7 +158,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       {note.body!==note.title&&tools.provider(<ResultMarkdown documentBody text={note.body}/>)}
       {!!plan&&<div className="qds-actions"><button type="button" className="qds-action" onClick={()=>go('guide')}>看最新行程与地图 <Icon name="arrow-right" size={13}/></button></div>}
       {!busy&&!studio.generated&&<div className="qds-empty">
-        <button type="button" className="qr-primary-action" onClick={()=>ask(travel?'plan':'write',travel?'把我们的想法和选好的地点排成完整旅行手册。':'按上面的对话整理为完整文档。')}>{travel?'生成旅行手册':'整理成文档'}<Icon name="arrow-right" size={14}/></button>
+        <button type="button" className="qr-primary-action" onClick={()=>ask(travel?'plan':'write',travel?'请结合我的偏好和想去的地点，给出逐日路线建议，供我挑选。':'按上面的对话整理为完整文档。')}>{travel?'让 Agent 建议日程':'整理成文档'}<Icon name="arrow-right" size={14}/></button>
       </div>}
     </>}
   </article>;
@@ -219,28 +220,34 @@ export function Sources({append}:{append:(value:string)=>void}){
   </section>;
 }
 
-export function TextEditor({close,editor,append}:{append?:string;close:()=>void;editor:()=>void}){
+export function TextEditor({close,append}:{append?:string;close:()=>void}){
   const {note,notify}=useStudio();
   const [base]=useState(note);
-  const [title,name]=useState(base.title),[body,change]=useState(base.body+(append||''));
+  const structured=linkedGuide(base),source=structured?documentAppendix(base.studio):base.body;
+  const originalLead=base.projectTripPlan?.preface??base.studio?.turns.find(t=>t.id===base.studio?.activePlanId)?.result?.shape.answer??'';
+  const [lead,intro]=useState(originalLead);
+  const [title,name]=useState(base.title),[body,change]=useState(source+(append||''));
   const [saving,toggle]=useState(false),[issue,warn]=useState(''),[confirm,leave]=useState(false);
-  const dirty=title!==base.title||body!==base.body;
+  const dirty=title!==base.title||body!==source||lead!==originalLead;
   const cancel=()=>dirty&&!confirm?leave(true):close();
-  async function save(deep=false){
+  async function save(){
     if(saving)return;
     toggle(true);
     try{
-      if(dirty)await writeStudioText(base,title.trim()||'未命名笔记',body);
-      close();if(deep)editor();else if(dirty)notify('已保存正文');
+      if(dirty)await (structured?saveGuideText(base,title,lead,body):writeStudioText(base,title.trim()||'未命名笔记',body));
+      close();if(dirty)notify('已保存正文');
     }catch(e){warn(message(e))}finally{toggle(false)}
   }
   return <ModalDialog aria-label="编辑正文" className="qds-modal qds-writing" onDismiss={cancel} busy={saving} initialFocus="textarea">
     <header><strong>编辑正文</strong><DialogCloseButton label="关闭编辑" onClick={cancel}/></header>
     <input aria-label="标题" value={title} onChange={e=>name(e.target.value)}/>
+    {structured&&<div className="qds-guide-editor">
+      <label>导语<textarea aria-label="导语" value={lead} rows={3} onChange={e=>{intro(e.target.value);leave(false)}}/></label>
+      <small>每天的安排在行程卡上调整，保存后会同步到这里。下方是手册末尾的补充内容。</small>
+    </div>}
     <BodyEditor body={body} disabled={saving} travel={note.studio?.kind==='travel'} append={!!append} change={value=>{change(value);leave(false)}}/>
     {issue&&<p role="alert">{issue}</p>}
-    {dirty&&note.projectTripPlan&&<p className="qds-meta">手动编辑后正文独立保存。日程、地图和手册仍同步更新。</p>}
-    <footer><button type="button" className="qds-action" onClick={()=>void save(true)}>{dirty?'保存并打开完整编辑器':'完整编辑器'}</button>
+    <footer>
       <button type="button" className="qds-text" onClick={cancel}>{confirm?'放弃修改':'取消'}</button>
       <button type="button" className="qr-primary-action" disabled={saving} onClick={()=>void save()}>保存</button></footer>
   </ModalDialog>;

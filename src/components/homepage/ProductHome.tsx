@@ -1,6 +1,7 @@
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
+import {travelStage} from '../../data/travelStudio';
 import { dateInZone } from '../../data/timeline';
 import { Icon } from '../ui/Icon';
 import { useKnowledgeLibrary } from '../knowledge/useKnowledgeLibrary';
@@ -146,7 +147,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit, reportOpen, onClo
           <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="document" size={18}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>
           {notes.filter(n=>!n.archivedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,2).map(n=>
             <button type="button" key={n.id} onClick={()=>onOpenIdea(n.id)}><i><Icon name={n.studio?.kind==='travel'?'map':'pencil'} size={17}/></i>
-              <span><small>{n.studio?.kind==='travel'?'旅行手册':n.studio?.format||'最近更新'}</small>{n.title||'无标题笔记'}</span><Icon name="chevron-right" size={14}/></button>)}
+              <span><small>{travelStage(n)||n.studio?.format||'最近更新'}</small>{n.title||'无标题笔记'}</span><Icon name="chevron-right" size={14}/></button>)}
           {!notes.some(n=>!n.archivedAt)&&<button type="button" onClick={onWriteNote}><i><Icon name="pencil" size={17}/></i><span><small>帮你记</small>新建笔记</span><Icon name="chevron-right" size={14}/></button>}
         </nav>
         {showRecap&&<div className="qh-return">{recap}</div>}

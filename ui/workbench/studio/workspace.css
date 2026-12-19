@@ -97,10 +97,8 @@
 .qds-chat .qds-compose .qds-actions{gap:3px;flex-wrap:nowrap;margin-top:2px}
 .qds-chat .qds-compose .qds-text{gap:5px;color:var(--qr-ink);font-weight:560}
 .qds-chat .qds-compose .qds-icon{background:var(--qr-hover);color:var(--qr-ink)}
-.qds-chat .qds-compose .qds-local-draft{margin-inline:9px 4px}
 .qds-compose .qr-primary-action:disabled{background:var(--qr-ink);color:white}
-.qds-chat .qds-quiet{color:#888884;text-align:center;margin:10px 10px 11px;line-height:17px;font-size:11px}
-@container talk (max-width:371px){.qds-chat .qds-compose .qds-local-draft{display:none}.qds-chat .qds-compose .qds-text{padding-inline:4px}}
+@container talk (max-width:371px){.qds-chat .qds-compose .qds-text{padding-inline:4px}}
 @container talk (max-width:300px){.qds-chat .qds-compose .qds-text svg:first-child{display:none}}
 
 /* The document is an editable page. The handbook uses the full reading width. */
@@ -275,4 +273,49 @@
   .qds-slot-more{margin-left:8px}
   .qds-guide-day .qds-slot-info .qds-visual{width:60px;height:50px}
   .qds-guide-day .qds-slot-info{gap:8px}
+}
+
+.qds-chat .qds-quick-tools {display:flex;align-items:center;gap:8px;margin:4px var(--talk-pad) 6px;flex:none}
+.qds-chat .qds-quick-tools .qds-text {font-size:13px;color:var(--qr-accent)}
+.qds-chat form.qds-compose {margin-bottom:16px}
+.qds-work .qds-options button svg {width:15px;height:15px;position:static;flex:none}
+.qds-guide-editor {display:grid;gap:6px;margin:12px clamp(24px,4vw,70px) 0}
+.qds-guide-editor textarea {display:block;border:1px solid var(--qr-line);border-radius:12px;padding:10px 14px;width:100%;resize:vertical;line-height:1.6}
+.qds-guide-editor small {font-size:13px;color:var(--qr-note)}
+
+/* Same rich document tools inside the conversation workspace and focus mode. */
+.qds-work .qds-format-pane {
+  --note-gutter:clamp(16px,4cqw,64px);--sheet-margin:var(--note-gutter);
+  min-height:0;min-width:0;flex:1;background:var(--qr-surface);font:400 14px/1.6 var(--font-sans);
+  overflow:auto;container-type:inline-size;overscroll-behavior:contain
+}
+.qds-scroll:has(>.qds-format-pane){overflow:hidden;display:flex;flex-direction:column}
+.qds-format-pane .qds-format-head {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px var(--note-gutter);border-bottom:1px solid var(--qr-line)}
+.qds-work .qds-format-pane .qd-note-edit {display:block;min-height:70%;max-width:100%;min-width:0;border:none;background:var(--qr-surface);overflow:visible}
+.qds-work .qds-format-pane .qd-note-edit-head {display:flex;gap:10px;align-items:center;padding:16px var(--note-gutter);background:var(--qr-surface);height:auto;flex-wrap:wrap}
+.qds-work .qds-format-pane .qd-note-title {font:650 var(--qd-document-title)/1.4 var(--font-sans);min-width:0;max-width:100%}
+.qds-work .qds-format-pane .qd-note-sticky-header {position:sticky;top:0;background:var(--qr-surface);z-index:5;max-width:100%;margin:0;overflow:visible}
+.qds-work .qds-format-pane .qr-format-dock {position:static;height:auto;margin:0;padding:0 var(--note-gutter)}
+.qds-work .qds-format-pane .qr-format-dock .qd-writer-bar:not([data-floating]) {
+ display:flex;visibility:visible;pointer-events:auto;opacity:1;transform:none;flex-wrap:wrap;position:relative;inset:auto;
+ align-items:center;box-shadow:none;gap:4px;min-height:44px;padding:6px 0;max-width:100%;width:100%;
+ border:0;border-block:1px solid var(--qr-hairline);border-radius:0;background:var(--qr-surface);height:auto
+}
+.qds-work .qds-format-pane .qd-writer-tools {display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.qds-work .qds-format-pane .qd-writer-bar button {flex:none;align-items:center;justify-content:center;font-family:var(--font-sans);color:var(--qr-copy);min-height:30px;min-width:29px;border-radius:8px}
+.qds-work .qds-format-pane .qd-writer-bar button:is(:hover,[aria-pressed="true"]) {background:var(--qr-hover)}
+.qds-work .qds-format-pane .qd-writer-bar .qdh-range {display:inline}
+html[data-workbench=desktop] .qds-work .qds-format-pane .qd-writer-content {width:auto;margin:0;padding:24px var(--note-gutter) 70px;min-height:48vh;font:400 var(--qd-document-size)/1.85 var(--font-sans);color:var(--qr-copy);overflow-wrap:anywhere}
+html[data-workbench=desktop] .qds-work .qds-format-pane .qd-writer-content p {margin-block:0 1em;font:inherit}
+.qds-work .qds-format-pane .qd-writer-content h2 {font-size:21px}
+.qds-work .qds-format-pane .qd-writer-content h3 {font-size:19px}
+.qds-work .qds-format-pane .qd-writer-content table :is(th,td){font:400 14px/1.65 var(--font-sans);padding:9px 12px;text-align:left}
+.qds-work .qds-format-pane .qd-writer-content th {font-weight:600}
+@media (forced-colors:none){
+ html[data-workbench=desktop] .qds-work [contenteditable]:not([contenteditable=false]):is(:focus,:focus-visible),
+ html[data-workbench=desktop] .qds-work .qds-format-pane .qd-note-title:focus,
+ html[data-workbench=desktop] .qds-work .qd-writing .editable:focus,
+ html[data-workbench=desktop] .qds-writing .qdh-edit-body textarea:focus {
+  outline:none;box-shadow:none;caret-color:var(--qr-sienna,#ac4d29)
+ }
 }

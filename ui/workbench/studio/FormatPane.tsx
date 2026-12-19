@@ -1,0 +1,44 @@
+import {useLayoutEffect,useRef} from 'react';
+import {useState,type ReactNode} from 'react';
+import {useWorkdeck} from '../../../src/state/WorkdeckContext';
+import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {Icon} from '../../../src/components/ui/Icon';
+
+export interface FormatSource{
+  pane:ReactNode;
+  flush:()=>Promise<KnowledgeNote|undefined>;
+  preferred:boolean;
+}
+export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;at?:number}){
+  const pane=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    if(at===undefined)return;
+    const id=requestAnimationFrame(()=>{
+      const body=pane.current?.querySelector<HTMLElement>('.qd-writer-content');
+      const target=body?.querySelector<HTMLElement>('[data-note-line="'+at+'"]');
+      if(!target||!body)return;
+      body.focus({preventScroll:true});
+      const anchor=target.querySelector('th,td,li')||target;
+      const r=document.createRange();r.selectNodeContents(anchor);r.collapse(true);
+      const selection=getSelection();selection?.removeAllRanges();selection?.addRange(r);
+      target.scrollIntoView({block:'center',inline:'nearest'});
+    });
+    return ()=>cancelAnimationFrame(id);
+  },[at]);
+  const {toast}=useWorkdeck();
+  const [saving,pending]=useState(false);
+  async function finish(){
+    pending(true);
+    try{
+      if(!await source.flush())throw Error('写下一句话后再保存。');
+      done();
+    }catch(e){toast(e instanceof Error?e.message:'保存失败，请稍后重试','error')}
+    finally{pending(false)}
+  }
+  return <section ref={pane} className="qds-format-pane" aria-label="正文排版">
+    <div className="qds-format-head"><b>编辑正文</b>
+      <button className="qds-action" type="button" disabled={saving} onClick={()=>void finish()}><Icon name="check" size={15}/>{saving?'保存中':'完成'}</button>
+    </div>
+    {source.pane}
+  </section>;
+}

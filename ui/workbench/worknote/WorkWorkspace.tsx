@@ -1,3 +1,5 @@
+import {DocumentImpact} from '../DocumentImpact';
+import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
@@ -19,13 +21,13 @@ import {Projects,message,type Membership} from './Projects';
 import {WorkDialogs} from './WorkDialogs';
 import './worknote.css';
 
-type Tools={progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;editor:()=>void;notes:KnowledgeNote[]};
+type Tools={progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 function draftFor(key:string):ChatDraft{
  try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string')return d}catch{/* Private session. */}
  return {text:''};
 }
-export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools){
+export function WorkWorkspace({note,notes,back,formatting,progressId,openTask}:Tools){
  const {projectSnapshots,toast}=useWorkdeck();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes.filter(m=>m.id!==note.id)),[projectSnapshots,notes,note.id]);
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
@@ -35,6 +37,8 @@ export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
  const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(false);
+ const [format,formattingOpen]=useState(formatting.preferred);
+ const [formatAt,locateFormat]=useState<number>();
  const [width,resize]=useState(0),[tab,sourceTab]=useState(false),[dialog,modal]=useState<DialogType>();
  const [links,values]=useState<WorkLink[]>([]),[cardText,describe]=useState('');
  const [pending,setPending]=useState<Offer>(),[waiting,notify]=useState('');
@@ -180,11 +184,13 @@ export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools
    guard.current=true;
    let clear=false;
    try{
-     const saved=await w.flush();
+     const formatted=format?await formatting.flush():undefined;
+     const saved=formatted||await w.flush();
+     if(formatted&&formatted.revision!==note.revision){formattingOpen(false)}
      const q=d.quote;
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      const table=pending?.data.type==='matrix'?pending.data:undefined;
-     const input=requestWork(saved,dir,d.text.trim(),d.action,cursor,q,w.current.current,table);
+     const input=requestWork(saved,dir,d.text.trim(),d.action,cursor,q,formatted&&formatted.revision!==note.revision?undefined:w.current.current,table);
      if(pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      if(d===draft){update({text:''});clear=true}
      sent.current=Date.now();notify('');returnChat();
@@ -194,7 +200,7 @@ export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools
      alert(e);
    }finally{guard.current=false}
  }
- const leave=(fn:()=>void)=>void w.exclusive(async()=>{await w.flush();if(pending)await storePreview(pending,true);fn()});
+ const leave=(fn:()=>void)=>void w.exclusive(async()=>{if(format)await formatting.flush();await w.flush();if(pending)await storePreview(pending,true);fn()});
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
  return <section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
@@ -206,6 +212,9 @@ export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools
     <span className="grow"/>
     {waiting&&<button className="received" onClick={showNew}><I n="message" size={14}/>查看新回复</button>}
     {!!retries.length&&<button className="received" onClick={()=>open('tasks')}>核对同步 · {retries.length}</button>}
+    <DocumentImpact note={note} dir={dir} paper={format?undefined:paper} busy={!!job||locked}
+      flush={()=>format?formatting.flush():w.flush()} refresh={refs=>saveProject({owner:info.owner,refs})}
+      ask={(text,quote)=>void send({text,action:quote?'rewrite':'draft',quote})}/>
     <small className="saved"><I n={w.fault?'alert':w.status==='保存中'?'clock':'check'} size={14}/>{w.status}</small>
     <Btn i="history" label="版本记录" run={()=>open('history')}/>
     <Btn i={focus?'contract':'expand'} label={focus?'退出专注':'专注写作'} run={()=>{fullscreen(!focus);onChat(false)}} size={17}/>
@@ -221,15 +230,15 @@ export function WorkWorkspace({note,notes,back,editor,progressId,openTask}:Tools
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     <div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/></>}
-    <Paper n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
+    {format?<FormatPane source={formatting} at={formatAt} done={()=>{formattingOpen(false);locateFormat(undefined)}}/>:<Paper format={at=>leave(()=>{locateFormat(at);formattingOpen(true)})} n={n} all={dir.projects} cursor={cursor} setCursor={point} open={open} peek={source} pending={preview} apply={apply} edit={edit}
      title={t=>modify('title',p=>({...p,title:t}),'修改标题')} add={add} remove={remove} quote={q=>{update({...draft,quote:q});askFocus()}} roll={roll}
-     toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>
+     toggle={()=>collapse(false)} solo={solo&&!focus} go={go} suggest={suggest} message={s=>toast(s)} sourceTab={tab} switchSource={sourceTab} selectRef={refQuote}/>}
    </div>
   </div>
   {(dialog==='project'||dialog==='references')&&<Projects current={info} references={dialog==='references'} close={close} save={saveProject} skip={note.id}/>}
   <WorkDialogs dialog={dialog} openTask={openTask&&((project,task)=>leave(()=>{close();openTask(project,task)}))} n={n} close={close} open={open} links={links} go={go} roll={roll} saved={note} retry={id=>void w.exclusive(()=>w.sync(id))}
    cancelDelivery={id=>void changeWork(note.id,v=>{const d=v.deliveries?.[id];if(d&&!d.done)d.cancelled=true}).catch(alert)}
-   withdraw={all=>{close();void w.roll(false,all)}} plain={()=>leave(editor)} suggest={s=>{close();suggest('写进展',s)}}/>
+   withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={s=>{close();suggest('写进展',s)}}/>
   </div>
   {dialog==='cards'&&<SentenceMaker initial={cardText} selection={draft.quote?.range} replaceable={false}
     context={[paper.title,readableDocument(note.body).slice(0,1800),...info.refs.map(v=>v.text)].join('\n').slice(0,4000)}

@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { planningParents } from '../../data/planningImpact';
 import { overviewNodeKey } from '../../data/overviewTree';
 import { taskKey } from '../../data/collaboration';
 import { dateDay, dayText, ganttColumns, planningTask, shiftPlannedTask, type GanttScale, type PlannedTask } from '../../data/projectPlanning';
@@ -19,9 +20,9 @@ function dependencyEffects(row: ProjectTreeRow, next: PlannedTask) {
   const own = ledger[ownKey];
   return Object.values(ledger).filter(other=>other.key!==ownKey && !other.archived).flatMap(other=>{
     const range = planningTask(snapshot,other.taskId,other.workItemId);
-    if(other.dependencies.includes(ownKey) && range.start && next.end && range.start<=next.end)
+    if(planningParents(snapshot,other).includes(ownKey) && range.start && next.end && range.start<=next.end)
       return ['「'+other.title+'」已排在本任务完成之前'];
-    if(own?.dependencies.includes(other.key) && range.end && next.start && next.start<=range.end)
+    if(own&&planningParents(snapshot,own).includes(other.key) && range.end && next.start && next.start<=range.end)
       return ['前置任务「'+other.title+'」尚未排完'];
     return [];
   });
@@ -45,7 +46,7 @@ function dependencyLines(rows:ProjectTreeRow[], first:number, last:number, previ
     const own=ledger?.[taskKey(row.node.taskId,row.node.itemId)];
     const start=dateDay(planned(row).start);
     if (!own||start===undefined||start<first||start>=last) return [];
-    return own.dependencies.flatMap(key=>{
+    return planningParents(row.snapshot,own).flatMap(key=>{
       const source=ledger?.[key];
       if(!source||source.archived) return [];
       const prev=visible.get(overviewNodeKey(row.node.projectId,source.taskId,source.workItemId));

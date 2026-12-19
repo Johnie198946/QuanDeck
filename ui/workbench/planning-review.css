@@ -1,0 +1,24 @@
+dialog.qd-change-review{position:fixed;inset:0;margin:auto;height:fit-content;background:var(--paper,#fff);color:var(--ink,#20201e);width:min(500px,calc(100vw - 30px));overflow:hidden;max-height:min(82dvh,760px);padding:0;border:1px solid #14130f16;box-shadow:0 24px 90px #20201e25;border-radius:20px;font:inherit;font-size:14px}
+dialog.qd-change-review[open]{display:flex;flex-direction:column}
+.qd-change-review::backdrop{background:#28251f2e;backdrop-filter:blur(3px)}
+.qd-change-review>header,.qd-change-review>footer{display:flex;gap:10px;align-items:center;padding:16px 22px;flex-shrink:0}
+.qd-change-review>header{justify-content:space-between}
+.qd-change-review>header h2{font-size:17px;font-weight:650;margin:0}
+.qd-change-review>footer{justify-content:flex-end;flex-wrap:wrap;border-top:1px solid #2221}
+.qd-change-review>footer button,.qd-change-body button{font:inherit;font-weight:560;font-size:13px;padding:8px 14px;border:1px solid #20201e18;border-radius:22px;background:#fff;color:inherit;cursor:pointer}
+.qd-change-review>footer button[data-primary]{background:#1c1c1a;color:white}
+.qd-change-review button:hover{filter:brightness(.93)}
+.qd-change-review button:disabled{opacity:.56}
+.qd-change-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 16px;line-height:1.65;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qd-change-body p{font-size:14px;margin:0 0 12px}
+.qd-change-body .qd-change-note{background:#fdf5ec;border-radius:10px;padding:10px 12px;color:#894825;font-size:13px;margin:10px 0 0}
+.qd-change-row{display:grid;gap:3px;padding:11px 0;font-size:13px;border-top:1px solid #18181512;text-align:left}
+.qd-change-row strong{font-size:14px;font-weight:590}
+.qd-change-row span{color:#726f68}
+.qd-change-row b{color:#286454;font-weight:550}
+.qd-change-row button{justify-self:start;margin-top:5px}
+
+.qds-work button.qd-impact-trigger{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;min-height:30px;color:var(--ink,#222);font:inherit;font-weight:540;font-size:13px;background:transparent;border:0;padding:5px 9px;border-radius:8px;cursor:pointer}
+.qds-work button.qd-impact-trigger:hover{background:#16120c0a}
+.qds-work .qd-impact-trigger i{width:6px;height:6px;border-radius:50%;background:#b55124}
+@media(max-width:900px){.qds-work .qd-impact-trigger svg{display:none}.qds-work button.qd-impact-trigger{padding-inline:5px}}

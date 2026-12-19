@@ -88,6 +88,9 @@ export function travelMapsUrl(origin:MapUrlPoint, destination?:MapUrlPoint,mode:
   const location=(stop:MapUrlPoint)=>{
     // A coordinate inside a station may snap to a shop or restaurant on a
     // different floor. Keep the pin, but open directions to the station itself.
+    // A stop-area pin does not distinguish directions or platforms.
+    if(stop.openSource&&!stop.placeId&&/バス停$/u.test(stop.label.trim()))
+      return [stop.label.trim(),stop.address].filter(Boolean).join(' ');
     if(stop.openSource&&!stop.placeId&&/駅$/u.test(stop.label.trim())){
       const state=stop.address?.replace(/^(?:日本(?:国)?|〒[0-9０-９－ー-]+|[\s,，])+/u,'')
         .match(/^(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];

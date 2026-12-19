@@ -19,7 +19,7 @@ export function PlanPrompt(){
     <p>{studio.favorites.length?studio.favorites.length+' 处想去的地方，会和你之前说的偏好一起考虑。':'可以直接按你的想法安排，也可以先选好地点。'}</p>
     <div className="qds-actions"><button type="button" className="qds-action" onClick={()=>go('explore')}>去探索</button>
       <button type="button" className="qds-action" onClick={dates}>自己选日期</button>
-      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','沿用我们的对话和我想去的地方，排好每天的路线和交通，生成完整旅行手册。')}>生成旅行手册</button></div>
+      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','沿用对话和我想去的地方，先给出逐日路线和交通建议，供我选择。')}>让 Agent 建议</button></div>
   </div>;
 }
 export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number)=>void;index?:number}){
@@ -83,13 +83,15 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
   return <article className="qds-row" data-active={active||undefined} aria-current={active?true:undefined} data-stop={item.id}>
     {notice&&<div className={notice.risk?'qds-risk':'qds-meta'}>{notice.text}</div>}
     <div className="qds-row-main">
-      <div className="qds-time"><b>{time?.start||'待排'}</b><small>{end}</small></div>
+      <button type="button" className="qds-time" aria-label={'调整时间 '+item.title} onClick={()=>arrange(item,day)}><b>{time?.start||'待排'}</b><small>{end}</small></button>
       <div className="qds-axis"><span>{transit?<Icon name={glyph[j.mode]} size={14}/>:i+1}</span></div>
       <div className="qds-row-copy">
         <div className="qds-section-head">
           <button type="button" className="qds-title" onClick={()=>p&&!traffic?open(p):onFocus?onFocus():arrange(item,day)}>{item.title}</button>
           {!!mark&&<small className="qds-meta">{mark}</small>}
         </div>
+        {(item.confirmedBooking||item.timeLocked)&&<small className="qds-meta">{item.confirmedBooking?'已确认预订':'时间已锁定'}</small>}
+        {item.reviewTime&&<small className="qds-risk">时间有变，请复核原备注和费用</small>}
         {transit&&<span className="qds-leg">{modeName[j.mode]}　{[j.from,j.to].filter(Boolean).join(' → ')}</span>}
         {item.body&&<p>{item.body}</p>}
         {row?.fare&&<small>{row.fare}{row.price?.source&&<>　<a href={row.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a></>}</small>}

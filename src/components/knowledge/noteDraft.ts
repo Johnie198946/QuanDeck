@@ -20,7 +20,7 @@ function draftWriter() {
 }
 export class NoteDraftConflictError extends Error {
   constructor(readonly stored: KnowledgeNote) {
-    super('已保存的笔记有变化，你的编辑仍在本机草稿中。');
+    super('笔记有新版本，刚才的修改已保留。请核对两个版本。');
     this.name = 'NoteDraftConflictError';
   }
 }
@@ -205,7 +205,7 @@ export function flushDraft(session: DraftSession, drain = false): Promise<Knowle
         }
         const index = library.notes.findIndex(note => note.id === session.noteId);
         const previous = index < 0 ? undefined : library.notes[index];
-        if (!previous && captured.baseRevision !== undefined) throw new Error('原笔记已不存在，编辑仍在本机草稿中。');
+        if (!previous && captured.baseRevision !== undefined) throw new Error('找不到原笔记，刚才的修改已保留。');
         const note = previous ?? { ...blankNote(session.noteId), createdAt: captured.editedAt };
         const attachments = [...note.attachments, ...captured.incoming.filter(file => !note.attachments.some(item => item.id === file.id))];
         let tableSizes = captured.tableSizes;

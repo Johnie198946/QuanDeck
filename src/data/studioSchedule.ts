@@ -77,6 +77,7 @@ export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
 export function invalidateService(item:TripItem){
   const j=item.journey;
   if(!j)return;
+  if(j.personalFare)j.priorFare={...j.personalFare};
   j.basis='plan';delete j.original;delete j.personalFare;delete j.chosenService;
   if(j.mode!=='visit'){
     if(j.fare)j.fare='调整后需重新询价';
@@ -115,7 +116,7 @@ export function scheduleEntry(plan:TripPlan,item:TripItem,day:number,start:strin
   const existing=plan.days.some(d=>d.items.some(row=>row.id===item.id));
   if(changedTime&&(item.journey?.original||existing))invalidateService(moved);
   if(journey&&item.journey?.personalFare&&(!existing||!changedTime||explicitFare)){
-    journey.personalFare=item.journey.personalFare;
+    journey.personalFare=item.journey.personalFare;delete journey.priorFare;
     const {amount,currency,unit}=journey.personalFare;
     journey.fare=currency+' '+amount.toLocaleString()+' / '+(unit==='car'?'车':'人')+' · 自填';
   }

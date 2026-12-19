@@ -776,3 +776,42 @@ test('repeated walking days need a different stop or an explicit retry, not just
   assert.deepEqual(check(outing('站外雪景构图'),'每天都去站前拍火车'),[]);
   assert.deepEqual(check(outing('站外雪景构图'),'在温泉慢慢休息'),[]);
 });
+
+test('general lookout albums preserve camera labels and keep entrances distinct from viewpoints',async()=>{
+  const origin='https://example.org',url=origin+'/guide.html';
+  const data={sources:[['s','Guide',url]],places:[['v','雪川鉄橋ビューポイント','山川','摄影点','','s','雪川鉄橋ビューポイント']],
+    profiles:[{id:'v',photos:[],links:[],sources:'s'}]};
+  const html='<title>雪川鉄橋の様子</title><h3>2025年2月7日</h3>'+
+    '<img alt="ビューポイントＢ地点からの眺め" src="/scene.jpg"><img alt="ビューポイントD地点の画像" src="/platform.jpg">'+
+    '<img alt="ビューポイント入口の画像" src="/entry.jpg"><img alt="ビューポイントB地点からの階段" src="/stairs.jpg">'+
+    '<img alt="ビューポイントＡ地点の画像" src="https://example.net/no.jpg">';
+  const [x]=await gatherGalleries(data,[],AbortSignal.timeout(3000),()=>{},{page:async page=>({page,html}),
+    picture:async src=>Buffer.from(src),commons:async()=>new Map()});
+  assert.deepEqual(x.photos.map(p=>p.url),['scene','platform','entry'].map(k=>origin+'/'+k+'.jpg'));
+  assert.match(x.photos[0].caption,/B 点.*2025 年 2 月/);
+  assert.match(x.photos[2].caption,/入口/);
+  assert.equal(x.photos.some(p=>p.caption.includes('列车驶过')),false);
+});
+
+test('bus area lookup uses a cited public name and city, never arbitrary event text or a road',async()=>{
+  const stop=(name,id,xy,city='湖都市')=>{
+    const p=geo(name,'海岸県',id,xy,'bus_stop');Object.assign(p.properties,{city,osm_key:'highway'});return p;
+  };
+  const shape={area:'湖都市',profiles:[],places:[],sources:[['s','市公交','https://example.org/bus']],
+    days:[{events:[
+      ['12:10','12:30','bus','不要传出去','湖畔前バス停','山坂バス停','私有备注','','s'],
+      ['12:30','12:40','bus','非引用','東山バス停','西河バス停','','','missing']
+    ]}]};
+  const queries=[];
+  const pins=await publicStops(shape,[],true,japanStation,AbortSignal.timeout(2000),async word=>{
+    queries.push(word);
+    return word.includes('湖畔')?[geo('湖畔前','海岸県',4,[139,35],'attraction'),stop('湖畔前',5,[138,35],'另一市'),
+      stop('湖畔前',6,[139,35]),stop('湖畔前',7,[139.0002,35])]:
+      [stop('山坂',8,[139,35]),stop('山坂',9,[138,35])];
+  });
+  assert.deepEqual(queries,['湖都市 湖畔前','湖都市 山坂']);
+  assert.equal(pins.length,1);
+  assert.ok(pins[0].busArea);
+  assert.equal(pins[0].name,'湖畔前バス停');
+  assert.equal(pins[0].reference,'https://www.openstreetmap.org/node/6');
+});

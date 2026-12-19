@@ -44,7 +44,7 @@ function entries(project:Snapshot,opts:Pick<Props,'origin'|'notes'>,lookup:Retur
   }
   return {project,groups:all,updates,linked};
 }
-function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss}:Props){
+export function ProgressDialog({projects,origin,initial,notes:attached,date,prepare,onDismiss}:Props){
   // The project directory can open this dialog before a notebook is mounted.
   const [restored,setRestored]=useState(emptyNotes);
   useEffect(()=>{

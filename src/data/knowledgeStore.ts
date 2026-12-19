@@ -6,7 +6,7 @@ import { validateTaskAttachments } from './taskAttachments';
 import { checkProgressCorrection, checkProgressMove, type ProgressMove, type ClosingProgress, appendScheduleProgress, relatedScheduleIds } from './scheduleProgress';
 import { matchesDayEnd, resolveNoteTodoDue } from './noteTodoDue';
 import { outcomeUrl, todoLineText, type NoteTodo } from './noteTodos';
-import { checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
+import { checkSlot, checkScheduleEdit, type ScheduleEdit } from './scheduleEdit';
 import { instant } from './timeline';
 import { desktopHost } from '../integration/desktop';
 import { eraseKnowledgeNote, unreferencedNoteFiles, generatedAndOutcomeFileIds } from './deleteKnowledgeNote';
@@ -232,7 +232,9 @@ export async function editScheduleTodo(noteId: string, todoId: string, edit: Sch
     const todo = library.notes.find(note => note.id === noteId)?.todos?.find(item => item.id === todoId);
     if (!todo) throw Error('原笔记中的这条待办已移除');
     const originalTitle = todo.text;
-    checkScheduleEdit(edit, todo.scheduleTitle ?? originalTitle, Date.parse(todo.dueAt));
+    checkScheduleEdit(edit, todo.scheduleTitle ?? originalTitle, Date.parse(todo.dueAt),todo.reservedMinutes);
+    if(edit.reservation)todo.reservedMinutes=edit.reservation.minutes;
+    if(edit.dayEnd)delete todo.reservedMinutes;
     if (edit.title === originalTitle) delete todo.scheduleTitle;
     else todo.scheduleTitle = edit.title;
     if (edit.timeChanged) {
@@ -376,7 +378,8 @@ export async function saveNoteCover(noteId: string, original: string | undefined
   }, noteId);
 }
 
-export async function createScheduleTodo(title: string, date: string, time: string, zone: string, id:string=crypto.randomUUID()) {
+export async function createScheduleTodo(title: string, date: string, time: string, zone: string, id:string=crypto.randomUUID(), reservedMinutes=0) {
+  checkSlot(reservedMinutes,!time);
   const dueAt = instant(time || '24:00', date, zone);
   const text = todoLineText(title);
   if (!text) throw new Error('请填写待办内容。');
@@ -388,7 +391,7 @@ export async function createScheduleTodo(title: string, date: string, time: stri
     const existing=library.notes.find(n=>n.todos?.some(todo=>todo.id===id));
     if(existing){
       const todo=existing.todos!.find(todo=>todo.id===id)!;
-      if(existing.archivedAt||todo.dueAt!==dueAt||todo.text!==text)throw Error('已保存的待办有变化，请从日程中编辑。');
+      if(existing.archivedAt||todo.dueAt!==dueAt||todo.text!==text||(todo.reservedMinutes??0)!==reservedMinutes)throw Error('已保存的待办有变化，请从日程中编辑。');
       noteId=existing.id;
       return;
     }
@@ -397,7 +400,7 @@ export async function createScheduleTodo(title: string, date: string, time: stri
     const body = previous?.body ? previous.body + '\n\n' + title : title;
     const note: KnowledgeNote = previous ? updateNote(previous, { title: previous.title, body }, createdAt) :
       { id: newId, title: '日程待办 · ' + date, body, revision: 1, createdAt, updatedAt: createdAt, attachments: [], expansions: [], history: [] };
-    note.todos = [...(note.todos ?? []), { id, text, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time }];
+    note.todos = [...(note.todos ?? []), { id, text, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time, ...(reservedMinutes&&{reservedMinutes}) }];
     noteId=note.id;
     if (previous) library.notes[index] = note;
     else library.notes.unshift(note);
