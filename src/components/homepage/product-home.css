@@ -84,7 +84,7 @@
   .qh-entry-copy { padding-left:8px; }
 }
 
-/* Keep dashboard typography regular across shared controls and record lists. */
-.qd-product-home .qh-workspace :where(*):not(:where(svg, svg *, dialog, dialog *, .qh-recap-topic b, .qh-recap-topic strong)) {
+/* Expanded dashboards keep regular text. The split overview uses its own type scale. */
+.qd-product-home .qh-workspace:not(:has(> .qh-modules[data-panel-focus=split])) :where(*):not(:where(svg, svg *, dialog, dialog *, .qh-recap-topic b, .qh-recap-topic strong)) {
   font-weight: 400 !important;
 }
