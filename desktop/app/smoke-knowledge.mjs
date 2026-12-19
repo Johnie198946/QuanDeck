@@ -19,9 +19,10 @@ export async function checkKnowledge(store, webContents) {
     }
     throw new Error('笔记安装验证未完成：' + label);
   }
-  const navigate = name => webContents.executeJavaScript(`(() => {
+  const clickNavigation = name => webContents.executeJavaScript(`(() => {
     const label = ${JSON.stringify(name)};
     const drawer = document.querySelector('dialog.qr-desk-drawer[open]');
+    if (drawer?.dataset.closing) return false;
     const button = [...document.querySelectorAll(drawer ? 'dialog.qr-desk-drawer[open] button' : 'nav[aria-label="主导航"] button')]
       .find(item => item.getClientRects().length && (item.getAttribute('aria-label') || item.textContent.trim()) === label);
     if (!button) {
@@ -31,6 +32,18 @@ export async function checkKnowledge(store, webContents) {
     button.click();
     return true;
   })()`);
+  async function navigate(name) {
+    if (!await clickNavigation(name)) return false;
+    // The drawer commits its destination after the closing animation. A fast
+    // save can finish earlier, while the previous editor is still visible.
+    if (name === '帮你想') {
+      await wait(() => webContents.executeJavaScript(`
+        !document.querySelector('dialog.qr-desk-drawer[open]') &&
+        !!document.querySelector('.qi-flow-directory')?.getClientRects().length
+      `), '切换到帮你想并显示画布目录');
+    }
+    return true;
+  }
   const click = (name, scope = 'main') => webContents.executeJavaScript(`(() => {
     const buttons = document.querySelectorAll(${JSON.stringify(scope + ' button')});
     const target = [...buttons].find(item => item.getClientRects().length && (item.getAttribute('aria-label') || item.textContent.trim()) === ${JSON.stringify(name)});
