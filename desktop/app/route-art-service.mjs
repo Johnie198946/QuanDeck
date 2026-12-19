@@ -67,10 +67,12 @@ function initializeLandmarkScenes(database){
   try{
     database.exec('CREATE TABLE landmark_scenes (ref TEXT NOT NULL,place_id TEXT NOT NULL,image_key TEXT NOT NULL,PRIMARY KEY(ref,place_id,image_key))');
     const insert=database.prepare('INSERT OR IGNORE INTO landmark_scenes VALUES(?,?,?)');
+    // Node 22 can finalize a temporary StatementSync while its iterator is
+    // live. Read only recipe metadata here, never the image bytes.
     const rows=database.prepare(`SELECT r.key,r.style,r.parameters,r.identity,l.place_id
       FROM image_recipes r JOIN images i ON i.key=r.key
       LEFT JOIN landmark_refs l ON l.image_key=i.key AND l.place_id<>''
-      WHERE i.kind='landmark'`).iterate();
+      WHERE i.kind='landmark'`).all();
     for(const row of rows){
       const placeId=row.place_id||'';
       const locations=landmarkLocations({identity:row.identity,landmarkPlaceId:placeId});

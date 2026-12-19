@@ -218,6 +218,12 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - `PaperText` 直接编辑标题、导语与当日小标题。组合输入时不截断文字，失焦保存，Esc 恢复。`TransportBoard`、`Budget` 和导出按同一 `tripRows` 读取有效费用。`MapPage` 保留探索筛选和来源视图，地图在同一区域合并拥挤的标签，点选时展开。由 `PlaceMap` 负责底图、缩放和地理坐标转换。
 - 回归覆盖 `tests/travel-studio.test.ts`、`desktop/travel-studio.test.mjs` 和 `desktop/travel-connections.test.mjs`，并从首页验证输入、时间变更、保存重开、既有笔记回退和不同宽度。
 
+### 统一编辑与笔记工具
+
+- 普通笔记和工作笔记的排版模式共用右栏 `FormatPane`。使用 `NoteReading` 的独立正文滚动区与固定标题栏，缩略图、日期、地点、目录、日历、附件、全屏和分享在同一处。沿用既有纸面留白、行内修改标记、待办与附件能力。
+- `ReviewFormatBar` 在右栏常驻，段落样式、一句话成卡与添加组件都只显示一次。Alt + F10 移入工具栏，Esc 回到原选段。其他独立编辑场景保留选区浮动工具。
+- 选段提问、任务回执与地点详情按需在对话位置打开。`StudioInspector` 隐藏下层输入区的交互并保留内容、尺寸和滚动位置。点「返回对话」恢复同一对话，未提交的批注可以再打开继续写。
+
 ### 日程与修改复核
 
 - `WeekSchedule` 从日程面板打开，以当地周一为起点，日期纵排、时间横排。空白处拖动以 15 分钟为步长选择。键盘方向键移动所选区间，Shift 加方向键调整结束时刻。重叠项目分行，过滤条件不会清除与隐藏事项的冲突。未定时事项单列。个人待办可编辑，关联事项从原入口查看和修改。

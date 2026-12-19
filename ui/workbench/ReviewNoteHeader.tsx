@@ -8,13 +8,13 @@ import { Icon } from '../../src/components/ui/Icon';
 import { useReadingDetail } from './ReadingDetailContext';
 import './note-header.css';
 
-export function ReviewNoteLead({ note, prepareCover }: { note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
+export function ReviewNoteLead({ note, prepareCover, compact }: { compact?:boolean; note: KnowledgeNote; prepareCover: () => Promise<KnowledgeNote | undefined> }) {
   const ctx = useReadingDetail();
   return <>
-    <button type="button" className="qr-note-back" aria-label="返回笔记库" title="返回笔记库"
+    {!compact&&<button type="button" className="qr-note-back" aria-label="返回笔记库" title="返回笔记库"
       onClick={() => window.dispatchEvent(new CustomEvent('quandeck:workbench-open-library', { detail: note.id }))}>
       <Icon name="chevron-left" size={15}/>
-    </button>
+    </button>}
     <NoteCoverPicker noteId={note.id} title={ctx?.title || note.title} original={note.coverId}
       header cover={ctx?.cover} prepare={prepareCover}/>
   </>;
@@ -22,7 +22,7 @@ export function ReviewNoteLead({ note, prepareCover }: { note: KnowledgeNote; pr
 
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:string; prepare:()=>Promise<unknown> }) {
+export function ReviewNoteWhen({ note, at, prepare, compact }: { compact?:boolean; note:KnowledgeNote; at:string; prepare:()=>Promise<unknown> }) {
   const ctx = useReadingDetail();
   const place = ctx?.headerPlace;
   const label = place?.label ?? '未记录地点';
@@ -57,7 +57,7 @@ export function ReviewNoteWhen({ note, at, prepare }: { note:KnowledgeNote; at:s
       {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>void apply()}>完成</button></footer>
     </dialog>}
     {ctx?.contents}
-    {ctx?.toggleWriting && <button type="button" className="qr-writing-mode" aria-pressed={ctx.writing}
+    {!compact && ctx?.toggleWriting && <button type="button" className="qr-writing-mode" aria-pressed={ctx.writing}
       aria-label={ctx.writing?'退出专注写作':'专注写作'} title={ctx.writing?'退出专注写作 (Esc)':'专注写作'}
       onMouseDown={event=>{if((document.activeElement as HTMLElement)?.isContentEditable)event.preventDefault();}}
       onClick={ctx.toggleWriting}>

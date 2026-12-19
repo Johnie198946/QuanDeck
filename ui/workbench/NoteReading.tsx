@@ -1,4 +1,5 @@
 import type {GoogleNoteRoute} from '../../src/data/noteMap';
+import {useInspector} from './studio/StudioInspector';
 import {useWritingMode} from './useWritingMode';
 import './note-writing.css';
 import {latestStays,stayOverview} from '../../src/data/maps/stayOverview';
@@ -69,6 +70,7 @@ const contextLabels={work:'工作',map:'地图',story:'叙事地图'};
 const neverAnchors:ReceiptAnchor[]=[];
 const noProjects:{events:ScheduleProgress[]}[]=[];
 type Props={
+  embedded?:boolean;
   work:WorkPanelActions;
   workRequest?:WorkTarget;discussionProjectId?:string;onInsertAnswer:(id:string)=>Promise<void>;onUploadPictures?:(files:File[])=>Promise<OutputAttachment[]>;onCitePicture?:(file:OutputAttachment,info?:PictureInfo)=>Promise<void>;children:ReactNode;header:ReactNode;note:KnowledgeNote;body:string;indexed:boolean;title:string;setTitle:(text:string)=>void;changes:NoteChange[];
   progress:ProgressRow[];projectMarks:{events:ScheduleProgress[]}[];anchors?:ReceiptAnchor[];files:OutputAttachment[];urls:ReadonlyMap<string,string>;projects:Snapshot[];onSavePlace:(previous:ReadingLocation,route:SavedItinerary)=>Promise<void>;stageRouteCard?:(id:string,card:import('../../src/data/maps/noteRouteCards').NoteRouteVersion)=>void;commitPlace:()=>Promise<unknown>;onOpenReceipt:OpenNoteReceipt};
@@ -78,7 +80,7 @@ function FileView({id,file,ready}:{id:string;file:OutputAttachment;ready?:Runtim
   return <><p className="qr-file-meta">{fileSize(file.size)} <button type="button" onClick={()=>void downloadOutputFile(KNOWLEDGE_FILES,file).catch(()=>setError('下载失败，请重试。'))}>下载原件</button></p>
     {error && <p role="alert">{error}</p>}{data ? <div className="qr-reading-file"><PreviewBody data={data}/></div> : !error && <p role="status"><LoadingDots/>正在读取附件…</p>}</>;
 }
-export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
+export function NoteReading({embedded=false,work,workRequest,discussionProjectId,onInsertAnswer,onUploadPictures,onCitePicture,children,header,note,body,indexed,title,setTitle,changes,progress,projectMarks=noProjects,anchors=neverAnchors,files,urls,projects,onSavePlace,stageRouteCard,commitPlace,onOpenReceipt}:Props){
   const trips=useNoteTrips(note,anchors,projects);
   const [isOpen,showTool]=useState(false);
   const workTrigger=useRef<{node:HTMLElement;top:number}|null>(null);
@@ -103,6 +105,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
   const returnToWork=useRef<HTMLElement|null>(null);
   const [shownReceipt,setShownReceipt]=useState<string>();
   const main=useRef<HTMLDivElement>(null),root=useRef<HTMLDivElement>(null);
+  const inspector=useInspector(root,embedded);
   const focusMode=useWritingMode(main);
   const trigger=useRef<HTMLElement|null>(null);
   const caret=useRef<{editor:HTMLElement;range:Range;backward:boolean;scroll:[Element,number][]}|undefined>(undefined);
@@ -197,7 +200,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
   // A scroll must never replace the reader's map, camera or selected stop.
   const focusRoute=selectedRoute ?? (!routes.length&&!hasReceiptMap?commentRoutes[0]?.route:undefined);
   const emptyMap=!sidebarRoutes.length && !focusRoute && !hasReceiptMap && !location.place;
-  const {position,refresh:refreshLocation}=useNoteDeviceLocation(note.id,emptyMap);
+  const {position,refresh:refreshLocation}=useNoteDeviceLocation(note.id,emptyMap&&(!embedded||inspector.visible&&chosenTab==='map'));
   const currentLabel=useMemo(()=>position.status==='ready' ? deviceLocationLabel(position) : '',[position]);
   const mapRows=(!sidebarRoutes.length && !hasReceiptMap && location.place)
     ? [{title:location.place.label,route:{from:location.place,mode:'walking' as const}}] : sidebarRoutes;
@@ -284,6 +287,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
     document.getElementById(id+'-tab-'+which)?.focus({preventScroll:true});
   }
   function showContext(which:typeof tab,source?:HTMLElement) {
+    inspector.open();
     focusMode.exit();
     const fromDetails = source?.closest('.qn-tool-modal');
     if (source && !fromDetails && !contextPane.current?.contains(source)) contextTrigger.current=source;
@@ -407,7 +411,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
       if(isOpen)showTool(false);
       setMapExpanded(false);stopScrollRestore.current?.();focusMode.toggle();
     },filterStays,selectedStay:stays && stays.index!==undefined?stays.list[stays.index]?.name:undefined,routeReader,routeCards:note.routeCards,stageRouteCard,runningTasks,
-    work:{...work,projects,groups,index,note,body,target,thread,turn,active:tab==='work',collapse,panelId:id+'-work-panel'},
+    work:{...work,projects,groups,index,note,body,target,thread,turn,active:inspector.visible&&tab==='work',collapse,panelId:id+'-work-panel'},
     insertCommentAnswer:onInsertAnswer,setCommentRoutes,cover,title,setTitle,configurePlace,commitPlace,updates:edits.length,taskReplies:{rows:inboxRows,locate:locateReceipt,open:openTaskReplies},readReceipt:(row,trigger,mode)=>{
       if(mode==='work')locateReceipt(row.id,trigger);
       else {
@@ -449,7 +453,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
           else if(contextTrigger.current?.isConnected){e.preventDefault();contextTrigger.current.focus({preventScroll:true});}
         }
       }}>
-      <div className="qr-reading-page-head">{header}</div>
+      <div className="qr-reading-page-head">{inspector.header(header)}</div>
       <div className="qr-editor-workspace" ref={split}>
       <div className="qr-editor-columns" data-daily={workDay&&!focusMode.writing||undefined}>
       <div className="qr-reading-main" ref={main} onInputCapture={()=>{caret.current=undefined;}} onClick={e=>{
@@ -495,8 +499,8 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
       }}>{children}</SplitRouteContext.Provider><NoteTripGuides key={note.id} trips={trips}/></div>
       <ExperienceHint host={main} selector=".qd-writer-content" titleSelector=".qd-note-title" text={body} title={title} sourceId={note.id} disabled={isOpen}/>
       {indexed && <ReadingUpdateMarks host={main} body={body} updates={inlineEdits} openKey={isOpen && view.kind==='updates'?view.pin:undefined} open={(pin,el)=>open({kind:'updates',line:pin.line,pin:pin.key,updateIds:pin.ids},el)}/>}
-      <aside ref={contextPane} className="qr-note-context" data-detail={tab==='work'&&hasDetail||undefined} data-context={tab} data-stays={!!stays || undefined} data-stay-open={!!stays && !!manualMapView?.stayList || undefined} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记工作与地图">
-        <ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>
+      {inspector.layer(<aside ref={contextPane} className="qr-note-context" data-detail={tab==='work'&&hasDetail||undefined} data-context={tab} data-stays={!!stays || undefined} data-stay-open={!!stays && !!manualMapView?.stayList || undefined} data-guide={showingGuide || undefined} data-map-expanded={mapExpanded && tab==='map' || undefined} aria-label="笔记工作与地图">
+        {!embedded&&<ReadingDrawerResize layout={split} drawer={contextPane} kind="context"/>}
         <div className="qr-context-bar">
           <div className="qr-context-switch" role="tablist" aria-label="笔记辅助内容">
             {contextTabs.map((which,index)=><button type="button" key={which} role="tab" id={id+'-tab-'+which}
@@ -512,7 +516,7 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
                   default:return;
                 }
                 event.preventDefault();chooseContext(next);focusContext(next);
-              }}>{contextLabels[which]}</button>)}
+              }}>{embedded&&which==='work'?'批注与任务':contextLabels[which]}</button>)}
           </div>
           {tab==='story' && <div className="qr-story-controls" ref={setStoryControls}/>}
           {tab==='work'&&<button type="button" className="qn-work-add-note" aria-label="添加批注" title="为选段或整篇笔记添加批注"
@@ -524,11 +528,11 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
             <button className="qr-context-back" type="button" onClick={returnToMap}><Icon name="chevron-left" size={14}/>返回地图</button>}
         </div>
         <div ref={panel} role="tabpanel" tabIndex={0} id={id+'-work-panel'} className="qn-work" aria-labelledby={id+'-tab-work'} hidden={tab!=='work'}>
-          <NoteWorkPanel key={note.id}/>
+          <NoteWorkPanel compact={embedded} key={note.id}/>
         </div>
         <div role="tabpanel" tabIndex={0} className="qr-context-map" id={id+'-map-panel'} aria-labelledby={id+'-tab-map'} hidden={tab!=='map'}>
           {stays && <StayNavigation {...stays}/>}
-          <ReadingMapSurface visible={tab==='map'} key={note.id}>
+          <ReadingMapSurface visible={inspector.visible&&tab==='map'} key={note.id}>
           <div className="qr-context-map-frame" data-room-view={stays?.rooms || undefined} data-with-guide={showingGuide || undefined}>
             {emptyMap ? position.status==='ready'
               ? <DeviceLocationMap fix={position} label={currentLabel} refresh={refreshLocation}/>
@@ -544,10 +548,10 @@ export function NoteReading({work,workRequest,discussionProjectId,onInsertAnswer
           {tab==='map' && showingGuide && mapView && <ReadingPlacePanel {...mapView}/>}
         </div>
         <div className="qr-context-story" role="tabpanel" id={id+'-story-panel'} aria-labelledby={id+'-tab-story'} hidden={tab!=='story'}>
-          <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body} visible={tab==='story'}
+          <NoteStoryMap key={note.id} main={main} note={note} title={title} body={body} visible={inspector.visible&&tab==='story'}
             discussionProjectId={discussionProjectId} saveDraft={commitPlace} controls={storyControls}/>
         </div>
-      </aside>
+      </aside>)}
       </div>
       </div>
       {isOpen&&<NoteToolDialog key={view.kind} caption={view.kind==='calendar'?'笔记日历':view.kind==='messages'?'任务回执':labels[view.kind]}

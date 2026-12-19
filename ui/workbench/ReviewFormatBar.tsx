@@ -12,8 +12,33 @@ export function ReviewFormatBar({ children }: { children: ReactNode }) {
     const editor = shell?.querySelector<HTMLElement>('.qd-writer-content');
     const header = shell?.closest('.qpa-workspace')?.querySelector<HTMLElement>('.qpa-bar') ??
       shell?.closest('.qr-reading-layout')?.querySelector<HTMLElement>('.qr-reading-page-head') ?? shell?.querySelector<HTMLElement>('.qd-note-edit-head');
-    if (shell?.closest('.qds-format-pane')) return;
     if (!design || !bar || !shell || !editor || !header) return;
+    if (shell.closest('.qds-format-pane')) {
+      // The integrated toolbar stays put. Give keyboard users the same
+      // shortcut without invoking floating positioning or hiding controls.
+      let range:Range|undefined;
+      const move=(event:KeyboardEvent)=>{
+        if(event.defaultPrevented||event.isComposing)return;
+        if(event.altKey&&event.key==='F10'&&editor.contains(document.activeElement)){
+          const sel=window.getSelection();
+          range=sel?.rangeCount?sel.getRangeAt(0).cloneRange():undefined;
+          event.preventDefault();
+          bar.querySelector<HTMLElement>('button:not(:disabled)')?.focus({preventScroll:true});
+        }else if(event.key==='Escape'&&bar.contains(document.activeElement)&&!bar.querySelector(':popover-open')){
+          event.preventDefault();
+          event.stopPropagation();
+          editor.focus({preventScroll:true});
+          if(range&&editor.contains(range.commonAncestorContainer)){
+            const sel=window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+          range=undefined;
+        }
+      };
+      shell.addEventListener('keydown',move);
+      return ()=>shell.removeEventListener('keydown',move);
+    }
 
     let frame = 0;
     let ownedRange: Range | undefined;

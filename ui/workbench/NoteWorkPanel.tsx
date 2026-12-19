@@ -64,7 +64,7 @@ interface Props extends WorkPanelActions {
   note:KnowledgeNote;body:string;
 }
 
-export function NoteWorkPanel(){
+export function NoteWorkPanel({compact=false}:{compact?:boolean}){
   const reading=useReadingDetail()!;
   const {work}=reading;
   const {target,index,note,body,projects,groups,todos,dispatched,onOpen,onNew,onRecall,onEdit,onComplete,linked,prepare}=work;
@@ -129,12 +129,13 @@ export function NoteWorkPanel(){
   },[work.turn?.id,currentKey,work.active,target?.exact]);
   const filterLabel={all:'全部任务',attention:'待处理 '+attention,text:'有结果'} as const;
   return <div className="qn-work-content" ref={root}>
-    {!tasks.length&&!todos.length&&!questions.length&&!manual.length&&!pending.length&&!extra.length&&!composing&&<div className="qn-work-lead">
+    {!tasks.length&&!todos.length&&!questions.length&&!manual.length&&!pending.length&&!extra.length&&!composing&&(compact?
+      <p className="qds-inspector-hint">选中正文中的一段文字，可以在这里写批注、提问或发任务。</p>:<div className="qn-work-lead">
       <div><h2>{body.trim()?'接着这篇笔记':'先记下一个想法'}</h2>
         <p>{body.trim()?'选段提问，或直接发任务':'自由写，也可以从提纲开始'}</p>
       </div>
       <ProgressTrail key={note.id} done={0} total={0} projectId={note.id}/>
-    </div>}
+    </div>)}
     <NoteWorkStart key={dispatchId} {...work}/>
     {composing&&<div data-work-current="" className="qn-work-compose">
       {target.id==='annotation'?<WorkAnnotation key={JSON.stringify(target.selection)} selection={target.selection}/>:

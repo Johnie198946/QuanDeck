@@ -43,6 +43,7 @@ import { expandListMarker, paintFormat, sampleFormat, selectedParagraphStyle, ty
 type PictureLayout = (images: string[]) => string;
 
 type WriterOptions = NoteLineActionProps & {
+  unifiedToolbar?:boolean;
   onSendCard?:(selection:NoteSelection,body:string)=>Promise<string|undefined>;
   insertedAnswers: NoteExpansion[];
   ideaActions?: IdeaCardActions;
@@ -268,7 +269,7 @@ function blankWritingLine(root: HTMLElement, y: number) {
   return edge;
 }
 
-export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
+export function NoteWriter({ unifiedToolbar, onCardSaved,onSendCard,revisionHistory, insertedAnswers, ideaActions, projects,uploadBlockImage,tableSizes, children, progressRows, noteId, uploadedIds, files, incoming, focusOnMount, text, indexedText, refreshIndex, disabled, imageUrls, draftFiles, onEdit, onSelection, editor, onAttach, onChoosePicture, onTranscript, todos, targetTodo, targetLine, targetQuote, targetSelection, onAddTodo, onEditTodo, onRemoveTodo, onCompleteTodo, onSendLine }: WriterOptions) {
   const readingDetail = useReadingDetail();
   const answerStarts = useMemo(() => new Set(insertedAnswers.map(answer=>answer.answer.trim().split('\n',1)[0])), [insertedAnswers]);
   const legacyRoutes = useMemo(() => legacyAnswerRoutes(insertedAnswers), [insertedAnswers]);
@@ -863,6 +864,9 @@ export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAns
     else if (plain) { document.execCommand('insertText', false, plain); capture(); }
   }
 
+  const componentButton=<button type="button" className="qdh-add-component" disabled={disabled} title="添加组件" aria-label="添加组件"
+    onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}>
+    <Icon name="plus" size={14}/>添加组件</button>;
   return <>
     <div className="qd-note-sticky-header" ref={pinnedHeader}>
       {children}
@@ -874,7 +878,7 @@ export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAns
         </div>
         <div className="qd-writer-tools">
           {textStyles()}
-          <CardButton open={cards.open} disabled={disabled} compact/>
+          <CardButton open={cards.open} disabled={disabled} compact={!unifiedToolbar}/>
           {([['bold', '加粗', 'B'], ['italic', '斜体', 'I'], ['strikeThrough', '删除线', 'S']] as const).map(([command, label, glyph]) =>
             <button key={command} type="button" aria-pressed={formatState[command]} className={'qd-writer-' + command} aria-label={label} title={label} onMouseDown={event => event.preventDefault()} onClick={() => format(command)}>{glyph}</button>)}
         </div>
@@ -885,6 +889,7 @@ export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAns
         <NoteInsertMenu onPlace={readingDetail ? placeWriter.open : undefined} disabled={disabled} onPicture={onChoosePicture} onAttach={onAttach} onTranscript={onTranscript}
           onLink={() => { setLink(''); setLinkError(false); requestAnimationFrame(() => linkField.current?.focus()); }}
           onTable={insertTable} onRule={insertRule}/>
+        {readingDetail&&unifiedToolbar&&componentButton}
         <NoteTableTools root={content} disabled={disabled} save={capture}/>
       </ReviewFormatBar>
       {link !== undefined && <form className="qd-writer-link" onSubmit={event => {
@@ -928,10 +933,9 @@ export function NoteWriter({ onCardSaved,onSendCard,revisionHistory, insertedAns
         if (dropped.length) draftFiles(dropped,range);
         else insertLinkCard(url,range);
       }}>
-    {readingDetail&&<div className="qdh-writer-actions" role="toolbar" aria-label="文档工具栏">
+    {readingDetail&&!unifiedToolbar&&<div className="qdh-writer-actions" role="toolbar" aria-label="文档工具栏">
       {textStyles()}<CardButton open={cards.open} disabled={disabled}/>
-      <button type="button" disabled={disabled} title="添加组件" aria-label="添加组件" onMouseDown={e=>e.preventDefault()} onClick={e=>showBlocks(lastRange.current,e.currentTarget)}>
-        <Icon name="plus" size={14}/>添加组件</button>
+      {componentButton}
     </div>}
     <div ref={content} className="qd-writer-content qd-answer-content" role="textbox" aria-label="笔记正文" aria-multiline="true"
       aria-readonly={disabled} tabIndex={0} contentEditable={!disabled} suppressContentEditableWarning

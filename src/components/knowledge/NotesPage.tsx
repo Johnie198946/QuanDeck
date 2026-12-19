@@ -150,6 +150,7 @@ function useImageUrls(noteId:string, files:OutputAttachment[], sheet: React.RefO
   return urls;
 }
 
+import {InspectorActions} from '../../../ui/workbench/studio/StudioInspector';
 import {StudioWorkspace} from '../../../ui/workbench/studio/StudioWorkspace';
 import {inStudio} from '../../data/studioStore';
 
@@ -161,11 +162,11 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const session = useMemo(() => noteDraftSession(note, isSaved, initialDraft?.text), [note.id]);
   const beganVisit = useRef(false);
   useLayoutEffect(() => {
-    if (!embedded && !beganVisit.current) {
+    if (!beganVisit.current) {
       beginNoteEditVisit(session);
       beganVisit.current = true;
     }
-  }, [session, embedded]);
+  }, [session]);
   const view = useSyncExternalStore(session.observe, () => session.view);
   const saved = view.saved ?? (isSaved ? note : undefined);
   const requests = useNoteQuestions(session);
@@ -716,14 +717,14 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   const changes = useMemo(() => noteChanges(readingNote), [readingNote]);
   const issue = message || view.error;
   const liveAnswerStatus = (answerId:string) => <NoteAnswerStatus session={session} answerId={answerId} imageUrls={imageUrls} noteId={note.id} files={currentFiles}/>;
-  const readingLayout=!embedded && document.documentElement.dataset.workbench === 'desktop';
+  const readingLayout=document.documentElement.dataset.workbench === 'desktop';
   useNoteTabPosition(shell,readingLayout);
   const noteHeader=(<header className="qd-note-edit-head qd-detail-titlebar" onBlur={event=>{
       const next=event.relatedTarget;
       if(readingLayout && next instanceof Node && !event.currentTarget.contains(next) && !shell.current?.contains(next))record();
     }}>
         <div className="qd-note-header-start">
-        {document.documentElement.dataset.workbench === 'desktop' && !embedded && <ReviewNoteLead note={isSaved ? note : saved ?? note} prepareCover={async () => {
+        {readingLayout && <ReviewNoteLead compact={embedded} note={isSaved ? note : saved ?? note} prepareCover={async () => {
           const stored = await flushDraft(session, true);
           return !stored && !isSaved && !session.discarded ? note : undefined;
         }}/>}
@@ -758,7 +759,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
             }}>用当前草稿更新已核对版本</button></details>}
         </div>
         </div>
-        {document.documentElement.dataset.workbench === 'desktop' && !embedded && <ReviewNoteWhen note={readingNote} at={saved?.updatedAt ?? note.createdAt} prepare={()=>flushDraft(session,true)}/>}
+        {readingLayout && <ReviewNoteWhen compact={embedded} note={readingNote} at={saved?.updatedAt ?? note.createdAt} prepare={()=>flushDraft(session,true)}/>}
         <div className="qd-note-header-end">
         {readingLayout && !embedded && <ProgressButton projects={projects} notes={library.notes} origin={{kind:'note',noteId:note.id}} prepare={()=>flushDraft(session,true)}/>}
         <NoteReader tableSizes={view.tableSizes} noteId={note.id} title={view.title} body={view.body}
@@ -769,6 +770,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
             <path d="M9 8H5v13h14V8h-4M12 14V2m-4 4 4-4 4 4"/>
           </svg>
         </button>
+        {embedded&&<InspectorActions/>}
         </div>
       </header>);
   const [drafting,setDrafting]=useState<ActiveNoteQuestion>();
@@ -833,7 +835,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       action="discard" onClose={()=>chooseDisposal(undefined)}/>}
     {completion&&<TaskDispositionDialog snapshot={completion.snapshot} taskId={completion.task.id}
       action={completion.done?'reopen':'complete'} onClose={()=>chooseCompletion(undefined)}/>}
-    <NoteWriter revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
+    <NoteWriter unifiedToolbar={embedded} revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
       busy,
       sending:(id,text)=>requests.some(r=>r.ideaId===id && r.state.status!=='failed' && r.question.trim()===text),
       ask:({id,question})=>{
@@ -975,7 +977,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {document.documentElement.dataset.workbench !== 'desktop' && !!changes.length && <ChangeLog changes={changes} />}
   </section>;
   const saveReadingDraft=useCallback(()=>flushDraft(session,true),[session]);
-  const layout=readingLayout ? <NoteReading work={{
+  const layout=readingLayout ? <NoteReading embedded={embedded} work={{
       answers:storedAnswers??[],revisionEdit,ideaRuns,
       selection:passage&&!passage.receipt&&!passage.pictures?passage.selection:undefined,
       onOpenAnswer:id=>{setDrawerPassage(undefined);followUp(undefined);dismissPassage();setIdeaRequest(undefined);setIdeaAnswer({id});},

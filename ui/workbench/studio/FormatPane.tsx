@@ -2,6 +2,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {useState,type ReactNode} from 'react';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
+import {EditingControls} from './StudioInspector';
 import {Icon} from '../../../src/components/ui/Icon';
 
 export interface FormatSource{
@@ -36,9 +37,9 @@ export function FormatPane({source,done,at}:{source:FormatSource;done:()=>void;a
     finally{pending(false)}
   }
   return <section ref={pane} className="qds-format-pane" aria-label="正文排版">
-    <div className="qds-format-head"><b>编辑正文</b>
-      <button className="qds-action" type="button" disabled={saving} onClick={()=>void finish()}><Icon name="check" size={15}/>{saving?'保存中':'完成'}</button>
-    </div>
-    {source.pane}
+    <EditingControls.Provider value={<button className="qds-action" type="button" disabled={saving}
+      onClick={()=>void finish()}><Icon name="check" size={15}/>{saving?'保存中':'完成'}</button>}>
+      {source.pane}
+    </EditingControls.Provider>
   </section>;
 }

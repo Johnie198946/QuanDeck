@@ -187,9 +187,32 @@ export async function checkKnowledge(store, webContents) {
     return bounds.bottom >= innerHeight - 1 && editor.contains(bottom) && parseFloat(getComputedStyle(editor).paddingBlockEnd) >= 1000;
   })()`);
   await wait(canvasReachesBottom, '短笔记正文可直接点到窗口底部');
+  const splitEditor = () => webContents.executeJavaScript(`(() => {
+    const body = document.querySelector('.qds-format-pane [aria-label="笔记正文"]');
+    const chat = document.querySelector('.qds-chat [aria-label="继续梳理"]');
+    const bar = document.querySelector('.qds-format-pane .qd-writer-bar');
+    const tools = document.querySelector('.qds-format-pane [aria-label="笔记批注与地图"]');
+    return !!body && !!chat && !!tools && tools.getAttribute('aria-expanded') === 'false' &&
+      chat.getBoundingClientRect().right < body.getBoundingClientRect().left && !chat.closest('[inert]') &&
+      !document.querySelector('.qr-note-context')?.getClientRects().length && !bar?.inert &&
+      ['段落样式','一句话成卡','添加组件'].every(name=>
+        document.querySelectorAll('.qds-format-pane button[aria-label="' + name + '"]').length===1) &&
+      ['加粗','格式刷','项目符号','编号列表'].every(name =>
+        bar?.querySelector('button[aria-label="' + name + '"]')?.getClientRects().length);
+  })()`);
+  await wait(splitEditor, '直接进入左侧对话、右侧可编辑正文和完整工具栏');
+  await wait(() => webContents.executeJavaScript(`(() => {
+    const body=document.querySelector('[aria-label="笔记正文"]');
+    body.focus();
+    body.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',altKey:true,bubbles:true,cancelable:true}));
+    if(!document.activeElement?.closest('.qd-writer-bar'))return false;
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    return document.activeElement===body && getComputedStyle(body).outlineStyle==='none';
+  })()`), '键盘进入工具栏并返回正文，无黑色输入框');
+  await wait(() => click('笔记批注与地图'), '打开按需使用的笔记工具');
   const workSelected = () => webContents.executeJavaScript(`(() => {
     const tabs = [...document.querySelectorAll('.qr-context-switch [role="tab"]')];
-    return tabs.map(tab => tab.textContent.trim()).join('|') === '工作|叙事地图|地图' &&
+    return tabs.map(tab => tab.textContent.trim()).join('|') === '批注与任务|叙事地图|地图' &&
       tabs[0].getAttribute('aria-selected') === 'true' && !!document.querySelector('.qn-work:not([hidden])');
   })()`);
   await wait(workSelected, '工作栏和地图入口');
@@ -202,7 +225,14 @@ export async function checkKnowledge(store, webContents) {
   await wait(() => webContents.executeJavaScript(`document.activeElement?.matches('.qn-work [aria-label="批注内容"]')`), '工作栏内直接写批注');
   await wait(workSelected, '批注仍在工作栏');
   await wait(canvasReachesBottom, '写批注时正文仍能点到底部');
+  await webContents.executeJavaScript("document.execCommand('insertText',false,'核对入口')");
+  await wait(() => click('返回对话', '.qds-inspector'), '保留未提交的批注');
+  await wait(splitEditor, '对话和工具栏恢复');
+  await wait(() => click('笔记批注与地图'), '重新展开批注');
+  await wait(() => webContents.executeJavaScript(`document.querySelector('.qds-inspector:not([hidden]) [aria-label="批注内容"]')?.value==='核对入口'`), '未提交的批注没有丢失');
   await wait(() => click('取消', '.qn-work-annotation'), '取消批注并保留原文');
+  await wait(() => click('返回对话', '.qds-inspector'), '从批注回到原对话');
+  await wait(splitEditor, '关闭工具后右侧正文和对话保持可用');
   await wait(() => click('查看日历'), '从笔记页眉打开日历');
   await wait(() => webContents.executeJavaScript(`!!document.querySelector('dialog.is-calendar:modal .qn-note-days') &&
     !document.querySelector('.qr-reading-aside')`), '日历独立显示，侧栏抽屉已移除');
