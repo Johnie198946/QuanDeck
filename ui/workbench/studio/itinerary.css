@@ -82,6 +82,19 @@
 .qds-atlas .qds-unknown{position:absolute;left:15px;top:66px;background:var(--qr-surface);border-radius:17px;box-shadow:var(--qds-shadow);font-size:12px}
 .qds-unknown summary{padding:6px 12px}.qds-unknown>div{max-height:28dvh;overflow:auto;padding:4px 12px 9px}
 .qds-unknown a{display:block;margin:4px 0}
+.qds-atlas .qds-unknown{max-width:min(calc(100% - 78px),306px);overflow-wrap:anywhere}
+.qds-single-pin[open]{width:min(245px,38%);padding:5px}
+.qds-single-pin summary{font-weight:600;cursor:pointer}
+.qds-single-pin>div{padding:2px;max-height:min(34dvh,calc(100dvh - 367px))}
+.qds-single-pin>div>div,.qds-single-pin button{display:flex;align-items:center;gap:5px;min-width:0}
+.qds-single-pin button{font-size:12px;text-align:left;flex:1;padding:7px;gap:8px;border-radius:11px}
+.qds-single-pin :is(button:hover,button[aria-pressed=true]){background:var(--qr-hover)}
+.qds-single-pin b{border-radius:50%;width:21px;height:21px;display:grid;place-items:center;background:var(--qr-copy);color:var(--qr-surface);flex:none;font-size:11px}
+.qds-single-pin button>span{min-width:0}
+.qds-single-pin button strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:580}
+.qds-single-pin button small{font-size:11px;color:var(--qr-muted)}
+.qds-single-pin a{font-size:16px;padding:4px 7px}
+@container paper (max-width:620px){.qds-single-pin[open]{width:228px}}
 @container paper (max-width:533px){
  .qds-map-card .qds-card-link .qds-visual{width:54px;height:47px}
  .qds-map-card,.qds-map-card .qds-card-link{gap:7px}
@@ -211,6 +224,7 @@
 .qds-modal.qds-budget h3{font-size:18px;font-weight:650;margin:18px 0 10px}
 .qds-modal.qds-budget h3:first-child{margin-top:0}
 .qds-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
+.qds-totals .qds-total-line{color:var(--qr-muted);font-size:12px;line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;padding-top:6px;font-variant-numeric:tabular-nums}
 .qds-totals>div{background:#f7f7f6;padding:14px;border-radius:14px;display:grid;font-size:19px}
 .qds-budget small{font-size:12px;color:var(--qr-note);display:block;font-weight:460}
 .qds-budget details{border-bottom:1px solid var(--qds-line);overflow-wrap:anywhere}

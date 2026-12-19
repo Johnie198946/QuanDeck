@@ -14,6 +14,32 @@ const html=`<html><script>1本前 2019年01月01日(日) 12:00 出発</script>
   乗車券 1,300円 特別料金 1,210円 カレンダーに登録
   09:12発 東岸 時刻表 地図 ＪＲ海辺新幹線 自由席 [発] 4 番線 [着] 2 番線
   10:05着 西岸(北県) 時刻表 地図</html>`;
+test('shared terminals use the operator from explicit directions without disclosing text',()=>{
+  const rail=event('10:45','11:25','前往机场');
+  rail[4]='中心駅';rail[5]='羽田空港第3ターミナル駅';
+  const transfer=['10:10','10:30','walk','换乘京急','中心駅','中心駅','按标识步行，不要发送我的备注。'];
+  const resolve=(prev=transfer)=>stationQuery(rail,day,japanStation,[],'',prev);
+  const dest=p=>new URL(p.url).searchParams.get('to');
+  assert.equal(dest(resolve()),'羽田空港第3ターミナル(京急)');
+  assert.doesNotMatch(JSON.stringify(resolve()),/备注|步行/);
+  assert.equal(dest(resolve([...transfer.slice(0,5),'别处駅'])),'羽田空港第3ターミナル');
+  assert.equal(dest(resolve(['08:00','08:10',...transfer.slice(2)])),'羽田空港第3ターミナル');
+  rail[6]='留意京急和东京单轨站台不同。';
+  assert.equal(dest(resolve()),'羽田空港第3ターミナル');
+  rail[6]='不用京急。搭乘单轨。';
+  assert.equal(dest(resolve(null)),'羽田空港第3ターミナル(東京モノレール)');
+  rail[6]='选停靠机场的京急上行列车。';
+  assert.equal(dest(resolve(null)),'羽田空港第3ターミナル(京急)');
+});
+test('platform entry for photography is priced separately from a ride',()=>{
+  const row=['10:00','10:50','visit','拍火车','東駅','東駅','核对进站条件','','','reference','入站费用待查',''];
+  const shape={start:day,places:[],profiles:[],sources:[],days:[{events:[row]}]};
+  assert.equal(budgetTasks(shape,{})[0].label,'東駅 · 站台票');
+  row[10]='站外拍摄，无需进站费';
+  assert.equal(budgetTasks(shape,{}).length,0);
+  row[10]='入場券 160円';
+  assert.equal(budgetTasks(shape,{})[0].category,'ticket');
+});
 const q=stationQuery(event(),day,japanStation),location=[{name:'西岸駅',region:'北県'}];
 const options=readRailChoices(html,q,location);
 

@@ -16,7 +16,7 @@ function viewTimes(body,begin,finish){
 // Keep the current visit distinct from plans for tomorrow and from
 // disclaimers that a station arrival is not a bridge passage.
 export function railPhotoVisit(title,detail,place){
- const withoutNegative=s=>s.replace(/(?:不以|不按|不用).{0,12}(?:站|桥梁|过桥).{0,12}(?:作为|当作|推断|代替)(?:拍摄|拍车|摄影)时[间刻]|(?:不安排|不承诺|不打算|不用|不|无需|放弃|取消)拍(?:摄|到)?(?:进出站)?(?:列车|火车|火車|车)/g,'');
+ const withoutNegative=s=>s.replace(/(?:不以|不按|不用).{0,12}(?:站|桥梁|过桥).{0,12}(?:作为|当作|推断|代替)(?:拍摄|拍车|摄影)时[间刻]|(?:不安排|不预设|不计划|不承诺|不打算|不用|不|无需|放弃|取消)(?:专门)?拍(?:摄|到)?(?:进出站)?(?:列车|火车|火車|车)(?!站)/g,'');
  const subject=withoutNegative(String(title||''));
  const now=withoutNegative(String(detail||'').normalize('NFKC')).split(/[。；，,;\n]/).filter(line=>
    !/(?:明天|明早|翌日|明晨|隔天|次日|第二天|明日|为下次|前一晚|昨日|昨天)/.test(line)&&
@@ -30,7 +30,7 @@ export function railPhotoVisit(title,detail,place){
  if(/过桥|桥梁|橋梁|大桥|铁桥|观景台|撮影地点|ビューポイント|ビュースポット/.test(subject+' '+place)||
    /拍.{0,8}(?:大桥|铁桥|桥梁|橋梁)|过桥|桥上列车|桥梁通过|橋梁通過/.test(now))return {type:'passage',now};
  if(/车站|站房|站前|站内|站台|站边|月台|站外|进站|出站|ホーム/.test(active)||/(?:駅|站)$/.test(place)){
-   if(!/拍车|拍.{0,8}(?:火车|列车|火車)|列车摄影|铁道摄影|进站.{0,4}摄影|离站.{0,4}摄影/.test(active))return;
+   if(!/拍车(?!站)|拍.{0,8}(?:火车|列车|火車)(?!站)|列车摄影|铁道摄影|进站.{0,4}摄影|离站.{0,4}摄影/.test(active))return;
    return {type:'station',now};
  }
  return {type:'passage',now};

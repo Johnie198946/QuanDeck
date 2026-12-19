@@ -6,6 +6,16 @@ import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
 import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode} from '../travelStudio';
 
+// Group warnings without disturbing the sequence on a loop or return leg.
+export function pendingLocations(stops:GoogleNotePoint[]){
+  const unique:{point:GoogleNotePoint;count:number}[]=[];
+  for(const point of stops){
+    const known=unique.find(x=>sameMapPlace(x.point,point));
+    if(known)known.count++;
+    else unique.push({point,count:1});
+  }
+  return unique;
+}
 function shortWalk(a:GoogleNotePoint,b:GoogleNotePoint){
   if(a.lat==null||a.lon==null||b.lat==null||b.lon==null)return false;
   return Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos(Math.PI*a.lat/180))<.008;

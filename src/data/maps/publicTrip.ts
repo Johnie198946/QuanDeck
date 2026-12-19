@@ -60,6 +60,14 @@ export async function publicPath(path:PublicPath):Promise<PublicPath>{
   return {...path,points:result,schematic:false};
 }
 
+// A hotel shown twice is still one marker. Keep the missing stop and
+// both visits visible even when we cannot yet draw a path between them.
+export function singlePinJourney(route:GoogleNoteRoute){
+  if(!route.showSequence||!route.legs?.length||routeStops(route).some(p=>p.placeId))return false;
+  const {pins,missing,paths}=publicTripLayers(route);
+  return pins.length===1&&missing.length>0&&!paths.length;
+}
+
 // Without coordinates only the recorded stop order is known. Do not infer a
 // connection between days, a distance, a travel mode or the shape of a road.
 export function stopSequence(route:GoogleNoteRoute){

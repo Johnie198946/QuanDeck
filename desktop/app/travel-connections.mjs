@@ -22,14 +22,35 @@ const lineOK=(line,text)=>{
 };
 const dayOf=(start,i)=>new Date(Date.parse(start+'T12:00Z')+i*86400000).toISOString().slice(0,10);
 
-export function stationQuery(row,day,normalize,places=[],departure=''){
+// Some shared terminals use different platforms and fares. The Agent may
+// identify the operator in the directions to the station rather than the leg
+// title. Extract a fixed operator name locally. Never send the directions.
+function terminalOperator(row,previous){
+  const from=endpoint(row[4]);
+  const linked=['visit','walk'].includes(previous?.[2])&&endpoint(previous[5])===from&&
+    minute(previous[1])<=minute(row[0])&&minute(row[0])-minute(previous[1])<=45;
+  const evidence=[row[6],...(linked?[previous[3],previous[6]]:[])].filter(Boolean);
+  const found=new Set();
+  for(const candidate of evidence){
+    for(const phrase of norm(candidate).split(/[。；;!?！？\n]/)){
+      if(/不(?:走|乘|搭|坐|用|选|含|使用|要|是|建议)|勿|无需|并非|避免|错过|误乘|取消|停运|备选|替代|可改|改乘|另选|別途/.test(phrase))continue;
+      if(monorail.test(phrase))found.add('モノレール');
+      if(/京急|京浜急行|keikyu/i.test(phrase))found.add('京急');
+    }
+  }
+  return found.size===1?[...found][0]:'';
+}
+
+export function stationQuery(row,day,normalize,places=[],departure='',previous){
   if(row?.[2]!=='train'||!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(minute(row[0]))||!Number.isFinite(minute(row[1])))return;
   // Do not send hotel names, contact details, remarks, IDs or arbitrary input.
   const names=[row[4],row[5]].map(n=>endpoint(normalize(n,places)));
   if(names[0]===names[1]||names.some(s=>!/^[一-鿿々ヶぁ-んァ-ヶー0-9]{1,18}$/u.test(s)||
     /酒店|餐厅|大厦|住所|ホテル|旅館|宿泊|待定|待查|未定|不明|住处|附近|民宿|我家|集合|预留|公司|自宅|^\d+$/.test(s)))return;
-  const text=[row[3],row[4],row[5]].join(' ');
-  const carrier=operatorOf(text);
+  const title=[row[3],row[4],row[5]].join(' ');
+  const shared=names.some(s=>/^羽田空港第\dターミナル$/.test(s));
+  const carrier=operatorOf(title)||(shared?terminalOperator(row,previous):'');
+  const text=carrier&&!operatorOf(title)?title+' '+carrier:title;
   const queries=names.map(s=>{
     if(!/^羽田空港第\dターミナル$/.test(s))return s;
     return carrier==='モノレール'?s+'(東京モノレール)':carrier==='京急'?s+'(京急)':s;
@@ -148,10 +169,10 @@ export async function datedRailSearch(days,start,places,normalize,read,signal,pr
   let extra=0;
   for(const [i,d] of days.entries())for(const [k,event] of (d.events||[]).entries()){
     if(event?.[2]!=='train'||tasks.length>=32)continue;
-    const query=stationQuery(event,dayOf(start,i),normalize,places);
+    const query=stationQuery(event,dayOf(start,i),normalize,places,'',d.events[k-1]);
     if(!query)continue;
     const time=extra<6&&afterBreak(d.events[k-1],event);
-    const early=time&&stationQuery(event,query.day,normalize,places,time);
+    const early=time&&stationQuery(event,query.day,normalize,places,time,d.events[k-1]);
     if(early)extra++;
     tasks.push({i,k,query,early});
   }

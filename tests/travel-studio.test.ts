@@ -6,11 +6,11 @@ import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,s
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
   draftDayLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
-import {dailyJourney,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
+import {dailyJourney,pendingLocations,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
-import {publicTripLayers,usableOpenPoint,stopSequence} from '../src/data/maps/publicTrip';
+import {publicTripLayers,usableOpenPoint,stopSequence,singlePinJourney} from '../src/data/maps/publicTrip';
 import {onward,tripChecks} from '../src/data/studioConnections';
-import {budgetFor,checkedService} from '../src/data/studioBudget';
+import {budgetFor,checkedService,categoryTotals} from '../src/data/studioBudget';
 import {mapRequest} from '../src/data/maps/documentMapRoutes';
 import {availableTime,overlaps,plannedVisits,routeArrival,scheduleEntry,rideConflict,reviseRide} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
@@ -59,6 +59,30 @@ async function run(){
   assert.equal(planIntent('冬天去日本玩几天，先聊聊有哪些地方值得去'),false);
   assert.equal(planIntent('帮我查2月14日的机票'),false);
   assert.equal(travelDay(start,1),'2030-05-01');assert.equal(travelDay(undefined,2),'');
+  const unresolved=[{label:'观景台入口'},{label:'同名站',address:'南站'},{label:'观景台入口'},{label:'同名站',address:'西站'}];
+  assert.deepEqual(pendingLocations(unresolved).map(x=>x.count),[2,1,1]);
+  assert.equal(unresolved.length,4);
+  const stationOnly=structuredClone(data);
+  stationOnly.shape.days[0].events=[
+    ['09:20','10:00','visit','拍车站建筑','东岸駅','东岸駅','站房外观，本段不预设拍摄列车。','A','s','plan','',''],
+    ['12:30','13:10','visit','列车摄影','东岸駅','东岸駅','拍摄发车。','A','s','plan','入站费用待查','']];
+  stationOnly.review={issues:[],changed:[],done:true,left:stationOnly.shape.days[0].events.map(e=>({
+    kind:'stationPhoto',day:1,why:'「'+e[3]+'」需要到发时间',level:3}))};
+  const stationPlan=planFromResult(stationOnly);
+  const alertsAtStation=tripChecks(stationPlan,stationOnly);
+  assert.deepEqual(alertsAtStation.filter(x=>x.why.includes('到发时间')).map(x=>x.why),['「列车摄影」需要到发时间']);
+  const ticketRows=()=>budgetFor(stationPlan,stationOnly).missing.filter(x=>x.category==='ticket');
+  const gate=ticketRows()[0];
+  assert.equal(gate.label,'东岸駅 · 站台票');
+  stationOnly.budget={prices:[],missing:[gate],passes:[]};
+  assert.equal(ticketRows().length,1);
+  stationOnly.budget={prices:[{...gate,unit:'person',currency:'JPY',low:160,high:160,note:'站台票',source:src}],missing:[],passes:[]};
+  assert.equal(ticketRows().length,0);
+  const quoted=stationOnly.budget.prices[0];
+  const sampleCosts=[quoted,{...quoted,category:'ride' as const,low:300,high:380},
+      {...quoted,currency:'HKD'},{...quoted,unit:'room' as const}];
+  assert.deepEqual(categoryTotals(sampleCosts,quoted).map(t=>[t.category,t.low,t.high]),[['ride',300,380],['ticket',160,160]]);
+  assert.equal(categoryTotals(sampleCosts,sampleCosts[2]).length,0);
   const venue=structuredClone(data);
   venue.shape.days[0].events=[['10:00','11:00','visit','日归泡汤','公园','公园','','C','s','plan','','']];
   venue.shape.profiles[2].admission={start:'12:30',end:'20:00',last:'19:00',closed:[3],count:2,operator:true};
@@ -131,6 +155,11 @@ async function run(){
   const snowView={...bridge.profile.photos[1],caption:'积雪季节从乙观景点看到的景色',url:'https://example.org/scene.jpg'};
   bridge.profile.photos.push(snowView);
   assert.equal(subjectCover([bridge],'想拍火车、看雪')?.photo.url,snowView.url);
+  const archiveView={...bridge,tripMonth:2,profile:{...bridge.profile,photos:[
+    {...snowView,caption:'从机位拍摄的桥梁 · 2025 年 5 月',url:'https://example.org/late.jpg'},
+    {...snowView,caption:'从机位望去 · 2025 年 2 月 9 日 记录',url:'https://example.org/arch.jpg'}]}};
+  assert.equal(subjectCover([archiveView],'拍火车')?.photo.url,'https://example.org/arch.jpg');
+  assert.equal(subjectCover([{...archiveView,tripMonth:5}],'拍火车')?.photo.url,'https://example.org/late.jpg');
   const terminal={...bridge,kind:'机场',profile:{...bridge.profile,photos:['出发厅','抵达后去检票口','入境大堂','航站楼外观'].map((caption,i)=>({...snowView,caption,url:'https://example.org/'+i}))}};
   assert.deepEqual(activityPhotos(terminal,'入境及提取行李').map(v=>v.caption),['入境大堂','航站楼外观']);
   assert.equal(activityPhotos(terminal,'出境值机')[0].caption,'出发厅');
@@ -364,6 +393,14 @@ async function run(){
     legs:[{from:0,to:1,mode:'walking' as const}]};
   assert.equal(printTrip({...offline,showSequence:false}),'');
   assert.deepEqual(stopSequence(offline).map(p=>p.via),['','步行','']);
+  const single={...offline,from:railPin,stops:[railPin,unknown,railPin]};
+  assert.equal(singlePinJourney(single),true);
+  assert.equal(singlePinJourney({...single,legs:[]}),false);
+  assert.equal(singlePinJourney({...single,stops:[railPin,unknown,{...railPin,lon:134}]}),false);
+  const repeated=printTrip(single,{day:1,rows:[0,1,3]});
+  assert.match(repeated,/当日停靠顺序图/);
+  assert.equal((repeated.match(/<a href="#day1-item/g)||[]).length,3);
+  assert.match(repeated,/步行 · 待定位/);
   const sequence=printTrip(offline,{day:3,rows:[1,3,7]});
   assert.match(sequence,/当日停靠顺序图/);
   assert.equal((sequence.match(/<a href="#day3-item/g)||[]).length,3);

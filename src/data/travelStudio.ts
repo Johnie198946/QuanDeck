@@ -102,7 +102,7 @@ export interface Studio {
 }
 export type StudioPlace={
   key:string; name:string; local:string; region:string; kind:string; summary:string;
-  pinLabel?:string; profile:TravelProfile; point:GoogleNotePoint; sources:TravelSource[]; turn:string; at:string; rounds?:string[];
+  pinLabel?:string; tripMonth?:number; profile:TravelProfile; point:GoogleNotePoint; sources:TravelSource[]; turn:string; at:string; rounds?:string[];
 };
 export const modeName:Record<JourneyMode,string>={visit:'游玩',train:'铁路',bus:'巴士',walk:'步行',car:'驾车',bike:'骑行',flight:'飞机',boat:'船'};
 export const travelIntent=(s:string)=>/旅行|旅[游遊]|行程|出游|自由行|游玩|怎么玩|攻略|值得去|好玩的地方|去哪玩|哪里玩|温泉旅馆|怎么换乘|巴士时刻|时刻表|滑雪场|拍火车|泡温泉|几个景点|景区|车次|机票|订酒店|去.{1,16}(?:玩|游|旅行|拍雪|度假|[一二三四五六七八九十\d]天)|itinerary|vacation|trip to/i.test(s);
@@ -145,6 +145,8 @@ function withVerifiedPoint(current:StudioPlace,prior:StudioPlace):GoogleNotePoin
 }
 export function studioPlaces(studio:Studio):StudioPlace[] {
   const unique=new Map<string,StudioPlace>();
+  const start=studio.dates?.start||planResult(studio)?.shape.start;
+  const tripMonth=start?Number(start.slice(5,7)):undefined;
   for(const {result} of [...studio.turns].reverse()){
     if(!result)continue;
     for(const place of resultPlaces(result)){
@@ -168,7 +170,8 @@ export function studioPlaces(studio:Studio):StudioPlace[] {
       unique.set(place.key,place);
     }
   }
-  return Array.from(unique.values(),place=>{
+  return Array.from(unique.values(),raw=>{
+    const place=tripMonth?{...raw,tripMonth}:raw;
     const lead=place.profile.photos.length>1&&subjectCover([place],studio.seed)?.photo;
     if(!lead||lead===place.profile.photos[0])return place;
     return {...place,profile:{...place.profile,photos:[lead,...place.profile.photos.filter(p=>p!==lead)]}};
@@ -356,7 +359,11 @@ export function subjectCover(places:StudioPlace[],seed:string){
       /秋景|夏景|春景|夏の|春季|夏季|秋季|红叶|紅葉|樱花|autumn|spring|summer/i.test(description)?-8:0:0;
     const view=/从.{0,22}(?:望去|看到|远眺|拍摄|拍到|眺望)|俯瞰|远眺|全景|眺め|から望む|望む風景|view from|panorama/i.test(description);
     const train=/过桥列车|列车过桥|驶过|通过列车|列車通過|を渡る|train crossing/i.test(description);
-    const score=seasonal+(view?3.8:0)+(train&&/车|鉄|铁/.test(intent)?4.5:0)+goals.reduce((n,[,pattern],j)=>n+(pattern.test(subject)?Math.max(1,6-j*1.8):0),0)
+    // Use a dated picture from the requested month over another season.
+    // A date is evidence of the month only. Never label it as snow.
+    const month=Number(photo.caption.match(/(?:^|\D)(?:20\d\d\s*年\s*)?(1[0-2]|0?[1-9])\s*月/)?.[1]);
+    const sameMonth=p.tripMonth&&month===p.tripMonth?5:0;
+    const score=seasonal+sameMonth+(view?3.8:0)+(train&&/车|鉄|铁/.test(intent)?4.5:0)+goals.reduce((n,[,pattern],j)=>n+(pattern.test(subject)?Math.max(1,6-j*1.8):0),0)
       +(/拍车|拍火车|拍列车|铁道摄影|铁路摄影|拍.{0,4}火车/.test(intent)&&/桥梁|橋梁|桥上|列车|列車|铁道|鉄道|铁路|铁路摄影|火车|火車/.test(subject)?3:0)
       +(/摄影|景|公园|湖|桥|橋|海/.test(p.kind)?1.4:0)-(/站|駅|机场|交通/.test(p.kind)?2:0)
       +((intent.includes(p.name)||p.local&&intent.includes(p.local))?4:0)

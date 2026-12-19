@@ -12,9 +12,18 @@ const pathOnly=(s,p)=>{try{let u=new URL(s,p);return u.origin===home&&/^\/(\d{4}
 const jp=x=>String(x||'').normalize('NFKC').replace(/[\x00-\x1f<>{}/\\|[\]?#@]/g,'').slice(0,58).trim();
 const min=x=>/^\d\d:\d\d$/.test(x)?Number(x.slice(0,2))*60+Number(x.slice(3)):NaN;
 const clean=s=>jp(s).replace(/\s+/g,'').replace(/(?:駅|站)$/u,'');
+
+// Fixed public tourism publisher, like railway timetables. Only article
+// numbers obtained from this trip's sources or the same guide may be read.
+// No guessed page IDs, cookies, third-party redirects, search or login paths.
+const guideArticle=/^https:\/\/www\.town\.mishima\.fukushima\.jp\/site\/kankou\/[0-9]{1,10}\.html$/;
+export async function tourismArticle(url,signal){
+ if(typeof url!=='string'||!guideArticle.test(url))return;
+ return {page:url,html:await publicText(url,5100,signal)};
+}
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!guideArticle.test(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{

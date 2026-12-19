@@ -147,6 +147,9 @@ export function planAudit(plan,request,evidence={}){
    }else if(photo?.type==='passage'){
     const key=(i+1)+':'+(e[7]||e[5]||e[3]);
     const pass=photoWindow(photo.now,e[0],e[1]);
+    if(from!=null&&to!=null&&to-from>=150&&/雪|冬|严寒|结冰/.test(request+body)&&
+      !/取暖|暖房|保暖|避寒|折返休息|中途下山|缩短停留|躲雪/.test(e[6]))
+      put('outdoor',i,'「'+e[3]+'」连续户外 '+(to-from)+' 分钟。先尝试推迟上山，保留架机时间；若需中途回室内取暖用餐，逐段计入折返和再次架机，或只保留一班。',4);
     if(/道の駅|道之驿|游客中心|遊客中心|停车场|駐車場|登山口/.test(e[5])&&!/展望台|摄影点|撮影地|ビューポイント|机位/.test(e[5]))
      put('viewpoint',i,'「'+e[3]+'」终点是入口或停车处。分开标明步行起点、实际拍摄点、走回接车处的时间，查不到机位坐标时不要以入口代替。',3);
     if(pass&&!pass.warn&&(e[7]||e[5])){

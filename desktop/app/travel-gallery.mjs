@@ -1,7 +1,7 @@
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
 import {propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
-import {commonsPictures,safePhoto,sameGallerySubject} from './travel-evidence.mjs';
+import {commonsPictures,safePhoto,sameGallerySubject,tourismArticle} from './travel-evidence.mjs';
 import {createHash} from 'node:crypto';
 
 const plain = s=>String(s??'').replace(/<[^>]*>/g,' ').replace(/&amp;|&#38;/gi,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
@@ -25,6 +25,8 @@ function viewpoint(place){
   for(const raw of [place[6],place[1]]){
     const item=normalize(raw).match(/^(.{3,60}?)(ビューポイント|ビュースポット|展望台|撮影ポイント|观景台|观景点|摄影点|机位|viewpoint)([a-z0-9])(?:地点|点|号机位)?$/i);
     if(item)return {stem:item[1],marker:item[2],letter:item[3]};
+    const entry=normalize(raw).match(/^(.{3,60}?)(ビューポイント|ビュースポット|展望台|撮影ポイント|观景台|观景点|摄影点)(入口|入り口)$/);
+    if(entry)return {stem:entry[1],marker:entry[2],letter:entry[3],entry:true};
   }
 }
 function viewList(record,spot,month){
@@ -48,20 +50,32 @@ function viewList(record,spot,month){
     }
   }
   const photos=[],seen=new Set();
-  for(const [tag] of clean.matchAll(/<img\b[^>]{1,3700}>/gi)){
+  let date;
+  for(const [tag,y,m,d] of clean.matchAll(/<(?:p|h[2-6]|time)\b[^>]*>\s*(?:<[^>]+>\s*){0,3}(20\d\d)年\s*(\d{1,2})月\s*(\d{1,2})日|<img\b[^>]{1,3700}>/gi)){
+    if(y){
+      date=+m>=1&&+m<=12&&+d>=1&&+d<=31?{year:y,month:+m,day:+d}:undefined;
+      continue;
+    }
     const a=attrs(tag),alt=normalize(a.alt||a.title);
     const origin=spot.marker+spot.letter;
-    if(!alt.includes(origin)||!/^(?:地点|点)?(?:から|より|望去|眺望|拍摄)/.test(alt.split(origin)[1])||
-        /案内|入口|進入|階段|标牌|路标|地图|地図|足元|通行|工事|標識|看板/.test(alt)||parseInt(a.width)<200||parseInt(a.height)<135)continue;
+    const tail=alt.split(origin)[1];
+    if(tail===undefined||(spot.entry?!/^(?:の)?(?:画像|写真)?\d*$/.test(tail):!/^(?:地点|点)?(?:から|より|望去|眺望|拍摄)/.test(tail))||
+        (!spot.entry&&/入口|進入/.test(alt))||/案内|階段|标牌|路标|地图|地図|足元|通行|工事|標識|看板/.test(alt)||
+        parseInt(a.width)<200||parseInt(a.height)<135)continue;
     const url=absolute(a['data-src']||a.src,page);
     if(!url||new URL(url).origin!==source.origin||!/\.(jpe?g|webp|png)$/i.test(url)||reject.test(url))continue;
-    const scene=/列車|鉄道|列车|線通過|列車通過/.test(alt)?'列车驶过':'从机位望去';
-    const angle=alt.replace(/(?:の)?(?:画像|写真)\d*$/,'');
+    const scene=spot.entry?'步道入口':/列車|鉄道|列车|線通過|列車通過/.test(alt)?'列车驶过':'从机位望去';
+    const stamp=date?date.year+' 年 '+date.month+' 月 '+date.day+' 日':'';
+    const angle=stamp+alt.replace(/(?:の)?(?:画像|写真)\d*$/,'');
     if(seen.has(angle))continue;
     seen.add(angle);
-    photos.push({url,page,credit:source.hostname,caption:scene,score:scene==='列车驶过'?4:1});
+    // A dated entry identifies the archive day, not snow or a train.
+    const dim=key=>parseInt(a[key]||a.style?.match(new RegExp(key+'\\s*:\\s*([0-9]+)px','i'))?.[1]);
+    const wide=dim('width')>dim('height');
+    const score=(scene==='列车驶过'?4:1)+(month&&date?.month===month?6:0)+(wide ? 0.5 : 0);
+    photos.push({url,page,credit:source.hostname,caption:scene+(stamp?' · '+stamp+' 记录':''),score});
   }
-  return {gallery,archive,photos:photos.slice(0,6)};
+  return {gallery,archive,photos:photos.sort((a,b)=>b.score-a.score).slice(0,6)};
 }
 async function gatherViews(found,reads,month,page,signal){
   const jobs=found.filter(x=>viewpoint(x.p)).slice(0,5);
@@ -86,14 +100,15 @@ async function gatherViews(found,reads,month,page,signal){
       const item=viewList(await load(past.archive),spot,month);
       if(item)records.push(item);
     }
-    const photos=records.flatMap(v=>v.photos).sort((a,b)=>b.score-a.score).map(p=>({...p,caption:x.p[1]+' · '+p.caption}));
+    const photos=records.flatMap(v=>v.photos).sort((a,b)=>b.score-a.score).slice(0,5)
+      .map(p=>({...p,caption:x.p[1]+' · '+p.caption}));
     x.candidates.unshift(...photos);
     x.views=photos;
   });
 }
 // An article may mention an entire region. A generic thumbnail only belongs to
 // this point when the page itself is about it. On lists require matching alt text.
-export function pagePhotos({html,page},place) {
+export function pagePhotos({html,page}={},place) {
   if(!html || !publicLink(page)) return [];
   const names=[place[6],place[1]].map(normalize).filter(k=>k.length>=2);
   const relevant=t=>names.some(n=>normalize(t).includes(n));
@@ -325,13 +340,17 @@ export function scenePhoto(media,place){
   // coordinates must never replace the entrance or camera position.
   return {...v,scene:true,xy:undefined};
 }
+async function galleryPage(url,signal){
+  return await tourismArticle(url,signal)??readPhotoPage(url,signal);
+}
 export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
-  {page=readPhotoPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery}={}) {
+  {page=galleryPage,picture=travelPicture,commons=commonsPictures,album=readPropertyGallery}={}) {
   const found=shape.places.slice(0,24).map(p=>{
     const [id,,,,,,,,,url,origin]=p;
     const profile=shape.profiles.find(x=>x.id===id);
     const ids=new Set([profile?.sources,p[5]].join(',').split(','));
-    const links=[origin,...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]),...profile?.links?.map(t=>t[1])||[]];
+    const refs=shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]);
+    const links=[origin,...(viewpoint(p)?refs:[]),...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...refs,...profile?.links?.map(t=>t[1])||[]];
     const catalog=[...new Set(links.map(propertyGallery).filter(Boolean))].slice(0,2);
     const sites=[...new Set([...catalog,...links].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,5);
     const wiki=media.find(v=>v.id===id&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]))||scenePhoto(media,p);

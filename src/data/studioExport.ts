@@ -6,7 +6,7 @@ import {publicImageLink} from './outcomePictures';
 import {travelMapsUrl} from './travelRoute';
 import {tripChecks} from './studioConnections';
 import {tripRows,csvTravel,byItem,type TripTable} from './studioTable';
-import {money,priceBasis,expenseType,sumExpenses} from './studioBudget';
+import {money,priceBasis,expenseType,sumExpenses,categoryTotals} from './studioBudget';
 
 const esc=(s?:string)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const link=(name:string,href:string)=>publicImageLink(href)?'<a rel="noreferrer" href="'+esc(href)+'">'+esc(name)+'</a>':esc(name);
@@ -19,7 +19,8 @@ function costIndex({ledger:{prices,missing,totals,passes}}:TripTable){
     '<details><summary>逐段核对</summary>'+p.details.map(r=>'<small>'+esc(r.day)+' · '+esc(r.label)+'　'+r.low.toLocaleString()+'　'+(r.included?'覆盖':'另付')+'</small>').join('')+'</details>'+
     p.windows.map(w=>'<small>'+esc(w.start)+' 至 '+esc(w.end)+' · '+w.count+' 段 · 覆盖 '+esc(p.currency)+' '+w.covered.toLocaleString()+' · 另付 '+w.extra.toLocaleString()+' · 共 '+w.withPass.toLocaleString()+' · 比单买 '+(w.ratio>0?'+':'')+(w.ratio*100).toFixed(1)+'%</small>').join('')+'</details>').join('');
   return '<aside class="ledger"><b>费用参考</b>'+
-    totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔</p>').join('')+
+    totals.map(x=>'<p>'+esc(money(x))+' / '+priceBasis[x.unit]+'　'+x.count+' 笔</p>'+
+      categoryTotals(prices,x).map(t=>'<small>'+expenseType[t.category]+' · '+t.count+' 笔　'+esc(money(t))+'</small>').join('')).join('')+
     '<small>分币种、按计费单位小计。待询价、通票备选和自选消费未计入。</small>'+comparison+
     (missing.length?'<details><summary>待询价 · '+missing.length+' 项</summary>'+
       missing.map(r=>'<a href="#day'+r.i+'">'+esc(r.day)+' · '+expenseType[r.category]+' · '+esc(r.label)+'</a>'+(r.lead?'<small>'+esc(r.lead)+' '+(r.leadUrl?link('参考 ↗',r.leadUrl):'')+'</small>':'')).join('<br>')+'</details>':'')+'</aside>';

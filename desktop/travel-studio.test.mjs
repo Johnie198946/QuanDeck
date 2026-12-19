@@ -455,12 +455,21 @@ test('train photography checks distinguish a station from a bridge, tomorrow and
   assert.deepEqual(audit('温泉休息','住客泡汤。次日要拍桥梁列车，记得预约车辆。','宿'),[]);
   assert.deepEqual(audit('拍车','上行 10:17 到，10:19 发。只供站内拍车参考，不是桥梁通过时间。'),[]);
   assert.deepEqual(audit('拍站房','站前拍摄不等于桥梁拍摄。'),[]);
+  assert.deepEqual(audit('站房摄影','拍站房及雪景；此段不预设拍摄列车。'),[]);
+  assert.deepEqual(audit('拍车站建筑','只拍入口和站内建筑；此段不安排拍车。'),[]);
+  assert.deepEqual(audit('拍火车站外观','在广场摄影。'),[]);
+  assert.deepEqual(audit('拍车站内列车','找好角度。'),['stationPhoto']);
+  assert.deepEqual(audit('站房摄影','还要拍进站的火车。'),['stationPhoto']);
   assert.deepEqual(audit('车站列车摄影','列车 11:01 到站。'),['stationPhoto']);
   assert.deepEqual(audit('站内拍车','10:10 咖啡店开门，列车时间待核。'),['stationPhoto']);
   assert.deepEqual(audit('拍列车','10:07 到站。','山中桥梁机位'),['passage']);
   assert.deepEqual(audit('拍列车','上行 10:22 过桥。','山中桥梁机位'),[]);
   assert.deepEqual(audit('拍摄大桥与列车','下行 10:04 过桥。','观景台'),['shootSetup']);
   assert.deepEqual(audit('拍摄大桥与列车','上行 10:55 过桥。','观景台'),['passage']);
+  const exposed=event('10:30','14:00','visit','拍桥上列车','上行 12:45 过桥，最迟 13:40 下山。');
+  exposed[4]=exposed[5]='远山桥梁机位';
+  const cold=()=>planAudit({...base,days:[day('拍摄',[exposed])]},'拍火车、看雪').some(v=>v.kind==='outdoor');
+  assert.ok(cold());exposed[6]+=' 暖房取暖后再上山，折返步行 45 分钟。';assert.ok(!cold());
   const again=event('11:30','12:30','visit','拍摄列车过桥','待核');
   again[5]='桥梁机位';
   assert.deepEqual(planAudit({...base,days:[day('第一天',[again]),day('重拍',[again])]},'拍火车').filter(v=>v.kind==='passage').map(v=>v.day),[1,2]);
@@ -605,6 +614,29 @@ test('same-publisher view gallery uses the named position, matching month and cr
   requests.length=0;
   assert.equal((await run())[0].photos.length,0);
   assert.deepEqual(requests,[root]);
+});
+
+test('same month photo records preserve the viewpoint, date, trailhead and publisher',async()=>{
+  const {tourismArticle}=await import('./app/travel-evidence.mjs');
+  for(const url of ['https://www.town.mishima.fukushima.jp/site/kankou/123.html?q=4',
+     'https://www.town.mishima.fukushima.jp/elsewhere/123.html','https://example.com/site/kankou/12.html'])
+    assert.equal(await tourismArticle(url,AbortSignal.abort()),undefined);
+  const shape={start:'2030-02-06',sources:[['s','Guide','https://example.org/guide.html']],
+    places:[['v','观景台','北县','摄影点','','s','雪川鉄橋ビューポイント B地点'],
+      ['e','山脚','北县','登山口','','s','雪川鉄橋ビューポイント入口']],
+    profiles:['v','e'].map(id=>({id,sources:'s',photos:[],links:[]}))};
+  const guide='<h1>雪川鉄橋</h1><p>2029年1月5日</p><img alt="ビューポイントＢ地点からの眺めの画像1" src="/jan.jpg">'+
+    '<p>2029年2月11日</p><img alt="ビューポイントＢ地点からの眺めの画像1" src="/feb11.jpg">'+
+    '<img alt="ビューポイント入口の画像" src="/base.jpg"><img alt="ビューポイントＢ地点への階段の画像" src="/wrong.jpg">'+
+    '<p>2029年2月8日</p><img alt="ビューポイントＢ地点からの眺めの画像1" style="height:400px; width:600px" src="/feb8.jpg">'+
+    '<img alt="ビューポイントC地点からの眺めの画像" src="/other.jpg">';
+  const [spot,trail]=await gatherGalleries(shape,[],AbortSignal.timeout(1000),()=>{},
+    {page:async page=>({page,html:guide}),picture:async url=>Buffer.from(url),commons:async()=>new Map()});
+  assert.deepEqual(spot.photos.map(p=>p.url.split('/').at(-1)),['feb8.jpg','feb11.jpg','jan.jpg']);
+  assert.match(spot.photos[0].caption,/2029 年 2 月 8 日/);
+  assert.doesNotMatch(spot.photos[0].caption,/雪景|列车/);
+  assert.deepEqual(trail.photos.map(p=>p.url),['https://example.org/base.jpg']);
+  assert.deepEqual(pagePhotos(undefined,shape.places[0]),[]);
 });
 
 test('retail entity categories cannot fill a gallery with public fixtures and vehicles',async()=>{

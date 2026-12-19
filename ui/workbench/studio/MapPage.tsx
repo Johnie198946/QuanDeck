@@ -2,8 +2,8 @@ import {useMemo,useState,useRef,useLayoutEffect} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {TripMap} from '../TripMap';
 import {sameMapPlace} from '../../../src/data/maps/replyMapLayers';
-import {dailyJourney} from '../../../src/data/maps/studioRoute';
-import {usableOpenPoint} from '../../../src/data/maps/publicTrip';
+import {dailyJourney,pendingLocations} from '../../../src/data/maps/studioRoute';
+import {usableOpenPoint,singlePinJourney,stopSequence} from '../../../src/data/maps/publicTrip';
 import type {GoogleNoteRoute,GoogleNotePoint} from '../../../src/data/noteMap';
 import {pointUrl,placeItem,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import type {TripItem} from '../../../src/data/tripPlan';
@@ -55,7 +55,9 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
   if(located||origin==='explore'||origin==='saved'||!plan)buttons.push(['places',origin==='saved'&&!located?'想去':'地点']);
   plan?.days.forEach((_,i)=>buttons.push([i,compactDate(travelDay(plan.schedule?.startDate,i),i)]));
   const from=origin==='map'||origin==='body'&&plan&&!located&&!single?'schedule':origin;
-  const pending=entries.filter(e=>!usableOpenPoint(e.point)&&!e.point.placeId);
+  const unknown=entries.filter(e=>!usableOpenPoint(e.point)&&!e.point.placeId);
+  const pending=pendingLocations(unknown.map(e=>e.point));
+  const sequence=route&&typeof scope==='number'&&singlePinJourney(route)?stopSequence(route):[];
   return <section className="qds-atlas" aria-label="旅行地图">
     {target&&route?<div className="qds-map"><TripMap owner={note.id} scopeRoute={route} items={typeof scope==='number'?plan?.days[scope]?.items||[]:[]}
       camera={{point:index==null&&!located?undefined:target.point,revision:index==null?0:index+1}}
@@ -67,9 +69,20 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       <div className="qds-map-tabs" ref={strip}>{buttons.map(([key,text])=>
         <button key={key} type="button" aria-pressed={scope===key} onClick={()=>choose(key)}>{text}</button>)}</div>
     </div>
-    {pending.length>0&&<details className="qds-unknown">
-      <summary>{pending.length} 处坐标待核</summary>
-      <div>{pending.map((v,i)=><a key={i} href={pointUrl(v.point)} target="_blank" rel="noreferrer">{v.point.label} ↗</a>)}</div>
+    {sequence.length>0?<details className="qds-unknown qds-single-pin" key={scope} open>
+      <summary>当天路线 · {pending.length} 处坐标待核</summary>
+      <div>{sequence.map(({label,via,index:i})=>{
+        const missing=unknown.includes(entries[i]);
+        return <div key={i}>
+          <button type="button" onClick={()=>focus(i)} aria-pressed={i===current}>
+            <b>{i+1}</b><span><strong>{label}</strong><small>{[via,missing?'坐标待核':'已定位'].filter(Boolean).join(' · ')}</small></span>
+          </button>
+          {missing&&<a href={pointUrl(entries[i].point)} target="_blank" title="在地图中查找" aria-label={'在地图中查找'+label} rel="noreferrer">↗</a>}
+        </div>;
+      })}</div>
+    </details>:pending.length>0&&<details className="qds-unknown" key={scope}>
+      <summary>{pending.length} 处坐标待核{unknown.length>pending.length?' · '+unknown.length+' 次停靠':''}</summary>
+      <div>{pending.map((v,i)=><a key={i} href={pointUrl(v.point)} target="_blank" rel="noreferrer">{v.point.label}{v.count>1?`（${v.count} 次）`:''} ↗</a>)}</div>
     </details>}
     {target&&<div className="qds-map-card" aria-live="polite" onKeyDown={e=>{
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}

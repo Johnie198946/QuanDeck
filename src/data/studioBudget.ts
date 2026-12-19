@@ -30,6 +30,13 @@ export function sumExpenses(rows:QuotedExpense[]){
   return [...groups.values()];
 }
 
+export function categoryTotals(prices:QuotedExpense[],target:{unit:Unit;currency:string}){
+  const group=prices.filter(x=>x.unit===target.unit&&x.currency===target.currency);
+  const sections=(Object.keys(expenseType) as Expense['category'][]).flatMap(category=>
+    sumExpenses(group.filter(x=>x.category===category)).map(t=>({category,...t})));
+  return sections.length>1?sections:[];
+}
+
 // Recompute on the live plan. Pricing belongs to one dated, identified leg,
 // not to an array position after an edit or a different answer with the same place.
 export function budgetFor(plan?:TripPlan,result?:StudioResult){
@@ -52,6 +59,15 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       prices.push({key:'manual-'+item.id,i,k:ref?.[1]??-1,category,day,label,
         low:amount,high:amount,currency,unit,note:item.title+' · 手动填写',source:''});
       continue;
+    }
+    // Older notes sometimes have a platform ticket in the visit but no
+    // expense row. A ticket for photography is distinct from the train fare.
+    if(j.mode==='visit'&&/(?:进站|入站|站台|月台)(?:参观)?(?:票|费|券)|入場券|駅入場料/.test(j.fare)&&
+      !/无需|不需|免费|不入站|不进站|站外拍摄|已含/.test(j.fare)&&
+      !(ref&&ref[0]===i&&j.turn===result?.requestId&&!stale&&
+        [...estimate?.prices||[],...estimate?.missing||[]].some(x=>x.i===i&&x.k===ref[1]&&x.day===day))){
+      missing.push({key:'platform-'+item.id,i,k:ref?.[1]??-1,category:'ticket',day,
+        label:(j.to||j.from||item.title)+' · 站台票',lead:'先问车站能否入内拍摄，再核对票价和停留时限。'});
     }
     if(!ref||ref[0]!==i||j.turn!==result?.requestId||stale){
       if(j.mode!=='walk'&&j.mode!=='visit')missing.push({key:'new-'+item.id,i,k:-1,category,day,label});

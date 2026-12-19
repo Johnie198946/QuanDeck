@@ -1,5 +1,5 @@
 import type {GoogleNoteRoute} from '../noteMap';
-import {publicTripLayers,stopSequence,associationRecord,lodgingRecord,railSource,railCredit,railLicence} from './publicTrip';
+import {publicTripLayers,stopSequence,singlePinJourney,associationRecord,lodgingRecord,railSource,railCredit,railLicence} from './publicTrip';
 
 type Mark={x:number;y:number;cx:number;cy:number;visits:number[]};
 
@@ -13,19 +13,22 @@ function visitLink(shape:string,at:number,jump?:Jump){
 
 // The fallback has no compass or map grid. Each numbered visit stays
 // independently addressable, including a return to an earlier hotel.
-function printOrder(route:GoogleNoteRoute,jump?:Jump){
+function printOrder(route:GoogleNoteRoute,jump?:Jump,unlocated?:number[]){
   const stops=stopSequence(route);
   if(!stops.length)return '';
   const items=stops.map(({label,index,via})=>{
+    const flag=unlocated?.includes(index)?'待定位':'';
+    const info=[via,flag].filter(Boolean).join(' · ');
     const chars=Array.from(label);
-    const name=(chars.length>19?chars.slice(0,18).join('')+'…':label)
+    const limit=flag?14:19;
+    const name=(chars.length>limit?chars.slice(0,limit-1).join('')+'…':label)
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const item=`<g transform="translate(28 ${30+index*48})">
       ${via?'<path d="M0 -33V-15" stroke="#78948a" stroke-width="2" stroke-dasharray="3 3"/>':''}
       <rect x="-15" y="-15" width="30" height="30" rx="15" fill="${index?'#1d3636':'#b9431e'}"/>
       <text y="5" fill="white" font-weight="600" text-anchor="middle">${index+1}</text>
       <text x="28" y="5" fill="#1d3636">${name}</text>
-      <text x="365" y="5" text-anchor="end" fill="#49655c" font-size="13">${via}</text>
+      <text x="365" y="5" text-anchor="end" fill="#49655c" font-size="13">${info}</text>
     </g>`;
     return visitLink(item,index,jump);
   }).join('');
@@ -43,6 +46,7 @@ export function printTrip(route?:GoogleNoteRoute,jump?:Jump){
   if(!route)return '';
   const {pins,paths,missing}=publicTripLayers(route);
   if(!pins.length)return printOrder(route,jump);
+  if(singlePinJourney(route))return printOrder(route,jump,missing);
   const width=552,height=238;
   // Unwrap longitude to keep trips close to the date line on one page.
   const wrap=(lon:number)=>(lon-pins[0].lon+540)%360-180;
