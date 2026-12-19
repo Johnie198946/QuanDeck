@@ -185,7 +185,7 @@ async function departures(from,signal){
  const v=hrefs(q,link).find(h=>/\/timetable\/list\d+\.html$/.test(h.url)&&clean(h.name.split('(')[0])===from);
  if(!v)return [];
  const s=await publicText(v.url,4900,signal);
- return rows(s).filter(r=>r.length===6&&r[2].includes('/timetable/')).map(r=>({label:Plain(r[0])+Plain(r[1]),station:v.url,weekday:hrefs(r[2],v.url)[0]?.url,holiday:hrefs(r[3],v.url)[0]?.url,lineDay:hrefs(r[4],v.url)[0]?.url,lineHoliday:hrefs(r[5],v.url)[0]?.url}))
+ return rows(s).filter(r=>r.length===6&&r[2].includes('/timetable/')).map(r=>({label:Plain(r[0])+Plain(r[1]),direction:Plain(r[1]),station:v.url,weekday:hrefs(r[2],v.url)[0]?.url,holiday:hrefs(r[3],v.url)[0]?.url,lineDay:hrefs(r[4],v.url)[0]?.url,lineHoliday:hrefs(r[5],v.url)[0]?.url}))
 }
 function keyLine(url){return String(url||'').match(/timetable-v\/(\d+[du])[\d]+\.html/)?.[1]||''}
 function departureDetails(html,hour,base){
@@ -223,7 +223,7 @@ async function railCheck(leg,date,places,evidence,hols,signal){
    exact:t.dep===leg[0],mismatch:!!(t.arr&&leg[0]===t.dep&&leg[1]!==t.arr),checkedRoute}
  };
  for(const u of detail.filter(u=>supplied.includes(u)).slice(0,3)){
-  const s=await publicText(u,5000,signal).catch(()=>''),pair=service(trainDetails(s),from,to);
+  const s=await publicText(u,5000,signal).catch(()=>''),pair=directService(s,from,to,leg[0]);
   if(pair&&pair.dep===leg[0])return finish({...pair,serviceDay:publishedDay(s,date)},u)
  }
  const routes=await departures(from,signal).catch(()=>[]);
@@ -242,7 +242,7 @@ async function railCheck(leg,date,places,evidence,hols,signal){
   if(!pair)continue;
   const st=await publicText(station,5000,signal).catch(()=>''),train=departureDetails(st,pair.dep,station);
   if(train){
-   const s=await publicText(train,4500,signal).catch(()=>''),actual=service(trainDetails(s),from,to);
+   const s=await publicText(train,4500,signal).catch(()=>''),actual=columnService(s,from,to,pair.train,pair.dep);
    if(actual&&actual.train===pair.train&&actual.dep===pair.dep){
     const res=finish({...actual,station:r.station,serviceDay:publishedDay(s,date)},train);
     if(res.exact)return res;
@@ -411,7 +411,7 @@ async function nearbyServices(pair,signal){
  const out=[];
  for(const t of neighbours||[]){
   const detail=await publicText(t.url,3700,signal).catch(()=>'');
-  const srv=service(trainDetails(detail),pair.from,pair.to);
+  const srv=directService(detail,pair.from,pair.to,t.dep);
   if(!srv||srv.dep!==t.dep||!srv.train||!srv.arr||min(srv.arr)<=min(srv.dep))continue;
   if(publishedDay(detail,pair.forDay)!=='listed')continue;
   out.push({...srv,url:t.url,serviceDay:'listed',from:pair.from,to:pair.to,forDay:pair.forDay,calendar:pair.calendar,month:pair.month,holiday:pair.holiday,reference:true,checkedRoute:true})
@@ -436,7 +436,9 @@ export function matchingBoards(routes,to,dateOff){
  const day=dateOff?'holiday':'weekday',line=dateOff?'lineHoliday':'lineDay';
  const found=[],seen=new Set();
  for(const r of routes){
-  const sign=String(r.label||'').normalize('NFKC').split('方面')[0].split('線').at(-1);
+  // Express names do not necessarily end with 線. A separate direction
+  // cell also prevents matching a partial suffix of a different city.
+  const sign=String(r.direction||String(r.label||'').split('線').at(-1)).normalize('NFKC').split('方面')[0];
   const names=sign.split(/[、・,\/()→\s]/).filter(Boolean).map(clean);
   if(!names.includes(to)||!r[line]||!r[day]||seen.has(r[line]))continue;
   seen.add(r[line]);found.push({station:r[day],matrix:r[line],board:r.station})
@@ -457,6 +459,19 @@ export function columnService(html,from,to,expected,dep){
   const v=service({train:expected,times:cells},from,to);
   if(v&&v.dep===dep&&min(v.arr)>min(dep)&&min(v.arr)<1440)return v
  }
+}
+// When rereading an amended itinerary, look in every column of the
+// published service. A train can change number at the departure station.
+export function directService(html,from,to,dep){
+ const cells=rows(html).find(r=>Plain(r[0])==='列車番号');
+ if(!cells||cells.length<2||cells.length>12)return;
+ const matches=new Map();
+ for(const train of new Set(cells.slice(1).map(Plain))){
+  if(!/^[0-9A-Z]{2,12}$/.test(train))continue;
+  const pair=columnService(html,from,to,train,dep);
+  if(pair)matches.set(train,pair);
+ }
+ if(matches.size===1)return matches.values().next().value;
 }
 export function departuresInWindow(matrix,board,station,from,to,start){
  const pairs=linePairs(matrix,from,to),selected=[];

@@ -59,6 +59,18 @@ async function run(){
   assert.equal(planIntent('冬天去日本玩几天，先聊聊有哪些地方值得去'),false);
   assert.equal(planIntent('帮我查2月14日的机票'),false);
   assert.equal(travelDay(start,1),'2030-05-01');assert.equal(travelDay(undefined,2),'');
+  const venue=structuredClone(data);
+  venue.shape.days[0].events=[['10:00','11:00','visit','日归泡汤','公园','公园','','C','s','plan','','']];
+  venue.shape.profiles[2].admission={start:'12:30',end:'20:00',last:'19:00',closed:[3],count:2,operator:true};
+  const outing=planFromResult(venue);
+  assert.ok(tripChecks(outing,venue).some(x=>x.why.includes('12:30')));
+  outing.days[0].items[0].visitTime={start:'12:45',minutes:60};
+  assert.ok(!tripChecks(outing,venue).some(x=>x.why.includes('日归')));
+  outing.days[0].items[0].visitTime={start:'19:15',minutes:30};
+  assert.ok(tripChecks(outing,venue).some(x=>x.why.includes('最晚 19:00')));
+  outing.days[0].items[0].visitTime={start:'13:30',minutes:30};
+  outing.schedule!.startDate='2030-05-01';
+  assert.ok(tripChecks(outing,venue).some(x=>x.why.includes('休馆')));
   const p=planFromResult(data);
   const route=dailyJourney(p.days[0].items);
   const [outbound,parkVisit,returnTrip]=p.days[0].items;

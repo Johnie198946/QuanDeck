@@ -43,22 +43,35 @@ function RailPass({pass:p}:{pass:TripTable['ledger']['passes'][number]}){
   </details>;
 }
 
+function CostLead({p,dates}:{p:Expense;dates?:string}){
+  return <div className="qds-cost-open">
+    <b>{expenseType[p.category]} · {p.label}</b>
+    <small>{dates?dates+'　':''}待询价</small>
+    {p.lead&&<p>{p.lead} {p.leadUrl&&<a href={p.leadUrl} target="_blank" rel="noreferrer">参考 ↗</a>}</p>}
+  </div>;
+}
 function PendingCosts({items}:{items:Expense[]}){
+  const [filter,choose]=useState<Expense['category']>();
+  const categories=(Object.keys(expenseType) as Expense['category'][]).flatMap(id=>{
+    const count=items.filter(v=>v.category===id).length;
+    return count?[{id,label:expenseType[id]+' '+count}]:[];
+  });
   const groups=new Map<string,Expense[]>();
   for(const p of items){
+    if(filter&&p.category!==filter)continue;
     const key=JSON.stringify([p.category,p.label,p.lead,p.leadUrl]);
     const rows=groups.get(key)||[];
     rows.push(p);groups.set(key,rows);
   }
   return <details className="qds-unknown-fees">
-    <summary>待询价 · {items.length} 项</summary>
+    <summary>待询价 · {items.length} 项　<small>{categories.map(c=>c.label).join('　')}</small></summary>
+    {categories.length>1&&<div className="qds-pills qds-ledger-filter" role="group" aria-label="按费用类型筛选">
+      <button type="button" aria-pressed={!filter} onClick={()=>choose(undefined)}>全部</button>
+      {categories.map(c=><button type="button" key={c.id} aria-pressed={filter===c.id} onClick={()=>choose(c.id)}>{c.label}</button>)}
+    </div>}
     {Array.from(groups.values()).sort((a,b)=>Number(!!b[0].lead)-Number(!!a[0].lead)).map(group=>{
       const first=group[0];
-      return <div className="qds-cost-open" key={first.key}>
-        <b>{expenseType[first.category]} · {first.label}</b>
-        <small>{Array.from(new Set(group.map(p=>p.day.slice(5)))).join('、')}</small>
-        {first.lead&&<p>{first.lead} {first.leadUrl&&<a href={first.leadUrl} target="_blank" rel="noreferrer">参考 ↗</a>}</p>}
-      </div>;
+      return <CostLead key={first.key} p={first} dates={Array.from(new Set(group.map(p=>p.day.slice(5)))).join('、')}/>;
     })}
   </details>;
 }
@@ -68,7 +81,7 @@ export function Budget({close}:{close:()=>void}){
   return <ModalDialog className="qds-modal qds-budget" onDismiss={close} aria-label="行程费用" dismissOnBackdrop>
     <header><strong>行程费用</strong><DialogCloseButton onClick={close} label="关闭"/></header>
     <div className="qds-dialog-scroll">
-      <h3>已查到的参考价</h3>
+      <h3>{missing.length?'已有报价小计':'参考价小计'}</h3>
       <div className="qds-totals">
         {totals.map(row=><div key={row.unit+row.currency}>
           <small>{priceBasis[row.unit]} · {row.count} 笔</small><strong>{money(row)}</strong>
@@ -77,20 +90,23 @@ export function Budget({close}:{close:()=>void}){
       <p className="qds-meta">{stale?'日期已改，原报价不再计入。':prices.length?
         (allRails?'铁路 '+railCount+' / '+allRails+' 段有票价，其中 '+datedRails+' 段按日期查得。':'')+'待询价不计入。每人、每间和每车分开小计。':
         '还没有与本次日期和路线匹配的报价。'}</p>
+      {!!missing.length&&<PendingCosts items={missing}/>}
       {passes.length>0&&<><h3>单买与连续通票</h3>
         <p className="qds-meta">按已查单程低价比较所有连续日期。未确认覆盖的车段另付，未报价、席别升级及联票优惠不计。</p>
         {passes.map(p=><RailPass key={p.name+p.length} pass={p}/>)}</>}
-      {!!missing.length&&<PendingCosts items={missing}/>}
-      {prices.length>0&&<h3>按天查看</h3>}
+      {(prices.length>0||missing.length>0)&&<h3>按天查看</h3>}
       {plan?.days.map((d,i)=>{
         const rows=prices.filter(r=>r.i===i);
-        if(!rows.length)return null;
+        const pending=missing.filter(r=>r.i===i);
+        if(!rows.length&&!pending.length)return null;
         return <details className="qds-cost-day" key={d.id}>
           <summary><span>{travelDay(plan.schedule?.startDate,i).slice(5)}　{d.title}</span>
-            <small>{sumExpenses(rows).map(x=>money(x)+' / '+priceBasis[x.unit]).join(' · ')}</small><Icon name="chevron-down" size={13}/></summary>
+            <small>{sumExpenses(rows).map(x=>money(x)+' / '+priceBasis[x.unit]).join(' · ')}
+              {!!pending.length&&<em>{pending.length} 项待询</em>}</small><Icon name="chevron-down" size={13}/></summary>
           {rows.map(r=><a key={r.key} href={r.source||undefined} target="_blank" rel="noreferrer">
             <span><b>{expenseType[r.category]} · {r.label}</b><small>{r.note}</small></span><strong>{money(r)}<small>{priceBasis[r.unit]} · {r.source?'来源 ↗':'自填'}</small></strong>
-          </a>)}</details>;
+          </a>)}
+          {pending.map(r=><CostLead key={r.key} p={r}/>)}</details>;
       })}
     </div>
     <footer><button type="button" className="qds-action" onClick={close}>返回</button>

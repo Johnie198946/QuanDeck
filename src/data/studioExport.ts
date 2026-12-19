@@ -1,5 +1,5 @@
 import type {KnowledgeNote} from './knowledgeNotes';
-import {dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
+import {publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover} from './travelStudio';
 import {dailyJourney,directions,legNotice} from './maps/studioRoute';
 import {printTrip} from './maps/printTrip';
 import {publicImageLink} from './outcomePictures';
@@ -103,7 +103,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html'){
     const pictures=v.photos.slice(0,8).filter(v=>publicImageLink(v.url)).map(v=>
       '<div><a rel="noreferrer" href="'+esc(publicImageLink(v.page)||v.url)+'"><img loading="lazy" alt="'+esc(v.caption)+
       '" src="'+esc(v.url)+'"><small>'+esc(v.credit)+'</small></a>'+(v.license?'<small>'+link(v.lic||'许可',v.license)+'</small>':'')+'</div>').join('');
-    const data=[['怎么玩',v.play||p.summary],['简介',v.intro],['由来',v.history],['适合季节',v.season],['开放时间',v.hours],
+    const data=[['怎么玩',v.play||p.summary],['简介',v.intro],['由来',v.history],['适合季节',v.season],['开放时间',publicHours(v)],
       ['费用',v.fee],['交通',v.transport],['预约',v.booking],['提醒',v.tips]];
     return '<article id="site'+i+'"><header><small>'+esc([p.region,p.kind].filter(Boolean).join(' · '))+'</small>'+
       '<a href="#top">返回目录 ↑</a></header><h2>'+esc(p.name)+'</h2>'+link((v.address||p.local||p.name)+' ↗',pointUrl(p.point))+

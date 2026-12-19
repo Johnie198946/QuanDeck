@@ -110,11 +110,16 @@ export function describeScene(name,title){
   return [name,...tags.slice(0,2)].join(' · ').slice(0,100);
 }
 const shopping=/商場|商店|百货|百貨|购物|商场|購物|デパート|shopping|department store|mall/i;
+const railStation=/駅|车站|車站|火车站|铁路站|鉄道駅|鉄道站|rail(?:way)? station|train station|^station$/i;
+// Station categories on photo sites also include food, airport lounges,
+// special events and the history of the local area.
+const unrelatedStation=/寿司|寿し|すし|鮨|食堂|駅弁|弁当|べんとう|わっぱめし|駅そば|丼|ラーメン|麺|定食|弁當|\b(?:sushi|ekiben|bento|noodles?|food|burger|airlines?|aircraft|airbus|boeing|lounge|passport|immigration|airside)\b|rice.ball|飛行機|航空機|空港ラウンジ|internet.kiosk|police.officers?|airport.security.check|スタンプ|記念切符|ポスター|地図|案内図|広告/i;
 export function offTopicPhoto(value,kind=''){
   let text=String(value||'');
   try{text=decodeURIComponent(text)}catch{}
   text=text.normalize('NFKC').replace(/_/g,' ');
   if(/toilet|restroom|washroom|lavatory|urinal|便所|トイレ|洗手间|卫生间|厕所|広告ポスター|啓発|平和の日|領土|campaign[- .]poster/i.test(text))return true;
+  if(railStation.test(kind)&&unrelatedStation.test(text))return true;
   return shopping.test(kind)&&/jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);
 }
 // A category can also contain vehicles, events and tenants. For retail
@@ -126,10 +131,13 @@ export function subjectPhotos(photos,place,aliases=[],precise=false){
   let building=false;
   return photos.filter(p=>{
     if(offTopicPhoto(p.url+' '+p.page+' '+p.caption,kind))return false;
-    if(!shopping.test(kind)||!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(p.page))return true;
+    if(!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(p.page))return true;
+    if(!shopping.test(kind)&&!railStation.test(kind))return true;
     let title='';
     try{title=decodeURIComponent(p.page.split('/').at(-1))}catch{return false}
     if(names.some(n=>idKey(title).includes(n)))return true;
+    // Untitled camera files on a station's Commons page are weak evidence.
+    if(railStation.test(kind))return irregular.test(title.replace(/_/g,' '))||/station(?:ticketoffice|signboard|entrance|platform|building|exterior)/i.test(title);
     if(!precise||building||!/tower|building|exterior|大楼|ビル|外観|全景|タワー/i.test(title))return false;
     building=true;
     return true;
@@ -182,10 +190,10 @@ async function catalogTerms(names,read,signal){
 // Prefer different viewpoints over multiple frames of one sign or statue.
 function forScene(pic){
   const label=pic?.caption||'';
-  if(!/駅|车站|车站站台|railway station|train station/i.test(label))return 'main';
+  if(!railStation.test(label))return 'main';
   let title='';
   try{title=decodeURIComponent((pic.page||pic.url).split('/').at(-1))}catch{}
-  if(/駅弁|弁当|べんとう|わっぱめし|駅そば|丼|ラーメン|麺|定食|弁當|ekiben|bento|noodles|rice.ball|food|burger|スタンプ|記念切符|駅スタンプ|ポスター|地図|案内図|広告/i.test(title))return 'other';
+  if(unrelatedStation.test(title.normalize('NFKC').replace(/_/g,' ')))return 'other';
   if(/illumination|イルミネーション|電飾|ライトアップ/i.test(title))return 'lights';
   return 'main';
 }
@@ -271,7 +279,7 @@ export async function locateLodgings(shape,ground,signal,request=fetch){
   const jobs=[];
   for(const place of shape.places){
     const [id,,,kind]=place;
-    if(!/住宿|旅馆|酒店|旅館|ホテル|宾馆|民宿|hotel|inn|ryokan/i.test(kind)||ground.points?.some(v=>v.id===id))continue;
+    if(!/住宿|旅馆|酒店|旅館|ホテル|宾馆|民宿|温泉|日帰り|hotel|inn|ryokan/i.test(kind)||ground.points?.some(v=>v.id===id))continue;
     const p=shape.profiles.find(p=>p.id===id);
     if(!p?.address)continue;
     const refs=p.sources.split(',');

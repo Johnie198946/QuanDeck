@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readTravelReceipt} from './app/travel-receipt.mjs';
+import {assortedPhotos,subjectPhotos} from './app/travel-albums.mjs';
+import {matchingBoards,directService} from './app/travel-evidence.mjs';
+import {admissionIssue,entryHours,commonHours,publicBath} from './app/travel-admission.mjs';
+import {mergeReview,planAudit,assess} from './app/travel-review.mjs';
+
+const date='2030-04-30';
+const visit=['10:00','11:20','visit','日归泡汤','蓝山馆','蓝山馆','确认时段','p','s1','plan','',''];
+const sources=[['s1','导览','https://visitor.example.org/springs'],
+  ['s2','运营公司','https://spa.example.org/bath'],
+  ['s3','相同页面','https://spa.example.org/bath#photos']];
+const original={start:date,days:[{name:'看雪',events:[visit]}],sources,
+  places:[['p','蓝山馆','北区','日归温泉','入浴','s1','蓝山馆']],
+  profiles:[{id:'p',address:'北区三号',hours:'上午至晚间',sources:'s1'}]};
+const rows=[['s1','guide','09:00','20:00','',[]],['s2','operator','12:30','21:30','19:15',[1]]];
+
+test('day guest hours keep supported and distinct intervals, never invent a second source',()=>{
+ const times=entryHours([...rows,['s3','operator','10:00','21:00'],['missing','guide','07:00','12:00'],
+  ['s3','guide','09:30','09:00']],sources);
+ assert.deepEqual(times,rows);
+ assert.deepEqual(commonHours(times),{start:'12:30',end:'20:00',closed:[1],last:'19:15',operator:true,count:2});
+ assert.deepEqual(entryHours([['s1','operator','09:30','12:00','15:00',[0]]],sources),[]);
+ assert.equal(publicBath(visit),true);
+ for(const t of ['入住泡汤','住客浴场泡汤','退房与行李寄存','确认日归入浴','取消日归温泉','日归温泉接车候车'])
+  assert.equal(publicBath([...visit.slice(0,3),t],'日归温泉'),false,t);
+});
+
+test('a newly checked time rewrites only the relevant profile on a changed day',()=>{
+ const before=readTravelReceipt(original);
+ const issues=planAudit(before,'温泉');
+ assert.equal(issues.find(i=>i.kind==='admission')?.level,3);
+ const day={name:'看雪',events:[['13:00','14:10',...visit.slice(2)]]};
+ const raw=mergeReview(before,{patches:[[1,day]],profiles:[{id:'p',hours:'下午',entryHours:rows,fee:'一般票',
+  address:'不可替换',sources:'s2'}]});
+ const after=readTravelReceipt(raw);
+ assert.equal(after.profiles[0].address,'北区三号');
+ assert.equal(after.profiles[0].hours,'下午');
+ assert.equal(after.profiles[0].sources,'s1,s2');
+ assert.equal(after.profiles[0].admission.last,'19:15');
+ assert.equal(before.profiles[0].hours,'上午至晚间');
+ assert.ok(assess(issues,planAudit(after,'温泉')));
+ assert.equal(admissionIssue(after,day.events[0],date),undefined);
+ assert.equal(admissionIssue(after,visit,date).level,8);
+ assert.match(admissionIssue(after,day.events[0],'2030-04-29').why,/周一休馆/);
+ assert.match(admissionIssue(after,['19:20','19:55',...visit.slice(2)],date).why,/19:15/);
+});
+
+test('one guide is not operator evidence and contradictory sources do not grant admission',()=>{
+ const plan=structuredClone(original);
+ plan.profiles[0].entryHours=rows.slice(0,1);
+ assert.match(admissionIssue(plan,visit,date).why,/经营方/);
+ plan.profiles[0].entryHours.push(['s2','operator','20:00','22:00','',[1]]);
+ assert.match(admissionIssue(plan,visit,date).why,/不相交/);
+});
+test('a limited express direction stays separate from a brand and a through train changes number',()=>{
+ const board={label:'海岸特急東港方面',direction:'東港方面',holiday:'board',lineHoliday:'matrix',station:'list'};
+ assert.equal(matchingBoards([board],'東港',true).length,1);
+ assert.equal(matchingBoards([board],'港',true).length,0);
+ assert.equal(matchingBoards([board],'東港',false).length,0);
+ const html='<table><tr><th>列車番号</th><td colspan="2">321M</td><td colspan="2">331M</td></tr>'+
+   '<tr><td><a href="/timetable/list1.html">山</a></td><td>09:10発</td><td>3</td><td></td><td></td></tr>'+
+   '<tr><td><a href="/timetable/list2.html">川</a></td><td>09:30着</td><td>5</td><td>09:37発</td><td>4</td></tr>'+
+   '<tr><td><a href="/timetable/list3.html">東港</a></td><td></td><td></td><td>10:31着</td><td>7</td></tr></table>';
+ assert.equal(directService(html,'山','東港','09:10'),undefined);
+ assert.equal(directService(html,'川','東港','09:37').train,'331M');
+ assert.equal(directService(html,'川','東港','09:37').out,'7');
+ assert.equal(directService(html,'川','東港','09:30'),undefined);
+});
+test('airport stations and food stalls can share a category without being the same subject',()=>{
+ const pics=['Hill_Station_building','空港駅駅舎','Dinner_寿司','ロール（食堂）','Internet_Kiosk_at_Airport_Station',
+  'Airlines_Lounge_Terminal','Police_officers_at_Hill_Station','P78294','HillStationSignboard'].map(v=>({
+   url:'https://img.example.org/'+encodeURIComponent(v)+'.jpg',page:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(v)+'.jpg',caption:'空港駅'}));
+ const keep=subjectPhotos(assortedPhotos(pics),['p','空港駅','','车站','','','空港駅']);
+ assert.deepEqual(keep.map(v=>pics.indexOf(v)).sort(),[0,1,8]);
+ assert.equal(subjectPhotos([pics[2]],['p','寿司店','','餐厅']).length,1);
+});

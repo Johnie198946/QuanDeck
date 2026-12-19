@@ -277,7 +277,7 @@ export function alignRail(shape,ground){
       e[11]=('后续参考 '+fallback.dep+'–'+fallback.arr+note+'。'+(e[11]||'')).slice(0,400);
     }
     e[6]=(e[6]||'').split(/(?<=[。；])/u).filter(part=>
-      !/^(?:具体|实际)?(?:班次|时刻|车次|到发)(?:、停站与到达时间|、停站和到达时刻|及是否直达|和发到时刻|和时刻)?(?:仍)?待(?:查|核)(?:实|对)?[。；]?$/.test(part)
+      !/^(?:具体|实际)?(?:班次|时刻|车次|到发)(?:、停站与到达时间|、停站和到达时刻|及是否直达|和发到时刻|和时刻|及到站时刻|及到达时刻)?(?:仍)?待(?:查|核)(?:实|对)?[。；]?$/.test(part)
     ).join('').replace(/；$/,'。');
     const prefix=[selected.train||selected.line,selected.platform?'发 '+selected.platform+' 站台':'',selected.out?'到 '+selected.out+' 站台':''].filter(Boolean).join(' · ');
     if(prefix&&!e[6].includes(prefix))e[6]=(prefix+'。'+e[6]).slice(0,1000);

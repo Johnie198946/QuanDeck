@@ -297,3 +297,10 @@
 .qds-flex-fare>button{border-radius:20px;padding:4px 11px;background:#f6f6f6}
 .qds-flex-fare>button[aria-pressed=true]{background:var(--qr-ink);color:#fff}
 .qds-flex-fare>small{margin-inline-start:auto}
+.qds-unknown-fees summary small{display:inline;color:inherit;font-size:12px;font-weight:450}
+.qds-unknown-fees .qds-ledger-filter{display:flex;flex-wrap:wrap;margin-top:10px;gap:4px}
+.qds-cost-day>summary small em{color:#87532b;display:inline-block;margin-inline-start:8px;font-style:normal;white-space:nowrap}
+.qds-cost-day .qds-cost-open{background:#fff9f2;color:#764921;border:0;border-radius:10px;margin:6px 0;padding:10px 12px}
+.qds-cost-open p{font-size:13px;line-height:1.65;margin:5px 0 0;overflow-wrap:anywhere}
+.qds-cost-open small{display:block}
+@media(max-width:640px){.qds-unknown-fees summary small{display:block;margin:5px 0 0 14px}.qds-cost-day>summary span{min-width:36%}}

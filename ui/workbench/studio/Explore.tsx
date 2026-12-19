@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState,useMemo} from 'react';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
 import {plannedVisits,routeArrival} from '../../../src/data/studioSchedule';
-import {discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
+import {publicHours,discoveryOrder,inspirationQuery,subjectCover,nearbyPlaces,placeItem,pointUrl,travelDay,type StudioPlace} from '../../../src/data/travelStudio';
 import {editStudio,setFavorite} from '../../../src/data/studioStore';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
@@ -143,7 +143,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
         {play&&<><h3>{playTitle}</h3><p>{play}</p></>}
         {p.season&&<p><b>最佳时节　</b>{p.season}</p>}
         {(p.intro||p.history||guide?.summary)&&<><h3>{p.history?'简介与由来':'关于这里'}</h3><p>{p.intro||guide?.summary}</p>{p.history&&<p>{p.history}</p>}</>}
-        <dl>{[[feeTitle,p.fee||'暂未核实'],['开放时间',p.hours||guide?.hours?.join(' · ')||'暂未核实'],['交通',p.transport||guide?.access],['预约',p.booking],['提醒',p.tips]]
+        <dl>{[[feeTitle,p.fee||'暂未核实'],['开放时间',publicHours(p)||guide?.hours?.join(' · ')||'暂未核实'],['交通',p.transport||guide?.access],['预约',p.booking],['提醒',p.tips]]
           .map(([k,v])=>v&&<div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <div className="qds-actions qds-links">
           <a href={search(place,'social')} target="_blank" rel="noreferrer">小红书照片 <Icon name="external" size={11}/></a>

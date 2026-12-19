@@ -30,7 +30,19 @@ export type TravelPhotoRef={url:string; page:string; credit:string; caption:stri
 export type TravelSource=[id:string,title:string,url:string];
 export type TravelPlaceRow=[id:string,name:string,region:string,kind:string,play:string,sources:string,local:string,
   lon:number|null,lat:number|null,photo:string,page:string];
+export interface AdmissionWindow {
+  start:string; end:string; last:string; closed:number[]; count:number; operator:boolean;
+}
+export function publicHours(p:TravelProfile){
+  const h=p.admission;
+  if(!h)return p.hours;
+  const period=h.start>=h.end||h.last<h.start?'日归入浴时段有冲突，先联系设施确认。':
+    '日归入浴参考 '+h.start+'–'+h.end+(h.last<h.end?'，最晚 '+h.last+' 入场':'')+
+    (h.closed.length?'，周'+h.closed.map(w=>'一二三四五六日'[w-1]).join('、周')+'休息':'')+'。';
+  return period+(p.hours.includes(h.start)&&p.hours.includes(h.end)&&!/[。；]|清[掃扫]|不同|有异|休[館馆]|维护|最[晚后]/.test(p.hours)?'':p.hours);
+}
 export interface TravelProfile {
+  admission?:AdmissionWindow;
   id:string; address:string; intro:string; history:string; play:string; season:string; hours:string; fee:string;
   transport:string; booking:string; tips:string; sources:string; photos:TravelPhotoRef[]; candidates?:TravelPhotoRef[]; links:[string,string][];
 }

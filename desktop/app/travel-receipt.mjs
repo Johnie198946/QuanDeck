@@ -1,3 +1,4 @@
+import {entryHours,commonHours} from './travel-admission.mjs';
 import { publicKnowledgeUrl } from './knowledge-source.mjs';
 
 export function publicLink(value) {
@@ -33,6 +34,7 @@ export function readTravelReceipt(v) {
   const byPlace = new Set(places.map(p=>p[0]));
   const profiles = places.map(([key,,,,,ids])=>{
     const p=list(v.profiles).find(q=>q?.id===key) || {};
+    const slots=entryHours(p.entryHours,sources);
     const photos=list(p.photos).slice(0,12)
       .map(t=>Array.isArray(t)?t:[t?.url,t?.page,t?.caption,t?.credit])
       .map(([url,page,caption,credit])=>({
@@ -41,7 +43,8 @@ export function readTravelReceipt(v) {
     return {id:key, address:text(p.address), intro:text(p.intro,650), history:text(p.history,500),
       play:text(p.play,900), season:text(p.season), hours:text(p.hours,380), fee:text(p.fee,380),
       transport:text(p.transport,550), booking:text(p.booking,350), tips:text(p.tips,420),
-      sources:refs([ids,refs(p.sources)]), photos,
+      sources:refs([ids,refs(p.sources),...slots.map(r=>r[0])]), photos,
+      ...(slots.length?{entryHours:slots,admission:commonHours(slots)}:{}),
       aliases:list(p.aliases).slice(0,2).map(s=>text(s,55)).filter(Boolean),
       albums:list(p.albums).map(publicLink).filter(Boolean).slice(0,5),
       links:rows(p.links,6).map(([title,url])=>[text(title,80),publicLink(url)]).filter(x=>x[0]&&x[1])}

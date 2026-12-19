@@ -1,11 +1,13 @@
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import {boardingMargin,isBoardingWait} from './studioSchedule';
-import {clockLabel,clockMinutes,dateNotice,type RailOffer,type StudioResult} from './travelStudio';
+import {clockLabel,clockMinutes,dateNotice,resultPlaces,travelDay,type RailOffer,type StudioResult} from './travelStudio';
 
 const transit=(item:TripItem)=>!!item.journey&&['train','bus','boat','flight','car'].includes(item.journey.mode);
 type LinkAlert={day:number;why:string;id?:string};
 export function tripChecks(plan:TripPlan,result?:StudioResult){
-  const carried=dateNotice(plan,result)?[]:result?.review?.left||[];
+  const venues=result?.shape.profiles.some(p=>p.admission)?resultPlaces(result).filter(v=>v.profile.admission):[];
+  const carried=dateNotice(plan,result)?[]:(result?.review?.left||[]).filter(q=>
+    q.kind!=='admission'||!venues.some(v=>q.why.startsWith('「'+v.name+'」')));
   const list:LinkAlert[]=[...carried];
   const add=(day:number,why:string,id?:string)=>{
     if(!list.some(r=>r.day===day&&r.why===why))list.push({day,why,id});
@@ -13,6 +15,21 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
   for(const [index,d] of plan.days.entries()){
     const day=index+1;
     for(const [k,ride] of d.items.entries()){
+      const venue=ride.journey?.mode==='visit'&&venues.find(v=>v.key===ride.journey?.placeKey);
+      const h=venue&&venue.profile.admission;
+      if(h&&ride.visitTime&&/日归|日帰り|外来入浴|泡汤|入浴|泡澡|洗浴/.test(ride.title)&&!/住客|住店|入住|退房|候车|预约|确认|取消|不入浴/.test(ride.title)){
+        const date=travelDay(plan.schedule?.startDate||result?.shape.start,index);
+        const time=ride.visitTime;
+        const label='「'+venue.name+'」日归入浴';
+        if(date&&h.closed.includes(new Date(date+'T12:00Z').getUTCDay()||7))
+          add(day,label+'有来源标注当日休馆，请核对接送或换一天。',ride.id);
+        else if(h.start>=h.end||h.last<h.start)
+          add(day,label+'时段有冲突，先联系设施确认。',ride.id);
+        else if(time.start<h.start||time.start>h.last||clockMinutes(time.start)+time.minutes>clockMinutes(h.end))
+          add(day,label+'参考 '+h.start+'–'+h.end+(h.last<h.end?'，最晚 '+h.last+' 入场':'')+'，请调整活动和接送。',ride.id);
+        else if(!h.operator||h.count<2)
+          add(day,label+(!h.operator?'缺经营方依据。':'缺第二份依据。')+'请核对清扫和最后入场时间。',ride.id);
+      }
       const link=onward(d,k);
       if(!link||link.slack>=0)continue;
       const next=d.items.find(x=>x.id===link.nextId);
