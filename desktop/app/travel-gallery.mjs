@@ -1,5 +1,5 @@
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
-import {propertyGallery,propertyPhotos,readPropertyGallery} from './travel-albums.mjs';
+import {propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
 import {commonsPictures,safePhoto,sameGallerySubject} from './travel-evidence.mjs';
 import {createHash} from 'node:crypto';
@@ -18,6 +18,79 @@ function photoKey(src) {
 }
 const attrs = tag=>Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g)]
   .map(m=>[m[1].toLowerCase(),plain(m[2]||m[3]||m[4])]));
+// A guide can show only the sign at the trailhead. Follow the publisher's
+// own conditions / gallery page and one matching seasonal archive, never a
+// generic image-search result or a link carrying query parameters.
+function viewpoint(place){
+  for(const raw of [place[6],place[1]]){
+    const item=normalize(raw).match(/^(.{3,60}?)(ビューポイント|ビュースポット|展望台|撮影ポイント|观景台|观景点|摄影点|机位|viewpoint)([a-z0-9])(?:地点|点|号机位)?$/i);
+    if(item)return {stem:item[1],marker:item[2],letter:item[3]};
+  }
+}
+function viewList(record,spot,month){
+  if(!record?.html||!publicLink(record.page))return;
+  const {html,page}=record,source=new URL(page);
+  if(source.protocol!=='https:')return;
+  const clean=html.replace(/<!--[\s\S]*?-->|<(script|style|nav|aside|footer|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,' ');
+  const headings=[...clean.matchAll(/<(title|h1)\b[^>]*>([\s\S]{1,400}?)<\/\1>/gi)].map(m=>normalize(m[2]));
+  if(!headings.some(t=>t.includes(spot.stem)))return;
+  let gallery='',archive='',newest=0;
+  for(const [tag,,inner] of clean.matchAll(/<a\b([^>]{1,1800})>([\s\S]{1,200}?)<\/a>/gi)){
+    const label=normalize(inner);
+    const season=label.match(/^(20\d\d)年(\d{1,2})月(?:[~〜至](\d{1,2})月)?$/);
+    const current=/^(?:現在の状況|現在の様子|最新の様子|今の様子|写真ギャラリー|写真集|四季の風景|最新实况|实景相册|photogallery)$/.test(label);
+    if(!season&&!current)continue;
+    const url=absolute(attrs(tag.slice(0,tag.indexOf('>')+1)).href,page);
+    if(!url||url===page||new URL(url).origin!==source.origin||/[?#]/.test(url)||!/(?:\.html?|\/)$/i.test(url))continue;
+    if(current&&!gallery)gallery=url;
+    if(season&&+season[1]>newest&&+season[2]<=month&&+(season[3]||season[2])>=month){
+      archive=url;newest=+season[1];
+    }
+  }
+  const photos=[],seen=new Set();
+  for(const [tag] of clean.matchAll(/<img\b[^>]{1,3700}>/gi)){
+    const a=attrs(tag),alt=normalize(a.alt||a.title);
+    const origin=spot.marker+spot.letter;
+    if(!alt.includes(origin)||!/^(?:地点|点)?(?:から|より|望去|眺望|拍摄)/.test(alt.split(origin)[1])||
+        /案内|入口|進入|階段|标牌|路标|地图|地図|足元|通行|工事|標識|看板/.test(alt)||parseInt(a.width)<200||parseInt(a.height)<135)continue;
+    const url=absolute(a['data-src']||a.src,page);
+    if(!url||new URL(url).origin!==source.origin||!/\.(jpe?g|webp|png)$/i.test(url)||reject.test(url))continue;
+    const scene=/列車|鉄道|列车|線通過|列車通過/.test(alt)?'列车驶过':'从机位望去';
+    const angle=alt.replace(/(?:の)?(?:画像|写真)\d*$/,'');
+    if(seen.has(angle))continue;
+    seen.add(angle);
+    photos.push({url,page,credit:source.hostname,caption:scene,score:scene==='列车驶过'?4:1});
+  }
+  return {gallery,archive,photos:photos.slice(0,6)};
+}
+async function gatherViews(found,reads,month,page,signal){
+  const jobs=found.filter(x=>viewpoint(x.p)).slice(0,5);
+  const requests=new Map();
+  const load=async url=>{
+    if(reads.has(url))return reads.get(url);
+    if(signal.aborted||requests.size>=8&&!requests.has(url))return;
+    if(!requests.has(url))requests.set(url,Promise.resolve().then(()=>page(url,signal)).catch(()=>undefined));
+    const result=await requests.get(url);
+    if(result?.page===url)return result;
+  };
+  await pool(jobs,3,signal,async x=>{
+    const spot=viewpoint(x.p);
+    const records=x.sites.map(url=>viewList(reads.get(url),spot,month)).filter(Boolean);
+    const guide=records.find(r=>r.gallery);
+    if(guide){
+      const item=viewList(await load(guide.gallery),spot,month);
+      if(item)records.push(item);
+    }
+    const past=records.find(r=>r.archive);
+    if(past){
+      const item=viewList(await load(past.archive),spot,month);
+      if(item)records.push(item);
+    }
+    const photos=records.flatMap(v=>v.photos).sort((a,b)=>b.score-a.score).map(p=>({...p,caption:x.p[1]+' · '+p.caption}));
+    x.candidates.unshift(...photos);
+    x.views=photos;
+  });
+}
 // An article may mention an entire region. A generic thumbnail only belongs to
 // this point when the page itself is about it. On lists require matching alt text.
 export function pagePhotos({html,page},place) {
@@ -103,8 +176,9 @@ export function separateAlbums(shape){
   const ordered=shape.profiles.slice().sort((a,b)=>a.photos.length-b.photos.length);
   for(const p of ordered){
     const faces=new Map();
+    const kind=shape.places?.find(v=>v[0]===p.id)?.[3];
     const unique=photo=>{
-      if(!publicLink(photo.url))return false;
+      if(!publicLink(photo.url)||offTopicPhoto(photo.url+' '+photo.page+' '+photo.caption,kind))return false;
       const key=photoKey(photo.url);
       if(used.has(key))return false;
       // A department store guide can be a press feature about just one
@@ -127,7 +201,7 @@ export function pictureCandidates(photos,known=[]) {
   const used=new Set(known.map(p=>publicLink(p.url)).filter(Boolean).map(photoKey));
   return photos.filter(p=>{
     const url=publicLink(p.url),page=publicLink(p.page);
-    if(!url||!page||page===url||reject.test(url)||/\.html?(?:$|\?)/i.test(url))return false;
+    if(!url||!page||page===url||reject.test(url)||offTopicPhoto(url+' '+page+' '+p.caption)||/\.html?(?:$|\?)/i.test(url))return false;
     // Google Places links expire. Use them in the live place guide only.
     if(/(?:^|\.)googleusercontent\.com$/.test(new URL(url).hostname))return false;
     const key=photoKey(url);
@@ -256,7 +330,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   const found=shape.places.slice(0,24).map(p=>{
     const [id,,,,,,,,,url,origin]=p;
     const profile=shape.profiles.find(x=>x.id===id);
-    const ids=new Set(profile?.sources?.split(','));
+    const ids=new Set([profile?.sources,p[5]].join(',').split(','));
     const links=[origin,...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]),...profile?.links?.map(t=>t[1])||[]];
     const catalog=[...new Set(links.map(propertyGallery).filter(Boolean))].slice(0,2);
     const sites=[...new Set([...catalog,...links].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,5);
@@ -276,6 +350,8 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
       for(const x of found)x.extra=all.get(x.id)
     }).catch(()=>{})
   ]);
+  if(!signal.aborted)await gatherViews(found,reads,Number(shape.start?.slice(5,7)),page,
+    AbortSignal.any([signal,AbortSignal.timeout(4800)]));
   for(const x of found){
     for(const url of x.sites)if(reads.has(url)){
       const record=reads.get(url);
@@ -285,7 +361,8 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
       }else x.candidates.push(...pagePhotos(record,x.p));
     }
     x.candidates.push(...x.extra||[]);
-    x.candidates=x.candidates.filter(c=>{
+    const aliases=shape.profiles.find(p=>p.id===x.id)?.aliases||[];
+    x.candidates=subjectPhotos(x.candidates,x.p,aliases,!!x.wiki?.precise).filter(c=>{
       if(!publicLink(c.url)||!publicLink(c.page)||reject.test(c.url)||/(?:^|\.)googleusercontent\.com$/.test(new URL(c.url).hostname))return false;
       const k=photoKey(c.url);
       if(x.keys.has(k))return false;
@@ -305,6 +382,6 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     x.photos.push(c);
     progress(++count);
   });
-  return found.map(x=>({id:x.id,candidates:x.property||[],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
+  return found.map(x=>({id:x.id,candidates:[...(x.views||[]),...(x.property||[])],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
     .map(({url,page,credit,caption,license,lic})=>({url,page,credit:credit||new URL(page).hostname,caption:caption||x.p[1],license,lic}))}));
 }

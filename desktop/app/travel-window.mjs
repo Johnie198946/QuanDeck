@@ -16,8 +16,9 @@ function viewTimes(body,begin,finish){
 // Keep the current visit distinct from plans for tomorrow and from
 // disclaimers that a station arrival is not a bridge passage.
 export function railPhotoVisit(title,detail,place){
- const subject=String(title||'');
- const now=String(detail||'').normalize('NFKC').split(/[。；，,;\n]/).filter(line=>
+ const withoutNegative=s=>s.replace(/(?:不以|不按|不用).{0,12}(?:站|桥梁|过桥).{0,12}(?:作为|当作|推断|代替)(?:拍摄|拍车|摄影)时[间刻]|(?:不安排|不承诺|不打算|不用|不|无需|放弃|取消)拍(?:摄|到)?(?:进出站)?(?:列车|火车|火車|车)/g,'');
+ const subject=withoutNegative(String(title||''));
+ const now=withoutNegative(String(detail||'').normalize('NFKC')).split(/[。；，,;\n]/).filter(line=>
    !/(?:明天|明早|翌日|明晨|隔天|次日|第二天|明日|为下次|前一晚|昨日|昨天)/.test(line)&&
    !/(?:不是|不等于|不代表|并非|不同于|不要|非|勿将|不能当|不可代替).{0,10}(?:过桥|橋梁|桥梁|通过时间|通过时刻|通过表)/.test(line)
  ).join('，');
@@ -108,8 +109,21 @@ export function photoReturn(events,k,body){
  const walking=walk?minute(walk[1])-minute(walk[0]):0;
  const down=Math.max(descent,walking);
  const from=walk?minute(walk[0]):exitTime;
- const margin=departure-((from??minute(last.time))+down);
- if(down&&margin<10)return last.time+' 过桥，'+next[0]+' 发车，扣除下撤 '+down+' 分钟后'+(margin<0?'赶不上车':'只余 '+margin+' 分钟')+'。';
+ const finish=(from??minute(last.time))+down;
+ // A trailhead and the actual stop can be two different places. Retain
+ // transfer walks after the descent and any non-overlapping time between.
+ const walks=via.slice(walk?via.indexOf(walk)+1:0).filter(row=>row?.[2]==='walk'&&
+   /^\d\d:\d\d$/.test(row[1])&&minute(row[1])>minute(row[0]));
+ const ready=Math.max(finish,...walks.map(row=>minute(row[1])));
+ const extra=ready-finish,margin=departure-ready;
+ const carry=extra?'，再到乘车处 '+extra+' 分钟':'';
+ const reserve=next[2]==='car'?15:10;
+ if((down||extra)&&margin<reserve){
+  const earliest=ready+reserve;
+  const pickup=next[2]==='car'&&earliest<1440?'建议把接车改约到 '+String(Math.floor(earliest/60)).padStart(2,'0')+':'+String(earliest%60).padStart(2,'0')+' 或更晚。':'';
+  return last.time+' 过桥，'+next[0]+' 发车，'+(down?'扣除下撤 '+down+' 分钟'+carry:'走到乘车处')+'后'+
+    (margin<0?'赶不上车':'只余 '+margin+' 分钟')+'。'+pickup;
+ }
  if(!down&&left<35&&/上山|步道|登顶|下山|坡道|山脚|下撤/.test(body))
    return last.time+' 过桥到 '+next[0]+' 发车只有 '+left+' 分钟，尚未核出下撤与候车时间。';
 }

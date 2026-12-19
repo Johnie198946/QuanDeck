@@ -395,3 +395,55 @@ test('guest benefit checks cover the stay, room-price text, and the actual check
   free[6]='另付私汤';
   assert.equal(budgetTasks(s,{}).at(-1).key,'d3_1');
 });
+
+test('a district prefix preserves one matched hotel and its guest bath, never an alternative',async()=>{
+  const {lodgingGuide}=await import('./app/travel-budget.mjs');
+  const href='https://example.org/yukiyama';
+  const bath=['10:15','11:15','visit','泡汤','雪山旅馆','雪山旅馆','住客大浴场','inn','s','plan',''];
+  const s={start:day,places:[['inn','雪山旅馆','雪川','温泉住宿','','s','雪山旅館']],
+    profiles:[{id:'inn',fee:'住客入浴条件待查',sources:'s'}],sources:[['s','旅馆',href]],
+    days:[{base:'雪川站：雪山旅館',events:[bath]},{base:'雪川站 : 雪山旅馆',events:[bath]},{events:[]}]};
+  const matching=budgetTasks(s,{});
+  assert.deepEqual(matching.map(t=>t.key),['d1_stay','d2_stay']);
+  assert.equal(matching[0].refs[0],href);
+  assert.ok(lodgingGuide(matching,{prices:[]},'一人').includes(href));
+  bath[6]='住客另付包场费';
+  assert.equal(budgetTasks(s,{}).filter(t=>t.category==='ticket').length,2);
+  s.days[0].base='另一个地区待定：雪山旅館';
+  assert.equal(budgetTasks(s,{})[0].refs.length,0);
+  s.places.push(['other','雪山旅馆','龙川','温泉住宿','','s','雪山旅館']);
+  assert.equal(budgetTasks(s,{}).find(t=>t.key==='d2_stay').refs.length,0);
+});
+
+test('rural locality marker is optional but street, unit number and proper names are exact',()=>{
+  const page='https://travel.rakuten.co.jp/HOTEL/85401/rtmap.html';
+  const place=['p','森林屋','山川市','温泉住宿','','s','森林屋'];
+  const html='<title>森林屋 地図・アクセス</title><li data-locate="hotel-address"><dd>山川県雪郡北村大字山下字緑野561</dd></li>'+
+    '<input type="hidden" name="latitude" value="35.12345"><input type="hidden" name="longitude" value="139.43211">';
+  const street='山川県雪郡北村山下緑野561';
+  assert.ok(lodgingPoint({page,html},place,street));
+  assert.equal(lodgingPoint({page,html},place,street+'5'),undefined);
+  assert.equal(lodgingPoint({page,html},place,street.replace('緑野','青野')),undefined);
+  assert.equal(lodgingPoint({page,html:html.replace('山下字','十文字')},place,street.replace('山下','十文')),undefined);
+});
+
+test('leaving the viewpoint includes the entire trail and the final walk, not another taxi warning',async()=>{
+  const {photoReturn}=await import('./app/travel-window.mjs');
+  const shoot=['09:25','10:35','visit','拍铁桥列车','雪桥','雪桥','下行10:26过桥。','view'];
+  const down=['10:35','10:55','walk','下山回入口','雪桥','登山口'];
+  const transfer=['10:55','11:05','walk','返回乘车处','登山口','游客中心'];
+  const taxi=['11:05','11:45','car','返程出租车','游客中心','旅馆','乘预约出租车'];
+  const events=[shoot,down,transfer,taxi];
+  const msg=photoReturn(events,0,shoot[6]);
+  assert.match(msg,/下撤 20 分钟，再到乘车处 10 分钟后只余 0 分钟.*11:20/);
+  const issues=planAudit({start:day,days:[{events}]},'拍火车');
+  assert.equal(issues.filter(v=>['return','pickup'].includes(v.kind)).length,1);
+  taxi[0]='11:20';
+  assert.equal(photoReturn(events,0,shoot[6]),undefined);
+  const visit=['10:00','11:20','visit','拍站房','站外','站外','本段不拍车，不以车站或桥梁时刻作为拍摄时刻。'];
+  const audit=planAudit({start:day,days:[{events:[visit,taxi]}]},'拍火车');
+  assert.equal(audit.some(v=>['passage','stationPhoto'].includes(v.kind)),false);
+  assert.equal(audit.filter(v=>v.kind==='pickup').length,1);
+  const repeat=planAudit({start:day,days:[{events:[shoot]},{events:[shoot],tip:'若首拍成功可取消，天气不好则不去。'}]},'拍火车');
+  assert.equal(repeat.some(v=>v.kind==='repeatPhoto'),false);
+});

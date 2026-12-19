@@ -80,6 +80,8 @@ export function propertyPhotos({html,page},place){
     const caption=place[1]+' · '+label+(alt.length<35?'（'+alt+'）':'');
     groups[group].push({url:url.href,page,caption:caption.slice(0,100),credit:'楽天トラベル · '+title.trim().slice(0,55)});
   }
+  // A row of meal options is one view of the property, not four extra rooms.
+  for(const k of [4,5])groups[k]=groups[k].slice(0,1);
   const picks=Array.from({length:4},(_,i)=>groups.map(g=>g[i]).filter(Boolean)).flat().slice(0,14);
   // Some small inns only publish an Open Graph cover, without room categories.
   // Accept only an explicit property image on the verified property's own page.
@@ -107,19 +109,45 @@ export function describeScene(name,title){
   const tags=labels.filter(([re])=>re.test(title.replace(/_/g,' '))).map(([,tag])=>tag);
   return [name,...tags.slice(0,2)].join(' · ').slice(0,100);
 }
+const shopping=/商場|商店|百货|百貨|购物|商场|購物|デパート|shopping|department store|mall/i;
+export function offTopicPhoto(value,kind=''){
+  let text=String(value||'');
+  try{text=decodeURIComponent(text)}catch{}
+  text=text.normalize('NFKC').replace(/_/g,' ');
+  if(/toilet|restroom|washroom|lavatory|urinal|便所|トイレ|洗手间|卫生间|厕所|広告ポスター|啓発|平和の日|領土|campaign[- .]poster/i.test(text))return true;
+  return shopping.test(kind)&&/jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);
+}
+// A category can also contain vehicles, events and tenants. For retail
+// require the actual shop (or an attested alias) in the Commons file title.
+// Permit one exterior of a named parent building on an exact entity match.
+export function subjectPhotos(photos,place,aliases=[],precise=false){
+  const kind=place?.[3]||'';
+  const names=[place?.[6],place?.[1],...aliases].map(idKey).filter(n=>n.length>=4);
+  let building=false;
+  return photos.filter(p=>{
+    if(offTopicPhoto(p.url+' '+p.page+' '+p.caption,kind))return false;
+    if(!shopping.test(kind)||!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(p.page))return true;
+    let title='';
+    try{title=decodeURIComponent(p.page.split('/').at(-1))}catch{return false}
+    if(names.some(n=>idKey(title).includes(n)))return true;
+    if(!precise||building||!/tower|building|exterior|大楼|ビル|外観|全景|タワー/i.test(title))return false;
+    building=true;
+    return true;
+  });
+}
 const blocked=/map\b|flag|diagram|地図|平面図|図面|断面図|logo|satellite|drawing|postcard|poster|広告|案内図|icon|notice|pamphlet|construction|閉館|昔の|明治|昭和|[._ -]19[0-9]{2}\b|[._ -]18[0-9]{2}\b|illustration|archive|portrait|stamp|painting|poster|閉鎖|shutdown|corona|COVID|SARS|流行|写真集|絵はがき|絵葉書|イベント|nude|cosplay/i;
 export function namedPhoto(file,place,names){
   const [,,area,kind,,,local]=place;
   const info=file?.imageinfo?.[0],meta=info?.extmetadata;
   const title=tidy(file?.title).replace(/^File:/,'').replace(/_/g,' ');
   const nameBlob=idKey(title),types=tidy(meta?.Categories?.value).split('|').map(idKey);
-  if(!title||blocked.test(title)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
+  if(!title||blocked.test(title)||offTopicPhoto(title,kind)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
     info.width<480||info.height<320||info.width>info.height*4||info.height>info.width*2.1)return;
   const terminal=/ターミナル|机场|機場|airport|航站/i.test(kind+local)&&!irregular.test(local);
   if(terminal&&(irregular.test(title)||!/terminal|ターミナル|航站/i.test(title)||/livery|airbus|boeing|special.paint|飛行機|JAL\d|ANA\d/i.test(title)))return;
-  if(/店|商場|百货|百貨|购物/.test(kind)&&/burger|lunch|food|ramen|飯|ラーメン|案内所|ポスター|広告|交差点|イベント|reception|protest|rally|parade/i.test(title))return;
+  if(shopping.test(kind)&&/burger|lunch|food|ramen|飯|ラーメン|案内所|ポスター|広告|交差点|イベント|reception|protest|rally|parade/i.test(title))return;
   const specific=names.find(n=>nameBlob.includes(idKey(n))||types.includes(idKey(n))&&
-    !/店|商場|百货|百貨|购物|商场/.test(kind));
+    !shopping.test(kind));
   if(!specific||!area&&specific.length<6)return;
   const url=info.thumburl,page=info.descriptionurl,lic=tidy(meta?.LicenseShortName?.value);
   const credit=tidy(meta?.Artist?.value||meta?.Attribution?.value);
@@ -197,7 +225,7 @@ export async function completeNamedPhotos(records,known,read,signal){
           prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories',iiurlwidth:'960'});
         const data=await read(u,signal).catch(()=>null);
         for(const row of (data?.query?.pages||[]).sort((a,b)=>a.index-b.index)){
-          const photo=namedPhoto(row,place,[...names,...categories]);
+          const photo=namedPhoto(row,place,shopping.test(place[3])?names:[...names,...categories]);
           if(!photo||seen.has(photo.page))continue;
           candidates.push(photo);seen.add(photo.page);
         }
@@ -213,6 +241,14 @@ export async function completeNamedPhotos(records,known,read,signal){
 // the centre of the embedded map. Use only the property's own coordinate pair.
 const addressKey=x=>tidy(x).replace(/^(?:(?:日本|JAPAN)[、, ]*)?(?:〒?\d{3}-?\d{4})?/i,'')
   .replace(/\s/g,'').replace(/[−‐―－]/g,'-').replace(/丁目|番地?/g,'-').replace(/号$/,'');
+// Some booking sources omit the rural address markers ōaza / aza.
+// Never remove digits, city names, a street component or the 字 in 十文字.
+function sameStreet(listed,street){
+  if(listed===street)return true;
+  const reduce=s=>s.replace(/^(.{1,6}[都道府県].{1,16}?[市町村])大字(?=[一-龥々]{2,}\d)/,'$1')
+    .replace(/^(.{1,6}[都道府県].{1,16}?[市町村][一-龥々]{1,10})(?<!文)字(?=[一-龥々]{2,}\d)/,'$1');
+  return reduce(listed)===reduce(street);
+}
 const mapFor=link=>propertyGallery(link).replace(/gallery\.html$/,'rtmap.html');
 export function lodgingPoint({page,html},place,address){
   if(!page||mapFor(page)!==page||!html)return;
@@ -220,7 +256,7 @@ export function lodgingPoint({page,html},place,address){
   const local=place[6]||place[1],street=addressKey(address);
   if(!title||idKey(title)!==idKey(local)||street.length<8||!/(都|道|府|県).{1,15}(区|市|町|村|郡).+\d/.test(street))return;
   const locations=[...html.matchAll(/<li\b[^>]{0,350}data-locate=["']hotel-address["'][^>]*>[\s\S]{0,450}?<dd[^>]*>([^<]{4,130})<\/dd>/gi)];
-  if(locations.length!==1||addressKey(locations[0][1])!==street)return;
+  if(locations.length!==1||!sameStreet(addressKey(locations[0][1]),street))return;
   const readKey=key=>{
     const matches=[...html.matchAll(/<input\b[^>]{1,400}>/gi)].map(m=>m[0]).filter(v=>v.includes('name="'+key+'"')&&v.includes('type="hidden"'));
     if(matches.length!==1)return NaN;

@@ -581,3 +581,39 @@ test('a single cost follow-up only sees the missing nights and never totals a fl
   assert.deepEqual(out.budget.prices.map(p=>p.key),['d1_stay']);
   assert.deepEqual(out.budget.missing.map(p=>[p.key,p.lead,p.leadUrl]),[['d2_stay','单人房 7600 日元起，未给上限',link]]);
 });
+
+test('same-publisher view gallery uses the named position, matching month and credited originals only',async()=>{
+  const site='https://example.org',root=site+'/guide.html',requests=[];
+  const index='<title>雪川鉄橋ビューポイント案内</title><a href="https://unrelated.org/live.html">現在の状況</a>'+
+    '<a href="/private.html?token=x">現在の状況</a><a href="/live.html"><span>現在の状況</span></a>';
+  const guide='<h1>雪川鉄橋</h1><img alt="ビューポイントA地点からの眺め" src="/wrong.jpg">'+
+    '<img alt="ビューポイントＢ地点から列車通過の画像" src="/pass.jpg">'+
+    '<img alt="ビューポイントB地点へ向かう階段" src="/stairs.jpg">'+
+    '<a href="/old.html">2020年1月～3月</a><a href="/winter.html">2025年1月～3月</a><a href="/summer.html">2025年7月</a>';
+  const archive='<title>雪川鉄橋の眺め</title><img alt="ビューポイントB地点からの眺めの画像" src="/snow.jpg">';
+  const place=['v','雪川铁桥 B 点','山川','摄影点','','s','雪川鉄橋ビューポイント B地点'];
+  const data={start:'2030-02-05',sources:[['s','Guide',root]],places:[place],profiles:[{id:'v',sources:'s',photos:[],links:[]}]};
+  const ops={page:async page=>{requests.push(page);return {page,html:page===root?index:page===site+'/live.html'?guide:archive}},
+    picture:async url=>Buffer.from(url),commons:async()=>new Map()};
+  const run=()=>gatherGalleries(data,[],AbortSignal.timeout(3000),()=>{},ops);
+  const item=(await run())[0];
+  assert.deepEqual(requests,[root,site+'/live.html',site+'/winter.html']);
+  assert.deepEqual(item.photos.map(v=>v.url),[site+'/pass.jpg',site+'/snow.jpg']);
+  assert.equal(item.photos[1].page,site+'/winter.html');
+  assert.match(item.photos[0].caption,/列车驶过/);
+  place[6]='北町鉄橋ビューポイント B地点';
+  requests.length=0;
+  assert.equal((await run())[0].photos.length,0);
+  assert.deepEqual(requests,[root]);
+});
+
+test('retail entity categories cannot fill a gallery with public fixtures and vehicles',async()=>{
+  const {subjectPhotos}=await import('./app/travel-albums.mjs');
+  const shop=['x','山上百货','西口','购物','','s','山上百貨店'];
+  const pic=title=>({page:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(title)+'.jpg',
+    url:'https://example.org/img.jpg',caption:'山上百货'});
+  const list=['Town_Tower','山上百貨店前のトイレ','山上百貨店北口','Toilet_wall','Jrbuskanto_01','平和の日','Town_Tower_2','MY SHOP Entrance'].map(pic);
+  assert.deepEqual(subjectPhotos(list,shop,['My Shop'],true),[list[0],list[2],list[7]]);
+  assert.deepEqual(subjectPhotos(list,shop),[list[2]]);
+  assert.equal(pictureCandidates([pic('Restroom'),pic('トイレ')]).length,0);
+});

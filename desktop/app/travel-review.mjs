@@ -47,6 +47,10 @@ export function requestedDays(text){
 function shuttleGap(e,d,date){
  if(!['car','bus'].includes(e[2]))return;
  const service=[e[3],e[6],e[10]].join(' ');
+ // A separately booked taxi is not an inn shuttle. In particular, a
+ // reminder NOT to rely on a hotel shuttle doesn't make it the provider.
+ if(e[2]==='car'&&/出租车|タクシー|计程车|打车|网约车/.test(service)&&
+    !/旅[馆館]接|酒店接|酒店送|宿泊送迎|免费接送|民宿送/.test(e[3]))return;
  if(!/接送|接车|送站|接站|预约接驳|接驳.{0,8}预约|送迎/.test(service)||/^(?:打车|出租车|网约车|自驾)/.test(e[3]))return;
  const rule=[service,/接车|接送|送站|接站|接驳|送迎/.test(d.tip)?d.tip:''].join(' ').normalize('NFKC').replace(/\s+/g,'');
  if(/(?:无需|不用|不必|不需|免|不接受)(?:提前|事先)?(?:预[约订]|联系)|随到随走/.test(rule))return;
@@ -104,6 +108,7 @@ export function planAudit(plan,request,evidence={}){
   if(!d?.base&&i<ds.length-1)put('stay',i,'缺少当晚住宿区域。');
   const w=new Date(when(plan.start,i)+'T12:00Z').getUTCDay(),hol=w===0||daysOff.has(when(plan.start,i));
   let bookingFlag=false;
+  const reviewedCars=new Set();
   for(const [k,e] of events.entries()){
    if(!Array.isArray(e)){put('fields',i,'缺少该项目的时段与起讫。',15);continue}
    const prev=events[k-1],from=minutes(e[0]),to=minutes(e[1]),prior=minutes(prev?.[1]),body=[e[3],e[6],e[11]].join(' ');
@@ -126,6 +131,10 @@ export function planAudit(plan,request,evidence={}){
    const wait=waitingInfo(e[3],e[2],to-from);
    if(wait&&!slips.some(t=>t.kind==='shelter'&&t.day===i+1&&t.why.startsWith('「'+e[3]+'」'))&&!/提前回站|暖房|回到.{0,10}站|回站|候车室|候车区|休息室/.test(e[6]))put('wait',i,'「'+e[3]+'」长达 '+wait.span+'。保留下一班可行的车，确认有地方等候或安排具体可折返的活动，写清返回时间。',3);
    if(prev&&from!=null&&prior!=null&&from>=prior&&moving.test(prev[2])&&e[2]==='car'&&from-prior<15)put('pickup',i,'「'+e[3]+'」只留 '+(from-prior)+' 分钟出站。接车时刻建议至少留十五分钟出站拿行李。',3);
+   if(prev&&['visit','walk'].includes(prev[2])&&e[2]==='car'&&from!=null&&prior!=null&&from>=prior&&
+      !reviewedCars.has(e)&&from-prior<buffer(prev,e)&&/接车|预约|预订|送站|送迎|出租车|网约车|计程车|タクシー|接送/.test([e[3],e[6]].join(' '))&&
+      !/确认|核对|联系|致电|等待|等车|候车|接车准备/.test(prev[3])&&!/自驾|随到随走|现场打车/.test(e[3]+e[6]))
+     put('pickup',i,'「'+prev[3]+'」到「'+e[3]+'」只余 '+(from-prior)+' 分钟。把前一项提前结束或改约接车，留出至少 15 分钟到上车点。',4);
    if(hol&&e[2]==='bus'&&/日曜|周日|祝日|节假日/.test(body)&&/停运|不运行|休運|运休/.test(body))put('holiday',i,'当天是周日或节假日，请核对巴士是否运行。',9);
    const photo=visualRequest.test(request)&&e[2]==='visit'?railPhotoVisit(e[3],e[6],e[5]):undefined;
    if(photo?.type==='station'){
@@ -141,14 +150,15 @@ export function planAudit(plan,request,evidence={}){
      const target=(e[7]||e[5])+' '+pass.time;
      const last=shoots.get(target);
      if(last!=null&&last!==i&&!/同一机位|原机位|同一班|相同时间|反复拍|只拍一班/.test(request)&&
-       !/天气不佳|仅在|若前|前日未|如果没|换构图|不同角度|逆光|顺光|补拍条件/.test(e[6]))
+       !/天气不佳|仅在|若前|前日未|如果没|换.{0,5}构图|不同角度|逆光|顺光|补拍条件|若首拍|首拍未|拍摄成功后|若天气.{0,5}(?:则|取消)/.test(e[6]+' '+(d.tip||'')))
       put('repeatPhoto',i,'与第 '+(last+1)+' 天相同地点和 '+pass.time+' 车次。查一下能否安排不同时段或方向，优先同一机位连拍两个方向。换不了时交代为何要重拍、何时取消。',3);
      shoots.set(target,i);
     }
     const down=descentRisk(photo.now,e[0],e[1]);
     if(down)put('return',i,'「'+e[3]+'」'+down.text+'。保留赶得上的拍摄，或同步改约车辆并留足时间。',8);
     const busGap=!down&&photoReturn(events,k,photo.now);
-    if(busGap)put('return',i,'「'+e[3]+'」'+busGap+'改看上一班、改约晚一些的接车或明确放弃条件。',8);
+    if(busGap||down)reviewedCars.add(events.slice(k+1).find(v=>moving.test(v?.[2])||v?.[2]==='car'));
+    if(busGap)put('return',i,'「'+e[3]+'」'+busGap+(busGap.includes('建议把接车')?'接车不能变更时，改拍上一班。':'改看上一班、改约晚一些的接车或明确放弃条件。'),8);
     if(pass?.warn)put('passage',i,'「'+e[3]+'」的 '+pass.time+' 过桥时刻与拍摄时段不符，须先到场，拍完留足返程。',10);
     else if(pass&&pass.lead!==null&&pass.lead<15)put('shootSetup',i,'「'+e[3]+'」到机位后距 '+pass.time+' 过桥仅 '+pass.lead+' 分钟，尽量提前到场，至少留 15 分钟准备。',3);
     else if(!pass&&!counted.has(key)){
