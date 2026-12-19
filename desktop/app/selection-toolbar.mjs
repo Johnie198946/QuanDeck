@@ -36,6 +36,7 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
   let pending;
   let selected;
   let visible = false;
+  let disposed = false;
   let dismissed;
   function close() {
     cancel(pending);
@@ -44,6 +45,7 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
     visible = false;
   }
   function update({id, down, ...location}) {
+    if (disposed) return;
     if (visible && pointingAtToolbar() && (down || !id || id === selected?.id)) return;
     if (!id || down) {
       close();
@@ -59,6 +61,7 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
     close();
     selected = {id,...location};
     pending = schedule(() => {
+      if (disposed) return;
       pending = undefined;
       visible = true;
       show(selected);
@@ -66,6 +69,15 @@ export function selectionToolbarState({show, hide, pointingAtToolbar, schedule =
   }
   return {
     update,
+    // Closing the native window can race the helper's last selection, exit
+    // notification and delayed show. Do not call hide() on a disposed panel.
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancel(pending);
+      pending = selected = dismissed = undefined;
+      visible = false;
+    },
     collect() {
       if (!selected || !visible) return false;
       const id = selected.id;

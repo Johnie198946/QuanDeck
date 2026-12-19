@@ -1745,14 +1745,14 @@ if (ownsInstance) app.whenReady().then(async () => {
     const {screen} = electron;
     const selection = selectionToolbarState({
       pointingAtToolbar: () => {
-        if (!toolbar?.isVisible()) return false;
+        if (quitting || !toolbarReady || toolbar.isDestroyed() || !toolbar.isVisible()) return false;
         const {x,y,width,height} = toolbar.getBounds();
         const at = screen.getCursorScreenPoint();
         return at.x >= x && at.x < x+width && at.y >= y && at.y < y+height;
       },
-      hide: () => toolbar?.hide(),
+      hide: () => { if (!quitting && toolbarReady && !toolbar.isDestroyed()) toolbar.hide(); },
       show: anchor => {
-        if (quitting || capturing || !toolbarReady) return;
+        if (quitting || capturing || !toolbarReady || toolbar.isDestroyed()) return;
         const pointer = screen.getCursorScreenPoint();
         const raw = Number.isFinite(anchor.x) && Number.isFinite(anchor.y)
           ? {x:Math.round(anchor.x),y:Math.round(anchor.y)} : undefined;
@@ -1774,7 +1774,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const capture = async anchor => {
       if (capturing || quitting) return;
       capturing = true;
-      toolbar.hide();
+      if (!toolbar.isDestroyed()) toolbar.hide();
       try {
         const helper = process.platform === 'darwin' ? macSelectionHelper(app.getPath('exe')) : undefined;
         const content = await captureExternalSelection(process.platform, undefined, clipboard, {helper,anchor,decodeImage:nativeImage.createFromBuffer});
@@ -1784,12 +1784,20 @@ if (ownsInstance) app.whenReady().then(async () => {
       } finally { capturing = false; }
     };
     ipcMain.handle('selection-toolbar-collect',event => {
+      if (quitting || !toolbarReady || toolbar.isDestroyed()) return;
       if (event.sender !== toolbar.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== address)
         throw new Error('页面来源无效');
       const anchor = toolbar.isVisible() && selection.collect();
       if (anchor) void capture(anchor);
     });
     let stopObserving;
+    const stopSelection = () => {
+      toolbarReady = false;
+      selection.dispose();
+      stopObserving?.();
+      stopObserving = undefined;
+    };
+    toolbar.once('closed', stopSelection);
     void toolbar.loadURL(address).then(() => {
       if (quitting || toolbar.isDestroyed()) return;
       toolbarReady = true;
@@ -1798,7 +1806,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     const registered = electron.globalShortcut.register(collectAccelerator,() => void capture());
     if (!registered) console.warn('Unable to register the external collection shortcut');
     app.once('before-quit', () => {
-      stopObserving?.();
+      stopSelection();
       if (registered) electron.globalShortcut.unregister(collectAccelerator);
     });
   }

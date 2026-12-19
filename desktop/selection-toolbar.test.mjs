@@ -60,3 +60,29 @@ test('toolbar stays inside the source display and moves under selections near it
   assert.deepEqual(boundSelectionToolbar({x:-1918,y:21,bottom:42},area),{x:-1920,y:46,width:156,height:56});
   assert.deepEqual(boundSelectionToolbar({x:-1,y:310,bottom:340},area),{x:-156,y:254,width:156,height:56});
 });
+
+test('closing the toolbar drops late observer events and queued shows without touching the native window', () => {
+  for (const shown of [false, true]) {
+    let timer;
+    const calls = [];
+    const toolbar = selectionToolbarState({
+      show: () => calls.push('show'),
+      hide: () => calls.push('hide'),
+      pointingAtToolbar: () => { calls.push('mouse'); return true; },
+      schedule: fn => { timer = fn; return fn; },
+      cancel: () => { timer = undefined; },
+    });
+    toolbar.update({id:'selection',down:false});
+    const delayed = timer;
+    if (shown) delayed();
+    toolbar.dispose();
+    toolbar.dispose();
+    // The helper reports an empty selection on exit, even after child.kill().
+    toolbar.update({down:false});
+    toolbar.update({id:'delayed',down:false});
+    delayed();
+    assert.equal(toolbar.collect(),false);
+    assert.equal(timer,undefined);
+    assert.deepEqual(calls,shown ? ['show'] : []);
+  }
+});
