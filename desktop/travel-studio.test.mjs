@@ -649,3 +649,23 @@ test('retail entity categories cannot fill a gallery with public fixtures and ve
   assert.deepEqual(subjectPhotos(list,shop),[list[2]]);
   assert.equal(pictureCandidates([pic('Restroom'),pic('トイレ')]).length,0);
 });
+
+test('geocoding day baths requires the facility and the municipality, not the nearest namesake car park',async()=>{
+ const facility=(city,id,kind,name='冬の湯')=>{
+   const point=geo(name,'福島県',id,[138+id/100,36],kind);
+   point.properties.city=city;
+   return point;
+ };
+ const q={name:'冬の湯',area:'福岛县青葉市',kind:'日归温泉',japan:true};
+ const wrong=facility('南町市',11,'public_bath'),park=facility('青葉市',12,'parking');
+ const exact=facility('青葉市',13,'public_bath','旅の日帰り施設;冬の湯');
+ assert.equal(selectPublicPoint([wrong,park],q),undefined);
+ assert.equal(selectPublicPoint([wrong,park,exact],q)?.reference,'https://www.openstreetmap.org/node/13');
+ assert.equal(selectPublicPoint([facility('青葉市',14,'public_bath','冬の湯別館')],q),undefined);
+ const terms=[];
+ const pins=await publicStops({area:'甲',places:[['p',q.name,q.area,q.kind,'','r',q.name]],days:[],
+   profiles:[{id:'p',address:'福島県青葉市私有通り1号'}]},[],true,japanStation,AbortSignal.timeout(2000),
+   async term=>{terms.push(term);return [wrong,park,exact]});
+ assert.deepEqual(terms,['青葉市 冬の湯']);
+ assert.equal(pins[0].reference,'https://www.openstreetmap.org/node/13');
+});

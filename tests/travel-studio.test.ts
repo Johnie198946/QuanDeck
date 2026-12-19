@@ -10,7 +10,7 @@ import {dailyJourney,pendingLocations,legNotice,tripMapOverview,travelConnection
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint,stopSequence,singlePinJourney} from '../src/data/maps/publicTrip';
 import {onward,tripChecks} from '../src/data/studioConnections';
-import {budgetFor,checkedService,categoryTotals} from '../src/data/studioBudget';
+import {budgetFor,checkedService,categoryTotals,stayReferences} from '../src/data/studioBudget';
 import {mapRequest} from '../src/data/maps/documentMapRoutes';
 import {availableTime,overlaps,plannedVisits,routeArrival,scheduleEntry,rideConflict,reviseRide} from '../src/data/studioSchedule';
 import {exportStudio} from '../src/data/studioExport';
@@ -472,3 +472,19 @@ async function run(){
   console.log('Travel studio · schedule, maps, day changes, legacy note and export checks passed');
 }
 run().catch(err=>{console.error(err);process.exitCode=1});
+
+{
+  const base={key:'d1_stay',i:0,k:-1,category:'stay' as const,day:'2027-02-01',label:'駅前店',
+    leadUrl:'https://example.com/rooms',lead:'经济单人间官网每室每晚6,000日元起，含税。指定日未确认。'};
+  const lodging=Array.from({length:7},(_,i)=>({...base,i,day:travelDay(base.day,i)}));
+  assert.equal(stayReferences(lodging)[0].amount,'JPY 42,000 起');
+  assert.equal(stayReferences(lodging)[0].nights,7);
+  assert.equal(stayReferences(lodging.filter(r=>r.i!==2)).length,2);
+  assert.deepEqual(stayReferences([base,base]),[]);
+  assert.deepEqual(stayReferences([{...base,category:'meal'}]),[]);
+  assert.deepEqual(stayReferences([{...base,leadUrl:''}]),[]);
+  assert.equal(stayReferences([{...base,lead:'双床房单人使用，每人每晚23500至35370日元'}])[0].amount,'JPY 23,500 – 35,370');
+  for(const lead of ['每晚6000日元起','双人入住每室每晚6000日元起','单人间每室每晚6,00日元起',
+    '单人间每室每晚8000日元','单人间每室每晚6000日元起，会员价','单人间每室每晚6000日元起，每人每晚4000日元起'])
+    assert.deepEqual(stayReferences([{...base,lead}]),[]);
+}

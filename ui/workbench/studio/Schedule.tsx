@@ -2,10 +2,10 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
 import {activityPhotos,modeName,travelDay} from '../../../src/data/travelStudio';
-import {visitWindow} from '../../../src/data/maps/studioRoute';
+import {directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
 import {Picture} from './Pictures';
 import {useStudio} from './context';
-import {PlanPrompt,ChangedDates,glyph,DayMap} from './Journey';
+import {PlanPrompt,ChangedDates,glyph,DayMap,DayAdvice,Evidence} from './Journey';
 import {BudgetButton} from './Budget';
 import {TravelStrip} from './TravelStrip';
 
@@ -56,57 +56,121 @@ export function Calendar(){
     })}</div>
   </section>;
 }
-function AgendaItem({item,index}:{item:TripItem;index:number}){
-  const {chooseLeg,places,arrange,open}=useStudio();
+function AgendaItem({item,index,reading,previous}:{item:TripItem;index:number;reading:boolean;previous?:TripItem}){
+  const {chooseLeg,places,arrange,open,entries}=useStudio();
   const trip=item.journey,move=trip&&trip.mode!=='visit';
   const place=places.find(p=>p.key===trip?.placeKey);
   const photos=place&&!move?activityPhotos(place,item.title):[];
   const when=visitWindow(item).split('–');
-  return <div className="qds-slot" data-transport={move||undefined} data-stop={item.id}>
-    <button type="button" className="qds-slot-info" onClick={()=>move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
-      <time>{when[0]}<small>{when[1]}</small></time>
-      {move?<span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={18}/></span>:
-        place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={place.name}/></span>:
-        <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
-      <span className="qds-slot-title"><b>{move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title}</b>
-        <small>{move?[item.title,trip.basis==='plan'?'建议时段':'参考时刻'].join(' · '):item.body||place?.summary}</small></span>
-    </button>
-    <button type="button" className="qds-icon" title="调整日程" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name={move?'pencil':'calendar'} size={15}/></button>
-  </div>;
-}
-function AgendaDay({d,i}:{d:TripDay;i:number}){
-  const {plan,arrange,mapDay}=useStudio();
-  const iso=travelDay(plan?.schedule?.startDate,i);
-  const [map,toggle]=useState(false);
-  return <section className="qds-agenda-day" id={'qds-agenda-'+d.id}>
-    <div className="qds-section-head">
-      <button type="button" onClick={()=>mapDay(i)} title="查看当天路线"><b>{dateLabel(iso,i)}</b><small>{week(iso)}</small><Icon name="chevron-down" size={12}/></button>
-      <span>{d.title}</span>
-      <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>
+  const quote=entries.get(item),notice=reading&&legNotice(item,previous);
+  const url=reading&&directions(item);
+  const [details,toggle]=useState(false);
+  const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
+  return <>
+    {notice&&<div className={'qds-slot-gap '+(notice.risk?'qds-risk':'qds-meta')}>{notice.text}</div>}
+    <div className="qds-slot" data-transport={move||undefined} data-stop={item.id}>
+      <button type="button" className="qds-slot-info" onClick={()=>move?chooseLeg(item.id,index):place?open(place):arrange(item,index)}>
+        <time>{when[0]}<small>{when[1]}</small></time>
+        {move?<span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={18}/></span>:
+          place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={place.name}/></span>:
+          <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
+        <span className="qds-slot-title"><b>{leg}</b>
+          <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):item.body||place?.summary}</small>
+          {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}
+        </span>
+      </button>
+      {reading?<button type="button" className="qds-icon" aria-expanded={details} title="安排详情与依据" aria-label={'展开或收起 '+item.title+' 详情'} onClick={()=>toggle(!details)}>
+        <Icon name="chevron-down" size={16}/></button>:
+        <button type="button" className="qds-icon" title="调整日程" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name={move?'pencil':'calendar'} size={15}/></button>}
     </div>
-    {d.items.map(item=><AgendaItem key={item.id} item={item} index={i}/>)}
-    {d.items.length?<><button type="button" className="qds-text qds-peek-route" onClick={()=>toggle(!map)} aria-expanded={map}>
-      <Icon name="map" size={14}/>当天路线 <Icon name={map?'chevron-down':'chevron-right'} size={12}/>
-    </button>{map&&<DayMap day={d} index={i}/>}</>:
-      <button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),i)}>添加第一站</button>}
+    {reading&&details&&<div className="qds-slot-more">
+      {item.body&&<p>{item.body}</p>}
+      {quote?.fare&&<p>{quote.fare} {quote.price?.source&&<a href={quote.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a>}</p>}
+      <Evidence item={item}/>
+      <div className="qds-actions">
+        {url&&<a href={url} target="_blank" rel="noreferrer">{move?(trip.mode==='flight'?'搜航班':'查路线'):'地图'} ↗</a>}
+        {move&&<button type="button" className="qds-text" onClick={()=>chooseLeg(item.id,index)}>看衔接</button>}
+        <button type="button" className="qds-text" onClick={()=>arrange(item,index)}><Icon name="pencil" size={13}/>调整</button>
+      </div>
+    </div>}
+  </>;
+}
+function AgendaDay({d,i,reading}:{d:TripDay;i:number;reading:boolean}){
+  const {plan,arrange,go,selectDay,closedDays,foldDay}=useStudio();
+  const iso=travelDay(plan?.schedule?.startDate,i);
+  const date=dateLabel(iso,i),label=reading?'guide':'schedule',key=label+'/'+d.id;
+  const [map,toggle]=useState(false);
+  const closed=closedDays.has(key);
+  const content=<>{d.items.map((item,k)=><AgendaItem key={item.id} item={item} index={i} reading={reading} previous={d.items[k-1]}/>)}
+    {!d.items.length&&<button type="button" className="qds-action" onClick={()=>arrange(newTripItem(),i)}>添加第一站</button>}
+  </>;
+  return <section className={'qds-agenda-day'+(reading?' qds-guide-day':'')} id={(reading?'qds-chapter-':'qds-agenda-')+d.id}>
+    <div className="qds-section-head">
+      <button type="button" aria-expanded={!closed} aria-label={(closed?'展开 ':'折叠 ')+date} onClick={()=>foldDay(key,!closed)}><b>{date}</b><small>{week(iso)}</small><Icon name={closed?'chevron-right':'chevron-down'} size={14}/></button>
+      <span title={d.title}>{d.title}</span>
+      {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:
+        <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}
+    </div>
+    {!closed&&(reading?<div className="qds-reader-columns">
+      <div>{content}<DayAdvice day={d} index={i}/></div>
+      {!!d.items.length&&<DayMap day={d} index={i} embedded/>}
+    </div>:<>{content}
+      {!!d.items.length&&<><button type="button" className="qds-text qds-peek-route" onClick={()=>toggle(!map)} aria-expanded={map}>
+        <Icon name="map" size={14}/>当天路线 <Icon name={map?'chevron-down':'chevron-right'} size={12}/>
+      </button>{map&&<DayMap day={d} index={i}/>}</>}
+    </>)}
   </section>;
 }
+export function AgendaDays({reading=false}:{reading?:boolean}){
+  const {plan,day,selectDay,foldDay}=useStudio();
+  const strip=useRef<HTMLDivElement>(null);
+  const [active,mark]=useState(day);
+  const count=plan?.days.length;
+  useLayoutEffect(()=>{
+    const el=strip.current,box=el?.closest('.qds-scroll');
+    if(!el||!box)return;
+    const list=Array.from(el.parentElement!.querySelectorAll<HTMLElement>('.qds-agenda-day'));
+    const update=()=>{
+      const edge=box.getBoundingClientRect().top+el.offsetHeight+36;
+      let index=0;
+      for(const [i,node] of list.entries())if(node.getBoundingClientRect().top<=edge)index=i;else break;
+      if(box.scrollTop>0&&box.scrollTop+box.clientHeight>=box.scrollHeight-2)index=Math.max(0,list.length-1);
+      mark(index);
+    };
+    const first=requestAnimationFrame(update);
+    box.addEventListener('scroll',update,{passive:true});
+    return ()=>{cancelAnimationFrame(first);box.removeEventListener('scroll',update)};
+  },[count,plan?.days,reading]);
+  useLayoutEffect(()=>{
+    const el=strip.current,item=el?.children[active] as HTMLElement|undefined;
+    if(el&&item){
+      const delta=item.getBoundingClientRect().left-el.getBoundingClientRect().left;
+      if(delta<0||delta+item.clientWidth>el.clientWidth)el.scrollLeft+=delta-(el.clientWidth-item.clientWidth)/2;
+    }
+  },[active,count]);
+  if(!plan)return null;
+  return <>
+    <div className={'qds-pills '+(reading?'qds-jumps':'qds-days-nav')} ref={strip} role="group" aria-label={reading?'跳转到某一天':'选择行程日期'}>{plan.days.map((d,i)=>
+      <button type="button" aria-pressed={i===active} key={d.id} title={d.title} onClick={()=>{
+        foldDay((reading?'guide/':'schedule/')+d.id,false);selectDay(i);mark(i);
+        requestAnimationFrame(()=>document.getElementById((reading?'qds-chapter-':'qds-agenda-')+d.id)?.scrollIntoView({block:'start',
+          behavior:reading&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'}));
+      }}>第 {i+1} 天</button>)}</div>
+    {plan.days.map((d,i)=><AgendaDay key={d.id} d={d} i={i} reading={reading}/>)}
+  </>;
+}
 export function Schedule(){
-  const {note,studio,result,plan,day,selectDay,go,legId,arrange}=useStudio();
+  const {note,studio,result,plan,day,go,legId,arrange,foldDay}=useStudio();
   const root=useRef<HTMLDivElement>(null);
-  const jump=useRef<HTMLDivElement>(null);
   const entry=useRef({day,legId});
   useLayoutEffect(()=>{
     const {day:i,legId:id}=entry.current;
     if(!plan||!root.current)return;
+    if(id&&plan.days[i])foldDay('schedule/'+plan.days[i].id,false);
     const current=id&&root.current.querySelector('[data-stop="'+CSS.escape(id)+'"]');
     if(current)current.scrollIntoView({block:'center'});
     else if(i&&plan.days[i])document.getElementById('qds-agenda-'+plan.days[i].id)?.scrollIntoView({block:'start'});
   },[]);
-  useLayoutEffect(()=>{
-    const strip=jump.current,item=strip?.children[day] as HTMLElement|undefined;
-    if(strip&&item)strip.scrollLeft=Math.max(0,item.offsetLeft-strip.clientWidth/2+item.clientWidth/2);
-  },[day]);
   if(!plan)return <PlanPrompt/>;
   const count=plan.days.reduce((n,d)=>n+d.items.length,0);
   return <section className="qds-pad qds-agenda" ref={root}>
@@ -122,11 +186,7 @@ export function Schedule(){
     <ChangedDates/>
     <div className="qds-run">
       <div><TravelStrip/>
-        <div className="qds-pills qds-days-nav" ref={jump} role="group" aria-label="选择行程日期">{plan.days.map((d,i)=>
-          <button type="button" aria-pressed={i===day} key={d.id} onClick={()=>{
-            selectDay(i);document.getElementById('qds-agenda-'+d.id)?.scrollIntoView({block:'start'});
-          }}>第 {i+1} 天</button>)}</div>
-        {plan.days.map((d,i)=><AgendaDay key={d.id} d={d} i={i}/>)}
+        <AgendaDays/>
       </div>
       <aside><button type="button" className="qds-summary-link" onClick={()=>go('sources')}><Icon name="link" size={14}/>{studio.turns.length} 条原话<Icon name="chevron-right" size={13}/></button>
         <p>已安排 {count} 项活动，{plan.days.length} 天</p><BudgetButton detail/>

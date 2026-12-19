@@ -9,6 +9,14 @@ const publicName=s=>typeof s==='string'&&s.length>=2&&s.length<=64&&!/[\n@#?&:{}
 const prefecture=description=>String(description??'').match(/(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{2,3}県)/u)?.[0];
 const stationKind=/(?:车站|火车站|铁路车站|駅|鉄道駅|railway station|train station)$/i;
 const regionKey=s=>normalize(s).replace(/岛/g,'島').replace(/县/g,'県').replace(/东/g,'東').replace(/见/g,'見').replace(/宫/g,'宮');
+// A bath, a car park and a bath of the same name in the same
+// prefecture can all have identical labels. The city is a public
+// administrative name from the place's region field, never a street address.
+export const publicCity=area=>{
+  const part=regionKey(String(area||'').split(/\s|[、,·]/)[0]).replace(/^日本/,'');
+  return part.match(/^(?:東京都|北海道|京都府|大阪府|[\p{Script=Han}]{1,3}県)?([\p{Script=Han}ヶ]{1,7}市)$/u)?.[1];
+};
+export const bathType=kind=>/日归温泉|日帰り温泉|日间温泉|日帰り入浴|公共浴场|公共浴場|銭湯|泡汤|温浴设施|温泉浴场|温泉浴場|public bath/i.test(kind||'');
 const publicStation=/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,24}駅$/u;
 const airportName=/(?:空港|机场|機場)(?:第?[一二三四五六七八九十\d０-９]*[A-Z]?(?:ターミナル|航站楼|航站樓))?$/i;
 const terminalName=s=>normalize(s).replace(/(?:机场|機場)/g,'空港')
@@ -77,6 +85,8 @@ function shopType(kind){
 }
 export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view}){
   const shop=japan&&!rail&&shopType(kind);
+  const bath=japan&&!rail&&bathType(kind);
+  const city=japan&&!rail&&publicCity(area);
   const key=rail?station(name):normalize(name),region=regionKey(area);
   const terminal=!rail&&terminalKey(name),branch=!rail&&hotelBranch(name);
   const exit=japan&&!rail&&!/旅馆|旅館|酒店|住宿|ホテル|hotel|inn/i.test(kind)&&exitParts(name);
@@ -90,6 +100,14 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view
     if(!p?.name||!Array.isArray(xy)||xy.length!==2||!xy.every(Number.isFinite)||Math.abs(xy[0])>180||Math.abs(xy[1])>85||(!xy[0]&&!xy[1]))continue;
     if(japan&&p.countrycode?.toUpperCase()!=='JP')continue;
     if(rail&&!['station','halt'].includes(p.osm_value))continue;
+    if(!rail&&/^(?:parking|parking_entrance|parking_space)$/.test(p.osm_value)&&!/停車場|停车场|駐車場|parking/i.test(name+' '+kind))continue;
+    if(city&&p.city&&/市$/.test(p.city)&&city!==regionKey(p.city))continue;
+    if(bath){
+      if(!['public_bath','hot_spring','bathhouse','spa','thermal_bath'].includes(p.osm_value))continue;
+      if(city&&regionKey(p.city)!==city)continue;
+      if(p.state&&prefecture(region)&&!region.includes(regionKey(p.state)))continue;
+      if(!p.name.split(/[;；]/).some(label=>normalize(label)===key))continue;
+    }
     if(shop&&(p.osm_value!==shop||normalize(p.name)!==key))continue;
     if(terminal){
       const facility=terminalKey(p.name)||(/空港$/.test(p.locality)&&/^第?\d{1,2}(?:旅客)?ターミナル$/.test(normalize(p.name))&&terminalKey(p.locality+p.name));
@@ -116,7 +134,7 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view
       if(label!==key&&(!p.city||!region.includes(regionKey(p.city))))continue;
     }
     if(shop&&p.state&&prefecture(region)&&!region.includes(regionKey(p.state)))continue;
-    const match=label===key||terminal||branch||exit||inn||lodging?4:!rail&&key.length>=4&&label.includes(key)?3:
+    const match=label===key||terminal||branch||exit||inn||lodging||bath?4:!rail&&key.length>=4&&label.includes(key)?3:
       !rail&&same&&label.length>=5&&key.endsWith(label)?2:
       spot&&same&&p.osm_value==='viewpoint'&&(short.length>=3&&label.includes(short)||
         short.length>=2&&normalize(p.name.replace(viewpoint,''))===normalize(name.replace(viewpoint,'')))?1:0;
@@ -370,6 +388,8 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     if(rail&&matches)await matches;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
     const words=[name];
+    const city=!rail&&japan&&bathType(q.kind)&&publicCity(q.area);
+    if(city)words.unshift(city+' '+name);
     const branch=!rail&&hotelBranch(name);
     if(branch)words.push(branch[1]+branch[2]);
     if(!rail&&japan){

@@ -1,4 +1,5 @@
 import {useState,useRef,useLayoutEffect,useEffect,useMemo} from 'react';
+import {AgendaDays} from './Schedule';
 import {budgetFor} from '../../../src/data/studioBudget';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
@@ -102,7 +103,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const draftLabel=firstPlan&&job?draftDayLabel(job.progress):'';
   const docHead=<div className="qds-paper-head">
     <div className="qds-meta">
-      {firstPlan?<><Mark name="guide" size={14}/>{preview?.area||'旅行手册'}　·　{draftLabel||'草稿'}</>:ready&&plan?<><Icon name="map" size={15}/>{s?.area||'旅行手册'}{guide&&<span>·　旅行手册</span>}
+      {firstPlan?<><Mark name="guide" size={14}/>{preview?.area||'旅行手册'}　·　{draftLabel||'草稿'}</>:ready&&plan?<><Icon name="map" size={15}/>{s?.area||'旅行手册'}{guide&&<span>　/　旅行手册</span>}
         {!guide&&<>{start&&<span>·　{shortDate(start)}起</span>}<span>·　{plan.days.length} 天</span><button onClick={dates} type="button">调整</button></>}
       </>:<><Mark name="body" size={14}/>{studio.format||'笔记'}</>}
     </div>
@@ -138,16 +139,18 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
       ready&&plan?<>{changed?<div className="qds-advice"><p>{changed}</p><button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan','按已选的新日期逐日复核时刻、换乘和预约条件。保留我自己添加或调整过的安排。')}>按新日期复核</button></div>:!guide&&<TravelStrip/>}
       {(lead||(!guide&&linked&&!changed))&&<p className="qds-lead">{!guide&&linked?<PaperText label="行程导语" field="preface" value={lead??''}/>:lead}</p>}
       {guide&&!changed&&<TravelStrip/>}
-      <div className="qds-pills qds-jumps" aria-label="跳转到某一天">
-        {plan.days.map((d,i)=><button type="button" aria-pressed={day===i} key={d.id} onClick={()=>{
-          selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-        }} title={d.title}>第 {i+1} 天</button>)}
-      </div>
-      {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
-        <div className="qds-section-head"><h2>{!guide&&linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} value={d.title} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
-          <Icon name="calendar" size={14}/>调整</button></div>
-        <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
-      </section>)}
+      {guide?<AgendaDays reading/>:<>
+        <div className="qds-pills qds-jumps" aria-label="跳转到某一天">
+          {plan.days.map((d,i)=><button type="button" aria-pressed={day===i} key={d.id} onClick={()=>{
+            selectDay(i);document.getElementById('qds-chapter-'+d.id)?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+          }} title={d.title}>第 {i+1} 天</button>)}
+        </div>
+        {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
+          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} value={d.title} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
+            <Icon name="calendar" size={14}/>调整</button></div>
+          <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
+        </section>)}
+      </>}
       {!changed&&!!s?.assumptions.length&&<details className="qds-sources"><summary>日期与住宿假设</summary>{s.assumptions.map((v,i)=><p key={i}>{v}</p>)}</details>}
       {!!s?.check.length&&<section className="qds-checks"><h2>出发前核对</h2>{s.check.map((v,i)=><p key={i}>{v}</p>)}</section>}
     </>:<>

@@ -2,14 +2,17 @@
 // different schedules. Keep the source for each interval. Never treat time
 // spent cleaning or the hotel's arrival time as public opening hours.
 const time=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+// Midnight at the end of the current service day is a valid boundary.
+// 00:00 as a closing time does not by itself establish overnight service.
+const closing=t=>t==='24:00'||time(t);
 export function entryHours(rows,sources){
   const times=[],seen=new Set();
   if(!Array.isArray(rows))return times;
   for(const row of rows.slice(0,6)){
     if(!Array.isArray(row))continue;
     const [ref,role,start,end,last='',closed=[]]=row;
-    if(!['operator','guide'].includes(role)||!time(start)||!time(end)||end<=start||
-      (last!==''&&(!time(last)||last<start||last>end))||!Array.isArray(closed)||
+    if(!['operator','guide'].includes(role)||!time(start)||!closing(end)||end<=start||
+      (last!==''&&(!closing(last)||last<start||last>end))||!Array.isArray(closed)||
       !closed.every(n=>Number.isInteger(n)&&n>=1&&n<=7))continue;
     const url=sources.find(r=>r[0]===ref)?.[2];
     const key=url?.split(/[?#]/)[0].replace(/\/+$/,'');

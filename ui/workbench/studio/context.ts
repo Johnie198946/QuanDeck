@@ -10,6 +10,7 @@ export interface StudioTools {
   note:KnowledgeNote;studio:Studio;places:StudioPlace[];plan?:TripPlan;result?:StudioResult;
   ledger:TripTable['ledger']; entries:Map<TripItem,TripRow>;
   budget:()=>void;addMaterial:()=>void;mapDay:(day:number)=>void;go:(t:Tab)=>void;tab:Tab;day:number;selectDay:(index:number)=>void;
+  closedDays:ReadonlySet<string>;foldDay:(id:string,closed:boolean)=>void;
   legId?:string;chooseLeg:(id:string,index:number)=>void;
   ask:(mode:StudioMode,question:string,images?:string[])=>void;busy:boolean;
   open:(place:StudioPlace,photo?:string)=>void;locate:(p:StudioPlace)=>void;

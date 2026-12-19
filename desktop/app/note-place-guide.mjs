@@ -75,12 +75,13 @@ async function placeMetadata(get,id) {
 }
 
 // Only photos explicitly tagged as depicting this Wikidata entity belong in its gallery.
-export async function depictedPhotos(get,id) {
+export async function depictedPhotos(get,id,include) {
   if(!/^Q\d+$/.test(id))return [];
   const response=await get(api('https://commons.wikimedia.org',{generator:'search',gsrnamespace:'6',gsrlimit:'8',
     gsrsearch:'haswbstatement:P180='+id+' filetype:bitmap',prop:'imageinfo',iiprop:'url|mime|extmetadata',
-    iiurlwidth:'960',iiextmetadatafilter:'Artist|LicenseShortName'}));
+    iiurlwidth:'960',iiextmetadatafilter:include?'Artist|LicenseShortName|Categories|ObjectName|ImageDescription':'Artist|LicenseShortName'}));
   return (response.query?.pages ?? []).sort((a,b)=>a.index-b.index).flatMap(page=>{
+    if(include&&!include(page))return [];
     const file=page.imageinfo?.[0];
     if(!/^image\/(jpeg|png|webp)$/.test(file?.mime) ||
       !/^https:\/\/(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//.test(file.thumburl) ||

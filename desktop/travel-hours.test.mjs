@@ -76,3 +76,21 @@ test('airport stations and food stalls can share a category without being the sa
  assert.deepEqual(keep.map(v=>pics.indexOf(v)).sort(),[0,1,8]);
  assert.equal(subjectPhotos([pics[2]],['p','寿司店','','餐厅']).length,1);
 });
+
+test('closing at the end of the service day and hotel names with a station prefix',()=>{
+ const slots=[['s1','guide','09:15','24:00','',[]],['s2','operator','10:00','24:00','22:30',[]]];
+ const h=commonHours(entryHours(slots,sources));
+ assert.deepEqual(h,{start:'10:00',end:'24:00',last:'22:30',closed:[],operator:true,count:2});
+ for(const pair of [['24:00','24:00'],['10:00','24:30'],['11:30','00:00']])
+   assert.deepEqual(entryHours([['s1','operator',...pair]],sources),[]);
+ const plan=structuredClone(original);
+ plan.profiles[0].entryHours=slots;
+ assert.equal(admissionIssue(plan,visit,date),undefined);
+ assert.equal(admissionIssue(plan,['23:00','23:45',...visit.slice(2)],date)?.level,8);
+ plan.places[0][3]='商务酒店';
+ plan.days[0].events=[['13:00','16:05','visit','午休','駅前北ホテル','駅前北ホテル','按体力休息','p']];
+ const warnings=()=>planAudit(plan,'冬季看雪').filter(x=>x.kind==='shelter');
+ assert.equal(warnings().length,0);
+ plan.days[0].events[0][3]='车站候车';
+ assert.equal(warnings().length,1);
+});

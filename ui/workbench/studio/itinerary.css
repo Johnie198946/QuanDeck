@@ -235,6 +235,10 @@ dialog.qds-modal.qds-stop-editor{width:min(440px,calc(100vw - 32px))}
 .qds-totals .qds-total-line{color:var(--qr-muted);font-size:12px;line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;padding-top:6px;font-variant-numeric:tabular-nums}
 .qds-totals>div{background:#f7f7f6;padding:14px;border-radius:14px;display:grid;font-size:19px}
 .qds-budget small{font-size:12px;color:var(--qr-note);display:block;font-weight:460}
+.qds-room-estimates{padding:15px 18px;margin:16px 0 12px;background:var(--qr-soft,#f6f6f4);border-radius:14px;overflow-wrap:anywhere}
+.qds-room-estimates>div{margin-bottom:10px}
+.qds-room-estimates>div>div{display:flex;align-items:baseline;gap:4px 14px;justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.qds-room-estimates a{font-size:13px;color:inherit;text-underline-offset:3px}
 .qds-budget details{border-bottom:1px solid var(--qds-line);overflow-wrap:anywhere}
 .qds-budget .qds-unknown-fees{border-radius:12px;background:#fff7eb;color:#87532b;padding:10px 14px;margin-top:14px;border:0}
 .qds-unknown-fees summary{cursor:pointer}

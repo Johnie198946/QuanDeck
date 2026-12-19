@@ -1,6 +1,6 @@
 // Look up public data by the local names in the returned itinerary.
 // No requests contain the prompt, personal notes, cookies or credentials.
-import {describeScene,completeNamedPhotos,assortedPhotos} from './travel-albums.mjs';
+import {bathArticle,usefulImage,describeScene,completeNamedPhotos,assortedPhotos} from './travel-albums.mjs';
 import {datedRailSearch,pricePublishedServices} from './travel-connections.mjs';
 import {publicStops} from './travel-locations.mjs';
 import {depictedPhotos} from './note-place-guide.mjs';
@@ -18,12 +18,12 @@ const clean=s=>jp(s).replace(/\s+/g,'').replace(/(?:駅|站)$/u,'');
 // No guessed page IDs, cookies, third-party redirects, search or login paths.
 const guideArticle=/^https:\/\/www\.town\.mishima\.fukushima\.jp\/site\/kankou\/[0-9]{1,10}\.html$/;
 export async function tourismArticle(url,signal){
- if(typeof url!=='string'||!guideArticle.test(url))return;
+ if(typeof url!=='string'||!guideArticle.test(url)&&!bathArticle(url))return;
  return {page:url,html:await publicText(url,5100,signal)};
 }
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!guideArticle.test(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!guideArticle.test(loc.href)&&!bathArticle(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{
@@ -140,12 +140,13 @@ async function gallery(places,signal,winter=false){
  if(winter)await seasonFiles(output,places,obj,signal&&AbortSignal.any([signal,AbortSignal.timeout(6200)])).catch(()=>{});
  const files=[...new Set(output.flatMap(v=>[v.filename,v.seasonFile].filter(Boolean).map(f=>'File:'+f)))];
  if(files.length){
-  const query=await obj(wikiQ('commons.wikimedia',{prop:'imageinfo',titles:files.join('|'),iiprop:'extmetadata|url',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution',iiurlwidth:600}),signal).catch(()=>null);
+  const query=await obj(wikiQ('commons.wikimedia',{prop:'imageinfo',titles:files.join('|'),iiprop:'extmetadata|url',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:600}),signal).catch(()=>null);
   const norm=n=>String(n||'').normalize('NFC').replaceAll('_',' ').trim();
   for(const v of output){
    for(const name of [v.seasonFile,v.filename].filter(Boolean)){
    const page=query?.query?.pages?.find(p=>norm(p.title)===norm('File:'+name));
    const info=page?.imageinfo?.[0],meta=info?.extmetadata,lic=Plain(meta?.LicenseShortName?.value),artist=Plain(meta?.Artist?.value||meta?.Attribution?.value);
+   if(!usefulImage(page,places[v.index]?.[3])){if(name===v.filename)delete v.image;continue}
    const pageUrl=info?.descriptionurl;
    const licence=String(meta?.LicenseUrl?.value||'').replace(/^http:\/\//,'https://').replace(/^\/\//,'https://');
    if(!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(pageUrl)||!/^(?:CC BY(-SA)? [\d.]+|CC0|Public domain|PD)\b/i.test(lic)||(!artist&&/^CC BY/i.test(lic)))continue;
@@ -529,20 +530,21 @@ export async function commonsPictures(subjects,signal,records=[]) {
  async function next(){
   while(work.length&&!signal.aborted){
    const p=work.shift();
-   const direct=await depictedPhotos(url=>obj(url,signal),p.entity).catch(()=>[]);
+   const kind=records.find(x=>x.place[0]===p.id)?.place[3];
+   const direct=await depictedPhotos(url=>obj(url,signal),p.entity,file=>usefulImage(file,kind)).catch(()=>[]);
    const named=direct.map(({url,source,credit})=>({url,page:source,credit,caption:describeScene(p.matched,decodeURIComponent(source).split('/').at(-1))}));
    result.set(p.id,assortedPhotos(named));
    if(result.get(p.id).length>=10)continue;
    const category=wiki.entities?.[p.entity]?.sitelinks?.commonswiki?.title;
    if(!/^Category:[^|{}\[\]<>#]{2,100}$/.test(category))continue;
    const query=wikiQ('commons.wikimedia',{generator:'categorymembers',gcmtitle:category,gcmtype:'file',gcmlimit:'24',
-     prop:'imageinfo',iiprop:'extmetadata|url|size',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution',iiurlwidth:'960'});
+     prop:'imageinfo',iiprop:'extmetadata|url|size',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:'960'});
    const data=await obj(query,signal).catch(()=>null),photos=[];
    for(const file of data?.query?.pages||[]){
     const info=file.imageinfo?.[0],meta=info?.extmetadata;
     const url=safePhoto(info?.thumburl),page=info?.descriptionurl;
     if(!url||!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(page)||info.width<480||info.height<320||
-       !jpFile(file.title)||/map\b|flag|diagram|地図|平面図|図面|logo|satellite|drawing|postcard|poster|広告|案内図/i.test(file.title))continue;
+       !usefulImage(file,kind)||!jpFile(file.title)||/map\b|flag|diagram|地図|平面図|図面|logo|satellite|drawing|postcard|poster|広告|案内図/i.test(file.title))continue;
     const lic=Plain(meta?.LicenseShortName?.value),artist=Plain(meta?.Artist?.value||meta?.Attribution?.value);
     const link=String(meta?.LicenseUrl?.value||'').replace(/^http:\/\//,'https://').replace(/^\/\//,'https://');
     if(!/^(?:CC BY(-SA)? [\d.]+|CC0|Public domain|PD)\b/i.test(lic)||(!artist&&/^CC BY/i.test(lic)))continue;

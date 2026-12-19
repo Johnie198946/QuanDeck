@@ -1,5 +1,5 @@
 import {readPhotoPage,readPublicStoryImage} from './knowledge-source.mjs';
-import {propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
+import {bathArticle,bathPhotos,propertyGallery,propertyPhotos,readPropertyGallery,offTopicPhoto,subjectPhotos} from './travel-albums.mjs';
 import {publicLink} from './travel-receipt.mjs';
 import {commonsPictures,safePhoto,sameGallerySubject,tourismArticle} from './travel-evidence.mjs';
 import {createHash} from 'node:crypto';
@@ -351,7 +351,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     const ids=new Set([profile?.sources,p[5]].join(',').split(','));
     const refs=shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]);
     const links=[origin,...(viewpoint(p)?refs:[]),...(profile?.albums||[]),...(profile?.photos||[]).map(t=>t.page),...refs,...profile?.links?.map(t=>t[1])||[]];
-    const catalog=[...new Set(links.map(propertyGallery).filter(Boolean))].slice(0,2);
+    const catalog=[...new Set([...links.filter(bathArticle),...links.map(propertyGallery).filter(Boolean)])].slice(0,2);
     const sites=[...new Set([...catalog,...links].filter(u=>u&&!/\.pdf\b|\.csv\b|\/maps\/|timetables\.jreast\.co\.jp/.test(u)))].slice(0,5);
     const wiki=media.find(v=>v.id===id&&v.precise&&sameGallerySubject(p[6]||p[1],v.matched,p[2]))||scenePhoto(media,p);
     const candidates=[...profile?.photos||[]];
@@ -374,8 +374,8 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   for(const x of found){
     for(const url of x.sites)if(reads.has(url)){
       const record=reads.get(url);
-      if(propertyGallery(url)===url){
-        const photos=propertyPhotos(record,x.p);
+      if(propertyGallery(url)===url||bathArticle(url)){
+        const photos=bathArticle(url)?bathPhotos(record,x.p):propertyPhotos(record,x.p);
         if(photos.length)x.property=photos;
       }else x.candidates.push(...pagePhotos(record,x.p));
     }

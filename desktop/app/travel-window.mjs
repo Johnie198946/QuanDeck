@@ -3,9 +3,12 @@
 // Use explicit access instructions only. A range such as 20–30 minutes uses the upper bound.
 function viewTimes(body,begin,finish){
  const details=String(body||'').normalize('NFKC').replace(/半小时/g,'30 分钟').replace(/(\d{1,3})\s*(?:到|至|[-~–—])\s*(\d{1,3})\s*分钟/g,(_,a,b)=>Math.max(+a,+b)+' 分钟');
- const up=details.match(/(?:登顶|上山|爬升|走到机位|步行到机位|步行至观景台)[^。；\n]{0,14}?(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*(\d{1,3})\s*分钟/);
- const exit=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*开始)?\s*(?:下山|下撤|离开机位|撤机)/);
- const down=details.match(/(?:下山|下撤|回到入口)[^。；\n]{0,14}?(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*(\d{1,3})\s*分钟/);
+ // Photo descriptions may join two sentences with a comma. Never count
+ // the gap between trains as time spent on a trail.
+ const access=details.replace(/[,;，；]\s*(?=(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*\d{1,3}\s*分钟)/g,' ');
+ const up=access.match(/(?:登顶|上山|爬升|走到机位|步行到机位|步行至观景台)(?:(?!间隔|班次|等车)[^。；，,;\n]){0,14}?(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*(\d{1,3})\s*分钟/);
+ const exit=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?:\s*(?:开始|收机后?|收拾器材后?))?\s*(?:下山|下撤|离开机位|撤机)/);
+ const down=access.match(/(?:下山|下撤|回到入口)(?:(?!间隔|班次|等车)[^。；，,;\n]){0,14}?(?:预留|约需|需要|约|耗时|需|用时|步行)?\s*(\d{1,3})\s*分钟/);
  const walk=Number(up?.[1]||0),descent=Number(down?.[1]||0),exitTime=exit?+exit[1]*60+Number(exit[2]):null;
  const stated=details.match(/(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)\s*(?:前\s*)?(?:到位|到达?机位|到达?开放机位)/);
  const statedTime=stated?+stated[1]*60+Number(stated[2]):null;

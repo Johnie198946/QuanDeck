@@ -117,7 +117,10 @@ export function planAudit(plan,request,evidence={}){
    else if(prior!=null&&prior>from)put('overlap',i,'「'+prev[3]+'」与「'+e[3]+'」重叠 '+(prior-from)+' 分钟。',9);
    else if(prev&&prior!=null&&moving.test(e[2])&&from-prior<buffer(prev,e))
      put('change',i,'「'+prev[3]+'」到「'+e[3]+'」只留 '+(from-prior)+' 分钟，建议预留 '+buffer(prev,e)+' 分钟。请查实可行接驳，建议窗口可前移，已知班次保持原时刻。',4);
-   if(e[2]==='visit'&&to-from>=180&&/等候|候车|等车|等待|休息|取暖|暖身|避寒/.test(e[3])&&
+   const hotelRest=!!e[7]&&/(?:休息|午休|休整|歇息)/.test(e[3])&&
+     !/候车|等车|等候|换乘|站厅|站前广场/.test(e[3])&&
+     array(plan.places).some(p=>p[0]===e[7]&&/住宿|酒店|旅店|旅馆|旅館|ホテル|民宿|inn|hotel/i.test(p[3]));
+   if(!hotelRest&&e[2]==='visit'&&to-from>=180&&/等候|候车|等车|等待|休息|取暖|暖身|避寒/.test(e[3])&&
       /站前|车站|駅|站内|回站|道之驿|服务区|游客中心/.test(e[3]+e[5]+e[6])&&!/温泉|泡汤|酒店休息|休息日/.test(e[3])&&
       (!/开放时间|营业时间|营业至|营业到|开门|闭馆|[0-9]{1,2}[:：][0-9]{2}\s*[~至–—－-]\s*[0-9]{1,2}[:：][0-9]{2}/.test(e[6])||/(?:开放|营业|供暖|座位|取暖).{0,8}(?:待核|待查|待确认|未核|未确认|不明)/.test(e[6])))
     put('shelter',i,'「'+e[3]+'」停留 '+(to-from)+' 分钟。先查有无更晚且能衔接的去程，避免雪中久等。核实室内有座等候区及开放时间，商店营业和食堂供餐分别查。不能只凭设施开门推断能取暖。写明进餐、离开和备选。',3);

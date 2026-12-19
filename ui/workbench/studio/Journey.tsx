@@ -52,7 +52,7 @@ export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;ind
   </div>;
 }
 
-function Evidence({item}:{item:TripItem}){
+export function Evidence({item}:{item:TripItem}){
   const {result,plan}=useStudio();
   const j=item.journey;
   if(!j)return null;

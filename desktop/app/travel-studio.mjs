@@ -208,9 +208,12 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
           const albums=response?.profiles?.find?.(v=>v?.id===extra.id)?.albums;
           extra.albums=Array.isArray(albums)?albums.slice(0,3).map(publicLink).filter(Boolean):[];
           p.albums=[...new Set([...(p.albums??[]),...extra.albums])].slice(0,6);
+          const aliases=[...new Set([...extra.aliases,...p.aliases])].slice(0,2);
+          extra.aliases=aliases;
+          p.aliases=aliases;
           extra.photos=pictureCandidates(extra.photos,[...p.photos,...(unavailable.get(p.id)||[])]);
         }
-        const usable=additions.profiles.filter(x=>x.photos.length||x.albums.length);
+        const usable=additions.profiles.filter(x=>x.photos.length||x.albums.length||x.aliases.length);
         const batch=usable.length?await photos({...additions,places:select.filter(p=>usable.some(x=>p[0]===x.id))},[],
           AbortSignal.any([signal,AbortSignal.timeout(16500)])).catch(()=>[]):[];
         guard();

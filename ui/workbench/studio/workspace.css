@@ -208,3 +208,48 @@
 .qds-photo-step>span{display:flex;flex:none;padding-left:10px}
 .qds-photo-step>span>span{width:38px;height:38px;overflow:hidden;border-radius:12px;margin-left:-10px;border:2px solid white;animation:qds-appear .24s var(--qds-ease)}
 .qds-photo-step img{width:100%;height:100%;object-fit:cover}
+/* Keep the day list, transport check and date strip on the same track.
+   On a wide page the day's actual map takes the reference sidebar. */
+.qds-work .qds-scroll:is([data-view=guide],[data-view=schedule],[data-view=traffic],[data-view=calendar]){
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;line-height:1.5
+}
+.qds-scroll[data-view=guide] .qds-doc{--reader-track:100%;--reader-gap:clamp(20px,4cqw,70px)}
+.qds-work .qds-scroll[data-view=guide] .qds-paper-head>.qds-meta{font-weight:550;gap:0}
+.qds-work .qds-scroll[data-view=guide] .qds-jumps{
+  position:sticky;z-index:3;top:0;background:color-mix(in srgb,var(--qr-surface) 94%,transparent);
+  backdrop-filter:blur(12px);align-self:start;width:var(--reader-track);max-width:100%
+}
+.qds-work .qds-scroll[data-view=guide] .qds-transit-summary{width:var(--reader-track)}
+.qds-scroll:is([data-view=guide],[data-view=schedule]) .qds-transit-summary button:not([data-status]){
+  min-height:67px;font-weight:540
+}
+.qds-scroll:is([data-view=guide],[data-view=schedule]) .qds-transit-summary button:not([data-status])>span{gap:3px}
+.qds-scroll:is([data-view=guide],[data-view=schedule]) .qds-transit-summary button>span b{font-weight:625}
+.qds-scroll:is([data-view=guide],[data-view=schedule]) .qds-transit-summary button>span small{line-height:1.65;color:#596775}
+.qds-guide-day{min-width:0;scroll-margin-top:38px}
+.qds-guide-day>.qds-section-head{width:var(--reader-track);min-height:35px}
+.qds-work .qds-guide-day>.qds-section-head button:first-child{line-height:1.45;gap:7px}
+.qds-work .qds-guide-day>.qds-section-head button:first-child b{font-size:18px;font-weight:625}
+.qds-guide-day>.qds-section-head small{font-weight:420;line-height:1.6}
+.qds-guide-day .qds-slot-title small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+.qds-guide-day .qds-slot-title .qds-slot-cost{font-size:12px;color:#375a52}
+.qds-guide-day .qds-slot-info time small{line-height:1.45}
+.qds-guide-day .qds-slot button[aria-expanded=true] svg{transform:rotate(180deg)}
+.qds-reader-columns{display:grid;align-items:start;gap:16px;grid-template-columns:minmax(0,1fr)}
+.qds-reader-columns>*{min-width:0}
+.qds-slot-gap{font-size:12px;margin:10px 10px 4px}
+.qds-slot-more{margin:6px 10px 14px 73px;padding-left:14px;border-left:2px solid var(--qds-line);line-height:1.65;font-size:13px;overflow-wrap:anywhere}
+.qds-slot-more p{margin:5px 0}
+.qds-slot-more a{text-decoration:underline;text-underline-offset:3px}
+.qds-reader-columns .qds-map .qtrip-map>.qr-place-panel{height:clamp(216px,24cqw,42dvh)}
+@container paper (min-width:980px){
+  .qds-scroll[data-view=guide] .qds-doc{--reader-track:calc(100% - max(235px,26%) - var(--reader-gap))}
+  .qds-reader-columns{grid-template-columns:var(--reader-track) minmax(0,1fr);gap:var(--reader-gap)}
+  .qds-reader-columns>.qds-daily{position:sticky;top:14px}
+}
+@container paper (max-width:520px){
+  .qds-slot-more{margin-left:8px}
+  .qds-guide-day .qds-slot-info .qds-visual{width:60px;height:50px}
+  .qds-guide-day .qds-slot-info{gap:8px}
+}

@@ -473,3 +473,65 @@ test('leaving the viewpoint includes the entire trail and the final walk, not an
   const repeat=planAudit({start:day,days:[{events:[shoot]},{events:[shoot],tip:'若首拍成功可取消，天气不好则不去。'}]},'拍火车');
   assert.equal(repeat.some(v=>v.kind==='repeatPhoto'),false);
 });
+
+test('a train interval after the descent sentence is not time spent walking',async()=>{
+ const {railPhotoVisit,photoWindow,photoReturn}=await import('./app/travel-window.mjs');
+ const phrase='上行约10:08过桥。10:16收机下山。两班车间隔65分钟。';
+ const info=railPhotoVisit('拍摄桥上列车',phrase,'桥梁取景点');
+ const shot=photoWindow(info.now,'09:36','10:16');
+ assert.equal(shot.warn,false);
+ assert.equal(shot.left,8);
+ const group=[['09:36','10:16','visit','拍摄桥上列车'],['10:16','10:38','walk','下山'],['10:38','10:45','walk','走回车站'],['11:00','11:15','car','约车']];
+ assert.equal(photoReturn(group,0,info.now),undefined);
+ group[3][0]='10:45';
+ assert.match(photoReturn(group,0,info.now),/只余 0 分钟/);
+ assert.equal(photoWindow('列车10:08过桥，预留下山，约20分钟','09:36','10:16').warn,true);
+});
+
+test('station and retail photo claims use category metadata as well as plain titles',async()=>{
+  const {usefulImage,subjectPhotos}=await import('./app/travel-albums.mjs');
+  const file=(title,categories='',desc='')=>({title,imageinfo:[{extmetadata:{Categories:{value:categories},ImageDescription:{value:desc}}}]});
+  assert.equal(usefulImage(file('File:East_Station_Aerial_photo_(1979).webp'),'车站'),false);
+  assert.equal(usefulImage(file('File:Mall_(481567).jpg','Tokyo|Temporarily shop closed signs in Japan'),'购物'),false);
+  assert.equal(usefulImage(file('File:Mall.jpg','','<b>臨時休業</b>'),'购物'),false);
+  assert.equal(usefulImage(file('File:JR_Station_20250115.jpg','Stations in Asia'),'车站'),true);
+  const photos=['Station Entrance','Terminal_2','Terminal_3_Station','Terminal_3_Entrance','Terminal_3_vending_machine'].map((p,i)=>({
+    page:'https://commons.wikimedia.org/wiki/File:Example_Airport_'+p+'.jpg',url:'https://example.org/'+i}));
+  assert.deepEqual(subjectPhotos(photos,['id','海岸空港第3ターミナル','地方','机场航站楼','','s','海岸空港第3ターミナル']),[photos[3]]);
+  const series=['2025-06-15_001','2025-06-15_002','2026-02-08_001'].map((p,i)=>({
+    page:'https://commons.wikimedia.org/wiki/File:Example_Airport_Terminal3---'+p+'.jpg',url:'https://example.org/'+i}));
+  assert.deepEqual(assortedPhotos(series),[series[0],series[2]]);
+});
+
+test('a public terminal name can supply English names, but not station images or airport-wide matches',async()=>{
+  const {completeNamedPhotos}=await import('./app/travel-albums.mjs');
+  const urls=[];
+  const read=async url=>{
+    const u=new URL(url);urls.push(u);
+    if(u.hostname==='ja.wikipedia.org')return {query:{pages:[{langlinks:[{lang:'en',title:'North Airport'}],
+      extract:'北国際空港（きたこくさいくうこう、英語: North International Airport）'}]}};
+    return {};
+  };
+  await completeNamedPhotos([{place:['x','北空港第１ターミナル','北海道','机场航站楼','','s','北空港第１ターミナル']}],new Map(),read,new AbortController().signal);
+  assert.equal(urls[0].searchParams.get('titles'),'北空港');
+  const q=urls.map(u=>u.searchParams.get('gsrsearch')).filter(Boolean);
+  assert.ok(q.includes('"North International Airport Terminal 1" filetype:bitmap'));
+  assert.ok(q.includes('"North Airport Terminal 1" filetype:bitmap'));
+  assert.ok(q.every(t=>t.includes('1')));
+});
+
+test('bath albums require the cited article, exact name, municipality and a descriptive picture',async()=>{
+  const {bathArticle,bathPhotos}=await import('./app/travel-albums.mjs');
+  const place=['x','山の湯','福岛县会津若松市','日归温泉','','s','山の湯'];
+  const page='https://www.supersento.com/region/county/test.html';
+  const html='<title>山の湯(会津若松市)利用レポート</title>'+
+    '<img src="img/lobby.jpg" alt="山の湯：受付"><img src="img/bath.jpg" alt="山の湯：露天風呂＆内風呂">'+
+    '<img src="img/spam.jpg" alt="山の湯：公式サイト"><img src="img/other.jpg" alt="海の湯：外観">'+
+    '<img src="https://elsewhere.test/bath.jpg" alt="山の湯：外観">';
+  const p=bathPhotos({page,html},place);
+  assert.deepEqual(p.map(x=>x.caption),['山の湯 · 前台','山の湯 · 露天浴池、室内浴池']);
+  assert.equal(p[0].url,'https://www.supersento.com/region/county/img/lobby.jpg');
+  assert.deepEqual(bathPhotos({page,html:html.replace('会津若松市','田村市')},place),[]);
+  assert.deepEqual(bathPhotos({page,html:html.replace('山の湯','海の湯')},place),[]);
+  for(const url of [page+'?param=1',page.replace('/region/','/../'),page.replace('www.','user@www.'),page.replace('com','com.example.org')])assert.equal(bathArticle(url),false);
+});

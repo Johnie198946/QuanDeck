@@ -38,6 +38,15 @@ export function StudioWorkspace({note,back,editor}:Tools){
   const ideaFilter=useRef<{key?:string;term?:string}>({});
   const savedPositions=useRef<Partial<Record<Tab,number>>>({});
   const [legId,setLeg]=useState<string>();
+  const [closedDays,setClosedDays]=useState<Set<string>>(()=>new Set());
+  const foldDay=useCallback((key:string,closed:boolean)=>{
+    setClosedDays(prev=>{
+      if(prev.has(key)===closed)return prev;
+      const next=new Set(prev);
+      if(closed)next.add(key);else next.delete(key);
+      return next;
+    });
+  },[]);
   const selectDay=useCallback((index:number)=>{
     setDay(index);setLeg(undefined);
     savedPositions.current.traffic=0;
@@ -121,12 +130,13 @@ export function StudioWorkspace({note,back,editor}:Tools){
   const enter=(p:StudioPlace,photo?:string)=>view({p,photo});
   const chooseLeg=(id:string,index:number)=>{
     setDay(index);setLeg(id);savedPositions.current.traffic=0;
+    if(plan?.days[index])foldDay('schedule/'+plan.days[index].id,false);
     if(tab==='traffic')savedPositions.current.schedule=0;
     else go('traffic');
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={note,studio,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,ask,
+  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,ask,
     budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}>

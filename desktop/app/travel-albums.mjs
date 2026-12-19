@@ -1,6 +1,7 @@
 
 // Public album references supplied with this answer. No default property,
 // destination, guessed URLs for photos, or credential-bearing requests.
+import {publicCity,bathType} from './travel-locations.mjs';
 const tidy=s=>String(s||'').normalize('NFKC').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
 const idKey=s=>tidy(s).toLowerCase().replace(/[\s・－_.\-「」【】()（）]+/gu,'')
   .replace(/イン(?=[一-鿿ァ-ヶー])/g,'inn').replace(/舘/g,'館');
@@ -95,6 +96,30 @@ export function propertyPhotos({html,page},place){
 }
 
 
+// This directory has several homonymous venues. Only use an article cited
+// for this place, whose heading matches BOTH the name and the municipality.
+export const bathArticle=url=>typeof url==='string'&&/^https:\/\/www\.supersento\.com\/[a-z]{2,24}\/[a-z]{2,24}\/[a-z0-9_-]{1,48}\.html$/.test(url);
+export function bathPhotos({page,html},place){
+  if(!bathArticle(page)||!html||!bathType(place[3]))return [];
+  const city=publicCity(place[2]),name=place[6]||place[1];
+  const title=tidy(html.match(/<title\b[^>]*>([^<]{1,200})<\/title>/i)?.[1]);
+  if(!city||!name||idKey(title.split('(')[0])!==idKey(name)||title.split('(')[1]?.split(')')[0]!==city)return [];
+  const photos=new Map();
+  for(const [tag] of html.matchAll(/<img\b[^>]{1,600}>/gi)){
+    const src=tag.match(/\ssrc=["'](img\/[a-z0-9_-]{1,60}\.(?:jpe?g|webp))["']/i)?.[1];
+    const alt=tidy(tag.match(/\salt=["']([^"']{2,95})["']/i)?.[1]);
+    const [subject,view]=alt.split(':');
+    if(!src||idKey(subject)!==idKey(name)||!view||skip.test(view)||/告示|臨時|休業|バナー/.test(view))continue;
+    const tags=[[/外観|建物/,'外观'],[/玄関|入口/,'入口'],[/受付|フロント/,'前台'],[/露天風呂/,'露天浴池'],
+      [/内風呂|大浴場/,'室内浴池'],[/サウナ/,'桑拿'],[/食事処|レストラン/,'餐厅'],[/休憩/,'休息区']].filter(([re])=>re.test(view)).map(([,label])=>label);
+    if(!tags.length)continue;
+    const url=new URL(src,page).href;
+    photos.set(url,{url,page,caption:place[1]+' · '+tags.join('、'),credit:'スーパー銭湯全国検索'});
+    if(photos.size>=8)break;
+  }
+  return [...photos.values()];
+}
+
 const commonsWord=/^[\p{Letter}\p{Mark}\p{Number} 々・()'.-]{4,54}$/u;
 const irregular=/改札|站台|駅|station\b|\bsta\b|plat+form|train\b|railway\b|monorail|モノレール|鉄道|プラットホーム/i;
 const labels=[
@@ -119,6 +144,8 @@ export function offTopicPhoto(value,kind=''){
   try{text=decodeURIComponent(text)}catch{}
   text=text.normalize('NFKC').replace(/_/g,' ');
   if(/toilet|restroom|washroom|lavatory|urinal|便所|トイレ|洗手间|卫生间|厕所|広告ポスター|啓発|平和の日|領土|campaign[- .]poster/i.test(text))return true;
+  if(/臨時休業|臨時閉店|営業のお知らせ|閉店のお知らせ|閉鎖のお知らせ|临时[关停]闭|临时休业|temporar(?:y|ily)[\s\w-]{0,35}(?:clos(?:ed|ure)|shutdown)|pandemic related shop signs|closures during|shop closed signs|notice of closure/i.test(text))return true;
+  if(railStation.test(kind)&&/aerial[ -]?(?:photo|view)|空撮|空中写真|航空写真|歴史写真|戦前|廃駅|絵葉書|(?:^|[^\d])(?:18|19)\d{2}(?!\d)/i.test(text))return true;
   if(railStation.test(kind)&&unrelatedStation.test(text))return true;
   return shopping.test(kind)&&/jrbus|(?:^|[^a-z])(?:bus|coach|taxi|tram|limousine|subway|train|parade|rally|protest|poster)(?:\b|[- .]|$)|バス(停|車両|乗り場)|広告|イベント|路線バス|交差点|案内所|ポスター/i.test(text);
 }
@@ -132,9 +159,10 @@ export function subjectPhotos(photos,place,aliases=[],precise=false){
   return photos.filter(p=>{
     if(offTopicPhoto(p.url+' '+p.page+' '+p.caption,kind))return false;
     if(!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/i.test(p.page))return true;
-    if(!shopping.test(kind)&&!railStation.test(kind))return true;
     let title='';
     try{title=decodeURIComponent(p.page.split('/').at(-1))}catch{return false}
+    if(terminalKind(place))return !wrongTerminal(place,title.replace(/_/g,' '));
+    if(!shopping.test(kind)&&!railStation.test(kind))return true;
     if(names.some(n=>idKey(title).includes(n)))return true;
     // Untitled camera files on a station's Commons page are weak evidence.
     if(railStation.test(kind))return irregular.test(title.replace(/_/g,' '))||/station(?:ticketoffice|signboard|entrance|platform|building|exterior)/i.test(title);
@@ -144,17 +172,31 @@ export function subjectPhotos(photos,place,aliases=[],precise=false){
   });
 }
 const blocked=/map\b|flag|diagram|地図|平面図|図面|断面図|logo|satellite|drawing|postcard|poster|広告|案内図|icon|notice|pamphlet|construction|閉館|昔の|明治|昭和|[._ -]19[0-9]{2}\b|[._ -]18[0-9]{2}\b|illustration|archive|portrait|stamp|painting|poster|閉鎖|shutdown|corona|COVID|SARS|流行|写真集|絵はがき|絵葉書|イベント|nude|cosplay/i;
+const terminalKind=place=>/ターミナル|机场|機場|airport|航站/i.test(place[3]+place[6])&&!irregular.test(place[6]||place[1])&&!railStation.test(place[3]);
+function wrongTerminal(place,title){
+  const id=terminalId(place[6]||place[1]);
+  if(id&&terminalId(title)!==id)return true;
+  return irregular.test(title)||!/terminal|ターミナル|航站/i.test(title)||
+    /livery|airbus|boeing|special.paint|飛行機|JAL\d|ANA\d|vending machine|insurance|poster|views? of .* near terminal|aircraft|tarmac|observation deck|runway|boarding bridge|food|airline|滑走路/i.test(title);
+}
+export function usefulImage(file,kind){
+  const meta=file?.imageinfo?.[0]?.extmetadata;
+  const description=tidy(meta?.ImageDescription?.value).slice(0,600);
+  const categories=tidy(meta?.Categories?.value);
+  // Avoid interpreting the "Signs in ..." category as a useful entrance.
+  return !offTopicPhoto([file?.title,meta?.ObjectName?.value,description].join(' '),kind)&&
+    !/pandemic related shop signs|temporarily (?:shop )?closed signs|closures during|歴史写真|空中写真|aerial photographs of .*stations/i.test(categories);
+}
 export function namedPhoto(file,place,names){
-  const [,,area,kind,,,local]=place;
+  const [,,area,kind]=place;
   const info=file?.imageinfo?.[0],meta=info?.extmetadata;
   const title=tidy(file?.title).replace(/^File:/,'').replace(/_/g,' ');
   const nameBlob=idKey(title),types=tidy(meta?.Categories?.value).split('|').map(idKey);
-  if(!title||blocked.test(title)||offTopicPhoto(title,kind)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
+  if(!title||blocked.test(title)||!usefulImage(file,kind)||!/\.(?:jpe?g|png|webp)$/i.test(title)||!info||
     info.width<480||info.height<320||info.width>info.height*4||info.height>info.width*2.1)return;
-  const terminal=/ターミナル|机场|機場|airport|航站/i.test(kind+local)&&!irregular.test(local);
-  if(terminal&&(irregular.test(title)||!/terminal|ターミナル|航站/i.test(title)||/livery|airbus|boeing|special.paint|飛行機|JAL\d|ANA\d/i.test(title)))return;
+  if(terminalKind(place)&&wrongTerminal(place,title))return;
   if(shopping.test(kind)&&/burger|lunch|food|ramen|飯|ラーメン|案内所|ポスター|広告|交差点|イベント|reception|protest|rally|parade/i.test(title))return;
-  const specific=names.find(n=>nameBlob.includes(idKey(n))||types.includes(idKey(n))&&
+  const specific=names.find(n=>nameBlob.includes(idKey(n))||terminalKind(place)&&/ terminal \d+$/i.test(n)&&nameBlob.includes(idKey(n.split(/ terminal /i)[0]))&&terminalId(n)===terminalId(title)||types.includes(idKey(n))&&
     !shopping.test(kind));
   if(!specific||!area&&specific.length<6)return;
   const url=info.thumburl,page=info.descriptionurl,lic=tidy(meta?.LicenseShortName?.value);
@@ -197,8 +239,16 @@ function forScene(pic){
   if(/illumination|イルミネーション|電飾|ライトアップ/i.test(title))return 'lights';
   return 'main';
 }
+// Photo walks can yield dozens of consecutively numbered near-identical
+// frames. Keep one per dated camera series and subject before ranking.
+function photoSeries(photo){
+  let file='';
+  try{file=decodeURIComponent(new URL(photo.page).pathname.split('/').at(-1)).replace(/_/g,' ')}catch{return}
+  return file.match(/^File:(.{5,100}20\d\d[-.]\d\d[-.]\d\d)[ -]\d{2,4}\.(?:jpe?g|png|webp)$/i)?.[1]||
+    file.match(/^File:(.{8,100}terminal ?\d{1,2} (?:arrival|departure) [\w ]+?) 20\d{6}\.(?:jpe?g|png|webp)$/i)?.[1];
+}
 export function assortedPhotos(list){
-  const groups=new Map(),seen=new Set();
+  const groups=new Map(),seen=new Set(),series=new Set();
   for(const photo of list){
     const kind=forScene(photo);
     if(!photo?.url||seen.has(photo.url)||kind==='other')continue;
@@ -206,6 +256,9 @@ export function assortedPhotos(list){
     const label=String(photo.caption||'');
     const scene=kind==='lights'?'夜灯':label.split(' · ').slice(1).join(' · ')||'场景';
     const same=groups.get(scene)||[];
+    const key=photoSeries(photo);
+    if(key&&series.has(key))continue;
+    if(key)series.add(key);
     if(same.length&&kind==='lights')continue;
     if(same.length>=2&&/狮子像|站牌|检票口|售票处|站台/.test(scene))continue;
     same.push(photo);groups.set(scene,same);
@@ -213,6 +266,27 @@ export function assortedPhotos(list){
   const result=[];
   for(let i=0;i<14;i++)for(const group of groups.values())if(group[i])result.push(group[i]);
   return result;
+}
+// Do not treat an airport, its railway station and its individual
+// terminals as synonyms. Look up only the airport's public Japanese name.
+const terminalId=value=>tidy(value).replace(/_/g,' ').match(/(?:terminal|航站楼|ターミナル)\s*[-#]?\s*(\d{1,2})\b/i)?.[1]||
+  tidy(value).match(/第?\s*(\d{1,2})\s*(?:ターミナル|号?航站楼)/)?.[1];
+async function terminalAlias(place,names,read,signal){
+  const local=tidy(place[6]||place[1]);
+  const match=local.match(/^([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{1,18}空港)\s*第?(\d{1,2})ターミナル$/u);
+  if(!match||!/(?:机场|空港|航站|terminal|airport)/i.test(place[3])||names.some(n=>/airport/i.test(n)&&terminalId(n)===match[2]&&!irregular.test(n)))return;
+  const url='https://ja.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',redirects:'1',prop:'langlinks|extracts',exchars:'240',exintro:'1',explaintext:'1',lllang:'en',lllimit:'1',format:'json',formatversion:'2',titles:match[1]});
+  const data=await read(url,signal).catch(()=>null);
+  const entry=data?.query?.pages?.[0];
+  const label=entry?.langlinks?.find(l=>l.lang==='en')?.title;
+  const official=tidy(entry?.extract).slice(0,150).match(/(?:英語|英)[: ]+\s*([A-Za-z '\-]+ Airport)\b/)?.[1]?.trim();
+  // Only the official English title in the lead of this exact article
+  // and its own English interwiki link. Never nearby airports.
+  for(const base of new Set([label,official])){
+    if(!commonsWord.test(base)||!/\bAirport$/i.test(base)||irregular.test(base))continue;
+    const name=base+' Terminal '+match[2];
+    if(commonsWord.test(name)&&!names.includes(name))names.splice(1,0,name);
+  }
 }
 export async function completeNamedPhotos(records,known,read,signal){
   const tasks=records.filter(({place})=>place[5]&&(known.get(place[0])||[]).length<5&&
@@ -223,14 +297,17 @@ export async function completeNamedPhotos(records,known,read,signal){
       const names=[...new Set([place[6],...aliases,place[1]].map(tidy).filter(n=>commonsWord.test(n)&&
         !/^\d+$|[:;=]|^hotel$|^station$|^airport$|^viewpoint$|^terminal \d+$/i.test(n)))].slice(0,3);
       const candidates=known.get(id)||[],seen=new Set(candidates.map(p=>p.page));
+      await terminalAlias(place,names,read,signal);
+      names.splice(3);
       const categories=await catalogTerms(names,read,signal);
       const terms=categories.map(label=>({label,category:true})).concat(names.filter(n=>!categories.includes(n)).map(label=>({label,category:false})));
+      if(terminalKind(place))terms.sort((a,b)=>Number(!/airport/i.test(a.label))-Number(!/airport/i.test(b.label))||Number(a.category)-Number(b.category));
       for(const {label,category} of terms){
         if(signal.aborted||assortedPhotos(candidates).length>=12)break;
         const u='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',format:'json',formatversion:'2',
           ...(category?{generator:'categorymembers',gcmtitle:'Category:'+label,gcmtype:'file',gcmlimit:'26'}:
-            {generator:'search',gsrnamespace:'6',gsrlimit:'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
-          prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories',iiurlwidth:'960'});
+            {generator:'search',gsrnamespace:'6',gsrlimit:terminalKind(place)?'34':'16',gsrsearch:'"'+label+'" filetype:bitmap'}),
+          prop:'imageinfo',iiprop:'url|size|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Attribution|Categories|ObjectName|ImageDescription',iiurlwidth:'960'});
         const data=await read(u,signal).catch(()=>null);
         for(const row of (data?.query?.pages||[]).sort((a,b)=>a.index-b.index)){
           const photo=namedPhoto(row,place,shopping.test(place[3])?names:[...names,...categories]);
