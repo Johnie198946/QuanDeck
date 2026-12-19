@@ -6,7 +6,7 @@ import {TOOL_LABELS,type ToolId} from '../../../src/integration/contracts';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {editStudio,applyDraft,stopStudio,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,modeName,planFromResult,resultPlaces,referenceSources,travelIntent,planIntent,
-  type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
+  draftDayLabel,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards} from '../ReceiptFlightCards';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
@@ -80,7 +80,7 @@ function Progress({job}:{job:NonNullable<Job>}){
     {p.text&&<StreamingText text={p.text}/>}
     <div className="qds-status" role="status"><i/><span>{job.cancelled?'正在停止':step}</span> {badge}</div>
     {!!p.outline?.length&&<details className="qds-sources">
-      <summary>已有 {p.outline.length} 天草稿</summary>
+      <summary>{draftDayLabel(p)}</summary>
       {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
   </div>;
 }

@@ -22,7 +22,10 @@ export function TravelStrip(){
       <Icon name="train" size={18}/><span><b>交通衔接</b><small>{motor.length} 段{rail.length?' · 已对照 '+rail.length+' 段时刻表':''}</small></span>
       {unverified>0&&<em>{unverified} 处待核</em>}<Icon name="chevron-right" size={14}/>
     </button>}
-    {tab==='body'&&check&&<button type="button" data-status="check" onClick={()=>{selectDay(Math.max(0,check.day-1));go(check.day?'traffic':'sources')}}>
+    {tab==='body'&&check&&<button type="button" data-status="check" onClick={()=>{
+        if(check.day&&check.id)chooseLeg(check.id,check.day-1);
+        else {selectDay(Math.max(0,check.day-1));go(check.day?'traffic':'sources');}
+      }}>
       <Icon name="alert" size={15}/><span>{check.day?'第 '+check.day+' 天 · ':''}{check.why}</span><b>去核对</b><Icon name="chevron-right" size={13}/>
     </button>}
     {tab==='body'&&options.length>0&&<button type="button" data-status="choice" onClick={()=>chooseLeg(options[0].item.id,options[0].day)}>

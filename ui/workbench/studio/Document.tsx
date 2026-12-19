@@ -5,7 +5,7 @@ import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
 import {editStudio,writeStudioText,canSync,type studioJob} from '../../../src/data/studioStore';
-import {dateNotice,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
+import {dateNotice,draftDayLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {exportStudio} from '../../../src/data/studioExport';
 import {Picture} from './Pictures';
 import {useStudio,message} from './context';
@@ -99,9 +99,10 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const lead=plan?.preface??(changed?'':s?.answer);
   const firstPlan=!!job&&!ready&&!studio.manual&&!studio.generated&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
   const preview=firstPlan?job?.progress.preview?.shape:undefined;
+  const draftLabel=firstPlan&&job?draftDayLabel(job.progress):'';
   const docHead=<div className="qds-paper-head">
     <div className="qds-meta">
-      {firstPlan?<><Mark name="guide" size={14}/>{preview?.area||'旅行手册'}{preview?.days.length?'　·　'+preview.days.length+' 天':''}　·　草稿</>:ready&&plan?<><Icon name="map" size={15}/>{s?.area||'旅行手册'}{guide&&<span>·　旅行手册</span>}
+      {firstPlan?<><Mark name="guide" size={14}/>{preview?.area||'旅行手册'}　·　{draftLabel||'草稿'}</>:ready&&plan?<><Icon name="map" size={15}/>{s?.area||'旅行手册'}{guide&&<span>·　旅行手册</span>}
         {!guide&&<>{start&&<span>·　{shortDate(start)}起</span>}<span>·　{plan.days.length} 天</span><button onClick={dates} type="button">调整</button></>}
       </>:<><Mark name="body" size={14}/>{studio.format||'笔记'}</>}
     </div>

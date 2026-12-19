@@ -1,6 +1,6 @@
 import {routeLegs,routeStops,type GoogleNotePoint,type GoogleNoteRoute,type GoogleNoteLeg} from '../noteMap';
 import type {TripDay,TripItem} from '../tripPlan';
-import {boardingMargin} from '../studioSchedule';
+import {boardingMargin,isBoardingWait} from '../studioSchedule';
 import {tripItemMap} from './tripMapData';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
@@ -98,6 +98,10 @@ export function legNotice(current:TripItem,previous?:TripItem) {
   const n=clockMinutes(after.start)-clockMinutes(before.start)-before.minutes;
   if(n<0)return {text:'与上一项重叠 '+(-n)+' 分钟',risk:true};
   const min=boardingMargin(previous,current);
+  if(isBoardingWait(previous)&&['car','train','boat','bus'].includes(current.journey?.mode||'')){
+    const risk=n<min;
+    return {text:'含候车 '+(n+before.minutes)+' 分钟'+(risk?' · 时间偏紧':''),risk};
+  }
   if(min>0&&(previous.category==='transport'||n<min)){
     const title=previous.journey?.mode==='walk'||previous.journey?.mode==='visit'?'乘车前':'换乘';
     const label=current.journey?.mode==='flight'?'起飞前':current.journey?.mode==='car'?'接车前':title;

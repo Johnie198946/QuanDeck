@@ -189,6 +189,15 @@ test('whole duration differs from time set aside for one experience or a follow-
     ['第11天安排',0],['玩六天，拍车两天',6],['腾一天逛街',0],['有2天拍照，全程九天',9],
     ['全程7天\n已选日期 2030-01-01 起 5 天\n留2天去看海',5],['共7天\n改成三天',3],['一日游',1]])assert.equal(requestedDays(s),n,s);
 });
+test('the progress preview uses the requested duration separately from a longer first draft',async()=>{
+  const events=[];
+  const raw={...base,days:[day('抵达'),day('参观'),day('返程')]};
+  await composeStudio(input('plan','全程2天'),deps(req=>success(req,raw),
+    {progress:e=>events.push(e)}));
+  assert.equal(events.find(e=>e.stage==='searching')?.expectedDays,2);
+  assert.equal(events.find(e=>e.preview)?.preview.shape.days.length,3);
+  assert.ok(events.some(e=>e.stage==='rechecking'));
+});
 test('daily review patches have to account for the return day and preserve the original',()=>{
   const original={...base,days:[day('起点'),day('旧地'),day('回家')]};
   const issues=planAudit(original,'全程2天');

@@ -1,18 +1,24 @@
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
-import {boardingMargin} from './studioSchedule';
+import {boardingMargin,isBoardingWait} from './studioSchedule';
 import {clockLabel,clockMinutes,dateNotice,type RailOffer,type StudioResult} from './travelStudio';
 
 const transit=(item:TripItem)=>!!item.journey&&['train','bus','boat','flight','car'].includes(item.journey.mode);
-const preparation=/候车|候機|等车|进站|登机|检票|站台|換乘|换乘|入场|改札|ホーム|车票/;
-const fixed=/预[约订]|退房|入住|寄存|行李|托运|吃|餐|餐厅|拍摄|观景|温泉|购物|打卡/;
 type LinkAlert={day:number;why:string;id?:string};
 export function tripChecks(plan:TripPlan,result?:StudioResult){
-  const list:LinkAlert[]=dateNotice(plan,result)?[]:[...result?.review?.left||[]];
+  const carried=dateNotice(plan,result)?[]:result?.review?.left||[];
+  const list:LinkAlert[]=[...carried];
   const add=(day:number,why:string,id?:string)=>{
     if(!list.some(r=>r.day===day&&r.why===why))list.push({day,why,id});
   };
   for(const [index,d] of plan.days.entries()){
     const day=index+1;
+    for(const [k,ride] of d.items.entries()){
+      const link=onward(d,k);
+      if(!link||link.slack>=0)continue;
+      const next=d.items.find(x=>x.id===link.nextId);
+      if(!next||carried.some(v=>v.day===day&&v.kind==='change'&&v.why.includes('「'+next.title+'」')))continue;
+      add(day,(next.visitTime?.start||'')+' '+next.title+'，按途中安排和换乘预留还差 '+(-link.slack)+' 分钟。',ride.id);
+    }
     const cars=d.items.filter(item=>item.journey?.mode==='car'&&/接车|接送|接驳|送站|打车|预约|出租车|包车|的士/.test(item.title+item.body)
       &&item.journey.basis!=='dated'&&!/已预[订约]成功|已确认预[订约]/.test(item.body));
     const time=cars.map(x=>x.visitTime?.start).filter(Boolean).join('、');
@@ -47,12 +53,13 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
     const end=clockMinutes(start.start)+start.minutes;
     if(!transit(next)){
       const stop=next.journey.mode==='visit';
-      if(stop&&(!preparation.test(next.title)||fixed.test(next.title))){
+      if(isBoardingWait(next))continue;
+      if(stop){
         // A destination visit ends the chain. Brief errand stops during a
         // transfer remain part of the transfer, with their time reserved.
         if(at.minutes>90||/拍摄|观景|温泉|购物|住宿|入住/.test(next.title))return;
       }
-      if(!stop||!preparation.test(next.title)||fixed.test(next.title))work+=at.minutes;
+      work+=at.minutes;
       if(!stop)lastWalk=next;
       continue;
     }
@@ -63,9 +70,10 @@ export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
     const deadline=clockMinutes(at.start)-work-margin;
     const latest=deadline>=0?clockLabel(deadline):'';
     const name=next.journey.from||next.title;
-    const later=options.filter(v=>clockMinutes(v.dep)>clockMinutes(start.start))
+    const later=options.filter(v=>clockMinutes(v.dep)>clockMinutes(start.start)&&clockMinutes(v.arr)>clockMinutes(v.dep))
       .sort((a,b)=>a.dep.localeCompare(b.dep));
-    const alternate=later[0];
+    // A later express can make a connection that the first local misses.
+    const alternate=later.find(v=>clockMinutes(v.arr)<=deadline)??later[0];
     const remaining=alternate?deadline-clockMinutes(alternate.arr):0;
     const text=[name+' '+at.start+(next.journey.mode==='flight'?' 起飞前共 ':' 出发前共 ')+interval+' 分钟',work?'途中安排 '+work+' 分钟':'',
       margin?'预留 '+margin+' 分钟':'',slack>=0?'余量 '+slack+' 分钟':'还差 '+(-slack)+' 分钟'].filter(Boolean).join(' · ');

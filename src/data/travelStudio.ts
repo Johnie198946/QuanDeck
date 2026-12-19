@@ -15,7 +15,16 @@ export interface StudioRequest {
 export interface StudioProgress {
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
   provider?:string; preview?:StudioResult; missing?:number; albumSearch?:string[]; alternateGallery?:boolean;
-  title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
+  expectedDays?:number; title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
+}
+// A streamed outline is partial. Only compare the complete, parsed preview
+// against the same duration the planner checks, never infer it from the title.
+export function draftDayLabel(progress:StudioProgress){
+  const {expectedDays,preview,outline}=progress;
+  const count=preview?.shape.days.length;
+  if(!count)return expectedDays?'计划 '+expectedDays+' 天':outline?.length?'已列出 '+outline.length+' 天':'';
+  if(expectedDays&&expectedDays!==count)return '计划 '+expectedDays+' 天，初稿 '+count+' 天待核';
+  return count+' 天草稿';
 }
 export type TravelPhotoRef={url:string; page:string; credit:string; caption:string; license?:string; lic?:string};
 export type TravelSource=[id:string,title:string,url:string];

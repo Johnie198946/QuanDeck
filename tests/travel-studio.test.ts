@@ -5,7 +5,7 @@ import {applyDraft,createStudio,editStudio,removeItem,scheduleItem,setFavorite,s
   startFromNote,undoDraft,probeStudioLinks,verifyStudioPictures,writeStudioText,writePaperField,canSync} from '../src/data/studioStore';
 import {dayBody,manualBody,nearbyPlaces,planFromResult,planIntent,studioPlaces,
   activityPhotos,studioContext,travelDay,placeItem,resultPlaces,dateNotice,subjectCover,discoveryOrder,inspirationQuery,
-  type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
+  draftDayLabel,type StudioResult,type TravelProfile,type JourneyRow} from '../src/data/travelStudio';
 import {dailyJourney,legNotice,tripMapOverview,travelConnections,visitWindow,connectionQuestion} from '../src/data/maps/studioRoute';
 import {printTrip} from '../src/data/maps/printTrip';
 import {publicTripLayers,usableOpenPoint,stopSequence} from '../src/data/maps/publicTrip';
@@ -216,9 +216,41 @@ async function run(){
   });
   connect.items=[ride,leg('gate','10:00',12,'walk','步行换站'),leg('wait','10:12',18,'visit','进站候车'),
     leg('next','10:30',48,'train','下一程')];
+  const count=sample.shape.days.length;
+  assert.equal(draftDayLabel({stage:'searching',expectedDays:3,outline:['起点']}),'计划 3 天');
+  assert.equal(draftDayLabel({stage:'rechecking',expectedDays:count-1,preview:sample}),
+    '计划 '+(count-1)+' 天，初稿 '+count+' 天待核');
+  assert.equal(draftDayLabel({stage:'costs',expectedDays:count,preview:sample}),count+' 天草稿');
   const handoff=onward(connect,0,[offer,{...offer,dep:'09:30',arr:'10:20'}])!;
   assert.deepEqual([handoff.interval,handoff.work,handoff.margin,handoff.slack,handoff.latest,handoff.remaining],[30,12,10,8,'10:08',-12]);
   assert.match(handoff.backup,/还差 12 分钟/);
+  const express=onward(connect,0,[{...offer,dep:'09:20',arr:'10:24'},{...offer,dep:'09:35',arr:'10:04'}])!;
+  assert.equal(express.alternate?.dep,'09:35');
+  assert.equal(express.remaining,4);
+  assert.equal(onward(connect,0,[{...offer,dep:'23:45',arr:'00:10'}])?.alternate,undefined);
+  const waiting=leg('pickup','10:00',31,'visit','出站及等待出租车');
+  const vehicle=leg('taxi','10:31',20,'car','去旅馆');
+  const pickup={...connect,items:[ride,waiting,vehicle]};
+  assert.equal(onward(pickup,0)?.slack,16);
+  assert.deepEqual(legNotice(vehicle,waiting),{text:'含候车 31 分钟',risk:false});
+  waiting.title='出站及等待接站';
+  waiting.visitTime.minutes=22;
+  vehicle.visitTime.start='10:22';
+  assert.equal(onward(pickup,0)?.slack,7);
+  waiting.visitTime.minutes=4;
+  vehicle.visitTime.start='10:04';
+  assert.equal(legNotice(vehicle,waiting)?.risk,true);
+  assert.equal(onward(pickup,0)?.slack,-11);
+  const brief={...changing,days:[pickup]};
+  assert.ok(tripChecks(brief).some(x=>x.id===ride.id&&x.why.includes('还差 11 分钟')));
+  vehicle.visitTime.start='10:22';
+  assert.ok(!tripChecks(brief).some(x=>x.why.includes('还差')));
+  for(const title of ['取行李及等车','午餐及候车','站台拍摄','雪地步行换乘','收器材及候车','取票后检票']){
+    waiting.title=title;
+    if(title==='站台拍摄')assert.equal(onward(pickup,0),undefined);
+    else assert.equal(onward(pickup,0)?.work,4);
+    assert.equal(legNotice({...vehicle,visitTime:{start:'10:04',minutes:20}},waiting)?.risk,true);
+  }
   connect.items[2].title='取行李后进站';
   assert.equal(onward(connect,0)?.slack,-10);
   connect.items[1]=leg('tour','10:00',180,'visit','温泉');

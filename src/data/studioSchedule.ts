@@ -40,16 +40,24 @@ export function availableTime(day:TripDay|undefined,item:TripItem|undefined,minu
   return '';
 }
 
+// A wait at the boarding point is already part of the transfer margin.
+// Keep combined stops conservative when their non-waiting time isn't known.
+const waitAtStop=/候车|候車|等车|等車|候機|候机|进站|登机|检票|站台|月台|换乘|換乘|改札|ホーム|值机|乘车|上车|(?:等候|等待|等)(?:预约的?|酒店|旅馆|温泉|车站|门口|免费|专用){0,2}(?:班车|司机|的士|巴士|公交|接驳|接送|接车|接站|出租|タクシー|列车|火车)/;
+const otherWork=/办理预约|电话预约|确认预约|预订|买票|购票|取票|取车票|退房|入住|寄存|行李|托运|吃|餐|咖啡|拍摄|拍车|摄影|收器材|收拾|步行|换站|下山|观景|温泉浴|泡汤|购物|打卡|入境|通关/;
+export function isBoardingWait(item:TripItem){
+  return item.journey?.mode==='visit'&&waitAtStop.test(item.title)&&!otherWork.test(item.title);
+}
+
 // Scheduling margins are planning hints. Exiting a train on foot is not
 // another departure. Check-in, the platform and through services are distinct.
 export function boardingMargin(before?:TripItem,after?:TripItem){
   const from=before?.journey?.mode,to=after?.journey?.mode;
   if(!before||!after||!from||!to||to==='walk'||to==='visit'||to==='bike')return 0;
   if(from===to&&/同车直通|无需换车|无需下车|直通运转/.test(after.body))return 0;
-  if(from==='visit'&&/检票|站台|候车|乘车|月台|等车|上车|ホーム|改札|候机|值机|登机/.test(before.title))return 0;
-  if(from==='flight'||to==='flight')return 90;
-  if(from==='walk'||from==='bike'||from==='visit')return to==='car'?15:10;
-  return 15;
+  const prep=isBoardingWait(before);
+  if(from==='flight'||to==='flight')return prep&&/候机|值机|登机/.test(before.title)?0:90;
+  const margin=to==='car'||!['walk','bike','visit'].includes(from)?15:10;
+  return prep?Math.max(0,margin-(before.visitTime?.minutes||0)):margin;
 }
 export function rideConflict(day:TripDay,item:TripItem,ride:RailOffer){
   const events=day.items,at=events.findIndex(t=>t.id===item.id);

@@ -70,10 +70,10 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
     if(!output.sourceIds?.includes(noteId+'@'+revision)||output.agentConnectionId!==agentConnectionId) throw Error('回执与当前笔记不匹配。');
     return output;
   }
-  report('searching');
   const intent=[context.split('\n').find(s=>s.startsWith('最初想法：'))?.slice(0,950),
     context.split('\n').find(s=>s.startsWith('已选日期 ')),question].filter(Boolean).join('\n');
   const days=mode==='plan'?requestedDays(intent):0;
+  report('searching',days?{expectedDays:days}:{});
   const duration=days?'\n本次全程共 '+days+' 天。先把日期一一映射到 days，再核对数组长度必须等于 '+days+'。返程是最后一天，不额外增加一日。':'';
   const output=await ask(pictures?photoGuide(pictures.length):outputGuide(mode,dayStr())+duration,pictures);
   const parsed=unpack(output.answer);
