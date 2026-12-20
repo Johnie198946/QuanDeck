@@ -18,19 +18,30 @@ function distinct(values) {
 function readSources(value) {
   return distinct(rows(value,140).map(([key,title,url])=>[id(key),text(title,180),publicLink(url)]).filter(r=>r[2]));
 }
-// Only display complete source rows from the public response. Never persist
-// partial JSON or start a network request on the strength of a streamed URL.
-export function previewSources(snapshot) {
+// Read only complete, flat rows. Partial JSON never becomes a receipt.
+function previewRows(snapshot,field) {
   if(typeof snapshot!=='string')return [];
-  const start=snapshot.slice(0,16000).match(/"sources"\s*:\s*\[/);
+  const start=snapshot.slice(0,16000).match(field);
   if(!start)return [];
   const rest=start.input.slice(start.index+start[0].length);
-  const source=/\s*\[\s*"(?:\\.|[^"\\])*"\s*,\s*"(?:\\.|[^"\\])*"\s*,\s*"(?:\\.|[^"\\])*"\s*\]\s*,?/y;
+  const source=/\s*\[\s*"(?:\\.|[^"\\])*"(?:\s*,\s*"(?:\\.|[^"\\])*"){2,6}\s*\]\s*,?/y;
   const values=[];
   for(let row;values.length<36&&(row=source.exec(rest));){
     try{values.push(JSON.parse(row[0].replace(/,$/,'')))}catch{break}
   }
-  return readSources(values);
+  return values;
+}
+export function previewSources(snapshot) {
+  return readSources(previewRows(snapshot,/"sources"\s*:\s*\[/).filter(r=>r.length===3));
+}
+export function previewIdeas(snapshot) {
+  const sources=previewSources(snapshot);
+  const ids=new Set(sources.map(r=>r[0]));
+  // These text-only rows cannot trigger a lookup, favorite or plan edit.
+  const ideas=distinct(previewRows(snapshot,/"places"\s*:\s*\[/)
+    .filter(r=>r.length>=6&&ids.has(r[5])&&text(r[1])&&text(r[4]))
+    .map(([key,name,region,,summary])=>[id(key),text(name,130),text(region,95),text(summary)]));
+  return {sources,ideas};
 }
 const modes = new Set(['visit','train','bus','flight','walk','car','bike','boat']);
 function date(value){

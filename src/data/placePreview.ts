@@ -1,4 +1,24 @@
-import type {StudioProgress,StudioResult,StudioTurn} from './travelStudio';
+import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn} from './travelStudio';
+import {publicImageLink} from './publicImageLink';
+
+// A cover lives in the running job only. Bind it to the matching receipt
+// before displaying it, even if multiple requests use the same place id.
+export function withLiveCovers(studio:Studio,places:StudioPlace[],request?:string,covers?:StudioProgress['covers']){
+  if(!request||!covers?.length||!studio.turns.some(t=>t.id===request&&t.mode==='ideas'&&t.candidates&&!t.result))return places;
+  return places.map(p=>{
+    if(p.turn!==request||p.profile.photos.length)return p;
+    const photo=covers.find(c=>c.id===p.profile.id)?.photo;
+    if(!photo||!publicImageLink(photo.url)||!publicImageLink(photo.page))return p;
+    return {...p,profile:{...p.profile,photos:[photo]}};
+  });
+}
+
+// The discovery page appends batches. Other views retain newest-first ranking.
+export function orderedIdeas(studio:Studio,places:StudioPlace[]){
+  const index=new Map(studio.turns.map((t,i)=>[t.id,i]));
+  const first=(p:StudioPlace)=>index.get(p.rounds?.at(-1)??p.turn)??0;
+  return [...places].sort((a,b)=>first(a)-first(b));
+}
 
 // Ideas have no pending route or price review. They can be used as soon as
 // the full reply is bound to the turn, even while map pins are being checked.

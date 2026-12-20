@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {relayNoteQuestion,readPublicKnowledgeSource,readPublicStoryImage} from './knowledge-source.mjs';
 import {outputGuide,unpack,galleryGuide} from './travel-contract.mjs';
-import {readTravelReceipt,publicLink,previewSources} from './travel-receipt.mjs';
+import {readTravelReceipt,publicLink,previewIdeas} from './travel-receipt.mjs';
 import {photoGuide,shapePictures} from './travel-sight.mjs';
 import {budgetTasks,priceGuide,readBudget,applyPlaceFees,incompleteExpenses,lodgingGuide} from './travel-budget.mjs';
 import {checkRoomPlans} from './travel-room-rates.mjs';
@@ -68,7 +68,7 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
             if(!e?.text)return;
             // Place/profile tokens don't change the source strip. Avoid sending
             // the same links across IPC and re-rendering the workspace for each.
-            const partial={sources:previewSources(e.text),text:preview(e.text).text};
+            const partial={...previewIdeas(e.text),text:preview(e.text).text};
             const key=JSON.stringify(partial);
             if(key!==lastPreview)report(stage,partial);
             lastPreview=key;
@@ -112,7 +112,22 @@ export async function composeStudio(input,{connection,assist,signal,askAgentPerm
   let albums;
   const startAlbums=async media=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(27000)]);
-    try{return await photos(shape,media,stop,n=>report('photos',{photoCount:n}))}catch{return []}
+    // Share a single verified cover per place as soon as its bytes arrive.
+    // Keep the full album and final ranking for the bound receipt.
+    const covers=[];
+    try{return await photos(shape,media,stop,(photoCount,id,photo)=>{
+      if(stop.aborted)return;
+      if(ideas&&photo&&shape.profiles.some(p=>p.id===id)&&!covers.some(p=>p.id===id)
+        &&pictureCandidates([photo],covers.map(p=>p.photo)).length){
+        const profile={id,photos:[photo]};
+        separateAlbums({places:shape.places,profiles:[profile]});
+        if(profile.photos.length){
+          covers.push({id,photo});
+          return report('photos',{photoCount,covers:[...covers]});
+        }
+      }
+      report('photos',{photoCount});
+    })}catch{return []}
   };
   const check=async (value,previousPoints,recheck=false)=>{
     const stop=AbortSignal.any([signal,AbortSignal.timeout(24500)]);

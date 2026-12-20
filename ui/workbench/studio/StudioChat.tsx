@@ -22,6 +22,7 @@ import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,re
   draftDayLabel,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
 import {ReceiptFlightCards} from '../ReceiptFlightCards';
 import {Picture} from './Pictures';
+import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {useStudio,message} from './context';
 import {useMemo} from 'react';
 import {budgetFor} from '../../../src/data/studioBudget';
@@ -68,15 +69,17 @@ export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn})
 
 
 function Responses({result}:{result:StudioResult}){
-  const {go,open,places}=useStudio();
+  const {go,open,places,studio}=useStudio();
   const s=result.shape;
+  const latest=result.mode==='ideas'&&studio.turns.at(-1)?.id===result.requestId;
   const matches=resultPlaces(result).map(place=>findVenue(places,place)||place);
   return <>
     {matches.length>0&&<div className="qds-suggestions">
       {matches.slice(0,3).map(p=><button type="button" key={p.key} onClick={()=>open(p)}>
         <span className="qds-visual"><Picture photos={p.profile.photos} alt={p.name}/></span><span>{p.name}<small>{p.kind}</small></span>
       </button>)}
-      <button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>
+      {(!latest||matches.length>3)&&<button type="button" className="qds-text" onClick={()=>go('explore')}>看全部地点 <Icon name="arrow-right" size={14}/></button>}
+      {latest&&<MoreIdeas/>}
     </div>}
     {s.legs.map(([a,b,m,title,from,to,info,,sources,basis,fee,backup],i)=><details className="qds-leg-answer" key={i}>
       <summary>{a} – {b}　{title||modeName[m]}<small>{from} → {to} · {basis==='dated'?'有日期来源':basis==='reference'?'参考时刻':'建议'}</small></summary>
@@ -189,7 +192,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       <WebSearch rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
         label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
-      {turn.mode==='ideas'&&turn.candidates&&<Responses result={turn.candidates}/>}
+      {turn.mode==='ideas'&&(turn.candidates?<Responses result={turn.candidates}/>:<IdeaText/>)}
       {!activity?.looking&&<div className="qds-status"><StudioStatus job={live} turn={turn}/></div>}
       {turn.mode==='plan'&&turn.candidates&&!turn.applied&&!turn.dismissed&&!live.cancelled&&<button type="button" className="qds-proposal"
         onClick={()=>preview({...turn,result:turn.candidates})}>查看 {turn.candidates.shape.days.length} 天建议 · 实景图补充中<Icon name="chevron-right" size={14}/></button>}

@@ -29,13 +29,13 @@ export function overlaps(day:TripDay|undefined,id:string|undefined,start:string,
 
 // Intentionally return no suggestion when a day is full. A gap is a time
 // suggestion, never a claim that an attraction is open or transport runs.
-export function availableTime(day:TripDay|undefined,item:TripItem|undefined,minutes:number){
+export function availableTime(day:TripDay|undefined,item:TripItem|undefined,minutes:number,accept:(start:string)=>boolean=()=>true){
   if(!Number.isInteger(minutes)||minutes<=0||minutes>1439)return '';
   const before=item?.visitTime?.start;
-  if(before&&clockMinutes(before)+minutes<1440&&!overlaps(day,item.id,before,minutes).length)return before;
+  if(before&&clockMinutes(before)+minutes<1440&&!overlaps(day,item.id,before,minutes).length&&accept(before))return before;
   for(const gap of [10,0])for(let i=540;i+minutes<=1260;i+=5){
     const start=clockLabel(i);
-    if(!overlaps(day,item?.id,start,minutes,gap).length)return start;
+    if(!overlaps(day,item?.id,start,minutes,gap).length&&accept(start))return start;
   }
   return '';
 }

@@ -217,7 +217,9 @@ ModalDialog 接收 `aria-label` 或 `aria-labelledby`，可通过 `aria-describe
 - 探索以一句需求开始，候选按每批六张显示，实际查到几处就列几处。卡片按地点归并，保留来源轮次。地点详情以真实照片、玩法、时间与地图为主；作者和出处随图保留。底部操作与内容分区，详情里的「顺路去」保留父级滚动位置，返回只退一层。距离推荐不代表可以直接通行。
 - 调整采用 `ReviewCalendarGrid`，区分已有安排和「再去一次」。时间、停留和重叠检查共用 `studioSchedule`。地图点选与行程项双向定位，重复经过同站保留多个序号。虚线表示停靠次序，Google 地图和运营方链接用于查询实际走法。地点无坐标时保留名称。整天没有可用坐标时，在有明确顺序的行程中显示编号和已知的交通方式，不绘制虚假位置。站名与行程按到访次序关联，返回同一地点仍可单独选择。
 - `PaperText` 直接编辑标题、导语与当日小标题。组合输入时不截断文字，失焦保存，Esc 恢复。`TransportBoard`、`Budget` 和导出按同一 `tripRows` 读取有效费用。`MapPage` 保留探索筛选和来源视图，地图在同一区域合并拥挤的标签，点选时展开。由 `PlaceMap` 负责底图、缩放和地理坐标转换。
-- 回归覆盖 `tests/travel-studio.test.ts`、`desktop/travel-studio.test.mjs` 和 `desktop/travel-connections.test.mjs`。`tests/travel-ideas.browser.mjs` 从首页和笔记库核对来源、地点提前收藏、停止与重开。还需从首页验证时间变更、既有笔记回退和不同宽度。
+- 「想法」和左侧对话共用 `IdeaText` 和 `MoreIdeas`，先显示带来源的文字，地点卡可选后再逐处加载封面。每批默认三处，追加结果维持原有顺序。只有用户点「更多」才继续，补图过程中最多排队一批。
+- 「行程」左栏 `ScheduleFavorites` 读取「想去」，右栏沿用 `AgendaDays`。拖到日期段、日期按钮或直接用日期选单都调用 `scheduleFavorite`。窄屏把清单放在日期栏上方。浏览空白行程不创建计划，已安排的地点保留日期标记。
+- 回归覆盖 `tests/travel-studio.test.ts`、`desktop/travel-studio.test.mjs` 和 `desktop/travel-connections.test.mjs`。`tests/travel-ideas.browser.mjs` 从首页和笔记库核对来源、收藏、分批加载、拖放、改期、撤销、日历和重开。还需从首页验证时间变更、既有笔记回退和不同宽度。
 
 ### 统一编辑与笔记工具
 

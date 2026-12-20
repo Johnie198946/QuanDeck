@@ -14,10 +14,10 @@ import {checkProposal,checkedBrief,preserveStops,type TripBrief} from './tripBri
 import {period} from './tripBrief';
 import {placePreview} from './placePreview';
 import {detachedTime} from './guideRecovery';
-import {rescheduleDay,type ShiftOptions} from './dayReflow';
-import {scheduleEntry,rideConflict,invalidateService} from './studioSchedule';
+import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
+import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime,routeArrival} from './studioSchedule';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,
+import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from './travelStudio';
 
 export const newStudio=(seed:string,travel:boolean):Studio=>({
@@ -25,7 +25,7 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
 });
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
-type Job={id:string;progress:StudioProgress;cancelled?:boolean};
+type Job={id:string;progress:StudioProgress;cancelled?:boolean;more?:boolean};
 const running=new Map<string,Job>();
 const listeners=new Set<()=>void>();
 export const watchStudio=(cb:()=>void)=>{listeners.add(cb);return ()=>{listeners.delete(cb)}};
@@ -205,7 +205,10 @@ export function updateBrief(note:KnowledgeNote,info:TripBrief){
     const days=info.days??plan.days.length;
     if(info.start&&(days!==plan.days.length||info.start!==plan.schedule?.startDate))
       return setStudioPlan(note,()=>{},{start:info.start,days},info);
-    if(!info.start&&days!==plan.days.length)throw Error('请先选择出发日期，再调整已有行程的天数。');
+    if(!info.start&&days!==plan.days.length)return setStudioPlan(note,p=>{
+      resizeDays(p,days);
+      if(p.schedule)p.schedule.dayCount=days;
+    },undefined,info);
   }
   return editStudio(note.id,(current,s)=>{
     if(plan?.revision!==current.projectTripPlan?.revision)throw Error('行程已有修改，请核对后重试。');
@@ -307,6 +310,11 @@ export function setFavorite(id:string,key:string,value:boolean){
 }
 export const canSync=(note:KnowledgeNote)=>!!note.studio&&!note.studio.manual&&(
   note.studio.generated?note.studio.generated.body===note.body&&note.studio.generated.title===note.title:note.body===note.studio.seed);
+function resizeDays(plan:TripPlan,count:number){
+  if(!Number.isInteger(count)||count<1||count>60)throw Error('请设置 1 至 60 天的日期。');
+  if(plan.days.slice(count).some(d=>d.items.length))throw Error('缩短后会移除已有安排，请先把这些项目移至保留的日期。');
+  plan.days=Array.from({length:count},(_,i)=>plan.days[i]||newTripDay());
+}
 export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:Studio)=>void,dates?:{start:string;days:number},trip?:TripBrief){
   const version=note.projectTripPlan?.revision??0;
   return editStudio(note.id,(current,s)=>{
@@ -324,8 +332,7 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:St
       const changed=plan.schedule?.startDate!==dates.start;
       if(changed&&plan.days.some(d=>d.items.some(t=>t.confirmedBooking||t.timeLocked)))throw Error('已有锁定或已确认的安排。请核对日期，解除锁定后再修改出发日。');
       plan.schedule={...plan.schedule,startDate:dates.start,dayCount:count,automaticIds:[],heldIdeaIds:[]};
-      if(plan.days.slice(count).some(d=>d.items.length))throw Error('缩短后会移除已有安排，请先把这些项目移至保留的日期。');
-      plan.days=Array.from({length:count},(_,i)=>plan.days[i]||newTripDay());
+      resizeDays(plan,count);
       if(changed)for(const d of plan.days)delete d.routeCard;
       if(changed)for(const item of plan.days.flatMap(d=>d.items)){
         invalidateService(item);
@@ -344,12 +351,41 @@ export function setStudioPlan(note:KnowledgeNote,change:(plan:TripPlan,studio:St
     saveLinked(current,s,current.title,manualBody(plan,planResult(s)));
   });
 }
+function rememberAdjustment(plan:TripPlan,s:Studio,day:number,id:string){
+  const touched=plan.days.filter((d,i)=>i===day||d.items.some(t=>t.id===id));
+  s.lastAdjustment={revision:plan.revision+1,turn:s.activePlanId,planning:s.planning,days:structuredClone(touched)};
+}
+// A drag names a favorite and a day, never arbitrary item or time data.
+// Resolve both inside the same versioned write as a manual edit.
+export function scheduleFavorite(note:KnowledgeNote,key:string,day:number){
+  return setStudioPlan(note,(plan,s)=>{
+    if((s.briefRevision??0)!==(note.studio?.briefRevision??0))throw Error('旅行条件已经改变，请重新选择日期。');
+    const place=s.favorites.includes(key)&&studioPlaces(s).find(p=>p.key===key);
+    if(!place)throw Error('这个地点已不在想去清单里。');
+    const target=plan.days[day];
+    if(!Number.isInteger(day)||!target)throw Error('请选择行程中的一天。');
+    const visits=plannedVisits(plan,key);
+    if(visits.some(v=>v.day===day))throw Error('这一天已安排了'+place.name+'。');
+    if(visits.length>1)throw Error('已安排多次，请在具体那一站调整日期。');
+    const prior=visits[0]?.item;
+    if(prior&&fixedReason(prior))throw Error('这项安排'+fixedReason(prior)+'，请先在原日期核对。');
+    const item=prior??placeItem(place);
+    const minutes=item.visitTime?.minutes??60;
+    const arrival=routeArrival(plan,key,day);
+    const accept=(start:string)=>{
+      if(arrival?.day===day&&arrival.at&&start<arrival.at)return false;
+      const review=reviewDay(plan,item,day,start,minutes,false);
+      return !review.issues.length&&!review.shifts.length;
+    };
+    const start=availableTime(target,item,minutes,accept);
+    if(!start)throw Error('当天没有合适的空档，请选择其他日期或手动调整时间。');
+    rememberAdjustment(plan,s,day,item.id);
+    scheduleEntry(plan,item,day,start,minutes);
+  });
+}
 export function scheduleItem(note:KnowledgeNote,item:TripItem,day:number,start:string,duration:number,dates?:{start:string;days:number},explicitFare=false,move?:{keepOrder:boolean}&ShiftOptions){
   return setStudioPlan(note,(plan,s)=>{
-    if(!dates&&note.projectTripPlan&&move){
-      const touched=plan.days.filter((d,i)=>i===day||d.items.some(t=>t.id===item.id));
-      s.lastAdjustment={revision:plan.revision+1,turn:s.activePlanId,planning:s.planning,days:structuredClone(touched)};
-    }
+    if(!dates&&note.projectTripPlan&&move)rememberAdjustment(plan,s,day,item.id);
     if(move)rescheduleDay(plan,item,day,start,duration,explicitFare,move.keepOrder,move);
     else scheduleEntry(plan,item,day,start,duration,explicitFare);
   },dates);
@@ -486,8 +522,18 @@ function decodePhoto(url:string):Promise<boolean> {
 
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
+const moreIdeas='再推荐 3 处没看过的地点，附一句玩法和实景来源。';
+export async function loadMoreIdeas(note:KnowledgeNote){
+  const job=running.get(note.id);
+  if(!job)return submitStudio(note,'ideas',moreIdeas);
+  const turn=note.studio?.turns.at(-1);
+  // One job per note. A click while photos arrive requests exactly one
+  // subsequent batch and carries forward the final list of seen places.
+  if(!job.cancelled&&!job.more&&turn?.id===job.id&&turn.mode==='ideas'&&turn.candidates)
+    announce(note.id,{...job,more:true});
+}
 export interface StudioSubmission {reference?:NoteReference; onSaved?:()=>void}
-export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission){
+export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
   const reference=submission?.reference;
   const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
   const user=question.trim();
@@ -499,6 +545,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0,basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>!!running.get(id)?.cancelled;
   let active=false;
+  let next:KnowledgeNote|undefined;
   let progressSaved=Promise.resolve();
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=running.get(id);
@@ -532,7 +579,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       !result.sourceIds.includes(id+'@'+saved.revision))throw Error('回复没有匹配到这篇笔记，请重试。');
     await verifyStudioPictures(result,stopped);
     await progressSaved;
-    await editStudio(id,(current,s)=>{
+    const completed=await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       delete turn.candidates;
@@ -551,6 +598,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
+    if(mode==='ideas'&&running.get(id)?.more&&!stopped())next=completed;
   }catch(ex){
     if(!active)throw ex;
     const cancelled=stopped();
@@ -563,4 +611,5 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       }else if(t&&!t.result){t.error=t.candidates?(cancelled?'已停止补图':'未能补齐图片')+'，已找到的地点保留在想法中。':cancelled?'已停止，原话已保留。':message.slice(0,320);t.stopped=cancelled}
     });
   }finally{off?.();announce(id)}
+  if(next)await submitStudio(next,'ideas',moreIdeas);
 }

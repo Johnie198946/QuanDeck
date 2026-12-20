@@ -22,15 +22,16 @@ function Favorite({place}:{place:StudioPlace}){
   </button>;
 }
 export function PlaceTile({place}:{place:StudioPlace}){
-  const {open,arrange,plan,studio}=useStudio();
-  const {photos,loading}=useGuide(place,!place.profile.photos.length);
+  const {open,arrange,plan,studio,job}=useStudio();
+  const finding=job?.id===place.turn&&studio.turns.at(-1)?.mode==='ideas'&&!place.profile.photos.length;
+  const {photos,loading}=useGuide(place,!finding&&!place.profile.photos.length);
   const visit=plannedVisits(plan,place.key)[0];
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const day=visit?.day??pass?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
   return <article className="qds-tile">
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
-      <span className={'qds-visual'+(loading?' qds-wave':'')}>
+      <span className={'qds-visual'+(loading||finding?' qds-wave':'')}>
         <Picture photos={photos} alt={place.name}/>
         {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':'已排'}</b>}

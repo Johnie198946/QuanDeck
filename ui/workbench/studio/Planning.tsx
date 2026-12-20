@@ -6,10 +6,12 @@ import {newTripItem} from '../../../src/data/tripPlan';
 import {dayHeading,travelDay} from '../../../src/data/travelStudio';
 import {confirmBooking,publishGuide,canSync} from '../../../src/data/studioStore';
 import {nextProposal,tripBrief} from '../../../src/data/tripBrief';
+import {orderedIdeas} from '../../../src/data/placePreview';
 import {visitWindow} from '../../../src/data/maps/studioRoute';
 import {useStudio,message} from './context';
 import {FlightReplies} from './StudioChat';
 import {PlaceTile} from './Explore';
+import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {iconFor} from './Schedule';
 import {Mark} from './StudioTools';
 
@@ -24,16 +26,15 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,addMaterial,dates}=useStudio();
+  const {places,studio,plan,go,brief,ask,busy,addMaterial,preview,job}=useStudio();
   const suggested=nextProposal(studio);
-  const {preview}=useStudio();
   const setup=tripBrief(studio,plan);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
-  const more=places.filter(p=>!studio.favorites.includes(p.key));
+  const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key));
   const hasPlan=plan?.days.some(d=>d.items.length);
   const title=setup.destination||'我的旅行';
-  const prompt=places.length?'按旅行偏好再推荐一批不同的地点，查找真实照片、玩法、开放时间和交通。':
-    '结合我的想法，先找一些适合的地方和真实照片。说明玩法、开放时间、交通和来源，供我选择。';
+  const latest=studio.turns.at(-1);
+  const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
   return <section className="qds-pad qds-ideas">
     <div className="qds-heading"><h2>{title}</h2>
       <button className="qds-action" type="button" onClick={brief}><Icon name="pencil" size={14}/>修改条件</button>
@@ -45,14 +46,15 @@ export function Ideas(){
     <div className="qds-intent">
       <p>{studio.seed}</p>
       <div className="qds-actions">
-        <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas',prompt)}><Icon name="map-pin" size={14}/>{places.length?'再找一批':'找好玩的地方'}</button>
+        {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法找适合的地点，附玩法和实景来源。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
+        {!!saved.length&&<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
         <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
         <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
       </div>
     </div>
-    {busy&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
-      {studio.turns.at(-1)?.mode==='plan'?(studio.turns.at(-1)?.candidates?'行程建议已就绪，实景图会陆续补齐。':'正在检查逐日安排，建议稿需你确认后才会采用。'):
-        studio.turns.at(-1)?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
+    {busy&&!ideas&&<div className="qds-gather" role="status"><span aria-hidden="true"/>
+      {latest?.mode==='plan'?(latest.candidates?'行程建议已就绪，实景图会陆续补齐。':'正在检查逐日安排，建议稿需你确认后才会采用。'):
+        latest?.candidates?'可以先选想去的地点，实景图会陆续补齐。':'正在核对资料与地点…'}</div>}
     <Proposal/>
     {saved.length>0&&<>
       <div className="qds-heading"><h3>想去 · {saved.length}</h3>
@@ -64,15 +66,18 @@ export function Ideas(){
       <div className="qds-heading"><h3>探索地点</h3>
         <button type="button" className="qds-text" onClick={()=>go('explore')}>查看全部 {places.length} 处<Icon name="chevron-right" size={13}/></button>
       </div>
-      <div className="qds-grid">{more.slice(0,6).map(p=><PlaceTile key={p.key} place={p}/>)}</div>
+      <div className="qds-grid">{more.map(p=><PlaceTile key={p.key} place={p}/>)}</div>
     </>}
+    {ideas&&<><div className="qds-gather" role="status"><span aria-hidden="true"/>
+      {latest.candidates?'可以先选想去的地点，正在加载实景图…':job?.progress.text||'正在查找旅行资料…'}</div><IdeaText/></>}
+    {!!places.length&&<MoreIdeas/>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
     <div className="qds-arrange-choice">
       <div><strong>{hasPlan?'接着排日程':'想怎么安排这趟旅行？'}</strong>
-        <p className="qds-meta">{!hasPlan||!plan?'随时可以收藏、自己排，或先看看 Agent 的建议。':plan.days.length+' 天 · '+plan.days.reduce((n,d)=>n+d.items.length,0)+' 项安排'}</p>
+        <p className="qds-meta">{!hasPlan||!plan?saved.length?'打开行程，把想去的地点拖到对应日期。':'选好想去的地点后，可以自己排，也可以请 Agent 建议。':plan.days.length+' 天 · '+plan.days.reduce((n,d)=>n+d.items.length,0)+' 项安排'}</p>
       </div>
       <div className="qds-actions">
-        <button type="button" className="qds-action" onClick={()=>plan?go('schedule'):dates()}>{plan?'查看行程':'自己排'}</button>
+        <button type="button" className="qds-action" onClick={()=>go('schedule')}>{plan?'查看行程':'自己排'}</button>
         {suggested?<button type="button" className="qr-primary-action" onClick={()=>preview(suggested)}>查看行程建议</button>:
           <button type="button" className="qds-action" disabled={busy} onClick={()=>ask('plan',proposalPrompt)}>让 Agent 建议</button>}
       </div>

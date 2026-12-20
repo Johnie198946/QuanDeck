@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {composeStudio} from './app/travel-studio.mjs';
-import {readTravelReceipt,publicLink,previewSources} from './app/travel-receipt.mjs';
+import {readTravelReceipt,publicLink,previewSources,previewIdeas} from './app/travel-receipt.mjs';
 import {publicStops,selectPublicPoint} from './app/travel-locations.mjs';
 import {pagePhotos,pictureCandidates,gatherGalleries,checkCandidates,displayCheck,probePictures} from './app/travel-gallery.mjs';
 import {planAudit,requestedDays,mergeReview,assess} from './app/travel-review.mjs';
@@ -100,6 +100,8 @@ test('ideas stream public sources, verify the receipt before showing places and 
   assert.match(requests[0].prompt,/想去海边看星星，玩十二天/);
   assert.match(requests[0].prompt,/两个人/);
   assert.match(requests[0].prompt,/实景/);
+  assert.match(requests[0].prompt,/3 处未看过/);
+  assert.ok(requests[0].prompt.indexOf('"answer"')<requests[0].prompt.indexOf('"places"'));
   assert.doesNotMatch(requests[0].prompt,/班次|航站楼|逐日|换乘|接驳|通票|"days"|"events"|5 至 8/);
   assert.ok(outputGuide('ideas','2030-01-01').length<outputGuide('consult','2030-01-01').length/3);
   assert.equal(out.shape.document,'');
@@ -135,6 +137,36 @@ test('ideas do not retry missing photos, schedule transport or make a second cal
     assert.equal(out.shape.days.length,0);
     assert.equal(out.shape.profiles.flatMap(p=>p.photos).length,0);
   }
+});
+test('ideas show sourced text rows as they close and only publish a verified cover for each matching place',async()=>{
+  const row=['v2','海湾公园','北町','公园','傍晚看"海"与 ] 日落','s1','海湾公園'];
+  const data={answer:'先去海边',sources:base.sources,places:[place,row,['v3','缺少原页','','','尚未确认','unknown']]};
+  const text=JSON.stringify(data);
+  const part=text.slice(0,text.indexOf('海湾公園'));
+  assert.deepEqual(previewIdeas(part).ideas,[['v1',place[1],place[2],place[4]]]);
+  assert.equal(previewIdeas(text).ideas.length,2);
+  assert.deepEqual(previewIdeas(text).ideas[1],['v2',row[1],row[2],row[4]]);
+  assert.deepEqual(previewIdeas(text.replace(link,'https://127.0.0.1/')).ideas,[]);
+  assert.deepEqual(previewIdeas(' '.repeat(16000)+text).ideas,[]);
+  const events=[];
+  const result=await composeStudio(input('ideas'),deps((req,emit)=>{
+    emit({text:part});emit({text:part});emit({text});
+    return success(req,data);
+  },{
+    progress:e=>events.push(structuredClone(e)),
+    photos:async(shape,media,signal,progress)=>{
+      progress(1,'unknown',pic(5));
+      progress(2,'v1',{...pic(),url:'https://127.0.0.1/pic.jpg'});
+      progress(3,'v1',pic(1));progress(4,'v1',pic(2));progress(5,'v2',pic(1));progress(6,'v2',pic(3));
+      return [{id:'v1',photos:[pic(2),pic(1)]},{id:'v2',photos:[pic(3)]}];
+    },
+  }));
+  assert.deepEqual(events.filter(e=>e.ideas).map(e=>e.ideas.length),[1,2]);
+  const covers=events.filter(e=>e.covers);
+  assert.deepEqual(covers.map(e=>e.photoCount),[3,6]);
+  assert.deepEqual(covers[1].covers,[{id:'v1',photo:pic(1)},{id:'v2',photo:pic(3)}]);
+  assert.deepEqual(result.shape.profiles[0].photos,[pic(2),pic(1)]);
+  assert.equal(result.stats.length,1);
 });
 test('an alternate gallery pass runs only for undersupplied places and carries the chosen connection',async()=>{
   const q=input('explore'),requests=[];
@@ -252,9 +284,11 @@ test('admit only attributable photographs and discard tracking, navigation, repe
   assert.equal(pagePhotos({html:html.replace('星辰公园','旅游概览'),page:link},place).length,1);
   assert.equal(pictureCandidates([pic(),pic(),{...pic(),url:'https://lh3.googleusercontent.com/temporary'}]).length,1);
   assert.equal(pictureCandidates(['__1024_682','__599_399'].map(size=>({...pic(),url:'https://example.org/coast'+size+'.jpg'}))).length,1);
-  const result=await gatherGalleries(readTravelReceipt({...base,places:[place]}),[],AbortSignal.timeout(3000),()=>{},
+  const verified=[];
+  const result=await gatherGalleries(readTravelReceipt({...base,places:[place]}),[],AbortSignal.timeout(3000),(...args)=>verified.push(args),
     {page:async()=>({html,page:link}),picture:async()=>Buffer.from('same'),commons:async()=>new Map()});
   assert.equal(result[0].photos.length,1);
+  assert.deepEqual(verified,[[1,'v1',result[0].photos[0]]]);
 });
 test('whole duration differs from time set aside for one experience or a follow-up about a single day',()=>{
   for(const [s,n] of [['十一天，最后留两天购物',11],['看雪，留个一天去东京购物，过年去11天。',11],

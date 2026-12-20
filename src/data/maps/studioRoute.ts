@@ -5,7 +5,7 @@ import {tripItemMap} from './tripMapData';
 import {usableOpenPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl} from '../travelRoute';
-import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode} from '../travelStudio';
+import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode,type StudioPlace} from '../travelStudio';
 
 // Group warnings without disturbing the sequence on a loop or return leg.
 export function pendingLocations(stops:GoogleNotePoint[]){
@@ -54,13 +54,19 @@ function legsFor(item:TripItem){
 }
 // Daily visits are ordered. Only collapse adjacent arrivals/departures at the
 // same point, never a later return to a station or the hotel at night.
-export function dailyJourney(items:TripItem[]){
+export function dailyJourney(items:TripItem[],places?:StudioPlace[]){
   const stops:GoogleNotePoint[]=[],legs:GoogleNoteLeg[]=[],stopByItem=new Map<string,number>();
   const visitIds:string[]=[],activities:TripItem[][]=[],modes:(JourneyMode|undefined)[]=[];
   for(const item of items){
     const {points,legs:segment}=legsFor(item);
     const visit=item.journey?.mode==='visit'||(!item.journey&&points.length===1);
-    for(const [i,p] of points.entries()){
+    for(const [i,original] of points.entries()){
+      // A favorite can be scheduled before the map lookup finishes. Resolve
+      // that exact stop for display without rewriting a plan in the background.
+      const link=item.journey;
+      const latest=link?.mode==='visit'&&link.placeKey&&points.length===1&&!original.placeId&&!original.openSource?
+        places?.find(p=>p.key===link.placeKey&&p.turn===link.turn)?.point:undefined;
+      const p=latest&&usableOpenPoint(latest)&&latest.label===original.label&&latest.address===original.address?latest:original;
       if(!validLabel(p))continue;
       const previous=stops.at(-1);
       if(previous&&sameMapPlace(previous,p)){

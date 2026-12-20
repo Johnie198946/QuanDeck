@@ -23,7 +23,8 @@ export function PlanPrompt(){
   </div>;
 }
 export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number)=>void;index?:number}){
-  const {stops,modes}=dailyJourney(items);
+  const {places}=useStudio();
+  const {stops,modes}=dailyJourney(items,places);
   if(!stops.length)return null;
   return <div className="qds-ribbon" aria-label="路线顺序">{stops.map((s,i)=><span key={i}>
     {i>0&&<i aria-label={modes[i-1]?modeName[modes[i-1]!]:'衔接待查'} title={modes[i-1]?modeName[modes[i-1]!]:'衔接待查'}><Icon name={modes[i-1]?glyph[modes[i-1]!]:'arrow-right'} size={12}/></i>}
@@ -31,9 +32,9 @@ export function RouteRibbon({items,pick,index}:{items:TripItem[];pick?:(i:number
   </span>)}</div>;
 }
 export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;index:number;embedded?:boolean;active?:string;onPick?:(id:string)=>void}){
-  const {note,mapDay}=useStudio();
+  const {note,mapDay,places}=useStudio();
   const [focused,set]=useState<number>();
-  const route=useMemo(()=>dailyJourney(day.items),[day.items]);
+  const route=useMemo(()=>dailyJourney(day.items,places),[day.items,places]);
   const cursor=active?(focused!=null&&route.visitIds[focused]===active?focused:route.stopByItem.get(active)):focused;
   const camera=cursor!=null&&cursor>=0?{point:route.stops[cursor],revision:cursor+1}:{revision:0};
   const [hidden,collapse]=useState(false);

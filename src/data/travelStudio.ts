@@ -17,6 +17,8 @@ export interface StudioRequest {
 }
 export interface StudioProgress {
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
+  ideas?:[id:string,name:string,region:string,summary:string][];
+  covers?:{id:string;photo:TravelPhotoRef}[];
   provider?:string; preview?:StudioResult; sources?:TravelSource[]; missing?:number; albumSearch?:string[]; alternateGallery?:boolean;
   expectedDays?:number; title?:string; text?:string; outline?:string[]; counts?:Record<string,number>; reviewCount?:number; photoCount?:number;
 }
@@ -405,7 +407,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode){
   const clips=studio.clips.length&&'用户收集：'+studio.clips.slice(-6).map(v=>one([v.title,v.url,v.body].filter(Boolean).join(' '),240)).join('\n');
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
-    const prior=studio.turns.slice(0,-1).filter(t=>!t.error&&t.mode!=='plan').slice(-4);
+    const prior=studio.turns.slice(0,-1).filter(t=>!t.error&&t.mode!=='plan'&&t.mode!=='ideas').slice(-4);
     return [brief,head!==studio.turns.at(-1)?.question&&'最初想法：'+one(head,950),
       ...prior.filter(t=>t.question!==head).map(t=>'此前提问：'+one(t.question,160)),seen,clips].filter(Boolean).join('\n').slice(0,12000);
   }

@@ -30,6 +30,12 @@ dialog.qds-trip-setup[open] {width:min(464px,94vw)}
 .qds-schedule-proposal .qds-proposal {margin-bottom:0}
 .qds-proposal small {margin-left:auto;font-size:12px;font-weight:400}
 .qds-ideas .qds-grid,.qds-bookings .qds-empty {margin-bottom:26px}
+.qds-idea-text {list-style:none;margin:12px 0;padding:0;color:var(--qr-copy);font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.qds-idea-text li {padding:10px 0;border-top:1px solid var(--qr-hairline)}
+.qds-idea-text small {margin-left:8px;color:var(--qr-note)}
+.qds-idea-text p {margin:2px 0 0;font-size:13px;color:var(--qr-note)}
+.qds-work .qds-more-ideas {display:flex;justify-content:center;margin:16px auto;min-width:112px}
+.qds-work .qds-suggestions>.qds-more-ideas {grid-column:1/-1;margin:4px auto}
 .qds-arrange-choice {flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--qr-hairline);padding-top:22px;margin-top:26px}
 .qds-arrange-choice strong {font-size:16px}
 .qds-arrange-choice p {margin-top:4px}

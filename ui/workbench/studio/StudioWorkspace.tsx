@@ -10,6 +10,7 @@ import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {TripItem} from '../../../src/data/tripPlan';
 import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn} from '../../../src/data/travelStudio';
 import {previousAdjustment} from '../../../src/data/dayReflow';
+import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief} from '../../../src/data/tripBrief';
 import {submitStudio,linkedGuide,updateBrief,undoScheduleEdit,watchStudio,studioJob,undoDraft,canSync} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
@@ -54,7 +55,8 @@ function StudioContent({note,back,formatting}:Tools){
   const [tab,show]=useState<Tab>(()=>travel&&!linkedGuide(note)&&(!studio.generated||studio.planning)?plan?.days.some(d=>d.items.length)?'schedule':'ideas':'body');
   const [trip,configure]=useState(false),[finishing,prepare]=useState(false);
   const [inSession,restore]=useState<KnowledgeNote>();
-  const before=inSession??previousAdjustment(note);
+  const before=inSession?.projectTripPlan&&inSession.projectTripPlan.revision+1===plan?.revision?
+    inSession:previousAdjustment(note);
   const completed=linkedGuide(note);
   const diff=travel&&!completed?detachedTime(note):undefined;
   const canUndo=!!before?.projectTripPlan&&before.projectTripPlan.revision+1===plan?.revision&&before.studio?.activePlanId===studio.activePlanId;
@@ -78,7 +80,7 @@ function StudioContent({note,back,formatting}:Tools){
     setDay(index);setLeg(undefined);
     savedPositions.current.traffic=0;
   },[]);
-  const day=Math.max(0,Math.min(current,(plan?.days.length??1)-1));
+  const day=Math.max(0,Math.min(current,(plan?.days.length??studio.dates?.days??studio.trip?.days??1)-1));
   const [collapsed,hide]=useState(false),[focus,expand]=useState(false);
   const panel=useRef<HTMLElement>(null);
   const [compact,setCompact]=useState(false);
@@ -130,7 +132,8 @@ function StudioContent({note,back,formatting}:Tools){
       await submitStudio(target,mode,q,pics,undefined,submission);
     })().catch(e=>notice(message(e),true));
   };
-  const places=useMemo(()=>studioPlaces(studio),[studio]);
+  const resolved=useMemo(()=>studioPlaces(studio),[studio]);
+  const places=useMemo(()=>withLiveCovers(studio,resolved,job?.id,job?.progress.covers),[studio,resolved,job?.id,job?.progress.covers]);
   // Restore the reader's own scroll position, including when following a pin
   // from a location sheet. A background lookup never changes an unrelated tab.
   useLayoutEffect(()=>{
@@ -169,7 +172,7 @@ function StudioContent({note,back,formatting}:Tools){
   };
   const table=useMemo(()=>tripRows(note),[note]);
   const entries=useMemo(()=>byItem(table),[table]);
-  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,ask,
+  const tools={note,studio,closedDays,foldDay,plan,result,places,entries,ledger:table.ledger,go,tab,day,selectDay,legId,chooseLeg,busy:!!job,job,ask,
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
   return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={travel?null:side}>

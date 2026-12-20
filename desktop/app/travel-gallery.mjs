@@ -402,6 +402,7 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
   }
   // Interleave places so one large gallery cannot use the entire request budget.
   let count=0;
+  const photo=(x,{url,page,credit,caption,license,lic})=>({url,page,credit:credit||new URL(page).hostname,caption:caption||x.p[1],license,lic});
   const jobs=Array.from({length:14},(_,i)=>found.filter(x=>x.candidates[i]).map(x=>[x,x.candidates[i]])).flat().slice(0,128);
   await pool(jobs,6,signal,async([x,c])=>{
     if(x.photos.length>=perPlace)return;
@@ -411,8 +412,8 @@ export async function gatherGalleries(shape,media=[],signal,progress=()=>{},
     if(x.hashes.has(hash))return;
     x.hashes.add(hash);
     x.photos.push(c);
-    progress(++count);
+    progress(++count,x.id,photo(x,c));
   });
   return found.map(x=>({id:x.id,point:diningPoint(x.p,x.profile,shape.sources,reads),candidates:[...(x.views||[]),...(x.property||[])],photos:x.photos.sort((a,b)=>x.candidates.indexOf(a)-x.candidates.indexOf(b))
-    .map(({url,page,credit,caption,license,lic})=>({url,page,credit:credit||new URL(page).hostname,caption:caption||x.p[1],license,lic}))}));
+    .map(c=>photo(x,c))}));
 }

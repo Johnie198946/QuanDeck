@@ -1,12 +1,13 @@
 import {enteredClock} from '../src/data/travelTime';
 import assert from 'node:assert/strict';
 import {newTripDay,newTripItem,type TripItem,type TripPlan} from '../src/data/tripPlan';
-import {createStudio,editStudio,acceptItinerary,linkedGuide,publishGuide,scheduleItem,
+import {createStudio,editStudio,acceptItinerary,linkedGuide,publishGuide,scheduleItem,scheduleFavorite,updateBrief,
   undoScheduleEdit,writeStudioText,writeStudioAppendix,writePaperField,reconnectGuide,setStudioPlan} from '../src/data/studioStore';
 import {blankNote} from '../src/components/knowledge/noteDraft';
 import {studioContext,studioPlaces,travelStage} from '../src/data/travelStudio';
 import {sceneHint} from '../src/data/placeContinuity';
-import {placePreview} from '../src/data/placePreview';
+import {placePreview,withLiveCovers} from '../src/data/placePreview';
+import {dailyJourney} from '../src/data/maps/studioRoute';
 import {detachedTime} from '../src/data/guideRecovery';
 import {suggestBrief,checkedBrief,checkProposal,nextProposal} from '../src/data/tripBrief';
 import {reviewDay,rescheduleDay,flexibleBus,previousAdjustment} from '../src/data/dayReflow';
@@ -179,7 +180,64 @@ more.shape.sources=temporary.shape.sources;
 more.shape.profiles[0].address='海岸県海郡山川町大字朝日字南浜';
 assert.equal(studioPlaces(merged).length,2);
 
+async function favoriteSchedule(){
+  const raw=await createStudio(blankNote(),'想去京都',true,false,undefined,[],undefined,undefined,brief);
+  const initial=await editStudio(raw.id,(n,s)=>{
+    const r=structuredClone(safeIdeas);
+    r.shape.places[0][4]='沿河散步';
+    r.noteId=n.id;r.revision=n.revision;r.sourceIds=[n.id+'@'+n.revision];
+    s.turns.push({...ideaTurn,candidates:r});
+    s.favorites=[studioPlaces(s)[0].key];
+  });
+  const studio=initial.studio!,key=studio.favorites[0];
+  const places=studioPlaces(studio);
+  const photo={url:'https://example.org/cover.jpg',page:'https://example.org/park',caption:'实景',credit:'公园'};
+  const covers=[{id:'p',photo}];
+  assert.equal(withLiveCovers(studio,places,ideaTurn.id,covers)[0].profile.photos[0].url,photo.url);
+  assert.equal(withLiveCovers(studio,places,'different',covers)[0].profile.photos.length,0);
+  assert.equal(withLiveCovers(studio,places,ideaTurn.id,[{id:'p',photo:{...photo,url:'https://127.0.0.1/image'}}])[0].profile.photos.length,0);
+  assert.equal(places[0].profile.photos.length,0);
+  await assert.rejects(scheduleFavorite(initial,'outside',0),/想去清单/);
+  await assert.rejects(scheduleFavorite(initial,key,2),/行程中的一天/);
+  const added=await scheduleFavorite(initial,key,1);
+  const first=added.projectTripPlan!,saved=first.days[1].items[0];
+  assert.equal(first.schedule?.startDate,brief.start);
+  assert.equal(first.days.length,2);
+  assert.equal(saved.journey?.placeKey,key);
+  assert.deepEqual(saved.visitTime,{start:'09:00',minutes:60});
+  assert.deepEqual(added.studio!.favorites,[key]);
+  assert.equal(added.body,initial.body);
+  assert.equal(previousAdjustment(added)?.projectTripPlan?.days[1].items.length,0);
+  await assert.rejects(scheduleFavorite(added,key,1),/已安排/);
+  await assert.rejects(scheduleFavorite(initial,key,0),/行程已更新/);
+  const geo={...places[0].point,lon:135.77,lat:35.01,openSource:'https://www.openstreetmap.org/node/123'};
+  assert.equal(dailyJourney([saved],[{...places[0],point:geo}]).stops[0].lat,geo.lat);
+  assert.equal(dailyJourney([saved],[{...places[0],turn:'other',point:geo}]).stops[0].lat,undefined);
+  assert.equal(saved.map?.from.lat,undefined);
+  const moved=await scheduleFavorite(added,key,0);
+  assert.equal(moved.projectTripPlan!.days[0].items[0].id,saved.id);
+  assert.equal(moved.projectTripPlan!.days[1].items.length,0);
+  const undo=await undoScheduleEdit(moved,previousAdjustment(moved)!);
+  assert.deepEqual(undo.projectTripPlan!.days,JSON.parse(JSON.stringify(first.days)));
+  const locked=await setStudioPlan(undo,p=>{p.days[1].items[0].timeLocked=true});
+  await assert.rejects(scheduleFavorite(locked,key,0),/已锁定/);
+  const booked=await setStudioPlan(locked,p=>{p.days[1].items[0].confirmedBooking=true});
+  await assert.rejects(scheduleFavorite(booked,key,0),/已预订/);
+  const full=await setStudioPlan(booked,p=>{
+    const t=p.days[1].items[0];delete t.confirmedBooking;delete t.timeLocked;
+    p.days[0].items=[event('整天','00:00',1439)];
+  });
+  await assert.rejects(scheduleFavorite(full,key,0),/没有合适的空档/);
+  const flexible={...brief,start:undefined,when:'日期灵活',days:3};
+  const detached=await createStudio(blankNote(),'想去京都',true,false,undefined,[],undefined,undefined,flexible);
+  const blank=await setStudioPlan(detached,p=>{p.days[2].items.push(event('先留一站','10:00',30))});
+  const expanded=await updateBrief(blank,{...flexible,days:4});
+  assert.equal(expanded.projectTripPlan?.days.length,4);
+  assert.equal(expanded.projectTripPlan?.schedule?.startDate,undefined);
+  await assert.rejects(updateBrief(expanded,{...flexible,days:2}),/缩短后/);
+}
 async function lifecycle(){
+  await favoriteSchedule();
   const note=await createStudio(blankNote(),'想去京都',true,false,undefined,[],undefined,undefined,brief);
   const first={...note,body:'无关的正文',studio:{...note.studio!,turns:[ideaTurn],
     clips:[{id:'clip',title:'素材',url:'https://example.org/park',body:'看星星'}]}};

@@ -46,7 +46,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
       for(const place of group)entries.push({place,point:place.point});
     }else plan?.days.forEach((d,i)=>{
       if(scope!=='all'&&scope!==i)return;
-      const path=dailyJourney(d.items);
+      const path=dailyJourney(d.items,places);
       if(scope!=='all'){route=path.route;steps=walkSteps(d.items,path)}
       path.stops.forEach((p,k)=>{
         add(p,d.items.find(item=>item.id===path.visitIds[k])!,i,path.activities[k]);
