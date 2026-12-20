@@ -22,7 +22,7 @@ try {
   run(['scripts/check-architecture.mjs']);
   const domainTests = testsIn('tests', 'ts');
   run([require.resolve('typescript/bin/tsc'), '--target', 'ES2022', '--module', 'commonjs', '--moduleResolution', 'node',
-    '--esModuleInterop', '--resolveJsonModule', '--skipLibCheck', '--outDir', temporary, 'src/integration/scheduleCleanup.d.ts', ...domainTests]);
+    '--esModuleInterop', '--resolveJsonModule', '--skipLibCheck', '--outDir', temporary, 'src/integration/scheduleCleanup.d.ts', 'src/integration/railStopName.d.ts', ...domainTests]);
   copyDomainModules(root, temporary);
   for (const file of domainTests) run([path.join(temporary, file.replace(/\.ts$/, '.js'))]);
   run(['--experimental-strip-types', '--test', ...testsIn('tests', 'mjs')]);

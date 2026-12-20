@@ -15,7 +15,7 @@ const originalFetchBeforeSuite = globalThis.fetch;
 try {
   execFileSync(process.execPath, [
     require.resolve("typescript/bin/tsc"),
-    "src/data/search.ts", "src/data/projectActivity.ts", "src/data/fixtures.ts", "src/integration/scheduleCleanup.d.ts",
+    "src/data/search.ts", "src/data/projectActivity.ts", "src/data/fixtures.ts", "src/integration/scheduleCleanup.d.ts", "src/integration/railStopName.d.ts",
     "--rootDir", ".", "--outDir", build,
     "--module", "commonjs", "--target", "ES2020", "--moduleResolution", "node",
     "--skipLibCheck", "--esModuleInterop", "--resolveJsonModule", "--strict",
