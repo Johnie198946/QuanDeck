@@ -534,3 +534,72 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   assert.match(exportStudio(note,'csv'),/返程航班[^\n]+235/);
   assert.ok(!tripChecks(plan,result).some(r=>r.why.includes('实际抵达时间')));
 }
+
+{
+  // The draft host flattens a batch to one line and joins batches with LF.
+  // A later batch supersedes the first estimate. Keep both source replies.
+  const t=proposed();
+  const first='暂按山里住两晚，后续逐日安排。',last='第2至3天留在河畔，末日回城。';
+  t.shape.answer=first+'\n'+last;
+  t.raw=[first,last].map(answer=>JSON.stringify({answer})).join('\n\n');
+  t.shape.days[0].base='旧城';
+  t.shape.days[1].base='河畔';
+  t.shape.days[2].base='返程';
+  const before=structuredClone(t);
+  const partial=structuredClone(t);
+  partial.shape.days.pop();
+  assert.equal(completeAnswer(partial),partial);
+  const clean=completeAnswer(t);
+  assert.doesNotMatch(clean.shape.answer,/山里|逐日安排/);
+  assert.equal(completeAnswer(clean),clean);
+  assert.equal(clean.raw,t.raw);
+  const plan=planFromResult(t);
+  const appendix='我补的拍摄笔记';
+  const body=t.shape.answer+'\n\n早期自动正文\n\n'+appendix;
+  const note={title:plan.title,body,studio:{kind:'travel',activePlanId:'t',
+    turns:[{id:'t',mode:'plan',result:t}],favorites:[],clips:[],seed:'河畔散步',
+    generated:{title:plan.title,body,appendixSize:appendix.length}},projectTripPlan:plan} as KnowledgeNote;
+  for(const text of [manualBody(plan,t),itineraryText(note),exportStudio(note,'md'),exportStudio(note,'html')]){
+    assert.doesNotMatch(text,/山里|后续逐日|第2至3天|返程 1 晚/);
+    assert.match(text,/旧城 1 晚 → 河畔 1 晚/);
+  }
+  assert.equal(itineraryText(note).split(appendix).length,2);
+  assert.deepEqual(t,before);
+  const edited={...note,body:body+'手改'};
+  assert.equal(itineraryText(edited),edited.body);
+  plan.days[1].advice!.base='旧城';
+  assert.match(manualBody(plan,clean),/旧城 2 晚/);
+  assert.doesNotMatch(manualBody(plan,clean),/河畔 1 晚/);
+  plan.preface='保留我写的说明。';
+  assert.match(manualBody(plan,t),/^保留我写的说明。/);
+  assert.doesNotMatch(exportStudio(note,'html'),/旧城 2 晚/);
+  plan.preface='';
+  assert.doesNotMatch(manualBody(plan,clean),/旧城 2 晚|山里/);
+  const final=structuredClone(t);
+  final.shape.answer='整程从老街走到河边。\n返程记得预留取行李的时间。';
+  assert.equal(completeAnswer(final),final);
+}
+{
+  const t=proposed();
+  t.planning!.corrections=[0,1].map(i=>({i,items:[{k:0,start:'08:11',end:'09:11'}]}));
+  const message='复核建议调整第 1、2 天。已保留采用的时段，可在「行程」核对建议。';
+  t.shape.check=['拍摄须预约',message,'复核建议调整第 8 天。已保留手写记录。'];
+  const plan=planFromResult(t);
+  const original=manualBody(plan,t);
+  assert.match(original,/复核建议调整第 1、2 天/);
+  plan.days[0].items[0].visitTime!.start='08:11';
+  const one=manualBody(plan,t);
+  assert.doesNotMatch(one,/复核建议调整第 1、2 天/);
+  assert.match(one,/复核建议调整第 2 天/);
+  plan.days[1].items[0].visitTime!.start='08:11';
+  const note={title:plan.title,body:original,studio:{kind:'travel',activePlanId:'t',turns:[{id:'t',mode:'plan',result:t}],
+    favorites:[],clips:[],seed:'拍照',generated:{title:plan.title,body:original}},projectTripPlan:plan} as KnowledgeNote;
+  for(const text of [itineraryText(note),manualBody(plan,t),exportStudio(note,'html'),exportStudio(note,'md')]){
+    assert.doesNotMatch(text,/已保留采用的时段/);
+    assert.match(text,/拍摄须预约/);
+    assert.match(text,/已保留手写记录/);
+  }
+  assert.ok(t.shape.check.includes(message));
+  plan.days[0].items[0].visitTime!.start='08:00';
+  assert.match(manualBody(plan,t),/复核建议调整第 1 天。/);
+}

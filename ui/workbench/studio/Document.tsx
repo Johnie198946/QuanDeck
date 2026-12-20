@@ -12,7 +12,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
 import {documentAppendix,planResult} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
-import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,daySubject,travelDay,type StudioResult} from '../../../src/data/travelStudio';
+import {guideHeader,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,daySubject,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {collectImages} from '../../../src/data/exportImages';
 import {desktopHost} from '../../../src/integration/desktop';
 import {exportStudio,tripImageUrls,tripPhotoLimit} from '../../../src/data/studioExport';
@@ -88,7 +88,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const content=useRef<HTMLElement>(null);
   const travel=studio.kind==='travel',guide=tab==='guide',ready=!!plan&&(guide||linkedGuide(note));
   const start=plan?.schedule?.startDate;
-  const s=result?.shape,changed=plan?dateNotice(plan,result):'';
+  const s=result?.shape,{lead,notice:changed,checks}=guideHeader(plan,result);
   const cover=subjectCover(places,studio.seed);
   const [failed,skip]=useState(new Set<string>());
   const hero=cover?.place;
@@ -99,7 +99,6 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
   const linked=linkedGuide(note);
   const tools=useDocumentEdits(linked,undo);
   const {selection}=tools;
-  const lead=plan?.preface??(changed?'':s?.answer);
   const firstPlan=!!job&&!ready&&!studio.manual&&!studio.generated&&studio.turns.some(t=>t.id===job.id&&t.mode==='plan');
   const preview=firstPlan?job?.progress.preview?.shape:undefined;
   const draftLabel=firstPlan&&job?draftDayLabel(job.progress):'';
@@ -159,7 +158,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
         </section>)}
       </>}
       {!changed&&!!s?.assumptions.length&&<details className="qds-sources"><summary>日期与住宿假设</summary>{s.assumptions.map((v,i)=><p key={i}>{v}</p>)}</details>}
-      {!!s?.check.length&&<section className="qds-checks"><h2>出发前核对</h2>{s.check.map((v,i)=><p key={i}>{v}</p>)}</section>}
+      {!!checks.length&&<section className="qds-checks"><h2>出发前核对</h2>{checks.map((v,i)=><p key={i}>{v}</p>)}</section>}
       {linked&&!!tools.body&&tools.provider(<ResultMarkdown documentBody text={tools.body}/>)}
     </>:<>
       {note.body!==note.title&&tools.provider(<ResultMarkdown documentBody text={note.body}/>)}
@@ -233,7 +232,7 @@ export function TextEditor({close,append}:{append?:string;close:()=>void}){
   const {note,notify}=useStudio();
   const [base]=useState(note);
   const structured=linkedGuide(base),source=structured?documentAppendix(base.studio):base.body;
-  const originalLead=base.projectTripPlan?.preface??(base.studio&&planResult(base.studio)?.shape.answer)??'';
+  const originalLead=guideHeader(base.projectTripPlan,base.studio&&planResult(base.studio)).lead;
   const [lead,intro]=useState(originalLead);
   const [title,name]=useState(base.title),[body,change]=useState(source+(append||''));
   const [saving,toggle]=useState(false),[issue,warn]=useState(''),[confirm,leave]=useState(false);

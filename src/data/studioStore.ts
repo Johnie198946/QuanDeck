@@ -27,7 +27,7 @@ import {scheduleEntry,rideConflict,invalidateService,plannedVisits,availableTime
 import {settledPlan} from './maps/settledPlan';
 import {captureVisitAdvice} from './visitAdvice';
 import {checkedService} from './studioBudget';
-import {clockMinutes,manualBody,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
+import {clockMinutes,manualBody,guideHeader,documentAppendix,studioContext,planFromResult,planResult,placeItem,studioPlaces,
   type Studio,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult,type StudioPlace,type StudioIntent,type StudioRequest} from './travelStudio';
 
 // The bridge receives no draft or note ID. Sending never waits on this hint.
@@ -168,7 +168,7 @@ export function writePaperField(note:KnowledgeNote,field:PaperField,was:string,v
   return editStudio(note.id,(current,s)=>{
     const plan=current.projectTripPlan,linked=!!plan&&linkedGuide(current);
     const result=planResult(s),day=typeof field==='object'?plan?.days.find(d=>d.id===field.day):undefined;
-    const initial=field==='title'?current.title:field==='preface'?(plan?.preface??result?.shape.answer??''):day?.title;
+    const initial=field==='title'?current.title:field==='preface'?guideHeader(plan,result).lead:day?.title;
     if(initial!==was||note.studio?.activePlanId!==s.activePlanId||field!=='title'&&!linked)
       throw Error('原文已更新，你的输入仍在这里。请先核对原文。');
     if(!next&&field==='title')throw Error('请写下笔记标题。');
@@ -426,8 +426,11 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
     const plan=current.projectTripPlan;
     if(!plan||!linkedGuide(current))throw Error('行程关联已有变化，请核对后再编辑。');
     if(!title.trim())throw Error('请填写文档标题。');
-    if(plan.title!==title.trim()||(plan.preface??planResult(s)?.shape.answer??'')!==lead){
-      plan.title=title.trim();plan.preface=lead;plan.revision++;
+    const editLead=guideHeader(plan,planResult(s)).lead!==lead;
+    if(plan.title!==title.trim()||editLead){
+      plan.title=title.trim();
+      if(editLead)plan.preface=lead;
+      plan.revision++;
     }
     saveLinked(current,s,plan.title,manualBody(plan,planResult(s)),extra.trimEnd());
   });

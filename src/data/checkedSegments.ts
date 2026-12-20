@@ -1,5 +1,5 @@
-import {completeAnswer} from './segmentSummary';
-import {clockMinutes,clockLabel,travelDay} from './travelTime';
+import {completeAnswer,reviewTargets,advisoryFor} from './segmentSummary';
+import {clockMinutes,travelDay} from './travelTime';
 import type {CheckedConnection,JourneyRow,StudioResult,StudioShape,StudioTurn} from './travelStudio';
 import type {TripPlan} from './tripPlan';
 import {checkedService} from './studioBudget';
@@ -89,7 +89,7 @@ export function checkedDraft(turn:StudioTurn,incoming:StudioResult):StudioResult
       !options.some(o=>o.dep===selected.dep&&o.arr===selected.arr&&o.url===selected.url))return [];
     return [{...row,before:[a[0],a[1]],selected:undefined,changed:false}];
   });
-  const warning='复核建议调整第 '+corrections.map(c=>c.i+1).join('、')+' 天。已保留采用的时段，可在「行程」核对建议。';
+  const warning=advisoryFor(corrections);
   const check=Array.from(new Set([...shape.check.filter(t=>!advisory.test(t)),warning]));
   const review=prior.review||update.review;
   const priorIssues=prior.review?.left||update.review?.issues||[];
@@ -106,17 +106,8 @@ export function checkedDraft(turn:StudioTurn,incoming:StudioResult):StudioResult
 }
 
 export function reviewRows(plan:TripPlan,result:StudioResult){
-  if(!result.planning?.corrections||plan.schedule?.startDate!==result.shape.start)return [];
-  return result.planning.corrections.flatMap(({i,items})=>{
-    const day=plan.days[i];
-    if(!day)return [];
-    const changes=items.flatMap(({k,start,end})=>{
-      const original=result.shape.days[i]?.events[k];
-      const item=day.items.find(v=>v.journey?.turn===result.requestId&&v.journey.original?.[0]===i&&v.journey.original[1]===k);
-      const j=item?.journey,visit=item?.visitTime;
-      if(!original||!item||!j||!visit||j.mode!==original[2]||j.from!==original[4]||j.to!==original[5])return [];
-      const finish=clockLabel(clockMinutes(visit.start)+visit.minutes);
-      if(start===visit.start&&end===finish)return [];
+  return reviewTargets(plan,result).map(({i,day,changes})=>({
+    i,day,changes:changes.map(({item,start,end,finish,original,visit,j})=>{
       const modified=visit.start!==original[0]||finish!==original[1]||j.customDetail||j.customTitle||
         !!j.personalFare||!!j.chosenService||!!j.replacement;
       const service=checkedService(item,i,plan,result);
@@ -124,8 +115,7 @@ export function reviewRows(plan:TripPlan,result:StudioResult){
       const offer=options?.length===1?options[0]:undefined;
       const why=item.timeLocked||item.confirmedBooking?'已锁定或已预订':modified?'已手动修改，保留当前安排':
         offer?rideConflict(day,item,offer):'';
-      return [{item,start,end,before:visit.start+'–'+finish,offer,why}];
-    });
-    return changes.length||!items.length?[{i,day,changes}]:[];
-  });
+      return {item,start,end,before:visit.start+'–'+finish,offer,why};
+    })
+  }));
 }

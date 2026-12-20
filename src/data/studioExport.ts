@@ -5,7 +5,7 @@ import {documentSpans,readableDocument} from './documentText';
 import {cardLabel,readableCard} from './sentenceCards';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {timeWindow} from './travelTime';
-import {itineraryText,documentAppendix,publicHours,dateNotice,dayHeading,daySubject,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
+import {itineraryText,documentAppendix,publicHours,guideHeader,dayHeading,daySubject,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
 import {dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
 import {isRaster} from './exportImages';
 import {usableOpenPoint} from './maps/publicTrip';
@@ -84,7 +84,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
   if(format==='csv')return csvTravel(report);
   const result=studio&&planResult(studio);
   const {places}=report,details=byItem(report);
-  const changed=plan&&dateNotice(plan,result);
+  const {notice:changed,lead,checks}=guideHeader(plan,result);
   const alerts=plan?tripChecks(plan,result):[];
   if(format==='md'){
     const {ledger,rows}=report;
@@ -204,7 +204,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       more.map(([name,url])=>link(name,url)).join('')+'</div></article>';
   }).join('');
   const linked=!!plan&&!!result&&studio?.generated?.body===body&&!studio.manual;
-  const text=linked?[changed,plan?.preface??(changed?'':result.shape.answer),...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
+  const text=linked?[changed,lead,...changed?[]:result.shape.assumptions].filter(Boolean).join('\n'):body;
   const coverSrc=cover&&imageSource(cover.photo.url);
   const heading=cover&&coverSrc?
     '<div class="cover"><img alt="'+esc(cover.photo.caption)+'" src="'+coverSrc+'">'+
@@ -216,7 +216,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       '<span>'+esc(daySubject(d.title,date)||'查看安排')+'</span></a>';
   }).join('')||'';
   const gallery=places.map((p,i)=>'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
-  const check=result?.shape.check;
+  const check=plan?checks:result?.shape.check;
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>${esc(title)}</title><meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${images?'data:':'https:'}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>

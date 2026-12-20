@@ -2,7 +2,7 @@ import {tripWindow} from './tripBrief';
 import {tripMemory,sameTripOwner} from './tripContinuity';
 import {currentReminder} from './tripReminders';
 import {suspectWalkSources} from './maps/walkEvidence';
-import {completeAnswer} from './segmentSummary';
+import {completeAnswer,currentChecks,itineraryLead} from './segmentSummary';
 import {dailyExpense} from './dailyCosts';
 import {reviewedAlbum,venueOrder} from './activityPictures';
 import {findVenue,refinedIdea,citedAlias,sharedAddress,sharedAlbum,addressCandidate,streetLine} from './placeContinuity';
@@ -541,13 +541,20 @@ export function documentAppendix(studio?:Studio){
   const n=g?.appendixSize;
   return g&&n&&Number.isSafeInteger(n)&&n>0&&n<=g.body.length?g.body.slice(-n):'';
 }
+export function guideHeader(plan?:TripPlan,result?:StudioResult){
+  const clean=result&&completeAnswer(result);
+  const notice=plan?dateNotice(plan,clean):'';
+  const lead=plan?.preface??(plan&&clean&&!notice?itineraryLead(plan,clean):'');
+  const checks=plan&&clean?currentChecks(plan,clean):[];
+  return {notice,lead,checks};
+}
 export function manualBody(plan:TripPlan,result?:StudioResult){
-  const s=result&&completeAnswer(result).shape,notice=dateNotice(plan,result);
+  const s=result?.shape,{notice,lead,checks}=guideHeader(plan,result);
   const ledger=budgetFor(plan,result);
   const summary=ledger.totals.map(x=>money(x)+' / '+priceBasis[x.unit]+'（'+x.count+' 笔）');
-  return [notice,plan.preface??(notice?'':s?.answer),...(notice?[]:s?.assumptions??[]),...plan.days.map((d,i)=>dayBody(d,i,plan.schedule?.startDate,ledger,result)),
+  return [notice,lead,...(notice?[]:s?.assumptions??[]),...plan.days.map((d,i)=>dayBody(d,i,plan.schedule?.startDate,ledger,result)),
     summary.length?(ledger.prices.some(p=>!p.source)?'## 费用小计（含自填）\n':'## 已查费用\n')+summary.join('\n')+'\n按计价单位分别小计，未含待询价、自选消费和备选通票。':'',
-    s?.check.length?'## 出发前核对\n'+s.check.map(x=>'- '+x).join('\n'):'',
+    checks.length?'## 出发前核对\n'+checks.map(x=>'- '+x).join('\n'):'',
     s?.sources.length?'## 参考来源\n'+s.sources.map(([,title,url])=>'- ['+(title||new URL(url).hostname)+']('+url+')').join('\n'):''
   ].filter(Boolean).join('\n\n');
 }
@@ -560,10 +567,10 @@ export function itineraryText(note:KnowledgeNote){
   // or placeholder arrivals. Preserve independent prose and the exact appendix.
   const extra=documentAppendix(studio),base=extra?body.slice(0,-extra.length):body;
   const raw=storedPlan(studio);
-  const stale=(!!raw&&result!==raw&&(
-      (plan.preface===undefined&&!!raw.shape.answer&&base.startsWith(raw.shape.answer+'\n\n'))||
-      (raw.shape.check.length>result.shape.check.length&&base.includes('## 出发前核对\n'+raw.shape.check.map(x=>'- '+x).join('\n')))
-    ))||
+  const {lead,checks,notice}=guideHeader(plan,result);
+  const priorLead=raw?.shape.answer;
+  const stale=(plan.preface===undefined&&!notice&&!!priorLead&&lead!==priorLead&&base.startsWith(priorLead+'\n\n'))||
+    (!!raw&&raw.shape.check.join('\n')!==checks.join('\n')&&base.includes('## 出发前核对\n'+raw.shape.check.map(x=>'- '+x).join('\n')))||
     plan.days.some(d=>d.items.some(r=>pendingArrival(r)&&base.includes(r.visitTime!.start+'–23:59  '+r.title)))||
     plan.days.some((d,i)=>d.advice?.tip&&currentReminder(d,i,result)!==d.advice.tip&&
     base.includes('\n\n提醒 · '+d.advice.tip));
