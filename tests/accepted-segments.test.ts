@@ -7,7 +7,7 @@ import {rescheduleDay} from '../src/data/dayReflow';
 import {dayHeading,itineraryText,manualBody,planResult} from '../src/data/travelStudio';
 import {checkedDraft,reviewRows} from '../src/data/checkedSegments';
 import {pendingAlbums,attachAlbums} from '../src/data/planAlbums';
-import {itineraryAlbums,findingAlbums} from '../src/data/inspirationRequest';
+import {albumVenue,inspirationRequest,itineraryAlbums,findingAlbums} from '../src/data/inspirationRequest';
 import {currentVenues} from '../src/data/venueUpdate';
 import {previousAdjustment} from '../src/data/dayReflow';
 import {recordDaily} from '../src/data/dailyCosts';
@@ -195,6 +195,17 @@ const plan=planFromResult(draft);
 const query=itineraryAlbums(plan,s,studioPlaces(s));
 assert.match(query.question,/第 1 天（东城公园 41 号门） 东城公园/);
 assert.ok(!query.question.includes('沿线 东城公园'));
+{
+  const venue=studioPlaces(s)[0];
+  const group=['车站周边住宿','南站附近','大街周边商店','北站周边日归温泉'].map(name=>({...venue,name,local:name}));
+  assert.ok(group.every(p=>!albumVenue(p)));
+  const explicit=inspirationRequest(group,'',[],group[0]);
+  assert.match(explicit.question,/周边住宿/);
+  const request=inspirationRequest([...group,venue],'',[]);
+  assert.doesNotMatch(request.question,/周边|附近/);
+  assert.match(request.question,/东城公园/);
+  assert.equal(albumVenue({...venue,name:'新潟站前温泉酒店'}),true);
+}
 const album=proposed();
 album.mode='explore';album.requestId='album';
 delete album.planning;

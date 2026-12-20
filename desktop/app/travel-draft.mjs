@@ -186,9 +186,22 @@ function knownStop(shape,e){
   const marked=shape.places.find(p=>p[0]===e[7]);
   return marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
 }
+function visitPlace(shape,e){
+  const known=knownStop(shape,e),name=line(e[5]);
+  if(known||e[2]!=='visit'||!publicName(name)||shape.places.length>=36||
+    shape.places.some(p=>sameDestination(p,name))||
+    /酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近|周边|周辺|一带|一帯|^酒店$|^住宿$/.test(name))return known;
+  const id='v'+(shape.places.length+1);
+  if(shape.places.some(p=>p[0]===id))return;
+  const added=readTravelReceipt({places:[[id,name,shape.area,'',line(e[6])]]});
+  if(!added.places[0]||!added.profiles[0])return;
+  shape.places.push(added.places[0]);
+  shape.profiles.push(added.profiles[0]);
+  return added.places[0];
+}
 function reconnectVisits(candidate){
   for(const day of candidate.days)for(const e of day.events){
-    if(e[2]==='visit'&&e[5])e[7]=knownStop(candidate,e)?.[0]||'';
+    if(e[2]==='visit'&&e[5])e[7]=visitPlace(candidate,e)?.[0]||'';
   }
 }
 
@@ -197,21 +210,8 @@ function reconnectVisits(candidate){
 function append(shape,days){
   for(const day of days){
     const events=day.events.map(e=>{
-      const row=e.slice(0,8),name=line(e[5]);
-      // An ID next to a different destination is not proof that a favourite
-      // was scheduled. Prefer an exact saved name, reject ambiguous homonyms.
-      let place=knownStop(shape,e);
-      if(!place&&e[2]==='visit'&&publicName(name)&&shape.places.length<36&&
-         !/酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近/.test(name)){
-        const id='v'+(shape.places.length+1);
-        const added=readTravelReceipt({places:[[id,name,shape.area,'',line(e[6])]]});
-        if(!shape.places.some(p=>p[0]===id)){
-          place=added.places[0];
-          shape.places.push(place);
-          shape.profiles.push(added.profiles[0]);
-        }
-      }
-      row[7]=place?.[0]||'';
+      const row=e.slice(0,8);
+      row[7]=visitPlace(shape,e)?.[0]||'';
       return row;
     });
     const cleaned=readTravelReceipt({places:shape.places,days:[{...day,events}]}).days[0];

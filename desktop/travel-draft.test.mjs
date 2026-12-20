@@ -419,3 +419,22 @@ test('a new walk shifts a fare, an amended ride is repriced once without reprici
   await assert.rejects(refreshSegmentQuotes(before,pending,{...deps,guard(){if(++count===2)throw Error('stopped')}},()=>{}),/stopped/);
   assert.equal(pending.budget.prices.length,1);
 });
+
+test('a venue introduced by review can request its own photo while a broad area remains a label',async()=>{
+  const first=['08:00','08:30','train','海岸线','海边站','白塔站','停运改乘巴士',''];
+  const itinerary=start=>({...day(1),events:[first,[start,'09:20','bus','接驳','白塔站','公园','停运改乘出租车',''],
+    ['10:00','11:00','visit','参观','','城中站周边住宿','休息',''],
+    ['12:00','13:00','visit','泡汤','公园',start==='08:10'?'白塔公园':'清泉之汤','散步','']]});
+  const plan=await composeStudio(brief(1),opts(async r=>{
+    if(r.noteThread.channel==='itinerary-draft')return success(r,{days:[itinerary('08:10')]});
+    const approved=itinerary('08:55');
+    approved.events=approved.events.map(e=>[...e,'','plan','','']);
+    return success(r,{patches:[[1,approved]],profiles:[],prices:[]});
+  }));
+  assert.deepEqual(plan.review.changed,[1]);
+  assert.equal(plan.shape.days[0].events[2][7],'');
+  const id=plan.shape.days[0].events[3][7];
+  assert.ok(id);
+  assert.equal(plan.shape.places.find(p=>p[0]===id)?.[1],'清泉之汤');
+  assert.deepEqual(plan.shape.profiles.find(p=>p.id===id)?.photos,[]);
+});

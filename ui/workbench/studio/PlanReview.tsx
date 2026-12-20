@@ -3,7 +3,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {pendingAlbums,attachAlbums} from '../../../src/data/planAlbums';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
-import {itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
+import {albumVenue,itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
 import {reviewRows} from '../../../src/data/checkedSegments';
 import {replaceRide,setStudioPlan} from '../../../src/data/studioStore';
 import {planResult,pointUrl} from '../../../src/data/travelStudio';
@@ -20,7 +20,7 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
     if(!suggest||!plan?.days.length||!studio.activePlanId)return null;
     const stops=new Set(plan.days.flatMap(d=>d.items.flatMap(t=>
       t.journey?.mode==='visit'&&t.journey.placeKey?[t.journey.placeKey]:[])));
-    const missing=places.filter(p=>stops.has(p.key)&&!p.profile.photos.length);
+    const missing=places.filter(p=>albumVenue(p)&&stops.has(p.key)&&!p.profile.photos.length);
     if(!missing.length)return null;
     const request=itineraryAlbums(plan,studio,missing);
     if(findingAlbums(studio,jobs,missing,request.question))return <InlineAiStatus state="researching" label="正在查找行程实景"/>;

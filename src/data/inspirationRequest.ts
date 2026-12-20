@@ -8,13 +8,19 @@ function missingSeason(place:StudioPlace,seed:string){
     &&place.profile.photos.length>0&&place.profile.photos.every(p=>!!sceneHint(p,seed));
 }
 
+// A search radius, a meal slot or a hotel district cannot own the photo
+// of an arbitrary business there. The user can still search explicitly.
+export function albumVenue(p:StudioPlace){
+  return !/(?:周边|周辺|附近|一带|一帯)(?:住宿|酒店|旅馆|旅館|餐厅|餐廳|商店|用餐|日归温泉|吃饭|午餐|晚餐|散步)?$|待定|未定|自选|^酒店$|^住宿$/.test(p.name.trim());
+}
+
 // The suggested keyword in the web search box is not a selection. A batch
 // follows the visible scope until a person selects a place or types a query.
 export function inspirationRequest(places:StudioPlace[],seed:string,favorites:string[],focus?:StudioPlace,entry?:string,
     rows?:Map<string,string>){
   const query=entry?.trim();
   if(!focus&&query)return {label:'帮我找实景',question:'请根据我的想法和灵感，查找符合「'+query+'」的地点和实景。'};
-  const needs=places.filter(p=>p.profile.photos.length<5||missingSeason(p,seed));
+  const needs=places.filter(p=>albumVenue(p)&&(p.profile.photos.length<5||missingSeason(p,seed)));
   const order=(place:StudioPlace)=>(place.profile.photos.length===0?0:missingSeason(place,seed)?10:20)
     +(rows?.has(place.key)?-30:0)+(favorites.includes(place.key)?0:5)+Math.min(4,place.profile.photos.length);
   const scope=focus?[focus]:needs.sort((a,b)=>order(a)-order(b)).slice(0,4);
@@ -37,7 +43,7 @@ export function itineraryAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPl
     for(const t of day.items){
       const j=t.journey;
       const p=j?.placeKey&&keys.get(j.placeKey);
-      if(!p||j?.mode!=='visit'||pending.has(p.key)||rows.has(p.key))continue;
+      if(!p||!albumVenue(p)||j?.mode!=='visit'||pending.has(p.key)||rows.has(p.key))continue;
       const district=p.region!==base.shape.area?p.region:'';
       const label=p.profile.address||district;
       const hint=label?'（'+label.slice(0,95)+'）':'';
