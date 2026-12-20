@@ -60,3 +60,15 @@ assert.equal(refinedIdea([update],{...original,region:'大阪'}),undefined);
 assert.equal(refinedIdea([update],{...original,sources:[]}),undefined);
 assert.equal(refinedIdea([update],{...original,profile:{...original.profile,address:'Other hotel, Dubai'}}),undefined);
 assert.equal(refinedIdea([update,{...update,turn:'c'}],original),undefined);
+
+{
+ const dated='我一个人 2027 年 2 月 10 日到 20 日从香港去日本，成田机场第一航站楼往返。先看雪中列车和日归温泉的实景，选完再排。';
+ const original={...blankNote(),title:'出发日',body:dated};
+ assert.equal(tripSource('',original).idea,dated);
+ assert.equal(tripSource(dated,report).idea,dated);
+ assert.equal(tripSource('',{...report,body:dated}).idea,'');
+ assert.equal(tripSource('',{...original,body:'从香港到东京的机场经营数据，整理给董事会。'}).idea,'');
+ const other='2028 年 4 月 2 日从成都到兰州，单人，4 天公共交通。想在河边等日落。';
+ assert.equal(tripSource('',{...original,body:other}).idea,other);
+ assert.equal(suggestBrief(tripSource('',original).idea).days,11);
+}

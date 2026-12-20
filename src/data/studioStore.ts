@@ -697,6 +697,7 @@ export function expandingIdeas(note:KnowledgeNote){
 }
 export interface StudioSubmission {
   expandIdeas?:boolean;
+  onFirstTrip?:(saved:KnowledgeNote)=>Promise<void>;
   workspace?:import('../state/assistantThread').WorkspaceRequest;
   interpret?:StudioIntent; reuse?:boolean;
   prepareWork?:(action:WorkAction,channel:ChatChannel|undefined,reuse:boolean)=>WorkInput;
@@ -745,6 +746,18 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
   let progressSaved=Promise.resolve();
+  // A compact capture can become a trip during interpretation. Link only the
+  // first persisted answer, before the user can start another batch on it.
+  let linkFirst=submission?.onFirstTrip;
+  const linkNewTrip=async(saved:KnowledgeNote)=>{
+    const s=saved.studio,first=s?.turns[0];
+    if(!linkFirst||s?.kind!=='travel'||s.work||first?.id!==requestId||s.turns.length!==1||
+       first.stopped||first.error||first.dismissed||first.question!==s.seed||stopped()||
+       !(first.result||first.candidates))return;
+    const link=linkFirst;
+    linkFirst=undefined;
+    await link(saved).catch(()=>{ /* Association cannot invalidate a saved reply. */ });
+  };
   const off=host&&watchNoteProgress(host,requestId,e=>{
     const job=ownJob();
     if(!job||e.noteId!==id||!e.studio||job.cancelled)return;
@@ -765,6 +778,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           fillEmptyItinerary(current,s,turn,note);
         }
       });
+      await linkNewTrip(saved);
       const current=ownJob();
       if(current&&!current.background&&!current.cancelled&&saved.studio?.kind==='travel'&&
          canFinishInBackground(saved.studio.turns.find(t=>t.id===requestId)))publish({...current,background:true});
@@ -873,7 +887,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     }else result=await execute();
     await verifyStudioPictures(result,stopped);
     await progressSaved;
-    await editStudio(id,(current,s)=>{
+    const finalNote=await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
       if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
@@ -903,6 +917,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);
     });
+    await linkNewTrip(finalNote);
   }catch(ex){
     if(!active)throw ex;
     const cancelled=stopped();

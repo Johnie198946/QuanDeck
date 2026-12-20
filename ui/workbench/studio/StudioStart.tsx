@@ -101,7 +101,11 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
       }
       const direct=mode==='record';
       // Reuse the editor's existing edition flow. An automatic draft needs no new project.
-      const interpret=!compact&&!direct&&!trip&&i===-1&&!draft.tool&&route?studioIntent(question,undefined,route,draft.channel):undefined;
+      // The compact capture has no channel picker. Let the same Agent handle
+      // an undecided first message. An explicit trip keeps its direct first batch.
+      const undecided=!naturalTrip&&!route?.channel&&!clips.length;
+      const interpret=(!compact||undecided)&&!direct&&!trip&&i===-1&&!draft.tool&&route?
+        studioIntent(question,undefined,route,draft.channel):undefined;
       const edition=!interpret&&i===-1&&mode==='write'&&!draft.tool?channelEdition(route?.channel):undefined;
       const membership=naturalTrip?draft.work:selection??(direct||edition||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
       const format=options[i]?.kind??((!compact||naturalTrip)&&!direct&&!draft.tool&&!interpret?route?.format:undefined);
@@ -121,7 +125,11 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
         void submitStudio(note,flight?'flights':edition?'note':mode,question,undefined,input,{channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
-            {channel,decision:{reuse}}):undefined}).catch(error=>toast(error.message,'error'));
+            {channel,decision:{reuse}}):undefined,
+          onFirstTrip:interpret&&!membership?async saved=>{
+            try{await ensureTripProject(saved,api,refreshProjects)}
+            catch{toast('暂未关联项目，可在旅行条件中选择。','error')}
+          }:undefined}).catch(error=>toast(error.message,'error'));
       }
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}
