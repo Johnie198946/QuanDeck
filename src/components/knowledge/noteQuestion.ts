@@ -192,7 +192,7 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
       for(const row of pending(session)) row.stop();
       questions.delete(session);
     };
-    if (agenda) setAgendaQuestion(agenda,true);
+    if (agenda) setAgendaQuestion(agenda,true,stop);
     const askAnother=(next:string,choice:QuestionMaterials)=>{
       const sameProject=choice.discussionProjectId===discussionProjectId;
       const extra=sameProject ? {...choice,receiptSource:materials.receiptSource} : choice;

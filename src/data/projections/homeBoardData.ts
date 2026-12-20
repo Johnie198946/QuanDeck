@@ -33,7 +33,7 @@ export interface BoardResult {
   materialPins?:Record<string,import('../outputFiles').PublishedAttachmentPreview>; outputId?:string; attachments?: import('../types').OutputAttachment[]; links?:{label:string;url:string}[];
 }
 export interface BoardCard {
-  key: string; projectId?: string; taskId?: string; todoId?: string; noteId?: string;
+  key: string; projectId?: string; taskId?: string; planId?: string; todoId?: string; noteId?: string;
   project: string; subproject?:string; title: string; state: BoardState; owners: BoardOwner[]; ownerName: string; agentIds?:string[];
   queryLabel?: '回复待确认' | '已完成';
   at: string; due?: string; priority?: TaskPriority; reason?: string; progress: ScheduleProgress[];
@@ -218,7 +218,7 @@ export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], leg
       if (plan.cancelled || plan.taskId) continue;
       const date = plan.date ?? snapshot.date;
       const progress = plan.progress ?? [];
-      cards.push({key:JSON.stringify([projectId,'plan',plan.id]),projectId,project,title:plan.scheduleTitle ?? plan.title,
+      cards.push({key:JSON.stringify([projectId,'plan',plan.id]),projectId,project,planId:plan.id,title:plan.scheduleTitle ?? plan.title,
         owners:['me'],ownerName:'我',at:progress.at(-1)?.at ?? date,due:date,
         state:planFinished(plan,snapshot) ? 'done' : progress.length || plan.manualStartedAt ? 'running' : 'pending',
         noteResult:plan.outcomeText ? {at:plan.completedAt || date,text:plan.outcomeText} : undefined,

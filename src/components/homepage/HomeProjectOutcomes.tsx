@@ -1,3 +1,4 @@
+import { HomeCardButton } from './HomeCardButton';
 import type {BoardCard} from '../../data/projections/homeBoardData';
 import {useMemo} from 'react';
 import {usePreferences} from '../../state/preferences';
@@ -32,12 +33,12 @@ export function HomeProjectOutcomes({projects,notes,cards,all,onOpen,onOpenNote,
     <div>{recent.map(({project,headline,pinned,entry,documents})=>{
       const items=cards.filter(c=>c.projectId===project.id);
       const n=items.filter(c=>c.state==='done').length;
-      return <button type="button" key={project.id}
+      return <HomeCardButton type="button" key={project.id} deletion={{kind:'project',projectId:project.id,title:project.name}}
         aria-label={'打开成果笔记：'+project.name} title={[project.name,headline].filter(Boolean).join(' · ')} onClick={()=>entry?onOpenNote(entry):onOpen(project.id)}>
         <i aria-hidden="true" className="qh-project-art qr-still-life"/>
         <strong>{pinned&&<Icon name="pin" size={13}/>}{project.name}</strong>
         <span>{documents?documents+' 份文档'+(items.length?' · ':''):''}{items.length?n+' / '+items.length+' 项完成':!documents?'暂无任务':''}</span>{!!items.length&&<progress max={items.length||1} value={n}/>}
-      </button>;
+      </HomeCardButton>;
     })}
     <button className="qh-create-project" type="button" onClick={onCreate}><Icon name="plus" size={17}/>新建项目</button></div>
   </section>;

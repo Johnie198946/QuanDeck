@@ -1,3 +1,5 @@
+import { HomeCardButton } from './HomeCardButton';
+import { boardDeletion } from '../../data/homeDeletion';
 import {TaskOwnerMark} from '../projects/TaskOwnerMark';
 import {HomeCardQuestions} from './HomeCardQuestions';
 import { TaskPriorityPill } from '../ui/TaskPriorityPill';
@@ -54,11 +56,11 @@ export function HomeWorkList({cards,projects,showEmpty,openCard,openProject,open
         {open && rows.map(card => {
           const source=cardSource(card);
           return <div className="qhw-item" key={card.key}>
-            <button className="qhw-row" type="button" aria-label={'查看任务 '+card.title} onClick={()=>openCard(card)}>
+            <HomeCardButton deletion={boardDeletion(card)} className="qhw-row" type="button" aria-label={'查看任务 '+card.title} onClick={()=>openCard(card)}>
               <span className="qhw-title"><span className="qht-source" data-kind={source.kind}>{source.label}</span><strong>{card.title}</strong><TaskPriorityPill priority={card.priority}/></span>
               <span className="qhw-state"><i className={'qhb-dot '+card.state}/>{boardCardStatus(card)}</span>
               <span>{card.agentIds?.length?card.agentIds.slice(0,3).map(id=><TaskOwnerMark key={id} id={id} size={15} snapshot={projects.find(p=>p.project.id===card.projectId)}/>):<TaskOwnerMark size={14} agent={card.owners.includes('agent')}/>}{card.ownerName}</span><span>{dateLabel(card.due)}</span>
-            </button>
+            </HomeCardButton>
             <HomeCardQuestions card={card} projects={projects}/>
             {card.steps.length>0 && card.projectId && card.taskId && <details className="qhw-steps">
               <summary>{card.steps.length} 项子任务</summary>

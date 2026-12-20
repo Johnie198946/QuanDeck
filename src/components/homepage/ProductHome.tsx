@@ -1,3 +1,4 @@
+import { HomeDeleteProvider } from './HomeCardButton';
 import type { OpenNoteSource } from '../projects/NoteDispatchTrail';
 import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../../data/types';
@@ -138,6 +139,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
       }}>
       {desktop&&!expanded&&<StudioStart open={onOpenIdea} onNotes={onNotes} dispatch={(seed,project)=>setTaskDialog({seed,project})}/>}
       {!desktop && !expanded && recap}
+      <HomeDeleteProvider>
       <HomeCompletionProvider projects={projects} notes={notes} showBriefs={!expanded}>
       <div className="qh-modules" data-panel-focus={desktop ? expanded ?? 'split' : undefined}>
         {(desktop || !expanded) && <HomeSchedule compact={desktop&&!expanded} expand={()=>setSelection('schedule')} review={review} onOpenBoard={openBoard} focusRequest={focusRequest}
@@ -164,6 +166,7 @@ export function ProductHome({ onNotes, onProjects,agendaVisit,request, reportOpe
         {desktop&&!expanded&&<HomeProjectOutcomes onOpenNote={onOpenIdea} projects={projects} notes={notes} cards={boardData.cards} all={onProjects} onOpen={onOpenOutcome} onCreate={onCreateProject}/>}
       </div>
       </HomeCompletionProvider>
+      </HomeDeleteProvider>
       {desktop&&!expanded&&<>
         <nav className="qh-resume" aria-label="继续上次工作">
           <button type="button" aria-expanded={showRecap} onClick={()=>reviewDay(v=>!v)}><i><Icon name="document" size={18}/></i><span><small>日程待办</small>昨日总结</span><Icon name={showRecap?'chevron-down':'chevron-right'} size={14}/></button>

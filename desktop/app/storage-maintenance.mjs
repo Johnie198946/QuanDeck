@@ -1,4 +1,4 @@
-import { activityReviewKey, projectActivityPrefixes, stripActivitySources } from './activity-review.mjs';
+import { activityReviewKey, projectActivityPrefixes, removedNoteActivity, stripActivitySources } from './activity-review.mjs';
 import { connectionIdsIn, removableProjectConnections } from './project-connection-cleanup.mjs';
 import { readStoredProjectLibrary, PROJECT_PARTITIONS_FORMAT } from './project-partitions.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, lstatSync, rmSync, copyFileSync, openSync, readSync, fsyncSync, closeSync, constants, chmodSync } from 'node:fs';
@@ -70,7 +70,7 @@ function removeProjectThreads(value, ids) {
 
 // A project's chat turns and task cards are stored on its analysis note. Keep
 // personal notes and the actual method board when removing a task's selection.
-function removeProjectWorkbenchData(raw, ids) {
+function removeProjectWorkbenchData(raw, ids, projects = {}) {
   if (!raw) return raw;
   const library = JSON.parse(raw);
   const analysisIds = new Set(ids.map(id=>'project-analysis-'+hash(id)));
@@ -80,14 +80,56 @@ function removeProjectWorkbenchData(raw, ids) {
     catch { return false; }
   };
   const links = Object.keys(library.taskWorkflowLinks ?? {}).filter(belongsToProject);
-  let removedInsights = false;
+  // Evaluate each copy against its own project membership. A personal source
+  // can still belong to a different project in a registered backup.
+  const owned = new Set(), retained = new Set();
+  const todoKey = (note, todo) => JSON.stringify([note, todo]);
+  for (const [id, project] of Object.entries(projects)) {
+    const refs = ids.includes(id) ? owned : retained;
+    for (const task of Object.values(project.tasks ?? {})) for (const {noteSource} of task.inputs ?? []) {
+      if (noteSource?.todoId) refs.add(todoKey(noteSource.noteId, noteSource.todoId));
+    }
+  }
+  let changed = false;
   for (const note of library.notes ?? []) {
     for (const key of Object.keys(note.materialInsights ?? {}).filter(belongsToProject)) {
       delete note.materialInsights[key];
-      removedInsights = true;
+      changed = true;
+    }
+    if (ids.includes(note.studio?.work?.owner?.project)) {
+      delete note.studio.work.owner;
+      changed = true;
+    }
+    if (note.projectQuotes?.some(quote => ids.includes(quote.projectId))) {
+      note.projectQuotes = note.projectQuotes.filter(quote => !ids.includes(quote.projectId));
+      changed = true;
+    }
+    if (!note.todos?.length || !owned.size) continue;
+    const byId = new Map(note.todos.map(todo => [todo.id, todo]));
+    const keep = new Set(note.todos.filter(todo => retained.has(todoKey(note.id,todo.id))).map(todo => todo.id));
+    for (const id of keep) {
+      const parent = byId.get(id)?.follows?.parentId;
+      if (parent) keep.add(parent);
+    }
+    const remove = new Set();
+    const children = new Map();
+    for (const todo of note.todos) {
+      if (owned.has(todoKey(note.id,todo.id)) && !keep.has(todo.id)) remove.add(todo.id);
+      if (todo.follows) {
+        const key = todo.follows.parentId;
+        if (!children.has(key)) children.set(key, []);
+        children.get(key).push(todo.id);
+      }
+    }
+    for (const id of remove) for (const child of children.get(id) ?? []) remove.add(child);
+    if (remove.size) {
+      const files = note.todos.filter(todo => remove.has(todo.id)).flatMap(todo => todo.outcome?.files?.map(file => file.id) ?? []);
+      if (files.length) library.orphanedNoteFiles = [...new Set([...(library.orphanedNoteFiles ?? []), ...files])];
+      note.todos = note.todos.filter(todo => !remove.has(todo.id));
+      changed = true;
     }
   }
-  if (!removed.length && !links.length && !removedInsights) return raw;
+  if (!removed.length && !links.length && !changed) return raw;
   const noteIds = new Set(removed.map(note=>note.id));
   library.notes = library.notes.filter(note=>!noteIds.has(note.id));
   for (const note of removed) {
@@ -98,19 +140,26 @@ function removeProjectWorkbenchData(raw, ids) {
   for (const key of links) delete library.taskWorkflowLinks[key];
   return JSON.stringify(library);
 }
+// Use identical filtering for live data, migrated copies and backup verification.
+function retainedWorkbench(knowledge, activity, ids, projects) {
+  const retained = removeProjectWorkbenchData(knowledge, ids, projects);
+  const removed = activity && knowledge !== retained
+    ? removedNoteActivity(JSON.parse(knowledge).notes ?? [], JSON.parse(retained).notes ?? []) : [];
+  return { knowledge:retained, activity:stripActivitySources(activity, projectActivityPrefixes(ids), removed) };
+}
 function eraseDatabase(db, ids, records=[]) {
   const libraryRow = db.prepare('SELECT value FROM documents WHERE key=?').get(PROJECTS_KEY);
   const present = libraryRow ? JSON.parse(libraryRow.value) : {};
   const knowledge = db.prepare('SELECT value FROM documents WHERE key=?').get(knowledgeKey)?.value;
-  const retainedKnowledge = removeProjectWorkbenchData(knowledge,ids);
+  const source = readStoredProjectLibrary(db);
   const threads = db.prepare('SELECT value FROM documents WHERE key=?').get(threadsKey)?.value;
   const retainedThreads = removeProjectThreads(threads, ids);
   const activity = db.prepare('SELECT value FROM documents WHERE key=?').get(activityReviewKey)?.value;
-  const retainedActivity = stripActivitySources(activity, projectActivityPrefixes(ids));
+  const { knowledge:retainedKnowledge, activity:retainedActivity } = retainedWorkbench(knowledge, activity, ids, source?.projects);
   const runRow = db.prepare("SELECT value FROM documents WHERE key='runtime.runs'").get();
   const connectionRow=db.prepare("SELECT value FROM documents WHERE key='runtime.connections'").get();
   const profiles=db.prepare("SELECT value FROM documents WHERE key='quandeck.configured-agents.v1'").get();
-  const removeConnections=new Set(removableProjectConnections({library:readStoredProjectLibrary(db),runs:runRow?JSON.parse(runRow.value):[],profiles:profiles?JSON.parse(profiles.value):[],connections:connectionRow?JSON.parse(connectionRow.value):[],projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
+  const removeConnections=new Set(removableProjectConnections({library:source,runs:runRow?JSON.parse(runRow.value):[],profiles:profiles?JSON.parse(profiles.value):[],connections:connectionRow?JSON.parse(connectionRow.value):[],projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
   const filteredConnections=connectionRow?JSON.parse(connectionRow.value).filter(connection=>!removeConnections.has(connection.connectionId)):[];
   const experienceKeys = ownedExperienceKeys(ids);
   if (!experienceKeys.some(key=>db.prepare('SELECT 1 FROM documents WHERE key=?').get(key)) && activity === retainedActivity && threads === retainedThreads && knowledge === retainedKnowledge && !ids.some(id => (present.projectIds ?? Object.keys(present.projects ?? {})).includes(id)) && !ids.some(id => db.prepare('SELECT 1 FROM immutable_facts WHERE project=? LIMIT 1').get(id)) && !(runRow && JSON.parse(runRow.value).some(run=>ids.includes(run.projectId))) && !(connectionRow && filteredConnections.length!==JSON.parse(connectionRow.value).length)) return;
@@ -157,11 +206,14 @@ function scrubMigrationCopies(directory, ids, records=[]) {
       const copy = new DatabaseSync(file); try { eraseDatabase(copy,ids,records); } finally { copy.close(); }
     } else if (/^workspace\.json($|\.)/.test(name)) {
       const documents=readJSON(file,{}), raw=documents[PROJECTS_KEY];
-      if (raw) { const library=JSON.parse(raw);
+      const library=raw && JSON.parse(raw);
+      const retained = retainedWorkbench(documents[knowledgeKey], documents[activityReviewKey], ids, library?.projects);
+      if (documents[knowledgeKey]) documents[knowledgeKey] = retained.knowledge;
+      if (documents[activityReviewKey]) documents[activityReviewKey] = retained.activity;
+      if (library) {
         if(documents['runtime.connections']){const remove=new Set(removableProjectConnections({library,runs:JSON.parse(documents['runtime.runs']??'[]'),profiles:JSON.parse(documents['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(documents['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));documents['runtime.connections']=JSON.stringify(JSON.parse(documents['runtime.connections']).filter(connection=>!remove.has(connection.connectionId)));} for(const id of ids)delete library.projects?.[id]; if(ids.includes(library.activeProjectId))library.activeProjectId=Object.keys(library.projects??{})[0]??null; documents[PROJECTS_KEY]=JSON.stringify(library); }
       for(const key of ownedExperienceKeys(ids))delete documents[key];
       if(documents[threadsKey]) documents[threadsKey] = removeProjectThreads(documents[threadsKey],ids);
-      if(documents[knowledgeKey])documents[knowledgeKey]=removeProjectWorkbenchData(documents[knowledgeKey],ids);
       if(documents['runtime.runs'])documents['runtime.runs']=JSON.stringify(JSON.parse(documents['runtime.runs']).filter(run=>!ids.includes(run.projectId)));
       atomic(file,documents);
     }
@@ -186,7 +238,8 @@ function backupWitness(directory, ids, records=[]) {
     const rawDocuments=check.prepare('SELECT key,value FROM documents ORDER BY key').all(),raw=Object.fromEntries(rawDocuments.map(row=>[row.key,row.value]));
     const remove=new Set(removableProjectConnections({library,runs:JSON.parse(raw['runtime.runs']??'[]'),profiles:JSON.parse(raw['quandeck.configured-agents.v1']??'[]'),connections:JSON.parse(raw['runtime.connections']??'[]'),projectIds:ids,candidates:records.flatMap(record=>record.connectionIds??[]),preserve:records.flatMap(record=>record.preservedRuns??[]).filter(run=>!ids.includes(run.projectId)).map(run=>run.connectionId)}));
     const removedExperienceKeys=new Set(ownedExperienceKeys(ids));
-    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY && !removedExperienceKeys.has(row.key)).map(row=>row.key===activityReviewKey ? {...row,value:stripActivitySources(row.value,projectActivityPrefixes(ids))} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:removeProjectWorkbenchData(row.value,ids)} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
+    const retained = retainedWorkbench(raw[knowledgeKey], raw[activityReviewKey], ids, library?.projects);
+    const documents=rawDocuments.filter(row=>row.key!==PROJECTS_KEY && !removedExperienceKeys.has(row.key)).map(row=>row.key===activityReviewKey ? {...row,value:retained.activity} : row.key===threadsKey ? {...row,value:removeProjectThreads(row.value,ids)} : row.key===knowledgeKey ? {...row,value:retained.knowledge} : row.key==='runtime.connections'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(connection=>!remove.has(connection.connectionId)))}:row.key==='runtime.runs'?{...row,value:JSON.stringify(JSON.parse(row.value).filter(run=>!ids.includes(run.projectId)))}:row);
     const facts=check.prepare('SELECT project,collection,id,payload,sha256 FROM immutable_facts ORDER BY project,collection,id').all().filter(row=>!ids.includes(row.project));
     return hash({library:library?{...library,projects,activeProjectId:null}:null,documents,facts});
   } finally {check.close();}
