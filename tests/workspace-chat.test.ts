@@ -68,6 +68,14 @@ assert.equal(q('在知识库搜三角梅').term,'三角梅');
 assert.equal(q('关于印刷的笔记').term,'印刷');
 for(const phrase of ['查下日程，后天要做什么','我去年五一的行程里都吃了啥','跨项目总结这周的工作','打开工具授权','把桌面提醒关掉','/chat 三天行程','我有哪些笔记','我上次出差住的哪家酒店','之前看过哪些航班'])
   assert.equal(routesToWorkspace(phrase,'note'),true,phrase);
+for(const phrase of ['第三桥和温泉从车站过去具体怎么走？再帮我找一个好到的机位，先看地点和照片。',
+  '冬天从早户站步行过去安全吗？','坐巴士过去要多久？','从机场过去方便吗？','我该怎么过去？']){
+  assert.equal(workspaceIntent(phrase,'note',false),undefined,phrase);
+}
+for(const phrase of ['查一下我过去一年去日本的行程','从车站过去要多久？参考我之前的旅行记录',
+  '步行过去。查查过去的项目资料','查过去的温泉行程','/工作台 从车站过去怎么走？']){
+  assert.ok(workspaceIntent(phrase,'note',false),phrase);
+}
 for(const phrase of ['我在河边看到一只猫','给我一份旅行计划，想慢慢逛几天','做成卡片','把这段译成英文'])
   assert.equal(routesToWorkspace(phrase,'note'),false,phrase);
 {

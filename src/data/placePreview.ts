@@ -1,6 +1,16 @@
 import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef} from './travelStudio';
 import {publicImageLink} from './publicImageLink';
 
+// Only the adopted plan's remaining media work is detached here.
+// The normal preview path decides independently when a draft is ready.
+export function adoptedPhotoPass(turn?:StudioTurn){
+  const draft=turn?.candidates;
+  return !!turn&&turn.mode==='plan'&&!!turn.applied&&turn.planRevision!=null&&
+    !turn.work&&!turn.reference&&!turn.stopped&&!turn.dismissed&&!turn.error&&!turn.result&&
+    draft?.requestId===turn.id&&draft.mode==='plan'&&!!draft.review?.done&&
+    draft.shape.days.length>0&&draft.shape.places.length>0&&draft.shape.profiles.length>0;
+}
+
 // Preserve the list cover and reject temporary display URLs. A cover and
 // a detail photo may use different thumbnail sizes of the same file.
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
@@ -88,13 +98,11 @@ export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,
 }
 
 // Place discovery can finish its photo pass while the next conversation
-// starts. Only a reviewed, explicitly adopted plan can release its photo pass.
-// Unaccepted proposals, writing revisions and text selections stay foreground.
+// starts. Never detach a proposal, a work revision or a request on a selection.
 export function canFinishInBackground(turn:StudioTurn|undefined){
-  if(!turn||turn.work||turn.reference||turn.stopped||turn.dismissed||turn.error||turn.result)return false;
+  if(!turn||turn.work||turn.reference||turn.error||turn.result)return false;
   const draft=turn.candidates;
   return !!draft&&draft.requestId===turn.id&&draft.mode===turn.mode&&
-    (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore'||
-      turn.mode==='plan'&&!!turn.applied&&turn.planRevision!=null&&!!draft.review?.done&&draft.shape.days.length>0)&&
+    (turn.mode==='ideas'||turn.mode==='consult'||turn.mode==='explore')&&
     draft.shape.places.length>0&&draft.shape.profiles.length>0;
 }

@@ -136,8 +136,15 @@ export function workspaceIntent(text:string,area:ConversationArea,selected:boole
   const follow=!!previous?.reply?.query&&continuesQuery(question);
   if(local||selected||follow||routesToWorkspace(question,area,channel))return {text:question||'查看全部功能',localOnly:local||wasLocal&&(selected||follow)};
 }
+// Only for classification. A traveller asking how to get there is not
+// asking the Agent to read their past notes. Keep any separate history
+// clause intact and always send the original question to the selected Agent.
+export function directionReading(text:string){
+  return text.replace(/过去(?=\s*(?:具体|大概|大约|一般|得|还要|需要|要)?\s*(?:怎么走|怎么坐|怎么搭|怎么换乘|如何走|多久|多远|几分钟|多少分钟|多长时间|几公里|多少钱))/gu,'到那边')
+    .replace(/(怎么|怎样|如何|步行|徒步|走路|骑车|骑行|打车|开车|自驾|坐车|搭车|乘车|公交|地铁|坐火车|坐巴士|从[^，,。！？?!\n]{0,15}(?:站|机场|码头|旅馆|酒店))\s*过去(?=$|[，,。？！?!、;\s]|(?:方便|可行|安全吗|合适|来得及|赶得上|行吗|能|还|再|多少|大约|看雪|拍|玩|吗|呢))/gu,'$1到那边');
+}
 export function routesToWorkspace(text:string,area:ConversationArea,selected?:ChatChannel){
-  const s=text.trim();
+  const s=directionReading(text.trim());
   if(!s)return false;
   if(capabilities.test(s)||localPrefix.test(s))return true;
   if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s))return true;

@@ -1,3 +1,4 @@
+import {adoptedPhotoPass} from './placePreview';
 import {relatedViewpoints} from './placeContinuity';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
 import {hasSecret} from './chat/privacy';
@@ -62,8 +63,8 @@ function continuePhotos(saved:KnowledgeNote,request:string){
   const job=studioJobs(saved.id)?.find(j=>j.id===request);
   if(!job||job.background||job.cancelled||saved.studio?.kind!=='travel')return;
   const turn=saved.studio.turns.find(t=>t.id===request);
-  if(turn?.mode==='plan'&&(saved.studio.activePlanId!==request||!saved.projectTripPlan))return;
-  if(canFinishInBackground(turn))announce(saved.id,request,{...job,background:true});
+  if(saved.studio.activePlanId!==request||!saved.projectTripPlan)return;
+  if(adoptedPhotoPass(turn))announce(saved.id,request,{...job,background:true});
 }
 export async function stopStudio(noteId:string,request?:string){
   const job=request?studioJobs(noteId)?.find(j=>j.id===request):studioJob(noteId);
@@ -663,7 +664,9 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         const turn=s.turns.find(v=>v.id===requestId);
         if(turn&&!turn.error&&!turn.result&&!stopped())turn.candidates=withOpenedAlbums(partial,turn.candidates);
       });
-      continuePhotos(saved,requestId);
+      const current=ownJob();
+      if(current&&!current.background&&!current.cancelled&&saved.studio?.kind==='travel'&&
+         canFinishInBackground(saved.studio.turns.find(t=>t.id===requestId)))publish({...current,background:true});
     }).catch(()=>{ /* the final receipt is still saved and validated below */ });
   });
   try{

@@ -5,6 +5,7 @@ import {studioRoute} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {remainingReview} from '../../../src/data/tripReview';
+import {directionReading,routesToWorkspace} from '../../../src/data/chat/commands';
 import {findVenue} from '../../../src/data/placeContinuity';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
@@ -72,7 +73,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const showingIdeas=turn?.mode==='ideas'&&!!p.ideas?.length;
   const looking=travel&&!suggesting&&!showingIdeas&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
-    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background&&turn?.mode==='plan'?'正在补充行程实景':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
@@ -81,7 +82,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
 }
 export function StudioStatus({job,turn}:{job:NonNullable<Job>;turn?:StudioTurn}) {
   const {state,label,detail}=studioActivity(job,turn);
-  return <InlineAiStatus state={state} label={job.cancelled?'正在停止':label}
+  return <InlineAiStatus state={state} label={job.cancelled?'正在停止':job.background&&turn?.mode==='plan'?'正在补充行程实景':label}
     detail={job.cancelled?undefined:detail} latticeAt={turn?.at}/>;
 }
 
@@ -216,6 +217,13 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const prepareQuestion=useWorkspaceRequest();
   // Older versions saved both setup and typed discovery as consultations.
   const retry=()=>{
+    // Repair an older reply that treated a directions question as history.
+    // Local requests, workspace follow-ups and selected text keep their scope.
+    const scope=turn.workspace;
+    const direction=studio.kind==='travel'&&turn.mode==='note'&&scope&&!scope.localOnly&&!scope.parent&&
+      !turn.reference&&!turn.channel&&directionReading(turn.question)!==turn.question&&
+      !routesToWorkspace(turn.question,'note')&&studioRoute(turn.question,studio).channel==='travel';
+    if(direction){ask('consult',turn.question);return}
     const setup=studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
     const quick=turn.mode==='consult'&&!turn.reference&&(setup||placeIdeaIntent(turn.question)||isPlaceRecommendation(turn));
     const flight=turn.mode==='consult'&&!turn.reference&&isTripFlightSearch(studio,turn.question);

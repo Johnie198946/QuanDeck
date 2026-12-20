@@ -15,7 +15,7 @@ import {blankNote} from '../src/components/knowledge/noteDraft';
 import {studioContext,studioPlaces,travelStage,placeIdeaIntent,previousIdeaPlaces,moreIdeasQuestion} from '../src/data/travelStudio';
 import {inspirationRequest} from '../src/data/inspirationRequest';
 import {sceneHint,relatedViewpoints} from '../src/data/placeContinuity';
-import {appendIdeaPhotos,canFinishInBackground,placePreview,withLiveCovers,withOpenedAlbums} from '../src/data/placePreview';
+import {adoptedPhotoPass,appendIdeaPhotos,canFinishInBackground,placePreview,withLiveCovers,withOpenedAlbums} from '../src/data/placePreview';
 import {dailyJourney} from '../src/data/maps/studioRoute';
 import {detachedTime} from '../src/data/guideRecovery';
 import {suggestBrief,checkedBrief,checkProposal,nextProposal} from '../src/data/tripBrief';
@@ -574,10 +574,11 @@ const candidates=placePreview(early('photos'),draft,'n',1)!;
 assert.ok(!canFinishInBackground({...draft,candidates}));
 {
  const applied={...draft,candidates,applied:true,planRevision:1};
- assert.ok(canFinishInBackground(applied));
+ assert.equal(adoptedPhotoPass({...draft,candidates}),false);
+ assert.ok(adoptedPhotoPass(applied));
  for(const invalid of [{applied:false},{planRevision:undefined},{dismissed:true},{stopped:true},{id:'t2'},
    {candidates:{...candidates,review:undefined}},{candidates:{...candidates,shape:{...candidates.shape,days:[]}}}]){
-    assert.equal(canFinishInBackground({...applied,...invalid}),false);
+    assert.equal(adoptedPhotoPass({...applied,...invalid}),false);
  }
 }
 assert.ok(!canFinishInBackground(ideaTurn));
