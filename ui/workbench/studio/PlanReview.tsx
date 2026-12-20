@@ -48,7 +48,7 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
     {chosen&&<ModalDialog className="qds-modal qds-plan-review" aria-label="同步行程实景" onDismiss={close} dismissOnBackdrop>
       <header><strong>同步行程实景</strong><DialogCloseButton onClick={close} label="关闭实景核对"/></header>
       <div className="qds-dialog-scroll">
-        <p>选择要更新的地点。同步后，行程、地图和手册会使用同一组照片与地址。</p>
+        <p>选择要更新的地点。行程、地图和手册会同步照片与地点，列车班次和轨道保持不变。</p>
         <div className="qds-album-check">
           <button className="qds-text" type="button" disabled={saving} onClick={()=>choose(
             active.length===rows.length?[]:rows.map(r=>r.token))}>{active.length===rows.length?'取消全选':'全选'}</button>
@@ -60,7 +60,7 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
               onChange={e=>choose(e.target.checked?[...chosen,token]:chosen.filter(k=>k!==token))}/>
             <span className="qds-album-thumb"><Picture alt={next.name} photos={next.profile.photos}/></span>
             <span><small>第 {day+1} 天 · {next.profile.photos.length} 张实景</small>
-              <strong>{next.name}</strong>
+              <strong>{prior.name===next.name?next.name:prior.name+' → '+next.name}</strong>
               {verified?<small>地址和原页一致</small>:<small>原地点 · {prior.profile.address||prior.point.address||prior.name}</small>}
             </span>
           </label>

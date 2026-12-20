@@ -304,3 +304,49 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   r.ground.points!.push({...r.ground.points![0],xy:[135.42,34.51]});
   assert.equal(settledPlan(initial,r),initial);
 }
+
+{
+  const result=proposed();
+  result.planning!.selected=2;
+  const bridge='白川第一铁桥',stop='雪乡站';
+  const destinations=['白川第一铁桥观景点','JR雪乡站','雪乡站北口'];
+  const cards=result.shape.places.slice(0,2).map((p,i)=>{
+    const saved:typeof p=[...p];
+    saved[0]='p'+(i+1);saved[1]=i?stop:bridge;saved[2]='山岭县';saved[3]='列车摄影';saved[5]='o';
+    saved[6]=i?'雪乡駅':bridge+'ビューポイント';
+    return saved;
+  });
+  result.shape.places.forEach((p,i)=>{p[1]=destinations[i];p[5]='o'});
+  result.shape.places.unshift(...cards);
+  result.shape.profiles.unshift(...cards.map((p,i)=>({...result.shape.profiles[i],id:p[0],
+    photos:[{url:'https://example.org/'+i+'.jpg',caption:p[1],page:'https://example.org/photos',credit:'当地旅游局'}]})));
+  result.shape.days.forEach((day,i)=>{
+    day.events[1][3]='拍摄'+destinations[i];
+    day.events[1][5]=destinations[i];day.events[1][7]='v'+i;
+  });
+  const travel:Studio={...s,activePlanId:'t',turns:[{...turn,id:'t',result}]};
+  travel.favorites=studioPlaces(travel).slice(0,2).map(v=>v.key);
+  const tour=planFromResult(result),trains=tour.days[1].items[0];
+  const places=studioPlaces(travel),station=places.find(p=>p.name===stop)!;
+  Object.assign(station.point,{lat:36,lon:140,openSource:'https://example.org/rail'});
+  const options=()=>pendingAlbums(tour,travel,places);
+  assert.deepEqual(options().map(p=>p.day),[0]);
+  assert.ok(!options()[0].verified);
+  trains.map!.to={label:'JR雪乡站',lat:36.010,lon:140,openSource:'https://example.org/rail'};
+  assert.deepEqual(options().map(p=>p.day),[0]);
+  trains.map!.to.lat=36.0001;
+  assert.deepEqual(options().map(p=>p.day),[0,1]);
+  trains.map!.to.personalPin=true;
+  assert.deepEqual(options().map(p=>p.day),[0]);
+  const proposal=options()[0];
+  const old=structuredClone(tour.days[0].items[0]);
+  attachAlbums(tour,travel,[proposal.token]);
+  assert.deepEqual(tour.days[0].items[0],old);
+  assert.equal(tour.days[0].items[1].journey?.placeKey,proposal.next.key);
+  assert.equal(tour.days[2].items[1].journey?.to,'雪乡站北口');
+  result.shape.answer='全程看雪。以下仅替换第4、5、7、11天，班次待核实。';
+  assert.equal(completeAnswer(result).shape.answer,'全程看雪。班次待核实。');
+  result.mode='explore';
+  result.shape.answer='p1：下雪。\n- p2: 适合摄影。\n产品 p1：不替换。\np9：未知。';
+  assert.equal(completeAnswer(result).shape.answer,bridge+'：下雪。\n- '+stop+': 适合摄影。\n产品 p1：不替换。\np9：未知。');
+}

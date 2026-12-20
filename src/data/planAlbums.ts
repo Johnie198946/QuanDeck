@@ -22,6 +22,27 @@ function touches(t:TripItem,place:StudioPlace){
   return !!m&&[m.from,m.to,...m.stops||[]].some(p=>originalPoint(p,place));
 }
 
+// Older segmented plans can have two entries for a single saved stop. Only
+// suggest explicit viewpoint aliases or a station corroborated by an adjacent
+// rail endpoint. A subject, a district or a similarly named shop is not a pin.
+const normalized=(s:string)=>fold(s).replace(/見/g,'见').replace(/橋/g,'桥');
+const lookout=/(?:ビューポイント|観景点|观景点|觀景點|viewpoint)$/;
+function sameSavedStop(prior:StudioPlace,next:StudioPlace,items:TripItem[],visited:TripItem){
+  const label=normalized(prior.name),aliases=[normalized(next.name),normalized(next.local)];
+  if(lookout.test(label)){
+    const stem=label.replace(lookout,'');
+    return stem.length>=4&&aliases.some(v=>lookout.test(v)&&v.replace(lookout,'')===stem);
+  }
+  if(!/^(?:jr)?.{2,}(駅|站)$/.test(label)||/巴士|公交|汽车|大巴|バス|bus/i.test(label+next.kind))return false;
+  const station=(name:string)=>normalized(name).replace(/^jr/,'').replace(/駅$/,'站');
+  if(!aliases.some(v=>station(v)===station(label))||next.point.lat==null||next.point.lon==null)return false;
+  const at=items.indexOf(visited);
+  const ends=[items[at-1]?.journey?.mode==='train'&&items[at-1].map?.to,
+    items[at+1]?.journey?.mode==='train'&&items[at+1].map?.from].filter((p):p is GoogleNotePoint=>
+      !!p&&station(p.label)===station(label)&&p.lat!=null&&p.lon!=null);
+  return ends.length>0&&ends.every(p=>!!p.openSource&&!p.personalPin&&near(p,next.point));
+}
+
 // The fast itinerary only knows a label and the trip's general area. A later
 // photo search can supply a local name and real district. Present a match
 // to the author, never silently reinterpret a ticket, pin or another city.
@@ -32,7 +53,11 @@ export function pendingAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPlac
   const batches=new Map(s.turns.slice(accepted+1).filter(t=>t.mode==='explore'&&
     t.result?.requestId===t.id&&t.result.noteId===base.noteId&&!t.error&&
     t.question.startsWith('只为这些地点补实景')).map(t=>[t.id,t.question]));
-  if(!batches.size)return [];
+  const saved=base.shape.places.slice(0,base.planning.selected);
+  const candidates=places.filter(p=>s.favorites.includes(p.key)&&
+    (p.rounds||[p.turn]).includes(base.requestId)&&saved.some(v=>v[1]===p.name&&v[2]===p.region&&
+      (!v[6]||v[6]===p.local)));
+  if(!batches.size&&!candidates.length)return [];
   const placeholders=base.shape.places.filter(row=>!row[3]&&!row[6]&&row[2]===base.shape.area);
   const byKey=new Map(places.map(p=>[p.key,p]));
   return plan.days.flatMap(({id,items},day)=>{
@@ -47,17 +72,20 @@ export function pendingAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPlac
         !placeholders.some(r=>r[0]===prior.profile.id&&r[1]===prior.name&&r[2]===prior.region)||
         fold(prior.name).length<3||!originalPoint(t.map?.from,prior))return [];
       seen.add(prior.key);
-      if(items.some(v=>(touches(v,prior)||v.journey?.placeKey===prior.key)&&
+      const aliases=candidates.filter(p=>p.key!==prior.key&&sameSavedStop(prior,p,items,t));
+      const saved=aliases.length===1&&aliases[0];
+      if(items.some(v=>!(saved&&v.journey?.mode==='train')&&(touches(v,prior)||v.journey?.placeKey===prior.key)&&
         (v.timeLocked||v.confirmedBooking||!v.journey||!['visit','walk'].includes(v.journey.mode)||
           (v.journey.placeKey===prior.key&&!touches(v,prior)))))return [];
-      const choices=places.filter(p=>p.key!==prior.key&&fold(p.name)===fold(prior.name)&&
+      const choices=places.filter(p=>p.key!==prior.key&&
         !p.point.personalPin&&near(prior.point,p.point)&&p.profile.photos.length&&
         p.profile.photos.some(pic=>link(pic.page)&&link(pic.url))&&p.sources.some(row=>link(row[2]))&&
-        (p.rounds||[p.turn]).some(turn=>batches.get(turn)?.includes(prior.name+'（')));
+        (p===saved||fold(p.name)===fold(prior.name)&&
+          (p.rounds||[p.turn]).some(turn=>batches.get(turn)?.includes(prior.name+'（'))));
       if(choices.length!==1)return [];
       const next=choices[0];
       const page=prior.sources.some(r=>link(r[2])&&next.sources.some(o=>r[2]===o[2]));
-      const verified=sharedAddress(prior,next)&&page;
+      const verified=next!==saved&&sharedAddress(prior,next)&&page;
       const token=JSON.stringify([id,prior.key,next.key,next.turn,prior.profile.address,next.profile.address,
         next.point.lat,next.point.lon,next.point.openSource,next.profile.photos[0].url]);
       return [{day,prior,next,verified,token}];
@@ -85,7 +113,7 @@ export function attachAlbums(plan:TripPlan,s:Studio,tokens:string[]){
     };
     for(const t of target.items){
       const m=t.map,j=t.journey;
-      if(!m||!j||!touches(t,prior))continue;
+      if(!m||!j||!['walk','visit'].includes(j.mode)||!touches(t,prior))continue;
       t.map={...m,from:fix(m.from),to:m.to&&fix(m.to),stops:m.stops?.map(fix),
         legs:m.legs?.map(leg=>({...leg,coordinates:undefined}))};
       if(j.placeKey===prior.key){
