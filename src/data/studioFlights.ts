@@ -6,9 +6,12 @@ import {travelDay} from './travelTime';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {Studio,StudioShape,StudioTurn} from './travelStudio';
 
+type DeparturePeriod='凌晨'|'上午'|'下午'|'晚上';
+
 export interface FlightSearch {
   from:string[]; to:string[]; date?:string; returnDate?:string; round:boolean;
   adults:number; cabin:number; nonstop:boolean;
+  departurePeriod?:DeparturePeriod; returnPeriod?:DeparturePeriod;
   cities?:string[];
   // Questions with conditions outside the search form go to the dedicated flight prompt.
   assisted?:boolean;
@@ -43,10 +46,11 @@ function portSelection(s:string){
 // Only skip interpretation for a direct search or whole form fields. The
 // more permissive ticket parser is for filling the form *after* routing.
 const ticketOption=new RegExp('^(?:只看|只要)?(?:'+oneWay.source+'|'+roundTrip.source+')(?:[早晚]一点)?$','i');
+const fields=(text:string)=>text.trim().split(/[，,。；;！!？?\n]/u).map(v=>v.trim()).filter(Boolean);
 export function hasFlightParameters(text:string){
-  const parts=text.trim().split(/[，,。；;！!？?\n]/u).map(v=>v.trim()).filter(Boolean);
+  const parts=fields(text);
   return !!parts.length&&parts.every(part=>{
-    if(directFlightRequest.test(part)||flightParty.test(part)||ticketOption.test(part)||
+    if(directFlightRequest.test(part)||flightParty.test(part)||ticketOption.test(part)||timedLeg(part)||
       /^(?:直[飞飛]|non[- ]?stop|(?:头等|商务|公务|高端经济|超经|经济)舱)$/i.test(part)||
       part.match(dayPattern)?.includes(part))return true;
     const route=part.replace(portPattern,'@');
@@ -74,6 +78,44 @@ function mentionedPorts(s:string){
 }
 
 const returnWords=/回程|返程|回来|返回|回去|返航/;
+const periodWords=/凌晨|上午|早上|早班|下午|晚上|晚班|(?<=#)[早晚]|(?:时间|时段)不限|不限(?:时间|时段)/;
+// Only complete departure fields are local filters. An arrival deadline,
+// alternatives, a negation or a more precise time still need interpretation.
+function timedLeg(part:string){
+  if(/[@#]/.test(part))return;
+  const mask=part.replace(dayPattern,'#').replace(portPattern,'@').replace(/\s/g,'');
+  const word=mask.match(periodWords)?.[0];
+  if(!word)return;
+  const rest=mask.replace(word,'').replace(/^(?:请|帮我)?(?:查(?:一下)?|搜|只看|只要)?(?:机票|航班)?/,'')
+    .replace(/(?:的)?(?:机票|航班)$/,'').replace(/改成|改为|换成|换到/,'');
+  if(!/^(?:去程|回程|返程)?#?(?:从?@(?:机场)?(?:出发|起飞|(?:去|飞往|直飞|飞|到|至|[-—→])@(?:机场)?)?)?(?:去程|回程|返程|去|回|返|回来|返回|回去|出发|起飞)?$/.test(rest))return;
+  const period:DeparturePeriod|undefined=word.includes('不限')?undefined:
+    word==='凌晨'?'凌晨':word==='下午'?'下午':word.includes('晚')?'晚上':'上午';
+  return {period,back:/回|返/.test(rest),out:/去|出发|起飞/.test(rest)};
+}
+
+function applyPeriods(search:FlightSearch,text:string,returnOnly:boolean){
+  let days=0;
+  const supplied=new Set<string>();
+  for(const part of fields(text)){
+    const dated=part.replace(dayPattern,'#');
+    days+=dated.match(/#/g)?.length||0;
+    if(!periodWords.test(dated))continue;
+    const leg=timedLeg(part);
+    if(!leg){search.assisted=true;continue}
+    const back=leg.back||!leg.out&&(days===2||returnOnly);
+    const key=back?'returnPeriod':'departurePeriod';
+    if(supplied.has(key)){search.assisted=true;continue}
+    supplied.add(key);
+    if(leg.period){
+      search[key]=leg.period;
+      if(back)search.round=true;
+    }else if(!leg.back&&!leg.out&&!days){
+      delete search.departurePeriod;
+      delete search.returnPeriod;
+    }else delete search[key];
+  }
+}
 const dayPattern=/(?:(?:19|20)\d\d[年./-])?\d{1,2}[月./-]\d{1,2}(?:日|号)?|(?:今|明|后)天|(?:今|明)日|(?:下周|下星期|下礼拜|本周|这周)[一二三四五六日天]/g;
 function dates(text:string,now:Date,previous?:string,needsReturn=false):Pick<FlightSearch,'date'|'returnDate'> {
   const matches=[...text.matchAll(dayPattern)];
@@ -81,7 +123,8 @@ function dates(text:string,now:Date,previous?:string,needsReturn=false):Pick<Fli
   const first=matches[0];
   if(!first)return {};
   const returning=matches.length===1&&(needsReturn&&!/去程|出发|起飞/.test(text)||returnWords.test(text.slice(0,first.index))||
-    /^\s*(?:回|返)/.test(text.slice(first.index!+first[0].length)));
+    /^\s*(?:回|返)/.test(text.slice(first.index!+first[0].length))||
+    fields(text).some(part=>part.includes(first[0])&&timedLeg(part)?.back));
   const date=parse(first[0]);
   const back=returning?first:matches[1];
   let end=back&&parse(back[0]);
@@ -117,6 +160,7 @@ function update(search:FlightSearch,text:string,now:Date){
   Object.assign(search,supplied);
   if(oneWay.test(s))search.round=false;
   else if(supplied.returnDate||roundTrip.test(s))search.round=true;
+  applyPeriods(search,s,!!supplied.returnDate&&!supplied.date);
   const adults=draft.adults??flightRequestDraft(s.replace(/([1-9一二两三四五六七八九])\s*位(?!成人|大人)/g,'$1位成人')).adults;
   if(adults)search.adults=adults;
   if(draft.cabin)search.cabin=draft.cabin;
@@ -128,7 +172,7 @@ function update(search:FlightSearch,text:string,now:Date){
      !airportGroups.some(group=>group.region===destination)&&!/^(?:优先|就行|便宜|经济舱|商务舱|往返)$/.test(destination)){
     search.to=[];search.assisted=true;
   }
-  if(/儿童|小孩|孩子|婴儿|亲子|\d大\d小|(?:\d{2,}|十)\s*(?:人|位|成人)|[上下]午|晚上|早[上班]|晚班|红眼|点[前后]|:\d{2}|[头托]运|行李|含税|退改|转机时间|经停地|官网|国泰|快运|航空公司|航司|预算|以内|不超过|相邻|前后几天|日期范围|多程|多地|经由|联程|不要联网|不联网|离线|不用浏览器|不要用/.test(s)||
+  if(/儿童|小孩|孩子|婴儿|亲子|\d大\d小|(?:\d{2,}|十)\s*(?:人|位|成人)|红眼|点[前后]|:\d{2}|[头托]运|行李|含税|退改|转机时间|经停地|官网|国泰|快运|航空公司|航司|预算|以内|不超过|相邻|前后几天|日期范围|多程|多地|经由|联程|不要联网|不联网|离线|不用浏览器|不要用/.test(s)||
      /(?:从|到|飞往|目的地)[\p{L}]{2,12}(?:出发|飞|机场|的?机票)/u.test(s)&&!ports.length)search.assisted=true;
 }
 
@@ -164,10 +208,18 @@ export function studioFlightInput(note:KnowledgeNote,question:string,requestId:s
     if(origin)search.from=airport(origin[1])||[];
   }
   const previous=turns.at(-1);
-  if(previous?.flight)Object.assign(search,previous.flight);
-  else for(const turn of turns)update(search,turn.question,now);
+  if(previous?.flight){
+    Object.assign(search,previous.flight);
+    // A retry of a legacy timed search must not inherit the old dispatch
+    // flag. Keep the original absolute dates and any earlier special request.
+    if(search.assisted&&!turns.at(-2)?.flight?.assisted&&hasFlightParameters(previous.question)&&
+       fields(previous.question).some(p=>timedLeg(p)?.period)){
+      delete search.assisted;
+      applyPeriods(search,previous.question,false);
+    }
+  }else for(const turn of turns)update(search,turn.question,now);
   update(search,question,now);
-  if(!search.round)delete search.returnDate;
+  if(!search.round){delete search.returnDate;delete search.returnPeriod}
   else search.returnDate??=end;
   const cities=airportGroups.filter(g=>g.region===brief.destination).map(g=>g.city);
   if(!search.to.length&&cities.length)search.cities=cities.slice(0,4);

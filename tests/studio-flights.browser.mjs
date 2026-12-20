@@ -56,6 +56,19 @@ try{
         },
         lookup:async(q,{progress,signal})=>{
           searches++;
+          if(q.departureHours){
+            assert.deepEqual(q.departureHours,[18,24]);
+            assert.deepEqual(q.returnHours,[12,18]);
+            const out={from:'HKG',to:'BKK',airline:'香港航空',number:'HX7100',stop:'直航',
+              departure:q.date+'T22:30',arrival:'2035-12-31T00:30',minutes:180,round:true,total:1200};
+            const inbound={...out,from:'BKK',to:'HKG',number:'HX7101',departure:q.returnDate+'T14:00',
+              arrival:q.returnDate+'T18:00',total:2190};
+            const transfer={...out,airline:'Fixture Air',number:undefined,stop:'1 stop',via:'AAA',
+              airlineLogo:'https://www.gstatic.com/flights/airline_logos/70px/HU.png'};
+            const cards=flightCards(q,[out,transfer],[[{...inbound,departure:q.returnDate+'T06:00',total:1200},inbound]],
+              new Date().toISOString(),googleFarePage);
+            return {cards,url:googleFarePage(q),message:''};
+          }
           if(searches>2)return await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
           await holdList;
           const out={airline:'测试航空',number:'QA120',from:'HKG',to:'BKK',departure:q.date+'T08:25',arrival:q.date+'T10:25',
@@ -245,8 +258,40 @@ try{
   await chat.getByText(/可以去古城散步/).first().waitFor();
   assert.equal(requests.at(-1).mode,'ideas');
   assert.equal(requests.at(-1).flight,undefined);
+  await ask('机票查一下');
+  await latest.getByText('从哪个城市或机场出发？',{exact:true}).waitFor();
+  await ask('2035年12月30日晚香港去曼谷，1月6日下午回');
+  await latest.getByText(/HX7101/).first().waitFor();
+  assert.equal(searches,4);
+  assert.equal(requests.at(-1).flight.returnDate,'2036-01-06');
+  assert.match(await latest.innerText(),/14:00–18:00.*HKD 2,190/s);
+  assert.doesNotMatch(await latest.innerText(),/1,200|06:00/);
+  const logo=latest.locator('.qd-flight-row').filter({hasText:'Fixture Air'}).locator('img.qfc-airline-logo:visible').first();
+  await logo.waitFor();
+  assert.ok(await logo.evaluate(async el=>{await el.decode();return el.naturalWidth>0&&!el.src.startsWith('https:')}));
+  await shot('flight-timed');
   const saved=await read();
   assert.equal(saved.studio.turns[2].result.shape.flightCards[0].offers.length,2);
+  // Simulate the previous version's saved envelope with no decoded cards.
+  // Opening it must neither send a new search nor write the recovered data.
+  const count=requests.length;
+  await page.evaluate(key=>{
+    const lib=JSON.parse(localStorage.getItem(key));
+    const turn=lib.notes[0].studio.turns.at(-1),r=turn.result;
+    const card=r.shape.flightCards[0],leg=card.offers[0].segments[0];
+    const rows=[leg,{...leg,airline:'国泰航空',number:'CX7200',departure:card.date+'T23:00',arrival:'2035-12-31T01:00'}];
+    const offers=rows.map(l=>({segments:[l],returnSegments:[],sourceUrl:'https://example.org/'+l.number}));
+    const answer=['仅核对到两班去程。','','| 航班 | 起飞 |','| --- | --- |','| HX7100 | 22:30 |','| CX7200 | 23:00 |'].join('\n');
+    r.raw=[answer,'```quandeck-travel',JSON.stringify({version:1,cards:[{...card,offers}]}),'```'].join('\n');
+    r.shape.answer=answer;
+    r.shape.sources=[];
+    delete r.shape.flightCards;
+    r.stats=[{provider:'codex'}];
+    turn.flight.assisted=true;
+    delete turn.flight.departurePeriod;
+    delete turn.flight.returnPeriod;
+    localStorage.setItem(key,JSON.stringify(lib));
+  },key);
   await page.reload();
   await nav.waitFor();
   if(!await chat.isVisible()){
@@ -255,6 +300,25 @@ try{
   }
   await rows.nth(1).waitFor();
   assert.match(await rows.nth(1).innerText(),/15:40–19:25/);
+  const history=latest.locator('.qd-flight-row');
+  await history.nth(1).waitFor();
+  assert.equal(await history.count(),2);
+  assert.match(await latest.innerText(),/历史去程时刻/);
+  assert.doesNotMatch(await latest.innerText(),/2,190|最低价/);
+  for(const row of await history.all()){
+    await row.scrollIntoViewIfNeeded();
+    const logo=row.locator('img.qfc-airline-logo:visible').first();
+    await logo.waitFor();
+    assert.ok(await logo.evaluate(async el=>{await el.decode();return el.naturalWidth>0}));
+    assert.equal(await row.getByRole('button',{name:'选这班'}).count(),0);
+  }
+  await checkWidth();
+  await shot('flight-restored');
+  assert.equal(await latest.locator('table:visible').count(),0);
+  await latest.getByText('查看完整回复和表格').press('Enter');
+  await latest.locator('table:visible').waitFor();
+  assert.equal((await read()).studio.turns.at(-1).result.shape.flightCards,undefined);
+  assert.equal(requests.length,count);
   assert.deepEqual(errors,[]);
   console.log('Travel chat and ticket cards passed, including progress, selection, booking, traffic, cancellation and reopen.');
 }catch(error){

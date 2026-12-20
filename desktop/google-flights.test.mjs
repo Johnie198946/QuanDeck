@@ -84,6 +84,18 @@ test('first public price is read without opening any detail, even before page lo
   assert.equal(permission.setting,'denied');
   assert.equal(permission.permission.name,'geolocation');
   assert.equal(googleRows(q,data).length,1);
+  // The desired departure is ninth, below the eight-disclosure limit.
+  // The earlier flights must not be opened, even when already visible.
+  const earlier={...link,ariaLabel:departure.label.replace('11:30 PM','11:30 AM')};
+  let opened=false;
+  const late={...link,closest:()=>({...li,
+    querySelector:s=>s.startsWith('button')?{...shown,getAttribute:()=>String(opened),click:()=>{opened=true}}:null,
+    querySelectorAll:()=>[{...shown,innerText:'QA 123'}]})};
+  const fields=document.querySelectorAll;
+  document.querySelectorAll=s=>s.startsWith('li ')?[...Array(8).fill(earlier),late]:fields(s);
+  const detailed=await readGooglePage(page,target,true,['23:30']);
+  assert.equal(detailed.rows[8].number,'QA123');
+  assert.equal(clicks,0);
   for(href of [target.replace('www.google.com.hk','example.org'),googleFarePage({...q,adults:1}),target.replace('/search','/booking')]){
     assert.equal(await readGooglePage(page,target),undefined);
   }
@@ -113,6 +125,33 @@ test('Ego streams the first fare and each pair before later searches, enriching 
   assert.deepEqual(stages.map(s=>s.filter(o=>o.price).length),[0,0,1,1,2]);
   assert.deepEqual(result.cards.map(c=>[c.to,c.offers[0].flightNumber,c.offers[0].price]),[['BBB','QA123',1398],['CCC','QB125',1395]]);
   assert.equal(result.url,googleFarePage(q));
+});
+
+test('check the requested times before shortlisting or disclosing prices, including late results beyond the first eight',async()=>{
+  const query={...q,departureHours:[18,24],returnHours:[12,18]};
+  const early=Array.from({length:10},(_,i)=>({...departure,number:'QA'+(300+i),
+    label:departure.label.replace('11:30 PM','8:'+String(10+i)+' AM')}));
+  const redEye={...back,price:'HK$750',label:back.label.replace('1395','750').replace('12:30 PM','2:30 AM')};
+  const priced={...back,number:'QA124'};
+  const docs=[{form,rows:[...early,departure,other]},{form,rows:[other,...early,numbered]},
+    {form:selected,rows:[redEye,priced]},
+    {form:{...selected,selected:'AAA–CCC'},rows:[{...priced,route:'CCC–AAA',carrier:'QB',number:'QB126'}]}];
+  const stages=[],scripts=[];
+  const run=async(_,[,,script])=>{
+    if(script.includes('task.finish'))return {};
+    scripts.push(script);
+    return marked(docs.shift());
+  };
+  const result=await egoFlights(query,{binary:'ego-browser',run,progress:cards=>stages.push(cards.flatMap(c=>c.offers))});
+  assert.equal(docs.length,0);
+  assert.ok(scripts[1].includes('"23:30"'));
+  assert.ok(scripts[2].includes(googleFarePage(query,out)));
+  for(const offers of stages)for(const offer of offers){
+    assert.equal(offer.departure,out.departure);
+    assert.equal(offer.startingPrice,undefined);
+    if(offer.price)assert.equal(offer.returnSegments[0].departure,'2036-01-07T12:30');
+  }
+  assert.deepEqual(result.cards.flatMap(c=>c.offers.map(o=>o.price)),[1395,1395]);
 });
 
 test('one-way fares are directly comparable and a browser handoff never triggers a retry or cleanup round',async()=>{

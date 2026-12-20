@@ -94,9 +94,19 @@ function readSegments(value:unknown):FlightSegment[]|undefined {
   }
   return legs;
 }
-function referenceOption(item:unknown):ReceiptFlightOption|undefined {
+function referenceOption(item:unknown,round=false):ReceiptFlightOption|undefined {
   if(!obj(item))return;
   const segments=readSegments(item.segments),returnSegments=readSegments(item.returnSegments);
+  // The original flight prompt used [] to mean "return not found". Accept
+  // that spelling only alongside a valid outbound. Never salvage a broken leg.
+  const emptyReturn=Array.isArray(item.returnSegments)&&!item.returnSegments.length&&!!segments;
+  if((item.segments!==undefined&&!segments)||(item.returnSegments!==undefined&&!returnSegments&&!emptyReturn))return;
+  if(round&&emptyReturn){
+    return {airline:segments[0].airline,flightNumber:segments[0].number,segments,
+      departure:segments[0].departure,arrival:segments.at(-1)!.arrival,stops:segments.length-1,
+      durationMinutes:integer(item.durationMinutes,1),priceBasis:'仅核实去程时刻',
+      sourceUrl:safeDiscussionUrl(str(item.sourceUrl,2000))??undefined};
+  }
   const airline=str(item.airline)||segments?.[0]?.airline||returnSegments?.[0]?.airline,flightNumber=str(item.flightNumber,16)||segments?.[0]?.number||returnSegments?.[0]?.number;
   if(!airline&&!flightNumber)return;
   const currency=str(item.currency,3)?.toUpperCase();
@@ -108,7 +118,6 @@ function referenceOption(item:unknown):ReceiptFlightOption|undefined {
     const unit=str(quote.currency,3)?.toUpperCase(), url=safeDiscussionUrl(str(quote.sourceUrl,2000));
     return unit && /^[A-Z]{3}$/.test(unit) && url ? [{price:quote.price,currency:unit,sourceUrl:url,priceBasis:str(quote.priceBasis,50)}] : [];
   });
-  if((item.segments!==undefined&&!segments)||(item.returnSegments!==undefined&&!returnSegments))return;
   return {airline:flightCarrier(airline,flightNumber),flightNumber,...(segments&&{segments}),...(returnSegments&&{returnSegments,returnDurationMinutes:integer(item.returnDurationMinutes,1)}),...(otherQuotes.length && {otherQuotes}),departure:segments?.[0]?.departure||timing(item.departure),arrival:segments?.at(-1)?.arrival||timing(item.arrival),
     arrivalDayOffset:integer(item.arrivalDayOffset,-2,7),durationMinutes:integer(item.durationMinutes,1),
     stops:segments || returnSegments ? Math.max(segments?.length??1,returnSegments?.length??1)-1 : integer(item.stops,0,20),via:str(item.via),price:quoted?item.price as number:undefined,currency:quoted?currency:undefined,
@@ -143,7 +152,7 @@ export function readAgentFlightCard(raw:unknown):AgentFlightCard|undefined {
   const references=Array.isArray(raw.references)?raw.references.flatMap(priceReference):[];
   const rows=raw.offers===undefined && references.length ? [] : raw.offers;
   if(!Array.isArray(rows))return;
-  const offers=rows.map(referenceOption).filter((item):item is AgentFlightOffer=>!!item);
+  const offers=rows.map(row=>referenceOption(row,!!raw.returnDate)).filter((item):item is AgentFlightOffer=>!!item);
   if(rows.length&&!offers.length&&!references.length)return;
   const date=isoDate(raw.date), end=isoDate(raw.returnDate);
   // An Agent may describe a direct flight at the offer level. The arrival
@@ -328,7 +337,7 @@ export const isFlightQuery=(request:string)=>/机票|機票|航班|airfare|\bfli
 const flightAction=String.raw`(?:请|帮我|麻烦|我想|先|只|单独|\s)*(?:查询?|搜(?:索)?|找|看看?|预订|订|买)`;
 const ticket='(?:机票|航班)';
 export const startsFlightRequest=new RegExp('^'+flightAction+String.raw`[^，。！？；\n]{0,22}`+ticket,'u');
-export const directFlightRequest=new RegExp('^(?:重新)?'+flightAction+'(?:一下)?'+ticket+'$','u');
+export const directFlightRequest=new RegExp('^(?:(?:重新)?'+flightAction+'(?:一下)?'+ticket+'|'+ticket+'(?:查一下|搜一下|看一下|查查|看看))$','u');
 const passengers=String.raw`([1-9一二两三四五六七八九])\s*(?:位|个)?(?:成人|大人|人)`;
 const passengerCount=new RegExp(String.raw`(?:^|[^\d一二两三四五六七八九十百千万])`+passengers);
 export const flightParty=new RegExp('^'+passengers+'$');

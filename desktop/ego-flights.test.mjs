@@ -147,8 +147,38 @@ test('missing or invalid conditions are handled locally with no search, general 
   assert.match((await composeStudio(search(),host({findBrowser:async()=>undefined}))).shape.answer,/Ego Lite/);
   await assert.rejects(composeStudio(search({from:['ABC" ;']}),host()),/航线/);
   await assert.rejects(composeStudio(search({adults:12}),host()),/人数/);
+  await assert.rejects(composeStudio(search({departurePeriod:'other'}),host({findBrowser:unexpected})),/时段/);
   let valid=true;
   await assert.rejects(composeStudio(search(),host({current:()=>valid,lookup:async()=>{valid=false;return {cards,message:''}}})),/更改或移除/);
+});
+
+test('airport-local windows apply to previous departures, schedule previews and both sides of a paired fare',async()=>{
+  const input={...search({departurePeriod:'晚上',returnPeriod:'下午'}),previousFlightId:randomUUID()};
+  const dawn={...first,departure:date+'T05:55',arrival:date+'T08:10',number:'QA333'};
+  const noon={...back,departure:returnDate+'T12:00',number:'QA444',total:3050};
+  const evening={...back,departure:returnDate+'T18:00',arrival:returnDate+'T20:00',number:'QA555'};
+  const previous=flightCards(query,[dawn,first],[[back],[back]],new Date().toISOString());
+  const events=[];
+  const r=await composeStudio(input,host({progress:p=>events.push(p),previousFlights:()=>previous,
+    lookup:async (q,{progress})=>{
+      assert.deepEqual(q.departureHours,[18,24]);
+      assert.deepEqual(q.returnHours,[12,18]);
+      const schedules=flightCards(q,[dawn,first]);
+      assert.equal(schedules.length,1);
+      progress(schedules);
+      return {cards:flightCards(q,[dawn,first],[[noon],[back,evening,noon]],checkedAt),url:farePage(q),message:''};
+    }}));
+  for(const e of events){
+    assert.equal(e.provider,'Ego Lite');
+    assert.match(e.flightSummary,/去程 18:00–24:00 起飞，返程 12:00–18:00 起飞/);
+    assert.deepEqual(e.flightCards.flatMap(c=>c.offers.map(o=>o.flightNumber)),['QA111']);
+  }
+  const offers=r.shape.flightCards.flatMap(c=>c.offers);
+  assert.deepEqual(offers.map(o=>[o.flightNumber,o.returnSegments[0].number,o.price]),[['QA111','QA444',3050]]);
+  assert.match(r.shape.answer,/12:00–18:00/);
+  const ranked=await composeStudio({...input,question:'最便宜的'},host({previousFlights:()=>previous,
+    lookup:async()=>({cards:[],message:'没有符合时段的配对'})}));
+  assert.equal(ranked.shape.flightCards,undefined);
 });
 
 test('flight progress reaches only the requesting dialog and is detached on success or error',async()=>{
@@ -252,6 +282,8 @@ test('complex ticket requirements get one focused prompt and preserve provider a
   assert.equal(result.shape.flightCards[0].offers[0].price,2034);
   assert.equal(result.shape.flightCards[1].offers[0].price,undefined);
   assert.ok(flightGuide(date).length<outputGuide('plan',date).length/2);
+  assert.doesNotMatch(flightGuide(date),/"returnSegments":\s*\[\s*\]/);
+  assert.match(flightGuide(date),/returnSegments.*未配对时省略/);
   assert.match(outputGuide('plan',date),/逐日画图/);
   assert.doesNotMatch(outputGuide('consult',date),/逐日画图|returnSegments/);
 });

@@ -19,6 +19,7 @@ import {period} from './tripBrief';
 import {checkedDraft,itineraryBrief} from './itineraryDraft';
 import {appendIdeaPhotos,canFinishInBackground,placePreview,withOpenedAlbums} from './placePreview';
 import {studioFlightInput} from './studioFlights';
+import {withFlightHistory} from './studioFlightHistory';
 import {decidedRoute} from './studioIntents';
 import {detachedTime} from './guideRecovery';
 import {rescheduleDay,reviewDay,fixedReason,type ShiftOptions} from './dayReflow';
@@ -94,9 +95,10 @@ export async function createStudio(blank:KnowledgeNote,text:string,travel:boolea
 // inside the first explicit write, never in an effect on mount.
 export function inStudio(note:KnowledgeNote):KnowledgeNote{
   if(note.studio){
+    const studio=withFlightHistory(note.studio,note.id);
     const plan=note.projectTripPlan;
-    const settled=plan&&settledPlan(plan,planResult(note.studio));
-    return settled!==plan?{...note,projectTripPlan:settled}:note;
+    const settled=plan&&settledPlan(plan,planResult(studio));
+    return settled!==plan||studio!==note.studio?{...note,studio,projectTripPlan:settled}:note;
   }
   const trip=!!note.projectTripPlan;
   return {...note,studio:{...newStudio(note.body||note.title,trip),manual:true,fromExisting:true}};

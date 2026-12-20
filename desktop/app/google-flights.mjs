@@ -26,7 +26,7 @@ export function googleFarePage(query,outbound){
 // Serialized for Ego Lite. Read only the public search form, the price and
 // the corresponding expanded flight details. Do not activate selection,
 // booking, price tracking, offers in ads or an airline's checkout.
-export async function readGooglePage(page,target,details=false){
+export async function readGooglePage(page,target,details=false,times){
   if(!details){
     const {targetInfo}=await page.cdp('Target.getTargetInfo');
     await page.cdp('Browser.setPermission',{permission:{name:'geolocation'},setting:'denied',
@@ -42,7 +42,7 @@ export async function readGooglePage(page,target,details=false){
   }else{
     await page.waitForFunction(()=>document.readyState!=='loading',undefined,{timeout:1200,polling:40});
   }
-  return page.evaluate(async ({href,details})=>{
+  return page.evaluate(async ({href,details,clocks})=>{
     const requested=new URL(href),actual=new URL(location.href);
     if(actual.origin!==requested.origin||actual.pathname!==requested.pathname||
        actual.searchParams.get('tfs')!==requested.searchParams.get('tfs'))return;
@@ -89,19 +89,24 @@ export async function readGooglePage(page,target,details=false){
     // Never queue two clicks on a disclosure before the page is interactive.
     // Prices are already visible. Only the subsequent round opens details.
     if(!details||!initial.length)return {form,rows:initial.map(entry=>entry.data)};
-    const targets=initial.slice(0,8);
+    const relevant=data=>!clocks||clocks.includes(data.label.replace(/\s+/g,' ').match(/ at (\d\d?:\d\d [AP]M) on /)?.[1]);
+    const targets=initial.filter(({data})=>relevant(data)).slice(0,8);
+    if(!targets.length)return {form,rows:initial.map(entry=>entry.data)};
     const rows=()=>read().map(entry=>entry.data);
     for(const {toggle} of targets)toggle?.click();
     // aria-expanded can change before the number itself is painted. Only
     // return the number and price from the same rendered row.
     const deadline=Date.now()+950;
     let current=rows();
-    while(!current.some(row=>row.number||row.codes?.length===2)&&Date.now()<deadline){
+    while(!current.some(row=>relevant(row)&&(row.number||row.codes?.length===2))&&Date.now()<deadline){
       await new Promise(resolve=>setTimeout(resolve,45));
       current=rows();
     }
     return {form,rows:current};
-  },{href:target,details});
+  },{href:target,details,clocks:times?.map(value=>{
+    const hour=Number(value.slice(0,2));
+    return (hour%12||12)+value.slice(2)+(hour>=12?' PM':' AM');
+  })});
 }
 
 const short=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
