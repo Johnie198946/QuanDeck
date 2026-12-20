@@ -8,6 +8,7 @@ import {historySubject,namedRows,projectSubject,quoted,travelIntent} from '../ch
 
 import {distribute,evidenceWeight,normalize,travelLinks,travelTerms,workScope} from './chatEvidence';
 const scopes:Partial<Record<ReadKind,SourceKind[]>>={
+  management:['project','task','plan','progress','decision'],
   annotations:['annotation'],checklist:['checklist'],notes:['note','answer','clip'],tasks:['task'],projects:['project'],agenda:['agenda'],discussions:['answer','chat'],
   files:['file'],ideas:['idea'],monitor:['alert','inbox','activity'],settings:['settings'],summary:['report'],
   history:['revision','report'],memory:['memory','decision'],results:['delivery','review','shelf'],collection:['clip','place'],vault:['vault'],
@@ -23,7 +24,7 @@ export function getScope(data:WorkspaceData,q:Query):Query{
   const titles=quoted(subject);
   const noteQuery=['notes','history','collection','travel','discussions','annotations','checklist'].includes(q.kind);
   const names=noteQuery||q.kind==='files'||q.kind==='general'?data.library.notes.filter(n=>titles.includes(n.title)):[];
-  const exact=!names.length&&['summary','tasks','projects','results','reference','files','memory','discussions'].includes(q.kind)?projectSubject(subject):undefined;
+  const exact=!names.length&&['summary','management','tasks','projects','results','reference','files','memory','discussions'].includes(q.kind)?projectSubject(subject):undefined;
   const precise=exact?data.projects.filter(s=>[exact,exact+'项目'].some(name=>normalize(s.project.name)===normalize(name))):[];
   const multiTrip=q.kind==='travel'&&!!q.term&&!titles.length&&!/项目/.test(subject)&&
     (subject!==q.text||/、|和|与|以及|还有|或者/.test(q.term));
@@ -48,12 +49,12 @@ function pool(data:WorkspaceData,q:Query){
     return activitySources(data);
   if(q.kind==='results'&&/成果库|日程成果/.test(q.text))return shelfSources(data);
   if(all||['notes','history','results','files','collection','discussions'].includes(q.kind))rows.push(...noteSources(data,q));
-  if(all||['tasks','projects','files','results','collection','memory'].includes(q.kind))rows.push(...projectSources(data));
+  if(all||['management','tasks','projects','files','results','collection','memory'].includes(q.kind))rows.push(...projectSources(data));
   if(all||q.kind==='agenda')rows.push(...agendaSources(data,q));
   if(all||q.kind==='results')rows.push(...shelfSources(data));
   if(all||q.kind==='ideas'||q.kind==='monitor')rows.push(...otherSources(data));
   if(all||q.kind==='history')rows.push(...archivedSources(data));
-  if(all||q.kind==='results'||q.kind==='memory'){
+  if(all||q.kind==='results'||q.kind==='memory'||q.kind==='management'){
     const facts=reportSources(data,q);
     if(q.kind==='reference'){
       // A linked task can hide the original note reminder from the calendar.
@@ -134,6 +135,8 @@ function describe(rows:Source[],q:Query){
     case 'travel':return range+'找到 '+rows.length+' 条旅行参考。历史价格、班次和候选地点需要重新核实。';
     case 'reference':return range+'找到 '+rows.length+' 条可参考的过往记录。';
     case 'projects':return range+rows.length+(/子项目/.test(q.text)?' 个子项目。':' 个项目。');
+    case 'management':return range+join(counts(rows,'project')+' 个项目',counts(rows,'task')+' 项任务',
+      (counts(rows,'plan')+counts(rows,'progress')+counts(rows,'decision'))+' 条计划、进展和决策记录')+'。';
     default:return range+'找到 '+rows.length+' 条'+(scopes[q.kind]?.length===1?sourceTypes[scopes[q.kind]![0]]:'记录')+'。';
   }
 }

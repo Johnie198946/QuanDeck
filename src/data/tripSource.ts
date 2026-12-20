@@ -6,12 +6,12 @@ const isIdea=(s:string)=>travelIntent(s.replace(/旅行社|旅行者|旅行箱/g
 
 // A report's publication date and subject do not describe a trip. Only promote
 // travel ideas, never the unedited text of a completed work edition.
-export function tripSource(text:string,note?:KnowledgeNote){
+export function tripSource(text:string,note?:KnowledgeNote,typedTrip=false){
  const prompt=text.trim();
  if(!note)return {idea:prompt};
  const title=note.title.trim(),body=readableDocument(note.body).trim();
  const reference=title||'未命名笔记';
- if(prompt&&isIdea(prompt))return {idea:prompt,reference};
+ if(prompt&&(typedTrip||isIdea(prompt)))return {idea:prompt,reference};
  if(!note.studio?.work?.edition&&body.length<=6000){
    if(isIdea(body.slice(0,240)))return {idea:body};
    if(isIdea(title)&&title.length<=80&&body.length+title.length<6000)

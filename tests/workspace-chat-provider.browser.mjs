@@ -49,6 +49,11 @@ try{
     const manuscript=await writingSources(ctx.api,'根据以前的记录，给门牌制作提供参考')('other');
     const body=JSON.stringify(manuscript);
     check(body.includes('门牌分黄绿色')&&!/EXAMPLE_PRIVATE|march.md|不可见内容|乙类参考|已移除的文字|另一条个人批注/.test(body),'explicit writing references use sanitized records and exclude the target');
+    const projectDraft=await writingSources(ctx.api,'梳理当前项目的风险和前置依赖','show')('other');
+    check(projectDraft.projects.length===1&&projectDraft.projects[0].id==='show'&&projectDraft.notes.length===0,
+      'management uses the chosen project without unrelated note content');
+    check(!writingSources(ctx.api,'把刚才的研究报告改成项目管理方案','show')&&!writingSources(ctx.api,'写一份项目计划'),
+      'a project template alone does not read workspace history');
     const custom=await ask('根据以前的记录，给门牌制作提供参考',{context:'引用文字 密码是EXAMPLE_PRIVATE',origin:{agentConnectionId:'chosen'}});
     check(custom.provider==='test'&&calls.at(-1).agentConnectionId==='chosen'&&!calls.at(-1).context.includes('EXAMPLE_PRIVATE'),'chosen connection and sanitized prompt context');
     const history=[{question:'参考门牌制作',reply:old}];

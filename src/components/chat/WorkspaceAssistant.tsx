@@ -1,5 +1,6 @@
 import {createContext,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode,type RefObject} from 'react';
 import type {ChatTurn,Origin,Target,ToolCall} from '../../data/chat/catalog';
+import type {ChatChannel} from '../../data/chat/channels';
 import {type ConversationArea,capabilities,noteTools,projectTools,requiresLocalHandling,workspaceIntent} from '../../data/chat/commands';
 import type {WorkspaceTarget} from '../../data/workspaceQuestion';
 import type {Snapshot} from '../../data/types';
@@ -26,6 +27,23 @@ type Options={
   field?:RefObject<HTMLElement|null>;anchors?:string[];
 };
 export type Assistant=ReturnType<typeof useWorkspaceAssistant>;
+// A capture opens its new note before the conversation has mounted. Put an
+// explicit local lookup into that same transient thread, never into the writer.
+export function useLocalNoteQuery(){
+  const owner=useContext(Workspace);
+  const {api,snap}=useWorkdeck();
+  return (text:string)=>{
+    if(!requiresLocalHandling(text))return;
+    const intent=workspaceIntent(text,'note',false);
+    if(!intent?.localOnly)return;
+    if(!owner)return null;
+    return (noteId:string,projectId?:string)=>{
+      const thread=assistantThread();
+      owner.sessions.set('note:'+noteId,thread);
+      void thread.send({api,snap,host:desktopHost()},intent.text,{origin:{noteId,projectId},localOnly:true});
+    };
+  };
+}
 export function useWorkspaceAssistant({id,area,origin,field,anchors=[]}:Options){
   const owner=useContext(Workspace);
   const {api,snap,refreshProjects}=useWorkdeck();
@@ -44,16 +62,16 @@ export function useWorkspaceAssistant({id,area,origin,field,anchors=[]}:Options)
   const focus=()=>requestAnimationFrame(()=>field?.current?.focus({preventScroll:true}));
   const navigate=(call:ToolCall)=>owner?.navigate(call);
   const openSource=(target:WorkspaceTarget)=>owner?.openSource(target);
-  function resolve(text:string){
+  function resolve(text:string,channel?:ChatChannel){
     if(!owner||!text.trim())return;
     const previous=[...turns].reverse().find(t=>t.after===after&&t.reply);
-    return workspaceIntent(text,area,!!follow,previous,thread.local(previous?.id));
+    return workspaceIntent(text,area,!!follow,previous,thread.local(previous?.id),channel);
   }
-  function ask(text:string,context?:string){
+  function ask(text:string,context?:string,channel?:ChatChannel){
     if(thread.get().busy)return false;
-    const intent=resolve(text);
+    const intent=resolve(text,channel);
     if(!intent)return false;
-    void thread.send(ctx,intent.text,{after,origin,localOnly:intent.localOnly,context});
+    void thread.send(ctx,intent.text,{after,origin,localOnly:intent.localOnly,context,channel});
     return true;
   }
   function navigateFromChat(call:ToolCall){setAction(undefined);navigate(call)}

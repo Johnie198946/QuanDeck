@@ -2,6 +2,8 @@ import {placeSets,planOverlaps} from './itineraryEvidence';
 import {sourceTypes,toolLabels,type Citation,type ChatReply,type ChatTurn,type Reading,type Tool,type ToolCall} from './catalog';
 import {workBrief,workReference} from './workBrief';
 import {travelBrief} from './travelBrief';
+import {workspaceChannels} from './channels';
+import {rewriteLast} from './query';
 import {clamp,clean,cleanAnswer,hasSecret} from './privacy';
 import {join,type WorkspaceData} from '../projections/chatSources';
 import {suggestedTools,noteTools,projectTools} from './commands';
@@ -50,6 +52,11 @@ function localAnswer(reading:Reading):string{
   if(query.kind==='summary')return workBrief(reading);
   if(query.kind==='reference')return workReference(reading);
   if(query.kind==='travel')return travelBrief(reading);
+  if(query.kind==='management'){
+    group('项目与计划',r=>r.kind==='project'||r.kind==='plan');
+    group('任务',r=>r.kind==='task');
+    group('进展与决策',r=>r.kind==='progress'||r.kind==='decision');
+  }
   if(query.kind==='overview'){
     group('日程',r=>r.kind==='agenda');
     group('需要处理',r=>r.kind==='alert');
@@ -119,13 +126,16 @@ export function agentInput(data:WorkspaceData,reading:Reading,question:string,id
   const notes=data.library.notes.filter(n=>noteIds.has(n.id)).map(({id,revision,updatedAt})=>({id,revision,updatedAt}));
   // Never forward local-only questions, settings, secrets or excerpts of removed sources on a follow-up.
   const current=new Map(matches.map(m=>[m.id,m]));
+  const channels=workspaceChannels(reading.query);
+  const rewrite=rewriteLast(question);
   const prior=reading.query.focus?.length?[]:history.filter(t=>t.reply?.provider&&t.reply.query&&!hasSecret(t.question)&&
+    (rewrite?t===history.at(-1):workspaceChannels(t.reply.query).join()===channels.join())&&
     t.reply.citations.every(r=>{
       const same=current.get(r.id);
       return !!same&&r.excerpt===same.excerpt&&r.title===same.title&&r.revision===same.revision;
     }));
   const {records,summary}=numberedEvidence(reading);
-  return {requestId:id,question,date:data.today,summary,
+  return {requestId:id,question,channels,date:data.today,summary,
     notes,projects:data.projects.filter(s=>projects.has(s.project.id)).map(s=>({id:s.project.id,version:s.version})),records,
     history:prior.slice(-4).map(t=>clamp(clean(t.question),450)+'\n'+clamp(clean(t.reply!.answer),1600)),
     tools:Object.entries(toolLabels).map(([id,label])=>id+' '+label),allowLookup};

@@ -54,6 +54,7 @@ type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | '
 };
 
 export type WorkspaceRequest={
+  channels?:import('../data/chat/channels').AnswerProfile[];
   requestId:string; question:string; context?:string; agentConnectionId?:string; date:string; summary:string; records:string[]; history:string[]; tools:string[];
   notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean; recheckSources?:boolean;
 };

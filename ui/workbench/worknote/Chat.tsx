@@ -1,6 +1,8 @@
 import type {Assistant} from '../../../src/components/chat/WorkspaceAssistant';
 import {Fragment,useRef} from 'react';
 import {useReplyScroll} from '../studio/useReplyScroll';
+import {ChannelPicker} from '../studio/ChannelPicker';
+import type {ChatChannel} from '../../../src/data/chat/channels';
 import {Comments} from './Remarks';
 import {editionNames} from '../../../src/data/workEditions';
 import type {WorkAction,WorkRemark,StudyLens} from '../../../src/data/workNote';
@@ -23,8 +25,9 @@ import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {WritingTools} from './WritingTools';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote};
+export type ChatDraft={text:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote};
 type Inputs={
+ suggested?:ChatChannel;
  assistant:Assistant;
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
@@ -81,7 +84,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,action,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,action,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
   </article>
  </>;
 }
@@ -105,7 +108,10 @@ export function Chat(p:Inputs){
    {n.chat.map((m,i)=><Fragment key={m.id}><Turn p={p} m={m} last={i===n.chat.length-1}/>{assistant.renderAfter(m.id)}</Fragment>)}
   </div></div>
   <div className="promptArea">
-   <div className="qds-work-tools"><WritingTools pick={p.pick}/>{jump}</div>
+   <div className="qds-work-tools"><WritingTools pick={p.pick}/>
+    {!action&&!hasMarks&&!quote&&!side.reference&&!side.selected&&<ChannelPicker selected={draft.channel} suggested={p.suggested}
+      pick={channel=>{update({...draft,channel});side.field.current?.focus()}}/>}
+    {jump}</div>
    <div className="composer" data-slot="prompt-box">
     {assistant.controls}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}

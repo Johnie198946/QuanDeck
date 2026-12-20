@@ -14,6 +14,7 @@ import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } fro
 import { sessionProgress } from '../../src/data/executionProgress';
 import { taskKey } from '../../src/data/collaboration';
 import { asksAboutTrip } from '../../src/data/tripChatContext';
+import {requestedChannel} from '../../src/data/chat/channels';
 import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
 import type { CollectedReply } from './ProjectCollectionDrawer';
 import type { ChatNote } from '../../src/data/projectChatRecords';
@@ -211,9 +212,10 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     if(!ready || !note || !question || uploading || sending.current || generation || action.current)return;
     if(assistant.busy)return;
     const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
+    const channel=previous?previous.channel:requestedChannel(question);
     const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
     const refersToDay=/(?:\bday\s*\d+|第[零一二两三四五六七八九十0-9]+天|行程)/iu.test(question);
-    const tripMode=previous ? !!previous.tripMode : !choice && !scope && (travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
+    const tripMode=previous ? !!previous.tripMode : !choice && !scope && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
       !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
     const execution=!tripMode && !choice && (previous?.execution || asksToContinueTask(question,branches.map(branch=>branch.title)));
     if(!execution&&!choice&&!previous&&!localOnly&&!selectedTask){
@@ -243,6 +245,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const controller=new ProjectAssistantRequest(),attempt=controller.id;
     const replacing=previous && previous.status!=='answered';
     const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question,...(attached?.length && {materials:attached}),
+      ...(!choice&&!execution&&!tripMode&&channel&&{channel}),
       at:replacing ? previous.at : new Date().toISOString(),quote:messageQuote,scope:taskTarget??messageScope,briefMode:!tripMode&&!execution&&asksForTaskBrief(question),...(tripMode&&{tripMode:true}),...(execution&&{execution:true}),status:'working'};
     const pending:Busy={id:turn.id,attempt,controller,visible:'',activity:['正在保存消息']};
     sending.current=pending;

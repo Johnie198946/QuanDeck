@@ -1,6 +1,7 @@
 import {readKnowledge} from '../data/knowledgeStore';
 import {workspaceExperiences} from '../data/experienceStore';
 import {chatQuery,localZone,todayIn,summaryIntent,referenceIntent} from '../data/chat/query';
+import {requestedChannel,usesPriorMaterial,wantsDocument,type ChatChannel} from '../data/chat/channels';
 import {visibleWorkspace,localDay,type WorkspaceData} from '../data/projections/chatSources';
 import {getScope,readWorkspace,searchWords} from '../data/projections/chatRead';
 import {savedReports} from '../data/projections/chatHistory';
@@ -19,6 +20,7 @@ import {watchNoteProgress} from '../integration/assistantQuestions';
 
 export interface ChatContext {api:WorkdeckDataSource;snap:Snapshot;host?:DesktopHost}
 export interface TurnInput {
+  channel?:ChatChannel;
   text:string; prior:ChatTurn[]; context?:string; origin?:Origin; signal:AbortSignal; localOnly?:boolean;
   stage?:(stage:string)=>void; focus?:Citation[]; page?:{query:Query;offset:number}; now?:Date;
 }
@@ -85,6 +87,8 @@ function requestScope(input:TurnInput,data:WorkspaceData,previous?:ChatTurn){
     return {...existing?.query,kind:existing?.query?.kind||'general' as const,text:existing?.query?.text||text,focus:focus.map(r=>r.id)};
   }
   const q=chatQuery(text,data.today,existing?.query);
+  if(q.kind==='management'&&origin?.projectId&&!/全部项目|各个项目|所有项目|跨项目|哪些项目/.test(text))
+    q.projectIds=[origin.projectId];
   if(origin?.taskId&&origin.projectId&&/(?:这[个项条]|当[前下]|该|本)(?:子)?任务/.test(text)){
     Object.assign(q,{projectIds:[origin.projectId],taskId:origin.taskId,itemId:origin.itemId});
   }
@@ -107,13 +111,15 @@ export function writingSources(api:WorkdeckDataSource,question:string,projectId?
   if(!text||hasSecret(text)||/不要(?:参考|使用|读取)|不参考|只用(?:本篇|当前|选段)/.test(text))return;
   const summary=summaryIntent(text)&&/本[周月年]|今[天日年月]|上[周月年]|最近|这[周月]|过[去往]|跨项目|记录|日报|周报|月报|年报/.test(text);
   const historical=referenceIntent(text)&&/以前|之前|历史|上次|往[年月]|过[往去]|以往|去过|曾经|做过|我记过|已保存|跨项目|我的记录|去[年月]/.test(text);
-  if(!summary&&!historical)return;
+  const project=requestedChannel(text)==='management'&&
+    (/本项目|当前项目|这个项目|项目[「《“"]|跨项目|所有项目/.test(text)||projectId&&!wantsDocument(text)&&!usesPriorMaterial(text));
+  if(!summary&&!historical&&!project)return;
   return async(noteId:string)=>{
     const data=await currentWorkspace(api);
     data.library={...data.library,notes:data.library.notes.filter(n=>n.id!==noteId)};
     const signal=new AbortController().signal;
     const query=requestScope({text,origin:{projectId},prior:[],signal},data);
-    if(!['summary','reference','briefing','travel','history','projects','notes','tasks'].includes(query.kind))return;
+    if(!['summary','reference','briefing','travel','history','projects','notes','tasks','management'].includes(query.kind))return;
     await readExtras(data,undefined,query,signal);
     const reading=readWorkspace(data,query,48);
     const {summary,records,notes,projects}=agentInput(data,reading,text,'',[],false);
@@ -150,7 +156,11 @@ export async function answerWorkspace(ctx:ChatContext,input:TurnInput):Promise<C
   const call=command&&bindCall(command,text,origin,data);
   const source=call&&sourceRequest(text,call);
   if(call&&!source)return commandReply(call);
-  const query=requestScope({...input,text:source||text},data,previous);
+  // A “use past trips to write a report” command narrows the lookup to past
+  // trips. Keep the original requested output when choosing its answer guide.
+  const scope=requestScope({...input,text:source||text},data,previous);
+  const channel=input.channel||(!scope.parts&&wantsDocument(text)?requestedChannel(text):undefined);
+  const query=channel&&!input.page?{...scope,channel}:scope;
   const reply=await readAndAnswer(data,query,ctx,{...input,text});
   return attachDraft(reply,call);
 }
@@ -169,7 +179,7 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
   const reading=await read(query);
   const local=localReply(reading,offset);
   if(query.kind==='annotations'&&!query.focus?.length||query.focus?.length&&!reading.matches.length||input.page||input.localOnly)return local;
-  const synthesis=['briefing','general','reference','summary','travel'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
+  const synthesis=['briefing','general','reference','summary','travel','management'].includes(query.kind)||/建议|比较|分析|为什么|总结|怎么|怎么做|如何|写一|提炼|归纳|整理|生成|提取|内容|帮我做|根据|区别|展开|结合|接着|具体|详细/.test(text);
   if(!synthesis||(!local.total&&['summary','history','files'].includes(query.kind)))return local;
   if(!host?.askWorkspaceChat){
     if(query.kind==='general'&&!local.total)return plainReply('当前使用本机记录。可以查笔记、任务、旅行和设置。连接桌面版 Agent 后可以继续自由提问。',[{tool:'agents'}]);
@@ -188,7 +198,7 @@ async function readAndAnswer(data:WorkspaceData,query:Query,ctx:ChatContext,inpu
       const request=agentInput(data,reading,text,id,prior,canLookup);
       if(input.origin?.agentConnectionId)request.agentConnectionId=input.origin.agentConnectionId;
       if(input.context)request.context=clamp(clean(input.context),12000);
-      request.recheckSources=!step&&request.projects.length>0&&['summary','reference','travel','briefing'].includes(query.kind);
+      request.recheckSources=!step&&request.projects.length>0&&['summary','reference','travel','briefing','management'].includes(query.kind);
       const receipt=await host.askWorkspaceChat(request);
       signal.throwIfAborted();
       if(!receipt)return {...result,issue:input.origin?.agentConnectionId?'所选 Agent 未连接，已使用本机记录。':'未连接默认 Agent，已使用本机记录。'};

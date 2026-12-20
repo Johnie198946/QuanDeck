@@ -135,7 +135,8 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,
-      ...(input.noteThread.channel && (!input.agentRelay || input.noteThread.channel==='place-check') ? [input.noteThread.channel] : []),
+      ...(input.noteThread.channel && (!input.agentRelay || input.noteThread.channel==='place-check' ||
+        ['studio-research','studio-briefing','studio-management'].includes(input.noteThread.channel)) ? [input.noteThread.channel] : []),
     ])).digest('hex') : undefined;
   // Only resume conversations admitted by this service for this exact note,
   // connection and parent answer. Persist only these bindings, never a copy of note contents.

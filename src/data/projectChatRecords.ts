@@ -34,6 +34,7 @@ export interface ChatReply {
 }
 
 export interface ProjectChatTurn {
+  channel?: import('./chat/channels').ChatChannel;
   id: string;
   attempt: string;
   question: string;

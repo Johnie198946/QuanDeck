@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import {readTravelReceipt} from '../desktop/app/travel-receipt.mjs';
+
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const key='quandeck.personal-knowledge.v1';
+const errors=[];
+try{
+  for(const home of [true,false]){
+    const page=await browser.newPage({viewport:{width:1440,height:950},locale:'zh-CN',reducedMotion:'reduce'});
+    page.setDefaultTimeout(9000);
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+    const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const picker=page.getByRole('combobox',{name:'本轮频道'});
+    const capture=page.getByLabel('写下想法',{exact:true});
+    const next=page.getByLabel(home?'向 Agent 提问':'继续梳理',{exact:true});
+    const requests=()=>page.evaluate(()=>window.sent);
+    const shot=async name=>{
+      const dir=process.env.QUANDECK_UI_OUTPUT;
+      if(dir)await page.screenshot({path:dir+'/channel-'+name+'.png',animations:'disabled'});
+    };
+    const wait=async index=>{
+      await page.waitForFunction(({i,k})=>JSON.parse(localStorage.getItem(k))?.notes[0]?.studio.turns[i]?.result,{i:index,k:key});
+      return (await requests())[index];
+    };
+    await page.goto(url);
+    const nav=page.getByRole('navigation',{name:'主导航'});
+    await nav.waitFor();
+    assert.equal(await picker.count(),0);
+    if(home)await button('打开帮你记').click();
+    else await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+    await capture.waitFor();
+    const install=async()=>page.evaluate(({key,base,places})=>{
+      if(window.quandeckDesktop)throw Error('Use an isolated test profile');
+      window.sent=[];window.historyRequests=[];
+      window.quandeckDesktop={
+        askWorkspaceChat:async input=>{
+          window.historyRequests.push(input);
+          return {requestId:input.requestId,answer:'已核对本轮资料',provider:'test'};
+        },
+        readKnowledge:async()=>localStorage.getItem(key),
+        compareKnowledge:async(before,after)=>{
+          if(localStorage.getItem(key)!==before)return false;
+          localStorage.setItem(key,after);return true;
+        },
+        onNoteAnswerProgress:()=>()=>{},
+        composeStudio:async input=>{
+          const {noteId,revision,requestId,mode,channel}=input;
+          window.sent.push(input);
+          const shape=structuredClone(mode==='ideas'?places:base);
+          if(mode==='write')shape.document=channel==='research'?'研究正文标记':'汇报正文标记';
+          if(channel==='management')shape.answer='项目答复标记';
+          const edition=['study','briefing','management'].includes(input.work?.action);
+          const work=input.work&&{answer:shape.answer,title:shape.title,links:[],used:[],updates:[],blocks:edition?[
+            {id:crypto.randomUUID(),type:'h',text:'第一节'},
+            {id:crypto.randomUUID(),type:'p',text:channel==='research'?'研究正文标记':'汇报正文标记'}
+          ]:[]};
+          return {noteId,revision,requestId,mode,at:new Date().toISOString(),shape,work,raw:'test',
+            sourceIds:[noteId+'@'+revision],stats:[{provider:'codex'}]};
+        }
+      };
+    },{key,base:readTravelReceipt({answer:'供你参考',title:'试印小结'}),
+       places:readTravelReceipt({answer:'沿河散步',area:'古城',places:[['park','钟楼花园','古城','公园','看日落','','钟楼花园']]})});
+    await install();
+    await picker.waitFor();
+    await capture.fill('切换到项目管理频道');
+    await capture.press('Enter');
+    assert.equal(await picker.inputValue(),'management');
+    assert.equal(await capture.inputValue(),'');
+    await capture.fill('切回自动识别');
+    await capture.press('Enter');
+    assert.equal(await picker.inputValue(),'');
+    await capture.fill('我想去海湾');
+    assert.match(await picker.locator('option').first().textContent(),/旅行规划/);
+    const question=home?'请写一份旅游市场研究报告':'旅游市场调研有哪些一手资料';
+    await capture.fill(question);
+    assert.match(await picker.locator('option').first().textContent(),/研究报告/);
+    for(const width of [375,980,1440]){
+      await page.setViewportSize({width,height:950});
+      await shot((home?'study':'notes')+'-'+width);
+      assert.ok(await picker.isVisible());
+      assert.ok(await capture.evaluate(el=>el.getBoundingClientRect().width>115));
+      assert.ok(await picker.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===el&&rect.right<=innerWidth;
+      }));
+    }
+    await picker.selectOption('management');
+    assert.ok(await capture.evaluate(el=>document.activeElement===el));
+    await picker.selectOption('');
+    assert.deepEqual(await requests(),[]);
+    if(home)await capture.press('Enter');
+    else await button('一起梳理').click();
+    const first=await wait(0);
+    assert.equal(first.question,question);
+    assert.equal(first.channel,'research');
+    assert.equal(first.mode,'note');
+    assert.equal(first.work?.action,home?'study':undefined);
+    const initial=await read();
+    assert.equal(initial.body,question);
+    assert.equal(initial.studio.format,'研究报告');
+    if(home)assert.equal(initial.studio.turns[0].work.offer.edition.kind,'study');
+    await next.waitFor();
+    if(!await picker.isVisible())await page.getByRole('tab',{name:'对话',exact:true}).click();
+    await next.fill('把刚才的研究报告改成工作汇报');
+    assert.match(await picker.locator('option').first().textContent(),/工作汇报/);
+    await shot('switch');
+    await next.press('Enter');
+    const second=await wait(1);
+    assert.equal(second.channel,'briefing');
+    assert.equal(second.mode,home?'note':'write');
+    if(home){
+      assert.equal(second.work.action,'briefing');
+      assert.match(second.context,/研究正文标记/);
+    }else assert.match(second.context,/供你参考/);
+    assert.doesNotMatch(second.context,/成稿类型：研究报告/);
+    await next.fill('先列出需要协调的事情');
+    if(home)await picker.selectOption('management');
+    else{
+      await next.fill('切换到项目管理');
+      await next.press('Enter');
+      assert.equal(await picker.inputValue(),'management');
+      await next.fill('先列出需要协调的事情');
+    }
+    assert.equal((await requests()).length,2);
+    assert.ok(await next.evaluate(el=>document.activeElement===el));
+    await page.locator(home?'.promptArea':'.qds-compose').getByRole('button',{name:'发送',exact:true}).click();
+    const third=await wait(2);
+    assert.equal(third.channel,'management');
+    assert.doesNotMatch(third.context,/研究正文标记|汇报正文标记/);
+    assert.equal(await picker.inputValue(),'');
+    await next.fill('我想去古城看看景点');
+    await next.press('Enter');
+    if(home){
+      const setup=page.getByRole('dialog',{name:'旅行条件'});
+      await setup.waitFor();
+      assert.equal(await setup.getByLabel('旅行想法').inputValue(),'我想去古城看看景点');
+      const include=setup.getByRole('checkbox',{name:/参考原稿/});
+      await include.waitFor();
+      assert.equal(await include.isChecked(),false);
+      await include.check();
+      assert.equal(await include.isChecked(),true);
+      await page.keyboard.press('Escape');
+      assert.equal((await requests()).length,3);
+    }else{
+      const fourth=await wait(3);
+      assert.equal(fourth.mode,'ideas');
+      assert.doesNotMatch(fourth.context,/研究报告|项目答复标记|汇报正文标记/);
+    }
+    const retry=page.locator(home?'.assistant .answer':'.qds-answer').filter({hasText:'项目答复标记'}).getByRole('button',{name:'重新生成'});
+    await retry.click();
+    const again=await wait(home?3:4);
+    assert.equal(again.channel,'management');
+    assert.equal(again.question,third.question);
+    assert.equal((await read()).body,initial.body);
+    assert.equal((await read()).studio.kind,'note');
+    assert.equal((await read()).studio.format,'研究报告');
+    assert.equal((await requests()).length,home?4:5);
+    if(!home){
+      const lookup=async text=>{
+        const count=await page.locator('.qchat-turn').count();
+        await next.fill(text);await next.press('Enter');
+        const turn=page.locator('.qchat-turn').nth(count);
+        await turn.waitFor();
+        return turn;
+      };
+      const history=await lookup('根据以前的旅行记录写一份研究报告');
+      await history.getByText('已核对本轮资料',{exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.historyRequests[0].channels),['research']);
+      const rewrite=await lookup('把刚才的研究报告改成工作汇报');
+      await rewrite.getByText('已核对本轮资料',{exact:true}).waitFor();
+      const [first,second]=await page.evaluate(()=>window.historyRequests);
+      assert.ok(first.records.some(row=>row.includes('钟楼花园')),JSON.stringify(first.records));
+      assert.deepEqual(second.channels,['briefing']);
+      assert.deepEqual(second.records,first.records);
+      assert.equal(second.history.length,1);
+      assert.match(second.history[0],/已核对本轮资料/);
+      await picker.selectOption('management');
+      const manual=await lookup('根据过去的旅行记录，分析住宿选择');
+      await manual.getByText('已核对本轮资料',{exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.historyRequests[2].channels),['management']);
+      assert.deepEqual(await page.evaluate(()=>window.historyRequests[2].history),[]);
+      assert.equal(await picker.inputValue(),'');
+      const local=await lookup('仅本机，查看之前的旅行记录');
+      await local.locator('.qchat-answer').waitFor();
+      assert.equal(await local.locator('.qchat-byline span').first().textContent(),'本机');
+      assert.equal(await page.evaluate(()=>window.historyRequests.length),3);
+      assert.equal((await requests()).length,5);
+      assert.equal((await read()).body,initial.body);
+    }
+    await page.reload();
+    await nav.waitFor();
+    assert.equal((await read()).studio.turns.at(-1).channel,'management');
+    if(home){
+      // Keep the work edition intact. Start a trip from the same field and
+      // exercise the exact transition from ticket details back to discovery.
+      const title='我想去曼谷，2035年12月29日出发，4天，和朋友';
+      await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+      if(!await next.isVisible())await page.getByText(initial.title,{exact:true}).first().click();
+      if(!await next.isVisible())await page.getByRole('tab',{name:'对话',exact:true}).click();
+      await install();
+      await next.fill(title);
+      await next.press('Enter');
+      const setup=page.getByRole('dialog',{name:'旅行条件'});
+      await setup.waitFor();
+      assert.equal(await setup.getByLabel('旅行想法').inputValue(),title);
+      assert.equal(await setup.getByRole('checkbox',{name:/参考原稿/}).isChecked(),false);
+      await setup.getByText('开始梳理').click();
+      await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.kind==='travel',key);
+      const initialTrip=await wait(0);
+      assert.equal(initialTrip.mode,'ideas');
+      assert.doesNotMatch(initialTrip.context,/研究正文标记|汇报正文标记|市场研究报告/);
+      const chat=page.getByLabel('继续梳理',{exact:true});
+      const follow=async(text,i)=>{
+        await chat.fill(text);await chat.press('Enter');
+        const request=await wait(i);
+        assert.equal(request.question,text);
+        return request;
+      };
+      assert.equal((await follow('帮我看一下机票',1)).mode,'flights');
+      const tickets=await follow('从香港出发，2人，直飞',2);
+      assert.equal(tickets.mode,'flights');
+      assert.deepEqual(tickets.flight.from,['HKG']);
+      assert.equal(tickets.flight.adults,2);
+      assert.equal(tickets.flight.nonstop,true);
+      const places=await follow('再看一下白塔古城',3);
+      assert.equal(places.mode,'ideas');
+      assert.doesNotMatch(places.context,/机票|直飞|HKG|市场研究报告/);
+      assert.equal((await requests()).length,4);
+      assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
+      assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[1].body,key),initial.body);
+    }else{
+      await nav.getByRole('button',{name:'帮你记',exact:true}).click();
+      await capture.waitFor();
+      await install();
+      await picker.selectOption('travel');
+      await capture.fill('仅本机，查看之前的旅行记录');
+      await capture.press('Enter');
+      await page.locator('.qchat-turn .qchat-answer').last().waitFor();
+      assert.equal(await page.locator('.qchat-turn .qchat-byline span').first().textContent(),'本机');
+      assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
+      assert.equal((await requests()).length,0);
+      assert.equal((await read()).studio.turns.length,0);
+    }
+    await page.close();
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Chat channels: both captures, keyboard and pointer, responsive widths, scoped prompts, retry after a switch, saved note and reload passed');
+}finally{await browser.close()}

@@ -1,5 +1,6 @@
 import {relatedViewpoints} from './placeContinuity';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
+import {editionChannel,requestedChannel,type ChatChannel} from './chat/channels';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
@@ -605,7 +606,7 @@ export async function loadMoreIdeas(note:KnowledgeNote){
   if(!studioJob(note.id))return submitStudio(note,'ideas',moreIdeasQuestion);
 }
 export interface StudioSubmission {
-  reference?:NoteReference; onSaved?:()=>void;
+  channel?:ChatChannel; reference?:NoteReference; onSaved?:()=>void;
   sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
 }
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
@@ -615,15 +616,19 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   if(!user||user.length>6000)throw Error('请输入 1 至 6000 字。');
   if(studioJob(id))throw Error('这篇笔记还有一条回复正在生成。');
   if(reference)checkReference(note,reference);
-  const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode),reference,work?.requiredContextChars):undefined;
+  const writing=mode==='note'||mode==='write';
+  const channel=writing?(editionChannel(work?.selection.action)??submission?.channel??(work?.selection.action==='research'?'research':
+    work&&['draft','talk','table'].includes(work.selection.action)?requestedChannel(user):undefined)):undefined;
+  const profile=channel==='travel'?undefined:channel;
+  const context=reference?referenceContext(work?.context??studioContext(inStudio(note),mode,profile,user),reference,work?.requiredContextChars):undefined;
   const tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
   publish({id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,
+  const initial:StudioTurn={id:requestId,mode,channel:profile,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,
     ...tickets&&{flight:tickets.flight},
     ...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0},
-    ...(mode==='plan'||mode==='ideas'||mode==='flights')&&{basedOnBrief:note.studio?.briefRevision||0}};
+    ...(mode==='plan'||mode==='ideas'||mode==='flights'||mode==='consult')&&{basedOnBrief:note.studio?.briefRevision||0}};
   const stopped=()=>{const job=ownJob();return !job||!!job.cancelled};
   let active=false;
   let progressSaved=Promise.resolve();
@@ -651,7 +656,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
       if(reference)checkReference(current,reference);
       if(work&&(!s.work||JSON.stringify(s.work.owner)!==JSON.stringify(work.scope)||JSON.stringify(s.work.refs.map(r=>r.key))!==JSON.stringify(work.selection.refs)))throw Error('项目或参考资料已经改变，请核对后重新发送。');
-      if(!work&&['ideas','consult','explore','plan','pictures','flights'].includes(mode))s.kind='travel';
+      if(!work&&['ideas','consult','explore','plan','pictures','flights'].includes(mode)&&
+        (!s.format||s.format==='灵感笔记'||mode==='plan'))s.kind='travel';
       s.turns.push({...initial});
     });
     active=true;
@@ -660,8 +666,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(stopped())throw Error('已停止');
     const workspace=tickets?undefined:await submission?.sources?.(id);
     if(stopped())throw Error('已停止');
-    const background=tickets??{context:context??work?.context??studioContext(saved,mode)};
-    const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,...workspace&&{workspace},
+    const background=tickets??{context:context??work?.context??studioContext(saved,mode,profile,user)};
+    const result:StudioResult=await host.composeStudio({mode,channel:profile,question:user,noteId:id,revision:saved.revision,...workspace&&{workspace},
       requestId,...background,pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||
@@ -682,7 +688,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
         }
         return;
       }
-      if(current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
+      // An automatically routed follow-up is a preview, even if the initial body is still just the seed.
+      if((!profile||s.turns.length===1)&&current.revision===saved.revision&&current.projectTripPlan?.revision===saved.projectTripPlan?.revision&&
         canSync(current)&&mode==='write'&&s.kind!=='travel'&&!s.generated&&!documentAppendix(s)&&(!current.projectTripPlan||
           !s.activePlanId&&!current.projectTripPlan.days.some(d=>d.items.length)||
           s.turns.find(t=>t.id===s.activePlanId)?.planRevision===current.projectTripPlan.revision))installDraft(current,s,turn);

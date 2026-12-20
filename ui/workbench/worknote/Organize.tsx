@@ -18,6 +18,7 @@ import {scopeKey,type StudyLens,type EditionKind} from '../../../src/data/workNo
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import type {Studio} from '../../../src/data/travelStudio';
 import {tripSource,tripMaterials} from '../../../src/data/tripSource';
+import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup,type TripSetupDraft} from '../studio/TripSetup';
 import {Projects,message,type Membership} from './Projects';
 import './organize.css';
@@ -73,14 +74,17 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
        tripMaterials(clips||original?.studio?.clips||[],includeSource?original:undefined),undefined,{...owner,sourceNote:from},trip,trip?undefined:original);
  };
  if(kind==='travel'){
-   const {idea,reference}=tripSource(more,note);
+   const typed=initial==='travel'&&more===text;
+   const {idea,reference}=tripSource(more,note,typed);
    return createPortal(<TripSetup seed={idea} initial={suggestBrief(idea)} membership={membership?.owner?membership:undefined}
        sourceTitle={reference} inheritedRefs={membership?.refs} resume={resume} back={value=>{remember(value);select(prior)}}
        noteId={note?.id} close={close} save={async (conditions,work,idea,include)=>{
          const prev=await current();
          const next=await create('travel',work,prev,conditions,idea,include);
          sent?.();openNote(next.id);
-         void submitStudio(next,'ideas',next.studio!.seed,undefined,undefined,{sources:writingSources(api,next.studio!.seed,work.owner?.project)}).catch(e=>toast(message(e),'error'));
+         const studio=next.studio!;
+         const mode=typed&&isTripFlightSearch(studio,studio.seed)?'flights':'ideas';
+         void submitStudio(next,mode,studio.seed,undefined,undefined,{sources:writingSources(api,studio.seed,work.owner?.project)}).catch(e=>toast(message(e),'error'));
        }}/>,document.body);
  }
  const active=kind;

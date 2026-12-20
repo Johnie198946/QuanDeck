@@ -11,6 +11,7 @@ const work:Studio={seed:'写出分析框架',kind:'note',favorites:[],turns:[],c
 const report={...blankNote(),title:'GITEX 2026：市场洞察',body:'截至 2026 年 12 月 20 日，现场调研考察了与旅行社有关的项目。',studio:work};
 assert.deepEqual(tripSource('',report),{idea:'',reference:report.title});
 assert.equal(tripSource('做一份给管理层的汇报',report).idea,'');
+assert.deepEqual(tripSource('我想去京都',report,true),{idea:'我想去京都',reference:report.title});
 assert.equal(tripSource('',{...report,studio:undefined,body:'2026-12-20 会议纪要'}).idea,'');
 const prompt='从香港去迪拜参展，2027 年 2 月 10 日出发，5 天，和同事。';
 const source=tripSource(prompt,report);

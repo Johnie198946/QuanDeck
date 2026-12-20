@@ -4,7 +4,7 @@ import type {ChatTurn,Citation,Origin,Proposal} from '../data/chat/catalog';
 import {commitSettings,proposalGroup} from './chatSettings';
 
 type Follow={turn:ChatTurn;rows:Citation[]};
-type Request={through:number;selected?:string;rows?:Citation[];page?:TurnInput['page'];localOnly?:boolean;context?:string};
+type Request={through:number;selected?:string;rows?:Citation[];page?:TurnInput['page'];localOnly?:boolean;context?:string;channel?:TurnInput['channel']};
 export type InlineTurn=ChatTurn&{after?:string};
 type State={turns:InlineTurn[];follow?:Follow;stage:string;busy:boolean};
 export const issue=(e:unknown)=>e instanceof Error?clean(e.message):'未能完成，请重试。';
@@ -29,13 +29,13 @@ export function assistantThread(){
     requests.clear();
     set({turns:[],follow:undefined,stage:''});
   }
-  async function send(ctx:ChatContext,text:string,opts:{after?:string;origin?:Origin;retry?:InlineTurn;page?:Request['page'];localOnly?:boolean;context?:string}){
+  async function send(ctx:ChatContext,text:string,opts:{after?:string;origin?:Origin;retry?:InlineTurn;page?:Request['page'];localOnly?:boolean;context?:string;channel?:TurnInput['channel']}){
     const raw=text.trim();
     if(!raw||pending)return;
     const id=crypto.randomUUID(),controller=new AbortController();
     const follow=!opts.retry&&!opts.page?value.follow:undefined;
     const scope=opts.retry&&requests.get(opts.retry.id)||{
-      through:value.turns.length,selected:follow?.turn.id,rows:follow?.rows,page:opts.page,context:opts.context,
+      through:value.turns.length,selected:follow?.turn.id,rows:follow?.rows,page:opts.page,context:opts.context,channel:opts.channel,
       localOnly:opts.localOnly||!!(follow&&requests.get(follow.turn.id)?.localOnly),
     };
     const earlier=value.turns.slice(0,scope.through).filter(t=>t.after===(opts.retry?opts.retry.after:opts.after)||t.id===scope.selected);
@@ -49,7 +49,7 @@ export function assistantThread(){
     try{
       const reply=await answerWorkspace(ctx,{text:raw,prior,origin:opts.origin,signal:controller.signal,
         stage:stage=>{if(!controller.signal.aborted)set({stage})},localOnly:scope.localOnly,focus:scope.rows,page:scope.page,
-        context:scope.context});
+        context:scope.context,channel:scope.channel});
       controller.signal.throwIfAborted();
       update(id,()=>({reply}));
     }catch(e){

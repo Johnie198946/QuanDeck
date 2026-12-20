@@ -127,6 +127,20 @@ assert.deepEqual(spread[1].images![0].drawing,drawing);
      {type:'checklist',title:'下一步',items:['记录','收集']}
     ],sources:[{title:'记录',url:'https://example.org/public'}]},'test')!;
    const edit=makeOffer(plan,answer,'edition')!;
+   const draft=structuredClone(note);
+   draft.studio!.turns=[{id:'edition',mode:'note',question:'完成草稿',at,
+     result:{work:{...answer,blocks:[]},shape:{sources:[]}} as any,work:{...plan.selection,offer:edit}}];
+   const preview={...edit,data:{...edit.data,text:'当前正在修改的育苗建议'}};
+   const rewrite=()=>requestWork(draft,dir,'把刚才的草稿改成周报','briefing',undefined,undefined,paper,undefined,{preview}).context;
+   assert.match(rewrite(),/当前正在修改的育苗建议/);
+   assert.match(rewrite(),/育苗.*观察.*记录/);
+   assert.doesNotMatch(rewrite(),/早春先育苗/);
+   draft.studio!.work!.adopted={edition:['first']};
+   assert.match(rewrite(),/早春先育苗/);
+   assert.doesNotMatch(rewrite(),/当前正在修改的育苗建议/);
+   draft.studio!.work!.adopted={};
+   draft.studio!.turns[0].work!.owner='different';
+   assert.doesNotMatch(rewrite(),/当前正在修改的育苗建议|完成草稿/);
    const saved=adopt(paper,edit);
    const copy=structuredClone(note);
    copy.title=saved.title;copy.body=paperText(saved.blocks);copy.revision++;

@@ -1,5 +1,6 @@
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {StudioTurn} from './travelStudio';
+import {channelEdition,editionChannel,requestedChannel,turnChannel,usesLastAnswer,usesNoteBody,wantsDocument,type ChatChannel} from './chat/channels';
 import {readableDocument} from './documentText';
 import {editionContext,editionNames,isEdition,matchingChanges,remarkContext} from './workEditions';
 import {newBlock,scopeKey,type WorkAction,type WorkAnswer,type WorkBlock,type WorkQuote,type WorkScope,type WorkOffer,type WorkSelection} from './workNote';
@@ -8,9 +9,8 @@ import {readPaper,recommend,workQuoteSelection,type Paper} from './workPaper';
 
 export function writingIntent(text:string,chosen?:WorkAction,q?:WorkQuote):WorkAction{
  if(chosen&&chosen!=='talk'&&!(chosen==='research'&&/对比表|表格|矩阵|比较表/.test(text)))return chosen;
- if(/(?:做|起草|开始|整理成|写|生成).{0,12}(?:研究报告|调研报告|洞察报告)/.test(text))return 'study';
- if(/(?:写|起草|整理成|准备|生成).{0,10}(?:工作汇报|项目汇报|周报|月报)/.test(text))return 'briefing';
- if(/(?:整理成|制作|起草|生成).{0,10}(?:项目管理|项目计划|项目看板)/.test(text))return 'management';
+ const edition=channelEdition(requestedChannel(text));
+ if(edition&&wantsDocument(text))return edition;
  if(/写进展|记录进展|记为进展|记进展|回填|同步.{0,10}任务|更新.{0,6}进展|^进展[：:]/.test(text))return 'progress';
  if(/流程图|流程示意|画.{0,12}流程/.test(text))return 'flow';
  if(/插画|手绘|画一[张幅组]|生成.{0,8}配图/.test(text))return 'illustration';
@@ -34,7 +34,7 @@ function tableFor(p:Paper,q:string,cursor?:string){
  if(target)return target;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
-export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'>={}):WorkInput{
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'>&{channel?:ChatChannel;preview?:WorkOffer}={}):WorkInput{
  const {studio}=note;
  if(!studio?.work)throw Error('请重新打开工作笔记。');
  const {owner,refs}=studio.work;
@@ -61,12 +61,22 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
    studio.clips.length&&'当前笔记素材 '+JSON.stringify(studio.clips.slice(-5).map(c=>[c.title,c.url,trimText(c.body,310)])),
  ].filter(Boolean).join('\n');
  if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
- const history=studio.turns.filter(t=>t.result&&(!t.work||t.work.refs.every(k=>refs.some(r=>r.key===k)))).slice(-5).reverse().map(t=>{
+ const channel=editionChannel(action)??extras.channel;
+ const reuse=usesLastAnswer(question);
+ const complete=studio.turns.filter(t=>t.result&&!t.error&&!t.stopped);
+ const replies=complete.filter(t=>!t.work||(t.work.owner||'')===scopeKey(owner)&&t.work.refs.every(k=>refs.some(r=>r.key===k)));
+ const prior=reuse&&replies.at(-1)===complete.at(-1)?replies.at(-1):undefined;
+ // A visible edit can precede autosave. Once adopted, the current paper wins.
+ const offer=prior&&!studio.work.adopted?.[prior.id]?(extras.preview?.id===prior.id?extras.preview:prior.work?.offer):undefined;
+ const onlyDraft=!!(isEdition(action)&&offer?.edition&&!usesNoteBody(question));
+ const history=replies.filter(t=>!channel||!turnChannel(t)||turnChannel(t)===channel||t===prior).slice(-5).reverse().map(t=>{
    const result=t.result!;
-   return JSON.stringify([trimText(t.question,340),trimText(result.work?.answer||result.shape.answer,820),result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
+   const content=t===prior&&offer?.edition&&[offer.data,...offer.additional||[]].map(b=>
+     [b.text,...b.items||[],...(b.cells||[]).map(row=>row.join(' | '))].join('\n')).join('\n');
+   return JSON.stringify([trimText(t.question,340),content?trimText(content,3000):trimText(result.work?.answer||result.shape.answer,820),result.shape.sources.slice(0,7).map(([,t,u])=>[t,u])]);
  });
- const doc=trimText(readableDocument(note.body),8000),sections=paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370);
- const data=[parts,'已有小节 '+sections];
+ const doc=onlyDraft?'':trimText(readableDocument(note.body),8000);
+ const data=[parts,onlyDraft?'根据上一版草稿改写。':'已有小节 '+paper.blocks.filter(b=>b.type==='h').map(b=>b.text).join(' / ').slice(0,370)];
  let remaining=11950-data.join('\n').length;
  const inherited=studio.work.sourceNote;
  if(isEdition(action)&&inherited?.links?.length){

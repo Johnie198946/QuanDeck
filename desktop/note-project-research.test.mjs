@@ -271,13 +271,14 @@ test('only the saved travel turn supplies the current project itinerary to the c
     await assert.rejects(relayProjectChat({projectId,requestId,edit:tripMode,tripMode:!tripMode,outline:'foreign itinerary'}, {
       signal:new AbortController().signal, connection:{tool:'codex',connectionId:'synthetic'}, progress:()=>{},
       readNote:(_id,id)=>({id,body:'analysis body',projectTripPlan:{title},projectAnalysisChat:[{
-        id:'turn',attempt:requestId,status:'working',tripMode,question:'这天下午怎么安排？',
+        id:'turn',attempt:requestId,status:'working',tripMode,channel:'research',question:'这天下午怎么安排？',
       }]}),
       readTravelContext:note=>{reads++;return {instruction:'travel rules',outline:note.projectTripPlan.title};},
       assist:async request=>{
         assert.equal(reads,tripMode?1:0);
         assert.equal(request.prompt.includes(title),tripMode);
         assert.equal(request.prompt.includes('travel rules'),tripMode);
+        assert.equal(request.prompt.includes('研究范围'),!tripMode);
         assert.doesNotMatch(request.prompt,/foreign itinerary|完整项目分析 Markdown 修改稿/);
         throw Error('fixture checked');
       },

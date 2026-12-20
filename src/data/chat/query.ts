@@ -3,6 +3,7 @@ import {normalizeTimeText, noteTodoTime} from '../noteTodoDue';
 import {dateInZone, nextDate, timeInZone} from '../timeline';
 import {reportRange} from '../workReport';
 import type {Period,Query,ReadKind} from './catalog';
+import {requestedChannel,usesLastAnswer,wantsDocument} from './channels';
 
 const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
 const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|\b(?:trips?|travel)\b/iu;
@@ -117,9 +118,11 @@ export function classify(s:string):ReadKind {
   if(/知识库|Obsidian|Markdown 库/iu.test(s)&&/搜|查找|查询|关于|找找|参考|摘录|检索|查一下/.test(s))return 'vault';
   if(/(?:已保存|历史|以前|上次|过往|定稿|之前的|查找|查阅).{0,6}(?:日报|周报|月报|工作汇报)|(?:日报|周报|月报|工作汇报).{0,6}(?:定稿|历史版本|原稿|草稿|未定稿)/.test(s))return 'history';
   if(/(?:新(?:的)?工作|工作)参考/.test(s)&&!/(?:周报|工作总结)/.test(s))return 'reference';
-  if(summaryIntent(s))return 'summary';
+  const management=requestedChannel(s)==='management'&&!/查找|搜索|检索|项目对话|历史记录|资料收藏|任务列表|新建任务/.test(s);
+  if(summaryIntent(s)&&!management)return 'summary';
   if(/附件|查文件|文件原文|文件内容|找文件|文件列表/.test(s))return 'files';
   if(/收藏的笔记|收藏了什么笔记|星标笔记/.test(s))return 'collection';
+  if(management)return 'management';
   if(trip.test(s))return 'travel';
   if(/项目对话|聊天记录|讨论记录|对话历史|以前的对话|问答记录|对话记录|聊过|说过/.test(s))return 'discussions';
   if(/资料收藏|收藏夹|我的收藏|收藏过|收藏的|已收藏/.test(s))return 'collection';
@@ -207,9 +210,18 @@ export function continuesQuery(text:string){
   return /^(?:请|帮我|请你|麻烦|能不能|可以|能否|再)*(?:把|将|就|根据|基于|结合|对|按)?(?:上[轮次面文述条一]|刚才|刚刚|前面|其中|这(?:个|些|一版|几[个条]|份|段|几项)|它|来源|第\s*[一二三四五六七八九十\d]|展开|精简|简短|概括|说说|细说|具体|压缩|缩短|改写|改成|改为|详细|更详细|短一点|补充一点|换成|换个(?:说法|角度|版本)|按(?:项目|日期|时间|进度|优先|主题|状态|天|周|月)|仅(?:看|保留|列)|只(?:看|保留|列|要)|还有|还有吗|别的呢|接着说|继续(?:说|分析|展开|总结|讲|查)|那.{0,16}呢|那?[上这本][个周月年]|那?[昨今][天日]).{0,80}$/u.test(text)||
     /^(?:那|继续|然后|还有|再说说|再细一点|为什么|怎么办|有依据吗|下一步)[？?呢吧。]*$/.test(text);
 }
+export const rewriteLast=(text:string)=>continuesQuery(text)&&usesLastAnswer(text)&&wantsDocument(text)&&!referenceIntent(text);
 export function chatQuery(text:string,today:string,previous?:Query):Query{
   const parts=separateQuestions(text,today);
   if(parts)return {kind:'briefing',text,parts};
+  // Re-read the same evidence when changing the format of an answer. A word
+  // like “周报” describes the new output, not a new period to search.
+  if(previous&&rewriteLast(text))return {...previous,channel:requestedChannel(text)};
+  if(wantsDocument(text)&&referenceIntent(text)){
+    const source=text.split(/(?:改成|写成|整理成|做成|转成|起草|生成|编制|[写做](?=一?[份篇页]))/u)[0].trim();
+    if(source!==text&&referenceIntent(source)&&travelIntent(source))
+      return {...singleQuery(source,today),channel:requestedChannel(text)};
+  }
   return singleQuery(text,today,previous?.kind==='briefing'?undefined:previous);
 }
 function singleQuery(text:string,today:string,previous?:Query):Query{
@@ -228,7 +240,8 @@ function singleQuery(text:string,today:string,previous?:Query):Query{
   const status=filter.status??(!filter.mixed&&inherit&&!/全部|所有状态|不限状态/.test(text)?previous.status:undefined);
   const changedPlace=inherit&&kind==='travel'&&text.match(/^那(?:在|去)?([\p{L}· -]{2,16})呢[？?]?$/u)?.[1];
   const term=quoted(subject)[0]||extractTerm(subject,kind)||(changedPlace&&!/上周|上个?月|去年|这次|今天|最近|以前|以往|行程|酒店|住宿|景点|预算|价格|旅行/.test(changedPlace)?changedPlace:undefined);
-  return {kind,text,period,status,term:term||(inherit?previous.term:undefined),...(inherit&&!/全部项目|跨项目|所有项目/.test(text)&&{projectIds:previous.projectIds,notes:previous.notes,focus:explicit?undefined:previous.focus})};
+  const channel=inherit&&!requestedChannel(text)&&previous.channel;
+  return {kind,text,period,status,...channel&&{channel},term:term||(inherit?previous.term:undefined),...(inherit&&!/全部项目|跨项目|所有项目/.test(text)&&{projectIds:previous.projectIds,notes:previous.notes,focus:explicit?undefined:previous.focus})};
 }
 
 export function scheduleDraft(text:string,now=new Date()){

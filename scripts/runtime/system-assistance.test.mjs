@@ -730,7 +730,13 @@ test('user-directed questions keep source tools, hand off permissions, and share
     assert.equal(next.sourceSessionId,first.sourceSessionId);
     assert.notEqual((await turn('check-direct','place-check')).sourceSessionId,first.sourceSessionId);
     assert.notEqual((await turn('project-scope',undefined,'other')).sourceSessionId,first.sourceSessionId);
-    assert.equal(calls,4);
+    const research=await turn('market-research','studio-research');
+    assert.notEqual(research.sourceSessionId,first.sourceSessionId);
+    const report=await turn('monthly-report','studio-briefing');
+    assert.notEqual(report.sourceSessionId,research.sourceSessionId);
+    assert.equal((await turn('add-evidence','studio-research')).sourceSessionId,research.sourceSessionId);
+    assert.equal((await turn('resume-original')).sourceSessionId,first.sourceSessionId);
+    assert.equal(calls,8);
   } finally {await driver.close();}
 });
 

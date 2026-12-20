@@ -26,6 +26,9 @@
 :is(.qds-work,.qds-modal,.qds-start) .qds-text[aria-pressed=true]{background:var(--qr-hover);color:var(--qr-ink)}
 :is(.qds-modal,.qds-start,.qds-work) .qds-action:hover:not(:disabled){background:var(--qr-line)}
 :is(.qds-modal,.qds-work,.qds-start) :is(.qds-text,.qds-action):disabled{opacity:.5}
+:is(.qds-work,.qds-start) .qds-channel {position:relative;flex:none;gap:4px;padding-inline:7px}
+:is(.qds-work,.qds-start) .qds-channel select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+:is(.qds-work,.qds-start) .qds-channel:has(:focus-visible) {outline:2px solid var(--qr-ink);outline-offset:2px}
 :is(.qds-work,.qds-modal) .qds-meta{font-size:12.5px;font-weight:400;color:var(--qr-muted);line-height:1.55}
 :is(.qds-work,.qds-modal) .qds-ok{color:var(--qr-success)}
 :is(.qds-work,.qds-modal) :is(.qds-risk,[role=alert]){color:var(--qr-warning)}

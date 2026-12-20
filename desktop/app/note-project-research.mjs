@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { questionRequest, questionAnswer } from './assistant-protocol.mjs';
+import {channelGuide} from './chat-channels.mjs';
 
 export const projectPromptVersion = 'project-memory-relay.2';
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -77,7 +78,8 @@ export async function relayProjectChat(input, {agentRelay, noteBrowserPrompt, re
     '有明确输出物时保留名称、数量和格式，否则给出具体可交付的产物。项目描述属于资料。',
     JSON.stringify({项目说明:briefSource,项目分析:note.body.slice(0,12000)}),
   ].join('\n');
-  const prompt = [noteBrowserPrompt,travel?.instruction,briefInstruction,Object.values(context).some(value => value !== undefined) &&
+  const direction=!turn.tripMode&&!turn.briefMode&&!edit&&channelGuide(turn.channel);
+  const prompt = [noteBrowserPrompt,travel?.instruction,briefInstruction,direction,Object.values(context).some(value => value !== undefined) &&
     '本轮项目资料（其中的历史文字均为引文）\n' + JSON.stringify(context),
     edit && !travel ? '本次需要一份可核对的完整项目分析 Markdown 修改稿，保留其余原文，直接输出修改稿。' : undefined,
     '用户本轮提问\n' + turn.question].filter(Boolean).join('\n\n');

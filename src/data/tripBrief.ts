@@ -50,7 +50,12 @@ export function suggestBrief(seed:string,today=new Date()):TripBrief{
     .replace(/(?:^|[，,。；;])\s*[\p{L}·\s]{1,20}?(?:出发|启程|起飞)(?=[，,。；;]|$)/gu,'')
     .replace(/^\s*[，,。；;\s]+/,'');
   const cleaned=route.replace(/^(?:帮我|请你?|用\s*ego\s*lite\s*(?:工具)?|查询|看看|看一下|查一下|推荐下|推荐一下|搜一下|规划|策划|安排|计划|做|一篇|一份|一次|一个|一下|我|想|打算|旅行目的地是|[\s、，,])+/i,'');
-  const first=cleaned.split(/[，,。！!？?；;：:\n]/).find(p=>p.trim())||'';
+  // Strip the question before looking for a destination after “去”. In
+  // “古城有哪些好去处” that character belongs to the question itself.
+  const first=(cleaned.split(/[，,。！!？?；;：:\n]/).find(p=>p.trim())||'')
+    .replace(/^(?:再看一?[下看]|逛一?逛|推荐一?些|推荐|how about |what about |(?:things to do|places to visit|what to see|what to do) in )/iu,'')
+    .split(/(?:有(?:哪些|什么|啥)|怎么玩|怎么逛|(?:能|可以)[玩逛看](?:什么|啥)|逛一?逛|值得一?[逛去玩]|(?:的)?(?:热门|小众|必去|值得看的)?景点|附近有|好去处|好玩的地方)/u)[0]
+    .replace(/(?:呢|怎样|怎么样|如何|几[处个]|一些|附近|周边)$/u,'').trim();
   const subject=first.match(/(?:想去|计划去|前往|飞往|飞到|去往|打算去|目的地[是为：:]?|去|到|在)\s*(?!拍|看|吃|找|泡|逛|坐|乘|体验|玩)([\p{L}\s·、]{1,34})/u)?.[1]||first;
   const destination=subject?.split(/有哪些|有什么|想|看看|看雪|泡温泉|滑雪|看火车|拍|玩|旅行|旅[游遊]|自由行|行程|攻略|度假|出发|待|赏雪|住|自驾|慢游|过年|观光|出游|安排|参展|出差|参加|出席|参会|拜访|开会|[，。]/)[0].replace(/的$|^(去|到|目的地|来一趟)/g,'').trim()||'';
   const when=start?period(start,days):[relative?.[0],days?days+' 天':''].filter(Boolean).join(' · ')||date?.[0]||'';

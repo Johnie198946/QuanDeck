@@ -221,6 +221,10 @@ try{
           turns[2].question='再看一下旧城广场';
         });
       });
+      await page.locator('.qds-answer').nth(2).locator('.qds-idea-play').first().waitFor();
+      assert.equal(await page.locator('.qds-answer').nth(1).locator('.qds-idea-play').count(),0);
+      assert.equal(await page.locator('.qds-answer').nth(2).locator('.qds-more-ideas').count(),1);
+      assert.equal(await page.evaluate(()=>window.requests.length),3);
       await button('重新生成').first().click();
       await page.waitForFunction(()=>window.requests.length===4);
       assert.equal(await page.evaluate(()=>window.requests[3].mode),'ideas');

@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import {channelSwitch,requestedChannel,workspaceChannels,type ChatChannel} from '../src/data/chat/channels';
+import {routesToWorkspace} from '../src/data/chat/commands';
+import {chatQuery} from '../src/data/chat/query';
+import {agentInput,localReply} from '../src/data/chat/responses';
+import {createEmptySnapshot} from '../src/data/projectStorage';
+import {ensureCollaboration} from '../src/data/collaboration';
+import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
+import {readWorkspace} from '../src/data/projections/chatRead';
+import type {WorkspaceData} from '../src/data/projections/chatSources';
+import {studioRoute} from '../src/data/studioIntents';
+import {studioContext,isPlaceRecommendation,moreIdeasQuestion,type Studio,type StudioMode,type StudioTurn,type StudioResult} from '../src/data/travelStudio';
+
+const today='2028-05-05',at=today+'T04:00:00Z';
+const trip:Studio={kind:'travel',seed:'去海湾散步',turns:[],favorites:[],clips:[]};
+const study:Studio={...trip,kind:'note',format:'研究报告',seed:'比较两种纸张'};
+function answered(mode:StudioMode,question:string,answer:string,channel?:ChatChannel):StudioTurn{
+  const result={mode,shape:{answer,places:[],profiles:[],days:[],sources:[],flights:[],tables:[],legs:[]}} as unknown as StudioResult;
+  return {id:question,question,mode,at,result,channel};
+}
+const ideas=answered('ideas','看看古城','古城散步');
+ideas.result!.shape.area='白塔古城';
+const booking={...trip,turns:[ideas,answered('flights','看看机票','从哪里出发？')]};
+const legacy:Studio={...trip,kind:'note',seed:'我想去海湾',turns:[answered('note','我想去海湾','有空可以去。')]};
+const cases:[string,ChatChannel|undefined,StudioMode,Studio?,ChatChannel?][]=[
+  ['我想去北海','travel','ideas'],['准备去九州，春天出发','travel','ideas'],
+  ['古城有啥好玩的？','travel','ideas'],['去海岛可以玩什么','travel','ideas'],
+  ['老城有哪些值得一逛的地方','travel','ideas'],['What to see in the old town','travel','ideas'],
+  ['给我一份五天的海岛旅行计划','travel','ideas'],['北海有什么好玩的地方','travel','ideas'],
+  ['What about the old town?','travel','ideas',trip],['Things to do in Kyoto','travel','ideas'],
+  ['再看一下白塔古城','travel','ideas',trip],['白塔古城呢？','travel','ideas',trip],
+  ['古城有哪些好去处？','travel','ideas',trip],['换一批','travel','ideas',trip],
+  ['再看一下白塔古城','travel','ideas',legacy],['再看一下白塔古城',undefined,'note',{...legacy,fromExisting:true}],
+  ['去白塔古城逛一逛','travel','ideas',trip],['帮我挑几个小众景点','travel','ideas',trip],
+  ['古城景点','travel','ideas',booking],['古城还有别的景点吗？','travel','ideas',legacy],
+  ['古城有哪些名胜古迹？','travel','ideas'],['古城打卡点','travel','ideas',booking],
+  ['有哪些必去的地方','travel','ideas',trip],['古城有啥可逛的地方','travel','ideas'],
+  ['山城值得玩吗','travel','ideas',trip],['有哪几个好逛的地方','travel','ideas',trip],
+  ['老城玩什么','travel','ideas',booking],['去古城去哪儿逛','travel','ideas'],
+  ['古城景点门票多少钱','travel','consult',trip],['古城景点的无障碍设施','travel','consult',trip],
+  ['古城景点的地址','travel','consult',trip],['景点附近几点有巴士','travel','consult',trip],
+  ['景点客流的研究报告','research','note',trip],['规划三天的景点行程','travel','plan',trip],
+  ['那古城能玩什么','travel','ideas',trip],['去古城可以看啥','travel','ideas',trip],
+  ['不要周报，再看一下古城','travel','ideas',trip],['先不查航班，再看看古城','travel','ideas',trip],
+  ['我想去掉这张图',undefined,'note',trip],['翻译一下这段话',undefined,'note',trip],
+  ['看看石桥镇怎么玩','travel','ideas',trip],['古城还有什么值得逛的','travel','ideas',trip],
+  ['先别查机票，看看古城','travel','ideas',trip],['去古城的火车时刻和景点','travel','consult',trip],
+  ['想看景点的实景照片','travel','consult',trip],['先查站台换乘和巴士时刻表','travel','consult',trip],
+  ['帮我看一下机票','travel','flights',trip],['从香港出发，2人，直飞','travel','flights',booking],
+  ['不要转机','travel','flights',booking],['再看一下古城','travel','ideas',booking],
+  ['2人去古城怎么玩','travel','ideas',booking],['再看看去古城的机票','travel','flights',booking],
+  ['白塔古城？','travel','ideas',booking],['白塔古城','travel','consult',{...booking,briefRevision:2}],
+  ['先不查机票了，再看看古城','travel','ideas',booking],['给我一份机票行业调研报告','research','write',booking],
+  ['只见线的火车时刻和拍摄点','travel','consult',booking],['重新规划一下行程','travel','plan',booking],
+  ['排一份五天行程','travel','plan',trip],['我想去掉这块阴影',undefined,'note'],
+  ['翻译《旅游景点》这个标题',undefined,'note'],['给家里的小猫起个名字',undefined,'note'],
+  ['帮我写一份机票行业研究报告','research','write',trip],['做一份研究报告','research','write'],
+  ['想看看旅游市场调研的证据','research','note'],['研究报告怎么写？','research','note'],
+  ['不要写旅游攻略，做一份市场研究报告','research','write'],['补两条证据','research','note',study],
+  ['把研究报告改成工作汇报','briefing','write',study],['把项目进度整理成一页汇报','briefing','write'],
+  ['把研究报告改成工作汇报，按时间分段','briefing','write',study],['参考研究报告，写一份工作汇报','briefing','write',study],
+  ['把工作汇报转换为研究报告','research','write',trip],['请查找公开资料写一份旅游行业研究报告','research','write'],
+  ['给我一份项目计划','management','write'],['把研究报告整理成项目管理方案','management','write',study],
+  ['汇总本周周报','briefing','write'],['总结上周的工作','briefing','note'],
+  ['项目依赖和里程碑有哪些','management','note'],['梳理项目风险和负责人','management','note',trip],
+  ['按项目管理来拆解这项任务','management','note',study],['切回旅行规划，看看北海','travel','ideas',study],
+  ['给出比较理由','research','note',trip,'research'],['看看古城','travel','ideas',study,'travel'],
+  ['列个清单','management','note',undefined,'management'],['我想去海边','briefing','note',trip,'briefing'],
+];
+for(const [text,channel,mode,studio,manual] of cases){
+  const route=studioRoute(text,studio,manual);
+  assert.equal(route.channel,channel,text);
+  assert.equal(route.mode,mode,text);
+}
+
+// A change of output must not reinterpret a title or fetch the entire workspace.
+assert.equal(requestedChannel('把「项目管理」这份资料写成研究报告'),'research');
+assert.equal(channelSwitch('切换到项目管理频道'),'management');
+assert.equal(channelSwitch('换成研究报告模式'),'research');
+assert.equal(channelSwitch('切回自动识别'),'auto');
+assert.equal(channelSwitch('切回旅行规划，看看海湾'),undefined);
+assert.equal(channelSwitch('打开工作汇报'),undefined);
+for(const area of ['note','project'] as const){
+  for(const text of ['做一份研究报告','帮我写一份机票行业研究报告','把刚才的研究报告改成工作汇报','再看一下白塔古城',
+    '不要周报，再看一下古城','先不查航班，再看看古城','把工作汇报转换为研究报告','给我写一份项目计划'])
+    assert.equal(routesToWorkspace(text,area),false,text);
+  for(const text of ['总结上周工作','新建研究报告笔记','历史机票参考','看看项目的前置依赖','用历史资料作为新项目的参考','根据历史行程写一份研究报告'])
+    assert.equal(routesToWorkspace(text,area),true,text);
+  assert.ok(routesToWorkspace('/工作台 了解旅行',area,'research'));
+  assert.ok(routesToWorkspace('打开设置',area,'travel'));
+  assert.ok(routesToWorkspace('做一份研究报告《样品》，内容是样品正在制作。',area));
+  assert.ok(!routesToWorkspace('结合项目现有约束，该怎样设计日程？',area));
+}
+const note=(studio:Studio):KnowledgeNote=>({id:'paper',createdAt:at,updatedAt:at,title:'样张',body:studio.seed,revision:3,attachments:[],history:[],expansions:[],studio});
+const former=answered('consult','再看一下白塔古城','去古城散步');
+const savedShape=former.result!.shape;
+savedShape.area='白塔古城';
+savedShape.places.push(['p1','南门','白塔古城','城门','沿城墙走半圈','','南门',null,null,'','']);
+assert.ok(isPlaceRecommendation(former));
+assert.ok(isPlaceRecommendation({...former,question:'白塔古城'}));
+assert.ok(!isPlaceRecommendation({...former,question:'再看一下白塔古城开放时间'}));
+assert.ok(!isPlaceRecommendation({...former,question:'去白塔古城的巴士怎么换乘'}));
+const previousTrip:Studio={...trip,briefRevision:1,dates:{start:'2028-05-05',days:2},turns:[
+  former,{id:'next',mode:'ideas',at,question:moreIdeasQuestion},
+]};
+assert.match(studioContext(note(previousTrip),'ideas'),/上次推荐范围：白塔古城/);
+assert.doesNotMatch(studioContext(note({...previousTrip,trip:{destination:'新城',when:'下月',companions:'1人'}}),'ideas'),/上次推荐范围|上次想看/);
+assert.equal(former.mode,'consult');
+const old=answered('consult','查酒店价格','旧价格');
+const research=answered('note','做纸张调研','纸张结论','research');
+const brief=answered('write','写成周报','汇报摘要','briefing');
+const turns=[old,research,brief];
+const mixed={...trip,turns,dates:{start:'2029-02-17',days:3}};
+assert.equal(studioRoute('压缩成三句',mixed).channel,'briefing');
+assert.equal(studioRoute('再看看海港镇',mixed).mode,'ideas');
+assert.equal(studioRoute('再看一下结论',mixed).channel,'briefing');
+assert.equal(studioRoute('继续', {...mixed,turns:[...turns,{...research,error:'已停止'}]}).channel,'briefing');
+const own=studioContext(note(mixed),'write','research','比较纸张');
+assert.match(own,/纸张结论/);
+assert.doesNotMatch(own,/汇报摘要|旧价格|海湾|已选日期/);
+assert.doesNotMatch(studioContext(note(mixed),'write','research','写一份研究报告，分析当前纸张市场'),/汇报摘要|旧价格|海湾/);
+assert.match(studioContext(note(mixed),'write','research','改成研究报告'),/汇报摘要/);
+const transform=studioContext(note(mixed),'write','research','根据刚才这份周报做一份研究报告');
+assert.match(transform,/汇报摘要/);
+assert.doesNotMatch(transform,/旧价格|已选日期|海湾|成稿类型：工作汇报/);
+const lastDraft=answered('write','研究纸张','比较完成','research');
+lastDraft.result!.shape.document='纸张试印明细';
+const inTrip={...note({...trip,turns:[old,lastDraft]}),body:'旧机场'};
+const converted=studioContext(inTrip,'write','briefing','把刚才的研究报告改成工作汇报');
+assert.match(converted,/纸张试印明细/);
+assert.doesNotMatch(converted,/旧机场|海湾|酒店|旧价格/);
+const fromBody=studioContext(inTrip,'write','briefing','根据这篇笔记的正文写一份出差工作汇报');
+assert.match(fromBody,/旧机场/);
+assert.doesNotMatch(fromBody,/纸张试印明细/);
+const travel=studioContext(note(mixed),'consult');
+assert.match(travel,/已选日期/);assert.match(travel,/旧价格/);assert.doesNotMatch(travel,/纸张结论|汇报摘要/);
+const fast=studioContext(note({...mixed,turns:[...turns,answered('consult','两位，直飞','票价待核'),
+  answered('consult','Nonstop flights only','pending'),answered('flights','两大一小','票价待核'),{...old,mode:'ideas',question:'看看古城'}]}),'ideas');
+assert.doesNotMatch(fast,/纸张|周报|酒店|旧价格|看看古城|直飞|Nonstop|两大一小/);
+assert.deepEqual(mixed.turns,turns);
+
+const project=createEmptySnapshot({id:'print',name:'印刷厂'});
+project.tasks.proof={id:'proof',title:'确认样张',createdAt:at,manualLock:true,completion:null,sessionIds:[],
+  personalRecords:[{id:'ink',at,text:'等待油墨',progressOrigin:{kind:'home'}}]};
+ensureCollaboration(project);
+const data:WorkspaceData={projects:[project,createEmptySnapshot({id:'exhibit',name:'第二展厅'})],library:emptyKnowledge(),today,zone:'Asia/Shanghai'};
+const query=(s:string)=>chatQuery(s,today);
+const question='梳理项目「印刷厂」的风险和前置依赖';
+const reading=readWorkspace(data,query(question));
+assert.equal(reading.query.kind,'management');
+assert.deepEqual(reading.query.projectIds,['print']);
+assert.ok(reading.matches.some(r=>r.kind==='task'&&r.title==='确认样张'));
+assert.ok(reading.matches.some(r=>r.kind==='progress'&&r.excerpt.includes('等待油墨')));
+assert.ok(reading.matches.every(r=>r.project==='print'));
+assert.equal(readWorkspace(data,query('整理项目「不存在」的风险')).matches.length,0);
+const request=agentInput(data,reading,question,'new',[],false);
+assert.deepEqual(request.channels,['management']);
+assert.match(localReply(reading).answer,/进展与决策[\s\S]*等待油墨/);
+assert.deepEqual(request.projects.map(p=>p.id),['print']);
+const prior={id:'prev',question:'旧问题',reply:{...localReply(reading),provider:'test',answer:'旧结论'}};
+const same=agentInput(data,reading,'继续','next',[prior],false);
+assert.equal(same.history.length,1);
+const stale=prior.reply.citations.map(c=>({...c,excerpt:c.excerpt+'已变更'}));
+const foreign=agentInput(data,reading,'继续','next',[
+  {...prior,reply:{...prior.reply,query:query('给我写周报')}},
+  {...prior,reply:{...prior.reply,citations:stale}},
+  {...prior,reply:localReply(reading)},
+],false);
+assert.deepEqual(foreign.history,[]);
+assert.deepEqual(workspaceChannels(query('本周工作汇报')),['briefing']);
+assert.deepEqual(workspaceChannels(query('参考之前的旅行记录')),['travel']);
+assert.deepEqual(workspaceChannels(query('根据历史旅行记录写一份旅游研究报告')),['research']);
+assert.deepEqual(workspaceChannels({...query('根据历史旅行记录'),channel:'research'}),['research']);
+assert.deepEqual(workspaceChannels({...query('上周的工作总结'),channel:'management'}),['management']);
+const researchFromHistory=query('根据以前的旅行记录写一份研究报告');
+assert.equal(researchFromHistory.kind,'travel');
+assert.equal(query('根据以前的旅行记录做一份工作汇报').kind,'travel');
+assert.equal(query('根据以前的旅行记录整理成项目管理计划').kind,'travel');
+assert.deepEqual(workspaceChannels(chatQuery('压缩成三句话',today,researchFromHistory)),['research']);
+const reworded=chatQuery('把刚才的研究报告改成工作汇报',today,researchFromHistory);
+assert.equal(reworded.kind,'travel');
+assert.deepEqual(workspaceChannels(reworded),['briefing']);
+assert.deepEqual(workspaceChannels({kind:'briefing',text:'两问',channel:'management',parts:[
+  query('上周工作总结'),query('参考之前的旅行记录')]}),['management']);
+assert.deepEqual(workspaceChannels({kind:'briefing',text:'两问',parts:[
+  query('上周工作总结'),query('参考之前的旅行记录'),query('本周工作总结')]}),['briefing','travel']);
+console.log('Chat channels: '+cases.length+' routing cases, scoped history, manual choice, project evidence and compound prompts passed');

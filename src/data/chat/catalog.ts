@@ -1,4 +1,5 @@
 import type {WorkspaceTarget} from '../workspaceQuestion';
+import type {ChatChannel} from './channels';
 
 /** Both Settings and Chat enumerate the same sections. No native method names cross the model boundary. */
 export const settingsSections = [
@@ -62,9 +63,9 @@ export type Source={
   fileId?:string; fileOwner?:'note'|'task'|'project'|'output'; outputId?:string;
 };
 export type Citation=Omit<Source,'body'> & {excerpt:string};
-export type ReadKind='briefing'|'summary'|'reference'|'travel'|'notes'|'tasks'|'projects'|'agenda'|'history'|'ideas'|'monitor'|'settings'|'overview'|'search'|'general'|'checklist'|'annotations'|'files'|'results'|'memory'|'collection'|'discussions'|'vault';
+export type ReadKind='briefing'|'summary'|'reference'|'travel'|'management'|'notes'|'tasks'|'projects'|'agenda'|'history'|'ideas'|'monitor'|'settings'|'overview'|'search'|'general'|'checklist'|'annotations'|'files'|'results'|'memory'|'collection'|'discussions'|'vault';
 export type Period={start:string;end:string};
-export type Query={kind:ReadKind;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;taskId?:string;itemId?:string;projectIds?:string[];notes?:string[];focus?:string[]};
+export type Query={kind:ReadKind;channel?:ChatChannel;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;taskId?:string;itemId?:string;projectIds?:string[];notes?:string[];focus?:string[]};
 export type Reading={query:Query;parts?:Reading[];matches:Citation[];total:number;summary:string;warnings:string[]};
 export type ChatReply={answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
 export type ChatTurn={id:string;question:string;reply?:ChatReply;stopped?:boolean;error?:string;origin?:Origin;confirmation?:{label:string;target?:Target};completed?:Tool[];review?:Record<string,string>};

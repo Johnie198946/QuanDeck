@@ -50,6 +50,31 @@ test('the selected agent receives the original question, scoped history and canc
   assert.equal(out.stats[0].policy,'agent-defaults');assert.equal(out.shape.document,'## 结论');
   assert.ok(events.some(e=>e.text==='正在整理'&&e.outline[0]==='第一天'));
 });
+test('one writing channel per note turn, retaining original evidence without importing travel cards',async()=>{
+  const guides={research:'研究范围',briefing:'汇报对象',management:'前置依赖'};
+  for(const [channel,label] of Object.entries(guides)){
+    const q={...input('write','对照三张表格'),channel};
+    const receipt=await composeStudio(q,deps(req=>{
+      assert.equal(req.noteThread.channel,'studio-'+channel);
+      assert.ok(req.prompt.includes(q.question));
+      for(const hint of Object.values(guides))assert.equal(req.prompt.includes(hint),hint===label);
+      return success(req,{...base,places:[place],document:'整理后的正文'});
+    }));
+    assert.equal(receipt.shape.sources.length,1);
+    assert.equal(receipt.shape.document,'整理后的正文');
+    assert.deepEqual(receipt.shape.places,[]);
+    assert.deepEqual(receipt.shape.days,[]);
+    assert.match(receipt.raw,/星辰公园/);
+    assert.equal(receipt.stats.length,1);
+  }
+  await assert.rejects(composeStudio({...input('note'),channel:'other'},deps(()=>assert.fail())),/类型无效/);
+  await composeStudio({...input('consult'),channel:'research'},deps(req=>{
+    assert.doesNotMatch(req.prompt,/研究范围/);
+    assert.notEqual(req.noteThread?.channel,'studio-research');
+    return success(req,{answer:'等你补充时间。'});
+  }));
+});
+
 test('native writing preserves excerpts and keeps source identifiers out of the agent prompt',async()=>{
   const workspace={notes:[{id:'other-note-key'}],projects:[{id:'project-key'}],summary:'本周共 2 条',records:['样品已送到北门','待办仍未勾选']};
   const q={...input('note','根据以前的记录补充汇报'),context:'正在编辑的正文，保留选段',workspace};

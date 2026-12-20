@@ -1,4 +1,6 @@
 import {useWorkspaceAssistant} from '../../../src/components/chat/WorkspaceAssistant';
+import {studioRoute} from '../../../src/data/studioIntents';
+import {channelEdition,channelSwitch,isChannel,usesPriorMaterial} from '../../../src/data/chat/channels';
 import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {NoteSidebar,useNoteSidebar} from '../studio/StudioInspector';
@@ -31,7 +33,7 @@ import './worknote.css';
 type Tools={openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource;notes:KnowledgeNote[]};
 
 function draftFor(key:string):ChatDraft{
- try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string')return d}catch{/* Private session. */}
+ try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(typeof d?.text==='string'&&(d.channel===undefined||isChannel(d.channel)))return d}catch{/* Private session. */}
  return {text:''};
 }
 export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,openTask}:Tools){
@@ -64,7 +66,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const alert=(e:unknown)=>toast(message(e),'error');
  function update(d:ChatDraft){
    write(d);
-   try{if(d.text||d.action||d.quote||d.remarks?.length)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
+   try{if(d.text||d.action||d.channel||d.quote||d.remarks?.length)sessionStorage.setItem(key,JSON.stringify(d));else sessionStorage.removeItem(key)}catch{/* Keep editing in memory. */}
  }
  const close=()=>modal(undefined);
  function organize(){
@@ -213,6 +215,9 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  async function send(d:ChatDraft,reference?:NoteReference){
    const question=d.text.trim()||(d.remarks?.length?generalReview:'');
    if(guard.current||locked||job||assistant.busy||!question)return;
+   const conversational=!d.remarks?.length&&!d.quote&&!d.action&&!reference;
+   const next=conversational&&channelSwitch(question);
+   if(next){update({text:'',channel:next==='auto'?undefined:next});askFocus();return}
    guard.current=true;
    try{
      const formatted=format?await formatting.flush():undefined;
@@ -221,18 +226,22 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
      if(reference)checkReference(saved,reference);
      const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
-     if((!pending&&!d.remarks?.length&&!d.lens&&(!d.action||d.action==='talk')||assistant.requiresLocalHandling(d.text))&&assistant.ask(d.text,context)){
+     if((!pending&&!d.remarks?.length&&!d.lens&&(!d.action||d.action==='talk')||assistant.requiresLocalHandling(d.text))&&assistant.ask(d.text,context,d.channel)){
        side.chat();
        const keep=assistant.requiresLocalHandling(d.text);
-       if(currentDraft.current===d)update(keep?{...d,text:''}:{text:''});
+       if(currentDraft.current===d)update(keep?{...d,text:'',channel:undefined}:{text:''});
        if(!keep)side.attach(current=>current===reference?undefined:current);
        return;
      }
+     const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
+     if(route?.channel==='travel'){chooseOutput('travel');return}
+     const channel=route?.channel??(d.action?d.channel:undefined);
+     const action=route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
-     const input=requestWork(saved,dir,question,d.action,cursor,q,formatted&&formatted.revision!==note.revision?undefined:w.current.current,table,{remarks:d.remarks,lens:d.lens});
+     const input=requestWork(saved,dir,question,action,cursor,q,formatted&&formatted.revision!==note.revision?undefined:w.current.current,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending});
      if(pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
-     await submitStudio(saved,'note',input.question,undefined,input,{reference,sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
+     await submitStudio(saved,'note',input.question,undefined,input,{reference,channel,sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        if(d===draft){
          if(currentDraft.current===d)update({text:''});
          side.attach(current=>current===reference?undefined:current);
@@ -277,9 +286,9 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat assistant={assistant} hidden={focus||solo} n={n} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+    <Chat assistant={assistant} hidden={focus||solo} n={n} suggested={studioRoute(draft.text,studio).channel} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
-     pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action});askFocus()}}
+     pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action,channel:undefined});askFocus()}}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>
     {!focus&&!solo&&<div className="resizer" role="separator" aria-label="调整对话宽度" aria-orientation="vertical" tabIndex={0} aria-valuemin={280} aria-valuemax={620} aria-valuenow={width||382} onKeyDown={e=>{if(e.key.startsWith('Arrow')){e.preventDefault();resize(Math.max(280,Math.min(620,(width||382)+(e.key==='ArrowLeft'?-25:25))))}}} onDoubleClick={()=>resize(0)}
      onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(280,Math.min(innerWidth*.48,620,e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().x)))}}/>}
@@ -294,7 +303,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={s=>{close();suggest('写进展',s)}}/>
   </div>
   {publication&&<Publication note={publication} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
-  {output&&<Organize kind={output} note={note} text={draft.text} close={()=>chooseOutput(undefined)} openNote={openNote}
+  {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(draft.text)?[]:undefined}
+    scope={info} text={draft.text} close={()=>chooseOutput(undefined)} openNote={openNote}
     flush={async()=>(format&&await formatting.flush())||await w.flush()} sent={()=>{
       update({text:''});formattingOpen(false);sent.current=Date.now();notify('');setPending(undefined);pendingRef.current=undefined;sourceTab(false);returnChat();
     }}/>}
