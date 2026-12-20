@@ -1,3 +1,4 @@
+import { forgetProductReminders } from '../data/productAttention';
 import { removeProjectReviewDrafts } from '../../ui/workbench/reviewDrafts';
 import { closeDeletionSession, deletionIssues } from '../data/deletion';
 import { mutateKnowledge } from '../data/knowledgeStore';
@@ -37,6 +38,8 @@ export function useWorkDeletion() {
     const result = await host.deleteProjectPermanently(plan.projectId, plan.token);
     if (!result) return false;
     if (!result.erasedProjectIds.includes(plan.projectId)) throw Error('未收到项目删除确认，请刷新后核对');
+    try { forgetProductReminders(plan.projectId); }
+    catch { toast('项目已删除，提醒设置暂未清理', 'error'); }
     try { removeProjectReviewDrafts(plan.projectId); }
     catch { toast('项目已删除，本机审阅草稿暂未清理', 'error'); }
     const { pinnedOutcomes } = readPreferences();
@@ -65,13 +68,18 @@ export function useWorkDeletion() {
         if (!result.ok) throw new Error(result.message || '等待执行结束后再删除。');
       }
     }
+    return {snapshot, taskId, items:ids};
   }
 
   async function deleteTask(projectId: string, taskId: string, workItemId?: string) {
-    await settleExecution(projectId, taskId, workItemId);
+    const target = await settleExecution(projectId, taskId, workItemId);
     const result = await api.deleteTask(taskId, projectId, workItemId);
     if (!result.ok) throw Error(result.message || '删除失败，请重试');
     // A failure after commit must never invite a second destructive command.
+    if (target) {
+      try { forgetProductReminders(projectId, target); }
+      catch { toast('任务已删除，提醒设置暂未清理', 'error'); }
+    }
     if (!desktopHost()) {
       try {
         const projects = [...await api.listProjects(), ...await api.listArchivedProjects()];

@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import { referenceCorrectionRunning } from './resultReferenceRepair';
 import { partialDeliveryRound } from './partialDelivery';
 import { idleSessionDelivery, sessionSubmissionIssue as submissionIssue } from './sessionDelivery';
@@ -89,6 +90,7 @@ const sessionDetail = (snapshot:Snapshot, session?: Session) => {
  * Queued, blocked, waiting, failed, and human-owned work never count as running Agents.
  */
 export function deriveProjectActivity(snapshot: Snapshot): ProjectActivity {
+  snapshot = visibleWork(snapshot);
   const entries = new Map<string, ProjectActivityEntry>();
   const historical = (session?: Session) => inactiveSession(session) || !!session && supersededStoppedSession(snapshot, session);
   const deliveredIdle = (session?: Session) => !!idleSessionDelivery(snapshot, session);

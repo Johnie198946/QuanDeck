@@ -1,6 +1,8 @@
+import { visibleWork } from './projections/visibleWork';
 import type { Snapshot } from './types';
 import { dayBounds, dateInZone, intervalRange, rangeMinutes, visibleIntervals } from './timeline';
 export function purposeMetrics(snapshot: Snapshot) {
+  snapshot = visibleWork(snapshot);
   const zone = snapshot.project.timeZone ?? 'Asia/Shanghai';
   const buckets = { discussion: { minutes: 0, tokens: null as number | null }, execution: { minutes: 0, tokens: null as number | null }, manual: { minutes: 0, tokens: null as number | null } };
   const ranges: Record<keyof typeof buckets, [number, number][]> = { discussion: [], execution: [], manual: [] };

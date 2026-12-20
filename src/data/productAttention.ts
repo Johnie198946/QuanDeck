@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import {plainDeliveryIssue} from './publicResearch';
 import { partialDeliveryPresentation } from './sessionDelivery';
 import { automaticReceiptRepair } from './automaticReceiptRepair';
@@ -56,6 +57,31 @@ export function updateProductReminder(id: string, action: ReminderActions[string
   globalThis.localStorage?.setItem(reminderKey, JSON.stringify(retained));
   globalThis.dispatchEvent(new Event(PRODUCT_REMINDERS_CHANGED));
 }
+/** Delete only the reviewed scope, including snoozed reminders. Other projects
+ * and similarly named tasks retain their own dismissals. */
+export function forgetProductReminders(projectId: string, target?: {snapshot: Snapshot; taskId: string; items?: Set<string>}) {
+  const current = readProductReminderActions();
+  const keys = Object.keys(current).filter(key => key.startsWith(projectId + ':'));
+  if (!keys.length) return;
+  const ids = target && new Set(selectProductAttention([target.snapshot])
+    .filter(row => row.taskId === target.taskId && (!target.items || row.itemId && target.items.has(row.itemId)))
+    .map(row => row.id));
+  let changed = false;
+  for (const key of keys) {
+    if (target && !ids?.has(key)) {
+      // An earlier due date or review version may have a different reminder id.
+      const scope = /^(?:overdue|review|blocked):([^:]+)(?:::([^:]+))?:/.exec(key.slice(projectId.length + 1));
+      if (!scope || scope[1] !== target.taskId || (target.items && !target.items.has(scope[2]))) continue;
+    }
+    delete current[key];
+    changed = true;
+  }
+  if (changed) {
+    globalThis.localStorage?.setItem(reminderKey, JSON.stringify(current));
+    globalThis.dispatchEvent(new Event(PRODUCT_REMINDERS_CHANGED));
+  }
+}
+
 export function productReminderHidden(row: ProductAttention, state: ReminderActions, now = Date.now()) {
   if (row.kind === 'permission' || row.kind === 'question') return false;
   const mark = state[row.id];
@@ -65,7 +91,9 @@ export function productReminderHidden(row: ProductAttention, state: ReminderActi
 /** Home, the bell and the monitor read the same business and source records. */
 export function selectProductAttention(projects: Snapshot[], now = Date.now()): ProductAttention[] {
   const rows: ProductAttention[] = [];
-  for (const snapshot of projects) {
+  for (const source of projects) {
+    if (source.project.deletedAt) continue;
+    const snapshot = visibleWork(source);
     const projectId = snapshot.project.id;
     const today = dateInZone(now, snapshot.project.timeZone ?? 'Asia/Shanghai');
     const unique = new Map<string, ProductAttention>();

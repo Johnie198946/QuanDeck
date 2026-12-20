@@ -1,3 +1,4 @@
+import { removeTodoRows } from './taskTodoDeletion';
 import { collectMapPhoto } from './maps/tripCoverPhotos';
 import { applyNoteAction } from './noteActions';
 import { outcomeDraftKey, outcomeDraftKeysForNote, readOutcomeDraft } from './scheduleOutcomeDraft';
@@ -271,7 +272,7 @@ export async function removeNoteTodo(noteId: string, todoId: string): Promise<vo
     draftKeys = outcomeDraftKeysForNote(noteId,remove);
     const files = draftKeys.flatMap(k=>readOutcomeDraft(k)?.files.map(f=>f.id) ?? []);
     if (files.length) library.orphanedNoteFiles = [...new Set([...(library.orphanedNoteFiles ?? []),...files])];
-    note.todos = note.todos.filter(todo => !remove.has(todo.id));
+    removeTodoRows(library, note, remove);
   },noteId);
   draftKeys.forEach(key=>localStorage.removeItem(key));
 }
@@ -404,7 +405,7 @@ export async function createScheduleTodo(title: string, date: string, time: stri
     const body = previous?.body ? previous.body + '\n\n' + title : title;
     const note: KnowledgeNote = previous ? updateNote(previous, { title: previous.title, body }, createdAt) :
       { id: newId, title: '日程待办 · ' + date, body, revision: 1, createdAt, updatedAt: createdAt, attachments: [], expansions: [], history: [] };
-    note.todos = [...(note.todos ?? []), { id, text, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time, ...(reservedMinutes&&{reservedMinutes}) }];
+    note.todos = [...(note.todos ?? []), { id, text, scheduleLine: title, lineIndex: body.split('\n').length - 1, dueAt, createdAt, dayEnd: !time, ...(reservedMinutes&&{reservedMinutes}) }];
     noteId=note.id;
     if (previous) library.notes[index] = note;
     else library.notes.unshift(note);

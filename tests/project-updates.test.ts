@@ -55,6 +55,25 @@ async function main() {
   await sync.refresh(); assert.equal(changes.length, 1);
   sync.dispose(); await sync.refresh(); assert.equal(calls.length, 3);
 
+  for (const native of [false,true]) {
+    let calls=0;
+    const stale = deferred<void>();
+    const sent:string[][]=[];
+    const projects = async () => {
+      if (++calls === 1) { await stale.promise; return [first,second]; }
+      return [second];
+    };
+    const source = createProjectSnapshotSync({
+      listProjects:projects,
+      ...(native && {readProjectUpdates:async (known:Record<string,string>)=>reader.read(await projects(),known)}),
+    }, values=>sent.push(values.map(value=>value.project.id)));
+    const beforeDeletion=source.refresh(), afterDeletion=source.refresh();
+    stale.resolve();
+    await Promise.all([beforeDeletion,afterDeletion]);
+    assert.deepEqual(sent,[['two']], 'an older read cannot reintroduce deleted work into the UI or notifier');
+    source.dispose();
+  }
+
   const delayed = deferred<ReturnType<ProjectUpdateReader['read']>>();
   const cancelled = createProjectSnapshotSync({ listProjects: async () => [], readProjectUpdates: () => delayed.promise }, () => { throw Error('disposed source updated UI'); });
   const wait = cancelled.refresh(); cancelled.dispose(); delayed.resolve(current); await wait;

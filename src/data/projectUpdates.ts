@@ -63,12 +63,16 @@ export function createProjectSnapshotSync(source: ProjectUpdateSource, changed: 
         if (source.readProjectUpdates) {
           const update = await source.readProjectUpdates(known);
           if (disposed) return;
+          // An invalidation during the read can be a deletion. Do not publish
+          // the older membership or advance its cursor before reading again.
+          if (dirty) continue;
           next = mergeProjectUpdates(projects, update);
           known = update.revisions;
         } else {
           // Compatibility with remote servers predating the incremental endpoint.
           const values = await source.listProjects();
           if (disposed) return;
+          if (dirty) continue;
           // Legacy services have no opaque cursor and may update configuration
           // without a business version. Prefer correctness over guessing equality.
           next = values;

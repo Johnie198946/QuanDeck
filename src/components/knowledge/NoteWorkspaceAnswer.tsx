@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { areas, type WorkspaceAnswer, type WorkspaceTarget } from "../../data/workspaceQuestion";
+import { useWorkdeck } from "../../state/WorkdeckContext";
+import { useMemo, useState } from "react";
+import { areas, visibleWorkspaceAnswer, type WorkspaceAnswer, type WorkspaceTarget } from "../../data/workspaceQuestion";
 import type { KnowledgeLibrary } from "../../data/knowledgeNotes";
 import { DeferredNoteImage } from "./NoteThumbnail";
 import { Icon } from "../ui/Icon";
@@ -23,7 +24,7 @@ export function NoteCompletionChart({ result }: { result: WorkspaceAnswer }) {
 }
 
 export function NoteWorkspaceAnswer({
-  result,
+  result: saved,
   onOpen,
   library,
 }: {
@@ -32,6 +33,9 @@ export function NoteWorkspaceAnswer({
   onOpen: (target: WorkspaceTarget) => void;
 }) {
   const [limit, setLimit] = useState(6);
+  const { projectSnapshots } = useWorkdeck();
+  const result = useMemo(() => visibleWorkspaceAnswer(saved, projectSnapshots, library), [saved,projectSnapshots,library]);
+  if (!result.rows.length && saved.rows.length) return null;
   const partial = new Set(
     result.noteList?.items
       .filter((item) => item.status === "partial")

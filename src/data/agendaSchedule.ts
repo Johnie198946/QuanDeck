@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import {linkedTasks} from './projections/taskLinks';
 import {needsSplitReview} from './splitReview';
 import {planRoots,pathLabel,taskForTodo,taskScope,writtenProgress} from './projections/projectProgress';
@@ -74,6 +75,7 @@ export function combineNoteAppointments(entries: AgendaEntry[]): AgendaEntry[] {
 }
 
 export function scheduleEntries(notes: KnowledgeNote[], projects: Snapshot[]): AgendaEntry[] {
+  projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const entries: AgendaEntry[] = [];
   const links=linkedTasks(notes.length?projects:[]);
   const matched=new Map<string,string>();

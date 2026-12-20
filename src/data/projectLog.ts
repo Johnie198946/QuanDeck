@@ -1,3 +1,4 @@
+import {deletedWork} from './projections/visibleWork';
 import {isBusinessTask} from './projectWorkflow';
 import {isDiscarded} from './taskClosure';
 import {optionalDate} from './projectPlanning';
@@ -26,7 +27,7 @@ export type ProjectLogEdit={kind:'log';expectedRevision:number;id:string} & (
 export function currentProjectLog(snapshot:Snapshot) {
   const items=new Map<string,ProjectLogEntry>();
   for(const entry of snapshot.projectPlanning?.log??[])items.set(entry.id,entry);
-  return [...items.values()].sort((a,b)=>Number(!!a.resolution)-Number(!!b.resolution)||
+  return [...items.values()].filter(row=>!deletedWork(snapshot,row.taskId)).sort((a,b)=>Number(!!a.resolution)-Number(!!b.resolution)||
     (a.due||'9999').localeCompare(b.due||'9999')||b.at.localeCompare(a.at));
 }
 

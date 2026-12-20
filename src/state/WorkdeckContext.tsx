@@ -1,3 +1,4 @@
+import { visibleWork } from '../data/projections/visibleWork';
 import {
   createContext,
   useCallback,
@@ -142,12 +143,14 @@ export function WorkdeckProvider({
   children: ReactNode;
   fallback: ReactNode;
 }) {
-  const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [activeSnapshot, setSnap] = useState<Snapshot | null>(null);
+  const snap = activeSnapshot && visibleWork(activeSnapshot);
   const [permissionSettingsTarget, setPermissionSettingsTarget] = useState<{ runId?: string; revision: number }>();
   const openPermissionSettings = useCallback((runId?: string) => {
     setPermissionSettingsTarget(previous => ({ runId, revision: (previous?.revision ?? 0) + 1 }));
   }, []);
-  const [projectSnapshots, setProjectSnapshots] = useState<Snapshot[]>([]);
+  const [rawProjects, setProjectSnapshots] = useState<Snapshot[]>([]);
+  const projectSnapshots = useMemo(() => rawProjects.map(visibleWork), [rawProjects]);
   const projectSync = useRef<ReturnType<typeof subscribeWorkbenchSnapshots> | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
@@ -234,7 +237,7 @@ export function WorkdeckProvider({
       if (!result.ok) { toast(result.message ?? "切换项目失败", "error"); return false; }
       const current = await source.load();
       if (current.project.id !== id) return false;
-      snapRef.current = current;
+      snapRef.current = visibleWork(current);
       setSnap(current);
       return true;
     } catch (error) { toast(error instanceof Error ? error.message : "切换项目失败", "error"); return false; }
