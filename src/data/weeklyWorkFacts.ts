@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
 import {legacyNoteSources} from './noteTaskSource';
 import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
@@ -281,6 +282,7 @@ function collectManagedWaits(
 
 export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], archive: ActivityReview | undefined,
   start: string, end: string, zone: string): WeeklyFact[] {
+  projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const facts = new Map<string, WeeklyFact>();
   const until = dayBounds(end, zone)[1] - 1;
   function add(source: Fields | undefined, sourceId: string, weeklyKind: WeeklyKind, at: string | null | undefined,
@@ -296,7 +298,6 @@ export function weeklyWorkFacts(projects: Snapshot[], notes: KnowledgeNote[], ar
   const legacy=legacyNoteSources(projects,notes);
   const from=dayBounds(start,zone)[0];
   for (const snapshot of projects) {
-    if(snapshot.project.deletedAt)continue;
     collectProjectFacts(snapshot, add, until, zone);
     for(const reply of replyProgress(snapshot,legacy,from,until+1)){
       const task=snapshot.tasks[reply.task];

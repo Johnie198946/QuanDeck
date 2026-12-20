@@ -52,11 +52,12 @@ export function projectWorkFacts(snapshot:Snapshot, rows:LedgerRow[], todos=snap
   }
   const resolve=planRoots(snapshot);
   for(const plan of snapshot.plans) {
+    if (plan.cancelled) continue;
     const root=resolve(plan);
     if(!root?.taskId)continue;
     const key=root.workItemId ? root.taskId+'::'+root.workItemId : root.taskId;
     if(!byKey.has(key))continue;
-    if(!plan.cancelled && !plan.completedAt && plan.timing!=='immediate'){
+    if(!plan.completedAt && plan.timing!=='immediate'){
       const list = schedules.get(key)??[];
       list.push({id:plan.id,date:plan.date??snapshot.date,start:plan.start,minutes:plan.minutes??0,kind:plan.kind});
       schedules.set(key,list);

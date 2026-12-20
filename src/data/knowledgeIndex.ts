@@ -1,3 +1,4 @@
+import { deletedKey, visibleWork } from './projections/visibleWork';
 import {projectGoal} from './projectGoal';
 import { segmentKnowledgeWords } from './knowledgeWords';
 import type { OutputAttachment, Snapshot } from './types';
@@ -40,6 +41,7 @@ function noteIndex(note: KnowledgeNote): KnowledgeSource[] {
 
 const projectIndexCache = new WeakMap<Snapshot, KnowledgeSource[]>();
 function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
+  snapshot = visibleWork(snapshot);
   const cached = projectIndexCache.get(snapshot);
   if (cached) return cached;
   const { project, tasks, collaboration } = snapshot;
@@ -50,7 +52,7 @@ function projectIndex(snapshot: Snapshot): KnowledgeSource[] {
   };
   const active = (key: string) => {
     const task = collaboration?.tasks[key];
-    return !task?.archived && !task?.key.startsWith('planning:');
+    return !deletedKey(snapshot, key) && !task?.archived && !task?.key.startsWith('planning:');
   };
   const taskScope = (key?: string) => {
     const [taskId, itemId] = key?.split('::') ?? [];

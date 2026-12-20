@@ -1,17 +1,7 @@
 import { normalizeTimeText, noteTodoTime } from './noteTodoDue';
 
 export type FollowupSource = { parentId: string; progressId: string; legacy?: true };
-/** Follow every descendant once, including after import changes the stored row order. */
-export function relatedScheduleIds(rows: {id: string; follows?: FollowupSource}[], roots: Iterable<string>) {
-  const ids = new Set(roots);
-  const children = new Map<string, string[]>();
-  for (const row of rows) if (row.follows) {
-    const list = children.get(row.follows.parentId) ?? [];
-    list.push(row.id); children.set(row.follows.parentId, list);
-  }
-  for (const id of ids) for (const child of children.get(id) ?? []) ids.add(child);
-  return ids;
-}
+export { relatedScheduleIds } from '../../desktop/app/schedule-cleanup.mjs';
 
 export interface ScheduleProgress {
   id: string;

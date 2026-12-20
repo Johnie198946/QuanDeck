@@ -1,3 +1,4 @@
+import { deletedWork } from './projections/visibleWork';
 import { noteQueryOutcome } from './relayReply';
 import type { Snapshot } from './types';
 import { dayBounds, instant, intervalRange, planFinished, plannedRange, planStartTime, planRanges, planIncludesInterval, rangeMinutes, timeInZone, unionRanges, visibleIntervals } from './timeline';
@@ -8,13 +9,14 @@ import { dayBounds, instant, intervalRange, planFinished, plannedRange, planStar
  */
 export function pendingScheduleTasks(projects: Snapshot[], date: string) {
   return [...new Map(projects.map(s => [s.project.id, s])).values()].flatMap(snap => {
+    if (snap.project.deletedAt) return [];
     const seen = new Set<string>();
     const [dayStart] = dayBounds(date, snap.project.timeZone);
     return snap.journal.blocks.flatMap((block, order) => {
       if (block.kind !== 'task' || seen.has(block.taskId)) return [];
       seen.add(block.taskId);
       const task = snap.tasks[block.taskId];
-      if (!task || task.completion || noteQueryOutcome(snap,task.id)?.confirmed) return [];
+      if (!task || deletedWork(snap,task.id) || task.completion || noteQueryOutcome(snap,task.id)?.confirmed) return [];
       const upcoming = snap.plans.filter(plan => {
         if (plan.taskId !== task.id || plan.cancelled || planFinished(plan, snap)) return false;
         const starts = planStartTime(plan,snap);

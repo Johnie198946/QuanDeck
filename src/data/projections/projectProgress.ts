@@ -1,3 +1,4 @@
+import {visibleWork} from './visibleWork';
 import {isDiscarded} from '../taskClosure';
 import {sourceReplies} from '../noteReceipts';
 import type {KnowledgeNote} from '../knowledgeNotes';
@@ -100,6 +101,7 @@ export function replyProgress(snapshot:Snapshot,legacy?:{has:(id:string)=>boolea
 export function progressByTask(snapshot:Snapshot,options?:{
   includeAgent?:boolean;notes?:KnowledgeNote[];lookup?:(note:string,todo:string)=>TaskScope|undefined;
 }){
+  snapshot = visibleWork(snapshot);
   const index=new Map<string,ProgressPoint[]>();
   const add=(taskId:string,point:ProgressPoint)=>{
     const list=index.get(taskId);

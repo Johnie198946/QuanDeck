@@ -1,7 +1,7 @@
 /** Run from any working directory: node tests/search-summary.test.mjs. No browser or service needed. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -14,11 +14,13 @@ const originalFetchBeforeSuite = globalThis.fetch;
 try {
   execFileSync(process.execPath, [
     require.resolve("typescript/bin/tsc"),
-    "src/data/search.ts", "src/data/projectActivity.ts", "src/data/fixtures.ts",
+    "src/data/search.ts", "src/data/projectActivity.ts", "src/data/fixtures.ts", "src/integration/scheduleCleanup.d.ts",
     "--rootDir", ".", "--outDir", build,
     "--module", "commonjs", "--target", "ES2020", "--moduleResolution", "node",
     "--skipLibCheck", "--esModuleInterop", "--resolveJsonModule", "--strict",
   ], { cwd: project, stdio: "inherit" });
+  mkdirSync(join(build, "desktop/app"), { recursive:true });
+  copyFileSync(join(project, "desktop/app/schedule-cleanup.mjs"), join(build, "desktop/app/schedule-cleanup.mjs"));
   writeFileSync(join(build, "package.json"), JSON.stringify({ type: "commonjs" }));
   const { createSampleSnapshot } = require(join(build, "src/data/fixtures.js"));
   const { searchSnapshot, SearchRequestGate, createHttpSearchBackend } = require(join(build, "src/data/search.js"));

@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import {visibleCollection} from './collectionChoices';
 import {projectPlanContext} from './projections/projectPlanContext';
 import {autoLedger} from './ledgerAutofill';
@@ -210,6 +211,7 @@ export function buildProjectRelayMemory(
   notebook = snapshot.project.notebookMemory,
   focusKey?:string,
 ) {
+  snapshot = visibleWork(snapshot);
   const project = snapshot.project;
   if (!projectId || projectId !== project.id || project.deletedAt) throw Error("关联项目不可用");
   const c = snapshot.collaboration;

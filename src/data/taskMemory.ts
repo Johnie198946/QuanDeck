@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import type {TaskAnnotationRevision} from './annotationHistory';
 import { projectWorkFacts } from './projectMemoryFacts';
 import { pinTaskHandoff, type TaskHandoffPin } from "./taskHandoff";
@@ -61,6 +62,7 @@ const excerpt = (value: string, max = 240) =>
 
 /** Per-snapshot index: cheap exact-ID lookup, bounded cards, no separate editable truth. */
 export function buildTaskMemoryIndex(snapshot: Snapshot) {
+  snapshot = visibleWork(snapshot);
   const rows = deriveLedger(snapshot),
     c = snapshot.collaboration;
   const byId = new Map<string, Set<string>>();

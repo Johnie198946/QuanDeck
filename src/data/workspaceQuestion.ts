@@ -1,3 +1,4 @@
+import { deletedWork } from './projections/visibleWork';
 import { methodBoards } from './methodBoards';
 import { noteTaskLabel } from './noteTaskLabel';
 import { scheduleOutcomeGroups } from './scheduleOutcomeGroups';
@@ -5,7 +6,7 @@ import { outcomeShelf } from './projections/outcomeShelf';
 import { scheduleEntries } from './agendaSchedule';
 import { occurrences, scheduleDate } from './scheduleOccurrence';
 import { buildKnowledgeIndex, searchKnowledge } from './knowledgeIndex';
-import { makeSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
+import { makeSelection, locateSelection, type KnowledgeLibrary, type KnowledgeNote, type NoteSelection } from './knowledgeNotes';
 import { noteListItems, type NoteList, type NoteListImage } from './noteListItems';
 import { selectProductAttention, productReminderHidden, readProductReminderActions } from './productAttention';
 import { dateInZone, timeInZone } from './timeline';
@@ -27,6 +28,38 @@ export interface WorkspaceAnswer {
   noteList?:NoteList;
   area: WorkspaceArea; summary: string; rule?:string; total:number; rows: WorkspaceRow[];
 }
+/** Saved answers keep the original prose. Only show shortcuts whose source
+ * still exists, including results captured before this version was installed. */
+export function visibleWorkspaceAnswer(answer: WorkspaceAnswer, projects: Snapshot[], library?: KnowledgeLibrary) {
+  let appointments: Set<string> | undefined, attention: Set<string> | undefined;
+  const rows = answer.rows.filter(({target}) => {
+    switch (target.page) {
+      case 'projects': {
+        const project = projects.find(s => !s.project.deletedAt && s.project.id === target.id);
+        return !!project && !deletedWork(project,target.taskId,target.itemId);
+      }
+      case 'monitor':
+        attention ??= new Set(selectProductAttention(projects).map(row => row.id));
+        return attention.has(target.id);
+      case 'home':
+        appointments ??= new Set(scheduleEntries(library?.notes ?? [],projects).map(row => row.key));
+        return appointments.has(target.key);
+      case 'notes': {
+        if (!library) return true;
+        if (library.deletedNoteIds?.includes(target.id)) return false;
+        if (!target.todoId && !(target.selection && target.id.startsWith('schedule-note-'))) return true;
+        const note = library.notes.find(n => n.id === target.id);
+        if (target.todoId) return !!note?.todos?.some(todo => todo.id === target.todoId);
+        return !!note && !!target.selection && locateSelection(note.body,target.selection) !== undefined;
+      }
+      default: return true;
+    }
+  });
+  if (rows.length === answer.rows.length) return answer;
+  const total = Math.max(0,answer.total - (answer.rows.length - rows.length));
+  return {...answer,rows,total,summary:answer.summary.replace(/^\d+/, String(total))};
+}
+
 interface EvidenceRead {
   noteList?:NoteList;
   area:WorkspaceArea; summary:string; total:number; rule?:string; noteIds:string[];

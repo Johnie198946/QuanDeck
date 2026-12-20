@@ -1,3 +1,4 @@
+import { visibleWork } from './visibleWork';
 import {linkedTasks} from './taskLinks';
 import {relayTaskProgress} from '../relayReply';
 import {closureLabel} from '../taskClosure';
@@ -97,6 +98,7 @@ function executionLane(snapshot: Snapshot, node: ProjectRegisterNode): BoardSign
 
 const noteKey = (noteId: string, todoId: string) => JSON.stringify([noteId, todoId]);
 export function boardResults(snapshot: Snapshot) {
+  snapshot = visibleWork(snapshot);
   const deliveries = deliveryPresentation(snapshot, {}, true);
   const grouped = new Map<string, BoardResult[]>();
   const slotted = new Set<string>();
@@ -129,13 +131,13 @@ export function boardResults(snapshot: Snapshot) {
 }
 
 export function homeBoardCards(projects: Snapshot[], notes: KnowledgeNote[], legacy: ReadonlyMap<string, NoteSourceRef>, now: number) {
+  projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const cards: BoardCard[] = [];
   const byNote = new Map(notes.map(note => [note.id, note]));
   const represented = new Set<string>();
   const ownerOf=taskForTodo(projects,legacy);
   const links=linkedTasks(projects,legacy);
   for (const snapshot of projects) {
-    if (snapshot.project.deletedAt) continue;
     const register = projectRegister(snapshot, now);
     const deliveries = boardResults(snapshot);
     const progressIndex = progressByTask(snapshot,{notes,lookup:ownerOf});

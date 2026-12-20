@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import type { Snapshot } from "./types";
 import { buildTaskMemoryIndex } from './taskMemory';
 
@@ -122,7 +123,8 @@ function documents(s: Snapshot): SearchDocument[] {
 }
 export function searchSnapshot(snapshot: Snapshot, request: SearchRequest): SearchResponse {
   const response: SearchResponse = { items: [], total: 0, scope: "current_snapshot", indexedAt: snapshot.lastSync };
-  if (request.projectId !== snapshot.project.id) return response;
+  if (snapshot.project.deletedAt || request.projectId !== snapshot.project.id) return response;
+  snapshot = visibleWork(snapshot);
   const terms = request.query.trim().slice(0, 200).split(/\s+/).map(compact).filter(Boolean);
   if (!terms.length) return response;
   const matches: SearchHit[] = [];

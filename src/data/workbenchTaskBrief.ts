@@ -1,5 +1,5 @@
 import {projectGoal} from './projectGoal';
-import {pruneTaskTodos} from './taskTodoDeletion';
+import {pruneTaskTodos, pruneWorkReferences} from './taskTodoDeletion';
 import {analysisNoteId} from './projectAnalysisIdentity';
 import {isDefaultAcceptanceCriterion} from './taskBriefFields';
 import { noteTaskIntake } from './noteTaskIntake';
@@ -43,6 +43,7 @@ export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapsh
     delete library.taskWorkflowLinks![key];
     changed=true;
   }
+  if (pruneWorkReferences(library,(id,task,item)=>id===project && !!task && removed(task,item))) changed=true;
   const intake=note?.projectTaskIntakes?.[taskId];
   if (intake && removed(taskId)) {delete note!.projectTaskIntakes![taskId];changed=true;}
   if (note?.projectAnalysisChat) note.projectAnalysisChat=note.projectAnalysisChat.filter(turn=>{
@@ -53,12 +54,8 @@ export function pruneTaskWorkbenchLinks(library:KnowledgeLibrary,snapshot:Snapsh
     }
     return true;
   });
-  for (const [key,parts] of Object.entries(note?.projectTaskBriefs??{})) {
-    if (removedScope(key,false)) {delete note!.projectTaskBriefs![key];changed=true;continue;}
-    for (const part of Object.values(parts)) {
-      const refs=part.refs.filter(ref=>ref.project!==project || !removed(ref.task,ref.item));
-      if (refs.length!==part.refs.length) {part.refs=refs;part.version++;changed=true;}
-    }
+  for (const key of Object.keys(note?.projectTaskBriefs??{})) {
+    if (removedScope(key,false)) {delete note!.projectTaskBriefs![key];changed=true;}
   }
   return changed;
 }

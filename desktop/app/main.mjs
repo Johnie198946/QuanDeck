@@ -18,7 +18,7 @@ import { createProjectWorkspacePreparer, managedProjectWorkspace } from './proje
 import { createResultContinuationFiles } from './result-continuation-files.mjs';
 import { createSpecAttachmentImporter } from './spec-attachment-import.mjs';
 import { createDeliveryFileVerifier, createManualDeliveryFileVerifier } from './delivery-file-verifier.mjs';
-import { createAgendaNotifier, reminderMessage } from './agenda-notifier.mjs';
+import { createAgendaNotifier, createRunNotices, reminderMessage } from './agenda-notifier.mjs';
 import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
@@ -78,7 +78,7 @@ function scanActiveSources() {
   sourceScan = core.syncTrackedSources().catch(error => broadcast('storage-error', String(error.message || error)))
     .finally(() => { sourceScan = undefined; });
 }
-let createProjectSnapshotSync, traySync, agendaNotifier, activityReview;
+let createProjectSnapshotSync, traySync, agendaNotifier, activityReview, runNotices;
 const trayActivity = new WeakMap();
 function scheduleProjections() {
   if (quitting) return;
@@ -314,12 +314,13 @@ async function ensureCore() {
         projectEntries: module.scheduleEntries, evaluate: module.agendaReminders,
         readLedger: () => store.read(key, {}), writeLedger: ledger => store.write(key, ledger),
         enabled: () => !quitting && !maintenanceActive && Notification.isSupported() && store.read('quandeck.preferences.v1', {}).notifications !== false,
-        notify: (alerts, time) => {
-          const notice = new Notification(reminderMessage(alerts, time));
+        notify: (alerts, time, silent) => {
+          const notice = new Notification({...reminderMessage(alerts, time), silent});
           notice.on('click', () => { void showMain().then(() => {
             if (window && !window.isDestroyed()) window.webContents.send('agenda-reminder-clicked');
           }); });
           notice.show();
+          return notice;
         },
         onError: error => broadcast('storage-error', '日程提醒暂时无法发送：' + error.message),
       });
@@ -378,6 +379,17 @@ async function ensureCore() {
     return core;
   })();
   return corePromise;
+}
+async function finishWorkDeletion(id, release) {
+  try {
+    runNotices.refresh(id);
+    if (release) {
+      await updateTray();
+      agendaNotifier.setNotes(readKnowledge().notes);
+    }
+  } catch (error) {
+    broadcast('storage-error','关联提醒刷新失败：'+error.message);
+  } finally { release?.(); }
 }
 async function updateTray() {
   if (!tray || !core) return;
@@ -456,6 +468,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     return net.fetch(pathToFileURL(target).href);
   });
   store = createLocalStore(path.join(app.getPath('userData'), 'workspace'));
+  runNotices = createRunNotices(projectId => store.readProject(projectId));
   for (const key of store.read('runtime.notifiedIncidents', [])) notified.add(key);
   const token = randomBytes(32).toString('hex');
   const approvalSettings = createAgentApprovalSettings(store);
@@ -586,36 +599,47 @@ if (ownsInstance) app.whenReady().then(async () => {
       }
     }
     const before = (name === 'deleteTask' || name === 'removePlan') && args[1] && store.readProject(args[1]);
-    const result=await source[name](...args);
-    if (before && (name === 'removePlan' || result.ok)) {
-      try {
-        const { pruneTaskWorkbenchLinks } = await import('./workdeck-core.mjs');
-        // Read both stores after the final await. Do not overwrite an edit from another window.
-        const snapshot = store.readProject(args[1]);
-        if (!snapshot) return result;
-        let removed = [];
-        if (name === 'deleteTask') {
-          const projects = Object.values(store.storage.readProjectLibrary().library.projects);
-          const library = readKnowledge();
-          const previous = library.notes.map(({id,todos}) => ({id,todos}));
-          if (pruneTaskWorkbenchLinks(library, snapshot, args[0], args[2], projects)) {
-            store.storage.setItem(knowledgeKey, JSON.stringify(library));
-            broadcast('knowledge-changed', null);
-            agendaNotifier?.setNotes(library.notes);
-            removed = removedNoteActivity(previous, library.notes);
-            if (removed.length) refreshTodoProgress();
+    const release = before && agendaNotifier?.hold();
+    let result;
+    try {
+      result=await source[name](...args);
+      if (before && (name === 'removePlan' || result.ok)) {
+        try {
+          const { pruneTaskWorkbenchLinks, projectDiscussionRecords } = await import('./workdeck-core.mjs');
+          // Read both stores after the final await. Do not overwrite an edit from another window.
+          const snapshot = store.readProject(args[1]);
+          if (!snapshot) return result;
+          let removed = [], updatedNotes;
+          if (name === 'deleteTask') {
+            const projects = Object.values(store.storage.readProjectLibrary().library.projects);
+            const library = readKnowledge();
+            const previous = library.notes.map(({id,todos}) => ({id,todos}));
+            if (pruneTaskWorkbenchLinks(library, snapshot, args[0], args[2], projects)) {
+              store.storage.setItem(knowledgeKey, JSON.stringify(library));
+              broadcast('knowledge-changed', null);
+              updatedNotes = library.notes;
+              removed = removedNoteActivity(previous, library.notes);
+              if (removed.length) refreshTodoProgress();
+            }
           }
+          const raw = store.storage.getItem(activityReviewKey);
+          const activity = stripActivitySources(raw, removedProjectActivity(before, snapshot), removed);
+          if (raw !== activity) {
+            store.storage.setItem(activityReviewKey, activity);
+            broadcast('activity-review-changed', null);
+          }
+          if (updatedNotes) {
+            const latest = store.readProject(args[1]);
+            if (latest && !latest.project.deletedAt)
+              syncNotebookMemory(latest, updatedNotes, projectDiscussionRecords, (id, change) => source.mutateRuntimeProject(id, change));
+          }
+        } catch (error) {
+          console.warn('Work removed; could not clean up all linked records',error);
+          broadcast('storage-error','已删除，部分关联记录暂未清理');
         }
-        const raw = store.storage.getItem(activityReviewKey);
-        const activity = stripActivitySources(raw, removedProjectActivity(before, snapshot), removed);
-        if (raw !== activity) {
-          store.storage.setItem(activityReviewKey, activity);
-          broadcast('activity-review-changed', null);
-        }
-      } catch (error) {
-        console.warn('Work removed; could not clean up all linked records',error);
-        broadcast('storage-error','已删除，部分关联记录暂未清理');
       }
+    } finally {
+      if (before) await finishWorkDeletion(args[1], release);
     }
     if(name==='createTaskWithAttachments' && result.ok && result.taskId && args[3]?.analyzeOnArrival && result.dispatchMode!=='joined')
       startIntake(args[2],result.taskId);
@@ -1785,6 +1809,7 @@ if (ownsInstance) app.whenReady().then(async () => {
     deletingProjects.add(projectId);service.blockProjectConnections(projectId);
     const runIds=new Set(service.runtime.listRuns().filter(run=>run.projectId===projectId).map(run=>run.runId));
     const connectionIds=new Set(service.exportConnections().map(connection=>connection.connectionId));
+    const release = agendaNotifier?.hold();
     try {
       const result=await deleteProjectPermanently({projectId,store,core:source,runtime:service.runtime,drainProjections:async()=>{await projectionDrain;},pruneErasedConnections:()=>{
         const retained=new Set(store.read('runtime.connections',[]).map(connection=>connection.connectionId));
@@ -1792,11 +1817,14 @@ if (ownsInstance) app.whenReady().then(async () => {
       }});
       broadcast('knowledge-changed',null);
       broadcast('activity-review-changed',null);
-      try { agendaNotifier?.setNotes(readKnowledge().notes); }
-      catch { broadcast('storage-error','项目已删除，日程提醒暂未刷新'); }
       for(const [key,target]of sources)if(runIds.has(key.split(':')[0])&&!target.isDestroyed())target.close();
       return result;
-    } finally {if(!store.isProjectErased(projectId))service.unblockProjectConnections(projectId);deletingProjects.delete(projectId);scheduleProjections();}
+    } finally {
+      if(!store.isProjectErased(projectId))service.unblockProjectConnections(projectId);
+      deletingProjects.delete(projectId);
+      await finishWorkDeletion(projectId, release);
+      scheduleProjections();
+    }
   });
   handle('project-erase-preview', projectId => store.previewEraseProject(projectId));
   handle('project-erase', async request => {
@@ -1838,8 +1866,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         if (preferences.notifications !== false && enabled !== false && Notification.isSupported() && !smokeTest) {
           const run = service.runtime.read(event.runId);
           const notice = new Notification({ title: event.incident.title, body: event.incident.message });
-          notice.on('click', () => void showMain({ projectId: run.projectId, taskId: run.taskId, runId: run.runId, incidentId: event.incident.id }));
-          notice.show();
+          runNotices.show(notice, run, () => void showMain({ projectId: run.projectId, taskId: run.taskId, runId: run.runId, incidentId: event.incident.id }));
         }
       }
     }
@@ -1854,8 +1881,7 @@ if (ownsInstance) app.whenReady().then(async () => {
           const run = service.runtime.read(event.runId), connections = service.exportConnections();
           const target = connections.find(item => item.connectionId === event.fallback.toConnectionId);
           const notice = new Notification({ title: '已换用备用 Agent', body: `${target?.displayName || target?.tool || '备用 Agent'} 已接收任务，原执行与切换原因可以在任务中查看。` });
-          notice.on('click', () => void showMain({ projectId: run.projectId, taskId: run.taskId, runId: run.runId, incidentId: `fallback:${run.runId}` }));
-          notice.show();
+          runNotices.show(notice, run, () => void showMain({ projectId: run.projectId, taskId: run.taskId, runId: run.runId, incidentId: `fallback:${run.runId}` }));
         }
       }
     }
@@ -1864,7 +1890,7 @@ if (ownsInstance) app.whenReady().then(async () => {
       const preferences = store.read('quandeck.preferences.v1', {});
       if (preferences.notifications !== false && preferences.alertImportant !== false && Notification.isSupported() && !smokeTest) {
         const notice = new Notification({ title: event.request.kind === 'permission' ? 'Agent 需要授权' : 'Agent 等待回复', body: String(event.request.prompt).slice(0, 180) });
-        notice.on('click', () => void openRun(event.runId)); notice.show();
+        runNotices.show(notice, service.runtime.read(event.runId), () => void openRun(event.runId));
       }
     }
   });

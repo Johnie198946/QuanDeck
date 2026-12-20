@@ -1,3 +1,4 @@
+import {visibleWork} from './visibleWork';
 import {plainDeliveryIssue} from '../publicResearch';
 import { overviewNodeKey, overviewProject, type OverviewNode } from '../overviewTree';
 import { selectProductAttention, type ProductAttention } from '../productAttention';
@@ -15,6 +16,7 @@ export interface ProjectRegisterNode extends OverviewNode {
 
 /** The badge and action on a row refer to the same task or subtask. Parent rows only summarize child attention. */
 export function projectRegister(snapshot: Snapshot, now = Date.now()): ProjectRegisterNode {
+  snapshot = visibleWork(snapshot);
   const byKey = new Map<string, ProductAttention>();
   for (const item of selectProductAttention([snapshot], now)) {
     if (!item.taskId) continue;

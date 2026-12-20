@@ -1,3 +1,4 @@
+import { visibleWork } from './projections/visibleWork';
 import {isDiscarded} from './taskClosure';
 import {planRoots,taskForTodo,taskScope,replyProgress} from './projections/projectProgress';
 import { dateInZone, dayBounds, nextDate } from './timeline';
@@ -35,6 +36,7 @@ export function reportRange(date: string, period: ReportPeriod) {
 
 export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive: ActivityReview | undefined,
   start: string, end: string, zone: string, daily = false) {
+  projects = projects.filter(s => !s.project.deletedAt).map(visibleWork);
   const facts = new Map<string, ReportFact>();
   const legacy = legacyNoteSources(projects, notes);
   const [from, until] = [dayBounds(start, zone)[0], dayBounds(end, zone)[1]];
@@ -47,7 +49,6 @@ export function workReport(projects: Snapshot[], notes: KnowledgeNote[], archive
     if (date && date >= start && date <= end) facts.set(fact.id, { ...fact, date, at });
   }
   for (const snapshot of projects) {
-    if (snapshot.project.deletedAt) continue;
     const project = snapshot.project.id;
     const ledger = snapshot.collaboration;
     const taskByKey = (key: string) => {

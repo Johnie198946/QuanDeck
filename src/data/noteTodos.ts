@@ -25,6 +25,8 @@ export interface TodoFollowup {
 }
 
 export interface NoteTodo {
+  /** Exact backing line generated for a standalone Home schedule, never ordinary note prose. */
+  scheduleLine?: string;
   reservedMinutes?: number;
   scheduleTitle?: string;
   dayEnd?: boolean;
@@ -82,6 +84,7 @@ export function validNoteTodos(value: unknown, body: string): value is NoteTodo[
   return value.every(item => {
     if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) || (!item.follows && rows.has(item.lineIndex)) ||
       !Number.isSafeInteger(item.lineIndex) || item.lineIndex < 0 || item.lineIndex >= lines.length ||
+      (item.scheduleLine !== undefined && typeof item.scheduleLine !== 'string') ||
       (item.scheduleTitle !== undefined && (typeof item.scheduleTitle !== 'string' || !item.scheduleTitle.trim())) ||
       (item.reservedMinutes !== undefined && (!Number.isInteger(item.reservedMinutes) || item.reservedMinutes<0 || item.reservedMinutes>1440)) ||
       (item.dayEnd !== undefined && typeof item.dayEnd !== 'boolean') ||

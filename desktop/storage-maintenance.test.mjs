@@ -427,3 +427,33 @@ test('opening a prior memory writer requeues just its local projection once, pre
   assert.equal(again.outbox.pending('project.projection').length,0);
   assert.deepEqual(again.readProject(project),before);
 }));
+
+test('project deletion removes generated lines, reminder ledgers and stale targets from live and mixed copies', () => fixture(async(root,open)=>{
+  const store=open(), value=library(), noteId='schedule-note-2026-12-20-test', at='2026-12-20T03:00:00Z';
+  value.projects.other=snapshot('other');
+  value.projects.private.tasks.t.inputs=[{noteSource:{noteId,todoId:'gone'}}];
+  store.write(key,value);
+  const knowledge='quandeck.personal-knowledge.v1', reminder='quandeck.agenda-reminders.v1';
+  const note={id:noteId,title:'日程待办 · 2026-12-20',body:'撤回预约\n\n仍需开会',revision:2,createdAt:at,updatedAt:at,
+    history:[],attachments:[],expansions:[],todos:[
+      {id:'gone',text:'撤回预约',lineIndex:0,createdAt:at},{id:'kept',text:'仍需开会',lineIndex:2,createdAt:at}]};
+  const personal={id:'personal',body:'保留独立记载',records:[{project:{id:'private',name:'旧项目'},title:'我的摘录',receiptSource:{projectId:'private',taskId:'t'}}],
+    expansions:[{id:'a',discussionProjectId:'private',discussionProjectName:'旧项目',noteProjectChoice:'private',answer:'我的回答'}],
+    todos:[{id:'mine',outcome:{projectId:'private',usedBy:[{projectId:'other',taskId:'t'},{projectId:'private',taskId:'t'},{noteId,todoId:'gone'}]}}]};
+  store.write(knowledge,{notes:[note,personal]});
+  const keep={['note:'+noteId+':kept']:{due:1,sent:1},'plan:other:shared':{due:1,sent:1}};
+  store.write(reminder,{...keep,['note:'+noteId+':gone']:{due:1,sent:1},'plan:private:shared':{due:1,sent:1}});
+  const backup=path.join(root,'mixed');store.backup(backup);
+  const preview=store.previewEraseProject('private',{scope:'project'});
+  store.eraseProject({token:preview.token,confirmation:'private'});
+  const check=copy=>{
+    const [day,own]=copy.read(knowledge).notes;
+    assert.equal(day.body,'仍需开会'); assert.deepEqual(day.todos.map(row=>[row.id,row.lineIndex]),[['kept',0]]);
+    assert.deepEqual(own.records,[{title:'我的摘录'}]);
+    assert.deepEqual(own.expansions,[{id:'a',answer:'我的回答'}]);
+    assert.deepEqual(own.todos[0].outcome,{usedBy:[{projectId:'other',taskId:'t'}]});
+    assert.deepEqual(copy.read(reminder),keep);
+  };
+  check(store);
+  const copy=createLocalStore(backup);try{check(copy);}finally{copy.close();}
+}));

@@ -17,7 +17,7 @@ export function agendaReminders(entries: AgendaEntry[], previous: ReminderLedger
   const ledger: ReminderLedger = Object.create(null);
   const alerts: AgendaAlert[] = [];
   let nextAt = Infinity;
-  if (!entries.some(entry => !entry.done && !entry.cancelled)) return { ledger, alerts, changed: Object.keys(previous).length > 0, nextAt };
+  if (!entries.some(entry => !entry.done && !entry.cancelled)) return { entries, ledger, alerts, changed: Object.keys(previous).length > 0, nextAt };
   const today = dateInZone(now, zone);
   // Compute the surrounding wall-clock slots once for every item, including on short/long days.
   const slots = [nextDate(today, -1), today, nextDate(today)].flatMap(day =>
@@ -55,5 +55,5 @@ export function agendaReminders(entries: AgendaEntry[], previous: ReminderLedger
   // Compare by key; reordering the user's list doesn't require a database write.
   const changed = alerts.length > 0 || Object.keys(previous).length !== Object.keys(ledger).length ||
     Object.keys(ledger).some(key => previous[key]?.due !== ledger[key].due || previous[key]?.sent !== ledger[key].sent);
-  return { ledger, alerts, changed, nextAt };
+  return { entries, ledger, alerts, changed, nextAt };
 }

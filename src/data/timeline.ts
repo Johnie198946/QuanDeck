@@ -1,3 +1,4 @@
+import { deletedWork } from './projections/visibleWork';
 import { noteQueryOutcome } from './relayReply';
 import type { Snapshot, PlanItem, Step } from './types';
 
@@ -193,10 +194,12 @@ export function syncTimeline(s: Snapshot, before?: Snapshot, atOverride?: string
 export interface VisibleInterval extends ExecutionInterval { from: number; to: number; startLabel: string; endLabel: string; minutes: number }
 export function visibleIntervals(s: Snapshot): VisibleInterval[] {
   const timeline = s.timeline;
-  if (!timeline) return [];
+  if (!timeline || s.project.deletedAt) return [];
   const zone = s.project.timeZone ?? 'Asia/Shanghai';
   const [dayStart, dayEnd] = dayBounds(s.date, zone);
   return timeline.intervals.flatMap(i => {
+    const session = s.sessions[i.sessionId];
+    if (deletedWork(s,i.taskId ?? session?.runtime?.taskId ?? session?.taskId,i.workItemId ?? session?.runtime?.workItemId)) return [];
     const from = Math.max(dayStart, Date.parse(i.start));
     const to = Math.min(dayEnd, Date.parse(i.end ?? i.observedThrough ?? timeline.asOf));
     if (!(to > from)) return [];
@@ -259,7 +262,7 @@ export function planStartTime(plan: PlanItem, snapshot: Snapshot) {
   catch { return NaN; }
 }
 export function plannedRange(plan: PlanItem, s: Snapshot): [number, number] | null {
-  if (plan.cancelled) return null;
+  if (s.project.deletedAt || plan.cancelled || deletedWork(s, plan.taskId, plan.workItemId)) return null;
   const zone = s.project.timeZone ?? 'Asia/Shanghai';
   const [dayStart, dayEnd] = dayBounds(s.date, zone);
   const start = planStartTime(plan,s);
@@ -270,6 +273,7 @@ export function plannedRange(plan: PlanItem, s: Snapshot): [number, number] | nu
 }
 export function plansForDay(s: Snapshot) { return s.plans.filter(p => plannedRange(p, s) || planRanges(p, s).length); }
 export function planRanges(plan: PlanItem, s: Snapshot): [number,number][] {
+  if (s.project.deletedAt || plan.cancelled || deletedWork(s, plan.taskId, plan.workItemId)) return [];
   const linked = (!plan.date || plan.date === s.date || plannedRange(plan, s)) ? visibleIntervals(s).filter(i => planIncludesInterval(plan, i, s)) : [];
   const zone = s.project.timeZone ?? 'Asia/Shanghai';
   const [dayStart, dayEnd] = dayBounds(s.date, zone);

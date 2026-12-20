@@ -249,13 +249,14 @@ export function removedNoteActivity(before, after) {
   const refs = [];
   for (const old of before) {
     const note = current.get(old.id);
-    if (!note) continue; // Whole-note erasure already handles every owned source.
-    const todos = new Set(note.todos?.map(row => row.id));
+    // An empty generated day note can disappear along with its last appointment.
+    if (!note) refs.push('note:' + old.id);
+    const todos = new Set(note?.todos?.map(row => row.id));
     for (const todo of old.todos ?? []) if (!todos.has(todo.id)) {
       for (const prefix of ['note:', 'followup:', 'note-todo:', 'note-outcome:']) refs.push(prefix + old.id + ':' + todo.id);
       for (const point of [...(todo.progress ?? []), ...(todo.followup?.progress ?? [])]) refs.push('note-progress:' + old.id + ':' + point.id);
     }
-    const answers = new Set(note.expansions?.map(row => row.id));
+    const answers = new Set(note?.expansions?.map(row => row.id));
     for (const answer of old.expansions ?? []) if (!answers.has(answer.id)) refs.push('note-answer:' + old.id + ':' + answer.id);
   }
   return refs;

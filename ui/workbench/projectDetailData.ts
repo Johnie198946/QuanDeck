@@ -1,3 +1,4 @@
+import { deletedKey, deletedWork } from '../../src/data/projections/visibleWork';
 import { businessTasks } from '../../src/data/businessTasks';
 import type { CollaborationEvent } from '../../src/data/collaboration';
 import { redactRuntimeText } from '../../src/data/runtimePresentation';
@@ -73,7 +74,7 @@ export function projectActivityRows(snapshot: Snapshot): Activity[] {
     return {review,submission,annotation,identity:projectIdentity(snapshot,review?.reviewer || annotation?.author ||
       (run && ['runtime','agent'].includes(event.actor) ? run.executor : event.actor))};
   };
-  const activities: Activity[] = events.filter(e=>e.type!=='task_registered').map(event=>{
+  const activities: Activity[] = events.filter(e=>e.type!=='task_registered' && !deletedKey(snapshot,e.taskKey)).map(event=>{
     const {review,submission,annotation,identity}=authored(event);
     const decision=event.type.startsWith('shared_decision_') ? ledger?.sharedDecisions?.items.find(d=>d.id===event.detail) : undefined;
     const artifact=submission && ledger?.artifacts.find(a=>a.id===submission.artifactId);
@@ -123,7 +124,7 @@ export function projectParticipants(snapshot: Snapshot, rows: ProjectTreeRow[]) 
     else if(node.owner==='我' || node.owner==='本人')person(LOCAL_PRINCIPAL,'我','任务负责人');
   }
   for(const session of Object.values(snapshot.sessions)) {
-    if(!session.taskId || !snapshot.tasks[session.taskId] || session.runtime && session.runtime.projectId!==snapshot.project.id)continue;
+    if(!session.taskId || deletedWork(snapshot,session.taskId,session.runtime?.workItemId) || !snapshot.tasks[session.taskId] || session.runtime && session.runtime.projectId!==snapshot.project.id)continue;
     const identity=projectIdentity(snapshot,session.agentId);
     person(session.agentId,identity.name,'参与会话',identity.agent);
   }
