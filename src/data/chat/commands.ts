@@ -44,7 +44,17 @@ function tripBriefRequest(s:string){
   const undecided=/(?:机票|航班|往返|去程|回程).{0,4}(?:待定|未定|暂定|未订|没订|没买|还没|先按|暂按|不查|不用查)|(?:没订|不查|不订|还没买)(?:机票|航班)/u.test(s);
   return severalDays&&wants||newTrip.test(s)&&(undecided||wants)||undecided&&wants;
 }
+const reuseTool=/^(?:请|帮我)*(?:用|按|根据)刚才的(?:参考|建议|回答|记录)(?:来)?(规划旅行|做成卡片)[。！]?$/u;
 function toolFor(s:string):Tool|undefined{
+  // Ignore verbs embedded in quoted note, project and task names.
+  s=s.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,'《标题》');
+  const reuse=s.match(reuseTool);
+  if(reuse)return reuse[1]==='规划旅行'?'travel':'card';
+  if(launch.test(s)){
+    const label=s.replace(launch,'').replace(/[。！]$/u,'').trim();
+    const exact=(Object.keys(toolLabels) as Tool[]).find(tool=>toolLabels[tool]===label);
+    if(exact)return exact;
+  }
   if(tripBriefRequest(s)&&!newTask.test(s)&&!addSchedule.test(s))return 'travel';
   if(isFlightQuery(s)&&!referenceIntent(s)&&!/记录|旧的|已保存|以前|收藏|原来的|去年|上周|历史|汇报|总结|笔记|日程|提醒我/.test(s)
     &&/查|搜|找|预订|预定|订机票|航班搜索|买.{0,12}机票|看.{0,18}航班/.test(s))return 'flights';
@@ -112,9 +122,17 @@ export function requiresLocalHandling(text:string){
   const value=text.trim();
   return localPrefix.test(value)||hasSecret(value)||!!settingsFor(value).length||capabilities.test(value);
 }
+function keepNativeRequest(text:string){
+  const instruction=text.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,' ');
+  if(/^(?:请|帮我|请你|麻烦|继续|再|给我|先|把|将)*(?:翻译|润色|改写|校对|排版|改个说法|优化这|续写|导读|帮忙修改|找真实配图)/u.test(instruction)&&
+    !/根据(?:我|以前|之前|过往)|历史(?:项目|记录)|参考(?:以前|过往|历史)/u.test(instruction))return true;
+  if(/(?:改成|改为|替换为|翻译成|翻译为|写成|调整|改一下|删去|去掉|补充|完善|修改|更新|优化|移动|增加|插入).{0,20}(?:布局|标题样式|字号|颜色|配色|版式|标点|原文|选段|措辞|字体|行距|表格|背景图|配图|引用格式|脚注|组件|图标|文案|截图|代码|这段|这页|这一版|交付物|上一版)/u.test(instruction))return true;
+  return /^(?:请|帮我|再|继续|先)*(?:按|根据|照着)(?:这些|刚才的|我的|所选|这条)?(?:批注|修改意见|截图|标注|反馈|评审意见).{0,32}(?:调整|修改|重新|补充|完善)/u.test(instruction);
+}
 export function workspaceIntent(text:string,area:ConversationArea,selected:boolean,previous?:ChatTurn,wasLocal=false,channel?:ChatChannel){
   const raw=text.trim(),question=raw.replace(localPrefix,'').trim();
   const local=raw!==question;
+  if(!local&&!selected&&!hasSecret(raw)&&!/^\/(?:chat|工作台)\s/iu.test(raw)&&keepNativeRequest(raw))return;
   const follow=!!previous?.reply?.query&&continuesQuery(question);
   if(local||selected||follow||routesToWorkspace(question,area,channel))return {text:question||'查看全部功能',localOnly:local||wasLocal&&(selected||follow)};
 }
@@ -122,7 +140,9 @@ export function routesToWorkspace(text:string,area:ConversationArea,selected?:Ch
   const s=text.trim();
   if(!s)return false;
   if(capabilities.test(s)||localPrefix.test(s))return true;
-  if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s)||settingsFor(s).length)return true;
+  if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s))return true;
+  if(keepNativeRequest(s))return false;
+  if(settingsFor(s).length)return true;
   // A supplied title and body are a note command. Keep its confirmation card.
   if(newNote.test(s)&&quoted(s).length&&/(?:内容|正文)(?:是|为|[：:])/.test(s))return true;
   const intent=intentText(s),channel=selected||requestedChannel(s);
@@ -156,7 +176,8 @@ export function routesToWorkspace(text:string,area:ConversationArea,selected?:Ch
   if(/(?:上次|以往|以前|之前|去年|过去|我有|历史|去过|我记过).{0,24}(?:行程|旅行|聊过|说过|工作|任务|项目|资料|去过|住过)/.test(s))return true;
   const tool=toolFor(s);
   // Explicit writing, scheduling and continuation tools keep their original context.
-  if(!tool||tool==='travel'||tool==='card')return false;
+  if(!tool)return false;
+  if(tool==='travel'||tool==='card')return launch.test(s)||reuseTool.test(s);
   if(area==='project'&&['task','progress','collect','append'].includes(tool))return false;
   if(area==='note'&&['progress','append','collect','rename'].includes(tool)&&!quoted(s).length&&tool!=='rename')return false;
   return true;
@@ -249,8 +270,9 @@ export function localCommand(text:string,origin:Origin|undefined,previous?:ChatT
   }
   if(tool==='tripIdea')call.text=q.at(-1)||strip(text.replace(/(?:请|帮我|把|将|添加到|放到|加入|加到|我的|想去清单|想去)/gu,''));
   if(tool==='search')call.text=q[0]||after(/帮你找|全局搜索/);
-  if(tool==='travel'||tool==='tripDates')call.text=text;
-  if(origin?.noteId&&noteTools.includes(tool)&&!q.length)call.noteId=origin.noteId;
+  if(tool==='travel'||tool==='tripDates')call.text=refers&&previous?previous.question:launch.test(text)?'':text;
+  if(origin?.noteId&&noteTools.includes(tool)&&!q.length&&
+     (!['tripDates','tripIdea'].includes(tool)||/这篇|这次|当前|这里|本次|这个行程/.test(text)))call.noteId=origin.noteId;
   return call;
 }
 /** Split what to look up from the new object name, so a target title cannot narrow the historical search. */

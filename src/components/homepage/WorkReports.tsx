@@ -342,7 +342,6 @@ function ReportBody({ storageId, chatDraft, period, title, range, start, end, th
       </div>
     <article role="tabpanel" aria-labelledby={'qr-tab-' + period} id="qr-report-panel" className="qr-report-panel">
     {error && <p role="alert">{error}</p>}
-    {incoming && <p className="qr-report-muted" role="status">{draft.finalizedAt?'这期汇报已定稿。选择“继续修订”可带入 Chat 的总结，保留上版定稿。':draft.summary?'已在原摘要后附上 Chat 总结，保存草稿后生效。':'已带入 Chat 总结，保存草稿后生效。'}</p>}
     {delta&&delta.total>0&&<details className="qr-report-delta">
       <summary>定稿后有 {delta.total} 条变化<span>{[delta.added.length?'新增 '+delta.added.length:'',delta.changed.length?'更新 '+delta.changed.length:'',delta.removed?'不可用 '+delta.removed:''].filter(Boolean).join(' · ')}</span></summary>
       {[...delta.added,...delta.changed].slice(0,12).map(f=><button type="button" key={f.id} onClick={e=>showRecords([f],e.currentTarget)}>

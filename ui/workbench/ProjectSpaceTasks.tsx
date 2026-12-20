@@ -48,6 +48,7 @@ import { downloadOutputFile } from '../../src/data/outputFiles';
 import type { Agent, Snapshot } from '../../src/data/types';
 import { projectSpaceTaskActivity, type TaskActivity, type TaskActivityKind } from '../../src/data/projections/projectSpaceTaskActivity';
 import { sendProjectSpaceTaskInput } from '../../src/data/projectTaskInput';
+import {useTaskQuestions} from '../../src/components/chat/useTaskQuestions';
 import { ProjectSpaceTaskComposer } from './ProjectSpaceTaskComposer';
 import { analysisAdmission, type AnalysisTaskRun } from '../../src/data/projections/analysisTaskExecution';
 import type { RuntimeCommands } from '../../src/data/runtimeContracts';
@@ -490,10 +491,11 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
   const { task, item, row } = branch;
   const planning=planningTask(snapshot,task.id,item?.id), deadline=planning.end;
   const scope=taskKey(task.id,item?.id);
-  const events=useMemo(()=>projectSpaceTaskActivity(snapshot,task.id,item?.id),[snapshot,task.id,item?.id]);
+  const activity=useMemo(()=>projectSpaceTaskActivity(snapshot,task.id,item?.id),[snapshot,task.id,item?.id]);
+  const {events,ask}=useTaskQuestions(JSON.stringify([snapshot.project.id,branch.key]),activity);
 
   const [markedEvent,setMarkedEvent]=useState<string>();
-  const replySource = (events.find(event=>event.id===markedEvent && event.replySource) ?? events.filter(event=>event.replySource).at(-1))?.replySource;
+  const replySource = (activity.find(event=>event.id===markedEvent && event.replySource) ?? activity.filter(event=>event.replySource).at(-1))?.replySource;
   const composerScope = replySource && !branch.task.manualClosure ? resultAnnotationScope(snapshot.project.id,task.id,item?.id,replySource.roundId) : undefined;
 
   useLayoutEffect(() => {
@@ -609,7 +611,7 @@ export function ProjectSpaceTaskDrawer({ snapshot, branch, run, onClose,cover,in
         </div>
       </article>}
     </div>
-    {active===0 && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} pendingAgentChange={!!selectedAgent || executing} onSetup={message=>{
+    {active===0 && <HtmlAnnotationScope scope={composerScope} source={replySource && {sessionId:replySource.sessionId,runId:replySource.runId}}><ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} pendingAgentChange={!!selectedAgent || executing} onSetup={message=>{
       const part=briefSetupPart(message);
       if (part) setup(message,part);
     }}/></HtmlAnnotationScope>}

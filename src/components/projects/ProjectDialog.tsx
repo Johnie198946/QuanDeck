@@ -23,7 +23,7 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
   const project = projectSnapshots.find(item => item.project.id === projectId)?.project ?? (snap.project.id === projectId ? snap.project : undefined);
   const [template,setTemplate]=useState(project?.outcomeNoteTemplate);
   const [name, setName] = useState(initialName ?? project?.name ?? '');
-  const [goalEdit,setGoalEdit]=useState<{text:string;revision:number}|undefined>(initialGoal?{text:initialGoal.slice(0,500),revision:project?.goalRevision??0}:undefined);
+  const [goalEdit,setGoalEdit]=useState<{text:string;revision:number}|undefined>(initialGoal?{text:initialGoal,revision:project?.goalRevision??0}:undefined);
   const description=goalEdit?.text??(project ? projectGoal(project).goal : '');
   const [deadline,setDeadline]=useState(initialDeadline??project?.deadline??'');
   const [ownerName,setOwnerName]=useState(initialOwner??project?.ownerName??'');
@@ -39,7 +39,7 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
     event.preventDefault(); if (!name.trim() || busy) return;
     setBusy(true); setError('');
     try {
-      if(name.length>60||description.length>500||ownerName.length>40)throw Error('请将名称、目标和负责人分别控制在 60、500 和 40 字以内。');
+      if(requestId&&(name.length>60||description.length>500||ownerName.length>40))throw Error('请将名称、目标和负责人分别控制在 60、500 和 40 字以内。');
       const input = { ...((!projectId||template!==project?.outcomeNoteTemplate)&&
         {outcomeNoteTemplate:template??suggestOutcomeTemplate(name,description)??(projectId?'notebook':undefined)}), name: name.trim(), ...(goalEdit && {description: description.trim(), goalSource:'human' as const,
         ...(projectId && {expectedGoalRevision:goalEdit.revision})}), color, deadline, ownerName:ownerName.trim(), ...(host && workspacePath.trim() ? {workspacePath:workspacePath.trim()} : {}) };
@@ -50,7 +50,6 @@ export function ProjectDialog({ projectId, initialName, initialGoal, initialDead
   };
   return createPortal(<ModalDialog className="qd-project-dialog" aria-labelledby="qd-project-dialog-title" busy={busy} onDismiss={onClose}>
     <form onSubmit={submit}>
-      {initialGoal&&initialGoal.length>500&&<p role="status">目标已从 {initialGoal.length} 字的参考内容中摘取前 500 字，可编辑后保存。</p>}
       <header><div><span className="qd-project-dialog-icon" style={{color}}><Icon name="folder" size={24} /></span><h1 id="qd-project-dialog-title">{projectId ? '项目设置' : '开始一个新项目'}</h1></div><DialogCloseButton className="qd-icon-btn" label="关闭项目设置" size={19} disabled={busy} onClick={onClose}/></header>
       <label htmlFor="qd-project-name">项目名称</label><input autoFocus id="qd-project-name" maxLength={60} placeholder="例如：芭提雅旅行" value={name} onChange={event => setName(event.target.value)} required />
       <label htmlFor="qd-project-description">想完成什么 <small>选填</small></label><textarea id="qd-project-description" maxLength={500} rows={3} placeholder="写下目标，让任务围绕它展开" value={description} onChange={event => setGoalEdit({text:event.target.value,revision:goalEdit?.revision??project?.goalRevision??0})} />

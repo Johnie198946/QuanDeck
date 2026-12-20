@@ -1,4 +1,3 @@
-import {revealLatest,useWorkspaceAssistant} from '../../src/components/chat/WorkspaceAssistant';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
 import { InlineAiStatus } from '../../src/components/ui/ai/InlineAiStatus';
 import {projectGoal} from '../../src/data/projectGoal';
@@ -14,6 +13,8 @@ import { asksToContinueTask, planTaskContinuation, resolveTaskContinuation } fro
 import { sessionProgress } from '../../src/data/executionProgress';
 import { taskKey } from '../../src/data/collaboration';
 import { asksAboutTrip } from '../../src/data/tripChatContext';
+import {useWorkspaceRequest} from '../../src/components/chat/WorkspaceAssistant';
+import {hasSecret} from '../../src/data/chat/privacy';
 import {requestedChannel} from '../../src/data/chat/channels';
 import { tripSourceFromTurn, type TripPlan } from '../../src/data/tripPlan';
 import type { CollectedReply } from './ProjectCollectionDrawer';
@@ -44,7 +45,7 @@ import { readAnalysisCard } from './analysisRecord';
 import { answerProjectMessage, chatTaskLines, type SuggestedProjectTask } from './projectChatAnswer';
 import { beginChatTurn, chatHistory, updateChatTurn, type ChatReply, type ProjectChatTurn } from './projectChatStore';
 import { ChatMaterialList, ComposerAddMenu, ComposerDictation, useChatMaterials } from './ChatComposerTools';
-import { materialContext,type ChatMaterial } from './chatMaterials';
+import type { ChatMaterial } from './chatMaterials';
 import { ChatComposer } from './ChatComposer';
 
 export interface ProjectAnalysisChatProps {
@@ -81,6 +82,7 @@ function UserMessage({children,sourceId,quote,project,materials}:{children:React
 
 export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGeneration, branches:projectBranches, onStartAnalysis, onEditAnalysis, onUseTask, onOpenTask, onApplyRevision, onOpenCollection, travelOpen=false, starting }:ProjectAnalysisChatProps) {
   const {api,refreshProjects}=useWorkdeck();
+  const prepareQuestion=useWorkspaceRequest();
   const [experienceReceipt,setExperienceReceipt]=useState<{id:string;label:string}>();
   async function remember(input:Parameters<typeof captureSpokenExperience>[0]){
     try {
@@ -171,19 +173,16 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
   const mounted=useRef(true),follow=useRef(true),loadedNote=useRef('');
   const [awayFromLatest,setAwayFromLatest]=useState(false);
   const thread=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
-  const messageKey=(m:typeof messages[number])=>'entry' in m?JSON.stringify([m.taskId,m.entry.record.id,m.entry.record.at]):m.turn.id;
-  const assistant=useWorkspaceAssistant({id:'project:'+id,area:'project',field:input,anchors:messages.map(messageKey),
-    origin:{projectId:id,noteId,taskId:scope?.taskId,itemId:scope?.itemId}});
-  const busy=assistant.busy || !!generation || !!live || mutating || uploading;
+  const busy=!!generation || !!live || mutating || uploading;
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;void sending.current?.controller.stop().catch(()=>{});};},[]);
   useLayoutEffect(()=>{
     const area=thread.current;
     if(!area || !note)return;
     if(loadedNote.current!==note.id){
       loadedNote.current=note.id;
-      if(messages.length||assistant.turns.length)revealLatest(area);else area.scrollTop=0;
-    }else if (follow.current) revealLatest(area);
-  },[note?.id,assistant.turns,history.length,deliveries.length,intakeTick,progressTick,turns[turns.length-1]?.status,live,generation,body]);
+      area.scrollTop=messages.length?area.scrollHeight:0;
+    }else if (follow.current) area.scrollTop=area.scrollHeight;
+  },[note?.id,history.length,deliveries.length,intakeTick,progressTick,turns[turns.length-1]?.status,live,generation,body]);
   function collect(entry:CollectedReply,trigger:HTMLButtonElement) {
     const savedName=(note as ChatNote | undefined)?.projectCollectionNames?.[entry.id];
     onOpenCollection?.({...entry,savedName},trigger);
@@ -210,7 +209,6 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const attached=choice ? undefined : previous ? previous.materials : materials.items;
     const question=(choice ? '继续填写任务字段。原请求：'+choice.turn.question+'\n待确认：'+choice.question+'\n我的选择：'+choice.value : previous?.question ?? draft).trim() || (attached?.length?'请查看这些项目资料。':'');
     if(!ready || !note || !question || uploading || sending.current || generation || action.current)return;
-    if(assistant.busy)return;
     const messageQuote=choice ? choice.turn.quote : previous ? previous.quote : quote;
     const channel=previous?previous.channel:requestedChannel(question);
     const hasSavedTrip=!!(note as typeof note & {projectTripPlan?:TripPlan}).projectTripPlan;
@@ -218,12 +216,6 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     const tripMode=previous ? !!previous.tripMode : !choice && !scope && (channel?channel==='travel':travelOpen || asksAboutTrip(question) || hasSavedTrip && refersToDay) &&
       !/(?:创建|新建|执行|续做|启动).{0,8}任务/u.test(question);
     const execution=!tripMode && !choice && (previous?.execution || asksToContinueTask(question,branches.map(branch=>branch.title)));
-    if(!execution&&!choice&&!previous&&!localOnly&&!selectedTask){
-      const context=[currentBranch?.title,quote?.text,attached?.length&&JSON.stringify(materialContext(attached))].filter(Boolean).join('\n');
-      if(assistant.ask(question,context)){
-        follow.current=true;setError('');changeDraft('');changeQuote();input.current?.focus();return;
-      }
-    }
     const namedBranch=!tripMode && !execution&&!choice&&!previous ? questionBranch(undefined,question,branches) : undefined;
     const messageScope=choice ? choice.turn.scope : previous ? previous.scope :
       namedBranch ? {taskId:namedBranch.taskId,itemId:namedBranch.itemId} : scope;
@@ -244,8 +236,12 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     }
     const controller=new ProjectAssistantRequest(),attempt=controller.id;
     const replacing=previous && previous.status!=='answered';
-    const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question,...(attached?.length && {materials:attached}),
-      ...(!choice&&!execution&&!tripMode&&channel&&{channel}),
+    const workspace=!execution&&!choice&&!selectedTask&&!attached?.length&&prepareQuestion({
+      text:question,area:'project',channel,localOnly,origin:{projectId:id,...messageScope},
+      parent:history.at(-1)?.id,retry:previous?.workspace?previous.id:undefined,retryScope:previous?.workspace,context:[currentBranch?.title,messageQuote?.text].filter(Boolean).join('\n'),
+    });
+    const turn:ProjectChatTurn={id:replacing ? previous.id : crypto.randomUUID(),attempt,question:workspace&&hasSecret(question)?'已隐藏可能包含凭据的消息':question,...(attached?.length && {materials:attached}),
+      ...(!choice&&!execution&&!tripMode&&channel&&{channel}),...workspace&&{workspace:workspace.scope},
       at:replacing ? previous.at : new Date().toISOString(),quote:messageQuote,scope:taskTarget??messageScope,briefMode:!tripMode&&!execution&&asksForTaskBrief(question),...(tripMode&&{tripMode:true}),...(execution&&{execution:true}),status:'working'};
     const pending:Busy={id:turn.id,attempt,controller,visible:'',activity:['正在保存消息']};
     sending.current=pending;
@@ -255,7 +251,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
     let started=false;
     try {
       await beginChatTurn(id,turn,previous);started=true;
-      if(!previous && !choice) {
+      if(!workspace && !previous && !choice) {
         const prior=history.at(-1);
         const adopted=/(?:我(?:也)?(?:采纳|采用)|(?:照|按)(?:这个|这条|刚才|上面)(?:办法|建议)?(?:做|办|用|来)|下回也用)/u.test(question);
         const aiPassage=adopted && (messageQuote ? messageQuote.source!=='user' && messageQuote.text : prior?.reply?.text);
@@ -285,7 +281,14 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
           reply={source:'local',text:route.action==='retry'?'已为「'+title+'」重试执行，后续进展会显示在聊天中。':'已将续做要求交给「'+title+'」的原执行会话，后续进展会显示在聊天中。'};
           void refreshProjects().catch(()=>{});
         }
-      } else reply=await answerProjectMessage(snapshot,note,history,question,(text,status)=>{
+      } else if(workspace){
+        const answer=await workspace({id:turn.id,signal:controller.signal,stage:status=>{
+          if(!mounted.current||sending.current?.attempt!==attempt||controller.signal.aborted)return;
+          pending.activity=[...pending.activity.slice(-31),status];
+          setLive(current=>current?.attempt===attempt?{...current,activity:pending.activity}:current);
+        }});
+        reply={text:answer.text,source:answer.reply.provider?'desktop':'local',workspace:true};
+      } else reply=await answerProjectMessage(snapshot,note,history.filter(t=>!t.workspace&&!t.reply?.workspace),question,(text,status)=>{
         if (!mounted.current || sending.current?.attempt!==attempt || controller.signal.aborted) return;
         if (text) pending.visible=text;
         if (status && pending.activity[pending.activity.length-1]!==status) pending.activity=[...pending.activity.slice(-31),status];
@@ -451,11 +454,10 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
           {projectGoal(snapshot.project).goal && <p className="qpc-description">{projectGoal(snapshot.project).goal}</p>}
           <button type="button" className="qr-primary-action" disabled={!ready||busy} onClick={()=>onStartAnalysis(guide[guide.length-1]?.question)}>{guide.length?'继续项目引导':'开始分析'}<Icon name="arrow-right" size={14}/></button>
         </Assistant>}
-      {assistant.renderAfter()}
       {messages.map(message=>{
         if ('entry' in message) {
           const {entry,taskId}=message;
-          return <div className="qpc-turn" key={messageKey(message)}><Assistant>
+          return <div className="qpc-turn" key={JSON.stringify([taskId,entry.record.id,entry.record.at])}><Assistant>
             <section className="qpc-delivery" aria-label="任务成果"><small>任务成果</small><h3>{entry.record.title}</h3>
               <Markdown text={resultExcerpt(entry.record.text,300)}/>
               <ResultReviewEntry snapshot={snapshot} taskId={taskId} itemId={entry.record.itemId} result={entry}>查看成果<Icon name="chevron-right" size={14}/></ResultReviewEntry>
@@ -466,12 +468,12 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
                 },event.currentTarget)}><Icon name="bookmark" size={15}/>{collected.has('result:'+entry.record.id)?'已收藏':'收藏'}</button></div>}
 
             </section>
-          </Assistant>{assistant.renderAfter(messageKey(message))}</div>;
+          </Assistant></div>;
         }
         const {turn}=message;
         return <div className="qpc-turn" key={turn.id}>
         <UserMessage project={id} materials={turn.materials} sourceId={turn.id} quote={turn.quote}>{turn.question}</UserMessage>
-        {response(turn)}{assistant.renderAfter(turn.id)}
+        {response(turn)}
       </div>;})}
       {workingIntakes.map(task=><div className="qpc-turn" key={'intake:'+task.id}><Assistant>
         <section className="qpc-intake-stages" aria-label={task.title} role="status" aria-live="polite">
@@ -513,7 +515,6 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
       onClick={()=>{follow.current=true;if(thread.current)thread.current.scrollTop=thread.current.scrollHeight;setAwayFromLatest(false);}}>
       <Icon name="arrow-right" size={16}/></button></div>}
     <ChatComposer onSend={()=>void send()} before={<>
-      {assistant.controls}
       {experienceReceipt && <ExperienceSavedNotice key={experienceReceipt.id} receiptId={experienceReceipt.id}
         label={experienceReceipt.label} dismiss={()=>setExperienceReceipt(undefined)}/>}
       {quote && <ChatQuoteBlock quote={quote} onRemove={()=>{changeQuote();input.current?.focus();}}/>}
@@ -536,7 +537,7 @@ export function ProjectAnalysisChat({ snapshot, ready, generation, onStopGenerat
         changeDraft(next);field?.focus();
         requestAnimationFrame(()=>field?.setSelectionRange(start+words.length,start+words.length));
       }}/>
-    </>} send={assistant.busy?<PromptButton type="button" stopping className="qpc-send" aria-label="停止当前回复" onClick={assistant.stop}/>: (live || generation && onStopGeneration) ?
+    </>} send={(live || generation && onStopGeneration) ?
       <PromptButton type="button" stopping className="qpc-send" disabled={live?.finishing || live?.stopping} aria-label={live?'停止当前回复':'停止当前分析'} onClick={live?stop:onStopGeneration}/> :
       <PromptButton type="submit" className="qpc-send" data-activity-control="action.chat" aria-label="发送消息" glyph={!draft.trim()&&!materials.items.length?'plane':'send'} disabled={(!draft.trim()&&!materials.items.length)||!ready||busy}/>
     }/>

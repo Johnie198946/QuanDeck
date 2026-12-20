@@ -7,7 +7,7 @@ const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwrigh
 const out=process.env.QUANDECK_UI_OUTPUT||'output/workspace-chat';
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true});
-const page=await browser.newPage({viewport:{width:1370,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai'});
+const page=await browser.newPage({viewport:{width:1370,height:910},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
 page.setDefaultTimeout(8000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
@@ -15,53 +15,66 @@ page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load 
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
 const shot=name=>page.screenshot({path:join(out,name+'.png'),animations:'disabled',timeout:4500});
 const {chat:capture,field:composer,open:openConversation}=conversation(page);
-const last=capture.locator('.qchat-turn').last();
+const turns=capture.locator('article.answer');
+const last=turns.last();
 const btn=(text,root=page)=>root.getByRole('button',{name:text,exact:typeof text==='string'}).first();
 const click=async(text,root=page)=>await btn(text,root).click();
-const nav=page.locator('.qd-product-navigation > nav');
 const ready=async()=>{await openConversation();assert.equal(await btn('Chat').count(),0)};
 const returnToNote=()=>openConversation();
-const clear=async()=>{await page.reload();await ready();await last.waitFor({state:'detached'})};
+const reload=async()=>{
+  const before=await turns.count();
+  await page.reload();await ready();
+  await turns.nth(before-1).waitFor();
+  assert.equal(await turns.count(),before);
+};
 const top=page.locator('dialog[open]').last();
 async function inlineNote(text,expected){
   const field=page.locator('textarea:is([aria-label="向 Agent 提问"],[aria-label="继续梳理"]):visible').first();
   await field.waitFor();
-  const turn=page.locator('.qds-work .qchat-turn:visible').last();
+  const rows=page.locator('.qds-work article.answer:visible,.qds-chat .qds-turn:visible');
+  const n=await rows.count();
   await field.fill(text);await field.press('Enter');
-  await turn.locator('.qchat-answer').waitFor();
+  const turn=rows.nth(n);
+  await turn.locator('.workActions,.qds-reply-tools').first().waitFor();
   assert.equal(await top.count(),0);
   assert.match(await turn.innerText(),expected);
   return turn.innerText();
 }
 const waitSaved=async label=>{
-  await capture.locator('.qchat-receipt').filter({hasText:label}).last().waitFor();
+  await page.locator('.qd-toast').filter({hasText:label}).last().waitFor();
   await top.waitFor({state:'hidden'});
 };
-async function say(text,expected){
-  const n=await capture.locator('.qchat-turn').count();
+async function send(text){
+  await capture.locator('button.send[aria-label="发送"]').waitFor();
   console.log('Ask',text);
-  await composer.fill(text);
-  await composer.press('Enter');
-  const row=capture.locator('.qchat-turn').nth(n);
-  await row.locator('.qchat-reply, .qchat-warning').first().waitFor();
+  await composer.fill(text);await composer.press('Enter');
+}
+async function say(text,expected){
+  const n=await turns.count();
+  await send(text);
+  const row=turns.nth(n);
+  await row.locator('.workActions').waitFor();
   const answer=await row.innerText();
   if(expected)assert.match(answer,expected,text+' → '+answer);
+  assert.equal(await capture.locator('[class*="qchat-"]').count(),0);
   return answer;
 }
 const act=async(text,label)=>{
-  await say(text);
-  await click(label,last);
-  await top.waitFor();
+  await send(text);await top.waitFor();
+  if(label)console.log('Review',label);
 };
-async function menu(label){
-  await say('你能做什么？');
-  await click(label,last);
+async function choose(pattern){
+  const option=top.locator('select option').filter({hasText:pattern}).first();
+  await option.waitFor({state:'attached'});
+  await top.locator('select').selectOption(await option.getAttribute('value'));
+  await click('继续',top);
 }
+const openTool=label=>send('打开'+label);
 async function sized(width,height=780){
   await page.setViewportSize({width,height});
   // PromptField briefly keeps the previous text width during its send animation.
   await page.waitForFunction(()=>!document.querySelector('.qds-work .qd-prompt-overlay:not(.qd-prompt-hint)'));
-  const overflow=await capture.evaluate(el=>[...el.querySelectorAll('.qchat-inline,.qchat-answer')].filter(row=>row.scrollWidth>row.clientWidth+2).map(row=>[row.className,row.scrollWidth,row.clientWidth]));
+  const overflow=await capture.evaluate(el=>[...el.querySelectorAll('article.answer .say')].filter(row=>row.scrollWidth>row.clientWidth+2).map(row=>[row.className,row.scrollWidth,row.clientWidth]));
   assert.deepEqual(overflow,[],'horizontal overflow at '+width+' '+JSON.stringify(overflow));
 }
 async function tripInput(label){
@@ -77,6 +90,7 @@ let milestone='';
 function step(s){milestone=s;console.log('Checking',s)}
 try{
   step('empty profile and keyboard');
+  await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
   await page.goto(url);
   await page.locator('.qds-start.compact textarea').first().waitFor();
   assert.equal(await page.locator('.qds-start .qchat-results,.qds-start .qchat-inline,.qd-chat-open').count(),0);
@@ -91,29 +105,29 @@ try{
   await say('那上周呢',/没有可用于工作总结/);
   await say('上次旅行有什么可以参考',/没有找到相关的旅行记录/);
   assert.equal(await top.count(),0);
-  assert.equal(await capture.locator('.qchat-turn').count(),3);
-  await clear();
+  assert.equal(await turns.count(),3);
+  await reload();
   step('settings read, cancel, apply, compare and restore');
-  await say('把显示名称改为小南，同时关闭桌面提醒',/确认修改/);
-  await click('取消',last);await last.getByText('已取消').waitFor();
+  await act('把显示名称改为小南，同时关闭桌面提醒','确认修改');
+  await click('取消',top);await top.waitFor({state:'hidden'});
   await say('我的个人资料',/我的工作台/);
-  await say('把显示名称改为小南，同时关闭桌面提醒',/确认修改/);
-  await click('确认修改',last);
-  await last.getByText('已保存').waitFor();
+  await act('把显示名称改为小南，同时关闭桌面提醒','确认修改');
+  await click('确认修改',top);
+  await waitSaved('设置已保存');
   await say('查看我的设置',/小南/);
   assert.match(await last.innerText(),/桌面提醒 关闭/);
   for(const section of ['个人资料','Agent 管理','工具授权','本地知识库','地图服务','提醒','数据管理']){
-    await click(section,last);
+    await openTool(section==='提醒'?'提醒设置':section);
     await page.getByRole('tab',{name:section,exact:true,selected:true}).waitFor();
     await click('关闭我的设置',top);
     await top.waitFor({state:'hidden'});
   }
-  await say('显示名称改为小桥',/确认修改/);
+  await act('显示名称改为小桥','确认修改');
   await page.evaluate(()=>{const k='quandeck.preferences.v1';localStorage.setItem(k,JSON.stringify({...JSON.parse(localStorage.getItem(k)),name:'新名字'}))});
-  await click('确认修改',last);
-  await last.getByRole('alert').waitFor();
+  await click('确认修改',top);
+  await top.getByRole('alert').waitFor(); await click('取消',top);
   await say('查看个人资料',/新名字/);
-  await say('地图密钥是TEST_ONLY_VALUE_123',/已隐藏/);
+  await say('地图密钥是TEST_ONLY_VALUE_123',/可能包含凭据/);
   assert.doesNotMatch(await capture.innerText(),/TEST_ONLY_VALUE/);
   step('create note, confirm, star, append and reread');
   await act('新建笔记，'+captured,'新建笔记');
@@ -144,12 +158,18 @@ try{
   await act('把笔记《纸张含水率》改名为《含水率复测》','修改笔记标题');
   assert.equal(await top.getByLabel('笔记标题').inputValue(),'含水率复测');
   await click('确认保存',top);await waitSaved('已改名为「含水率复测」');
-  await say('打开笔记《含水率复测》');
-  await click('打开笔记',last);
+  await send('打开笔记《含水率复测》');
   await page.getByText(/第一轮测试已完成/).first().waitFor();
   await inlineNote('这篇笔记里有什么',/含水率复测/);
   await returnToNote();
   step('project, collect and manual task');
+  const longGoal='校对展览资料'.repeat(105);
+  await act('新建项目「资料复核」，目标是'+longGoal,'新建项目');
+  assert.equal(await top.locator('#qd-project-description').inputValue(),longGoal);
+  assert.equal(await top.getByText(/目标已从/).count(),0);
+  await click('创建项目',top);
+  await top.getByRole('alert').filter({hasText:/500/}).waitFor();
+  await click('取消',top);
   await act('新建项目「'+project+'」，目标是设计展区','新建项目');
   assert.equal(await top.locator('#qd-project-name').inputValue(),project);
   assert.equal(await top.locator('#qd-project-description').inputValue(),'设计展区');
@@ -198,15 +218,16 @@ try{
   await say('总结本周工作',/印刷预算已对齐/);
   assert.ok(await last.evaluate(row=>{
     const viewport=row.closest('.chatHistory').getBoundingClientRect();
-    const start=row.querySelector('.qchat-answer').getBoundingClientRect().top;
+    const start=row.querySelector('.say').getBoundingClientRect().top;
     return start>=viewport.top&&start<viewport.bottom-30;
   }),'the answer must be readable when it arrives');
   await shot('weekly');
   step('handoff to weekly report, reopen, protect existing text and snapshots');
   const report=page.locator('.qr-report[data-period=week]');
   const summary=report.locator('textarea[name=summary]');
-  await click('带入周报',last);
+  await send('把刚才的总结带入周报');
   await summary.waitFor();
+  assert.equal(await report.getByText(/Chat 总结|Chat 的总结/).count(),0);
   assert.match(await summary.inputValue(),/印刷预算已对齐/);
   assert.match(await summary.inputValue(),/参考来源/);
   const week=await report.getByLabel('报告日期').inputValue();
@@ -216,29 +237,29 @@ try{
   await summary.fill('已手写的展览摘要');
   await click('保存草稿',report);
   await click('返回首页',report);
-  await returnToNote();await click('带入周报',last);
+  await returnToNote();await say('总结本周工作',/印刷预算已对齐/);await send('把刚才的总结带入周报');
   assert.match(await summary.inputValue(),/^已手写的展览摘要[\s\S]+印刷预算已对齐/);
   await click('保存草稿',report);
   await click('返回首页',report);await returnToNote();
   await say('看看周报草稿',/已手写的展览摘要/);
-  await say('打开本周周报',/工作汇报/);
-  await click('工作汇报',last);
+  await send('打开本周周报');await report.waitFor();
   assert.equal(await report.getByLabel('报告日期').inputValue(),week);
   await click('定稿',report);
   await btn('继续修订',report).waitFor();
   await click('返回首页',report);await returnToNote();
   await say('总结本周的工作',/印刷预算已对齐/);
-  await click('带入周报',last);
+  await send('把刚才的总结带入周报');
   await btn('继续修订',report).waitFor();
+  assert.equal(await report.getByText(/Chat 总结|Chat 的总结/).count(),0);
   assert.equal(await summary.count(),0);
   await click('返回首页',report);await returnToNote();
   await say('查看已保存的周报',/已手写的展览摘要/);
-  await say('打开上周周报',/工作汇报/);await click('工作汇报',last);
+  await send('打开上周周报');await report.waitFor();
   const previousWeek=await report.getByLabel('报告日期').inputValue();
   assert.equal(Date.parse(week)-Date.parse(previousWeek),7*86400000);
   await click('返回首页',report);await returnToNote();
   await say('根据以往的展览项目和笔记，给新工作一些参考',/展览|展区/);
-  await click('新建任务',last);
+  await send('用刚才的参考新建任务');
   await top.waitFor();
   const selected=await top.locator('select').first().inputValue();
   if(!selected)await top.locator('select').first().selectOption({label:project},{force:true});
@@ -247,7 +268,7 @@ try{
   await click('上一步',top);await click('取消',top);
   await say('总结本周的工作，列出已完成、受阻和下一步',/印刷预算已对齐/);
   await say('把今天的工作总结保存为笔记',/印刷预算已对齐/);
-  await click('保存为笔记',last);
+  await top.waitFor();
   assert.match(await top.getByLabel(/笔记标题/).inputValue(),/工作总结/);
   assert.match(await top.locator('textarea').inputValue(),/参考来源/);
   await top.getByLabel(/笔记标题/).fill('展览工作小结');
@@ -281,7 +302,7 @@ try{
   await waitSaved('HKG → DXB');
   await say('搜索「DXB」',/DXB/);
   step('new trip and historical travel');
-  await menu('规划旅行');
+  await openTool('规划旅行');
   await (await tripInput('目的地')).fill('苏州');
   await (await tripInput('出行日期')).fill('春季');
   await (await tripInput('共几天')).fill('3');
@@ -292,55 +313,51 @@ try{
   assert.doesNotMatch(noTrip,/苏州|迪拜/);
   await say('根据以前去苏州的旅行记录推荐下次行程',/苏州/);
   await shot('journey');
-  await click('规划旅行',last);
+  await send('用刚才的参考规划旅行');
   await top.getByText(/历史参考/).waitFor();
   assert.equal(await (await tripInput('目的地')).inputValue(),'');
   await click('返回',top);
   await say('参考以前去苏州的旅行，帮我规划下次去京都旅行三天，2027年3月2日出发，和朋友',/苏州/);
-  await click('规划旅行',last);
+  await send('用刚才的参考规划旅行');
   assert.equal(await (await tripInput('目的地')).inputValue(),'京都');
   assert.equal(await (await tripInput('出行日期')).inputValue(),'2027-03-02 至 2027-03-04');
   assert.equal(await (await tripInput('同行人')).inputValue(),'和朋友');
   await click('返回',top);
   await act('把拙政园加入我的想去','加入想去');
-  await click(/苏州/,top);
+  await choose(/苏州/);
   assert.equal(await top.locator('textarea').inputValue(),'拙政园');
   await click('确认保存',top);await waitSaved('拙政园');
   await say('之前去苏州的行程',/拙政园/);
   await act('调整旅行条件','调整旅行条件');
-  await click(/苏州/,top);
+  await choose(/苏州/);
   assert.equal(await (await tripInput('共几天')).inputValue(),'3');
   await (await tripInput('同行人')).fill('三人同行');
   await click('保存条件',top);await waitSaved('旅行条件');
   await say('以前去苏州的旅行',/三人同行/);
-  step('scope selector, return from source and clear');
+  step('scope, numbered source, return and reload');
   await say('搜索「无障碍检查」',/西门领取/);
-  await last.locator('.qchat-sources summary').click();
-  const source=last.locator('.qchat-references>div').filter({hasText:note}).filter({hasText:'双向通道'}).first();
-  await click(/追问来源/,source);
-  await say('这条记录具体写了什么',/无障碍检查/);
-  await last.locator('.qchat-ref').first().click();
-
+  await say('请展开第1条来源',/无障碍检查/);
+  await send('打开第1条来源');
   await page.getByText(/双向通道/).first().waitFor();
   const scopedNote=await inlineNote('这篇笔记里有什么',/双向通道/);
   assert.doesNotMatch(scopedNote,/展览工作小结|苏州/);
   await returnToNote();
-  assert.match(await last.innerText(),/无障碍检查/);
-  await clear();
+  assert.match(await turns.nth(-2).innerText(),/无障碍检查/);
+  await reload();
   step('fresh renderer, same note conversation and existing settings');
   await say('总结本周工作',/印刷预算已对齐/);
   await say('我的个人资料',/新名字/);
   await say('查询我的笔记',/展览工作小结/);
   await say('后天日程',/准备展览/);
   await say('之前的旅行记录',/苏州/);
-  await clear();
+  await reload();
   await click('设置');
   await click('个人资料');
   assert.equal(await btn('用 Chat 配置',top).count(),0);
   await click('关闭我的设置',top);
   await say('查看个人资料',/新名字/);
   step('return from settings to the experience directory');
-  await say('打开经验目录',/经验目录/);await click('经验目录',last);
+  await openTool('经验目录');
 
   await page.locator('.qr-library-page').getByRole('button',{name:'经验',pressed:true}).waitFor();
   await returnToNote();
@@ -355,7 +372,7 @@ try{
   await waitSaved('已删除「临时样品」');
   await say('搜索「临时红色贴纸」',/没有找到/);
   step('all modules and compact mode');
-  await menu('任务计划');await click(new RegExp(project),top);
+  await openTool('任务计划');await choose(new RegExp(project));
   await top.waitFor({state:'hidden'});
   await page.locator('[data-project-view=overview]').waitFor();
   await returnToNote();
@@ -363,13 +380,12 @@ try{
   for(const w of [1024,1440])await sized(w);
   await shot('toolkit');
   const cards=await page.evaluate(async()=>Object.values((await import('/src/data/chat/catalog.ts')).toolLabels));
-  const catalog=await last.locator('.qchat-actions button').allTextContents();
-  assert.deepEqual(catalog.sort(),cards.sort());
-  await click('数据管理',last);
+  const catalog=await last.locator('.say').innerText();
+  for(const name of cards)assert.ok(catalog.includes(name),name);
+  await openTool('数据管理');
   await page.getByRole('tab',{name:'数据管理',exact:true,selected:true}).waitFor();
   await click('关闭我的设置',top);await top.waitFor({state:'hidden'});
-  await say('打开「'+project+'」项目记忆',/项目记忆/);
-  await click('项目记忆',last);
+  await send('打开「'+project+'」项目记忆');
   await top.locator('[aria-label="切换记忆项目"],.qm-ctx-head').first().waitFor();
   await click('关闭项目记忆',top);
   await act('固定项目「'+project+'」','固定项目');await click('固定项目',top);
@@ -382,8 +398,7 @@ try{
   await click('取消',top);
   await returnToNote();
   step('task detail and confirmation');
-  await say('把任务「'+task+'」标记为已完成');
-  await click('任务详情',last);
+  await send('把任务「'+task+'」标记为已完成');
   const detail=page.getByRole('dialog',{name:task,exact:true});
   await detail.getByRole('button',{name:'完成任务 · '+task,exact:true}).click();
   await top.getByLabel(/完成说明/).fill('核对报价已完成');
@@ -402,15 +417,14 @@ try{
     ['收件箱','.qi-inbox'],['帮你想','main[aria-label="帮你想"]'],
     ['帮你盯','.qd-product-monitor'],['帮你找','.qd-knowledge-search'],
   ]){
-    step('route '+label);await menu(label);
+    step('route '+label);await openTool(label);
 
     await page.locator(selector+':visible').first().waitFor();
     await page.reload();await ready();
   }
   for(const [label,selector] of [['项目对话','.qpc-chat'],['资料收藏','[data-project-view=collection]'],['成果笔记','[data-project-view=guide]']]){
     step('route '+label);
-    await say('打开「'+project+'」的'+label);
-    await click(label,last);
+    await send('打开「'+project+'」的'+label);
 
     await page.locator(selector+':visible').first().waitFor();
     if(label==='项目对话'){
@@ -418,10 +432,10 @@ try{
       await field.fill('总结本周工作');
       await field.press('Enter');
       const thread=page.locator('.qpc-thread');
-      await thread.locator('.qchat-answer').filter({hasText:/印刷预算已对齐/}).last().waitFor();
+      await thread.getByText(/印刷预算已对齐/).last().waitFor();
       assert.equal(await top.count(),0);
       await field.fill('当前项目有哪些任务');await field.press('Enter');
-      await thread.locator('.qchat-answer').filter({hasText:/确认展区预算/}).last().waitFor();
+      await thread.getByText(/确认展区预算/).last().waitFor();
     }
     await page.reload();await ready();
   }

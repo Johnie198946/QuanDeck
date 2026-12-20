@@ -40,6 +40,8 @@ export const toolGroups: {label:string; tools:Tool[]}[]=[
   {label:'设置',tools:settingsSections.map(s=>s.id)},
 ];
 export function isSection(tool:Tool):tool is SettingsSection{return settingsSections.some(s=>s.id===tool)}
+// The original message keeps only the retry constraints. Retrieved records stay in memory.
+export type WorkspaceScope={localOnly:boolean;parent?:string};
 export type Origin={noteId?:string;projectId?:string;taskId?:string;itemId?:string;agentConnectionId?:string;section?:SettingsSection};
 export type Target=WorkspaceTarget|{page:'settings';section:SettingsSection}|({page:'tool'}&ToolCall);
 export type ToolCall={
@@ -67,5 +69,5 @@ export type ReadKind='briefing'|'summary'|'reference'|'travel'|'management'|'not
 export type Period={start:string;end:string};
 export type Query={kind:ReadKind;channel?:ChatChannel;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;taskId?:string;itemId?:string;projectIds?:string[];notes?:string[];focus?:string[]};
 export type Reading={query:Query;parts?:Reading[];matches:Citation[];total:number;summary:string;warnings:string[]};
-export type ChatReply={answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
+export type ChatReply={requested?:ToolCall;providerRequestId?:string;answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
 export type ChatTurn={id:string;question:string;reply?:ChatReply;stopped?:boolean;error?:string;origin?:Origin;confirmation?:{label:string;target?:Target};completed?:Tool[];review?:Record<string,string>};

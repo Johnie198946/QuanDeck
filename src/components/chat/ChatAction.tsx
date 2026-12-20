@@ -39,7 +39,7 @@ import {ProgressDialog} from '../../../ui/workbench/ProjectProgress';
 import {TripSetup} from '../../../ui/workbench/studio/TripSetup';
 import {Choice,Review,NoteForm} from './ChatForms';
 
-export type ActionRequest={id:string;call:ToolCall;turn?:string;references?:Citation[]};
+export type ActionRequest={id:string;call:ToolCall;references?:Citation[]};
 type Props={
   request:ActionRequest;close:()=>void;go:(target:Target)=>void;saved:(result:SavedAction)=>void;
   navigate:(call:ToolCall)=>void;change:(call:ToolCall)=>void;projects:Snapshot[];localOnly:boolean;
@@ -136,7 +136,7 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
   if((tool==='unpin'||tool==='pin')&&project)return <Review title={toolLabels[tool]} close={close} confirm={toolLabels[tool]}
     run={async()=>saved(await setProjectPin(api,project.project.id,tool==='pin',pins.includes(project.project.id)))}>
     <p>{project.project.name} · 首页成果笔记</p></Review>;
-  if(tool==='task')return <HomeTaskDialog projects={list} initialProject={project?.project.id} initialTitle={call.title} initialPlan={call.text}
+  if(tool==='task')return <HomeTaskDialog fromAgent projects={list} initialProject={project?.project.id} initialTitle={call.title} initialPlan={call.text}
     onCreated={(taskId,projectId)=>saved({label:'任务已创建',target:{page:'projects',id:projectId,taskId}})} onClose={close}/>;
   if(tool==='progress')return <ProgressDialog projects={list} origin={{kind:'home'}} notes={data?.library.notes} initialText={call.text}
     initial={project?{projectId:project.project.id,taskId:call.taskId||''}:undefined} onDismiss={close}

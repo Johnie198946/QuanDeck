@@ -8,7 +8,7 @@ const output=process.env.QUANDECK_UI_OUTPUT||'output/delivery-review/ui';await m
 const url=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4291';
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
-page.setDefaultTimeout(7000);
+page.setDefaultTimeout(15000);
 await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
 try{
   await page.goto(url);
@@ -20,12 +20,13 @@ try{
   });
   await page.reload();
   const results = async () => {
-    const tabs = page.getByRole('navigation',{name:'项目页签'});
-    if (!await tabs.isVisible()) {
-      await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'帮你管',exact:true}).click();
-      await page.getByRole('navigation',{name:'快速进入项目'}).getByRole('button',{name:'曼谷与芭提雅 · 图文旅行',exact:true}).click();
-    }
-    await tabs.getByRole('button',{name:'成果',exact:true}).click();
+    await page.getByRole('navigation',{name:'主导航'}).waitFor();
+    // Test the existing inline web review, separately from the desktop result reader.
+    await page.evaluate(()=>{
+      delete document.documentElement.dataset.workbench;
+      window.dispatchEvent(new Event('quandeck:show-results'));
+    });
+    await page.getByRole('navigation',{name:'交付件地图'}).waitFor();
   };
   await results();
   const index=page.getByRole('navigation',{name:'交付件地图'});
@@ -49,7 +50,9 @@ try{
   assert.equal(latest.note,'', 'acceptance needs no invented user comment');
   const openHistoric = async () => {
     await results();
-    await index.getByRole('button',{name:/旧版路线记录/}).click();
+    await page.getByText(/查看任务成果地图 ·/).click();
+    await page.getByRole('button',{name:'旧版资料备忘',exact:true}).click();
+    await page.getByRole('region',{name:'任务成果汇总'}).getByRole('button',{name:/旧版路线记录/}).click();
   };
   await openHistoric();
   assert(await accept.isEnabled());

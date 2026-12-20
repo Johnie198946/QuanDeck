@@ -141,6 +141,7 @@ export interface StudioResult {
   };
 }
 export interface StudioTurn {
+  workspace?:import('./chat/catalog').WorkspaceScope; workspaceContent?:boolean;
   channel?:ChatChannel;
   flight?:import('./studioFlights').FlightSearch;
   reference?:import('./noteDiscussion').NoteReference;
@@ -538,7 +539,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   const references=!separate&&studio.work?.refs.length&&'用户选定的项目参考材料：'+studio.work.refs.slice(0,6).map(r=>one([r.title,r.label,r.text].join(' · '),360)).join('\n');
   if(mode==='ideas'){
     // The current question already travels verbatim in the request.
-    const earlier=studio.turns.slice(0,-1).filter(t=>!t.reference&&!t.channel&&t.mode!=='plan'&&t.mode!=='flights'&&
+    const earlier=studio.turns.slice(0,-1).filter(t=>!t.workspace&&!t.reference&&!t.channel&&t.mode!=='plan'&&t.mode!=='flights'&&
       (!t.error&&!t.stopped||t.mode==='ideas'&&t.candidates));
     const prior=earlier.filter(t=>!isPlaceRecommendation(t)&&t.question!==head&&!logistics.test(t.question)).slice(-3);
     // “More” can arrive while the latest batch still has only saved candidates.
@@ -578,7 +579,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
   if(!separate&&note.records?.length)rows.push('笔记摘录（最新在前）：\n'+[...note.records]
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,14)
     .map(r=>one(r.title,26)+' '+one(r.body,75)).join('\n'));
-  const replies=studio.turns.filter(t=>t.result||canFinishInBackground(t));
+  const replies=studio.turns.filter(t=>!t.workspace&&(t.result||canFinishInBackground(t)));
   const completed=replies.filter(t=>{
     if(reuse&&t===replies.at(-1))return true;
     const kind=turnChannel(t);

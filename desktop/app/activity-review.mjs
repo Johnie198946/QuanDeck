@@ -40,7 +40,7 @@ export function dailyFacts(day, library, projects, canvasChanges, date, extra = 
     const projectNote = !!owner || Array.isArray(note.projectAnalysisChat) || /^project-analysis-[a-f0-9]{64}$/.test(note.id);
     if (projectNote && !owner && note.id.startsWith('project-analysis-')) continue;
     const schedule = /^schedule-note-\d{4}-\d{2}-\d{2}-/.test(note.id);
-    for (const turn of note.projectAnalysisChat ?? []) if (turn.status === 'answered' && !turn.execution)
+    for (const turn of note.projectAnalysisChat ?? []) if (turn.status === 'answered' && !turn.execution && !turn.reply?.workspace)
       add('project-chat:' + note.id + ':' + turn.id, 'projects', turn.answeredAt || turn.at, note.title,
         ['项目提问 ' + clean(turn.question, 120), '回复 ' + clean(turn.reply?.text, 350)].join(' · '), 'note:' + note.id, owner);
     // A reply, a todo update, a cover or a read receipt can all touch updatedAt.
@@ -116,6 +116,7 @@ export function dailyFacts(day, library, projects, canvasChanges, date, extra = 
         '待办成果 · ' + todo.outcome.text, 'note:' + note.id);
     }
     for (const answer of note.expansions ?? []) {
+      if (answer.workspaceReply) continue;
       const quote = answer.sourceIdeaId ? '' : excerpt(answer.selection?.quote, 95);
       const category = answer.sourceIdeaId ? '想法提问' : quote ? '选段提问' : '笔记提问';
       const question = excerpt(answer.question, 90);

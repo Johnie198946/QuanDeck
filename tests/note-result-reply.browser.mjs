@@ -1,3 +1,4 @@
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,16 +15,15 @@ const feedback = '请补充京都站的出发时间。';
 try {
   await seedNoteAgentSession(page, {received:true, taskTitle:'源代码：/local/travel/worktrees/' + 'route-planning-'.repeat(8)});
   await page.goto(process.env.QUANDECK_UI_URL || 'http://127.0.0.1:4321');
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '帮你记', exact: true }).click();
-  await page.getByRole('button', { name: /旅行准备/ }).first().click();
+  await openProjectReading(page,'旅行准备');
   await page.getByRole('textbox',{name:'笔记正文'}).waitFor();
   const directory = '/fixture/旅行文档/换乘资料';
   await page.evaluate(path => { window.quandeckDesktop.chooseDirectory = async () => path; }, directory);
-  const work=page.getByRole('tabpanel',{name:'工作',exact:true});
+  const work=page.locator('.qn-work');
   const taskRow=work.locator('.qn-work-row[data-comment-kind=task]').first();
   const capsule=taskRow.getByRole('button',{name:'查看任务详情'});
   async function openTask(){
-    if(!await work.isVisible())await page.getByRole('tab',{name:'工作',exact:true}).click();
+    if(!await work.isVisible())await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
     if(await taskRow.locator('.qn-work-open').getAttribute('aria-expanded')!=='true')await taskRow.locator('.qn-work-open').click();
     await capsule.click();
   }
@@ -33,6 +33,12 @@ try {
   const form = reader.getByRole('form', { name: '回复成果' });
   assert(await form.isHidden());
   await reader.getByText('提修改意见', { exact: true }).click();
+  await form.getByRole('textbox').fill('仅本机，查看我的笔记');
+  await form.getByRole('button', {name:'继续修改'}).click();
+  await form.getByRole('status').filter({hasText:'旅行准备'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.inboxTest.runs.length),1);
+  assert.equal(await form.getByRole('textbox').inputValue(),'');
+  assert.equal(await reader.locator('.qchat-inline,.qchat-turn').count(),0);
   await form.getByRole('textbox').fill(feedback);
   await form.getByRole('button', { name: '继续修改' }).click();
   await page.waitForFunction(() => window.inboxTest.runs.length === 2);
@@ -63,7 +69,7 @@ try {
       bodies: source.collaboration.artifacts.map(a => a.body),
       foreignTasks: Object.keys((await base.getProjectSnapshot(other)).tasks).length,
       taskStillPresent: !!source.tasks[taskId],
-      note: JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes[0].body,
+      note: JSON.parse(localStorage.getItem('quandeck.personal-knowledge.v1')).notes.find(note=>note.id==='route').body,
     };
   });
   assert.equal(evidence.quote, '比较京都到和歌山的路线。');
@@ -224,6 +230,7 @@ try {
   assert(sent.input.resultReference && sent.prompt.includes(sent.input.resultReference));
   await page.keyboard.press('Escape');
   await reader.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1280,height:850});
   await page.evaluate(async()=>{
     const {runs,emit,api}=window.inboxTest;
     emit(runs[3],{status:'waiting_permission', request:{id:'test-confirm',kind:'permission',prompt:'测试执行需要用户确认'}});

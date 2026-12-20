@@ -1,5 +1,3 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
-
 import {TaskReviewPanel} from '../../../ui/workbench/TaskReviewPanel';
 import {requestedChoices} from '../../data/projections/projectTaskDeliveries';
 import { useEffect, useRef, useState } from 'react';
@@ -11,6 +9,8 @@ import { taskKey } from '../../data/collaboration';
 import { planningTask, priorityLevels, type PlannedTask } from '../../data/projectPlanning';
 import type { ProjectAnalysis } from '../../data/projectAnalysis';
 import { desktopHost } from '../../integration/desktop';
+import {useFormQuestion} from '../chat/useFormQuestion';
+import {toolContext} from '../../state/workspaceChat';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon, type IconName } from '../ui/Icon';
 import { AnnotationHistory } from '../journal/AnnotationHistory';
@@ -27,9 +27,6 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
   const {node}=row;
   const taskId=node.taskId!;
   const key=taskKey(taskId,node.itemId);
-  const inputRef=useRef<HTMLInputElement>(null);
-  const assistant=useWorkspaceAssistant({id:'task-selection:'+snap.project.id+':'+key,area:'task',field:inputRef,
-    origin:{projectId:snap.project.id,taskId,itemId:node.itemId}});
   const attention = node.attention;
   const sourceTask = !node.itemId && snap.tasks[taskId]?.inputs?.some(input=>input.noteSource) ? snap.tasks[taskId] : undefined;
   const [showResearch,setShowResearch] = useState(false);
@@ -53,6 +50,8 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
   const [criteria,setCriteria]=useState(specification?.criteria.join('\n') ?? '');
   const [expected,setExpected]=useState(snap.projectPlanning?.revision??0);
   const [specRevision,setSpecRevision]=useState(record?.specRevision);
+  const lookup=useFormQuestion(JSON.stringify([snap.project.id,key]));
+  const [replyText,reply]=useState('');
   const [analysis,setAnalysis]=useState<ProjectAnalysis>(),[busy,setBusy]=useState(false);
   const [quote,setQuote]=useState(''),[question,setQuestion]=useState(''),[error,setError]=useState('');
   const [more,setMore]=useState(false);
@@ -97,18 +96,23 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
     finally {lock.current=false;setBusy(false);}
   };
   const research=async(usePassage=false)=>{
-    if(lock.current||assistant.busy)return;
-    if(usePassage&&assistant.ask(question,quote)){
-      setError('');hideQuestion();return;
-    }
     const analyze=desktopHost()?.analyzeProject;
-    if(!analyze){setError('可以手动填写研究结论，或在桌面端连接 Agent。');return;}
+    if(lock.current)return;
     lock.current=true;setBusy(true);setError('');
     try {
+      reply('');
+      const read=usePassage&&lookup.ask(question,{projectId:snap.project.id,taskId,itemId:node.itemId},quote);
+      if(read){
+        const answer=await read;reply(answer.text);setQuestion('');setAnchor(undefined);setAsking(false);
+        return;
+      }
+      lookup.clear();
+      if(!analyze){setError('可以手动填写研究结论，或在桌面端连接 Agent。');return;}
       const source=[node.itemId?'':(snap.tasks[taskId]?.inputs??[]).map(input=>input.text).join('\n'),edit?form.information:current.information,
         current.conclusion && '已确认的旧结论：'+current.conclusion,usePassage&&quote&&'选中的原文：'+quote,usePassage&&question&&'问题：'+question].filter(Boolean).join('\n\n').slice(0,16000);
-      const reply=await analyze({goal:goal.slice(0,2500),information:source,taskId,itemId:node.itemId,projectId:snap.project.id});
-      setAnalysis(reply);setAnchor(undefined);setAsking(false);if(!usePassage)setQuote('');
+      const information=usePassage?await toolContext(api,question,source,16000,snap.project.id):source;
+      const researched=await analyze({goal:goal.slice(0,2500),information,taskId,itemId:node.itemId,projectId:snap.project.id});
+      setAnalysis(researched);setAnchor(undefined);setAsking(false);if(!usePassage)setQuote('');
       setQuestion('');
     } catch(cause){setError(cause instanceof Error?cause.message:'研究没有完成');}
     finally {lock.current=false;setBusy(false);}
@@ -182,11 +186,10 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
         {section('交付物','box',current.deliverable,'deliverable')}
       </div>
       </>}
-      <InlineAnswers assistant={assistant}/>
       {anchor&&<div className={'qp-passage'+(asking?' is-open':'')} style={{top:anchor.top,left:`clamp(0px, ${anchor.left}px, 100% - var(--qp-passage-width))`}}>
         {asking?<form onSubmit={event=>{event.preventDefault();if(question.trim())void research(true);}}>
-          <q>{quote}</q><input ref={inputRef} aria-label="询问选中文字" autoFocus value={question} maxLength={1200} onChange={event=>setQuestion(event.target.value)} placeholder="想了解什么？"/>
-          <button type="submit" aria-label="发送提问" className="qp-btn primary" disabled={assistant.busy||busy||!question.trim()}><Icon name="plane" size={16}/></button>
+          <q>{quote}</q><input aria-label="询问选中文字" autoFocus value={question} maxLength={1200} onChange={event=>setQuestion(event.target.value)} placeholder="想了解什么？"/>
+          <button type="submit" aria-label="发送提问" className="qp-btn primary" disabled={busy||!question.trim()}><Icon name="plane" size={16}/></button>
           <button data-qd-dismiss type="button" className="qp-icon" aria-label="关闭提问" onClick={hideQuestion}><Icon name="close" size={15}/></button></form>
           :<button type="button" className="qp-btn" onClick={()=>setAsking(true)}><Icon name="message" size={15}/>讨论这段</button>}
       </div>}
@@ -211,6 +214,6 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
     </>}
     {edit && changesAcceptance && <p className="qp-muted">更新验收要求后，旧成果可在历史中查看，这项任务需要重新验收。</p>}
     {edit && <div className="qp-actions qp-task-foot"><button type="button" className="qp-btn primary" disabled={busy||!api.updateProjectPlanning} onClick={()=>void save()}>确认保存</button><button type="button" className="qp-btn" onClick={()=>{setEdit(false);close?.();}}>取消</button></div>}
-    {error && <p className="qp-error" role="alert">{error}</p>}
+    {(error||replyText) && <p className={error?'qp-error':undefined} role={error?'alert':'status'}>{error||replyText}</p>}
   </article>;
 }

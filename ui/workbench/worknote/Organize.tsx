@@ -1,10 +1,9 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../../../src/components/chat/WorkspaceAssistant';
+import {writingSources} from '../../../src/state/workspaceChat';
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
-import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {createStudio,linkStudioProject,submitStudio,studioJob} from '../../../src/data/studioStore';
 import {studioIntents} from '../../../src/data/studioIntents';
@@ -57,8 +56,6 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
  const project=dir.projects.find(p=>p.id===scopeKey(membership?.owner));
  const tasks=membership?.owner?dir.tasks.filter(t=>inScope(t,membership.owner)):[];
  const parent=membership?.owner?.project;
- const field=useRef<HTMLTextAreaElement>(null);
- const assistant=useWorkspaceAssistant({id:'organize:'+requestId,area:'note',field,origin:{noteId:note?.id,projectId:parent}});
  const selected=project?[project.group,project.title].filter(Boolean).join(' / '):parent?'项目不可用':'个人笔记';
  const current=async()=>{
     if(!note)return;
@@ -89,8 +86,7 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
  }
  const active=kind;
  async function submit(){
-   if(lock.current||assistant.busy)return;
-   if(assistant.requiresLocalHandling(more)&&assistant.ask(more)){change('');warn('');return;}
+   if(lock.current)return;
    lock.current=true;wait(true);warn('');
    try{
      const original=await current();
@@ -134,15 +130,14 @@ export function Organize({kind:initial,note,text='',clips,scope,close,openNote,f
       {(kind==='briefing'?['关键成果','进展与风险','待决事项','下期行动']:['阶段目标','里程碑','责任与依赖','验收清单']).map((s,i)=><span key={s}><b>0{i+1}</b>{s}</span>)}
      </div>}
      {note&&<div className="qdw-existing"><Icon name="document" size={15}/><span>{note.title}</span><label><input type="checkbox" checked={copy} onChange={e=>copyAs(e.target.checked)} disabled={busy}/>另存一篇</label></div>}
-     <InlineAnswers assistant={assistant}/>
-     <textarea ref={field} rows={3} aria-label="成稿要求" placeholder={hint[kind]} maxLength={6000} value={more} onChange={e=>change(e.target.value)} disabled={busy}/>
+     <textarea rows={3} aria-label="成稿要求" placeholder={hint[kind]} maxLength={6000} value={more} onChange={e=>change(e.target.value)} disabled={busy}/>
      <div className="qdw-organization">
        <button disabled={busy} onClick={()=>selectProject(true)} type="button" aria-label="选择成稿项目"><Icon name="folder" size={15}/><span>{auto?'新建项目':selected}</span><Icon name="chevron-down" size={12}/></button>
        {auto?<input aria-label="新项目名称" value={projectName} onChange={e=>rename(e.target.value)} maxLength={56} placeholder="新项目名称" disabled={busy}/>:!!tasks.length&&kind!=='study'?<small>已完成 {tasks.filter(t=>t.done).length} / {tasks.length} 项任务</small>:null}
      </div>
      {issue&&<p role="alert">{issue}</p>}
    </div>
-   <footer><small>{copy?'保留原篇，单独编辑新稿':note?'先预览，采纳后再更新正文':'保留你的原话，先看初稿'}</small><button type="button" disabled={busy||assistant.busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
+   <footer><small>{copy?'保留原篇，单独编辑新稿':note?'先预览，采纳后再更新正文':'保留你的原话，先看初稿'}</small><button type="button" disabled={busy} onClick={()=>void submit()}>{busy?'准备中…':'起草'+editionNames[kind]}<Icon name="arrow-right" size={15}/></button></footer>
  </ModalDialog>
  {choose&&<div className="qd-writing"><Projects current={membership||{refs:[]}} skip={note?.id} close={()=>selectProject(false)} save={v=>{assign(v);remember(prev=>prev&&{...prev,link:v});automatic(false);selectProject(false)}}/></div>}
  </>,document.body);

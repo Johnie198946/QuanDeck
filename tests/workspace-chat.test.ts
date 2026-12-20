@@ -7,6 +7,7 @@ import {newTripDay,newTripItem} from '../src/data/tripPlan';
 import {analysisNoteId} from '../src/data/projectAnalysisIdentity';
 import {cardEvidence,chatDocument,flightEvidence} from '../src/data/projections/chatCards';
 import {fencedBlock} from '../src/data/sentenceCards';
+import {interleaveAnswers} from '../src/data/chat/transcript';
 import {chatTripBrief} from '../src/data/chat/travel';
 import {chatQuery,periodFor,scheduleDraft} from '../src/data/chat/query';
 import {routesToWorkspace,workspaceIntent,localCommand,bindCall,sourceRequest,reportWithDraft,matchingTools} from '../src/data/chat/commands';
@@ -77,6 +78,13 @@ for(const phrase of ['我在河边看到一只猫','给我一份旅行计划，�
   assert.equal(localCommand('请查一下香港到札幌的航班，想去北海道玩8天',undefined)?.tool,'flights');
   assert(routesToWorkspace('查一下我的旧行程，看看上次去日本的航班','note'));
 }
+for(const phrase of ['帮我修改头像组件的布局，说明如何配置权限','帮我搜索网页上的景点','把上周工作总结改成红色版式',
+  '改写这句话：“打开个人资料”','帮我润色以下说明：如何关闭桌面通知','请按照批注修改交付物','翻译“新建任务”']){
+  for(const area of ['note','project','task'] as const)assert.equal(workspaceIntent(phrase,area,false),undefined,phrase);
+}
+assert.equal(localCommand('搜索《关闭桌面通知》',undefined),undefined);
+assert.equal(localCommand('打开笔记《删除项目》',undefined)?.tool,'viewNote');
+assert.equal(localCommand('用刚才的参考规划旅行',undefined)?.tool,'travel');
 assert(!routesToWorkspace('新建任务「建模」','project'));
 assert(!routesToWorkspace('给这篇笔记追加一段话','note'));
 assert.equal(localCommand('不要改名，只查看我的资料',undefined),undefined);
@@ -338,4 +346,14 @@ assert.equal(savedReports(storage).length,1);
 assert.equal(savedReports(storage,true).length,2);
 assert.match(savedReports(storage)[0].body,/更换纸张/);
 assert.deepEqual(data,untouched);
+{
+  const activity=[{id:'before',at:'9:00'},{id:'last',at:'2026-12-20T12:00:00+08:00'}];
+  const pair=[{id:'user',at:'2026-12-20T02:00:00Z',after:'last'},{id:'reply',at:'2026-12-20T02:00:01Z',after:'last'}];
+  assert.equal(interleaveAnswers(activity,[]),activity);
+  assert.deepEqual(interleaveAnswers(activity,pair),[...activity,...pair]);
+  const next={id:'next',at:'10:05'};
+  assert.deepEqual(interleaveAnswers([...activity,next],pair),[...activity,...pair,next]);
+  assert.deepEqual(interleaveAnswers([next],pair),[next]);
+  assert.equal(activity.length,2);
+}
 console.log('workspace Chat scopes, history, drafts, commands, settings and untrusted replies passed');

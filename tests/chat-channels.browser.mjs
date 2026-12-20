@@ -161,15 +161,17 @@ try{
     assert.equal((await requests()).length,home?4:5);
     if(!home){
       const lookup=async text=>{
-        const count=await page.locator('.qchat-turn').count();
+        await page.locator('.qds-compose button[aria-label="发送"]').waitFor();
+        const count=await page.locator('.qds-turn').count();
         await next.fill(text);await next.press('Enter');
-        const turn=page.locator('.qchat-turn').nth(count);
+        const turn=page.locator('.qds-turn').nth(count);
         await turn.waitFor();
         return turn;
       };
       const history=await lookup('根据以前的旅行记录写一份研究报告');
       await history.getByText('已核对本轮资料',{exact:true}).waitFor();
       assert.deepEqual(await page.evaluate(()=>window.historyRequests[0].channels),['research']);
+      assert.equal(await page.locator('dialog[open]').count(),0);
       const rewrite=await lookup('把刚才的研究报告改成工作汇报');
       await rewrite.getByText('已核对本轮资料',{exact:true}).waitFor();
       const [first,second]=await page.evaluate(()=>window.historyRequests);
@@ -185,15 +187,15 @@ try{
       assert.deepEqual(await page.evaluate(()=>window.historyRequests[2].history),[]);
       assert.equal(await picker.inputValue(),'');
       const local=await lookup('仅本机，查看之前的旅行记录');
-      await local.locator('.qchat-answer').waitFor();
-      assert.equal(await local.locator('.qchat-byline span').first().textContent(),'本机');
+      await local.locator('.qds-answer').waitFor();
+      assert.equal(await local.locator('.qds-author b').first().textContent(),'本机');
       assert.equal(await page.evaluate(()=>window.historyRequests.length),3);
       assert.equal((await requests()).length,5);
       assert.equal((await read()).body,initial.body);
     }
     await page.reload();
     await nav.waitFor();
-    assert.equal((await read()).studio.turns.at(-1).channel,'management');
+    assert.equal((await read()).studio.turns.filter(turn=>!turn.workspace).at(-1).channel,'management');
     if(home){
       // Keep the work edition intact. Start a trip from the same field and
       // exercise the exact transition from ticket details back to discovery.
@@ -245,11 +247,13 @@ try{
       await picker.selectOption('travel');
       await capture.fill('仅本机，查看之前的旅行记录');
       await capture.press('Enter');
-      await page.locator('.qchat-turn .qchat-answer').last().waitFor();
-      assert.equal(await page.locator('.qchat-turn .qchat-byline span').first().textContent(),'本机');
+      await page.locator('.qds-turn .qds-answer').last().waitFor();
+      assert.equal(await page.locator('.qds-turn .qds-author b').first().textContent(),'本机');
       assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
       assert.equal((await requests()).length,0);
-      assert.equal((await read()).studio.turns.length,0);
+      const localTurns=(await read()).studio.turns;
+      assert.equal(localTurns.length,1);
+      assert.deepEqual(localTurns[0].workspace,{localOnly:true});
     }
     await page.close();
   }

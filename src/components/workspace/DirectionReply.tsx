@@ -1,5 +1,4 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
-
+import {useFormQuestion} from '../chat/useFormQuestion';
 import {captureSpokenExperience} from '../../data/experienceEvidence';
 import { useId, useRef, useState } from 'react';
 import type { IdeaPlan } from '../../data/types';
@@ -42,6 +41,9 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
     } catch { /* The editor also works with in-memory drafts. */ }
     return rejectedDirectionDraft(scoped) ?? emptyDraft();
   });
+  const question=useFormQuestion(key,'project');
+  const [reading,setReading]=useState<{key:string;id:string;summary:string;provider:string;previous?:string}>();
+  const shown=reading?.key===key&&reading.previous===latest?.id&&active?.status!=='running'?reading:undefined;
   const [error, setError] = useState(''), [sent, setSent] = useState('');
   const [sentQuestion, setSentQuestion] = useState<{ text: string; previousReply?: string }>();
   const [busy, setBusy] = useState(false), [source, setSource] = useState('');
@@ -69,15 +71,25 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
   const noDiscussionAction = executionUnderway && latest?.source === 'agent' && !latest.open.length &&
     !latest.proposed?.length && !pendingRequest && !waiting;
   const latestText = draft.text.trim();
-  const field=useRef<HTMLTextAreaElement>(null);
-  const assistant=useWorkspaceAssistant({id:key,area:'project',field,origin:{projectId:snap.project.id,taskId:plan.taskId,
-    agentConnectionId:(active?.runtime?.connection??snap.runtimeConnections?.[discussionAgentId])?.connectionId}});
-  const canSend = !assistant.busy && !uncertain && !busy && !waiting && !pendingRequest && hasDiscussionText(latestText);
+  const canSend = !uncertain && !busy && !waiting && !pendingRequest && hasDiscussionText(latestText);
   const send = async () => {
     if (!canSend || sending.current) return;
-    if (!retry && assistant.ask(latestText,latest?.summary||plan.title)) {
-      remember(emptyDraft());setError('');setSent('');return;
+    const response=!retry&&question.ask(latestText,{projectId:snap.project.id,taskId:plan.taskId,
+      agentConnectionId:(active?.runtime?.connection??snap.runtimeConnections?.[discussionAgentId])?.connectionId},
+      latest?.summary||plan.title);
+    if(response){
+      sending.current=true;setBusy(true);setError('');setSent('');
+      try{
+        const answer=await response;
+        setReading({key,id:answer.id,summary:answer.text,provider:answer.reply.provider||'本机',previous:latest?.id});
+        setSentQuestion(undefined);
+        setDraft(emptyDraft());
+        try{sessionStorage.removeItem(key)}catch{/* in-memory draft cleared */}
+      }catch(e){setError(e instanceof Error?e.message:'无法读取记录，输入已保留。')}
+      finally{sending.current=false;setBusy(false)}
+      return;
     }
+    question.clear();setReading(undefined);
     if (!agent) { setSetup(true); return; }
     const runtime = api as typeof api & Partial<RuntimeCommands>;
     const profile = configured.find(record => (record.agentId || record.tool) === agent.id);
@@ -108,8 +120,9 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
     } catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法核对发送状态'); }
     finally { sending.current = false; setBusy(false); }
   };
-  const answeredBy = latest && snap.agents.find(item => item.id === latest.agentId)?.name;
-  const replyLabel = latest?.source === 'manual' ? '已记录的讨论结论' : latest?.source === 'sample' ? '示例回复' : 'AI 回复';
+  const displayed=shown||latest;
+  const answeredBy = shown?.provider || latest && snap.agents.find(item => item.id === latest.agentId)?.name;
+  const replyLabel = shown ? '回复' : latest?.source === 'manual' ? '已记录的讨论结论' : latest?.source === 'sample' ? '示例回复' : 'AI 回复';
   return <div role="form" className="qd-direction-reply" aria-label="方案意见">
     <div className="qd-direction-reply-inner">
       <div className="qd-direction-reply-label"><label htmlFor={id}><Icon name="message" size={16} />{section ? '讨论「' + section.title + '」' : latest ? '继续讨论方案' : '和 AI 讨论方案'}</label>
@@ -119,17 +132,16 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
           {sourceSession?.source && <button type="button" className="qd-link" onClick={() => openSourceSession(sourceSession.id)}>完整对话<Icon name="external" size={12} /></button>}
         </div>
       </div>
-      {latest && <section aria-live="polite" aria-label={replyLabel} key={latest.id} className="qd-direction-inline-answer">
-        <strong>{waiting && latest.source === 'agent' ? '上一条 AI 回复' : replyLabel}{answeredBy && <small> · {answeredBy}</small>}</strong>
-        <div className="qd-direction-answer-text" tabIndex={0}><MarkdownMessage text={latest.summary} runId={replySession?.runtime?.runId ?? ''} /><ConclusionMedia plan={plan} result={latest} /></div>
+      {displayed && <section aria-live="polite" aria-label={replyLabel} key={displayed.id} className="qd-direction-inline-answer">
+        <strong>{waiting && latest?.source === 'agent' ? '上一条 AI 回复' : replyLabel}{answeredBy && <small> · {answeredBy}</small>}</strong>
+        <div className="qd-direction-answer-text" tabIndex={0}><MarkdownMessage text={displayed.summary} runId={shown?'':replySession?.runtime?.runId ?? ''} />{!shown&&latest&&<ConclusionMedia plan={plan} result={latest} />}</div>
       </section>}
       {noDiscussionAction && <p className="qd-direction-next-step">方案已确认，本条无需回复。可在「任务」查看执行进度。</p>}
       {sentQuestion && sentQuestion.previousReply === latest?.id && <p className="qd-direction-own-question"><strong>你</strong> {sentQuestion.text}</p>}
       {scoped?.runtime?.submissionIssue && <p className="qd-direction-sent" role="status">这次回复未同步到当前方案。{scoped.source && <button type="button" className="qd-link" onClick={() => openSourceSession(scoped.id)}>查看原回复</button>}</p>}
       <DiscussionMemory session={displayedSession} planId={plan.id} scope={scope} />
       {waiting && <p className="qd-direction-sent" role="status">{snap.agents.find(item => item.id === active?.agentId)?.name || 'AI'} 正在回复…</p>}
-      <InlineAnswers assistant={assistant}/>
-      <form className="qd-direction-reply-line" onSubmit={event => { event.preventDefault(); void send(); }}><textarea ref={field} id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
+      <form className="qd-direction-reply-line" onSubmit={event => { event.preventDefault(); void send(); }}><textarea id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
         placeholder={pendingRequest ? '请先处理上方的请求…' : latest ? '继续追问或补充意见…' : '写下你想讨论的问题…'} value={draft.text}
         onChange={e => { remember({ text:e.target.value, messageId:crypto.randomUUID() }); setSent(''); setError(''); if (!uncertain) { setRecovery(undefined); setSource(''); } }}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />

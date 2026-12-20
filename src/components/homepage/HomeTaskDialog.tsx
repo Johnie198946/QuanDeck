@@ -10,9 +10,9 @@ import {compactTaskExcerpt,readTaskBriefFields} from '../../data/taskBriefFields
 import {DialogCloseButton, ModalDialog} from '../ui/ModalDialog';
 import './home-task-dialog.css';
 
-export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',onCreated,onClose}:{
+export function HomeTaskDialog({projects,initialProject,projectLocked=false,materials,initialPlan='',initialTitle='',fromAgent,onCreated,onClose}:{
   projects:Snapshot[];initialProject?:string;projectLocked?:boolean;
-  materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;onCreated?:(taskId:string,project:string)=>void;onClose:()=>void;
+  materials?:ProjectTaskSource[];initialPlan?:string;initialTitle?:string;fromAgent?:boolean;onCreated?:(taskId:string,project:string)=>void;onClose:()=>void;
 }) {
   const {api,refreshProjects,toast}=useWorkdeck();
   const projectFocus=useRef<HTMLSelectElement>(null);
@@ -41,7 +41,7 @@ export function HomeTaskDialog({projects,initialProject,projectLocked=false,mate
     if(pending.current || !canContinue || !title.trim())return;
     pending.current=true;setBusy(true);setError('');
     try{
-      if(fields.plan.length>6000)throw Error('计划超过 6000 字，请缩短后保存。');
+      if(fromAgent&&fields.plan.length>6000)throw Error('计划超过 6000 字，请缩短后保存。');
       const refs=materials?.filter((_,i)=>fields.background.includes(excerpts[i])).map(item=>item.fingerprint);
       const brief=readTaskBriefFields({...fields,
         ...(refs?.length && {materialRefs:refs}),

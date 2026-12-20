@@ -11,6 +11,5 @@ export async function openProjectReading(page,title){
   }else await open(true);
   await field.fill('打开笔记《'+title+'》');
   await field.press('Enter');
-  await chat.locator('.qchat-turn').last().getByRole('button',{name:'打开笔记'}).click();
   await chat.waitFor({state:'detached'});
 }

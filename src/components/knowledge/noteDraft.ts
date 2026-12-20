@@ -39,6 +39,7 @@ type Draft = {
 };
 type DraftView = Draft & { dirty: boolean; saving: boolean; error?: string; conflict?: KnowledgeNote; saved?: KnowledgeNote };
 export interface DraftSession {
+  prepareQuestion?:import('../../state/assistantThread').PrepareWorkspace;
   activeVisit?: string;
   noteId: string;
   scratchKey: string;

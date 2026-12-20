@@ -1,5 +1,5 @@
 import {useRef,useState,type ReactNode} from 'react';
-import {DialogCloseButton,ModalDialog} from '../ui/ModalDialog';
+import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {toolLabels,type ToolCall} from '../../data/chat/catalog';
 import {saveNoteAction,type SavedAction} from '../../state/chatActions';
 import {createStudio,submitStudio} from '../../data/studioStore';
@@ -7,7 +7,6 @@ import {noteFormats} from '../../data/studioIntents';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import type {KnowledgeNote} from '../../data/knowledgeNotes';
 import {blankNote} from '../knowledge/noteDraft';
-import {Icon} from '../ui/Icon';
 
 export function Review({title,children,close,confirm='确认保存',run}:{
   title:string;children:ReactNode;close:()=>void;confirm?:string;run:()=>Promise<void>;
@@ -20,32 +19,23 @@ export function Review({title,children,close,confirm='确认保存',run}:{
     try{await run()}catch(e){report(e instanceof Error?e.message:'未能保存，请重试。')}
     finally{setBusy(false);lock.current=false}
   }
-  return <ModalDialog className="qchat-form" onDismiss={close} busy={busy} aria-label={title} initialFocus="input,textarea">
-    <form onSubmit={e=>{e.preventDefault();void submit()}}>
-      <header><h2>{title}</h2><DialogCloseButton label="关闭操作" onClick={close} disabled={busy}/></header>
-      <div>{children}{issue&&<p role="alert">{issue}</p>}</div>
-      <footer><button className="qd-btn ghost" type="button" disabled={busy} onClick={close}>取消</button>
-        <button className="qr-primary-action" type="submit" disabled={busy}>{busy?'处理中…':confirm}</button></footer>
-    </form>
-  </ModalDialog>;
+  return <ConfirmDialog title={title} text="" confirmLabel={confirm} onClose={close}
+    onConfirm={()=>void submit()} error={issue} busy={busy}>{children}</ConfirmDialog>;
 }
 
 export function Choice({title,items,pick,close,empty,create}:{title:string;
   items:{id:string;title:string;detail?:string}[];pick:(id:string)=>void;close:()=>void;
   empty:string;create?:{label:string;run:()=>void};
 }){
-  const [query,search]=useState('');
-  const matches=items.filter(row=>[row.title,row.detail].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  return <ModalDialog className="qchat-form" onDismiss={close} aria-label={title} initialFocus="input">
-    <header><h2>{title}</h2><DialogCloseButton label="关闭选择" onClick={close}/></header>
-    {!!items.length&&<input type="search" aria-label="筛选列表" placeholder="按名称或内容查找" value={query} onChange={e=>search(e.target.value)}/>}
-    <div className="qchat-choices">{!matches.length&&<p>{items.length?'没有匹配项，换一个关键词。':empty}</p>}
-      {matches.map(r=><button type="button" key={r.id} onClick={()=>pick(r.id)}>
-        <span>{r.title}{r.detail&&<small>{r.detail}</small>}</span><Icon name="chevron-right" size={14}/>
-      </button>)}
-    </div>
-    {create&&<footer><button type="button" className="qr-primary-action" onClick={create.run}>{create.label}</button></footer>}
-  </ModalDialog>;
+  const [choice,choose]=useState('');
+  return <ConfirmDialog title={title} text={items.length?'':empty} onClose={close} confirmLabel="继续"
+    confirmDisabled={!choice} onConfirm={()=>choice==='new:'?create?.run():pick(choice.slice(3))}>
+    {(!!items.length||create)&&<select aria-label={title} value={choice} onChange={e=>choose(e.target.value)}>
+      <option value="">请选择</option>
+      {items.map(item=><option key={item.id} value={'id:'+item.id}>{[item.title,item.detail].filter(Boolean).join(' · ')}</option>)}
+      {create&&<option value="new:">{create.label}</option>}
+    </select>}
+  </ConfirmDialog>;
 }
 
 export function NoteForm({call,note,projectName,id,close,saved,connected}:{call:ToolCall;connected:boolean;note?:KnowledgeNote;
@@ -85,7 +75,7 @@ export function NoteForm({call,note,projectName,id,close,saved,connected}:{call:
       onChange={e=>rename(e.target.value)} placeholder={creating?'留空时从正文取标题':'输入新标题'}/></label>}
     {draft&&<label>{creating?'笔记正文':appending?'追加内容':'想去的地点'}<textarea value={text}
       required rows={tool==='tripIdea'?2:8} maxLength={tool==='tripIdea'?150:creating?6000:50000} onChange={e=>edit(e.target.value)}/></label>}
-    {creating&&connected&&<label className="qchat-write">
+    {creating&&connected&&<label>
       <input type="checkbox" checked={compose} onChange={e=>generate(e.target.checked)}/>保存后请默认 Agent 生成{format||'正文'}
     </label>}
     {creating&&(text.length+title.length>5900)&&<p>本次可保存 6000 字，含标题。当前正文 {text.length} 字。</p>}

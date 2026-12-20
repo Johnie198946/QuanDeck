@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { WorkspaceAssistantProvider } from '../src/components/chat/WorkspaceAssistant';
 import { Workspace } from '../src/components/workspace/Workspace';
 import { WorkdeckProvider, useWorkdeck } from '../src/state/WorkdeckContext';
 import { SampleWorkdeckDataSource } from '../src/data/repository';
@@ -32,6 +33,13 @@ const sectionThread = params.has('sectionThread');
 const sectionThreadId = 'reading-section-session';
 const sectionAgent = plan.discussion!.agentId!;
 const sectionId = plan.draft.sections[0].id;
+// In this isolated fixture it is the fake sender, not a real configured tool,
+// that accepts messages and simulates a retryable failure.
+if(params.get('reply')==='1'){
+  snapshot.runtimeConnections={...snapshot.runtimeConnections,[sectionAgent]:{
+    connectionId:'isolated-direction',tool:'codex',projectPath:'/fixture',capabilities:{dispatch:true}
+  }};
+}
 if (sectionThread) {
   if (params.has('unavailable')) snapshot.agents.find(item => item.id === sectionAgent)!.custom = false;
   const source = {connectionId: 'fixture-section', sessionId: 'fixture-section-thread', tool: 'codex' as const};
@@ -42,7 +50,7 @@ if (sectionThread) {
     taskId:plan.taskId, dispatchPhase:'acknowledged', status:'waiting_reply', startedAt:snapshot.now, lastActivity:snapshot.now,
     tokens:null, rounds:[], subAgents:[], step:null, source, runtime:{ dispatchId:'section-dispatch', purpose:'discussion',
       projectId:snapshot.project.id, taskId:plan.taskId, planId:plan.id, scope:sectionId,
-      connection:{connectionId:source.connectionId, tool:'codex', projectPath:'/fixture'}, sequence:1, eventIds:[],
+      connection:{connectionId:source.connectionId, tool:'codex', projectPath:'/fixture',capabilities:{dispatch:!params.has('unavailable')}}, sequence:1, eventIds:[],
       context:{taskTitle:'单节讨论',prompt:'',capturedAt:snapshot.now,planVersion:plan.draftVersion} } };
 }
 if (params.has('planRequest') && sectionThread) {
@@ -125,11 +133,12 @@ if (fault === 'agent') source.setDiscussionAgent = async () => { await delay(); 
 if (fault === 'split') source.generateDrafts = async () => { await delay(); throw new Error('拆分草稿读取失败（隔离故障）'); };
 if (fault === 'attachment') source.setTaskAttachments = async () => { await delay(); throw new Error('附件关联失败（隔离故障）'); };
 function Preview() {
-  const { openWorkspace } = useWorkdeck();
+  const { openWorkspace,projectSnapshots } = useWorkdeck();
   useEffect(() => { openWorkspace(plan.taskId, { view: 'plan', planId: plan.id, pane: 'main', focus: true }); }, []);
-  return <div className="qd-app qd-focused-workbench" style={params.has('container') ? { width: Number(params.get('container')), maxWidth: '100%', margin: 'auto' } : undefined}>
+  return <WorkspaceAssistantProvider projects={projectSnapshots} openSource={()=>{throw Error('Unexpected navigation')}} navigate={()=>{throw Error('Unexpected destination')}}>
+  <div className="qd-app qd-focused-workbench" style={params.has('container') ? { width: Number(params.get('container')), maxWidth: '100%', margin: 'auto' } : undefined}>
     <header style={{ height: 64, flex: 'none', display: 'flex', alignItems: 'center', paddingInline: 24, borderBottom: '1px solid var(--qd-line)' }}>QuanDeck · 隔离方向验收</header>
     <main className="qd-grid has-ws is-focus"><div className="qd-col qd-col-ws"><Workspace /></div></main>
-  </div>;
+  </div></WorkspaceAssistantProvider>;
 }
 createRoot(document.getElementById('root')!).render(<WorkdeckProvider source={source} fallback={<p>读取隔离资料…</p>}><Preview /></WorkdeckProvider>);

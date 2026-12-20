@@ -63,7 +63,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
  const channel=editionChannel(action)??extras.channel;
  const reuse=usesLastAnswer(question);
- const complete=studio.turns.filter(t=>t.result&&!t.error&&!t.stopped);
+ const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped);
  const replies=complete.filter(t=>!t.work||(t.work.owner||'')===scopeKey(owner)&&t.work.refs.every(k=>refs.some(r=>r.key===k)));
  const prior=reuse&&replies.at(-1)===complete.at(-1)?replies.at(-1):undefined;
  // A visible edit can precede autosave. Once adopted, the current paper wins.
@@ -152,6 +152,7 @@ export function makeOffer(input:WorkInput,result:WorkAnswer,turnId:string):WorkO
  return {id:turnId,data,additional:additional.length?additional:undefined,to};
 }
 export function turnOffer(t:StudioTurn,p:Paper):WorkOffer|undefined{
+ if(t.workspace&&!t.workspaceContent)return;
  const result=t.result;
  if(!result)return;
  if(t.work?.offer)return t.work.offer;

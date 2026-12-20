@@ -1,4 +1,4 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+import {useFormQuestion} from '../chat/useFormQuestion';
 import {readableHtmlFeedback} from '../../data/htmlAnnotationFeedback';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
 import { deliveryReview, directAcceptanceCommand, isApprovalReply } from '../../data/deliveryReview';
@@ -74,10 +74,11 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     return saved.text ? saved : null;
   });
   const [composerOpen, setComposerOpen] = useState<boolean | null>(null);
+  const question=useFormQuestion(draftKey);
   const busy = useRef(false);
   const [screenshots,setScreenshots]=useState<File[]>([]);
   const [sending, setSending] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; answer?: boolean } | null>(null);
   const { target, reason } = resultReplyTarget(snapshot, taskId, entry);
   const recovered = rejectedResultReply(snapshot, target);
   const draft:Draft = edited ?? (recovered && {...recovered,wireText:recovered.text,text:readableHtmlFeedback(recovered.text)}) ?? {text:'',messageId:''};
@@ -106,9 +107,6 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const delivered = '修改意见已送达 ' + agent + ' 的原会话';
   const retrying = !!draft.messageId && (feedback?.error || draft.messageId === recovered?.messageId);
   const formRef = useRef<HTMLFormElement>(null);
-  const field=useRef<HTMLTextAreaElement>(null);
-  const assistant=useWorkspaceAssistant({id:draftKey,area:'task',field,origin:{projectId:snapshot.project.id,taskId,
-    itemId:entry.record.itemId,agentConnectionId:session?.runtime?.connection?.connectionId||snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId}});
   const notifySending=monitor?.setSending;
   useEffect(()=>{notifySending?.(sending);return ()=>notifySending?.(false);},[sending,notifySending]);
   const frozenWire=draft.messageId && (draft.wireText || draft.messageId===recovered?.messageId && draft.text);
@@ -137,10 +135,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || assistant.busy || (!recipient && !approving) || !hasFeedback) return;
-    if(!draft.messageId&&!approving&&!annotationText&&!monitor?.marks&&!screenshots.length&&!draft.attachments?.length&&assistant.ask(draft.text,entry.record.title)){
-      edit('');setFeedback(null);return;
-    }
+    if (busy.current || (!recipient && !approving) || !hasFeedback) return;
     busy.current = true;
     setSending(true);
     setFeedback(null);
@@ -157,6 +152,18 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
         return;
       }
       if (!recipient) return;
+      const response=!draft.messageId&&!annotationText&&!monitor?.marks&&!screenshots.length&&!draft.attachments?.length&&
+        question.ask(draft.text,{projectId:snapshot.project.id,taskId,itemId:session?.runtime?.workItemId,
+          agentConnectionId:session?.runtime?.connection?.connectionId},entry.record.title);
+      if(response){
+        const answer=await response;
+        const stored=readDraft(draftKey);
+        if(!stored.messageId&&stored.text===draft.text)storeDraft(draftKey,{text:'',messageId:''});
+        setDraft({text:'',messageId:''});
+        setFeedback({text:answer.text,answer:true});
+        return;
+      }
+      question.clear();
       const saved=await Promise.all(screenshots.map(file=>saveOutputFile(snapshot.project.id,file,true)));
       const attachments=[...(draft.attachments??[]),...saved].filter((file,index,all)=>all.findIndex(other=>other.id===file.id)===index);
       const text=wireText || '请查看附上的验收截图。';
@@ -189,7 +196,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     }
   }
 
-  if (!monitor && !annotationText && !draft.text && (received || feedback && !feedback.error)) {
+  if (!monitor && !feedback?.answer && !annotationText && !draft.text && (received || feedback && !feedback.error)) {
     if (quietReceipt) return null;
     return <>{priorComment}<p role="status" className="qd-result-sent"><Icon name="check-circle" size={15}/>{feedback && !feedback.error ? feedback.text : delivered}</p></>;
   }
@@ -203,11 +210,10 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     </section>;
   const form = <form ref={formRef} className="qd-result-reply" aria-label="回复成果" onSubmit={send}>
     {priorComment}
-    <InlineAnswers assistant={assistant}/>
     <HtmlAnnotationChips disabled={sending || !!frozenWire}/>
     {!monitor&&<label htmlFor={inputId}><Icon name="reply" size={16} />回复 {agent}</label>}
     <div className="qd-result-reply-field">
-      <textarea ref={field} id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
+      <textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
         onPaste={event=>{
           if(!monitor || !recipient?.artifactId || draft.messageId)return;
           const files=taskInputClipboardFiles(event.clipboardData);
@@ -232,7 +238,7 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
         onClick={()=>setScreenshots(current=>current.filter((_,i)=>i!==index))}>{file.name} ×</button>)}
     </div>}
     {(monitor || annotationText)&&feedbackOverflow(wireText)&&<MonitorFeedbackMeter text={wireText} frozen={!!frozenWire}/>}
-    <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : monitor ? 'qd-visually-hidden' : ''}>
+    <div role={feedback?.error ? 'alert' : 'status'} className={feedback?.error ? 'is-error' : monitor && !feedback?.answer ? 'qd-visually-hidden' : ''}>
       {sending ? '正在把修改意见发给 ' + agent + ' 的原会话…' :
         feedback?.text || (recovered && recovered.messageId === draft.messageId ? '修改意见已保存，等待发送到原会话。' : !target ? reason : '')}
     </div>

@@ -22,6 +22,7 @@ export interface ProjectChatQuote {
 }
 
 export interface ChatReply {
+  workspace?:boolean;
   source: 'local' | 'desktop' | 'browser';
   sourceConnectionId?: string;
   restoredSession?: boolean;
@@ -34,6 +35,7 @@ export interface ChatReply {
 }
 
 export interface ProjectChatTurn {
+  workspace?:import('./chat/catalog').WorkspaceScope;
   channel?: import('./chat/channels').ChatChannel;
   id: string;
   attempt: string;

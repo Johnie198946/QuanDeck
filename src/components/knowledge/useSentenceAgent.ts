@@ -1,3 +1,6 @@
+import {useFormQuestion} from '../chat/useFormQuestion';
+import {useWorkdeck} from '../../state/WorkdeckContext';
+import {toolContext} from '../../state/workspaceChat';
 import {useEffect,useRef,useState} from 'react';
 import {probeStudioLinks} from '../../data/studioStore';
 import {desktopHost} from '../../integration/desktop';
@@ -14,6 +17,9 @@ const match=(a:string,b:string)=>a.trim()===b.trim();
 export function useSentenceAgent({previous,source,local,context,autoStart,warn,onLocalImage}:Input){
   const host=typeof window!=='undefined'?desktopHost():undefined;
   const connected=!!host?.composeSentence;
+  const {api}=useWorkdeck();
+  const lookup=useFormQuestion(source,'note');
+  const [notice,show]=useState('');
   const [automatic,choose]=useState(previous?!!previous.design:connected);
   const [draft,set]=useState(previous?.design?previous:undefined);
   const [prior,keep]=useState<SentenceFields>();
@@ -57,8 +63,18 @@ export function useSentenceAgent({previous,source,local,context,autoStart,warn,o
     recover('');warn('');
     try{
       const patch=automatic&&ready&&!pictures?change.trim():'';
+      show('');
+      const response=patch&&lookup.ask(patch,{},source,true);
+      if(response){
+        const result=await response;
+        if(job.current===event){show(result.text);request('')}
+        return;
+      }
+      lookup.clear();
+      const input=patch?await toolContext(api,patch,context||'',4000):context;
+      if(job.current!==event)return;
       const reply=await host.composeSentence({
-        requestId,text:source,mode:pictures?'pictures':'design',context:context||undefined,
+        requestId,text:source,mode:pictures?'pictures':'design',context:input||undefined,
         prior:patch||pictures?preview?.design:undefined,change:patch||undefined,
         layout:pictures&&!automatic?templates[local.template].name:undefined,
       },links=>probeStudioLinks(links,()=>job.current!==event));
@@ -98,5 +114,5 @@ export function useSentenceAgent({previous,source,local,context,autoStart,warn,o
     return ()=>{live=false;stop(true)};
   },[]);
   const undo=prior&&match(prior.text,source)?()=>{keep(ready);set(prior);edit(false);request('');warn('')}:undefined;
-  return {interim,useDraft,connected,automatic,switchMode,edit,editing,ready,preview,change,request,set,name,running,run,raw,stop,undo};
+  return {notice,interim,useDraft,connected,automatic,switchMode,edit,editing,ready,preview,change,request,set,name,running,run,raw,stop,undo};
 }

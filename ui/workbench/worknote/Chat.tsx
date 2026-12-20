@@ -1,5 +1,4 @@
-import type {Assistant} from '../../../src/components/chat/WorkspaceAssistant';
-import {Fragment,useRef} from 'react';
+import {useRef} from 'react';
 import {useReplyScroll} from '../studio/useReplyScroll';
 import {ChannelPicker} from '../studio/ChannelPicker';
 import type {ChatChannel} from '../../../src/data/chat/channels';
@@ -25,10 +24,9 @@ import {type Note,type Offer,type Quote,type WorkLink,blockName} from './model';
 import {WritingTools} from './WritingTools';
 import {Visual} from './Media';
 
-export type ChatDraft={text:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote};
+export type ChatDraft={text:string;retry?:string;channel?:ChatChannel;remarks?:WorkRemark[];lens?:StudyLens;action?:WorkAction;quote?:Quote};
 type Inputs={
  suggested?:ChatChannel;
- assistant:Assistant;
  n:Note;organize:()=>void;go:(id:string)=>void;draft:ChatDraft;update:(d:ChatDraft)=>void;hide:()=>void;pin:(id?:string)=>void;
  link:(l:WorkLink[])=>void;open:(m:DialogType)=>void;omit:(key:string)=>void;
  hidden:boolean;preview:(o:Offer)=>void;locate:(o:Offer)=>void;send:(draft:ChatDraft,reference?:NoteReference)=>void;
@@ -84,28 +82,27 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
      <I n={done?'check-circle':previewing?'arrow-right':'chevron-right'} size={17}/></button>}
     {!typing&&last&&action==='research'&&!!info?.links.length&&<button className="follow" onClick={()=>p.pick('table')}><I n="table" size={14}/>整理成对比表</button>}
    </>:<p className="workIssue">{m.error==='系统分析未成功完成'?'Agent 这次没有完成回复，正文已保留。可点下方「重新生成」重试。':m.error||'上次请求未完成，原话已保留。'}</p>}
-   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,action,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
+   {!live&&!typing&&<div className="workActions"><SaveReply turn={m}/>{reply&&<CopyAction value={()=>answer}/>}<RetryAction disabled={!!job||n.locked} onRetry={()=>p.send({text:m.question,retry:m.workspace?m.id:undefined,action,channel:m.channel,quote:m.work?.quote,remarks:m.work?.remarks,lens:m.work?.lens},m.reference)}/></div>}
   </article>
  </>;
 }
 
 export function Chat(p:Inputs){
  const side=useSidebar()!;
- const {n,job,draft,update,open,assistant}=p,busy=!!job||assistant.busy,scope=n.info.refs,{action,text,quote}=draft;
- const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected,assistant.turns);
+ const {n,job,draft,update,open}=p,scope=n.info.refs,{action,text,quote}=draft;
+ const {thread,latest,jump}=useReplyScroll(n.chat.at(-1)?.id,p.hidden||side.selected);
  const hasMarks=!!draft.remarks?.length;
  const ready=hasMarks?draft.remarks!.every(r=>r.comment.trim()):!!text.trim();
- const submit=()=>{if(!busy&&ready&&!n.locked){latest();p.send(draft,side.reference)}};
+ const submit=()=>{if(!job&&ready&&!n.locked){latest();p.send(draft,side.reference)}};
  return <aside className="assistant" aria-label="批注与对话" hidden={p.hidden}>
-  <NoteSidebarHead busy={busy} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
+  <NoteSidebarHead busy={!!job} close={<Btn i="panel" label="收起侧栏" run={p.hide} cls="fold-chat"/>}
    extra={<button className="slim" onClick={()=>open('references')}><I n="attachment" size={15}/>参考项目{!!scope.length&&<b className="num">{scope.length}</b>}</button>}/>
   <div ref={thread} className="chatHistory scroll" role="tabpanel" id={side.id+'-chat'} aria-labelledby={side.id+'-tab-chat'} hidden={side.selected} tabIndex={-1}><div>
-   {!n.chat.length&&!assistant.turns.length&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
+   {!n.chat.length&&<div className="zero"><span className="emptyIcon"><I n="message" size={20}/></span>
     <b>接着这篇笔记，一起梳理</b><p>你可以先写正文。需要资料、配图或流程图时，随时在这里问。</p>
     <div className="emptyActions"><button onClick={()=>p.pick('research')}><I n="globe" size={15}/>查找资料</button>
      <button onClick={()=>open('references')}><I n="attachment" size={15}/>引用其他项目</button></div></div>}
-   {assistant.renderAfter()}
-   {n.chat.map((m,i)=><Fragment key={m.id}><Turn p={p} m={m} last={i===n.chat.length-1}/>{assistant.renderAfter(m.id)}</Fragment>)}
+   {n.chat.map((m,i)=><Turn p={p} m={m} key={m.id} last={i===n.chat.length-1}/>)}
   </div></div>
   <div className="promptArea">
    <div className="qds-work-tools"><WritingTools pick={p.pick}/>
@@ -113,7 +110,6 @@ export function Chat(p:Inputs){
       pick={channel=>{update({...draft,channel});side.field.current?.focus()}}/>}
     {jump}</div>
    <div className="composer" data-slot="prompt-box">
-    {assistant.controls}
     {side.reference&&<ReferencePreview value={side.reference} remove={()=>side.attach(undefined)}/>}
     {(!!scope.length||quote||action)&&<div className="included">
       {action&&<button title="清除工具" aria-label={'清除工具 '+brief[action]} onClick={()=>update({...draft,action:undefined})}><span>{brief[action]}</span><I n="close" size={12}/></button>}
@@ -127,11 +123,11 @@ export function Chat(p:Inputs){
      placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
-     <button type="button" className="slim" disabled={n.locked||busy} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>
-     <span className="grow"/><PromptButton className="send" stopping={busy} aria-label={busy?'停止生成':'发送'} disabled={busy?!!job?.cancelled:!ready||n.locked}
-      onClick={assistant.busy?assistant.stop:()=>job?void stopStudio(n.id):submit()}/></div>
+     <button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>
+     <span className="grow"/><PromptButton className="send" stopping={!!job} aria-label={job?'停止生成':'发送'} disabled={job?job.cancelled:!ready||n.locked}
+      onClick={()=>job?void stopStudio(n.id):submit()}/></div>
    </div>
-   <small className="demoNote">{n.pending?'确认前不会改动正文':busy?'整理中，仍可继续写作':assistant.turns.length?'跨模块问答仅保留在本次会话，可保存为笔记':'对话保存在这篇笔记里'}</small>
+   <small className="demoNote">{n.pending?'确认前不会改动正文':job?'整理中，仍可继续写作':'对话保存在这篇笔记里'}</small>
   </div>
  </aside>
 }

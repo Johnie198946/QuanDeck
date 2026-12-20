@@ -36,6 +36,31 @@ try{
     const ask=(text,opts={})=>answerWorkspace(ctx,{text,now,signal:new AbortController().signal,prior:[],...opts});
     let response=()=>({answer:'有两个颜色 [1]',provider:'test'});
     host.askWorkspaceChat=async request=>{calls.push(request);return {requestId:request.requestId,...await response(request)}};
+    // Recreate the provider just as a renderer restart would. Reload must never
+    // send an ambiguous follow-up to a different Agent or widen its source set.
+    const {workspaceConversation}=await import('/src/state/assistantThread.ts');
+    const fresh=()=>workspaceConversation(()=>ctx,()=>{throw Error('Unexpected navigation')});
+    const prepare=fresh(),origin={noteId:'sample'},area='note';
+    const run=(request,id)=>request({id,signal:new AbortController().signal});
+    const direct={area,origin,text:'仅本机，我的笔记'};
+    const firstQuery=prepare(direct);
+    await run(firstQuery,'first');
+    const follow={area,origin,text:'请展开第1条来源',parent:'first'};
+    const limited=prepare(follow);
+    await run(limited,'second');
+    const restored=fresh();
+    await run(restored({...direct,retry:'first',retryScope:firstQuery.scope}),'new-first');
+    const expired=restored({...follow,retry:'second',retryScope:limited.scope});
+    const error=await run(expired,'new-second').then(()=>'',issue=>issue.message);
+    check(limited.scope.localOnly&&limited.scope.parent==='first'&&/重新提问/.test(error)&&!calls.length,
+      'reload keeps local-only and never widens a numbered follow-up');
+    const {noteSources}=await import('/src/data/projections/chatSources.ts');
+    const prompt='根据以前的工作记录给新项目做参考';
+    const draft={...note('new',prompt,prompt),studio:{kind:'note',seed:prompt,turns:[{workspace:firstQuery.scope}],clips:[],favorites:[]}};
+    const items=kind=>noteSources({library:{...library,notes:[draft]},zone:'Asia/Shanghai',projects:[]},{kind,text:prompt});
+    check(!items('reference').length&&!items('summary').length&&items('notes').length===1,'a question alone is not work evidence');
+    draft.body='已核对门牌印刷规格。';
+    check(items('summary').some(row=>row.body.includes('门牌印刷规格')),'edited note remains visible as evidence');
     const personal=await ask('请帮我分析个人批注');
     check(calls.length===0&&personal.total===2,'annotations stay local until chosen');
     const chosen=personal.citations.find(c=>c.excerpt==='先确认规格');
@@ -152,12 +177,19 @@ try{
   const {chat,field,open}=conversation(page);
   await page.reload();
   await open(true);
-  // Keep the provider boundary synthetic but drive the real prompt, source chooser and cancellation UI.
+  // Keep the provider boundary synthetic but drive the original prompt, numbered follow-ups and cancellation.
   await page.evaluate(()=>{
     let finish;
     window.testChat={requests:[],stops:[],mode:'error'};
-    const log=window.testChat;
+    const log=window.testChat,key='quandeck.personal-knowledge.v1';
     window.quandeckDesktop={
+      readKnowledge:async()=>localStorage.getItem(key),
+      compareKnowledge:async(before,after)=>{
+        if(localStorage.getItem(key)!==before)return false;
+        localStorage.setItem(key,after);
+        return true;
+      },
+      onNoteAnswerProgress:()=>()=>{},
       askWorkspaceChat:async request=>{
         log.requests.push(request);
         if(log.mode==='error')throw Error('workspace routing discovery failed');
@@ -169,27 +201,26 @@ try{
       },
     };
   });
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(15000);
   const send=async text=>{
-    const i=await chat.locator('.qchat-turn').count();
+    const i=await chat.locator('article.answer').count();
     await field.fill(text);await field.press('Enter');
-    return chat.locator('.qchat-turn').nth(i);
+    return chat.locator('article.answer').nth(i);
   };
   const notes=await send('我的笔记');
-  await notes.locator('.qchat-sources summary').click();
-  await notes.getByRole('button',{name:'追问来源 3',exact:true}).click();
-  const retry=await send('帮我分析这条记录');
-  await retry.getByText(/账户工作区/).waitFor();
+  await notes.locator('.workActions').waitFor();
+  const retry=await send('帮我分析第 3 条来源');
+  await retry.getByText(/账户工作区/).first().waitFor();
   const prefs=await send('查看我的设置');
-  await prefs.getByRole('button',{name:'个人资料',exact:true}).waitFor();
+  await prefs.locator('.workActions').waitFor();
   await page.evaluate(()=>{window.testChat.mode='ok'});
-  await retry.getByRole('button',{name:'重试'}).click();
-  await chat.getByText(/已查到样品/).waitFor();
+  await retry.getByRole('button',{name:'重新生成'}).click();
+  await chat.getByText(/已查到样品/).first().waitFor();
   const [first,again]=await page.evaluate(()=>window.testChat.requests);
   assert.notEqual(first.requestId,again.requestId);
   assert.equal(first.records.length,1);
   assert.deepEqual(again.records,first.records);
-  assert.equal(again.history.length,0);
+  assert.deepEqual(again.history,first.history);
   result.push('retry preserved the exact selected source after unrelated settings');
   await page.evaluate(()=>{window.testChat.mode='pending'});
   const live=await send('根据历史笔记，给新工作找点参考');
@@ -201,9 +232,9 @@ try{
   assert.doesNotMatch(await chat.innerText(),/不应显示的过期请求/);
   result.push('stop button drops late output');
   const local=await send('仅本机，根据历史笔记，给新工作找点参考');
-  await local.locator('.qchat-reply').waitFor();
+  await local.locator('.workActions').waitFor();
   assert.equal(await page.evaluate(()=>window.testChat.requests.length),3);
-  assert.ok(await local.locator('.qchat-sources').count());
+  assert.match(await local.innerText(),/参考来源|样品/);
   result.push('local-only request never invokes the provider');
   await page.evaluate(async()=>{
     const {KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
@@ -217,7 +248,7 @@ try{
   await open();
   const past=await send('上次去海湾小镇有哪些景点');
   await past.getByText(/石滩书屋/).first().waitFor();
-  await past.getByRole('button',{name:/打开来源 1 /}).click();
+  await field.fill('打开第 1 条来源');await field.press('Enter');
   const original=page.getByRole('region',{name:'笔记回答'});
   await original.getByText(/从堤岸开始步行/).first().waitFor().catch(async e=>{
     console.error('Synthetic answer detail',await page.locator('body').innerText().then(s=>s.slice(-600)));

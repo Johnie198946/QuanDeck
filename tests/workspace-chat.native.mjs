@@ -22,15 +22,16 @@ async function exercise(again){
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const {chat,field:composer,open}=conversation(page);
-  const last=chat.locator('.qchat-turn').last();
+  const last=chat.locator('article.answer').last();
   const other=page.locator('dialog[open]').last();
   const click=(name,root=page)=>root.getByRole('button',{name,exact:true}).first().click();
   const say=async(text,expected)=>{
-    const count=await chat.locator('.qchat-turn').count();
+    const count=await chat.locator('article.answer').count();
     await composer.fill(text);
     await composer.press('Enter');
-    const row=chat.locator('.qchat-turn').nth(count);
-    await row.locator('.qchat-reply,.qchat-warning').first().waitFor();
+    const row=chat.locator('article.answer').nth(count);
+    // React can mount the tools for one frame before the original typewriter starts.
+    await row.filter({hasText:expected}).locator('.workActions').waitFor();
     assert.match(await row.innerText(),expected,text+' / '+await row.innerText());
   };
   try{
@@ -46,13 +47,12 @@ async function exercise(again){
     await open(!again);
     if(!again){
       await say('上周的工作总结',/没有可用于工作总结/);
-      await say('把显示名称改为野花，同时关闭桌面提醒',/确认修改/);
-      await click('确认修改',last);
-      await last.getByText('已保存').waitFor();
+      await say('把显示名称改为野花，同时关闭桌面提醒',/确认后/);
+      await click('确认修改',other);
+      await other.waitFor({state:'hidden'});
       await say('新建笔记《样品记录》，内容是铝合金样品已交付。',/新建笔记/);
-      await click('新建笔记',last);
       await click('确认保存',other);
-      await chat.locator('.qchat-receipt').filter({hasText:'样品记录'}).waitFor();
+      await other.waitFor({state:'hidden'});
       const file=await page.evaluate(async()=>{
         const h=window.quandeckDesktop,raw=await h.readKnowledge(),library=JSON.parse(raw),note=library.notes.find(n=>n.title==='样品记录');
         const file=await h.saveAttachment('personal-knowledge',{name:'样品验收.md',type:'text/markdown',
@@ -77,7 +77,7 @@ async function exercise(again){
     await say('请在附件里查找「WX-681」',/门把手样品验收编号/);
     await say('请在附件里查找「ZX-099」',/没有找到匹配的附件/);
     await say('查看地图密钥是否配置',/Google 地图/);
-    await say('地图密钥是TEST_ONLY_NOT_A_REAL_KEY',/已隐藏/);
+    await say('地图密钥是TEST_ONLY_NOT_A_REAL_KEY',/凭据/);
     assert.doesNotMatch(await chat.innerText(),/TEST_ONLY_NOT_A_REAL_KEY/);
     assert.deepEqual(errors,[]);
     console.log(again?'PASS restart and receipt source re-read':'PASS empty, native CAS, file ownership, real extraction, disconnected Agent, local-only mode, redaction');

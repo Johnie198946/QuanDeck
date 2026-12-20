@@ -1,5 +1,6 @@
 import {relatedViewpoints} from './placeContinuity';
 import {cardMarkdown,sentenceBlock,type SentenceFields} from './sentenceCards';
+import {hasSecret} from './chat/privacy';
 import {editionChannel,requestedChannel,type ChatChannel} from './chat/channels';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
@@ -39,7 +40,7 @@ export const newStudio=(seed:string,travel:boolean):Studio=>({
 });
 const now=()=>new Date().toISOString();
 const gone='原笔记已移除，请返回笔记库。';
-type Job={id:string;progress:StudioProgress;cancelled?:boolean;background?:boolean};
+type Job={id:string;progress:StudioProgress;controller?:AbortController;cancelled?:boolean;background?:boolean};
 // One foreground conversation per note. Once a batch's places are saved its
 // sources and photos can finish independently of any newer conversation.
 const running=new Map<string,readonly Job[]>();
@@ -58,7 +59,8 @@ export async function stopStudio(noteId:string,request?:string){
   const job=request?studioJobs(noteId)?.find(j=>j.id===request):studioJob(noteId);
   if(!job||job.cancelled)return;
   announce(noteId,job.id,{...job,cancelled:true});
-  await desktopHost()?.stopAssistant?.(job.id);
+  if(job.controller)job.controller.abort();
+  else await desktopHost()?.stopAssistant?.(job.id);
 }
 export async function createStudio(blank:KnowledgeNote,text:string,travel:boolean,record=false,format?:Studio['format'],clips:Studio['clips']=[],card?:SentenceFields,work?:WorkInfo,trip?:TripBrief,original?:KnowledgeNote){
   const seed=text.trim();
@@ -606,6 +608,7 @@ export async function loadMoreIdeas(note:KnowledgeNote){
   if(!studioJob(note.id))return submitStudio(note,'ideas',moreIdeasQuestion);
 }
 export interface StudioSubmission {
+  workspace?:import('../state/assistantThread').WorkspaceRequest;
   channel?:ChatChannel; reference?:NoteReference; onSaved?:()=>void;
   sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
 }
@@ -624,8 +627,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const tickets=mode==='flights'?studioFlightInput(inStudio(note),user,requestId):undefined;
   const publish=(job?:Job)=>announce(id,requestId,job);
   const ownJob=()=>studioJobs(id)?.find(j=>j.id===requestId);
-  publish({id:requestId,progress:{stage:'searching'}});
-  const initial:StudioTurn={id:requestId,mode,channel:profile,question:user,at:now(),imageCount:pictures?.length,work:work?.selection,reference,
+  const query=submission?.workspace;
+  const controller=query?new AbortController():undefined;
+  publish({id:requestId,progress:{stage:'searching'},controller});
+  const initial:StudioTurn={id:requestId,mode,channel:profile,question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},at:now(),imageCount:pictures?.length,work:work?.selection,reference,
     ...tickets&&{flight:tickets.flight},
     ...mode==='plan'&&{basedOnPlan:note.projectTripPlan?.revision??0},
     ...(mode==='plan'||mode==='ideas'||mode==='flights'||mode==='consult')&&{basedOnBrief:note.studio?.briefRevision||0}};
@@ -662,6 +667,24 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     });
     active=true;
     submission?.onSaved?.();
+    if(query&&controller){
+      const {text,reply}=await query({id:requestId,signal:controller.signal});
+      controller.signal.throwIfAborted();
+      await editStudio(id,(_,s)=>{
+        const turn=s.turns.find(t=>t.id===requestId);
+        if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
+        // Let the standard editor preview usable writing. A setting, command
+        // acknowledgement or missing record must not propose a paragraph.
+        if(reply.query&&reply.citations.length&&!reply.requested)turn.workspaceContent=true;
+        turn.result={mode,requestId,noteId:id,revision:saved.revision,at:now(),raw:text,
+          sourceIds:reply.citations.map(c=>c.id),
+          stats:reply.provider&&reply.providerRequestId?[{provider:reply.provider,requestId:reply.providerRequestId,model:'',conversation:'',policy:''}]:[],
+          shape:{answer:text,document:'',title:'',area:'',assumptions:[],check:[],sources:[],profiles:[],places:[],
+            start:'',days:[],legs:[],flights:[],tables:[]}};
+        if(turn.work)delete turn.work.base;
+      });
+      return;
+    }
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const workspace=tickets?undefined:await submission?.sources?.(id);

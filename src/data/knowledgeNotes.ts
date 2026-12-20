@@ -93,6 +93,7 @@ export interface NoteExpansion extends QuestionMaterials {
   evidenceReceipt?: NoteEvidenceReceipt;
   discussionProjectName?: string;
   actionPlan?: import("./noteActions").NoteActionPlan;
+  workspaceReply?:boolean;
   workspace?: import('./workspaceQuestion').WorkspaceAnswer;
   additionalReads?: import('./workspaceQuestion').WorkspaceAnswer[];
   questionRequestId?:string;

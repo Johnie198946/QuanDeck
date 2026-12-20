@@ -1,5 +1,3 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
-
 import {AgentLogo} from '../ui/AgentLogo';
 import {ProjectMemoryButton} from './ProjectMemoryDialog';
 import {PlanIllustration} from './PlanIllustration';
@@ -10,6 +8,8 @@ import {planningContext} from '../../data/projectOutlines';
 import {monthDay} from '../../data/stayChoices';
 import {itineraryDisplayText} from '../../data/maps/itineraryText';
 import {createContext,useContext,useState,useRef,useMemo,type ReactNode} from 'react';
+import {useFormQuestion} from '../chat/useFormQuestion';
+import {toolContext} from '../../state/workspaceChat';
 import {useWorkdeck} from '../../state/WorkdeckContext';
 import {desktopHost} from '../../integration/desktop';
 import {canAttemptAgentDispatch} from '../../integration/agentProfiles';
@@ -108,7 +108,8 @@ export function OutlineCenter({children,group,note}:{children:ReactNode;group:(p
         const host=desktopHost();
         if(!host?.planNoteSubprojects)throw Error('请在桌面端连接 Agent 后重试。');
         const {text,agentId,instruction,attachments}=source;
-        const response=readOutlineResponse(await host.planNoteSubprojects({projectId,agentId,instruction,attachments,source:text}));
+        const context=await toolContext(api,instruction,instruction,8000,projectId,source.origin?.noteSource?.noteId);
+        const response=readOutlineResponse(await host.planNoteSubprojects({projectId,agentId,instruction:context,attachments,source:text}));
         current=await write(projectId,{action:'propose',source,response});
         row=current.projectPlanning?.outlines?.find(o=>o.id===id);
         if(!row)throw Error('拆分已更新，请重新打开项目。');
@@ -183,14 +184,13 @@ function OutlineEditor({draft,close,save,note,group}:{
   const {questions,groups,history,understanding}=content;
   const count=groups.reduce((n,g)=>n+g.tasks.length,0);
   const {id,version,projectId,instruction,text,agentId,attachments,origin}=draft;
-  const {snap,projectSnapshots,toast}=useWorkdeck();
+  const {snap,projectSnapshots,toast,api}=useWorkdeck();
+  const lookup=useFormQuestion(id,'project');
+  const [replyText,reply]=useState('');
   const snapshot=[snap,...projectSnapshots].find(row=>row.project.id===projectId);
   const project=snapshot?.project.name;
   const agent=snapshot?.agents.find(row=>row.id===agentId)??{id:agentId,name:agentId,color:'#64748b'};
   const question=questions.length>0;
-  const field=useRef<HTMLTextAreaElement>(null);
-  const assistant=useWorkspaceAssistant({id:'outline:'+id,area:'project',field,
-    origin:{projectId,agentConnectionId:snapshot?.runtimeConnections?.[agentId]?.connectionId}});
   const {library,ready}=useKnowledgeLibrary();
   const memory=useMemo(()=>snapshot&&ready?planningContext(snapshot,library):undefined,[snapshot,library,ready]);
   const plan=memory?.projectPlan;
@@ -206,19 +206,24 @@ function OutlineEditor({draft,close,save,note,group}:{
     dates?.last&&monthDay(dates.last)+' 返程前一晚',dates?.departure&&monthDay(dates.departure.slice(0,10))+' '+dates.departure.slice(11,16)+' 返程',dates?.arrival&&'航班未预订'].filter(Boolean);
   const dismiss=()=>{if(abandon)ask(undefined);else if(failed&&pending)ask('close');else close();};
   async function submit(kind:'ask'|'save'|'confirm'|'dismiss',message=answer.trim()){
-    if(waiting.current||assistant.busy&&kind==='ask')return;
-    if(kind==='ask'&&!question&&message===answer.trim()&&assistant.ask(message,content.summary||understanding||text)){
-      type('');setError('');return;
-    }
+    if(waiting.current)return;
     waiting.current=true;setBusy(true);setError('');
     try{
       if(kind==='dismiss'){
         await save({action:'dismiss',id,version});
       }else if(kind==='ask'){
         const host=desktopHost();
+        reply('');
+        const read=!question&&message===answer.trim()&&lookup.ask(message,{projectId,
+          agentConnectionId:snapshot?.runtimeConnections?.[agentId]?.connectionId},content.summary||understanding||text,true);
+        if(read){
+          const result=await read;reply(result.text);type('');return;
+        }
+        lookup.clear();
         if(!message||!host?.planNoteSubprojects)throw Error('请在桌面端连接 Agent 并输入补充说明。');
         const previous=readOutlineContent(content);
-        const response=readOutlineResponse(await host.planNoteSubprojects({projectId,source:text,instruction,
+        const context=message===answer.trim()?await toolContext(api,message,instruction,8000,projectId,origin?.noteSource?.noteId):instruction;
+        const response=readOutlineResponse(await host.planNoteSubprojects({projectId,source:text,instruction:context,
           agentId,attachments,previous,answer:message}));
         const next={...response,...(previous.summary!==undefined&&{summary:previous.summary}),groups:response.groups.length?response.groups:previous.groups,
           history:[...history,{question:questions.join('\n'),answer:message}]};
@@ -280,15 +285,14 @@ function OutlineEditor({draft,close,save,note,group}:{
         <div key={i}>{item.question&&<small>{item.question}</small>}<p>{item.answer}</p></div>)}</details>}
       {!question&&<OutlineTree groups={groups} agent={agent} busy={busy} change={next=>edit({...content,groups:next})}/>}
     </div>
-    <InlineAnswers assistant={assistant}/>
     <div className="qo-refine">
-      <textarea ref={field} aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
+      <textarea aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
         placeholder={question&&canReuse?'想补充的变化或偏好（可选）':question?'写下范围、希望交付的成果和分工…':'提问或调整方案，结果会更新到上面…'}
         onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing&&answer.trim()){e.preventDefault();void submit('ask');}}}/>
-      {!question&&<button type="button" aria-label="发送追问并更新方案" title="发送并更新方案" className="qo-send" disabled={assistant.busy||busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>}
+      {!question&&<button type="button" aria-label="发送追问并更新方案" title="发送并更新方案" className="qo-send" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>}
     </div>
     {failed&&<p role="alert">暂存失败。请先保存草稿或复制未发送的回答。</p>}
-    {!!error&&<p role="alert">{error}</p>}
+    {!!(error||replyText)&&<p role={error?'alert':'status'}>{error||replyText}</p>}
     {abandon?<footer role="alert"><span>{abandon==='discard'?'删除当前未确认的草稿？':'本机暂存失败，确定放弃未保存内容？'}</span>
       <button type="button" disabled={busy} onClick={()=>ask(undefined)}>继续编辑</button>
       <button className="qd-btn primary" disabled={busy} type="button" onClick={()=>abandon==='discard'?void submit('dismiss'):close()}>{abandon==='discard'?'删除草稿':'放弃修改'}</button></footer>:

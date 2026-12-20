@@ -83,10 +83,15 @@ export function noteSources(data:WorkspaceData,query:Query) {
       }
       continue;
     }
-    if(!analysis||note.body.trim())add('body',analysis?'plan':'note',note.title,readableDocument(itineraryText(note)),note.noteDate,
+    // A question that created a new note is searchable, but it is not evidence
+    // for its own answer or for future reports. Preserve edits, clips and explicit reads.
+    const questionOnly=studio?.turns[0]?.workspace&&note.body===studio.seed&&!query.notes?.includes(note.id)&&
+      !query.focus?.includes(note.id+':body')&&query.kind!=='notes'&&query.kind!=='search';
+    if(!questionOnly&&(!analysis||note.body.trim()))add('body',analysis?'plan':'note',note.title,readableDocument(itineraryText(note)),note.noteDate,
       {status:note.libraryStarred?'已收藏':undefined,travel:travel||travelIntent(note.body.slice(0,1500))||/"kind":"(?:flight|booking|route)"/.test(note.body)});
     for(const file of note.attachments)add('file:'+file.id,'file',file.name,note.title,undefined,{fileOwner:'note',fileId:file.id});
     for(const e of note.expansions){
+      if(e.workspaceReply)continue;
       const edit=note.receiptEdits?.[e.id],cards=edit===undefined?cardEvidence(e.travelCards):'';
       const text=join(note.title,e.selection?.quote,edit??e.answer,cards);
       add('question:'+e.id,'answer',e.question,text,e.at,{travel:travel||!!cards||travelIntent(e.question+' '+text.slice(0,700)),
@@ -111,7 +116,7 @@ export function noteSources(data:WorkspaceData,query:Query) {
       for(const c of studio.clips)add('clip:'+c.id,'clip',c.title,c.body||c.url,c.addedAt);
       const brief=studio.trip;
       if(brief)add('brief','trip',brief.destination,join(brief.when,brief.companions,studio.seed),note.createdAt,{travel:true,status:'原出行条件'});
-      const turns=studio.turns.filter(t=>!t.stopped&&!t.dismissed);
+      const turns=studio.turns.filter(t=>!t.workspace&&!t.stopped&&!t.dismissed);
       if(turns.some(t=>t.result?.shape.places.length||t.candidates?.shape.places.length)){
         const scheduled=visits(plan);
         for(const place of studioPlaces({...studio,turns})){
@@ -144,7 +149,7 @@ export function noteSources(data:WorkspaceData,query:Query) {
     if(analysis){
       const outcome=currentOutcomeText(note);
       if(outcome)add('outcome','delivery',outcome.title,readableDocument(outcome.text),outcome.at,{target:{page:'tool',tool:'outcome',projectId:analysis.id},status:'成果笔记'});
-      for(const t of note.projectAnalysisChat??[])if(t.status==='answered'&&t.reply)
+      for(const t of note.projectAnalysisChat??[])if(t.status==='answered'&&t.reply&&!t.reply.workspace)
         add('chat:'+t.id,'chat',t.question,t.reply.revision?.markdown||t.reply.text,t.answeredAt||t.at);
     }
   }

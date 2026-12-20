@@ -1,4 +1,3 @@
-import {RuntimeConsole} from './components/runtime/RuntimeConsole';
 import {OutlineCenter} from './components/projects/OutlineReview';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
@@ -487,10 +486,6 @@ function Workbench() {
         return;
     }
   }
-  useEffect(()=>host?.onWorkspaceDestination?.(target=>{
-    if('tool' in target)openChatTool(target);
-    else openWorkspaceSource(target);
-  }));
   const reviewProject=resultReview && projects.find(p=>p.project.id===resultReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation actions={{
     project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
@@ -557,17 +552,7 @@ function Loading() {
   return <div className="qd-loading" role="status"><QuanDeckMark size={30} /><span>正在载入 QuanDeck…</span></div>;
 }
 
-function RunScreen({runId}:{runId:string}){
-  const {projectSnapshots,toast}=useWorkdeck();
-  function open(target:WorkspaceTarget|ToolCall){
-    void host?.openWorkspaceDestination?.(target).catch(()=>toast('无法在主窗口打开，请稍后重试。','error'));
-  }
-  return <WorkspaceAssistantProvider projects={projectSnapshots} openSource={open} navigate={open}>
-    <RuntimeConsole runId={runId}/>
-  </WorkspaceAssistantProvider>;
-}
-
-export default function App({runId}:{runId?:string}) {
+export default function App() {
   const [dataSource, setDataSource] = useState<WorkdeckDataSource | null>(null);
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -577,5 +562,5 @@ export default function App({runId}:{runId?:string}) {
   }, []);
   if (loadError) return <p role="alert">{loadError}</p>;
   if (!dataSource) return <Loading />;
-  return <WorkdeckProvider source={dataSource} fallback={<Loading />}>{runId?<RunScreen runId={runId}/>:<Workbench />}</WorkdeckProvider>;
+  return <WorkdeckProvider source={dataSource} fallback={<Loading />}><Workbench /></WorkdeckProvider>;
 }

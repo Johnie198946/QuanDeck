@@ -171,7 +171,7 @@ export interface RuntimeCommands {
   replyToResult(input: import('./resultReply').ResultReplyInput): Promise<{ok:boolean;message?:string;sessionId?:string}>;
   resolveProjectAgentConnection(projectId:string,agentId:string):Promise<{ok:boolean;message?:string;binding?:RuntimeConnectionBinding}>;
   bindRuntimeConnection(agentId: string, connection: RuntimeConnectionBinding, guard?: { projectId: string; expectedConnectionId: string }): Promise<{ ok: boolean; message?: string }>;
-  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
+  dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief?:boolean,reference?:string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   sendDirectionMessage(input: DirectionMessage): Promise<{ ok: boolean; message?: string; sessionId?: string; recovery?: 'retry' | 'reconcile' }>;
   startDiscussion(planId: string, agentId?: string, scope?: string, projectId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;
   startReview(submissionId: string, agentId?: string): Promise<{ ok: boolean; message?: string; sessionId?: string }>;

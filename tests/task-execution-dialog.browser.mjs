@@ -1,3 +1,4 @@
+import {openProjectReading} from './fixtures/open-project-reading.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -41,9 +42,8 @@ try {
     return {projectId,taskId,runId,messageId:'preview'};
   },{title,request,repository});
   await page.reload();
-  await notes.click();
-  await page.getByRole('button',{name:title,exact:true}).click();
-  await page.getByRole('tab',{name:'工作',exact:true}).click();
+  await openProjectReading(page,title);
+  await page.locator('.qn-work').waitFor();
   await page.locator('.qn-work-row[data-comment-kind=task] .qn-work-open').first().click();
   const trigger=page.getByRole('article',{name:'笔记任务进度'}).getByRole('button',{name:'查看任务'});
   await trigger.waitFor();
@@ -115,7 +115,7 @@ try {
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.subscriptions.size),0);
-  await page.getByRole('tab',{name:'工作',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS shared dialog, live progress, step history, run isolation, tab changes, compact viewport, final handoff and Escape.');
 } finally { await browser.close(); }

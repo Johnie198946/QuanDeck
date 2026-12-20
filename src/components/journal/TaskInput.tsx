@@ -1,4 +1,4 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+import {useFormQuestion} from '../chat/useFormQuestion';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
@@ -46,8 +46,7 @@ export function TaskInput({ taskId }: { taskId: string }) {
   const runtime = api as Partial<RuntimeCommands>;
   const targets = taskReplyTargets(snap, taskId);
   const selected = targets.find(session => session.id === target) ?? targets[0];
-  const assistant=useWorkspaceAssistant({id:storageKey+':'+selected?.id,area:'task',field,
-    origin:{projectId,taskId,itemId:selected?.runtime?.workItemId,agentConnectionId:selected?.runtime?.connection?.connectionId}});
+  const question=useFormQuestion(storageKey+':'+selected?.id);
   const targetName = (session: typeof selected) => session ? session.runtime?.workItemId || !task.sessionIds.includes(session.id) ? `子任务 · ${session.title}` : `主任务 · ${task.title}` : '';
   const inputs = task.inputs as SavedInput[] | undefined;
   const remainingFiles = MAX_TASK_ATTACHMENTS - new Set([...(task.attachments ?? []), ...(draft.attachments ?? [])].map(file => file.id)).size;
@@ -99,15 +98,25 @@ export function TaskInput({ taskId }: { taskId: string }) {
     // Preserve bytes: a previous save may have succeeded even when its receipt was lost.
   };
   const submit = async (send: boolean) => {
-    if (pending.current || assistant.busy || !hasTaskInput(draftRef.current)) return;
-    if(send&&selected&&!draftRef.current.attachments?.length&&assistant.ask(draftRef.current.text,targetName(selected))){
-      updateDraft(newTaskInputDraft());setError('');setNotice('');return;
-    }
+    if (pending.current || !hasTaskInput(draftRef.current)) return;
     const submitted = draftRef.current, requestId = crypto.randomUUID();
     const isCurrent = () => activeKey.current === storageKey && pending.current === requestId;
     pending.current = requestId; setBusy(true); setError(''); setNotice('');
     try {
       if (send && (!selected || !runtime.controlSession)) throw new Error('会话状态已变化，请先保存到任务或打开会话。');
+      const answer=send&&selected&&!submitted.attachments?.length&&question.ask(submitted.text,{
+        projectId,taskId,itemId:selected.runtime?.workItemId,agentConnectionId:selected.runtime?.connection?.connectionId
+      },targetName(selected));
+      if(answer){
+        const result=await answer;
+        if(isCurrent()&&sameTaskInputDraft(draftRef.current,submitted)){
+          try{clearTaskInputDraft(localStorage,storageKey,submitted)}catch{/* retain the in-memory draft state */}
+          const next=newTaskInputDraft();draftRef.current=next;setDraft(next);setNotice(result.text);
+          requestAnimationFrame(()=>field.current?.focus());
+        }
+        return;
+      }
+      question.clear();
       // Atomic note + attachment association; the runtime exports these exact IDs before replying.
       const addInput = api.addTaskInput as (projectId: string, taskId: string, text: string, inputId: string, attachments?: OutputAttachment[]) => Promise<CommandResult>;
       const saved = await addInput.call(api, projectId, taskId, submitted.text.trim(), submitted.id, submitted.attachments ?? []);
@@ -139,7 +148,6 @@ export function TaskInput({ taskId }: { taskId: string }) {
     </div>
     {expanded && <div id={`${fieldId}-editor`} className="qd-input-editor">
       <label className="qd-visually-hidden" htmlFor={fieldId}>补充要求或记录进展</label>
-      <InlineAnswers assistant={assistant}/>
       <textarea ref={field} id={fieldId} value={draft.text} disabled={busy} rows={3} placeholder="写下具体要求，也可以粘贴图片或添加文件…"
         onChange={event => changeText(event.target.value)} aria-describedby={`${fieldId}-feedback`}
         onPaste={event => { const files = taskInputClipboardFiles(event.clipboardData); if (files.length) { event.preventDefault(); event.stopPropagation(); const text = event.clipboardData.getData('text/plain'); if (text) { const start = event.currentTarget.selectionStart, end = event.currentTarget.selectionEnd; changeText(draft.text.slice(0, start) + text + draft.text.slice(end)); } void upload(files); } }}

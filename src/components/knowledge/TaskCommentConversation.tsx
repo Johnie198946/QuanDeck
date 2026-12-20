@@ -6,6 +6,7 @@ import {fareReferences,isFlightQuery} from '../../data/receiptFlightResults';
 import {needsFlightFormat} from '../../data/flightReplyFormats';
 import {ProjectSpaceTaskComposer} from '../../../ui/workbench/ProjectSpaceTaskComposer';
 import {buildProjectBranches} from '../../data/projections/projectBranches';
+import {useTaskQuestions} from '../chat/useTaskQuestions';
 import {projectSpaceTaskActivity} from '../../data/projections/projectSpaceTaskActivity';
 import type {NoteReceipt} from '../../data/noteReceipts';
 import type {Snapshot} from '../../data/types';
@@ -34,15 +35,16 @@ export function TaskRequestMessage({id,text,revision,after}:{id:string;text?:str
 export function TaskCommentConversation({project,row,revision,tail}:{project:Snapshot;row:NoteReceipt;revision?:string;tail:HTMLElement|null}) {
   const branch=useMemo(()=>buildProjectBranches(project).find(item=>item.taskId===row.taskId && item.itemId===row.itemId),
     [project,row.taskId,row.itemId]);
-  const turns=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
+  const activity=useMemo(()=>projectSpaceTaskActivity(project,row.taskId,row.itemId).filter(event=>
     // Non-final relay messages are live execution updates. Public rounds
     // already have their own annotated turn; only append independent results.
     event.at>row.at && (event.kind==='submission' || event.kind==='delivery' || event.kind==='reply' && !event.relay)),
     [project,row.taskId,row.itemId,row.at]);
+  const {events:turns,ask}=useTaskQuestions(JSON.stringify([row.projectId,row.taskId,row.itemId,row.at]),activity);
   const suggestion=useMemo(()=>{
     if(revision)return {icon:'pencil' as const,label:'带上我的修改',quote:revision,
       text:revisionText(revision)};
-    const latest=turns.at(-1);
+    const latest=activity.at(-1);
     if(latest && latest.kind!=='reply' && latest.kind!=='delivery')return;
     const message=latest?.body ?? row.text;
     const request=[row.title,row.travelRequest,latest?.travelRequest].filter(Boolean).join(' ');
@@ -53,7 +55,7 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
     if(!isFlightQuery(request) || !message.trim())return;
     if(!needsFlightFormat(request,message,cards) || fareReferences(message).length)return checkFlights;
     return formatFlight;
-  },[turns,row,revision]);
+  },[activity,row,revision]);
   useLayoutEffect(()=>{
     if(!tail||turns.at(-1)?.actor!=='user')return;
     const section=tail.closest('.qn-work-result');
@@ -76,6 +78,6 @@ export function TaskCommentConversation({project,row,revision,tail}:{project:Sna
           </ChatAssistantMessage>}
       </div>;
     }),tail)}
-    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} comment suggestion={suggestion}/>}
+    {branch && !branch.task.manualClosure && !project.collaboration?.tasks[row.taskId]?.archived && <ProjectSpaceTaskComposer key={branch.key} branch={branch} ask={ask} comment suggestion={suggestion}/>}
   </section>;
 }

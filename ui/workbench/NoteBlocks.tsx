@@ -1,4 +1,3 @@
-import {InlineAnswers,useWorkspaceAssistant} from '../../src/components/chat/WorkspaceAssistant';
 import {fencedBlock,readSentence,readableCard,sentenceBlock} from '../../src/data/sentenceCards';
 import {SavedSentence} from '../../src/components/knowledge/SentenceMaker';
 import questionLimits from '../../desktop/app/question-limits.json';
@@ -144,7 +143,6 @@ function EditField({label,value,change,multi=false,type='text'}:{label:string;va
   return <label className="qnb-field">{label}{multi?<textarea rows={2} maxLength={6000} value={value??''} onChange={e=>change(e.target.value)}/>:<input type={type} maxLength={500} value={value??''} onChange={e=>change(e.target.value)}/>}</label>;
 }
 export type IdeaCardActions={
-  projectId?:string;
   ask:(source:{id:string; question:string})=>string|void;
   busy:boolean;
   sending?:(id:string,text:string)=>boolean;
@@ -172,33 +170,13 @@ function Card(props:CardProps){
   }
   return <EditableBlock {...props} initial={initial}/>;
 }
-function IdeaPrompt({noteId,id,text,ideaActions,setError}:{noteId:string;id:string;text?:string;ideaActions?:IdeaCardActions;setError:(error:string)=>void}){
-  const [question,setQuestion]=useState('');
-  const field=useRef<HTMLInputElement>(null);
-  const assistant=useWorkspaceAssistant({id:JSON.stringify(['idea',noteId,id]),area:'note',field,origin:{noteId,projectId:ideaActions?.projectId}});
-  const sending=ideaActions?.sending?.(id,question.trim()||text?.trim()||'');
-  return <>
-    <InlineAnswers assistant={assistant}/>
-    <form onSubmit={event=>{
-        event.preventDefault();
-        event.stopPropagation();
-        const idea=text?.trim();
-        if(!idea || !ideaActions || ideaActions.busy || sending||assistant.busy)return;
-        if(assistant.ask(question.trim()||idea,question.trim()?idea:undefined)){setQuestion('');setError('');return}
-        const result=ideaActions.ask({id,question});
-        setError(result ?? '');
-        if (!result) setQuestion('');
-      }}><input ref={field} aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
-        onKeyDown={event=>{if(event.key==='Enter' && event.nativeEvent.isComposing)event.preventDefault();}}/>
-        <button type="submit" disabled={assistant.busy || !text?.trim() || !ideaActions || ideaActions.busy || sending} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>
-  </>;
-}
 function EditableBlock({noteId,node,ideaActions,save,replaceBlock,urls,upload,projects,initial}:CardProps&{initial:Block}){
   const [data,setData]=useState(initial);
   const [flightSeed,setFlightSeed]=useState<Record<string,string>>();
-  const [open,setOpen]=useState(()=>node.dataset.openCheckFlight==='true'),[editing,setEditing]=useState<number>(),[error,setError]=useState('');
+  const [open,setOpen]=useState(()=>node.dataset.openCheckFlight==='true'),[editing,setEditing]=useState<number>(),[question,setQuestion]=useState(''),[error,setError]=useState('');
   const latest=useRef(data);
   const {kind,fields:f,steps}=data;
+  const sending=kind==='idea' && ideaActions?.sending?.(data.id,question.trim()||f.text?.trim()||'');
   const detail=useReadingDetail();
   const isFlight=kind==='flight' || (kind==='booking' && (!f.category || f.category==='航班'));
   function closeFlight() {delete node.dataset.openCheckFlight;setOpen(false);}
@@ -252,7 +230,17 @@ function EditableBlock({noteId,node,ideaActions,save,replaceBlock,urls,upload,pr
           onClick={()=>ideaActions.dispatch?.(data.id)} aria-label="用这条灵感发任务"><Icon name="plane" size={14}/>发任务</button>}</header>
       <label className="qnb-field">{flowTask?'任务要求':'想法内容'}<textarea rows={2} maxLength={6000} data-idea-select={data.id} value={f.text ?? ''} onChange={event=>patch({text:event.target.value})}/></label>
       {ideaActions?.renderFlow?.(data.id)}
-      {flowTask ? <button type="button" disabled={!f.text?.trim() || !ideaActions?.dispatch} onClick={()=>ideaActions?.dispatch?.(data.id)}>发送任务</button> : <IdeaPrompt noteId={noteId} id={data.id} text={f.text} ideaActions={ideaActions} setError={setError}/> }
+      {flowTask ? <button type="button" disabled={!f.text?.trim() || !ideaActions?.dispatch} onClick={()=>ideaActions?.dispatch?.(data.id)}>发送任务</button> : <form onSubmit={event=>{
+        event.preventDefault();
+        event.stopPropagation();
+        const idea=latest.current.fields.text?.trim();
+        if(!idea || !ideaActions || ideaActions.busy || sending)return;
+        const result=ideaActions.ask({id:latest.current.id,question});
+        setError(result ?? '');
+        if (!result) setQuestion('');
+      }}><input aria-label="向 AI 提问" maxLength={questionLimits.questionChars} placeholder="补充问题（选填）" value={question} onChange={e=>setQuestion(e.target.value)}
+        onKeyDown={event=>{if(event.key==='Enter' && event.nativeEvent.isComposing)event.preventDefault();}}/>
+        <button type="submit" disabled={!f.text?.trim() || !ideaActions || ideaActions.busy || sending} title="发送想法" aria-label="发送问题"><Icon name="arrow-right" size={15}/></button></form>}
       {ideaActions?.renderStatus(data.id)}</>}
     {kind==='path' && steps.map((s,i)=><div className="qnb-step" key={i} onClick={event=>{
       if (event.target===event.currentTarget) event.currentTarget.querySelector<HTMLButtonElement>('.qnb-step-face')?.focus();

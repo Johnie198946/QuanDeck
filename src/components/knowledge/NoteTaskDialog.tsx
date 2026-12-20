@@ -4,8 +4,6 @@ import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
 import {coverFile,sharedMaterial} from './sharedLinks';
 import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
 import { deliverCanvasMaterials } from '../../data/canvasTaskMaterials';
-import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
-
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NoteDispatchDirectory } from './NoteDispatchDirectory';
@@ -29,6 +27,8 @@ import { hashText } from '../../data/contentHash';
 import { projectMaterialContext, visibleTaskMaterials } from '../../data/taskMaterialContext';
 import { createMaterialRecall } from '../../data/materialRecall';
 import { MaterialList } from '../projects/TaskMaterials';
+import {useFormQuestion} from '../chat/useFormQuestion';
+import {toolContext} from '../../state/workspaceChat';
 import { sendNoteDispatch } from '../../data/sendNoteDispatch';
 import { useWorkdeck } from '../../state/WorkdeckContext';
 import { Icon } from '../ui/Icon';
@@ -143,19 +143,14 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const manual=!continuing && mode==='manual';
   const groups=target?.projectPlanning?.subprojects??[];
   const agentId = manual ? '' : agentChoice ?? remembered?.agentId ?? defaultId;
+  const lookup=useFormQuestion(JSON.stringify([draftKey,projectId,agentId]));
+  const [notice,show]=useState('');
   const excerpt=noteQuoteLabel(source.text);
   const summary=share?.title || (excerpt!==source.text.trim()?excerpt.split('\n')[0].slice(0,100):brief.title);
   const splitInstruction=assignment.trim() || '只拆分本次选段，先理解目标，缺少必要背景请先问我。请建议分工，由我确认。';
   const agentLabel = available.get(agentId) || agentId;
   const missingAgent = !available.size;
   const [directory, setDirectory] = useState('');
-  const agentField=useRef<HTMLTextAreaElement>(null);
-  const assistant=useWorkspaceAssistant({id:JSON.stringify([draftKey,projectId,agentId]),area:'task',field:agentField,
-    origin:{noteId:source.noteId,projectId,agentConnectionId:target?.runtimeConnections?.[agentId]?.connectionId}});
-  // Respect explicit delivery modes, attachments, scheduling and retries.
-  const question=!!agentId&&!manual&&!continuing&&!planning&&!sent&&!mode&&!scheduleLater&&!newScope&&!scopeName&&
-    !cover&&!selectedNoteFiles.length&&!extraFiles.length&&!/(?:执行|派发|交给|创建任务|生成文件|写入|交付|发给)/.test(assignment)&&
-    assistant.handles(assignment);
   const connectedDirectory = target?.runtimeConnections?.[agentId]?.projectPath;
   const assignedDirectory = target?.project.workspacePath || connectedDirectory;
   const canSelectDirectory = !!agentId && !!host?.chooseDirectory;
@@ -175,7 +170,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     if (agentId && !available.has(agentId)) return 'Agent 连接已变化，请重新选择。';
     return !planning && methodState === 'loading' ? '正在读取执行思路…' : '';
   }
-  const blockReason = question?'':sendBlockReason();
+  const blockReason = sendBlockReason();
   const changeProject = (id:string) => {
     if (!id && completedDraft.current) {
       requestId.current = crypto.randomUUID();
@@ -269,10 +264,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
 
   async function send(event: Pick<FormEvent,'preventDefault'>, retry=false, saveOnly=false) {
     event.preventDefault();
-    if (pending.current || assistant.busy || (sent && !retry)) return;
-    if (question&&!retry&&!saveOnly&&assistant.ask(assignment,source.text)) {
-      continuation.setRequirement('');setError('');return;
-    }
+    if (pending.current || (sent && !retry)) return;
     if (!agentId && !saveOnly && !manual) { setError('请先选择可执行任务的 Agent。'); return; }
     setBusy(true);
     pending.current = true;
@@ -280,6 +272,15 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     setCreationConflict(undefined);
     try {
       if (blockReason) throw Error(blockReason);
+      show('');
+      const read=agentId&&!retry&&!saveOnly&&!continuing&&assignment.trim()&&lookup.ask(assignment,{
+        projectId:projectId||undefined,noteId:source.noteId,agentConnectionId:target?.runtimeConnections?.[agentId]?.connectionId
+      },source.text,true);
+      if(read){
+        const answer=await read;
+        show(answer.text);continuation.setRequirement('');return;
+      }
+      lookup.clear();
       if (!continuing && source.pictures?.needsChoice && !selectedNoteFiles.some(isNoteImage) && !extraFiles.some(isNoteImage) && !textOnly) throw Error('请选择配图，或勾选「不附配图」。');
       if (selectedNoteFiles.length + extraFiles.length + Number(!!cover) > MAX_TASK_ATTACHMENTS) throw Error('每个任务最多添加 20 个附件');
       const { noteId, lineIndex, todoId, selection, answerRef } = source;
@@ -362,7 +363,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         ...(fixed && {continuation:fixed.origin}), ...(canvasFiles.length && {canvasFileIds:[...new Set(canvasFiles.map(file=>file.id))]}),
         ...(fixed && ordinaryFileIds.length && {noteFileIds:ordinaryFileIds}),
         ...((fixed || canvasFiles.length || inlineIds.length < noteFiles.filter(isNoteImage).length) && {noteImageIds:inlineIds})};
-      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:request,retry,attachments,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
+      const reference=agentId&&!planning&&!retry&&!saveOnly&&assignment.trim()
+        ?await toolContext(api,assignment,'',6000,id,source.noteId):'';
+      const result = agentId && !planning ? await sendNoteDispatch(runtime,{projectId:id,text:request,retry,attachments,reference,...(taskSourceDirectory && {sourceDirectory:taskSourceDirectory}),origin:{...origin,dispatch:{agentId,logic,customTags:instructions}}}) :
         await api.createTaskWithAttachments(request,attachments,id,origin);
       if (!result.taskId) throw Error(result.message || '未创建任务，请重试');
       if (result.ok && agentId) {
@@ -489,10 +492,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             </select>}
             <button type="button" disabled={busy} onClick={()=>{setScopeName('');setNewScope(true);}}><Icon name="plus" size={14}/>新建子项目</button></>}
         </div>}
-        <InlineAnswers assistant={assistant}/>
         {!continuing && <label className="qd-handoff-field qd-note-agent-message">
-          <textarea ref={agentField} rows={3} aria-label={manual?'我的任务':'给 AI 的消息'} maxLength={planning || (agentId && source.selected) ? 8000 : 1000} disabled={busy} value={assignment}
-            onChange={event=>continuation.setRequirement(event.target.value)}
+          <textarea rows={3} aria-label={manual?'我的任务':'给 AI 的消息'} maxLength={planning || (agentId && source.selected) ? 8000 : 1000} disabled={busy} value={assignment}
+            onChange={event=>{show('');continuation.setRequirement(event.target.value)}}
             placeholder={planning?'想分成哪几项？哪些由你做，哪些交给 Agent？':manual?'写下要做的事，留空则使用选段':'想让 Agent 做什么？'}/>
         </label>}
         {planning && <small className="qd-method-hint">只拆本次选段。可以追问、改分工，确认后才加入帮你管。</small>}
@@ -575,14 +577,14 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
       {creationConflict && <ProjectConflictActions disabled={busy} onUse={()=>void usePreviouslyCreated()} onNew={()=>{
         retainDraft({...draftForCreation(projectDraft.current),id:crypto.randomUUID(),workspacePath:directory});
       }}/>}
-      {!sent && !busy && blockReason && <p id="qd-note-send-reason" role="status" className="qd-method-hint">{blockReason}</p>}
+      {!sent && !busy && (blockReason||notice) && <p id="qd-note-send-reason" role="status" className="qd-method-hint">{blockReason||notice}</p>}
       </div>
       <footer><button type="button" className="qd-btn ghost" onClick={onClose} disabled={busy}>{sent ? '继续写笔记' : '取消'}</button>
         {sent?.retryable && <button type="button" className="qd-btn mode" disabled={busy} onClick={e=>void send(e,true)}>{busy?'正在重试…':'重试派发原任务'}</button>}
         {sent ? <button type="button" className="qd-btn primary" disabled={busy} onClick={() => void viewTask()}>查看任务</button>
           : <button className="qd-btn primary" type={agentId ? "submit" : "button"} onClick={agentId ? undefined : e=>void send(e,false,true)}
-              aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || assistant.busy || !!blockReason}>
-            {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : question ? '发送提问' : planning ? '生成拆分草案' : manual ? '加入个人待办' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
+              aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || !!blockReason}>
+            {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : planning ? '生成拆分草案' : manual ? '加入个人待办' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
     </form>
   </dialog>, document.body);
 }

@@ -10,6 +10,7 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 const errors = [], checks = [];
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+page.setDefaultTimeout(12000);
 page.on('pageerror', error => errors.push(error.message));
 await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
 const goto = async (query = '') => { await page.goto(`${base}/tests/direction-reading.preview.html${query}`); await page.getByLabel('切换正文版本').waitFor(); };
@@ -129,9 +130,15 @@ try {
     await initialInput.fill(text);
     check('empty or invisible first opinion disables sending', await initialSend.isDisabled());
     await initialInput.press('Meta+Enter');
-    await initialForm.evaluate(form => form.requestSubmit());
+    await initialForm.locator('form').evaluate(form => form.requestSubmit());
   }
   check('empty clicks, keyboard and form submission never dispatch', await page.evaluate(()=>window.directionReplyCalls.length === 0));
+  await initialInput.fill('仅本机，列出所有功能');
+  await initialSend.click();
+  await initialForm.locator('.qd-direction-inline-answer').filter({hasText:'可以查询记录'}).waitFor();
+  check('read stays in the original direction reply',await initialInput.inputValue()==='' &&
+    await initialForm.locator('.qd-direction-inline-answer').count()===1 &&
+    await page.evaluate(()=>window.directionReplyCalls.length === 0));
   await initialInput.fill('讨论周五的工作安排');
   await initialSend.click();
   await page.getByRole('alert').filter({hasText:'隔离发送失败'}).waitFor();

@@ -37,6 +37,40 @@ try{
  await panel.getByRole('button',{name:/保存信息并继续讨论/}).click();await page.getByText('信息已保存',{exact:true}).waitFor();const payload=await page.evaluate(()=>window.__controls[0].payload.prompt);assert.match(payload,/只去曼谷/);assert.doesNotMatch(payload,/优先小众体验/);assert.match(payload,/周三出发/);assert.deepEqual(await page.evaluate(()=>window.__controls[0].payload.confirmedInformation),['目的地：只去曼谷','哪天出发，计划玩几天？：周三出发，周日返回','希望安排小众餐厅']);
  await page.getByRole('textbox',{name:'补充信息或继续讨论'}).fill('请补充每天的交通建议');await page.evaluate(()=>window.__failNext=true);await page.getByRole('button',{name:'发送',exact:true}).click();await page.getByText('测试发送失败，内容保留').waitFor();assert.equal(await page.getByRole('textbox',{name:'补充信息或继续讨论'}).inputValue(),'请补充每天的交通建议');
  await page.getByRole('button',{name:'发送',exact:true}).click();await page.waitForFunction(()=>window.__controls.length===2);assert.equal(await page.getByRole('textbox',{name:'补充信息或继续讨论'}).inputValue(),'');
+ // Keep the source conversation, its approval and its execution records intact.
+ await page.evaluate(async()=>{
+   const {createEmptySnapshot}=await import('/src/data/projectStorage.ts');
+   const snap=createEmptySnapshot({id:'project1',name:'行程研究'});
+   const at=new Date().toISOString();
+   const note={id:'station',title:'车站换乘记录',body:'上次提前半小时抵达车站。',revision:1,history:[],expansions:[],attachments:[],createdAt:at,updatedAt:at};
+   window.__destinations=[];
+   Object.assign(window.quandeckDesktop,{
+     command:async name=>{
+       if(name==='load')return snap;
+       if(name==='listProjects')return [snap];
+       throw Error('Unexpected run write: '+name);
+     },
+     readKnowledge:async()=>JSON.stringify({schema:1,decisions:[],notes:[note]}),
+     openWorkspaceDestination:async target=>{window.__destinations.push(target)},
+   });
+ });
+ const existing=page.getByRole('textbox',{name:'补充信息或继续讨论'});
+ const thread=page.getByRole('region',{name:'讨论记录'});
+ const sendQuery=async text=>{
+   const i=await thread.locator('article.qd-runtime-message').count();
+   await existing.fill(text);
+   await page.getByRole('button',{name:'发送',exact:true}).click();
+   await thread.locator('article.qd-runtime-message').nth(i+1).waitFor();
+   assert.equal(await existing.inputValue(),'');
+   assert.equal(await page.evaluate(()=>window.__controls.length),2);
+   return thread.locator('article.qd-runtime-message').nth(i+1);
+ };
+ assert.match(await (await sendQuery('仅本机，查看我的笔记')).innerText(),/车站换乘记录/);
+ assert.match(await (await sendQuery('展开第 1 条来源')).innerText(),/提前半小时/);
+ await sendQuery('打开我的项目');
+ assert.equal(await page.evaluate(()=>window.__destinations[0]?.tool),'projects');
+ assert.equal(await page.locator('.qchat-turn,.qchat-inline').count(),0);
+ assert.equal(await panel.isVisible(),true);
  const word=page.getByRole('region',{name:'附件：行程草稿.docx'});await word.getByRole('button',{name:'预览',exact:true}).click();await word.getByText('第 1 天：抵达曼谷。').waitFor();
  const excel=page.getByRole('region',{name:'附件：行程预算.xlsx'});await excel.getByRole('button',{name:'预览',exact:true}).click();await excel.getByRole('cell',{name:'3200',exact:true}).waitFor();
  await page.getByRole('button',{name:'添加资料'}).click();await page.getByRole('button',{name:'移除附件 补充资料.pdf'}).waitFor();

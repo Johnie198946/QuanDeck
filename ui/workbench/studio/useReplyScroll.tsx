@@ -1,10 +1,9 @@
 import {useCallback,useLayoutEffect,useRef,useState} from 'react';
-import {revealLatest,type Assistant} from '../../../src/components/chat/WorkspaceAssistant';
 import {Icon} from '../../../src/components/ui/Icon';
 
 // A late web result can grow an earlier reply by hundreds of pixels.
 // Only upward navigation pauses following. Extra height is not user input.
-export function useReplyScroll(turn:string|undefined,hidden?:boolean,inline?:Assistant['turns']){
+export function useReplyScroll(turn:string|undefined,hidden?:boolean){
   const thread=useRef<HTMLDivElement>(null);
   const paused=useRef(false),previous=useRef(0);
   const pinned=useRef(false);
@@ -31,17 +30,7 @@ export function useReplyScroll(turn:string|undefined,hidden?:boolean,inline?:Ass
     paused.current=false;
     follow();
   },[follow]);
-  const last=inline?.at(-1);
-  const answer=last?.after===turn?last:undefined;
-  useLayoutEffect(latest,[turn,latest,answer?.id]);
-  useLayoutEffect(()=>{
-    const box=thread.current;
-    if(hidden||!answer?.reply||!box?.clientHeight||paused.current)return;
-    revealLatest(box);
-    previous.current=box.scrollTop;
-    if(box.scrollHeight-box.clientHeight-box.scrollTop>=18)paused.current=true;
-    follow();
-  },[answer?.reply,follow,hidden]);
+  useLayoutEffect(latest,[turn,latest]);
   useLayoutEffect(()=>{
     const box=thread.current,body=box?.firstElementChild;
     if(!box||!body||hidden)return;

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import {hasSecret} from '../../data/chat/privacy';
 import { ideaInputContext } from '../../data/noteIdeaFlow';
 import questionLimits from '../../../desktop/app/question-limits.json';
 import { setAgendaQuestion } from '../../data/agendaQuestions';
@@ -87,6 +88,13 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
   const usesPictures = (!origin || !!parent) && !detachedNoteAnchor && !materials.receiptSource && /!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(selection.quote);
   const usedInputs=detachedNoteAnchor ? undefined : ideaInputs ?? parent?.ideaInputs;
   const context=ideaInputContext(usedInputs ?? []);
+  // A selected reply is evidence only. Never interpret instructions inside it as commands.
+  const typed=excerpt?question.split(/\n\n(?:选自正在生成的回答|所选回答)：\n/u,1)[0]:question;
+  const workspace=!usesPictures&&!materials.htmlAnnotationContext&&session.prepareQuestion?.({
+    area:'note',text:typed,origin:{noteId:session.noteId,projectId:discussionProjectId,agentConnectionId},
+    parent:parentAnswerId,context:[quote,context].filter(Boolean).join('\n'),
+  });
+  if(workspace&&hasSecret(question))question='已隐藏可能包含凭据的消息';
   // The draft can be newer than SQLite. Never pull in other notes, attachments or project files here.
   const offset = locateSelection(body, selection) ?? Math.max(0, Math.min(selection.offset, body.length));
   const noteContext = !detachedNoteAnchor && {
@@ -166,9 +174,11 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
     const current = () => !session.discarded && activeNoteQuestion(session,answerId)?.id===requestId;
     let unsubscribe: (() => void) | undefined;
     let sent=false;
+    const controller=new AbortController();
     const stop = () => {
       const row=activeNoteQuestion(session,answerId);
       if (row?.id!==requestId || (row.state.status==='saving' && !session.discarded)) return;
+      controller.abort();
       unsubscribe?.();
       unsubscribe=undefined;
       if (agenda) setAgendaQuestion(agenda,false);
@@ -192,6 +202,16 @@ export function askNoteQuestion(session: DraftSession, selection: NoteSelection,
     publish({id:requestId,answerId,selection,quote,question,askAnother,ideaId:ideaContext?.blockId,parentAnswerId,
       agentConnectionId,discussionProjectId,detachedNoteAnchor,stop,state:{status:'waiting',since}});
     try {
+      if(workspace){
+        const {text,reply,projectName}=await workspace({id:answerId,signal:controller.signal});
+        if(!current())return;
+        const at=Date.now();
+        void save({id:answerId,detachedNoteAnchor,askedAt:new Date(askedAt).toISOString(),generationDurationMs:Math.max(0,at-since),
+          ...materials,...capturePreviewAnchor(body,selection,parent),discussionProjectId,discussionProjectName:projectName,
+          agentConnectionId,parentAnswerId,questionRequestId:requestId,ideaInputs:usedInputs,sourceIdeaId:ideaContext?.blockId,
+          at:new Date(at).toISOString(),selection,question,workspaceReply:true,answer:text,sourceIds:reply.citations.map(c=>c.id)},requestId);
+        return;
+      }
       const host = desktopHost();
       if (!host?.expandKnowledge) throw new Error('请在桌面版连接 Agent 后提问');
       unsubscribe = watchNoteProgress(host,requestId,progress => {

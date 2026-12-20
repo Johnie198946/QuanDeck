@@ -16,29 +16,29 @@ try{
   await home.waitFor();
   assert.equal(await home.locator('.qchat-results,.qchat-inline').count(),0);
   assert.equal(await page.locator('.qd-chat-open').count(),0);
-  const {chat,field,open}=conversation(page);
+  const {field,open}=conversation(page);
   await open(true);
   const detail=page.getByRole('dialog').last();
   const openTask=async title=>{
     await field.fill('打开任务《'+title+'》');await field.press('Enter');
-    await chat.locator('.qchat-turn').last().getByRole('button',{name:'任务详情',exact:true}).click();
     await detail.waitFor();
   };
   await openTask('PPT 设计与制作');
   await detail.getByRole('tab',{name:'进展记录'}).click();
   const progress=detail.getByRole('textbox',{name:'记录进展或补充任务要求'});
-  const count=()=>page.evaluate(async id=>{
+  const count=(personal=false)=>page.evaluate(async ({id,personal})=>{
     const {localDataSource:api}=await import('/src/data/repository.ts');
     const current=(await api.listProjects()).find(row=>row.project.id===id.ppt);
-    return current.tasks[id.slides].inputs?.length||0;
-  },ids);
-  const before=await count();
+    return current.tasks[id.slides][personal?'personalRecords':'inputs']?.length||0;
+  },{id:ids,personal});
+  const before=await count(),privateBefore=await count(true);
   const ask=async text=>{
-    const i=await detail.locator('.qchat-turn').count();
+    const replies=detail.locator('.qps-activity > li').filter({has:page.locator('[data-kind="reply"]')});
+    const i=await replies.count();
     await progress.fill(text);await progress.press('Enter');
-    const turn=detail.locator('.qchat-turn').nth(i);
-    await turn.locator('.qchat-answer').waitFor();
-    assert.equal(await turn.locator('.qchat-byline > span').first().innerText(),'本机');
+    const turn=replies.nth(i);
+    await turn.locator('.qps-event-text').waitFor();
+    assert.equal(await turn.locator('header strong').first().innerText(),'本机');
     assert.equal(await progress.inputValue(),'');
     assert.equal(await page.locator('dialog[open]').count(),1);
     return turn.innerText();
@@ -47,15 +47,21 @@ try{
   await ask('请展开第 1 条来源');
   await ask('仅本机，帮我做一份本周工作总结');
   await ask('把上面的内容压缩成两条');
-  assert.match(await ask('查看我的个人资料'),/个人资料/);
+  assert.match(await ask('查看我的个人资料'),/显示名称/);
   assert.equal(await count(),before);
-  await detail.getByRole('button',{name:'清除本次问答'}).click();
+  assert.equal(await detail.getByRole('button',{name:'清除本次问答'}).count(),0);
+  const memo='仅本机，查看我的笔记';
+  await progress.fill(memo);await progress.press('Control+Enter');
+  await detail.locator('.qps-event-text').getByText(memo,{exact:true}).waitFor();
+  assert.equal(await count(),before);
+  assert.equal(await count(true),privateBefore+1);
   await progress.fill('请保留手写草稿');
   await page.keyboard.press('Escape');
   await openTask('产品研究');
   await detail.getByRole('tab',{name:'进展记录'}).click();
   assert.equal(await progress.inputValue(),'');
   assert.equal(await detail.locator('.qchat-turn').count(),0);
+  assert.equal(await detail.locator('.qps-activity').getByText('本机',{exact:true}).count(),0);
   await page.keyboard.press('Escape');
   await nav.getByRole('button',{name:'首页',exact:true}).click();
   await home.waitFor();

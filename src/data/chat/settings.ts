@@ -17,6 +17,11 @@ const rules:[SettingsSection,RegExp][]=[
   ['agents',/(?:默认|首选)(?:的)?\s*(?:agent|助手|模型|智能体)|(?:agent|智能体|助手|模型).{0,5}(?:管理|设置|配置|连接|列表)|(?:添加|更换|管理|连接|配置|设置|测试|接入|切换|查看|移除|删除).{0,8}(?:agent|助手|模型|智能体|codex|claude|workbuddy|deepseek|dsh)|任务浏览器|浏览器设置|ego[\s-]*lite|测试连接/iu],
 ];
 export function settingsFor(text:string,section?:SettingsSection):SettingsSection[]{
+  // Only the instruction can address a setting. A quoted title or the sample
+  // text being edited can contain the exact same verbs and setting names.
+  text=text.replace(/[「《“"][^」》”"\n]+[」》”"]/gu,' ').trim();
+  if(/^(?:请|请你|帮我|给我|麻烦|再|先|继续|把|将)*(?:翻译|润色|改写|校对|总结|概括|排版|写一|设计|研究|对比|讲解|分析|调整这|更正|举例|如何实现|帮我实现)/u.test(text)
+    ||/(?:组件|文案|原文|选段|这句话|这个词|段落|这段|代码|示例|演示稿|原型图|截图|图标|宣传图|需求文档|设计稿|样例|插图|配色|字号|排版|实现方案|测试用例|文档里的)/u.test(text))return [];
   if(/(?:搜|找|查找|检索|结合|参考|摘录).{0,12}(?:obsidian|知识库)|(?:obsidian|知识库).{0,8}(?:搜索|检索|关于|笔记里|查找|搜|找找|查一下)/iu.test(text))return [];
   if(/^(?:请|帮我|麻烦|请你|我想|替我|给我|我要)*(?:全局搜索|搜索|检索|查找|搜一下|帮你找|新建|创建|记下|写一篇|记一下|新增|提醒我)/u.test(text))return [];
   const found=rules.filter(([,re])=>re.test(text)).map(([s])=>s);
@@ -84,7 +89,7 @@ export function settingsReply(text:string,sections:SettingsSection[],view:Settin
   if(changes.some(c=>c.key.startsWith('alert')&&c.after)&&!view.values.notifications&&!changes.some(c=>c.key==='notifications'))
     lines.push('桌面提醒已关闭。开启桌面提醒后，分类提醒才会生效。');
   if(sections.includes('maps'))lines.push('请在地图服务的密码框里填写密钥。');
-  if(changes.length)lines.push('请核对下方改动。确认后才会保存。');
+  if(changes.length)lines.push('请核对修改内容，确认后才会保存。');
   return {answer:lines.join('\n\n')||'请选择要调整的设置。',changes,warnings:view.warnings,calls:sections.map(tool=>({tool})),citations:[],total:0};
 }
 export const describeChange=(p:Proposal,view?:SettingsView)=>settingLabels[p.key]+'　'+(p.previous||displaySetting(p.key,p.before,view))+' → '+(p.display||displaySetting(p.key,p.after,view));

@@ -80,6 +80,7 @@ import type { Snapshot } from '../../data/types';
 import type { NoteSelection } from '../../data/knowledgeNotes';
 import { NoteReader } from './NoteReader';
 import {useQuestionSwitcher} from './QuestionSwitcher';
+import {useWorkspaceRequest} from '../chat/WorkspaceAssistant';
 import { activeNoteQuestion, askLiveExcerpt, askNoteQuestion, useNoteQuestions, noteQuestionState, type ActiveNoteQuestion } from './noteQuestion';
 import type { QuestionMaterials } from '../../data/knowledgeNotes';
 import { NoteFavoriteDialog } from './NoteFavoriteDialog';
@@ -160,6 +161,11 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
   note: KnowledgeNote; projects: Snapshot[]; isSaved: boolean; initialDraft?: NoteDraft; initialAnswerId?: string; answerPassage?: {answerId: string; selection: NoteSelection}; targetTodo?: string; targetLine?: number; quote?: string; onSaved?: (note: KnowledgeNote) => void;
 }) {
   const session = useMemo(() => noteDraftSession(note, isSaved, initialDraft?.text), [note.id]);
+  const prepareQuestion=useWorkspaceRequest();
+  useLayoutEffect(()=>{
+    session.prepareQuestion=prepareQuestion;
+    return ()=>{delete session.prepareQuestion};
+  },[session,prepareQuestion]);
   const beganVisit = useRef(false);
   useLayoutEffect(() => {
     if (!beganVisit.current) {
@@ -838,7 +844,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
     {completion&&<TaskDispositionDialog snapshot={completion.snapshot} taskId={completion.task.id}
       action={completion.done?'reopen':'complete'} onClose={()=>chooseCompletion(undefined)}/>}
     <NoteWriter unifiedToolbar={embedded} revisionHistory={revisionEdit.active ? revisionEdit : undefined} insertedAnswers={expansions} ideaActions={{
-      projectId:defaultQuestionProject||undefined,busy,
+      busy,
       sending:(id,text)=>requests.some(r=>r.ideaId===id && r.state.status!=='failed' && r.question.trim()===text),
       ask:({id,question})=>{
         if (session.discarded) return '笔记已关闭，请重新打开再提问。';
@@ -901,7 +907,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
       onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }} />
     <input type="file" accept=".txt,.md,text/plain,text/markdown" hidden ref={transcript} aria-label="选择转写文件"
       onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; importTranscript(file); }} />
-    {!reviewAnswers && followUpTarget && <NoteFollowUp noteId={note.id} answer={followUpTarget} projects={discussionProjects} onDismiss={()=>followUp(undefined)} onAsk={(question,materials,onSaved)=>{
+    {!reviewAnswers && followUpTarget && <NoteFollowUp answer={followUpTarget} projects={discussionProjects} onDismiss={()=>followUp(undefined)} onAsk={(question,materials,onSaved)=>{
       askNoteQuestion(session,followUpTarget.selection,followUpTarget.selection.quote,question,materials,followUpTarget,undefined,onSaved);
       followUp(undefined);
     }}/>}
@@ -921,7 +927,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         receipt={{noteId:note.id,previous:collectionNotice.previous,close:()=>notice({...collectionNotice,ids:collectionNotice.ids.filter(id=>id!==snapshot.project.id)})}}/>)}</div>}
     {favoritePassage && <NoteFavoriteDialog noteId={note.id} excerpt={favoritePassage.label} library={library} projects={projects}
       onClose={()=>setFavoritePassage(undefined)} onSave={collectSelection}/>}
-    {passage && !drawerPassage && !favoritePassage && <NoteSelectionPrompt noteId={note.id} openBlocks={writer.current?.openBlocks && ((range,trigger,label)=>{
+    {passage && !drawerPassage && !favoritePassage && <NoteSelectionPrompt openBlocks={writer.current?.openBlocks && ((range,trigger,label)=>{
       writer.current?.openBlocks?.(range,trigger,label,selectedReceipt ? kind=>void action(async ()=>{
         await applyReceiptBodyAction(session,selectedReceipt.receiptSource,passage.selection,kind);
         dismissPassage();
@@ -944,7 +950,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         {liveAnswerStatus(questionAnchor.answerId)}
       </section>)}
       {reviewAnswers ? <ReviewAnswers noteId={note.id} navigation={navigation}
-        parallelComposer={parallel && <NoteFollowUp noteId={note.id} key={parallel.answerId} independent previewComposer busy={busy} answer={parallel}
+        parallelComposer={parallel && <NoteFollowUp key={parallel.answerId} independent previewComposer busy={busy} answer={parallel}
           onDraft={hasText=>setDrafting(hasText ? parallel : undefined)}
           projects={discussionProjects} onDismiss={()=>{}} onAsk={(question,materials)=>{
             parallel.askAnother(question,materials);
@@ -952,16 +958,16 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
           }}/>} pendingAnswerId={pendingAnswers.find(p=>p.id===ideaRequest?.answerId)?.id} onInsert={insertAnswer} openRequest={ideaRequest} openAnswer={ideaAnswer}
         renderQuote={quote=>!quote || !/!\[[^\]\n]*\]\(attachment:[\w-]+\)/u.test(quote) ? plainNoteBody(quote) :
           <NoteAnswerBody text={quote} noteId={note.id} files={currentFiles} imageUrls={imageUrls} full/>}
-        renderFollowUp={answer=><NoteFollowUp noteId={note.id} key={answer.id} previewComposer busy={busy} answer={answer}
+        renderFollowUp={answer=><NoteFollowUp key={answer.id} previewComposer busy={busy} answer={answer}
           projects={discussionProjects} onDismiss={()=>{}} onAsk={(question,materials,onSaved)=>{
             askNoteQuestion(session,answer.selection,answer.selection.quote,question,materials,answer,undefined,onSaved);
             showQuestion(answer.id);
           }}/>} items={expansions} body={view.body}
-        composer={followUpTarget ? (<NoteFollowUp noteId={note.id} previewComposer answer={followUpTarget} projects={discussionProjects} onDismiss={()=>followUp(undefined)} onAsk={(question,materials,onSaved)=>{
+        composer={followUpTarget ? (<NoteFollowUp previewComposer answer={followUpTarget} projects={discussionProjects} onDismiss={()=>followUp(undefined)} onAsk={(question,materials,onSaved)=>{
       askNoteQuestion(session,followUpTarget.selection,followUpTarget.selection.quote,question,materials,followUpTarget,undefined,onSaved);
       showQuestion(followUpTarget.id);
       followUp(undefined);
-    }}/>) : drawerPassage ? (<NoteSelectionPrompt noteId={note.id} previewComposer key={JSON.stringify([drawerPassage.selection.offset,drawerPassage.selection.quote])} passage={drawerPassage}
+    }}/>) : drawerPassage ? (<NoteSelectionPrompt previewComposer key={JSON.stringify([drawerPassage.selection.offset,drawerPassage.selection.quote])} passage={drawerPassage}
       projects={discussionProjects} defaultProjectId={drawerPassage.receipt?.receiptSource.projectId ?? defaultQuestionProject} busy={busy} error={message}
       todoAction={todoAction} onSend={sendSelection} onDismiss={dismissPassage} onAsk={ask}/>) : undefined}
         sourceSelection={followUpTarget ? undefined : drawerPassage?.selection}
@@ -1002,7 +1008,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
           const quote=label??selection.quote;
           const sourceKey=source?':'+hashText(JSON.stringify([source.offset,quote])):'';
           return <><p className="qn-work-reference" title={quote}>引用 · {noteQuoteLabel(quote)}</p>
-            <NoteFollowUp noteId={note.id} independent previewComposer selectedQuote={source?quote:undefined} key={sourceKey} chatKey={note.id+':new'+sourceKey} busy={busy} answer={{question:selection.quote,discussionProjectId:defaultQuestionProject}}
+            <NoteFollowUp independent previewComposer selectedQuote={source?quote:undefined} key={sourceKey} chatKey={note.id+':new'+sourceKey} busy={busy} answer={{question:selection.quote,discussionProjectId:defaultQuestionProject}}
               projects={discussionProjects} onDismiss={()=>{}} onAsk={(question,materials,onSaved)=>{
                 askNoteQuestion(session,selection,quote,question,materials,undefined,undefined,onSaved);
                 const request=activeNoteQuestion(session);
@@ -1011,7 +1017,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         },
         renderAnswer:(answer,current)=><SavedAnswerContent item={answer} noteId={note.id} files={currentFiles} library={library}
           imageUrls={imageUrls} onOpenSource={openSource} disabled={busy||!current} full richCards/>,
-        compose:answer=><NoteFollowUp noteId={note.id} previewComposer chatKey={note.id+':'+answer.id} busy={busy} answer={answer} projects={discussionProjects}
+        compose:answer=><NoteFollowUp previewComposer chatKey={note.id+':'+answer.id} busy={busy} answer={answer} projects={discussionProjects}
           onDismiss={()=>{}} onAsk={(question,materials,onSaved)=>{
             askNoteQuestion(session,answer.selection,answer.selection.quote,question,materials,answer,undefined,onSaved);
           }}/>,
@@ -1045,7 +1051,7 @@ function NoteEditor({ embedded = false, note, library, onOpenWorkspaceSource, pr
         const label=noteQuoteLabel(selection.quote);
         if(!label||label.length>questionLimits.quoteChars)return <p role="alert">请在正文选择不超过 {questionLimits.quoteChars} 字的一段文字。</p>;
         const key=note.id+':guide:'+selection.offset+':'+hashText(selection.quote+question);
-        return <NoteFollowUp noteId={note.id} key={key} independent previewComposer chatKey={key} initialQuestion={question}
+        return <NoteFollowUp key={key} independent previewComposer chatKey={key} initialQuestion={question}
           busy={busy} answer={{question:label,discussionProjectId:defaultQuestionProject}} projects={discussionProjects}
           onDismiss={()=>{}} onAsk={(query,materials,onSaved)=>{
             if(locateSelection(session.view.body,selection)===undefined){setMessage('原文位置已变，请重新选择。');return;}

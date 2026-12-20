@@ -741,7 +741,10 @@ class RuntimeSource {
     });
     return this.dispatchInternal(planningTaskId, selectedAgent, undefined, { planId, scope, message }, undefined, undefined, snapshot.project.id, automatic);
   }
-  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false) { return this.dispatchInternal(taskId, agentId, itemId, undefined, undefined, undefined, projectId, undefined, false, workbenchBrief); }
+  async dispatchProjectTask(projectId: string, taskId: string, agentId: string, itemId?: string, workbenchBrief=false,reference?:string) {
+    if(reference!==undefined&&(typeof reference!=='string'||reference.length>6000))return {ok:false,message:'参考资料过长，请缩小范围。'};
+    return this.dispatchInternal(taskId,agentId,itemId,undefined,undefined,undefined,projectId,undefined,false,workbenchBrief,reference);
+  }
   private handoffTransfers = new Map<string, Promise<CreateTaskFromHandoffResult>>();
   async createTaskFromHandoff(projectId: string, input: CreateTaskFromHandoffInput): Promise<CreateTaskFromHandoffResult> {
     const key = JSON.stringify([projectId, Object.entries(input).sort(([a], [b]) => a.localeCompare(b))]);
@@ -803,7 +806,7 @@ class RuntimeSource {
       }
     }
   }
-  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false, workbenchBrief=false) {
+  private async dispatchInternal(taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, projectId?: string, automatic?:{planId:string;version:number}, scheduled=false, workbenchBrief=false,reference?:string) {
     let snapshot = projectId ? (await this.base.listProjects()).find(p => p.project.id === projectId) : await this.base.load();
     if (!snapshot) return { ok: false, message: '项目不存在' };
     if(needsSplitReview(snapshot,snapshot.tasks[taskId])) return {ok:false,message:'请先在帮你管核对这项历史拆分，再开始执行。'};
@@ -821,7 +824,7 @@ class RuntimeSource {
     }
     const key = `${snapshot.project.id}:${taskId}:${itemId ?? ''}:${agentId}:${discussion?.planId ?? reviewSubmissionId ?? 'execute'}:${discussion?.scope ?? ''}`;
     if (this.pending.has(key)) return this.pending.get(key)!;
-    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic, undefined, scheduled, workbenchBrief);
+    const work = this.submit(snapshot, taskId, agentId, itemId, discussion, retryOf, reviewSubmissionId, undefined, automatic, undefined, scheduled, workbenchBrief,undefined,reference);
     this.pending.set(key, work);
     try { return await work; } finally { this.pending.delete(key); }
   }
@@ -938,7 +941,7 @@ class RuntimeSource {
       throw Error('无法向 Agent 发送所选附件');
     return '附件\n' + files.map(file=>file.name + ' · ' + file.path).join('\n');
   }
-  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; pendingSubmissionId?: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false, workbenchBrief=false, continuationRequest?:string): Promise<CommandResult & {sessionId?: string}> {
+  private async submitWork(snapshot: Snapshot, taskId: string, agentId: string, itemId?: string, discussion?: DiscussionTarget, retryOf?: string, reviewSubmissionId?: string, handoff?: { fromSessionId: string; brief: string; pendingSubmissionId?: string; freshContext?: string; blockedInput?:string; reviewReference?:string }, automatic?:{planId:string;version:number}, revision?:ResultRevision, scheduled=false, workbenchBrief=false, continuationRequest?:string,reference?:string): Promise<CommandResult & {sessionId?: string}> {
     if(this.removingProjects.has(snapshot.project.id))return {ok:false,message:"项目正在删除，未启动执行"};
     if (snapshot.tasks[taskId]?.manualClosure) return {ok:false,message:'这项任务已结束。'};
     if (this.driver.relayTasks && !discussion) {
@@ -1247,7 +1250,7 @@ class RuntimeSource {
       const travelGuide=noteSourceTask ? noteDispatchGuide(travelRequest,taskInputs.at(-1)?.at,d.project.timeZone)
         : purpose==='execution' && stayTaskAdvice(travelRequest);
       const projectMemory = dispatchProjectMemory(d, context);
-      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
+      prompt = [context.prompt, method.prompt, briefInput?.prompt, briefFiles, inputPrompt, noteSourceTask&&reference, continuation, continuationRequest && '用户在项目聊天中追加的续做要求（原文）\n' + continuationRequest, workbenchContract && workbenchCheckInstructions(workbenchContract), recalled, handoff?.brief, attachmentPrompt, instructions, travelGuide, references.length?'用户授权的跨项目资料索引（按需读取，引用时保留 sourceProjectId、artifactId、hash）：'+JSON.stringify(references)+(omittedGrants?`（另有 ${omittedGrants} 份可选资料未装入本次索引）`:'' ):'', (!directReply || context.sources.length || grants.length || context.projectIndexHash) && this.driver.contextAccess?.(binding,grants), !directReply && !resumeFrom && '执行能力：新建源会话；外部 CLI 的工具权限强隔离未验证；用量和额度由源 Agent 管理。'].filter(Boolean).join('\n\n');
       // The retrieval allowance does not include the complete workbench brief,
       // the original user instructions, or owned attachment paths.
       const taskTokenBudget = briefInput ? 64000 : Math.min(64000, (context.tokenBudget ?? 6000) + 10000);

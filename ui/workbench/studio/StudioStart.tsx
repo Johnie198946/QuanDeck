@@ -6,7 +6,8 @@ import {useState,useRef,useId} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {writingSources} from '../../../src/state/workspaceChat';
-import {useLocalNoteQuery} from '../../../src/components/chat/WorkspaceAssistant';
+import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
+import {workspaceIntent} from '../../../src/data/chat/commands';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import {studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
@@ -54,7 +55,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
   const {api,toast,projectSnapshots}=useWorkdeck();
-  const localQuery=useLocalNoteQuery();
+  const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
@@ -76,13 +77,13 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     const prompt=(idea??value).trim();
     const sending=!compact&&mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
-    const local=sending&&localQuery(prompt);
-    if(local===null){toast('请在笔记对话中使用仅本机查询。','error');return}
+    const lookup=sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
+    const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
-    if(!local&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
+    if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
       menu.current?.hidePopover();chooseOutput(kind);return;
     }
-    if(!local&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
+    if(!reading&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
     const question=prompt||(trip?'想去'+trip.destination+'，'+trip.when+'，'+trip.companions+'。一起看看有哪些玩法。':'');
@@ -90,9 +91,10 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     if(lock.current)return;
     lock.current=true;busy(true);menu.current?.hidePopover();
     try{
-      if(local){
+      if(reading){
         const note=await createStudio(blankNote(),question,false,false,undefined,clips,undefined,draft.work);
-        local(note.id,draft.work?.owner?.project);
+        const workspace=prepare({area:'note',origin:{noteId:note.id,projectId:draft.work?.owner?.project},text:question,channel:draft.channel,localOnly:lookup.localOnly});
+        if(workspace)void submitStudio(note,'note',question,undefined,undefined,{workspace,channel:draft.channel}).catch(e=>toast(e.message,'error'));
         reset();open(note.id);return;
       }
       const direct=mode==='record';
