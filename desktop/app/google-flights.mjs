@@ -26,7 +26,7 @@ export function googleFarePage(query,outbound){
 // Serialized for Ego Lite. Read only the public search form, the price and
 // the corresponding expanded flight details. Do not activate selection,
 // booking, price tracking, offers in ads or an airline's checkout.
-export async function readGooglePage(page,target,details=false,times){
+export async function readGooglePage(page,target,details=false,hours){
   if(!details){
     const {targetInfo}=await page.cdp('Target.getTargetInfo');
     await page.cdp('Browser.setPermission',{permission:{name:'geolocation'},setting:'denied',
@@ -42,7 +42,7 @@ export async function readGooglePage(page,target,details=false,times){
   }else{
     await page.waitForFunction(()=>document.readyState!=='loading',undefined,{timeout:1200,polling:40});
   }
-  return page.evaluate(async ({href,details,clocks})=>{
+  return page.evaluate(async ({href,details,hours})=>{
     const requested=new URL(href),actual=new URL(location.href);
     if(actual.origin!==requested.origin||actual.pathname!==requested.pathname||
        actual.searchParams.get('tfs')!==requested.searchParams.get('tfs'))return;
@@ -89,24 +89,35 @@ export async function readGooglePage(page,target,details=false,times){
     // Never queue two clicks on a disclosure before the page is interactive.
     // Prices are already visible. Only the subsequent round opens details.
     if(!details||!initial.length)return {form,rows:initial.map(entry=>entry.data)};
-    const relevant=data=>!clocks||clocks.includes(data.label.replace(/\s+/g,' ').match(/ at (\d\d?:\d\d [AP]M) on /)?.[1]);
-    const targets=initial.filter(({data})=>relevant(data)).slice(0,8);
-    if(!targets.length)return {form,rows:initial.map(entry=>entry.data)};
-    const rows=()=>read().map(entry=>entry.data);
-    for(const {toggle} of targets)toggle?.click();
-    // aria-expanded can change before the number itself is painted. Only
-    // return the number and price from the same rendered row.
+    // A later paint can introduce new eligible flights. Filter the current
+    // list by local departure hour, never by the first paint's exact clocks.
+    const relevant=({data})=>{
+      if(!hours)return true;
+      const clock=/ at (\d\d?):[0-5]\d\s+([AP]M) on /.exec(data.label);
+      if(!clock)return false;
+      const hour=Number(clock[1])%12+(clock[2]==='PM'?12:0);
+      return hour>=hours[0]&&hour<hours[1];
+    };
+    const opened=new Set();
     const deadline=Date.now()+950;
-    let current=rows();
-    while(!current.some(row=>relevant(row)&&(row.number||row.codes?.length===2))&&Date.now()<deadline){
+    let current=initial;
+    for(;;){
+      for(const {toggle} of current.filter(relevant).slice(0,8)){
+        if(!toggle||opened.has(toggle)||opened.size>=8)continue;
+        opened.add(toggle);
+        toggle.click();
+      }
+      // aria-expanded can change before the number is painted. Read the
+      // price and number from a single row, including late direct flights.
+      current=read();
+      const targets=current.filter(relevant).slice(0,8);
+      if(Date.now()>=deadline||targets.some(({data})=>data.number||data.codes?.length===2)&&
+        (!hours||!targets.some(({data})=>!data.via&&!data.number)))break;
       await new Promise(resolve=>setTimeout(resolve,45));
-      current=rows();
+      current=read();
     }
-    return {form,rows:current};
-  },{href:target,details,clocks:times?.map(value=>{
-    const hour=Number(value.slice(0,2));
-    return (hour%12||12)+value.slice(2)+(hour>=12?' PM':' AM');
-  })});
+    return {form,rows:current.map(entry=>entry.data)};
+  },{href:target,details,hours});
 }
 
 const short=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
