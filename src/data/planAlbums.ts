@@ -1,3 +1,4 @@
+import {numberedTerminal,reviewAlbumTargets} from './reviewAlbumTargets';
 import type {GoogleNotePoint} from './noteMap';
 import type {TripItem,TripPlan} from './tripPlan';
 import {planResult,studioPlaces,type Studio,type StudioPlace} from './travelStudio';
@@ -10,7 +11,7 @@ function near(a:GoogleNotePoint,b:GoogleNotePoint){
   return a.lat==null||a.lon==null||b.lat==null||b.lon==null||
     Math.hypot(a.lat-b.lat,a.lon-b.lon)<.003;
 }
-type PendingAlbum={day:number;prior:StudioPlace;next:StudioPlace;token:string;verified:boolean};
+type PendingAlbum={day:number;prior:StudioPlace;next:StudioPlace;token:string;verified:boolean;photosOnly:boolean;unbound?:string};
 
 function originalPoint(p:GoogleNotePoint|undefined,place:StudioPlace){
   if(!p||p.personalPin||p.placeId||p.label!==place.name||!near(p,place.point))return false;
@@ -60,35 +61,44 @@ export function pendingAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPlac
   if(!batches.size&&!candidates.length)return [];
   const placeholders=base.shape.places.filter(row=>!row[3]&&!row[6]&&row[2]===base.shape.area);
   const byKey=new Map(places.map(p=>[p.key,p]));
+  const extra=reviewAlbumTargets(plan,base);
   return plan.days.flatMap(({id,items},day)=>{
     const seen=new Set<string>();
     return items.flatMap(t=>{
       const j=t.journey;
       // A duration edit correctly discards the old fare index (original).
       // It does not discard a still-bound venue. Check that venue separately.
-      if(!j?.placeKey||j.turn!==base.requestId||j.mode!=='visit'||seen.has(j.placeKey))return [];
-      const prior=byKey.get(j.placeKey);
+      if(!j||j.turn!==base.requestId||j.mode!=='visit')return [];
+      const unbound=extra.has(t.id)?t.id:undefined;
+      const prior=j.placeKey?byKey.get(j.placeKey):extra.get(t.id);
+      if(prior&&seen.has(prior.key))return [];
       if(!prior||prior.profile.photos.length||prior.point.personalPin||prior.point.placeId||
-        !placeholders.some(r=>r[0]===prior.profile.id&&r[1]===prior.name&&r[2]===prior.region)||
+        !unbound&&!placeholders.some(r=>r[0]===prior.profile.id&&r[1]===prior.name&&r[2]===prior.region)||
         fold(prior.name).length<3||!originalPoint(t.map?.from,prior))return [];
       seen.add(prior.key);
       const aliases=candidates.filter(p=>p.key!==prior.key&&sameSavedStop(prior,p,items,t));
       const saved=aliases.length===1&&aliases[0];
-      if(items.some(v=>!(saved&&v.journey?.mode==='train')&&(touches(v,prior)||v.journey?.placeKey===prior.key)&&
-        (v.timeLocked||v.confirmedBooking||!v.journey||!['visit','walk'].includes(v.journey.mode)||
-          (v.journey.placeKey===prior.key&&!touches(v,prior)))))return [];
+      const related=items.filter(v=>touches(v,prior)||v.journey?.placeKey===prior.key);
+      // A bus stop or a flight may share a label with this visit. In that
+      // case update only the visit's photos, never its transport geometry.
+      const photosOnly=related.some(v=>v.journey&&!['visit','walk'].includes(v.journey.mode));
+      if(related.some(v=>!v.journey||['visit','walk'].includes(v.journey.mode)&&
+        (v.timeLocked||v.confirmedBooking||v.routeDraft||v.routeAtlas||
+          v.journey.placeKey===prior.key&&!touches(v,prior))))return [];
+      const terminal=numberedTerminal(prior.name);
       const choices=places.filter(p=>p.key!==prior.key&&
         !p.point.personalPin&&near(prior.point,p.point)&&p.profile.photos.length&&
         p.profile.photos.some(pic=>link(pic.page)&&link(pic.url))&&p.sources.some(row=>link(row[2]))&&
-        (p===saved||fold(p.name)===fold(prior.name)&&
+        (p===saved||(fold(p.name)===fold(prior.name)||
+          terminal&&terminal===numberedTerminal(p.name)&&p.region===prior.region)&&
           (p.rounds||[p.turn]).some(turn=>batches.get(turn)?.includes(prior.name+'（'))));
       if(choices.length!==1)return [];
       const next=choices[0];
       const page=prior.sources.some(r=>link(r[2])&&next.sources.some(o=>r[2]===o[2]));
-      const verified=next!==saved&&sharedAddress(prior,next)&&page;
-      const token=JSON.stringify([id,prior.key,next.key,next.turn,prior.profile.address,next.profile.address,
+      const verified=!unbound&&!photosOnly&&next!==saved&&sharedAddress(prior,next)&&page;
+      const token=JSON.stringify([id,prior.key,photosOnly,next.key,next.turn,prior.profile.address,next.profile.address,
         next.point.lat,next.point.lon,next.point.openSource,next.profile.photos[0].url]);
-      return [{day,prior,next,verified,token}];
+      return [{day,prior,next,verified,token,photosOnly,unbound}];
     });
   });
 }
@@ -103,7 +113,7 @@ export function attachAlbums(plan:TripPlan,s:Studio,tokens:string[]){
   const days=Array.from(new Set(selected.map(x=>x.day)));
   s.lastAdjustment={revision:plan.revision+1,turn:s.activePlanId,planning:s.planning,
     days:days.map(day=>structuredClone(plan.days[day]))};
-  for(const {day,prior,next,verified} of selected){
+  for(const {day,prior,next,verified,photosOnly,unbound} of selected){
     const target=plan.days[day];
     const fix=(p:GoogleNotePoint)=>{
       if(!originalPoint(p,prior))return p;
@@ -114,18 +124,19 @@ export function attachAlbums(plan:TripPlan,s:Studio,tokens:string[]){
     for(const t of target.items){
       const m=t.map,j=t.journey;
       if(!m||!j||!['walk','visit'].includes(j.mode)||!touches(t,prior))continue;
-      t.map={...m,from:fix(m.from),to:m.to&&fix(m.to),stops:m.stops?.map(fix),
+      if((unbound&&t.id!==unbound)||(photosOnly&&j.mode!=='visit'))continue;
+      if(!photosOnly)t.map={...m,from:fix(m.from),to:m.to&&fix(m.to),stops:m.stops?.map(fix),
         legs:m.legs?.map(leg=>({...leg,coordinates:undefined}))};
-      if(j.placeKey===prior.key){
-        j.priorVenues=[...new Set([...(j.priorVenues||[]),prior.key])];
+      if(j.placeKey===prior.key||unbound===t.id){
+        if(!unbound)j.priorVenues=[...new Set([...(j.priorVenues||[]),prior.key])];
         j.placeKey=next.key;
         const seen=new Set(j.sources.map(v=>v[2]));
         next.sources.filter(v=>link(v[2])&&!seen.has(v[2])).slice(0,2).forEach(([,title,url],i)=>
           j.sources.push(['album-'+next.turn+'-'+next.profile.id+'-'+i,title,url]));
       }
-      if(!verified&&j.mode==='walk')t.reviewAddress=true;
+      if(!photosOnly&&!verified&&j.mode==='walk')t.reviewAddress=true;
     }
-    delete target.routeCard;
+    if(!photosOnly)delete target.routeCard;
   }
   return days;
 }

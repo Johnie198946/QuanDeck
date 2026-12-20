@@ -4,6 +4,7 @@ import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDia
 import {pendingAlbums,attachAlbums} from '../../../src/data/planAlbums';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {albumVenue,itineraryAlbums,findingAlbums} from '../../../src/data/inspirationRequest';
+import {reviewAlbumTargets} from '../../../src/data/reviewAlbumTargets';
 import {reviewRows} from '../../../src/data/checkedSegments';
 import {replaceRide,setStudioPlan} from '../../../src/data/studioStore';
 import {planResult,pointUrl} from '../../../src/data/travelStudio';
@@ -21,12 +22,14 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
     const stops=new Set(plan.days.flatMap(d=>d.items.flatMap(t=>
       t.journey?.mode==='visit'&&t.journey.placeKey?[t.journey.placeKey]:[])));
     const missing=places.filter(p=>albumVenue(p)&&stops.has(p.key)&&!p.profile.photos.length);
-    if(!missing.length)return null;
+    const base=planResult(studio);
+    const count=missing.length+(base?.planning?reviewAlbumTargets(plan,base).size:0);
+    if(!count)return null;
     const request=itineraryAlbums(plan,studio,missing);
     if(findingAlbums(studio,jobs,missing,request.question))return <InlineAiStatus state="researching" label="正在查找行程实景"/>;
     return <div className="qds-review-strip"><button type="button" disabled={busy}
       onClick={()=>ask('explore',request.question)}>
-      <Icon name="picture" size={16}/><span>行程中有 {missing.length} 处还没有实景</span>
+      <Icon name="picture" size={16}/><span>行程中有 {count} 处还没有实景</span>
       <b>{request.label}</b><Icon name="chevron-right" size={14}/></button></div>;
   }
   const close=()=>{if(!saving){choose(null);report('')}};
@@ -54,14 +57,14 @@ export function AlbumReview({suggest=false}:{suggest?:boolean}){
             active.length===rows.length?[]:rows.map(r=>r.token))}>{active.length===rows.length?'取消全选':'全选'}</button>
           <span>已选 {active.length} / {rows.length}</span>
         </div>
-        {rows.map(({day,token,prior,next,verified})=><div className="qds-album-pair" key={token}>
+        {rows.map(({day,token,prior,next,verified,photosOnly})=><div className="qds-album-pair" key={token}>
           <label>
             <input type="checkbox" disabled={saving} checked={chosen.includes(token)}
               onChange={e=>choose(e.target.checked?[...chosen,token]:chosen.filter(k=>k!==token))}/>
             <span className="qds-album-thumb"><Picture alt={next.name} photos={next.profile.photos}/></span>
             <span><small>第 {day+1} 天 · {next.profile.photos.length} 张实景</small>
               <strong>{prior.name===next.name?next.name:prior.name+' → '+next.name}</strong>
-              {verified?<small>地址和原页一致</small>:<small>原地点 · {prior.profile.address||prior.point.address||prior.name}</small>}
+              {photosOnly?<small>只同步实景，保留交通站点和路线</small>:verified?<small>地址和原页一致</small>:<small>原地点 · {prior.profile.address||prior.point.address||prior.name}</small>}
             </span>
           </label>
           <div><a href={pointUrl(next.point)} target="_blank" rel="noreferrer"><Icon name="map-pin" size={14}/>

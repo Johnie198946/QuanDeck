@@ -8,11 +8,8 @@ function missingSeason(place:StudioPlace,seed:string){
     &&place.profile.photos.length>0&&place.profile.photos.every(p=>!!sceneHint(p,seed));
 }
 
-// A search radius, a meal slot or a hotel district cannot own the photo
-// of an arbitrary business there. The user can still search explicitly.
-export function albumVenue(p:StudioPlace){
-  return !/(?:周边|周辺|附近|一带|一帯)(?:住宿|酒店|旅馆|旅館|餐厅|餐廳|商店|用餐|日归温泉|吃饭|午餐|晚餐|散步)?$|待定|未定|自选|^酒店$|^住宿$/.test(p.name.trim());
-}
+import {albumVenue,reviewAlbumTargets} from './reviewAlbumTargets';
+export {albumVenue};
 
 // The suggested keyword in the web search box is not a selection. A batch
 // follows the visible scope until a person selects a place or types a query.
@@ -39,10 +36,11 @@ export function itineraryAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPl
   const pending=new Set(pendingAlbums(plan,s,places).map(row=>row.prior.key));
   const rows=new Map<string,string>();
   const keys=new Map(places.map(p=>[p.key,p]));
+  const extra=reviewAlbumTargets(plan,base);
   plan.days.forEach((day,i)=>{
     for(const t of day.items){
       const j=t.journey;
-      const p=j?.placeKey&&keys.get(j.placeKey);
+      const p=j?.placeKey?keys.get(j.placeKey):extra.get(t.id);
       if(!p||!albumVenue(p)||j?.mode!=='visit'||pending.has(p.key)||rows.has(p.key))continue;
       const district=p.region!==base.shape.area?p.region:'';
       const label=p.profile.address||district;
@@ -50,7 +48,7 @@ export function itineraryAlbums(plan:TripPlan|undefined,s:Studio,places:StudioPl
       rows.set(p.key,'第 '+(i+1)+' 天'+hint+' '+p.name);
     }
   });
-  const selected=places.filter(p=>rows.has(p.key));
+  const selected=[...places,...extra.values()].filter(p=>rows.has(p.key));
   const missing=selected.filter(p=>p.profile.photos.length<5||missingSeason(p,s.seed));
   return inspirationRequest(missing.length?missing:places.filter(p=>!pending.has(p.key)),
     s.seed,s.favorites,undefined,undefined,rows);

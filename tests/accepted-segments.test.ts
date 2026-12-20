@@ -413,3 +413,60 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   const saved={projectTripPlan:route,studio:editor} as KnowledgeNote;
   assert.deepEqual(previousAdjustment(saved)?.projectTripPlan?.days,before.days);
 }
+
+{
+  const base=proposed(),match=structuredClone(album);
+  const airport='河边国际机场第一航站楼',alias='河边机场第1航站楼',other='河边机场第2航站楼';
+  base.shape.places.forEach((p,i)=>{p[1]=[airport,alias,other][i]});
+  base.shape.days.forEach(({events},i)=>{
+    const label=base.shape.places[i][1];
+    events[1][5]=label;
+    events[0][2]=i===0?'bus':'flight';events[0][5]=label;
+    events[0][7]=events[1][7];
+  });
+  match.shape.places=match.shape.places.slice(0,1);
+  const target=match.shape.places[0];
+  target[1]=airport;target[2]=base.shape.area;target[6]='河辺空港第1ターミナル';
+  const fresh:Studio={...s,activePlanId:base.requestId,turns:[{...turn,id:base.requestId,result:base},
+    {...photoTurn,result:match,question:'只为这些地点补实景。'+[airport,alias,other].map(x=>x+'（缺图）').join('、')}]};
+  const tour=planFromResult(base);
+  const before=structuredClone(tour);
+  const choices=pendingAlbums(tour,fresh,studioPlaces(fresh));
+  assert.deepEqual(choices.map(v=>[v.day,v.photosOnly]),[[0,true],[1,true]]);
+  assert.ok(choices.every(v=>!v.verified));
+  attachAlbums(tour,fresh,choices.map(v=>v.token));
+  for(const i of [0,1]){
+    assert.deepEqual(tour.days[i].items[0],before.days[i].items[0]);
+    assert.deepEqual(tour.days[i].items[1].map,before.days[i].items[1].map);
+    assert.equal(tour.days[i].items[1].journey!.placeKey,choices[0].next.key);
+  }
+  assert.deepEqual(tour.days[2],before.days[2]);
+}
+
+{
+  const base=proposed(),visit=base.shape.days[0].events[1];
+  visit[4]='JR北川站';visit[5]='站内酒风吕';visit[7]='';visit[8]='o';visit[3]='日归温泉';
+  const session:Studio={...s,activePlanId:base.requestId,turns:[{...turn,id:base.requestId,result:base}]};
+  const tour=planFromResult(base);
+  const q=itineraryAlbums(tour,session,[]);
+  assert.match(q.question,/第 1 天（JR北川站） 站内酒风吕（缺图）/);
+  const prior=tour.days[0].items[1];
+  assert.equal(prior.journey!.placeKey,undefined);
+  const match=structuredClone(album);
+  match.shape.places=match.shape.places.slice(0,1);
+  match.shape.places[0][1]=visit[5];match.shape.places[0][6]='北川温泉';
+  session.turns.push({...photoTurn,result:match,question:q.question});
+  const choices=()=>pendingAlbums(tour,session,studioPlaces(session));
+  assert.equal(choices().length,1);
+  prior.title='不要识别我的改名';
+  assert.equal(choices().length,0);
+  prior.title=visit[3];
+  prior.timeLocked=true;
+  assert.equal(choices().length,0);
+  delete prior.timeLocked;
+  const ok=choices()[0];
+  assert.ok(ok&&!ok.verified);
+  attachAlbums(tour,session,[ok.token]);
+  assert.equal(tour.days[0].items[1].journey!.placeKey,ok.next.key);
+  assert.equal(choices().length,0);
+}
