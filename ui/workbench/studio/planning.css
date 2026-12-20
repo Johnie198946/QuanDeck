@@ -77,7 +77,15 @@ dialog.qds-modal.qds-trip-setup[open] {width:min(508px,calc(100vw - 28px));borde
 .qds-bookings .qds-heading:not(:first-child),.qds-media .qds-heading:not(:first-child) {margin-top:32px}
 .qds-finish .qds-dialog-scroll p {line-height:1.75;font-size:14px;margin-top:18px;overflow-wrap:anywhere}
 .qds-finish summary {font-size:14px}
-.qds-finish-row small {flex:none}
+.qds-finish .qds-guide-overview{display:flex;flex-wrap:wrap;gap:6px 12px}
+.qds-finish .qds-guide-overview button{display:inline-flex;align-items:center;gap:6px;color:var(--qr-sienna);font-size:13px;padding:6px 0}
+.qds-finish .qds-guide-overview button:hover{text-decoration:underline;text-underline-offset:4px}
+.qds-finish .qds-guide-overview+p{font-size:13px;color:var(--qr-note);margin:5px 0 8px}
+.qds-finish .qds-guide-change{padding:6px 22px;font-size:13px;color:var(--qr-sienna)}
+.qds-finish button.qds-finish-row{width:100%;padding:12px 0;text-align:left;color:var(--qr-ink);line-height:1.5}
+.qds-finish button.qds-finish-row:hover{color:var(--qr-sienna)}
+.qds-finish-row span{flex:1;overflow-wrap:anywhere}
+.qds-finish-row small,.qds-finish-row svg{flex:none;color:var(--qr-note)}
 .qds-work .qds-tabs {scroll-padding-inline:6px}
 @container paper (max-width:720px){
  .qds-work .qds-toolbar .qds-tabs button {font-size:13px;padding:6px 9px}

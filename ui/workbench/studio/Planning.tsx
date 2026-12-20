@@ -16,6 +16,7 @@ import {PlaceTile} from './Explore';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {iconFor} from './Schedule';
 import {Mark} from './StudioTools';
+import {tripChecks} from '../../../src/data/studioConnections';
 
 import {SuggestRoute} from './SuggestRoute';
 export function Proposal(){
@@ -135,25 +136,51 @@ export function Bookings(){
 }
 
 export function FinishGuide({close}:{close:()=>void}){
-  const {note,plan,studio,go,notify}=useStudio();
-  const [base]=useState(note),[busy,pending]=useState(false),[issue,warn]=useState('');
-  const separate=!canSync(base)&&!!base.body;
+  const {note,plan,studio,go,notify,result,ledger,budget,selectDay,chooseLeg,foldDay}=useStudio();
+  const [base,review]=useState(note),[busy,pending]=useState(false),[issue,warn]=useState('');
+  const separate=!canSync(note)&&!!note.body;
+  const checks=plan?tripChecks(plan,result):[];
+  const changed=note.revision!==base.revision||plan?.revision!==base.projectTripPlan?.revision||
+    studio.activePlanId!==base.studio?.activePlanId||studio.planning!==base.studio?.planning;
+  function inspect(){
+    const first=checks[0];
+    close();
+    if(first?.day&&first.id)chooseLeg(first.id,first.day-1);
+    else if(first?.day){selectDay(first.day-1);go('traffic')}
+    else go('sources');
+  }
+  function visitDay(i:number){
+    const day=plan?.days[i];
+    if(!day)return;
+    close();foldDay('schedule/'+day.id,false);selectDay(i);go('schedule');
+    requestAnimationFrame(()=>document.getElementById('qds-agenda-'+day.id)?.scrollIntoView({block:'start'}));
+  }
   async function finish(){
     if(busy)return;
+    if(changed){review(note);warn('');return}
     pending(true);
-    try{await publishGuide(base,separate);close();go('body');notify('手册已生成，调整行程会同步更新')}
+    try{await publishGuide(note,separate);close();go('body');notify('手册已生成，调整行程会同步更新')}
     catch(e){pending(false);warn(message(e))}
   }
   return <ModalDialog className="qds-modal qds-finish" aria-label="生成旅行文档" onDismiss={close} busy={busy}>
     <header><strong>{studio.generated?'更新旅行文档':'生成旅行文档'}</strong><DialogCloseButton label="返回行程" onClick={close}/></header>
     <div className="qds-dialog-scroll">
       <h3>{plan?.title||note.title}</h3>
-      {plan?.days.map((d,i)=><div className="qds-finish-row" key={d.id}><span>{dayHeading(d,i,plan.schedule?.startDate)}</span><small>{d.items.length?d.items.length+' 项':'留白'}</small></div>)}
-      <p>按现在的行程生成。地点、时间、地图与费用会一起更新，补充内容单独保留。</p>
-      {separate&&<details><summary>{base.studio?.generated?'保留独立编辑的原文，可在成稿记录查阅':'保留原文，放在手册末尾'}</summary><p>{base.body}</p></details>}
-      {issue&&<p role="alert" className="qds-risk">{issue}</p>}
+      <div className="qds-guide-overview">
+        {checks.length>0&&<button type="button" disabled={busy} onClick={inspect}>
+          <Icon name="alert" size={14}/>{checks.length} 处待核对<Icon name="chevron-right" size={12}/></button>}
+        {ledger.missing.length>0&&<button type="button" disabled={busy} onClick={()=>{close();budget()}}>
+          <Icon name="table" size={14}/>{ledger.missing.length} 项待询价<Icon name="chevron-right" size={12}/></button>}
+      </div>
+      <p>手册会跟随行程更新，保留你补充的内容。{ledger.missing.length>0?'待询价项目不计入小计。':''}</p>
+      {plan?.days.map((d,i)=><button type="button" disabled={busy} className="qds-finish-row" key={d.id} onClick={()=>visitDay(i)}>
+        <span>{dayHeading(d,i,plan.schedule?.startDate)}</span>
+        <small>{d.items.length?d.items.length+' 项':'留白'}</small><Icon name="chevron-right" size={13}/>
+      </button>)}
+      {separate&&<details><summary>{base.studio?.generated?'保留独立编辑的原文，可在成稿记录查阅':'保留原文，放在手册末尾'}</summary><p>{note.body}</p></details>}
     </div>
-    <footer><button type="button" className="qds-action" onClick={close}>继续调整</button>
-      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>void finish()}>{separate?'保留原文并生成':'生成可编辑文档'}</button></footer>
+    {(changed||issue)&&<div role="status" className="qds-guide-change">{changed?'内容刚刚更新，请核对最新行程后再生成。':issue}</div>}
+    <footer><button type="button" className="qds-action" disabled={busy} onClick={close}>继续调整</button>
+      <button type="button" className="qr-primary-action" disabled={busy} onClick={()=>void finish()}>{changed?'已核对最新行程':separate?'保留原文并生成':'生成可编辑文档'}</button></footer>
   </ModalDialog>;
 }
