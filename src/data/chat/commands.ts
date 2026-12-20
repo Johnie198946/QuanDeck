@@ -1,7 +1,7 @@
 import {toolLabels,toolGroups,type Tool,type ToolCall,type Origin,type ChatTurn,type Query} from './catalog';
 import {reportRange} from '../workReport';
 import {settingsFor,noChange} from './settings';
-import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify} from './query';
+import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery} from './query';
 import {chatBranches,type WorkspaceData} from '../projections/chatSources';
 import {isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
@@ -104,23 +104,49 @@ export function matchingTools(input:string){
   }
   return matches;
 }
-export function routesToWorkspace(text:string,area:'start'|'note'|'project'){
+export type ConversationArea='note'|'project'|'task';
+export const capabilities=/^(?:你(?:都)?能做什么|你(?:有|能用)哪些功能|全部功能|列出(?:所有|全部)?功能|查看全部功能)[?？。]?$/u;
+const localPrefix=/^(?:\/本机\s+|(?:请|这次|这轮|本次)?(?:仅|只)(?:用|使用|查|在)?本机(?:模式|记录|数据|处理|回答|查询)?[\s，,：:。]*)/u;
+export function requiresLocalHandling(text:string){
+  const value=text.trim();
+  return localPrefix.test(value)||hasSecret(value)||!!settingsFor(value).length||capabilities.test(value);
+}
+export function workspaceIntent(text:string,area:ConversationArea,selected:boolean,previous?:ChatTurn,wasLocal=false){
+  const raw=text.trim(),question=raw.replace(localPrefix,'').trim();
+  const local=raw!==question;
+  const follow=!!previous?.reply?.query&&continuesQuery(question);
+  if(local||selected||follow||routesToWorkspace(question,area))return {text:question||'查看全部功能',localOnly:local||wasLocal&&(selected||follow)};
+}
+export function routesToWorkspace(text:string,area:ConversationArea){
   const s=text.trim();
   if(!s)return false;
+  if(capabilities.test(s)||localPrefix.test(s))return true;
   if(/^\/(?:chat|工作台)\s/iu.test(s)||hasSecret(s)||settingsFor(s).length)return true;
   if(summaryIntent(s)||/跨项目|全局搜索|帮你[管记盯想找]|(?:之前|以前|历史|上周|昨天|最近|所有|全部|今天|明天|我的).{0,16}(?:笔记|记录|日程|待办|项目进度|工作总结|工作情况|做了什么|对话|有哪些任务)/u.test(s))return true;
   if(referenceIntent(s)&&/(?:参考|结合|过去|借鉴|复用|根据|查找|查查|找找|搜一下|帮我找|以往的|历史数据|历史记录)/.test(s))return true;
   if(area!=='project'&&tripBriefRequest(s)&&!newTask.test(s)&&!addSchedule.test(s))return false;
   const kind=classify(s);
+  if(/(?:这篇|今[日天]|后天|下周|上周|明天|前天|昨天|当[前天]|这[个项条](?:项目|任务)|本项目|该项目|我的|所有|全部|最近|我已完成).{0,16}(?:有哪些|有什么|日程|工作记录|任务列表|的任务|项目列表|待办|项目资料|有哪些笔记|进展记录|附件|笔记里|笔记中)/.test(s))return true;
+  if(/(?:查找|搜索|检索|请展开|查看).{0,32}(?:第[一二三四五六七八九十\d]+条来源|[《「“"]|本机|工作台|附件)/.test(s))return true;
+  if(/(?:我|请|帮我)?(?:在)?(?:附件|笔记库|本地知识库|项目资料)(?:中|内|里)?(?:查找|搜|检索)|^收藏的笔记$|^我的笔记$|(?:我|本机)?(?:都)?有(?:哪些|多少|什么)(?:篇|条|个)?(?:笔记|项目|记录|日程|待办|任务|资料|附件)|我已完成的任务/.test(s))return true;
+  if(kind==='search'&&/^(?:请|帮我|请你|麻烦|给我)*(?:查找|搜索|检索|搜一下|找一下)/u.test(s)&&
+    !/全网|联网|网上|网站|网页|官网|最新|实时|https?:|网络资料|新闻|价格|图片|照片/.test(s))return true;
+  // A selection may discuss a calendar feature without asking for the user's calendar.
+  if(kind==='agenda'&&!newTrip.test(s)&&(
+    /^(?:日程|待办|日历)(?:表|列表|清单)?[?？。]?$|查(?:下|一?查|一下|看|询)?|看看|列出|找出|显示|梳理|回顾|核对|有哪些|有什么|有何安排|有多少|还有|安排了什么|有没有|有会吗|有什么会|[今明]天(?:要)?做什么/u.test(s)||
+    /(?:[这本上下]个?[周月]|周[一二三四五六日天]|[0-9]{1,2}[月日号]|逾期|未完成|已完成|到期|过期|最近|未来|我的|所有|全部).{0,12}(?:待办|日程|日历)|(?:日程|待办|日历)(?:表|清单)?(?:里|上|中|还有|都|有|剩|列表|情况)/u.test(s)
+  ))return true;
+  if(kind==='collection'||['history','files','vault','monitor'].includes(kind)&&!newTrip.test(s)&&/记录|笔记|汇报|周报|月报|日程|待办|我的|收藏夹|收件箱|任务列表|以前|附件|日历|安排了什么/.test(s))return true;
   if(kind==='annotations'||kind==='checklist'||kind==='travel'&&referenceIntent(s))return true;
-  if(area==='start'&&kind!=='general'&&kind!=='travel'&&/(?:查|看|找|搜|记录里|几条|有哪些|多少|怎么样|吗|[?？]$)/.test(s))return true;
+  if(/(?:帮我|请|我)?(?:搜|搜索|查找|看看|查一下|找找|列出|查询|查看).{0,24}(?:项目列表|资料库|我的项目|工作记录|过往|经验库|历史|笔记|知识库|日程|最近的工作|已保存的|以前的|收藏夹|收件箱|任务列表)/.test(s))return true;
+  if(['tasks','projects','memory'].includes(kind)&&/(?:哪些|多少|列表|项目|打开|工作台|任务汇总)/.test(s)&&/(?:查|看|找|搜|记录里|几条|有哪些|多少|怎么样|吗|[?？]$)/.test(s))return true;
   if(/(?:查|查看|哪些|今天|明天|上周|所有|全局|帮我找|给我列).{0,26}(?:日程|收件箱|待办|笔记库|验收|工作汇报)/.test(s))return true;
   if(/(?:上次|以往|以前|之前|去年|过去|我有|历史|去过|我记过).{0,24}(?:行程|旅行|聊过|说过|工作|任务|项目|资料|去过|住过)/.test(s))return true;
   const tool=toolFor(s);
   // Explicit writing, scheduling and continuation tools keep their original context.
   if(!tool||tool==='travel'||tool==='card')return false;
   if(area==='project'&&['task','progress','collect','append'].includes(tool))return false;
-  if(area==='note'&&['progress','append','collect','rename'].includes(tool))return false;
+  if(area==='note'&&['progress','append','collect','rename'].includes(tool)&&!quoted(s).length&&tool!=='rename')return false;
   return true;
 }
 export function localCommand(text:string,origin:Origin|undefined,previous?:ChatTurn,now=new Date()):ToolCall|undefined{
@@ -243,6 +269,9 @@ export function bindCall(call:ToolCall,text:string,origin:Origin|undefined,data:
     if(matches.length===1){
       const {taskId,itemId,projectId}=matches[0];
       Object.assign(out,{taskId,itemId,projectId});
+    }else if(!matches.length&&origin?.taskId&&out.projectId===origin.projectId&&!quoted(target).length){
+      const task=tasks.find(t=>t.taskId===origin.taskId&&t.itemId===origin.itemId);
+      if(task)Object.assign(out,{taskId:task.taskId,itemId:task.itemId});
     }
   }
   if(noteTools.includes(call.tool)){

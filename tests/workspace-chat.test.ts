@@ -9,10 +9,10 @@ import {cardEvidence,chatDocument,flightEvidence} from '../src/data/projections/
 import {fencedBlock} from '../src/data/sentenceCards';
 import {chatTripBrief} from '../src/data/chat/travel';
 import {chatQuery,periodFor,scheduleDraft} from '../src/data/chat/query';
-import {routesToWorkspace,localCommand,bindCall,sourceRequest,reportWithDraft,matchingTools} from '../src/data/chat/commands';
+import {routesToWorkspace,workspaceIntent,localCommand,bindCall,sourceRequest,reportWithDraft,matchingTools} from '../src/data/chat/commands';
 import {settingsFor,proposals,type SettingsView} from '../src/data/chat/settings';
 import {toolLabels,toolGroups,type ChatTurn,type Query} from '../src/data/chat/catalog';
-import {clean,hasSecret} from '../src/data/chat/privacy';
+import {clean,cleanAnswer,hasSecret} from '../src/data/chat/privacy';
 import {answerDraft,attachDraft} from '../src/data/chat/drafts';
 import {localReply,agentInput,parseWorkspaceAnswer} from '../src/data/chat/responses';
 import {readWorkspace} from '../src/data/projections/chatRead';
@@ -66,16 +66,16 @@ assert.equal(q('在知识库搜三角梅').kind,'vault');
 assert.equal(q('在知识库搜三角梅').term,'三角梅');
 assert.equal(q('关于印刷的笔记').term,'印刷');
 for(const phrase of ['查下日程，后天要做什么','我去年五一的行程里都吃了啥','跨项目总结这周的工作','打开工具授权','把桌面提醒关掉','/chat 三天行程','我有哪些笔记','我上次出差住的哪家酒店','之前看过哪些航班'])
-  assert.equal(routesToWorkspace(phrase,'start'),true,phrase);
+  assert.equal(routesToWorkspace(phrase,'note'),true,phrase);
 for(const phrase of ['我在河边看到一只猫','给我一份旅行计划，想慢慢逛几天','做成卡片','把这段译成英文'])
-  assert.equal(routesToWorkspace(phrase,'start'),false,phrase);
+  assert.equal(routesToWorkspace(phrase,'note'),false,phrase);
 {
   const request='从香港出发，想去北海道玩 8 天，想拍风景、看雪。航班还没订。先找几个有照片的地方。';
-  assert(!routesToWorkspace(request,'start'));
   assert(!routesToWorkspace(request,'note'));
+  assert(!routesToWorkspace(request,'task'));
   assert.equal(localCommand(request,undefined)?.tool,'travel');
   assert.equal(localCommand('请查一下香港到札幌的航班，想去北海道玩8天',undefined)?.tool,'flights');
-  assert(routesToWorkspace('查一下我的旧行程，看看上次去日本的航班','start'));
+  assert(routesToWorkspace('查一下我的旧行程，看看上次去日本的航班','note'));
 }
 assert(!routesToWorkspace('新建任务「建模」','project'));
 assert(!routesToWorkspace('给这篇笔记追加一段话','note'));
@@ -280,6 +280,28 @@ assert.equal(bindCall({tool:'task'},'新建任务「儿童插画展」',undefine
 assert.equal(q('那京都呢？',q('上次去过横滨吗')).term,'京都');
 const reply=localReply(read('搜索「三角梅」'));
 const previous:ChatTurn={question:'搜索「三角梅」',id:'one',reply};
+for(const area of ['note','project','task'] as const){
+  for(const text of ['帮我做一份本周工作总结','根据以前的项目和工作记录，给我一些新的工作参考','根据以前的旅行记录，给我一些新的旅行参考','怎么修改默认 Agent','你能做什么？','查看今天的待办','查下日程','本周待办','日程里有没有安排','下个月的日历','明天有什么会？']){
+    assert.deepEqual(workspaceIntent(text,area,false),{text,localOnly:false});
+    assert.deepEqual(workspaceIntent('仅本机，'+text,area,false),{text,localOnly:true});
+  }
+  for(const text of ['那上周呢','把上面的内容压缩成三条','按项目列出','第 1 条来源是什么','再具体一点','别的呢']){
+    assert.deepEqual(workspaceIntent(text,area,false,previous,true),{text,localOnly:true},text);
+  }
+  assert.deepEqual(workspaceIntent('这里的结论可靠吗',area,true,previous,true),{text:'这里的结论可靠吗',localOnly:true});
+  for(const text of ['继续写这段正文','按照要求调整配色','再推荐几个景点','再看看海湾公园','再帮我润色一下','再来几个不同风格的例子','结合项目现有约束，该怎样设计日程？','解释这段话里的待办概念','优化日历组件的布局']){
+    assert.equal(workspaceIntent(text,area,false,previous),undefined,text);
+  }
+}
+const condensed=q('把上面的内容压缩成三条',q('总结本周工作'));
+assert.deepEqual(condensed.period,q('总结本周工作').period);
+assert.equal(condensed.kind,'summary');
+assert.equal(q('按项目列出',q('总结上周工作')).kind,'summary');
+assert.equal(cleanAnswer('[网页](https://example.org/guide?sno=8&id=23&utm_source=ref&signature=deadbeef)'),
+  '[网页](https://example.org/guide?sno=8&id=23)');
+assert.equal(clean('[网页](https://example.org/guide?sno=8&id=23)'), '[网页](https://example.org/guide)');
+assert.doesNotMatch(cleanAnswer('https://example.org/guide?id=sk-live_secret12345'),/secret/);
+assert.equal(parseWorkspaceAnswer('**待核对：**提交时间 [1]',reply,'时间是什么').answer,'**待核对**：提交时间 [1]');
 assert.equal(localCommand('把刚才的回答保存为笔记',undefined,previous)?.text,answerDraft(reply));
 assert.match(answerDraft(reply),/参考来源\n\[1\] 笔记 · 供应商调研/);
 const saveToNotes=localCommand('把这个总结存到帮你记里',undefined,previous)!;

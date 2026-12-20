@@ -1,6 +1,8 @@
 import type {Source,Target} from '../chat/catalog';
 import type {TripPlan} from '../tripPlan';
 import type {TripBrief} from '../tripBrief';
+import type {StudioPlace} from '../travelStudio';
+import {sharedAddress} from '../placeContinuity';
 import {clockMinutes} from '../travelTime';
 import {nextDate} from '../timeline';
 import {flightEvidence} from './chatCards';
@@ -9,6 +11,24 @@ import {clean,clamp} from '../chat/privacy';
 type Add=(id:string,kind:Source['kind'],title:string,body:string,at?:string,other?:Partial<Source>)=>void;
 type Join=(...items:(string|false|null|undefined)[])=>string;
 const name=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
+
+/** Link matching local names for review, without transferring addresses, bookings or pins. */
+export function savedLocations(){
+  const venues=new Map<string,{id:string;place:StudioPlace}[]>();
+  return (id:string,place:StudioPlace)=>{
+    const label=name(place.local||place.name);
+    if(label.length<3||!place.region)return {};
+    const list=venues.get(label)||[];
+    const region=name(place.region);
+    const nearby=list.filter(p=>region.startsWith(name(p.place.region))||name(p.place.region).startsWith(region));
+    const exact=nearby.find(p=>sharedAddress(place,p.place));
+    if(exact)return {venueGroup:exact.id};
+    if(nearby.length===1)return {venueGroup:nearby[0].id,addressUnclear:true};
+    list.push({id,place});
+    venues.set(label,list);
+    return {venueGroup:id};
+  };
+}
 
 /** Only link a saved place to an explicit visit. A favourite, a candidate and a booking are independent. */
 export function visits(plan?:TripPlan){
@@ -36,12 +56,12 @@ export function visitText(v:Source['visit']){
     (v.booked?'，用户已标记预订':'')+gap;
 }
 
-export function addItinerary(plan:TripPlan,noteTitle:string,brief:TripBrief|undefined,target:Target,add:Add,join:Join){
+export function addItinerary(plan:TripPlan,noteTitle:string,brief:TripBrief|undefined,target:Target,add:Add,join:Join,today:string){
   const start=plan.schedule?.startDate;
   const items=plan.days.flatMap(day=>day.items);
   const itinerary={days:plan.days.length,filled:plan.days.filter(day=>day.items.length>0).length,
     items:items.length,booked:items.filter(item=>item.confirmedBooking).length,
-    destination:brief?.destination&&clamp(clean(brief.destination),48),dated:!!start};
+    destination:brief?.destination&&clamp(clean(brief.destination),48),dated:!!start,upcoming:!!start&&start>=today};
   const span=start&&itinerary.days?start+' 至 '+nextDate(start,itinerary.days-1):start;
   add('plan','trip',plan.title,join(span||'未定日期',brief?.companions,itinerary.filled+'/'+itinerary.days+' 天有安排',
     itinerary.items+' 项行程，'+itinerary.booked+' 项标记已预订',plan.preface),start,{target,itinerary,status:'原计划'});

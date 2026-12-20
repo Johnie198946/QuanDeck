@@ -53,6 +53,7 @@ async function open(kind,withTools=false){
   await page.reload();
   await button('帮你记').click();
   await button(title).click();
+  await list.click();
   await work.waitFor();
   assert.deepEqual(await tabs.getByRole('tab').allTextContents(),['批注与任务','对话']);
   assert.equal(await list.getAttribute('aria-selected'),'true');

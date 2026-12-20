@@ -1,3 +1,5 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+
 import {captureSpokenExperience} from '../../data/experienceEvidence';
 import { useId, useRef, useState } from 'react';
 import type { IdeaPlan } from '../../data/types';
@@ -67,9 +69,15 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
   const noDiscussionAction = executionUnderway && latest?.source === 'agent' && !latest.open.length &&
     !latest.proposed?.length && !pendingRequest && !waiting;
   const latestText = draft.text.trim();
-  const canSend = !uncertain && !busy && !waiting && !pendingRequest && hasDiscussionText(latestText);
+  const field=useRef<HTMLTextAreaElement>(null);
+  const assistant=useWorkspaceAssistant({id:key,area:'project',field,origin:{projectId:snap.project.id,taskId:plan.taskId,
+    agentConnectionId:(active?.runtime?.connection??snap.runtimeConnections?.[discussionAgentId])?.connectionId}});
+  const canSend = !assistant.busy && !uncertain && !busy && !waiting && !pendingRequest && hasDiscussionText(latestText);
   const send = async () => {
     if (!canSend || sending.current) return;
+    if (!retry && assistant.ask(latestText,latest?.summary||plan.title)) {
+      remember(emptyDraft());setError('');setSent('');return;
+    }
     if (!agent) { setSetup(true); return; }
     const runtime = api as typeof api & Partial<RuntimeCommands>;
     const profile = configured.find(record => (record.agentId || record.tool) === agent.id);
@@ -120,7 +128,8 @@ export function DirectionReply({ plan, scope, onScope }: { plan: IdeaPlan; scope
       {scoped?.runtime?.submissionIssue && <p className="qd-direction-sent" role="status">这次回复未同步到当前方案。{scoped.source && <button type="button" className="qd-link" onClick={() => openSourceSession(scoped.id)}>查看原回复</button>}</p>}
       <DiscussionMemory session={displayedSession} planId={plan.id} scope={scope} />
       {waiting && <p className="qd-direction-sent" role="status">{snap.agents.find(item => item.id === active?.agentId)?.name || 'AI'} 正在回复…</p>}
-      <form className="qd-direction-reply-line" onSubmit={event => { event.preventDefault(); void send(); }}><textarea id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
+      <InlineAnswers assistant={assistant}/>
+      <form className="qd-direction-reply-line" onSubmit={event => { event.preventDefault(); void send(); }}><textarea ref={field} id={id} data-direction-input rows={1} maxLength={10000} disabled={busy || !!pendingRequest}
         placeholder={pendingRequest ? '请先处理上方的请求…' : latest ? '继续追问或补充意见…' : '写下你想讨论的问题…'} value={draft.text}
         onChange={e => { remember({ text:e.target.value, messageId:crypto.randomUUID() }); setSent(''); setError(''); if (!uncertain) { setRecovery(undefined); setSource(''); } }}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />

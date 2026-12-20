@@ -1,3 +1,4 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
 import {plainDeliveryIssue, publicResearchStatus} from '../../data/publicResearch';
 import { Icon } from "../ui/Icon";
 import { ResultReviewEntry } from '../../../ui/workbench/ResultReviewEntry';
@@ -102,6 +103,11 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
   const [evidenceFailure, setEvidenceFailure] = useState('');
   const [submitted, setSubmitted] = useState<'accepted' | 'needs_changes'>();
   const revision = useRef<{text:string;id:string} | null>(null);
+  const field=useRef<HTMLTextAreaElement>(null);
+  const run=view?.artifact.runId&&snap.collaboration?.runs[view.artifact.runId];
+  const assistant=useWorkspaceAssistant({id:'review:'+draftKey+':'+artifactId,area:'task',field,
+    origin:{projectId:snap.project.id,taskId:view?.task.taskId,itemId:view?.task.workItemId,
+      agentConnectionId:run&&run.sessionId?snap.sessions[run.sessionId]?.runtime?.connection?.connectionId:undefined}});
   if (!view) return null;
   const repair = automaticReceiptRepair(snap, artifactId);
   if (repair && !view.reviewable && repair.state !== 'needs_help') return <p role="status">正在补交：{plainDeliveryIssue(repair.reason)}</p>;
@@ -118,7 +124,10 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
   const agent = entry ? resultReplyTarget(snap, task.taskId, entry) : undefined;
 
   async function submit(verdict: 'accepted' | 'needs_changes', reviewNote = note) {
-    if (pending.current || submitted) return;
+    if (pending.current || submitted || assistant.busy) return;
+    if(monitor&&!monitor.agentComposer&&verdict==='needs_changes'&&!monitorNotes&&!screenshots.length&&assistant.ask(reviewNote,headingTitle)){
+      setNote('');setMessage('');return;
+    }
     pending.current = true;
     setBusy(true);
     setMessage('');
@@ -216,9 +225,10 @@ function ReviewForm({ artifactId, receiptSnapshot, actionHost, headingTitle, sha
     : <button type="button" className="qd-btn primary qmr-accept-label" data-activity-control="action.accept" disabled={busy} onClick={() => void submit('accepted')}>
         {busy ? '正在提交…' : acceptLabel}</button>;
   const feedbackFields=<>
+    <InlineAnswers assistant={assistant}/>
 <label className="qd-delivery-review-note">
           {!monitor && <span>验收说明（选填）</span>}
-          <textarea aria-label={monitor?'回复成果':undefined} maxLength={5000} rows={monitor ? 1 : 2} value={note} onChange={event => setNote(event.target.value)}
+          <textarea ref={field} aria-label={monitor?'回复成果':undefined} maxLength={5000} rows={monitor ? 1 : 2} value={note} onChange={event => setNote(event.target.value)}
             onKeyDown={event=>{
               if(monitor && !monitor.agentComposer && event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode!==229) {
                 event.preventDefault(); if(!event.repeat&&!decisionLimit&&(note.trim()||monitorNotes||screenshots.length))void submit(approveReply?'accepted':'needs_changes');

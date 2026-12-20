@@ -29,6 +29,7 @@ export function workBrief({matches:rows,summary,query}:Reading){
     const what=r.status==='accepted'?'验收通过':r.target.page==='notes'?'已勾选':'标记完成';
     return when(r)+' '+what+' · '+title(r)+extra(r,60)+(p?'。'+when(p)+' 进展 · '+insight(p,76):'')+' '+cite(r,p);
   });
+  const discussions=recent(pick('reply').filter(r=>insight(r)&&!activity.test(insight(r))));
   const byProject=new Map<string,Citation[]>();
   for(const r of changes('manual')){
     const k=r.projectName||'任务';
@@ -36,13 +37,14 @@ export function workBrief({matches:rows,summary,query}:Reading){
   }
   const manual=Array.from(byProject,([project,items])=>plain(project)+' · '+items.slice(0,6).map(r=>{
     const p=progress.find(v=>point(v)===point(r));
-    return label(r,40)+(p?'（记录进展 · '+insight(p,72)+'）':'')+' '+cite(r,p);
+    const example=!p&&discussions.find(v=>point(v)===point(r)&&/建议|方案|候选|条件|提议|待确认|待核实/.test(insight(v))&&!/已隐藏|已更新为|场景图片/.test(insight(v)));
+    return label(r,40)+(p?'（记录进展 · '+insight(p,72)+'）':example?'（历史回复 · '+insight(example,72)+'）':'')+' '+cite(r,p,example||undefined);
   }).join('、')
     +(items.length>6?'等 '+items.length+' 项':''));
   const ended=new Set(status.map(point));
   const pending=recent(pick('open')).sort((a,b)=>(a.due||'~').localeCompare(b.due||'~'));
   const joined=new Set([...ended,...pending.map(point)]);
-  const replies=recent(pick('reply')).filter(r=>!ended.has(point(r))&&!!insight(r));
+  const replies=discussions.filter(r=>!ended.has(point(r))&&!!insight(r));
   const current=progress.filter(r=>!joined.has(point(r))&&!replies.some(v=>point(v)===point(r)));
   const detail=(r:Citation)=>(r.status==='reply'?when(r)+' 历史回复 · ':'')+title(r)+extra(r,123)+' '+cite(r);
   const changedNotes=distinct(pick('note','idea').filter(r=>{
@@ -76,12 +78,14 @@ function recommendation(topic:string,focus:Citation,rows:Citation[]){
   const cite=citation(rows);
   const subject=label(focus,52);
   const context=topic+' '+subject+' '+insight(focus);
-  const example=(re:RegExp)=>rows.find(r=>r!==focus&&re.test(r.title))||rows.find(r=>r!==focus&&re.test(insight(r)));
-  if(/获客|活动策划|营销|引流|伙伴活动|工作坊|workshop/i.test(context)){
-    const plan=example(/场景|演示|demo|案例/i)||focus;
-    const limits=rows.find(r=>/不应预设|不能预设|尚未开放|仅限演示|尚不支持|未获批|只(能|是).{0,12}(?:展示|演示|demo)/i.test(r.excerpt));
+  const marketing=/获客|活动策划|营销|引流|伙伴活动|工作坊|workshop/i;
+  if(marketing.test(context)){
+    // A reminder to follow up is not a record of how an event was run.
+    const material=rows.filter(r=>r!==focus&&r.status!=='waiting'&&marketing.test(r.title+' '+r.excerpt));
+    const plan=material.find(r=>/场景|演示|demo|案例/i.test(r.excerpt));
+    const limits=[focus,...material].find(r=>/不应预设|不能预设|尚未开放|仅限演示|尚不支持|未获批|只(能|是).{0,12}(?:展示|演示|demo)/i.test(r.excerpt));
     const limited=limits&&plain(limits.excerpt).split(/(?<=[。！？])|…+\s*/u).find(t=>/不应预设|不能预设|尚未开放|仅限演示|尚不支持|未获批|只能/.test(t));
-    const review=example(/转化|会后|跟进|反馈|复盘/);
+    const review=material.find(r=>/转化|会后|线索|复盘|客户反馈|跟进客户/.test(r.excerpt));
     return [
       ...(limited?['先确认可公开范围。原记录提到“'+short(limited.replace(/^…\s*/,''),90)+'” '+cite(limits)]:[]),
       '先试一场小型活动。沿用「'+subject+'」里的思路，选一类客户和一个能现场验证的问题，用同一份邀请材料测试两个触达渠道。 '+cite(focus),
@@ -101,6 +105,26 @@ function recommendation(topic:string,focus:Citation,rows:Citation[]){
     '先做一个最小样例，找一位实际使用者验收。记录通过项、分歧和下一次验证时间，再安排其余工作。'];
 }
 
+function nextSteps(rows:Citation[]){
+  const cite=citation(rows);
+  const open=distinct(rows.filter(r=>r.due&&r.status==='open').sort((a,b)=>a.due!.localeCompare(b.due!)),point);
+  const deadlines=new Map<string,Citation[]>();
+  for(const r of open.slice(0,6)){
+    const day=r.due!.slice(0,10);
+    deadlines.set(day,[...deadlines.get(day)||[],r]);
+  }
+  const simultaneous=[...deadlines].filter(([,items])=>items.length>1).map(([date,items])=>
+    date+' 有 '+items.length+' 项待办。逐项核对交付内容和验收人，可以复用的证据只准备一份，分别确认完成状态。 '+cite(...items));
+  return [...simultaneous,...open.slice(0,6).map(r=>{
+    const action=/到场|现场|调研|访谈|考察/.test(r.title)?'事前列好待验证问题和验收条件，现场记录实测结果和负责人。':
+      /评审|评议|评估/.test(r.title)?'先做一页评审稿，列明本轮需要决定的取舍、证据和未解决问题。':
+      /案例|样板|客户|视频|演示|demo/i.test(r.title)?'用一个客户场景串起演示、对照材料和预期结果，先核对可展示范围。':
+      /汇报|报告|总结/.test(r.title)?'把判断、证据和下一步分栏，向相关方核实后再交稿。':
+      '先核实当前状态，补齐交付标准和下一步责任人。';
+    return r.due+' · '+label(r,75)+' '+cite(r)+'\n  建议'+action;
+  })];
+}
+
 export function workReference({matches:rows,query,summary}:Reading){
   const cite=citation(rows);
   const examples=rows.filter(r=>['memory','decision','answer','delivery','progress','note','task','review','plan','vault','clip'].includes(r.kind)
@@ -116,7 +140,8 @@ export function workReference({matches:rows,query,summary}:Reading){
     return (r.date?r.date+' ':'')+kind+' · '+title(r)+(quote?'。'+quote:'')+' '+cite(r);
   });
   const caution=rows.filter(r=>r.kind==='review'&&['block','revision'].includes(r.status||'')).slice(0,2);
-  return paragraphs([summary,section('这次可以怎么做 · 建议草案',recommendation(query.text,head,pool)),
+  return paragraphs([summary,section('这次可以怎么做 · 建议草案',recommendation(query.text,head,rows)),
+    section('未勾选事项 · 原定时间与下一步建议',nextSteps(rows)),
     section('可复用的项目与笔记',prior),
     section('复用前检查原来的问题是否已解决',caution.map(r=>title(r)+' · '+insight(r,80)+' '+cite(r)))]);
 }

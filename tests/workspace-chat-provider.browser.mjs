@@ -1,3 +1,4 @@
+import {conversation} from './fixtures/existing-conversation.mjs';
 /** Exercise the renderer against an isolated, deliberately unreliable assistant. No personal profiles or network calls. */
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
@@ -8,9 +9,9 @@ try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
   await page.goto(url);
   // Finish mounting with the browser host before swapping in the deliberately partial desktop bridge.
-  await page.getByRole('button',{name:'Chat',exact:true}).first().waitFor();
+  await page.locator('.qds-start.compact textarea').first().waitFor();
   const result=await page.evaluate(async()=>{
-    const {answerWorkspace}=await import('/src/state/workspaceChat.ts');
+    const {answerWorkspace,writingSources}=await import('/src/state/workspaceChat.ts');
     const {emptyKnowledge,KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
     const {createEmptySnapshot}=await import('/src/data/projectStorage.ts');
     const at='2027-01-19T16:30:00.000Z',now=new Date(at),snap=createEmptySnapshot({id:'show',name:'门牌设计'});
@@ -44,6 +45,12 @@ try{
     check(old.provider==='test'&&old.total>0,'reference with provider');
     const payload=JSON.stringify(calls);
     check(!/EXAMPLE_PRIVATE|march.md|不可见内容|已移除的文字|另一条个人批注/.test(payload),'no hidden or credential records');
+    check(!writingSources(ctx.api,'把这段正文缩成一句话')&&!writingSources(ctx.api,'只用当前选段，写本周工作总结'),'plain edits do not trigger a workspace lookup');
+    const manuscript=await writingSources(ctx.api,'根据以前的记录，给门牌制作提供参考')('other');
+    const body=JSON.stringify(manuscript);
+    check(body.includes('门牌分黄绿色')&&!/EXAMPLE_PRIVATE|march.md|不可见内容|乙类参考|已移除的文字|另一条个人批注/.test(body),'explicit writing references use sanitized records and exclude the target');
+    const custom=await ask('根据以前的记录，给门牌制作提供参考',{context:'引用文字 密码是EXAMPLE_PRIVATE',origin:{agentConnectionId:'chosen'}});
+    check(custom.provider==='test'&&calls.at(-1).agentConnectionId==='chosen'&&!calls.at(-1).context.includes('EXAMPLE_PRIVATE'),'chosen connection and sanitized prompt context');
     const history=[{question:'参考门牌制作',reply:old}];
     await ask('详细说下第1条来源',{prior:history});
     check(!calls.at(-1).history.length&&calls.at(-1).records.length===1,'numbered selection excludes other history');
@@ -137,6 +144,9 @@ try{
     return checks;
   });
   assert.ok(result.length>=20);
+  const {chat,field,open}=conversation(page);
+  await page.reload();
+  await open(true);
   // Keep the provider boundary synthetic but drive the real prompt, source chooser and cancellation UI.
   await page.evaluate(()=>{
     let finish;
@@ -155,11 +165,8 @@ try{
     };
   });
   page.setDefaultTimeout(7000);
-  await page.getByRole('button',{name:'Chat',exact:true}).first().click();
-  const chat=page.getByRole('dialog',{name:'QuanDeck Chat'});
   const send=async text=>{
     const i=await chat.locator('.qchat-turn').count();
-    const field=chat.getByRole('textbox',{name:'发消息给 Chat'});
     await field.fill(text);await field.press('Enter');
     return chat.locator('.qchat-turn').nth(i);
   };
@@ -182,28 +189,27 @@ try{
   await page.evaluate(()=>{window.testChat.mode='pending'});
   const live=await send('根据历史笔记，给新工作找点参考');
   await page.waitForFunction(()=>window.testChat.requests.length===3);
-  await chat.getByRole('button',{name:'停止回答'}).click();
+  await chat.getByRole('button',{name:'停止生成'}).click();
   await live.getByText(/已停止/).waitFor();
   const abort=await page.evaluate(()=>window.testChat);
   assert.deepEqual(abort.stops,[abort.requests.at(-1).requestId]);
   assert.doesNotMatch(await chat.innerText(),/不应显示的过期请求/);
   result.push('stop button drops late output');
-  await chat.getByRole('button',{name:'仅使用本机记录'}).click();
-  const local=await send('根据历史笔记，给新工作找点参考');
+  const local=await send('仅本机，根据历史笔记，给新工作找点参考');
   await local.locator('.qchat-reply').waitFor();
   assert.equal(await page.evaluate(()=>window.testChat.requests.length),3);
   assert.ok(await local.locator('.qchat-sources').count());
-  result.push('local-only button never invokes the provider');
+  result.push('local-only request never invokes the provider');
   await page.evaluate(async()=>{
     const {KNOWLEDGE_STORAGE_KEY}=await import('/src/data/knowledgeNotes.ts');
-    const library=JSON.parse(localStorage.getItem(KNOWLEDGE_STORAGE_KEY)),n=library.notes[0];
+    const library=JSON.parse(localStorage.getItem(KNOWLEDGE_STORAGE_KEY)),n=library.notes.find(n=>n.title!=='交流验证');
     n.expansions.push({id:'shore',question:'海湾小镇有哪些地方值得去？',selection:{quote:n.body,offset:0},
       answer:'从堤岸开始步行。',sourceIds:[],at:n.createdAt,
       travelCards:[{kind:'places',places:[{name:'石滩书屋',address:'海岸路27号'}]}]});
     localStorage.setItem(KNOWLEDGE_STORAGE_KEY,JSON.stringify(library));
   });
   await page.reload();
-  await page.getByRole('button',{name:'Chat',exact:true}).first().click();
+  await open();
   const past=await send('上次去海湾小镇有哪些景点');
   await past.getByText(/石滩书屋/).first().waitFor();
   await past.getByRole('button',{name:/打开来源 1 /}).click();

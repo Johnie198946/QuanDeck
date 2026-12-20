@@ -1,3 +1,4 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../../src/components/chat/WorkspaceAssistant';
 import {PromptButton} from '../../src/components/ui/ai/PromptButton';
 import {PromptField} from '../../src/components/ui/ai/PromptField';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../../src/components/runtime/HtmlAnnotationContext';
@@ -31,6 +32,11 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const fileInput=useRef<HTMLInputElement>(null),locked=useRef(false),alive=useRef(true);
   const latest=useRef(draft),field=useRef<HTMLTextAreaElement>(null);
+  const agentId=branch.row.session?.agentId||branch.node.agentId||branch.item?.suggestedAgentId||
+    (!branch.item&&(branch.task.noteWork?.agentId||branch.task.scheduleDispatch?.agentId));
+  const agentConnectionId=branch.row.session?.runtime?.connection?.connectionId||
+    branch.row.snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId;
+  const assistant=useWorkspaceAssistant({id:storageKey,area:'task',field,origin:{projectId,taskId,itemId,agentConnectionId}});
   const [experience,setExperience]=useState<{id:string;label:string}>();
   async function rememberInput(id:string,text:string) {
     try {
@@ -79,7 +85,10 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
     }
   }
   async function submit(send:boolean) {
-    if (locked.current || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
+    if (locked.current || assistant.busy || (!hasTaskInput(latest.current) && !(send && annotationText))) return;
+    if(send&&!annotationText&&!quoted&&!latest.current.attachments?.length&&assistant.ask(latest.current.text,branch.title)){
+      update(newTaskInputDraft());setError('');setNotice('');return;
+    }
     locked.current=true;setBusy(true);setError('');setNotice('');
     const submitted=latest.current,inputId=send?submissionInputId(submitted.id):submitted.id;
     let saved=false,delivered=false;
@@ -115,7 +124,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
       locked.current=false;if(alive.current)setBusy(false);
     }
   }
-  const canSend=!branch.task.manualClosure && !pendingAgentChange && !busy && (hasTaskInput(draft) || !!annotationText);
+  const canSend=!assistant.busy && !branch.task.manualClosure && !pendingAgentChange && !busy && (hasTaskInput(draft) || !!annotationText);
   const attachments=!!draft.attachments?.length && <ul className="qps-draft-files">{draft.attachments.map(file=><li key={file.id}>{file.name}
       <button type="button" aria-label={'移除 '+file.name} disabled={busy} onClick={()=>update(newTaskInputDraft(draft.text,draft.attachments?.filter(f=>f.id!==file.id)))}><Icon name="close" size={12}/></button></li>)}</ul>;
   const feedback=<>
@@ -129,6 +138,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
   const quoted=prefix&&draft.text.startsWith(prefix)?prefix:'';
   const following=draft.text.slice(quoted.length);
   if(comment) return <div className="qpc-chat qr-note-chat-composer">
+    <InlineAnswers assistant={assistant}/>
     {suggestion && !busy && !hasTaskInput(draft) && !annotationText &&
       (prefix.length>5000?<small>修改版超过单次追问限额，请摘录要改的部分。</small>:
       <button className="qfc-light" type="button" title="填入追问框，确认后再发送" onClick={()=>{
@@ -152,6 +162,7 @@ export function ProjectSpaceTaskComposer({branch,onSetup,pendingAgentChange,comm
   </div>;
   return <form className="qps-task-composer" data-slot="prompt-box" aria-label="任务记录编辑框" aria-busy={busy}
     onSubmit={e=>{e.preventDefault();void submit(false);}}>
+    <InlineAnswers assistant={assistant}/>
     <HtmlAnnotationChips disabled={busy}/>
     <ExperienceHint host={field} text={draft.text} projectId={projectId}/>
     <PromptField ref={field} rows={2} aria-label="记录进展或补充任务要求" placeholder="记录进展，或把要求发给 AI…" disabled={busy} value={draft.text}

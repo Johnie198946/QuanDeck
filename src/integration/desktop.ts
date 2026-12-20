@@ -144,6 +144,8 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   onProjectChanges?(listener: (change: { activeProjectId: string }) => void): () => void;
   collectExternalToolbar?(): Promise<void>;
   externalSelectionAccessibility?(prompt?:boolean): Promise<boolean>;
+  onWorkspaceDestination?(listener:(target:WorkspaceDestination)=>void):()=>void;
+  openWorkspaceDestination?(target:WorkspaceDestination):Promise<void>;
   onExternalCollect?(listener: (capture: ExternalCollectContent | {error: string}) => void): () => void;
   onTrayAction?(listener: (action: 'quick-note' | 'all-tasks') => void): () => void;
   onNavigate(listener: (target: ({projectId: string; view?: "plan" | "tasks" | "results"} | {projectId?: string; view: "permissions"}) & { planId?: string; taskId?: string; itemId?: string; runId?: string; incidentId?: string }) => void): () => void;
@@ -171,6 +173,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   cleanInstallers(): Promise<{ removed: string[]; freedBytes: number }>;
   backupWorkspace(): Promise<{ directory: string; files: number } | null>;
 }
+type WorkspaceDestination=import('../data/workspaceQuestion').WorkspaceTarget|import('../data/chat/catalog').ToolCall;
 export interface RuntimeRunView {
   relay?: boolean;
   pendingPermissions?: RuntimeRequest[];

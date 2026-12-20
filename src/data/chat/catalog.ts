@@ -39,7 +39,7 @@ export const toolGroups: {label:string; tools:Tool[]}[]=[
   {label:'设置',tools:settingsSections.map(s=>s.id)},
 ];
 export function isSection(tool:Tool):tool is SettingsSection{return settingsSections.some(s=>s.id===tool)}
-export type Origin={noteId?:string;projectId?:string;section?:SettingsSection};
+export type Origin={noteId?:string;projectId?:string;taskId?:string;itemId?:string;agentConnectionId?:string;section?:SettingsSection};
 export type Target=WorkspaceTarget|{page:'settings';section:SettingsSection}|({page:'tool'}&ToolCall);
 export type ToolCall={
   tool:Tool; format?:import('../travelStudio').Studio['format']; text?:string; title?:string; projectId?:string; taskId?:string; itemId?:string; noteId?:string;plan?:Pick<import('../projectPlanning').PlannedTask,'start'|'end'|'priority'|'milestone'>;
@@ -56,14 +56,15 @@ export type Source={
   id:string; kind:SourceKind; title:string; body:string; date:string; target:Target;
   project?:string; projectName?:string; note?:string; revision?:number; status?:string; travel?:boolean;
   destination?:boolean; region?:string; eventTime?:number; due?:string;
-  itinerary?:{days:number;filled:number;booked:number;items:number;destination?:string;dated:boolean};
+  venueGroup?:string; addressUnclear?:boolean;
+  itinerary?:{days:number;filled:number;booked:number;items:number;destination?:string;dated:boolean;upcoming?:boolean};
   visit?:{day:number;start?:string;minutes?:number;booked:boolean;gap?:number};
   fileId?:string; fileOwner?:'note'|'task'|'project'|'output'; outputId?:string;
 };
 export type Citation=Omit<Source,'body'> & {excerpt:string};
 export type ReadKind='briefing'|'summary'|'reference'|'travel'|'notes'|'tasks'|'projects'|'agenda'|'history'|'ideas'|'monitor'|'settings'|'overview'|'search'|'general'|'checklist'|'annotations'|'files'|'results'|'memory'|'collection'|'discussions'|'vault';
 export type Period={start:string;end:string};
-export type Query={kind:ReadKind;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;projectIds?:string[];notes?:string[];focus?:string[]};
+export type Query={kind:ReadKind;parts?:Query[];text:string;period?:Period;term?:string;status?:'open'|'done'|'running';missingProject?:string;taskId?:string;itemId?:string;projectIds?:string[];notes?:string[];focus?:string[]};
 export type Reading={query:Query;parts?:Reading[];matches:Citation[];total:number;summary:string;warnings:string[]};
 export type ChatReply={answer:string;citations:Citation[];total:number;calls:ToolCall[];changes:Proposal[];query?:Query;warnings:string[];provider?:string;issue?:string;offset?:number};
 export type ChatTurn={id:string;question:string;reply?:ChatReply;stopped?:boolean;error?:string;origin?:Origin;confirmation?:{label:string;target?:Target};completed?:Tool[];review?:Record<string,string>};

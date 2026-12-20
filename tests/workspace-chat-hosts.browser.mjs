@@ -1,0 +1,72 @@
+import {conversation} from './fixtures/existing-conversation.mjs';
+import assert from 'node:assert/strict';
+import {seedManagePrototype} from './fixtures/manage-prototype.mjs';
+const {chromium}=await import(process.env.QUANDECK_PLAYWRIGHT_MODULE||'playwright');
+const origin=process.env.QUANDECK_UI_URL||'http://127.0.0.1:4173';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  const ids=await seedManagePrototype(page,origin);
+  const nav=page.getByRole('navigation',{name:'主导航'});
+  const home=page.locator('.qds-start.compact');
+  await home.waitFor();
+  assert.equal(await home.locator('.qchat-results,.qchat-inline').count(),0);
+  assert.equal(await page.locator('.qd-chat-open').count(),0);
+  const {chat,field,open}=conversation(page);
+  await open(true);
+  const detail=page.getByRole('dialog').last();
+  const openTask=async title=>{
+    await field.fill('打开任务《'+title+'》');await field.press('Enter');
+    await chat.locator('.qchat-turn').last().getByRole('button',{name:'任务详情',exact:true}).click();
+    await detail.waitFor();
+  };
+  await openTask('PPT 设计与制作');
+  await detail.getByRole('tab',{name:'进展记录'}).click();
+  const progress=detail.getByRole('textbox',{name:'记录进展或补充任务要求'});
+  const count=()=>page.evaluate(async id=>{
+    const {localDataSource:api}=await import('/src/data/repository.ts');
+    const current=(await api.listProjects()).find(row=>row.project.id===id.ppt);
+    return current.tasks[id.slides].inputs?.length||0;
+  },ids);
+  const before=await count();
+  const ask=async text=>{
+    const i=await detail.locator('.qchat-turn').count();
+    await progress.fill(text);await progress.press('Enter');
+    const turn=detail.locator('.qchat-turn').nth(i);
+    await turn.locator('.qchat-answer').waitFor();
+    assert.equal(await turn.locator('.qchat-byline > span').first().innerText(),'本机');
+    assert.equal(await progress.inputValue(),'');
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    return turn.innerText();
+  };
+  assert.match(await ask('仅本机，当前项目有哪些任务？'),/PPT 设计与制作/);
+  await ask('请展开第 1 条来源');
+  await ask('仅本机，帮我做一份本周工作总结');
+  await ask('把上面的内容压缩成两条');
+  assert.match(await ask('查看我的个人资料'),/个人资料/);
+  assert.equal(await count(),before);
+  await detail.getByRole('button',{name:'清除本次问答'}).click();
+  await progress.fill('请保留手写草稿');
+  await page.keyboard.press('Escape');
+  await openTask('产品研究');
+  await detail.getByRole('tab',{name:'进展记录'}).click();
+  assert.equal(await progress.inputValue(),'');
+  assert.equal(await detail.locator('.qchat-turn').count(),0);
+  await page.keyboard.press('Escape');
+  await nav.getByRole('button',{name:'首页',exact:true}).click();
+  await home.waitFor();
+  assert.equal(await page.locator('.qchat-results:visible,.qchat-inline:visible').count(),0);
+  // Even a cross-module phrase follows the original home capture into a note.
+  const capture=home.getByRole('textbox',{name:'写下想法',exact:true});
+  await capture.fill('总结本周工作');
+  await capture.press('Enter');
+  await home.waitFor({state:'hidden'});
+  await page.locator('.qds-work:visible').first().waitFor();
+  assert.equal(await page.locator('.qchat-turn:visible,dialog[open]').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS task conversation, numbered follow-up, settings, private draft isolation, no progress writes or home replies');
+}finally{await browser.close()}

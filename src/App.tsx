@@ -1,3 +1,4 @@
+import {RuntimeConsole} from './components/runtime/RuntimeConsole';
 import {OutlineCenter} from './components/projects/OutlineReview';
 import {useExperienceLearning} from './state/useExperienceLearning';
 import { readNoteAnswerHref } from './data/noteAnswerHref';
@@ -41,7 +42,7 @@ import { ProjectHub, ProjectCreatePage, type ProjectBoardEntry } from './compone
 import { ProductMonitor, ProductDispatchDock, useProductAttention } from './components/deck/ProductExecution';
 import { useOnline } from './components/layout/useOnline';
 import { PageRenderBoundary } from './components/layout/PageRenderBoundary';
-import {WorkspaceChatProvider} from './components/chat/WorkspaceChat';
+import {WorkspaceAssistantProvider} from './components/chat/WorkspaceAssistant';
 import type {ToolCall} from './data/chat/catalog';
 import { ProductHome } from './components/homepage/ProductHome';
 import { deriveProjectActivity, needsAttention } from './data/projectActivity';
@@ -486,6 +487,10 @@ function Workbench() {
         return;
     }
   }
+  useEffect(()=>host?.onWorkspaceDestination?.(target=>{
+    if('tool' in target)openChatTool(target);
+    else openWorkspaceSource(target);
+  }));
   const reviewProject=resultReview && projects.find(p=>p.project.id===resultReview.projectId && !p.project.deletedAt);
   const navigation = <ProductNavigation actions={{
     project:createProject,note:writeNote,read:openNote,library:()=>openLibraryDestination('notes',true),
@@ -495,8 +500,7 @@ function Workbench() {
                 onOpenWorkflow={boardId=>openWorkspaceSource({page:"ideas",id:boardId,boardId})}
                 renderEditor={(note,library)=><ProjectWorkingEditor embedded key={note.id} note={note} isSaved library={library} projects={[snap]} onOpenReceipt={openReceipt} onOpenWorkspaceSource={openWorkspaceSource}/>}
                 onBack={back}/>;
-  return <WorkspaceChatProvider currentProject={activePage==='projects'&&['space','analysis','legacy','results'].includes(projectView)?snap.project.id:undefined}
-    projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
+  return <WorkspaceAssistantProvider projects={projects} openSource={openWorkspaceSource} navigate={openChatTool}>
     <OutlineCenter group={(id,task)=>void openProject(id,'space',task?'task:'+task:'')}
     note={ref=>openNote(ref.noteId,ref.todoId,ref.lineIndex,ref.selection?.quote,ref.selection,ref.answerRef?.id)}>
     <div className={'qd-product-shell' + (activePage === 'home' ? ' qd-home-shell' : activePage === 'notes' ? ' qd-notes-shell' : activePage === 'projects' ? ' qd-projects-shell' : '')}>
@@ -546,14 +550,24 @@ function Workbench() {
     <ScheduleSheet key={snap.project.id} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     <MergeFxLayer />
     <Toasts projectSpace={activePage==='projects' && projectView==='space'}/>
-  </div></OutlineCenter></WorkspaceChatProvider>;
+  </div></OutlineCenter></WorkspaceAssistantProvider>;
 }
 
 function Loading() {
   return <div className="qd-loading" role="status"><QuanDeckMark size={30} /><span>正在载入 QuanDeck…</span></div>;
 }
 
-export default function App() {
+function RunScreen({runId}:{runId:string}){
+  const {projectSnapshots,toast}=useWorkdeck();
+  function open(target:WorkspaceTarget|ToolCall){
+    void host?.openWorkspaceDestination?.(target).catch(()=>toast('无法在主窗口打开，请稍后重试。','error'));
+  }
+  return <WorkspaceAssistantProvider projects={projectSnapshots} openSource={open} navigate={open}>
+    <RuntimeConsole runId={runId}/>
+  </WorkspaceAssistantProvider>;
+}
+
+export default function App({runId}:{runId?:string}) {
   const [dataSource, setDataSource] = useState<WorkdeckDataSource | null>(null);
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -563,5 +577,5 @@ export default function App() {
   }, []);
   if (loadError) return <p role="alert">{loadError}</p>;
   if (!dataSource) return <Loading />;
-  return <WorkdeckProvider source={dataSource} fallback={<Loading />}><Workbench /></WorkdeckProvider>;
+  return <WorkdeckProvider source={dataSource} fallback={<Loading />}>{runId?<RunScreen runId={runId}/>:<Workbench />}</WorkdeckProvider>;
 }

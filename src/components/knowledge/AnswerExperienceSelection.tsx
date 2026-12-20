@@ -95,7 +95,7 @@ export function AnswerExperienceSelection({noteId, answers, onSave, target, proj
   if (!picked) return null;
   const dismiss=()=>setPicked(undefined);
   const parent=answers.find(a=>a.id===picked.answerId) ?? requests.find(r=>r.answerId===picked.answerId);
-  return <NoteSelectionPrompt key={JSON.stringify([picked.answerId,picked.ideaId,picked.selection.offset,picked.selection.quote])}
+  return <NoteSelectionPrompt noteId={noteId} key={JSON.stringify([picked.answerId,picked.ideaId,picked.selection.offset,picked.selection.quote])}
     toolbarRef={toolbar} passage={{...picked,label:picked.selection.quote}} busy={busy} error="" projects={projects}
     defaultProjectId={parent?.discussionProjectId} defaultAgent={parent?.agentConnectionId} collectOnly={picked.live}
     onDismiss={dismiss} onSaveExperience={picked.live ? undefined : ()=>{onSave(picked);dismiss();window.getSelection()?.removeAllRanges();}}

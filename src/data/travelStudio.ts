@@ -15,6 +15,7 @@ import {usableOpenPoint,railSource} from './maps/publicTrip';
 
 export type StudioMode='note'|'write'|'ideas'|'consult'|'plan'|'explore'|'pictures'|'flights';
 export interface StudioRequest {
+  workspace?:Pick<import('../integration/assistantQuestions').WorkspaceRequest,'notes'|'projects'|'summary'|'records'>;
   previousFlightId?:string;
   flight?:import('./studioFlights').FlightSearch;
   work?:import('./workNote').WorkRequest;

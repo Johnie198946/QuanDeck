@@ -1,3 +1,4 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
 import {readableHtmlFeedback} from '../../data/htmlAnnotationFeedback';
 import {HtmlAnnotationChips,htmlAnnotationFeedback,useHtmlAnnotations} from '../runtime/HtmlAnnotationContext';
 import { deliveryReview, directAcceptanceCommand, isApprovalReply } from '../../data/deliveryReview';
@@ -105,6 +106,9 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
   const delivered = '修改意见已送达 ' + agent + ' 的原会话';
   const retrying = !!draft.messageId && (feedback?.error || draft.messageId === recovered?.messageId);
   const formRef = useRef<HTMLFormElement>(null);
+  const field=useRef<HTMLTextAreaElement>(null);
+  const assistant=useWorkspaceAssistant({id:draftKey,area:'task',field,origin:{projectId:snapshot.project.id,taskId,
+    itemId:entry.record.itemId,agentConnectionId:session?.runtime?.connection?.connectionId||snapshot.agents.find(a=>a.id===agentId)?.runtimeConnection?.connectionId}});
   const notifySending=monitor?.setSending;
   useEffect(()=>{notifySending?.(sending);return ()=>notifySending?.(false);},[sending,notifySending]);
   const frozenWire=draft.messageId && (draft.wireText || draft.messageId===recovered?.messageId && draft.text);
@@ -133,7 +137,10 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy.current || (!recipient && !approving) || !hasFeedback) return;
+    if (busy.current || assistant.busy || (!recipient && !approving) || !hasFeedback) return;
+    if(!draft.messageId&&!approving&&!annotationText&&!monitor?.marks&&!screenshots.length&&!draft.attachments?.length&&assistant.ask(draft.text,entry.record.title)){
+      edit('');setFeedback(null);return;
+    }
     busy.current = true;
     setSending(true);
     setFeedback(null);
@@ -196,10 +203,11 @@ function ReplyForm({ snapshot, taskId, entry, draftKey, compact, quietReceipt, o
     </section>;
   const form = <form ref={formRef} className="qd-result-reply" aria-label="回复成果" onSubmit={send}>
     {priorComment}
+    <InlineAnswers assistant={assistant}/>
     <HtmlAnnotationChips disabled={sending || !!frozenWire}/>
     {!monitor&&<label htmlFor={inputId}><Icon name="reply" size={16} />回复 {agent}</label>}
     <div className="qd-result-reply-field">
-      <textarea id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
+      <textarea ref={field} id={inputId} aria-label={monitor?'回复成果':undefined} rows={monitor ? 1 : 2} maxLength={5000} placeholder="提问、写修改意见，或粘贴截图…" value={draft.text}
         onPaste={event=>{
           if(!monitor || !recipient?.artifactId || draft.messageId)return;
           const files=taskInputClipboardFiles(event.clipboardData);

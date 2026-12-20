@@ -10,6 +10,7 @@ import {projectNoteReceipts} from '../noteReceipts';
 import {inboxRows,inboxTaskTitle} from './agentInboxData';
 import {visibleSubprojects} from '../businessTasks';
 import {buildProjectBranches} from './projectBranches';
+import {isDiscarded} from '../taskClosure';
 import {projectRegister,type ProjectRegisterNode} from './projectRegister';
 import {writtenProgress} from './projectProgress';
 import {buildKnowledgeIndex} from '../knowledgeIndex';
@@ -23,7 +24,8 @@ import {outcomeShelf} from './outcomeShelf';
 import {monitorActivity} from '../monitorActivity';
 import {scheduleEntries} from '../agendaSchedule';
 import {scheduleDate,occurrences} from '../scheduleOccurrence';
-import {addItinerary,visits,visitText} from './chatItinerary';
+import {tripBrief} from '../tripBrief';
+import {addItinerary,savedLocations,visits,visitText} from './chatItinerary';
 import {dateInZone,timeInZone} from '../timeline';
 import {studioPlaces} from '../travelStudio';
 import {travelIntent} from '../chat/query';
@@ -49,6 +51,7 @@ export function visibleWorkspace(input:WorkspaceData):WorkspaceData{
 }
 export function noteSources(data:WorkspaceData,query:Query) {
   const {projects,library,zone}=data,rows:Source[]=[];
+  const location=savedLocations();
   const owners=new Map(projects.map(p=>[analysisNoteId(p.project.id),p.project]));
   const byId=new Map(projects.map(p=>[p.project.id,p.project]));
   const includeReceipts=query.focus?.length||['travel','reference','search','general'].includes(query.kind);
@@ -115,7 +118,8 @@ export function noteSources(data:WorkspaceData,query:Query) {
           const saved=studio.favorites.includes(place.key),visit=scheduled(place.name);
           add('place:'+place.key,'place',place.name,join(visitText(visit),place.local,place.region,place.kind,place.summary,
             p.address,p.intro,p.play,p.season,p.hours,p.fee,p.transport,p.booking,p.tips),place.at,
-            {travel:true,visit,region:place.region,status:saved?'想去':'历史候选'});
+            {travel:true,visit,region:place.region,status:saved?'想去':'历史候选',
+              ...saved&&location(note.id+':place:'+place.key,place)});
         }
       }
       for(const t of turns){
@@ -133,7 +137,8 @@ export function noteSources(data:WorkspaceData,query:Query) {
     }
     if(plan){
       const link:Target=analysis?{page:'tool',projectId:analysis.id,tool:'outcome'}:target;
-      addItinerary(plan,note.title,studio?.trip,link,add,join);
+      const brief=studio?.kind==='travel'?tripBrief(studio,plan):studio?.trip;
+      addItinerary(plan,note.title,brief,link,add,join,data.today);
     }
     if(analysis){
       const outcome=currentOutcomeText(note);
@@ -167,7 +172,8 @@ function taskRows(snapshot:Snapshot,zone:string){
     const requested=brief&&join(brief.background,brief.plan,brief.deliverable,brief.criteria?.length?'交付标准 '+brief.criteria.join('、'):'');
     const after=snapshot.projectPlanning?.scheduleAfter?.[key]?.split('::')[0];
     const predecessor=after&&!snapshot.deletedTasks?.[after]&&!snapshot.collaboration?.tasks[after]?.archived?snapshot.tasks[after]?.title:undefined;
-    rows.push({...base,id:p.id+':task:'+node.key,kind:'task',title:node.title,status:node.workBucket,
+    rows.push({...base,id:p.id+':task:'+node.key,kind:'task',title:node.title,
+      status:!itemId&&task.manualClosure?isDiscarded(task.manualClosure)?'discarded':'manual':node.workBucket,
       date:localDay(task.completion?.at||task.manualClosure?.at||latest?.at||task.createdAt,zone),
       body:join(group?.name,node.state,node.owner,fields?.priority,fields?.start,fields?.end,fields?.milestone&&'里程碑',
         node.description,node.detail,predecessor&&'前置任务 '+predecessor,latest?.text,requested,latest?.nextStep&&'下一步 '+latest.nextStep)});

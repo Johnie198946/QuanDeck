@@ -1,7 +1,8 @@
-import {useWorkspaceChat} from '../../../src/components/chat/context';
-import {routesToWorkspace} from '../../../src/data/chat/commands';
+import {checkReference,referenceContext} from '../../../src/data/noteDiscussion';
+import {useWorkspaceAssistant} from '../../../src/components/chat/WorkspaceAssistant';
 import {remainingReview} from '../../../src/data/tripReview';
 import {findVenue} from '../../../src/data/placeContinuity';
+import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import {checkProposal} from '../../../src/data/tripBrief';
 import {hasStudioFlights,isTripFlightSearch} from '../../../src/data/studioFlights';
@@ -15,7 +16,7 @@ import {StreamingResponse,useVisibleReply} from '../../../src/components/ui/ai/S
 import {streamingMarkdownPreview} from '../../../src/components/ui/ai/streamPacing';
 import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
-import {useEffect,useLayoutEffect,useState,useRef} from 'react';
+import {Fragment,useEffect,useLayoutEffect,useState,useRef} from 'react';
 import {useReplyScroll} from './useReplyScroll';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -272,7 +273,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
 export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Job;close:()=>void;quote:string;clear:()=>void}){
   const {studio,ask,go,notify,note,addMaterial,jobs}=useStudio();
   const [text,change]=useState('');
-  const {projectSnapshots}=useWorkdeck();
+  const {api,projectSnapshots}=useWorkdeck();
   const [tool,choose]=useState<'research'|'photo'>();
   const [card,make]=useState<'card'|'flow'>();
   const [progress,write]=useState(false);
@@ -280,13 +281,14 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
   const ownField=useRef<HTMLTextAreaElement>(null);
   const field=side?.field??ownField;
   const reference=side?.reference;
-  const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected);
-  const travel=studio.kind==='travel'||travelIntent(text),busy=!!job;
+  const assistant=useWorkspaceAssistant({id:'note:'+note.id,area:'note',origin:{noteId:note.id,projectId:note.specProjectId},
+    field,anchors:studio.turns.map(t=>t.id)});
+  const travel=studio.kind==='travel'||travelIntent(text),busy=!!job||assistant.busy;
+  const {thread,latest,jump}=useReplyScroll(studio.turns.at(-1)?.id,hidden||!!side?.selected,assistant.turns);
   useEffect(()=>{
     if(studio.kind==='travel'&&!hidden&&!busy)prepareTravelIdeas();
   },[studio.kind,note.id,hidden,busy]);
   const prepare=()=>{if(travel&&!busy&&!tool&&!quote&&!reference)prepareTravelIdeas()};
-  const chat=useWorkspaceChat();
   const send=(action?:StudioMode)=>{
     const flight=!action&&!tool&&!reference&&!quote&&isTripFlightSearch(studio,text);
     const choice=action||(flight?'flights':reference?'note':tool==='photo'&&travel?'explore':tool?'note':planIntent(text)?'plan':
@@ -295,14 +297,19 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       choice==='plan'?'结合我的想法和已选地点给出逐日行程建议，核对路线、费用和衔接。':
       choice==='explore'?'根据我想玩的，找 6 个值得去的地点，带上真实照片和玩法。':'');
     if(!q||busy){field.current?.focus();return}
-    if(chat&&!action&&!tool&&!quote&&!reference&&!flight&&routesToWorkspace(q,'note')){
-      chat.ask(q,{noteId:note.id});change('');return;
+    if(!action&&!tool&&!flight||assistant.requiresLocalHandling(text)){
+      try{
+        if(reference)checkReference(note,reference);
+        if(assistant.ask(q,referenceContext(quote,reference))){
+          latest();side?.chat();change('');clear();side?.attach(undefined);return;
+        }
+      }catch(e){notify(message(e),true);return}
     }
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
-    ask(choice,content,undefined,{reference,onSaved:()=>{
+    ask(choice,content,undefined,{reference,sources:writingSources(api,text,studio.work?.owner?.project||note.specProjectId),onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
       clear();choose(undefined);
@@ -319,8 +326,9 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
       {!!(note.expansions.length||note.records?.length)&&<button className="qds-past qds-action" type="button" onClick={()=>go('sources')}>
         <Icon name="message" size={14}/>原笔记 · {[note.expansions.length?note.expansions.length+' 轮问答':'',note.records?.length?note.records.length+' 条摘录':''].filter(Boolean).join('、')} <Icon name="chevron-right" size={13}/>
       </button>}
-      {studio.turns.map(t=><Reply key={t.id} turn={t} live={jobs?.find(j=>j.id===t.id)}/>)}
-      {!studio.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
+      {assistant.renderAfter()}
+      {studio.turns.map(t=><Fragment key={t.id}><Reply turn={t} live={jobs?.find(j=>j.id===t.id)}/>{assistant.renderAfter(t.id)}</Fragment>)}
+      {!studio.turns.length&&!assistant.turns.length&&<div className="qds-empty"><p>继续说说想法，或选中正文里的一段来提问。</p></div>}
     </div></div>
     <div className="qds-quick-tools">
       {side?.selected&&<button type="button" className="qds-open-chat" onClick={side.chat}>
@@ -342,6 +350,7 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
         if(studio.planning)go('ideas');else go('body');notify(studio.planning?'已加入想法，生成文档时会保留':'已插入正文');
       }}/>}
     <form className="qds-compose" data-slot="prompt-box" onSubmit={e=>{e.preventDefault();send()}}>
+      {assistant.controls}
       {reference&&<ReferencePreview value={reference} remove={()=>side.attach(undefined)}/>}
       {quote&&<button type="button" className="qds-quote" onClick={clear} aria-label="移除选段">{quote.slice(0,60)} <Icon name="close" size={13}/></button>}
       <PromptField hints={tool||quote||reference||side?.selected?undefined:['把这一段整理成清单…','还想补充哪些细节？']} ref={field} value={text}
@@ -352,8 +361,8 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
         <button type="button" className="qds-icon" aria-label="添加素材" title="添加素材" onClick={addMaterial}><Icon name="plus" size={17}/></button>
         <ComposeAs send={send} seed={text} sent={()=>{change('');clear();choose(undefined)}}/>
         <PromptButton type={busy?'button':'submit'} className="qr-primary-action" stopping={busy} size={17}
-          disabled={busy?job.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
-          onClick={busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>
+          disabled={busy?!!job?.cancelled:!text.trim()} aria-label={busy?'停止生成':'发送'} title={busy?'停止生成':undefined}
+          onClick={assistant.busy?assistant.stop:busy?()=>void stopStudio(note.id).catch(e=>notify(message(e),true)):undefined}/>
       </div>
     </form>
 

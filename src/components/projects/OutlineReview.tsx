@@ -1,3 +1,5 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+
 import {AgentLogo} from '../ui/AgentLogo';
 import {ProjectMemoryButton} from './ProjectMemoryDialog';
 import {PlanIllustration} from './PlanIllustration';
@@ -186,6 +188,9 @@ function OutlineEditor({draft,close,save,note,group}:{
   const project=snapshot?.project.name;
   const agent=snapshot?.agents.find(row=>row.id===agentId)??{id:agentId,name:agentId,color:'#64748b'};
   const question=questions.length>0;
+  const field=useRef<HTMLTextAreaElement>(null);
+  const assistant=useWorkspaceAssistant({id:'outline:'+id,area:'project',field,
+    origin:{projectId,agentConnectionId:snapshot?.runtimeConnections?.[agentId]?.connectionId}});
   const {library,ready}=useKnowledgeLibrary();
   const memory=useMemo(()=>snapshot&&ready?planningContext(snapshot,library):undefined,[snapshot,library,ready]);
   const plan=memory?.projectPlan;
@@ -201,7 +206,10 @@ function OutlineEditor({draft,close,save,note,group}:{
     dates?.last&&monthDay(dates.last)+' 返程前一晚',dates?.departure&&monthDay(dates.departure.slice(0,10))+' '+dates.departure.slice(11,16)+' 返程',dates?.arrival&&'航班未预订'].filter(Boolean);
   const dismiss=()=>{if(abandon)ask(undefined);else if(failed&&pending)ask('close');else close();};
   async function submit(kind:'ask'|'save'|'confirm'|'dismiss',message=answer.trim()){
-    if(waiting.current)return;
+    if(waiting.current||assistant.busy&&kind==='ask')return;
+    if(kind==='ask'&&!question&&message===answer.trim()&&assistant.ask(message,content.summary||understanding||text)){
+      type('');setError('');return;
+    }
     waiting.current=true;setBusy(true);setError('');
     try{
       if(kind==='dismiss'){
@@ -272,11 +280,12 @@ function OutlineEditor({draft,close,save,note,group}:{
         <div key={i}>{item.question&&<small>{item.question}</small>}<p>{item.answer}</p></div>)}</details>}
       {!question&&<OutlineTree groups={groups} agent={agent} busy={busy} change={next=>edit({...content,groups:next})}/>}
     </div>
+    <InlineAnswers assistant={assistant}/>
     <div className="qo-refine">
-      <textarea aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
+      <textarea ref={field} aria-label={question?'补充背景':'追问或调整拆分'} rows={question?3:1} maxLength={4000} disabled={busy} value={answer} onChange={e=>type(e.target.value)}
         placeholder={question&&canReuse?'想补充的变化或偏好（可选）':question?'写下范围、希望交付的成果和分工…':'提问或调整方案，结果会更新到上面…'}
         onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing&&answer.trim()){e.preventDefault();void submit('ask');}}}/>
-      {!question&&<button type="button" aria-label="发送追问并更新方案" title="发送并更新方案" className="qo-send" disabled={busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>}
+      {!question&&<button type="button" aria-label="发送追问并更新方案" title="发送并更新方案" className="qo-send" disabled={assistant.busy||busy||!answer.trim()} onClick={()=>void submit('ask')}><Icon name="plane" size={17}/></button>}
     </div>
     {failed&&<p role="alert">暂存失败。请先保存草稿或复制未发送的回答。</p>}
     {!!error&&<p role="alert">{error}</p>}

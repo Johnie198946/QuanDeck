@@ -9,7 +9,6 @@ import { desktopHost } from './integration/desktop';
 import { getConfiguredAgents } from './integration/configuredAgents';
 import { refreshWorkBuddyReceipt } from './integration/agentConnectionReplacement';
 import { gateway, saveGatewaySettings } from './integration/gateway';
-import { RuntimeConsole } from './components/runtime/RuntimeConsole';
 import { installPressMotion } from './components/ui/pressMotion';
 import { installSegmentMotion } from './components/ui/segmentMotion';
 
@@ -59,7 +58,7 @@ async function start() {
   const disposePress = installPressMotion();
   const disposeSegments = installSegmentMotion();
   import.meta.hot?.dispose(() => { disposePress(); disposeSegments(); });
-  ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>{run && host ? <RuntimeConsole runId={run} /> : <App />}</React.StrictMode>);
+  ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App runId={run&&host?run:undefined}/></React.StrictMode>);
 }
 void start().catch(error => {
   const root = document.getElementById('root')!;

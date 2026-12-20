@@ -1,5 +1,3 @@
-import {useWorkspaceChat} from '../../../src/components/chat/context';
-import {routesToWorkspace} from '../../../src/data/chat/commands';
 import {asksForCard} from '../../../src/data/sentenceProjection';
 import {CardButton,SentenceMaker} from '../../../src/components/knowledge/SentenceMaker';
 import {PromptButton} from '../../../src/components/ui/ai/PromptButton';
@@ -93,11 +91,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}
   }
-  const chat=useWorkspaceChat();
   const together=()=>{
-    if(chat&&intent===-1&&!draft.tool&&!draft.work&&!clips.length&&routesToWorkspace(value,'start')){
-      chat.ask(value);reset();return;
-    }
     return intent>0?void start(intent===2?'ideas':'note'):draft.tool?void start('note'):asksForCard(value)?
     makeCard(true):void start(travel?'ideas':'note');
   };

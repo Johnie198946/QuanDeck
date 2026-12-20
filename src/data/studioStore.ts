@@ -604,7 +604,10 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace){
 export async function loadMoreIdeas(note:KnowledgeNote){
   if(!studioJob(note.id))return submitStudio(note,'ideas',moreIdeasQuestion);
 }
-export interface StudioSubmission {reference?:NoteReference; onSaved?:()=>void}
+export interface StudioSubmission {
+  reference?:NoteReference; onSaved?:()=>void;
+  sources?:(noteId:string)=>Promise<import('./travelStudio').StudioRequest['workspace']>;
+}
 export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:string,pictures?:string[],work?:WorkInput,submission?:StudioSubmission):Promise<void>{
   const reference=submission?.reference;
   const id=note.id,requestId=crypto.randomUUID(),host=desktopHost();
@@ -655,8 +658,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     submission?.onSaved?.();
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
+    const workspace=tickets?undefined:await submission?.sources?.(id);
+    if(stopped())throw Error('已停止');
     const background=tickets??{context:context??work?.context??studioContext(saved,mode)};
-    const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,
+    const result:StudioResult=await host.composeStudio({mode,question:user,noteId:id,revision:saved.revision,...workspace&&{workspace},
       requestId,...background,pictures,work:work&&{action:work.selection.action}},links=>probeStudioLinks(links,stopped));
     if(stopped())throw Error('已停止');
     if(result.noteId!==id||result.revision!==saved.revision||result.requestId!==requestId||result.mode!==mode||

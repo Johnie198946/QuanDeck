@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { usePreferences } from '../../state/preferences';
 import { QuanDeckLogo } from '../brand/QuanDeckLogo';
 import { NavigationGlyph } from './NavigationGlyph';
-import {useWorkspaceChat} from '../chat/context';
 import {settingsSections} from '../../data/chat/catalog';
 import { Icon, type IconName } from '../ui/Icon';
 import { RunningRailActivity } from './RunningRailActivity';
@@ -36,7 +35,6 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
 }) {
   const { preferences } = usePreferences();
   const workbench = document.documentElement.dataset.workbench === 'desktop';
-  const chat=useWorkspaceChat();
   const [drawer,show]=useState<'nav'|'add'>();
   const dock = workbench ? { 'data-dock': 'start', 'data-qd-press': 'off' } : {};
   const reportButton=<button {...dock} className="qd-rail-report" type="button" data-work-report-nav data-activity-control="action.report"
@@ -51,9 +49,6 @@ export function ProductNavigation({ actions, page, onOpenTask, onNavigate, onSet
         </span><span>{item.label}</span>
         {item.page==='projects' && projectAttentionCount>0 && <span className="qd-nav-badge" aria-hidden="true">{projectAttentionCount>99?'99+':projectAttentionCount}</span>}
       </button>)}
-      {chat&&<button {...dock} type="button" className="qd-chat-open" aria-label="Chat" title={workbench?undefined:'Chat'} aria-haspopup="dialog" aria-keyshortcuts="Meta+J Control+J" onClick={()=>chat.open()}>
-        <span className="qd-nav-glyph"><Icon name="message" size={20}/></span><span>Chat</span>
-      </button>}
     </nav>
     {workbench && <>{reportButton}<hr className="qr-rail-line"/><button {...dock} aria-expanded={drawer==="add"} type="button" className="qr-rail-new" aria-label="新建" onClick={()=>show('add')}>
       <Icon name="add-square" size={19}/><span>新建</span></button>

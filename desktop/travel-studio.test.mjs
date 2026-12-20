@@ -50,6 +50,20 @@ test('the selected agent receives the original question, scoped history and canc
   assert.equal(out.stats[0].policy,'agent-defaults');assert.equal(out.shape.document,'## 结论');
   assert.ok(events.some(e=>e.text==='正在整理'&&e.outline[0]==='第一天'));
 });
+test('native writing preserves excerpts and keeps source identifiers out of the agent prompt',async()=>{
+  const workspace={notes:[{id:'other-note-key'}],projects:[{id:'project-key'}],summary:'本周共 2 条',records:['样品已送到北门','待办仍未勾选']};
+  const q={...input('note','根据以前的记录补充汇报'),context:'正在编辑的正文，保留选段',workspace};
+  let checked=0;
+  await composeStudio(q,deps(req=>{
+    assert.match(req.prompt,/本周共 2 条/);
+    assert.match(req.prompt,/样品已送到北门/);
+    assert.match(req.prompt,/正在编辑的正文，保留选段/);
+    assert.doesNotMatch(req.prompt,/other-note-key|project-key/);
+    checked++;
+    return success(req,'补充建议。');
+  }));
+  assert.ok(checked);
+});
 test('wrong or deleted sources and provider mismatches cannot deliver a result',async()=>{
   const q=input('note');
   await assert.rejects(composeStudio(q,deps(()=>assert.fail(),{current:()=>false})),/更改或移除/);

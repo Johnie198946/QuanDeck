@@ -1,10 +1,10 @@
-import {useWorkspaceChat} from '../../../src/components/chat/context';
-import {routesToWorkspace} from '../../../src/data/chat/commands';
+import {useWorkspaceAssistant} from '../../../src/components/chat/WorkspaceAssistant';
 import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
 import {NoteSidebar,useNoteSidebar} from '../studio/StudioInspector';
-import type {NoteReference} from '../../../src/data/noteDiscussion';
+import {checkReference,referenceContext,type NoteReference} from '../../../src/data/noteDiscussion';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties} from 'react';
+import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkdeck} from '../../../src/state/WorkdeckContext';
 import type {KnowledgeNote} from '../../../src/data/knowledgeNotes';
 import {editStudio,studioJob,submitStudio,watchStudio} from '../../../src/data/studioStore';
@@ -35,7 +35,7 @@ function draftFor(key:string):ChatDraft{
  return {text:''};
 }
 export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,openTask}:Tools){
- const {projectSnapshots,toast}=useWorkdeck();
+ const {api,projectSnapshots,toast}=useWorkdeck();
  const dir=useMemo(()=>writingDirectory(projectSnapshots,notes.filter(m=>m.id!==note.id)),[projectSnapshots,notes,note.id]);
  const studio=note.studio!,info=studio.work!,owner=dir.projects.find(p=>p.id===scopeKey(info.owner));
  const job=useSyncExternalStore(watchStudio,()=>studioJob(note.id));
@@ -210,26 +210,29 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    if(q){void send({text:s,quote:q});return}
    update({...draft,action:k as WorkAction});askFocus();
  }
- const chat=useWorkspaceChat();
  async function send(d:ChatDraft,reference?:NoteReference){
    const question=d.text.trim()||(d.remarks?.length?generalReview:'');
-   if(guard.current||locked||job||!question)return;
+   if(guard.current||locked||job||assistant.busy||!question)return;
    guard.current=true;
    try{
      const formatted=format?await formatting.flush():undefined;
      const saved=formatted||await w.flush();
-     if(chat&&!pending&&!d.remarks?.length&&!d.quote&&!d.action&&!reference&&routesToWorkspace(d.text,'note')){
-       chat.ask(d.text.trim(),{noteId:saved.id,projectId:info.owner?.project});
-       if(currentDraft.current===d)update({text:''});
-       return;
-     }
      const q=d.quote;
      if(q&&!w.current.current.blocks.some(b=>b.id===q.id&&b.text===q.before))throw Error('原选段已改动，请重新选择。');
+     if(reference)checkReference(saved,reference);
+     const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
+     if((!pending&&!d.remarks?.length&&!d.lens&&(!d.action||d.action==='talk')||assistant.requiresLocalHandling(d.text))&&assistant.ask(d.text,context)){
+       side.chat();
+       const keep=assistant.requiresLocalHandling(d.text);
+       if(currentDraft.current===d)update(keep?{...d,text:''}:{text:''});
+       if(!keep)side.attach(current=>current===reference?undefined:current);
+       return;
+     }
      const table=pending?.data.type==='matrix'?pending.data:undefined;
      const input=requestWork(saved,dir,question,d.action,cursor,q,formatted&&formatted.revision!==note.revision?undefined:w.current.current,table,{remarks:d.remarks,lens:d.lens});
      if(pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
-     await submitStudio(saved,'note',input.question,undefined,input,{reference,onSaved:()=>{
+     await submitStudio(saved,'note',input.question,undefined,input,{reference,sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        if(d===draft){
          if(currentDraft.current===d)update({text:''});
          side.attach(current=>current===reference?undefined:current);
@@ -246,6 +249,8 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    revealEditor:compact?()=>onChat(false):undefined,
    reveal:returnChat,edit:()=>leave(()=>formattingOpen(true)),empty:!formatting.hasWork,
    startInChat:!formatting.hasWork||!!job||!!info.pending||!!progressId||!!draft.remarks?.length||!!draft.quote||!!draft.action||!!draft.text.trim()});
+ const assistant=useWorkspaceAssistant({id:'note:'+note.id,area:'note',origin:{noteId:note.id,projectId:info.owner?.project},
+   field:side.field,anchors:n.chat.map(t=>t.id)});
  const retries=locked?[]:Object.entries(info.deliveries||{}).filter(([,d])=>!d.done&&!d.cancelled);
  return <NoteSidebar.Provider value={side}><section className="qds-work qdw-root" aria-label="工作笔记" data-focus={focus||undefined}>
   <div ref={ref} className={'qd-writing app'+(focus?' zen':'')+(solo?' folded':'')+(showChat?' showChat':'')} style={{'--chat':width?width+'px':undefined} as CSSProperties}>
@@ -272,7 +277,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    {!focus&&<div className="mobileTabs"><button aria-pressed={showChat&&!solo} onClick={returnChat}>批注与对话</button><button aria-pressed={!showChat||solo} onClick={()=>onChat(false)}>正文{n.pending&&' · 待插入'}</button></div>}
    <div className="workspace">
     {focus&&pinTurn&&<Pinned m={pinTurn} exit={returnChat} unpin={()=>void patch({pin:undefined}).catch(alert)} link={source}/>}
-    <Chat hidden={focus||solo} n={n} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
+    <Chat assistant={assistant} hidden={focus||solo} n={n} organize={organize} go={go} draft={draft} update={update} hide={()=>collapse(true)} open={open} link={source} preview={preview} locate={locate} job={job} send={send}
      pin={pin=>{void patch({pin}).catch(alert);fullscreen(true);onChat(false);sourceTab(false)}}
      pick={action=>{if(draft.remarks?.length){toast('请先发送或移除标记');return}update({...draft,action});askFocus()}}
      omit={key=>void saveProject({owner:info.owner,refs:info.refs.filter(a=>a.key!==key)}).catch(alert)}/>

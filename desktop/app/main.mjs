@@ -33,7 +33,7 @@ import { createCanvasWorkflowRunner } from './canvas-workflow.mjs';
 import { createCanvasMethodRunner, readGoogleMethod } from './canvas-method.mjs';
 import { createMethodImporter } from './method-import.mjs';
 import { createInspirationExtractor } from './inspiration-extractor.mjs';
-import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askWorkspaceChat } from './assistant-protocol.mjs';
+import { configuredAnalysisConnection, isAnalysisReceipt, createAssistantRequests, askWorkspaceChat, workspaceSourceGuard } from './assistant-protocol.mjs';
 import { createKnowledgeGraphGenerator, scheduleKnowledgeReviews } from './knowledge-graph-agent.mjs';
 import { shareKnowledgeNote } from './knowledge-sharing.mjs';
 import { createProjectOutcomeOrganizer } from './project-outcome.mjs';
@@ -1359,14 +1359,22 @@ if (ownsInstance) app.whenReady().then(async () => {
       });
     });
   });
+  handle('workspace-destination',target=>{
+    if(!target||typeof target!=='object'||Array.isArray(target)||JSON.stringify(target).length>1000000||
+      !['notes','projects','search','monitor','ideas','home'].includes(target.page)&&typeof target.tool!=='string')
+      throw Error('无法识别来源。');
+    return showMain(target,'workspace-destination');
+  });
   ipcMain.handle('workspace-chat', (event,input) => {
     requireTrusted(event);
     if(maintenanceActive)throw Error('正在维护数据，请稍后重试。');
     return assistantRequests.run(event.sender.id,input?.requestId,async signal=>{
       const {reusableAgentProfiles}=await import('./workdeck-core.mjs');
       const configured=store.read('quandeck.configured-agents.v1',[]);
-      const connection=configuredAnalysisConnection(reusableAgentProfiles(configured).profiles,
-        service.exportConnections(),store.defaultAgentId()||undefined);
+      const profiles=reusableAgentProfiles(configured).profiles;
+      const connection=input?.agentConnectionId===undefined?
+        configuredAnalysisConnection(profiles,service.exportConnections(),store.defaultAgentId()||undefined):
+        configuredAnalysisConnection(profiles.filter(p=>p.connectionId===input.agentConnectionId),service.exportConnections());
       return askWorkspaceChat(input,{connection,signal,askAgentPermission,readKnowledge,
         project:id=>store.readProject(id),
         assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
@@ -1406,7 +1414,9 @@ if (ownsInstance) app.whenReady().then(async () => {
       const [{composeStudio},{reusableAgentProfiles,parseWorkAnswer,readCardMedia,readAgentTravelReply}]=await Promise.all([
         import('./travel-studio.mjs'),import('./workdeck-core.mjs')]);
       const connection=studioConnection(reusableAgentProfiles);
-      return composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+      const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
+      check?.();
+      const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,
@@ -1420,6 +1430,8 @@ if (ownsInstance) app.whenReady().then(async () => {
           });
         },
       });
+      check?.();
+      return result;
     });
   });
   ipcMain.handle('knowledge-expand', async (event, input) => {
@@ -1941,12 +1953,12 @@ if (ownsInstance) app.whenReady().then(async () => {
           && !!agenda.querySelector('.qr-schedule-add')
           && !agenda.querySelector('.qh-agenda-records, .qh-schedule-empty, .qh-upcoming-note, [role=status]')
           && agenda.querySelector('.qh-empty-day')?.textContent === '这一天没有日程'
-          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管/Chat';
+          && Array.from(links, button => button.getAttribute('aria-label')).join('/') === '首页/帮你记/帮你管';
       })()`);
       if (emptyOverview) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda and the main navigation including Chat');
+    if (!emptyOverview) throw new Error('Fresh home must show the week and add action with an empty agenda and the original main navigation');
     await window.webContents.executeJavaScript(`(async () => {
       const wait = async (find, label) => {
         for (let n = 0; n < 100; n++) {
@@ -1956,15 +1968,9 @@ if (ownsInstance) app.whenReady().then(async () => {
         }
         throw Error(label);
       };
-      document.querySelector('.qd-product-navigation > nav button[aria-label="Chat"]').click();
-      const panel = await wait(() => document.querySelector('dialog[open][aria-label="QuanDeck Chat"]'), 'Chat did not open');
-      const starter = [...panel.querySelectorAll('button')].find(b => b.textContent.trim() === '总结本周工作');
-      if (!panel.querySelector('textarea[aria-label="发消息给 Chat"]') || !starter || panel.querySelector('.qchat-turn'))
-        throw Error('Fresh Chat must have a composer, starters and no prior conversations');
-      starter.click();
-      await wait(() => panel.querySelector('[role="log"]')?.textContent.includes('没有可用于工作总结的记录'), 'Empty history should not produce a work summary');
-      panel.querySelector('button[aria-label="关闭 Chat"]').click();
-      await wait(() => !panel.open, 'Chat did not close');
+      const panel=await wait(()=>document.querySelector('.qds-start.compact'),'Home capture missing');
+      if(panel.querySelector('.qchat-inline,.qchat-results')||document.querySelector('.qd-chat-open'))
+        throw Error('Unexpected additional chat surface');
     })()`);
     const reportNav = await window.webContents.executeJavaScript(`(async () => {
       const trigger = document.querySelector('.qd-product-navigation .qd-product-brand');
@@ -1977,7 +1983,7 @@ if (ownsInstance) app.whenReady().then(async () => {
         }
       })();
       const entries = [...(drawer?.querySelectorAll('button') || [])].map(b=>b.textContent.trim());
-      if (!['Chat','首页','帮你记','帮你想','帮你管','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
+      if (entries.includes('Chat') || !['首页','帮你记','帮你想','帮你管','工作汇报','笔记库','日程待办'].every(s=>entries.includes(s)))
         throw Error('Incomplete workspace navigation');
       drawer.querySelector('button[aria-label="关闭导航"]').click();
       for (let n = 0; n < 40 && drawer.open; n++) await new Promise(resolve => setTimeout(resolve, 50));

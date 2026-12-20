@@ -1,3 +1,4 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
@@ -45,6 +46,8 @@ export function TaskInput({ taskId }: { taskId: string }) {
   const runtime = api as Partial<RuntimeCommands>;
   const targets = taskReplyTargets(snap, taskId);
   const selected = targets.find(session => session.id === target) ?? targets[0];
+  const assistant=useWorkspaceAssistant({id:storageKey+':'+selected?.id,area:'task',field,
+    origin:{projectId,taskId,itemId:selected?.runtime?.workItemId,agentConnectionId:selected?.runtime?.connection?.connectionId}});
   const targetName = (session: typeof selected) => session ? session.runtime?.workItemId || !task.sessionIds.includes(session.id) ? `子任务 · ${session.title}` : `主任务 · ${task.title}` : '';
   const inputs = task.inputs as SavedInput[] | undefined;
   const remainingFiles = MAX_TASK_ATTACHMENTS - new Set([...(task.attachments ?? []), ...(draft.attachments ?? [])].map(file => file.id)).size;
@@ -96,7 +99,10 @@ export function TaskInput({ taskId }: { taskId: string }) {
     // Preserve bytes: a previous save may have succeeded even when its receipt was lost.
   };
   const submit = async (send: boolean) => {
-    if (pending.current || !hasTaskInput(draftRef.current)) return;
+    if (pending.current || assistant.busy || !hasTaskInput(draftRef.current)) return;
+    if(send&&selected&&!draftRef.current.attachments?.length&&assistant.ask(draftRef.current.text,targetName(selected))){
+      updateDraft(newTaskInputDraft());setError('');setNotice('');return;
+    }
     const submitted = draftRef.current, requestId = crypto.randomUUID();
     const isCurrent = () => activeKey.current === storageKey && pending.current === requestId;
     pending.current = requestId; setBusy(true); setError(''); setNotice('');
@@ -133,6 +139,7 @@ export function TaskInput({ taskId }: { taskId: string }) {
     </div>
     {expanded && <div id={`${fieldId}-editor`} className="qd-input-editor">
       <label className="qd-visually-hidden" htmlFor={fieldId}>补充要求或记录进展</label>
+      <InlineAnswers assistant={assistant}/>
       <textarea ref={field} id={fieldId} value={draft.text} disabled={busy} rows={3} placeholder="写下具体要求，也可以粘贴图片或添加文件…"
         onChange={event => changeText(event.target.value)} aria-describedby={`${fieldId}-feedback`}
         onPaste={event => { const files = taskInputClipboardFiles(event.clipboardData); if (files.length) { event.preventDefault(); event.stopPropagation(); const text = event.clipboardData.getData('text/plain'); if (text) { const start = event.currentTarget.selectionStart, end = event.currentTarget.selectionEnd; changeText(draft.text.slice(0, start) + text + draft.text.slice(end)); } void upload(files); } }}

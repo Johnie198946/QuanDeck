@@ -4,6 +4,8 @@ import {ProgressTrail} from '../../../ui/workbench/ProgressTrail';
 import {coverFile,sharedMaterial} from './sharedLinks';
 import { MethodSuggestions } from '../../../ui/workbench/MethodSuggestions';
 import { deliverCanvasMaterials } from '../../data/canvasTaskMaterials';
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { NoteDispatchDirectory } from './NoteDispatchDirectory';
@@ -147,6 +149,13 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
   const agentLabel = available.get(agentId) || agentId;
   const missingAgent = !available.size;
   const [directory, setDirectory] = useState('');
+  const agentField=useRef<HTMLTextAreaElement>(null);
+  const assistant=useWorkspaceAssistant({id:JSON.stringify([draftKey,projectId,agentId]),area:'task',field:agentField,
+    origin:{noteId:source.noteId,projectId,agentConnectionId:target?.runtimeConnections?.[agentId]?.connectionId}});
+  // Respect explicit delivery modes, attachments, scheduling and retries.
+  const question=!!agentId&&!manual&&!continuing&&!planning&&!sent&&!mode&&!scheduleLater&&!newScope&&!scopeName&&
+    !cover&&!selectedNoteFiles.length&&!extraFiles.length&&!/(?:执行|派发|交给|创建任务|生成文件|写入|交付|发给)/.test(assignment)&&
+    assistant.handles(assignment);
   const connectedDirectory = target?.runtimeConnections?.[agentId]?.projectPath;
   const assignedDirectory = target?.project.workspacePath || connectedDirectory;
   const canSelectDirectory = !!agentId && !!host?.chooseDirectory;
@@ -166,7 +175,7 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
     if (agentId && !available.has(agentId)) return 'Agent 连接已变化，请重新选择。';
     return !planning && methodState === 'loading' ? '正在读取执行思路…' : '';
   }
-  const blockReason = sendBlockReason();
+  const blockReason = question?'':sendBlockReason();
   const changeProject = (id:string) => {
     if (!id && completedDraft.current) {
       requestId.current = crypto.randomUUID();
@@ -260,7 +269,10 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
 
   async function send(event: Pick<FormEvent,'preventDefault'>, retry=false, saveOnly=false) {
     event.preventDefault();
-    if (pending.current || (sent && !retry)) return;
+    if (pending.current || assistant.busy || (sent && !retry)) return;
+    if (question&&!retry&&!saveOnly&&assistant.ask(assignment,source.text)) {
+      continuation.setRequirement('');setError('');return;
+    }
     if (!agentId && !saveOnly && !manual) { setError('请先选择可执行任务的 Agent。'); return; }
     setBusy(true);
     pending.current = true;
@@ -477,8 +489,9 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
             </select>}
             <button type="button" disabled={busy} onClick={()=>{setScopeName('');setNewScope(true);}}><Icon name="plus" size={14}/>新建子项目</button></>}
         </div>}
+        <InlineAnswers assistant={assistant}/>
         {!continuing && <label className="qd-handoff-field qd-note-agent-message">
-          <textarea rows={3} aria-label={manual?'我的任务':'给 AI 的消息'} maxLength={planning || (agentId && source.selected) ? 8000 : 1000} disabled={busy} value={assignment}
+          <textarea ref={agentField} rows={3} aria-label={manual?'我的任务':'给 AI 的消息'} maxLength={planning || (agentId && source.selected) ? 8000 : 1000} disabled={busy} value={assignment}
             onChange={event=>continuation.setRequirement(event.target.value)}
             placeholder={planning?'想分成哪几项？哪些由你做，哪些交给 Agent？':manual?'写下要做的事，留空则使用选段':'想让 Agent 做什么？'}/>
         </label>}
@@ -568,8 +581,8 @@ export function NoteTaskDialog({ source, onDispatched, onOpenTask, onClose }: { 
         {sent?.retryable && <button type="button" className="qd-btn mode" disabled={busy} onClick={e=>void send(e,true)}>{busy?'正在重试…':'重试派发原任务'}</button>}
         {sent ? <button type="button" className="qd-btn primary" disabled={busy} onClick={() => void viewTask()}>查看任务</button>
           : <button className="qd-btn primary" type={agentId ? "submit" : "button"} onClick={agentId ? undefined : e=>void send(e,false,true)}
-              aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || !!blockReason}>
-            {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : planning ? '生成拆分草案' : manual ? '加入个人待办' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
+              aria-describedby={!busy && blockReason ? 'qd-note-send-reason' : undefined} disabled={busy || assistant.busy || !!blockReason}>
+            {!busy&&<Icon name={planning?'folder':manual?'check':'plane'} size={16}/>}{busy ? (planning?'正在拆分…':manual?'正在保存…':'正在发送…') : question ? '发送提问' : planning ? '生成拆分草案' : manual ? '加入个人待办' : creating ? (agentId ? '创建并发送' : '仅保存任务') : agentId ? '发给 ' + agentLabel : '仅保存任务'}</button>}</footer>
     </form>
   </dialog>, document.body);
 }

@@ -54,8 +54,17 @@ function pool(data:WorkspaceData,q:Query){
   if(all||q.kind==='ideas'||q.kind==='monitor')rows.push(...otherSources(data));
   if(all||q.kind==='history')rows.push(...archivedSources(data));
   if(all||q.kind==='results'||q.kind==='memory'){
-    const facts=reportSources(data,q).filter(s=>s.status==='accepted'||s.status==='revision'||s.status==='block'||s.status==='decision'||(q.kind==='reference'||q.kind==='travel'||q.focus?.length)&&s.status==='reply');
-    for(const s of facts)rows.push({...s,kind:s.status==='decision'?'decision':s.status==='reply'?'answer':'review'});
+    const facts=reportSources(data,q);
+    if(q.kind==='reference'){
+      // A linked task can hide the original note reminder from the calendar.
+      // Match the note's own checkbox so an agent reply never closes it implicitly.
+      const open=facts.filter(r=>r.status==='open');
+      const keys=new Set(open.flatMap(({target:t})=>t.page==='notes'&&t.todoId?['agenda:note:'+t.id+':'+t.todoId]:[]));
+      for(let i=rows.length-1;i>=0;i--)if(keys.has(rows[i].id))rows.splice(i,1);
+      rows.push(...open);
+    }
+    const history=facts.filter(s=>s.status==='accepted'||s.status==='revision'||s.status==='block'||s.status==='decision'||(q.kind==='reference'||q.kind==='travel'||q.focus?.length)&&s.status==='reply');
+    for(const s of history)rows.push({...s,kind:s.status==='decision'?'decision':s.status==='reply'?'answer':'review'});
   }
   return rows.concat(data.extra||[]);
 }
@@ -63,9 +72,11 @@ const travelProject=(r:Source)=>!!r.projectName&&travelIntent(r.projectName);
 function inScope(r:Source,q:Query){
   if(q.focus?.length)return q.focus.includes(r.id);
   if(q.projectIds?.length&&(!r.project||!q.projectIds.includes(r.project)))return false;
+  if(q.taskId&&(r.target.page!=='projects'||r.target.taskId!==q.taskId||q.itemId&&r.target.itemId!==q.itemId))return false;
   if(q.notes?.length&&(!r.note||!q.notes.includes(r.note)))return false;
   if(q.period&&(!r.date||r.date<q.period.start||r.date>q.period.end))return false;
-  const completed=r.status==='done'||r.status==='accepted';
+  const completed=r.status==='done'||r.status==='accepted'||r.kind==='task'&&r.status==='manual';
+  if(r.status==='discarded'&&(q.kind==='tasks'&&q.status==='open'||q.kind==='travel'||q.kind==='reference')&&!/废止|作废|取消/.test(q.text))return false;
   if(q.status==='open'&&completed||q.status==='done'&&!completed||q.status==='running'&&r.status!=='running'&&!(q.kind==='summary'&&['progress','started','reply'].includes(r.status||'')))return false;
   if(q.kind==='projects'&&/子项目/.test(q.text))return r.kind==='plan'&&r.status==='子项目';
   if(q.kind==='tasks'&&/进展记录|更新记录|进展历史|历史进展|写过.{0,6}进展/.test(q.text))return r.kind==='progress';
@@ -149,7 +160,7 @@ export function readWorkspace(input:WorkspaceData,query:Query,limit=60,offset=0,
     const sameTrip=destination||r.note&&linked.has(r.note)&&['place','trip'].includes(r.kind);
     if(!q.focus?.length&&!sameTrip&&(!score&&(q.term||q.kind==='search'&&terms.length||q.kind==='general'&&!q.projectIds?.length&&!q.notes?.length)))return [];
     const hint=Math.min(7,hints.reduce((n,t)=>n+(title.includes(normalize(t))?2:content.includes(normalize(t))?1:0),0));
-    const weight=evidenceWeight(r,q)+hint+(destination?4:0);
+    const weight=evidenceWeight(r,q,data.today)+hint+(destination?4:0);
     const relevance=orderByRelevance||q.term?score:0;
     return [{r:destination?{...r,destination:true}:r,matched:score>0||!!sameTrip,
       score:(history?Math.min(5,relevance):relevance)+weight}];

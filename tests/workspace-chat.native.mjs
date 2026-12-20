@@ -1,3 +1,4 @@
+import {conversation} from './fixtures/existing-conversation.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -20,10 +21,9 @@ async function exercise(again){
   const {app,page}=await launch();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  const chat=page.getByRole('dialog',{name:'QuanDeck Chat'});
-  const composer=chat.getByRole('textbox',{name:'发消息给 Chat'});
+  const {chat,field:composer,open}=conversation(page);
   const last=chat.locator('.qchat-turn').last();
-  const other=page.locator('dialog[open]:not(.qchat)').last();
+  const other=page.locator('dialog[open]').last();
   const click=(name,root=page)=>root.getByRole('button',{name,exact:true}).first().click();
   const say=async(text,expected)=>{
     const count=await chat.locator('.qchat-turn').count();
@@ -34,14 +34,16 @@ async function exercise(again){
     assert.match(await row.innerText(),expected,text+' / '+await row.innerText());
   };
   try{
-    await click('Chat');
-    await composer.waitFor();
+    await page.locator('.qds-start.compact textarea').first().waitFor();
+    assert.equal(await page.locator('.qds-start .qchat-inline,.qd-chat-open').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Chat',exact:true}).count(),0);
     const ready=await page.evaluate(async()=>{
       const h=window.quandeckDesktop;
       return [typeof h.askWorkspaceChat,typeof h.readWorkspaceFile,typeof h.comparePreference,
         JSON.parse((await h.readKnowledge())||'{"notes":[]}').notes.length];
     });
-    assert.deepEqual(ready,['function','function','function',again?1:0]);
+    assert.deepEqual(ready,['function','function','function',again?2:0]);
+    await open(!again);
     if(!again){
       await say('上周的工作总结',/没有可用于工作总结/);
       await say('把显示名称改为野花，同时关闭桌面提醒',/确认修改/);
@@ -52,7 +54,7 @@ async function exercise(again){
       await click('确认保存',other);
       await chat.locator('.qchat-receipt').filter({hasText:'样品记录'}).waitFor();
       const file=await page.evaluate(async()=>{
-        const h=window.quandeckDesktop,raw=await h.readKnowledge(),library=JSON.parse(raw),note=library.notes[0];
+        const h=window.quandeckDesktop,raw=await h.readKnowledge(),library=JSON.parse(raw),note=library.notes.find(n=>n.title==='样品记录');
         const file=await h.saveAttachment('personal-knowledge',{name:'样品验收.md',type:'text/markdown',
           bytes:new TextEncoder().encode('门把手样品验收编号是 WX-681。').buffer});
         let blocked=false;
@@ -65,7 +67,8 @@ async function exercise(again){
       assert.equal(file.blocked,true);
       assert.match(file.text,/WX-681/);
       await say('帮我根据过往的铝合金资料做新工作参考',/未连接默认 Agent/);
-      await click('仅使用本机记录',chat);
+      await say('仅本机，根据过往的铝合金资料做新工作参考',/铝合金/);
+      assert.doesNotMatch(await last.innerText(),/未连接默认 Agent/);
     }
     await say('查看我的个人资料和桌面提醒',/野花/);
     assert.match(await last.innerText(),/桌面提醒 关闭/);

@@ -94,7 +94,7 @@ export function ChatAction({request,close,change,saved,go,navigate,projects,loca
     currentWorkspace(api).then(value=>{if(alive)setData(value)}).catch(()=>{if(alive)report('读取最新记录失败。')});
     return ()=>{alive=false};
   },[api,needAll]);
-  if(isSection(tool))return <SettingsDialog fromChat initialSection={tool} onClose={close}/>;
+  if(isSection(tool))return <SettingsDialog initialSection={tool} onClose={close}/>;
   if(needAll&&!data)return <Choice title={toolLabels[tool]} close={close} items={[]} pick={()=>{}} empty={error||'正在读取…'}/>;
   const list=data?.projects??projects;
   const project=list.find(s=>s.project.id===call.projectId);

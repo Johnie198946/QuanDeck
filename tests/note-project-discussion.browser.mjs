@@ -196,7 +196,7 @@ try {
 
   await page.reload();
   await enterNotes();
-  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await page.getByRole('tab', { name: '批注与任务', exact: true }).click();
   await page.locator('.qn-work-row[data-comment-kind=question] .qn-work-open').first().click();
   const answerCard = page.locator('.qn-work-result').filter({has:page.locator('[data-work-turn="answer:'+parent.id+'"]')});
   await answerCard.getByText(firstAnswer, {exact:true}).waitFor();

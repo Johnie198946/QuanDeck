@@ -64,7 +64,7 @@ export function reportSources({projects,library,archive,today,zone}:WorkspaceDat
   }
   // Attribute pending work to its creation, a recorded update or a due date inside the
   // report window. A later deadline does not move an unrelated backlog into this week.
-  if(q.kind==='summary'&&todos.size){
+  if((q.kind==='summary'||q.kind==='reference')&&todos.size){
     const lookup=taskForTodo(projects,legacyNoteSources(projects,notes));
     for(const n of notes)for(const t of n.todos||[]){
       const date=(at?:string)=>localDay(at,zone);

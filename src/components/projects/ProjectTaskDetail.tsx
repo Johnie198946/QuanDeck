@@ -1,3 +1,5 @@
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+
 import {TaskReviewPanel} from '../../../ui/workbench/TaskReviewPanel';
 import {requestedChoices} from '../../data/projections/projectTaskDeliveries';
 import { useEffect, useRef, useState } from 'react';
@@ -25,6 +27,9 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
   const {node}=row;
   const taskId=node.taskId!;
   const key=taskKey(taskId,node.itemId);
+  const inputRef=useRef<HTMLInputElement>(null);
+  const assistant=useWorkspaceAssistant({id:'task-selection:'+snap.project.id+':'+key,area:'task',field:inputRef,
+    origin:{projectId:snap.project.id,taskId,itemId:node.itemId}});
   const attention = node.attention;
   const sourceTask = !node.itemId && snap.tasks[taskId]?.inputs?.some(input=>input.noteSource) ? snap.tasks[taskId] : undefined;
   const [showResearch,setShowResearch] = useState(false);
@@ -92,9 +97,12 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
     finally {lock.current=false;setBusy(false);}
   };
   const research=async(usePassage=false)=>{
+    if(lock.current||assistant.busy)return;
+    if(usePassage&&assistant.ask(question,quote)){
+      setError('');hideQuestion();return;
+    }
     const analyze=desktopHost()?.analyzeProject;
     if(!analyze){setError('可以手动填写研究结论，或在桌面端连接 Agent。');return;}
-    if(lock.current)return;
     lock.current=true;setBusy(true);setError('');
     try {
       const source=[node.itemId?'':(snap.tasks[taskId]?.inputs??[]).map(input=>input.text).join('\n'),edit?form.information:current.information,
@@ -174,10 +182,11 @@ export function ProjectTaskDetail({row,readingResearch=false,datesOnly=false,clo
         {section('交付物','box',current.deliverable,'deliverable')}
       </div>
       </>}
+      <InlineAnswers assistant={assistant}/>
       {anchor&&<div className={'qp-passage'+(asking?' is-open':'')} style={{top:anchor.top,left:`clamp(0px, ${anchor.left}px, 100% - var(--qp-passage-width))`}}>
         {asking?<form onSubmit={event=>{event.preventDefault();if(question.trim())void research(true);}}>
-          <q>{quote}</q><input aria-label="询问选中文字" autoFocus value={question} maxLength={1200} onChange={event=>setQuestion(event.target.value)} placeholder="想了解什么？"/>
-          <button type="submit" aria-label="发送提问" className="qp-btn primary" disabled={busy||!question.trim()}><Icon name="plane" size={16}/></button>
+          <q>{quote}</q><input ref={inputRef} aria-label="询问选中文字" autoFocus value={question} maxLength={1200} onChange={event=>setQuestion(event.target.value)} placeholder="想了解什么？"/>
+          <button type="submit" aria-label="发送提问" className="qp-btn primary" disabled={assistant.busy||busy||!question.trim()}><Icon name="plane" size={16}/></button>
           <button data-qd-dismiss type="button" className="qp-icon" aria-label="关闭提问" onClick={hideQuestion}><Icon name="close" size={15}/></button></form>
           :<button type="button" className="qp-btn" onClick={()=>setAsking(true)}><Icon name="message" size={15}/>讨论这段</button>}
       </div>}

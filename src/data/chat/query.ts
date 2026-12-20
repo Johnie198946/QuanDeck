@@ -5,7 +5,7 @@ import {reportRange} from '../workReport';
 import type {Period,Query,ReadKind} from './catalog';
 
 const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
-const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|trip|travel/iu;
+const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|\b(?:trips?|travel)\b/iu;
 const summary=/周报|月报|日报|年报|季报|干过什么|工作(?:总结|回顾|汇报|复盘|小结|报告|情况|进度怎么样|成果总结)|(?:总结|回顾|盘点|复盘|梳理|整理).{0,12}(?:工作|进度|进展|做了|项目|成果)|(?:今天|昨天|本周|上周|这周|最近|本月|上月|上个月|今年|去年).{0,9}(?:总结|汇报|回顾|做了(?:些)?什么|做了哪些|做了啥|干了什么|做了多少|有哪些产出|忙了啥|干了啥|忙了什么|完成了什么|完成了哪些(?:工作|事项|成果)|进展如何)|工作.{0,8}(?:总结|回顾|汇报|复盘|小结|盘点|整理成)|(?:这周|本周|上周|今天|昨天|上个?月|本月|上半年|下半年|季度|今年|去年|过去.{1,4}[天周月年]).{0,10}(?:做过的事|做了哪些事|忙了什么|干了哪些事)|work summary|weekly report/iu;
 export const referenceIntent=(s:string)=>past.test(s)||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s)||/(?:旅行|出行|行程)参考/u.test(s);
 export const summaryIntent=(s:string)=>summary.test(s)&& !/(?:总结|汇报).{0,3}(?:模板|怎么写|格式|范文)/u.test(s);
@@ -201,6 +201,12 @@ function separateQuestions(text:string,today:string):Query[]|undefined{
   }
   return parts;
 }
+export function continuesQuery(text:string){
+  if(/(?:执行任务|继续执行|继续做|继续跑|重新派发|提交成果|继续写|继续梳理|再(?:写|推荐|查航班|看一?下|看看|来[几一]))/.test(text)&&
+    !/来源|刚才|上一[条个版]|上面|这些|前面/.test(text))return false;
+  return /^(?:请|帮我|请你|麻烦|能不能|可以|能否|再)*(?:把|将|就|根据|基于|结合|对|按)?(?:上[轮次面文述条一]|刚才|刚刚|前面|其中|这(?:个|些|一版|几[个条]|份|段|几项)|它|来源|第\s*[一二三四五六七八九十\d]|展开|精简|简短|概括|说说|细说|具体|压缩|缩短|改写|改成|改为|详细|更详细|短一点|补充一点|换成|换个(?:说法|角度|版本)|按(?:项目|日期|时间|进度|优先|主题|状态|天|周|月)|仅(?:看|保留|列)|只(?:看|保留|列|要)|还有|还有吗|别的呢|接着说|继续(?:说|分析|展开|总结|讲|查)|那.{0,16}呢|那?[上这本][个周月年]|那?[昨今][天日]).{0,80}$/u.test(text)||
+    /^(?:那|继续|然后|还有|再说说|再细一点|为什么|怎么办|有依据吗|下一步)[？?呢吧。]*$/.test(text);
+}
 export function chatQuery(text:string,today:string,previous?:Query):Query{
   const parts=separateQuestions(text,today);
   if(parts)return {kind:'briefing',text,parts};
@@ -208,8 +214,8 @@ export function chatQuery(text:string,today:string,previous?:Query):Query{
 }
 function singleQuery(text:string,today:string,previous?:Query):Query{
   let kind=classify(text);
-  const follow=!!previous&&/^(?:那|再|还|继续|换成|上面|其中|这个|这些|它|按|仅|只|展开|更详细|第[一二三四五六七八九十\d]|刚才|刚刚|详细|接着|它们|换个|关于这些|上[个周月年]|这[个周月]|本[周月]|昨[天日]|今[天日]).{0,48}[？?呢吧。]?$/u.test(text);
-  const inherit=follow&&(kind==='general'||kind===previous?.kind||kind==='reference'&&/上面|这些|刚才/.test(text));
+  const follow=!!previous&&continuesQuery(text);
+  const inherit=follow&&(kind==='general'||/^(?:按项目|按日期|按时间|按任务|按状态)/.test(text)||kind===previous?.kind||kind==='reference'&&/上面|这些|刚才/.test(text));
   if(inherit)kind=previous.kind;
   // Dates belonging to a new journey or a new project are not the dates of historical evidence.
   const subject=kind==='reference'||kind==='travel'?historySubject(text):text;

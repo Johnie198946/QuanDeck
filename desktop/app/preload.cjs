@@ -41,6 +41,7 @@ async function withPhotoCheck(input,check,invoke){
 }
 
 const onNavigate = bufferedChannel('navigate');
+const onWorkspaceDestination=bufferedChannel('workspace-destination');
 const onExternalCollect = bufferedChannel('external-collect');
 const onTrayAction = bufferedChannel('tray-action');
 const onAgendaReminderClick = bufferedChannel('agenda-reminder-clicked');
@@ -148,6 +149,8 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   onTaskReplyPreview: callback => on('task-reply-preview', callback),
   onNoteAnswerProgress: callback => on('knowledge-answer-progress', callback),
   readWorkspaceFile: input => ipcRenderer.invoke('workspace-file',input),
+  onWorkspaceDestination,
+  openWorkspaceDestination: target => ipcRenderer.invoke('workspace-destination',target),
   askWorkspaceChat: input => ipcRenderer.invoke('workspace-chat',input),
   stopAssistant: requestId => ipcRenderer.invoke('assistant-stop', requestId),
   planNoteSubprojects: input => ipcRenderer.invoke('note-task:plan',input),

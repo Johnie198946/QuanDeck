@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {InlineAnswers,useWorkspaceAssistant} from '../chat/WorkspaceAssistant';
+
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSentenceAgent } from './useSentenceAgent';
 import { LatticeLoader,ElapsedTime } from '../ui/ai/LatticeLoader';
@@ -159,6 +161,8 @@ export function SentenceMaker(props: MakerOptions) {
     [removing, remove] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const revise=useRef<HTMLTextAreaElement>(null);
+  const assistant=useWorkspaceAssistant({id:'card:'+useId(),area:'note',field:revise});
   const [ticks, setTicks] = useState<SentenceFields>();
   const valid = !!source.trim() && source.length <= sentenceLimit;
   const exampleId = manual ?? sample;
@@ -172,13 +176,16 @@ export function SentenceMaker(props: MakerOptions) {
     pattern = templates[id];
   const dirty = source !== original || !automatic&&(manual !== previous?.template || !!ticks);
   const needsAgent=automatic&&(!ready||!!agent.change.trim());
-  const blocked=pending||!!running;
+  const blocked=pending||!!running||assistant.busy;
   const [expanded,expand]=useState(false);
   const mediaType=['stay','food','day','visit','route'].includes(id)||!!fields.media||fields.design?.parts.some(p=>p.kind==='route')||/景点|游玩|路线|住宿|餐饮|酒店|接驳|旅[游行]|餐馆|餐厅/.test(source);
   const partial=fields.media?.requested?.filter(name=>!fields.media?.pictures.some(p=>p.subject===name))||[];
   function switchMode(value:boolean){agent.switchMode(value);open(false);remove(false);expand(false)}
   function submit(){
     if(!valid||blocked||gallery||removing)return;
+    if(automatic&&ready&&agent.change.trim()&&assistant.ask(agent.change,source)){
+      agent.request('');warn('');return;
+    }
     if(needsAgent){if(connected)void agent.run();return}
     void save();
   }
@@ -330,8 +337,9 @@ export function SentenceMaker(props: MakerOptions) {
         </div>}
         {connected&&refer&&props.reference&&!ready&&!running&&<details className="qac-raw"><summary>查看带入的内容</summary><pre>{props.reference}</pre></details>}
         {running&&<div className="qac-running" role="status"><LatticeLoader start={running.start}/><span>{agent.name} · {running.stage==='supplement'?'正在补找 '+running.count+' 处实景图':running.stage==='images'?(running.count?'已读取 '+running.count+' 张候选照片':'正在查找并核对照片'):running.stage==='checking'?'正在检查卡片':running.pictures?'正在查找实景资料':agent.change?'正在按要求修改':'正在设计卡片'}</span><ElapsedTime start={running.start}/></div>}
+        <InlineAnswers assistant={assistant}/>
         {automatic&&ready&&connected&&!running&&<div className="qac-revise">
-          <textarea rows={1} aria-label="修改要求" placeholder="告诉 Agent 怎么改，比如加一列待确认事项…" maxLength={2400} disabled={blocked} value={agent.change} onChange={e=>{agent.request(e.target.value);warn('')}} />
+          <textarea ref={revise} rows={1} aria-label="修改要求" placeholder="告诉 Agent 怎么改，比如加一列待确认事项…" maxLength={2400} disabled={blocked} value={agent.change} onChange={e=>{agent.request(e.target.value);warn('')}} />
         </div>}
         {automatic&&ready&&!running&&<div className="qsentence-match qac-controls qac-sticky">
           <span>{agent.name} 生成{fields.design?.modified?' · 已手改':''}</span>

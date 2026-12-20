@@ -1,4 +1,3 @@
-import {useWorkspaceChat} from '../../src/components/chat/context';
 import {useLayoutEffect, useRef} from 'react';
 import {Icon,type IconName} from '../../src/components/ui/Icon';
 import {QuanDeckLogo} from '../../src/components/brand/QuanDeckLogo';
@@ -15,7 +14,6 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
   settings:()=>void;close:()=>void;report:()=>void;name:string;projects:number;
 }){
   const ref=useRef<HTMLDialogElement>(null);
-  const chat=useWorkspaceChat();
   const {library}=useKnowledgeLibrary();
   const recent=library.notes.filter(o=>!o.archivedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5);
   useLayoutEffect(()=>{
@@ -51,7 +49,6 @@ export function WorkspaceDrawer({page,createOnly,actions,navigate,settings,close
       <header>{createOnly?<b>新建</b>:<QuanDeckLogo/>}<button type="button" aria-label="关闭导航" onClick={()=>dismiss()}><Icon name="close" size={16}/></button></header>
       <div className="qr-drawer-scroll">{!createOnly&&<>
         <div className="qr-drawer-primary">
-        {chat&&action('Chat','message',()=>chat.open())}
         {action('首页','home',()=>navigate('home'),page==='home')}
         {action('帮你记','pencil',()=>navigate('notes'),page==='notes')}
         {action('帮你管','check-square',()=>navigate('projects'),page==='projects')}

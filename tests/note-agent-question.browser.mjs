@@ -79,6 +79,8 @@ try {
   await page.keyboard.press('Escape');
   await editor.fill('已把灯光检查改为提前一天。');
   await home.click(); await notes.click();
+  await page.getByRole('button',{name:'排练笔记',exact:true}).click();
+  await page.getByRole('tab',{name:'批注与任务',exact:true}).click();
   await page.locator('.qn-work-wait').waitFor();
   await editor.getByText('已把灯光检查改为提前一天。').waitFor();
   await page.getByText('已收到开头…',{exact:true}).waitFor();
@@ -106,8 +108,8 @@ try {
   assert.equal(saved.expansions.length,2);
   assert.equal(saved.expansions[0].selection.quote,'核对灯光');
   assert.equal(await page.evaluate(()=>window.calls),3);
-  await page.getByRole('button',{name:'返回笔记库'}).click();
-  await page.getByRole('button',{name:/^(新建|新建笔记)$/}).first().click();
+  await page.locator('.qr-ink-main').getByRole('button',{name:'笔记库',exact:true}).click();
+  await page.getByRole('button',{name:'新建笔记',exact:true}).click();
   await editor.fill('Original: Winter market opens at six. End. https://example.org/query?key=skip https://127.0.0.1/private https://www.example.org/a#one https://www.example.org/a#two https://www.example.com/b https://example.org/c');
   await page.evaluate(()=>{window.pauseWrites=true;window.priorWrites=window.writes;});
   await ask(' Winter market opens at six. ','请翻译');

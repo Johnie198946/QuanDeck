@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../ui/Icon';
-import {useWorkspaceChat} from '../chat/context';
 import { SettingsPage } from './SettingsPage';
 
-export function SettingsDialog({ onClose,initialSection, permissionRunId, fromChat }: { fromChat?:boolean; onClose: () => void; initialSection?:string; permissionRunId?:string }) {
-  const chat=useWorkspaceChat();
+export function SettingsDialog({ onClose,initialSection, permissionRunId }: { onClose: () => void; initialSection?:string; permissionRunId?:string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPress = useRef(false);
 
@@ -25,6 +23,6 @@ export function SettingsDialog({ onClose,initialSection, permissionRunId, fromCh
     if (event.key === 'Escape' && event.currentTarget.querySelector('[role="dialog"]')) event.preventDefault();
   }} onPointerDown={event => { backdropPress.current = event.target === event.currentTarget; }} onClick={event => { if (backdropPress.current && event.target === event.currentTarget) onClose(); backdropPress.current = false; }}>
     <header className="qd-settings-dialog-header"><h1 id="qd-settings-title">我的设置</h1><button data-qd-dismiss type="button" autoFocus className="qd-icon-btn" aria-label="关闭我的设置" onClick={onClose}><Icon name="close" size={19} /></button></header>
-    <SettingsPage embedded onChat={chat&&!fromChat?section=>{onClose();chat.open({section})}:undefined} initialSection={initialSection} permissionRunId={permissionRunId}/>
+    <SettingsPage embedded initialSection={initialSection} permissionRunId={permissionRunId}/>
   </dialog>, document.body);
 }
