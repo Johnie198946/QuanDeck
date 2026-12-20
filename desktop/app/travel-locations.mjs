@@ -18,6 +18,16 @@ export const publicCity=area=>{
 };
 export const bathType=kind=>/日归温泉|日帰り温泉|日间温泉|日帰り入浴|公共浴场|公共浴場|銭湯|泡汤|温浴设施|温泉浴场|温泉浴場|public bath/i.test(kind||'');
 const publicStation=/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,24}駅$/u;
+// The first day can arrive in the user's language before it has a source
+// list. Accept only a bare station on a rail leg, never a free-form term.
+// Validate both sides of normalization so an accidental place match cannot
+// substitute an address for the short station name.
+function draftStation(label,japanStation,places){
+  if(!publicName(label)||/酒店|旅馆|旅館|公司|商场|醫院|医院|小区|学校|大厦|住所|住家|我家|家里|家附近|附近|集合|周边|接驳|民宿|员工|临时|指定|待选|住址|联系人|办公|宿舍|网站|快递|加油|巴士|汽车|公交|地铁|地下鉄|公车|客运|车库|停车|停留|候车|[东南西北]口|入口|地址|自宅|勤務先|乗換|ホテル|バス/u.test(label))return false;
+  if(!publicStation.test(label)&&!/^(?:JR[・ ]?)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー・ヶ]{1,16}站$/u.test(label))return false;
+  const native=japanStation(label,places)+'駅';
+  return publicName(native)&&publicStation.test(native)&&native===japanStation(label,[])+'駅';
+}
 const airportName=/(?:空港|机场|機場)(?:第?[一二三四五六七八九十\d０-９]*[A-Z]?(?:ターミナル|航站楼|航站樓))?$/i;
 const terminalName=s=>normalize(s).replace(/(?:机场|機場)/g,'空港')
   .replace(/(?:旅客)?(?:ターミナル|航站楼|航站樓)/g,'ターミナル').replace(/第(?=\d)/g,'');
@@ -167,7 +177,7 @@ export function selectPublicPoint(features,{name,area,japan,rail=false,kind,view
   const best=candidates[0];
   if(!best)return;
   // Several entrances to the same station are fine. Distant namesakes are not.
-  if(candidates.some(q=>q.score===best.score&&Math.hypot(q.xy[0]-best.xy[0],q.xy[1]-best.xy[1])>.012))return;
+  if(candidates.some(q=>q.score===best.score&&Math.hypot(q.xy[0]-best.xy[0],q.xy[1]-best.xy[1])>(rail ? .004 : .012)))return;
   const {score,...point}=best;
   return point;
 }
@@ -406,7 +416,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
       // Transfer stations often have no card of their own. Only a short,
       // public station name on an actual rail leg can use this path.
       if(!e[8]){
-        if(japan&&e[2]==='train'&&publicStation.test(name))add(name,true);
+        if(japan&&e[2]==='train'&&draftStation(name,japanStation,shape.places))add(name,true);
         continue;
       }
       if(japan&&e[2]==='bus'&&namedBusStop.test(name)&&publicCity(shape.area)&&
@@ -440,9 +450,9 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
   });
   // Resolve station names in parallel with the rate-limited POI queue. These
   // are also the transfer pins when the geocoder is unavailable.
-  const resolved=new Map();
+  const resolved=new Map(),ambiguous=new Set();
   const matches=readData&&japan?publicEntities(work.filter(q=>!media.some(p=>p.id===q.id&&p.xy&&p.precise)),
-    readData,signal).then(hits=>{for(const [name,pt] of hits)resolved.set(name,pt)}).catch(()=>{}):undefined;
+    readData,signal,ambiguous).then(hits=>{for(const [name,pt] of hits)resolved.set(name,pt)}).catch(()=>{}):undefined;
   for(const q of work){
     if(signal.aborted)break;
     const {name,id,labels,rail}=q;
@@ -458,6 +468,7 @@ export async function publicStops(shape,media,japan,japanStation,signal,lookup=p
     const hit=id&&media.find(p=>p.id===id&&p.xy&&p.precise&&fitsView(q,p.matched));
     if(hit){points.push({name,id,labels,xy:hit.xy,reference:hit.geo||hit.reference,matched:hit.matched});continue}
     if(rail&&matches)await matches;
+    if(rail&&ambiguous.has(name))continue;
     if(resolved.has(name)){points.push({name,id,labels,...resolved.get(name)});continue}
     const words=[name];
     const city=!rail&&japan&&(bathType(q.kind)||diningKind(q.kind))&&publicCity(q.area);
@@ -527,7 +538,7 @@ function sameDistrict(area,description){
   const parts=location.match(/東京都|北海道|大阪府|京都府|[\p{Script=Han}]{2,3}県|[\p{Script=Han}]{2,5}(?:市|郡|町|村)/gu);
   return parts?.some(d=>regionKey(area).includes(d));
 }
-async function publicEntities(queue,read,signal){
+async function publicEntities(queue,read,signal,ambiguous){
   const choices=new Map(),hits=new Map();
   const endpoint=params=>'https://www.wikidata.org/w/api.php?'+new URLSearchParams({format:'json',...params});
   const bounded=AbortSignal.any([signal,AbortSignal.timeout(7300)]);
@@ -540,14 +551,20 @@ async function publicEntities(queue,read,signal){
     const rows=await read(endpoint({action:'wbsearchentities',search:name,language:'ja',uselang:'ja',limit:'8'}),bounded).catch(()=>null);
     const matches=(rows?.search||[]).filter(r=>{
       if(!r.label||!/^Q\d{1,11}$/.test(r.id)||/廃駅|廃止|旧称|通称|閉館/.test(r.description))return false;
-      if(rail)return r.label===name&&/駅/.test(r.description||'');
+      if(rail){
+        const current=/駅/.test(r.description||'')&&!/かつて|あった|営業終了|移転前|廃線/.test(r.description);
+        // Another operator may have its own identically named station
+        // hundreds of metres away, listed with an operator in parentheses.
+        return current&&(r.label===name||r.label.normalize('NFKC').replace(/\s+\(/,'(').startsWith(name+'('));
+      }
       const alias=r.match?.type==='alias'&&r.match.language==='ja'&&r.match.text===name;
       const kind=name.match(sightKind)[1];
       return (r.label===name||alias)&&r.label.endsWith(kind)&&r.description?.includes(kind);
     });
     const same=matches.filter(r=>sameDistrict(area,r.description));
     const options=rail&&!same.length?matches:same;
-    if(options.length===1)choices.set(name,options[0]);
+    if(rail&&options.length>1){ambiguous.add(name);continue}
+    if(options.length===1&&(!rail||options[0].label===name))choices.set(name,options[0]);
   }
   if(choices.size&&!signal.aborted){
     const data=await read(endpoint({action:'wbgetentities',ids:[...choices.values()].map(r=>r.id).join('|'),props:'claims|labels|aliases',languages:'ja'}),signal);

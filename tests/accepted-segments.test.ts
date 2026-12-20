@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {settledPlan} from '../src/data/maps/settledPlan';
+import {transferEvidence} from '../src/data/maps/transferEvidence';
 import {completeAnswer} from '../src/data/segmentSummary';
 import {rescheduleDay} from '../src/data/dayReflow';
 import {itineraryText,manualBody,planResult} from '../src/data/travelStudio';
@@ -219,3 +221,26 @@ assert.equal(previousAdjustment(note),undefined);
 }
 
 console.log('Accepted drafts keep authorship, reviewed train options, verified sources and reversible cross-day albums');
+
+{
+  const r=proposed();
+  const row=r.shape.days[0].events[0];
+  row[4]='东京站';row[5]='上野站';
+  const initial=planFromResult(r);
+  const user=structuredClone(initial);
+  const manual=user.days[0].items[0].map!.from;
+  Object.assign(manual,{personalPin:true,lon:139.78,lat:35.69});
+  r.ground={media:[],rail:[],windows:[],holidays:[],shuttles:[],points:[
+    {name:'東京駅',labels:['东京站','其他站'],xy:[139.766,35.68],reference:'https://www.wikidata.org/wiki/Q283196',matched:'東京駅'}
+  ]};
+  const adopted=settledPlan(initial,r);
+  const updated=adopted.days[0].items[0].map!.from;
+  assert.equal(updated.label,'东京站');
+  assert.equal(updated.lon,139.766);
+  assert.equal(initial.days[0].items[0].map!.from.lon,undefined);
+  assert.equal(settledPlan(adopted,r),adopted);
+  assert.equal(settledPlan(user,r).days[0].items[0].map!.from,manual);
+  assert.equal(transferEvidence(r).locate({label:'其他站'}).lon,undefined);
+  r.ground.points!.push({...r.ground.points![0],xy:[135.42,34.51]});
+  assert.equal(settledPlan(initial,r),initial);
+}

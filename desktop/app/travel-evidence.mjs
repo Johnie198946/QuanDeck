@@ -214,7 +214,9 @@ async function holidays(signal){
 }
 function japanStation(a,places){
  const found=places.find(v=>clean(v[1])===clean(a));
- return clean(found?.[6]||a).replace(/[东见宫桥县汤庄泷驿泽岛滨广山线]/g,k=>({'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線'})[k]||k)
+ const token=String(found?.[6]||a||'').replace(/(?:火车站|铁路站|车站|車站)$/, '駅');
+ return clean(token).replace(/[东见宫桥县汤庄泷驿泽岛滨广线户后关冈长]/g,k=>
+   ({'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線','户':'戸','后':'後','关':'関','冈':'岡','长':'長'})[k]||k)
 }
 export const nextDirectTrains=input=>laterServices(input,{read:publicText,holidays,normalize:japanStation});
 async function railCheck(leg,date,places,evidence,hols,signal){

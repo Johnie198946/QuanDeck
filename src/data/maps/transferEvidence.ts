@@ -21,8 +21,13 @@ export function transferEvidence(result:StudioResult){
     else if(!old)byName.set(point.label,point);
   }
   for(const p of result.ground?.points||[]){
-    if(!p.id&&station.test(p.name)&&Array.isArray(p.xy))
-      add({label:p.name,kind:'station',lat:p.xy[1],lon:p.xy[0],openSource:p.reference});
+    if(p.id||!station.test(p.name)||!Array.isArray(p.xy))continue;
+    // The traveller may have adopted “站” labels while the gazetteer was
+    // resolving “駅”. Only admit aliases actually observed on this train.
+    const names=[p.name,...(p.labels||[]).filter(label=>station.test(label)&&
+      result.shape.days.some(day=>day.events.some(e=>e[2]==='train'&&(e[4]===label||e[5]===label))))];
+    for(const label of new Set(names))
+      add({label,kind:'station',lat:p.xy[1],lon:p.xy[0],openSource:p.reference});
   }
   for(const t of result.ground?.tracks||[]){
     const row=result.shape.days[t.i]?.events?.[t.k];
