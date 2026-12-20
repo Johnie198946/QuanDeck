@@ -156,6 +156,16 @@ function Workbench() {
     if (next !== 'notes') setNoteDraft(undefined);
   }, [closeWorkspace]);
 
+  // The same task may ask for references, routes and prices concurrently.
+  const lastModelNotice = useRef<{message:string;at:number} | null>(null);
+  useEffect(() => host?.onCodexModelNotice?.(message => {
+    const previous = lastModelNotice.current;
+    const at = Date.now();
+    if (previous?.message === message && at - previous.at < 300_000) return;
+    lastModelNotice.current = {message, at};
+    toast(message, 'info', 7000);
+  }), [toast]);
+
   useEffect(() => host?.onAgendaReminderClick?.(() => {
     setScheduleOpen(false);
     setSettingsOpen(false);

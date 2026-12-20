@@ -59,6 +59,8 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
         {turn.result.shape.profiles.length>0&&<span>为 {turn.result.shape.profiles.filter(p=>p.photos.length).length} 处地点找到照片</span>}
+        {[...new Set(turn.result.stats.filter(s=>s.modelSource==='codex-account-default'&&s.model).map(s=>s.model))]
+          .map(model=><span key={model}>原型号不可用，使用 Codex 账户默认模型 {model}</span>)}
         <span>{turn.result.stats.length} 次 Agent 请求 · {turn.applied?'已写入':'已保留回复'}</span></div>
     </details>}
   </div>;

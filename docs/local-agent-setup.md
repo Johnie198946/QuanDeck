@@ -18,6 +18,8 @@
 
 先安装 Node.js，再运行 `npm install -g @openai/codex`。运行 `codex login` 完成登录，使用 `codex --version` 确认安装。需要 Windows 沙箱和权限配置时，继续参考官方 Windows 指南。[Codex CLI](https://developers.openai.com/codex/cli/) · [Windows 指南](https://developers.openai.com/codex/windows)
 
+型号和推理强度在 Codex 里设置。如果 Codex 返回的原型号不在完整清单中，且能确认是 ChatGPT 账户和唯一的账户默认型号，QuanDeck 会使用 Codex 标记的默认型号，并说明来源。无法确认时保留原选择。自定义服务和 API 密钥连接沿用原设置。
+
 ![Codex Windows 配置说明](../public/tutorial/guide-codex-windows.png)
 
 ### Claude Code
@@ -121,7 +123,7 @@ rc.2 连接按实际协议开放能力：
 
 ## 5. 确认连通并保存
 
-后台使用当前 Agent 的账号与默认模型完成一次 hello 收发，页面只显示“已连通”或“未连通”。连接检测不创建任务、不执行项目工具。若检测失败，在源 Agent 检查登录、模型和网络后重试。已保存的 Agent 也可以在设置页重新测试。
+后台沿用当前 Agent 的账号与模型设置试发一次 hello，收到真实回复后显示“已连通”。连接检测不创建任务、不执行项目工具。若检测失败，在源 Agent 检查登录、模型和网络后重试。已保存的 Agent 也可以在设置页重新测试。
 
 点击“保存配置”，工具和项目目录会出现在 Agent 名单，重启后仍会保留。桌面版将连接与项目配置持久化到本地；配对码由应用自动管理。修改 CLI 或项目目录后需要重新测试。DSH SDK 默认模型变更在源工具中完成，新执行会重新读取 SDK 配置；仅修改桌面或网页当前模型不会同步改变 SDK 默认。保存配置本身不会派发任务。
 

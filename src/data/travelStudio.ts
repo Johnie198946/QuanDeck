@@ -30,6 +30,7 @@ export interface IdeaAlbumRequest {requestId:string;noteId:string;turnId:string;
 export interface StudioProgress {
   planning?:import('./itineraryDraft').PlanningProgress;
   draftDays?:StudioShape['days'];
+  firstActivity?:[start:string,end:string,title:string]|null;
   flightSummary?:string;
   flightCards?:import('./receiptFlightResults').AgentFlightCard[];
   stage:'searching'|'checking'|'photos'|'rechecking'|'reconciling'|'supplement'|'costs';
@@ -130,7 +131,7 @@ export interface StudioResult {
   work?:import('./workNote').WorkAnswer;
   budget?:{prices:QuotedExpense[];passes:RailPass[];missing:Expense[]};
   mode:StudioMode; requestId:string; noteId:string; revision:number; at:string; sourceIds:string[];
-  stats:{provider:string;model:string;conversation:string;requestId:string;policy:string}[];
+  stats:{provider:string;model:string;modelSource?:'codex-account-default';conversation:string;requestId:string;policy:string}[];
   raw:string; shape:StudioShape; unstructured?:boolean;
   review?:{issues:TravelIssue[];left:TravelIssue[];changed:number[];done:boolean;reason?:string;reply?:string};
   ground?:{

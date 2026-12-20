@@ -311,7 +311,7 @@ test('Codex catalog errors are attributed to model availability even during hand
   const detail = diagnoseConnection('handshake', new Error('当前 Codex 账户的可用模型清单中没有「unavailable」'), 'codex');
   assert.equal(detail.code, 'MODEL_UNAVAILABLE');
   assert.equal(detail.stage, 'reply');
-  assert.match(detail.next, /清空模型/);
+  assert.match(detail.next, /源 Agent/);
 });
 
 test('Codex workspace discovery and an acknowledged model timeout keep their own stages', () => {

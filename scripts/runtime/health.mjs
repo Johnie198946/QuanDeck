@@ -39,6 +39,10 @@ export function incidentMetadata(error) {
   }
   return { ...(status !== undefined ? { status } : {}), ...(code ? { code } : {}) };
 }
+export function unavailableModel(error) {
+  return [error?.message ?? error, error?.code, error?.additionalDetails, error?.data?.code, error?.error?.code]
+    .some(detail => typeof detail === 'string' && /model.{0,140}(?:not[ _-](?:found|supported)|not_in_accessible_catalog)|unknown model|模型.*(?:不可用|不存在)/i.test(detail));
+}
 export function classifyIncident(error, forcedCode) {
   const metadata = incidentMetadata(error);
   const raw = String(error?.message || error || '');
@@ -52,7 +56,7 @@ export function classifyIncident(error, forcedCode) {
     : /quota|insufficient.*(credit|balance|fund)|credit.*(exhaust|insufficient)|billing|额度|余额|欠费/i.test(raw) ? 'quota'
     : /unauthori[sz]ed|\bunauthenticated\b|not[\s_-]+authenticated|invalid.*(api.?key|token)|authentication[\s_-]*(error|failed|failure|required)|(?:access|refresh|auth|bearer|session)[\s_-]+token(?:[\s_-]+(?:has|is))?[\s_-]+(?:expired|revoked)|(?:expired|revoked)[\s_-]+(?:access|refresh|auth|bearer|session)[\s_-]+token|not.?logged|\b(?:401|403)\b|登录|凭据/i.test(raw) ? 'login'
     : /rate.?limit|too many requests|429/i.test(raw) ? 'rate_limit'
-    : /model.*(not found|unavailable|not supported)|unknown model|模型.*(不可用|不存在)|503|502/i.test(raw) ? 'model'
+    : unavailableModel(error) || /model.*unavailable|503|502/i.test(raw) ? 'model'
     : /ECONN|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|network|socket|reconnecting|request timed out|fetch failed|connect.*(failed|timeout)|网络|连接.*(中断|超时)/i.test(raw) ? 'network'
     : /项目目录无法访问|项目文件夹/.test(raw) ? 'project'
     : /ENOENT|not found|无法启动|找不到.*(程序|CLI)/i.test(raw) ? 'installation'

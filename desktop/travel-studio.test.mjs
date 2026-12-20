@@ -114,8 +114,9 @@ test('a follow-up itinerary needs the selected agent and a matching full-plan re
   assert.match(req.prompt,/"days"/);
   assert.doesNotMatch(req.prompt,/"picks"/);
   const draft={...base,days:[day('星辰公园'),day('海岸步道')]};
-  const out=await composeStudio({...q,requestId:randomUUID()},deps(r=>({...success(r,draft),effectiveModel:'selected-model'})));
+  const out=await composeStudio({...q,requestId:randomUUID()},deps(r=>({...success(r,draft),effectiveModel:'selected-model',modelSource:'codex-account-default'})));
   assert.equal(out.stats[0].model,'selected-model');
+  assert.equal(out.stats[0].modelSource,'codex-account-default');
   assert.equal(out.stats[0].policy,'agent-defaults');
   assert.deepEqual(out.shape.days.map(d=>d.name),draft.days.map(d=>d.name));
 });

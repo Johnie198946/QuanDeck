@@ -1,26 +1,12 @@
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {codexTaskModel,confirmCodexModel} from './codex-model.mjs';
+import {codexSessionModel} from './codex-model.mjs';
 
-// A turn's effort can carry over to later turns on the same Codex thread.
-// Both a prepared recommendation and an immediate send get a one-use thread.
-export async function startTravelIdeas(rpc,cwd,{model,config,catalogEntry}){
-  const options=catalogEntry?.supportedReasoningEfforts;
-  const supportsLow=Array.isArray(options)&&options.some(option=>option?.reasoningEffort==='low');
-  const canLower=value=>supportsLow&&['medium','high','xhigh','max','ultra'].includes(value);
-  // Prepare the thread at the intended effort, leaving the connection, tools,
-  // model and approval settings alone. No config/write or preliminary turn.
-  const prepareLow=canLower(config?.model_reasoning_effort??catalogEntry?.defaultReasoningEffort);
-  const session=await rpc.call('thread/start',{
-    cwd,ephemeral:true,...(model&&{model}),
-    ...(prepareLow&&{config:{model_reasoning_effort:'low'}}),
-  });
-  confirmCodexModel(model,session.model);
-  if(!session.thread?.id)throw Object.assign(Error('未能建立地点推荐会话。'),{code:'SYSTEM_RECEIPT_INVALID'});
-  // Some clients report their effective effort only when opening the thread.
-  const ideaEffort=canLower(session.reasoningEffort)?'low':undefined;
-  return {threadId:session.thread.id,effectiveModel:session.model||model,ideaEffort};
+export async function startTravelSession(rpc,cwd){
+  const session=await rpc.call('thread/start',{cwd,ephemeral:true});
+  if(!session.thread?.id)throw Object.assign(Error('未能建立旅行会话。'),{code:'SYSTEM_RECEIPT_INVALID'});
+  return {threadId:session.thread.id,...await codexSessionModel(rpc,cwd,session)};
 }
 
 // One empty, short-lived Codex thread per desktop client. There is deliberately
@@ -59,27 +45,24 @@ export function createTravelPreparation({initializeRuntime,commandInvocation,spa
       onExit:()=>entry.active?entry.owner.onExit():discard(entry),
       onNotification:(method,params)=>{
         if(entry.active)entry.owner.onNotification(method,params);
-        // account/read itself emits account/updated before its reply. Only
-        // later changes can invalidate an already selected account/model.
-        else if(method==='account/login/completed'||(method==='account/updated'&&entry.discovered))discard(entry);
+        // Ignore startup notifications. A later account switch invalidates the unused thread.
+        else if(method==='account/login/completed'||(method==='account/updated'&&entry.opened))discard(entry);
       },
     });
     if(entry.disposed)return;
-    const selection=await codexTaskModel(rpc,cwd,entry.model);
-    entry.discovered=true;
-    if(entry.disposed||rpc.closed)return;
-    const session=await startTravelIdeas(rpc,cwd,selection);
+    const session=await startTravelSession(rpc,cwd);
+    entry.opened=true;
     if(!rpc.closed&&!entry.disposed)return session;
   }
   // The connection registry replaces its record on every reconfiguration.
-  const matches=original=>idle&&original===idle.original&&original.model===idle.model&&!idle.rpc?.closed;
+  const matches=original=>idle&&original===idle.original&&!idle.rpc?.closed;
   return {
     prepare(id){
       const original=getConnection(id);
       if(matches(original))return idle.done;
       discard(idle);
       if(original?.tool!=='codex')return;
-      const entry=idle={original,model:original.model};
+      const entry=idle={original};
       entry.timer=setTimeout(()=>discard(entry),45000);
       entry.timer.unref();
       entry.ready=start(entry).catch(()=>undefined);

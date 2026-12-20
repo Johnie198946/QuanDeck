@@ -146,6 +146,7 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   summarizeMethod: input => ipcRenderer.invoke('method-summarize', input),
   extractInspirations: noteIds => ipcRenderer.invoke('knowledge-extract-inspirations', noteIds),
   generateKnowledgeGraph: () => ipcRenderer.invoke('knowledge-generate-graph'),
+  onCodexModelNotice: callback => on('codex-model-notice', callback),
   onTaskReplyPreview: callback => on('task-reply-preview', callback),
   onNoteAnswerProgress: callback => on('knowledge-answer-progress', callback),
   readWorkspaceFile: input => ipcRenderer.invoke('workspace-file',input),

@@ -57,24 +57,22 @@ test("connection probes expose implemented App Server adapter without dispatchin
   assert.equal(result.capabilities.observe, true);
   assert.equal(result.capabilities.dispatch, true);
   assert.equal(result.cliVersion, "0.161.0");
-  assert.deepEqual(calls.map(([method]) => method), ["account/read", "config/read"]);
+  assert.deepEqual(calls.map(([method]) => method), ["account/read"]);
   assert.equal(opened.length, 0);
 });
-test('Codex connection uses the account catalog before saving an explicit model, and keeps an inherited selection automatic', async () => {
-  const {service}=fixture({rpc:async (_binary,_cwd,inspect)=>inspect(async method=>{
-    if (method==='account/read') return {account:{type:'chatgpt'}};
-    if (method==='config/read') return {config:{model:'unlisted'}};
-    assert.equal(method,'model/list');
-    return {data:[{model:'available',isDefault:true}]};
+test('connection checks report login without selecting or saving a model for future turns', async () => {
+  const {service}=fixture({rpc:async (_binary,_cwd,inspect)=>inspect(async (method,params)=>{
+    assert.equal(method,'account/read');
+    assert.deepEqual(params,{refreshToken:false});
+    return {account:{type:'chatgpt'}};
   })});
-  const base={tool:'codex',projectPath:'/project'};
-  await assert.rejects(service.test({...base,model:'unknown'}),{code:'MODEL_NOT_IN_CATALOG'});
-  assert.equal(service.listConnections().connections.length,0);
-  const automatic=await service.test(base);
-  assert.equal(automatic.status,'ready');
-  assert.equal(automatic.model,undefined);
-  assert.match(automatic.note,/available/);
-  assert.equal((await service.test({...base,model:'available'})).model,'available');
+  for(const extra of [{},{model:'old-profile'}]){
+    const result=await service.test({tool:'codex',projectPath:'/project',...extra});
+    assert.equal(result.status,'ready');
+    assert.equal(result.model,undefined);
+    assert.doesNotMatch(result.note,/old-profile/);
+  }
+  assert.ok(service.listConnections().connections.every(c=>!c.model));
 });
 test('Codex retries only one transient metadata handshake and never dispatches during connection checks', async () => {
   for (const [cause, expected] of [['workspace routing discovery timed out', 2], ['workspace routing discovery failed', 2], ['Agent 连接准备超时（account/read）', 2], ['credentials expired', 1]]) {
@@ -386,10 +384,12 @@ test('DSH JS metadata uses the Electron Node mode when no standalone Node path i
 test('rc2 connection exposes real dispatch but never grants unsupported recovery or approvals',async()=>{
   const entry=fileURLToPath(new URL('./runtime/fixtures/dsh-rc2-peer.mjs',import.meta.url));
   const projectPath=await mkdtemp(path.join(os.tmpdir(),'quandeck-rc2-connection-'));
+  await writeFile(path.join(projectPath,'dsh-config.yml'),JSON.stringify([{name:'@deepseek-ai/dsh-agent-default-model',config:{provider:'deepseek-official',model:'source-config'}}]));
   const service=createBridgeService();
   try {
     const result=await service.test({tool:'dsh',binary:entry,nodePath:process.execPath,projectPath,provider:'deepseek-official',model:'test-contract'});
     assert.equal(result.status,'ready'); assert.equal(result.protocol,'legacy-rc2');
+    assert.equal(result.sourceModel.model,'source-config');assert.equal(service.exportConnections()[0].model,undefined);
     assert.equal(result.capabilities.dispatch,true); assert.equal(result.capabilities.observe,true);
     assert.equal(result.capabilities.resume,false); assert.equal(result.capabilities.permissions,false);
     assert.equal(service.exportConnections()[0].canResume,false);

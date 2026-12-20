@@ -15,7 +15,7 @@ const ok = id => ({ connectionId:id, canStart:true });
 const bad = id => ({ connectionId:id, canStart:false, issue:{title:'找不到 Agent 程序',message:'找不到 Agent 程序'} });
 
 test('incident vocabulary is actionable without provider status codes or secrets', () => {
-  for(const [error,code] of [['401 Unauthorized api_key=secret','login'],['insufficient_quota 429','quota'],['429 too many requests','rate_limit'],['502 model unavailable','model'],['ECONNRESET','network'],['受理结果未知','unknown_acceptance']]) {
+  for(const [error,code] of [['401 Unauthorized api_key=secret','login'],['insufficient_quota 429','quota'],['429 too many requests','rate_limit'],['502 model unavailable','model'],[{code:'model_not_found'},'model'],[{message:'bad request',additionalDetails:'model is not supported'},'model'],['ECONNRESET','network'],['受理结果未知','unknown_acceptance']]) {
     const issue=classifyIncident(error); assert.equal(issue.code,code); assert.doesNotMatch(issue.message,/401|429|502|secret/);
   }
   const safe=redactDiagnostic('API_KEY=abc token="def" Bearer xyz https://user:pass@host/path sk-secret-key-12345678');
@@ -122,6 +122,7 @@ test('external adopted sessions cannot claim confirmed stop of an unowned proces
 });
 test('unknown source acknowledgement never falls back or replays the task',async()=>{
   const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-health-ack-'));
+  await writeFile(path.join(dir,'dsh-config.yml'),JSON.stringify([{name:'@deepseek-ai/dsh-agent-default-model',config:{provider:'fixture',model:'fixture'}}]));
   const rc2={...base,projectPath:dir,tool:'dsh',provider:'fixture',model:'fixture',binary:fileURLToPath(new URL('./fixtures/dsh-rc2-peer.mjs',import.meta.url))};
   const checks=[]; const d=createRuntimeDriver({getConnection:id=>({...rc2,connectionId:id}),commandInvocation,beforeStart:async id=>{checks.push(id);return ok(id);},fallbackConnections:()=>['backup']});
   try {

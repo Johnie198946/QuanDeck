@@ -30,7 +30,7 @@ export function diagnoseConnection(stage: ConnectionStage, cause: unknown, tool:
   if (/保存失败|未保存|界面缓存|连接已被修改|项目连接已发生变化/.test(message))
     return result('CONNECTION_STORAGE', '连接保存未完成或界面需要刷新', '请重新打开 QuanDeck 核对当前连接。模型检测通过不代表配置已保存；不要重复派发任务。');
   if (tool === 'codex' && /model.not.found|model_not_in_accessible_catalog|model.*not supported|当前 Codex 账户的可用模型清单|所选模型暂时无法使用|模型.*不可用/i.test(message))
-    return result('MODEL_UNAVAILABLE', '当前账户无法使用所选模型', '清空模型字段可自动选择当前账户支持的默认模型，也可以填写该账户可用的模型。', 'reply');
+    return result('MODEL_UNAVAILABLE', 'Agent 当前使用的模型不可用', '请在源 Agent 中检查账户和模型设置，再测试连接。', 'reply');
   if (/needs_login|请先在.*登录/.test(message))
     return result('SIGN_IN', 'Agent 尚未登录', '先用当前系统账户登录源 Agent，再回来测试。');
   if (/来源配置已变化|重新检查并选择模型来源/.test(message))

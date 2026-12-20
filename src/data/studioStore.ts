@@ -355,6 +355,8 @@ export function saveGuideText(note:KnowledgeNote,title:string,lead:string,extra:
   });
 }
 export function setFavorite(id:string,key:string,value:boolean){
+  // A reader may spend longer choosing than the empty session's 45-second lifetime.
+  if(value)prepareTravelIdeas();
   return editStudio(id,(_,s)=>{
     if(value&&!s.favorites.includes(key))s.favorites.push(key);
     if(!value)s.favorites=s.favorites.filter(k=>k!==key);

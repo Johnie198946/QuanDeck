@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -12,9 +13,10 @@ const expected = {
   ai: ['on-request', 'auto_review', 'workspaceWrite'],
   full: ['never', 'user', 'dangerFullAccess'],
 };
-function createDriver(getCodexApprovalMode, model) {
+function createDriver(getCodexApprovalMode, scenario) {
   return createRuntimeDriver({
-    getConnection: () => ({ connectionId:'local', tool:'codex', projectPath:path.dirname(binary), binary, nodePath:process.execPath, model }),
+    getConnection: () => ({ connectionId:'local', tool:'codex', projectPath:path.dirname(binary), binary, nodePath:process.execPath }),
+    spawnProcess:(cmd,args,options)=>spawn(cmd,args,{...options,env:{...options.env,...scenario&&{QUANDECK_TEST_SCENARIO:scenario}}}),
     getCodexApprovalMode,
   });
 }

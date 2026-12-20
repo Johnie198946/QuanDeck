@@ -10,6 +10,9 @@ import { commandInvocation, resolveDshNpmCommand, createBridgeService } from '..
 const binary=fileURLToPath(new URL('./fixtures/protocol-peer.mjs',import.meta.url));
 const connection={connectionId:'test',tool:'dsh',binary,nodePath:process.execPath,projectPath:path.dirname(binary),provider:'deepseek-official',model:'test-contract'};
 const wait=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}assert.fail('event not received');};
+const scenarioSpawn=(scenario,trace)=>(cmd,args,options)=>spawn(cmd,args,{...options,env:{
+  ...options.env,QUANDECK_TEST_SCENARIO:scenario,...trace&&{QUANDECK_TEST_RPC_TRACE:trace},
+}});
 const make=(options={})=>createRuntimeDriver({getConnection:()=>({...connection,...options.connection}),commandInvocation,...options});
 const input={dispatchId:'dispatch1',connectionId:'test',projectId:'p1',taskId:'t1',agentId:'dsh',prompt:'hello'};
 test('Codex previews only stream public execution deltas for the current thread and turn',async()=>{
@@ -78,7 +81,7 @@ for (const origin of ['evidence-preflight','partial-continuation','reference-cor
     await assert.rejects(driver.control(run.runId,'reply',message),/原会话/);
   } finally { await driver.close(); }
 });
-test('SDK handshake rejects invalid model and does not claim readiness',async()=>{await assert.rejects(initializeRuntime({...connection,model:'invalid'}),/Unknown model/);});
+test('SDK handshake rejects invalid model and does not claim readiness',async()=>{await assert.rejects(initializeRuntime(connection,{spawnProcess:scenarioSpawn('invalid-handshake')}),/Unknown model/);});
 test('SDK receipt, actual reply and usage; a finished turn waits for user, never completes task',async()=>{
  const d=make(),events=[];d.subscribe(e=>events.push(e));try{const r=await d.run(input);await wait(()=>events.some(e=>e.status==='waiting_reply'));assert.ok(r.sessionId);assert.equal(events.find(e=>e.reply).reply.text,'已完成本轮真实协议测试');assert.equal(events.find(e=>e.tokens).tokens,15);assert.equal(events.some(e=>e.status==='done'),false);assert.equal(events.some(e=>e.turnCompleted===true&&e.status==='waiting_reply'),true);assert.equal((await d.run(input)).runId,r.runId);assert.equal(d.listRuns().length,1);}finally{await d.close();}
 });
@@ -209,7 +212,7 @@ test('new dispatch cannot resume an arbitrary source; existing task resumes only
 });
 test('successive revisions resume the original Codex thread across restart, and stale receipts cannot take it back',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-revision-')), trace=path.join(dir,'frames');
- const options={connection:{tool:'codex',model:'revision-usage'},spawnProcess:(binary,args,options)=>spawn(binary,args,{...options,env:{...options.env,QUANDECK_TEST_RPC_TRACE:trace}})};
+ const options={connection:{tool:'codex',model:'legacy'},spawnProcess:scenarioSpawn('revision-usage',trace)};
  const original={...input,agentId:'codex',purpose:'execution',prompt:'original usage=25'};
  let d=make(options);
  try {
@@ -242,9 +245,9 @@ test('successive revisions resume the original Codex thread across restart, and 
  } finally {await d.close();await rm(dir,{recursive:true,force:true});}
 });
 test('missing or mismatched Codex thread rejects revisions before any prompt or replacement thread',async()=>{
- for(const model of ['missing-on-resume','wrong-on-resume']){
+ for(const scenario of ['missing-on-resume','wrong-on-resume']){
   const dir=await mkdtemp(path.join(os.tmpdir(),'quandeck-missing-source-')),trace=path.join(dir,'frames');
-  const d=make({connection:{tool:'codex',model},spawnProcess:(binary,args,options)=>spawn(binary,args,{...options,env:{...options.env,QUANDECK_TEST_RPC_TRACE:trace}})});
+  const d=make({connection:{tool:'codex'},spawnProcess:scenarioSpawn(scenario,trace)});
   try{
    const first=await d.run(input);await d.control(first.runId,'stop');
    for(const dispatchId of ['again','retry'])await assert.rejects(d.run({...input,dispatchId,sourceSessionId:first.sessionId,resumeFromRunId:first.runId}),error=>error.rejected && /原 Agent 会话已找不到|SOURCE_SESSION_MISMATCH/.test(error.message));
@@ -273,11 +276,11 @@ test('unknown admission cannot be bypassed by a new dispatch ID or connection', 
  } finally { await d.close(); }
 });
 test('new Codex task gets new conversation and rejects a provider returning an already owned source', async () => {
- for (const model of ['test-contract','reuse-source']) {
-  const d=make({connection:{tool:'codex',model}});
+ for (const scenario of ['test-contract','reuse-source']) {
+  const d=make({connection:{tool:'codex'},spawnProcess:scenarioSpawn(scenario)});
   try {
    const first=await d.run(input);
-   if(model==='reuse-source') {
+   if(scenario==='reuse-source') {
     await assert.rejects(d.run({...input,dispatchId:'task-two',taskId:'t2'}),error=>error.rejected&&/SOURCE_SESSION_OWNED/.test(error.message));
     const rejected=d.listRuns().find(run=>run.taskId==='t2');
     assert.equal(rejected.events.some(event=>event.message?.role==='user'),false,'duplicate provider source is rejected before sending task content');
@@ -301,7 +304,7 @@ test('adopt is idempotent only for the source owning task, including across proj
  } finally { await d.close(); }
 });
 test('independent connections may return equal opaque source IDs without sharing ownership', async () => {
- const d=createRuntimeDriver({getConnection:id=>({...connection,connectionId:id,tool:'codex',model:'reuse-source'}),commandInvocation});
+ const d=createRuntimeDriver({getConnection:id=>({...connection,connectionId:id,tool:'codex'}),spawnProcess:scenarioSpawn('reuse-source'),commandInvocation});
  try {
   const first=await d.run(input);
   const second=await d.run({...input,dispatchId:'separate-account',connectionId:'other-account',projectId:'other-project',taskId:'t2'});
@@ -338,7 +341,7 @@ test('legacy budgets do not stop tracked usage or block replies after restart', 
   assert.equal(restored.read(run.runId).sessionId, stored.sessionId);
  } finally { await restored.close(); }
 });
-test('failed handshake is rejected and never becomes an accepted retry receipt',async()=>{const d=make({connection:{model:'invalid'}});try{await assert.rejects(d.run(input),e=>e.rejected===true);assert.equal(d.listRuns()[0].acceptance,'rejected');assert.equal(d.listRuns()[0].acceptedAt,null);await assert.rejects(d.run(input),/未受理/);}finally{await d.close();}});
+test('failed handshake is rejected and never becomes an accepted retry receipt',async()=>{const d=make({spawnProcess:scenarioSpawn('invalid-handshake')});try{await assert.rejects(d.run(input),e=>e.rejected===true);assert.equal(d.listRuns()[0].acceptance,'rejected');assert.equal(d.listRuns()[0].acceptedAt,null);await assert.rejects(d.run(input),/未受理/);}finally{await d.close();}});
 test('source transcript includes user message but journal reply emits only once per turn',async()=>{const d=make(),e=[];d.subscribe(x=>e.push(x));try{await d.run(input);await wait(()=>e.some(x=>x.reply));assert.equal(e.find(x=>x.message?.role==='user').message.text,'hello');assert.equal(e.filter(x=>x.reply).length,1);assert.equal(d.listRuns()[0].tool,'dsh');}finally{await d.close();}});
 test('adopt external source imports exact public history without executing prompt',async()=>{
  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');
@@ -387,6 +390,7 @@ writeFileSync(${JSON.stringify(marker)},'SDK must not start');process.exit(1);
 const rc2Binary=fileURLToPath(new URL('./fixtures/dsh-rc2-peer.mjs',import.meta.url));
 const rc2Test=async callback=>{
  const cwd=await mkdtemp(path.join(os.tmpdir(),'quandeck-rc2-runtime-'));
+ await writeFile(path.join(cwd,'dsh-config.yml'),JSON.stringify([{name:'@deepseek-ai/dsh-agent-default-model',config:{provider:connection.provider,model:connection.model}}]));
  const rc2Connection={...connection,binary:rc2Binary,projectPath:cwd,protocol:'legacy-rc2',canResume:false};
  const driver=createRuntimeDriver({getConnection:()=>rc2Connection,commandInvocation});
  const trace=async()=>{try{return (await readFile(path.join(cwd,'rc2-wire.jsonl'),'utf8')).trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));}catch(e){if(e.code==='ENOENT')return [];throw e;}};

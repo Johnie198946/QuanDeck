@@ -1,4 +1,4 @@
-import { codexTaskModel, confirmCodexModel } from './codex-model.mjs';
+import { codexSessionModel, accountDefaultNotice } from './codex-model.mjs';
 import { prepareTaskWorktree, sameGitPath, taskWorktreeInstructions, verifyTaskWorktree } from './task-worktree.mjs';
 import { codexApprovalPolicy, checkCodexApprovalReceipt } from './codex-approval-mode.mjs';
 import { approvalChoices, chooseApproval, publicApprovalChoices } from './approval-options.mjs';
@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { scanDshSessions, scanCodexSessions } from './discovery.mjs';
 import { createClaudeRuntime, scanClaudeSessions } from './claude.mjs';
 import { createWorkBuddyRuntime, workBuddyInvocation } from './workbuddy.mjs';
-import { codexNoteStreamOptions, createSystemAssistant } from './system-assistance.mjs';
+import { createSystemAssistant } from './system-assistance.mjs';
 import { probeDshVersion } from './dshVersion.mjs';
 import { classifyIncident, incidentMetadata, redactDiagnostic } from './health.mjs';
 import { resolveDshDefaults } from './dshDefaults.mjs';
@@ -176,7 +176,7 @@ export async function initializeRuntime(connection, options = {}) {
   } catch (error) { await rpc.close(); throw error; }
 }
 
-export function createRuntimeDriver({ markdownContext, getConnection, getCodexApprovalMode = () => 'manual', getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
+export function createRuntimeDriver({ markdownContext, getConnection, getCodexApprovalMode = () => 'manual', getAgentApprovalMode = () => 'manual', getCodexBrowserMode = () => 'auto', findEgoBrowser = async () => null, commandInvocation, spawnProcess, onEvent, onReplyPreview, onModelFallback, initialRuns = [], saveRuns, initialNoteThreads, saveNoteThreads, onPersistenceError, initialBlockedProjectIds = [], systemSdk, modelConfigDirectory, beforeStart, fallbackConnections = () => [], now = () => Date.now(), stallAfterMs = 180000, monitorEveryMs = 15000 } = {}) {
   const approvalModeFor = tool => tool === 'codex' ? getCodexApprovalMode() : getAgentApprovalMode(tool);
   const runs = new Map(), listeners = new Set(), dispatches = new Map(), admissions = new Map(), blockedProjects = new Set(initialBlockedProjectIds), transitions = new Set();
   const assertProjectOpen = projectId => { if (blockedProjects.has(projectId)) throw Object.assign(new Error("项目正在删除，未启动新的执行"), {rejected:true}); };
@@ -188,9 +188,9 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     const owner = sourceOwner(run.connection, sessionId);
     if (owner && owner !== run) throw ownershipError('SOURCE_SESSION_OWNED：源会话已有其他执行记录，请打开当前任务');
   };
-  const system = createSystemAssistant({ markdownContext, getConnection, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, initialNoteThreads, saveNoteThreads });
+  const system = createSystemAssistant({ markdownContext, getConnection, commandInvocation, spawnProcess, initializeRuntime, runtimeInvocation, sdk: systemSdk, modelConfigDirectory, onModelFallback, initialNoteThreads, saveNoteThreads });
   for(const id of blockedProjects)system.blockProject(id);
-  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.connection.provider, model: run.effectiveModel ?? run.connection.model, sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
+  const snapshot = run => ({ ...run.input, runId: run.runId, sessionId: run.sessionId, connectionId: run.connection.connectionId, projectPath: run.taskWorkspace?.directory ?? run.connection.projectPath, ...(run.taskWorkspace ? {taskWorkspace:run.taskWorkspace} : {}), protocol: run.protocol ?? run.connection.protocol, controls: runtimeControls(run), status: run.status, acceptedAt: run.acceptedAt, acceptance: run.acceptance, tool: run.connection.tool, provider: run.effectiveProvider, model: run.effectiveModel, ...(run.modelSource && {modelSource:run.modelSource}), sequence: run.sequence, events: run.events, tokens: run.tokens, ...(run.threadTokenBase !== undefined ? {threadTokenBase:run.threadTokenBase} : {}), ...(run.threadTokenTotal !== undefined ? {threadTokenTotal:run.threadTokenTotal} : {}), lastReply: run.lastReply, resumePending: !!run.resumePending, health: run.health, fallback: run.fallback, originalConnectionId: run.input.originalConnectionId, stoppedConfirmed: !!run.stoppedConfirmed });
   let persistenceError = null, persistenceWrite = Promise.resolve();
   const failedPersistence = error => {
     if (persistenceError) return;
@@ -256,21 +256,6 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     }
     await run.rpc?.close(run.connection.tool === 'dsh' ? 'shutdown' : undefined);
     run.rpc = null;
-    if (run.noteStreamActive && run.sessionId && sourceOwner(run.connection,run.sessionId) === run) {
-      // A scoped provider alias is unknown to the standalone Codex client.
-      // Switch the saved thread back after closing its live stream; never send a turn.
-      let native;
-      try {
-        native = await initializeRuntime(run.connection, {commandInvocation,spawnProcess});
-        const config = await native.call('config/read',{includeLayers:false,cwd:run.connection.projectPath},1000);
-        if ((await codexNoteStreamOptions(native,config?.config)).modelProvider) {
-          await native.call('thread/resume',{threadId:run.sessionId,cwd:run.connection.projectPath,modelProvider:'openai',
-            ...((run.effectiveModel || run.connection.model) && {model:run.effectiveModel || run.connection.model}), ...codexApprovalPolicy(getCodexApprovalMode())});
-          run.noteStreamActive = false;
-        }
-      } catch { /* A stopped or unavailable source can still be reopened through QuanDeck. */ }
-      finally { await native?.close(); }
-    }
     run.stoppedConfirmed = !run.input.adopted && (!run.recovered || run.stoppedConfirmed === true || hadLiveProcess); };
   const notification = (run, method, params) => {
     if (run.stopping) return;
@@ -489,6 +474,8 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
     run.rpc = rpc;
     run.protocol = rpc.protocol;
     if (run.connection.tool === 'dsh') {
+      run.effectiveModel = rpc.sourceModel.model;
+      run.effectiveProvider = rpc.sourceModel.provider;
       if (resume) await rpc.call('session/resume', { sessionId: run.sessionId });
     } else if (run.connection.tool === 'hermes') {
       const params = { cwd: run.connection.projectPath, mcpServers: [] };
@@ -507,21 +494,11 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
       let response;
       try {
         if (expectedApprovalMode && mode !== expectedApprovalMode) throw Error('审批方式已变更，任务已暂停。');
-        // The same stock route used by note questions avoids WebSocket prewarm
-        // and reconnect delays. Keep provider policy, model and tool permissions.
-        let route = {};
-        let model = run.connection.model;
-        if (isCodex) {
-          const effective = await codexTaskModel(rpc, run.connection.projectPath, model);
-          model = effective.model;
-          if (run.input.noteSourceTask === true || run.input.noteTextTask === true) route = await codexNoteStreamOptions(rpc, effective.config);
-        }
+        // A model reported by an earlier run is evidence, never a routing instruction.
         response = await rpc.call(resume ? 'thread/resume' : 'thread/start', {
-          ...route,
           ...(resume ? { threadId: run.sessionId } : {}),
           cwd: run.connection.projectPath,
           ...(isCodex ? codexApprovalPolicy(mode) : {}),
-          ...(model ? {model} : {}),
         });
         if (!response?.thread?.id) throw Error('Agent 未返回真实会话标识');
         if (resume && response.thread.id !== run.sessionId)
@@ -529,9 +506,10 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         assertSourceOwner(run, response.thread.id);
         if (isCodex) {
           checkCodexApprovalReceipt(mode, response);
-          confirmCodexModel(model, response.model);
-          run.effectiveModel = response.model || model;
-          run.noteStreamActive = !!route.modelProvider;
+          const selected = await codexSessionModel(rpc,run.connection.projectPath,response);
+          run.effectiveModel = selected.effectiveModel;
+          run.modelSource = selected.modelSource;
+          run.accountDefault = selected.modelSource ? selected.effectiveModel : undefined;
           run.codexApprovalMode = mode;
           run.supportsApprovalSwitch = mode === 'manual' && response.sandbox?.type === 'workspaceWrite' &&
             response.approvalsReviewer === 'user' && response.approvalPolicy === 'on-request';
@@ -614,9 +592,15 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
         });
       });
     }
-    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...(run.connection.tool === 'codex' && run.effectiveModel && {model:run.effectiveModel}), input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
+    const model = run.accountDefault;
+    run.accountDefault = undefined;
+    const result = await run.rpc.call('turn/start', { threadId: run.sessionId, ...(model && {model}), input: [{ type: 'text', text: message }, ...images.map(image=>({type:'image',url:image.url}))] });
     if (!result?.turn?.id) throw new Error('源端没有返回本轮执行标识，受理结果未知。');
-    run.turnId = result.turn.id; return result;
+    run.turnId = result.turn.id;
+    if(model){
+      emit(run,{notice:accountDefaultNotice(model,onModelFallback)},false);
+    }
+    return result;
   };
   // The native reviewer is fixed during a turn. Stop the pending operation without
   // granting it, wait for the source, then resume the same thread with its reviewer.
@@ -687,7 +671,7 @@ export function createRuntimeDriver({ markdownContext, getConnection, getCodexAp
   const recover = record => {
     const connection = getConnection(record.connectionId); if (!connection) return null;
     const originalInput = { ...record, connectionId: record.originalConnectionId || record.fallback?.fromConnectionId || record.connectionId };
-    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, effectiveModel:record.model, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled', 'failed'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
+    const run = { input: originalInput, runId: record.runId, sessionId: record.sessionId, effectiveModel:record.model, effectiveProvider:record.provider, modelSource:record.modelSource, protocol: record.protocol ?? connection.protocol, knownSessions: new Set([record.sessionId]), connection, acceptedAt: record.acceptedAt, acceptance: record.acceptance || (record.acceptedAt ? 'acknowledged' : 'unknown'), sequence: record.sequence || 0, events: structuredClone(record.events || []), status: ['done', 'cancelled', 'failed'].includes(record.status) ? record.status : 'paused', tokens: record.tokens, threadTokenBase:record.threadTokenBase, threadTokenTotal:record.threadTokenTotal, usage: record.tokens || 0, lastReply: record.lastReply, requests: new Map(), rpc: null, stopping: true, recovered: true, resumePending: record.resumePending === true, stoppedConfirmed: record.stoppedConfirmed === true && !record.adopted, health: structuredClone(record.health || { lastActivityAt: record.events?.at(-1)?.at || record.acceptedAt || new Date(now()).toISOString() }), fallback: record.fallback };
     // Older WorkBuddy adapters emitted this local diagnostic exclusively on child close.
     // A generic source failure or a failure before a subsequent turn is insufficient.
     if (connection.tool === 'workbuddy' && record.protocol === 'workbuddy-stream' && !record.adopted &&

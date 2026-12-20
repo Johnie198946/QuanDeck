@@ -2,7 +2,7 @@
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-let nativeRelay = false, session, unsafe = false, noteRoute, noteSystemPrompt, sessionModel, liveWeb;
+let nativeRelay = false, session, unsafe = false, noteSystemPrompt, sessionModel, liveWeb;
 const send = value => process.stdout.write(JSON.stringify({ jsonrpc:'2.0', ...value })+'\n');
 readline.createInterface({input:process.stdin}).on('line', line => {
   const m=JSON.parse(line),p=m.params??{};
@@ -16,14 +16,15 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   else if(m.method==='config/read')send({id:m.id,result:{config:{mcp_servers:{foreign:{command:'must-never-run'}}}}});
   else if(m.method==='configRequirements/read')send({id:m.id,result:{requirements:null}});
   else if(m.method==='thread/start'||m.method==='thread/resume'){
-    sessionModel=p.model;
-    unsafe=p.model==='unsafe';
-    noteRoute=p.modelProvider && p.config?.['model_providers.' + p.modelProvider];
+    if ('model' in p || 'modelProvider' in p || 'allowProviderModelFallback' in p ||
+        Object.keys(p.config??{}).some(k=>k==='model_reasoning_effort'||k.startsWith('model_provider'))) throw Error('thread override');
+    sessionModel='native-peer';
+    unsafe=process.env.QUANDECK_TEST_SCENARIO==='unsafe';
     nativeRelay = p.baseInstructions===undefined && !process.argv.includes('features.shell_tool=false');
     if (nativeRelay) {
       if (['approvalPolicy','approvalsReviewer','sandbox','config','environments','selectedCapabilityRoots','developerInstructions'].some(k=>k in p) || process.argv.includes('-c')) throw Error('native agent configuration overridden');
       session=p.threadId || randomUUID();
-      send({id:m.id,result:{thread:{id:session},model:p.model}});
+      send({id:m.id,result:{thread:{id:session},model:sessionModel}});
       return;
     }
     noteSystemPrompt=p.baseInstructions;
@@ -37,6 +38,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     send({method:'turn/completed',params:{threadId:session,turn:{id:p.turnId,status:'interrupted'}}});
   }
   else if(m.method==='turn/start'){
+    if ('model' in p||'effort' in p) throw Error('unexpected turn override');
     send({id:m.id,result:{turn:{id:'system-turn'}}});
     const prompt=p.input[0].text;
     if(p.outputSchema?.properties?.groups && prompt.includes('TEST_PROJECT_PLAN')){
@@ -104,7 +106,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
     }
     if (prompt === '翻译\n\nNOTE_PLAIN_TEXT') {
-      if ('outputSchema' in p || noteRoute?.wire_api !== 'responses' || noteRoute.supports_websockets !== false || !noteRoute.requires_openai_auth || /JSON/.test(noteSystemPrompt) || !['问题','用户指定的详略和格式','仅返回答案正文'].every(term => noteSystemPrompt.includes(term))) {
+      if ('outputSchema' in p || /JSON/.test(noteSystemPrompt) || !['问题','用户指定的详略和格式','仅返回答案正文'].every(term => noteSystemPrompt.includes(term))) {
         send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}}); return;
       }
       const delta = '一行翻译。';
@@ -117,21 +119,19 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     }
     if (prompt === 'CHECK_CODE_RESEARCH') {
       const ok = ['简短','自行查阅','台账','黑板'].every(word => noteSystemPrompt.includes(word)) &&
-        p.effort === 'medium' && p.sandboxPolicy.type === 'readOnly' && !p.sandboxPolicy.networkAccess && !p.outputSchema;
+        p.sandboxPolicy.type === 'readOnly' && !p.sandboxPolicy.networkAccess && !p.outputSchema;
       if (ok) send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',id:'r',text:'checked'}}});
       send({method:'turn/completed',params:{threadId:session,turn:{status:ok?'completed':'failed'}}});
       return;
     }
     if (prompt === 'CHECK_QUICK_STRUCTURED_STREAM') {
-      if (noteRoute?.supports_websockets !== false || !noteRoute.requires_openai_auth || sessionModel !== 'configured-model' || p.model !== sessionModel ||
-          p.effort !== 'low' || p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy.networkAccess !== false ||
+      if (p.sandboxPolicy?.type !== 'readOnly' || p.sandboxPolicy.networkAccess !== false ||
           p.approvalPolicy !== 'never' || !p.outputSchema || !noteSystemPrompt.includes('JSON')) {
         send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}});return;
       }
     }
     if(prompt.startsWith('CHECK_INTEGRATION_STREAM')) {
-      const expected = prompt.endsWith('personal');
-      if (!!noteRoute !== expected || (noteRoute && noteRoute.supports_websockets !== false) || !p.outputSchema || p.effort !== undefined || !noteSystemPrompt.includes('JSON')) {
+      if (!p.outputSchema || p.effort !== undefined || !noteSystemPrompt.includes('JSON')) {
         send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}});return;
       }
     }
@@ -170,12 +170,10 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       return;
     }
     if(prompt.includes('TIMEOUT'))return;
-    if(prompt.includes('EXPECT_LOW_EFFORT')&&p.effort!=='low'){send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}});return;}
     const delayedRecovery=prompt.includes('RETRY_RECOVER');
     if(delayedRecovery)send({method:'error',params:{threadId:session,willRetry:true,error:{message:'request timed out'}}});
     if(prompt.includes('REQUEST_TOOL')){send({method:'item/started',params:{threadId:session,item:{type:'mcpToolCall',tool:'forbidden'}}});return;}
     if(p.outputSchema?.properties?.reply){
-      if(p.effort!=='low'){send({method:'turn/completed',params:{threadId:session,turn:{status:'failed'}}});return;}
       send({method:'item/completed',params:{threadId:session,item:{type:'agentMessage',text:'{"reply":"hello"}'}}});
       send({method:'turn/completed',params:{threadId:session,turn:{status:'completed'}}});return;
     }

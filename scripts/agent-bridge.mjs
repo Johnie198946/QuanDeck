@@ -11,7 +11,6 @@ import { pathToFileURL } from "node:url";
 
 import { prepareTaskWorktree, sameGitPath } from "./runtime/task-worktree.mjs";
 import { createRpcProcess, createRuntimeDriver, initializeRuntime, runtimeInvocation } from "./runtime/driver.mjs";
-import { codexAccountModel, optionalCodexMetadata } from './runtime/codex-model.mjs';
 import { probeDshVersion } from "./runtime/dshVersion.mjs";
 import { classifyIncident, redactDiagnostic, defaultFallbackPolicy } from "./runtime/health.mjs";
 import { resolveDshDesktopCommand } from "./runtime/dshDesktop.mjs";
@@ -457,7 +456,7 @@ export function createBridgeService(deps = {}) {
   const persistConnections = async () => deps.saveConnections?.([...connections.values()]);
   const modelConfigDirectory = deps.dshModelDirectory ?? path.join(os.homedir(), '.quandeck', 'dsh-models');
   const modelSources = createDshModelSources({ home: deps.dshHome, storageDir: modelConfigDirectory });
-  const runtime = createRuntimeDriver({ markdownContext:deps.markdownContext, getCodexBrowserMode: deps.getCodexBrowserMode, findEgoBrowser: () => locate('ego-browser'), getCodexApprovalMode: deps.getCodexApprovalMode, getAgentApprovalMode: deps.getAgentApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, onReplyPreview:deps.onReplyPreview, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: id => checkHealth({ connectionId: id }), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
+  const runtime = createRuntimeDriver({ markdownContext:deps.markdownContext, getCodexBrowserMode: deps.getCodexBrowserMode, findEgoBrowser: () => locate('ego-browser'), getCodexApprovalMode: deps.getCodexApprovalMode, getAgentApprovalMode: deps.getAgentApprovalMode, getConnection: id => connections.get(id), commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, onReplyPreview:deps.onReplyPreview, onModelFallback:deps.onModelFallback, initialRuns: deps.initialRuns, initialNoteThreads:deps.initialNoteThreads, saveNoteThreads:deps.saveNoteThreads, initialBlockedProjectIds:deps.initialBlockedProjectIds, saveRuns: deps.saveRuns, onPersistenceError: deps.onPersistenceError, systemSdk: deps.systemSdk, beforeStart: id => checkHealth({ connectionId: id }), fallbackConnections: id => { const policy = connections.get(id)?.fallbackPolicy; return policy?.mode === 'auto_before_start' ? policy.connectionIds : []; } });
   const probes = new Map(), activeProbes = new Map();
   async function configuredBinary(input) {
     // Reject misplaced terminal paths before filesystem/project operations or any process launch.
@@ -652,7 +651,7 @@ export function createBridgeService(deps = {}) {
       const projectPath = await directory(input.projectPath).catch(() => { throw new Error('项目目录无法访问，请检查项目文件夹'); });
       const result = { ...profile, tool: input.tool, projectPath, status: "unsupported", login: "unknown", capabilities: noCapabilities(), checkedAt: new Date().toISOString(), note: "已检测安装；此版本的协议适配器尚未启用" };
       if (input.tool === 'dsh') {
-        const connection = { ...profile, tool: input.tool, binary, projectPath, nodePath: input.nodePath, provider: input.provider?.trim(), model: input.model?.trim(), sessionRoot: input.sessionRoot ? await directory(input.sessionRoot) : undefined, canResume: true };
+        const connection = { ...profile, tool: input.tool, binary, projectPath, nodePath: input.nodePath, sessionRoot: input.sessionRoot ? await directory(input.sessionRoot) : undefined, canResume: true };
         const version = await probeDshVersion(await runtimeInvocation(connection, ['--version'], commandInvocation), { cwd: projectPath, execute: deps.exec });
         if (version.blocked) return { ...result, binary, nodePath: input.nodePath, cliVersion: version.cliVersion, discussionOpen: false, note: version.note };
         if (input.dshModelSource !== undefined) {
@@ -660,7 +659,6 @@ export function createBridgeService(deps = {}) {
           if (!source || typeof source !== 'object' || Array.isArray(source) || Object.keys(source).some(key => !['profile', 'revision'].includes(key))) throw new Error('请重新检查并选择模型来源。');
           connection.dshModelConfig = await modelSources.prepare(source, await sdkConfig(connection));
           connection.dshModelSource = { profile: connection.dshModelConfig.profile, revision: connection.dshModelConfig.revision };
-          delete connection.provider; delete connection.model;
         }
         const client = await initializeRuntime(connection, { commandInvocation, modelConfigDirectory, spawnProcess: deps.spawnProcess, execute: deps.exec });
         const legacy = client.protocol === 'legacy-rc2';
@@ -668,10 +666,10 @@ export function createBridgeService(deps = {}) {
         connection.protocol = client.protocol;
         await client.close('shutdown');
         const connectionId = await remember(connection,operationEpoch,input.projectId);
-        return { ...result, connectionId, binary, nodePath: input.nodePath, cliVersion: version.cliVersion, protocol: client.protocol, provider: connection.provider, model: connection.model, dshModelSource: connection.dshModelSource, sourceModel: client.sourceModel, status: 'ready', discussionOpen: false, capabilities: { observe: true, dispatch: true, resume: !legacy, usage: true, subAgents: true, sourceOpen: true, permissions: !legacy }, note: legacy ? 'DSH rc.2 SDK 握手通过，未发起模型请求。可委派新任务、同步公开输出与用量，并在本次运行中继续沟通。停止执行或退出 QuanDeck 后无法恢复旧会话；权限确认不支持从 QuanDeck 回传，未获授权的操作由 DSH 拒绝。现有 GUI 会话不会被接管。' : 'DeepSeek Harness SDK 握手通过，未发起模型请求；执行时沿用 DSH SDK 配置，在源执行窗口处理问题与权限。' };
+        return { ...result, connectionId, binary, nodePath: input.nodePath, cliVersion: version.cliVersion, protocol: client.protocol, dshModelSource: connection.dshModelSource, sourceModel: client.sourceModel, status: 'ready', discussionOpen: false, capabilities: { observe: true, dispatch: true, resume: !legacy, usage: true, subAgents: true, sourceOpen: true, permissions: !legacy }, note: legacy ? 'DSH rc.2 SDK 握手通过，未发起模型请求。可委派新任务、同步公开输出与用量，并在本次运行中继续沟通。停止执行或退出 QuanDeck 后无法恢复旧会话；权限确认不支持从 QuanDeck 回传，未获授权的操作由 DSH 拒绝。现有 GUI 会话不会被接管。' : 'DeepSeek Harness SDK 握手通过，未发起模型请求；执行时沿用 DSH SDK 配置，在源执行窗口处理问题与权限。' };
       }
       if (input.tool === 'claude') {
-        const connection = { ...profile, tool: input.tool, binary, projectPath, nodePath: input.nodePath, model: input.model?.trim(), canResume: true };
+        const connection = { ...profile, tool: input.tool, binary, projectPath, nodePath: input.nodePath, canResume: true };
         const client = await initializeRuntime(connection, { commandInvocation });
         try { await client.call('account/read'); } finally { await client.close(); }
         const connectionId = await remember(connection,operationEpoch,input.projectId);
@@ -692,32 +690,21 @@ export function createBridgeService(deps = {}) {
         const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume: false },operationEpoch,input.projectId);
         return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), note: "可在本机终端开始讨论；任务与结果自动同步待接入" };
       }
-      const model = typeof input.model === 'string' ? input.model.trim() || undefined : undefined;
-      if (model && !/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) throw new Error('Codex 模型 ID 无效');
-      const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath, model };
-      // Only metadata is requested here. A failed routing check before pairing can be retried
-      // once without ever sending a second model request or creating a business task.
+      const connection = { tool: input.tool, binary, projectPath, nodePath: input.nodePath };
+      // Connection tests check login. Only the Agent's reply can identify its model.
       const deadline = Date.now() + 25000;
       const remaining = ceiling => Math.max(1, Math.min(ceiling, deadline - Date.now()));
-      const inspect = async rpcCall => {
-        const call = (method, params, timeout = 8500) => rpcCall(method, params, remaining(timeout));
-        const account = await call('account/read', {refreshToken:false});
-        if (!['chatgpt','chatgptAuthTokens'].includes(account?.account?.type)) return {account};
-        const config = await call('config/read', {includeLayers:false, cwd:projectPath}, 3500).catch(optionalCodexMetadata);
-        const effectiveModel = await codexAccountModel({call}, config?.config, model, account);
-        return {account, effectiveModel};
-      };
+      const inspect = rpcCall => rpcCall('account/read', {refreshToken:false}, remaining(8500));
       const handshake = async () => {
         if (deps.rpc) return rpc(binary, projectPath, inspect);
         const client = await initializeRuntime(connection, {commandInvocation, spawnProcess:deps.spawnProcess, initializeTimeoutMs:remaining(10000)});
         try { return await inspect(client.call.bind(client)); } finally { await client.close(); }
       };
-      let inspection;
-      try { inspection = await handshake(); } catch (failure) {
+      let account;
+      try { account = await handshake(); } catch (failure) {
         if (deadline - Date.now() < 2000 || !/workspace routing discovery (?:timed out|failed)|Agent 连接准备超时（(?:initialize|account\/read|config\/read|model\/list)）|源端 (?:account\/read|config\/read|model\/list) 超时/i.test(failure.message)) throw failure;
-        inspection = await handshake();
+        account = await handshake();
       }
-      const {account, effectiveModel} = inspection;
       try {
         const invocation = await runtimeInvocation(connection, ['--version'], commandInvocation);
         const version = await (deps.exec || exec)(invocation.binary, invocation.args, {cwd:projectPath, env:{...process.env,...invocation.env}, timeout:4000, maxBuffer:32768});
@@ -733,8 +720,8 @@ export function createBridgeService(deps = {}) {
           if (canResume && platform === "win32" && isBatch(binary)) canResume = Boolean(await resolveWindowsCodex(binary));
         } catch {}
       }
-      const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume, nodePath: input.nodePath, model },operationEpoch,input.projectId);
-      return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", binary, model, capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: effectiveModel ? `Codex App Server 已响应，本次使用 ${effectiveModel}。可以试发一条消息验证模型回复。` : 'Codex App Server 已响应。可以试发一条消息来验证模型回复。' };
+      const connectionId = await remember({ ...profile, tool: input.tool, binary, projectPath, canResume, nodePath: input.nodePath },operationEpoch,input.projectId);
+      return { ...result, connectionId, discussionOpen: ["darwin", "win32"].includes(platform), status: "ready", binary, capabilities: { observe: true, dispatch: true, resume: true, sourceOpen: true, usage: true, subAgents: true, permissions: true }, note: 'Codex App Server 已响应。可以试发一条消息来验证模型回复。' };
     },
     probe(input) {
       const connection=connections.get(input.connectionId);
@@ -757,7 +744,7 @@ export function createBridgeService(deps = {}) {
           }
           const receipt=await runtime.assist({requestId:input.requestId,connectionId:input.connectionId,tool:connection.tool,projectId:'connection-test',kind:'connectivity',prompt:'hello. Reply with exactly {"reply":"hello"}. Do not call tools or perform any other work.',outputSchema:{type:'object',properties:{reply:{type:'string',const:'hello'}},required:['reply'],additionalProperties:false},timeoutMs:60000});
           if(receipt.output?.reply!=='hello' || Object.keys(receipt.output).length!==1) return finish('模型已回复，但内容未通过校验');
-          return finish(receipt.effectiveModel ? `${receipt.effectiveModel} 已回复测试消息` : '模型已回复测试消息', 'connected');
+          return finish(receipt.effectiveModel ? `${receipt.modelSource?'Codex 账户默认模型 ':''}${receipt.effectiveModel} 已回复测试消息` : '模型已回复测试消息', 'connected');
         } catch(error) {
           if (connection.tool === 'workbuddy') {
             const issue = classifyIncident(error);

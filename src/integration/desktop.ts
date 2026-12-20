@@ -85,6 +85,7 @@ export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   summarizeMethod?(input:import('../data/methodImport').MethodSummaryInput): Promise<string>;
   extractInspirations?(noteIds: string[]): Promise<import('../data/inspirationCanvas').IdeaCard[]>;
   generateKnowledgeGraph?(): Promise<{ count: number; noteCount: number; reused?: boolean }>;
+  onCodexModelNotice?(callback:(message:string)=>void):()=>void;
   onTaskReplyPreview?(callback:(event:{runId:string;projectId:string;taskId:string;itemId?:string;messageId?:string;delta:string})=>void):()=>void;
   planNoteSubprojects?(input:{projectId:string;agentId:string;instruction:string;source:string;attachments:OutputAttachment[];previous?:import('../data/projectOutlines').OutlineContent;answer?:string}):Promise<import('../data/projectOutlines').OutlineResponse>;
   retryNoteTaskAnalysis?(projectId:string,taskId:string):Promise<void>;

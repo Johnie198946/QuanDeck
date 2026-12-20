@@ -38,7 +38,6 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const [projectPath, setProjectPath] = useState(() => initialConfig?.projectPath ?? getConfiguredAgents().find((entry) => entry.tool === (initialTool ?? "codex") && !entry.agentId)?.projectPath ?? "");
   const [binary, setBinary] = useState(() => initialConfig?.binary ?? getConfiguredAgents().find((entry) => entry.tool === (initialTool ?? "codex") && !entry.agentId)?.binary ?? "");
   const [nodePath, setNodePath] = useState(initialConfig?.nodePath ?? "");
-  const [model, setModel] = useState(initialConfig?.model ?? "");
   const [modelNote, setModelNote] = useState("");
   const [modelScope, setModelScope] = useState(0);
   const [dshModelSource, setDshModelSource] = useState<DshModelSource | undefined>(initialConfig?.dshModelSource);
@@ -120,13 +119,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     setPending("test"); setError(""); setResult(null); setDiagnosis(null); setTestStage(stage); setTestVersion(detectedVersion ?? null);
     try {
       saveGatewaySettings(settings);
-      const input: ConnectionInput = { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), ...(guideId === "codex" && model.trim() ? { model: model.trim() } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
-      if (saveOnSuccess && !input.dshModelSource) {
-        const { sdk, candidates } = await gateway.inspectDshModels(input);
-        if (current !== generation.current) return false;
-        const desktop = candidates.find(candidate => candidate.profile === "desktop" && candidate.status === "available" && candidate.provider === "deepseek-account");
-        if (sdk.status !== "configured" && desktop) input.dshModelSource = { profile: desktop.profile, revision: desktop.revision };
-      }
+      const input: ConnectionInput = { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath: projectPath.trim(), ...(binary.trim() ? { binary:binary.trim() } : {}), ...(nodePath.trim() ? { nodePath:nodePath.trim() } : {}), ...(guideId === "dsh" && (sourceOverride ?? dshModelSource) ? { dshModelSource:sourceOverride ?? dshModelSource } : {}) };
       const response = { ...input, ...await gateway.testConnection(input) };
       if (current !== generation.current) return false;
       setTestVersion(response.cliVersion ?? response.desktopVersion ?? detectedVersion ?? null);
@@ -188,7 +181,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
     setPending("save");
     setError("");
     try {
-      await persistAgentConfiguration(api, { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined, model: guideId === "codex" ? model.trim() || undefined : undefined }, result, {applicationDefault:true});
+      await persistAgentConfiguration(api, { tool: guideId as ToolId, ...(custom ? { displayName: displayName.trim(), agentId: profileAgentId } : {}), projectPath, binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource: guideId === "dsh" ? dshModelSource : undefined }, result, {applicationDefault:true});
       toast(`${custom ? displayName.trim() : guide.name} 应用配置已保存，所有项目的下一次新执行或讨论都会使用`);
       if (current === generation.current) onClose();
     } catch (error) {
@@ -200,7 +193,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   const selectTool = (id: GuideId) => {
     invalidate(); setGuideId(id); setCustom(false); setDisplayName(""); setProfileAgentId(undefined); setTab(id === "dsh" && host ? "connect" : "guide");
     const previous = getConfiguredAgents().find((entry) => entry.tool === id && !entry.agentId);
-    if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setModel(previous?.model ?? ""); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
+    if (!host) setProjectPath(previous?.projectPath ?? ""); setBinary(previous?.binary ?? ""); setNodePath(previous?.nodePath ?? ""); setDshModelSource(id === "dsh" ? previous?.dshModelSource : undefined);
   };
   const platformIsWindows = workBuddy && host ? host.platform === "win32" : os === "windows";
   const absolutePath = platformIsWindows ? /^[a-zA-Z]:[\\/]|^\\\\/.test(projectPath.trim()) : projectPath.trim().startsWith("/");
@@ -218,7 +211,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
   return createPortal(<dialog ref={dialog} className="qd-connection-dialog" aria-labelledby="qd-connect-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <header><div><h2 id="qd-connect-title">配置应用 Agent</h2><p>本机配置一次，所有项目共用。修改后对新执行与新讨论生效，进行中的会话保留原连接。</p></div><button data-qd-dismiss type="button" className="qd-icon-btn" aria-label="关闭连接设置" onClick={onClose}><Icon name="close" size={18} /></button></header>
     <div className="qd-setup-layout">
-      <nav className="qd-tool-list" aria-label="选择 Agent">{AGENT_GUIDES.map((entry) => <button key={entry.id} type="button" className={!custom && guideId === entry.id ? "is-selected" : ""} aria-current={!custom && guideId === entry.id ? "true" : undefined} disabled={pending === "save" || !!workBuddyStage} onClick={() => selectTool(entry.id)}><span className="qd-tool-identity"><AgentLogo tool={entry.id} agent={{id:entry.id,name:entry.name,color:"#555"}} size={21}/>{entry.name}</span></button>)}<button type="button" className={`qd-custom-connect-entry ${custom ? "is-selected" : ""}`} aria-current={custom ? "true" : undefined} disabled={!!pending} onClick={() => { invalidate(); setCustom(true); setProfileAgentId(`custom-${crypto.randomUUID()}`); setDisplayName(""); setGuideId("dsh"); setDshMode("cli"); setTab("connect"); setBinary(""); setModel(""); }}><span><Icon name="plus" size={14} /> 自定义连接</span><small>兼容工具 · 企业版本</small></button></nav>
+      <nav className="qd-tool-list" aria-label="选择 Agent">{AGENT_GUIDES.map((entry) => <button key={entry.id} type="button" className={!custom && guideId === entry.id ? "is-selected" : ""} aria-current={!custom && guideId === entry.id ? "true" : undefined} disabled={pending === "save" || !!workBuddyStage} onClick={() => selectTool(entry.id)}><span className="qd-tool-identity"><AgentLogo tool={entry.id} agent={{id:entry.id,name:entry.name,color:"#555"}} size={21}/>{entry.name}</span></button>)}<button type="button" className={`qd-custom-connect-entry ${custom ? "is-selected" : ""}`} aria-current={custom ? "true" : undefined} disabled={!!pending} onClick={() => { invalidate(); setCustom(true); setProfileAgentId(`custom-${crypto.randomUUID()}`); setDisplayName(""); setGuideId("dsh"); setDshMode("cli"); setTab("connect"); setBinary(""); }}><span><Icon name="plus" size={14} /> 自定义连接</span><small>兼容工具 · 企业版本</small></button></nav>
       <div className="qd-setup-main">
         <div className="qd-setup-heading"><div><h3 className="qd-tool-identity">{!custom && <AgentLogo agent={{id:guide.id,name:guide.name,color:"#555"}} size={24} />}{custom ? "自定义连接" : guide.name}</h3><p>{custom ? "给兼容工具单独命名，验证后使用。" : webDsh ? "先确认企业版本的接入协议" : guide.description}</p></div><div className="qd-os-toggle" role="group" aria-label="教程操作系统"><button type="button" aria-pressed={os === "mac"} onClick={() => setOS("mac")}>macOS</button><button type="button" aria-pressed={os === "windows"} onClick={() => setOS("windows")}>Windows</button></div></div>
         {guideId === "dsh" && !custom && <div className="qd-dsh-mode" role="group" aria-label="DSH 接入方式"><button type="button" aria-pressed={dshMode === "cli"} disabled={!!pending} onClick={() => { invalidate(); setDshMode("cli"); }}>桌面版 / 命令行</button><button type="button" aria-pressed={dshMode === "web"} disabled={!!pending} onClick={() => { invalidate(); setDshMode("web"); }}>企业 Web 版</button></div>}
@@ -233,11 +226,11 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
             waiting: "请在浏览器扫码。授权完成后会自动连接。",
           }[workBuddyStage]}</p>}
         </section> : webDsh ? <DshWebSetup onUseCLI={() => { invalidate(); setDshMode("cli"); setTab("connect"); }} /> : tab === "guide" ? <div role="tabpanel" aria-label="安装与登录"><AgentSetupGuide guide={guide} os={os} /><button type="button" className="qd-btn primary qd-setup-next" onClick={() => setTab("connect")}>已完成安装，连接 Agent <Icon name="arrow-right" size={14} /></button></div> : <div className="qd-connection-body" role="tabpanel" aria-label="连接 Agent">
-          {custom && <ConnectionProfileFields name={displayName} onName={value => { invalidate(); setDisplayName(value); }} tool={guideId as ToolId} onTool={value => { invalidate(); setGuideId(value); setBinary(""); setModel(""); }} disabled={!!pending} />}
+          {custom && <ConnectionProfileFields name={displayName} onName={value => { invalidate(); setDisplayName(value); }} tool={guideId as ToolId} onTool={value => { invalidate(); setGuideId(value); setBinary(""); }} disabled={!!pending} />}
 
             {quickDsh && <section>
               <h3>连接本机 DeepSeek Harness</h3>
-              <p className="qd-connection-note">使用已安装的程序，试发一条简短消息。收到回复后自动保存，所有项目共用。</p>
+              <p className="qd-connection-note">使用 DSH SDK 的默认设置试发一条简短消息。收到回复后自动保存，所有项目共用。</p>
               <button type="button" className="qd-btn primary" disabled={!!pending || !canTest} onClick={() => void test(undefined, true)}>{pending === "test" ? "正在测试连接…" : pending === "save" ? "正在保存…" : "一键连接并测试"}</button>
             </section>}
             {!quickDsh && <section><h3>连接这台电脑</h3>{host ? <p className="qd-connection-note">桌面版自动启动本地服务，配对信息由应用管理。</p> : <><details className="qd-connection-help"><summary>网页版如何启动本地服务？</summary><p>在 QuanDeck 源码目录打开终端，运行下面的命令并保持窗口开启。将终端显示的配对码填入此处。</p><CopyCommand command="pnpm bridge" /></details><label>服务地址<input value={settings.baseUrl} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, baseUrl: e.target.value }); }} placeholder="http://127.0.0.1:4175" /></label><label>配对码<input type="password" autoComplete="off" spellCheck={false} value={settings.token} onChange={(e) => { invalidate(); setTools([]); setSettings({ ...settings, token: e.target.value }); }} placeholder="粘贴本次启动的配对码" /></label></>}
@@ -251,7 +244,7 @@ export function AgentConnectionSetup({ onClose, initialConfig, initialCustom = f
             </section>}
             <section><h3>验证 Agent 连接</h3>{host ? <p className="qd-connection-note">使用应用的空白验证目录检查连接，不读取你的项目文件。新项目只需选择自己的文件夹。</p> : <><label>验证用文件夹<div className="qd-project-picker"><input value={projectPath} disabled={!!pending} onChange={(e) => { invalidate(); setProjectPath(e.target.value); }} placeholder={os === "windows" ? "C:\\Users\\你的用户名\\Projects\\my-app" : "/Users/你的用户名/Projects/my-app"} spellCheck={false} /></div></label><p className="qd-connection-note">只用于验证连接；新项目在创建时选择自己的文件夹。</p></>}
               {guideId === "dsh" && <><p className="qd-connection-note">模型与账号由 DSH 管理，QuanDeck 使用 sdk 配置。仅在桌面或网页中选择模型，不保证 sdk 使用同一模型。</p>{os === "windows" && <details className="qd-connection-help"><summary>Windows：先确认 DSH 命令入口</summary><p>已有 DSH / xLink Desktop 时，在源工具选择 Manage dsh Command… → Install / Repair，再新开 PowerShell 执行：</p><CopyCommand command="where.exe dsh" /><CopyCommand command="dsh --version" /><p>选择输出中属于该 Desktop 安装目录的 dsh.cmd，Node.js 路径留空。若有多个入口，用 Get-Command 查看实际优先使用的命令：</p><CopyCommand command="Get-Command dsh -All | Select-Object CommandType, Source" /><p>不需要填写 DSH 网页地址、Provider、Model ID 或 API Key。</p></details>}</>}
-              {guideId === "codex" && <label>Codex 模型 <span className="qd-field-optional">可选</span><input value={model} disabled={!!pending} onChange={event => { invalidate(); setModel(event.target.value); }} placeholder="自动选择当前账户可用的模型" autoComplete="off" spellCheck={false} /></label>}
+              {(guideId === "codex" || guideId === "claude") && <p className="qd-connection-note">模型和推理强度跟随本机 {guideId === "codex" ? "Codex" : "Claude Code"} 设置。{guideId === "codex" && "原型号不可用时，仅在确认账户后使用 Codex 标记的默认模型，并提示来源。"}</p>}
               {(guideId === "codex" || workBuddy) && <p className="qd-connection-note">测试会发送一条简短消息，验证模型能否回复。</p>}
               <button type="button" className="qd-btn primary" onClick={() => void test()} disabled={!!pending || !canTest}>{pending === "test" ? "正在测试连接…" : "测试连接"}</button>
               {guideId === "dsh" && <DshModelReuse key={modelScope} input={{ tool:"dsh", projectPath:projectPath.trim(), binary:binary.trim() || undefined, nodePath:nodePath.trim() || undefined, dshModelSource }} disabled={!!pending || !canTest} prepare={async () => { saveGatewaySettings(settings); }} onUse={source => test(source)}/>}
