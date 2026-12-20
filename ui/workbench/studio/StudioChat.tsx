@@ -51,7 +51,7 @@ const presentation:Record<StudioMode,string>={
   ideas:'地点与玩法',consult:'旅行咨询',flights:'航班选择',plan:'逐日方案',explore:'实景照片',pictures:'读图',write:'可编辑草稿',note:'直接答复',
 };
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
-  name=name||(turn?.workspace?'本机':undefined);
+  name=name||(turn?.workspace||turn?.acceptedDraftId?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
   const channel=turn&&turnChannel(turn);
   return <div className="qds-author">

@@ -4,7 +4,7 @@ import {hasSecret} from './chat/privacy';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
-import {itineraryAction,sameTripOwner,tripOwner} from './tripContinuity';
+import {acceptsLastDraft,itineraryAction,sameTripOwner,sameTripRequest,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import type {WorkAction,WorkInfo} from './workNote';
 import {publicImageLink} from './outcomePictures';
@@ -322,6 +322,29 @@ function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:
         !proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0])))return;
   }
   installItinerary(current,s,t,proposal);
+  return true;
+}
+
+function applyLastDraft(current:KnowledgeNote,s:Studio,initial:StudioTurn,note:KnowledgeNote){
+  const last=s.turns.at(-1),shown=note.studio?.turns.at(-1);
+  if(!initial.fillItinerary||!acceptsLastDraft(initial.question)||last?.mode!=='plan'||last.id!==shown?.id||
+     last.error||last.reference||last.work||last.workspace||!last.selectedKeys||!last.tripOwner)return false;
+  const preview=last.result??last.candidates;
+  if(!preview||preview.revision!==current.revision||
+    JSON.stringify(preview.shape.days)!==JSON.stringify((shown?.result??shown?.candidates)?.shape.days))return false;
+  const prior=last.fillItinerary;
+  last.fillItinerary=true;
+  if(!fillEmptyItinerary(current,s,last,note)){
+    last.fillItinerary=prior;
+    return false;
+  }
+  const answer='已按上一版建议填入 '+preview.shape.days.length+' 天行程。';
+  s.turns.push({id:initial.id,mode:'note',channel:'travel',question:initial.question,at:initial.at,
+    tripOwner:tripOwner(s),acceptedDraftId:last.id,result:{mode:'note',requestId:initial.id,noteId:current.id,
+      revision:current.revision,at:initial.at,sourceIds:[],raw:'',stats:[],
+      shape:{answer,document:'',title:'',area:'',assumptions:[],check:[],sources:[],profiles:[],places:[],
+        start:'',days:[],legs:[],flights:[],tables:[]}}});
+  return true;
 }
 
 export function undoFilledItinerary(note:KnowledgeNote){
@@ -723,7 +746,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       if(stopped())return;
       const saved=await editStudio(id,(current,s)=>{
         const turn=s.turns.find(v=>v.id===requestId);
-        if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripOwner(s,turn)){
+        if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripRequest(s,turn)){
           if(turn.interpret&&partial.mode==='ideas'&&partial.shape.places.length)setKind(s);
           turn.candidates=withOpenedAlbums(checkedDraft(turn,partial),turn.candidates);
           fillEmptyItinerary(current,s,turn,note);
@@ -737,18 +760,20 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   try{
     let saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
-      if(!sameTripOwner(s,initial))throw Error('项目归属已变化，请重新发送。');
+      if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
       if(reference)checkReference(current,reference);
       checkWork(s);
       if(!interpret)setKind(s);
       if(mode==='plan'){
         initial.selectedKeys=[...s.favorites];
         initial.basedOnPlan=current.projectTripPlan?.revision??0;
+        if(applyLastDraft(current,s,initial,note))return;
       }
       s.turns.push({...initial});
     });
     active=true;
     submission?.onSaved?.();
+    if(saved.studio?.turns.some(t=>t.id===requestId&&t.acceptedDraftId))return;
     if(query&&controller){
       const {text,reply}=await query({id:requestId,signal:controller.signal});
       controller.signal.throwIfAborted();
@@ -812,6 +837,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
           if(current.revision!==saved.revision||s.briefRevision!==saved.studio?.briefRevision||
             current.projectTripPlan?.revision!==saved.projectTripPlan?.revision)throw Error('笔记或行程已更新，请从最新版本继续。');
           checkWork(s);
+          if(!sameTripRequest(s,initial))throw Error('旅行条件或归属已变化，请重新发送。');
           if(transfer){
             // The editor may not be mounted yet, or the user may have switched notes.
             s.work!.travelQuestion=user;
@@ -837,7 +863,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
-      if(!sameTripOwner(s,turn))throw Error('关联项目已变化，请在当前项目重新提问。');
+      if(!sameTripRequest(s,turn))throw Error('旅行条件或归属已变化，请在当前项目重新提问。');
       if(interpret&&turn.interpret){
         Object.assign(turn,fields());
         if(result.mode==='ideas'&&result.shape.places.length){
@@ -872,6 +898,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const message=ex instanceof Error?ex.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/,''):'未收到回复。';
     await editStudio(id,(_,s)=>{
       const t=s.turns.find(v=>v.id===requestId);
+      if(t&&!sameTripRequest(s,t)&&!t.result){
+        t.stopped=true;t.error='旅行条件或归属已变化，已停止本次更新。';
+        return;
+      }
       // Keep covers already shown if this batch was stopped before the
       // reference or map pass delivered its final receipt.
       if(!t?.result&&t?.candidates&&(t.candidates.mode==='ideas'||t.candidates.coverOnly)){

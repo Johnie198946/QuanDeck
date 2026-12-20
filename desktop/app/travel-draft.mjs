@@ -106,7 +106,7 @@ function guide({shape,planning,scheduled,info},first,last){
   const past=shape.days.map(d=>[d.name,d.base,...d.events.filter(e=>e[2]==='visit').map(e=>e[7]||e[5]||e[3])]);
   const prior=shape.days.at(-1)?.events.at(-1);
   const visited=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
-  const remaining=info.想去.filter(p=>!visited.has(p[0])).map(p=>p[0]);
+  const remaining=info.想去.filter(p=>!p[0]||!visited.has(p[0])).map(p=>p[0]||p[1]);
   return [
     '你只负责此段草稿。全程 '+planning.total+' 天，这次只排第 '+first+(last===first?'':' 至 '+last)+' 天，按天序直接写 JSON，逐日写完再写下一天。开头必须是',
     '{"days":[{"n":'+first+',"events":[["HH:MM","HH:MM","visit","活动","起点","目的地全名","一句玩法","想去的编号或空串"]],"name":"当日主题","base":"住宿区域或空串","food":"用餐建议","tip":"提醒"}],"answer":"简短说明"}',
@@ -125,7 +125,11 @@ function append(shape,days){
   for(const day of days){
     const events=day.events.map(e=>{
       const row=e.slice(0,8),name=line(e[5]);
-      let place=shape.places.find(p=>p[0]===e[7]||name&&[p[1],p[6]].includes(name));
+      // An ID next to a different destination is not proof that a favourite
+      // was scheduled. Prefer an exact saved name, reject ambiguous homonyms.
+      const same=shape.places.filter(p=>name&&[p[1],p[6]].includes(name));
+      const marked=shape.places.find(p=>p[0]===e[7]);
+      let place=marked&&(!name||same.includes(marked))?marked:same.length===1?same[0]:undefined;
       if(!place&&e[2]==='visit'&&publicName(name)&&shape.places.length<36&&
          !/酒店休息|待定|未定|住宿区|午餐|晚餐|机场手续|自宅|附近/.test(name)){
         const id='v'+(shape.places.length+1);
@@ -214,7 +218,7 @@ export async function draftItinerary(input,deps){
       const issues=planAudit(shape,intent,{},planning);
       result.review={issues,left:issues,changed:[],done:false};
       const visited=new Set(shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
-      planning.omitted=material.info.想去.filter(r=>!visited.has(r[0])).map(r=>r[1]);
+      planning.omitted=material.info.想去.filter(r=>!r[0]||!visited.has(r[0])).map(r=>r[1]);
     }
     // Each persisted segment is built exclusively from a bound final reply.
     // Start checks after publishing day one. Subsequent model requests never

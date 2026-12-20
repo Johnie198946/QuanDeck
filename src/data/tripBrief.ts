@@ -96,7 +96,7 @@ export function tripBrief(studio:Studio,plan?:TripPlan){
     const parsed=suggestBrief(q,new Date(t.at));
     if(!parsed.days)continue;
     if(!info.days||!studio.trip&&!studio.dates)info.days=parsed.days;
-    if(range&&parsed.start&&!info.start&&!studio.trip)info.start=parsed.start;
+    if(range&&parsed.start&&!studio.trip?.start&&!studio.dates)info.start=parsed.start;
   }
   const start=plan?.schedule?.startDate||studio.dates?.start||info.start;
   const days=plan?.days.length||studio.dates?.days||info.days;

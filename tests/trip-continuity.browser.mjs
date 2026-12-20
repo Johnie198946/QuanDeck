@@ -105,6 +105,7 @@ try{
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).notes[0].studio.favorites.length===2,key);
   await page.locator('.qds-ideas .qds-more-ideas').click();
   await button('查看旧城南门').first().waitFor();
+  assert.ok(requests.at(-1).expandIdeas.seen.some(p=>p[0]==='水岸寺'));
   assert.match(requests.at(-1).context,/寺庙和夜市/);
   assert.doesNotMatch(requests.at(-1).context,/周末再逛/);
   await page.waitForFunction(()=>{
@@ -123,6 +124,7 @@ try{
   assert.deepEqual(requests.at(-1).planBrief.places.map(p=>p[1]),names.slice(0,2));
   assert.equal(requests.at(-1).planBrief.trip.days,2);
   assert.ok(!(await note()).projectTripPlan);
+  const requestCount=requests.length;
   await send('然后帮我排一下');
   await page.waitForFunction(k=>!!JSON.parse(localStorage.getItem(k)).notes[0].projectTripPlan,key);
   assert.equal(requests.at(-1).mode,'plan');
@@ -130,14 +132,44 @@ try{
   const saved=await note();
   assert.deepEqual(saved.projectTripPlan.days.map(d=>d.items[0].title),names.slice(0,2));
   assert.equal(saved.studio.work.owner.project,original.studio.work.owner.project);
+  assert.equal(requests.length,requestCount);
+  assert.equal(saved.studio.turns.at(-1).acceptedDraftId,saved.studio.activePlanId);
   assert.equal(saved.annotations[0].message.quote,'星光夜市');
+  const scope=saved.studio.work.owner.project;
+  const inspectPlan=()=>page.evaluate(async ({key,scope})=>{
+    const {readTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
+    const {projectPlanContext}=await import('/src/data/projections/projectPlanContext.ts');
+    const library=JSON.parse(localStorage.getItem(key));
+    const plan=readTripPlan(library,scope,'海湾');
+    return {title:plan.title,visits:plan.days.flatMap(day=>day.items.map(item=>item.title)),
+      sources:projectPlanContext(library,scope),other:projectPlanContext(library,'elsewhere')};
+  },{key,scope});
+  const project=await inspectPlan();
+  assert.deepEqual(project.visits,names.slice(0,2));
+  assert.deepEqual(project.sources.favorites.map(p=>p.title).sort(),names.slice(0,2).sort());
+  assert.ok(project.sources.sourceNoteIds.includes(saved.id));
+  assert.equal(project.other,undefined);
+  assert.doesNotMatch(JSON.stringify(project.sources),/周末再逛/);
   await shot('schedule');
   await tab('日历').click();await tab('地图').click();await tab('行程').click();
   await button('撤销填入').click();
   checks.resolve();
-  await page.waitForFunction(k=>!!JSON.parse(localStorage.getItem(k)).notes[0].studio.turns.at(-1).result,key);
+  await page.waitForFunction(k=>!!JSON.parse(localStorage.getItem(k)).notes[0].studio.turns.at(-2).result,key);
   assert.ok(!(await note()).projectTripPlan);
   assert.equal((await note()).studio.favorites.length,2);
+  assert.deepEqual((await inspectPlan()).visits,[]);
+  // The project's edit uses the same physical plan. A re-read after an
+  // independent save must not resurrect the undone two-day schedule.
+  await page.evaluate(async ({key,scope})=>{
+    const {readTripPlan,saveTripPlan}=await import('/ui/workbench/tripPlanStore.ts');
+    const plan=readTripPlan(JSON.parse(localStorage.getItem(key)),scope,'海湾');
+    await saveTripPlan(scope,'海湾',{...plan,title:'项目端更新的标题'});
+  },{key,scope});
+  assert.equal((await note()).projectTripPlan.title,'项目端更新的标题');
+  assert.equal((await inspectPlan()).title,'项目端更新的标题');
+  await page.reload({waitUntil:'domcontentloaded'});
+  assert.equal((await note()).projectTripPlan.title,'项目端更新的标题');
+  assert.equal((await inspectPlan()).sources.favorites.length,2);
   assert.deepEqual(errors,[]);
   console.log('PASS home to scoped suggestions, quote, annotation, two favourites, more, map, preview, direct fill and undo during checks');
 }catch(e){

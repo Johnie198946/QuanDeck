@@ -24,6 +24,16 @@ export function itineraryAction(text:string,active:boolean):'fill'|'preview'|und
   return proposalOnly.test(q)?'preview':'fill';
 }
 
+// Only a bare acceptance can reuse a validated draft. Any new date, pace,
+// stop, alternative or negative instruction must go through planning again.
+export function acceptsLastDraft(text:string){
+  return /^(?:好(?:的)?|可以|行|那就|然后|就|直接|请|现在|那|没问题|就按这个|按这个|按刚才的方案|照这个|确认|吧|，|,)*(?:帮我|给我|替我|麻烦你)?(?:安?排(?:一?下|进去|进行程|好|吧)?|填入行程|写入行程|采用这版|排行程)[啊吧呀啦！。!]*$/.test(text.replace(/\s/g,''));
+}
+
+export function sameTripRequest(s:Studio,t:StudioTurn){
+  return sameTripOwner(s,t)&&(t.basedOnBrief===undefined||t.basedOnBrief===(s.briefRevision??0));
+}
+
 // These are the traveller's words, not an inferred preference profile. Retain
 // early constraints even after many batches of “more”. No assistant text,
 // selections, private annotations, workspace history or prior destination.
@@ -33,7 +43,7 @@ export function tripTurns(studio:Studio){
     t.mode!=='flights'&&(!studio.fromExisting||t.mode!=='note')&&
     ((t.basedOnBrief??0)===(studio.briefRevision??0)||t.tripDestination&&t.tripDestination===studio.trip?.destination||
       !studio.trip&&!!studio.dates)&&!!(t.result||t.candidates)&&
-    !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐\s*\d+\s*处没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
+    !hasSecret(t.question)&&!outsideTrip(t.question)&&!/^再推荐(?:\s*\d+\s*处|一批)没看过的地点|^(更多|换一批|还有吗)[？?。!！]*$/u.test(t.question));
 }
 const preference=/想|喜欢|偏好|感兴趣|爱|希望|想要|想看|想吃|想逛|必去|一定|优先|也要|还要|更爱|偏爱|为主|改成|保留|取消|不[想去看吃要用]|别[去排忘]|避免|只[去要看逛]|少走|慢|休息|预算|自理|同行|带着|亲子/;
 const condense=(s:string,n=180)=>s.trim().replace(/\s+/g,' ').slice(0,n);
