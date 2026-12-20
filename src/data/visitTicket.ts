@@ -18,9 +18,53 @@ function followsVenue(result:StudioResult,id:string,binding:string,source:string
   return result.shape.sources.some(([ref,,url])=>refs.has(ref)&&url===source);
 }
 
+const ticketCaps=(terms:string)=>new Set([...terms.normalize('NFKC').matchAll(/(?:^|[^\d.])(\d{1,3})\s*(小时|分钟|時間|分)\s*(?:票|券|以内|内限|まで|限度|上限|[\d,]+\s*(?:日元|円))/gu)]
+  .map(m=>Number(m[1])*(/分/.test(m[2])?1:60)));
+
+function totalVisit(item:TripItem,siblings:TripItem[]){
+  const j=item.journey,time=item.visitTime;
+  if(!time||!j)return 0;
+  let minutes=time.minutes;
+  const start=clockMinutes(time.start);
+  if(!j.to||!siblings.includes(item))return minutes;
+  for(const next of siblings.slice(siblings.indexOf(item)+1)){
+    const visit=next.journey,t=next.visitTime;
+    if(!t||visit?.mode!=='visit'||visit.personalFare||clockMinutes(t.start)!==start+minutes||key(j.to)!==key(visit.to)||
+      j.placeKey&&visit.placeKey&&j.placeKey!==visit.placeKey||!/休息|休憩|馆内|场内|園内|园内|館内|更衣|同票/.test(next.title)||
+      /离馆|另购|另付|出馆|馆外|场外|另计|再次入/.test(next.title+next.body)||/\d/.test(visit.fare))break;
+    minutes+=t.minutes;
+  }
+  return minutes;
+}
+
+// Backstop for older quotes and edits to the *next* block. Never promote a
+// more expensive pass from an unpriced suggestion or an unrelated facility.
+export function continuousTicket(item:TripItem,siblings:TripItem[],q:QuotedExpense,result?:StudioResult){
+  const j=item.journey;
+  if(!result||!j||j.mode!=='visit'||q.unit!=='person'||!q.source||q.low!==q.high||q.low<=0)return;
+  const caps=ticketCaps(q.note),[limit]=caps;
+  const minutes=totalVisit(item,siblings);
+  if(caps.size!==1||!limit||minutes<=limit||!item.visitTime||minutes<=item.visitTime.minutes)return;
+  if(/(?:选择|改用|计入|采用|按)(?:一般|普通|成人|大人|的)*\s*(?:全天|一日|全日|1日)(?:票|券)/.test(q.note))return;
+  const issue='连续在馆 '+minutes+' 分钟超过原票 '+limit+' 分钟的适用时长，需重新核价。';
+  if(q.currency!=='JPY'||item.confirmedBooking||!j.to||j.personalFare||j.priorFare||j.customTitle||j.customDetail||
+    !/成人|大人/.test(q.note)||/优惠|折扣|会员|指定时段|儿童票|限时特价/.test(q.note))return {issue};
+  const prices=(s:string)=>[...s.normalize('NFKC').replace(/\s/g,'').replace(/(\d),(?=\d{3}(?!\d))/g,'$1')
+    .matchAll(/(?:成人|大人)(?:一日|全天|全日|1日)(?:票|券)?(?:JPY|¥)?(\d{1,7})(?!\d|[.:]\d)/gi)];
+  const listed=prices(j.fare);
+  const candidates=result.shape.places?.filter(p=>[p[1],p[6]].some(n=>n&&key(n)===key(j.to)));
+  if(listed.length!==1||candidates?.length!==1||!/日元|円|JPY|¥|￥/.test(j.fare))return {issue};
+  const full=Number(listed[0][1]);
+  const profile=result.shape.profiles?.find(p=>p.id===candidates[0][0]);
+  const cites=result.shape.sources.some(([ref,,url])=>url===q.source&&profile?.sources.split(',').includes(ref));
+  const amounts=new Set(prices(profile?.fee||'').map(m=>Number(m[1])));
+  if(!cites||full<=q.low||amounts.size!==1||!amounts.has(full))return {issue};
+  return {price:{...q,low:full,high:full,note:'含馆内休息共 '+minutes+' 分钟，超过 '+limit+' 分钟，按同一价目页的成人一日券试算。'}};
+}
+
 // Only reuse a tariff when the quote itself states a duration, the visit and
 // source are unchanged and no timed-entry condition would have to be guessed.
-export function visitTicket(item:TripItem,day:string,i:number,result?:StudioResult){
+export function visitTicket(item:TripItem,day:string,i:number,result?:StudioResult,siblings:TripItem[]=[]){
   const j=item.journey;
   if(!result||!day||!item.visitTime||!j||j.mode!=='visit'||j.original||j.turn!==result.requestId||
      !j.placeKey||!j.to||j.personalFare||j.priorFare||j.customTitle||j.customDetail||item.confirmedBooking)return;
@@ -35,7 +79,7 @@ export function visitTicket(item:TripItem,day:string,i:number,result?:StudioResu
   if(matches?.length!==1)return;
   const rate=matches[0];
   const event=events![rate.k];
-  const {start,minutes:duration}=item.visitTime;
+  const {start}=item.visitTime,duration=totalVisit(item,siblings);
   if(!Number.isInteger(duration)||duration<1||clockMinutes(start)+duration>=1440)return;
   let terms=(rate.note+' '+j.fare).normalize('NFKC');
   const issue='原报价 '+rate.currency+' '+rate.low.toLocaleString('en-US')+' / 每人，调整后需重新核对适用时段。';
@@ -48,8 +92,7 @@ export function visitTicket(item:TripItem,day:string,i:number,result?:StudioResu
     terms=terms.replace(slot,'').replace(/营业\d{1,2}:\d{2}至\d{1,2}:\d{2}(?:、最后受理\d{1,2}:\d{2})?/u,'');
   }
   if(/(?:\d{1,2}:\d{2}|指定|预约|限时段|入场时段|分时|提前|开场|上午|下午|早场|夜场|按时|每小时|计时|延长费|特价|优惠|折扣|套票|回数券|儿童|小孩|团体|貸切)/u.test(terms))return {issue,source:rate.source};
-  const limits=new Set([...terms.matchAll(/(?:^|[^\d.])(\d{1,3})\s*(小时|分钟|時間|分)\s*(?:票|券|以内|内限|まで|限度|上限|[\d,]+\s*(?:日元|円))/gu)]
-    .map(m=>Number(m[1])*(/分/.test(m[2])?1:60)));
+  const limits=ticketCaps(terms);
   const [cap]=limits;
   if(limits.size!==1||cap<=0||cap>=1440)return {issue,source:rate.source};
   if(duration>cap)return {source:rate.source,issue:'停留 '+duration+' 分钟超过原票 '+cap+' 分钟的适用时长，需重新核价。'};

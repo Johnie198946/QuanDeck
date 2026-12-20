@@ -571,3 +571,19 @@ test('airport timetable checks direction, stop, public holidays and both adult f
   for(const invalid of [{from:'用户自填饭店'},{from:'https://example.com'},{day:'2027-02-30'},{after:'25:00'}])
     assert.deepEqual(await laterServices({...input,...invalid},{read:()=>assert.fail('no public request')}),[]);
 });
+
+test('a single admission covers continuous time in the venue, including a rest after bathing',()=>{
+  const a=['14:10','16:40','visit','温泉入浴','','山中汤','入馆','p1','','plan','成人全天票','',''];
+  const b=['16:40','17:55','visit','馆内休息','','山中汤','同票','p1','','plan','',''];
+  const shape={start:'2030-02-01',days:[{events:[a,b]}],places:[],profiles:[]};
+  const tasks=budgetTasks(shape,{});
+  assert.equal(tasks.length,1);
+  assert.match(tasks[0].hint,/14:10 17:55.*225 分钟/);
+  const cost=note=>readBudget({prices:[['d1_1',800,800,'JPY','person',note,'https://example.org/fees']]},tasks,{}).prices;
+  assert.equal(cost('成人3小时票，无需购买全天票').length,0);
+  assert.equal(cost('成人一日券，含馆内休息').length,1);
+  b[5]='山中汤西店';
+  assert.equal(budgetTasks(shape,{})[0].continuous,undefined);
+  b[5]=a[5];b[0]='16:55';
+  assert.equal(budgetTasks(shape,{})[0].continuous,undefined);
+});

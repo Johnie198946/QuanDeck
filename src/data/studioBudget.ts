@@ -1,6 +1,6 @@
 import {pickedDeparture} from './nextDeparture';
 import {dailyLines,allowanceQuote} from './dailyCosts';
-import {visitTicket} from './visitTicket';
+import {continuousTicket,visitTicket} from './visitTicket';
 import type {TripItem,TripPlan} from './tripPlan';
 import {clockLabel,clockMinutes,travelDay} from './travelTime';
 import type {StudioResult,QuotedExpense,Expense} from './travelStudio';
@@ -160,7 +160,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
         label:(j.to||j.from||item.title)+' · 站台票',lead:'先问车站能否入内拍摄，再核对票价和停留时限。'});
     }
     if(!ref||ref[0]!==i||j.turn!==result?.requestId||stale){
-      const ticket=stale?undefined:visitTicket(item,day,i,result);
+      const ticket=stale?undefined:visitTicket(item,day,i,result,days[i].items);
       if(ticket?.price){prices.push(ticket.price);continue}
       if(ticket?.issue){
         missing.push({key:'new-'+item.id,i,k:-1,category:'ticket',day,label,lead:ticket.issue,leadUrl:ticket.source});
@@ -204,8 +204,13 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     label:'其他餐费（不含已填金额）',lead:'已按活动列入自填餐费，原整日估算不再计入。请核对其余用餐。',leadUrl:p.leadUrl});
   for(const p of estimate?.prices||[])if(relevant(p)){
     if(dayPart(p)){if(p.category==='meal')missing.push(balance(p));continue}
-    prices.push(p);
-    const key=id(p.i,p.k),ride=items.get(key)?.journey;
+    const key=id(p.i,p.k),item=items.get(key),ride=item?.journey;
+    const stay=item&&p.category==='ticket'?continuousTicket(item,days[p.i].items,p,result):undefined;
+    if(stay?.issue){
+      missing.push({key:p.key,category:p.category,i:p.i,k:p.k,day:p.day,label:p.label,lead:stay.issue,leadUrl:p.source});
+      continue;
+    }
+    prices.push(stay?.price||p);
     if(ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
         !/通票|联票|通し|套票|一票|已付|已含|不另|合并|往返|不重复|含在|周游|PASS/i.test(ride.fare)){
       availableRails.set(key,p);

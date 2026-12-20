@@ -66,6 +66,32 @@ function proposed():StudioResult{
   assert.equal(legacy.shape.check.length,4);
 }
 {
+  const visit=proposed(),d=visit.shape.days[0],e=d.events[1];
+  visit.shape.profiles[0].sources='o';
+  visit.shape.profiles[0].fee='成人三小时750日元，成人全天1500，17:00后成人500，儿童400';
+  e[1]='13:30';e[10]='成人一日券1,500日元';
+  d.events.push(['13:30','14:45','visit','馆内休息','东城公园','东城公园','同票','','','plan','','']);
+  visit.budget={prices:[{i:0,k:1,key:'d1_2',category:'ticket',day:visit.shape.start,label:'东城公园',source:visit.shape.sources[0][2],
+    low:750,high:750,currency:'JPY',unit:'person',note:'普通成人3小时票，未超过时限'}],missing:[],passes:[]};
+  const itinerary=planFromResult(visit),rest=itinerary.days[0].items[2];
+  const ledger=()=>budgetFor(itinerary,visit);
+  const rate=()=>ledger().prices.find(p=>p.category==='ticket');
+  assert.equal(rate()?.high,1500);
+  assert.match(rate()!.note,/225 分钟/);
+  assert.equal(visit.budget.prices[0].high,750);
+  rest.visitTime!.minutes=30;
+  assert.equal(rate()?.low,750);
+  rest.visitTime!.minutes=31;
+  assert.equal(rate()?.low,1500);
+  visit.shape.profiles[0].sources='s2';
+  assert.equal(rate(),undefined);
+  assert.match(ledger().missing.find(p=>p.category==='ticket')!.lead!,/181 分钟/);
+  rest.journey!.to='东城公园别馆';
+  assert.equal(rate()?.low,750);
+  rest.journey!.to='东城公园';rest.visitTime!.start='13:40';
+  assert.equal(rate()?.high,750);
+}
+{
   const booked=proposed(),place=booked.shape.places[0];
   place[5]='o';booked.shape.profiles[0].sources='o';
   const rate={i:0,k:1,day:booked.shape.start,key:'after',label:'东城公园入场费',source:booked.shape.sources[0][2],

@@ -58,6 +58,19 @@ function guestBath(shape,i,row,lodging){
   if(!current&&!/住客|房客|退房日免费|已含/.test(service))return false;
   return !tariff.test(price)||/每晚|房价|住宿费|一泊/.test(price)&&!/门票|入浴费|浴场费|入场费/.test(price);
 }
+// A break in the same paid venue is still part of the ticket window.
+// Never bridge a trip out, an explicit re-entry or a different branch.
+function ticketSpan(events,k){
+  const row=events[k];
+  let end=row[1];
+  for(const next of events.slice(k+1)){
+    if(next[2]!=='visit'||next[0]!==end||next[1]<=next[0]||!row[5]||identity(next[5])!==identity(row[5])||
+       next[7]&&row[7]&&row[7]!==next[7]||!/休息|休憩|馆内|场内|園内|园内|館内|更衣|同票/.test(next[3])||
+       /离馆|另购|另付|出馆|馆外|场外|另计|再次入/.test(next[3]+next[6])||tariff.test(next[10]))break;
+    end=next[1];
+  }
+  return {end,minutes:minute(...end.split(':'))-minute(...row[0].split(':'))};
+}
 export function budgetTasks(shape,ground,{total=shape.days.length,flexible=false,ownStay=false,ownMeals=false}={}){
   const tasks=[];
   const today=i=>!shape.start?'':new Date(Date.parse(shape.start+'T12:00Z')+i*86400000).toISOString().slice(0,10);
@@ -83,7 +96,11 @@ export function budgetTasks(shape,ground,{total=shape.days.length,flexible=false
         if(guestBath(shape,i,row,lodging))continue;
         const bag=/寄存|储物柜|行李保管/.test(fare);
         const platform=stationTicket.test(title+' '+fare);
-        add(i,k,'ticket',(b||title)+(bag?' · 行李寄存':platform?' · 站台票':''),[row[0],row[1],title,fare].join(' '),research(shape,b,pid,ids));
+        const stay=!platform&&!bag&&ticketSpan(d.events,k);
+        const window=stay&&stay.end!==row[1]?'含休息连续在场 '+stay.minutes+' 分钟，按完整时段核一张票':'';
+        add(i,k,'ticket',(b||title)+(bag?' · 行李寄存':platform?' · 站台票':''),
+          [row[0],stay?.end||row[1],title,window,fare].filter(Boolean).join(' '),
+          {...research(shape,b,pid,ids),...window&&{continuous:stay.minutes}});
       }
     }
   }
@@ -163,6 +180,12 @@ export function readBudget(answer,tasks,ground,intent=''){
       !['person','room','car'].includes(unit)||prices.some(v=>v.key===id)||
       unit==='room'&&task.category!=='stay'||unit==='car'&&task.category!=='ride')continue;
     if(task.category==='stay'&&!doubleParty(intent)&&needsSoloQuote(note))continue;
+    if(task.continuous){
+      const terms=note.normalize('NFKC');
+      const limit=terms.match(/(?:^|[^\d.])(\d{1,3})\s*(小时|分钟|時間|分)\s*(?:票|券|以内|まで|限度|上限)/u);
+      if(limit&&Number(limit[1])*(/分/.test(limit[2])?1:60)<task.continuous&&
+         !/(?:采用|改用|选择|按|计入|需购买|改买)(?:一般|普通|成人|大人|的)*\s*(?:全天|全日|一日|1日)(?:票|券)/.test(terms.replace(/(?:不|无|没必要|不必)需(?:要)?购买/g,'')))continue;
+    }
     if(low===high&&floorOnly(note))continue;
     if(!high&&!/免费|免費|無料|已含|含在|不用另|免付|含餐|free\b/i.test(note))continue;
     const {key,i,k,day,category,label}=task;
