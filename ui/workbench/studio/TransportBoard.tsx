@@ -78,7 +78,8 @@ function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
         </div>;
       })}
       {after&&<p>后一项　{visitWindow(after)}　{after.title}</p>}
-      {j.sources.map(([key,title,url])=><a key={key} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
+      {record?.caution&&<small className="qds-risk">{record.caution}</small>}
+      {(record?.citations??j.sources).map(([key,title,url])=><a key={key} href={url} target="_blank" rel="noreferrer">{title} ↗</a>)}
     </details>
   </article>;
 }

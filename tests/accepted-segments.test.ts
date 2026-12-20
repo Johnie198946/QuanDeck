@@ -350,3 +350,26 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   result.shape.answer='p1：下雪。\n- p2: 适合摄影。\n产品 p1：不替换。\np9：未知。';
   assert.equal(completeAnswer(result).shape.answer,bridge+'：下雪。\n- '+stop+': 适合摄影。\n产品 p1：不替换。\np9：未知。');
 }
+
+{
+  const accepted=proposed();
+  accepted.shape.sources.push(['next','机场快线时刻表','https://example.org/airport']);
+  for(const {events} of accepted.shape.days){events[0][8]='o';events[0][9]='reference'}
+  const patch=structuredClone(accepted.shape.days[1]);
+  const reply={patches:[[2,patch]],sources:[['o','后一次复核','https://example.org/airport']]};
+  accepted.review={changed:[2],left:[],done:true,issues:[],reply:JSON.stringify(reply)};
+  const studio:Studio={...s,activePlanId:'t',turns:[{...turn,id:'t',result:accepted}]};
+  const note={title:'独立复核',body:'',studio,projectTripPlan:planFromResult(accepted)} as KnowledgeNote;
+  const references=()=>tripRows(note).rows.filter(r=>r.k===0).map(r=>r.ref);
+  const [expected,airport]=accepted.shape.sources.map(r=>r[2]);
+  assert.deepEqual(references(),[expected,airport,expected]);
+  assert.deepEqual(note.projectTripPlan!.days[1].items[0].journey!.sources,[accepted.shape.sources[0]]);
+  reply.sources[0][2]='https://unaccepted.example.org/missing';
+  accepted.review.reply=JSON.stringify(reply);
+  assert.deepEqual(references(),[expected,'',expected]);
+  assert.match(exportStudio(note,'html'),/部分复核来源需重新查证/);
+  assert.doesNotMatch(exportStudio(note,'csv'),/unaccepted/);
+  patch.events[0][0]='08:10';
+  accepted.review.reply=JSON.stringify(reply);
+  assert.deepEqual(references(),[expected,expected,expected]);
+}

@@ -121,3 +121,32 @@ test('the JR alternate calendar follows only the same run and exact date',async(
  assert.equal((await load(board('ng','21'))).serviceDay,'unlisted');
  assert.equal((await load(board('ok','21'))).url,page);
 });
+
+test('a second checker may reuse source labels without borrowing a previous day or bath',()=>{
+  const earlier={name:'温泉',events:[visit]};
+  const source=['new1','早班列车','https://timetables.example.org/train'];
+  const before={days:[earlier,earlier],sources:[sources[0],source],places:[],profiles:[]};
+  const update={patches:[[2,{name:'返程',events:[
+    ['10:00','11:00','train','机场快线','城站','机场站','','','new1,s1,new2','reference','','']
+  ]}]],places:[['z','机场','机场','','','new1,new2']],
+    sources:[['new1','快线时刻','https://operator.example.org/airport'],['new2','温泉',sources[0][2]],
+      ['check1','候车处','https://operator.example.org/platform']],
+    profiles:[{id:'z',sources:['new1','new2'],entryHours:[['new1','operator','10:00','17:00']]}]};
+  const frozen=structuredClone(update),fixed=mergeReview(before,update);
+  assert.deepEqual(before.days[0],fixed.days[0]);
+  assert.deepEqual(update,frozen);
+  const rewritten=fixed.sources.find(v=>v[2]===update.sources[0][2])[0];
+  assert.ok(!['check1','new1'].includes(rewritten));
+  assert.equal(fixed.days[1].events[0][8],rewritten+',s1');
+  assert.equal(fixed.places[0][5],rewritten+',s1');
+  assert.equal(fixed.profiles[0].sources,rewritten+',s1');
+  assert.equal(fixed.profiles[0].entryHours[0][0],rewritten);
+  assert.deepEqual(fixed.sources.find(v=>v[0]==='new1'),source);
+  for(const conflict of ['https://other.example.org/another','file:///private/invalid','http://localhost/']){
+    const unsafe=structuredClone(update);
+    unsafe.sources.push(['new1','破损来源',conflict]);
+    const checked=mergeReview(before,unsafe);
+    assert.equal(checked.days[1].events[0][8],'s1');
+    assert.equal(checked.profiles[0].entryHours[0][0],'');
+  }
+});

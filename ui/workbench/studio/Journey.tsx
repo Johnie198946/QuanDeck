@@ -57,7 +57,8 @@ export function DayMap({day,index,embedded=false,active,onPick}:{day:TripDay;ind
 }
 
 export function Evidence({item}:{item:TripItem}){
-  const {result,plan}=useStudio();
+  const {result,plan,entries}=useStudio();
+  const record=entries.get(item);
   const j=item.journey;
   if(!j)return null;
   const [i,k]=j.original||[-1,-1];
@@ -71,7 +72,8 @@ export function Evidence({item}:{item:TripItem}){
       JR {rail.train} {rail.dep} → {rail.arr||'到达待查'} · {rail.serviceDay==='unlisted'?'当日未列出':rail.serviceDay!=='listed'?'仅供参考':rail.exact&&!rail.mismatch?'当日有列出':'与计划不符'} ↗</a>}
     {options.map(r=><a href={r.url} target="_blank" rel="noreferrer" key={r.train+r.dep}>可查班次　{r.train} · {r.dep} → {r.arr} ↗</a>)}
     {j.backup&&<p><b>备选　</b>{j.backup}</p>}
-    {j.sources.map(([id,title,url])=><a href={url} key={id} target="_blank" rel="noreferrer">{title||new URL(url).hostname} ↗</a>)}
+    {record?.caution&&<small className="qds-risk">{record.caution}</small>}
+    {(record?.citations??j.sources).map(([id,title,url])=><a href={url} key={id} target="_blank" rel="noreferrer">{title||new URL(url).hostname} ↗</a>)}
   </div>;
 }
 

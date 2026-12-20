@@ -101,7 +101,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
     const handoffs=rows.filter(r=>r.connection||r.service).map(r=>{
       const v=r.service,c=r.connection;
       return '- '+[r.date,r.time,r.name,v?.train||v?.line,v?.platform&&'出发站台 '+v.platform,
-        v?.out&&'到达站台 '+v.out,c?.text].filter(Boolean).join(' · ')+cite(r.ref)+
+        v?.out&&'到达站台 '+v.out,c?.text].filter(Boolean).join(' · ')+cite(r.ref)+(r.caution?'　'+r.caution:'')+
         (c?.alternate?'\n  - '+c.backup+cite(c.alternate.url):'');
     });
     const section=(name:string,lines:string[])=>lines.length?'## '+name+'\n'+lines.join('\n'):'';
@@ -153,7 +153,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       const transfer=legNotice(item,d.items[k-1]);
       const paths=[position>=0?'<a href="#site'+position+'">地点详情</a>':'',href?link(j?.mode==='visit'?'打开地图 ↗':'查路线 ↗',href):'',
         info?.photo&&!src&&publicImageLink(info.photo.url)?link('查看实景原图 ↗',info.photo.url):'',
-        ...(j?.sources.map(([,name,url])=>link(name||'来源',url))||[])].filter(Boolean);
+        ...(info?.citations||j?.sources||[]).map(([,name,url])=>link(name||'来源',url))].filter(Boolean);
       return '<section id="day'+i+'-item'+k+'"><time>'+esc(time)+'<small>'+basis+'</small></time><div>'+
         (transfer?'<small class="'+(transfer.risk?'risk':'')+'">'+esc(transfer.text)+'</small>':'')+
         (shot&&src&&position>=0?'<a class="activity-pic" href="#site'+position+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt="'+esc(shot.caption)+'"></a>':'')+
@@ -162,7 +162,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         '<b>'+esc(item.title)+'</b>'+para(transit)+
         (info?.connection?'<small class="'+(info.connection.slack<0||info.connection.tight?'risk':'')+'">'+esc(info.connection.text)+'</small>'+
           (info.connection.alternate?'<small>'+link(info.connection.backup+' ↗',info.connection.alternate.url)+'</small>':''):'')+
-        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(info?.body??item.body)+
+        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(info?.body??item.body)+para(info?.caution)+
         (price?para(money(price)+' / '+priceBasis[price.unit]):para(info?.fare??j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
     }).join('');
     const issues=alerts.filter(row=>row.day===i+1);
