@@ -1,3 +1,4 @@
+import {itineraryAction,tripCollection} from './tripContinuity';
 import {channelFormat,intentText,namedDraft,previousChannel,requestedChannel,turnChannel,wantsDocument,type ChatChannel} from './chat/channels';
 import {referenceIntent,refersToSavedItems,relativeTripReference,summaryIntent} from './chat/query';
 import {isFlightQuery} from './receiptFlightResults';
@@ -20,6 +21,7 @@ export type StudioRoute={channel?:ChatChannel;mode:StudioMode;format?:Studio['fo
 
 export function usesCurrentTrip(studio:Studio,text:string,mode?:StudioMode){
   if(studio.kind!=='travel')return false;
+  if(tripCollection(text)||mode==='plan'&&itineraryAction(text,true))return true;
   // A possible ticket search belongs to this conversation unless a
   // historical lookup was requested. It can still resolve to another topic.
   if(mode==='flights'&&!referenceIntent(text))return true;
@@ -38,7 +40,7 @@ export function startsTrip(text:string,selected?:ChatChannel){
 // The draft suggestion is not a decision. Only explicit choices and structured
 // operations skip the model. Never send prior replies or workspace records to it.
 export function studioIntent(text:string,studio:Studio|undefined,route:StudioRoute,selected?:ChatChannel):StudioIntent|undefined{
-  if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&planIntent(intentText(text),true)||
+  if(selected&&selected!=='travel'||hasSecret(text)||route.mode==='plan'&&(itineraryAction(text,studio?.kind==='travel')||planIntent(intentText(text),true))||
     route.mode==='flights'&&hasFlightParameters(text)||
     route.mode==='write'&&namedDraft(text,route.channel))return;
   const last=studio&&[...studio.turns].reverse().find(t=>!t.workspace&&!t.error&&!t.stopped&&(t.result||t.candidates));
@@ -83,7 +85,9 @@ export function studioRoute(text:string,studio?:Studio,selected?:ChatChannel):St
     studio?.kind==='travel'&&discovery||legacyTrip;
   const channel=current||(trip?'travel':studio?previousChannel(studio):undefined);
   if(channel==='travel'){
-    const mode=!studio?'ideas':planIntent(request)?'plan':named||discovery?'ideas':'consult';
+    const action=itineraryAction(request,studio?.kind==='travel');
+    const mode=action?'plan':!studio?'ideas':planIntent(request)?'plan':
+      tripCollection(request)?'consult':named||discovery?'ideas':'consult';
     return {channel,mode};
   }
   const format=channelFormat(channel);

@@ -1,6 +1,8 @@
+import {useLayoutEffect,useRef} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
-import {loadMoreIdeas,prepareTravelIdeas} from '../../../src/data/studioStore';
-import {useStudio,message} from './context';
+import {moreIdeasQuestion} from '../../../src/data/travelStudio';
+import {expandingIdeas,prepareTravelIdeas} from '../../../src/data/studioStore';
+import {useStudio} from './context';
 
 export function IdeaText(){
   const {job,studio}=useStudio();
@@ -16,13 +18,42 @@ export function IdeaText(){
   </ul>;
 }
 
+// Scroll once per explicit “more”, in its own panel. Late covers, map
+// markers, other turns and a return to this tab do not move the reader.
+export function centerNewRow(element?:Element|null){
+  const panel=element?.closest<HTMLElement>('.qds-scroll');
+  if(!panel||!element)return;
+  const item=element.getBoundingClientRect(),frame=panel.getBoundingClientRect();
+  const delta=item.top-frame.top+(Math.min(item.height,frame.height)-frame.height)/2;
+  panel.scrollBy({top:delta,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
 export function MoreIdeas(){
-  const {note,studio,job,notify}=useStudio();
-  const waiting=job&&studio.turns.at(-1)?.mode==='ideas';
-  return <button type="button" className="qds-more qds-action qds-more-ideas"
-    disabled={!!job}
+  const {note,studio,job,ask,places}=useStudio();
+  const latest=studio.turns.at(-1);
+  const waiting=expandingIdeas(note)||job&&latest?.mode==='ideas';
+  const button=useRef<HTMLButtonElement>(null);
+  // The chat button disappears when a new turn starts. The persistent
+  // ideas pane observes that turn regardless of which button initiated it.
+  const previous=useRef({id:latest?.id,places});
+  const before=useRef<Set<string>|undefined>(undefined);
+  useLayoutEffect(()=>{
+    const section=button.current?.closest('.qds-ideas');
+    if(!section)return;
+    if(previous.current.id!==latest?.id){
+      before.current=latest?.expansion?new Set(previous.current.places.map(p=>p.key)):undefined;
+    }
+    previous.current={id:latest?.id,places};
+    if(!before.current)return;
+    const targets=Array.from(section.querySelectorAll<HTMLElement>('[data-idea-key]'));
+    const first=targets.find(el=>!before.current!.has(el.dataset.ideaKey!));
+    if(!first)return;
+    before.current=undefined;
+    centerNewRow(first);
+  },[places,latest?.id,latest?.expansion]);
+  return <button ref={button} type="button" className="qds-more qds-action qds-more-ideas"
+    disabled={!!job||!!waiting}
     onPointerEnter={job?undefined:prepareTravelIdeas} onFocus={prepareTravelIdeas}
-    onClick={()=>void loadMoreIdeas(note).catch(e=>notify(message(e),true))}>
+    onClick={()=>ask('ideas',moreIdeasQuestion,undefined,{expandIdeas:true})}>
     <Icon name="plus" size={14}/>{waiting?'正在推荐…':'更多'}
   </button>;
 }

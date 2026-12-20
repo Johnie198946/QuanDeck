@@ -131,9 +131,11 @@ try {
   const toggle=page.getByRole('button',{name:'海湾旅行 · 行程攻略'});
   await open.or(toggle).first().waitFor();
   if(await open.isVisible())await open.click();
-  const noteCapsule=page.getByRole('group',{name:'地点与更新时间',exact:true});
-  await noteCapsule.waitFor();
-  assert.equal(projectHeight,(await noteCapsule.boundingBox()).height,'project dates and note metadata use the same compact height');
+  // Embedded notes now keep metadata and the calendar in the single top menu.
+  const more=page.locator('.qds-header').getByRole('button',{name:'更多',exact:true});
+  await more.waitFor();
+  assert.equal(await page.getByRole('group',{name:'地点与更新时间',exact:true}).count(),0);
+  assert.ok(Math.abs(projectHeight-(await more.boundingBox()).height)<=4,'both headers keep compact controls');
   await toggle.click();
   await planner.getByText('5 项行程',{exact:true}).waitFor();
   assert.equal(await length.inputValue(),'3');
@@ -143,7 +145,8 @@ try {
   await planner.getByText('5 项行程',{exact:true}).waitFor();
   // Open the note calendar independently of the inline guide.
   await toggle.click();
-  await page.getByRole('button',{name:'查看日历',exact:true}).click();
+  await more.click();
+  await page.getByRole('group',{name:'笔记工具'}).getByRole('button',{name:'查看日历',exact:true}).click();
   const drawer=page.getByRole('dialog',{name:/日历/});
   await drawer.getByRole('group',{name:'日历范围'}).getByRole('button',{name:'行程日历'}).click();
   const grid=page.getByRole('region',{name:'行程日历'});

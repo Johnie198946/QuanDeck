@@ -1,3 +1,5 @@
+import {coverList} from '../../../src/data/placePreview';
+import {centerNewRow} from './IdeaBatch';
 import {materialLabel} from '../../../src/data/materialLabel';
 import {visitPin} from '../../../src/data/maps/personalPin';
 import {VenueReview} from './VenueReview';
@@ -13,28 +15,20 @@ import {editStudio,openIdeaAlbum} from '../../../src/data/studioStore';
 import {Favorite} from './PlaceFavorite';
 import {Mark} from './StudioTools';
 import {compactDate} from './Schedule';
-import {Gallery,Picture,useGuide} from './Pictures';
+import {Gallery,Picture,useGuide,usePlaceCover} from './Pictures';
 import {useStudio,message} from './context';
 
 export function PlaceTile({place}:{place:StudioPlace}){
-  const {open,arrange,plan,studio,jobs,places}=useStudio();
-  const turn=studio.turns.find(t=>t.id===place.turn);
-  const ideas=turn?.mode==='ideas';
-  const lookup=jobs?.find(j=>j.id===place.turn);
-  const [broken,fail]=useState<string>();
-  const missing=!place.profile.photos.length||place.profile.photos.every(p=>p.url===broken);
-  const finding=ideas&&missing&&lookup&&!lookup.cancelled&&!lookup.progress.coversReady;
-  // The optional map provider can rescue a missing cover while references
-  // are still arriving. Its temporary URL belongs to this view only.
-  const {photos,loading}=useGuide(place,missing&&!finding&&!lookup?.cancelled&&!turn?.stopped,ideas);
+  const {open,arrange,plan,studio,places}=useStudio();
+  const {photos,loading,fail}=usePlaceCover(place);
   const visit=plannedVisits(plan,place.key)[0];
   const pass=!visit?routeArrival(plan,place.key):undefined;
   const camera=!visit&&!pass&&studio.favorites.includes(place.key)?relatedViewpoints(plan,places,place)[0]:undefined;
   const day=visit?.day??pass?.day??camera?.day??-1;
   const date=day>=0?travelDay(plan?.schedule?.startDate,day):'';
-  return <article className="qds-tile">
+  return <article className="qds-tile" data-idea-key={place.key}>
     <button type="button" className="qds-tile-open" aria-label={'查看'+place.name} onClick={()=>open(place)}>
-      <span className={'qds-visual'+(loading||finding?' qds-wave':'')}>
+      <span className={'qds-visual'+(loading?' qds-wave':'')}>
         <Picture photos={photos} alt={place.name} onFail={fail}/>
         {photos.length>1&&<small><Icon name="picture" size={12}/>{photos.length}</small>}
         {day>=0&&<b>{date?compactDate(date,day):'第 '+(day+1)+' 天'} {pass?'途经':camera?.label||'已排'}</b>}
@@ -66,6 +60,12 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
   const visible=active.filter(p=>(!group||!groups.includes(group)||p.region===group||p.kind===group)&&
     (!query||[p.name,p.local,p.region,p.kind,p.summary].join(' ').toLocaleLowerCase().includes(query)));
   const list=visible.slice(0,limit);
+  const grid=useRef<HTMLDivElement>(null),firstNew=useRef<number|undefined>(undefined);
+  useLayoutEffect(()=>{
+    if(firstNew.current===undefined)return;
+    centerNewRow(grid.current?.children[firstNew.current]);
+    firstNew.current=undefined;
+  },[limit]);
   useLayoutEffect(()=>{Object.assign(memory,{word,group,limit,round,rows,filter,keys:visible.map(p=>p.key)})},[memory,word,group,limit,round,rows,filter,visible]);
   function reset(){choose('');more(6);find('');show(false);pick('')}
   return <section className="qds-pad qds-explore">
@@ -105,10 +105,10 @@ export function Explore({saved=false,memory}:{saved?:boolean;memory:ExploreState
       {saved&&(active.length?<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('plan','根据最新想法和已选地点排好每天的路线、交通和住宿，整理成完整手册。')}>排行程<Icon name="arrow-right" size={15}/></button>:
         <button type="button" className="qds-btn" onClick={()=>go('explore')}><Icon name="map-pin" size={14}/>去探索</button>)}
     </div>
-    <div className="qds-grid" data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
+    <div className="qds-grid" ref={grid} data-rows={rows||undefined}>{list.map(place=><PlaceTile key={place.key} place={place}/>)}
       {busy&&!saved&&!list.length&&Array.from({length:6},(_,i)=><div key={i} className="qds-skeleton"><div className="qds-wave"/><b/><span/></div>)}
     </div>
-    {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>more(limit+6)}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
+    {visible.length>limit&&<button type="button" className="qds-more qds-action" onClick={()=>{firstNew.current=limit;more(limit+6)}}>再看 {Math.min(visible.length-limit,6)} 处<Icon name="chevron-down" size={14}/></button>}
     {!list.length&&!busy&&<div className="qds-empty">
       {saved?<Mark name="saved" size={23}/>:<Icon name="map" size={26}/>}
       <h3>{active.length?'没找到匹配的地点':saved?'把心动的地方先存起来':'先说说你期待的体验'}</h3>
@@ -129,7 +129,7 @@ export function PlaceSheet({initial,close,photo}:{initial:StudioPlace;close:()=>
   const {profile:p}=place;
   const scheduled=plannedVisits(plan,place.key).length>0;
   const pass=scheduled?undefined:routeArrival(plan,place.key);
-  const ideas=studio.turns.some(t=>t.id===place.turn&&t.mode==='ideas');
+  const ideas=studio.turns.some(t=>t.id===place.turn&&coverList(t.result??t.candidates));
   const [fetching,setFetching]=useState(false);
   useEffect(()=>{
     const work=ideas&&openIdeaAlbum(note.id,place);

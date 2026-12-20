@@ -117,7 +117,7 @@ export function createSystemAssistant({ markdownContext, getConnection, initiali
   // only public subjects. Neither should read the vault or resume/replace the
   // note's (potentially long) consultation and planning session.
   const standalone = input => input.workspaceChat || (input.agentRelay === true &&
-    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check','studio-intent'].includes(input.noteThread?.channel));
+    input.kind === 'note-question' && ['travel-ideas','idea-sources','flights','itinerary-draft','itinerary-check','studio-intent','travel-consult'].includes(input.noteThread?.channel));
   const selectionKey = input => input.kind === 'note-question' && !standalone(input) && input.noteThread?.selectionSession
     ? (input.agentRelay ? 'agent-note:' : 'note-selection-v2:') + createHash('sha256').update(JSON.stringify([
       input.noteThread.noteId, input.projectId, input.connectionId, input.tool,

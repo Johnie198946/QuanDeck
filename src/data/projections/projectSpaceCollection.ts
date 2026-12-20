@@ -12,9 +12,32 @@ import type { OutputAttachment, Snapshot } from '../types';
 import { notePlaces } from '../maps/readingPlace';
 import { clipMap, clipMapPictures, routeClipPictures } from '../maps/tripClipGeography';
 
+// Resolve on every read and CAS retry. Keep the legacy project plan authoritative.
+// A conversation is the plan owner only when the project has one unambiguous
+// trip. No fallback by title, recency, archived membership or sibling subproject.
+export function linkedTripNote(library:KnowledgeLibrary,projectId:string) {
+  if(!projectId)return;
+  const id=analysisNoteId(projectId);
+  const root=library.notes.find(note=>note.id===id) as ChatNote|undefined;
+  if(root?.archivedAt||root?.projectTripPlan||library.deletedNoteIds?.includes(id))return;
+  const trips=library.notes.filter(n=>n.id!==id&&!n.archivedAt&&n.studio?.kind==='travel'&&
+    n.studio.work?.owner?.project===projectId&&!library.deletedNoteIds?.includes(n.id));
+  const planned=trips.filter(n=>n.projectTripPlan);
+  if(planned.length===1)return planned[0];
+  return trips.length===1?trips[0]:undefined;
+}
+
+// Read projection only. Collection and analysis fields belong to the project's
+// own notebook. Never expose the linked conversation, annotations or attachments.
 export function projectTripNote(library:KnowledgeLibrary, projectId:string) {
   const id=analysisNoteId(projectId);
-  return library.notes.find(note=>note.id===id && !note.archivedAt) as ChatNote | undefined;
+  const root=library.notes.find(note=>note.id===id && !note.archivedAt) as ChatNote | undefined;
+  const linked=linkedTripNote(library,projectId);
+  if(!linked?.projectTripPlan)return root;
+  const {createdAt,updatedAt,revision}=linked;
+  const shell:ChatNote=root??{id:linked.id,title:linked.projectTripPlan.title,body:'',createdAt,updatedAt,
+    revision,attachments:[],expansions:[],history:[]};
+  return {...shell,projectTripPlan:linked.projectTripPlan};
 }
 
 export interface CollectedProjectSource extends TripSource {

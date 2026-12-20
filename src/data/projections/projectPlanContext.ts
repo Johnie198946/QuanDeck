@@ -6,7 +6,8 @@ import {guideChapterKey,guideSourceHash,itineraryChapter} from '../guideChapter'
 import {validDay} from '../stayChoices';
 import {nextDate} from '../timeline';
 import type {Snapshot} from '../types';
-import {getProjectSpaceCollection,projectTripNote} from './projectSpaceCollection';
+import {studioPlaces} from '../travelStudio';
+import {getProjectSpaceCollection,linkedTripNote,projectTripNote} from './projectSpaceCollection';
 
 const excerpt=(text:string,n:number)=>{
   const value=text.replace(/data:[^\s,]+;base64,[A-Za-z0-9+/=]+/giu,'[附件]').trim();
@@ -67,15 +68,19 @@ export function projectPlanContext(library:KnowledgeLibrary,snapshot:Snapshot|st
     return {title:excerpt(item.title,100),text:excerpt(item.text,priority.has(item.id)?820:340),
       at:item.at,status:change?.adopted?'用户采用的资料':'收藏线索',memo:change?.memo&&excerpt(change.memo,240)};
   });
-  if(!report && !days.length && !selections.length && !issues.length)return;
+  const linked=linkedTripNote(library,typeof snapshot==='string'?snapshot:snapshot.project.id);
+  const studio=linked?.studio;
+  const saved=studio&&studio.favorites.length?studioPlaces(studio).filter(p=>studio.favorites.includes(p.key)):[];
+  const favorites=saved.slice(0,48).map(p=>({title:excerpt(p.name,90),region:excerpt(p.region,80),kind:excerpt(p.kind,48)}));
+  if(!report && !days.length && !selections.length && !issues.length && !favorites.length)return;
   const choices=choiceSummary(issues);
   const status=issues.some(row=>!row.selected)?'含待比较方案，不能据此定案':
     choices.length?'已选事项以用户取舍为准，报告可能仍在更新':'按现有资料整理，未代表预订或授权';
-  const sourceNoteIds=[...new Set([note?.id,...items.map(item=>item.noteId)].filter((id):id is string=>!!id))];
+  const sourceNoteIds=[...new Set([note?.id,linked?.id,...items.map(item=>item.noteId)].filter((id):id is string=>!!id))];
   return {projectId:typeof snapshot==='string'?snapshot:snapshot.project.id,status,sourceNoteIds,
     ...(report&&{outcome:{title:excerpt(report.title,160),body:excerpt(report.text,5000),edited:report.edited||guide!.manual,at:pinned?.at??guide!.at}}),
     ...(days.length||dates.first||dates.last?{dates,days}:{}),
-    selections,total:material.length,choices};
+    ...(favorites.length&&{favorites,favoriteStatus:'本次想去的地点，未代表已安排或预订'}),selections,total:material.length,choices};
 }
 
 export function planRevision(plan:ReturnType<typeof projectPlanContext>,flights:unknown){

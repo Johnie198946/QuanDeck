@@ -104,18 +104,23 @@ try{
     await prompt.fill('我想去海湾玩');
     if(home)await prompt.press('Enter');
     else await button('一起梳理').click();
-    const setup=page.getByRole('dialog',{name:'旅行条件'});
-    await setup.getByRole('button',{name:/出行日期/}).click();
-    await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
-    await setup.getByLabel('共几天').fill('12');
-    await setup.getByRole('button',{name:/同行人/}).click();
-    await setup.getByRole('button',{name:'两个人',exact:true}).click();
-    assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[[]]]);
-    await setup.getByText('开始梳理').click();
+    if(!home){
+      const setup=page.getByRole('dialog',{name:'旅行条件'});
+      await setup.getByRole('button',{name:/出行日期/}).click();
+      await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
+      await setup.getByLabel('共几天').fill('12');
+      await setup.getByRole('button',{name:/同行人/}).click();
+      await setup.getByRole('button',{name:'两个人',exact:true}).click();
+      assert.deepEqual(await page.evaluate(()=>[window.requests,window.preparations]),[[],[[]]]);
+      await setup.getByText('开始梳理').click();
+    }
     await page.waitForFunction(()=>window.requests.length===1);
     const input=await page.evaluate(()=>window.requests[0]);
     assert.equal(input.mode,'ideas');
-    assert.match(input.context,/海湾.*日期灵活.*两个人.*12 天/);
+    if(home){
+      assert.equal(input.question,'我想去海湾玩');
+      assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
+    }else assert.match(input.context,/海湾.*日期灵活.*两个人.*12 天/);
     assert.doesNotMatch(input.context,/转乘|当前日程/);
     for(const count of [0,1,2,3]){
       await page.evaluate(n=>window.progress(n),count);

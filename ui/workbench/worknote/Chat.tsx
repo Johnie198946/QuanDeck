@@ -17,6 +17,7 @@ import {InlineAiStatus} from '../../../src/components/ui/ai/InlineAiStatus';
 import {WebSearch} from '../../../src/components/ui/ai/WebSearch';
 import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {Author} from '../studio/StudioChat';
+import {MessageText} from '../studio/MessageSelection';
 import {NoteSidebarHead,ReferencePreview,SaveReply,useSidebar} from '../studio/StudioInspector';
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import {BrandDots,Btn,I,type DialogType} from './common';
@@ -62,7 +63,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
  const chosen=shown?.gallery?.length||0;
  const delivery=n.info.deliveries?.[m.id];
  return <>
-  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}{m.question}</div></div>
+  <div className="userLine"><div className="bubble">{m.reference&&<ReferencePreview value={m.reference}/>}{m.work?.quote&&<small>「{m.work.quote.range}」</small>}{m.work?.remarks?.map((r,i)=><small key={i}><b>{i+1} · {r.quote.range}</b><br/>{r.comment}</small>)}<MessageText role="question" id={m.id}>{m.question}</MessageText></div></div>
   <article className="answer" tabIndex={-1} id={side.id+'-reply-'+m.id}>
    <div className="authorRow"><Author name={reply?.stats[0]?.provider||progress?.provider} turn={reply?{...m,applied:!!done}:undefined}/>
     <span className="grow"/>{reply&&<Btn i="pin" label="专注时固定这条回复" cls="xs" pressed={n.info.pin===m.id} run={()=>p.pin(m.id)} size={15}/>}</div>
@@ -70,7 +71,7 @@ function Turn({p,m,last}:{p:Inputs;m:StudioTurn;last:boolean}){
     {search&&!live.cancelled?<WebSearch searching startedAt={m.at} defaultOpen label={progress?.photoCount?label+' · 已载入 '+progress.photoCount+' 张':label} rows={progress?.preview?.shape.sources}/>:<InlineAiStatus state={action==='talk'?'thinking':'writing'} label={live.cancelled?'正在停止':label} latticeAt={m.at}/>}
    </div>:reply?<>{!!info?.links.length&&<button className="refs" onClick={()=>p.link(info.links)}><BrandDots links={info.links}/>{info.links.length} 个来源<I n="chevron-right" size={12}/></button>}
     {!!refs.length&&<small className="usedScope">参考了 {refs.join('、')}</small>}
-    <div className="say"><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></div>
+    <div className="say"><MessageText role="answer" id={m.id}><StreamingResponse text={text} active={typing}><ResultMarkdown text={typing?streamingMarkdownPreview(text):text}/></StreamingResponse></MessageText></div>
     {!typing&&info?.verifiedImages!==undefined&&<small className="usedScope">{info.verifiedImages?'初稿附有 '+info.verifiedImages+' 张已载入的参考照':'没有通过原页和图片核对的照片，初稿保留图表。'}</small>}
     {!typing&&last&&info?.verifiedImages===0&&<button className="follow" onClick={()=>p.pick('photo')}><I n="picture" size={14}/>补找照片</button>}
     {!typing&&last&&action==='photo'&&info?.issue&&!offer&&!job&&<button className="follow" onClick={()=>p.pick('illustration')}><I n="picture" size={14}/>改用插画</button>}
@@ -121,7 +122,7 @@ export function Chat(p:Inputs){
       <button aria-pressed={action==='illustration'} onClick={()=>p.pick('illustration')}>生成插画</button></div>}
     {hasMarks&&<Comments marks={draft.remarks!} go={p.go} blocks={n.paper.blocks} write={remarks=>update({...draft,remarks:remarks.length?remarks:undefined})}/>}
     <PromptField ref={side.field} id="work-prompt" aria-label="向 Agent 提问" rows={2} maxLength={6000}
-     placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
+     placeholder={hasMarks?'可补充整体要求，点发送统一修改…':action&&hints[action]||(side.reference?.kind==='annotation'?'围绕这条批注，问问 Agent…':side.reference?.kind==='message'?'围绕这段对话追问…':quote||side.reference?'说说这段想怎么改…':side.selected?'和 Agent 聊聊这篇笔记…':'找资料、改选段，或写一句进展…')} value={text}
      onChange={e=>update({...draft,text:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)submit()}}}/>
     <div className="composeTools"><Btn i="attachment" label="添加参考资料" run={()=>open('attachment')}/>
      <button type="button" className="slim" disabled={n.locked||!!job} onClick={p.organize} aria-haspopup="dialog"><I n="document" size={14}/>整理成<I n="chevron-down" size={12}/></button>

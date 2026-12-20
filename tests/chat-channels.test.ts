@@ -46,7 +46,8 @@ for(const text of ['帮我查机票','从香港出发，2人，直飞','HKG→BK
 assert.ok(usesCurrentTrip(linked,'把收藏的地点串起来'));
 assert.ok(!usesCurrentTrip(linked,'收藏的笔记有哪些'));
 assert.ok(!usesCurrentTrip(linked,'查找收藏夹'));
-assert.ok(!usesCurrentTrip(booking,'把收藏的地点串起来'));
+// Empty favourites still belong to this trip. Never fall through to another project.
+assert.ok(usesCurrentTrip(booking,'把收藏的地点串起来'));
 const priorTicket='为什么要重新查机票？说清上次的价格能不能用。';
 assert.ok(usesCurrentTrip(booking,priorTicket));
 assert.ok(!usesCurrentTrip(trip,priorTicket));

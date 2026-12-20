@@ -261,3 +261,26 @@ test('a changed booking or endpoint cannot inherit an old quote with an identica
   assert.deepEqual(result.prices.map(r=>r.key),['d2_1']);
   assert.deepEqual(result.missing.map(r=>r.key),['d1_stay','d1_1']);
 });
+
+test('each segment receives unmatched favourites, an ID on a different venue cannot claim a visit',async()=>{
+  const q=brief(2),prompts=[];
+  const plan=await composeStudio(q,opts(async req=>{
+    if(req.noteThread.channel==='itinerary-draft'){
+      prompts.push(req.prompt);
+      const n=prompts.length,d=day(n);
+      d.events[0][5]=n===1?'新街公园':'河口博物馆';
+      d.events[0][3]=d.events[0][5];
+      return success(req,{days:[d]});
+    }
+    assert.doesNotMatch(req.prompt,/仅供规划的私有约束/);
+    return success(req,{profiles:[],prices:[]});
+  },{trip:true,projectMemory:'仅供规划的私有约束'}));
+  assert.equal(prompts.length,2);
+  for(const prompt of prompts){
+    assert.match(prompt,/仅供规划的私有约束/);
+    assert.match(prompt,/"还未排入的收藏":\["p1","p2"\]/);
+  }
+  assert.notEqual(plan.shape.days[0].events[0][7],'p1');
+  assert.equal(plan.shape.days[1].events[0][7],'p2');
+  assert.deepEqual(plan.planning.omitted,['白塔公园']);
+});

@@ -1,3 +1,5 @@
+import {coverList} from '../../../src/data/placePreview';
+import {useStudio} from './context';
 import {sceneHint} from '../../../src/data/placeContinuity';
 import {useEffect,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -25,6 +27,29 @@ export function useGuide(place:StudioPlace|undefined,enabled=true,coverOnly=fals
     if(page)photos.push({url:p.url,page,credit:p.credit,authors:p.authors,google:!!p.authors||guide.summaryProvider==='Google Maps',caption:place?.name||guide.title});
   }
   return {guide,photos,loading:enabled&&!!place&&resolved?.key!==key};
+}
+
+// Wait briefly for the native cache. If a language lookup or the source
+// pass stalls, the map provider may already have a verified single cover.
+// Chat and the list share the in-flight lookup via loadGuide.
+export function usePlaceCover(place:StudioPlace,visible=true){
+  const {studio,jobs}=useStudio();
+  const turn=studio.turns.find(t=>t.id===place.turn);
+  const lookup=jobs?.find(j=>j.id===place.turn);
+  const list=turn?.mode==='ideas'||coverList(turn?.result??turn?.candidates);
+  const [broken,fail]=useState<string>();
+  const missing=!place.profile.photos.length||place.profile.photos.every(p=>p.url===broken);
+  const finding=!!(list&&missing&&lookup&&!lookup.cancelled&&!lookup.progress.coversReady);
+  const key=place.turn+'|'+place.key;
+  const [slow,rescue]=useState<string>();
+  useEffect(()=>{
+    if(!finding||!visible)return;
+    const timer=setTimeout(()=>rescue(key),1400);
+    return ()=>clearTimeout(timer);
+  },[key,visible,finding]);
+  const enabled=visible&&missing&&(!finding||slow===key)&&!lookup?.cancelled&&!turn?.stopped;
+  const {photos,loading}=useGuide(place,enabled,list);
+  return {photos,loading:loading||finding,fail};
 }
 
 // The same verified cover can appear in chat and in the grid. Share the

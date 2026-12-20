@@ -254,7 +254,9 @@ try{
       const title='我想去曼谷，2035年12月29日出发，4天，和朋友';
       await nav.getByRole('button',{name:'帮你记',exact:true}).click();
       if(!await next.isVisible())await page.getByText(initial.title,{exact:true}).first().click();
-      if(!await next.isVisible())await page.getByRole('tab',{name:'对话',exact:true}).click();
+      const discussion=page.getByRole('tab',{name:'对话',exact:true});
+      await next.or(discussion).first().waitFor();
+      if(!await next.isVisible())await discussion.click();
       await install();
       await next.fill(title);
       await next.press('Enter');

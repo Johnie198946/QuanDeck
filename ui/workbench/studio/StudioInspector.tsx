@@ -1,9 +1,11 @@
-import {createContext,useContext,useId,useRef,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import type {KnowledgeNote,NoteSelection} from '../../../src/data/knowledgeNotes';
 import type {NoteReference} from '../../../src/data/noteDiscussion';
 import type {StudioTurn} from '../../../src/data/travelStudio';
 import {Icon} from '../../../src/components/ui/Icon';
 import type {WorkTarget} from '../ReadingDetailContext';
+import {WorkAnnotation} from '../WorkAnnotation';
+import {MessageSelection} from './MessageSelection';
 import {useNoteOptions} from '../NoteOptions';
 import './inspector.css';
 
@@ -17,6 +19,7 @@ type SidebarOptions={
 };
 export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInChat,revealEditor}:SidebarOptions){
   const id=useId();
+  const travel=note.studio?.kind==='travel';
   const [host,mount]=useState<HTMLDivElement|null>(null);
   const [actions,mountActions]=useState<HTMLDivElement|null>(null);
   const options=useNoteOptions(revealEditor);
@@ -25,7 +28,7 @@ export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInCha
   const [reference,attach]=useState<NoteReference>();
   const field=useRef<HTMLTextAreaElement>(null);
   function work(target?:WorkTarget){
-    if(!editing&&(!empty||target))edit();
+    if(!travel&&!editing&&(!empty||target))edit();
     requestWork(target);
     show(true);
     reveal();
@@ -44,8 +47,8 @@ export function useNoteSidebar({note,editing,folded,reveal,edit,empty,startInCha
     chat();
     requestAnimationFrame(()=>field.current?.focus({preventScroll:true}));
   }
-  const selected=(editing||empty)&&list;
-  return {id,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
+  const selected=(travel||editing||empty)&&list;
+  return {id,travel,note,host,mount,actions,mountActions,options,field,request,requestWork,reference,attach,
     selected,editing,visible:selected&&!folded,work,chat,cite,locate};
 }
 
@@ -82,10 +85,39 @@ export function InspectorActions({selection}:{selection?:NoteSelection}){
   </>;
 }
 
+function TravelAnnotations(){
+  const side=useSidebar()!;
+  const {note,request,requestWork}=side;
+  const [editing,edit]=useState<string>();
+  const rows=[...note.annotations??[]].reverse();
+  const previous=rows.find(r=>r.id===editing);
+  const form=request?.id==='annotation';
+  const finish=(id?:string)=>{edit(undefined);requestWork(id?{id:'manual:'+id}:undefined)};
+  const target=useRef<HTMLDivElement>(null);
+  useEffect(()=>{target.current?.scrollIntoView({block:'nearest'})},[request]);
+  return <div className="qn-work qds-trip-comments">
+    {form||previous?<WorkAnnotation key={JSON.stringify([request,editing])} message={request?.message}
+      turnId={request?.turnId} previous={previous&&{...previous,id:'manual:'+previous.id}}
+      standalone={{note,finish}}/>:!rows.length?<div className="qds-note-empty">
+      <strong>给对话留个批注</strong><p>选中一句话添加批注。需要讨论时，点「带到对话」。</p></div>:
+      rows.map(a=><div key={a.id} className="qn-work-manual" ref={request?.id==='manual:'+a.id?target:undefined}
+        data-selected={request?.id==='manual:'+a.id||undefined}>
+        {a.message&&<blockquote>{a.message.quote}</blockquote>}<p>{a.text}</p>
+        <div className="qn-work-actions-line">
+          <button type="button" onClick={()=>side.cite({kind:'annotation',annotationId:a.id,text:a.text,message:a.message})}>
+            <Icon name="message" size={15}/>带到对话</button>
+          {a.turnId&&<button type="button" onClick={()=>side.locate(a.turnId!)}>原对话</button>}
+          <button type="button" onClick={()=>edit(a.id)}>修改批注</button>
+        </div>
+      </div>)}
+  </div>;
+}
+
 export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactNode;busy:boolean}){
   const side=useSidebar()!;
   const {selected,id}=side;
   return <>
+    <MessageSelection/>
     <div className="qds-side-head">
       <div className="qds-side-tabs qds-tabs" aria-label="笔记侧栏" role="tablist" onKeyDown={e=>{
         if(!['Home','End','ArrowRight','ArrowLeft'].includes(e.key)||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -96,7 +128,7 @@ export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactN
       }}>
         <button type="button" role="tab" id={id+'-tab-work'} aria-controls={id+'-work'}
           tabIndex={selected?0:-1} aria-selected={selected} onClick={()=>side.work()}>
-          <Icon name="check-square" size={16}/>批注与任务</button>
+          <Icon name={side.travel?"pencil":"check-square"} size={16}/>{side.travel?'批注'+(side.note.annotations?.length?' · '+side.note.annotations.length:''):'批注与任务'}</button>
         <button type="button" role="tab" id={id+'-tab-chat'} aria-controls={id+'-chat'}
           tabIndex={selected?-1:0} aria-selected={!selected} onClick={side.chat}>
           <Icon name="message" size={16}/>对话{busy&&<i title="正在回答" aria-label="正在回答"/>}</button>
@@ -110,7 +142,7 @@ export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactN
     </div>
     <div ref={side.mount} role="tabpanel" id={id+'-work'} aria-labelledby={id+'-tab-work'}
       className="qds-inspector" hidden={!selected}>
-      {selected&&!side.editing&&<EmptyAnnotations/>}
+      {selected&&(side.travel?<TravelAnnotations/>:!side.editing&&<EmptyAnnotations/>)}
     </div>
   </>;
 }
@@ -118,9 +150,9 @@ export function NoteSidebarHead({extra,close,busy}:{extra:ReactNode;close:ReactN
 export function ReferencePreview({value,remove}:{value:NoteReference;remove?:()=>void}){
   const side=useSidebar();
   const source=value.kind==='annotation'&&side?.note.annotations?.find(item=>item.id===value.annotationId);
-  const copy=value.kind==='annotation'?value.text:value.selection.quote;
-  const quote=value.kind==='annotation'?value.selection?.quote:undefined;
-  const label=value.kind==='annotation'?'批注':'原文';
+  const copy=value.kind==='annotation'?value.text:value.kind==='message'?value.message.quote:value.selection.quote;
+  const quote=value.kind==='annotation'?value.message?.quote||value.selection?.quote:undefined;
+  const label=value.kind==='annotation'?'批注':value.kind==='message'?'对话':'原文';
   const title=quote?copy+'\n原文「'+quote+'」':copy;
   const content=<><Icon name={value.kind==='annotation'?'pencil':'document'} size={14}/>
     <b>{label}</b><span className="qds-cite-copy"><span>{copy}</span>{quote&&<small>原文「{quote}」</small>}</span></>;
@@ -135,8 +167,8 @@ export function ReferencePreview({value,remove}:{value:NoteReference;remove?:()=
 export function SaveReply({turn}:{turn:StudioTurn}){
   const side=useSidebar();
   if(!side||!(turn.result?.work?.answer||turn.result?.shape.answer)?.trim())return null;
-  const saved=side.note.annotations?.find(a=>a.turnId===turn.id);
-  return <button type="button" className="qds-save-reply" onClick={()=>{
+  const saved=side.note.annotations?.find(a=>a.turnId===turn.id&&!a.message);
+  return <button type="button" className="qds-save-reply" title={saved?'在本篇笔记中查看':'保存到本篇的批注，可编辑、追问或回到原对话'} onClick={()=>{
     if(saved)side.work({id:'manual:'+saved.id});
     else side.work({id:'annotation',turnId:turn.id,selection:turn.reference?.selection??turn.work?.anchor});
   }}><Icon name={saved?'check':'pencil'} size={14}/>{saved?'查看批注':'存为批注'}</button>;

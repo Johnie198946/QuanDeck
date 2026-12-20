@@ -1,3 +1,4 @@
+import {ensureTripProject} from '../../../src/data/tripProject';
 import {currentVenues} from '../../../src/data/venueUpdate';
 import {DocumentImpact} from '../DocumentImpact';
 import {detachedTime} from '../../../src/data/guideRecovery';
@@ -13,7 +14,7 @@ import {planResult,studioPlaces,type StudioMode,type StudioPlace,type StudioTurn
 import {previousAdjustment} from '../../../src/data/dayReflow';
 import {withLiveCovers} from '../../../src/data/placePreview';
 import {tripBrief} from '../../../src/data/tripBrief';
-import {submitStudio,linkedGuide,updateBrief,linkStudioProject,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
+import {submitStudio,linkedGuide,updateBrief,linkStudioProject,undoFilledItinerary,undoScheduleEdit,watchStudio,studioJob,studioJobs,undoDraft,canSync} from '../../../src/data/studioStore';
 import {byItem,tripRows} from '../../../src/data/studioTable';
 import {StudioContext,tabs,type Tab,message} from './context';
 import {Explore,Inspiration,PlaceSheet,type ExploreState} from './Explore';
@@ -40,8 +41,8 @@ import './itinerary.css';
 
 const glyph:Record<Tab,IconName>={ideas:'bulb',bookings:'bed',media:'picture',body:'box',traffic:'train',guide:'bookmark',schedule:'list-bullets',explore:'map-pin',
   saved:'star',calendar:'calendar',map:'map',inspire:'picture',sources:'link'};
-const travelTabs:Tab[]=['ideas','schedule','bookings','media','calendar','map'];
-const secondary:Tab[]=['explore','saved','traffic','inspire','sources','guide'];
+const travelTabs:Tab[]=['ideas','explore','schedule','bookings','media','calendar','map'];
+const secondary:Tab[]=['saved','traffic','inspire','sources','guide'];
 const plain:Tab[]=['body','sources'];
 type Tools={openNote:(id:string)=>void;progressId?:string;openTask?:(project:string,task:string)=>void;note:KnowledgeNote;back:()=>void;formatting:FormatSource};
 
@@ -53,7 +54,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const [output,chooseOutput]=useState<{text?:string;sent?:()=>void}>();
   const studio=note.studio!,plan=note.projectTripPlan;
   const travel=studio.kind==='travel',result=planResult(studio);
-  const {toast,projectSnapshots}=useWorkdeck();
+  const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
   const [projects,chooseProject]=useState(false);
   const owner=studio.work?.owner;
   const parent=projectSnapshots.find(p=>p.project.id===owner?.project);
@@ -149,8 +150,12 @@ function StudioContent({note,back,formatting,openNote}:Tools){
   const ask=(mode:StudioMode,q:string,pics?:string[],submission?:StudioSubmission)=>{
     side.chat();
     void (async()=>{
-      const target=format?await formatting.flush():note;
+      let target=format?await formatting.flush():note;
       if(!target)throw Error('请先写下一句话。');
+      if(travel&&!submission?.workspace&&!submission?.reference&&['ideas','consult','plan','explore'].includes(mode)){
+        try{target=await ensureTripProject(target,api,refreshProjects)}
+        catch{notice('暂未关联项目，本次仅使用这篇旅行笔记。',true)}
+      }
       await submitStudio(target,mode,q,pics,undefined,submission);
     })().catch(e=>notice(message(e),true));
   };
@@ -186,6 +191,19 @@ function StudioContent({note,back,formatting,openNote}:Tools){
       selectDay(0);
     }else if(done.mode==='explore'&&done.result.shape.places.length&&['body','inspire','explore'].includes(tab))go('explore');
   },[job,jobs,studio,go,edit,tab,compact,selectDay]);
+  const filled=studio.turns.find(t=>t.id===studio.activePlanId&&t.applied&&t.fillItinerary);
+  const undoFill=filled&&studio.planning&&!studio.generated&&filled.planRevision===plan?.revision&&
+    filled.basedOnBrief===(studio.briefRevision??0);
+  const seenPlan=useRef(studio.activePlanId);
+  useLayoutEffect(()=>{
+    if(seenPlan.current===studio.activePlanId)return;
+    seenPlan.current=studio.activePlanId;
+    if(!filled)return;
+    notice('已按本次旅行填入 '+plan!.days.length+' 天行程，可在行程页撤销');
+    if(['ideas','explore','saved','schedule'].includes(tab)&&!edit&&!picker&&!sheet){
+      selectDay(0);go('schedule');
+    }
+  },[studio.activePlanId,filled,notice,plan,tab,edit,picker,sheet,selectDay,go]);
   const name=note.title||'未命名笔记';
   const latest=[...studio.turns].reverse().find(t=>t.applied);
   const items=travel?[...travelTabs,...(completed||studio.generated||studio.fromExisting||tab==='body'?['body' as const]:[]),
@@ -207,7 +225,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
     organize:(text?:string,sent?:()=>void)=>chooseOutput({text,sent}),
     brief:()=>configure(true),finish,preview:viewDraft,budget:()=>estimate(true),addMaterial:()=>adding(true),mapDay:(i:number)=>{selectDay(i);mapScope(true);go('map')},open:enter,locate:(p:StudioPlace)=>{locate(p);go('map')},
     arrange:(item:TripItem,day?:number)=>arrange({item,day}),dates:()=>arrange({}),notify:notice};
-  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={travel?null:side}>
+  return <ReceiptNote.Provider value={note}><StudioContext.Provider value={tools}><NoteSidebar.Provider value={side}>
     {output&&<Organize kind="study" note={note} text={output.text} close={()=>chooseOutput(undefined)} openNote={openNote} sent={output.sent}
       flush={format?async()=>(await formatting.flush())||note:undefined}/>}
     <section ref={panel} className="qds-work" aria-label="一起梳理与笔记" data-focus={focus||undefined} data-folded={folded||undefined} data-compact={compact||undefined}
@@ -276,6 +294,7 @@ function StudioContent({note,back,formatting,openNote}:Tools){
           </div>
           {travel&&(tab==='schedule'||tab==='calendar'||tab==='guide'||tab==='body'&&!completed||canUndo)&&<div className="qds-plan-actions">
             <button type="button" className="qds-text" onClick={()=>configure(true)}><Icon name="map-pin" size={14}/>{tripBrief(studio,plan).destination||'旅行条件'}</button>
+            {undoFill&&<button type="button" className="qds-text" onClick={()=>void undoFilledItinerary(note).then(()=>{selectDay(0);go('ideas');notice('已撤销填入，收藏和建议仍在')},e=>notice(message(e),true))}>撤销填入</button>}
             {canUndo&&before&&<button type="button" className="qds-text" onClick={()=>void undoScheduleEdit(note,before).then(()=>{restore(undefined);notice('已恢复调整前的行程')},e=>notice(message(e),true))}>撤销调整</button>}
             {scheduled&&!(completed&&tab==='body')&&<button type="button" className="qr-primary-action" onClick={finish}><Mark name="body" size={14}/>{completed?'查看文档':diff?'同步时间':studio.generated?'更新文档':'生成文档'}</button>}
           </div>}

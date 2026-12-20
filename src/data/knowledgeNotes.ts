@@ -195,7 +195,7 @@ export interface KnowledgeNote {
   readReceiptIds?: string[];
   receiptEdits?: Record<string,string>;
   receiptTodoLines?: Record<string,NoteSelection>;
-  annotations?: {id:string;at:string;text:string;selection?:NoteSelection;turnId?:string}[];
+  annotations?: {id:string;at:string;text:string;selection?:NoteSelection;turnId?:string;message?:import('./noteDiscussion').MessageQuote}[];
   commentFeedback?: Record<string,'up'|'down'>;
   commentEdits?: Record<string, NoteSelection>;
   projectWritebacks?: string[];

@@ -23,6 +23,7 @@ import { createRunWorkflow } from './run-workflow.mjs';
 import { createProjectFileAccess } from './note-project-source.mjs';
 import { planNoteSubprojects, createNoteTaskAnalyzer, intakeAttachments, previewIntakeImage, selectTaskIntakeSource } from './note-task-intake.mjs';
 import { projectResearchPrompt, relayProjectChat } from './note-project-research.mjs';
+import {travelMemoryPacket} from './note-project-research.mjs';
 import { changedTodoProgress, changedRecordProjects, changedAnalysisNotes, projectMemoryLocations, readSelectedGitOrigin, syncNotebookMemory } from './project-memory-sync.mjs';
 import { relayNoteQuestion } from './knowledge-source.mjs';
 import { createTaskWebPreview } from './task-web-preview.mjs';
@@ -1466,21 +1467,47 @@ if (ownsInstance) app.whenReady().then(async () => {
       const connection=studioConnection(reusableAgentProfiles);
       const check=input?.workspace&&workspaceSourceGuard(input.workspace,{signal,readKnowledge,project:id=>store.readProject(id)});
       check?.();
+      const readTrip=()=>readKnowledge().notes.find(n=>n.id===input.noteId&&!n.archivedAt)?.studio;
+      const studio=readTrip();
+      const trip=studio?.kind==='travel'&&!input.work&&!input.channel&&['ideas','consult','plan','explore','note'].includes(input.mode);
+      const owner=trip?studio.work?.owner:undefined;
+      const scopeRevision=studio?.membershipRevision??0;
+      const briefRevision=studio?.briefRevision??0;
+      const checkOwner=()=>{
+        if(!trip)return;
+        const current=readTrip();
+        if(current?.kind!=='travel'||current.work?.owner?.project!==owner?.project||current.work?.owner?.sub!==owner?.sub||
+          (current.membershipRevision??0)!==scopeRevision||(current.briefRevision??0)!==briefRevision||
+          owner?.sub&&!store.readProject(owner.project)?.projectPlanning?.subprojects?.some(s=>s.id===owner.sub)||
+          owner&&(!store.hasLiveProject(owner.project)||deletingProjects.has(owner.project)))
+          throw Error('旅行的关联项目已变化，请重新发送。');
+      };
+      const projectMemory=owner?travelMemoryPacket(await readQuestionProject(owner.project),owner,input.noteId):undefined;
+      checkOwner();
       const result=await composeStudio(input,{connection,signal,askAgentPermission,nativeImage,parseWorkAnswer,readCardMedia,railCache:app.getPath('userData'),
+        trip,projectMemory,
         findBrowser:()=>findBinary('ego-browser'),readAgentTravelReply,
         previousFlights:(noteId,turnId)=>readKnowledge().notes.find(n=>n.id===noteId&&!n.archivedAt)?.studio
           ?.turns.find(t=>t.id===turnId&&t.mode==='flights'&&!t.stopped&&!t.dismissed)?.result?.shape.flightCards,
         probe:photoProbe(event,input.requestId,signal),
-        current:(id,revision,starting)=>!deletedNoteQuestions.has(id) && readKnowledge().notes.some(note=>
-          note.id===id && !note.archivedAt && (!starting||note.revision===revision)),
-        assist:(request,progress,options)=>service.runtime.assist(request,progress,options),
+        current:(id,revision,starting)=>{
+          checkOwner();
+          return !deletedNoteQuestions.has(id)&&readKnowledge().notes.some(note=>
+            note.id===id&&!note.archivedAt&&(!starting||note.revision===revision));
+        },
+        assist:(request,progress,options)=>{
+          checkOwner();
+          return service.runtime.assist(request,progress,options);
+        },
         progress:studio=>{
+          if(trip&&studio.preview){try{checkOwner()}catch{return}}
           if(!event.sender.isDestroyed()) event.sender.send('knowledge-answer-progress',{
             noteId:input.noteId,requestId:input.requestId,stage:'responding',studio
           });
         },
       });
       check?.();
+      checkOwner();
       return result;
     });
   });

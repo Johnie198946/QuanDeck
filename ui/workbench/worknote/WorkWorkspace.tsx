@@ -235,7 +235,7 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
      const context=referenceContext([q?.range,...info.refs.map(r=>r.title+' · '+r.text)].filter(Boolean).join('\n'),reference);
      const workspace=prepareQuestion({area:'note',text:d.text,context,channel:d.channel,retry:d.retry,
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
-       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
+       origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!reference||!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
      const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
      if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const channel=route?.channel??(d.action?d.channel:undefined);

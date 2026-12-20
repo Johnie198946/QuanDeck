@@ -1,3 +1,4 @@
+import {sameTripOwner,tripTurns} from './tripContinuity';
 import type {TripPlan} from './tripPlan';
 import type {Studio,StudioTurn,StudioResult} from './travelStudio';
 import {clockMinutes,clockLabel,travelDay} from './travelTime';
@@ -88,11 +89,24 @@ export function tripDateChange(seed:string,current:TripBrief){
   if(original.start&&current.start&&original.start!==current.start&&/(?:19|20)\d{2}\s*[年./-]/.test(seed))
     return {before:original.start,after:current.start};
 }
+// Capture explicit corrections from the traveller's own messages. A day
+// allocated to a single activity or a flight leg isn't a new trip duration.
 export function tripBrief(studio:Studio,plan?:TripPlan){
-  const info=studio.trip??suggestBrief(studio.seed);
+  const info=studio.trip?{...studio.trip}:suggestBrief(studio.seed);
   if(!studio.trip){
     const area=studio.turns.find(t=>t.id===studio.activePlanId)?.result?.shape.area;
     if(area?.trim())info.destination=area.trim();
+  }
+  for(const t of tripTurns(studio)){
+    const q=t.question;
+    if(q===studio.seed||/比如|举例|假如|如果|可能|要不要|还是|[?？]|不去|不想|改天|改签/.test(q))continue;
+    const duration=/(?:待|玩|留在|一共|全程|总共|总计|旅行|出游|改为|改成|行程|共|^)\s*[0-9一二两三四五六七八九十]{1,3}\s*(?:天|日游)/u.test(q);
+    const range=/\d{1,2}\s*[月./-]\s*\d{1,2}\s*[日号]?\s*(?:到|至|[-~—～])\s*\d/.test(q);
+    if(!duration&&!range)continue;
+    const parsed=suggestBrief(q,new Date(t.at));
+    if(!parsed.days)continue;
+    if(!info.days||!studio.trip&&!studio.dates)info.days=parsed.days;
+    if(range&&parsed.start&&!studio.trip?.start&&!studio.dates)info.start=parsed.start;
   }
   const start=plan?.schedule?.startDate||studio.dates?.start||info.start;
   const days=plan?.days.length||studio.dates?.days||info.days;
@@ -105,6 +119,8 @@ export const nextProposal=(studio:Studio)=>{
   return t?.result?t:t&&{...t,result:t.candidates};
 };
 export function checkProposal(studio:Studio,plan:TripPlan|undefined,turn:StudioTurn){
+  if(!sameTripOwner(studio,turn))return '关联项目已变化，请在当前项目重新排。';
+  if(turn.selectedKeys&&JSON.stringify(turn.selectedKeys)!==JSON.stringify(studio.favorites))return '想去清单已更改，请按最新收藏重新排。';
   const r=turn.result,s=r?.shape;
   if(r?.planning&&r.shape.days.length!==r.planning.total)
     return '已排好 '+r.shape.days.length+' / '+r.planning.total+' 天，全部排好后可采用。';
