@@ -78,6 +78,7 @@ export function Evidence({item}:{item:TripItem}){
 function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?:TripItem;i:number;day:number;onFocus?:()=>void;active?:boolean;traffic?:boolean}){
   const {arrange,places,open,chooseLeg,entries}=useStudio();
   const row=entries.get(item);
+  const text=row?.body??item.body;
   const p=places.find(p=>p.key===item.journey?.placeKey),time=item.visitTime,j=item.journey;
   const end=time&&clockLabel(clockMinutes(time.start)+time.minutes);
   const transit=j&&j.mode!=='visit';
@@ -98,7 +99,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
         {item.reviewAddress&&<small className="qds-risk">地址已更新，请核对步行时间和营业时段</small>}
         {item.reviewTime&&<small className="qds-risk">时间有变，请复核原备注和费用</small>}
         {transit&&<span className="qds-leg">{modeName[j.mode]}　{[j.from,j.to].filter(Boolean).join(' → ')}</span>}
-        {item.body&&<p>{item.body}</p>}
+        {text&&<p>{text}</p>}
         {row?.fare&&<small>{row.fare}{row.price?.source&&<>　<a href={row.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a></>}</small>}
         <div className="qds-actions">
           {onFocus&&<button type="button" className="qds-text" aria-label={'地图定位 '+item.title} onClick={onFocus}><Icon name="map-pin" size={13}/>定位</button>}

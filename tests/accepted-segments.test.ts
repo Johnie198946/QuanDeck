@@ -11,6 +11,7 @@ import {currentVenues} from '../src/data/venueUpdate';
 import {previousAdjustment} from '../src/data/dayReflow';
 import {recordDaily} from '../src/data/dailyCosts';
 import {checkedService,budgetFor} from '../src/data/studioBudget';
+import {exportStudio} from '../src/data/studioExport';
 import {tripRows} from '../src/data/studioTable';
 import type {KnowledgeNote} from '../src/data/knowledgeNotes';
 import {planFromResult,studioPlaces,type Studio,type StudioTurn,type StudioResult,type JourneyRow} from '../src/data/travelStudio';
@@ -69,8 +70,9 @@ function proposed():StudioResult{
   const visit=proposed(),d=visit.shape.days[0],e=d.events[1];
   visit.shape.profiles[0].sources='o';
   visit.shape.profiles[0].fee='成人三小时750日元，成人全天1500，17:00后成人500，儿童400';
+  e[6]='营业到晚上。为在馆休息至14:45，选择成人一日券。';
   e[1]='13:30';e[10]='成人一日券1,500日元';
-  d.events.push(['13:30','14:45','visit','馆内休息','东城公园','东城公园','同票','','','plan','','']);
+  d.events.push(['13:30','14:45','visit','馆内休息','东城公园','东城公园','使用一日券休息；馆内没有餐饮。','','','plan','','']);
   visit.budget={prices:[{i:0,k:1,key:'d1_2',category:'ticket',day:visit.shape.start,label:'东城公园',source:visit.shape.sources[0][2],
     low:750,high:750,currency:'JPY',unit:'person',note:'普通成人3小时票，未超过时限'}],missing:[],passes:[]};
   const itinerary=planFromResult(visit),rest=itinerary.days[0].items[2];
@@ -81,7 +83,26 @@ function proposed():StudioResult{
   assert.equal(visit.budget.prices[0].high,750);
   rest.visitTime!.minutes=30;
   assert.equal(rate()?.low,750);
+  const studio={kind:'travel',seed:'三天',activePlanId:'t',favorites:[],turns:[{id:'t',result:visit}]} as unknown as Studio;
+  const note={title:'实测',body:'',studio,projectTripPlan:itinerary} as KnowledgeNote;
+  const detail=()=>tripRows(note).rows.filter(r=>!r.i).map(r=>r.body).join(' ');
+  assert.match(detail(),/11:00–14:00 在馆共 180 分钟/);
+  assert.match(detail(),/共用 3 小时票，计划 14:00 前离馆。馆内没有餐饮。/);
+  assert.match(detail(),/营业到晚上/);
+  assert.doesNotMatch(detail(),/一日券|14:45/);
+  for(const format of ['csv','html','md'] as const){
+    const out=exportStudio(note,format);
+    assert.match(out,/在馆共 180 分钟/);
+    assert.doesNotMatch(out,/为在馆休息至14:45|使用一日券休息/);
+  }
+  assert.match(rest.body,/一日券/);
+  const saved=rest.body;
+  rest.body='使用一日券休息；我自己订的票。';
+  assert.match(detail(),/使用一日券休息；我自己订的票/);
+  rest.body=saved;
   rest.visitTime!.minutes=31;
+  assert.match(detail(),/181 分钟.+一日券/);
+  assert.doesNotMatch(detail(),/14:45/);
   assert.equal(rate()?.low,1500);
   visit.shape.profiles[0].sources='s2';
   assert.equal(rate(),undefined);

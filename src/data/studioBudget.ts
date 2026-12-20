@@ -120,6 +120,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
   const stale=!!result&&(start||'')!==(result.shape.start||'');
   const items=new Map<string,TripItem>();
   const prices:QuotedExpense[]=[],missing:Expense[]=[];
+  const remarks=new Map<string,string>();
   const availableRails=new Map<string,QuotedExpense>();
   const manualDays=new Set<string>();
   let allRails=0;
@@ -210,6 +211,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
       missing.push({key:p.key,category:p.category,i:p.i,k:p.k,day:p.day,label:p.label,lead:stay.issue,leadUrl:p.source});
       continue;
     }
+    stay?.remarks?.forEach((text,key)=>remarks.set(key,text));
     prices.push(stay?.price||p);
     if(ride?.mode==='train'&&p.category==='ride'&&p.unit==='person'&&p.low>0&&p.source&&
         !/通票|联票|通し|套票|一票|已付|已含|不另|合并|往返|不重复|含在|周游|PASS/i.test(ride.fare)){
@@ -292,7 +294,7 @@ export function budgetFor(plan?:TripPlan,result?:StudioResult){
     });
     return [{...pass,...highest,windows,details,single:total}];
   });
-  return {stale,prices,missing,daily,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
+  return {stale,prices,missing,daily,remarks,totals:sumExpenses(prices),passes,railCount:availableRails.size,datedRails,allRails};
 }
 
 

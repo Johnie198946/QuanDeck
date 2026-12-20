@@ -507,7 +507,7 @@ export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<ty
     const quote=ledger?.prices.find(expenseMatches(r,i,result));
     const warning=ledger?.missing.find(expenseMatches(r,i,result))?.lead;
     const fare=quote?money(quote)+' / '+priceBasis[quote.unit]:warning?.includes('超过原票')?warning:j?.fare;
-    return [range,r.title,transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',r.body,fare,j?.backup&&'备选 · '+j.backup].filter(Boolean).join('  ');
+    return [range,r.title,transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??r.body,fare,j?.backup&&'备选 · '+j.backup].filter(Boolean).join('  ');
   }),...ledger?.prices.filter(x=>x.i===i&&dailyExpense(x)).map(x=>
     expenseType[x.category]+'参考 · '+money(x)+' / '+priceBasis[x.unit]+' · '+x.note)??[],
     food&&'餐饮 · '+food,base&&'落脚 · '+base,tip&&'提醒 · '+tip].filter(Boolean).join('\n\n');

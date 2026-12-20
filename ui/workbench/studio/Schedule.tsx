@@ -94,6 +94,7 @@ function AgendaItem({item,index,reading,previous}:{item:TripItem;index:number;re
   const photos=tripPhotos(place,item);
   const when=visitWindow(item).split('–');
   const quote=entries.get(item),notice=reading&&legNotice(item,previous);
+  const text=quote?.body??item.body;
   const url=reading&&directions(item);
   const [details,toggle]=useState(false);
   const leg=move&&trip.from&&trip.to?trip.from+' → '+trip.to:item.title;
@@ -105,7 +106,7 @@ function AgendaItem({item,index,reading,previous}:{item:TripItem;index:number;re
         {place&&photos.length?<span className="qds-visual"><Picture photos={photos} alt={move?place.name+' · 到达处':place.name}/></span>:
           <span className="qds-mode" data-color={colorFor(item)}><Icon name={iconFor(item)} size={17}/></span>}
         <span className="qds-slot-title"><b>{leg}</b>
-          <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):item.body||place?.summary}</small>
+          <small>{move?[item.title,trip.basis==='plan'?'建议时段':trip.basis==='dated'?'有日期来源':'参考时刻'].join(' · '):text||place?.summary}</small>
           {reading&&quote?.fare&&<small className="qds-slot-cost">{quote.fare}</small>}
         </span>
       </button>
@@ -114,7 +115,7 @@ function AgendaItem({item,index,reading,previous}:{item:TripItem;index:number;re
         <button type="button" className="qds-icon" title="调整日程" aria-label={'调整 '+item.title} onClick={()=>arrange(item,index)}><Icon name={move?'pencil':'calendar'} size={15}/></button>}
     </div>
     {reading&&details&&<div className="qds-slot-more">
-      {item.body&&<p>{item.body}</p>}
+      {text&&<p>{text}</p>}
       {quote?.fare&&<p>{quote.fare} {quote.price?.source&&<a href={quote.price.source} rel="noreferrer" target="_blank">费用依据 ↗</a>}</p>}
       <Evidence item={item}/>
       <div className="qds-actions">

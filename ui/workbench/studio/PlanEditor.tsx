@@ -45,7 +45,7 @@ export function PlanEditor(props:EditorProps){
 }
 function EntryForm({item,initialDay,close,applied,children}:EditorProps&{children?:ReactNode}){
   const {note,plan,places,selectDay,notify,ask,busy,day:currentDay}=useStudio();
-  const {range}=useStudio();
+  const {range,entries}=useStudio();
   const first=range.start;
   const today=localToday();
   const setting=!item;
@@ -66,7 +66,11 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const requested=enteredClock(inputTime);
   const [locked,lock]=useState(!!item?.timeLocked),[keepOrder,order]=useState(true);
   const [addressChecked,checkAddress]=useState(false);
-  const [body,edit]=useState(item?.body||'');
+  // Show the current ticket terms but don't freeze generated text as a
+  // handwritten note when the only edit was a change of time or duration.
+  const [draftBody,edit]=useState<string>();
+  const body=draftBody??item?.body??'';
+  const shownBody=draftBody??(item&&entries.get(item)?.body)??body;
   const [title,name]=useState(item?.title||'');
   const ride=item?.journey&&item.journey.mode!=='visit'?item.journey:undefined;
   const [mode,method]=useState<JourneyMode>(ride?.mode??'train');
@@ -148,6 +152,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
         }
         if(adjusted.journey){
           const j=adjusted.journey={...adjusted.journey};
+          if(!ride&&draftBody!==undefined&&body!==item.body)j.customDetail=true;
           if(amount.trim()!==''){
             if(!Number.isFinite(+amount)||+amount<0||+amount>1e9||!/^[A-Z]{3}$/.test(currency))throw Error('请检查金额和三位币种代码。');
             j.personalFare={amount:+amount,currency,unit,...(!ride&&{category:kind})};
@@ -239,7 +244,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
             reset&&editing&&ride?<span className="qds-meta">调整后需要重新核对原班次、票价和备注。</span>:
               candidate.journey.fare&&!quote&&<span className="qds-meta">{candidate.journey.fare}　自填后优先按你的金额计算。</span>}
           </>}
-          <label>备注<textarea value={body} rows={3} onChange={e=>edit(e.target.value)} placeholder="记下想做的事…"/></label>
+          <label>备注<textarea value={shownBody} rows={3} onChange={e=>edit(e.target.value)} placeholder="记下想做的事…"/></label>
           <div className="qds-time-lock">
             {item.reviewAddress&&<label><input type="checkbox" aria-label="已核对新地址与时间" checked={addressChecked} onChange={e=>checkAddress(e.target.checked)}/>已核对新地址与时间</label>}
             <label><input type="checkbox" aria-label="锁定时间" checked={locked} onChange={e=>lock(e.target.checked)}/>锁定时间</label>

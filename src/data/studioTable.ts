@@ -28,7 +28,7 @@ export function tripRows(note:KnowledgeNote){
       const sources=j?.sources?.map(x=>x[2]).filter(publicImageLink)??[];
       const ref=service?.url||sources[0]||'';
       return {i,k,date,photo,title:day.title,item,time:t?.start,end:t?clockLabel(clockMinutes(t.start)+t.minutes):'',
-        type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:item.body,price,missing,pending,
+        type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:ledger.remarks.get(item.id)??item.body,price,missing,pending,
         basis:service?.timetable||(service?.operator?'运营方班次':service?'同日参考':j?.basis==='dated'?'有日期出处':j?.basis==='reference'?'参考':'建议'),
         fare:price?money(price)+' / '+priceBasis[price.unit]:pending?.lead?.includes('超过原票')?pending.lead:j?.fare,backup:j?.backup,sources,ref,service,connection,gap,transfer:legNotice(item,prev)?.text,
         stay:day.advice?.base,food:day.advice?.food,tip,map:directions(item),position};

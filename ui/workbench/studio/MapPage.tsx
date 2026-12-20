@@ -22,7 +22,7 @@ interface Option {day:number;item:TripItem}
 interface Stop {when?:string;point:GoogleNotePoint;day?:number;item?:TripItem;place?:StudioPlace;options?:Option[]}
 type Scope='all'|'places'|number;
 export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origin:Tab;single:boolean;keys?:string[]}){
-  const {plan,day,selectDay,places,note,go,arrange,open,studio}=useStudio();
+  const {plan,day,selectDay,places,note,go,arrange,open,studio,entries:byItem}=useStudio();
   const [scope,show]=useState<Scope>(()=>{
     if(located&&['schedule','calendar','guide','body','traffic'].includes(origin)){
       const {focusDay}=mappedVisits(plan,located.key,day);
@@ -198,7 +198,7 @@ export function MapPage({located,origin,single,keys}:{located?:StudioPlace;origi
           const place=entries[stop]?.place,photo=tripPhotos(place,item)[0];
           const href=from&&directions(item);
           const info=place?.profile,source=place?.sources.find(s=>/^https:\/\/[^\s/]+\//.test(s[2]));
-          const details=[item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
+          const details=[byItem.get(item)?.body??item.body,!from&&info?.tips].filter((v,i,a)=>v&&a.indexOf(v)===i);
           return <li key={item.id}>
             <small>{visitWindow(item)}</small>
             <button type="button" onClick={()=>{focus(stop);guide(false)}}>

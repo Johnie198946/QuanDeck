@@ -162,8 +162,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
         '<b>'+esc(item.title)+'</b>'+para(transit)+
         (info?.connection?'<small class="'+(info.connection.slack<0||info.connection.tight?'risk':'')+'">'+esc(info.connection.text)+'</small>'+
           (info.connection.alternate?'<small>'+link(info.connection.backup+' ↗',info.connection.alternate.url)+'</small>':''):'')+
-        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(item.body)+
-        (price?para(money(price)+' / '+priceBasis[price.unit]):para(j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
+        (j&&j.mode!=='visit'?para(modeName[j.mode]+'　'+[j.from,j.to].filter(Boolean).join(' → ')):'')+para(info?.body??item.body)+
+        (price?para(money(price)+' / '+priceBasis[price.unit]):para(info?.fare??j?.fare))+para(j?.backup?'备选 · '+j.backup:'')+'<div class="links">'+paths.join('')+'</div></div></section>';
     }).join('');
     const issues=alerts.filter(row=>row.day===i+1);
     const advice=[d.advice?.food,d.advice?.base,currentReminder(d,i,result)].map(para).join('');
