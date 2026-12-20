@@ -158,7 +158,15 @@ contextBridge.exposeInMainWorld('quandeckDesktop', {
   answerProjectChat: input => ipcRenderer.invoke('project-chat:ask', input),
   onTaskIntakeProgress: callback => on('note-task:progress',callback),
   onProjectChatProgress: callback => on('project-chat:progress', callback),
-  lookupFlightReferences: query => ipcRenderer.invoke('flight-reference-search', query),
+  lookupFlightReferences: async (query,progress) => {
+    if(typeof progress!=='function')return ipcRenderer.invoke('flight-reference-search',query);
+    const requestId=crypto.randomUUID();
+    const remove=on('flight-reference-progress',event=>{
+      if(event?.requestId===requestId)progress(event.card);
+    });
+    try{return await ipcRenderer.invoke('flight-reference-search',query,requestId)}
+    finally{remove()}
+  },
   prepareTravelIdeas: () => ipcRenderer.invoke('knowledge-prepare-travel-ideas'),
   composeStudio: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-studio',input)),
   loadIdeaAlbum: (input,check) => withPhotoCheck(input,check,()=>ipcRenderer.invoke('knowledge-idea-album',input)),

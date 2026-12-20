@@ -1,6 +1,8 @@
 import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
+import {createInterface} from 'node:readline';
+import {calendarUrl,readCalendar,readTimetable,timetablePages,timetableRows,timetableUrl} from './flight-schedules.mjs';
 
 const exec=promisify(execFile);
 const metros=new Map([
@@ -24,14 +26,96 @@ export function farePage(q){
   return url.href;
 }
 
-// Executed by ego-browser in a separate task space. Only read the rendered
-// fare list and its airline tooltips. No network interception or page scripts.
-async function browse(task,query,url,outbound){
-  const cards='.f-info-content';
-  const options={timeout:17500};
+// Start the fare search while reading the much smaller published schedules.
+// The extra pages are for parallel routes only and belong to this task.
+async function startSearch(task,url,other,pages,read,monthly,parallel){
+  const deadline=Date.now()+5900;
+  let stopped=false;
+  function optional(error){
+    if(/user now controls|user took (control|over)|EGO_TASK_SPACE_(USER_CONTROL|NOT_OWNED)/i.test(error.message)){
+      stopped=true;
+      throw error;
+    }
+    return null;
+  }
   async function open(page,href){
-    await page.goto(href,{timeout:6500,waitUntil:'domcontentloaded'});
+    try{
+      const {targetInfo}=await page.cdp('Target.getTargetInfo');
+      await page.cdp('Browser.setPermission',{
+        permission:{name:'geolocation'},setting:'denied',origin:new URL(href).origin,
+        browserContextId:targetInfo?.browserContextId,
+      });
+    }catch(error){optional(error)}
+    try{await page.goto(href,{timeout:2450,waitUntil:'domcontentloaded'})}
+    catch(error){
+      // Navigation can still be in progress on a slow fare site. Don't
+      // reload that search and discard the time already spent waiting.
+      if(!/timeout|timed out/i.test(error.message))throw error;
+      optional(error);
+    }
+    return page.label;
+  }
+  const fare=url?open(task.page('p1'),url).catch(optional):null;
+  const alternate=other?task.newPage().then(p=>open(p,other)).catch(optional):null;
+  const schedules=pages.map(async route=>{
+    const page=await task.newPage();
+    try{
+      const reference=open(page,route.url).then(()=>page.evaluate(read,route.date)).catch(optional);
+      let doc;
+      if(parallel){
+        const calendar=await task.newPage();
+        try{
+          const [week,month]=await Promise.all([reference,monthly(calendar,route,reference,open,deadline).catch(optional)]);
+          doc=week?.rows?.length?week:month;
+        }finally{if(!stopped)await calendar.close().catch(optional)}
+      }else{
+        doc=await reference;
+        if(!stopped&&doc?.zones?.length===2&&Object.keys(doc.durations||{}).length)
+          doc=await monthly(page,route,doc,open,deadline);
+      }
+      if(doc?.rows?.length)console.log('QUANDECK_PART '+JSON.stringify(doc));
+      return doc;
+    }catch(error){return optional(error)}
+    finally{if(!stopped)await page.close().catch(optional)}
+  });
+  const [primary,second,...documents]=await Promise.all([fare,alternate,...schedules.map(p=>p.catch(optional))]);
+  return {primary,second,documents:documents.filter(Boolean)};
+}
+
+// Executed by Ego Lite. Only read the rendered fare list and its tooltips.
+async function browse(task,query,url,outbound,label,started,alternate){
+  const cards='.f-info-content';
+  const options={timeout:23500};
+  async function open(page,href){
+    if(!started)await page.goto(href,{timeout:6500,waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!document.querySelector('.f-info-content .flight-info[aria-label]'),undefined,options);
+  }
+  // The city search can render only the top three rows even when the form
+  // already names a particular airport. Use its visible airport filter to
+  // bring a requested secondary airport into the list before matching it.
+  async function airportFilter(page,port){
+    const region='[data-testid="filter_airport"]';
+    const check=region+' [role="checkbox"]';
+    const find=()=>page.evaluate(({check,port})=>{
+      const matches=[...document.querySelectorAll(check)].map((node,i)=>({node,i}))
+        .filter(({node})=>node.innerText.split('\n')[0].trim()===port&&node.ariaChecked==='false');
+      if(matches.length!==1)return;
+      const {node,i}=matches[0];
+      return {i,hidden:node.ariaHidden==='true'||!node.offsetWidth};
+    },{check,port});
+    let target=await find();
+    if(target?.hidden){
+      await page.click('loc=css:'+region+' .filter-header [role="button"][aria-label="顯示更多"]',{timeout:1000});
+      await page.waitForFunction(({check,i})=>{
+        const node=document.querySelectorAll(check)[i];
+        return node?.ariaHidden!=='true'&&!!node?.offsetWidth;
+      },{check,i:target.i},{timeout:900});
+      target=await find();
+    }
+    if(!target||target.hidden)return;
+    await page.click('loc=css:'+check+' >> nth='+target.i,{timeout:1100});
+    await page.waitForFunction(code=>[...document.querySelectorAll('.f-info-content .flight-info')]
+      .some(el=>el.innerText.includes(code)),port,{timeout:1450});
   }
   async function list(page,earlier){
     const results=await page.evaluate(({adults,cabin,earlier})=>{
@@ -48,6 +132,11 @@ async function browse(task,query,url,outbound){
         const info=row.querySelector('.flight-info');
         if(!info?.offsetWidth||row.querySelectorAll('.flight-info').length!==1)return [];
         const airline=info.querySelector('[data-testid="flights-name"]');
+        const marks=[...info.querySelectorAll('img')].flatMap(img=>{
+          const code=img.src.match(/^https:\/\/static\.tripcdn\.com\/packages\/flight\/airline-logo\/latest\/airline_logo\/[123]x\/([a-z0-9]{2})\.webp(?:\?|$)/i)?.[1];
+          return code?[code.toUpperCase()]:[];
+        });
+        const carrier=marks.length&&new Set(marks).size===1?marks[0]:undefined;
         const [first,last]=info.querySelectorAll('[data-testid^="flight-time-"]');
         const port=el=>el?.closest('[role="textbox"]')?.innerText.match(/\b[A-Z]{3}\b/)?.[0];
         const at=el=>el?.dataset.testid.match(/(\d{4}-\d\d-\d\d) (\d\d:\d\d)/)?.slice(1).join('T');
@@ -56,7 +145,7 @@ async function browse(task,query,url,outbound){
         const stops=info.querySelector('[data-testid="stopInfoText"]');
         const stop=stops?.innerText.trim();
         const price=row.querySelector('.select-area-price')?.ariaLabel?.match(/^(來回|單程)價格為HK\$([\d,]+(?:\.\d+)?)$/);
-        return [{index,from:port(first),to:port(last),airline:airline?.innerText.trim().slice(0,90),
+        return [{index,from:port(first),to:port(last),carrier,airline:airline?.innerText.trim().slice(0,90),
           departure:at(first),arrival:at(last),minutes,stop,round:price?.[1]==='來回',
           total:price?Number(price[2].replaceAll(',','')):undefined}];
       });
@@ -94,27 +183,50 @@ async function browse(task,query,url,outbound){
     }catch{ /* A missing tooltip cannot establish a flight number. */ }
     return row;
   }
-  const first=task.page('p1');
+  const first=task.page(label);
   if(!outbound){
     await open(first,url);
+    // A single result can be a temporary first paint. The independent
+    // quote page must still be used even if no second row appears here.
+    if(query.returnDate)await first.waitForFunction(
+      ()=>document.querySelectorAll('.f-info-content .flight-info[aria-label]').length>1,
+      undefined,{timeout:650}).catch(()=>{});
     const available=await list(first);
-    // Cover another airport and carrier before more times on the same route.
-    const selected=[];
-    for(const key of [r=>r.from+r.to,r=>r.airline,r=>r.from+r.to+r.departure+r.airline]){
-      for(const row of available){
-        if(selected.length>=(query.returnDate?2:4))break;
-        if(!selected.some(prev=>key(prev)===key(row)))selected.push(row);
+    if(!available.length){
+      const filter=new URL(url).searchParams;
+      for(const code of [filter.get('aairport'),filter.get('dairport')]){
+        if(!code)continue;
+        await airportFilter(first,code);
+        const filtered=await list(first);
+        if(filtered.length)return filtered;
       }
     }
-    return selected;
+    return available;
   }
   // Trip.com shows the matched return prices only after choosing an outbound
   // on the public first-leg list. Never activate a return/fare/booking button.
   const page=first;
-  const rows=await list(first);
+  if(alternate)await page.waitForFunction(()=>!!document.querySelector('.f-info-content .flight-info[aria-label]'),
+    undefined,{timeout:2200});
+  let rows=await list(first);
+  if(alternate){
+    // Use this page's own verified rows. The two lists can arrive at
+    // different times, with different ordering or even different airports.
+    const {pair,skip}=alternate;
+    const eligible=r=>r.from!==skip.from||r.to!==skip.to||r.departure!==skip.departure||
+      r.arrival!==skip.arrival||r.airline!==skip.airline;
+    const target=r=>r.from===pair.from&&r.to===pair.to&&eligible(r);
+    if(!rows.some(target)&&(pair.from!==skip.from||pair.to!==skip.to)){
+      await airportFilter(first,pair.to!==skip.to?pair.to:pair.from);
+      rows=await list(first);
+    }
+    const choice=rows.find(target)||rows.find(eligible);
+    if(!choice)return [];
+    outbound=[choice];
+  }
   const details=[];
   // Finish over the departure that opens the return list.
-  for(const bound of outbound.slice().reverse()){
+  for(const bound of outbound.slice(0,3).reverse()){
     const same=rows.find(r=>r.from===bound.from&&r.to===bound.to&&r.airline===bound.airline&&
       r.departure===bound.departure&&r.arrival===bound.arrival);
     details.unshift(same?await identify(page,same):bound);
@@ -137,10 +249,10 @@ async function browse(task,query,url,outbound){
       .catch(()=>{});
     const available=await list(page,same);
     const returns=available.slice(0,1);
-    if(available.length>1){
-      // Include a different part of the day when fares tie.
-      const tied=available.filter(row=>row.total===available[0].total);
-      returns.push(tied.length>1&&!query.rank?tied.at(-1):available[1]);
+    const others=available.filter(row=>row.departure!==returns[0]?.departure||row.airline!==returns[0]?.airline);
+    if(others.length){
+      const tied=others.filter(row=>row.total===returns[0].total);
+      returns.push(tied.length&&!query.rank?tied.at(-1):others[0]);
     }
     for(const row of returns)await identify(page,row);
     same.returns=returns;
@@ -199,8 +311,11 @@ export function flightCards(query,rows,returns,checkedAt){
     const leg=bound(row,query.from,query.to,query.date,query.nonstop);
     if(!leg)return;
     const {from,to,departure,arrival}=row;
+    const scheduled=row.timetable===timetableUrl(from,to)||row.timetable===calendarUrl(from,to);
+    const source=scheduled?row.timetable:row.airportPair?farePage({...query,from:[from],to:[to]}):sourceUrl;
     const options=[];
-    if(!query.returnDate)options.push({price:row});
+    if(scheduled)options.push({});
+    else if(!query.returnDate)options.push({price:row});
     else for(const price of returns?.[i]||[]){
       const back=bound(price,[to],[from],query.returnDate,query.nonstop);
       if(leg.segments&&back?.segments&&price.departure>=arrival)options.push({price,back});
@@ -209,54 +324,196 @@ export function flightCards(query,rows,returns,checkedAt){
     for(const {price,back} of options){
       const key=from+to;
       if(!groups.has(key))groups.set(key,{kind:'flights',from,to,date:query.date,returnDate:query.returnDate,
-        adults:query.adults,cabin:query.cabin,directOnly:query.nonstop,checkedAt,sourceUrl,offers:[]});
+        adults:query.adults,cabin:query.cabin,directOnly:query.nonstop,checkedAt,sourceUrl:source,offers:[]});
       const quoted=price&&price.round===!!query.returnDate&&Number.isFinite(price.total)&&price.total>0;
       groups.get(key).offers.push({airline:row.airline.slice(0,90),flightNumber:leg.segments?.map(s=>s.number).join(' / '),
         departure,arrival,...leg,durationMinutes:duration(row.minutes),
         ...back&&{returnSegments:back.segments,returnDurationMinutes:duration(price.minutes)},
-        ...!price&&{priceBasis:'仅核实去程时刻'},
-        ...quoted&&{price:price.total,currency:'HKD',priceBasis:query.adults+' 人'+(back?'往返':'单程')+'总价'},sourceUrl});
+        ...!price&&{priceBasis:scheduled?'计划时刻 · 余票待核实':'仅核实去程时刻'},
+        ...quoted&&{price:price.total,currency:'HKD',priceBasis:query.adults+' 人'+(back?'往返':'单程')+'总价'},sourceUrl:source});
     }
   });
   return [...groups.values()];
 }
 
+// For the first screen prefer different airports, airlines and parts of the
+// day. A second fare for the same flight does not count as a second departure.
+export function departures(rows,limit=60){
+  const unique=[];
+  for(const row of rows){
+    if(!row?.departure||!row.arrival||!row.airline)continue;
+    if(unique.some(r=>r.from===row.from&&r.to===row.to&&
+      (r.number&&r.number===row.number||r.departure===row.departure&&r.arrival===row.arrival&&
+        (r.airline===row.airline||!!r.timetable!==!!row.timetable))))continue;
+    unique.push(row);
+  }
+  const chosen=[];
+  for(const key of [r=>r.from+r.to,r=>r.airline,r=>Math.floor(Number(r.departure.slice(11,13))/6),r=>r]){
+    for(const row of unique){
+      if(!chosen.some(r=>key(row)===key(r)))chosen.push(row);
+      if(chosen.length===limit)return chosen;
+    }
+  }
+  return chosen;
+}
+
+function fallbackCards(query,schedules){
+  return flightCards(query,departures(schedules),undefined,new Date().toISOString());
+}
+
+// Either airport can produce its timetable or paired fare first. CLI builds
+// with buffered output are supported by reading the final snapshot as well.
+async function readRound(pending,partial,signal){
+  if(!partial||!pending.child)return pending;
+  const readers=[pending.child.stdout,pending.child.stderr].filter(Boolean).map(input=>{
+    const reader=createInterface({input,crlfDelay:Infinity});
+    reader.on('line',line=>{
+      if(signal?.aborted||!line.startsWith('QUANDECK_PART '))return;
+      let part;
+      try{part=JSON.parse(line.slice('QUANDECK_PART '.length))}catch{return}
+      try{partial(part)}catch{ /* A stale preview cannot replace the checked final receipt. */ }
+    });
+    return reader;
+  });
+  try{return await pending}finally{for(const reader of readers)reader.close()}
+}
+
+function pairedCards(query,list,schedules,firstBatch,[main,alternate]){
+  const details=new Map(firstBatch.map((row,i)=>[row,main?.[i]]));
+  const extra=alternate?.[0];
+  const combined=list.slice();
+  if(bound(extra,query.from,query.to,query.date,query.nonstop)){
+    const existing=list.find(r=>r.from===extra.from&&r.to===extra.to&&r.airline===extra.airline&&
+      r.departure===extra.departure&&r.arrival===extra.arrival);
+    if(!existing)combined.push(extra);
+    if(!details.get(existing)?.returns?.length)details.set(existing||extra,extra);
+  }
+  const ready=combined.filter(row=>details.get(row)?.number||details.get(row)?.returns?.length||!query.returnDate&&row.total);
+  const options=departures([...ready,...schedules,...combined]);
+  const rows=options.map(row=>{
+    const detail=details.get(row);
+    const number=detail?.number||row.number||publishedNumber(row,schedules);
+    return {...row,number,connection:detail?.connection,airportPair:!!detail?.returns?.length&&detail===alternate?.[0]};
+  });
+  return flightCards(query,rows,options.map(row=>details.get(row)?.returns),new Date().toISOString());
+}
+
+// A fare can arrive without a tooltip while the website reorders its rows.
+// Retain a known number only for a unique match, never by row position.
+function publishedNumber(row,schedules){
+  if(row.stop!=='直航'||!/^[A-Z0-9]{2}$/.test(row.carrier))return;
+  const matches=schedules.filter(s=>s.number.startsWith(row.carrier)&&s.from===row.from&&s.to===row.to&&
+    s.departure===row.departure&&s.arrival===row.arrival&&s.minutes===row.minutes);
+  if(matches.length===1)return matches[0].number;
+}
+const stamp=marker=>'console.log("'+marker+' "+JSON.stringify(result));';
+const js=JSON.stringify;
+
 export async function egoFlights(query,{binary,signal,progress,run=exec}){
   signal?.throwIfAborted();
   const space='QuanDeck 航班 '+randomUUID();
   const url=farePage(query);
+  const pages=timetablePages(query);
+  // Trip.com only pairs a return against one selected departure per page.
+  // A second independent list allows two different departures to be priced.
+  const other=query.returnDate?(pages[1]?farePage({...query,from:[pages[1].from],to:[pages[1].to]}):url):undefined;
   const invoke=(script,timeout,stop)=>run(binary,['nodejs','-e',script],{timeout,signal:stop,maxBuffer:384*1024,windowsHide:true});
-  async function search(outbound){
-    const script='const task=await '+(outbound?'useTaskSpace':'createTaskSpace')+'('+JSON.stringify(space)+');\n'+
-      'const rows=await ('+browse.toString()+')(task,'+JSON.stringify(query)+','+JSON.stringify(url)+','+JSON.stringify(outbound)+');\n'+
-      'console.log("QUANDECK_FLIGHTS "+JSON.stringify(rows));';
-    const {stdout,stderr}=await invoke(script,outbound?14500:22000,signal);
-    const line=[stdout,stderr].join('\n').split(/\r?\n/).find(l=>l.startsWith('QUANDECK_FLIGHTS '));
-    const rows=line&&JSON.parse(line.slice('QUANDECK_FLIGHTS '.length));
-    if(!Array.isArray(rows))throw Error('没有可读取的列表');
-    return rows;
-  }
-  try{
-    let rows=await search();
+  const resume='const task=await useTaskSpace('+js(space)+');\n';
+  let handedOff=false;
+  async function round(script,marker,timeout,partial){
     signal?.throwIfAborted();
-    const first=flightCards(query,rows,undefined,new Date().toISOString());
-    if(!first.length)return {cards:[],url,message:'此页未找到符合条件的'+(query.nonstop?'直飞':'')+'班次，可在来源页核对。'};
-    progress?.(first);
-    let returns;
     try{
-      const details=await search(rows);
-      rows=rows.map((r,i)=>({...r,number:details[i]?.number,connection:details[i]?.connection}));
-      if(query.returnDate)returns=details.map(d=>d.returns);
-    }catch{signal?.throwIfAborted()}
+      const {stdout,stderr}=await readRound(invoke(script+stamp(marker),timeout,signal),partial,signal);
+      if(/\buser_control\b|\buser now controls\b/i.test([stdout,stderr].join('\n'))){
+        handedOff=true;
+        throw Error('浏览器已交还');
+      }
+      const line=[stdout,stderr].join('\n').split(/\r?\n/).find(l=>l.startsWith(marker+' '));
+      if(!line)throw Error('没有可读取的列表');
+      return JSON.parse(line.slice(marker.length+1));
+    }catch(e){
+      if(/user now controls|user took (control|over)|EGO_TASK_SPACE_(USER_CONTROL|NOT_OWNED)/i.test([e.stderr,e.stdout,e.message].join('\n')))handedOff=true;
+      throw e;
+    }
+  }
+  let preview=[];
+  try{
+    // The weekly site normally opens a week or two ahead. Outside that
+    // window overlap the month and week reads. This is only a scheduling
+    // hint: every departure still has to match the requested calendar day.
+    const away=(Date.parse(query.date+'T12:00Z')-Date.now())/86400000;
+    const parallelCalendar=away<7||away>14;
+    const schedule=(fare,alternate,routes)=>'('+startSearch.toString()+')(task,'+js(fare)+','+
+      js(alternate)+','+js(routes)+','+readTimetable.toString()+','+readCalendar.toString()+','+parallelCalendar+')';
+    const setup='const task=await createTaskSpace('+js(space)+');\n'+
+      'const result=await '+schedule(url,other,parallelCalendar?pages.slice(0,1):pages)+';';
+    const byAirport=new Map();
+    function receive(doc){
+      const rows=timetableRows(query,[doc]);
+      if(!rows.length||byAirport.has(doc.url))return;
+      byAirport.set(doc.url,rows);
+      preview=fallbackCards(query,[...byAirport.values()].flat());
+      progress?.(preview);
+    }
+    const initial=await round(setup,'QUANDECK_SCHEDULE',9500,receive);
     signal?.throwIfAborted();
-    const cards=flightCards(query,rows,returns,new Date().toISOString());
-    const incomplete=query.returnDate&&cards.some(c=>c.offers.some(o=>!o.returnSegments));
-    return {cards,url,message:incomplete?'未配到返程的班次只显示去程时刻。':''};
+    for(const doc of initial.documents||[])receive(doc);
+
+    // Both sources are already loading. The first round terminates as soon
+    // as timetables are readable, without waiting for Trip.com's fare feed.
+    const open=resume+'const browse='+browse.toString()+';\nconst query='+js(query)+',url='+js(url)+';\n';
+    const listing='browse(task,query,url,undefined,"p1",'+!!initial.primary+')';
+    // Reuse the two freed timetable slots for the other airport while
+    // Trip.com is still loading. Never hold more than four search pages.
+    const invokeList=open+'const result=await '+(parallelCalendar&&pages[1]?
+      'Promise.all(['+listing+','+schedule(null,null,[pages[1]])+']).then(([rows,extra])=>({rows,extra}))':listing)+';';
+    const result=await round(invokeList,'QUANDECK_FLIGHTS',28000,receive);
+    signal?.throwIfAborted();
+    for(const doc of result.extra?.documents||[])receive(doc);
+    const schedules=[...byAirport.values()].flat();
+    const raw=result.rows||result;
+    const list=departures(raw.filter(r=>bound(r,query.from,query.to,query.date,query.nonstop))
+      .map(r=>r.number?r:{...r,number:publishedNumber(r,schedules)}));
+    if(!list.length)return {cards:preview,url,message:preview.length?'仅查到计划班次，余票和价格待核实。':
+      '此页未找到符合条件的'+(query.nonstop?'直飞':'')+'班次，可在来源页核对。'};
+    // A fare list without flight numbers must not take a known number off
+    // the screen while we are still checking its tooltip and paired return.
+    preview=fallbackCards(query,query.returnDate?[...list.filter(r=>r.number),...schedules,...list]:[...list,...schedules]);
+    progress?.(preview);
+
+    const next=pages[1]?list.findIndex(r=>r.from===pages[1].from&&r.to===pages[1].to):1;
+    const parallel=!!other&&/^p\d+$/.test(initial.second)&&initial.second!=='p1';
+    // Don't hover unrelated rows before the return lookup when their
+    // flight numbers are already available from a published timetable.
+    const firstBatch=list.filter((_,i)=>!parallel||list.length===1||i!==next)
+      .slice(0,query.returnDate&&schedules.length?1:3);
+    const runs=['browse(task,query,url,'+js(firstBatch)+',"p1",true)'];
+    if(parallel){
+      const skip=firstBatch[0];
+      const pair=pages.find(p=>p.from!==skip.from||p.to!==skip.to)||pages[0];
+      runs.push('browse(task,query,'+js(other)+',[],'+js(initial.second)+',true,'+js({pair,skip})+')');
+    }
+    const detailScript=open+'const result=await Promise.all(['+runs.join(',')+'].map(async(job,index)=>{'+
+      'const rows=await job.catch(()=>[]);if(rows.length)console.log("QUANDECK_PART "+JSON.stringify({index,rows}));return rows}));';
+    const staged=[];
+    const details=await round(detailScript,'QUANDECK_DETAILS',14500,part=>{
+      if(![0,1].includes(part?.index)||!Array.isArray(part.rows)||!part.rows[0]?.returns?.length)return;
+      staged[part.index]=part.rows;
+      preview=pairedCards(query,list,schedules,firstBatch,staged);
+      progress?.(preview);
+    });
+    signal?.throwIfAborted();
+    const cards=pairedCards(query,list,schedules,firstBatch,details);
+    const offers=cards.flatMap(c=>c.offers);
+    const incomplete=query.returnDate&&offers.some(o=>!o.returnSegments);
+    const message=offers.length===1?'仅查到一个符合条件的方案。':
+      incomplete?'未配到返程的班次只显示去程时刻。':'';
+    return {cards,url,message};
   }catch{
     signal?.throwIfAborted();
-    return {cards:[],url,message:'Ego Lite 暂时无法读取航班列表，请打开来源页核对或重试。'};
+    return {cards:preview,url,message:handedOff?'Ego Lite 已交还浏览器控制权，查询已停止。':
+      preview.length?'已保留查到的班次，其余报价暂时无法核实。':'Ego Lite 暂时无法读取航班列表，请打开来源页核对或重试。'};
   }finally{
-    // Cancellation of a lookup must not close any pre-existing user tabs.
-    await invoke('const task=await useTaskSpace('+JSON.stringify(space)+');await task.finish({keep:[]});',3000).catch(()=>{});
+    if(!handedOff)await invoke(resume+'await task.finish({keep:[]});',3000).catch(()=>{});
   }
 }

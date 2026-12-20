@@ -106,6 +106,7 @@ export interface JourneyDetail {
 }
 interface TravelDay {name:string;base:string;food:string;tip:string;events:JourneyRow[]}
 export interface StudioShape {
+  flightPreference?:import('./flightChoices').FlightPreference;
   flightCards?:import('./receiptFlightResults').AgentFlightCard[];
   answer:string; title:string; area:string; document:string; assumptions:string[]; check:string[];
   sources:TravelSource[]; places:TravelPlaceRow[]; profiles:TravelProfile[];

@@ -5,6 +5,7 @@ import {FlightOptionRow} from './FlightOptionRow';
 import {FlightSegments} from './FlightSegments';
 import {durationText,fareText} from './flightItinerary';
 import type {ReceiptFlightOption,ReceiptFlightResults} from '../../src/data/receiptFlightResults';
+import type {FlightChoice} from '../../src/data/flightChoices';
 
 type Fields=Record<string,string>;
 const clockTime=(v?:string)=>v?.match(/\b(\d{1,2}:\d{2})|T(\d{2}:\d{2})/)?.[0].replace(/^T/,'').padStart(5,'0');
@@ -52,6 +53,10 @@ function partialMaterial(result:ReceiptFlightResults,row:ReceiptFlightOption) {
   return {title:carrier,body};
 }
 
+export function FlightAdvice({choice}:{choice:FlightChoice}){
+  return <div className="qfc-advice"><strong>我推荐 {choice.title}</strong><span>{choice.reason}</span></div>;
+}
+
 export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result:ReceiptFlightResults;receipt?:FlightReceipt;choose?:(fields:Fields)=>void;pick?:(selection:ReferenceSelection)=>void;tagFor?:(row:ReceiptFlightOption)=>string|undefined}){
   const fields=receiptSearchFields(result),route=[fields.from||result.from,fields.to||result.to].filter(Boolean).join('–');
   const rows=result.offers;
@@ -71,7 +76,7 @@ export function ReceiptFlightOptions({result,receipt,choose,pick,tagFor}:{result
       const source=o.sourceUrl||result.sourceUrl,manual=choose&&manualFields(fields,o);
       const selection=pick && selectReference(result,o,{from:fields.from,to:fields.to});
       const carrier=o.airline.replace(/\s*等航司$/,'');
-      return <FlightOptionRow key={[o.airline,o.flightNumber,o.departure,o.arrival,i].join('|')} tag={tagFor?.(o)} carriers={[{airline:carrier,number:o.flightNumber||''}]} offeredLogo={o.airlineLogo}
+      return <FlightOptionRow key={[o.airline,o.flightNumber,o.departure,o.arrival,i].join('|')} tag={tagFor?.(o)} carriers={o.segments?.length?o.segments:[{airline:carrier,number:o.flightNumber||''}]} offeredLogo={o.airlineLogo}
         actions={receipt?.projectId && receipt.taskId && <div className="qfc-agent-actions">
           <small>{date||'日期待核对'}{source?' · '+sourceName(source):''}</small>
           <SaveProjectFlight receipt={receipt} material={partialMaterial(result,o)}/>

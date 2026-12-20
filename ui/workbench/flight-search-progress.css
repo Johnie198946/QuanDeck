@@ -1,0 +1,17 @@
+.qfc-search-activity {display:grid;gap:6px;margin:9px 0 3px;min-width:0}
+.qfc-search-overview,.qfc-search-route {display:flex;align-items:center;gap:7px;min-width:0;color:var(--web-note);font-variant-numeric:tabular-nums}
+.qfc-search-overview {font-size:12px;padding-inline:3px}
+.qfc-search-route {padding:9px 12px;min-height:43px;border:1px solid var(--web-line);border-radius:13px;flex-wrap:wrap}
+.qfc-search-route strong {font:inherit;color:var(--web-ink);font-weight:580}
+.qfc-search-route>span:last-child {font-size:12px;margin-inline-start:auto}
+.qfc-search-extra {font-size:11px;background:var(--web-paper);padding:1px 4px;border-radius:5px;margin-left:-5px}
+.qfc-search-query {margin-block:8px 2px;line-height:1.7;overflow-wrap:anywhere}
+.qfc-search-query>svg {flex:none}
+.qd-web .qd-web-plate:has(.qfc-search-logo) {background:white;box-shadow:0 0 0 1px var(--web-line);padding:2px}
+.qfc-search-logo {display:grid;background:white;place-items:center;width:20px;height:20px;overflow:hidden;border-radius:50%}
+.qd-web-summary .qfc-search-logo {width:17px;height:17px}
+.qd-web .qfc-search-logo .qfc-airline-logo {width:100%;height:100%;max-width:none;min-height:0;object-fit:contain;border-radius:0;padding:1px;margin:0}
+@container (max-width:345px){
+  .qfc-search-route {padding:8px;gap:5px;font-size:12px}
+  .qfc-search-route>span:last-child {font-size:11px}
+}

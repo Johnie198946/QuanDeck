@@ -27,8 +27,9 @@ const checkWidth=async()=>{
 };
 const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).notes[0],key);
 const jobs=new Map();
-let releaseList,releaseReturn,searches=0;
+let releaseList,releaseReturn,releaseMore,searches=0;
 const holdList=new Promise(r=>{releaseList=r}),holdReturn=new Promise(r=>{releaseReturn=r});
+const holdMore=new Promise(r=>{releaseMore=r});
 try{
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.exposeFunction('cancelStudio',id=>jobs.get(id)?.abort());
@@ -53,13 +54,25 @@ try{
         },
         lookup:async(q,{progress,signal})=>{
           searches++;
-          if(searches>1)return await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
+          if(searches>2)return await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
           await holdList;
           const out={airline:'测试航空',number:'QA120',from:'HKG',to:'BKK',departure:q.date+'T08:25',arrival:q.date+'T10:25',
             minutes:180,round:true,stop:'直航',total:400};
           const early={...out,number:'QA121',from:'BKK',to:'HKG',departure:q.returnDate+'T11:20',arrival:q.returnDate+'T15:05',minutes:165,total:2400};
           const late={...early,number:'QA123',departure:q.returnDate+'T15:40',arrival:q.returnDate+'T19:25',total:2760};
           const now=new Date().toISOString();
+          if(searches===2){
+            const names=['香港快运','国泰航空','香港航空','泰国国际航空','大湾区航空','泰国狮航'];
+            const flights=['UO','CX','HX','TG','HB','SL'].map((code,i)=>({
+              ...out,airline:names[i],number:code+(8000+i),to:i===5?'DMK':'BKK',
+              departure:q.date+'T'+(10+i)+':15',arrival:q.date+'T'+(12+i)+':15',
+            }));
+            progress(flightCards(q,flights,undefined,now));
+            await holdMore;
+            const paired=flights.map((row,i)=>[{...early,airline:row.airline,number:row.number.slice(0,2)+(9000+i),
+              from:row.to,total:i===2?2110:2400+i*25}]);
+            return {cards:flightCards(q,flights,paired,now),url:farePage(q),message:''};
+          }
           progress(flightCards(q,[out],undefined,now));
           await holdReturn;
           return {cards:flightCards(q,[out],[[early,late]],now),url:farePage(q),message:''};
@@ -106,8 +119,11 @@ try{
   assert.doesNotMatch(requests.at(-1).context,/私人偏好|海湾/);
   assert.deepEqual(requests.at(-1).flight,{from:['HKG'],to:['BKK','DMK'],date:'2035-12-29',returnDate:'2036-01-09',
     round:true,adults:2,cabin:1,nonstop:true});
+  const arrived=performance.now();
   releaseList();
   await chat.locator('.qfc-inline-preview').getByText('仅核实去程时刻').first().waitFor();
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  console.log('Fixture results ready to first painted card (ms)',Math.round(performance.now()-arrived));
   assert.doesNotMatch(await chat.innerText(),/正在查找旅行资料|2,400/);
   await shot('flight-preview');
   releaseReturn();
@@ -143,10 +159,57 @@ try{
   await chat.getByText(/刚才查到的方案里/).waitFor();
   assert.equal(searches,1);
   const latest=chat.locator('.qds-answer').last();
-  assert.equal(await latest.locator('.qd-flight-row').count(),1);
-  assert.match(await latest.innerText(),/15:40–19:25/);
+  assert.equal(await latest.locator('.qd-flight-row').count(),2);
+  assert.match(await latest.locator('.qd-flight-row').first().innerText(),/15:40–19:25/);
+  assert.match(await latest.locator('.qfc-advice').innerText(),/返程.*最晚/);
+  await ask('重新查一下机票');
+  const processView=chat.locator('.qds-progress');
+  await processView.getByText('1 条航线 · 6 家航司').waitFor();
+  const route=processView.locator('.qfc-search-route').first();
+  assert.match(await route.innerText(),/香港 ⇄ 曼谷.*6 个去程航班/s);
+  assert.equal(await route.locator('.qfc-search-extra').innerText(),'+2');
+  assert.equal(await route.locator('img').count(),4);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.qds-progress .qfc-search-route img')]
+    .filter(img=>img.complete&&img.naturalWidth>0).length===4);
+  assert.equal(await processView.locator('[data-slot="web-search-skeleton"]').count(),0);
+  const topVisible=async view=>page.waitForFunction(selector=>{
+    const row=document.querySelector('.qds-turn:last-child '+selector+' .qd-flight-row');
+    if(!row)return false;
+    const box=row.getBoundingClientRect();
+    const rect=row.closest('.qds-chat').getBoundingClientRect();
+    return box.top>=rect.top&&box.bottom<=document.querySelector('.qds-chat [aria-label="继续梳理"]').getBoundingClientRect().top;
+  },view);
+  await topVisible('.qds-progress');
+  await shot('flight-logo-stack');
+  const toggle=processView.locator('[data-slot="web-search-trigger"]');
+  await toggle.press('Enter');
+  await processView.locator('.qd-web-summary .qfc-search-logo').first().waitFor();
+  await toggle.press('Enter');
+  await route.waitFor();
+  releaseMore();
+  await latest.getByText(/我推荐 HX8002/).waitFor();
+  await topVisible('.qds-answer');
+  assert.equal(await latest.locator('.qd-flight-row').count(),5);
+  assert.match(await latest.locator('.qd-flight-row').first().innerText(),/推荐.*HX8002/s);
+  assert.match(await latest.locator('.qfc-advice').innerText(),/HKD 290/);
+  await shot('flight-many');
+  await latest.getByRole('button',{name:'再看 1 个方案'}).click();
+  assert.equal(await latest.locator('.qd-flight-row').count(),6);
+  await latest.getByRole('button',{name:'收起航班'}).press('Enter');
+  assert.equal(await latest.locator('.qd-flight-row').count(),5);
+  await latest.getByRole('button',{name:'筛选与排序'}).click();
+  const filterPage=page.getByRole('dialog').last();
+  await filterPage.getByLabel('航班排序').selectOption('price');
+  assert.match(await filterPage.locator('.qd-flight-row').first().innerText(),/最低价.*HX8002/s);
+  assert.equal(await filterPage.locator('.qfc-advice').count(),0);
+  await filterPage.getByLabel('航班排序').selectOption('best');
+  await filterPage.getByText(/我推荐 HX8002/).waitFor();
+  await page.keyboard.press('Escape');
+  await filterPage.waitFor({state:'hidden'});
+  await checkWidth();
   await ask('只看单程');
-  await chat.getByText(/HKG → BKK\/DMK.*单程/).waitFor();
+  await processView.getByText(/上次去程时刻/).first().waitFor();
+  assert.doesNotMatch(await processView.innerText(),/2,110|2,400/);
   await button('停止生成').click();
   await button('发送').waitFor();
   assert.equal(requests.at(-1).flight.returnDate,undefined);

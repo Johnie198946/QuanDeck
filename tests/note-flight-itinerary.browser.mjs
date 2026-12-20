@@ -71,10 +71,17 @@ try{
  assert.equal(page.context().pages().length,1);
  await page.evaluate(()=>{
    window.flightQueries=[];
-   window.quandeckDesktop={lookupFlightReferences:async query=>{
+   window.quandeckDesktop={lookupFlightReferences:async (query,progress)=>{
      window.flightQueries.push(query);
+     const preview={kind:'flights',...query,offers:[{airline:'测试航空',flightNumber:'UO8201',departure:'08:00',arrival:'13:00',stops:0,priceBasis:'计划时刻 · 余票待核实'}]};
+     if(window.flightQueries.length===1){
+       window.latePreview=()=>progress(preview);
+       progress({...preview,from:'ZZZ'});
+     }
      if(window.flightQueries.length===1)return new Promise(resolve=>{window.finishOldSearch=()=>resolve({message:'上一轮查询结果'});});
      if(window.flightQueries.length===2)return {message:'两位旅客的票价仍需核实。'};
+     progress(preview);
+     if(window.flightQueries.length===3)await new Promise(resolve=>{window.finishQuotes=resolve});
      const offer={airline:'回归测试航司',departure:'08:00',arrival:'13:00',arrivalDayOffset:0,stops:0,sourceUrl:'https://example.org/fare'};
      return {message:'查到 **两个班次**，其中一个暂缺价格。',card:{kind:'flights',...query,offers:[
        {...offer,flightNumber:'QA501',currency:'HKD',price:1234},
@@ -84,13 +91,19 @@ try{
  });
  await search.press('Enter');
  await modal.getByRole('status').filter({hasText:'正在查询航班'}).waitFor();
+ assert.equal(await modal.locator('.qfc-inline-preview').count(),0);
  await modal.getByLabel('人数',{exact:true}).selectOption('2');
  await search.click();
  await modal.getByText('两位旅客的票价仍需核实。').waitFor();
- await page.evaluate(()=>window.finishOldSearch());
+ await page.evaluate(()=>{window.latePreview();window.finishOldSearch()});
  assert.equal(await modal.locator('.qd-flight-row').count(),0);
  await modal.getByLabel('人数',{exact:true}).selectOption('1');
  await search.click();
+ await modal.locator('.qfc-inline-preview').getByText(/余票待核实/).first().waitFor();
+ assert.match(await modal.locator('.qfc-search-route').innerText(),/香港.*大阪.*1 个去程航班/s);
+ assert.equal(await modal.locator('.qfc-search-logo img').count(),1);
+ assert.equal(await modal.getByRole('button',{name:'选这班'}).count(),0);
+ await page.evaluate(()=>window.finishQuotes());
  await modal.getByText('两个班次',{exact:true}).waitFor();
  assert.equal(await modal.locator('.qd-flight-row').count(),2);
  assert.match(await modal.innerText(),/QA502/);

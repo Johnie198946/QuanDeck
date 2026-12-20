@@ -1303,7 +1303,8 @@ if (ownsInstance) app.whenReady().then(async () => {
       progress, signal,
     }));
   });
-  handle('flight-reference-search', async query => {
+  ipcMain.handle('flight-reference-search', async (event,query,requestId) => {
+    requireTrusted(event);
     if (maintenanceActive) throw Error('正在维护数据，请稍后重试。');
     const { flightCardSchema, readAgentTravelReply, receiptFlightResults, reusableAgentProfiles } = await import('./workdeck-core.mjs');
     const { profiles } = reusableAgentProfiles(store.read('quandeck.configured-agents.v1', []));
@@ -1311,6 +1312,10 @@ if (ownsInstance) app.whenReady().then(async () => {
     return lookupFlightReferences(query, {
       connection, flightCardSchema, readAgentTravelReply, receiptFlightResults,
       findBrowser:()=>findBinary('ego-browser'),signal:graphShutdown.signal,
+      progress:card=>{
+        if(typeof requestId==='string'&&requestId.length===36&&!event.sender.isDestroyed())
+          event.sender.send('flight-reference-progress',{requestId,card});
+      },
       assist: request => service.runtime.assist(request, undefined, {signal:graphShutdown.signal}),
     });
   });

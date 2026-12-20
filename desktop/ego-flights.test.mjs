@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {EventEmitter} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
 import {egoFlights,farePage,flightCards} from './app/ego-flights.mjs';
 import {lookupFlightReferences} from './app/flight-booking.mjs';
 import {composeStudio} from './app/travel-studio.mjs';
@@ -70,19 +73,24 @@ test('browser adapter shows a verified preview before pairing, reads stderr and 
   let space;
   const run=async(binary,[mode,flag,script],options)=>{
     assert.equal(binary,'ego-browser');assert.equal(mode,'nodejs');assert.equal(flag,'-e');
-    assert.ok(options.timeout<=22000);
+    assert.ok(options.timeout<=28000);
     assert.doesNotMatch(script,/private words|process\.env|analytics|password/);
     const name=script.match(/TaskSpace\("([^"]+)"\)/)?.[1];
     space??=name;assert.ok(space&&space===name);
     if(script.includes('task.finish')){events.push('close');return {}}
-    const start=script.includes('createTaskSpace');
-    events.push(start?'list':'match');
-    return {stderr:'[notice]\nQUANDECK_FLIGHTS '+JSON.stringify(start?[first]:[{number:'QA111',returns:[back]}])+'\n[ready]'};
+    if(script.includes('createTaskSpace')){
+      events.push('start');
+      return {stdout:'QUANDECK_SCHEDULE '+JSON.stringify({primary:'p1',documents:[]})};
+    }
+    const listing=script.includes('QUANDECK_FLIGHTS');
+    events.push(listing?'list':'match');
+    return {stderr:'[notice]\n'+(listing?'QUANDECK_FLIGHTS ':'QUANDECK_DETAILS ')+
+      JSON.stringify(listing?[first]:[[{number:'QA111',returns:[back]}]])+'\n[ready]'};
   };
   const result=await egoFlights(query,{run,binary:'ego-browser',progress:preview=>{
     events.push('preview');assert.equal(preview[0].offers[0].price,undefined);
   }});
-  assert.deepEqual(events,['list','preview','match','close']);
+  assert.deepEqual(events,['start','list','preview','match','close']);
   assert.equal(result.cards[0].offers[0].price,2034);
   let closed=0;
   const controller=new AbortController();
@@ -97,7 +105,8 @@ test('timeouts keep real timetables and an unavailable website produces no inven
   const missing=await egoFlights(query,{binary:'ego-browser',run:async()=>{throw Error('unavailable')}});
   assert.equal(missing.cards.length,0);assert.equal(missing.url,farePage(query));assert.match(missing.message,/Ego Lite/);
   const partial=await egoFlights(query,{binary:'ego-browser',run:async(_,args)=>{
-    if(args[2].includes('createTaskSpace'))return {stdout:'QUANDECK_FLIGHTS '+JSON.stringify([first])};
+    if(args[2].includes('createTaskSpace'))return {stdout:'QUANDECK_SCHEDULE {"primary":"p1","documents":[]}'};
+    if(args[2].includes('QUANDECK_FLIGHTS'))return {stdout:'QUANDECK_FLIGHTS '+JSON.stringify([first])};
     throw Error('not ready');
   }});
   assert.equal(partial.cards[0].offers[0].departure,first.departure);
@@ -135,6 +144,29 @@ test('missing or invalid conditions are handled locally with no search, general 
   await assert.rejects(composeStudio(search(),host({current:()=>valid,lookup:async()=>{valid=false;return {cards,message:''}}})),/更改或移除/);
 });
 
+test('flight progress reaches only the requesting dialog and is detached on success or error',async()=>{
+  const source=await readFile(new URL('./app/preload.cjs',import.meta.url),'utf8');
+  const ipcRenderer=new EventEmitter(),requests=[],received=[];
+  let api;
+  ipcRenderer.invoke=(channel,query,requestId)=>new Promise((resolve,reject)=>requests.push({channel,query,requestId,resolve,reject}));
+  const contextBridge={exposeInMainWorld:(name,host)=>{if(name==='quandeckDesktop')api=host}};
+  runInNewContext(source,{require:name=>{assert.equal(name,'electron');return {ipcRenderer,contextBridge}},
+    process:{platform:'darwin'},crypto:{randomUUID}});
+  const a=api.lookupFlightReferences({to:'AAA'},card=>received.push(['first',card.to]));
+  const b=api.lookupFlightReferences({to:'BBB'},card=>received.push(['second',card.to]));
+  assert.equal(requests[0].channel,'flight-reference-search');
+  assert.notEqual(requests[0].requestId,requests[1].requestId);
+  const send=({requestId,query})=>ipcRenderer.emit('flight-reference-progress',{}, {requestId,card:query});
+  send(requests[1]);send(requests[0]);
+  requests[0].resolve({message:'done'});
+  await a;
+  send(requests[0]);
+  assert.deepEqual(received,[['second','BBB'],['first','AAA']]);
+  requests[1].reject(Error('stopped'));
+  await assert.rejects(b,/stopped/);
+  assert.equal(ipcRenderer.listenerCount('flight-reference-progress'),0);
+});
+
 test('recent timing and price comparisons use only the matching prior receipt, rechecks never reuse it',async()=>{
   const at=new Date().toISOString(),previousFlightId=randomUUID();
   const later={...back,number:'QA300',departure:returnDate+'T18:00',arrival:returnDate+'T20:15',total:2400};
@@ -146,13 +178,45 @@ test('recent timing and price comparisons use only the matching prior receipt, r
     }}));
     assert.match(out.shape.answer,/刚才查到/);
     assert.equal(out.shape.flightCards[0].checkedAt,at);
+    assert.equal(out.shape.flightCards[0].offers.length,2);
+    assert.ok(out.shape.flightPreference);
     assert.equal(out.shape.flightCards[0].offers[0].price,price);
   }
+  const tied=flightCards(query,[first],[[back,{...later,total:back.total}]],at);
+  const tie=await composeStudio({...search(),question:'最便宜的',previousFlightId},
+    host({findBrowser:unexpected,previousFlights:()=>tied}));
+  assert.match(tie.shape.answer,/总价相同/);
+  assert.equal(tie.shape.flightCards[0].offers.length,2);
   for(const [question,change] of [['重新查一下',{}],['返程晚一点',{adults:1}],['最便宜的',{checkedAt:'2020-01-01T00:00:00Z'}]]){
     let calls=0;
     await composeStudio({...search(),question,previousFlightId},host({previousFlights:()=>[{...prior[0],...change}],
       lookup:async()=>{calls++;return {cards,message:''}}}));
     assert.equal(calls,1);
+  }
+});
+
+test('a recheck can immediately show earlier departures with their original timestamp, never a stale quote',async()=>{
+  const previousFlightId=randomUUID(),question='重新查一下';
+  const at=new Date(Date.now()-45000).toISOString();
+  const prior=flightCards(query,[first],[[back,{...back,number:'QA302'}]],at);
+  for(const [patch,show] of [[{},true],[{date:'2035-12-29'},false],[{from:'DDD'},false],
+    [{checkedAt:'2020-01-01T00:00:00Z'},false]]){
+    const events=[];
+    const input={...search(),question,previousFlightId};
+    const receipt=await composeStudio(input,host({previousFlights:()=>[{...prior[0],...patch}],progress:p=>events.push(p),
+      lookup:async()=>{
+        const partial=events[0]?.flightCards;
+        assert.equal(!!partial,show);
+        if(partial){
+          assert.equal(partial[0].checkedAt,at);
+          assert.equal(partial[0].offers.length,1);
+          assert.equal(partial[0].offers[0].price,undefined);
+          assert.equal(partial[0].offers[0].returnSegments,undefined);
+          assert.match(partial[0].offers[0].priceBasis,/上次去程/);
+        }
+        return {cards:[],message:'未找到班次'};
+      }}));
+    assert.equal(receipt.shape.flightCards,undefined);
   }
 });
 

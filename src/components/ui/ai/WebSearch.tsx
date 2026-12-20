@@ -87,18 +87,19 @@ function useHoverIntent(enterDelay: number) {
   return { active, set, hover };
 }
 
-function FaviconStack({
-  sources,
+export type SearchMark={id:string;icon:ReactNode};
+export function WebSearchStack({
+  marks,
   reduced,
   size = 20,
 }: {
-  sources: WebSource[];
+  marks: SearchMark[];
   reduced: boolean;
   size?: number;
 }) {
   // only the icons themselves spread on hover, not the pill or card around them
   const { active: spread, hover } = useHoverIntent(SPREAD_DELAY);
-  const shown = sources.slice(0, STACK);
+  const shown = marks.slice(0, STACK);
   // the 2px plate around each icon counts in the layout, so the overlap makes room for it
   const overlap = Math.round(size * 0.3) + 4;
   // icons slide on transforms, which move in subpixels, and one padding change makes room for them
@@ -125,13 +126,17 @@ function FaviconStack({
             exit={{ scale: 0, opacity: 0 }}
             transition={reduced ? INSTANT : { default: POP, x: SPREAD }}
           >
-            <SourceMark source={source} size={size} />
+            {source.icon}
           </motion.span>
         ))}
       </AnimatePresence>
     </motion.span>
   );
 }
+
+const siteMarks=(sources:WebSource[],size:number)=>sources.slice(0,STACK).map(source=>({
+  id:source.id,icon:<SourceMark source={source} size={size}/>,
+}));
 
 function GlobeTile({
   searching,
@@ -226,8 +231,9 @@ function SourceCard({source,index,reduced}:{source:WebSource;index:number;reduce
 }
 
 const empty:SourceRow[]=[];
-type Props = {startedAt?:string;rows?:readonly SourceRow[]; searching?:boolean; label?:string; defaultOpen?:boolean; children?:ReactNode};
-export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpen=false,children}:Props) {
+type Props = {startedAt?:string;rows?:readonly SourceRow[]; searching?:boolean; label?:string; defaultOpen?:boolean;
+  marks?:SearchMark[];activity?:ReactNode;children?:ReactNode};
+export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpen=false,marks,activity,children}:Props) {
   const sources = useMemo(()=>webSources(rows),[rows]);
   const reduced = useReducedEffects();
   const [manual, toggle] = useState<boolean>();
@@ -237,11 +243,13 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
   const count = sources.length;
   if (!searching && !count) return null;
   // The ring is decorative. It never reports an estimated percentage.
-  const ring = count === 0 ? START : Math.min(.95, 1 - (1 - STEP) ** count);
+  const completed=marks?.length||count;
+  const ring = completed === 0 ? START : Math.min(.95, 1 - (1 - STEP) ** completed);
   const text = label || (searching ? '正在查找资料' : count + ' 个来源');
   const overflow = !expanded && count > COLUMNS;
   const shown = overflow ? sources.slice(0, COLUMNS - 1) : sources;
-  const skeletons = searching && !overflow ? Math.max(0, COLUMNS - count) : 0;
+  const skeletons = searching && !overflow && !activity ? Math.max(0, COLUMNS - count) : 0;
+  const icons=marks?.length?marks:siteMarks(sources,17);
   const stagger = (index:number):Transition => reduced ? INSTANT : {
     ...CARD, delay: Math.min(5, Math.max(0,index - (expanded ? COLUMNS - 1 : 0))) * STAGGER,
   };
@@ -255,8 +263,8 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
             transition={reduced?INSTANT:SWAP}>{searching?<Shimmer reduced={reduced}>{text}</Shimmer>:text}</motion.span>
         </AnimatePresence>
       </span>
-      {!!count && <FaviconStack sources={sources} size={17} reduced={reduced}/>}
-      {searching && !!count && <span className="qd-web-count">{count}</span>}
+      {!!icons.length && !(open&&activity) && <WebSearchStack marks={icons} size={17} reduced={reduced}/>}
+      {searching && !!count && !activity && <span className="qd-web-count">{count}</span>}
       {searching && startedAt && Number.isFinite(Date.parse(startedAt)) && <ElapsedTime start={Date.parse(startedAt)}/>}
       <motion.span className="qd-web-fold" initial={false} animate={{rotate:open?180:0}} transition={reduced?INSTANT:SWAP}>
         <Icon name="chevron-down" size={13}/>
@@ -266,7 +274,8 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
       {open && <motion.div key="cards" className="qd-web-reveal" id={list}
         initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}}
         transition={reduced?INSTANT:OPEN}>
-        <ul className="qd-web-list" aria-label="网页来源">
+        {activity}
+        {(!!count||!!skeletons)&&<ul className="qd-web-list" aria-label="网页来源">
           <AnimatePresence>
             {shown.map((source,index)=><motion.li key={source.id} variants={cardVariants}
               initial="enter" animate="center" exit="exit" transition={stagger(index)}>
@@ -280,14 +289,14 @@ export function WebSearch({startedAt,rows=empty,searching=false,label,defaultOpe
               expand(true);
               if(keyboard) requestAnimationFrame(()=>list?.querySelectorAll('a')[shown.length]?.focus());
             }}>
-              <FaviconStack sources={sources.slice(COLUMNS-1)} reduced={reduced} size={16}/>另有 {count-shown.length} 个来源
+              <WebSearchStack marks={siteMarks(sources.slice(COLUMNS-1),16)} reduced={reduced} size={16}/>另有 {count-shown.length} 个来源
             </button>
           </motion.li>}
           {Array.from({length:skeletons},(_,i)=><motion.li data-slot="web-search-skeleton" aria-hidden className="qd-web-loading" key={'wait'+i}
             animate={reduced?undefined:{opacity:[.45,1,.45]}} transition={{duration:1.6,delay:i*.12,repeat:Infinity}}>
             <span/><span/><span/>
           </motion.li>)}
-        </ul>
+        </ul>}
         {children}
       </motion.div>}
     </AnimatePresence>

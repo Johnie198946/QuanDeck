@@ -44,7 +44,8 @@ export type VaultStatus={connected:boolean;suggested?:string;matches?:{file:stri
 export interface DesktopHost extends AssistantQuestionBridge, MapBridge {
   openTaskWebPreview?(url:string,modal?:boolean):Promise<void>;
   sharedPreview?(url:string,hint?:{title?:string;cover?:string}):Promise<{platform:string;title?:string;description?:string;image?:string}>;
-  lookupFlightReferences?(query: FlightQuery): Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
+  lookupFlightReferences?(query: FlightQuery,progress?:(card:import('../data/agentTravelCards').AgentFlightCard)=>void):
+    Promise<{card?:import('../data/agentTravelCards').AgentFlightCard; message?:string}>;
   resumeActivityReview?(): Promise<void>;
   generateReportBrief?(input: BriefInput): Promise<unknown>;
   readActivityReview?(): Promise<ActivityReview | undefined>;

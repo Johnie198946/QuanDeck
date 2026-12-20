@@ -76,6 +76,22 @@ body:has(.qfc-workspace[open]) {overflow:hidden}
 .qfc-agent>header span {color:var(--flight-muted);font-size:13px}
 .qfc-agent .qfc-light {justify-self:start}
 .qfc-agent-list {display:grid;gap:8px;min-width:0}
+.qfc-travel-list {display:grid;gap:14px;min-width:0;margin:10px 0 14px}
+.qfc-travel-list .qfc-ticket.qfc-agent {padding:0;border:0;margin:0;background:transparent;min-width:0}
+.qfc-travel-list .qfc-ticket>header {gap:4px 8px}
+.qfc-travel-list .qfc-ticket>header strong {font-size:14px;font-weight:620}
+.qfc-travel-list .qfc-total {margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.qfc-advice {display:grid;gap:2px;font-size:14px;color:var(--qr-copy,#1d1d1d);line-height:1.55;overflow-wrap:anywhere}
+.qfc-advice strong {font-size:15px;font-weight:630}
+.qfc-advice span {color:var(--qr-note,#656568);font-size:13px}
+.qfc-travel-list .qfc-ticket .qfc-saved-query {font-size:12px}
+.qfc-travel-list .qfc-expand {justify-self:center;background:none;color:var(--qr-note,#656568);font-size:13px;padding:4px 10px;cursor:pointer}
+.qfc-travel-list .qfc-expand:hover {text-decoration:underline}
+.qfc-agent-list .qd-flight-row:has(>.qfc-tag) {margin-top:7px}
+.qfc-agent-list .qd-flight-row:has(>.qfc-tag:not([data-cheap])) {border-color:color-mix(in srgb,var(--qr-sienna,#aa5028) 48%,var(--flight-edge))}
+.qfc-agent-list .qfc-tag:not([data-cheap]) {background:var(--qr-sienna,#aa5028)}
+.qfc-agent-list .qfc-tag[data-cheap] {background:var(--qr-forest,#357756)}
+.qfc-travel-list .qd-flight-row summary {font-variant-numeric:tabular-nums}
 .qfc-agent-detail {display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;padding:12px 0 0;font-size:12px;color:var(--flight-muted)}
 .qfc-agent-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:9px}
 .qfc-agent-actions small {min-width:0;color:var(--flight-muted);font-size:12px;overflow-wrap:anywhere}

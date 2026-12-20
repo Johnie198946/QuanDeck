@@ -4,6 +4,9 @@ export const airportNames: Record<string,string> = {
 };
 
 export type AirportGroup={city:string;region:string;aliases:string;airports:[string,string,string][]};
+export function flightCity(airport:string){
+  return airportGroups.find(group=>group.airports.some(([code])=>code===airport))?.city??airportNames[airport]??airport;
+}
 export const airportGroups:AirportGroup[]=[
   {city:'迪拜',region:'阿联酋',aliases:'Dubai UAE United Arab Emirates',airports:[['DXB','迪拜国际机场','Dubai International'],['DWC','阿勒马克图姆国际机场','Al Maktoum Dubai World Central'],['SHJ','沙迦国际机场','Sharjah International']]},
   {city:'香港',region:'中国',aliases:'China Hong Kong Hongkong',airports:[['HKG','香港国际机场','Hong Kong International Chek Lap Kok']]},

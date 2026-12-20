@@ -29,7 +29,8 @@ import {ResultMarkdown} from '../../../src/components/results/ResultDocument';
 import {editStudio,applyDraft,acceptItinerary,insertStudioCard,stopStudio,prepareTravelIdeas,type studioJob} from '../../../src/data/studioStore';
 import {dayHeading,dayBody,subjectCover,modeName,studioContext,planFromResult,resultPlaces,referenceSources,placeIdeaIntent,
   draftDayLabel,previousIdeaPlaces,isPlaceRecommendation,type StudioPlace,type StudioTurn,type StudioMode,type StudioProgress,type StudioResult} from '../../../src/data/travelStudio';
-import {ReceiptFlightCards} from '../ReceiptFlightCards';
+import {ReceiptFlightCards,TravelFlightList} from '../ReceiptFlightCards';
+import {FlightWebSearch} from '../FlightWebSearch';
 import {Picture} from './Pictures';
 import {MoreIdeas,IdeaText} from './IdeaBatch';
 import {useStudio,message} from './context';
@@ -125,8 +126,7 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
 
 export function FlightReplies({result}:{result:StudioResult}){
   const s=result.shape;
-  if(s.flightCards?.length)return <>{s.flightCards.map((card,index)=>
-    <ReceiptFlightCards key={index} result={{...card,directOnly:!!card.directOnly}}/>)}</>;
+  if(s.flightCards?.length)return <TravelFlightList cards={s.flightCards} preference={s.flightPreference}/>;
   const keys=[...new Set(s.flights.map(f=>JSON.stringify(f.slice(2,5))))];
   return <>{keys.map(key=>{
     const list=s.flights.filter(f=>JSON.stringify(f.slice(2,5))===key);
@@ -209,6 +209,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights');
   const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
+  const flightSearch=turn.mode==='flights'&&!!p?.flightSummary&&!live?.cancelled;
   const active=turn.applied&&(turn.mode==='plan'?studio.activePlanId===turn.id:
     [...studio.turns].reverse().find(t=>t.applied)?.id===turn.id);
   // Older versions saved both setup and typed discovery as consultations.
@@ -226,14 +227,14 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
     <div className="qds-me">{turn.reference&&<ReferencePreview value={turn.reference}/>}{!!turn.imageCount&&<small>时刻表 · {turn.imageCount} 张</small>}{turn.question}</div>
     {live&&p&&!receipt?<div className="qds-progress" aria-busy="true">
       <Author name={p.provider}/>
-      {!live.cancelled&&p.flightSummary&&!p.flightCards?.length&&<p className="qds-meta">{p.flightSummary}</p>}
-      {!live.cancelled&&p.flightCards?.map((card,i)=><ReceiptFlightCards key={i} inline result={{...card,directOnly:!!card.directOnly}}/>)}
-      <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
-        label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>
+      {flightSearch?<FlightWebSearch searching startedAt={turn.at} cards={p.flightCards} summary={p.flightSummary} label="正在用 Ego Lite 查航班"/>:
+        <WebSearch startedAt={turn.at} rows={p.preview?.shape.sources??p.sources} searching={activity?.looking} defaultOpen={activity?.looking}
+          label={activity?.looking?[activity.label,activity.detail].filter(Boolean).join(' · '):undefined}/>}
+      {flightSearch&&!!p.flightCards?.length&&<TravelFlightList cards={p.flightCards} inline/>}
       {p.text&&<StreamingResponse text={p.text} className="qds-stream" active={!live.cancelled&&!live.background}><ResultMarkdown text={streamingMarkdownPreview(p.text)}/></StreamingResponse>}
       {turn.mode==='ideas'&&p.stage==='searching'&&!p.text&&!p.ideas?.length&&!turn.candidates&&!live.cancelled&&<PreviousIdeas question={turn.question}/>}
       {turn.candidates&&(live.background||turn.mode==='ideas')?<Responses result={turn.candidates} turn={turn}/>:turn.mode==='ideas'&&<IdeaText/>}
-      {(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
+      {!flightSearch&&(!activity?.looking||live.background)&&<div className={live.background?'qds-status qds-actions':'qds-status'}>{!activity?.looking&&<StudioStatus job={live} turn={turn}/>}
         {live.background&&<button type="button" className="qds-text" disabled={live.cancelled}
           onClick={()=>void stopStudio(note.id,turn.id).catch(e=>notify(message(e),true))}>停止补充</button>}
       </div>}
@@ -244,7 +245,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
         {p.outline.map((v,i)=><p key={i}>{i+1}　{v}</p>)}</details>}
     </div>:receipt&&s?<div className="qds-answer" data-fresh={fresh.current||undefined}>
       <Author name={receipt.stats[0]?.provider??(receipt.mode==='flights'&&s.flightCards?.length?'Ego Lite':undefined)} turn={turn}/>
-      <WebSearch rows={s.sources}/>
+      {s.flightCards?.length?<FlightWebSearch rows={s.sources} cards={s.flightCards}/>:<WebSearch rows={s.sources}/>}
       <StreamingResponse text={display} active={typing}>
         <ResultMarkdown text={typing?streamingMarkdownPreview(display):display}/>
       </StreamingResponse>

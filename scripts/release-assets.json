@@ -377,6 +377,81 @@
       "category": "product-artwork"
     },
     {
+      "path": "src/assets/airline-logos/3U.png",
+      "sha256": "8d67ed0e8a3c1e6d3084ab808bc616d90a732df82f0660541458b15b5e70e618",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/9C.png",
+      "sha256": "fa0fc4841a660d31d39f4dbc3f82071115ca59cdc02ec706a670cc011439f463",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/CA.png",
+      "sha256": "1b9c9ffddc72e2762f9bb95566c8894215fc9b0c79e9f82b8ac73a7334043314",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/CX.png",
+      "sha256": "82f4a8040ffc94629e01633bcb27ffc12ffea3ca6086615ff322bc2a9982979f",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/CZ.png",
+      "sha256": "d407da336ded0e205cd843e863a8f54baf98985906aad05a9bcbf8f763159b40",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/FD.png",
+      "sha256": "2bf8057d9d0a8d3e96d2104d620067c72d78ff9f2d738ae9077d84a4ed22a13c",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/HB.png",
+      "sha256": "ea5d5fa8e6d420a056e5194784c9e7d0c17254e451810eb8c150a4dbcc04ecd7",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/HU.png",
+      "sha256": "59cd07fa4f81fc1de280f4759b74effc363672afdacdbdb788c111ac70fd9766",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/HX.png",
+      "sha256": "56a3703accc390f5f30723bbdfc8a9c6995a4bf6d20946991953097916ffb242",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/MU.png",
+      "sha256": "fcccd0a88fa55e375a538a986a1412fc712beb119224f8beadac654826bf3031",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/SL.png",
+      "sha256": "354d567e4f1814b9ae21940a730220b89739bf5b42f6a0abb7696a27f083b453",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/TG.png",
+      "sha256": "492b0b492a1b4412296acb16e0314a197af40eb58d1c3fc25e6229be01dc7620",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/UA.png",
+      "sha256": "5e7278c70093df65b8a4c01afedf7a275ce281ec4026222c463bae2d4d279889",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/UO.png",
+      "sha256": "40706957f3ca2b39e5699c33246f16dde347e14ac4e9ee05ade8db663e3c829d",
+      "category": "product-artwork"
+    },
+    {
+      "path": "src/assets/airline-logos/ZH.png",
+      "sha256": "625695a15ccfcfea13ee21de631aaabe33f7e9aeaf2f2241f41d986e3ca7a59b",
+      "category": "product-artwork"
+    },
+    {
       "path": "src/assets/airline-logos/EK.png",
       "sha256": "9c31309348c7a8883590f038eb916f91b1aad160e12261238ad87a19ccac766c",
       "category": "product-artwork"

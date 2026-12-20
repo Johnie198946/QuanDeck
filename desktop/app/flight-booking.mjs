@@ -104,12 +104,17 @@ function mergeOffers(rows) {
 }
 
 export async function lookupFlightReferences(query, {connection, assist, flightCardSchema, readAgentTravelReply, receiptFlightResults,
-  findBrowser,signal,lookup=egoFlights}) {
+  findBrowser,signal,progress,lookup=egoFlights}) {
   const criteria = flightParams(query);
   const binary=await findBrowser?.();
   if(binary){
-    const {cards,message,url}=await lookup({...criteria,from:[criteria.from],to:[criteria.to]},{binary,signal});
-    if(cards.length)return {card:cards[0],message};
+    const current=cards=>cards.find(c=>c.from===criteria.from&&c.to===criteria.to&&c.date===criteria.date&&
+      c.returnDate===criteria.returnDate&&c.adults===criteria.adults&&c.cabin===criteria.cabin&&
+      (!criteria.nonstop||c.offers.every(o=>o.stops===0&&!o.via&&!(o.returnSegments?.length>1))));
+    const {cards,message,url}=await lookup({...criteria,from:[criteria.from],to:[criteria.to]},{binary,signal,
+      progress:cards=>{const card=current(cards);if(card&&!signal?.aborted)progress?.(card)}});
+    const card=current(cards);
+    if(card)return {card,message};
     return {message:message+' [查看查询条件]('+url+')'};
   }
   if (!connection) throw new Error('请在设置中连接用于查询航班的 Agent。');
@@ -120,6 +125,7 @@ export async function lookupFlightReferences(query, {connection, assist, flightC
     '请查询 ' + date + ' 从 ' + from + ' 到 ' + to + ' 的航班，' + itinerary + '，' +
       adults + ' 位成人，' + cabins[cabin - 1] + (nonstop ? '，仅直飞。' : '，经停不限。'),
     '直接回答查询结果和可以核对的来源。无法核对时说明原因，班次、余票和价格分别说明核实情况。界面会先展示卡片，再展示正文。正文无需重复制表或指示卡片位置。',
+    '优先用 Ego Lite 查看对应日期的航司或订票网站。尽量列出 3–6 个不同去程，覆盖不同航司和时段。往返只给同一方案的配对总价。只有一班时说明覆盖范围，不补造其他班次。',
     '有航班候选时在正文末尾附一个 quandeck-travel Markdown 围栏，JSON 结构为 {"version":1,"cards":[...]}。卡片按本次机场代码、日期、人数和舱等填写。',
     flightCardSchema,
   ].join('\n');
