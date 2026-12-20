@@ -1,7 +1,8 @@
+import {budgetNote} from '../../../src/data/budgetNote';
 import {visitExpense} from '../../../src/data/studioBudget';
 import {replaceVisit} from '../../../src/data/visitLinks';
 import {PlanClock} from './PlanClock';
-import {enteredClock} from '../../../src/data/travelTime';
+import {enteredClock,pendingArrival} from '../../../src/data/travelTime';
 import {LaterTrain} from './LaterTrain';
 import {sameRequest,searchKey,transferSearch,type ChangeRide} from '../../../src/data/nextDeparture';
 import {ShiftDetails} from './ShiftDetails';
@@ -69,8 +70,9 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   // Show the current ticket terms but don't freeze generated text as a
   // handwritten note when the only edit was a change of time or duration.
   const [draftBody,edit]=useState<string>();
-  const body=draftBody??item?.body??'';
-  const shownBody=draftBody??(item&&entries.get(item)?.body)??body;
+  const [syncBudget,setSyncBudget]=useState<boolean>();
+  const originalBody=draftBody??item?.body??'';
+  const visibleBody=draftBody??(item&&entries.get(item)?.body)??originalBody;
   const [title,name]=useState(item?.title||'');
   const ride=item?.journey&&item.journey.mode!=='visit'?item.journey:undefined;
   const [mode,method]=useState<JourneyMode>(ride?.mode??'train');
@@ -81,7 +83,10 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
     ?transferSearch(item,date,requested):undefined;
   const service=query&&sameRequest(query,train);
   const time=service?.offer.dep??requested;
-  const duration=service?clockMinutes(service.offer.arr)-clockMinutes(time):minutes;
+  const openFlight=pendingArrival(item)&&mode==='flight'&&!service;
+  const pending=openFlight&&!arrivalInput;
+  const duration=service?clockMinutes(service.offer.arr)-clockMinutes(time):
+    pending&&time?1439-clockMinutes(time):minutes;
   const [placeKey,choosePlace]=useState(item?.journey?.placeKey||'');
   const swapped=!!item&&!!placeKey&&placeKey!==item.journey?.placeKey;
   const place=places.find(p=>placeKey===p.key);
@@ -99,6 +104,11 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
   const reset=!!service||swapped||!!candidate?.journey&&day!==(initialDay??currentDay)||!!ride&&((initialDay??currentDay)!==day||time!==item?.visitTime?.start||duration!==item.visitTime?.minutes||
     ride.mode!==mode||ride.from!==origin.trim()||ride.to!==target.trim());
   const amount=fare??(!reset&&quote?String(quote.amount):'');
+  const suggestion=!reset&&draftBody===undefined&&originalBody===visibleBody&&candidate?.journey?.customDetail&&amount.trim()
+    ?budgetNote(originalBody,quote,{amount:+amount,currency,unit,...(!ride&&{category:kind})}):undefined;
+  const sync=suggestion&&(syncBudget??suggestion.linked);
+  const body=sync?suggestion.text:originalBody;
+  const shownBody=sync?body:visibleBody;
   const [saving,setBusy]=useState(false);
   const [issue,warn]=useState('');
   const editing=!!item&&plan?.days.some(d=>d.items.some(i=>i.id===item.id));
@@ -108,13 +118,13 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
     if(!next&&key!==item.journey?.placeKey)return;
     const value=key===item.journey?.placeKey?item:replaceVisit(item,next!);
     adjust({});choosePlace(key);name(value.title);edit(value.body);warn('');
-    setCostType(undefined);price(undefined);money(value.journey?.personalFare?.currency||'JPY');
+    setSyncBudget(undefined);setCostType(undefined);price(undefined);money(value.journey?.personalFare?.currency||'JPY');
     basis(value.journey?.personalFare?.unit||'person');
   };
   const end=travelDay(start,count-1);
   const marked=new Set(start?plan?.days.flatMap((d,i)=>d.items.length?[travelDay(start,i)]:[]):[]);
   const from=clockMinutes(time),until=from+duration;
-  const invalidEnd=!service&&arrivalInput!==undefined&&!(clockMinutes(enteredClock(arrivalInput))>from);
+  const invalidEnd=pending?duration<=0:!service&&arrivalInput!==undefined&&!(clockMinutes(enteredClock(arrivalInput))>from);
   const moveStart=(value:string)=>{warn('');if(service)setDuration(duration);setTime(value)};
   const moveEnd=(value:string)=>{
     warn('');if(service)setTime(time);writeArrival(value);
@@ -146,6 +156,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
         const adjusted={...candidate!,title:title.trim(),body,timeLocked:locked||undefined,reviewAddress:addressChecked?undefined:item.reviewAddress,reviewTime:body===item.body?item.reviewTime:undefined};
         if(ride){
           const j=adjusted.journey={...ride};
+          if(openFlight)j.pendingArrival=pending;
           if(body!==item.body)j.customDetail=true;
           if(item.title&&item.title!==title.trim())j.customTitle=true;
           reviseRide(adjusted,mode,origin,target);
@@ -214,13 +225,13 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
           <label>{ride?'车次或名称':'名称'}<input value={title} onChange={e=>name(e.target.value)} maxLength={180} placeholder={ride?'选填，默认使用起终点':'添加活动或地点'}/></label>
           <div className="qds-pair">
             <PlanClock label="开始时间" value={service?.offer.dep??inputTime} change={moveStart}/>
-            {ride?<PlanClock label="到达时间" value={service?.offer.arr??arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
+            {ride?<PlanClock label="到达时间" value={pending?'':service?.offer.arr??arrivalInput??(until<1440&&duration>0?clockLabel(until):'')} change={moveEnd} disabled={!time}/>:
             <label>停留（分钟）<input aria-label="停留分钟" type="number" min={1} max={1439} value={duration||''} onChange={e=>{warn('');setDuration(+e.target.value)}}/></label>}
           </div>
           {editing&&ride&&<div className="qds-offset" role="group" aria-label="调整出发时间">
-            <span>用时 {duration} 分钟</span>
+            <span>{pending?'抵达时间待核':'用时 '+duration+' 分钟'}</span>
             {[-15,15,30].map(delta=><button type="button" key={delta}
-              disabled={!time||invalidEnd||from+delta<0||until+delta>=1440}
+              disabled={!time||invalidEnd||from+delta<0||(pending?from+delta>=1439:until+delta>=1440)}
               onClick={()=>moveStart(clockLabel(from+delta))}>{delta>0?'延后':'提前'} {Math.abs(delta)} 分</button>)}
           </div>}
           {inherited&&ride&&<div className="qds-offset" role="status">
@@ -244,6 +255,10 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
             reset&&editing&&ride?<span className="qds-meta">调整后需要重新核对原班次、票价和备注。</span>:
               candidate.journey.fare&&!quote&&<span className="qds-meta">{candidate.journey.fare}　自填后优先按你的金额计算。</span>}
           </>}
+          {suggestion&&<div className="qds-time-lock">
+            <label><input type="checkbox" aria-label="同步备注中的预算" checked={!!sync} onChange={e=>setSyncBudget(e.target.checked)}/>
+              同步备注中的{suggestion.label}　{suggestion.number} → {suggestion.price} {currency}</label>
+          </div>}
           <label>备注<textarea value={shownBody} rows={3} onChange={e=>edit(e.target.value)} placeholder="记下想做的事…"/></label>
           <div className="qds-time-lock">
             {item.reviewAddress&&<label><input type="checkbox" aria-label="已核对新地址与时间" checked={addressChecked} onChange={e=>checkAddress(e.target.checked)}/>已核对新地址与时间</label>}
@@ -251,6 +266,7 @@ function EntryForm({item,initialDay,close,applied,children}:EditorProps&{childre
             {editing&&changesTime&&day===(initialDay??currentDay)&&<label><input type="checkbox" aria-label="保持原顺序" checked={keepOrder} onChange={e=>order(e.target.checked)}/>保持原顺序</label>}
           </div>
           {invalidEnd||manual!=null&&!time?<p className="qds-risk">请用 24 小时制填写时间，例如 14:25。到达时间应晚于开始时间。</p>:!time&&manual==null?<p className="qds-risk">白天没有合适的空档，换一天或自己填时间。</p>:conflicts?null:
+          pending?<p className="qds-meta">抵达时间待核。可以先留空，确认航班后再填当地时间。</p>:
           Number.isFinite(from)&&duration>0&&until<1440?<p className="qds-ok"><Icon name="check" size={15}/>{date}　预计 {clockLabel(until)} 结束</p>:<p className="qds-risk">请选择当天内的有效时间</p>}
         </>}
         {setting&&<p className="qds-meta">选择出发日与天数。更改日期后，原有班次需按新日期复核。</p>}

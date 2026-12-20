@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ideaFormat,outputGuide} from './app/travel-contract.mjs';
 import {findIdeaSources,readIdeas,attachIdeaArticles} from './app/travel-ideas.mjs';
-import {pagePhotos,pictureCandidates} from './app/travel-gallery.mjs';
+import {commonsDerivative,pagePhotos,pictureCandidates} from './app/travel-gallery.mjs';
 import {gatherIdeaCovers,ideaRegions} from './app/travel-idea-photos.mjs';
 import {regionalCovers} from './app/travel-evidence.mjs';
 import {namedCovers} from './app/travel-albums.mjs';
@@ -315,4 +315,14 @@ test('a credited alternate photo can carry numeric sizing but no arbitrary CDN p
     await findIdeaSources(fresh(),answer([{...item,backup}]),opts);
     assert.equal(opts.offers.get('p1').backup?.url,ok?link:undefined);
   }
+});
+
+test('oversized Commons originals retain the exact subject and cannot recurse or switch media providers',()=>{
+  const root='https://upload.wikimedia.org/wikipedia/commons/';
+  const name='Chuo-dori%20Ginza_20240629.jpg';
+  const small=root+'thumb/8/88/'+name+'/960px-'+name;
+  assert.equal(commonsDerivative(root+'8/88/'+name+'?width=4500'),small);
+  for(const src of [small,root+'8/01/'+name,root+'8/88/street%2F'+name,root+'8/88/x.svg',root+'thumb/8/88/'+name,
+    root.replace('upload.wikimedia.org','site.example')+'8/88/'+name,root.replace('https','http')+'8/88/'+name])
+    assert.equal(commonsDerivative(src),undefined);
 });

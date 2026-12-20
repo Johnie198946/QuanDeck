@@ -12,7 +12,7 @@ import {Icon} from '../../../src/components/ui/Icon';
 import {ChooseReference} from './AddMaterial';
 import {documentAppendix,planResult} from '../../../src/data/travelStudio';
 import {editStudio,writeStudioText,linkedGuide,saveGuideText,type studioJob} from '../../../src/data/studioStore';
-import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,travelDay,type StudioResult} from '../../../src/data/travelStudio';
+import {dateNotice,draftDayLabel,draftRailLabel,planFromResult,subjectCover,dayHeading,daySubject,travelDay,type StudioResult} from '../../../src/data/travelStudio';
 import {collectImages} from '../../../src/data/exportImages';
 import {desktopHost} from '../../../src/integration/desktop';
 import {exportStudio,tripImageUrls,tripPhotoLimit} from '../../../src/data/studioExport';
@@ -153,7 +153,7 @@ export function Document({job,edit,quote,undo}:{job:Job;edit:(component?:string)
           }} title={d.title}>第 {i+1} 天</button>)}
         </div>
         {plan.days.map((d,i)=><section className="qds-chapter" key={d.id} id={'qds-chapter-'+d.id}>
-          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} value={d.title} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
+          <div className="qds-section-head"><h2>{linked?<>{dayHeading({...d,title:''},i,start)}　<PaperText field={{day:d.id}} source={d.title} value={daySubject(d.title,travelDay(start,i))} label={'第 '+(i+1)+' 天标题'}/></>:dayHeading(d,i,start)}</h2><button type="button" className="qds-text" onClick={()=>{selectDay(i);go('schedule')}}>
             <Icon name="calendar" size={14}/>调整</button></div>
           <div className="qds-chapter-grid"><DayMap day={d} index={i} embedded/><DayTimeline day={d} index={i}/></div>
         </section>)}

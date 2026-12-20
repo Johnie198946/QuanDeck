@@ -12,7 +12,7 @@ import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import type {GoogleNotePoint,GoogleNoteRoute,RailwayTrack} from './noteMap';
 import type {KnowledgeNote} from './knowledgeNotes';
 import {canFinishInBackground} from './placePreview';
-import {clockLabel,clockMinutes,travelDay} from './travelTime';
+import {clockMinutes,travelDay,timeWindow,arrivalLabel,pendingArrival,travelRemark} from './travelTime';
 export {clockLabel,clockMinutes,travelDay} from './travelTime';
 import {budgetFor,expenseMatches,money,priceBasis,expenseType} from './studioBudget';
 import {travelMapsUrl} from './travelRoute';
@@ -117,7 +117,7 @@ export interface JourneyDetail {
   priorFare?:{amount:number;currency:string;unit:'person'|'car'|'room';category?:'meal'|'stay'|'ticket'};
   chosenService?:boolean;
   replacement?:{day:string;from:string;to:string;offer:RailOffer};
-  customDetail?:boolean; customTitle?:boolean;
+  customDetail?:boolean; customTitle?:boolean; pendingArrival?:boolean;
   basis:TimeBasis; fare:string; backup:string; sources:TravelSource[]; original?:[number,number];
 }
 interface TravelDay {name:string;base:string;food:string;tip:string;events:JourneyRow[]}
@@ -492,25 +492,29 @@ export function planResult(studio:Studio){
   const result=storedPlan(studio);
   return result&&completeAnswer(result);
 }
+// Strip an identical date only at a presentation boundary that already
+// shows it. Preserve a date that disagrees with the revised itinerary.
+export function daySubject(title:string,date:string){
+  const prefix=title?.match(/^(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*[｜|·\-—：:]\s*|\s+|$)/);
+  const repeats=date&&prefix&&(!prefix[1]||date.startsWith(prefix[1]))&&
+    Number(date.slice(5,7))===Number(prefix[2])&&Number(date.slice(8,10))===Number(prefix[3]);
+  return repeats?title.slice(prefix[0].length):title;
+}
 export const dayHeading=(day:TripDay,i:number,start?:string)=>{
   const date=travelDay(start,i);
   const label=date?date.slice(5).replace('-',' 月 ')+' 日':'第 '+(i+1)+' 天';
-  const prefix=day.title?.match(/^(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*[｜|·\-—：:]\s*|\s+|$)/);
-  const repeats=date&&prefix&&(!prefix[1]||date.startsWith(prefix[1]))&&
-    Number(date.slice(5,7))===Number(prefix[2])&&Number(date.slice(8,10))===Number(prefix[3]);
-  return [label,repeats?day.title.slice(prefix[0].length):day.title].filter(Boolean).join('  ');
+  return [label,daySubject(day.title,date)].filter(Boolean).join('  ');
 };
 export function dayBody(day:TripDay,i:number,start?:string,ledger?:ReturnType<typeof budgetFor>,result?:StudioResult) {
   const {base,food}=day.advice??{},tip=currentReminder(day,i,result);
   return ['## '+dayHeading(day,i,start),...day.items.map(r=>{
-    const time=r.visitTime;
-    const range=time?time.start+'–'+clockLabel(clockMinutes(time.start)+time.minutes):'';
+    const range=timeWindow(r,'');
     const j=r.journey;
     const transit=j&&j.mode!=='visit'?[j.from,j.to].filter(Boolean).join(' → '):'';
     const quote=ledger?.prices.find(expenseMatches(r,i,result));
     const warning=ledger?.missing.find(expenseMatches(r,i,result))?.lead;
     const fare=quote?money(quote)+' / '+priceBasis[quote.unit]:warning?.includes('超过原票')?warning:j?.fare;
-    return [range,r.title,transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??r.body,fare,j?.backup&&'备选 · '+j.backup].filter(Boolean).join('  ');
+    return [range,r.title,transit,r.confirmedBooking?'已确认预订':r.timeLocked?'时间已锁定':'',r.reviewTime?'原备注及报价需按新时间核实':'',ledger?.remarks.get(r.id)??travelRemark(r),fare,j?.backup&&'备选 · '+j.backup].filter(Boolean).join('  ');
   }),...ledger?.prices.filter(x=>x.i===i&&dailyExpense(x)).map(x=>
     expenseType[x.category]+'参考 · '+money(x)+' / '+priceBasis[x.unit]+' · '+x.note)??[],
     food&&'餐饮 · '+food,base&&'落脚 · '+base,tip&&'提醒 · '+tip].filter(Boolean).join('\n\n');
@@ -548,14 +552,15 @@ export function itineraryText(note:KnowledgeNote){
   const result=plan&&studio&&planResult(studio);
   if(!plan||!result||!studio?.generated||studio.manual||studio.planning||
     studio.generated.body!==body||studio.generated.title!==note.title)return body;
-  // Only regenerate a linked legacy handbook that still prints its original
-  // day assumption. Keep independent prose and the exact appendix intact.
+  // Refresh only a linked legacy projection with outdated day assumptions
+  // or placeholder arrivals. Preserve independent prose and the exact appendix.
   const extra=documentAppendix(studio),base=extra?body.slice(0,-extra.length):body;
   const raw=storedPlan(studio);
   const stale=(!!raw&&result!==raw&&(
       (plan.preface===undefined&&!!raw.shape.answer&&base.startsWith(raw.shape.answer+'\n\n'))||
       (raw.shape.check.length>result.shape.check.length&&base.includes('## 出发前核对\n'+raw.shape.check.map(x=>'- '+x).join('\n')))
     ))||
+    plan.days.some(d=>d.items.some(r=>pendingArrival(r)&&base.includes(r.visitTime!.start+'–23:59  '+r.title)))||
     plan.days.some((d,i)=>d.advice?.tip&&currentReminder(d,i,result)!==d.advice.tip&&
     base.includes('\n\n提醒 · '+d.advice.tip));
   return stale?[manualBody(plan,result),extra].filter(Boolean).join('\n\n'):body;
@@ -626,7 +631,7 @@ export function studioContext(note:KnowledgeNote,mode?:StudioMode,channel?:ChatC
     wanted.length&&'用户想去（尚未预订）：'+wanted.join('、').slice(0,840),
     constraints&&'已收藏地点的参考资料（按出行日期复核，休馆或无法到达时说明原因并给备选）：\n'+constraints.slice(0,1500),
     seen,clips,
-    plan&&'当前日程，保留用户安排：\n'+plan.days.map((d,i)=>one([i+1,d.title,...d.items.map(t=>[t.visitTime?.start,t.visitTime&&'–'+clockLabel(clockMinutes(t.visitTime.start)+t.visitTime.minutes),t.title,
+    plan&&'当前日程，保留用户安排：\n'+plan.days.map((d,i)=>one([i+1,d.title,...d.items.map(t=>[t.visitTime?.start,t.visitTime&&'–'+arrivalLabel(t),t.title,
       t.confirmedBooking?'已确认预订':t.timeLocked?'锁定':'',t.reviewTime?'时间改过，需复核':'',t.reviewAddress?'地址已更新，需复核步行与营业时段':''].filter(Boolean).join(' '))].join(' · '),
       Math.min(360,Math.floor(2900/plan.days.length)))).join('\n')];
   // Reference the original records in place. Never re-file old replies or copy

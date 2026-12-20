@@ -1,3 +1,4 @@
+import {arrivalLabel} from '../../../src/data/travelTime';
 import {completeAnswer} from '../../../src/data/segmentSummary';
 import {PlanChecks,PlanProgress} from './PlanProgress';
 import {writingSources} from '../../../src/state/workspaceChat';
@@ -231,7 +232,7 @@ export function Draft({turn:opened,close}:{turn:StudioTurn;close:()=>void}){
           const checks=Array.from(warnings.days[i]||[]);
           const stops=d.items.filter(t=>t.journey?.mode==='visit');
           const photos=subjectCover(gallery.filter(p=>stops.some(t=>t.journey?.placeKey===p.key)),studio.seed);
-          const span=[d.items[0]?.visitTime?.start,d.items.at(-1)?.journey?.end].filter(Boolean).join(' – ');
+          const span=[d.items[0]?.visitTime?.start,arrivalLabel(d.items.at(-1))].filter(Boolean).join(' – ');
           return <details className="qds-proposed-day" key={r.planning?i:d.id} open={r.planning&&!i}><summary>
             {photos?<span className="qds-visual"><Picture photos={[photos.photo]} alt={photos.place.name}/></span>:<b>{i+1}</b>}
             <span><strong>{dayHeading(d,i,s.start)}</strong><small>{span}　{d.items.length} 项安排

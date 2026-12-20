@@ -560,6 +560,12 @@ test('airport timetable checks direction, stop, public holidays and both adult f
   const days=new Map([['2027-05-03','祝日']]);
   const input={from:'京成成田空港駅',to:'京成上野駅',kind:'skyliner',day:'2027-05-18',after:'16:00'};
   const result=regularExpress(input,html,tariff,days);
+  for(const from of ['京成成田空港站（第一航站楼）','成田机场第1航站楼站','成田空港駅（第1ターミナル）']){
+    const actual=await laterServices({...input,from},{read:async url=>url.includes('timetable')?html:tariff,holidays:async()=>days});
+    assert.deepEqual(actual,result);
+  }
+  for(const from of ['JR成田空港駅','成田机场第1航站楼','成田空港駅（酒店）','成田机场第3航站楼站'])
+    assert.deepEqual(await laterServices({...input,from},{read:()=>assert.fail('not a valid Keisei stop')}),[]);
   assert.deepEqual(result.map(r=>[r.dep,r.arr,r.fare,r.icFare]),[['16:10','16:55',2320,2300]]);
   for(const date of ['2027-05-03','2027-05-08'])assert.equal(
     regularExpress({...input,day:date},html,'',days)[0].dep,'16:09');
@@ -605,4 +611,29 @@ test('rail endpoints retain their display name and exclude other operators, homo
   assert.equal(stationPosition(local,'JR难波站').lat,34);
   for(const bad of ['JR银座站','JR越后汤泽站东口','JR越后汤泽站周边','难波站','JR 越后汤泽站 / 酒店','JR越后汤泽站\n上车'])
     assert.equal(stationPosition(local,bad),null);
+});
+
+test('Narita station variants resolve to exactly one terminal and preserve the railway company',async()=>{
+  const {stationPosition}=await import('./app/travel-track.mjs');
+  const station=(name,company,y,line)=>({properties:{N02_005:name,N02_004:company,N02_003:line},
+    geometry:{coordinates:[[140,y],[140.001,y]]}});
+  const rows=[station('成田空港','京成電鉄',35.75,'本線'),station('成田空港','東日本旅客鉄道',35.751,'成田線'),
+    station('空港第2ビル','京成電鉄',35.77,'成田空港線')];
+  const label='京成成田空港站（第一航站楼）';
+  assert.deepEqual(stationPosition(rows,label).lines,['本線']);
+  assert.equal(stationPosition(rows,label).label,label);
+  assert.equal(stationPosition(rows,'JR 成田机场第１航站楼站').lat,35.751);
+  assert.equal(stationPosition(rows,'成田空港駅（第1ターミナル）').lat,35.75);
+  assert.equal(stationPosition(rows,'成田機場第二航站樓站').lat,35.77);
+  assert.equal(stationPosition(rows,'空港第2ビル駅（第2・第3ターミナル）').lat,35.77);
+  assert.equal(stationPosition(rows,'JR成田机场第2航站楼站'),null);
+  for(const bad of ['成田机场第1航站楼','成田空港駅（第2ターミナル）','成田机场第3航站楼站','成田T1',
+    '成田机场第1航站楼站附近住宿','成田空港駅（本日任务）','成田机场第1航站楼站\n地址','成田机场大巴站']){
+    assert.equal(stationPosition(rows,bad),null,bad);
+  }
+  const from=stationQuery(['16:20','17:04','train','去市区',label,'京成上野站'],'2027-05-18',s=>s);
+  assert.equal(new URL(from.url).searchParams.get('from'),'成田空港');
+  assert.equal(new URL(from.url).searchParams.get('to'),'京成上野');
+  assert.equal(stationQuery(['16:20','17:04','train','京成','JR成田空港駅','京成上野站'],'2027-05-18',s=>s),undefined);
+  assert.equal(stationQuery(['16:20','17:04','train','市区','成田机场第3航站楼站','上野站'],'2027-05-18',s=>s),undefined);
 });

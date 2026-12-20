@@ -4,7 +4,8 @@ import {workPublication} from './workPublication';
 import {documentSpans,readableDocument} from './documentText';
 import {cardLabel,readableCard} from './sentenceCards';
 import type {KnowledgeNote} from './knowledgeNotes';
-import {itineraryText,documentAppendix,publicHours,dateNotice,dayHeading,clockMinutes,clockLabel,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
+import {timeWindow} from './travelTime';
+import {itineraryText,documentAppendix,publicHours,dateNotice,dayHeading,daySubject,travelDay,modeName,pointUrl,planResult,subjectCover,tripPhotos,type TravelPhotoRef} from './travelStudio';
 import {dailyJourney,directions,legNotice,walkingMap} from './maps/studioRoute';
 import {isRaster} from './exportImages';
 import {usableOpenPoint} from './maps/publicTrip';
@@ -137,8 +138,8 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
       return '<li>'+visit+(building?' <small>'+esc(pin?.pinLabel)+'</small>':'')+' <span>'+link(p.personalPin?'我的坐标 ↗':usableOpenPoint(p)?'地图 ↗':'待定位 · 按名称查找 ↗',travelMapsUrl(p))+'</span></li>';
     }).join('');
     const parts=d.items.map((item,k)=>{
-      const j=item.journey,t=item.visitTime,href=directions(item);
-      const time=t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'待排';
+      const j=item.journey,href=directions(item);
+      const time=timeWindow(item,'待排');
       const position=places.findIndex(p=>p.key===j?.placeKey);
       const info=details.get(item),service=info?.service,price=info?.price;
       let shot=info?.photo;
@@ -210,7 +211,7 @@ export function exportStudio(note:KnowledgeNote,format:'md'|'csv'|'html',images?
   const links=plan?.days.map((d,i)=>{
     const date=travelDay(start,i);
     return '<a href="#day'+i+'"><time>'+esc(date?date.slice(5).replace('-',' / '):'第 '+(i+1)+' 天')+'</time>'+
-      '<span>'+esc(d.title||'查看安排')+'</span></a>';
+      '<span>'+esc(daySubject(d.title,date)||'查看安排')+'</span></a>';
   }).join('')||'';
   const gallery=places.map((p,i)=>'<a href="#site'+i+'">'+esc(p.name)+'</a>').join('');
   const check=result?.shape.check;

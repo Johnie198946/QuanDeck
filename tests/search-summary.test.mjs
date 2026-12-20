@@ -1,7 +1,8 @@
 /** Run from any working directory: node tests/search-summary.test.mjs. No browser or service needed. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { copyDomainModules } from "../scripts/copy-domain-modules.mjs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -19,8 +20,7 @@ try {
     "--module", "commonjs", "--target", "ES2020", "--moduleResolution", "node",
     "--skipLibCheck", "--esModuleInterop", "--resolveJsonModule", "--strict",
   ], { cwd: project, stdio: "inherit" });
-  mkdirSync(join(build, "desktop/app"), { recursive:true });
-  copyFileSync(join(project, "desktop/app/schedule-cleanup.mjs"), join(build, "desktop/app/schedule-cleanup.mjs"));
+  copyDomainModules(project, build);
   writeFileSync(join(build, "package.json"), JSON.stringify({ type: "commonjs" }));
   const { createSampleSnapshot } = require(join(build, "src/data/fixtures.js"));
   const { searchSnapshot, SearchRequestGate, createHttpSearchBackend } = require(join(build, "src/data/search.js"));

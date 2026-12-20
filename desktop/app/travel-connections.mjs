@@ -1,6 +1,7 @@
 // Public, date-specific railway searches. Accept only visible, complete direct
 // services. Never interpret a commuter pass, an IC discount, a fare for a
 // different time, or a multi-train search result as this leg's ordinary fare.
+import {terminalDescription,terminalStation} from './rail-stop-name.mjs';
 const minute=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?+s.slice(0,2)*60+ +s.slice(3):NaN;
 const norm=s=>String(s||'').normalize('NFKC').trim();
 const station=s=>norm(s).replace(/(?:駅|站)$/u,'').replace(/\s/g,'');
@@ -44,12 +45,16 @@ function terminalOperator(row,previous){
 export function stationQuery(row,day,normalize,places=[],departure='',previous){
   if(row?.[2]!=='train'||!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(minute(row[0]))||!Number.isFinite(minute(row[1])))return;
   // Do not send hotel names, contact details, remarks, IDs or arbitrary input.
-  const names=[row[4],row[5]].map(n=>endpoint(normalize(n,places)));
+  const terminals=[row[4],row[5]].map(terminalStation);
+  if([row[4],row[5]].some((n,i)=>!terminals[i]&&terminalDescription(n)))return;
+  const names=[row[4],row[5]].map((n,i)=>terminals[i]?.name||endpoint(normalize(n,places)));
   if(names[0]===names[1]||names.some(s=>!/^[一-鿿々ヶぁ-んァ-ヶー0-9]{1,18}$/u.test(s)||
     /酒店|餐厅|大厦|住所|ホテル|旅館|宿泊|待定|待查|未定|不明|住处|附近|民宿|我家|集合|预留|公司|自宅|^\d+$/.test(s)))return;
   const title=[row[3],row[4],row[5]].join(' ');
   const shared=names.some(s=>/^羽田空港第\dターミナル$/.test(s));
   const carrier=operatorOf(title)||(shared?terminalOperator(row,previous):'');
+  const airportJR=terminals.some(t=>t?.operator==='JR');
+  if(airportJR&&carrier)return;
   const text=carrier&&!operatorOf(title)?title+' '+carrier:title;
   const queries=names.map(s=>{
     if(!/^羽田空港第\dターミナル$/.test(s))return s;
@@ -60,7 +65,7 @@ export function stationQuery(row,day,normalize,places=[],departure='',previous){
   const hh=String(Math.floor(time/60)).padStart(2,'0'),mm=String(time%60).padStart(2,'0');
   const params=new URLSearchParams({from:queries[0],to:queries[1],y,m,d,hh,m1:mm[0],m2:mm[1],type:'1',
     ticket:'normal',shin:'1',ex:'1',expkind:'1'});
-  return {from:names[0],to:names[1],day,text,url:'https://transit.yahoo.co.jp/search/result?'+params};
+  return {from:names[0],to:names[1],day,text,...(airportJR&&{airportJR}),url:'https://transit.yahoo.co.jp/search/result?'+params};
 }
 
 function visibleText(doc){
@@ -104,6 +109,7 @@ export function readRailChoices(html,query,points=[]){
     const alight=route.match(/(\d\d:\d\d)\s*着\s+(\S{1,40})\s+時刻表/);
     if(!board||!alight||dep!==board[1]||arr!==alight[1])continue;
     const line=board[3];
+    if(query.airportJR&&!/^JR/i.test(line))continue;
     if(!matches(board[2],query.from,a,line)||!matches(alight[2],query.to,b,line)||!lineOK(line,query.text))continue;
     if(found.some(s=>s.dep===dep&&s.arr===arr&&s.line===line))continue;
     const strip=route.slice(board.index,alight.index);

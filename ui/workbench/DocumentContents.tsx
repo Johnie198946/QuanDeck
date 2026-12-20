@@ -6,7 +6,7 @@ import {SailingToc,type ContentsEntry} from '../../src/components/ui/SailingToc'
 import {readingIndex} from '../../src/components/ui/sailingPath';
 import {useReducedEffects} from '../../src/components/ui/useReducedEffects';
 import type {TripPlan} from '../../src/data/tripPlan';
-import {dayHeading} from '../../src/data/travelStudio';
+import {dayHeading,daySubject,travelDay} from '../../src/data/travelStudio';
 import './document-contents.css';
 
 type Section = ContentsEntry & {node:HTMLElement; day?:number};
@@ -39,7 +39,7 @@ function sectionsFor(article:HTMLElement,plan?:TripPlan):Section[] {
     const d=plan.days[day];
     if(!d) continue;
     const date=dayHeading({...d,title:''},day,plan.schedule?.startDate);
-    const name=text(node.querySelector('.qds-paper-input'))||d.title;
+    const name=text(node.querySelector('.qds-paper-input'))||daySubject(d.title,travelDay(plan.schedule?.startDate,day));
     result.push({node,day,caption:name?date:undefined,title:name||date,level:0});
   }
   const check=article.querySelector<HTMLElement>(':scope > .qds-checks');

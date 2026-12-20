@@ -4,7 +4,7 @@ import type {TripTable} from '../../../src/data/studioTable';
 import {Icon} from '../../../src/components/ui/Icon';
 import {ModalDialog,DialogCloseButton} from '../../../src/components/ui/ModalDialog';
 import {optionalCosts,stayCaution,stayReferences,expenseType,money,priceBasis,sumExpenses,categoryTotals} from '../../../src/data/studioBudget';
-import {travelDay,type Expense} from '../../../src/data/travelStudio';
+import {daySubject,travelDay,type Expense} from '../../../src/data/travelStudio';
 import {useStudio} from './context';
 
 export function BudgetButton({detail=false}:{detail?:boolean}){
@@ -117,7 +117,7 @@ export function Budget({close}:{close:()=>void}){
         const pending=missing.filter(r=>r.i===i);
         if(!rows.length&&!pending.length)return null;
         return <details className="qds-cost-day" key={d.id}>
-          <summary><span>{travelDay(plan.schedule?.startDate,i).slice(5)}　{d.title}</span>
+          <summary><span>{travelDay(plan.schedule?.startDate,i).slice(5)}　{daySubject(d.title,travelDay(plan.schedule?.startDate,i))}</span>
             <small>{sumExpenses(rows).map(x=>money(x)+' / '+priceBasis[x.unit]).join(' · ')}
               {!!pending.length&&<em>{pending.length} 项待询</em>}</small><Icon name="chevron-down" size={13}/></summary>
           {rows.map(r=><a key={r.key} href={r.source||undefined} target="_blank" rel="noreferrer">

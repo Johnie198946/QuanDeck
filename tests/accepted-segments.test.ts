@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {timeWindow,pendingArrival,travelRemark} from '../src/data/travelTime';
+import {tripChecks} from '../src/data/studioConnections';
 import {uncheckedStations,applyStations} from '../src/data/maps/uncheckedStations';
 import {settledPlan} from '../src/data/maps/settledPlan';
 import {transferEvidence} from '../src/data/maps/transferEvidence';
 import {completeAnswer} from '../src/data/segmentSummary';
 import {rescheduleDay} from '../src/data/dayReflow';
-import {dayHeading,itineraryText,manualBody,planResult} from '../src/data/travelStudio';
+import {daySubject,dayHeading,itineraryText,manualBody,planResult} from '../src/data/travelStudio';
 import {checkedDraft,reviewRows} from '../src/data/checkedSegments';
 import {pendingAlbums,attachAlbums} from '../src/data/planAlbums';
 import {albumVenue,inspirationRequest,itineraryAlbums,findingAlbums} from '../src/data/inspirationRequest';
@@ -57,6 +59,12 @@ function proposed():StudioResult{
   const plan=planFromResult(legacy);
   const arrival={...plan.days[0],title:'2月10日｜抵达首站'};
   assert.equal(dayHeading(arrival,0,'2027-02-10'),'02 月 10 日  抵达首站');
+  assert.equal(daySubject(arrival.title,'2027-02-10'),'抵达首站');
+  assert.equal(daySubject('2月10日','2027-02-10'),'');
+  assert.equal(daySubject('2月10日｜抵达','2027-02-11'),'2月10日｜抵达');
+  assert.equal(daySubject('2026年2月10日｜抵达','2027-02-10'),'2026年2月10日｜抵达');
+  assert.equal(daySubject('2月10日记事','2027-02-10'),'2月10日记事');
+  assert.equal(daySubject('2月10日｜抵达',''),'2月10日｜抵达');
   assert.match(dayHeading(arrival,1,'2027-02-10'),/2月10日｜抵达首站/);
   assert.match(dayHeading({...arrival,title:'2026年2月10日的旅行'},0,'2027-02-10'),/2026年2月10日的旅行/);
   const appendix='我的补充，请原样保留';
@@ -469,4 +477,60 @@ console.log('Accepted drafts keep authorship, reviewed train options, verified s
   attachAlbums(tour,session,[ok.token]);
   assert.equal(tour.days[0].items[1].journey!.placeKey,ok.next.key);
   assert.equal(choices().length,0);
+}
+
+{
+  const source=proposed(),first='京成成田空港站（第一航站楼）',last='成田机场第1航站楼站';
+  for(const [index,d] of source.shape.days.entries()){
+    d.events[0][4]=index===0?first:'京成上野站';
+    d.events[0][5]=index===0?'京成上野站':index===1?last:'成田机场第1航站楼';
+  }
+  const route=planFromResult(source),editor=structuredClone(s),before=structuredClone(route);
+  const names=uncheckedStations(route);
+  assert.deepEqual([...names.get(first)!.keys()],[0]);
+  assert.deepEqual([...names.get(last)!.keys()],[1]);
+  assert.equal(names.has('成田机场第1航站楼'),false);
+  applyStations(route,editor,[first,last].map(label=>({label,lat:35.75,lon:140.38,lines:['本線']})));
+  assert.equal(route.days[0].items[0].map!.from.lat,35.75);
+  assert.equal(route.days[1].items[0].map!.to!.lat,35.75);
+  assert.equal(uncheckedStations(route).has(first),false);
+  route.days.forEach((day,i)=>day.items.forEach((item,k)=>{
+    assert.deepEqual(item.journey,before.days[i].items[k].journey);
+    assert.deepEqual(item.visitTime,before.days[i].items[k].visitTime);
+  }));
+  assert.deepEqual(route.days[2],before.days[2]);
+}
+
+{
+  const result=proposed();
+  result.shape.days[2].events=[['18:00','23:59','flight','返程航班','A机场','B机场',
+    '暂按18:00起飞，23:59仅为索引占位，不代表抵港时刻。','','','plan','','']];
+  const plan=planFromResult(result),flight=plan.days[2].items[0];
+  const studio={kind:'travel',seed:'三天',activePlanId:'t',favorites:[],turns:[{id:'t',result}]} as unknown as Studio;
+  const body=manualBody(plan,result).replace('18:00–待核','18:00–23:59');
+  const note={title:'行程',body,studio,projectTripPlan:plan} as KnowledgeNote;
+  Object.assign(studio,{generated:{title:note.title,body}});
+  assert.equal(itineraryText({...note,body:body+'我的手写信息'}),body+'我的手写信息');
+  assert.equal(timeWindow(flight),'18:00–待核');
+  const receipt={...flight,body:'暂定起飞；23:59仅为索引占位，不代表抵港时刻，周五核对。'};
+  assert.equal(travelRemark(receipt),'暂定起飞；周五核对。');
+  assert.equal(travelRemark({...receipt,journey:{...flight.journey!,customDetail:true}}),receipt.body);
+  assert.ok(tripChecks(plan,result).some(r=>r.id===flight.id&&r.why.includes('实际抵达时间')));
+  assert.equal(tripRows(note).rows.at(-1)?.end,'待核');
+  for(const format of ['md','html'] as const){
+    assert.match(exportStudio(note,format),/18:00–待核/);
+    assert.doesNotMatch(exportStudio(note,format),/18:00–23:59/);
+  }
+  const csv=exportStudio(note,'csv');
+  assert.match(csv,/待核[^\n]+返程航班/);
+  assert.doesNotMatch(csv,/返程航班[^\n]+359/);
+  assert.equal(flight.visitTime?.minutes,359);
+  assert.equal(pendingArrival({...flight,body:'航班 23:59 抵达'}),false);
+  assert.equal(pendingArrival({...flight,journey:{...flight.journey!,mode:'train'}}),false);
+  assert.equal(pendingArrival({...flight,journey:{...flight.journey!,pendingArrival:false}}),false);
+  flight.visitTime!.minutes=235;
+  flight.journey!.end='21:55';
+  assert.equal(timeWindow(flight),'18:00–21:55');
+  assert.match(exportStudio(note,'csv'),/返程航班[^\n]+235/);
+  assert.ok(!tripChecks(plan,result).some(r=>r.why.includes('实际抵达时间')));
 }

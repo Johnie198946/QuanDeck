@@ -1,0 +1,11 @@
+import {copyFileSync,mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+
+// TypeScript emits the domain code but does not copy pure JS shared with
+// the desktop host. Use the same inputs in every isolated domain test.
+export function copyDomainModules(root,build){
+  const target=join(build,'desktop/app');
+  mkdirSync(target,{recursive:true});
+  for(const name of ['schedule-cleanup.mjs','rail-stop-name.mjs'])
+    copyFileSync(join(root,'desktop/app',name),join(target,name));
+}

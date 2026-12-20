@@ -5,7 +5,8 @@ import {tripItemMap} from './tripMapData';
 import {usableOpenPoint,usableTripPoint} from './publicTrip';
 import {sameMapPlace} from './replyMapLayers';
 import {travelMapsUrl,routeAddress} from '../travelRoute';
-import {clockMinutes,clockLabel,modeName,pointUrl,journeyMode,type JourneyMode,type StudioPlace} from '../travelStudio';
+import {pendingArrival,timeWindow} from '../travelTime';
+import {clockMinutes,modeName,pointUrl,journeyMode,type JourneyMode,type StudioPlace} from '../travelStudio';
 
 // Group warnings without disturbing the sequence on a loop or return leg.
 export function pendingLocations(stops:GoogleNotePoint[]){
@@ -138,8 +139,7 @@ export function travelConnections(days:TripDay[],day:number,selected?:string) {
 }
 
 export function visitWindow(item:TripItem){
-  const t=item.visitTime;
-  return t?t.start+'–'+clockLabel(clockMinutes(t.start)+t.minutes):'时间待定';
+  return timeWindow(item);
 }
 
 export function connectionQuestion(days:TripDay[],legId:string,date:string,mode:JourneyMode){
@@ -160,6 +160,7 @@ export function connectionQuestion(days:TripDay[],legId:string,date:string,mode:
 export function legNotice(current:TripItem,previous?:TripItem) {
   const before=previous?.visitTime,after=current.visitTime;
   if(!before||!after)return;
+  if(pendingArrival(previous))return {text:'前一段抵达时间待核，暂无法判断衔接',risk:true};
   const n=clockMinutes(after.start)-clockMinutes(before.start)-before.minutes;
   if(n<0)return {text:'与上一项重叠 '+(-n)+' 分钟',risk:true};
   const min=boardingMargin(previous,current);

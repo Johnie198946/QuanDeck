@@ -1,3 +1,4 @@
+import {railStationQuery} from '../../../desktop/app/rail-stop-name.mjs';
 import type {GoogleNotePoint} from '../noteMap';
 import type {Studio} from '../travelStudio';
 import type {TripItem,TripPlan} from '../tripPlan';
@@ -38,7 +39,7 @@ export interface StationRecord{label:string;lat:number;lon:number;lines:string[]
 export function pinMode(targets:TripItem[],point:GoogleNotePoint){
   if(!targets.length||targets.some(t=>t.confirmedBooking||t.timeLocked||t.routeAtlas||t.routeDraft))return;
   if(targets.every(t=>!t.journey||t.journey.mode==='walk'||t.journey.mode==='visit'))return 'personal';
-  if(!point.personalPin&&!point.address&&/^(?:JR *)?[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーヶ・]{1,32}[駅站]$/iu.test(point.label.normalize('NFKC'))&&
+  if(!point.personalPin&&!point.address&&railStationQuery(point.label)&&
     targets.every(t=>t.journey&&['walk','visit','train'].includes(t.journey.mode)))return 'rail';
 }
 // Only an explicit map editor action calls this. Coordinates in a model

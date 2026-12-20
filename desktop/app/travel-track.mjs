@@ -5,6 +5,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,rename,unlink,writeFile,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {unzipSync} from 'fflate';
+import {railStationQuery as stationQuery} from './rail-stop-name.mjs';
 
 const url='https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip';
 const digest='aaf76af133b2e771e538fabc4646d2e443dc1d5a67b221382a28d744e706cc9f';
@@ -166,19 +167,6 @@ export function readTracks(bytes,requests,withStations=false){
 // Some transfers are off the end of a named line or at a junction where
 // two valid paths exist. Station-level evidence is still useful without a
 // unique track. Refuse distant homonyms even if one line is more popular.
-const token=/^(?:JR\s*)?[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーヶ・]{1,32}[站駅]$/iu;
-const names={'东':'東','见':'見','宫':'宮','桥':'橋','县':'県','汤':'湯','庄':'荘','泷':'滝','驿':'駅','泽':'沢','岛':'島','滨':'浜','广':'広','线':'線','户':'戸','后':'後','关':'関','冈':'岡','长':'長','银':'銀','铁':'鉄','难':'難'};
-function stationQuery(label){
-  if(typeof label!=='string'||label.length>44||/[\r\n\t]/.test(label))return;
-  const raw=label.normalize('NFKC').trim();
-  if(!token.test(raw))return;
-  const key=raw.replace(/\s/g,'').replace(/^jr/i,'JR').slice(0,-1)
-    .replace(/[东见宫桥县汤庄泷驿泽岛滨广线户后关冈长银铁难]/g,c=>names[c]);
-  if(/^JR/.test(key))return {key,plain:key.slice(2),company:/^(?:北海道|東日本|東海|西日本|四国|九州)旅客鉄道$/};
-  if(/^東京(?:地下鉄|地鉄|メトロ)/.test(key))
-    return {key,plain:key.replace(/^東京(?:地下鉄|地鉄|メトロ)/,''),company:/^東京地下鉄$/};
-  return {key,plain:key};
-}
 export function stationPosition(features,label){
   const query=stationQuery(label);
   if(!query?.plain)return null;

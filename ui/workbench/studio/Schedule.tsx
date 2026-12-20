@@ -1,9 +1,10 @@
+import {pendingArrival} from '../../../src/data/travelTime';
 import {AlbumReview,RouteReview} from './PlanReview';
 import {VenueReview} from './VenueReview';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripDay,type TripItem} from '../../../src/data/tripPlan';
-import {tripPhotos,modeName,travelDay} from '../../../src/data/travelStudio';
+import {tripPhotos,modeName,travelDay,daySubject} from '../../../src/data/travelStudio';
 import {directions,legNotice,visitWindow} from '../../../src/data/maps/studioRoute';
 import {Picture} from './Pictures';
 import {useStudio} from './context';
@@ -80,7 +81,7 @@ export function Calendar(){
           <button type="button" className="qds-icon" aria-label={'添加安排 · '+label} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button></header>
         {d.items.map(item=><button type="button" key={item.id} className="qds-block" onClick={()=>arrange(item,i)} data-color={colorFor(item)}>
           <span><Icon name={iconFor(item)} size={13}/>{visitWindow(item)}</span>
-          <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>
+          <strong>{item.title}</strong><small>{item.journey&&item.journey.mode!=='visit'?modeName[item.journey.mode]+' · ':''}{pendingArrival(item)?'抵达待核':item.visitTime?item.visitTime.minutes+' 分钟':'安排时间'}</small>
         </button>)}
         {!d.items.length&&<button type="button" className="qds-text" onClick={()=>arrange(newTripItem(),i)}>添加安排</button>}
       </section>;
@@ -140,7 +141,7 @@ function AgendaDay({d,i,reading,target}:{d:TripDay;i:number;reading:boolean;targ
     {...target?.(i)} aria-label={reading?undefined:'第 '+(i+1)+' 天行程'}>
     <div className="qds-section-head">
       <button type="button" aria-expanded={!closed} aria-label={(closed?'展开 ':'折叠 ')+date} onClick={()=>foldDay(key,!closed)}><b>{reading?date:'第 '+(i+1)+' 天'}</b><small>{!reading&&iso&&date+' '}{week(iso)}</small><Icon name={closed?'chevron-right':'chevron-down'} size={14}/></button>
-      <span title={d.title}>{d.title}</span>
+      <span title={d.title}>{daySubject(d.title,iso)}</span>
       {reading?<button type="button" className="qds-icon" aria-label={'调整 '+date+' 行程'} onClick={()=>{selectDay(i);go('schedule')}}><Icon name="pencil" size={14}/></button>:
         <button type="button" className="qds-icon" aria-label={'添加安排 · 第 '+(i+1)+' 天'} onClick={()=>arrange(newTripItem(),i)}><Icon name="plus" size={15}/></button>}
     </div>

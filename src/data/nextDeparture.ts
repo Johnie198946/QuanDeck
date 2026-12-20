@@ -1,3 +1,4 @@
+import {validTrainStop} from '../../desktop/app/rail-stop-name.mjs';
 import type {TripItem} from './tripPlan';
 import type {RailOffer} from './travelStudio';
 import {clockMinutes} from './travelTime';
@@ -14,8 +15,12 @@ export function transferSearch(item:TripItem,day:string,after:string):MissedRide
   const j=item.journey;
   if(!day||!j||j.mode!=='train'||item.timeLocked||item.confirmedBooking||item.flight||
     /已买票|已预订|已预约|已订票|已购票|已出票|不可改签/.test(item.title+item.body)||
-    ![j.from,j.to].every(v=>/^[一-鿿々ヶぁ-んァ-ヶー0-9０-９]{1,22}[駅站]$/u.test(v)))return;
-  const kind=/skyliner|スカイライナー|京成天际线/i.test(item.title)?'skyliner':
+    ![j.from,j.to].every(validTrainStop))return;
+  // A generated title can be a destination. Accept an explicit named train
+  // at the start of the note, never a fallback mentioned later in the text.
+  const liner=/skyliner|スカイライナー|京成天际线/i.test(item.title)||
+    /^(?:乘坐?|搭乘)?(?:京成 *)?(?:skyliner|スカイライナー|京成天际线) *\d{1,4} *[号號]/i.test(item.body||'');
+  const kind=liner?'skyliner':
     /新幹線|新干线|shinkansen/i.test(item.title)?'bullet':/特急/.test(item.title)?'express':'regular';
   return {id:item.id,from:j.from,to:j.to,day,after,kind};
 }

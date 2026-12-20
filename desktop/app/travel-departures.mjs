@@ -1,5 +1,6 @@
 // A delayed transfer is checked again from the earliest boardable time.
 // Look up only public station names. Never forward an itinerary or its text.
+import {validTrainStop,terminalStation} from './rail-stop-name.mjs';
 import {readRailChoices,stationQuery} from './travel-connections.mjs';
 
 const table='https://www.keisei.co.jp/keisei/tetudou/skyliner/jp/traffic/skyliner_timetable.php';
@@ -21,6 +22,8 @@ function regularFare(html){
 }
 
 function strip(name){
+  const terminal=terminalStation(name);
+  if(terminal)return terminal.operator==='JR'?'':terminal.name;
   return name.normalize('NFKC').replace(/[站駅]$/u,'').replace(/^京成成田空港$/,'成田空港');
 }
 const city=['京成上野','日暮里'],airport=['空港第2ビル','成田空港'];
@@ -53,13 +56,13 @@ export function regularExpress({from,to,day,after},html,fares,holidays){
   return lists.length===1?lists[0].sort((a,b)=>a.dep.localeCompare(b.dep)).slice(0,3):[];
 }
 
-const station=/^[一-鿿々ヶぁ-んァ-ヶー0-9０-９]{1,22}(?:駅|站)$/u;
 export async function laterServices(input,{read,holidays,normalize}){
   const {from,to,day,after,kind}=input||{};
   if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day))||
      new Date(day).toISOString().slice(0,10)!==day||typeof after!=='string'||!after||clock(after)!==after||
-     [from,to].some(s=>typeof s!=='string'||!station.test(s))||from===to)return [];
+     ![from,to].every(validTrainStop)||from===to)return [];
   if(kind==='skyliner'){
+    if([from,to].some(name=>terminalStation(name)?.operator==='JR'))return [];
     const [html,fares,calendar]=await Promise.all([read(table),read(farePage).catch(()=>''),holidays().catch(()=>new Map())]);
     return regularExpress(input,html,fares,calendar);
   }

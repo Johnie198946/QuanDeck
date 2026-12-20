@@ -1,3 +1,4 @@
+import {pendingArrival,travelRemark} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -16,7 +17,7 @@ function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
   const {plan,result,note,notify,arrange,legId,entries}=useStudio();
   const record=entries.get(leg.item),quote=record?.price,link=record?.connection;
   const {day,item,before,after}=leg;
-  const j=item.journey!;
+  const j=item.journey!,remark=record?.body??travelRemark(item);
   const priced=checkedService(item,day,plan,result),service=priced?.selected;
   const [start,end]=visitWindow(item).split('–');
   const match=legId===item.id;
@@ -46,10 +47,10 @@ function Ticket({leg,lookup}:{leg:Leg;lookup:(id:string)=>void}){
     </header>
     <div className="qds-axis-times">
       <div><b>{start}</b><span>{j.from||'出发地待定'}</span>{service?.platform&&<small>站台 {service.platform}</small>}</div>
-      <div><i/>{item.visitTime&&<small>{item.visitTime.minutes} 分钟</small>}</div>
+      <div><i/>{item.visitTime&&!pendingArrival(item)&&<small>{item.visitTime.minutes} 分钟</small>}</div>
       <div><b>{end||'待查'}</b><span>{j.to||'目的地待定'}</span>{service?.out&&<small>站台 {service.out}</small>}</div>
     </div>
-    {item.body&&<p>{item.body}</p>}
+    {remark&&<p>{remark}</p>}
     {quote?<p className="qds-leg-fare">{priceBasis[quote.unit]}　{money(quote)} · {quote.note}
       {quote.source&&<>　<a href={quote.source} rel="noreferrer" target="_blank">票价依据 ↗</a></>}</p>:
       j.fare&&<p className="qds-leg-fare">{j.fare}</p>}

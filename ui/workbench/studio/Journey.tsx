@@ -1,8 +1,9 @@
+import {arrivalLabel} from '../../../src/data/travelTime';
 import {currentReminder} from '../../../src/data/tripReminders';
 import {useState,useMemo,useRef} from 'react';
 import {Icon,type IconName} from '../../../src/components/ui/Icon';
 import {newTripItem,type TripItem,type TripDay} from '../../../src/data/tripPlan';
-import {tripPhotos,dateNotice,clockLabel,clockMinutes,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
+import {tripPhotos,dateNotice,dayHeading,modeName,travelDay,journeyMode,type JourneyMode} from '../../../src/data/travelStudio';
 import {dailyJourney,legNotice,transitUrl,directions,travelConnections,connectionQuestion,visitWindow} from '../../../src/data/maps/studioRoute';
 import {travelMapsUrl} from '../../../src/data/travelRoute';
 import {TripMap} from '../TripMap';
@@ -82,7 +83,7 @@ function Row({item,prev,i,day,onFocus,active,traffic=false}:{item:TripItem;prev?
   const row=entries.get(item);
   const text=row?.body??item.body;
   const p=places.find(p=>p.key===item.journey?.placeKey),time=item.visitTime,j=item.journey;
-  const end=time&&clockLabel(clockMinutes(time.start)+time.minutes);
+  const end=arrivalLabel(item);
   const transit=j&&j.mode!=='visit';
   const notice=legNotice(item,prev),url=directions(item);
   const mark=traffic&&transit?j.basis==='dated'?'有日期来源':j.basis==='reference'?'参考时刻':'建议时段':'';

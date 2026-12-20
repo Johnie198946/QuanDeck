@@ -1,6 +1,7 @@
 import {remainingReview} from './tripReview';
 import type {TripDay,TripItem,TripPlan} from './tripPlan';
 import {boardingMargin,isBoardingWait,ticketWaitCredit,platformChange} from './studioSchedule';
+import {pendingArrival} from './travelTime';
 import {clockLabel,clockMinutes,dateNotice,resultPlaces,travelDay,type RailOffer,type StudioResult} from './travelStudio';
 
 const transit=(item:TripItem)=>!!item.journey&&['train','bus','boat','flight','car'].includes(item.journey.mode);
@@ -38,6 +39,7 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
   for(const [index,d] of plan.days.entries()){
     const day=index+1;
     for(const [k,ride] of d.items.entries()){
+      if(pendingArrival(ride))add(day,'「'+ride.title+'」未填实际抵达时间，请核对航班与当地时间。',ride.id);
       const venue=ride.journey?.mode==='visit'&&venues.find(v=>v.key===ride.journey?.placeKey);
       const h=venue&&venue.profile.admission;
       if(h&&ride.visitTime&&/日归|日帰り|外来入浴|泡汤|入浴|泡澡|洗浴/.test(ride.title)&&!/住客|住店|入住|退房|候车|预约|确认|取消|不入浴/.test(ride.title)){
@@ -89,7 +91,7 @@ export function tripChecks(plan:TripPlan,result?:StudioResult){
 // keep their full duration. Waiting at a gate can absorb a delay.
 export function onward(day:TripDay,index:number,options:RailOffer[]=[]){
   const first=day.items[index],start=first?.visitTime;
-  if(!first||!start||!transit(first))return;
+  if(!first||!start||!transit(first)||pendingArrival(first))return;
   let work=0,lastWalk:TripItem|undefined,lastStop:TripItem|undefined;
   for(const next of day.items.slice(index+1)){
     const at=next.visitTime;

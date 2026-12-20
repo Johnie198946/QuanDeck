@@ -3,7 +3,8 @@ import {currentReminder} from './tripReminders';
 import {currentVenues} from './venueUpdate';
 import type {KnowledgeNote} from './knowledgeNotes';
 import type {TripItem} from './tripPlan';
-import {tripPhotos,clockMinutes,clockLabel,modeName,travelDay,studioPlaces,planResult} from './travelStudio';
+import {arrivalLabel,pendingArrival,travelRemark} from './travelTime';
+import {tripPhotos,clockMinutes,modeName,travelDay,daySubject,studioPlaces,planResult} from './travelStudio';
 import {budgetFor,expenseMatches,checkedService,expenseType,money,priceBasis} from './studioBudget';
 import {onward} from './studioConnections';
 import {dailyExpense} from './dailyCosts';
@@ -24,14 +25,14 @@ export function tripRows(note:KnowledgeNote){
       const photo=tripPhotos(position,item)[0];
       const match=checkedService(item,i,plan,result),service=match?.selected;
       const connection=onward(day,k,match?.options);
-      const gap=t&&prev?.visitTime?clockMinutes(t.start)-clockMinutes(prev.visitTime.start)-prev.visitTime.minutes:undefined;
+      const gap=t&&prev?.visitTime&&!pendingArrival(prev)?clockMinutes(t.start)-clockMinutes(prev.visitTime.start)-prev.visitTime.minutes:undefined;
       const matches=expenseMatches(item,i,result);
       const price=ledger.prices.find(matches),pending=ledger.missing.find(matches),missing=!!pending;
       const {citations,caution}=itemCitations(item,i,result,repairs);
       const sources=citations.map(x=>x[2]).filter(publicImageLink);
       const ref=service?.url||sources[0]||'';
-      return {i,k,date,photo,title:day.title,item,time:t?.start,end:t?clockLabel(clockMinutes(t.start)+t.minutes):'',
-        type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:ledger.remarks.get(item.id)??item.body,price,missing,pending,
+      return {i,k,date,photo,title:daySubject(day.title,date),item,time:t?.start,end:arrivalLabel(item),
+        type:j&&modeName[j.mode],name:item.title,from:j?.from,to:j?.to,body:ledger.remarks.get(item.id)??travelRemark(item),price,missing,pending,
         basis:service?.timetable||(service?.operator?'运营方班次':service?'同日参考':j?.basis==='dated'?'有日期出处':j?.basis==='reference'?'参考':'建议'),
         fare:price?money(price)+' / '+priceBasis[price.unit]:pending?.lead?.includes('超过原票')?pending.lead:j?.fare,backup:j?.backup,sources,ref,citations,caution,service,connection,gap,transfer:legNotice(item,prev)?.text,
         stay:day.advice?.base,food:day.advice?.food,tip,map:directions(item),position};
@@ -56,7 +57,7 @@ export function csvTravel(report:TripTable){
   for(const r of report.rows){
     const v=r.service,p=r.price;
     lines.push(csvRow([r.date,r.i+1,r.title,r.time,r.end,r.type,r.name,r.from,r.to,[r.body,r.caution,r.item.reviewAddress&&'地址已更新，请核对步行时间和营业时段'].filter(Boolean).join(' '),r.basis,r.fare,r.backup,r.sources.join('\n'),
-      r.stay,r.food,v?.train||v?.line,v?.platform,v?.out,r.item.visitTime?.minutes,r.gap,r.transfer,p?.currency,p&&priceBasis[p.unit],
+      r.stay,r.food,v?.train||v?.line,v?.platform,v?.out,pendingArrival(r.item)?undefined:r.item.visitTime?.minutes,r.gap,r.transfer,p?.currency,p&&priceBasis[p.unit],
       p?.low,p?.high,r.missing?(r.pending?.lead?'待询价 · '+r.pending.lead:'待询价'):p?.note,p?.source||r.pending?.leadUrl,r.map,r.ref,r.position?.profile.address,r.photo?.page,r.tip,
       r.connection?.interval,r.connection?.work,r.connection?.margin,r.connection?.slack,r.connection?.backup,r.connection?.alternate?.url]));
   }

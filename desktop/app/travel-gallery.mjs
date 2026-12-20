@@ -192,6 +192,16 @@ export async function pool(work,n,signal,fn) {
 }
 // Same two fixed Wikimedia media origins as the map guide. No redirects, keys,
 // cookies or arbitrary destinations. All other websites use the pinned reader.
+// A camera original may exceed our read budget. The thumbnail is from
+// the same Commons file, with the same credit. Never redirect or try another site.
+export function commonsDerivative(url){
+  const src=safePhoto(url);
+  if(!src)return;
+  const path=new URL(src).pathname;
+  const file=/^\/wikipedia\/commons\/([\da-f])\/(\1[\da-f])\/([^/]+\.(?:jpe?g|png|webp))$/i.exec(path);
+  if(!file||/%(?:2f|5c|00)/i.test(path))return;
+  return 'https://upload.wikimedia.org/wikipedia/commons/thumb/'+file[1]+'/'+file[2]+'/'+file[3]+'/960px-'+file[3];
+}
 async function commonsPreview(url,signal){
   const src=safePhoto(url);
   if(!src||!/\.(?:jpe?g|png|webp)$/i.test(new URL(src).pathname))throw Error('非图库文件。');
@@ -199,10 +209,17 @@ async function commonsPreview(url,signal){
     signal:signal?AbortSignal.any([signal,AbortSignal.timeout(8500)]):AbortSignal.timeout(8500)});
   const type=res.headers.get('content-type')?.split(';')[0];
   if(!res.ok||!/^image\/(?:jpeg|png|webp)$/.test(type)){await res.body?.cancel();throw Error('公开照片不可用。')}
+  const limit=7*1024*1024;
+  const smaller=()=>{
+    const thumb=commonsDerivative(src);
+    if(thumb&&!signal?.aborted)return commonsPreview(thumb,signal);
+    throw Error('照片过大。');
+  };
+  if(Number(res.headers.get('content-length'))>limit){await res.body?.cancel();return smaller()}
   const chunks=[];let size=0;
   for await (const chunk of res.body){
     size+=chunk.length;
-    if(size>7*1024*1024)throw Error('照片过大。');
+    if(size>limit)return smaller();
     chunks.push(chunk);
   }
   return 'data:'+type+';base64,'+Buffer.concat(chunks).toString('base64');
