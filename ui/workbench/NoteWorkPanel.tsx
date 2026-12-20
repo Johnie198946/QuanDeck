@@ -140,7 +140,7 @@ export function NoteWorkPanel({compact=false}:{compact?:boolean}){
     </div>)}
     {!compact&&<NoteWorkStart key={dispatchId} {...work}/>}
     {composing&&<div data-work-current="" className="qn-work-compose">
-      {target.id==='annotation'?<WorkAnnotation key={JSON.stringify([target.selection,target.turnId])} selection={target.selection} turnId={target.turnId}/>:
+      {target.id==='annotation'?<WorkAnnotation key={JSON.stringify([target.selection,target.turnId,target.message])} message={target.message} selection={target.selection} turnId={target.turnId}/>:
         <div className="qn-work-ask" role="region" aria-label={target.selection?"就这段提问":"提出问题"}>
           <button type="button" className="qn-work-dismiss" aria-label="收起提问" onClick={()=>work.collapse()}><Icon name="close" size={16}/></button>
           {work.conversation.start(ask,target.selection,target.label)}
@@ -220,12 +220,13 @@ function WorkEntry({thread}:{thread:WorkThread}){
     </div>
     {current&&(manual?editing?<WorkAnnotation previous={latest} onDone={()=>edit(false)}/>:
       <div className="qn-work-manual">
+        {annotation?.message&&<blockquote>{annotation.message.quote}</blockquote>}
         <p>{latest.text}</p>
         {latest.selection&&<blockquote>{latest.selection.quote}</blockquote>}
         {side&&annotation?.selection&&!latest.selection&&<small>原文已变化，带到对话时只引用批注。</small>}
         <div className="qn-work-actions-line">
           {side&&annotation&&<button type="button" className="qds-discuss" onClick={()=>side.cite({
-            kind:'annotation',annotationId:annotation.id,text:latest.text,selection:latest.selection
+            kind:'annotation',annotationId:annotation.id,text:latest.text,selection:latest.selection,message:annotation.message
           })}><Icon name="message" size={15}/>带到对话</button>}
           {side&&annotation?.turnId&&side.note.studio?.turns.some(turn=>turn.id===annotation.turnId)&&<button type="button" onClick={()=>side.locate(annotation.turnId!)}>
             <Icon name="reply" size={14}/>原对话</button>}

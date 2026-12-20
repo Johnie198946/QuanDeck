@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {chooseTripProject,tripProjectName} from '../../../src/data/tripProject';
 import {prepareTravelIdeas} from '../../../src/data/studioStore';
 import {DialogCloseButton,ModalDialog} from '../../../src/components/ui/ModalDialog';
 import {Icon} from '../../../src/components/ui/Icon';
@@ -49,7 +50,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
   const owner=projectSnapshots.find(p=>p.project.id===link?.owner?.project);
   const group=owner?.projectPlanning?.subprojects?.find(s=>s.id===link?.owner?.sub);
   const projectName=group?.name||owner?.project.name;
-  const name=(destination&&destination!=='一起找目的地'?destination.slice(0,45):'我的')+'旅行计划';
+  const name=tripProjectName(destination);
   const auto=!editing&&!link;
   const typed=!start&&when.trim()?suggestBrief(when):undefined;
   const first=start||typed?.start;
@@ -81,9 +82,8 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
       // Only carry project membership into the new trip.
       let work:Membership={owner:link?.owner,refs};
       if(auto){
-        const r=await api.createProject({name,outcomeNoteTemplate:'travel',requestId:key});
-        if(!r.ok||!r.projectId)throw Error(r.message||'项目未创建。');
-        work={owner:{project:r.projectId},refs};
+        const project=await chooseTripProject(api,confirmed,key,/新建|另开|新一趟|新的旅行/.test(idea));
+        work={owner:{project},refs};
         scope(work);await refreshProjects();
       }
       await save(confirmed,work,idea.trim(),!!sourceTitle&&include);close();
@@ -154,7 +154,7 @@ export function TripSetup({initial,editing,close,save,saveOnly,context,seed,memb
           </section>;
         })}
         <section><button type="button" className="qds-trip-row" onClick={()=>choose(true)}>
-          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(auto?'新建 · '+name:link?.owner?'重新选择项目':'选择项目')}{!!refs.length&&' · '+refs.length+' 份参考'}</b>
+          <Icon name="folder" size={16}/><span>所属项目</span><b title={projectName}>{projectName||(auto?'自动关联 · '+name:link?.owner?'重新选择项目':'选择项目')}{!!refs.length&&' · '+refs.length+' 份参考'}</b>
           <Icon name="chevron-right" size={14}/>
         </button></section>
         {issue&&<p role="alert" className="qds-risk">{issue}</p>}

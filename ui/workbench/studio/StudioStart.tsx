@@ -13,6 +13,7 @@ import {blankNote} from '../../../src/components/knowledge/noteDraft';
 import {startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
+import {ensureTripProject} from '../../../src/data/tripProject';
 import {createStudio,submitStudio} from '../../../src/data/studioStore';
 import {FoldActions} from '../../../src/components/ui/FoldActions';
 import {WritingTools,toolNames,type WritingTool} from '../worknote/WritingTools';
@@ -20,7 +21,7 @@ import {Organize,type OutputType} from '../worknote/Organize';
 import {isTripFlightSearch} from '../../../src/data/studioFlights';
 import {TripSetup} from './TripSetup';
 import {suggestBrief,type TripBrief} from '../../../src/data/tripBrief';
-import {travelIntent,type StudioMode} from '../../../src/data/travelStudio';
+import type {StudioMode} from '../../../src/data/travelStudio';
 import {NewScheduleTodo} from '../ScheduleTodoComposer';
 import {InkArt} from './InkArt';
 import {AddMaterial,type Clip} from './AddMaterial';
@@ -54,14 +55,14 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
   const [pending,busy]=useState(false),[adding,attach]=useState(false),[saved,cache]=useState(true);
   const field=useRef<HTMLTextAreaElement>(null),menu=useRef<HTMLDivElement>(null),menuId=useId();
   const lock=useRef(false);
-  const {api,toast,projectSnapshots}=useWorkdeck();
+  const {api,toast,projectSnapshots,refreshProjects}=useWorkdeck();
   const prepare=useWorkspaceRequest();
   const [targets,show]=useState<'refs'|'owner'>();
   const work=draft.work||{refs:[]},project=projectSnapshots.find(p=>p.project.id===work.owner?.project);
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
-  const value=text.trim(),auto=compact?undefined:studioRoute(value);
+  const value=text.trim(),auto=studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
-  const travel=intent===2||(intent===-1&&(compact?travelIntent(value):route?.channel==='travel'&&startsTrip(value,draft.channel)));
+  const travel=intent===2||(intent===-1&&route?.channel==='travel'&&(compact||startsTrip(value,draft.channel)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
@@ -75,15 +76,16 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
   const choose=(i:number)=>{edit({intent:i===intent?-1:i,tool:undefined,channel:undefined});menu.current?.hidePopover();field.current?.focus()};
   async function start(mode:StudioMode|'record',i=intent,trip?:TripBrief,selection?:Membership,idea?:string){
     const prompt=(idea??value).trim();
-    const sending=!compact&&mode!=='record';
+    const sending=(!compact||travel)&&mode!=='record';
     if(sending&&hasSecret(prompt)){toast('内容可能包含凭据，请先移除后再发送。','error');return}
-    const lookup=sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
+    const lookup=!compact&&sending&&workspaceIntent(prompt,'note',false,undefined,false,draft.channel);
     const reading=lookup&&(lookup.localOnly||i===-1&&!draft.tool&&!trip&&mode!=='write');
     const kind=options[i]?.output;
     if(!reading&&mode!=='record'&&!draft.tool&&kind&&kind!=='travel'){
       menu.current?.hidePopover();chooseOutput(kind);return;
     }
-    if(!reading&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
+    const naturalTrip=!reading&&compact&&i===-1&&travel&&!draft.tool&&!trip&&mode!=='record';
+    if(!naturalTrip&&!reading&&mode!=='record'&&!draft.tool&&(i===2||i===-1&&travel)&&!trip){
       menu.current?.hidePopover();configure(suggestBrief(value));return;
     }
     const question=prompt||(trip?'想去'+trip.destination+'，'+trip.when+'，'+trip.companions+'。一起看看有哪些玩法。':'');
@@ -101,17 +103,21 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
       // Reuse the editor's existing edition flow. An automatic draft needs no new project.
       const interpret=!compact&&!direct&&!trip&&i===-1&&!draft.tool&&route?studioIntent(question,undefined,route,draft.channel):undefined;
       const edition=!interpret&&i===-1&&mode==='write'&&!draft.tool?channelEdition(route?.channel):undefined;
-      const membership=selection??(direct||edition||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
-      const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
-      const note=await createStudio(blankNote(),question,!!trip,direct||!!edition,
+      const membership=naturalTrip?draft.work:selection??(direct||edition||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
+      const format=options[i]?.kind??((!compact||naturalTrip)&&!direct&&!draft.tool&&!interpret?route?.format:undefined);
+      let note=await createStudio(blankNote(),question,!!trip||naturalTrip,direct||!!edition,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
+      if(naturalTrip){
+        try{note=await ensureTripProject(note,api,refreshProjects)}
+        catch{toast('暂未关联项目，本次仅使用这篇旅行笔记。','error')}
+      }
       reset();
       open(note.id);
       if(!direct){
-        const dir=membership&&!trip?writingDirectory(projectSnapshots,[]):undefined;
+        const dir=membership&&!trip&&!naturalTrip?writingDirectory(projectSnapshots,[]):undefined;
         const input=dir?requestWork(note,dir,question,edition??draft.tool):undefined;
-        const channel=i===-1&&!draft.tool?route?.channel:undefined;
-        const flight=trip&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
+        const channel=(!compact||naturalTrip)&&i===-1&&!draft.tool?route?.channel:undefined;
+        const flight=(trip||naturalTrip)&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
         void submitStudio(note,flight?'flights':edition?'note':mode,question,undefined,input,{channel,sources,interpret,
           prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
@@ -124,7 +130,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     const next=!compact&&intent===-1&&!draft.tool&&channelSwitch(value);
     if(next){edit({text:'',channel:next==='auto'?undefined:next});field.current?.focus();return}
     return intent>0?void start(intent===2?'ideas':'note'):draft.tool?void start('note'):asksForCard(value)?
-    makeCard(true):void start(travel?'ideas':intent===-1&&route?route.mode:'note');
+    makeCard(true):void start(travel?route?.mode==='plan'?'plan':'ideas':!compact&&intent===-1&&route?route.mode:'note');
   };
   const payload=[value,...clips.map(c=>[c.url,c.body].filter(Boolean).join('\n'))].filter(Boolean).join('\n');
   return <section className={'qds-start'+(compact?' compact':'')} aria-label="帮你记">
@@ -132,7 +138,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
     <div className="qds-prompt" data-slot="prompt-box">
       {compact&&<button type="button" className="qds-home-notes" aria-label="打开帮你记" onClick={onNotes}><InkArt/>帮你记</button>}
       <div className="qds-capture-tools">{compact&&<button type="button" title={name||'选择所属项目'} aria-label={'所属项目'+(name?' · '+name:'')} className="qds-inline-owner" onClick={()=>show('owner')}><Icon name="folder" size={15}/>{name&&<span>{name}</span>}</button>}<WritingTools pick={tool=>{edit({tool,intent:-1,channel:undefined});field.current?.focus()}}/>
-        {auto&&intent===-1&&!draft.tool&&<ChannelPicker selected={draft.channel} suggested={auto.channel}
+        {!compact&&auto&&intent===-1&&!draft.tool&&<ChannelPicker selected={draft.channel} suggested={auto.channel}
           pick={channel=>{edit({channel});field.current?.focus()}}/>}
         {draft.tool&&<button className="qds-text" type="button" onClick={()=>edit({tool:undefined})}>{toolNames[draft.tool]}<Icon name="close" size={12}/></button>}
       </div>

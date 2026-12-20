@@ -24,7 +24,7 @@ export async function tourismArticle(url,signal){
 }
 async function publicText(url,ms=6900,signal){
  const loc=new URL(url);
- if(loc.protocol!=='https:'||!regularPage(loc.href)&&!guideArticle.test(loc.href)&&!bathArticle(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
+ if(loc.protocol!=='https:'||!regularPage(loc.href)&&!guideArticle.test(loc.href)&&!bathArticle(loc.href)&&!['transit.yahoo.co.jp','ja.wikipedia.org','zh.wikipedia.org','en.wikipedia.org','th.wikipedia.org','www.wikidata.org','commons.wikimedia.org','www.japan47go.travel','timetables.jreast.co.jp','www8.cao.go.jp','www.kate.co.jp','shogawa-yuran.co.jp','overpass.private.coffee','overpass-api.de'].includes(loc.host)||loc.username||loc.password)throw Error('非公开资料地址');
  const memo=refs.get(loc.href);
  if(memo&&Date.now()-memo.time<600000)return memo.result;
  const request=(async()=>{
@@ -62,7 +62,10 @@ function regionalTitle(local,region,candidates){
 // A link to a branch sometimes redirects to its parent company. Its gallery
 // and coordinates then describe other cities, even if the queried title was exact.
 export function sameGallerySubject(query,canonical,region=''){
- const key=v=>jp(v).toLowerCase().replace(/[\s_・-]/g,'');
+ // Wikipedia often redirects the full royal designation of Thai temples
+ // to their short title. Strip the honorific only, never a branch or city.
+ const key=v=>jp(v).toLowerCase().replaceAll('_',' ').replace(
+  /^(wat\s+.+?)\s+(?:ratchawararam|ratchaworawihan|ratchawaramahawihan)(?:\s+ratchawaramahawihan)?$/,'$1').replace(/[\s・-]/g,'');
  return !!key(query)&&(key(query)===key(canonical)||!!regionalTitle(query,region,[canonical]));
 }
 async function disambiguate(all,places,matched,signal){
@@ -92,13 +95,15 @@ export async function gallery(places,signal,winter=false){
  const languages=new Map();
  for(const pair of pairs){
   const local=pair.name;
-  const site=/[ぁ-んァ-ヶ]|[駅見宮橋湯沢銀宿渓込邸楽島ヶ]/.test(local)||/[県区郡温泉東京]|日本/.test(places[pair.index]?.[2])?'ja':/[\u4e00-\u9fa5]/.test(local)?'zh':'en';
+  const site=/[\u0E00-\u0E7F]/.test(local)?'th':
+    /[ぁ-んァ-ヶ]|[駅見宮橋湯沢銀宿渓込邸楽島ヶ]/.test(local)||/[県郡]|温泉|東京|日本/.test(places[pair.index]?.[2])?'ja':
+    /[\u4e00-\u9fa5]/.test(local)?'zh':'en';
   if(!languages.has(site))languages.set(site,[]);
   const variant=local.replace(/(?:ビューポイント|展望台|观景点|観景台|撮影ポイント|ビュースポット|觀景台|拍摄点| viewpoint)$/i,'').trim();
   const specific=site==='ja'&&stationArticle(local,places[pair.index]?.[2]);
   languages.get(site).push({...pair,variant,specific})
  }
- for(const [lang,group]of languages){
+ await Promise.all([...languages].map(async ([lang,group])=>{
   async function look(all){
   const titles=[...new Set(all.flatMap(p=>[p.name,p.specific,p.variant]).filter(Boolean))].slice(0,48);
   const url=wikiQ(lang+'.wikipedia',{prop:'coordinates|pageimages|info|pageprops',titles:titles.join('|'),redirects:'1',piprop:'name|thumbnail',pithumbsize:'540',inprop:'url',pilimit:'40',colimit:'40'});
@@ -125,7 +130,8 @@ export async function gallery(places,signal,winter=false){
     const aux=await disambiguate(group,places,output,signal);
     if(aux.length)await look(aux)
   }
- }
+ }));
+ output.sort((a,b)=>a.index-b.index);
  // If the article has no geotag, query only the exact linked Wikidata subject.
  const missed=output.filter(v=>(!v.xy||!v.filename)&&v.precise&&/^Q\d{1,11}$/.test(v.entity));
  if(missed.length){

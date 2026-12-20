@@ -1,11 +1,13 @@
 import type {Studio,StudioPlace,StudioProgress,StudioResult,StudioTurn,TravelPhotoRef} from './travelStudio';
 import {publicImageLink} from './publicImageLink';
 
+export const coverList=(result?:StudioResult)=>result?.mode==='ideas'||!!result?.coverOnly;
+
 // Preserve the list cover and reject temporary display URLs. A cover and
 // a detail photo may use different thumbnail sizes of the same file.
 export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhotoRef[],cover=false){
   const profile=result.shape.profiles.find(p=>p.id===id);
-  if(!profile||result.mode!=='ideas')return;
+  if(!profile||!coverList(result))return;
   const key=(url:string)=>url.replace(/\/thumb\/(.+?)\/\d+px-[^/]+$/,'/$1');
   const seen=new Set(result.shape.profiles.flatMap(p=>p.photos.map(pic=>key(pic.url))));
   for(const photo of photos){
@@ -26,7 +28,7 @@ export function appendIdeaPhotos(result:StudioResult,id:string,photos:TravelPhot
 // The reference pass can finish while a detail sheet is open. Its receipt
 // owns the text, sources and pins, but must retain that place's opened album.
 export function withOpenedAlbums(next:StudioResult,previous?:StudioResult){
-  if(next.mode!=='ideas'||previous?.mode!=='ideas'||previous.requestId!==next.requestId||
+  if(!coverList(next)||!previous||!coverList(previous)||previous.requestId!==next.requestId||
     previous.noteId!==next.noteId||previous.revision!==next.revision)return next;
   for(const p of previous.shape.profiles){
     if(!p.albumLoaded)continue;
@@ -40,7 +42,7 @@ export function withOpenedAlbums(next:StudioResult,previous?:StudioResult){
 // A cover lives in the running job only. Bind it to the matching receipt
 // before displaying it, even if multiple requests use the same place id.
 export function withLiveCovers(studio:Studio,places:StudioPlace[],request?:string,covers?:StudioProgress['covers']){
-  if(!request||!covers?.length||!studio.turns.some(t=>t.id===request&&t.mode==='ideas'&&t.candidates&&!t.result))return places;
+  if(!request||!covers?.length||!studio.turns.some(t=>t.id===request&&t.candidates&&coverList(t.candidates)&&!t.result))return places;
   return places.map(p=>{
     if(p.turn!==request)return p;
     const photo=covers.find(c=>c.id===p.profile.id)?.photo;
@@ -65,8 +67,8 @@ export function orderedIdeas(studio:Studio,places:StudioPlace[]){
 export function placePreview(event:StudioProgress,turn:StudioTurn,noteId:string,revision:number):StudioResult|undefined{
   const result=event.preview;
   const draft=turn.mode==='plan'&&result?.planning;
-  const details=turn.mode==='ideas'&&event.stage==='photos'&&event.details;
-  const ready=turn.mode==='ideas'?event.stage==='checking'||details:
+  const details=coverList(result)&&event.stage==='photos'&&event.details;
+  const ready=coverList(result)?event.stage==='checking'||details:
     ['explore','consult','plan'].includes(turn.mode)&&['photos','supplement'].includes(event.stage);
   if(!result||!ready&&!draft||
     result.noteId!==noteId||result.requestId!==turn.id||result.mode!==turn.mode||result.revision!==revision||

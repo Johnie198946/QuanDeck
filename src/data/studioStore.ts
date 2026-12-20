@@ -4,6 +4,7 @@ import {hasSecret} from './chat/privacy';
 import {channelEdition,editionChannel,mentionsLastAnswer,requestedChannel,type ChatChannel} from './chat/channels';
 import {readPaper,stampPaper} from './workPaper';
 import {makeOffer,type WorkInput} from './workRequest';
+import {itineraryAction,sameTripOwner,tripOwner} from './tripContinuity';
 import {checkReference,referenceContext,type NoteReference} from './noteDiscussion';
 import type {WorkAction,WorkInfo} from './workNote';
 import {publicImageLink} from './outcomePictures';
@@ -232,6 +233,8 @@ function changeMembership(note:KnowledgeNote,s:Studio,work?:Membership){
   const scope=(x?:WorkInfo)=>JSON.stringify([x?.owner,x?.refs||[]]);
   if(scope(note.studio?.work)!==scope(s.work))throw Error('项目或参考资料已有修改，请重开后再选择。');
   const initial=!s.work;
+  if(s.kind==='travel'&&s.work&&JSON.stringify(s.work.owner)!==JSON.stringify(work.owner))
+    s.membershipRevision=(s.membershipRevision??0)+1;
   s.work={...s.work,owner:work.owner,refs:work.refs};
   if(initial&&s.kind==='note')stampPaper(s.work,readPaper(note),note.revision);
 }
@@ -268,8 +271,8 @@ function checkVersion(current:KnowledgeNote,note:KnowledgeNote){
     current.studio?.activePlanId!==note.studio?.activePlanId||current.studio?.planning!==note.studio?.planning)
     throw Error('行程或正文已有修改，请核对后重试。');
 }
-// The Agent's proposal stays in the reply until accepted. Accepting changes
-// the itinerary only. The author controls when it becomes a document.
+// Explicit and automatic adoption share the same plan writer. A complete
+// itinerary is editable immediately. Publication remains a separate action.
 export function acceptItinerary(note:KnowledgeNote,id:string){
   return editStudio(note.id,(current,s)=>{
     checkVersion(current,note);
@@ -282,18 +285,55 @@ export function acceptItinerary(note:KnowledgeNote,id:string){
       if(JSON.stringify((shown?.result??shown?.candidates)?.shape.days)!==JSON.stringify(proposal.shape.days))
         throw Error('建议的时段刚刚更新，请核对后再采用。');
     }
-    const prior=current.projectTripPlan,issue=checkProposal(s,prior,{...t,result:proposal});
+    const issue=checkProposal(s,current.projectTripPlan,{...t,result:proposal});
     if(issue)throw Error(issue);
+    installItinerary(current,s,t,proposal);
+  });
+}
+function installItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,proposal:StudioResult){
+    const prior=current.projectTripPlan;
     const next=planFromResult(proposal,prior,s);
     preserveStops(prior,proposal,next);
     if(prior&&s.activePlanId&&current.title!==s.turns.find(o=>o.id===s.activePlanId)?.result?.shape.title)next.title=current.title;
     t.previous={title:current.title,body:current.body,manual:!canSync(current),appendixSize:s.generated?.appendixSize};
+    t.previousDates=s.dates;t.previousPlanning=s.planning;
     t.priorPlan=prior;t.planRevision=next.revision;
     t.applied=true;
     delete s.lastAdjustment;
     s.activePlanId=t.id;s.planning=true;s.dates=undefined;
     for(const other of s.turns)if(other.mode==='plan'&&!other.applied&&other.at<=t.at)other.dismissed=true;
     current.projectTripPlan=next;
+}
+
+// Bind the user's permission to this turn and this exact snapshot. Rechecks,
+// retries and late photos must never reapply a plan the author has undone.
+function fillEmptyItinerary(current:KnowledgeNote,s:Studio,t:StudioTurn,initial:KnowledgeNote){
+  const proposal=t.result??t.candidates;
+  const plan=current.projectTripPlan;
+  if(!t.fillItinerary||t.applied||t.dismissed||t.stopped||s.turns.at(-1)?.id!==t.id||
+    !proposal?.planning||proposal.unstructured||proposal.shape.days.length!==proposal.planning.total||
+    current.revision!==initial.revision||current.body!==initial.body||current.title!==initial.title||
+    plan?.days.some(d=>d.items.length)||s.generated||s.activePlanId||s.localGuide||
+    checkProposal(s,plan,{...t,result:proposal}))return;
+  if(s.favorites.length){
+    const chosen=new Set(t.selectedKeys);
+    const visits=new Set(proposal.shape.days.flatMap(d=>d.events.filter(e=>e[2]==='visit').map(e=>e[7])));
+    if(proposal.planning.selected!==chosen.size||
+        !proposal.shape.places.slice(0,chosen.size).some(p=>visits.has(p[0])))return;
+  }
+  installItinerary(current,s,t,proposal);
+}
+
+export function undoFilledItinerary(note:KnowledgeNote){
+  return editStudio(note.id,(current,s)=>{
+    checkVersion(current,note);
+    const t=s.turns.find(v=>v.id===s.activePlanId);
+    if(!t?.applied||!t.fillItinerary||!s.planning||s.generated||!sameTripOwner(s,t)||
+      t.planRevision!==current.projectTripPlan?.revision||t.basedOnBrief!==(s.briefRevision||0))
+      throw Error('行程已有变动，已保留当前安排。');
+    current.projectTripPlan=t.priorPlan&&{...t.priorPlan,revision:t.planRevision!+1};
+    s.activePlanId=undefined;s.planning=t.previousPlanning;s.dates=t.previousDates;
+    t.applied=false;t.fillItinerary=false;t.basedOnPlan=current.projectTripPlan?.revision??0;
   });
 }
 export const linkedGuide=(note:KnowledgeNote)=>!!note.projectTripPlan&&!note.studio?.planning&&
@@ -599,7 +639,7 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace){
     .then(async reply=>{
       if(reply.requestId!==requestId||reply.noteId!==noteId||reply.turnId!==turnId||reply.placeId!==placeId||!reply.photos.length)return;
       await editStudio(noteId,(_,studio)=>{
-        const turn=studio.turns.find(t=>t.id===turnId&&t.mode==='ideas');
+        const turn=studio.turns.find(t=>t.id===turnId);
         const result=turn?.result??turn?.candidates;
         const row=result?.shape.places.find(r=>r[0]===placeId);
         if(!result||result.noteId!==noteId||result.requestId!==turnId||!row||row[1]!==place.name||
@@ -614,9 +654,13 @@ export function openIdeaAlbum(noteId:string,place:StudioPlace){
 // Requests live outside React so switching tabs, opening another note and Activity
 // remounts can never submit a second run or deliver to the selected note by mistake.
 export async function loadMoreIdeas(note:KnowledgeNote){
-  if(!studioJob(note.id))return submitStudio(note,'ideas',moreIdeasQuestion);
+  if(!studioJob(note.id)&&!expandingIdeas(note))return submitStudio(note,'ideas',moreIdeasQuestion,undefined,undefined,{expandIdeas:true});
+}
+export function expandingIdeas(note:KnowledgeNote){
+  return studioJobs(note.id)?.some(j=>!j.cancelled&&j.progress.batchesReady===false&&note.studio?.turns.some(t=>t.id===j.id&&t.expansion));
 }
 export interface StudioSubmission {
+  expandIdeas?:boolean;
   workspace?:import('../state/assistantThread').WorkspaceRequest;
   interpret?:StudioIntent; reuse?:boolean;
   prepareWork?:(action:WorkAction,channel:ChatChannel|undefined,reuse:boolean)=>WorkInput;
@@ -647,6 +691,10 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   const controller=query?new AbortController():undefined;
   publish({id:requestId,progress:{stage:'searching'},controller});
   const fields=()=>({mode,channel:profile,work:work?.selection,flight:tickets?.flight,
+    ...note.studio?.kind==='travel'&&{tripOwner:tripOwner(note.studio),tripDestination:note.studio.trip?.destination},
+    ...mode==='ideas'&&submission?.expandIdeas&&!reference&&!work&&!query&&{expansion:true},
+    ...mode==='plan'&&{selectedKeys:[...note.studio?.favorites??[]],
+      fillItinerary:!reference&&!work&&!query&&itineraryAction(user,note.studio?.kind==='travel')==='fill'},
     basedOnPlan:mode==='plan'?note.projectTripPlan?.revision??0:undefined,
     basedOnBrief:['plan','ideas','flights','consult'].includes(mode)?note.studio?.briefRevision||0:undefined});
   const initial:StudioTurn={id:requestId,question:query&&hasSecret(user)?'已隐藏可能包含凭据的消息':user,...query&&{workspace:query.scope},
@@ -673,11 +721,12 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     const partial=placePreview(e.studio,initial,id,note.revision);
     if(partial)progressSaved=progressSaved.then(async()=>{
       if(stopped())return;
-      const saved=await editStudio(id,(_,s)=>{
+      const saved=await editStudio(id,(current,s)=>{
         const turn=s.turns.find(v=>v.id===requestId);
-        if(turn&&!turn.error&&!turn.result&&!stopped()){
+        if(turn&&!turn.error&&!turn.result&&!stopped()&&sameTripOwner(s,turn)){
           if(turn.interpret&&partial.mode==='ideas'&&partial.shape.places.length)setKind(s);
           turn.candidates=withOpenedAlbums(checkedDraft(turn,partial),turn.candidates);
+          fillEmptyItinerary(current,s,turn,note);
         }
       });
       const current=ownJob();
@@ -688,9 +737,14 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
   try{
     let saved=await editStudio(id,(current,s)=>{
       if(current.revision!==note.revision)throw Error('正文已更新，请从最新版本继续。');
+      if(!sameTripOwner(s,initial))throw Error('项目归属已变化，请重新发送。');
       if(reference)checkReference(current,reference);
       checkWork(s);
       if(!interpret)setKind(s);
+      if(mode==='plan'){
+        initial.selectedKeys=[...s.favorites];
+        initial.basedOnPlan=current.projectTripPlan?.revision??0;
+      }
       s.turns.push({...initial});
     });
     active=true;
@@ -716,7 +770,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     if(!host?.composeStudio)throw Error('请在新版 QuanDeck 桌面端连接 Agent 后重试。');
     if(stopped())throw Error('已停止');
     const compose=host.composeStudio;
-    const run=async(input:Pick<StudioRequest,'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
+    const run=async(input:Pick<StudioRequest,'expandIdeas'|'interpret'|'context'|'channel'|'pictures'|'work'|'workspace'|'flight'|'previousFlightId'|'planBrief'>)=>{
       if(stopped())throw Error('已停止');
       const reply=await compose({mode,question:user,noteId:id,revision:saved.revision,requestId,...input},links=>probeStudioLinks(links,stopped));
       if(stopped())throw Error('已停止');
@@ -728,6 +782,8 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const workspace=tickets?undefined:await submission?.sources?.(id);
       const background=tickets??{context:context??work?.context??studioContext(saved,mode,profile,user,initial.reuse)};
       const reply=await run({channel:profile,...workspace&&{workspace},...background,
+        ...initial.expansion&&saved.studio&&{expandIdeas:{
+          seen:studioPlaces(saved.studio).slice(0,240).map(p=>[p.name,p.region,p.local] as [string,string,string])}},
         ...mode==='plan'&&!work&&{planBrief:itineraryBrief(saved,context)},pictures,work:work&&{action:work.selection.action}});
       if('route' in reply)throw Error('本次回复没有完成，请重试。');
       return reply;
@@ -781,6 +837,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
     await editStudio(id,(current,s)=>{
       const turn=s.turns.find(t=>t.id===requestId);
       if(!turn||turn.result||stopped())throw Error('本次整理已停止。');
+      if(!sameTripOwner(s,turn))throw Error('关联项目已变化，请在当前项目重新提问。');
       if(interpret&&turn.interpret){
         Object.assign(turn,fields());
         if(result.mode==='ideas'&&result.shape.places.length){
@@ -791,6 +848,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       }
       turn.result=withOpenedAlbums(checkedDraft(turn,result),turn.candidates);
       delete turn.candidates;
+      fillEmptyItinerary(current,s,turn,note);
       if(work&&turn.work&&s.work){
         if(result.work){
           const offer=makeOffer(work,result.work,turn.id);
@@ -816,7 +874,7 @@ export async function submitStudio(note:KnowledgeNote,mode:StudioMode,question:s
       const t=s.turns.find(v=>v.id===requestId);
       // Keep covers already shown if this batch was stopped before the
       // reference or map pass delivered its final receipt.
-      if(!t?.result&&t?.candidates?.mode==='ideas'){
+      if(!t?.result&&t?.candidates&&(t.candidates.mode==='ideas'||t.candidates.coverOnly)){
         for(const c of covers??[])appendIdeaPhotos(t.candidates,c.id,[c.photo],true);
       }
       if(t?.candidates?.planning&&!t.result){

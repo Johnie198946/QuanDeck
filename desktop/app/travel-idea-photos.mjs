@@ -46,6 +46,10 @@ export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
       return false;
     }
     if(!late&&await first(candidates))return;
+    // Look up the exact display name while the original-language article
+    // is being checked. Slow pages must not starve the second spelling.
+    const translated=!late&&name!==local&&publicName(name)&&(!region||publicName(region))?
+      lookup([[...row.slice(0,6),name]],bounded(signal,3600)).catch(()=>[]):undefined;
     const ids=new Set([profile.sources,row[5]].join(',').split(','));
     const pages=[...new Set([...shape.sources.filter(s=>ids.has(s[0])).map(s=>s[2]),...profile.albums||[]])];
     for(const url of pages.filter(u=>publicLink(u)&&!/\.(?:wikipedia|wikimedia)\.org$/.test(new URL(u).hostname)).slice(0,2)){
@@ -63,8 +67,7 @@ export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
     const other=await alternate(query,aliases,wiki,bounded(signal,3600)).catch(()=>[]);
     if(await first(other)||signal.aborted||late||name===query[6])return;
     query[6]=name;
-    const translated=await lookup([query],bounded(signal,3500)).catch(()=>[]);
-    await first(galleryLead(query,undefined,translated).candidates);
+    if(translated)await first(galleryLead(query,undefined,await translated).candidates);
   });
   return results;
 }
@@ -74,11 +77,11 @@ export async function gatherIdeaCovers(shape,media,signal,progress=()=>{},
 function selected(input,readNote){
   const {noteId,turnId,placeId}=input;
   const note=readNote(noteId);
-  const turn=note?.studio?.turns.find(t=>t.id===turnId&&t.mode==='ideas');
+  const turn=note?.studio?.turns.find(t=>t.id===turnId);
   const result=turn?.result??turn?.candidates;
   const row=result?.shape.places.find(p=>p[0]===placeId);
   const profile=result?.shape.profiles.find(p=>p.id===placeId);
-  if(!row||!profile||note.archivedAt||note.id!==noteId||result.mode!=='ideas'||result.noteId!==noteId||
+  if(!row||!profile||note.archivedAt||note.id!==noteId||!(result.mode==='ideas'||result.coverOnly&&['consult','explore'].includes(result.mode))||turn.mode!==result.mode||result.noteId!==noteId||
      result.requestId!==turnId||!result.sourceIds?.includes(noteId+'@'+result.revision))throw Error('地点已更改或移除。');
   const key=JSON.stringify([result.revision,row[1],row[2],row[6]]);
   return {result,row,profile,key};

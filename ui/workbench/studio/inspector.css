@@ -142,3 +142,15 @@ html[data-workbench=desktop] .qds-work .qds-format-pane .qr-reading-main .qd-wri
   .qd-writing.app.showChat:not(.folded) .workspace>.qds-format-pane {display:none}
   .qds-work .assistant .qds-side-head>.fold-chat {display:none}
 }
+.qds-message-content {display:contents;user-select:text}
+.qds-message-selection {
+  position:fixed;z-index:1010;display:flex;gap:2px;align-items:center;
+  padding:4px;border:1px solid var(--qr-hairline);border-radius:13px;
+  background:var(--qr-surface);color:var(--qr-ink);box-shadow:0 4px 18px rgb(0 0 0 / .12)
+}
+.qds-message-selection button {display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;cursor:pointer;font:550 14px/1.4 var(--font-sans)}
+.qds-message-selection button:is(:hover,:focus-visible) {background:var(--qr-selected)}
+.qds-trip-comments {padding:12px 20px;overflow:auto;min-height:0}
+.qds-trip-comments .qn-work-manual {margin:0;padding:16px 10px;border-bottom:1px solid var(--qr-hairline);overflow-wrap:anywhere}
+.qds-trip-comments .qn-work-manual[data-selected] {background:var(--qr-selected);border-radius:12px}
+.qds-trip-comments .qn-work-manual p {white-space:pre-wrap}

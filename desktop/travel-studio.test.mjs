@@ -1412,3 +1412,91 @@ test('unprofiled train changes retain a bounded public lookup even when all 24 c
     new AbortController().signal,async(name,rail)=>{if(rail)query.push(name);return []});
   assert.deepEqual(query,['北山駅','東沢駅']);
 });
+
+test('More starts three isolated sessions. The first group and cover are usable while two are pending',async()=>{
+  const q={...input('ideas','再推荐 3 处没看过的地点，每处一句玩法。'),context:'私人快照：早期兴趣与当次收藏',
+    expandIdeas:{seen:[['水岸寺','海湾','Wat River']]}};
+  const started=Promise.withResolvers(),firstCover=Promise.withResolvers(),jobs=[],events=[],publicCalls=[];
+  const run=composeStudio(q,deps(async req=>{
+    if(req.noteThread.channel==='idea-sources'){
+      publicCalls.push(req.prompt);
+      return success(req,{profiles:[]});
+    }
+    const gate=Promise.withResolvers();
+    jobs.push({req,gate});
+    if(jobs.length===3)started.resolve();
+    return success(req,await gate.promise);
+  },{trip:true,projectMemory:'本项目的已确认约束',progress:e=>events.push(structuredClone(e)),
+    evidence:async (s,_a,_b,_c,_d,opt)=>{opt.onMedia([]);return evidence()},
+    photos:async(s,_m,_sig,report)=>{
+      const id=s.places[0][0];
+      if(id==='p1'){report(1,id,pic(1));firstCover.resolve()}
+      return [];
+    }}));
+  await started.promise;
+  assert.equal(new Set(jobs.map(j=>j.req.requestId)).size,3);
+  for(const {req} of jobs){
+    assert.equal(req.noteThread.channel,'travel-ideas');
+    assert.match(req.prompt,/私人快照/);
+    assert.match(req.prompt,/本项目的已确认约束/);
+    assert.ok(req.prompt.includes(q.question));
+  }
+  const pick=(name,local)=>[name,'散步','海湾','市集',local];
+  jobs[2].gate.resolve({area:'海湾',picks:[pick('夜市','Night Market'),pick('大寺','Wat River'),pick('运河','Canal')]});
+  await firstCover.promise;
+  const first=events.find(e=>e.preview)?.preview;
+  assert.deepEqual(first.shape.places.map(p=>p[1]),['夜市','运河']);
+  assert.equal(events.find(e=>e.covers)?.covers[0].id,'p1');
+  assert.equal(publicCalls.length,0);
+  jobs[0].gate.reject(Error('本组失败'));
+  jobs[1].gate.resolve({area:'海湾',picks:[pick('夜间市集','Night-Market'),pick('花园','Garden'),pick('花园','Town Garden')]});
+  const result=await run;
+  assert.deepEqual(result.shape.places.map(row=>row.slice(0,2)),[['p1','夜市'],['p2','运河'],['p3','花园']]);
+  assert.equal(result.shape.profiles[0].photos[0].url,pic(1).url);
+  assert.equal(result.batches.filter(b=>b.failed).length,1);
+  assert.deepEqual(result.batches.flatMap(b=>b.ids),['p1','p2','p3']);
+  assert.equal(result.requestId,q.requestId);
+  assert.equal(publicCalls.length,1);
+  assert.doesNotMatch(publicCalls[0],/私人快照|已确认约束|Wat River/);
+});
+
+test('More cannot recycle a superseded trip or save results arriving after cancellation',async()=>{
+  for(const scenario of ['cancel','changed']){
+    const started=Promise.withResolvers(),gate=Promise.withResolvers(),controller=new AbortController();
+    let current=true,count=0,previews=0;
+    const run=composeStudio({...input('ideas'),expandIdeas:{seen:[]}},deps(async req=>{
+      if(++count===3)started.resolve();
+      await gate.promise;
+      return success(req,{picks:[['海岸集市','散步','南城','市集','Market']]});
+    },{trip:true,signal:controller.signal,current:()=>current,progress:e=>{if(e.preview)previews++}}));
+    await started.promise;
+    if(scenario==='cancel')controller.abort();else current=false;
+    gate.resolve();
+    await assert.rejects(run);
+    assert.equal(previews,0);
+  }
+});
+
+test('project memory is bounded to the current subproject and confirmed knowledge',async()=>{
+  const {travelMemoryPacket}=await import('./app/note-project-research.mjs');
+  const scope={project:'trip-a',sub:'first'};
+  const discussion={id:'trip-a',ledger:{project:{id:'trip-a',name:'海湾行程',workspace:'/private/omit'},
+    subprojects:[{id:'first',name:'出行安排'}],
+    tasks:[{key:'a',title:'预留车程',subproject:{id:'first'}},{key:'b',title:'其他活动',subproject:{id:'else'}}],
+    notebook:{quotes:[{text:'适合清早',noteId:'shared'}],chat:[{text:'本地私聊'}],savedFlights:[{text:'其他航班'}]},
+    lessons:['candidate','confirmed','withdrawn'].map((status,i)=>({noteId:String(i),projectId:'trip-a',status,
+      source:{taskKey:'a'},action:'经验'+i}))},
+    blackboard:{tasks:[{key:'a',next:'查看行程'},{key:'b',next:'其他进展'}],confirmedDecisions:[{taskKey:'a',text:'只住一处'}]}};
+  const packet=travelMemoryPacket(discussion,scope,'note-a');
+  for(const allowed of ['海湾行程','预留车程','查看行程','经验1','适合清早','只住一处'])assert.ok(packet.includes(allowed));
+  assert.doesNotMatch(packet,/其他|私聊|private|经验0|经验2/);
+  assert.throws(()=>travelMemoryPacket(discussion,{project:'else'},'note-a'));
+  assert.throws(()=>travelMemoryPacket(discussion,{...scope,sub:'b'},'note-a'));
+});
+
+test('temple honorifics preserve the place identity, unlike another branch or town',()=>{
+  assert.equal(sameGallerySubject('Wat Arun Ratchawararam Ratchawaramahawihan','Wat Arun','曼谷'),true);
+  assert.equal(sameGallerySubject('Wat Arun Ratchawararam Riverside','Wat Arun','曼谷'),false);
+  assert.equal(sameGallerySubject('Wat Arun Hotel','Wat Arun','曼谷'),false);
+  assert.equal(sameGallerySubject('Wat Arun Ratchawararam','Wat Pho','曼谷'),false);
+});

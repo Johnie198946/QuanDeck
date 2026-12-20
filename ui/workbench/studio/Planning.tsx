@@ -35,13 +35,11 @@ export function Proposal(){
 }
 
 export function Ideas(){
-  const {places,studio,plan,go,brief,ask,busy,addMaterial,preview,job,jobs}=useStudio();
-  const suggested=nextProposal(studio);
+  const {places,studio,plan,go,brief,ask,busy,addMaterial,job,jobs}=useStudio();
   const setup=tripBrief(studio,plan);
   const change=studio.trip&&tripDateChange(studio.seed,setup);
   const saved=places.filter(p=>studio.favorites.includes(p.key));
   const more=orderedIdeas(studio,places).filter(p=>!studio.favorites.includes(p.key));
-  const hasPlan=plan?.days.some(d=>d.items.length);
   const title=setup.destination||'我的旅行';
   const latest=studio.turns.at(-1);
   const ideas=latest?.mode==='ideas'&&latest.id===job?.id;
@@ -62,6 +60,7 @@ export function Ideas(){
       <div className="qds-actions">
         {!places.length&&<button type="button" className="qr-primary-action" disabled={busy} onClick={()=>ask('ideas','结合我的想法推荐 3 处地点，每处一句玩法。')}><Icon name="map-pin" size={14}/>找好玩的地方</button>}
         {!!saved.length&&<button type="button" className="qr-primary-action" onClick={()=>go('schedule')}><Icon name="list-bullets" size={14}/>去排行程 · {saved.length}</button>}
+        {!plan?.days.some(d=>d.items.length)&&!nextProposal(studio)&&<SuggestRoute/>}
         <button type="button" className="qds-action" onClick={()=>go('inspire')}><Icon name="picture" size={14}/>找灵感</button>
         <button type="button" className="qds-action" onClick={addMaterial}><Icon name="attachment" size={14}/>加素材</button>
       </div>
@@ -90,16 +89,6 @@ export function Ideas(){
         '正在找封面和资料，可以先收藏或排行程。':'正在核对地点资料。点开卡片可查看更多照片。'}
     </div>}
     {studio.pendingCards?.map((card,i)=><ResultMarkdown documentBody text={card} key={i}/>)}
-    <div className="qds-arrange-choice">
-      <div><strong>{hasPlan?'接着排日程':'想怎么安排这趟旅行？'}</strong>
-        <p className="qds-meta">{!hasPlan||!plan?saved.length?'打开行程，把想去的地点拖到对应日期。':'选好想去的地点后，可以自己排，也可以请 Agent 建议。':plan.days.length+' 天 · '+plan.days.reduce((n,d)=>n+d.items.length,0)+' 项安排'}</p>
-      </div>
-      <div className="qds-actions">
-        <button type="button" className="qds-action" onClick={()=>go('schedule')}>{plan?'查看行程':'自己排'}</button>
-        {suggested?<button type="button" className="qr-primary-action" onClick={()=>preview(suggested)}>查看行程建议</button>:
-          <SuggestRoute/>}
-      </div>
-    </div>
   </section>;
 }
 

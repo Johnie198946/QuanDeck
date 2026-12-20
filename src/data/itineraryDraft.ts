@@ -1,3 +1,4 @@
+import {tripMemory} from './tripContinuity';
 import {tripBrief} from './tripBrief';
 import {clockLabel,clockMinutes} from './travelTime';
 import {studioPlaces,type TravelSource,type TravelPlaceRow,type StudioResult,type StudioTurn} from './travelStudio';
@@ -37,10 +38,9 @@ export function itineraryBrief(note:KnowledgeNote,reference?:string){
     return [i+1,time?.start||'',time?clockLabel(clockMinutes(time.start)+time.minutes):'',
       j?.mode||'visit',t.title,j?.from||'',j?.to||'',t.confirmedBooking?'已确认':t.timeLocked?'锁定':'手排'];
   }));
-  const travel=studio.turns.slice(0,-1).filter(t=>!t.error&&!t.stopped&&!t.workspace&&!t.work&&!t.channel&&
-    (t.result||t.candidates)&&t.question!==studio.seed&&t.mode!=='write'&&t.mode!=='note');
-  const notes=[!studio.format&&studio.seed,plan?.preface,...travel.slice(-4).map(t=>t.question.slice(0,200)),
-    ...studio.clips.slice(-4).map(c=>[c.title,c.body].join(' ').slice(0,200))].filter(Boolean).join('\n').slice(0,2000);
+  const notes=[!studio.format&&studio.seed.slice(0,950),plan?.preface?.slice(0,480),tripMemory(studio),
+    ...studio.work?.refs.slice(0,6).map(r=>[r.title,r.label,r.text].join(' · ').slice(0,360))??[],
+    ...studio.clips.slice(-4).map(c=>[c.title,c.body].join(' ').slice(0,200))].filter(Boolean).join('\n').slice(0,8000);
   return {trip,places,profiles,sources,scheduled,notes:reference||notes};
 }
 

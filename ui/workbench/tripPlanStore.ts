@@ -7,7 +7,7 @@ import type { ChatNote } from '../../src/data/projectChatRecords';
 import type { OutputAttachment } from '../../src/data/types';
 import { applyTripSource, emptyTripPlan, referencedImageIds, type TripImage, type TripItem, type TripPlan, type TripSource, type TripTarget } from '../../src/data/tripPlan';
 import { analysisNoteId } from '../../src/data/projectAnalysisIdentity';
-import { projectTripNote } from '../../src/data/projections/projectSpaceCollection';
+import { linkedTripNote,projectTripNote } from '../../src/data/projections/projectSpaceCollection';
 import {inferAtlasRoute,validateAtlasRoute} from '../../src/data/maps/confirmedRoute';
 import {atlasFileIds} from '../../src/data/maps/routeAtlasTypes';
 import {ensureRouteAtlas} from '../../src/data/maps/routeAtlasArtwork';
@@ -24,7 +24,7 @@ export function readTripPlan(library:KnowledgeLibrary,projectId:string,projectNa
 async function changePlan(projectId:string,projectName:string,change:(current:TripPlan)=>TripPlan) {
   const library=await mutateKnowledge(library=>{
     const id=analysisNoteId(projectId);
-    let note=library.notes.find(note=>note.id===id) as ChatNote | undefined;
+    let note=linkedTripNote(library,projectId)??library.notes.find(note=>note.id===id) as ChatNote | undefined;
     if (library.deletedNoteIds?.includes(id) || note?.archivedAt) throw Error('项目笔记已移除，请重新打开项目。');
     const current=note?.projectTripPlan ?? emptyTripPlan(projectName);
     const next=change(current);

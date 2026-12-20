@@ -1,4 +1,5 @@
 import {appliedChoices,collectionReview,materialBasis,oppositeStay,optionId,unresolved,type ReviewItem} from './collectionChoices';
+import {linkedTripNote} from './projections/projectSpaceCollection';
 import {projectSources} from './projections/projectPlanContext';
 import {guideChapterKey,guideSourceHash,itineraryChapter} from './guideChapter';
 import type {KnowledgeLibrary} from './knowledgeNotes';
@@ -76,9 +77,10 @@ export function applyProjectOutcome(library:KnowledgeLibrary,snapshot:Snapshot,p
   guide={...guide};
   delete guide.comparisons;
   delete guide.reviewPending;
-  const previousPlan=note.projectTripPlan;
+  const planOwner=linkedTripNote(library,snapshot.project.id)??note;
+  const previousPlan=planOwner.projectTripPlan;
   if(guide.travel){
-    const travel=bindOutcomeDays(note,snapshot.project.name,guide.travel);
+    const travel=bindOutcomeDays(planOwner,snapshot.project.name,guide.travel);
     guide={...guide,travel};
   }
   // Only rebase a live edit. Never assign edits from a removed day to another day.
@@ -97,7 +99,7 @@ export function applyProjectOutcome(library:KnowledgeLibrary,snapshot:Snapshot,p
     edits[organizedChapter]={title:manual?.title??current.title,text:manual?.text??current.body,
       figure:manual?.figure,revision:crypto.randomUUID(),sourceHash:outcomeSourceHash(guide),sourceEdition:sourceEdition(current)};
   }else if(current)retainEdit(organizedChapter,{title:current.title,text:current.body},{title:guide.title,text:guide.body});
-  const plan=note.projectTripPlan;
+  const plan=planOwner.projectTripPlan;
   if(plan && previousPlan && note.projectGuideEdits && guide.travel){
     previousPlan.days.forEach((day,index)=>{
       const next=plan.days.findIndex(item=>item.id===day.id);
@@ -144,6 +146,11 @@ function inputRows(library:KnowledgeLibrary,owners:ReadonlyMap<string,string>) {
     const attachments=note.projectQuotes?.length ? images(note.attachments) : undefined;
     for(const quote of note.projectQuotes??[])
       add(quote.projectId,[note.id,note.title,quote.id,quote.markdown||quote.text,quote.at,attachments]);
+    const trip=note.studio?.kind==='travel'&&note.studio.work?.owner?.project;
+    if(trip&&linkedTripNote(library,trip)?.id===note.id){
+      const plan=note.projectTripPlan;
+      add(trip,[note.id,plan?.revision,plan?.schedule,plan?.days.map(d=>d.id),note.studio?.favorites]);
+    }
     if(!projectId)continue;
     const ids=new Set(note.projectCollectedReplies);
     if(ids.size){

@@ -83,13 +83,7 @@ try{
   },key);
   await prompt.fill('我想去海湾玩三天');
   await prompt.press('Enter');
-  const setup=page.getByRole('dialog',{name:'旅行条件'});
-  await setup.getByRole('button',{name:/出行日期/}).click();
-  await setup.getByRole('button',{name:'日期灵活',exact:true}).click();
-  await setup.getByLabel('共几天').fill('3');
-  await setup.getByRole('button',{name:/同行人/}).click();
-  await setup.getByRole('button',{name:'两个人',exact:true}).click();
-  await setup.getByText('开始梳理').click();
+  assert.equal(await page.getByRole('dialog',{name:'旅行条件'}).count(),0);
   for(const name of names)await button('想去 · '+name).first().click();
   const initial=await waitNote(n=>n.studio.favorites.length===3);
   const invoke=button('让 Agent 建议');
