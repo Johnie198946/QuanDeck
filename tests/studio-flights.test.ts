@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {blankNote} from '../src/components/knowledge/noteDraft';
-import {isTripFlightSearch,studioFlightInput,hasStudioFlights} from '../src/data/studioFlights';
+import {isTripFlightSearch,studioFlightInput,hasStudioFlights,hasFlightParameters} from '../src/data/studioFlights';
+import {withFlightHistory} from '../src/data/studioFlightHistory';
 import type {Studio,StudioResult,StudioTurn} from '../src/data/travelStudio';
 import {cardEvidence} from '../src/data/projections/chatCards';
 
@@ -98,3 +99,60 @@ assert.ok(hasStudioFlights(shape));
 assert.match(cardEvidence(shape.flightCards),/历史候选航班.*QA104.*HKD.*600/);
 assert.ok(hasStudioFlights({...shape,flightCards:undefined,flights:[['测试航空','QA112']]}));
 console.log('Studio flight context, corrections, handoff and historical ticket reading passed.');
+
+{
+  studio.turns=[];
+  studio.trip={destination:'泰国',when:'待定',companions:'待定'};
+  assert.ok(isTripFlightSearch(studio,'机票查一下'));
+  assert.ok(hasFlightParameters('机票查一下'));
+  assert.ok(!hasFlightParameters('机票查一下就能预订吗？'));
+  studio.turns.push({...ask('机票查一下'),flight:search('机票查一下')});
+  const request='12月30日晚香港去曼谷，1月6日下午回';
+  assert.ok(isTripFlightSearch(studio,request));
+  assert.ok(hasFlightParameters(request));
+  const flight=search(request);
+  assert.deepEqual(flight,{from:['HKG'],to:['BKK','DMK'],date:'2031-12-30',returnDate:'2032-01-06',
+    round:true,adults:1,cabin:1,nonstop:false,departurePeriod:'晚上',returnPeriod:'下午'});
+  studio.turns.push({...ask(request),flight});
+  assert.equal(search('改为单程').returnPeriod,undefined);
+  assert.equal(search('返程改成上午').returnPeriod,'上午');
+  assert.equal(search('返程改成上午').departurePeriod,'晚上');
+  assert.equal(search('1月7日下午回').date,flight.date);
+  assert.equal(search('1月7日下午回').returnDate,'2032-01-07');
+  assert.deepEqual(search('1月7日下午回，2人'),{...flight,adults:2,returnDate:'2032-01-07'});
+  assert.equal(search('去程不限时间').departurePeriod,undefined);
+  assert.equal(search('去程不限时间').returnPeriod,'下午');
+  assert.equal(search('时间不限').returnPeriod,undefined);
+  assert.equal(search('改为两人').returnPeriod,'下午');
+  for(const phrase of ['下午以前能到吗','最晚晚上8点起飞','下午到达','晚上或上午都可以','晚上出发，带小孩',
+    '不要晚上出发','返程下午，含托运行李','上午出发，不联网','晚上到机场来得及吗']){
+    assert.ok(search(phrase).assisted,phrase);
+    assert.ok(!hasFlightParameters(phrase),phrase);
+  }
+  // Older receipts stored only assisted=true for an otherwise complete timed search.
+  const old=studio.turns.at(-1)!;
+  old.flight={...flight,departurePeriod:undefined,returnPeriod:undefined,assisted:true};
+  assert.deepEqual(search('重新查一下'),flight);
+  const leg={from:'HKG',to:'BKK',number:'QA320',airline:'示例航空',departure:flight.date+'T23:00',arrival:'2031-12-31T00:35'};
+  const offer={segments:[leg],returnSegments:[],sourceUrl:'https://example.org/flight'};
+  const route={kind:'flights',from:'HKG',to:'BKK',date:flight.date,returnDate:flight.returnDate,adults:1,cabin:1};
+  const cards=[{...route,offers:[offer,{...offer,sourceUrl:'https://localhost/private'},
+    {...offer,segments:[{...leg,from:'AAA'}]}]},
+    {...route,date:'2031-12-29',offers:[offer]},{...route,adults:2,offers:[offer]}];
+  const result=old.result!;
+  result.mode='flights';result.requestId=old.id;result.noteId=note.id;
+  result.shape.sources=[];result.shape.answer='只有去程时刻';
+  result.raw=[result.shape.answer,'```quandeck-travel',JSON.stringify({version:1,cards}),'```'].join('\n');
+  const before=JSON.stringify(studio);
+  const restored=withFlightHistory(studio,note.id);
+  const view=restored.turns.at(-1)!.result!.shape;
+  assert.deepEqual(view.flightCards?.flatMap(c=>c.offers.map(o=>o.flightNumber)),['QA320']);
+  assert.equal(view.flightCards?.[0].checkedAt,undefined);
+  assert.equal(view.flightCards?.[0].offers[0].price,undefined);
+  assert.deepEqual(view.sources.map(s=>s[2]),[offer.sourceUrl]);
+  assert.equal(withFlightHistory(restored,note.id),restored);
+  assert.equal(withFlightHistory(studio,'unrelated'),studio);
+  assert.equal(JSON.stringify(studio),before);
+  result.shape.answer='不同的回复';
+  assert.equal(withFlightHistory(studio,note.id),studio);
+}

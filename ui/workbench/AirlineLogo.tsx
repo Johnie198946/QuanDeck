@@ -26,8 +26,9 @@ export function airlineCode(carrier:Carrier) {
 
 export function AirlineLogo({carrier,offered}:{carrier:Carrier;offered?:string}){
   const [failed,setFailed]=useState<string[]>([]);
-  const code=airlineCode(carrier);
   const supplied=safeAirlineLogo(carrier.airlineLogo)||safeAirlineLogo(offered);
+  // A connection may only have a listing-level logo until its legs load.
+  const code=airlineCode({...carrier,airlineLogo:supplied});
   const standard=code?'https://www.gstatic.com/flights/airline_logos/70px/'+code+'.png':undefined;
   const bundled=code?offline[code]:undefined;
   const urls=[bundled,supplied,standard].filter((v):v is string=>!!v && !v.endsWith('/multi.png'));

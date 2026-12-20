@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readAgentTravelReply} from '../src/data/agentTravelCards';
 import {readAgentFlightCard,receiptFlightResults} from '../src/data/receiptFlightResults';
 
 import {originalReceiptFlight,receiptFlightKey} from '../src/data/noteFlightReferences';
@@ -130,3 +131,32 @@ const calendarOnly=receiptFlightResults({request:scheduleRequest,body:[
 ].join('\n')});
 assert.equal(calendarOnly?.offers.length,0);
 assert.equal(calendarOnly?.references?.[0].fare,'HKD 123');
+
+// A timetable can carry the old prompt's explicit empty return array. It
+// still has a dated outbound, but nothing with which to substantiate a fare.
+{
+  const leg={from:'AAA',to:'BBB',airline:'示例航空',number:'QA314',
+    departure:'2031-12-30T22:15',arrival:'2031-12-31T01:10'};
+  const offer={segments:[leg],returnSegments:[],sourceUrl:'https://example.org/timetable',
+    price:1350,currency:'USD',priceBasis:'1 人往返总价',additionalPrice:'USD 25',
+    otherQuotes:[{price:1320,currency:'USD',sourceUrl:'https://example.org/offer'}]};
+  const route={kind:'flights',from:'AAA',to:'BBB',date:'2031-12-30',returnDate:'2032-01-05',adults:1,cabin:1};
+  const card={...route,offers:[offer,{...offer,segments:[{...leg,number:'QB312',airline:'示范航空'}]}]};
+  const envelope=JSON.stringify({version:1,cards:[card]});
+  const parsed=readAgentTravelReply(['尚未核实往返报价。','```quandeck-travel',envelope,'```'].join('\n'));
+  assert.equal(parsed.reply,'尚未核实往返报价。');
+  const result=parsed.travelCards?.[0];
+  assert.ok(result?.kind==='flights');
+  assert.deepEqual(result.offers.map(o=>o.flightNumber),['QA314','QB312']);
+  for(const o of result.offers){
+    assert.equal(o.segments?.[0].arrival,leg.arrival);
+    assert.equal(o.sourceUrl,offer.sourceUrl);
+    assert.ok(!o.returnSegments&&!o.price&&!o.currency&&!o.otherQuotes&&!o.additionalPrice&&!o.startingPrice);
+  }
+  for(const edit of [{segments:[]},{segments:[{...leg,departure:'yesterday'}]},
+    {returnSegments:null},{returnSegments:[{}]},{returnSegments:'none'}]){
+    assert.equal(readAgentFlightCard({...card,offers:[{...offer,...edit}]}),undefined);
+  }
+  const oneWay=readAgentFlightCard({...card,returnDate:undefined,offers:[{...offer,priceBasis:'1 人单程总价'}]});
+  assert.equal(oneWay?.offers[0].price,1350);
+}

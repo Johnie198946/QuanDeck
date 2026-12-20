@@ -6,6 +6,14 @@ import {googleFarePage,googleRows,readGooglePage} from './google-flights.mjs';
 import {calendarUrl,readCalendar,readTimetable,timetablePages,timetableRows,timetableUrl} from './flight-schedules.mjs';
 
 const exec=promisify(execFile);
+
+// Airport-local times throughout. No conversion through the computer's zone.
+// This function is also serialized into the Trip.com browser round.
+export function inDepartureWindow(departure,hours){
+  if(!hours)return true;
+  const hour=Number(departure?.match(/T([01]\d|2[0-3]):[0-5]\d$/)?.[1]);
+  return hour>=hours[0]&&hour<hours[1];
+}
 const metros=new Map([
   ['TYO',['HND','NRT']],['OSA',['KIX','ITM']],['BJS',['PEK','PKX']],['SHA',['PVG','SHA']],
   ['BKK',['BKK','DMK']],['CTU',['CTU','TFU']],['SEL',['ICN','GMP']],['LON',['LHR','LGW','LTN','STN','LCY']],
@@ -152,7 +160,8 @@ async function browse(task,query,url,outbound,label,started,alternate){
       });
     },{adults:query.adults,cabin:query.cabin,earlier});
     const order=query.rank?.startsWith('return-')===!!earlier?query.rank:undefined;
-    return results.filter(r=>(r.stop==='直航'||!query.nonstop&&/^於.+停留/.test(r.stop))&&r.departure?.slice(0,10)===(earlier?query.returnDate:query.date)&&
+    return results.filter(r=>inDepartureWindow(r.departure,earlier?query.returnHours:query.departureHours)&&
+      (r.stop==='直航'||!query.nonstop&&/^於.+停留/.test(r.stop))&&r.departure?.slice(0,10)===(earlier?query.returnDate:query.date)&&
       r.arrival&&r.airline&&(earlier?r.from===earlier.to&&r.to===earlier.from:query.from.includes(r.from)&&query.to.includes(r.to)))
       .sort((a,b)=>order?.endsWith('late')?b.departure.localeCompare(a.departure):
         order?.endsWith('early')?a.departure.localeCompare(b.departure):(a.total||Infinity)-(b.total||Infinity));
@@ -312,7 +321,7 @@ export function flightCards(query,rows,returns,checkedAt,provider=farePage){
   const duration=value=>Number.isInteger(value)&&value>0&&value<2880?value:undefined;
   rows.forEach((row,i)=>{
     const leg=bound(row,query.from,query.to,query.date,query.nonstop,provider===googleFarePage);
-    if(!leg)return;
+    if(!leg||!inDepartureWindow(row.departure,query.departureHours))return;
     const {from,to,departure,arrival}=row;
     const scheduled=row.timetable===timetableUrl(from,to)||row.timetable===calendarUrl(from,to);
     const source=scheduled?row.timetable:row.airportPair?farePage({...query,from:[from],to:[to]}):sourceUrl;
@@ -321,7 +330,7 @@ export function flightCards(query,rows,returns,checkedAt,provider=farePage){
     else if(!query.returnDate)options.push({price:row});
     else for(const price of returns?.[i]||[]){
       const back=bound(price,[to],[from],query.returnDate,query.nonstop,provider===googleFarePage);
-      if(leg.segments&&back?.segments&&price.departure>=arrival)options.push({price,back});
+      if(leg.segments&&back?.segments&&price.departure>=arrival&&inDepartureWindow(price.departure,query.returnHours))options.push({price,back});
     }
     if(!options.length)options.push({});
     for(const {price,back} of options){
@@ -329,7 +338,8 @@ export function flightCards(query,rows,returns,checkedAt,provider=farePage){
       if(!groups.has(key))groups.set(key,{kind:'flights',from,to,date:query.date,returnDate:query.returnDate,
         adults:query.adults,cabin:query.cabin,directOnly:query.nonstop,checkedAt,sourceUrl:source,offers:[]});
       const quoted=price&&price.round===!!query.returnDate&&Number.isFinite(price.total)&&price.total>0;
-      const starting=!price&&!scheduled&&query.returnDate&&provider===googleFarePage&&row.round&&
+      // An all-day minimum can depend on a return outside the requested hours.
+      const starting=!price&&!scheduled&&query.returnDate&&!query.returnHours&&provider===googleFarePage&&row.round&&
         Number.isFinite(row.total)&&row.total>0;
       groups.get(key).offers.push({airline:row.airline.slice(0,90),flightNumber:leg.segments?.map(s=>s.number).join(' / '),
         departure,arrival,...leg,durationMinutes:duration(row.minutes),
@@ -446,8 +456,8 @@ function priceSummary(cards){
   const offers=cards.flatMap(c=>c.offers);
   const n=offers.filter(o=>o.price).length;
   if(offers.some(o=>o.startingPrice))return n?'已核对 '+n+' 个往返总价，标「起」的班次还需确认返程。':'仅查到去程对应的往返起价，具体返程待核对。';
-  if(offers.length===1)return '仅查到一个符合条件的方案。';
-  return cards.some(c=>c.returnDate&&c.offers.some(o=>!o.returnSegments))?'未配到返程的班次只显示去程时刻。':'';
+  if(cards.some(c=>c.returnDate&&c.offers.some(o=>!o.returnSegments)))return n?'未配到返程的班次只显示去程时刻。':'只核实了去程时刻，未查到符合条件的往返报价。';
+  return offers.length===1?'仅查到一个符合条件的方案。':'';
 }
 
 // Ego Lite versions that buffer script output only flush it at the end of
@@ -457,7 +467,9 @@ async function pricedSearch(query,load,notify){
   const returns=new Map();
   const url=googleFarePage(query);
   const initial=await load(url,false);
-  const rows=googleRows(query,initial);
+  const eligible=(doc,outbound)=>googleRows(query,doc,outbound).filter(r=>
+    inDepartureWindow(r.departure,outbound?query.returnHours:query.departureHours));
+  const rows=eligible(initial);
   if(!rows.length)return;
   const order=(a,b)=>query.rank==='early'?a.departure.localeCompare(b.departure):
     query.rank==='late'?b.departure.localeCompare(a.departure):a.total-b.total;
@@ -472,7 +484,10 @@ async function pricedSearch(query,load,notify){
   // Hydration may add departures, change a price or reorder rows. Replace
   // only a unique matching itinerary and take its entire new quote at once.
   async function identify(options,target,outbound){
-    const details=googleRows(query,await load(target,true),outbound);
+    // The first eight rows of the site can all be outside the requested
+    // window. Target the eligible clocks, then verify the complete identity.
+    const times=(outbound?query.returnHours:query.departureHours)&&options.map(r=>r.departure.slice(11));
+    const details=eligible(await load(target,true,times),outbound);
     const same=(a,b)=>a.from===b.from&&a.to===b.to&&a.via===b.via&&a.airline===b.airline&&
       a.departure===b.departure&&a.arrival===b.arrival&&a.minutes===b.minutes&&
       (!a.number||!b.number||a.number===b.number);
@@ -496,7 +511,7 @@ async function pricedSearch(query,load,notify){
     const selected=[...varied,...candidates.filter(r=>!varied.includes(r))].slice(0,3);
     for(const outbound of selected){
       const target=googleFarePage(query,outbound);
-      const matches=googleRows(query,await load(target,false),outbound);
+      const matches=eligible(await load(target,false),outbound);
       if(!matches.length)continue;
       const byTime=query.rank==='return-early'||query.rank==='return-late';
       matches.sort((a,b)=>byTime?(query.rank==='return-early'?1:-1)*a.departure.localeCompare(b.departure):a.total-b.total);
@@ -545,9 +560,9 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
   const refresh=cards=>{signal?.throwIfAborted();preview=cards;progress?.(cards)};
   try{
     let started=false;
-    fast=await pricedSearch(query,async(target,details)=>{
+    fast=await pricedSearch(query,async(target,details,times)=>{
       const script=(started?resume:create)+'const result=await ('+readGooglePage.toString()+
-        ')(task.page("p1"),'+js(target)+','+details+').catch(error=>{'+
+        ')(task.page("p1"),'+js(target)+','+details+','+js(times)+').catch(error=>{'+
         'if(/user now controls|user took (control|over)|EGO_TASK_SPACE_(USER_CONTROL|NOT_OWNED)/i.test(error.message))throw error;return null;})??null;';
       started=true;
       const result=await round(script,'QUANDECK_PRICES',details?3450:6750);
@@ -577,7 +592,7 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
 
     // Both sources are already loading. The first round terminates as soon
     // as timetables are readable, without waiting for Trip.com's fare feed.
-    const open=resume+'const browse='+browse.toString()+';\nconst query='+js(query)+',url='+js(url)+';\n';
+    const open=resume+inDepartureWindow.toString()+'\nconst browse='+browse.toString()+';\nconst query='+js(query)+',url='+js(url)+';\n';
     const listing='browse(task,query,url,undefined,"p1",'+!!initial.primary+')';
     // Reuse the two freed timetable slots for the other airport while
     // Trip.com is still loading. Never hold more than four search pages.
@@ -588,7 +603,7 @@ export async function egoFlights(query,{binary,signal,progress,run=exec}){
     for(const doc of result.extra?.documents||[])receive(doc);
     const schedules=[...byAirport.values()].flat();
     const raw=result.rows||result;
-    const list=departures(raw.filter(r=>bound(r,query.from,query.to,query.date,query.nonstop))
+    const list=departures(raw.filter(r=>inDepartureWindow(r.departure,query.departureHours)&&bound(r,query.from,query.to,query.date,query.nonstop))
       .map(r=>r.number?r:{...r,number:publishedNumber(r,schedules)}));
     if(!list.length)return {cards:preview,url,message:fast?priceSummary(preview):preview.length?'仅查到计划班次，余票和价格待核实。':
       '此页未找到符合条件的'+(query.nonstop?'直飞':'')+'班次，可在来源页核对。'};

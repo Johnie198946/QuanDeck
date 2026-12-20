@@ -152,9 +152,19 @@ function Responses({result,turn}:{result:StudioResult;turn:StudioTurn}){
       <p>{info}</p>{fee&&<p>{fee}</p>}{backup&&<p>{backup}</p>}{referenceSources(s.sources,sources).map(([id,name,url])=><a key={id} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
     </details>)}
     {hasStudioFlights(s)&&<FlightReplies result={result}/>}
+    {hasFlightTable(s)&&<details className="qds-sources">
+      <summary>查看完整回复和表格</summary>
+      <ResultMarkdown text={s.answer}/>
+    </details>}
     {s.tables.map((t,i)=><details className="qds-leg-answer" key={i} open><summary>{t.label} · {t.printed}</summary>
       {t.directions.map(([dir,slots],k)=><p key={k}>{dir}　{slots.join('　')}</p>)}</details>)}
   </>;
+}
+
+// Keep the original reply accessible without putting a second copy of the
+// timetable above the cards. A plain reply without cards stays fully visible.
+function hasFlightTable(s:StudioResult['shape']){
+  return !!s.flightCards?.some(card=>card.offers.length)&&/^.*\|.*\n[ \t]*\|?[ \t]*:?-{2,}[ \t:]*\|/m.test(s.answer);
 }
 
 export function FlightReplies({result}:{result:StudioResult}){
@@ -243,7 +253,7 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
   const fresh=useRef(!receipt);
   const received=useRef(false);
   useLayoutEffect(()=>{if(p?.text||p?.ideas?.length)received.current=true;},[p?.text,p?.ideas?.length]);
-  const answer=s?.answer||'';
+  const answer=s&&hasFlightTable(s)?s.answer.match(/^[^|\n]{1,180}(?=\r?\n)/)?.[0]||'':s?.answer||'';
   const display=useVisibleReply(answer,!!receipt&&fresh.current&&!received.current&&turn.mode!=='flights'&&!receipt.planning);
   const typing=display!==answer;
   const doc=!!s&&(!!s.document||!!s.days.length);
