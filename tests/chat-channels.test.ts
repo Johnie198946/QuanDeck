@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {channelSwitch,requestedChannel,workspaceChannels,type ChatChannel} from '../src/data/chat/channels';
-import {routesToWorkspace} from '../src/data/chat/commands';
-import {chatQuery} from '../src/data/chat/query';
+import {localCommand,routesToWorkspace} from '../src/data/chat/commands';
+import {chatQuery,referenceIntent} from '../src/data/chat/query';
 import {agentInput,localReply} from '../src/data/chat/responses';
 import {createEmptySnapshot} from '../src/data/projectStorage';
 import {ensureCollaboration} from '../src/data/collaboration';
 import {emptyKnowledge,type KnowledgeNote} from '../src/data/knowledgeNotes';
 import {readWorkspace} from '../src/data/projections/chatRead';
 import type {WorkspaceData} from '../src/data/projections/chatSources';
-import {studioRoute} from '../src/data/studioIntents';
+import {decidedRoute,startsTrip,studioIntent,studioRoute,usesCurrentTrip} from '../src/data/studioIntents';
 import {studioContext,isPlaceRecommendation,moreIdeasQuestion,type Studio,type StudioMode,type StudioTurn,type StudioResult} from '../src/data/travelStudio';
 
 const today='2028-05-05',at=today+'T04:00:00Z';
@@ -21,6 +21,59 @@ function answered(mode:StudioMode,question:string,answer:string,channel?:ChatCha
 const ideas=answered('ideas','看看古城','古城散步');
 ideas.result!.shape.area='白塔古城';
 const booking={...trip,turns:[ideas,answered('flights','看看机票','从哪里出发？')]};
+const linked={...booking,work:{refs:[]},favorites:['garden']};
+const interpret=(text:string,studio:Studio=linked,manual?:ChatChannel)=>studioIntent(text,studio,studioRoute(text,studio,manual),manual);
+for(const text of ['在港口偷半日闲，最该往哪儿钻','这个航司的生意经行得通吗','谁做第一棒，下一棒由谁接','给投资人一段能听明白的话','两天旅行能带走哪些难忘的印象？']){
+  assert.deepEqual(interpret(text),{scope:'trip',previous:'flights'});
+}
+assert.equal(interpret('新思路',study)?.scope,'note');
+assert.equal(interpret('航司有三十二人完成问卷，怎么判断样本偏差？')?.scope,'trip');
+assert.equal(interpret('航司调研覆盖了2人，结论可信吗？')?.scope,'trip');
+for(const prose of ['直飞能挽回流失的客人吗','商务舱的毛利如何估算','从香港出发的货运占比怎么算','往返成本翻倍后还有机会吗'])
+  assert.equal(interpret(prose)?.scope,'trip',prose);
+assert.equal(interpret('新思路',{...study,work:{refs:[]}})?.scope,'work');
+assert.equal(interpret('新思路',linked,'travel')?.scope,'travel');
+assert.equal(interpret('新思路',linked,'research'),undefined);
+for(const question of ['为什么要重新查机票','给我讲讲怎么做项目计划','如何规划行程才算合理','哪些人习惯先查机票','这份报告的读者想去海湾']){
+  assert.ok(!startsTrip(question),question);
+  assert.equal(interpret(question)?.scope,'trip',question);
+}
+assert.ok(startsTrip('我想去海湾，三天'));
+assert.ok(!startsTrip('海湾有什么景点'));
+assert.equal(interpret('把刚才的研究报告改成工作汇报'),undefined);
+for(const text of ['帮我查机票','从香港出发，2人，直飞','HKG→BKK，商务舱','返程晚一点','只看单程','结合收藏生成两天行程','写一份行业研究报告'])
+  assert.equal(interpret(text),undefined,text);
+assert.ok(usesCurrentTrip(linked,'把收藏的地点串起来'));
+assert.ok(!usesCurrentTrip(linked,'收藏的笔记有哪些'));
+assert.ok(!usesCurrentTrip(linked,'查找收藏夹'));
+assert.ok(!usesCurrentTrip(booking,'把收藏的地点串起来'));
+const priorTicket='为什么要重新查机票？说清上次的价格能不能用。';
+assert.ok(usesCurrentTrip(booking,priorTicket));
+assert.ok(!usesCurrentTrip(trip,priorTicket));
+assert.ok(usesCurrentTrip(booking,'为什么他们都先查机票','flights'));
+assert.ok(!routesToWorkspace('‘先查机票’是别人的结论，证据呢？','note'));
+for(const q of ['从渡口过去古镇还要多长时间','往山里过去，一早有车吗']){
+  assert.ok(!referenceIntent(q));
+  assert.ok(!routesToWorkspace(q,'note'));
+  assert.equal(interpret(q)?.scope,'trip');
+}
+for(const q of ['查过去的旅行记录','过去三个月我看过哪些航班','步行过去，参考之前的行程']){
+  assert.ok(referenceIntent(q),q);
+  assert.ok(routesToWorkspace(q,'note'),q);
+}
+for(const q of ['查一下上次的机票记录','之前看过哪些航班','我上次出差住的哪家酒店','上次的机票在我的笔记里吗']){
+  assert.ok(!usesCurrentTrip(booking,q,studioRoute(q,booking).mode),q);
+  assert.ok(routesToWorkspace(q,'note'),q);
+}
+assert.equal(localCommand('把试印交给三个小组，给我一份执行稿',undefined),undefined);
+assert.equal(localCommand('把试印任务交给 Agent 执行',undefined)?.tool,'dispatch');
+const selection={requestId:'a',noteId:'n',revision:1,stats:[],sourceIds:['n@1'],route:'briefing',draft:true,reuse:true} as const;
+const decision={...selection,stats:[],sourceIds:['n@1']};
+assert.deepEqual(decidedRoute(decision,{scope:'trip'}),{mode:'write',channel:'briefing',format:'工作汇报'});
+assert.deepEqual(decidedRoute({...decision,route:'consult',draft:false},{scope:'travel'}),{mode:'consult',channel:'travel'});
+assert.throws(()=>decidedRoute(decision,{scope:'travel'}));
+assert.throws(()=>decidedRoute({...decision,route:'plan'},{scope:'trip'}));
+assert.throws(()=>decidedRoute({...decision,route:'deleteNote' as never},{scope:'note'}));
 const legacy:Studio={...trip,kind:'note',seed:'我想去海湾',turns:[answered('note','我想去海湾','有空可以去。')]};
 const cases:[string,ChatChannel|undefined,StudioMode,Studio?,ChatChannel?][]=[
   ['我想去北海','travel','ideas'],['准备去九州，春天出发','travel','ideas'],

@@ -30,7 +30,7 @@ export type WorkOffer={id:string;data:WorkBlock;additional?:WorkBlock[];to:WorkP
 export type WorkSelection={action:WorkAction;remarks?:WorkRemark[];lens?:StudyLens;revision?:number;cursor?:string;quote?:WorkQuote;anchor?:import('./knowledgeNotes').NoteSelection;owner?:string;refs:string[];base?:WorkBlock;offer?:WorkOffer};
 export type WorkInfo={
  sourceNote?:{id:string;revision:number;title:string;links?:WorkLink[]};edition?:Edition;owner?:WorkScope;refs:WorkReference[];pin?:string;
- ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;
+ ids?:string[];bodyRevision?:number;adopted?:Record<string,string[]>;pending?:string;travelQuestion?:string;
  deliveries?:Record<string,{updates:WorkUpdate[];done?:boolean;cancelled?:boolean}>;
 };
 export type WorkAnswer={

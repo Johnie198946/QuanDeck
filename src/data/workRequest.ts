@@ -34,11 +34,11 @@ function tableFor(p:Paper,q:string,cursor?:string){
  if(target)return target;
  if(/再加|补充|按.{0,6}表|原表|这个表|这张表|上一张|[增添补加改删]加?.{0,6}[行列]|第.{1,3}列|更新表/.test(q))return tables.at(-1);
 }
-export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'>&{channel?:ChatChannel;preview?:WorkOffer}={}):WorkInput{
+export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string,hint?:WorkAction,cursor?:string,quote?:WorkQuote,paper=readPaper(note),draftTable?:WorkBlock,extras:Pick<WorkSelection,'remarks'|'lens'>&{channel?:ChatChannel;preview?:WorkOffer;decision?:{reuse:boolean}}={}):WorkInput{
  const {studio}=note;
  if(!studio?.work)throw Error('请重新打开工作笔记。');
  const {owner,refs}=studio.work;
- const action=extras.remarks?.length?'review':writingIntent(question,hint,quote);
+ const action=extras.remarks?.length?'review':extras.decision&&hint?hint:writingIntent(question,hint,quote);
  if(action==='review'&&!extras.remarks?.length)throw Error('请先选中要修改的字句并添加标记。');
  const base=action==='table'?tableFor(paper,question,cursor):undefined;
  const current=base||draftTable;
@@ -62,7 +62,7 @@ export function requestWork(note:KnowledgeNote,dir:WorkDirectory,question:string
  ].filter(Boolean).join('\n');
  if(parts.length>11100)throw Error('所选摘录、表格和选段较长，请先减少参考材料。');
  const channel=editionChannel(action)??extras.channel;
- const reuse=usesLastAnswer(question);
+ const reuse=extras.decision?.reuse??usesLastAnswer(question);
  const complete=studio.turns.filter(t=>!t.workspace&&t.result&&!t.error&&!t.stopped);
  const replies=complete.filter(t=>!t.work||(t.work.owner||'')===scopeKey(owner)&&t.work.refs.every(k=>refs.some(r=>r.key===k)));
  const prior=reuse&&replies.at(-1)===complete.at(-1)?replies.at(-1):undefined;

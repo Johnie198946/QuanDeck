@@ -3,7 +3,7 @@ import {reportRange} from '../workReport';
 import {settingsFor,noChange} from './settings';
 import {namedRows,periodFor,todayIn,quoted,referenceIntent,summaryIntent,scheduleDraft,classify,continuesQuery} from './query';
 import {chatBranches,type WorkspaceData} from '../projections/chatSources';
-import {isFlightQuery} from '../receiptFlightResults';
+import {startsFlightRequest,isFlightQuery} from '../receiptFlightResults';
 import {noteFormats} from '../studioIntents';
 import {answerDraft} from './drafts';
 import {hasSecret} from './privacy';
@@ -38,7 +38,7 @@ const newTrip=/(?:规划|设计|策划|制定|安排|新建|创建|写|做).{0,2
 // Mentioning an undecided flight is common in a trip brief. A search verb
 // from another sentence (e.g. "找几个景点") is not a flight search.
 function tripBriefRequest(s:string){
-  if(referenceIntent(s)||/^(?:请|帮我|麻烦|我想|先|只|单独|\s)*(?:查询?|搜(?:索)?|找|看看?|预订|订|买)[^，。！？；\n]{0,22}(?:机票|航班)/u.test(s))return false;
+  if(referenceIntent(s)||startsFlightRequest.test(s))return false;
   const severalDays=/[一二三四五六七八九十两\d]+\s*(?:天|晚|日游|日行程)|多日游/u.test(s);
   const wants=/想(?:去|玩|逛|看|拍|泡|体验)|找[找点些个一]+.{0,14}(?:地方|景点|灵感|机位)|留.{0,10}(?:逛|购物)|自由行|旅行手册|每天的路线|景点|自驾游/u.test(s);
   const undecided=/(?:机票|航班|往返|去程|回程).{0,4}(?:待定|未定|暂定|未订|没订|没买|还没|先按|暂按|不查|不用查)|(?:没订|不查|不订|还没买)(?:机票|航班)/u.test(s);
@@ -70,7 +70,9 @@ function toolFor(s:string):Tool|undefined{
   if(noChange.test(s))return;
   if(/(?:重开|重新打开|恢复|取消完成).{0,35}(?:日程|待办)|(?:待办|日程).{0,30}(?:重开|改为未完成|取消完成)/.test(s))return 'undoSchedule';
   if(/(?:把|将|标记).{0,35}(?:待办|日程).{0,30}(?:完成|勾掉)|(?:完成|勾选|勾掉)(?:这条|这项|这个|一下)?(?:日程|待办)/.test(s)&&!/(?:已经|已完成的|有哪些|多少|[？?]$)/.test(s))return 'finishSchedule';
-  if(/(?:派发|派给|交给|安排给|派工|分派).{0,18}(?:Agent|执行|智能体|Codex|Claude)|(?:派发|执行|继续执行)(?:这个|这条|已有的)?任务/iu.test(s))return 'dispatch';
+  // Dispatch needs an agent or a task target. A handoff described in a draft
+  // is not itself a request to run a task.
+  if(/(?:派发|派给|交给|安排给|派工|分派).{0,18}(?:Agent|智能体|Codex|Claude)|(?:派发|执行|继续执行)(?:这个|这条|已有的)?任务/iu.test(s))return 'dispatch';
   if(/任务.{0,45}(?:设|改|标记|标)(?:为|成)已完成/.test(s))return 'taskDetail';
   if(/(?:关闭|完成|重开|重新打开|验收|修改|编辑|查看详情|归档|退回|删除|恢复|跟进|审核|更换负责人)(?:这个|这项|这个项目的)?任务(?!排期|进展)|任务.{0,36}(?:修改为|改为完成|标为完成|标记为完成|标记完成|重新打开|重开|退回|验收|修改交付|更换负责人)/u.test(s)&&!/已完成|完成了|完成的|未完成|哪些|多少|是否|如何|怎么|总结|[?？]$/.test(s))return 'taskDetail';
   if(editSchedule.test(s))return 'editSchedule';

@@ -1,6 +1,6 @@
 import {writingSources} from '../../../src/state/workspaceChat';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {studioRoute} from '../../../src/data/studioIntents';
+import {startsTrip,studioIntent,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,usesPriorMaterial} from '../../../src/data/chat/channels';
 import {DocumentImpact} from '../DocumentImpact';
 import {FormatPane,type FormatSource} from '../studio/FormatPane';
@@ -45,7 +45,9 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
  const w=useWriting(note),{paper,undo,redo,modify,locked}=w;
  const key='work.draft.'+note.id;
  const [publication,previewFile]=useState<KnowledgeNote>();
- const [output,chooseOutput]=useState<OutputType>();
+ const [chosenOutput,chooseOutput]=useState<OutputType>();
+ const travelQuestion=info.travelQuestion;
+ const output=travelQuestion?'travel':chosenOutput;
  const [draft,write]=useState<ChatDraft>(()=>draftFor(key));
  const [cursor,point]=useState(paper.blocks.at(-1)?.id||'');
  const [focus,fullscreen]=useState(false),[solo,collapse]=useState(false),[showChat,onChat]=useState(!!job||!!draft.remarks?.length);
@@ -92,6 +94,10 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    leave(()=>{formattingOpen(false);locateFormat(undefined);revealBlock(id)});
  };
  const patch=(change:Partial<typeof info>)=>changeWork(note.id,v=>{Object.assign(v,change)});
+ function finishOutput(){
+   if(travelQuestion)void changeWork(note.id,v=>{if(v.travelQuestion===travelQuestion)delete v.travelQuestion}).catch(alert);
+   chooseOutput(undefined);
+ }
  const saveProject=async(v:Membership)=>{
    await w.flush();const saved=await patch(v);w.source.current=saved;
    if(pending?.data.type==='progress'&&scopeKey(v.owner)!==n.owner)setPending({...pending,sync:false});
@@ -231,14 +237,20 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
        retryScope:d.retry?saved.studio?.turns.find(turn=>turn.id===d.retry)?.workspace:undefined,parent:saved.studio?.turns.at(-1)?.id,
        origin:{noteId:saved.id,projectId:info.owner?.project},explicitOnly:!!pending||!!d.remarks?.length||!!d.lens||!!d.action&&d.action!=='talk'});
      const route=conversational?studioRoute(question,saved.studio,d.channel):undefined;
-     if(!workspace&&route?.channel==='travel'){chooseOutput('travel');return}
+     if(!workspace&&route?.channel==='travel'&&startsTrip(question,d.channel)){chooseOutput('travel');return}
      const channel=route?.channel??(d.action?d.channel:undefined);
      const action=workspace?'talk':route?.mode==='write'?channelEdition(channel):d.action;
      const table=pending?.data.type==='matrix'?pending.data:undefined;
-     const input=requestWork(saved,dir,question,action,cursor,q,formatted&&formatted.revision!==note.revision?undefined:w.current.current,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending});
+     const paper=formatted&&formatted.revision!==note.revision?undefined:w.current.current;
+     const input=requestWork(saved,dir,question,action,cursor,q,paper,table,{remarks:d.remarks,lens:d.lens,channel,preview:pending,decision:d.decision});
+     const interpret=route&&!workspace&&!d.lens?
+       studioIntent(question,saved.studio,route,d.channel):undefined;
      if(!workspace&&pending){await storePreview(pending,false);setPending(undefined);pendingRef.current=undefined}
      sent.current=Date.now();notify('');side.chat();
-     await submitStudio(saved,'note',input.question,undefined,input,{workspace,reference,channel,sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
+     await submitStudio(saved,'note',input.question,undefined,input,{workspace,reference,channel,interpret,reuse:d.decision?.reuse,
+       prepareWork:(action,channel,reuse)=>requestWork(saved,dir,question,action,cursor,undefined,paper,table,
+         {channel,preview:pending,decision:{reuse}}),
+       sources:writingSources(api,d.text,info.owner?.project),onSaved:()=>{
        if(d===draft){
          if(currentDraft.current===d)update({text:''});
          side.attach(current=>current===reference?undefined:current);
@@ -298,10 +310,15 @@ export function WorkWorkspace({note,notes,openNote,back,formatting,progressId,op
    withdraw={all=>{close();void w.roll(false,all)}} format={()=>leave(()=>{close();formattingOpen(true)})} suggest={s=>{close();suggest('写进展',s)}}/>
   </div>
   {publication&&<Publication note={publication} project={owner?.group||owner?.title} close={()=>previewFile(undefined)}/>}
-  {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(draft.text)?[]:undefined}
-    scope={info} text={draft.text} close={()=>chooseOutput(undefined)} openNote={openNote}
+  {output&&<Organize kind={output} note={note} clips={output==='travel'&&!usesPriorMaterial(travelQuestion??draft.text)?[]:undefined}
+    scope={info} text={travelQuestion??draft.text} close={()=>{
+      if(travelQuestion&&!currentDraft.current.text)update({text:travelQuestion});
+      finishOutput();
+    }} openNote={openNote}
     flush={async()=>(format&&await formatting.flush())||await w.flush()} sent={()=>{
-      update({text:''});formattingOpen(false);sent.current=Date.now();notify('');setPending(undefined);pendingRef.current=undefined;sourceTab(false);returnChat();
+      if(travelQuestion)finishOutput();
+      if(!travelQuestion||!currentDraft.current.text)update({text:''});
+      formattingOpen(false);sent.current=Date.now();notify('');setPending(undefined);pendingRef.current=undefined;sourceTab(false);returnChat();
     }}/>}
   {dialog==='cards'&&<SentenceMaker initial={cardText} selection={draft.quote?.range} replaceable={false}
     context={[paper.title,readableDocument(note.body).slice(0,1800),...info.refs.map(v=>v.text)].join('\n').slice(0,4000)}

@@ -54,6 +54,25 @@ function fixture({pause,failFirst=false,current,burst}={}){
   };
 }
 
+test('selecting a presentation leaves the prepared trip available and the Agent in charge',async()=>{
+  const f=fixture({current:'high'});
+  try{
+    await f.prepareTravelIdeas('current');
+    await f.assist(idea('decide','studio-intent'));
+    assert.equal(f.clients[0].calls.filter(v=>v.method==='turn/start').length,0);
+    await f.assist(idea('place'));
+    await f.assist(idea('write','studio-briefing'));
+    assert.equal(f.clients.length,3);
+    for(const [i,c] of f.clients.entries()){
+      const start=c.calls.find(v=>v.method==='thread/start').params;
+      assert.deepEqual(start,{cwd:c.cwd,...i!==2&&{ephemeral:true}});
+      const turns=c.calls.filter(v=>v.method==='turn/start');
+      assert.equal(turns.length,1);
+      assert.deepEqual(Object.keys(turns[0].params).sort(),['input','threadId']);
+    }
+  }finally{await f.shutdown()}
+});
+
 test('all travel channels inherit the source model and reasoning, with no model lookup or override',async()=>{
   for(const current of ['none','minimal','low','high','ultra',undefined]){
     const f=fixture({current});

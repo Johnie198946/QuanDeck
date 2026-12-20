@@ -89,6 +89,14 @@ test('workspace prompts include only requested profiles, with separate instructi
       return options.assist(req);
     }});
   }
+  for(const adaptPresentation of [true,false]){
+    await askWorkspaceChat({...workspaceInput,channels:['briefing'],adaptPresentation},{...options,assist:req=>{
+      assert.equal(req.prompt.includes('按本轮想得到的结果'),adaptPresentation);
+      assert.ok(!req.prompt.includes('分开回答每个问题'));
+      assert.ok(req.prompt.endsWith(workspaceInput.question));
+      return options.assist(req);
+    }});
+  }
   for(const channels of [['constructor'],['toString'],['travel\nextra'],[{}],['travel',undefined],'travel',Array(4).fill('management')])
     await assert.rejects(askWorkspaceChat({...workspaceInput,channels},{...options,assist:()=>assert.fail()}),/类型无效/);
 });

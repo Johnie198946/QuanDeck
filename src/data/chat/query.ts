@@ -5,7 +5,9 @@ import {reportRange} from '../workReport';
 import type {Period,Query,ReadKind} from './catalog';
 import {requestedChannel,usesLastAnswer,wantsDocument} from './channels';
 
-const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
+// A bare directional verb does not grant access to history. Require a
+// reference to past material or a period, independent of the route or mode of travel.
+const past=/历史|过往|以往|之前|以前|往年|原来|上次|上回|曾经|过去(?=\s*(?:的|[\d一二两三四五六七八九十百半几]+\s*个?(?:天|星期|周|月|年)))|参考我|根据我|结合我|我的记录|从记录|我记过|去过|住过|我做过|我写过|去年|前年|此前|近期|已保存|旧[的方案稿资料]|复用|借鉴|跨项目|工作台|全局/iu;
 const trip=/旅行|旅游|行程|攻略|出行|酒店|机票|航班|景点|住宿|路线|交通|目的地|出游|自由行|想去|徒步|自驾|游玩|车票|民宿|温泉|去过|旅程|出差|住过|游记|游览|(?:上次|之前|去年|上回|曾经|以前)(?:我|我们)?去.{2,14}(?:花了|预算|费用|住哪|玩了|吃了|买了)|\b(?:trips?|travel)\b/iu;
 const summary=/周报|月报|日报|年报|季报|干过什么|工作(?:总结|回顾|汇报|复盘|小结|报告|情况|进度怎么样|成果总结)|(?:总结|回顾|盘点|复盘|梳理|整理).{0,12}(?:工作|进度|进展|做了|项目|成果)|(?:今天|昨天|本周|上周|这周|最近|本月|上月|上个月|今年|去年).{0,9}(?:总结|汇报|回顾|做了(?:些)?什么|做了哪些|做了啥|干了什么|做了多少|有哪些产出|忙了啥|干了啥|忙了什么|完成了什么|完成了哪些(?:工作|事项|成果)|进展如何)|工作.{0,8}(?:总结|回顾|汇报|复盘|小结|盘点|整理成)|(?:这周|本周|上周|今天|昨天|上个?月|本月|上半年|下半年|季度|今年|去年|过去.{1,4}[天周月年]).{0,10}(?:做过的事|做了哪些事|忙了什么|干了哪些事)|work summary|weekly report/iu;
 export const referenceIntent=(s:string)=>past.test(s)||/工作参考|新(?:的)?(?:工作|项目|方案|任务|行程).{0,12}(?:参考|建议|风格|启发)|参考.{0,12}(?:方案|案例|记录|项目|做法|笔记|资料|旅行|行程|出行|攻略)/u.test(s)||/(?:旅行|出行|行程)参考/u.test(s);
@@ -112,6 +114,19 @@ function statusOf(s:string){
   return {mixed,status:mixed?undefined:open?'open' as const:done?'done' as const:running?'running' as const:undefined};
 }
 
+const noteCollection=/收藏的笔记|收藏了什么笔记|星标笔记/;
+const materialCollection=/资料收藏|收藏夹|我的收藏/;
+const savedItems=/收藏过|收藏的|已收藏/;
+export function refersToSavedItems(s:string){
+  return savedItems.test(s)&&!noteCollection.test(s)&&!materialCollection.test(s)&&!referenceIntent(s)&&classify(s)==='collection';
+}
+// Some relative references can mean either the preceding answer or a
+// separate lookup. Only let an active subject claim a conversational one.
+export function relativeTripReference(s:string){
+  const marker=past.exec(s);
+  return !!marker&&continuesQuery(s.slice(marker.index))&&!referenceIntent(s.replace(past,''))&&
+    !/记录|笔记|资料|行程|订单|收藏|项目|任务|附件/u.test(s)&&classify(s)==='travel';
+}
 export function classify(s:string):ReadKind {
   if(strikeIntent.test(s))return 'checklist';
   if(/个人批注|笔记批注|我写的批注|我的批注|查.{0,8}批注|看.{0,8}批注|有哪些批注|批注记录/.test(s))return 'annotations';
@@ -121,11 +136,11 @@ export function classify(s:string):ReadKind {
   const management=requestedChannel(s)==='management'&&!/查找|搜索|检索|项目对话|历史记录|资料收藏|任务列表|新建任务/.test(s);
   if(summaryIntent(s)&&!management)return 'summary';
   if(/附件|查文件|文件原文|文件内容|找文件|文件列表/.test(s))return 'files';
-  if(/收藏的笔记|收藏了什么笔记|星标笔记/.test(s))return 'collection';
+  if(noteCollection.test(s))return 'collection';
   if(management)return 'management';
   if(trip.test(s))return 'travel';
   if(/项目对话|聊天记录|讨论记录|对话历史|以前的对话|问答记录|对话记录|聊过|说过/.test(s))return 'discussions';
-  if(/资料收藏|收藏夹|我的收藏|收藏过|收藏的|已收藏/.test(s))return 'collection';
+  if(materialCollection.test(s)||savedItems.test(s))return 'collection';
   if(/以前的版本|修改历史|之前的版本|版本历史|修订|原稿|历史版本|修改记录/.test(s))return 'history';
   if(/收件箱|已返回|正在执行|谁在执行|等我决策|排队|等待执行|Agent.{0,5}(?:在忙|在做|运行中|在执行)|告警|需[要我]*处理|帮你盯|等我确认|等我回复|运行情况/iu.test(s))return 'monitor';
   if(/日程|待办|日历|安排了什么|有何安排|有什么安排|有什么会|今天要做|明天要做|今天做什么|今日安排/.test(s))return 'agenda';

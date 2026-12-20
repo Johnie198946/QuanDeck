@@ -3,7 +3,7 @@ import {PlanChecks,PlanProgress} from './PlanProgress';
 import {writingSources} from '../../../src/state/workspaceChat';
 import {referenceContext} from '../../../src/data/noteDiscussion';
 import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssistant';
-import {studioRoute} from '../../../src/data/studioIntents';
+import {studioIntent,studioRoute,usesCurrentTrip} from '../../../src/data/studioIntents';
 import {channelNames,channelSwitch,turnChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {remainingReview} from '../../../src/data/tripReview';
@@ -48,6 +48,9 @@ export const progressLabel:Record<StudioProgress['stage'],string>={
   searching:'正在梳理',checking:'核对来源与地点',photos:'查找地点实景',supplement:'补充不同角度的实景',
   costs:'查找票价、住宿与每日开销',rechecking:'复核行程与时刻',reconciling:'检查调整后的衔接'
 };
+const presentation:Record<StudioMode,string>={
+  ideas:'地点与玩法',consult:'旅行咨询',flights:'航班选择',plan:'逐日方案',explore:'实景照片',pictures:'读图',write:'可编辑草稿',note:'直接答复',
+};
 export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
   name=name||(turn?.workspace?'本机':undefined);
   const title=name&&Object.prototype.hasOwnProperty.call(TOOL_LABELS,name)?TOOL_LABELS[name as ToolId]:name;
@@ -59,6 +62,7 @@ export function Author({name,turn}:{name?:string;turn?:StudioTurn}){
       <summary>整理过程 <Icon name="chevron-down" size={11}/></summary>
       <div><span>{new Date(turn.at).toLocaleTimeString('zh-CN')}　收到想法</span>
         {channel&&<span>本轮频道　{channelNames[channel]}</span>}
+        {(turn.resolved||turn.interpret)&&<span>Agent 按本轮意图选择　{turn.work?.offer?.edition?'整篇预览':presentation[turn.mode]}</span>}
         {turn.result.shape.sources.length>0&&<span>返回 {turn.result.shape.sources.length} 个来源</span>}
         {turn.result.review?.done&&<span>已核对日程，调整 {turn.result.review.changed.length} 天</span>}
         {turn.result.shape.profiles.length>0&&<span>为 {turn.result.shape.profiles.filter(p=>p.photos.length).length} 处地点找到照片</span>}
@@ -79,7 +83,7 @@ function studioActivity(job:NonNullable<Job>,turn?:StudioTurn) {
   const showingIdeas=turn?.mode==='ideas'&&!!p.ideas?.length;
   const looking=travel&&!suggesting&&!showingIdeas&&!waiting&&!job.background&&['searching','photos','costs','supplement'].includes(p.stage);
   const label=turn?.mode==='flights'?(p.flightCards?.length?(p.flightCards[0].returnDate?'正在核对返程和总价':'正在核对航班号'):p.provider==='Ego Lite'?'正在用 Ego Lite 查航班':'正在核对航班条件'):
-    suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
+    suggesting&&turn?.interpret&&!showingIdeas?'正在梳理':suggesting?'正在推荐地点和玩法':waiting?'正在处理旅行问题':job.background?(p.coversReady?'正在核对地点资料':'正在找封面和资料'):
     p.stage==='searching'&&travel?'正在查找旅行资料':progressLabel[p.stage];
   const detail=p.stage==='rechecking'&&p.reviewCount?p.reviewCount+' 项':
     p.stage==='photos'&&p.photoCount?p.photoCount+' 张':p.stage==='supplement'&&p.missing?p.missing+' 处':undefined;
@@ -248,14 +252,14 @@ function Reply({turn,live}:{turn:StudioTurn;live?:Job}){
       !routesToWorkspace(turn.question,'note')&&studioRoute(turn.question,studio).channel==='travel';
     if(direction){ask('consult',turn.question);return}
     const setup=studio.trip&&studio.turns[0]?.id===turn.id&&turn.question===studio.seed;
-    const quick=turn.mode==='consult'&&!turn.reference&&(setup||placeIdeaIntent(turn.question)||isPlaceRecommendation(turn));
-    const flight=turn.mode==='consult'&&!turn.reference&&isTripFlightSearch(studio,turn.question);
+    const quick=!turn.resolved&&turn.mode==='consult'&&!turn.reference&&(setup||placeIdeaIntent(turn.question)||isPlaceRecommendation(turn));
+    const flight=!turn.resolved&&turn.mode==='consult'&&!turn.reference&&isTripFlightSearch(studio,turn.question);
     let workspace;
     try{
       if(turn.workspace)workspace=prepareQuestion({area:'note',text:turn.question,retry:turn.id,retryScope:turn.workspace,channel:turn.channel,
         origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},context:referenceContext('',turn.reference)});
     }catch(error){notify(message(error),true);return}
-    ask(flight?'flights':quick?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference,channel:turn.channel,workspace});
+    ask(flight?'flights':quick?'ideas':turn.mode,turn.question,undefined,{reference:turn.reference,channel:turn.channel,workspace,interpret:turn.interpret,reuse:turn.reuse});
   };
   const vote=(v:'up'|'down')=>void editStudio(note.id,(_,s)=>{
     const t=s.turns.find(t=>t.id===turn.id);
@@ -357,17 +361,20 @@ export function StudioChat({hidden,job,close,quote,clear}:{hidden:boolean;job:Jo
     if(!q||busy){field.current?.focus();return}
     const next=!action&&!tool&&!quote&&!reference&&channelSwitch(q);
     if(next){pick(next==='auto'?undefined:next);change('');field.current?.focus();return}
+    const currentTrip=usesCurrentTrip(studio,q,choice);
     let workspace;
     try{
       workspace=prepareQuestion({area:'note',text:q,origin:{noteId:note.id,projectId:studio.work?.owner?.project||note.specProjectId},
-        parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),explicitOnly:!!action||!!tool||choice==='flights'});
+        parent:studio.turns.at(-1)?.id,channel,context:referenceContext(quote,reference),
+        explicitOnly:!!action||!!tool||currentTrip});
     }catch(error){notify(message(error),true);return}
     const prefix=tool==='photo'?'找真实配图和原始链接，附照片来历与简要说明。':tool==='research'?'请查找相关资料，核实出处，列出原文链接。':'';
     const content=[quote&&'引用正文「'+quote+'」',prefix,q].filter(Boolean).join('\n');
     if(content.length>6000){notify('引用和问题合计请控制在 6000 字以内。',true);return}
     latest();
-    ask(workspace?'note':choice,content,undefined,{reference,workspace,channel:tool||action||reference||quote?undefined:route.channel,
-      sources:writingSources(api,text,studio.work?.owner?.project||note.specProjectId),onSaved:()=>{
+    const interpret=!action&&!tool&&!quote&&!reference&&!workspace?studioIntent(q,studio,route,channel):undefined;
+    ask(workspace?'note':choice,content,undefined,{reference,workspace,interpret,channel:tool||action||reference||quote?undefined:route.channel,
+      sources:currentTrip?undefined:writingSources(api,text,studio.work?.owner?.project||note.specProjectId),onSaved:()=>{
       change(current=>current===text?'':current);
       side?.attach(current=>current===reference?undefined:current);
       clear();choose(undefined);pick(undefined);

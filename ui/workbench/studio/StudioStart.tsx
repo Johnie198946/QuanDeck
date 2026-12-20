@@ -10,7 +10,7 @@ import {useWorkspaceRequest} from '../../../src/components/chat/WorkspaceAssista
 import {workspaceIntent} from '../../../src/data/chat/commands';
 import {hasSecret} from '../../../src/data/chat/privacy';
 import {blankNote} from '../../../src/components/knowledge/noteDraft';
-import {studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
+import {startsTrip,studioIntent,studioIntents as options,studioRoute} from '../../../src/data/studioIntents';
 import {channelEdition,channelSwitch,isChannel,type ChatChannel} from '../../../src/data/chat/channels';
 import {ChannelPicker} from './ChannelPicker';
 import {createStudio,submitStudio} from '../../../src/data/studioStore';
@@ -61,7 +61,7 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
   const name=project?.projectPlanning?.subprojects?.find(g=>g.id===work.owner?.sub)?.name||project?.project.name;
   const value=text.trim(),auto=compact?undefined:studioRoute(value);
   const route=auto&&draft.channel?studioRoute(value,undefined,draft.channel):auto;
-  const travel=intent===2||(intent===-1&&(compact?travelIntent(value):route?.channel==='travel'));
+  const travel=intent===2||(intent===-1&&(compact?travelIntent(value):route?.channel==='travel'&&startsTrip(value,draft.channel)));
   function edit(patch:Partial<Draft>){
     const next={...draft,...patch};
     update(next);
@@ -99,19 +99,23 @@ export function StudioStart({open,dispatch,onNotes}:{open:(id:string)=>void;onNo
       }
       const direct=mode==='record';
       // Reuse the editor's existing edition flow. An automatic draft needs no new project.
-      const edition=i===-1&&mode==='write'&&!draft.tool?channelEdition(route?.channel):undefined;
-      const membership=selection??(direct||edition||mode==='note'&&!!(draft.work||draft.tool)?work:undefined);
-      const format=options[i]?.kind??(!direct&&!draft.tool?route?.format:undefined);
+      const interpret=!compact&&!direct&&!trip&&i===-1&&!draft.tool&&route?studioIntent(question,undefined,route,draft.channel):undefined;
+      const edition=!interpret&&i===-1&&mode==='write'&&!draft.tool?channelEdition(route?.channel):undefined;
+      const membership=selection??(direct||edition||(mode==='note'||interpret)&&!!(draft.work||draft.tool)?work:undefined);
+      const format=options[i]?.kind??(!direct&&!draft.tool&&!interpret?route?.format:undefined);
       const note=await createStudio(blankNote(),question,!!trip,direct||!!edition,
         format==='旅行手册'?undefined:format,clips,undefined,membership,trip);
       reset();
       open(note.id);
       if(!direct){
-        const input=membership&&!trip?requestWork(note,writingDirectory(projectSnapshots,[]),question,edition??draft.tool):undefined;
+        const dir=membership&&!trip?writingDirectory(projectSnapshots,[]):undefined;
+        const input=dir?requestWork(note,dir,question,edition??draft.tool):undefined;
         const channel=i===-1&&!draft.tool?route?.channel:undefined;
         const flight=trip&&mode==='ideas'&&note.studio&&isTripFlightSearch(note.studio,question);
         const sources=compact?undefined:writingSources(api,question,membership?.owner?.project);
-        void submitStudio(note,flight?'flights':edition?'note':mode,question,undefined,input,{channel,sources}).catch(error=>toast(error.message,'error'));
+        void submitStudio(note,flight?'flights':edition?'note':mode,question,undefined,input,{channel,sources,interpret,
+          prepareWork:dir?(action,channel,reuse)=>requestWork(note,dir,question,action,undefined,undefined,undefined,undefined,
+            {channel,decision:{reuse}}):undefined}).catch(error=>toast(error.message,'error'));
       }
     }catch(error){if(trip)throw error;toast(error instanceof Error?error.message:'笔记未保存，请重试','error')}
     finally{busy(false);lock.current=false}

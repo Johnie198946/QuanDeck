@@ -55,6 +55,7 @@ type ProjectProgress = QuestionProgress<QuestionStage | 'reading' | 'loaded' | '
 
 export type WorkspaceRequest={
   channels?:import('../data/chat/channels').AnswerProfile[];
+  adaptPresentation?:boolean;
   requestId:string; question:string; context?:string; agentConnectionId?:string; date:string; summary:string; records:string[]; history:string[]; tools:string[];
   notes:{id:string;revision:number;updatedAt:string}[]; projects:{id:string;version:number}[]; allowLookup:boolean; recheckSources?:boolean;
 };
@@ -65,7 +66,7 @@ export interface AssistantQuestionBridge {
   composeSentence?(input:import('../data/agentCard').CardQuery,check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/agentCard').CardReply>;
   prepareTravelIdeas?():Promise<void>;
   composeStudio?(input:import('../data/travelStudio').StudioRequest,
-    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult>;
+    check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').StudioResult|import('../data/travelStudio').StudioDecision>;
   loadIdeaAlbum?(input:import('../data/travelStudio').IdeaAlbumRequest,
     check?:(links:[string,string][])=>Promise<(boolean|null)[]>):Promise<import('../data/travelStudio').IdeaAlbumRequest & {photos:import('../data/travelStudio').TravelPhotoRef[]}>;
   travelPicture?(url:string,full?:boolean):Promise<string>;

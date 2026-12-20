@@ -41,7 +41,7 @@ function namedChannel(text:string):ChatChannel|undefined{
 /** Read the requested output before subject words such as 旅游 or 机票.
  * Quoted material, a rejected format and the old half of “把 X 改成 Y” are not commands. */
 export function intentText(text:string){
-  return text.trim().normalize('NFKC').replace(/[《「“"][^》」”"\n]{1,160}[》」”"]/gu,' ')
+  return text.trim().normalize('NFKC').replace(/[《「“‘"][^》」”’"\n]{1,160}[》」”’"]/gu,' ')
     .replace(/(?:不要|不用|无需|别(?:再|查|做|写|看|给|找|推荐|生成)|不生成|不做|不想|先不|暂不|不需要)[^,。;!?\n]{0,32}?(?=,|。|;|!|\?|只|改成|换成|而是|$)/gu,'')
     .replace(/^[,\s。;!?]+/u,'');
 }
@@ -68,8 +68,19 @@ export function wantsDocument(text:string){
     &&!/(?:怎么写|写法|模板|例子|范文|只[看要]提纲|打开|新建|保存到)/u.test(s);
 }
 
+// A suggested topic alone is too weak to open an editor. Reserve the direct
+// path for a creation or conversion with an explicit output at the end.
+export function namedDraft(text:string,channel?:ChatChannel){
+  const s=intentText(text).replace(/[。!]+$/u,'');
+  const action=s.match(switchTo);
+  if(!channel||!action||!s.endsWith(channelNames[channel]))return false;
+  const before=s.slice(0,action.index);
+  return /^(?:请|帮我|麻烦|\s)*$/u.test(before)||usesPriorMaterial(s);
+}
+
 export const usesNoteBody=(text:string)=>/(?:这(?:篇|条|份|次|趟|个)?|当前|本次|本篇|这次的|上面的|现有|原来的|结合|根据|按照|参考|把|将)(?:笔记|正文|原文|文档|行程|旅行|原稿)/.test(text);
-export const usesLastAnswer=(text:string)=>/刚才|上一?[轮条版]|前面/.test(text)||!usesNoteBody(text)&&usesPriorMaterial(text);
+export const mentionsLastAnswer=(text:string)=>/刚才|上一?[轮条版]|前面/.test(text);
+export const usesLastAnswer=(text:string)=>mentionsLastAnswer(text)||!usesNoteBody(text)&&usesPriorMaterial(text);
 export const usesPriorMaterial=(text:string)=>usesNoteBody(text)||/刚才|上(?:一?[轮条版段篇]|面|述)|前面|这(?:些|个|次的|里的)?(?:对话|内容|材料|结论|草稿|答复|报告|汇报|方案)|这(?:篇|份|段|版)|当前对话|(?:根据|参考).{0,10}(?:对话|内容|材料|结论|报告)/.test(text)||
   /(?:^(?:请|帮我|再|直接)*|(?:把|将).{0,18})(?:改|整理|写|转换?|做)[成为]/.test(text);
 

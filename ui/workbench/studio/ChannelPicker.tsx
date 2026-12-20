@@ -5,10 +5,9 @@ import {Icon} from '../../../src/components/ui/Icon';
 export function ChannelPicker({selected,suggested,pick}:{
   selected?:ChatChannel;suggested?:ChatChannel;pick:(value?:ChatChannel)=>void;
 }){
-  const channel=selected||suggested;
-  const automatic=suggested?'自动识别 · '+channelNames[suggested]:'自动识别';
-  return <label className="qds-text qds-channel" title={selected?'本轮使用'+channelNames[selected]:automatic}>
-    <span aria-hidden="true">{channel?channelNames[channel]:'自动'}</span><Icon name="chevron-down" size={12}/>
+  const automatic=suggested?'自动识别（预估'+channelNames[suggested]+'）':'自动识别';
+  return <label className="qds-text qds-channel" title={selected?'本轮使用'+channelNames[selected]:automatic+'，发送后按本轮意图确定'}>
+    <span aria-hidden="true">{selected?channelNames[selected]:'自动'}</span><Icon name="chevron-down" size={12}/>
     <select aria-label="本轮频道" value={selected||''} onChange={e=>pick(e.target.value as ChatChannel||undefined)}>
       <option value="">{automatic}</option>
       {Object.entries(channelNames).map(([value,name])=><option key={value} value={value}>{name}</option>)}
